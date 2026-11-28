@@ -418,7 +418,7 @@ function Connect() {
             <dl class="fields facts">
               <div data-after="product">
                 <dt>{t("connect.after.at", { name })}</dt>
-                <dd>{t(k("done"))}</dd>
+                <dd>{p.kind === "chat" ? `${t(k("done"))} ${t("connect.done.result")}` : t(k("done"))}</dd>
               </div>
               <div data-after="list">
                 <dt>{t("connect.after.in_list", labels)}</dt>

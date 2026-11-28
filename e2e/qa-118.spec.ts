@@ -131,6 +131,45 @@ test("#118: after Allow, both ends are named, and the three ways it does not con
   await expect(page.getByTestId("connect-failed")).toContainText("在 Customize → Connectors 里点 KeepEssence 的 Connect；找不到 Connect，就先 Remove，再从第 1 步添加一遍");
 });
 
+// What counts as working is a call that succeeds, not a list that has items. The core's candidate list
+// (list_deep_dive_candidates, core v1.12.2) takes items from the deep-dive queue, from the latest daily
+// digest's worth list and from analysed items that are not in a digest yet, so with no digest it can hold
+// items, and it is empty when all three are. QA measured 0, 1 (today) and 1 (queue) with no digest row at all.
+const OLD_CHECK = /还没有每日摘要时|它会说没有|它列出条目就通了|no daily digest yet, it says|If it lists items, it works|真的来取过|really come for/;
+const RESULT: Record<Lang, { call: string; parts: string[]; came: string }> = {
+  zh: {
+    call: "它答复了，没有报错，也没有说连不上或要重新授权，这次调用就成功了；一条都没有也算成功。",
+    parts: ["深挖队列", "最近一份每日摘要里值得深挖的", "已解读、还没进每日摘要的条目"],
+    came: "这只说明它连上过，不说明某一次调用成功",
+  },
+  en: {
+    call: "If it answers without an error, and does not say it cannot connect or needs you to sign in again, the call worked, even when the list is empty.",
+    parts: ["the deep-dive queue", "what is worth a deep dive in the latest daily digest", "analysed items that are not in a daily digest yet"],
+    came: "which only says it connected, not that a call worked",
+  },
+};
+for (const lang of ["zh", "en"] as const) {
+  test(`#118: a successful call is what counts, an empty list included, and the three places items come from are named (${lang})`, async ({ page }) => {
+    await pickLang(page, lang);
+    await signIn(page, "/assistants/connect");
+    const after = page.getByTestId("connect-after");
+    for (const name of [...PRODUCTS, SELF[lang]]) {
+      await page.getByRole("tab", { name }).click();
+      const chat = name !== SELF[lang];
+      const product = after.locator('[data-after="product"] dd');
+      if (chat) {
+        await expect(product).toContainText(RESULT[lang].call);
+        for (const part of RESULT[lang].parts) await expect(product).toContainText(part);
+      } else {
+        // The scheduled assistant has no question to ask: its program reports, and nothing here is about a list.
+        await expect(product).not.toContainText(RESULT[lang].call);
+      }
+      await expect(after.locator('[data-after="list"] dd')).toContainText(RESULT[lang].came);
+      expect(await page.locator(".connect").innerText()).not.toMatch(OLD_CHECK);
+    }
+  });
+}
+
 test("#118: the labels the page quotes are the ones the allow page and the list really show", async ({ page, request }) => {
   await signIn(page, "/assistants/connect");
   await page.getByRole("tab", { name: "Claude" }).click();
