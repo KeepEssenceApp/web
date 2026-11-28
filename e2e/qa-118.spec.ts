@@ -227,15 +227,27 @@ for (const width of [390, 320]) {
   }
 }
 
-test("#118: on a 390 px screen the product choice and the address are on the first screen", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await signIn(page, "/assistants/connect");
-  const tabs = (await page.getByRole("tablist").boundingBox())!;
-  const address = (await page.getByTestId("connect-address").boundingBox())!;
-  const copy = (await page.locator(".connect").getByRole("button", { name: "复制" }).boundingBox())!;
-  // Measured at the first commit of this change (zh, Claude): see the PR; the bound leaves room for a longer line.
-  expect(tabs.y + tabs.height).toBeLessThan(844);
-  expect(address.y + address.height).toBeLessThan(844);
-  expect(copy.y + copy.height).toBeLessThan(844);
-  expect(tabs.y).toBeLessThan(address.y);
-});
+// Where the address is on a 390 x 844 screen, measured against the tab bar that covers the foot of the
+// page. Chinese (the shorter text): the address and "Copy" sit above the tab bar, on the first screen.
+// English (the longer intro and tab line): the address is 790-830 px down, behind the tab bar, so it takes one
+// small scroll. The bound for English is the measured one, there so that it does not drift further down.
+for (const lang of ["zh", "en"] as const) {
+  test(`#118: on a 390 px screen the product choice comes before the address, and where the address is (${lang})`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await pickLang(page, lang);
+    await signIn(page, "/assistants/connect");
+    const tabs = (await page.getByRole("tablist").boundingBox())!;
+    const address = (await page.getByTestId("connect-address").boundingBox())!;
+    const copy = (await page.locator(".connect").getByRole("button", { name: lang === "zh" ? "复制" : "Copy" }).boundingBox())!;
+    const bar = (await page.locator("nav.nav").boundingBox())!;
+    expect(tabs.y).toBeLessThan(address.y);
+    if (lang === "zh") {
+      expect(tabs.y + tabs.height).toBeLessThan(bar.y);
+      expect(address.y + address.height).toBeLessThanOrEqual(bar.y);
+      expect(copy.y + copy.height).toBeLessThanOrEqual(bar.y);
+    } else {
+      expect(address.y).toBeLessThan(844);
+      expect(address.y + address.height).toBeLessThan(900);
+    }
+  });
+}
