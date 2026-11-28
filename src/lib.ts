@@ -15,6 +15,11 @@ export interface Loaded<T> {
    * failed attempt changes nothing. `changed` hears the new answer and the one before it.
    * With `showFailure` a failed attempt is not silent: it takes what is shown away and shows the
    * load error, as a load that failed does (Today, QA #116). Off unless a page asks for it.
+   * When asks overlap, only the one started last may answer, success or failure, in whichever order they come back: an
+   * answer to an earlier one is dropped (nothing shown changes, `changed` is not called). A load (a `reload`, a new `deps`) is
+   * one of the reads in that order too: its answer is dropped when a read started after it has answered, and also when a
+   * quiet ask with `showFailure` was started after it, answered or not, once the page has shown something. A load that comes
+   * after a quiet ask outdates it, as before.
    */
   poll: (changed?: (next: T, prev: T | undefined) => void, options?: PollOptions) => void;
 }
@@ -29,24 +34,51 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): Loaded<T> {
   const seq = useRef(0);
   // What is shown now, and the latest `fn`, for a quiet re-fetch (which is not tied to a render).
   const shown = useRef<T | undefined>(undefined);
+  // Whether the page has shown anything yet, an answer or an error (a first load still on its way has not).
+  const settled = useRef(false);
   const ask = useRef(fn);
   ask.current = fn;
   const alive = useRef(true);
   useEffect(() => () => void (alive.current = false), []);
   const put = useCallback((data: T) => {
     shown.current = data;
+    settled.current = true;
     setState({ data, error: null, status: 200 });
   }, []);
   // The answer to a read that failed: nothing from before it is kept.
   const fail = useCallback((err: unknown) => {
     shown.current = undefined;
+    settled.current = true;
     setState({ error: errText(err), status: err instanceof ApiError ? err.status : 0 });
   }, []);
+  // Every read, a load or a quiet ask, is numbered in the order it was started (`started`), and the number of the one whose
+  // answer was last put on the page is kept (`answered`): a read that was started before it has nothing to add, and is dropped
+  // when it comes back, success or failure (QA #116: an older refresh, answering after a newer quiet ask had failed, took the
+  // error away and said "everything is handled", and the page had nothing left that asked again).
+  const started = useRef(0);
+  const answered = useRef(0);
+  // The last read started that is certain to answer, whatever the answer is: a load, or a quiet ask that shows its failure
+  // (a silent one that fails says nothing, so it cannot stand in for a load). A load that is not that one any more is dropped
+  // even before the newer read has answered, so it cannot show what the newer one is on its way to correct, for as long as that
+  // takes. Not while the page has shown nothing yet (`settled`): a first load is never dropped for a quiet ask (the page would
+  // wait for an answer that is thrown away).
+  const lastSure = useRef(0);
   useEffect(() => {
     const mine = ++seq.current;
+    const order = ++started.current;
+    lastSure.current = order;
+    const may = () => mine === seq.current && order === lastSure.current && order > answered.current;
     fn().then(
-      (data) => mine === seq.current && put(data),
-      (err) => mine === seq.current && fail(err),
+      (data) => {
+        if (!may()) return;
+        answered.current = order;
+        put(data);
+      },
+      (err) => {
+        if (!may()) return;
+        answered.current = order;
+        fail(err);
+      },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, n]);
@@ -57,20 +89,34 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): Loaded<T> {
     seq.current++;
     put(data);
   }, []);
+  // The quiet asks are also numbered among themselves (`asks`), apart from `seq`: a quiet ask does not outdate a load for good
+  // (a page with no data yet would wait for an answer that is thrown away), and a load that comes after it does outdate it.
+  const asks = useRef(0);
   const poll = useCallback((changed?: (next: T, prev: T | undefined) => void, options?: PollOptions) => {
     const at = seq.current;
+    const mine = ++asks.current;
+    const order = ++started.current;
+    // A quiet ask that shows its failure is certain to answer: a load on its way, from before it, is not the page's last word.
+    if (options?.showFailure && settled.current) lastSure.current = order;
+    // Only the ask started last may answer, whether its answer is a success or a failure, and in whichever order the answers
+    // arrive (QA #116: an older complete answer that landed after a newer failure said "everything is handled" for a list in
+    // which an item had been added since). Also not: a load or a change made by hand since this one started, or a read
+    // started after it that has answered.
+    const latest = () => alive.current && at === seq.current && mine === asks.current && order > answered.current;
     ask.current().then(
       (data) => {
-        // Something newer happened meanwhile (a load, or a change made by hand): this answer is old.
-        if (!alive.current || at !== seq.current) return;
+        if (!latest()) return;
+        answered.current = order;
         const prev = shown.current;
         if (prev !== undefined && JSON.stringify(prev) === JSON.stringify(data)) return;
         put(data);
         changed?.(data, prev);
       },
       (err) => {
-        // Silent unless the page asked otherwise, and an old failure is as old as an old answer.
-        if (options?.showFailure && alive.current && at === seq.current) fail(err);
+        // Silent unless the page asked otherwise: a failure nobody sees is not an answer, and a load on its way still may.
+        if (!options?.showFailure || !latest()) return;
+        answered.current = order;
+        fail(err);
       },
     );
   }, []);
