@@ -491,19 +491,29 @@ for (const lang of ["zh", "en"] as const) {
     // waits; the tab comes back and a new ask starts, whose sixth page is refused (503); then the held 200 arrives. It used to
     // say "Everything for today is handled." with one item waiting. The page's words are watched from inside the page, so a
     // sentence that shows for a moment is not missed. Each row is one order of the four answers.
+    //
+    // The same orders, with the older ask an ordinary refresh (a `load`: the app's own "refresh", what a notification or a change
+    // of the other end's makes) and the newer ask the quiet one (QA #116 on d7f686cb: the older load, answering after the newer
+    // ask had answered, took the error away and said "done"; the page then had no timer left, and the visible-again listener was
+    // gone with it), and the other way round (a quiet ask in flight, a refresh started after it).
     const state1 = "w1h500"; // what is shown before: one waiting, 500 handled
     const state2 = "w1h501"; // what the list is after the other end's two changes: one waiting, 501 handled
-    for (const row of [
-      { older: "ok", newer: "fail", first: "newer", name: "QA's counter-example: the newer ask fails first, then the held older success arrives" },
-      { older: "ok", newer: "fail", first: "older", name: "reverse order: the held older success arrives first, then the newer ask fails" },
-      { older: "fail", newer: "ok", first: "newer", name: "the newer ask succeeds first, then the older one fails" },
-      { older: "fail", newer: "ok", first: "older", name: "the older ask fails first, then the newer one succeeds" },
-      { older: "ok", newer: "ok", first: "newer", name: "both succeed, the newer first: the older complete answer does not bring the old counts back" },
-      { older: "ok", newer: "ok", first: "older", name: "both succeed, the older first: its answer is dropped although nothing newer has answered" },
-      { older: "fail", newer: "fail", first: "newer", name: "both fail, the newer first" },
-      { older: "fail", newer: "fail", first: "older", name: "both fail, the older first: no load error until the newer ask answers" },
-    ] as const) {
-      test(`two quiet asks overlap (${row.name}): no done sentence at any moment; only the newer ask's answer shows; a stable read after it shows the one waiting item`, async ({ page, request }) => {
+    for (const kinds of [
+      { older: "poll", newer: "poll", label: "two quiet asks" },
+      { older: "load", newer: "poll", label: "an older refresh, then a quiet ask" },
+      { older: "poll", newer: "load", label: "an older quiet ask, then a refresh" },
+    ] as const)
+      for (const row of [
+        { older: "ok", newer: "fail", first: "newer", name: "QA's counter-example: the newer ask fails first, then the held older success arrives" },
+        { older: "ok", newer: "fail", first: "older", name: "reverse order: the held older success arrives first, then the newer ask fails" },
+        { older: "fail", newer: "ok", first: "newer", name: "the newer ask succeeds first, then the older one fails" },
+        { older: "fail", newer: "ok", first: "older", name: "the older ask fails first, then the newer one succeeds" },
+        { older: "ok", newer: "ok", first: "newer", name: "both succeed, the newer first: the older complete answer does not bring the old counts back" },
+        { older: "ok", newer: "ok", first: "older", name: "both succeed, the older first: its answer is dropped although nothing newer has answered" },
+        { older: "fail", newer: "fail", first: "newer", name: "both fail, the newer first" },
+        { older: "fail", newer: "fail", first: "older", name: "both fail, the older first: no load error until the newer ask answers" },
+      ] as const) {
+      test(`${kinds.label} overlap (${row.name}): no done sentence at any moment; only the newer ask's answer shows; a stable read after it shows the one waiting item`, async ({ page, request, isMobile }) => {
         await page.clock.install();
         await today(request, lang, 500, 1);
         await signIn(page, "/");
@@ -511,16 +521,19 @@ for (const lang of ["zh", "en"] as const) {
         await expect(handledRows(page)).toHaveCount(500);
         await quiet(request);
 
-        // Watch the page from inside: one entry for each different thing it shows, in order.
+        // Watch the page from inside: one entry for each different thing it shows, in order. Only Today's own list: on a wide
+        // screen the column beside it reads the list too (and a refresh makes it read again), and what it shows is not what is
+        // under test.
         await page.evaluate(() => {
           const log: string[] = [];
           (window as unknown as { __shows: string[] }).__shows = log;
           const look = () => {
-            const rows = (s: string) => document.querySelectorAll(s).length;
-            const handled = [...document.querySelectorAll("[data-handled]")].filter((e) => e.querySelector(".rest-title")).length;
-            const now = document.querySelector('[data-testid="today-empty"]')
+            const root = document.querySelector(".page.today") ?? document.body;
+            const rows = (s: string) => root.querySelectorAll(s).length;
+            const handled = [...root.querySelectorAll("[data-handled]")].filter((e) => e.querySelector(".rest-title")).length;
+            const now = root.querySelector('[data-testid="today-empty"]')
               ? "done"
-              : document.querySelector('[role="alert"]')
+              : root.querySelector('[role="alert"]')
                 ? "error"
                 : `w${rows(".waiting-list li.waiting")}h${handled}`;
             if (log[log.length - 1] !== now) log.push(now);
@@ -539,40 +552,49 @@ for (const lang of ["zh", "en"] as const) {
           const wait = new Promise<void>((r) => (open = r));
           return { wait, open };
         };
-        const holds = [gate(), gate()];
-        const reached = [false, false];
-        let sixth = 0;
+        // An ask reads the list from the first page; on a wide screen a refresh is two reads (Today's list, and the column beside
+        // it), so the sixth pages that arrive while an ask is the one in flight are all that ask's: they are told apart by the
+        // time they came (`phase`), not by their number.
+        const holds = { older: gate(), newer: gate() };
+        const arrived = { older: 0, newer: 0 };
+        let phase: "older" | "newer" | "later" = "older";
         await page.route(/\/v1\/items\?.*cursor=500/, async (route) => {
-          const i = sixth++;
-          if (i > 1) return route.continue();
-          const kind = i === 0 ? row.older : row.newer;
-          const real = kind === "ok" ? await route.fetch() : undefined;
-          reached[i] = true;
-          await holds[i].wait;
+          if (phase === "later") return route.continue();
+          const which = phase;
+          const real = (which === "older" ? row.older : row.newer) === "ok" ? await route.fetch() : undefined;
+          arrived[which]++;
+          await holds[which].wait;
           return real
             ? route.fulfill({ response: real })
             : route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "unavailable", message: "" } }) });
         });
-        // The older ask (the timer), its sixth page held.
-        await page.clock.fastForward(15500);
-        await expect.poll(() => reached[0]).toBe(true);
-        // The other end adds a 502nd item, waiting; the newer ask (the timer again; a tab that comes back is the same call).
+        // What starts an ask: the timer (a tab that comes back is the same call), or the app's refresh.
+        const readers = (kind: "poll" | "load") => (kind === "load" && !isMobile ? 2 : 1);
+        const start = async (kind: "poll" | "load") => (kind === "poll" ? page.clock.fastForward(15500) : refreshApp(page));
+        const settle = () => new Promise((r) => setTimeout(r, 400));
+        // The older ask, its sixth page held.
+        await start(kinds.older);
+        await expect.poll(() => arrived.older).toBe(readers(kinds.older));
+        await settle();
+        // The other end adds a 502nd item, waiting; the newer ask.
+        phase = "newer";
         expect((await request.post("/__test/today-list", { data: { analysed: 501, waiting: 1, handled: true } })).ok()).toBe(true);
-        await page.clock.fastForward(15500);
-        await expect.poll(() => reached[1]).toBe(true);
+        await start(kinds.newer);
+        await expect.poll(() => arrived.newer).toBe(readers(kinds.newer));
+        await settle();
+        phase = "later";
         // Nothing has answered yet: the page shows what it showed.
         expect(await shows()).toEqual([state1]);
 
-        const settle = () => new Promise((r) => setTimeout(r, 400));
-        const release = async (which: 0 | 1) => {
+        const release = async (which: "older" | "newer") => {
           holds[which].open();
           await settle();
         };
-        const order = row.first === "newer" ? ([1, 0] as const) : ([0, 1] as const);
+        const order = row.first === "newer" ? (["newer", "older"] as const) : (["older", "newer"] as const);
 
         await release(order[0]);
         // The first answer: if it is the newer ask's it shows; the older ask's never does, and the newer one has not answered.
-        const afterFirst = order[0] === 1 ? (row.newer === "ok" ? [state1, state2] : [state1, "error"]) : [state1];
+        const afterFirst = order[0] === "newer" ? (row.newer === "ok" ? [state1, state2] : [state1, "error"]) : [state1];
         expect(await shows()).toEqual(afterFirst);
         await release(order[1]);
         // The second answer, whichever it is, changes nothing more than the newer ask's answer did.
@@ -592,7 +614,7 @@ for (const lang of ["zh", "en"] as const) {
         await expect(waitingRows(page)).toHaveCount(1);
         await expect(waitingRows(page).first()).toHaveAttribute("data-item", "it_w0001");
         await expect(handledTitle(page)).toHaveText(w.handled(501));
-        await expect(page.getByRole("alert")).toHaveCount(0);
+        await expect(page.locator(".page.today").getByRole("alert")).toHaveCount(0);
         await expect(done(page)).toHaveCount(0);
         await settle();
         expect(await shows()).not.toContain("done");
