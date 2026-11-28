@@ -160,6 +160,9 @@ for (const lang of ["zh", "en"] as const) {
       if (chat) {
         await expect(product).toContainText(RESULT[lang].call);
         for (const part of RESULT[lang].parts) await expect(product).toContainText(part);
+        // The check is on its own line under the product's own sentence, not joined to it with a space
+        // (in Chinese that left a gap in the middle of a line).
+        expect(await product.innerText()).toContain("\n" + RESULT[lang].call);
       } else {
         // The scheduled assistant has no question to ask: its program reports, and nothing here is about a list.
         await expect(product).not.toContainText(RESULT[lang].call);
