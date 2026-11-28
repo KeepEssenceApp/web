@@ -418,6 +418,7 @@ export const zh = {
   "authorize.steps": "它能干的步骤",
   "authorize.need_manage": "这台设备不是管理档，不能允许助手接入。",
   "authorize.going": "正在回到助手那边…",
+  "authorize.gone_next": "回到你正在接入的那个产品，在那边重新连接，它会打开一个新的允许页。",
 
   "mycal.hint": "给你的月历开一个图片地址，可以贴到别处。图里只有圆点和数字，没有内容，也没有你的名字。不登录就能看。",
   "mycal.switch": "图片地址",

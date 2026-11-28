@@ -420,6 +420,7 @@ export const en: Record<keyof typeof zh, string> = {
   "authorize.steps": "Steps it may do",
   "authorize.need_manage": "This device does not have the Manage permission, so it cannot allow an assistant.",
   "authorize.going": "Returning to the assistant…",
+  "authorize.gone_next": "Go back to the product you are connecting, connect again there, and it will open a new allow page.",
 
   "mycal.hint": "Give your calendar an image address to paste elsewhere. The image has only dots and numbers: no content and not your name. Anyone with the address can see it without signing in.",
   "mycal.switch": "Image address",
