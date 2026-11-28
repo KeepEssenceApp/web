@@ -10,7 +10,8 @@ test("QA #79: an account that has never saved anything sees how a day goes, with
   const start = page.getByTestId("start");
   await expect(start).toBeVisible();
   await expect(start.locator(".start-steps li")).toHaveCount(5);
-  await expect(start.locator(".start-ways dt")).toHaveText(["在这个网页上", "安卓", "iPhone", "浏览器扩展（Chrome、Edge、Brave）"]);
+  // How to save from this page is here; how to install the rest is on the website's one install page, not copied here.
+  await expect(start.locator(".start-ways dt")).toHaveText(["在这个网页上", "在别处存入"]);
   await expect(page.getByTestId("today-empty")).toHaveCount(0);
   // The first save: the guide makes way for the item.
   await openInbox(page);
@@ -18,6 +19,29 @@ test("QA #79: an account that has never saved anything sees how a day goes, with
   await page.locator(".inbox-box").press("Meta+Enter");
   await expect(start).toHaveCount(0);
 });
+
+// project#1: the install list lives on the website (one page per language); the guide links to it and keeps no entry of its own.
+for (const [lang, href, label] of [
+  ["zh", "https://www.keepessence.app/zh/install/", "安装方式"],
+  ["en", "https://www.keepessence.app/install/", "Ways to install"],
+] as const) {
+  test(`project#1: the guide links to the website's install page (${lang}) and carries no install entry of its own`, async ({ page, request }) => {
+    await reset(request);
+    await page.addInitScript((l) => localStorage.setItem("ke.lang", l), lang);
+    await signIn(page, "/start");
+    const link = page.getByTestId("start-install-link");
+    await expect(link).toHaveCount(1);
+    await expect(link).toHaveAttribute("href", href);
+    await expect(link).toHaveText(label);
+    await expect(link).toHaveAttribute("rel", /noopener/);
+    // no copy of the list: no release link, no browser named as a way to save, no per-platform row
+    const start = page.getByTestId("start");
+    await expect(start.locator('a[href*="github.com"]')).toHaveCount(0);
+    await expect(start.locator(".start-ways dt")).toHaveCount(2);
+    await expect(start).not.toContainText(/Chrome|Edge|Brave|Safari/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+  });
+}
 
 test("QA #79: the guide stays reachable, and an account with items is not shown it on Today", async ({ page, request, isMobile }) => {
   await reset(request);
