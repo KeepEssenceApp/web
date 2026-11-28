@@ -20,7 +20,12 @@ export function Inbox() {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  /** A save has been sent and has not answered. Only this says "Saving…" and holds Save back. */
   const [busy, setBusy] = useState(false);
+  /** The big button is waiting for the browser to hand over the clipboard (in Zen: for the user's answer to a Paste menu). Nothing is being saved. */
+  const [reading, setReading] = useState(false);
+  /** Which read is the one being waited for. Letting a read go moves this on, and a read that is not this one does nothing when it ends. */
+  const readId = useRef(0);
   const [asking, setAsking] = useState(false);
   const [over, setOver] = useState(false);
   /** An answer that has to stay where the user can read it and put it right: a refusal, an empty clipboard. */
@@ -68,6 +73,24 @@ export function Inbox() {
     setProblem(null);
     typer.current?.focus();
   };
+  /**
+   * The user turns to the box while the big button is still waiting on the clipboard. That read is let go: whenever and however
+   * it ends (a text, a refusal, never), it saves nothing, opens nothing and changes nothing in the box. The user can press the big
+   * button again for a new read. Opening the box for the user's own reasons (a drop, the small button) and saving from it both do this.
+   */
+  const abandonRead = () => {
+    readId.current++;
+    setReading(false);
+  };
+  const openBoxByUser = () => {
+    abandonRead();
+    openBox();
+  };
+  /** Save, from the box: the user's own hand. What is in it is what is saved; a read still waiting is let go first. */
+  const saveByHand = (confirmed = false) => {
+    if (text.trim() || files.length) abandonRead();
+    void send(text.trim(), files, confirmed);
+  };
   useEffect(() => {
     if (!open) return;
     box.current?.focus();
@@ -108,10 +131,16 @@ export function Inbox() {
     }
   }
 
-  /** The big button: what is on the clipboard is saved, text or a picture. Where the browser will not say what is there, the box opens. */
+  /**
+   * The big button: what is on the clipboard is saved, text or a picture. Where the browser will not say what is there, the box opens.
+   * Waiting for the browser is `reading`, not `busy`: the box the user opens meanwhile is theirs to use (web#36).
+   */
   async function fromClipboard() {
-    if (busy) return;
-    setBusy(true);
+    if (busy || reading) return;
+    const mine = ++readId.current;
+    // False once this read was let go (abandonRead) or a newer one began: from then on nothing below may touch the page.
+    const live = () => readId.current === mine;
+    setReading(true);
     let body = "";
     const pictures: File[] = [];
     let readable = false;
@@ -129,6 +158,8 @@ export function Inbox() {
           /* read() is refused or missing a type: readText() below may still answer */
         }
       }
+      // A read that was let go does not ask the browser again: readText() could put a second Paste menu in front of the user.
+      if (!live()) return;
       if (!body && !pictures.length && navigator.clipboard?.readText) {
         body = (await navigator.clipboard.readText()).trim();
         readable = true;
@@ -136,7 +167,8 @@ export function Inbox() {
     } catch {
       readable = false;
     }
-    setBusy(false);
+    if (!live()) return;
+    setReading(false);
     if (!body && !pictures.length) {
       setProblem(t(readable ? "inbox.clipboard_empty" : "inbox.clipboard_blocked"));
       openBox();
@@ -160,14 +192,14 @@ export function Inbox() {
         add(ev.dataTransfer?.files);
         const dropped = ev.dataTransfer?.getData("text/uri-list") || ev.dataTransfer?.getData("text/plain");
         if (!ev.dataTransfer?.files.length && dropped) setText((v) => (v ? `${v}\n${dropped}` : dropped));
-        if (ev.dataTransfer?.files.length || dropped) openBox();
+        if (ev.dataTransfer?.files.length || dropped) openBoxByUser();
       }}
     >
       <div class="savebar">
-        <button class="btn" type="button" data-testid="inbox-paste" aria-busy={busy && !open} disabled={busy} onClick={() => void fromClipboard()}>
+        <button class="btn" type="button" data-testid="inbox-paste" aria-busy={reading || (busy && !open)} disabled={busy || reading} onClick={() => void fromClipboard()}>
           {t("inbox.paste")}
         </button>
-        <button class="savebar-type" type="button" ref={typer} data-testid="inbox-open" aria-label={t("inbox.type")} title={t("inbox.type")} aria-haspopup="dialog" aria-expanded={open} onClick={openBox}>
+        <button class="savebar-type" type="button" ref={typer} data-testid="inbox-open" aria-label={t("inbox.type")} title={t("inbox.type")} aria-haspopup="dialog" aria-expanded={open} onClick={openBoxByUser}>
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
             <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" />
           </svg>
@@ -218,7 +250,7 @@ export function Inbox() {
                 onKeyDown={(ev) => {
                   if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
                     ev.preventDefault();
-                    void send(text.trim(), files);
+                    saveByHand();
                   }
                 }}
               />
@@ -262,7 +294,7 @@ export function Inbox() {
               <div class="inbox-ask" role="alertdialog" aria-label={shared(rules?.save_messages.secret_like_question)}>
                 <span>{shared(rules?.save_messages.secret_like_question)}</span>
                 <div class="inbox-actions">
-                  <button class="btn" type="button" onClick={() => void send(text.trim(), files, true)}>
+                  <button class="btn" type="button" onClick={() => saveByHand(true)}>
                     {t("inbox.save")}
                   </button>
                   <button
@@ -286,7 +318,7 @@ export function Inbox() {
                 <button class="btn quiet" type="button" data-testid="inbox-pick" disabled={busy} onClick={() => picker.current?.click()}>
                   {t("inbox.pick")}
                 </button>
-                <button class="btn" type="button" data-testid="inbox-save" disabled={busy || (!text.trim() && !files.length)} onClick={() => void send(text.trim(), files)}>
+                <button class="btn" type="button" data-testid="inbox-save" disabled={busy || (!text.trim() && !files.length)} onClick={() => saveByHand()}>
                   {t("inbox.save")}
                 </button>
               </div>
