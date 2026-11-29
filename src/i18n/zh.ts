@@ -152,6 +152,7 @@ export const zh = {
   "item.set_by_sorting": "初筛时定的。另选一个就改。",
   "item.sorted_now": "这一条初筛过了：保留 {n} 天。",
   "item.sorted_now_kept": "这一条初筛过了：收藏了，不过期。",
+  "item.saving": "正在保存…",
 
   "dive.title": "深挖",
   "dive.queue": "加入深挖队列",
