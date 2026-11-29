@@ -98,6 +98,11 @@ export async function saveFile(file: File, entry: string): Promise<Outcome> {
   }
 }
 
+/** A file that came with a share and did not reach the page: nothing of it was saved. */
+export function lostFile(): Outcome {
+  return failed(t("share.file_lost"));
+}
+
 /** Several things saved together still end in the fewest sentences that are true. */
 export function combine(outcomes: Outcome[]): Outcome {
   const sentences = [...new Set(outcomes.map((o) => o.sentence))];

@@ -3,27 +3,10 @@ import { Inbox } from "../components/Inbox";
 import { Loading } from "../components/ui";
 import { shared, t } from "../i18n";
 import { looksSecret } from "../lib";
-import { combine, imageLongEdge, saveFile, saveText, type Outcome } from "../save";
+import { combine, imageLongEdge, lostFile, saveFile, saveText, type Outcome } from "../save";
 import { canRead, meta } from "../session";
+import { takeSharedFiles } from "../share-files";
 import { Standalone } from "./Approve";
-
-const SHARE_CACHE = "ke-share";
-
-/** Files the service worker took from a share and left for the page to save. */
-async function sharedFiles(): Promise<File[]> {
-  if (!("caches" in window)) return [];
-  const cache = await caches.open(SHARE_CACHE);
-  const files: File[] = [];
-  for (const req of await cache.keys()) {
-    const res = await cache.match(req);
-    if (res) {
-      const blob = await res.blob();
-      files.push(new File([blob], decodeURIComponent(res.headers.get("X-Name") ?? ""), { type: blob.type }));
-    }
-    await cache.delete(req);
-  }
-  return files;
-}
 
 /** Where a share from another app lands: it is saved at once and one sentence comes back. */
 export function SharePage({ search }: { search: string }) {
@@ -39,7 +22,9 @@ export function SharePage({ search }: { search: string }) {
     const title = q.get("title")?.trim() ?? "";
     const text = q.get("text")?.trim() ?? "";
     const url = q.get("url")?.trim() ?? "";
-    const hasFiles = !!q.get("files");
+    // How many files the service worker kept for the page, and how many it could not keep.
+    const kept = Number(q.get("files")) || 0;
+    const lost = Number(q.get("lost")) || 0;
     history.replaceState(null, "", "/share");
 
     // Many apps put the address inside the text. A short text around one address is a link.
@@ -51,11 +36,13 @@ export function SharePage({ search }: { search: string }) {
     const run = async () => {
       const outcomes: Outcome[] = [];
       if (body) outcomes.push(await saveText(body, "share", link ? title || rest || undefined : undefined));
-      if (hasFiles) {
-        const files = await sharedFiles();
-        setImages(files.some((f) => f.type.startsWith("image/")));
-        for (const f of files) outcomes.push(await saveFile(f, "share"));
-      }
+      // Files the service worker took from the share and left for the page to save. A cache that refuses to be read
+      // does not stop here: it is looked into again, and what still cannot be taken is counted below.
+      const files = kept ? await takeSharedFiles("caches" in window ? caches : undefined) : [];
+      setImages(files.some((f) => f.type.startsWith("image/")));
+      for (const f of files) outcomes.push(await saveFile(f, "share"));
+      // A file that came with the share and is not here was not saved: the sentence says so.
+      if (lost || files.length < kept) outcomes.push(lostFile());
       setResult(outcomes.length ? combine(outcomes) : { ok: false, sentence: t("share.nothing") });
     };
     if (body && !link && looksSecret(body, meta.get()?.shared_rules)) setAsk(() => run);

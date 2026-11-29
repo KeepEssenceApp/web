@@ -115,11 +115,34 @@ function NoDigest({ day, status }: { day: string; status: Status | undefined }) 
   );
 }
 
+interface DigestProps {
+  day: string;
+  beside?: boolean;
+  selected?: string | null;
+  embedded?: boolean;
+}
+
+/** Which of the two paging links had the keyboard when it was used, and the day it led to: there the same one gets it back. */
+type Paged = { current: { rel: "prev" | "next"; to: string } | null };
+
 /**
  * One daily digest: four parts in a fixed order, then "Read. Good night".
  * On a wide screen (`beside`) the item behind a line opens in the panel; `selected` is that item.
+ *
+ * Each day in the address is a page of its own (`key`): going to another day takes the day that was shown away at once,
+ * with everything that can be pressed on it, and the new day is read from nothing (QA #121). Before, the article of the
+ * day that was left stayed under the new address until the new day answered, and its "Read. Good night" marked the day
+ * that was left. The same day asked again (a refresh) is the same page and keeps its article until the answer.
  */
-export function DigestPage({ day, beside = false, selected, embedded = false }: { day: string; beside?: boolean; selected?: string | null; embedded?: boolean }) {
+export function DigestPage(props: DigestProps) {
+  const tick = useStore(refresh);
+  // Asked here, once for a refresh, and not again for every day that is opened.
+  const status = useLoad(api.status, [tick]);
+  const paged: Paged = useRef(null);
+  return <DayDigest key={props.day} {...props} status={status.data} paged={paged} />;
+}
+
+function DayDigest({ day, beside = false, selected, embedded = false, status, paged }: DigestProps & { status: Status | undefined; paged: Paged }) {
   // `embedded`: one day's digest inside the calendar's panel. The day is named above it, there
   // is no page head and no paging, and a line's item opens beside that day's digest.
   const base = beside || embedded ? (day === "latest" ? "/digest" : `/digest/${day}`) : undefined;
@@ -127,7 +150,6 @@ export function DigestPage({ day, beside = false, selected, embedded = false }: 
   // `round`: the refresh this digest was asked for. A digest read before a refresh stays on the page until the one of the
   // refresh answers; the list of dates beside it must not take the old one for this refresh's (QA #114).
   const digest = useLoad<Read>(() => api.digest(day).then((dg) => ({ ...dg, round: tick })), [day, tick]);
-  const status = useLoad(api.status, [tick]);
   const [busy, run] = useBusy();
   // An action shows at once: the card moves to the rest before the core has answered.
   const act = itemActions(digest.reload, (id, change) => {
@@ -177,6 +199,24 @@ export function DigestPage({ day, beside = false, selected, embedded = false }: 
     if (inRest && restRef.current) restRef.current.open = true;
   }, [inRest]);
 
+  // The paging link that had the keyboard is gone with the day it was on (the page of that day is taken away). When the day
+  // it led to is here, the link of the same direction takes the keyboard, so paging on with Enter still works. Only when
+  // nothing else has it by then, and without moving the page.
+  const articleRef = useRef<HTMLElement>(null);
+  const answered = !!d || digest.error !== null;
+  useEffect(() => {
+    if (!answered) return;
+    const from = paged.current;
+    paged.current = null;
+    const held = document.activeElement;
+    if (!from || from.to !== day || (held && held !== document.body)) return;
+    const links = articleRef.current?.querySelector("nav.pager");
+    (links?.querySelector<HTMLElement>(`a[rel="${from.rel}"]`) ?? links?.querySelector<HTMLElement>("a"))?.focus({ preventScroll: true });
+  }, [answered]);
+  const turn = (ev: MouseEvent, rel: "prev" | "next", to: string) => {
+    paged.current = document.activeElement === ev.currentTarget ? { rel, to } : null;
+  };
+
   const restore = (r: DigestRest) => act.restore(r.item_id, { signal: (r.signal as Signal | null) ?? null, in_queue: r.in_queue });
   const markRead = (dg: Read) =>
     run("read", async () => {
@@ -194,13 +234,13 @@ export function DigestPage({ day, beside = false, selected, embedded = false }: 
           embedded ? (
             <p class="quiet">{t("digest.none_day")}</p>
           ) : (
-            <NoDigest day={day} status={status.data} />
+            <NoDigest day={day} status={status} />
           )
         ) : (
           <Loading error={digest.error} />
         )
       ) : (
-        <article class="stack loose" data-day={d.day}>
+        <article class="stack loose" data-day={d.day} ref={articleRef}>
           <header class="stack tight">
             <div class="row spread">
               {embedded ? <h2 class="label">{t("calendar.day_digest")}</h2> : <h2 class="digest-day">{dayName(d.day)}</h2>}
@@ -267,14 +307,14 @@ export function DigestPage({ day, beside = false, selected, embedded = false }: 
 
           {!embedded && <nav class="row spread pager" aria-label={t("nav.digest")}>
             {d.previous_day ? (
-              <a class="link" href={`/digest/${d.previous_day}`} rel="prev">
+              <a class="link" href={`/digest/${d.previous_day}`} rel="prev" onClick={(ev) => turn(ev, "prev", d.previous_day!)}>
                 ‹ {t("digest.older")}
               </a>
             ) : (
               <span />
             )}
             {d.next_day && (
-              <a class="link" href={`/digest/${d.next_day}`} rel="next">
+              <a class="link" href={`/digest/${d.next_day}`} rel="next" onClick={(ev) => turn(ev, "next", d.next_day!)}>
                 {t("digest.newer")} ›
               </a>
             )}

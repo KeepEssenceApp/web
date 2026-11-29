@@ -153,6 +153,7 @@ export const en: Record<keyof typeof zh, string> = {
   "item.set_by_sorting": "Set when the item was sorted. Choose another to change it.",
   "item.sorted_now": "This item was sorted: it is kept for {n} day{s:n}.",
   "item.sorted_now_kept": "This item was sorted: it is never deleted.",
+  "item.saving": "Saving the change…",
 
   "dive.title": "Deep dive",
   "dive.queue": "Add to the deep-dive queue",
@@ -473,6 +474,7 @@ export const en: Record<keyof typeof zh, string> = {
 
   "share.go_today": "Go to Today",
   "share.nothing": "Nothing to save was received.",
+  "share.file_lost": "The file did not arrive",
   "save_only.hint": "This device has the Save only permission: it can save and sees no content.",
 
   // QA #24 to #26: the panels on wide screens, the calendar's day, the account's data.
