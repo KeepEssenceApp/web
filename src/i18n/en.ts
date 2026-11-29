@@ -173,6 +173,7 @@ export const en: Record<keyof typeof zh, string> = {
   "ask.kept": "Saved as a note.",
   "ask.see_note": "See the note",
   "ask.note_question": "Asked: {q}",
+  "ask.sent": "When you ask, this item (with its analysis and deep read), the earlier questions and answers on this page, your rules and preference note (if you have one), and excerpts from your related notes are sent to the model service.",
   "ask.hint": "What is asked and answered here is not kept: it is gone when you leave this page. Save an answer as a note to keep it.",
   "ask.left": "{n} question{s:n} left today.",
   "dive.title": "Deep dive",

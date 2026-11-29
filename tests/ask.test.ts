@@ -4,6 +4,7 @@ import { historyOf, readSentence } from "../src/ask-turns";
 import { en } from "../src/i18n/en";
 import { fill } from "../src/i18n/fill";
 import { zh } from "../src/i18n/zh";
+import { read } from "./helpers";
 
 /** The interface's own words, as `t` gives them, without the page. */
 const words = (dict: Record<string, string>) => (key: string, vars?: Record<string, string | number>) => fill(dict[key], vars);
@@ -44,6 +45,40 @@ describe("what the assistant was given, in one sentence", () => {
     const all = { analysis: true, deep_read: true, rules: true, preference: true, notes: [{ id: "n1", title: "茶" }, { id: "n2", title: "水壶" }] };
     expect(readSentence(all, words(zh))).toBe("它读了这一条、它的解读、它的精读、你的规则、你的偏好说明、你的 2 份笔记（茶、水壶）。");
     expect(readSentence(all, words(en))).toBe("It read this item, its analysis, its deep read, your rules, your preference note, 2 of your notes (茶, 水壶).");
+  });
+});
+
+describe("the line under the question box, on what a question takes to the model service", () => {
+  // What the core may give the assistant besides the item's own text is the contract's AskAnswer.read. Each of
+  // those has its word in the line; a kind this table does not know fails here, so the line is looked at again.
+  const named: Record<string, { zh: string; en: string }> = {
+    analysis: { zh: "解读", en: "analysis" },
+    deep_read: { zh: "精读", en: "deep read" },
+    rules: { zh: "你的规则", en: "your rules" },
+    preference: { zh: "偏好说明", en: "preference note" },
+    notes: { zh: "笔记的摘录", en: "excerpts from your related notes" },
+  };
+  const contract = read("contract/openapi.yaml");
+  const answer = contract.slice(contract.indexOf("\n    AskAnswer:"));
+  const kinds = answer.match(/\n {8}read:[\s\S]*?\n {10}required: \[([^\]]+)\]/)?.[1].split(",").map((k) => k.trim());
+
+  it("names the item, the earlier turns, and each thing the contract lets an answer be given", () => {
+    expect(kinds).toEqual(Object.keys(named));
+    for (const kind of kinds!) {
+      expect(zh["ask.sent"], kind).toContain(named[kind].zh);
+      expect(en["ask.sent"], kind).toContain(named[kind].en);
+    }
+    expect(zh["ask.sent"]).toContain("这一条");
+    expect(zh["ask.sent"]).toContain("前几轮问答");
+    expect(en["ask.sent"]).toContain("this item");
+    expect(en["ask.sent"]).toContain("earlier questions and answers");
+  });
+
+  it("says where it goes in the words Project fixed, and is one sentence", () => {
+    expect(zh["ask.sent"]).toMatch(/^提问时，这一条.*会发送给模型服务。$/);
+    expect(en["ask.sent"]).toMatch(/^When you ask, this item.* are sent to the model service\.$/);
+    expect(zh["ask.sent"].match(/。/g)).toHaveLength(1);
+    expect(en["ask.sent"].match(/\./g)).toHaveLength(1);
   });
 });
 

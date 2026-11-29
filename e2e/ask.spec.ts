@@ -8,6 +8,10 @@ test.beforeEach(async ({ request }) => reset(request));
 
 const Q1 = "这个结论根据原文哪一段？";
 const Q2 = "它适用于我之前说的小团队场景吗？";
+// The line under the question box (project#4, notice "c"): what a question takes with it to the model service.
+const SENT_ZH = "提问时，这一条（连同它的解读和精读）、本页前几轮问答、你的规则和偏好说明（有的话）、有关笔记的摘录会发送给模型服务。";
+const SENT_EN =
+  "When you ask, this item (with its analysis and deep read), the earlier questions and answers on this page, your rules and preference note (if you have one), and excerpts from your related notes are sent to the model service.";
 
 async function ask(page: Page, question: string) {
   await page.getByTestId("ask-box").fill(question);
@@ -75,6 +79,56 @@ test("W15: from Today, 'Deep dive' on an item offers asking the built-in assista
   await page.locator('[data-item="it_worth"] .actions button', { hasText: "深挖" }).click();
   await expect(page.getByRole("dialog").getByRole("button", { name: "加入深挖队列" })).toBeVisible();
   await expect(page.getByRole("dialog").getByRole("button", { name: "问内置助手" })).toHaveCount(0);
+});
+
+test("W15: before anything is asked, a line under the box says what a question takes to the model service, whichever way the box was reached", async ({ page, request }) => {
+  const top = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+  async function seen() {
+    const line = page.getByTestId("ask-sent");
+    await expect(line).toHaveText(SENT_ZH);
+    await expect(line).toBeVisible();
+    // Under the box and its button, above the sentence on what is kept; the box is described by it for a screen reader.
+    const [box, send, sent, hint] = await Promise.all(["ask-box", "ask-send", "ask-sent", "ask-hint"].map(top));
+    expect(sent.y).toBeGreaterThanOrEqual(Math.max(box.y + box.height, send.y + send.height));
+    expect(hint.y).toBeGreaterThanOrEqual(sent.y + sent.height);
+    expect(await page.getByTestId("ask-box").getAttribute("aria-describedby")).toBe(await line.getAttribute("id"));
+    await expect(page.locator("#ask-sent")).toHaveCount(1);
+    // W14: the line wraps inside the panel.
+    const panel = await top("ask");
+    expect(sent.x).toBeGreaterThanOrEqual(panel.x);
+    expect(sent.x + sent.width).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+
+  // 1. The panel under the reading, on the item's page. Nothing has been asked.
+  await signIn(page, "/item/it_worth");
+  await seen();
+  expect((await state(request)).ask_requests).toEqual([]);
+
+  // 2. From the deep-dive sheet: the same box, the same line, on the screen with it.
+  await page.goto("/");
+  await page.locator('[data-item="it_worth"] .actions button', { hasText: "深挖" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "问内置助手" }).click();
+  await expect(page.getByTestId("ask-box")).toBeFocused();
+  await seen();
+  await expect(page.getByTestId("ask-sent")).toBeInViewport();
+  // And readable as it stands, with no scrolling: nothing lies over its first or its last line (on a phone the bar of
+  // actions is fixed to the bottom of the screen).
+  const covered = await page.getByTestId("ask-sent").evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return [r.top + 4, r.top + r.height / 2, r.bottom - 4].filter((y) => !el.contains(document.elementFromPoint(r.left + r.width / 2, y))).length;
+  });
+  expect(covered).toBe(0);
+  expect((await state(request)).ask_requests).toEqual([]);
+
+  // It stays there while a question is out, after an answer, and after one that failed.
+  await ask(page, Q1);
+  await expect(page.getByTestId("ask-answer")).toHaveCount(1);
+  await seen();
+  await request.post("/__test/ask", { data: { no_answer: true } });
+  await ask(page, Q2);
+  await expect(page.getByTestId("ask-fail")).toBeVisible();
+  await seen();
 });
 
 test("W15: an answer is kept only when the user saves it as a note, signed by the built-in assistant", async ({ page, request }) => {
@@ -160,4 +214,5 @@ test("W15: in English", async ({ page, request }) => {
   await expect(page.getByTestId("ask-read").first()).toContainText("It read this item, its analysis, your rules.");
   await expect(page.getByTestId("ask-keep")).toHaveText("Save as a note");
   await expect(page.getByTestId("ask-hint")).toContainText("is not kept");
+  await expect(page.getByTestId("ask-sent")).toHaveText(SENT_EN);
 });

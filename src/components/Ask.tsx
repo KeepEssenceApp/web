@@ -139,6 +139,7 @@ export function Ask({ item }: { item: ItemDetail }) {
           value={draft}
           placeholder={t("ask.placeholder")}
           aria-label={t("ask.placeholder")}
+          aria-describedby="ask-sent"
           // While the answer is awaited the box cannot be changed, and keeps the keyboard if it had it: the next question
           // can be typed as soon as the answer is there (a disabled box would drop the keyboard each time).
           readOnly={asking !== null}
@@ -162,6 +163,10 @@ export function Ask({ item }: { item: ItemDetail }) {
           {fail}
         </p>
       )}
+      {/* Said before the first question, under the one box both ways in lead to: what a question takes with it to the model service. */}
+      <p class="quiet small" id="ask-sent" data-testid="ask-sent">
+        {t("ask.sent")}
+      </p>
       <p class="quiet small" data-testid="ask-hint">
         {t("ask.hint")}
         {typeof left === "number" && left <= 10 ? ` ${t("ask.left", { n: left })}` : ""}
