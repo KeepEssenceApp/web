@@ -100,7 +100,8 @@ async function drop(page: Page, kind: Kind) {
   // The inbox has to be on the page before anything can be dropped on it. Right after a page.goto it is
   // not there yet for a moment (the app is still drawing), and a drop on nothing failed the test with
   // "Cannot read properties of null (reading 'dispatchEvent')": 1 run in 15 on the phone profile.
-  await page.locator(".inbox").waitFor({ state: "attached" });
+  // The same wait dropBroken() below already makes; no fixed pause.
+  await expect(page.locator(".inbox")).toBeVisible();
   await page.evaluate(async (k) => {
     let file: File;
     if (typeof k === "object") {
