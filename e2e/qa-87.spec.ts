@@ -97,6 +97,10 @@ const animatedWebp = (picture: Buffer, frames: number) => riff(vp8x(0x02), riffC
 type Kind = "png" | "txt" | "pdf" | { gif: string } | { bytes: string; name: string; type: string };
 /** Puts one file on the inbox the way a drop does. */
 async function drop(page: Page, kind: Kind) {
+  // The inbox has to be on the page before anything can be dropped on it. Right after a page.goto it is
+  // not there yet for a moment (the app is still drawing), and a drop on nothing failed the test with
+  // "Cannot read properties of null (reading 'dispatchEvent')": 1 run in 15 on the phone profile.
+  await page.locator(".inbox").waitFor({ state: "attached" });
   await page.evaluate(async (k) => {
     let file: File;
     if (typeof k === "object") {
