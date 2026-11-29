@@ -13,11 +13,14 @@
 //   7. after an answer was lost, a try with no connection does not turn the entry that is there into "not saved";
 //   8. a text and a file together (Project's item 7): what was confirmed leaves the box, what was not waits in it and
 //      is the only thing Save sends again; (a) the file's answer lost, (b) the text's answer lost, (c) both confirmed.
+//   12. two files with equal bytes and other names in one press (Project's comment 7250728149): each is a save of its
+//       own; the one whose answer was lost goes again under its own key, and the list ends with one of each.
 // The share page (Project's item 8), which has "Try again" for what is not confirmed:
 //   9.  (a) a text and a picture, the picture's answer lost after the write;
 //   10. (b) an address alone, its answer lost after the write, and the button held back while the save runs;
 //   11. (c) everything confirmed, a share with nothing in it, and a share whose only loss is a file that never reached
 //       the page (QA #120): no button.
+//   13. a share with two files of equal bytes and other names: as 12, with "Try again".
 // The core's own refusal of a save is e2e/qa-46.spec.ts (1 and 4, the JSON 502).
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { FAKE, credentialOf, openInbox, reset, signIn, state } from "./helpers";
@@ -59,10 +62,11 @@ interface Lost {
   release: () => void;
 }
 /**
- * The first `times` saves of this kind do not bring the core's answer back. `after`: the core carries the request out
- * first. `before`: the request does not reach the core. Every later save goes through, once `hold` (if given) lets it.
+ * Saves of this kind that do not bring the core's answer back: `times` of them (one unless said), after the first
+ * `skip` (none unless said). `after`: the core carries the request out first. `before`: the request does not reach the
+ * core. Every other save goes through, the later ones once `hold` (if given) lets them.
  */
-async function lose(page: Page, kind: Kind, when: "after" | "before", instead: Instead, times = 1, hold = false): Promise<Lost> {
+async function lose(page: Page, kind: Kind, when: "after" | "before", instead: Instead, { times = 1, skip = 0, hold = false } = {}): Promise<Lost> {
   let release = () => {};
   const gate = hold ? new Promise<void>((done) => (release = done)) : Promise.resolve();
   const lost: Lost = { keys: [], items: [], release: () => release() };
@@ -76,8 +80,9 @@ async function lose(page: Page, kind: Kind, when: "after" | "before", instead: I
     const req = route.request();
     if (req.method() !== "POST" || (req.postDataJSON() ?? {}).kind !== kind) return route.fallback();
     lost.keys.push(req.headers()["idempotency-key"] ?? "");
-    if (lost.keys.length > times) {
-      // Let through by the browser itself, so that a browser with no connection still fails it.
+    // Let through by the browser itself, so that a browser with no connection still fails it.
+    if (lost.keys.length <= skip) return route.fallback();
+    if (lost.keys.length > skip + times) {
       await gate;
       return route.fallback();
     }
@@ -91,61 +96,82 @@ async function lose(page: Page, kind: Kind, when: "after" | "before", instead: I
 }
 
 const KINDS = ["text", "link", "file", "image"] as const;
+interface Entry {
+  id: string;
+  title: string;
+}
 interface Held {
   /** The entries, by kind. */
-  ids: Record<Kind, string[]>;
+  entries: Record<Kind, Entry[]>;
   /** The files stored. */
   stored: number;
 }
 /** What the account holds now. The fake's seed has entries of its own. */
 async function held(page: Page, request: APIRequestContext): Promise<Held> {
   const headers = { Authorization: `Bearer ${await credentialOf(page)}` };
-  const items = (await (await request.get("/v1/items?state=today&limit=100", { headers })).json()).items as { id: string; kind: string }[];
-  const of = (kind: Kind) => items.filter((i) => i.kind === kind).map((i) => i.id);
-  return { ids: { text: of("text"), link: of("link"), file: of("file"), image: of("image") }, stored: (await state(request)).counts.assets as number };
+  const items = (await (await request.get("/v1/items?state=today&limit=100", { headers })).json()).items as (Entry & { kind: string })[];
+  const of = (kind: Kind) => items.filter((i) => i.kind === kind).map(({ id, title }) => ({ id, title }));
+  return { entries: { text: of("text"), link: of("link"), file: of("file"), image: of("image") }, stored: (await state(request)).counts.assets as number };
 }
 /** How many entries of each kind, and how many stored files, the account gained since `before`, leaving out what did not change. */
 async function gained(page: Page, request: APIRequestContext, before: Held): Promise<Partial<Record<Kind | "stored", number>>> {
   const now = await held(page, request);
   const out: Partial<Record<Kind | "stored", number>> = {};
-  for (const k of KINDS) if (now.ids[k].length !== before.ids[k].length) out[k] = now.ids[k].length - before.ids[k].length;
+  for (const k of KINDS) if (now.entries[k].length !== before.entries[k].length) out[k] = now.entries[k].length - before.entries[k].length;
   if (now.stored !== before.stored) out.stored = now.stored - before.stored;
   return out;
 }
-/** The entries of this kind the account has now and did not have at `before`. */
+/** The entries of this kind the account has now and did not have at `before`, in the order of their titles. */
+async function addedEntries(page: Page, request: APIRequestContext, before: Held, kind: Kind): Promise<Entry[]> {
+  const had = new Set(before.entries[kind].map((e) => e.id));
+  return (await held(page, request)).entries[kind].filter((e) => !had.has(e.id)).sort((a, b) => a.title.localeCompare(b.title));
+}
+/** Their ids. */
 async function added(page: Page, request: APIRequestContext, before: Held, kind: Kind): Promise<string[]> {
-  return (await held(page, request)).ids[kind].filter((id) => !before.ids[kind].includes(id));
+  return (await addedEntries(page, request, before, kind)).map((e) => e.id);
 }
 
-/** The share sheet's POST with a text and a picture, taken by the service worker. */
-async function shareWithPicture(page: Page, text: string) {
+/** A file a share carries: a picture drawn here, or a Markdown file with these words. */
+type Shared = { name: string; picture: true } | { name: string; markdown: string };
+/** The share sheet's POST, taken by the service worker: a text if given, and the files. */
+async function share(page: Page, shape: { text?: string; files: Shared[] }) {
   await expect.poll(() => page.evaluate(async () => !!navigator.serviceWorker.controller)).toBe(true);
-  await page.evaluate(async (text) => {
+  await page.evaluate(async (shape) => {
     const form = document.createElement("form");
     form.method = "post";
     form.action = "/share";
     form.enctype = "multipart/form-data";
-    const field = document.createElement("input");
-    field.type = "hidden";
-    field.name = "text";
-    field.value = text;
-    form.append(field);
+    if (shape.text) {
+      const field = document.createElement("input");
+      field.type = "hidden";
+      field.name = "text";
+      field.value = shape.text;
+      form.append(field);
+    }
     const input = document.createElement("input");
     input.type = "file";
     input.name = "files";
-    const canvas = document.createElement("canvas");
-    canvas.width = 384;
-    canvas.height = 256;
-    canvas.getContext("2d")!.fillRect(40, 40, 200, 120);
-    const blob: Blob = await new Promise((res) => canvas.toBlob((b) => res(b!), "image/png"));
     const data = new DataTransfer();
-    data.items.add(new File([blob], "synthetic-picture.png", { type: "image/png" }));
+    for (const f of shape.files) {
+      if ("picture" in f) {
+        const canvas = document.createElement("canvas");
+        canvas.width = 384;
+        canvas.height = 256;
+        canvas.getContext("2d")!.fillRect(40, 40, 200, 120);
+        const blob: Blob = await new Promise((res) => canvas.toBlob((b) => res(b!), "image/png"));
+        data.items.add(new File([blob], f.name, { type: "image/png" }));
+      } else data.items.add(new File([f.markdown], f.name, { type: "text/markdown" }));
+    }
     input.files = data.files;
     form.append(input);
     document.body.append(form);
     form.submit();
-  }, text);
+  }, shape);
 }
+const PICTURE: Shared = { name: "synthetic-picture.png", picture: true };
+/** Two files as a user picks them together: equal bytes, other names. */
+const PART_A = "part-a.md";
+const PART_B = "part-b.md";
 
 for (const lang of ["zh", "en"] as const) {
   const w = WORDS[lang];
@@ -255,7 +281,7 @@ for (const lang of ["zh", "en"] as const) {
       await signIn(page);
       const before = await held(page, request);
       // Nothing is lost here: the keys are read off the requests.
-      const lost = await lose(page, "text", "after", "page", 0);
+      const lost = await lose(page, "text", "after", "page", { times: 0 });
       for (const n of [1, 2]) {
         await openInbox(page);
         await expect(box(page)).toHaveValue("");
@@ -346,7 +372,7 @@ for (const lang of ["zh", "en"] as const) {
     test("8a. a text and a Markdown file together, the file's answer is lost after the write: both are said, only the file waits in the box, Save again sends only the file under its key, one of each", async ({ page, request }) => {
       await signIn(page);
       const before = await held(page, request);
-      const text = await lose(page, "text", "after", "page", 0);
+      const text = await lose(page, "text", "after", "page", { times: 0 });
       const file = await lose(page, "file", "after", "page");
       await openInbox(page);
       await box(page).fill(TYPED);
@@ -373,7 +399,7 @@ for (const lang of ["zh", "en"] as const) {
       await signIn(page);
       const before = await held(page, request);
       const text = await lose(page, "text", "after", "page");
-      const file = await lose(page, "file", "after", "page", 0);
+      const file = await lose(page, "file", "after", "page", { times: 0 });
       await openInbox(page);
       await box(page).fill(TYPED);
       await chooseMarkdown(page);
@@ -412,9 +438,9 @@ for (const lang of ["zh", "en"] as const) {
     test("9. a share with a text and a picture, the picture's answer is lost after the write: saved and not known, Try again sends only the picture under its key, one of each", async ({ page, request }) => {
       await signIn(page);
       const before = await held(page, request);
-      const text = await lose(page, "text", "after", "page", 0);
+      const text = await lose(page, "text", "after", "page", { times: 0 });
       const picture = await lose(page, "image", "after", "page");
-      await shareWithPicture(page, SHARED);
+      await share(page, { text: SHARED, files: [PICTURE] });
       await shareSays(page, `${w.saved} ${w.unsure}`, false);
       expect(await gained(page, request, before)).toEqual({ text: 1, image: 1, stored: 1 });
       await expect(again(page)).toHaveText(w.again);
@@ -436,7 +462,7 @@ for (const lang of ["zh", "en"] as const) {
     test("10. a share of an address alone, its answer is lost after the write: not known, Try again is held back while it runs, then saved, one entry, the same key", async ({ page, request }) => {
       await signIn(page);
       const before = await held(page, request);
-      const lost = await lose(page, "link", "after", "page", 1, true);
+      const lost = await lose(page, "link", "after", "page", { hold: true });
       await page.goto(`/share?url=${encodeURIComponent(ADDRESS)}`);
       await shareSays(page, w.unsure, false);
       expect(await gained(page, request, before)).toEqual({ link: 1 });
@@ -462,7 +488,7 @@ for (const lang of ["zh", "en"] as const) {
     test("11. nothing to try again: everything confirmed, a share with nothing in it, and a share that only lost a file on the way", async ({ page, request }) => {
       await signIn(page);
       const before = await held(page, request);
-      await shareWithPicture(page, SHARED);
+      await share(page, { text: SHARED, files: [PICTURE] });
       await shareSays(page, w.saved, true);
       await expect(again(page)).toHaveCount(0);
       expect(await gained(page, request, before)).toEqual({ text: 1, image: 1, stored: 1 });
@@ -477,5 +503,68 @@ for (const lang of ["zh", "en"] as const) {
       await expect(again(page)).toHaveCount(0);
       expect(await gained(page, request, before)).toEqual({ text: 1, link: 1, image: 1, stored: 1 });
     });
+
+    // Which of the two loses its answer: the first file's save (A) or the second (B).
+    for (const [which, skip, firstSentence] of [
+      ["A", 0, `${w.unsure} ${w.saved}`],
+      ["B", 1, `${w.saved} ${w.unsure}`],
+    ] as const) {
+      const lostName = which === "A" ? PART_A : PART_B;
+      /** The keys on the wire: A's, B's, and again the key of the one that was sent again. The entries: one of each, each with its own id. */
+      async function oneOfEach(page: Page, request: APIRequestContext, before: Held, lost: Lost) {
+        expect(lost.keys).toHaveLength(3);
+        expect(lost.keys[1]).not.toBe(lost.keys[0]);
+        expect(lost.keys[2]).toBe(lost.keys[skip]);
+        const entries = await addedEntries(page, request, before, "file");
+        expect(entries.map((e) => e.title)).toEqual([PART_A, PART_B]);
+        expect(entries[0].id).not.toBe(entries[1].id);
+        // The one whose answer was lost is the item the core named in that answer.
+        expect(entries[skip].id).toBe(lost.items[0]);
+        expect(await gained(page, request, before)).toEqual({ file: 2, stored: 1 });
+      }
+
+      test(`12${which.toLowerCase()}. the inbox, two files with equal bytes and other names, ${which}'s answer is lost after the write: the other is an entry of its own, only ${which} waits and goes again under its own key, one of each`, async ({ page, request }) => {
+        await signIn(page);
+        const before = await held(page, request);
+        const lost = await lose(page, "file", "after", "page", { skip });
+        await openInbox(page);
+        await page.getByTestId("inbox-file").setInputFiles([
+          { name: PART_A, mimeType: "text/markdown", buffer: Buffer.from(MARKDOWN) },
+          { name: PART_B, mimeType: "text/markdown", buffer: Buffer.from(MARKDOWN) },
+        ]);
+        await expect(files(page)).toHaveCount(2);
+        await saveButton(page).click();
+        await boxSays(page, firstSentence);
+        // Both are in the core, each as its own entry. Only the one that is not confirmed is left in the box.
+        expect(await gained(page, request, before)).toEqual({ file: 2, stored: 1 });
+        await expect(files(page)).toHaveCount(1);
+        await expect(files(page)).toContainText(lostName);
+
+        await saveButton(page).click();
+        await expect(said(page)).toHaveText(w.saved);
+        await expect(sheet(page)).toHaveCount(0);
+        await oneOfEach(page, request, before, lost);
+      });
+
+      test(`13${which.toLowerCase()}. a share with two files of equal bytes and other names, ${which}'s answer is lost after the write: the other is an entry of its own, Try again sends only ${which} under its own key, one of each`, async ({ page, request }) => {
+        await signIn(page);
+        const before = await held(page, request);
+        const lost = await lose(page, "file", "after", "page", { skip });
+        await share(page, {
+          files: [
+            { name: PART_A, markdown: MARKDOWN },
+            { name: PART_B, markdown: MARKDOWN },
+          ],
+        });
+        await shareSays(page, firstSentence, false);
+        expect(await gained(page, request, before)).toEqual({ file: 2, stored: 1 });
+        await expect(again(page)).toBeEnabled();
+
+        await again(page).click();
+        await shareSays(page, w.saved, true);
+        await expect(again(page)).toHaveCount(0);
+        await oneOfEach(page, request, before, lost);
+      });
+    }
   });
 }

@@ -44,28 +44,41 @@ function unsure(): Outcome {
 class Unsure extends Error {}
 
 /**
- * One Idempotency-Key for each thing being saved, by what it is: the request for a text or a link, the bytes and the
- * entry for a file. It is kept from the first try until the core has answered that the save went through, so every
- * further try of the same thing is the same request to the core: one that already went through gives its first answer
- * again and adds nothing, one that did not is carried out. Once the core has said so the key is let go, and saving the
- * same thing again is a new save. Kept for as long as the page is open, and nowhere else (web#49).
+ * One Idempotency-Key for each thing being saved. It is kept from the first try until the core has answered that the
+ * save went through, so every further try of the same thing is the same request to the core: one that already went
+ * through gives its first answer again and adds nothing, one that did not is carried out. Once the core has said so the
+ * key is let go, and saving the same thing again is a new save. Kept for as long as the page is open, and nowhere else
+ * (web#49).
+ *
+ * What "the same thing" is: a text or an address is the same by what is sent for it (the words or the address, the
+ * title, the entry). A file is the same only as the part the user picked, the `File` the page keeps while it waits to
+ * be tried again: two files of one press are two saves even when their bytes are equal, and their names too.
  *
  * `open`: a try under this key was sent and no answer of the core's came back, so the thing may be saved already. From
  * then until the core answers, only the core can say that it is not.
  */
-const held = new Map<string, { key: string; open: boolean }>();
-const mayBeSaved = (input: string) => held.get(input)?.open === true;
+interface Attempt {
+  key: string;
+  open: boolean;
+}
+type Thing = string | File;
+const texts = new Map<string, Attempt>();
+const files = new WeakMap<File, Attempt>();
+const attemptOf = (thing: Thing) => (typeof thing === "string" ? texts.get(thing) : files.get(thing));
+const mayBeSaved = (thing: Thing) => attemptOf(thing)?.open === true;
 
 type Save = Parameters<typeof api.save>[0];
 
-async function send(input: string, body: Save) {
-  const mine = held.get(input) ?? { key: crypto.randomUUID(), open: false };
-  held.set(input, mine);
+async function send(thing: Thing, body: Save) {
+  const mine = attemptOf(thing) ?? { key: crypto.randomUUID(), open: false };
+  if (typeof thing === "string") texts.set(thing, mine);
+  else files.set(thing, mine);
   // Read before the request: with no connection at all it does not leave, and "not saved" is then what is known of this try.
   const cut = typeof navigator !== "undefined" && navigator.onLine === false;
   try {
     const res = await api.save(body, mine.key);
-    held.delete(input);
+    if (typeof thing === "string") texts.delete(thing);
+    else files.delete(thing);
     return res;
   } catch (err) {
     // "Not saved" is said for two failures only: the one the core stated itself, and a request that never left, as
@@ -96,8 +109,6 @@ export async function saveText(raw: string, entry: string, title?: string): Prom
 
 export async function saveFile(file: File, entry: string): Promise<Outcome> {
   const max = limit("asset_max_bytes", 3145728);
-  /** What this file is as a thing to save, once its bytes have been read. */
-  let input = "";
   try {
     let blob: Blob = file;
     let type = file.type || (/\.(md|markdown)$/i.test(file.name) ? "text/markdown" : "");
@@ -105,8 +116,7 @@ export async function saveFile(file: File, entry: string): Promise<Outcome> {
     // An animation (a GIF, an APNG, an animated WebP) is kept as one still picture. Say so only when the file really holds
     // more than one, counted from its bytes and not from its type, and not that it is the "first" of them: what is known
     // is that one picture is kept (QA #87).
-    const original = isImage ? await file.arrayBuffer() : null;
-    const animation = original !== null && imageFrames(new Uint8Array(original)) > 1;
+    const animation = isImage && imageFrames(new Uint8Array(await file.arrayBuffer())) > 1;
     if (isImage) {
       // Every image goes up as WebP with the long edge at the contract's limit.
       blob = await toWebp(file, imageLongEdge(), max);
@@ -115,10 +125,7 @@ export async function saveFile(file: File, entry: string): Promise<Outcome> {
     if (!ASSET_TYPES.includes(type)) return failed(t("inbox.bad_type"));
     if (blob.size > max) return failed(t("inbox.too_large", { mib: mib(max) }));
     const bytes = await blob.arrayBuffer();
-    const sha256 = await sha256Hex(bytes);
-    // What makes two saves the same file is the file as it was chosen, not what a picture was turned into on the way.
-    input = `file ${original ? await sha256Hex(original) : sha256} ${entry}`;
-    const asset = await api.requestUpload({ sha256, bytes: blob.size, content_type: type });
+    const asset = await api.requestUpload({ sha256: await sha256Hex(bytes), bytes: blob.size, content_type: type });
     if (asset.status === "upload" && asset.upload_url) {
       // The bytes go to the signed address, outside `api`, so a refusal there brings no sentence this page can show:
       // what comes back is in the browser's language, not the interface's, or is not the core's at all. The reason is
@@ -130,11 +137,11 @@ export async function saveFile(file: File, entry: string): Promise<Outcome> {
         // No answer at all: the same as any other request that did not get through.
         throw new ApiError(0, "offline", "");
       }
-      if (!put.ok) return mayBeSaved(input) ? unsure() : failed(t("inbox.upload_failed"));
+      if (!put.ok) return mayBeSaved(file) ? unsure() : failed(t("inbox.upload_failed"));
       await api.completeUpload(asset.asset_id);
     }
     // `over_quota`: nothing is uploaded; the core still records the item and says so.
-    const res = await send(input, {
+    const res = await send(file, {
       kind: isImage ? "image" : "file",
       asset_id: asset.asset_id,
       title: file.name && !/^image\.\w+$/.test(file.name) ? file.name.slice(0, 300) : undefined,
@@ -146,7 +153,7 @@ export async function saveFile(file: File, entry: string): Promise<Outcome> {
   } catch (err) {
     // A step before the save itself that fails on a later try (the upload address, the bytes) does not make an earlier
     // try, which may have gone through, not saved.
-    if (err instanceof Unsure || (mayBeSaved(input) && !(err instanceof ApiError && err.stated))) return unsure();
+    if (err instanceof Unsure || (mayBeSaved(file) && !(err instanceof ApiError && err.stated))) return unsure();
     return failed(err instanceof Error && err.message === "webp" ? t("inbox.bad_type") : errText(err));
   }
 }

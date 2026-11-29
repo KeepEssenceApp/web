@@ -50,7 +50,11 @@ const WORDS = {
 
 const NOTE = "一段合成的文字，从收件区存入。Synthetic note.";
 const ADDRESS = "https://example.com/web-49";
-const markdown = (name = "note.md") => new File(["# 合成的 Markdown\n\n一段文字，作为文件存入。\n"], name, { type: "text/markdown" });
+/**
+ * A Markdown file as the user picked it. A page keeps the `File` for as long as it waits to be tried again, and a try
+ * of the same file is a try with that same `File`: so a case makes its file once and saves that one again.
+ */
+const markdown = (name = "note.md", words = "一段文字，作为文件存入。") => new File([`# 合成的 Markdown\n\n${words}\n`], name, { type: "text/markdown" });
 
 /** What stands between the page and the core for one request to `POST /v1/items`. */
 type Fault =
@@ -151,6 +155,12 @@ async function standIn(input: RequestInfo | URL, init: RequestInit = {}): Promis
 const hook = async (method: string, path: string, body?: unknown) =>
   upstream(method, new URL(path, ORIGIN), new Headers(body === undefined ? {} : { "content-type": "application/json" }), body === undefined ? null : new TextEncoder().encode(JSON.stringify(body)));
 const state = async () => (await (await hook("GET", "/__test/state")).json()) as { counts: { items: number; assets: number }; last_saved: { kind: string; entry: string | null } | null };
+/** The file entries the account holds, as the core lists them: each with its id and its title. */
+const fileEntries = async () => {
+  const res = await upstream("GET", new URL("/v1/items?state=today&limit=100", ORIGIN), new Headers({ authorization: `Bearer ${kept.get("ke.credential")}` }), null);
+  const { items } = (await res.json()) as { items: { id: string; kind: string; title: string }[] };
+  return items.filter((i) => i.kind === "file").map(({ id, title }) => ({ id, title }));
+};
 
 let save: typeof import("../src/save");
 let i18n: typeof import("../src/i18n");
@@ -209,11 +219,17 @@ function plain(sentence: string, lang: Lang) {
   if (lang === "zh") expect(sentence).not.toMatch(/[A-Za-z]/);
 }
 
-/** The three things QA's matrix saves: a plain text, a Markdown file, an address. */
+/** The three things QA's matrix saves: a plain text, a Markdown file, an address. Each gives what Save does with it, press after press. */
 const INPUTS = [
-  ["a plain text", () => typed()],
-  ["a Markdown file", () => chosen()],
-  ["an address", () => typed(ADDRESS)],
+  ["a plain text", () => () => typed()],
+  [
+    "a Markdown file",
+    () => {
+      const file = markdown();
+      return () => chosen(file);
+    },
+  ],
+  ["an address", () => () => typed(ADDRESS)],
 ] as const;
 
 describe.each(["zh", "en"] as const)("web#49 in %s", (lang) => {
@@ -227,7 +243,12 @@ describe.each(["zh", "en"] as const)("web#49 in %s", (lang) => {
     plain(w.unsure, lang);
   });
 
-  describe.each(INPUTS)("%s", (_name, press) => {
+  describe.each(INPUTS)("%s", (_name, inTheBox) => {
+    let press: () => Promise<{ ok: boolean; sentence: string }>;
+    beforeEach(() => {
+      press = inTheBox();
+    });
+
     it("the answer is lost after the write (a page under 200): not known, then saved, one item, the same item, the same key", async () => {
       const before = (await state()).counts.items;
       faults = [{ after: HTML_200 }];
@@ -304,8 +325,9 @@ describe.each(["zh", "en"] as const)("web#49 in %s", (lang) => {
   it("a Markdown file whose answer is lost is stored once, and the second try asks for no second upload", async () => {
     const before = (await state()).counts;
     faults = [{ after: HTML_200 }];
-    expect(await chosen()).toEqual({ ok: false, sentence: w.unsure });
-    expect(await chosen()).toEqual({ ok: true, sentence: w.saved });
+    const file = markdown();
+    expect(await chosen(file)).toEqual({ ok: false, sentence: w.unsure });
+    expect(await chosen(file)).toEqual({ ok: true, sentence: w.saved });
     const after = (await state()).counts;
     expect(after.items).toBe(before.items + 1);
     expect(after.assets).toBe(before.assets + 1);
@@ -349,18 +371,19 @@ describe.each(["zh", "en"] as const)("web#49 in %s", (lang) => {
 
   it("what is saved decides the key: other words, another title, another entry or another file is another save", async () => {
     faults = [{ after: HTML_200 }, { after: HTML_200 }, { after: HTML_200 }, { after: HTML_200 }, { after: HTML_200 }, { after: HTML_200 }];
+    const file = markdown();
     await save.saveText(NOTE, "web-inbox");
     await save.saveText(`${NOTE} 多一句。`, "web-inbox");
     await save.saveText(NOTE, "share");
     await save.saveText(ADDRESS, "share", "一个标题");
     await save.saveText(ADDRESS, "share", "另一个标题");
-    await save.saveFile(markdown(), "web-inbox");
+    await save.saveFile(file, "web-inbox");
     expect(new Set(seen.map((s) => s.key)).size).toBe(6);
     // Each of them still has its own key when it is tried again, in any order, and space around a text is not part of it.
     faults = [];
     const firstKeys = seen.map((s) => s.key);
     seen = [];
-    await save.saveFile(markdown(), "web-inbox");
+    await save.saveFile(file, "web-inbox");
     await save.saveText(ADDRESS, "share", "另一个标题");
     await save.saveText(ADDRESS, "share", "一个标题");
     await save.saveText(NOTE, "share");
@@ -369,13 +392,93 @@ describe.each(["zh", "en"] as const)("web#49 in %s", (lang) => {
     expect(seen.map((s) => s.key)).toEqual([...firstKeys].reverse());
   });
 
-  it("a file is the same file by its bytes and the entry, not by its name", async () => {
-    const before = (await state()).counts.items;
-    faults = [{ after: HTML_200 }];
-    expect(await chosen(markdown("first-name.md"))).toEqual({ ok: false, sentence: w.unsure });
-    expect(await chosen(markdown("second-name.md"))).toEqual({ ok: true, sentence: w.saved });
-    expect(seen[1].key).toBe(seen[0].key);
-    expect((await state()).counts.items).toBe(before + 1);
+  // A file is the part the user picked, not its bytes (web#49, comment 7250728149): two files of one press never share
+  // a key, even with equal bytes, and each is tried again under its own. What follows does at the functions what the
+  // two pages do: save A then B, then send again only the one that was not confirmed, with the `File` the page kept.
+  describe.each(["web-inbox", "share"] as const)("two files picked together, from %s", (entry) => {
+    const pair = (sameBytes: boolean, sameName = false) => [markdown("part-a.md"), markdown(sameName ? "part-a.md" : "part-b.md", sameBytes ? undefined : "另一段文字，字节不同。")] as const;
+
+    it("equal bytes, other names, A's answer lost after the write: B is its own entry, only A goes again under A's key, one of each", async () => {
+      const before = (await state()).counts;
+      const [a, b] = pair(true);
+      faults = [{ after: HTML_200 }, null];
+      const first = [await save.saveFile(a, entry), await save.saveFile(b, entry)];
+      expect(save.combine(first)).toEqual({ ok: false, sentence: `${w.unsure} ${w.saved}` });
+      expect(first.map((o) => o.ok)).toEqual([false, true]);
+      // B was carried out as a save of its own: its own key, its own item.
+      expect(seen[1].key).not.toBe(seen[0].key);
+      expect(seen[1].item).not.toBe(seen[0].item);
+
+      expect(await save.saveFile(a, entry)).toEqual({ ok: true, sentence: w.saved });
+      expect(seen.map((s) => s.key)).toEqual([seen[0].key, seen[1].key, seen[0].key]);
+      expect(seen[2].item).toBe(seen[0].item);
+      expect((await fileEntries()).sort((x, y) => x.title.localeCompare(y.title))).toEqual([
+        { id: seen[0].item, title: "part-a.md" },
+        { id: seen[1].item, title: "part-b.md" },
+      ]);
+      const after = (await state()).counts;
+      expect(after.items).toBe(before.items + 2);
+      // Equal bytes are stored once.
+      expect(after.assets).toBe(before.assets + 1);
+    });
+
+    it("equal bytes, other names, B's answer lost after the write: A is its own entry, only B goes again under B's key, one of each", async () => {
+      const before = (await state()).counts.items;
+      const [a, b] = pair(true);
+      faults = [null, { after: HTML_200 }];
+      const first = [await save.saveFile(a, entry), await save.saveFile(b, entry)];
+      expect(save.combine(first)).toEqual({ ok: false, sentence: `${w.saved} ${w.unsure}` });
+      expect(first.map((o) => o.ok)).toEqual([true, false]);
+      expect(seen[1].key).not.toBe(seen[0].key);
+      expect(seen[1].item).not.toBe(seen[0].item);
+
+      expect(await save.saveFile(b, entry)).toEqual({ ok: true, sentence: w.saved });
+      expect(seen.map((s) => s.key)).toEqual([seen[0].key, seen[1].key, seen[1].key]);
+      expect(seen[2].item).toBe(seen[1].item);
+      expect((await fileEntries()).sort((x, y) => x.title.localeCompare(y.title))).toEqual([
+        { id: seen[0].item, title: "part-a.md" },
+        { id: seen[1].item, title: "part-b.md" },
+      ]);
+      expect((await state()).counts.items).toBe(before + 2);
+    });
+
+    it("equal bytes and equal names, A's answer lost after the write: still two saves, two entries, and only A goes again under A's key", async () => {
+      const before = (await state()).counts.items;
+      const [a, b] = pair(true, true);
+      faults = [{ after: HTML_200 }, null];
+      expect([(await save.saveFile(a, entry)).ok, (await save.saveFile(b, entry)).ok]).toEqual([false, true]);
+      expect(await save.saveFile(a, entry)).toEqual({ ok: true, sentence: w.saved });
+      expect(seen.map((s) => s.key)).toEqual([seen[0].key, seen[1].key, seen[0].key]);
+      expect(seen[1].key).not.toBe(seen[0].key);
+      expect((await fileEntries()).map((f) => f.id).sort()).toEqual([seen[0].item, seen[1].item].sort());
+      expect((await state()).counts.items).toBe(before + 2);
+    });
+
+    it("the controls: equal bytes and both answered, and other bytes with A's answer lost, end with one of each under its own key", async () => {
+      const before = (await state()).counts.items;
+      const [a, b] = pair(true);
+      expect(save.combine([await save.saveFile(a, entry), await save.saveFile(b, entry)])).toEqual({ ok: true, sentence: w.saved });
+      expect(seen[1].key).not.toBe(seen[0].key);
+      expect((await fileEntries()).sort((x, y) => x.title.localeCompare(y.title))).toEqual([
+        { id: seen[0].item, title: "part-a.md" },
+        { id: seen[1].item, title: "part-b.md" },
+      ]);
+      expect((await state()).counts.items).toBe(before + 2);
+
+      await freshCore();
+      await openPage(lang);
+      seen = [];
+      const [c, d] = pair(false);
+      faults = [{ after: HTML_200 }, null];
+      expect([(await save.saveFile(c, entry)).ok, (await save.saveFile(d, entry)).ok]).toEqual([false, true]);
+      expect(await save.saveFile(c, entry)).toEqual({ ok: true, sentence: w.saved });
+      expect(seen.map((s) => s.key)).toEqual([seen[0].key, seen[1].key, seen[0].key]);
+      expect(seen[1].key).not.toBe(seen[0].key);
+      expect((await fileEntries()).sort((x, y) => x.title.localeCompare(y.title))).toEqual([
+        { id: seen[0].item, title: "part-a.md" },
+        { id: seen[1].item, title: "part-b.md" },
+      ]);
+    });
   });
 
   // Project's three bodies (web#49, comment 7250339616) and others of the kind: JSON that parses, under a 2xx, and is
@@ -414,9 +517,10 @@ describe.each(["zh", "en"] as const)("web#49 in %s", (lang) => {
       seen = [];
       const before = (await state()).counts.items;
       faults = [{ before: { status: 200, type: "application/json", body } }];
-      const first = await chosen();
+      const file = markdown();
+      const first = await chosen(file);
       expect(first, body).toEqual({ ok: false, sentence: w.unsure });
-      expect(await chosen(), body).toEqual({ ok: true, sentence: w.saved });
+      expect(await chosen(file), body).toEqual({ ok: true, sentence: w.saved });
       expect((await state()).counts.items, body).toBe(before + 1);
       expect(seen[1].key, body).toBe(seen[0].key);
     }
@@ -442,13 +546,14 @@ describe.each(["zh", "en"] as const)("web#49 in %s", (lang) => {
     it("the text is confirmed and the file's answer is lost: both are said, only the file goes again, under its key, one of each", async () => {
       const before = (await state()).counts.items;
       faults = [null, { after: HTML_200 }];
+      const picked = markdown();
       const text = await save.saveText(NOTE, entry);
-      const file = await save.saveFile(markdown(), entry);
+      const file = await save.saveFile(picked, entry);
       expect(save.combine([text, file])).toEqual({ ok: false, sentence: `${w.saved} ${w.unsure}` });
       expect([text.ok, file.ok]).toEqual([true, false]);
       expect((await state()).counts.items).toBe(before + 2);
 
-      const again = await save.saveFile(markdown(), entry);
+      const again = await save.saveFile(picked, entry);
       expect(save.combine([text, again])).toEqual({ ok: true, sentence: w.saved });
       expect((await state()).counts.items).toBe(before + 2);
       expect(seen.map((s) => s.kind)).toEqual(["text", "file", "file"]);
@@ -552,13 +657,14 @@ describe.each(["zh", "en"] as const)("web#49 in %s", (lang) => {
   it("after a file's answer was lost, a later try that fails before the save itself does not turn it into not saved", async () => {
     const before = (await state()).counts.items;
     faults = [{ after: HTML_200 }];
-    expect(await chosen()).toEqual({ ok: false, sentence: w.unsure });
+    const file = markdown();
+    expect(await chosen(file)).toEqual({ ok: false, sentence: w.unsure });
     // The request for an upload address gets no answer this time. The item is in the core all the same.
     dropped = ["POST /v1/assets"];
-    expect(await chosen()).toEqual({ ok: false, sentence: w.unsure });
+    expect(await chosen(file)).toEqual({ ok: false, sentence: w.unsure });
     expect(seen).toHaveLength(1);
     dropped = [];
-    expect(await chosen()).toEqual({ ok: true, sentence: w.saved });
+    expect(await chosen(file)).toEqual({ ok: true, sentence: w.saved });
     expect((await state()).counts.items).toBe(before + 1);
     expect(seen[1].key).toBe(seen[0].key);
   });
