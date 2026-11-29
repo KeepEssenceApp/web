@@ -155,9 +155,10 @@ export function useWatch(on: boolean, ask: () => void) {
 
 // One unbroken word: `server_error`, `save_messages.failed`, `ECONNRESET`, `Error`.
 const A_CODE = /^[A-Za-z_][A-Za-z0-9_]*(?:[.:/-]+[A-Za-z0-9_]+)*$/;
-// An HTTP status and nothing else: `502`, `HTTP 502`, `HTTP/1.1 502 Bad Gateway`, and an error's status with its phrase
-// the way servers write it, `502 Bad Gateway`. A figure with other words after it (`100 MB limit exceeded`) is not one.
-const A_STATUS = /^(?:\d{3}|HTTP(?:\/\d+(?:\.\d+)?)?[ \t]+\d{3}(?:[ \t]+[A-Za-z][A-Za-z '-]*)?|[45]\d\d(?:[ \t]+[A-Z][A-Za-z'-]*)+)$/;
+// An HTTP status and nothing else: `502`, `HTTP 502` (the word in any letter case), `HTTP/1.1 502 Bad Gateway`, and an
+// error's status with its phrase the way servers write it, `502 Bad Gateway`. A figure with other words after it
+// (`100 MB is the limit`, `250 files could not be saved`) is not one.
+const A_STATUS = /^(?:\d{3}|[Hh][Tt][Tt][Pp](?:\/\d+(?:\.\d+)?)?[ \t]+\d{3}(?:[ \t]+[A-Za-z][A-Za-z '-]*)?|[45]\d\d(?:[ \t]+[A-Z][A-Za-z'-]*)+)$/;
 // An exception as it prints itself: its name, a colon, its words. `TypeError: …`, `DOMException: …`, `Error: …`.
 const AN_EXCEPTION = /^(?:Uncaught (?:\(in promise\) )?)?[A-Za-z]*(?:Error|Exception):/;
 // What each browser says of a request that did not get through, when that is all there is.

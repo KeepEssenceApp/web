@@ -186,6 +186,7 @@ const ONLY_MACHINERY: [string, { message: string; code?: string }][] = [
   ["another status as a bare number", { message: "404" }],
   ["a full status line", { message: "HTTP/1.1 502 Bad Gateway" }],
   ["a status line of HTTP/2", { message: "HTTP/2 503" }],
+  ["a status after the word http in small letters", { message: "http 502" }],
   ["a status with its phrase", { message: "502 Bad Gateway" }],
   ["another status with its phrase", { message: "404 Not Found" }],
   ["a status with a gateway's longer phrase", { message: "503 Service Temporarily Unavailable" }],
@@ -218,7 +219,10 @@ const SENTENCES: string[] = [
   "100 MB 以内的文件才能存入。",
   "502 is what the gateway answered. Try again later.",
   "3 files could not be saved.",
-  // A figure first and no full stop: still words for a reader, not a status with its phrase.
+  // A figure first and no full stop: still words for a reader, not a status with its phrase. The first two are the
+  // ones QA sent (web#46, comment 7250106650).
+  "100 MB is the limit",
+  "250 files could not be saved",
   "100 MB limit exceeded",
   "500 items max",
   // A code, a status or an exception's words inside a sentence stay where the core put them.
