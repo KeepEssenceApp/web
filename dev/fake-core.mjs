@@ -79,7 +79,7 @@ const ERRORS = {
   forbidden: ["这台设备的权限做不了这件事。", "This device's tier does not allow this."],
   not_found: ["没有这样东西。", "No such thing."],
   conflict: ["和现在的状态冲突。", "The request conflicts with the current state."],
-  gone: ["它已经失效了。", "It is no longer available."],
+  gone: ["它已经不在了。", "It is no longer available."],
   too_large: ["文件超过了 3 MB。", "The file is larger than 3 MB."],
   unsupported_type: ["不支持这种文件。", "This file type is not supported."],
   rate_limited: ["请求太多，稍后再试。", "Too many requests. Try again later."],

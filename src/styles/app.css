@@ -494,6 +494,10 @@ a.cal-day:hover { border-color: var(--ke-text); }
 .steps legend { float: left; margin-right: 12px; }
 .address { padding: 8px 12px; background: var(--ke-quiet); border-radius: var(--ke-radius-tag); overflow-wrap: anywhere; color: var(--ke-text); }
 .guide-steps { list-style: decimal; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; }
+/* What the product needs, and how to tell it worked (internal-qa #118): the label above the text on a phone, beside it where there is room. */
+.fields.facts { gap: 12px; }
+.fields.facts > div { grid-template-columns: 1fr; gap: 2px; }
+@media (min-width: 560px) { .fields.facts > div { grid-template-columns: 112px minmax(0, 1fr); gap: 12px; } }
 .mycal-preview { align-self: flex-start; min-height: 80px; border: 1px solid var(--ke-line); border-radius: var(--ke-radius); }
 .mycal-preview.theme-dark { background: var(--ke-black); }
 .mycal-preview.theme-light { background: var(--ke-white); }

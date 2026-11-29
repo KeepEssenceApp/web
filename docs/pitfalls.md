@@ -71,6 +71,12 @@
 - **静态文件的地址，状态码 200 说明不了什么。** `wrangler.toml` 里 `not_found_handling = "single-page-application"`：不存在的路径一律回 200 加应用的页面，连 `.png` 结尾的也是（2026-11-27 在线上量过：`/brand/lockup-en-black.png` 在文件发布之前回 `200 text/html`）。所以邮件里引用的图片（`/brand/lockup-{en,zh}-black.png`，core 的邀请通知和验证码邮件用）要看 `Content-Type` 是 `image/png`、文件头是 PNG、字节和 `tests/brand.test.ts` 钉的 sha256 一致。**本地的假核心（`dev/fake-core.mjs`）对「有扩展名又不存在」的路径回 404，不回页面**，和线上不一样：端到端在假核心上通过，只说明构建里有这两个文件，不说明线上的回答；上线后要对真地址量一次。
 - **标志文件是 marketing 的，按 sha256 钉住。** `public/brand/lockup-{en,zh}-black.png` 从 marketing 的 `brand/lockup/` 原样拷来（2026-11-27 取自 marketing 的 PR #2，提交 `b77cb15`，当时还不在它的 `main` 上）。不手改、不重画；那边换了文件，同时换这里的文件和 `tests/brand.test.ts` 里的 sha256，以及 core 的 `src/services/mailcopy.ts` 里写的显示宽度（高度 32 像素时，英文 137、中文 73）。
 
+## 接入页
+
+- **特异性一样时，样式表里排在后面的赢，媒体查询里的旧规则也一样。** `.fields > div` 在 `max-width: 760px` 的块里把标签列改成 64px，那个块排在新写的 `.facts > div` 后面，特异性一样，后写的赢：手机上「谁发起连接」被挤成一个字宽一行。新规则写成 `.fields.facts > div`。e2e 只量得出页面有没有变宽，量不出这个，是看 390 px 的截图才发现的。
+- **接入页引用的句子要是界面上真有的那一句。** 页面里「状态是…」「允许页说…」「在谁做哪一步里选…」都是用 `t(...)` 的标签拼出来的，不另抄一份；`e2e/qa-118.spec.ts` 还会真的走一遍允许页和助手列表，核对这些标签在那边出现。有一处例外是允许页上核心给的错误句：假核心的 `gone` 曾写成「它已经失效了。」，真核心（`src/errors.ts`）是「它已经不在了。」，现在假核心跟真核心一致；假核心别的错误句没有逐条对过。
+- **Claude 官方页没有给输入框的字面标签。** 个人版步骤里只说「输入名字」「输入 remote MCP server URL」，没有写那一栏叫什么，所以页面写「填服务器地址的那一栏（官方称 remote MCP server URL）」，不把它写成一个按钮名。认证选项（Sign in now / Sign in when needed / No sign in）和 OAuth client 的三个选项是官方页写明的。官方页没写个人版添加之后连接器显示什么，所以第 4 步写「如果显示 Connect」。这些都没有用真实 Claude 账号走过。
+
 ## 提交
 
 - 仓库的提交钩子会跑 gitleaks。测试里用来验「像密码」规则的假样本会被它拦下，所以样本在测试里用几段字符串拼出来，不写成整串。
