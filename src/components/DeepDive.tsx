@@ -64,7 +64,7 @@ export function DeepDive({ itemId, nowOnly, onClose, onQueued, onWent }: {
   }
   /** Ask here: the item's own page, with its question box in view. Nothing is registered: the core is told only when a question is asked. */
   function askHere() {
-    askAt.set(itemId);
+    askAt.set({ id: itemId, at: Date.now() });
     onClose();
     go(`/item/${encodeURIComponent(itemId)}`);
   }

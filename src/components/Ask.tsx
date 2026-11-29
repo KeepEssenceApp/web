@@ -20,7 +20,9 @@ interface Exchange {
  * The item whose question box is to be brought into view and given the keyboard: set when the user chose "ask the built-in
  * assistant" in the deep-dive sheet (their own press, so the box may take the keyboard: B5), cleared once it has.
  */
-export const askAt = createStore<string | null>(null);
+export const askAt = createStore<{ id: string; at: number } | null>(null);
+/** A press that never reached the item's page (the page did not load, the item could not be asked about) is forgotten after this long. */
+const ASK_AT_MS = 10_000;
 
 /**
  * Ask the built-in assistant about the item on this page: a question, its answer, the next question. The
@@ -40,8 +42,10 @@ export function Ask({ item }: { item: ItemDetail }) {
   const left = exchanges.at(-1)?.answer.left_today;
   const wanted = useStore(askAt);
   useEffect(() => {
-    if (wanted !== item.id) return;
+    if (wanted?.id !== item.id) return;
     askAt.set(null);
+    // An old press does not take the keyboard on a later visit.
+    if (Date.now() - wanted.at > ASK_AT_MS) return;
     box.current?.scrollIntoView({ block: "center" });
     box.current?.focus({ preventScroll: true });
   }, [wanted, item.id]);
@@ -134,7 +138,10 @@ export function Ask({ item }: { item: ItemDetail }) {
           value={draft}
           placeholder={t("ask.placeholder")}
           aria-label={t("ask.placeholder")}
-          disabled={asking !== null}
+          // While the answer is awaited the box cannot be changed, and keeps the keyboard if it had it: the next question
+          // can be typed as soon as the answer is there (a disabled box would drop the keyboard each time).
+          readOnly={asking !== null}
+          aria-busy={asking !== null}
           data-testid="ask-box"
           onInput={(ev) => {
             setDraft(ev.currentTarget.value);
