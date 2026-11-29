@@ -134,7 +134,7 @@ test("opening an item: original, analysis; manage can change who and how long, a
   await expect(page).toHaveURL(/\/item\/it_triaged$/);
   // No tag strings (A6, QA #94); the two controls below are how the user sees them.
   await expect(page.locator("[data-open-item]")).not.toContainText(/\b(assistant|expiry|source):/);
-  await expect(page.locator("section", { hasText: "解读" }).last()).toContainText("还没解读");
+  await expect(page.locator("section.read")).toContainText("还没解读");
 
   // One control for how long it is kept: the days, and "never" as its last choice.
   const kept = page.locator("label", { hasText: "保留多久" }).locator("select");
