@@ -22,6 +22,7 @@ const LIMITS = {
   storage_quota_bytes: 1073741824, triage_per_user_per_day: 200, triage_default_after_minutes: 10,
   page_fetch_timeout_seconds: 8, queue_idle_days: 7, analysis_summary_max_chars: 60, analysis_points_max: 3,
   notify_wait_seconds: 120, notify_max_wait_seconds: 600, text_max_chars: 200000, video_max_minutes: 15, video_wait_minutes: 60,
+  ask_per_user_per_day: 50, ask_question_max_chars: 2000, ask_history_max_messages: 20, ask_history_message_max_chars: 8000,
 };
 const SHARED_RULES = {
   secret_like: {
@@ -144,6 +145,7 @@ function seed(opts = {}) {
     saved: new Map(), noteDays: new Set(), idem: new Map(), codes: new Map(), oauth: new Map(),
     pushes: [], decisions: [], lastSaved: null, noDigestReason: opts.no_digest_reason, overQuota: !!opts.over_quota,
     delay: 0, failNext: null, digestListRequests: [], itemListRequests: [],
+    asked: 0, askNoAnswer: false, askRequests: [], noModel: !!opts.no_model,
     pushKey: (() => { const e = crypto.createECDH("prime256v1"); e.generateKeys(); return e.getPublicKey().toString("base64url"); })(),
   };
   // An account that exists already, in this language: signing in does not change it.
@@ -267,8 +269,10 @@ function itemOut(it, detail = false) {
   if ((it.stage !== "saved" || it.user_set) && !it.pinned) tags.push(`expiry:${it.expiry_days}`);
   tags.push(`source:${it.source}`);
   return { ...o, body: it.body, recognized_text: it.recognized_text ?? null, asset_id: it.asset_id, tags, expiry_days: it.pinned ? null : it.expiry_days,
-    expires_at: it.pinned ? null : iso(termStart(it) + it.expiry_days * DAY) };
+    expires_at: it.pinned ? null : iso(termStart(it) + it.expiry_days * DAY), can_ask: canAsk(it) };
 }
+// As the core says it: something to read, a model to ask (`/__test/reset` with `no_model` takes it away), and the built-in assistant.
+const canAsk = (it) => !S.noModel && !it.content_unavailable && it.video_state !== "reading" && !!(it.body || it.recognized_text || it.asset_id) && S.assistants.some((a) => a.built_in);
 function deviceOut(d, me) {
   return { id: d.id, name: d.name, category: "client", client: d.client, tier: d.tier, created_at: d.created_at, last_used_at: d.last_used_at, notifications: !!d.notifications, this_device: d.id === me?.id };
 }
@@ -533,6 +537,42 @@ on("DELETE", "/v1/items/:id", "manage", (c) => {
   const it = getItem(c.p.id); S.items.delete(it.id); S.queue.delete(it.id);
   const d = it.digest_day && S.digests.get(it.digest_day); if (d) (d.gone ??= {})[it.id] = it.title;
   return [204];
+});
+// Ask the built-in assistant about an item. The answer is made up from the item itself (never a model): what matters here is
+// what the page sends (the question, the earlier turns) and what it does with the answer. `/__test/ask` arranges the two cases
+// a page must say in a sentence: the day's questions used up, and no answer. Every request is kept for `/__test/state`.
+on("POST", "/v1/items/:id/ask", "read", (c) => {
+  const it = getItem(c.p.id), b = c.body, zh = c.lang === "zh";
+  onlyKeys(b, ["question", "history"]);
+  need(typeof b.question === "string" && b.question.trim().length >= 1 && b.question.length <= LIMITS.ask_question_max_chars);
+  const history = b.history ?? [];
+  need(Array.isArray(history) && history.length <= LIMITS.ask_history_max_messages && history.length % 2 === 0);
+  history.forEach((h, i) => { onlyKeys(h, ["role", "text"]); need(h.role === (i % 2 ? "assistant" : "user") && typeof h.text === "string" && h.text.length >= 1 && h.text.length <= LIMITS.ask_history_message_max_chars); });
+  if (S.noModel || !S.assistants.some((a) => a.built_in)) fail(409, "conflict", zh ? "现在没有内置助手可以问。" : "There is no built-in assistant to ask right now.");
+  if (!canAsk(it)) fail(409, "conflict", zh ? "这一条没有可读的内容，问不了。" : "This item has nothing to read, so there is nothing to ask about.");
+  S.askRequests.push({ item_id: it.id, question: b.question, history });
+  const max = LIMITS.ask_per_user_per_day;
+  if (S.asked >= max) fail(429, "rate_limited", zh ? `今天的 ${max} 问用完了，明天再问。` : `Today's ${max} questions are used up. Ask again tomorrow.`);
+  if (S.askNoAnswer) { S.askNoAnswer = false; fail(500, "server_error", zh ? "内置助手这次没答上来，再问一次试试。" : "The built-in assistant did not answer this time. Ask again."); }
+  S.asked++;
+  const builtin = S.assistants.find((a) => a.built_in);
+  const text = (it.body || it.recognized_text || it.title).replace(/\s+/g, " ").trim();
+  const quote = text.slice(0, 40);
+  const turn = history.length / 2 + 1;
+  const answer = zh
+    ? `第 ${turn} 问的回答（编的，不是模型写的）。\n\n原文里的这一句：「${quote}」\n\n- 你问的是：${b.question.trim().slice(0, 80)}`
+    : `Answer to question ${turn} (made up, not written by a model).\n\nThis sentence of the original: "${quote}"\n\n- You asked: ${b.question.trim().slice(0, 80)}`;
+  const entry = S.queue.get(it.id);
+  if (entry) entry.last_activity_at = ago(0);
+  return [200, { answer, assistant: { id: builtin.id, name: builtin.name },
+    read: { analysis: !!it.analysis && !it.analysis.unavailable, deep_read: !!entry?.report, rules: !!S.settings.rules.trim(), preference: false,
+      notes: S.notes.filter((n) => n.origin?.item_id === it.id).slice(0, 8).map((n) => ({ id: n.id, title: n.title })) },
+    left_today: max - S.asked }];
+});
+on("POST", "/__test/ask", null, (c) => {
+  if (typeof c.body.left === "number") S.asked = LIMITS.ask_per_user_per_day - c.body.left;
+  if (c.body.no_answer) S.askNoAnswer = true;
+  return [200, { ok: true }];
 });
 on("PUT", "/v1/items/:id/pin", "read", (c) => { const it = getItem(c.p.id); it.pinned = true; it.user_set = true; return [204]; });
 on("DELETE", "/v1/items/:id/pin", "read", (c) => { const it = getItem(c.p.id); if (it.pinned) { it.pinned = false; it.term_from = Date.now(); } it.user_set = true; return [204]; });
@@ -878,6 +918,7 @@ on("POST", "/__test/set-tier", "save", (c) => { need(TIERS.includes(c.body.tier)
 on("GET", "/__test/state", null, () => [200, {
   counts: { items: S.items.size, today: [...S.items.values()].filter((i) => !i.digest_day).length, notes: S.notes.length, queue: S.queue.size, devices: S.devices.size, assistants: S.assistants.length, digests: S.digests.size, assets: [...S.assets.values()].filter((a) => a.stored).length },
   feedback: S.feedback ?? [], last_saved: S.lastSaved, pushes: S.pushes, decisions: S.decisions, settings: { ...S.settings, calendar_secret: undefined }, user: S.user, email: S.email,
+  ask_requests: S.askRequests,
   deleted_account: DELETED, digest_list_requests: S.digestListRequests, item_list_requests: S.itemListRequests, item_list_drifts: S.todayDrift?.done ?? 0,
 }]);
 on("GET", "/__test/oauth-done", null, (c) => [200, `<!doctype html><meta charset="utf-8"><title>oauth-done</title><p id="done">oauth-done allowed=${c.q.get("allowed") === "1" ? 1 : 0}</p>`, "text/html; charset=utf-8"]);
