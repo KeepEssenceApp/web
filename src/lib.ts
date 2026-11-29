@@ -153,13 +153,19 @@ export function useWatch(on: boolean, ask: () => void) {
   }, [on]);
 }
 
-/** What to tell the user when a call failed: the core's own sentence when it gave one. */
+/**
+ * What to tell the user when something failed, and the only place that decides it: every page and `save.ts` say a
+ * failure through this. The core's own sentence when it gave one, unchanged; the sentence for no connection when the
+ * request got no answer; otherwise one plain sentence of the interface's. Never a code, a status or an exception's own
+ * words: an answer that is not the core's (a gateway's page), one that cannot be read, or the core's without a
+ * sentence has nothing in it that a reader can use (web#46).
+ */
 export function errText(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.status === 0) return t("common.offline");
-    return err.message || t("common.failed", { reason: err.code });
+    if (err.message.trim()) return err.message;
   }
-  return t("common.failed", { reason: String((err as Error)?.message ?? err) });
+  return t("common.failed");
 }
 
 /**

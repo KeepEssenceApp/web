@@ -2,7 +2,7 @@ import { useState } from "preact/hooks";
 import { api } from "../api";
 import { PageHead } from "../components/Shell";
 import { lang, t } from "../i18n";
-import { useBusy } from "../lib";
+import { errText, useBusy } from "../lib";
 import { dropSession, session } from "../session";
 import { useStore } from "../store";
 
@@ -19,7 +19,7 @@ export function AccountPage() {
   if (!device?.tier) return null;
   const signOut = () => {
     setFail(null);
-    return run("out", () => api.signOut().then(dropSession, (err) => setFail((err as Error).message || String(err))));
+    return run("out", () => api.signOut().then(dropSession, (err) => setFail(errText(err))));
   };
   return (
     <div class="page account" data-testid="device-account">

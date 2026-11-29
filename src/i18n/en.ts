@@ -24,7 +24,7 @@ export const en: Record<keyof typeof zh, string> = {
   "panel.note": "The opened note or deep read",
   "common.open": "Open",
   "common.loading": "Loading…",
-  "common.failed": "Something went wrong: {reason}",
+  "common.failed": "Something went wrong. Try again later.",
   "common.offline": "No connection. Try again later.",
   "common.none": "None",
   "common.continue": "Continue",

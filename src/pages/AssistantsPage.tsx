@@ -575,7 +575,7 @@ function Devices() {
       },
       (err) => {
         setWaiting(null);
-        setFail({ id, text: (err as Error).message || String(err) });
+        setFail({ id, text: errText(err) });
         list.reload();
       },
     );
@@ -877,7 +877,7 @@ function Account() {
   };
   const signOut = () => {
     setFail(null);
-    return run("out", () => api.signOut().then(dropSession, (err) => setFail((err as Error).message || String(err))));
+    return run("out", () => api.signOut().then(dropSession, (err) => setFail(errText(err))));
   };
   // Short sections sit side by side where the panel has room for two columns (QA #24).
   return (
