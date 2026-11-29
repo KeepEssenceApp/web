@@ -17,19 +17,36 @@ async function takeShare(request) {
   const q = new URLSearchParams();
   try {
     const form = await request.formData();
-    const cache = await caches.open(SHARE_CACHE);
-    for (const key of await cache.keys()) await cache.delete(key);
-    let n = 0;
-    for (const file of form.getAll("files")) {
-      if (!(file instanceof File) || !file.size) continue;
-      const headers = { "Content-Type": file.type || "application/octet-stream", "X-Name": encodeURIComponent(file.name || "") };
-      await cache.put(`/__share/${n++}`, new Response(file, { headers }));
-    }
+    // The words first: a file that cannot be kept must not take them down with it.
     for (const name of ["title", "text", "url"]) {
       const value = form.get(name);
       if (typeof value === "string" && value) q.set(name, value.slice(0, 4000));
     }
-    if (n) q.set("files", String(n));
+    let kept = 0;
+    let lost = 0;
+    let cache = null;
+    try {
+      cache = await caches.open(SHARE_CACHE);
+      for (const key of await cache.keys()) await cache.delete(key);
+    } catch {
+      cache = null;
+    }
+    for (const file of form.getAll("files")) {
+      // An empty file field of a form (no name, no bytes) is not a file that was shared.
+      if (file instanceof File && !file.size && !file.name) continue;
+      try {
+        // A named part with nothing in it, or one that is not a file: it was meant to come and did not.
+        if (!cache || !(file instanceof File) || !file.size) throw new Error("lost");
+        const headers = { "Content-Type": file.type || "application/octet-stream", "X-Name": encodeURIComponent(file.name || "") };
+        await cache.put(`/__share/${kept}`, new Response(file, { headers }));
+        kept++;
+      } catch {
+        lost++;
+      }
+    }
+    if (kept) q.set("files", String(kept));
+    // The page says so: a share must not end on "saved" alone when a file of it was lost here.
+    if (lost) q.set("lost", String(lost));
   } catch {
     /* an empty share still lands on the page, which says so */
   }

@@ -471,6 +471,7 @@ export const zh = {
 
   "share.go_today": "去今天",
   "share.nothing": "没有收到可以存入的东西。",
+  "share.file_lost": "文件没有传过来",
   "save_only.hint": "这台设备是只存入档：只能存入，看不到内容。",
 
   // QA #24 to #26: the panels on wide screens, the calendar's day, the account's data.
