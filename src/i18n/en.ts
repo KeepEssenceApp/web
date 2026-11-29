@@ -315,7 +315,7 @@ export const en: Record<keyof typeof zh, string> = {
   "connect.after.at": "In {name}",
   "connect.after.in_list": "In “{list}”",
   "connect.after.in_list.text": "A row appears with the name you gave it, marked “{kind}” and the steps it may do, and its status reads “{never}”. The name appearing only means you pressed Allow; once it has connected for the first time, the status changes to when it came, which only says it connected, not that a call worked.",
-  "connect.done.result": "If it answers without an error, and does not say it cannot connect or needs you to sign in again, the call worked, even when the list is empty. How many items there are depends on the deep-dive queue, what is worth a deep dive in the latest daily digest, and analysed items that are not in a daily digest yet.",
+  "connect.done.result": "If the product shows that KeepEssence returned a candidate list successfully, the call worked. An empty list counts. If all you see is the assistant's reply, the call is still unconfirmed. How many items there are depends on the deep-dive queue, what is worth a deep dive in the latest daily digest, and analysed items that are not in a daily digest yet.",
   "connect.after.next": "Next",
   "connect.after.next.chat": "To make Deep dive look for it by default, choose it as “{role}” under “{roles}”. You can also leave that and choose it when you press Deep dive.",
   "connect.after.next.scheduled": "Under “{roles}”, choose it for the analysis, the daily digest or the deep read; only then is work given to it.",
