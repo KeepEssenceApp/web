@@ -190,6 +190,12 @@ const ONLY_MACHINERY: [string, { message: string; code?: string }][] = [
   ["a status with its phrase", { message: "502 Bad Gateway" }],
   ["another status with its phrase", { message: "404 Not Found" }],
   ["a status with a gateway's longer phrase", { message: "503 Service Temporarily Unavailable" }],
+  ["a status with its registered phrase where a gateway has its own", { message: "503 Service Unavailable" }],
+  ["a status with a gateway's spelling of its phrase", { message: "504 Gateway Time-out" }],
+  ["a status with the older name of its phrase", { message: "413 Request Entity Too Large" }],
+  ["a full status line of another status", { message: "HTTP/1.1 500 Internal Server Error" }],
+  ["a full status line in small letters", { message: "http/1.1 502 bad gateway" }],
+  ["a status with its phrase in small letters and two spaces", { message: "502  bad gateway" }],
   // An exception's or the browser's own words.
   ["a DOMException", { message: "DOMException: The operation was aborted." }],
   ["an AbortError", { message: "AbortError: The user aborted a request." }],
@@ -225,6 +231,17 @@ const SENTENCES: string[] = [
   "250 files could not be saved",
   "100 MB limit exceeded",
   "500 items max",
+  "100 MB limit",
+  "200 items saved",
+  "500 entries is the most",
+  // Words after a number that are not a status's phrase are guidance, with capitals or after the word HTTP too (QA's in
+  // comment 7250129406, Project's in 7250154477), and so is a phrase that goes on or ends with a full stop.
+  "HTTP 502 responses cannot be retried",
+  "500 MB Required",
+  "500 Files Could Not Be Saved",
+  "404 Items",
+  "503 Service Unavailable until 22:00",
+  "502 Bad Gateway.",
   // A code, a status or an exception's words inside a sentence stay where the core put them.
   "缺少 Idempotency-Key 请求头。",
   "保存失败（server_error），请稍后再试。",

@@ -155,10 +155,64 @@ export function useWatch(on: boolean, ask: () => void) {
 
 // One unbroken word: `server_error`, `save_messages.failed`, `ECONNRESET`, `Error`.
 const A_CODE = /^[A-Za-z_][A-Za-z0-9_]*(?:[.:/-]+[A-Za-z0-9_]+)*$/;
-// An HTTP status and nothing else: `502`, `HTTP 502` (the word in any letter case), `HTTP/1.1 502 Bad Gateway`, and an
-// error's status with its phrase the way servers write it, `502 Bad Gateway`. A figure with other words after it
-// (`100 MB is the limit`, `250 files could not be saved`) is not one.
-const A_STATUS = /^(?:\d{3}|[Hh][Tt][Tt][Pp](?:\/\d+(?:\.\d+)?)?[ \t]+\d{3}(?:[ \t]+[A-Za-z][A-Za-z '-]*)?|[45]\d\d(?:[ \t]+[A-Z][A-Za-z'-]*)+)$/;
+// The phrases an error's status has: the ones registered for 4xx and 5xx, and the older spellings servers still send.
+// The list is closed. How a message looks does not make its words a phrase: a figure first, capitals and no full stop
+// are also how guidance such as `500 MB Required` or `HTTP 502 responses cannot be retried` is written.
+const STATUS_PHRASES = [
+  "Bad Request",
+  "Unauthorized",
+  "Payment Required",
+  "Forbidden",
+  "Not Found",
+  "Method Not Allowed",
+  "Not Acceptable",
+  "Proxy Authentication Required",
+  "Request Timeout",
+  "Conflict",
+  "Gone",
+  "Length Required",
+  "Precondition Failed",
+  "Content Too Large",
+  "URI Too Long",
+  "Unsupported Media Type",
+  "Range Not Satisfiable",
+  "Expectation Failed",
+  "Misdirected Request",
+  "Unprocessable Content",
+  "Locked",
+  "Failed Dependency",
+  "Too Early",
+  "Upgrade Required",
+  "Precondition Required",
+  "Too Many Requests",
+  "Request Header Fields Too Large",
+  "Unavailable For Legal Reasons",
+  "Internal Server Error",
+  "Not Implemented",
+  "Bad Gateway",
+  "Service Unavailable",
+  "Gateway Timeout",
+  "HTTP Version Not Supported",
+  "Variant Also Negotiates",
+  "Insufficient Storage",
+  "Loop Detected",
+  "Not Extended",
+  "Network Authentication Required",
+  // Older spellings.
+  "Payload Too Large",
+  "Request Entity Too Large",
+  "Request-URI Too Long",
+  "Requested Range Not Satisfiable",
+  "Unprocessable Entity",
+  "Request Time-out",
+  "Gateway Time-out",
+  "Service Temporarily Unavailable",
+];
+// An HTTP status and nothing else, in any letter case: the number alone (`502`); the word HTTP, a version or none, and
+// the number (`HTTP 502`, `HTTP/2 503`), with or without one of the phrases (`HTTP/1.1 502 Bad Gateway`); a 4xx or 5xx
+// number and one of the phrases (`502 Bad Gateway`). Any other words after the number are the core's to word.
+const A_PHRASE = `(?:${STATUS_PHRASES.map((phrase) => phrase.replace(/ /g, "[ \\t]+")).join("|")})`;
+const A_STATUS = new RegExp(`^(?:\\d{3}|HTTP(?:/\\d+(?:\\.\\d+)?)?[ \\t]+\\d{3}(?:[ \\t]+${A_PHRASE})?|[45]\\d\\d[ \\t]+${A_PHRASE})$`, "i");
 // An exception as it prints itself: its name, a colon, its words. `TypeError: …`, `DOMException: …`, `Error: …`.
 const AN_EXCEPTION = /^(?:Uncaught (?:\(in promise\) )?)?[A-Za-z]*(?:Error|Exception):/;
 // What each browser says of a request that did not get through, when that is all there is.
