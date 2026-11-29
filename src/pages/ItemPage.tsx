@@ -83,6 +83,11 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
   const [sheet, setSheet] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, run] = useBusy();
+  // What was just chosen in one of the two controls, from the moment it is chosen until the core has answered (`busy` names
+  // the control): the control shows this, with "Saving…" under it, and not the value the item had (QA #121: the control went
+  // back to the old value for as long as the core took, so a choice looked as if it had not been taken). When the core has
+  // answered the control shows what the item has: the new value, or after a refusal the old one, and the refusal is said.
+  const picked = useRef("");
   // An action shows at once here too: the state line changes before the core has answered.
   const act = itemActions(item.reload, (_, change) => {
     if (item.data) item.set({ ...item.data, ...change });
@@ -99,20 +104,24 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
     refresh.set((n) => n + 1);
     say(sentence);
   };
-  const setAssistant = (assistant: string) =>
-    run("assistant", async () => {
+  const setAssistant = (assistant: string) => {
+    picked.current = assistant;
+    return run("assistant", async () => {
       const next = await api.updateItem(id, { dispatch_to: assistant });
       mine.current.assistant = true;
       changed(next, `${t("item.now_assistant", { name: next.dispatch_to?.name ?? "" })} ${retentionSentence(next, zone)}`);
     });
+  };
   /** The one retention control: a number of days, or never. Days on a kept item give it an end date again. */
-  const setRetention = (value: string) =>
-    run("retention", async () => {
+  const setRetention = (value: string) => {
+    picked.current = value;
+    return run("retention", async () => {
       if (value === "never") await api.pin(id, true);
       const next = value === "never" ? await api.item(id) : await api.updateItem(id, { expiry_days: Number(value) });
       mine.current.retention = true;
       changed(next, retentionSentence(next, zone));
     });
+  };
   /** Without the manage tier there are no days to choose from: keeping without expiry, and the way back. */
   const pin = (on: boolean) =>
     run("retention", async () => {
@@ -237,7 +246,7 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
                   <span class="label">{t("item.analysed_by")}</span>
                   <select
                     data-testid="analysed-by"
-                    value={it.dispatch_to?.id ?? ""}
+                    value={busy === "assistant" ? picked.current : (it.dispatch_to?.id ?? "")}
                     disabled={busy !== null || !extra.data}
                     aria-busy={busy === "assistant"}
                     onChange={(ev) => ev.currentTarget.value && setAssistant(ev.currentTarget.value)}
@@ -254,13 +263,17 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
                       </option>
                     ))}
                   </select>
-                  {assistantBySorting && <span class="quiet small" data-testid="assistant-note">{t("item.set_by_sorting")}</span>}
+                  {busy === "assistant" ? (
+                    <span class="quiet small" role="status" data-testid="assistant-saving">{t("item.saving")}</span>
+                  ) : (
+                    assistantBySorting && <span class="quiet small" data-testid="assistant-note">{t("item.set_by_sorting")}</span>
+                  )}
                 </label>
                 <label>
                   <span class="label">{t("item.kept_for")}</span>
                   <select
                     data-testid="kept-for"
-                    value={it.pinned ? "never" : String(days ?? "")}
+                    value={busy === "retention" ? picked.current : it.pinned ? "never" : String(days ?? "")}
                     disabled={busy !== null || !extra.data}
                     aria-busy={busy === "retention"}
                     onChange={(ev) => setRetention(ev.currentTarget.value)}
@@ -278,7 +291,11 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
                     ))}
                     <option value="never">{t("item.keep")}</option>
                   </select>
-                  {retentionBySorting && <span class="quiet small" data-testid="retention-note">{t("item.set_by_sorting")}</span>}
+                  {busy === "retention" ? (
+                    <span class="quiet small" role="status" data-testid="retention-saving">{t("item.saving")}</span>
+                  ) : (
+                    retentionBySorting && <span class="quiet small" data-testid="retention-note">{t("item.set_by_sorting")}</span>
+                  )}
                 </label>
               </div>
               {!decided && <p class="quiet small" data-testid="retention-undecided">{t("item.undecided_hint", { n: defaultDays })}</p>}
