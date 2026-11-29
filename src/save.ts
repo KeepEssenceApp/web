@@ -70,8 +70,17 @@ export async function saveFile(file: File, entry: string): Promise<Outcome> {
     const bytes = await blob.arrayBuffer();
     const asset = await api.requestUpload({ sha256: await sha256Hex(bytes), bytes: blob.size, content_type: type });
     if (asset.status === "upload" && asset.upload_url) {
-      const put = await fetch(asset.upload_url, { method: "PUT", headers: { "Content-Type": type }, body: bytes });
-      if (!put.ok) throw new ApiError(put.status, "server_error", "");
+      // The bytes go to the signed address, outside `api`, so a refusal there brings no sentence this page can show:
+      // what comes back is in the browser's language, not the interface's, or is not the core's at all. The reason is
+      // said here, and neither the status nor a code nor the browser's own words are (web#42).
+      let put: Response;
+      try {
+        put = await fetch(asset.upload_url, { method: "PUT", headers: { "Content-Type": type }, body: bytes });
+      } catch {
+        // No answer at all: the same as any other request that did not get through.
+        throw new ApiError(0, "offline", "");
+      }
+      if (!put.ok) return failed(t("inbox.upload_failed"));
       await api.completeUpload(asset.asset_id);
     }
     // `over_quota`: nothing is uploaded; the core still records the item and says so.
