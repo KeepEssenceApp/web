@@ -101,7 +101,8 @@ export function Ask({ item }: { item: ItemDetail }) {
                 {x.question}
               </p>
               <div class="ask-answer" data-testid="ask-answer">
-                <Markdown text={x.answer.answer} />
+                {/* The answer is made from a page the user saved: what it says is shown, a link in it cannot be pressed. */}
+                <Markdown text={x.answer.answer} links={false} />
               </div>
               <p class="quiet small" data-testid="ask-read">
                 {t("ask.signed", { name: x.answer.assistant.name })} · {readSentence(x.answer.read, t)}

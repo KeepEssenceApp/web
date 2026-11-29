@@ -46,3 +46,14 @@ describe("what the assistant was given, in one sentence", () => {
     expect(readSentence(all, words(en))).toBe("It read this item, its analysis, its deep read, your rules, your preference note, 2 of your notes (茶, 水壶).");
   });
 });
+
+describe("an answer's links", () => {
+  it("are shown as their words and cannot be pressed; a note's links still can", async () => {
+    const { Markdown } = await import("../src/markdown");
+    const text = "See [the docs](https://example.com/docs) or https://example.com/more today.";
+    const anchors = (node: any): any[] => (Array.isArray(node) ? node.flatMap(anchors) : node && typeof node === "object" ? [...(node.type === "a" ? [node] : []), ...anchors(node.props?.children)] : []);
+    expect(anchors(Markdown({ text, links: false }))).toHaveLength(0);
+    expect(JSON.stringify(Markdown({ text, links: false }))).toContain("the docs");
+    expect(anchors(Markdown({ text })).map((a) => a.props.href)).toEqual(["https://example.com/docs", "https://example.com/more"]);
+  });
+});

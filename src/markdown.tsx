@@ -4,7 +4,7 @@ import type { ComponentChildren, VNode } from "preact";
 
 const safeUrl = (u: string) => (/^(https?:|mailto:)/i.test(u.trim()) ? u.trim() : null);
 
-function inline(text: string): ComponentChildren[] {
+function inline(text: string, links: boolean): ComponentChildren[] {
   const out: ComponentChildren[] = [];
   const re = /(\*\*([^*]+)\*\*|\*([^*\n]+)\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>)\]]+))/g;
   let last = 0;
@@ -17,7 +17,8 @@ function inline(text: string): ComponentChildren[] {
     else {
       const href = safeUrl(m[6] ?? m[7]);
       const label = m[5] ?? m[7];
-      out.push(href ? <a class="link" href={href} target="_blank" rel="noopener noreferrer">{label}</a> : label);
+      // Without links (an answer made from a page the user saved): the words of a link stay, nothing can be pressed.
+      out.push(href && links ? <a class="link" href={href} target="_blank" rel="noopener noreferrer">{label}</a> : label);
     }
     last = m.index + m[0].length;
   }
@@ -25,7 +26,8 @@ function inline(text: string): ComponentChildren[] {
   return out;
 }
 
-export function Markdown({ text }: { text: string }) {
+/** `links: false` renders the words of a link without making it one: for text whose links nobody chose to keep. */
+export function Markdown({ text, links = true }: { text: string; links?: boolean }) {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   const blocks: VNode[] = [];
   let i = 0;
@@ -40,17 +42,17 @@ export function Markdown({ text }: { text: string }) {
       blocks.push(<pre><code>{code.join("\n")}</code></pre>);
     } else if (/^#{1,6}\s/.test(line)) {
       const level = Math.min(line.match(/^#+/)![0].length + 1, 4);
-      const body = inline(line.replace(/^#+\s+/, ""));
+      const body = inline(line.replace(/^#+\s+/, ""), links);
       blocks.push(level === 2 ? <h2>{body}</h2> : level === 3 ? <h3>{body}</h3> : <h4>{body}</h4>);
       i++;
     } else if (/^>\s?/.test(line)) {
       const quote: string[] = [];
       for (; i < lines.length && /^>\s?/.test(lines[i]); i++) quote.push(lines[i].replace(/^>\s?/, ""));
-      blocks.push(<blockquote>{inline(quote.join(" "))}</blockquote>);
+      blocks.push(<blockquote>{inline(quote.join(" "), links)}</blockquote>);
     } else if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
       const ordered = /^\s*\d+[.)]\s+/.test(line);
       const items: ComponentChildren[][] = [];
-      for (; i < lines.length && /^\s*([-*+]|\d+[.)])\s+/.test(lines[i]); i++) items.push(inline(lines[i].replace(/^\s*([-*+]|\d+[.)])\s+/, "")));
+      for (; i < lines.length && /^\s*([-*+]|\d+[.)])\s+/.test(lines[i]); i++) items.push(inline(lines[i].replace(/^\s*([-*+]|\d+[.)])\s+/, ""), links));
       const lis = items.map((it, k) => <li key={k}>{it}</li>);
       blocks.push(ordered ? <ol>{lis}</ol> : <ul>{lis}</ul>);
     } else if (/^(-{3,}|\*{3,})$/.test(line.trim())) {
@@ -60,7 +62,7 @@ export function Markdown({ text }: { text: string }) {
       const para: ComponentChildren[] = [];
       for (; i < lines.length && lines[i].trim() && !/^(#{1,6}\s|>|```|\s*([-*+]|\d+[.)])\s+)/.test(lines[i]); i++) {
         if (para.length) para.push(<br />);
-        para.push(...inline(lines[i]));
+        para.push(...inline(lines[i], links));
       }
       blocks.push(<p>{para}</p>);
     }
