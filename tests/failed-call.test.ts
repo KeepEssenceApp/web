@@ -187,6 +187,8 @@ const ONLY_MACHINERY: [string, { message: string; code?: string }][] = [
   ["a full status line", { message: "HTTP/1.1 502 Bad Gateway" }],
   ["a status line of HTTP/2", { message: "HTTP/2 503" }],
   ["a status with its phrase", { message: "502 Bad Gateway" }],
+  ["another status with its phrase", { message: "404 Not Found" }],
+  ["a status with a gateway's longer phrase", { message: "503 Service Temporarily Unavailable" }],
   // An exception's or the browser's own words.
   ["a DOMException", { message: "DOMException: The operation was aborted." }],
   ["an AbortError", { message: "AbortError: The user aborted a request." }],
@@ -216,6 +218,9 @@ const SENTENCES: string[] = [
   "100 MB 以内的文件才能存入。",
   "502 is what the gateway answered. Try again later.",
   "3 files could not be saved.",
+  // A figure first and no full stop: still words for a reader, not a status with its phrase.
+  "100 MB limit exceeded",
+  "500 items max",
   // A code, a status or an exception's words inside a sentence stay where the core put them.
   "缺少 Idempotency-Key 请求头。",
   "保存失败（server_error），请稍后再试。",
