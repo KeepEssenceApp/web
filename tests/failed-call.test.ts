@@ -2,6 +2,7 @@
 // language, never a code, a status or an exception's own words. The shipped `api`, `errText` and save functions run here
 // against an in-memory stand-in for the core and for a gateway in front of it. What is read is what the pages render:
 // the share page and the inbox show what `combine()` gives them, every other page shows what `errText()` gives it.
+// A message of the core's that is itself only a code, a status or an exception's words counts as no sentence too.
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { read, walk } from "./helpers";
 
@@ -158,6 +159,72 @@ const NO_SENTENCE: [string, Answer][] = [
   ["a page answered with 200 where the core's JSON was expected", html(200, "OK")],
 ];
 
+/**
+ * What can come in `error.message` and is only the machinery's own text (ruled in web#46, comment 7249931287): the
+ * answer's own code or another bare code, an HTTP status on its own, an exception's or the browser's own words. Each
+ * one must come out as the one plain sentence, with nothing of it left. `code` is the envelope's, `server_error` when
+ * not given.
+ */
+const ONLY_MACHINERY: [string, { message: string; code?: string }][] = [
+  // The six the ruling names.
+  ["the answer's own code", { message: "server_error" }],
+  ["a status as a bare number", { message: "502" }],
+  ["a status after the word HTTP", { message: "HTTP 502" }],
+  ["an exception with the browser's words for a failed request", { message: "TypeError: Failed to fetch" }],
+  ["an exception for a body that is not JSON", { message: "SyntaxError: Unexpected token '<'" }],
+  ["the browser's words for a failed request, alone", { message: "Failed to fetch" }],
+  // An internal code.
+  ["the answer's own code in other letters", { message: "Server_Error" }],
+  ["the answer's own code when it is not one word", { message: "Quota Exceeded", code: "quota exceeded" }],
+  ["a code other than the answer's own", { message: "rate_limited" }],
+  ["a dotted key", { message: "save_messages.failed" }],
+  ["a code in capitals", { message: "ECONNRESET" }],
+  ["a code with space around it", { message: "  server_error\n" }],
+  ["the word an error turns into as text", { message: "Error" }],
+  ["an exception's name alone", { message: "TypeError" }],
+  // An HTTP status on its own.
+  ["another status as a bare number", { message: "404" }],
+  ["a full status line", { message: "HTTP/1.1 502 Bad Gateway" }],
+  ["a status line of HTTP/2", { message: "HTTP/2 503" }],
+  ["a status with its phrase", { message: "502 Bad Gateway" }],
+  // An exception's or the browser's own words.
+  ["a DOMException", { message: "DOMException: The operation was aborted." }],
+  ["an AbortError", { message: "AbortError: The user aborted a request." }],
+  ["a plain Error as it prints itself", { message: "Error: connect ECONNREFUSED 127.0.0.1:8787" }],
+  ["an uncaught exception", { message: "Uncaught TypeError: Cannot read properties of undefined (reading 'id')" }],
+  ["Safari's words for a failed request, alone", { message: "Load failed" }],
+  ["Firefox's words for a failed request, alone", { message: "NetworkError when attempting to fetch resource." }],
+];
+
+/**
+ * Sentences, each shown exactly as it came in either language of the interface. A sentence may hold figures, units and
+ * Latin words, and may have a code, a status or an exception's words somewhere in it: only a message that is nothing
+ * but such text is replaced, and no part is cut out of a sentence.
+ */
+const SENTENCES: string[] = [
+  // The three the ruling names.
+  CORE.zh,
+  CORE.en,
+  "文件超过 100 MB，请压缩后再试。",
+  "Files over 100 MB can't be saved.",
+  // Short ones: Chinese is written without spaces, and one word with its full stop is a sentence.
+  "没有这个东西。",
+  "请求太多，请稍后再试。",
+  "Unauthorized.",
+  "Too many requests. Try again later.",
+  // A figure first.
+  "100 MB 以内的文件才能存入。",
+  "502 is what the gateway answered. Try again later.",
+  "3 files could not be saved.",
+  // A code, a status or an exception's words inside a sentence stay where the core put them.
+  "缺少 Idempotency-Key 请求头。",
+  "保存失败（server_error），请稍后再试。",
+  "上游返回 HTTP 502，请稍后再试。",
+  "The upstream answered HTTP 502 Bad Gateway. Try again later.",
+  "Saving failed: TypeError: Failed to fetch.",
+  "Failed to fetch the page at that address.",
+];
+
 describe.each(["zh", "en"] as const)("web#46 in %s", (lang) => {
   const w = WORDS[lang];
   beforeEach(() => i18n.setLang(lang));
@@ -275,6 +342,69 @@ describe.each(["zh", "en"] as const)("web#46 in %s", (lang) => {
     });
   });
 
+  // The two paths QA probed (7249915344): asking for a sign-in code, worded by `errText`, and the inbox's text item,
+  // worded by `saveText`. The core's JSON 502 each time; only what is in `error.message` differs.
+  const signInCode = async (error: unknown) => {
+    core.fail = { point: "any", answer: envelope(502, error) };
+    const err = await app.api.requestLoginCode("reader@example.com").then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(app.ApiError);
+    expect(core.calls).toEqual(["POST /v1/auth/email-codes"]);
+    return lib.errText(err);
+  };
+  const inboxText = async (error: unknown) => {
+    core.fail = { point: "text item", answer: envelope(502, error) };
+    const out = await inbox();
+    expect(out.ok).toBe(false);
+    expect(core.saved).toEqual([]);
+    expect(core.calls).toEqual(["POST /v1/items"]);
+    return out.sentence;
+  };
+
+  describe.each(ONLY_MACHINERY)("a message that is only %s", (_name, { message, code = "server_error" }) => {
+    it("asking for a sign-in code: the one plain sentence, and nothing of the message", async () => {
+      const text = await signInCode({ code, message });
+      expect(text).toBe(w.plain);
+      expect(text).not.toContain(message.trim());
+      plain(text, lang);
+    });
+    it("the inbox, text: the one plain sentence as the reason, and nothing of the message", async () => {
+      const sentence = await inboxText({ code, message });
+      expect(sentence).toBe(w.notSaved(w.plain));
+      expect(sentence).not.toContain(message.trim());
+      plain(sentence, lang);
+    });
+  });
+
+  describe.each(SENTENCES)("the core's sentence %s", (said) => {
+    it("asking for a sign-in code: shown exactly as it came", async () => {
+      expect(await signInCode({ code: "server_error", message: said })).toBe(said);
+    });
+    it("the inbox, text: the reason exactly as it came", async () => {
+      expect(await inboxText({ code: "server_error", message: said })).toBe(w.notSaved(said));
+    });
+  });
+
+  it("a message of nothing but space is still no sentence, on both paths", async () => {
+    for (const message of ["", " ", " \n\t", "　 "]) {
+      core = { fail: null, calls: [], saved: [] };
+      expect(await signInCode({ code: "server_error", message })).toBe(w.plain);
+      core = { fail: null, calls: [], saved: [] };
+      expect(await inboxText({ code: "server_error", message })).toBe(w.notSaved(w.plain));
+    }
+  });
+
+  it("a share whose file meets a message that is only a code, a status or an exception: the link's receipt stays", async () => {
+    for (const [, { message, code = "server_error" }] of ONLY_MACHINERY) {
+      core = { fail: { point: "upload address", answer: envelope(502, { code, message }) }, calls: [], saved: [] };
+      const out = await share();
+      expect(out).toEqual({ ok: false, sentence: `${w.saved} ${w.notSaved(w.plain)}` });
+      expect(core.saved).toEqual(["link"]);
+    }
+  });
+
   it("a read answered with a page under 200 does not put the browser's words on the page", async () => {
     core.fail = { point: "any", answer: html(200, "OK") };
     const err = await app.api.devices().then(
@@ -307,6 +437,11 @@ describe.each(["zh", "en"] as const)("web#46 in %s", (lang) => {
     expect(lib.errText(new app.ApiError(409, "conflict", "   "))).toBe(w.plain);
     expect(lib.errText(new app.ApiError(409, "conflict", CORE[lang]))).toBe(w.core);
     expect(lib.errText(new app.ApiError(0, "offline", ""))).toBe(w.offline);
+    // The last word is `errText`'s, whoever made the error: a message that is only the machinery's text is no sentence.
+    for (const [, { message, code = "server_error" }] of ONLY_MACHINERY) expect(lib.errText(new app.ApiError(502, code, message)), message).toBe(w.plain);
+    for (const said of SENTENCES) expect(lib.errText(new app.ApiError(502, "server_error", said)), said).toBe(said);
+    // No answer is no connection even when words came with it.
+    expect(lib.errText(new app.ApiError(0, "offline", CORE[lang]))).toBe(w.offline);
   });
 });
 

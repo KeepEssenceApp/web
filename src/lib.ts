@@ -153,17 +153,43 @@ export function useWatch(on: boolean, ask: () => void) {
   }, [on]);
 }
 
+// One unbroken word: `server_error`, `save_messages.failed`, `ECONNRESET`, `Error`.
+const A_CODE = /^[A-Za-z_][A-Za-z0-9_]*(?:[.:/-]+[A-Za-z0-9_]+)*$/;
+// An HTTP status and nothing else: `502`, `502 Bad Gateway`, `HTTP 502`, `HTTP/1.1 502 Bad Gateway`.
+const A_STATUS = /^(?:HTTP(?:\/\d+(?:\.\d+)?)?[ \t]+)?\d{3}(?:[ \t]+[A-Za-z][A-Za-z '-]*)?$/i;
+// An exception as it prints itself: its name, a colon, its words. `TypeError: …`, `DOMException: …`, `Error: …`.
+const AN_EXCEPTION = /^(?:Uncaught (?:\(in promise\) )?)?[A-Za-z]*(?:Error|Exception):/;
+// What each browser says of a request that did not get through, when that is all there is.
+const NO_FETCH = /^(?:Failed to fetch|Load failed|NetworkError when attempting to fetch resource)\.?$/i;
+
+/**
+ * Whether what came as the core's sentence is only the machinery's own text, with nothing a reader can use: the
+ * answer's own code or another bare code, an HTTP status, or an exception's or the browser's words (web#46). The whole
+ * message is matched and never a part of it: a sentence that has a code, a status or an exception's words somewhere in
+ * it is the core's to word, and is shown as it came. Which language it is in is not guessed.
+ */
+function machinery(message: string, code: string): boolean {
+  return (
+    message.toLowerCase() === code.trim().toLowerCase() ||
+    A_CODE.test(message) ||
+    A_STATUS.test(message) ||
+    AN_EXCEPTION.test(message) ||
+    NO_FETCH.test(message)
+  );
+}
+
 /**
  * What to tell the user when something failed, and the only place that decides it: every page and `save.ts` say a
  * failure through this. The core's own sentence when it gave one, unchanged; the sentence for no connection when the
  * request got no answer; otherwise one plain sentence of the interface's. Never a code, a status or an exception's own
- * words: an answer that is not the core's (a gateway's page), one that cannot be read, or the core's without a
- * sentence has nothing in it that a reader can use (web#46).
+ * words: an answer that is not the core's (a gateway's page), one that cannot be read, the core's without a sentence,
+ * or one whose "sentence" is only such text again has nothing in it that a reader can use (web#46).
  */
 export function errText(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.status === 0) return t("common.offline");
-    if (err.message.trim()) return err.message;
+    const said = err.message.trim();
+    if (said && !machinery(said, err.code)) return err.message;
   }
   return t("common.failed");
 }

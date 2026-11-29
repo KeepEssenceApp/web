@@ -8,6 +8,9 @@
 //   6-8. the three handlers that worded a failure themselves: signing out in both account views, and the device list's
 //        permission and revoke.
 // 5 to 8 are each answered three ways: a gateway's HTML 502, no answer at all, and the core's JSON 502 with its sentence.
+//   9-10. the core's JSON 502 whose `error.message` is itself only a code, a status or an exception's words: the same
+//        plain sentence, on the sign-in page and in the inbox. A sentence with a figure and Latin words in it is shown
+//        exactly as it came (ruled in web#46, comment 7249931287).
 // The upload of the bytes itself is web#42's (e2e/qa-42.spec.ts).
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { EMAIL, FAKE, credentialOf, loginCode, openInbox, reset, signIn, state } from "./helpers";
@@ -33,15 +36,29 @@ const GATEWAY_PAGE = "<html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<
  */
 const MACHINERY = /server_error|[a-z]+_[a-z]+|\b[1-5]\d\d\b|Failed to fetch|TypeError|SyntaxError|NetworkError|Load failed|Unexpected|JSON|Bad Gateway|nginx|\berror\b|\[object|undefined/i;
 
-/** How the failing request is answered. */
-type Answer = "html" | "json" | "cut";
+/** How the failing request is answered. `message`: the core's JSON 502 with exactly this in `error.message`. */
+type Answer = "html" | "json" | "cut" | { message: string };
 function answer(route: Route, how: Answer) {
   if (how === "cut") return route.abort("connectionreset");
   if (how === "html") return route.fulfill({ status: 502, contentType: "text/html", body: GATEWAY_PAGE });
   // The core's envelope, with its sentence in the language the page asked for.
   const asked: Lang = /^en/i.test(route.request().headers()["accept-language"] ?? "") ? "en" : "zh";
-  return route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: CORE_SAYS[asked] } }) });
+  const message = how === "json" ? CORE_SAYS[asked] : how.message;
+  return route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message } }) });
 }
+
+/** What can come as the core's message and is only the machinery's own text: the six the ruling names. */
+const ONLY_MACHINERY = ["server_error", "502", "HTTP 502", "TypeError: Failed to fetch", "SyntaxError: Unexpected token '<'", "Failed to fetch"];
+/** Sentences with a figure and Latin words in them, and the core's own in each language: shown exactly as they came. */
+const SENTENCES = ["文件超过 100 MB，请压缩后再试。", "Files over 100 MB can't be saved.", CORE_SAYS.zh, CORE_SAYS.en];
+/**
+ * The messages one after the other, a sentence between every two that are not: what is shown changes at every step, so
+ * a sentence left over from the step before cannot pass for this one's.
+ */
+const MESSAGES: { message: string; kept: boolean }[] = ONLY_MACHINERY.flatMap((message, i) => [
+  { message, kept: false },
+  { message: SENTENCES[i % SENTENCES.length], kept: true },
+]);
 
 interface Target {
   url: RegExp;
@@ -226,6 +243,63 @@ for (const lang of ["zh", "en"] as const) {
       await submit.click();
       await expect(page.locator('input[name="code"]')).toHaveCount(0);
       expect((await credentialOf(page)).length).toBeGreaterThan(10);
+    });
+
+    test("9. the sign-in page, the core's JSON 502 with a message that is only a code, a status or an exception's words: the plain sentence; a sentence with a figure and Latin words: as it came", async ({ page }) => {
+      const alert = page.locator('[role="alert"]');
+      const submit = page.locator('button[type="submit"]');
+      const codes = /\/v1\/auth\/email-codes$/;
+      await page.goto("/");
+      await page.locator('input[type="email"]').fill(EMAIL);
+      for (const { message, kept } of MESSAGES) {
+        const tried = await failing(page, { url: codes, method: "POST" }, { message });
+        await submit.click();
+        await expect(alert).toHaveText(kept ? message : w.plain);
+        expect(tried.n).toBe(1);
+        if (!kept) {
+          // Nothing of what came is on the page.
+          const shown = await page.locator("body").innerText();
+          expect(shown).not.toContain(message);
+          expect(shown).not.toMatch(MACHINERY);
+          if (lang === "zh") expect(await alert.innerText()).not.toMatch(/[A-Za-z]/);
+        }
+        // Still on the first step, with the address in the field.
+        await expect(page.locator('input[type="email"]')).toHaveValue(EMAIL);
+        await expect(page.locator('input[name="code"]')).toHaveCount(0);
+        await page.unroute(codes);
+      }
+      // Once the core answers, the code is asked for.
+      await submit.click();
+      await expect(page.locator('input[name="code"]')).toBeVisible();
+      await expect(alert).toHaveCount(0);
+    });
+
+    test("10. the inbox, text, the core's JSON 502 with a message that is only a code, a status or an exception's words: the plain sentence as the reason; a sentence with a figure and Latin words: as it came; nothing saved", async ({ page, request }) => {
+      await signIn(page);
+      const before = await held(page, request);
+      await openInbox(page);
+      await page.locator(".inbox-box").fill(TYPED);
+      for (const { message, kept } of MESSAGES) {
+        const tried = await failing(page, POINTS.text, { message });
+        await page.getByTestId("inbox-save").click();
+        await expect(problem(page)).toHaveText(w.notSaved(kept ? message : w.plain));
+        await expect(problem(page)).toHaveClass(/\bbad\b/);
+        expect(tried.n).toBe(1);
+        if (!kept) {
+          const shown = await sheet(page).innerText();
+          expect(shown).not.toContain(message);
+          expect(shown).not.toMatch(MACHINERY);
+          if (lang === "zh") expect(await problem(page).innerText()).not.toMatch(/[A-Za-z]/);
+        }
+        // What was typed waits to be tried again.
+        await expect(page.locator(".inbox-box")).toHaveValue(TYPED);
+        await page.unroute(POINTS.text.url);
+      }
+      expect(await gained(page, request, before)).toEqual({ link: 0, text: 0, file: 0, entries: 0, stored: 0 });
+      // Once the core answers, Save saves the words: one text entry, once.
+      await page.getByTestId("inbox-save").click();
+      await expect(page.locator(".said")).toHaveText(w.saved);
+      expect(await gained(page, request, before)).toEqual({ link: 0, text: 1, file: 0, entries: 1, stored: 0 });
     });
 
     /** Signing out is refused three ways, each said in its sentence and none of them signs the device out. Then it works. */
