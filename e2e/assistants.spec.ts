@@ -51,7 +51,7 @@ test("W5: connect an assistant shows the address and the steps for each product"
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await address.innerText());
 
   await expect(page.locator(".segments button")).toHaveText(["Claude", "ChatGPT", "Gemini", "自己部署的 agent"]);
-  await expect(page.locator(".guide-steps li")).toHaveCount(4);
+  await expect(page.locator(".guide-steps li")).toHaveCount(5);
   await expect(page.locator(".guide")).toContainText("Add custom connector");
   await page.getByRole("tab", { name: "ChatGPT" }).click();
   await expect(page.locator(".guide")).toContainText("把结果贴回来");
