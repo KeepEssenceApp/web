@@ -3,6 +3,10 @@
 // against an in-memory stand-in for the core and for a gateway in front of it. What is read is what the pages render:
 // the share page and the inbox show what `combine()` gives them, every other page shows what `errText()` gives it.
 // A message of the core's that is itself only a code, a status or an exception's words counts as no sentence too.
+// One request is worded apart since web#49: the save itself (`POST /v1/items`). When what comes back for it is not the
+// core's answer, the page does not know that the save failed, and says that instead of "not saved" with a reason. The
+// core's own refusal of it is still "not saved" with the reason, by the rules above. (`tests/save-retry.test.ts` has the
+// rest of web#49.)
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { read, walk } from "./helpers";
 
@@ -22,8 +26,8 @@ const FAILED = rule("failed");
 const CORE: Text = { zh: "服务暂不可用。", en: "Service unavailable." };
 /** What the pages are to show, written out so that a reader sees the sentences themselves. */
 const WORDS = {
-  zh: { saved: "已存入。", plain: "出错了，请稍后再试。", offline: "连不上，请稍后再试。", core: CORE.zh, notSaved: (reason: string) => `没存入：${reason}` },
-  en: { saved: "Saved.", plain: "Something went wrong. Try again later.", offline: "No connection. Try again later.", core: CORE.en, notSaved: (reason: string) => `Not saved: ${reason}` },
+  zh: { saved: "已存入。", plain: "出错了，请稍后再试。", offline: "连不上，请稍后再试。", core: CORE.zh, notSaved: (reason: string) => `没存入：${reason}`, unsure: "不确定有没有存入，再存一次不会重复。", shareUnsure: "不确定有没有存入。" },
+  en: { saved: "Saved.", plain: "Something went wrong. Try again later.", offline: "No connection. Try again later.", core: CORE.en, notSaved: (reason: string) => `Not saved: ${reason}`, unsure: "Not sure whether this was saved. Saving it again will not add it twice.", shareUnsure: "Not sure whether this was saved." },
 } as const;
 
 /** What comes back for the request that fails: an answer, or `"drop"` for no answer at all. */
@@ -92,21 +96,24 @@ let i18n: typeof import("../src/i18n");
 let lib: typeof import("../src/lib");
 let app: typeof import("../src/api");
 
-beforeAll(async () => {
+beforeAll(() => {
   // The app's modules expect a page around them: storage for the language and the credential, and the document's language.
   const kept = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
   vi.stubGlobal("document", { documentElement: { lang: "" } });
   vi.stubGlobal("fetch", standIn);
+});
+beforeEach(async () => {
+  core = { fail: null, calls: [], saved: [] };
+  // Every case is a page opened anew. A page remembers which saves it does not know the end of (web#49), and one case
+  // must not find what another left behind.
+  vi.resetModules();
   i18n = await import("../src/i18n");
   save = await import("../src/save");
   lib = await import("../src/lib");
   app = await import("../src/api");
   const { meta } = await import("../src/session");
   meta.set({ contract_version: "test", limits: { asset_max_bytes: 3145728 }, shared_rules: { save_messages: { saved: SAVED, failed: FAILED } } } as never);
-});
-beforeEach(() => {
-  core = { fail: null, calls: [], saved: [] };
 });
 
 /** The inbox with something typed and no file. */
@@ -133,14 +140,17 @@ const SHARE_CALLS: Record<Exclude<Point, "text item">, string[]> = {
   "file item": ["POST /v1/items", "POST /v1/assets", PUT, "POST /v1/assets/as_46/complete", "POST /v1/items"],
 };
 
-/** Answers that carry no sentence of the core's. Each one must come out as the one plain sentence. */
-const NO_SENTENCE: [string, Answer][] = [
+/** Answers of the core's own, its envelope with a code, that carry no sentence. Each one must come out as the one plain sentence. */
+const CORE_NO_SENTENCE: [string, Answer][] = [
   ["the core's envelope with a code and no message", envelope(502, { code: "server_error" })],
   ["the core's envelope with an empty message", envelope(502, { code: "server_error", message: "" })],
   ["the core's envelope with a blank message", envelope(502, { code: "server_error", message: " \n\t" })],
   ["the core's envelope with a message that is not text", envelope(502, { code: "server_error", message: { zh: "服务暂不可用。", en: "Service unavailable." } })],
   ["the core's envelope with a message that is a number", envelope(502, { code: "server_error", message: 502 })],
   ["the core's envelope with a null message", envelope(502, { code: "server_error", message: null })],
+];
+/** Answers that are not the core's, or cannot be read as the core's. They carry no sentence either. */
+const NOT_THE_CORES: [string, Answer][] = [
   ["an error that is a word and not an envelope", envelope(502, "server_error")],
   ["JSON with no error in it", envelope(502, undefined)],
   ["JSON that is null", { status: 502, type: "application/json", body: "null" }],
@@ -158,6 +168,8 @@ const NO_SENTENCE: [string, Answer][] = [
   // Answered as a success, but not by the core: the page cannot read it, and the browser's words for that are not shown.
   ["a page answered with 200 where the core's JSON was expected", html(200, "OK")],
 ];
+/** Every answer that carries no sentence of the core's. On a request other than the save itself each comes out as the one plain sentence. */
+const NO_SENTENCE: [string, Answer][] = [...CORE_NO_SENTENCE, ...NOT_THE_CORES];
 
 /**
  * What can come in `error.message` and is only the machinery's own text (ruled in web#46, comment 7249931287): the
@@ -263,26 +275,29 @@ describe.each(["zh", "en"] as const)("web#46 in %s", (lang) => {
     plain(w.notSaved(w.plain), lang);
   });
 
-  // The four places a save fails through `api`, each with a gateway's page and with the core's own sentence.
+  // The four places a save fails through `api`, each with a gateway's page and with the core's own sentence. A request
+  // before the save itself (the upload address, the complete upload) says "not saved" with the reason either way. The
+  // save itself (the text item, the file item) says so only when the refusal is the core's: a gateway's page in its
+  // place leaves it not known whether the save went through (web#49), in the inbox's words and in the share page's.
   describe.each([
-    ["a gateway's HTML 502", HTML_502, w.plain],
-    ["the core's JSON 502 with its own sentence", JSON_502, w.core],
-  ] as const)("%s", (_name, answer, reason) => {
-    it("1. the inbox, text: creating the item fails. The reason, and nothing is saved", async () => {
+    ["a gateway's HTML 502", HTML_502, w.plain, { inbox: w.unsure, share: w.shareUnsure }],
+    ["the core's JSON 502 with its own sentence", JSON_502, w.core, { inbox: w.notSaved(w.core), share: w.notSaved(w.core) }],
+  ] as const)("%s", (_name, answer, reason, atTheSave) => {
+    it("1. the inbox, text: creating the item fails. What is known of it is said, and the stand-in saved nothing", async () => {
       core.fail = { point: "text item", answer };
       const out = await inbox();
-      expect(out).toEqual({ ok: false, sentence: w.notSaved(reason) });
+      expect(out).toEqual({ ok: false, sentence: atTheSave.inbox });
       plain(out.sentence, lang);
       expect(core.saved).toEqual([]);
       expect(core.calls).toEqual(["POST /v1/items"]);
     });
 
     it.each(["upload address", "complete upload", "file item"] as const)(
-      "a share with an address and a file, the %s fails: the link is still said to be saved, the file says why, one link and no file",
+      "a share with an address and a file, the %s fails: the link is still said to be saved, the file says what is known of it, one link and no file",
       async (point) => {
         core.fail = { point, answer };
         const out = await share();
-        expect(out).toEqual({ ok: false, sentence: `${w.saved} ${w.notSaved(reason)}` });
+        expect(out).toEqual({ ok: false, sentence: `${w.saved} ${point === "file item" ? atTheSave.share : w.notSaved(reason)}` });
         plain(out.sentence, lang);
         expect(core.saved).toEqual(["link"]);
         // The request that failed was made once, and nothing was asked after it.
@@ -291,10 +306,18 @@ describe.each(["zh", "en"] as const)("web#46 in %s", (lang) => {
     );
   });
 
-  it.each(NO_SENTENCE)("the inbox, text: %s gives the one plain sentence", async (_name, answer) => {
+  it.each(CORE_NO_SENTENCE)("the inbox, text: %s gives the one plain sentence", async (_name, answer) => {
     core.fail = { point: "text item", answer };
     const out = await inbox();
     expect(out).toEqual({ ok: false, sentence: w.notSaved(w.plain) });
+    plain(out.sentence, lang);
+    expect(core.saved).toEqual([]);
+  });
+
+  it.each(NOT_THE_CORES)("the inbox, text: %s does not say that the save failed, and shows nothing of what came", async (_name, answer) => {
+    core.fail = { point: "text item", answer };
+    const out = await inbox();
+    expect(out).toEqual({ ok: false, sentence: w.unsure });
     plain(out.sentence, lang);
     expect(core.saved).toEqual([]);
   });
@@ -308,16 +331,30 @@ describe.each(["zh", "en"] as const)("web#46 in %s", (lang) => {
     }
   });
 
-  it("no answer at all is still the sentence for no connection, in the inbox and in a share", async () => {
-    core.fail = { point: "text item", answer: "drop" };
-    const boxed = await inbox();
-    expect(boxed).toEqual({ ok: false, sentence: w.notSaved(w.offline) });
-    plain(boxed.sentence, lang);
-    core = { fail: { point: "upload address", answer: "drop" }, calls: [], saved: [] };
+  it("no answer at all to a request before the save is still the sentence for no connection", async () => {
+    core.fail = { point: "upload address", answer: "drop" };
     const shared = await share();
     expect(shared).toEqual({ ok: false, sentence: `${w.saved} ${w.notSaved(w.offline)}` });
     plain(shared.sentence, lang);
     expect(core.saved).toEqual(["link"]);
+  });
+
+  it("no answer at all to the save itself: not known when the request may have left, no connection when the browser had none", async () => {
+    // The request may have reached the core before the answer was lost (web#49).
+    core.fail = { point: "text item", answer: "drop" };
+    const boxed = await inbox();
+    expect(boxed).toEqual({ ok: false, sentence: w.unsure });
+    plain(boxed.sentence, lang);
+    // The browser says that it has no connection at all: the request did not leave, and that much is known.
+    const browser = globalThis.navigator;
+    vi.stubGlobal("navigator", { onLine: false });
+    try {
+      const other = save.combine([await save.saveText(`${NOTE} 第二段。`, "web-inbox")]);
+      expect(other).toEqual({ ok: false, sentence: w.notSaved(w.offline) });
+      plain(other.sentence, lang);
+    } finally {
+      vi.stubGlobal("navigator", browser);
+    }
   });
 
   it("the core's sentence is shown as it came, whatever is in it", async () => {
