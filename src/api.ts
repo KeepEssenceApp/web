@@ -32,12 +32,16 @@ async function call(path: string, o: Opts = {}): Promise<Response> {
     throw new ApiError(0, "offline", "");
   }
   if (res.ok) return res;
+  // `message` is what the answer gave as the core's sentence, in the language asked for, and stays empty when the
+  // answer has none: it is not the core's (a gateway's page), cannot be read, or carries no sentence. `code` is for the
+  // app's own use and is never shown. What the user is told, and whether what came is a sentence at all, is decided in
+  // one place, `errText` (web#46).
   let code = "server_error";
   let message = "";
   try {
     const j = await res.json();
-    code = j.error?.code ?? code;
-    message = j.error?.message ?? "";
+    if (typeof j.error?.code === "string") code = j.error.code;
+    if (typeof j.error?.message === "string") message = j.error.message.trim();
   } catch {
     /* not JSON */
   }

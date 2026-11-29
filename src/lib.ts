@@ -153,13 +153,101 @@ export function useWatch(on: boolean, ask: () => void) {
   }, [on]);
 }
 
-/** What to tell the user when a call failed: the core's own sentence when it gave one. */
+// One unbroken word: `server_error`, `save_messages.failed`, `ECONNRESET`, `Error`.
+const A_CODE = /^[A-Za-z_][A-Za-z0-9_]*(?:[.:/-]+[A-Za-z0-9_]+)*$/;
+// The phrases an error's status has: the ones registered for 4xx and 5xx, and the older spellings servers still send.
+// The list is closed. How a message looks does not make its words a phrase: a figure first, capitals and no full stop
+// are also how guidance such as `500 MB Required` or `HTTP 502 responses cannot be retried` is written.
+const STATUS_PHRASES = [
+  "Bad Request",
+  "Unauthorized",
+  "Payment Required",
+  "Forbidden",
+  "Not Found",
+  "Method Not Allowed",
+  "Not Acceptable",
+  "Proxy Authentication Required",
+  "Request Timeout",
+  "Conflict",
+  "Gone",
+  "Length Required",
+  "Precondition Failed",
+  "Content Too Large",
+  "URI Too Long",
+  "Unsupported Media Type",
+  "Range Not Satisfiable",
+  "Expectation Failed",
+  "Misdirected Request",
+  "Unprocessable Content",
+  "Locked",
+  "Failed Dependency",
+  "Too Early",
+  "Upgrade Required",
+  "Precondition Required",
+  "Too Many Requests",
+  "Request Header Fields Too Large",
+  "Unavailable For Legal Reasons",
+  "Internal Server Error",
+  "Not Implemented",
+  "Bad Gateway",
+  "Service Unavailable",
+  "Gateway Timeout",
+  "HTTP Version Not Supported",
+  "Variant Also Negotiates",
+  "Insufficient Storage",
+  "Loop Detected",
+  "Not Extended",
+  "Network Authentication Required",
+  // Older spellings.
+  "Payload Too Large",
+  "Request Entity Too Large",
+  "Request-URI Too Long",
+  "Requested Range Not Satisfiable",
+  "Unprocessable Entity",
+  "Request Time-out",
+  "Gateway Time-out",
+  "Service Temporarily Unavailable",
+];
+// An HTTP status and nothing else, in any letter case: the number alone (`502`); the word HTTP, a version or none, and
+// the number (`HTTP 502`, `HTTP/2 503`), with or without one of the phrases (`HTTP/1.1 502 Bad Gateway`); a 4xx or 5xx
+// number and one of the phrases (`502 Bad Gateway`). Any other words after the number are the core's to word.
+const A_PHRASE = `(?:${STATUS_PHRASES.map((phrase) => phrase.replace(/ /g, "[ \\t]+")).join("|")})`;
+const A_STATUS = new RegExp(`^(?:\\d{3}|HTTP(?:/\\d+(?:\\.\\d+)?)?[ \\t]+\\d{3}(?:[ \\t]+${A_PHRASE})?|[45]\\d\\d[ \\t]+${A_PHRASE})$`, "i");
+// An exception as it prints itself: its name, a colon, its words. `TypeError: …`, `DOMException: …`, `Error: …`.
+const AN_EXCEPTION = /^(?:Uncaught (?:\(in promise\) )?)?[A-Za-z]*(?:Error|Exception):/;
+// What each browser says of a request that did not get through, when that is all there is.
+const NO_FETCH = /^(?:Failed to fetch|Load failed|NetworkError when attempting to fetch resource)\.?$/i;
+
+/**
+ * Whether what came as the core's sentence is only the machinery's own text, with nothing a reader can use: the
+ * answer's own code or another bare code, an HTTP status, or an exception's or the browser's words (web#46). The whole
+ * message is matched and never a part of it: a sentence that has a code, a status or an exception's words somewhere in
+ * it is the core's to word, and is shown as it came. Which language it is in is not guessed.
+ */
+function machinery(message: string, code: string): boolean {
+  return (
+    message.toLowerCase() === code.trim().toLowerCase() ||
+    A_CODE.test(message) ||
+    A_STATUS.test(message) ||
+    AN_EXCEPTION.test(message) ||
+    NO_FETCH.test(message)
+  );
+}
+
+/**
+ * What to tell the user when something failed, and the only place that decides it: every page and `save.ts` say a
+ * failure through this. The core's own sentence when it gave one, unchanged; the sentence for no connection when the
+ * request got no answer; otherwise one plain sentence of the interface's. Never a code, a status or an exception's own
+ * words: an answer that is not the core's (a gateway's page), one that cannot be read, the core's without a sentence,
+ * or one whose "sentence" is only such text again has nothing in it that a reader can use (web#46).
+ */
 export function errText(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.status === 0) return t("common.offline");
-    return err.message || t("common.failed", { reason: err.code });
+    const said = err.message.trim();
+    if (said && !machinery(said, err.code)) return err.message;
   }
-  return t("common.failed", { reason: String((err as Error)?.message ?? err) });
+  return t("common.failed");
 }
 
 /**

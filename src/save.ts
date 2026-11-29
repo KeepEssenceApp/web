@@ -4,7 +4,7 @@ import { meta, refresh } from "./session";
 import { shared, t } from "./i18n";
 import { imageFrames } from "./frames";
 import { mib } from "./size";
-import { sha256Hex, toWebp } from "./lib";
+import { errText, sha256Hex, toWebp } from "./lib";
 
 const ASSET_TYPES = ["image/webp", "image/png", "image/jpeg", "image/gif", "application/pdf", "text/plain", "text/markdown"];
 /**
@@ -29,10 +29,6 @@ function failed(reason: string): Outcome {
   const template = meta.get()?.shared_rules.save_messages.failed;
   return { ok: false, sentence: template ? shared(template, { reason }) : reason };
 }
-function reasonOf(err: unknown): string {
-  if (err instanceof ApiError) return err.status === 0 ? t("common.offline") : err.message || err.code;
-  return String((err as Error)?.message ?? err);
-}
 
 const URL_ONLY = /^https?:\/\/\S+$/i;
 
@@ -46,7 +42,8 @@ export async function saveText(raw: string, entry: string, title?: string): Prom
     refresh.set((n) => n + 1);
     return { ok: true, sentence: res.message };
   } catch (err) {
-    return failed(reasonOf(err));
+    // The reason is the one every page gives for a failed call (`errText`): the core's sentence, or one of the interface's.
+    return failed(errText(err));
   }
 }
 
@@ -94,7 +91,7 @@ export async function saveFile(file: File, entry: string): Promise<Outcome> {
     // Only when the picture was stored: a save whose picture was not (the quota answer) has no frame to speak of.
     return { ok: true, sentence: animation && res.message_key === "saved" ? `${res.message} ${t("inbox.gif_one_frame")}` : res.message };
   } catch (err) {
-    return failed(err instanceof Error && err.message === "webp" ? t("inbox.bad_type") : reasonOf(err));
+    return failed(err instanceof Error && err.message === "webp" ? t("inbox.bad_type") : errText(err));
   }
 }
 

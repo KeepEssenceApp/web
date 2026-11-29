@@ -22,7 +22,7 @@ export const zh = {
   "panel.note": "打开的笔记或精读",
   "common.open": "打开",
   "common.loading": "正在读取…",
-  "common.failed": "出错了：{reason}",
+  "common.failed": "出错了，请稍后再试。",
   "common.offline": "连不上，请稍后再试。",
   "common.none": "无",
   "common.continue": "继续",
