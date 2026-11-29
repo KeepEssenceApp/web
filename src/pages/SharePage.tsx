@@ -5,25 +5,8 @@ import { shared, t } from "../i18n";
 import { looksSecret } from "../lib";
 import { combine, imageLongEdge, lostFile, saveFile, saveText, type Outcome } from "../save";
 import { canRead, meta } from "../session";
+import { takeSharedFiles } from "../share-files";
 import { Standalone } from "./Approve";
-
-const SHARE_CACHE = "ke-share";
-
-/** Files the service worker took from a share and left for the page to save. */
-async function sharedFiles(): Promise<File[]> {
-  if (!("caches" in window)) return [];
-  const cache = await caches.open(SHARE_CACHE);
-  const files: File[] = [];
-  for (const req of await cache.keys()) {
-    const res = await cache.match(req);
-    if (res) {
-      const blob = await res.blob();
-      files.push(new File([blob], decodeURIComponent(res.headers.get("X-Name") ?? ""), { type: blob.type }));
-    }
-    await cache.delete(req);
-  }
-  return files;
-}
 
 /** Where a share from another app lands: it is saved at once and one sentence comes back. */
 export function SharePage({ search }: { search: string }) {
@@ -53,7 +36,9 @@ export function SharePage({ search }: { search: string }) {
     const run = async () => {
       const outcomes: Outcome[] = [];
       if (body) outcomes.push(await saveText(body, "share", link ? title || rest || undefined : undefined));
-      const files = kept ? await sharedFiles() : [];
+      // Files the service worker took from the share and left for the page to save. A cache that refuses to be read
+      // does not stop here: it is looked into again, and what still cannot be taken is counted below.
+      const files = kept ? await takeSharedFiles("caches" in window ? caches : undefined) : [];
       setImages(files.some((f) => f.type.startsWith("image/")));
       for (const f of files) outcomes.push(await saveFile(f, "share"));
       // A file that came with the share and is not here was not saved: the sentence says so.
