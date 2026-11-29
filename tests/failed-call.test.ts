@@ -26,8 +26,8 @@ const FAILED = rule("failed");
 const CORE: Text = { zh: "服务暂不可用。", en: "Service unavailable." };
 /** What the pages are to show, written out so that a reader sees the sentences themselves. */
 const WORDS = {
-  zh: { saved: "已存入。", plain: "出错了，请稍后再试。", offline: "连不上，请稍后再试。", core: CORE.zh, notSaved: (reason: string) => `没存入：${reason}`, unsure: "不确定有没有存入，再存一次不会重复。", shareUnsure: "不确定有没有存入。" },
-  en: { saved: "Saved.", plain: "Something went wrong. Try again later.", offline: "No connection. Try again later.", core: CORE.en, notSaved: (reason: string) => `Not saved: ${reason}`, unsure: "Not sure whether this was saved. Saving it again will not add it twice.", shareUnsure: "Not sure whether this was saved." },
+  zh: { saved: "已存入。", plain: "出错了，请稍后再试。", offline: "连不上，请稍后再试。", core: CORE.zh, notSaved: (reason: string) => `没存入：${reason}`, unsure: "不确定有没有存入，再存一次不会重复。" },
+  en: { saved: "Saved.", plain: "Something went wrong. Try again later.", offline: "No connection. Try again later.", core: CORE.en, notSaved: (reason: string) => `Not saved: ${reason}`, unsure: "Not sure whether this was saved. Saving it again will not add it twice." },
 } as const;
 
 /** What comes back for the request that fails: an answer, or `"drop"` for no answer at all. */
@@ -278,15 +278,15 @@ describe.each(["zh", "en"] as const)("web#46 in %s", (lang) => {
   // The four places a save fails through `api`, each with a gateway's page and with the core's own sentence. A request
   // before the save itself (the upload address, the complete upload) says "not saved" with the reason either way. The
   // save itself (the text item, the file item) says so only when the refusal is the core's: a gateway's page in its
-  // place leaves it not known whether the save went through (web#49), in the inbox's words and in the share page's.
+  // place leaves it not known whether the save went through (web#49), in the inbox and in a share alike.
   describe.each([
-    ["a gateway's HTML 502", HTML_502, w.plain, { inbox: w.unsure, share: w.shareUnsure }],
-    ["the core's JSON 502 with its own sentence", JSON_502, w.core, { inbox: w.notSaved(w.core), share: w.notSaved(w.core) }],
+    ["a gateway's HTML 502", HTML_502, w.plain, w.unsure],
+    ["the core's JSON 502 with its own sentence", JSON_502, w.core, w.notSaved(w.core)],
   ] as const)("%s", (_name, answer, reason, atTheSave) => {
     it("1. the inbox, text: creating the item fails. What is known of it is said, and the stand-in saved nothing", async () => {
       core.fail = { point: "text item", answer };
       const out = await inbox();
-      expect(out).toEqual({ ok: false, sentence: atTheSave.inbox });
+      expect(out).toEqual({ ok: false, sentence: atTheSave });
       plain(out.sentence, lang);
       expect(core.saved).toEqual([]);
       expect(core.calls).toEqual(["POST /v1/items"]);
@@ -297,7 +297,7 @@ describe.each(["zh", "en"] as const)("web#46 in %s", (lang) => {
       async (point) => {
         core.fail = { point, answer };
         const out = await share();
-        expect(out).toEqual({ ok: false, sentence: `${w.saved} ${point === "file item" ? atTheSave.share : w.notSaved(reason)}` });
+        expect(out).toEqual({ ok: false, sentence: `${w.saved} ${point === "file item" ? atTheSave : w.notSaved(reason)}` });
         plain(out.sentence, lang);
         expect(core.saved).toEqual(["link"]);
         // The request that failed was made once, and nothing was asked after it.

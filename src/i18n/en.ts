@@ -474,7 +474,6 @@ export const en: Record<keyof typeof zh, string> = {
 
   "share.go_today": "Go to Today",
   "share.nothing": "Nothing to save was received.",
-  "share.unsure": "Not sure whether this was saved.",
   "share.file_lost": "The file did not arrive",
   "save_only.hint": "This device has the Save only permission: it can save and sees no content.",
 

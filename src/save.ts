@@ -30,17 +30,14 @@ function failed(reason: string): Outcome {
   return { ok: false, sentence: template ? shared(template, { reason }) : reason };
 }
 
-/** The entry the share page saves under. */
-const SHARE = "share";
-
 /**
- * What is said when a save was sent and it is not known whether it went through: neither "saved" nor "not saved".
- * In the inbox the same thing can be saved again from where it still stands, and that goes out under the same key, so
- * the sentence says that it will not be saved twice. The share page cannot say so: nothing can be pressed again there,
- * and sharing once more opens a new page, which has a new key.
+ * What is said when a save was sent and it is not known whether it went through: neither "saved" nor "not saved". It
+ * also says that saving again will not save it twice, which holds where the same thing can be sent again from the page
+ * that is open, under the key it has there: the inbox's box, which keeps what is not confirmed, and the share page's
+ * "Try again".
  */
-function unsure(entry: string): Outcome {
-  return { ok: false, sentence: t(entry === SHARE ? "share.unsure" : "inbox.unsure") };
+function unsure(): Outcome {
+  return { ok: false, sentence: t("inbox.unsure") };
 }
 
 /** Raised and caught in this file only: the save was sent, and what came back, if anything, was not the core's answer. */
@@ -91,7 +88,7 @@ export async function saveText(raw: string, entry: string, title?: string): Prom
     refresh.set((n) => n + 1);
     return { ok: true, sentence: res.message };
   } catch (err) {
-    if (err instanceof Unsure) return unsure(entry);
+    if (err instanceof Unsure) return unsure();
     // The reason is the one every page gives for a failed call (`errText`): the core's sentence, or one of the interface's.
     return failed(errText(err));
   }
@@ -133,7 +130,7 @@ export async function saveFile(file: File, entry: string): Promise<Outcome> {
         // No answer at all: the same as any other request that did not get through.
         throw new ApiError(0, "offline", "");
       }
-      if (!put.ok) return mayBeSaved(input) ? unsure(entry) : failed(t("inbox.upload_failed"));
+      if (!put.ok) return mayBeSaved(input) ? unsure() : failed(t("inbox.upload_failed"));
       await api.completeUpload(asset.asset_id);
     }
     // `over_quota`: nothing is uploaded; the core still records the item and says so.
@@ -149,7 +146,7 @@ export async function saveFile(file: File, entry: string): Promise<Outcome> {
   } catch (err) {
     // A step before the save itself that fails on a later try (the upload address, the bytes) does not make an earlier
     // try, which may have gone through, not saved.
-    if (err instanceof Unsure || (mayBeSaved(input) && !(err instanceof ApiError && err.stated))) return unsure(entry);
+    if (err instanceof Unsure || (mayBeSaved(input) && !(err instanceof ApiError && err.stated))) return unsure();
     return failed(err instanceof Error && err.message === "webp" ? t("inbox.bad_type") : errText(err));
   }
 }

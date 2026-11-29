@@ -8,12 +8,46 @@ import { canRead, meta } from "../session";
 import { takeSharedFiles } from "../share-files";
 import { Standalone } from "./Approve";
 
+/** One thing a share brought that the page has in hand: its text or address with the title, or a file. */
+type Part = { body: string; title?: string } | File;
+const savePart = (part: Part) => (part instanceof File ? saveFile(part, "share") : saveText(part.body, "share", part.title));
+
 /** Where a share from another app lands: it is saved at once and one sentence comes back. */
 export function SharePage({ search }: { search: string }) {
   const [result, setResult] = useState<Outcome | null>(null);
   const [ask, setAsk] = useState<null | (() => void)>(null);
   const [images, setImages] = useState(false);
+  /** Something the page has in hand is not confirmed by the core: it can be tried again here. */
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
   const started = useRef(false);
+  // What the share brought and what became of each part, kept for as long as the page is open. By the time a save has
+  // answered, the address is cleared and the files are out of the cache, so this page is the only place a part can be
+  // sent again from, and the only one where it goes out under the key it already has (web#49).
+  const parts = useRef<Part[]>([]);
+  const outcomes = useRef<Outcome[]>([]);
+  /** A file that came with the share and did not reach the page (QA #120). It is not in hand, so it cannot be tried again. */
+  const missing = useRef(false);
+
+  /** One sentence for everything the share brought. */
+  const show = () => {
+    const all = [...outcomes.current, ...(missing.current ? [lostFile()] : [])];
+    setResult(all.length ? combine(all) : { ok: false, sentence: t("share.nothing") });
+    setUnconfirmed(outcomes.current.some((o) => !o.ok));
+  };
+  /** Saves one more part of the share and keeps what became of it. */
+  const take = async (part: Part) => {
+    parts.current.push(part);
+    outcomes.current.push(await savePart(part));
+  };
+  /** Sends again only the parts the core has not confirmed. A confirmed part is not sent, and is still said to be saved. */
+  const tryAgain = async () => {
+    if (busy) return;
+    setBusy(true);
+    for (let i = 0; i < parts.current.length; i++) if (!outcomes.current[i].ok) outcomes.current[i] = await savePart(parts.current[i]);
+    setBusy(false);
+    show();
+  };
 
   useEffect(() => {
     if (started.current) return;
@@ -34,16 +68,15 @@ export function SharePage({ search }: { search: string }) {
     const body = link || [title, text].filter(Boolean).join("\n");
 
     const run = async () => {
-      const outcomes: Outcome[] = [];
-      if (body) outcomes.push(await saveText(body, "share", link ? title || rest || undefined : undefined));
+      if (body) await take({ body, title: link ? title || rest || undefined : undefined });
       // Files the service worker took from the share and left for the page to save. A cache that refuses to be read
       // does not stop here: it is looked into again, and what still cannot be taken is counted below.
       const files = kept ? await takeSharedFiles("caches" in window ? caches : undefined) : [];
       setImages(files.some((f) => f.type.startsWith("image/")));
-      for (const f of files) outcomes.push(await saveFile(f, "share"));
+      for (const f of files) await take(f);
       // A file that came with the share and is not here was not saved: the sentence says so.
-      if (lost || files.length < kept) outcomes.push(lostFile());
-      setResult(outcomes.length ? combine(outcomes) : { ok: false, sentence: t("share.nothing") });
+      missing.current = lost > 0 || files.length < kept;
+      show();
     };
     if (body && !link && looksSecret(body, meta.get()?.shared_rules)) setAsk(() => run);
     else void run();
@@ -73,6 +106,13 @@ export function SharePage({ search }: { search: string }) {
             <p class="quiet small" data-testid="share-image-note">
               {t("inbox.image_note", { px: imageLongEdge() })}
             </p>
+          )}
+          {unconfirmed && (
+            <div class="row">
+              <button class="btn" type="button" data-testid="share-again" disabled={busy} aria-busy={busy} onClick={() => void tryAgain()}>
+                {t("today.unknown_retry")}
+              </button>
+            </div>
           )}
           {canRead() && (
             <a class="link" href="/">

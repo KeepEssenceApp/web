@@ -36,7 +36,6 @@ const WORDS = {
     saved: "已存入。",
     duplicate: "之前存过了，没有重复存。",
     unsure: "不确定有没有存入，再存一次不会重复。",
-    shareUnsure: "不确定有没有存入。",
     offline: "没存入：连不上，请稍后再试。",
     refused: "没存入：核心出了问题。",
   },
@@ -44,7 +43,6 @@ const WORDS = {
     saved: "Saved.",
     duplicate: "Already saved. Nothing was added.",
     unsure: "Not sure whether this was saved. Saving it again will not add it twice.",
-    shareUnsure: "Not sure whether this was saved.",
     offline: "Not saved: No connection. Try again later.",
     refused: "Not saved: Something went wrong in the core.",
   },
@@ -73,6 +71,8 @@ const conflict = (lang: Lang): Answer => ({
 });
 
 interface Seen {
+  /** What was being saved: `text`, `link`, `file` or `image`. */
+  kind: string;
   /** The `Idempotency-Key` the request carried. */
   key: string;
   /** The status the fake core answered with, or `null` when the request did not reach it. */
@@ -130,8 +130,9 @@ async function standIn(input: RequestInfo | URL, init: RequestInit = {}): Promis
 
   const fault = faults.shift() ?? null;
   const key = headers.get("idempotency-key") ?? "";
+  const kind = (JSON.parse(String(init.body)) as { kind: string }).kind;
   if (fault && "before" in fault) {
-    seen.push({ key, upstream: null, item: null });
+    seen.push({ kind, key, upstream: null, item: null });
     if (fault.before === "drop") throw new TypeError("Failed to fetch");
     return answer(fault.before);
   }
@@ -140,7 +141,7 @@ async function standIn(input: RequestInfo | URL, init: RequestInit = {}): Promis
     .clone()
     .json()
     .catch(() => null)) as { item_id?: string } | null;
-  seen.push({ key, upstream: res.status, item: said?.item_id ?? null });
+  seen.push({ kind, key, upstream: res.status, item: said?.item_id ?? null });
   if (!fault) return res;
   if (fault.after === "drop") throw new TypeError("Failed to fetch");
   return answer(fault.after);
@@ -223,9 +224,7 @@ describe.each(["zh", "en"] as const)("web#49 in %s", (lang) => {
     expect(SAVED[lang]).toBe(w.saved);
     expect(DUPLICATE[lang]).toBe(w.duplicate);
     expect(i18n.t("inbox.unsure")).toBe(w.unsure);
-    expect(i18n.t("share.unsure")).toBe(w.shareUnsure);
     plain(w.unsure, lang);
-    plain(w.shareUnsure, lang);
   });
 
   describe.each(INPUTS)("%s", (_name, press) => {
@@ -379,16 +378,124 @@ describe.each(["zh", "en"] as const)("web#49 in %s", (lang) => {
     expect((await state()).counts.items).toBe(before + 1);
   });
 
-  it("the share page does not promise what it cannot keep: not known, without the words about saving again", async () => {
-    faults = [{ after: HTML_200 }, { after: HTML_200 }];
-    const out = save.combine([await save.saveText(ADDRESS, "share"), await save.saveFile(markdown(), "share")]);
-    expect(out).toEqual({ ok: false, sentence: w.shareUnsure });
-    plain(out.sentence, lang);
-    // One of two: the link's receipt stays, and the file says what is known of it.
-    await freshCore();
-    await openPage(lang);
-    faults = [null, { after: HTML_200 }];
-    expect(save.combine([await save.saveText(ADDRESS, "share"), await save.saveFile(markdown(), "share")])).toEqual({ ok: false, sentence: `${w.saved} ${w.shareUnsure}` });
+  // Project's three bodies (web#49, comment 7250339616) and others of the kind: JSON that parses, under a 2xx, and is
+  // not the contract's `SaveResult`. None of them confirms a save, and nothing in them is shown.
+  it.each([
+    ["an empty object", "{}"],
+    ["only a message", '{"message":"Synthetic receipt"}'],
+    ["an error object", '{"error":{"code":"synthetic","message":"Test refusal"}}'],
+    ["a status that is neither saved nor duplicate", '{"status":"queued","message_key":"saved","message":"Synthetic receipt"}'],
+    ["no key for the sentence", '{"status":"saved","message":"Synthetic receipt"}'],
+    ["an empty sentence", '{"status":"saved","message_key":"saved","message":""}'],
+    ["a sentence of nothing but space", '{"status":"saved","message_key":"saved","message":"  "}'],
+    ["a sentence that is not text", '{"status":"saved","message_key":"saved","message":{"zh":"已存入。"}}'],
+    ["a list", "[]"],
+    ["null", "null"],
+    ["a word", '"saved"'],
+  ])("a 200 with %s, before the write, does not confirm a save: not known, nothing of it shown, then saved once under the same key", async (_name, body) => {
+    const before = (await state()).counts.items;
+    faults = [{ before: { status: 200, type: "application/json", body } }];
+    const first = await typed();
+    expect(first).toEqual({ ok: false, sentence: w.unsure });
+    expect(first.sentence).not.toMatch(/Synthetic receipt|Test refusal|synthetic|queued/i);
+    plain(first.sentence, lang);
+    expect((await state()).counts.items).toBe(before);
+
+    expect(await typed()).toEqual({ ok: true, sentence: w.saved });
+    expect((await state()).counts.items).toBe(before + 1);
+    expect(seen.map((s) => s.upstream)).toEqual([null, 201]);
+    expect(seen[1].key).toBe(seen[0].key);
+  });
+
+  it("the same three bodies under 200 for a Markdown file: not known, then saved once under the same key", async () => {
+    for (const body of ["{}", '{"message":"Synthetic receipt"}', '{"error":{"code":"synthetic","message":"Test refusal"}}']) {
+      await freshCore();
+      await openPage(lang);
+      seen = [];
+      const before = (await state()).counts.items;
+      faults = [{ before: { status: 200, type: "application/json", body } }];
+      const first = await chosen();
+      expect(first, body).toEqual({ ok: false, sentence: w.unsure });
+      expect(await chosen(), body).toEqual({ ok: true, sentence: w.saved });
+      expect((await state()).counts.items, body).toBe(before + 1);
+      expect(seen[1].key, body).toBe(seen[0].key);
+    }
+  });
+
+  it("the core's own answers confirm a save, with or without the item's id: saved, the key is let go", async () => {
+    const before = (await state()).counts.items;
+    // The genuine answer of the fake core.
+    expect(await typed()).toEqual({ ok: true, sentence: w.saved });
+    expect((await state()).counts.items).toBe(before + 1);
+    // The contract does not require `item_id`. A body with the three fields it does require is the core's answer.
+    faults = [{ before: { status: 200, type: "application/json", body: JSON.stringify({ status: "duplicate", message_key: "duplicate", message: w.duplicate }) } }];
+    expect(await typed(`${NOTE} 另一段。`)).toEqual({ ok: true, sentence: w.duplicate });
+    // The key went with the confirmation: the same words again are a new save.
+    await typed(`${NOTE} 另一段。`);
+    expect(seen[2].key).not.toBe(seen[1].key);
+  });
+
+  // Each part of what is saved together is a save of its own, with its own key and its own answer. A page sends again
+  // only the parts the core has not confirmed (the inbox's box keeps only those, the share page's "Try again" sends only
+  // those): what follows does at the functions what the two pages do.
+  describe.each(["web-inbox", "share"] as const)("a text and a Markdown file together, from %s", (entry) => {
+    it("the text is confirmed and the file's answer is lost: both are said, only the file goes again, under its key, one of each", async () => {
+      const before = (await state()).counts.items;
+      faults = [null, { after: HTML_200 }];
+      const text = await save.saveText(NOTE, entry);
+      const file = await save.saveFile(markdown(), entry);
+      expect(save.combine([text, file])).toEqual({ ok: false, sentence: `${w.saved} ${w.unsure}` });
+      expect([text.ok, file.ok]).toEqual([true, false]);
+      expect((await state()).counts.items).toBe(before + 2);
+
+      const again = await save.saveFile(markdown(), entry);
+      expect(save.combine([text, again])).toEqual({ ok: true, sentence: w.saved });
+      expect((await state()).counts.items).toBe(before + 2);
+      expect(seen.map((s) => s.kind)).toEqual(["text", "file", "file"]);
+      expect(seen[2].key).toBe(seen[1].key);
+      expect(seen[2].item).toBe(seen[1].item);
+      expect(seen[1].key).not.toBe(seen[0].key);
+    });
+
+    it("the text's answer is lost and the file is confirmed: only the text goes again, under its key, one of each", async () => {
+      const before = (await state()).counts.items;
+      faults = [{ after: HTML_200 }, null];
+      const text = await save.saveText(NOTE, entry);
+      const file = await save.saveFile(markdown(), entry);
+      expect(save.combine([text, file])).toEqual({ ok: false, sentence: `${w.unsure} ${w.saved}` });
+      expect([text.ok, file.ok]).toEqual([false, true]);
+
+      const again = await save.saveText(NOTE, entry);
+      expect(save.combine([again, file])).toEqual({ ok: true, sentence: w.saved });
+      expect((await state()).counts.items).toBe(before + 2);
+      expect(seen.map((s) => s.kind)).toEqual(["text", "file", "text"]);
+      expect(seen[2].key).toBe(seen[0].key);
+      expect(seen[2].item).toBe(seen[0].item);
+    });
+
+    it("both are confirmed: one sentence, one of each, and nothing is left to send", async () => {
+      const before = (await state()).counts.items;
+      const out = save.combine([await save.saveText(NOTE, entry), await save.saveFile(markdown(), entry)]);
+      expect(out).toEqual({ ok: true, sentence: w.saved });
+      expect((await state()).counts.items).toBe(before + 2);
+      expect(seen.map((s) => s.kind)).toEqual(["text", "file"]);
+    });
+  });
+
+  it("a share of an address alone whose answer is lost after the write: tried again it is the same save, with the saved sentence and the same item", async () => {
+    const before = (await state()).counts.items;
+    faults = [{ after: HTML_200 }];
+    expect(await save.saveText(ADDRESS, "share", "一个标题")).toEqual({ ok: false, sentence: w.unsure });
+    expect(await save.saveText(ADDRESS, "share", "一个标题")).toEqual({ ok: true, sentence: w.saved });
+    expect((await state()).counts.items).toBe(before + 1);
+    expect(seen.map((s) => s.upstream)).toEqual([201, 201]);
+    expect(seen[1].key).toBe(seen[0].key);
+    expect(seen[1].item).toBe(seen[0].item);
+    // The sentence for an address that was there already belongs to a new save of it, under a new key.
+    expect(await save.saveText(ADDRESS, "share", "一个标题")).toEqual({ ok: true, sentence: w.duplicate });
+    expect(seen[2].key).not.toBe(seen[1].key);
+    expect(seen[2].upstream).toBe(200);
+    expect((await state()).counts.items).toBe(before + 1);
   });
 
   it("the key lives in the open page only: a page opened anew sends a new one", async () => {

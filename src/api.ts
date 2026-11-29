@@ -66,10 +66,23 @@ async function json<R>(path: string, o?: Opts): Promise<R> {
   return res.status === 204 || res.status === 202 ? (undefined as R) : ((await res.json()) as R);
 }
 
-/** Whether a 2xx body is the core's answer to a save: it says what became of the item and gives the sentence to show. */
+/**
+ * Whether a 2xx body is the core's answer to a save, by the contract's `SaveResult`: what became of the item (`saved`
+ * or `duplicate`), the key of the sentence, and the sentence itself, which is what the page shows. `item_id` may be
+ * missing. JSON that parses and is something else (`{}`, a body with only a `message`, one with an `error`, a list) does
+ * not confirm a save, however it reads.
+ */
 function isSaveResult(answer: unknown): answer is T.SaveResult {
   const a = answer as Partial<T.SaveResult> | null;
-  return typeof a === "object" && a !== null && typeof a.status === "string" && typeof a.message === "string";
+  return (
+    typeof a === "object" &&
+    a !== null &&
+    (a.status === "saved" || a.status === "duplicate") &&
+    typeof a.message_key === "string" &&
+    a.message_key !== "" &&
+    typeof a.message === "string" &&
+    a.message.trim() !== ""
+  );
 }
 
 const q = (params: Record<string, string | number | undefined | null>) => {
@@ -107,8 +120,8 @@ export const api = {
   /**
    * `key` is this save's Idempotency-Key. The caller keeps it for as long as it does not know that the save went through,
    * so that the same thing sent again is the same request to the core (web#49). An answer is given back only when it is
-   * the core's answer to a save. Anything else that comes with a 2xx (a page, JSON that is something else, nothing) is a
-   * failure the core did not state: the request may have been carried out all the same.
+   * the core's answer to a save (`isSaveResult`). Anything else that comes with a 2xx (a page, JSON that is something
+   * else, nothing) is a failure the core did not state: the request may have been carried out all the same.
    */
   async save(body: { kind: T.ItemKind; url?: string; title?: string; text?: string; asset_id?: string; entry: string }, key: string): Promise<T.SaveResult> {
     let res: Response;
