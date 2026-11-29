@@ -3,7 +3,7 @@ import { Inbox } from "../components/Inbox";
 import { Loading } from "../components/ui";
 import { shared, t } from "../i18n";
 import { looksSecret } from "../lib";
-import { combine, imageLongEdge, saveFile, saveText, type Outcome } from "../save";
+import { combine, imageLongEdge, lostFile, saveFile, saveText, type Outcome } from "../save";
 import { canRead, meta } from "../session";
 import { Standalone } from "./Approve";
 
@@ -39,7 +39,9 @@ export function SharePage({ search }: { search: string }) {
     const title = q.get("title")?.trim() ?? "";
     const text = q.get("text")?.trim() ?? "";
     const url = q.get("url")?.trim() ?? "";
-    const hasFiles = !!q.get("files");
+    // How many files the service worker kept for the page, and how many it could not keep.
+    const kept = Number(q.get("files")) || 0;
+    const lost = Number(q.get("lost")) || 0;
     history.replaceState(null, "", "/share");
 
     // Many apps put the address inside the text. A short text around one address is a link.
@@ -51,11 +53,11 @@ export function SharePage({ search }: { search: string }) {
     const run = async () => {
       const outcomes: Outcome[] = [];
       if (body) outcomes.push(await saveText(body, "share", link ? title || rest || undefined : undefined));
-      if (hasFiles) {
-        const files = await sharedFiles();
-        setImages(files.some((f) => f.type.startsWith("image/")));
-        for (const f of files) outcomes.push(await saveFile(f, "share"));
-      }
+      const files = kept ? await sharedFiles() : [];
+      setImages(files.some((f) => f.type.startsWith("image/")));
+      for (const f of files) outcomes.push(await saveFile(f, "share"));
+      // A file that came with the share and is not here was not saved: the sentence says so.
+      if (lost || files.length < kept) outcomes.push(lostFile());
       setResult(outcomes.length ? combine(outcomes) : { ok: false, sentence: t("share.nothing") });
     };
     if (body && !link && looksSecret(body, meta.get()?.shared_rules)) setAsk(() => run);

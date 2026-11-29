@@ -429,6 +429,7 @@ export const en: Record<keyof typeof zh, string> = {
 
   "share.go_today": "Go to Today",
   "share.nothing": "Nothing to save was received.",
+  "share.file_lost": "The file did not arrive",
   "save_only.hint": "This device has the Save only permission: it can save and sees no content.",
 
   // QA #24 to #26: the panels on wide screens, the calendar's day, the account's data.
