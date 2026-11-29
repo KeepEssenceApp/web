@@ -253,6 +253,7 @@ function AssistantList() {
             {t("assistant.connect")}
           </a>
         </div>
+        <p class="quiet small" data-testid="connect-intro">{t("assistant.connect_intro")}</p>
         <ul class="rows">
           {assistants.map((a) => (
             <li key={a.id} class="stack tight" data-assistant={a.id}>
@@ -325,40 +326,40 @@ function AssistantList() {
 
 // ---------------------------------------------------------------- connect an assistant
 type Product = "claude" | "chatgpt" | "gemini" | "self";
-// Only products whose steps were checked get a tab (rule D13: no made-up steps).
-const PRODUCTS: { id: Product; name: string | null; kind: "chat" | "scheduled"; steps: number }[] = [
-  { id: "claude", name: "Claude", kind: "chat", steps: 4 },
-  { id: "chatgpt", name: "ChatGPT", kind: "chat", steps: 4 },
-  { id: "gemini", name: "Gemini", kind: "chat", steps: 4 },
-  { id: "self", name: null, kind: "scheduled", steps: 3 },
+// Only products whose steps were read in the vendor's own guide get a tab (rule D13: no made-up
+// steps). A tab is not a claim that it was connected with a real account: product/connect.md keeps
+// that status, and the page never says "verified" (internal-qa #118). `notes` counts connect.<id>.note.<n>.
+const PRODUCTS: { id: Product; name: string | null; kind: "chat" | "scheduled"; steps: number; notes: number }[] = [
+  { id: "claude", name: "Claude", kind: "chat", steps: 5, notes: 2 },
+  { id: "chatgpt", name: "ChatGPT", kind: "chat", steps: 4, notes: 1 },
+  { id: "gemini", name: "Gemini", kind: "chat", steps: 4, notes: 1 },
+  { id: "self", name: null, kind: "scheduled", steps: 3, notes: 0 },
 ];
 // Products not checked yet are named in one line under the tabs, and nothing more.
 const NOT_VERIFIED = ["Muse"];
 
+/** The page of "Connect an assistant": the product first, then the address with what it needs, the steps, and how to tell it worked. */
 function Connect() {
   const list = useLoad(api.assistants, []);
   const [product, setProduct] = useState<Product>("claude");
   const p = PRODUCTS.find((x) => x.id === product)!;
-  const note = `connect.${product}.note` as Key;
+  const k = (suffix: string) => `connect.${product}.${suffix}` as Key;
+  const name = p.name ?? t("connect.self.at");
+  // The sentences about the allow page and the list quote the labels the interface really shows.
+  const labels = { list: t("set.assistants"), roles: t("assistant.roles"), role: t("role.deep_dive"), never: t("status.never") };
   return (
     <div class="stack loose connect">
       <a class="link back" href="/assistants">
         ‹ {t("set.assistants")}
       </a>
       <h2>{t("assistant.connect")}</h2>
-      <section class="stack tight">
-        <h3 class="label">{t("connect.address")}</h3>
-        {list.data ? (
-          <div class="row wrap">
-            <code class="address" data-testid="connect-address">{list.data.connect_url}</code>
-            <button class="btn small" type="button" onClick={() => copyText(list.data!.connect_url)}>
-              {t("common.copy")}
-            </button>
-          </div>
-        ) : (
-          <Loading error={list.error} />
-        )}
-        <p class="quiet small">{t("connect.address_hint")}</p>
+      <section class="stack tight" data-testid="connect-built-in">
+        <p>{t("assistant.connect_intro")}</p>
+        <div class="row wrap">
+          <a class="btn quiet small" href="/">
+            {t("connect.keep_built_in")}
+          </a>
+        </div>
       </section>
       <section class="stack">
         <h3 class="label">{t("connect.pick")}</h3>
@@ -369,24 +370,92 @@ function Connect() {
             </button>
           ))}
         </div>
-        <div class="stack tight guide" role="tabpanel" data-product={product}>
-          <p class="quiet small">
-            {[t(p.kind === "chat" ? "assistant.chat" : "assistant.scheduled"), ...(p.kind === "chat" ? (["deep_dive"] as Step[]) : STEPS).map((s) => t(`step.${s}`))].join(" · ")}
-          </p>
-          <ol class="guide-steps">
-            {Array.from({ length: p.steps }, (_, i) => (
-              <li key={i}>{t(`connect.${product}.${i + 1}` as Key)}</li>
-            ))}
-          </ol>
-          {product !== "self" && <p class="quiet small">{t(note)}</p>}
-        </div>
         {NOT_VERIFIED.length > 0 && (
           <p class="quiet small" data-testid="not-verified">
             {t("connect.not_verified", { names: NOT_VERIFIED.join(", ") })}
           </p>
         )}
-        <p class="quiet small">{t("connect.kinds")}</p>
-        <p class="quiet small">{t("connect.after")}</p>
+        <div class="stack guide" role="tabpanel" data-product={product}>
+          <p class="quiet small">
+            {[t(p.kind === "chat" ? "assistant.chat" : "assistant.scheduled"), ...(p.kind === "chat" ? (["deep_dive"] as Step[]) : STEPS).map((s) => t(`step.${s}`))].join(" · ")}
+          </p>
+          {product === "claude" && <p data-testid="connect-first">{t("connect.first")}</p>}
+          <div class="stack tight" data-testid="connect-address-block">
+            <h3 class="label">{t("connect.address")}</h3>
+            {list.data ? (
+              <div class="row wrap">
+                <code class="address" data-testid="connect-address">{list.data.connect_url}</code>
+                <button class="btn small" type="button" onClick={() => copyText(list.data!.connect_url)}>
+                  {t("common.copy")}
+                </button>
+              </div>
+            ) : (
+              <Loading error={list.error} />
+            )}
+            <dl class="fields facts" data-testid="connect-needs">
+              {(["for", "starts", "field"] as const).map((f) => (
+                <div key={f} data-need={f}>
+                  <dt>{t(`connect.${f}` as Key)}</dt>
+                  <dd>{t(k(f))}</dd>
+                </div>
+              ))}
+            </dl>
+            <p class="quiet small">{t("connect.address_hint")}</p>
+          </div>
+          <div class="stack tight">
+            <h3 class="label">{t("connect.steps")}</h3>
+            <ol class="guide-steps">
+              {Array.from({ length: p.steps }, (_, i) => (
+                <li key={i}>{t(k(String(i + 1)))}</li>
+              ))}
+            </ol>
+            {Array.from({ length: p.notes }, (_, i) => (
+              <p key={i} class="quiet small">{t(k(`note.${i + 1}`))}</p>
+            ))}
+          </div>
+          <div class="stack tight" data-testid="connect-after">
+            <h3 class="label">{t("connect.after.title")}</h3>
+            <dl class="fields facts">
+              <div data-after="product">
+                <dt>{t("connect.after.at", { name })}</dt>
+                <dd>
+                  {t(k("done"))}
+                  {p.kind === "chat" && (
+                    <>
+                      <br />
+                      {t("connect.done.result")}
+                    </>
+                  )}
+                </dd>
+              </div>
+              <div data-after="list">
+                <dt>{t("connect.after.in_list", labels)}</dt>
+                <dd>{t("connect.after.in_list.text", { kind: t(p.kind === "chat" ? "assistant.chat" : "assistant.scheduled"), never: labels.never })}</dd>
+              </div>
+              <div data-after="next">
+                <dt>{t("connect.after.next")}</dt>
+                <dd>{t(p.kind === "chat" ? "connect.after.next.chat" : "connect.after.next.scheduled", labels)}</dd>
+              </div>
+            </dl>
+          </div>
+          <div class="stack tight" data-testid="connect-failed">
+            <h3 class="label">{t("connect.fail.title")}</h3>
+            <ul class="points">
+              <li>{t("connect.fail.gone")}</li>
+              <li>{t("connect.fail.refused", { refuse: t("approve.refuse"), name })}</li>
+              <li>{t("connect.fail.tier", { quote: t("authorize.need_manage") })}</li>
+            </ul>
+            <p>{t("connect.fail.restart", { name, retry: t(k("retry")) })}</p>
+          </div>
+          <div class="row wrap">
+            <a class="btn quiet small" href="/assistants" data-testid="connect-back">
+              {t("connect.back_list")}
+            </a>
+            <a class="btn quiet small" href="/" data-testid="connect-keep">
+              {t("connect.keep_built_in")}
+            </a>
+          </div>
+        </div>
       </section>
     </div>
   );

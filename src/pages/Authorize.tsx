@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { api } from "../api";
+import { ApiError, api } from "../api";
 import { Loading } from "../components/ui";
 import { t } from "../i18n";
 import { errText, useLoad } from "../lib";
@@ -16,9 +16,24 @@ export function Authorize({ request }: { request: string }) {
   return (
     <Standalone>
       <h1>{t("authorize.title")}</h1>
-      {req.data ? <Form request={request} r={req.data} /> : <Loading error={req.error} />}
+      {req.data ? (
+        <Form request={request} r={req.data} />
+      ) : (
+        <>
+          <Loading error={req.error} />
+          {req.status === 410 && <GoneNext />}
+        </>
+      )}
     </Standalone>
   );
+}
+
+/**
+ * The request is gone: it lapsed, was refused or was used already. The core says so in one sentence; this says where
+ * to start again. Not a link: which product the person is connecting is not known here, and Today is not a way back.
+ */
+function GoneNext() {
+  return <p class="sentence" data-testid="authorize-gone-next">{t("authorize.gone_next")}</p>;
 }
 
 function Form({ request, r }: { request: string; r: AuthorizationRequest }) {
@@ -28,6 +43,7 @@ function Form({ request, r }: { request: string; r: AuthorizationRequest }) {
   const [steps, setSteps] = useState<Step[]>(asked);
   const [busy, setBusy] = useState(false);
   const [fail, setFail] = useState<string | null>(null);
+  const [gone, setGone] = useState(false);
   const [going, setGoing] = useState(false);
   // A chat assistant can only deep dive.
   const offered: Step[] = kind === "chat" ? ["deep_dive"] : asked;
@@ -36,12 +52,14 @@ function Form({ request, r }: { request: string; r: AuthorizationRequest }) {
   async function decide(allow: boolean) {
     setBusy(true);
     setFail(null);
+    setGone(false);
     try {
       const res = await api.decide(request, allow ? { allow, name: name.trim(), kind, steps: chosen } : { allow });
       setGoing(true);
       location.assign(res.redirect_to);
     } catch (err) {
       setFail(errText(err));
+      setGone(err instanceof ApiError && err.status === 410);
       setBusy(false);
     }
   }
@@ -85,6 +103,7 @@ function Form({ request, r }: { request: string; r: AuthorizationRequest }) {
         ))}
       </fieldset>
       {fail && <p class="bad small" role="alert">{fail}</p>}
+      {fail && gone && <GoneNext />}
       <div class="row">
         <button class="btn" type="submit" disabled={busy || !name.trim() || !chosen.length}>
           {t("approve.allow")}
