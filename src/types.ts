@@ -106,6 +106,23 @@ export interface AskAnswer {
   read: { analysis: boolean; deep_read: boolean; rules: boolean; preference: boolean; notes: { id: string; title: string }[] };
   left_today: number;
 }
+/**
+ * Which conversation a document is written from: with `turns`, the one this page holds; without, the one the core keeps
+ * for the item and the assistant. `assistant` is the assistant that answered (absent: the built-in one, or the one last asked).
+ */
+export interface DocumentRequest {
+  turns?: AskTurn[];
+  assistant?: string;
+}
+/** A conversation about an item as one Markdown file. The core keeps none of it. */
+export interface ItemDocument {
+  /** The item's title, to name the file by. */
+  title: string;
+  /** The whole file. */
+  markdown: string;
+  assistant: { id: string; name: string };
+  left_today: number;
+}
 export interface SaveResult {
   status: "saved" | "duplicate";
   item_id?: string;

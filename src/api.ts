@@ -96,6 +96,8 @@ export const api = {
   /** One question about an item, and the wait for its answer. The earlier turns go along: the core keeps none. */
   ask: (id: string, question: string, history: T.AskTurn[]) =>
     json<T.AskAnswer>(`/v1/items/${e(id)}/ask`, { method: "POST", body: history.length > 0 ? { question, history } : { question } }),
+  /** The conversation about an item, written as one Markdown document. The page waits for it, as for an answer. */
+  document: (id: string, from: T.DocumentRequest) => json<T.ItemDocument>(`/v1/items/${e(id)}/document`, { method: "POST", body: from }),
   updateItem: (id: string, body: { expiry_days?: number; dispatch_to?: string }) =>
     json<T.ItemDetail>(`/v1/items/${e(id)}`, { method: "PATCH", body }),
   deleteItem: (id: string) => json<void>(`/v1/items/${e(id)}`, { method: "DELETE" }),

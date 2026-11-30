@@ -32,6 +32,7 @@
 | 把结果贴回来 | Paste the result back |
 | 问内置助手 | Ask the built-in assistant |
 | 存成笔记 | Save as a note |
+| 生成文稿 | Write a document |
 | 移出队列 | Remove from the queue |
 | 不感兴趣 | Not interested |
 | 看过了 | Seen |

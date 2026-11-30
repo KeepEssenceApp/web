@@ -130,6 +130,10 @@
 - **入口跟着核心的 `can_ask` 走，不自己猜。** 条目详情的 `can_ask` 为真才有这一块；没取到内容的条目、核心没配模型、旧的核心（没有这个字段）都不显示，不放一个按了没用的按钮（QA #98 里的「死按钮」）。「深挖」弹层里的「问内置助手」也是同一个字段：弹层打开时多问一次条目详情，问不到就当没有。
 - **从弹层过去要把输入框带到眼前，而且只在这时给它键盘。** 弹层里点「问内置助手」是用户亲手按的，所以到了条目页输入框可以拿焦点（B5）；平常打开条目页不拿。做法是一个小的 store（`askAt`，放条目 id），`Ask` 挂上之后看到是自己的 id 就滚到中间、拿焦点、清掉。不要用地址上的 `#ask`：`go()` 会 `scrollTo(0, 0)`，条目又是后到的，锚点对不上。
 - **失败时问题留在框里。** 没答上来（核心回 `server_error` 加一句话）、到了当天上限（`rate_limited` 加一句话），都只在框下面说核心给的那句话，问题不清空，再按一次就是再问。回答到了才清空输入框。
+- **「生成文稿」不关心问答存在哪，这件事由调用它的人说。** `AskDocument` 拿 `item`、`ready`（有没有答完的一问：没有就不出按钮，不放一个按了没用的）、可选的 `turns` 和 `assistant`。给了 `turns`，问答随请求送去（现在的 `Ask`：问答在本页内存里；Project 7278735461 的退路：问答在浏览器本地）；不给，核心读它自己按「账号 + 条目 + 助手」存着的那一段。两种写出来的文件一样。改对话存在哪的人只动传给它的这几个值，别把读对话的代码写进这个组件。页面给的 `turns` 超过契约的 `document_max_messages` 时只送最新的整对，并在按钮下面说一句。
+- **下载用的是 `lib.ts` 的 `downloadText`，文件名是条目标题。** 文件名里去掉 `\ / : * ? " < > |` 和换行，按字符截到 80 个（不按 `slice`，表情符号会被截成半个），空的叫 `document.md`（`src/ask-turns.ts` 的 `documentFileName`）。Playwright 里等下载要 `Promise.all([page.waitForEvent("download"), button.click()])`，先点再等会漏掉。
+- **一篇文稿算当天的一问，页面上「今天还能问几次」要跟着变。** 那句话原来只看最后一答的 `left_today`；写完文稿之后以文稿应答里的为准，再问一次又以新的回答为准（`Ask` 里的 `leftAfterDocument`）。
+- **假核心的回答会把问题抄一遍。** 问题里有 `#` 开头的一行，回答里就有了一行标题；照原样放进文件，文件就有两个标题。核心和假核心都把回答自己的标题降到问题下面（core 的 `answerOf`），是端到端先撞到的。
 - **纯函数别放在组件文件里。** `tests/` 是 node 环境，`import` 一个组件会连带 `i18n/index.ts`、`session.ts`，它们一加载就摸 `document`，测试直接 `document is not defined`。`historyOf` 和 `readSentence` 放在 `src/ask-turns.ts`，`readSentence` 的词由调用的人传进来（页面传 `t`，测试传「字典 + `fill`」）。
 - **`tests/words.test.ts` 里「规格副本要和 spec 一致」那条，规格 PR 合并前在本机是红的。** 它拿 `../spec`（本机 spec 的主干检出）比 `contract/openapi.yaml`、`design/terms.md`、`design/glossary.md`；这次三份都跟着规格分支改了，主干还没有。CI 上没有 `../spec`，这条不比。合并顺序是规格先合，之后本机更新 spec 检出它就绿了。别为了让它绿去动共用的 `../spec` 检出。
 - **端到端测试用自己的端口。** `playwright.config.ts` 在没设 `BASE_URL` 时会复用 8803 上已有的假核心（`reuseExistingServer`），别的会话的构建也可能正跑在那里。这次的做法：`PORT=8873 node dev/fake-core.mjs`，然后 `BASE_URL=http://127.0.0.1:8873 FAKE=1 npx playwright test --output=<自己的目录>`。全量在跑的时候不要重新 `npm run build`，假核心读的是同一个 `dist/`。

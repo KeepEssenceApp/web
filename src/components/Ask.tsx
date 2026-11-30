@@ -3,6 +3,7 @@ import { api } from "../api";
 import { historyOf, readSentence } from "../ask-turns";
 import { t } from "../i18n";
 import { errText } from "../lib";
+import { AskDocument } from "./AskDocument";
 import { Markdown } from "../markdown";
 import { meta, refresh } from "../session";
 import { createStore, useStore } from "../store";
@@ -39,7 +40,9 @@ export function Ask({ item }: { item: ItemDetail }) {
   const [fail, setFail] = useState<string | null>(null);
   const [saving, setSaving] = useState<number | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  const left = exchanges.at(-1)?.answer.left_today;
+  // A document is one of the day's questions: what is left after one is newer than what the last answer said.
+  const [leftAfterDocument, setLeftAfterDocument] = useState<number | null>(null);
+  const left = leftAfterDocument ?? exchanges.at(-1)?.answer.left_today;
   const wanted = useStore(askAt);
   useEffect(() => {
     if (wanted?.id !== item.id) return;
@@ -59,6 +62,7 @@ export function Ask({ item }: { item: ItemDetail }) {
     try {
       const answer = await api.ask(item.id, question, historyOf(exchanges, maxHistory));
       setExchanges((all) => [...all, { question, answer }]);
+      setLeftAfterDocument(null);
       setDraft("");
     } catch (err) {
       // The question stays in the box, so that it can be asked again as it is.
@@ -125,6 +129,8 @@ export function Ask({ item }: { item: ItemDetail }) {
           ))}
         </ol>
       )}
+      {/* The whole conversation as one document to download: under the turns, above the next question. */}
+      <AskDocument item={item} ready={exchanges.length > 0} turns={historyOf(exchanges, exchanges.length * 2)} onLeft={setLeftAfterDocument} />
       {asking !== null && (
         <div class="ask-turn" role="status" data-testid="ask-waiting">
           <p class="ask-question">{asking}</p>
