@@ -224,3 +224,91 @@ test("W5: account: time zone, and sign out revokes this device", async ({ page, 
   const me = await request.get("/v1/devices/me", { headers: { Authorization: `Bearer ${cred}` } });
   expect(me.status()).toBe(401);
 });
+
+// project#4: an assistant the user makes in the product. A name and the user's instructions; it uses the model the core
+// has, is no connection, does no step, and can only be asked about an item.
+test("custom assistants: make one with a name and instructions, change it, remove it; it is no connection, no device and in no role", async ({ page, request }) => {
+  await signIn(page, "/assistants");
+  const section = page.getByTestId("made-assistants");
+  await expect(section.getByRole("heading", { name: "自建助手" })).toBeVisible();
+  await expect(section.getByTestId("made-intro")).toHaveText("给它起个名字，写下你对它的要求。它用内置助手的模型，只就一条回答你的提问，不连接任何外部服务。");
+  await expect(section.locator("[data-made]")).toHaveCount(0);
+  await expect(section.getByTestId("made-new")).toHaveText("新建助手");
+  await section.getByTestId("made-new").click();
+  // Both are needed: a name alone makes nothing.
+  await expect(section.getByTestId("made-save")).toBeDisabled();
+  await section.getByTestId("made-name").fill("阿读");
+  await expect(section.getByTestId("made-save")).toBeDisabled();
+  await section.getByTestId("made-instructions").fill("先给结论，再列依据，每条依据引一句原文。");
+  // Said before the instructions are saved: where they go.
+  await expect(section.locator("#made-sent")).toHaveText("每次提问，这段说明都会和这一条一起发送给模型服务。");
+  // A name another assistant has is refused in one sentence, and what was typed stays.
+  await section.getByTestId("made-save").click();
+  await expect(page.locator(".said")).toContainText("已经有一个助手叫这个名字。");
+  await expect(section.getByTestId("made-instructions")).toHaveValue("先给结论，再列依据，每条依据引一句原文。");
+  await section.getByTestId("made-name").fill("条理君");
+  await section.getByTestId("made-save").click();
+  await expect(page.locator(".said")).toContainText("已建好 条理君。就一条提问时可以选它。");
+  const row = section.locator("[data-made]");
+  await expect(row).toHaveCount(1);
+  await expect(row.locator("b")).toHaveText("条理君");
+  await expect(row.getByTestId("made-text")).toHaveText("先给结论，再列依据，每条依据引一句原文。");
+  const made = (await state(request)).assistants.at(-1);
+  expect(made).toMatchObject({ name: "条理君", kind: "chat", steps: [], built_in: false, instructions: "先给结论，再列依据，每条依据引一句原文。" });
+
+  // Not among the connected assistants (nothing to rename or revoke there), in no role, and not a device.
+  await expect(page.locator("[data-assistant]")).toHaveCount(3);
+  for (const role of ["analysis", "digest", "deep_read", "deep_dive"]) expect(await page.locator(`select[data-role="${role}"] option`).allInnerTexts()).not.toContain("条理君");
+  await page.goto("/assistants/devices");
+  await expect(page.locator(".rows").first()).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("条理君");
+
+  // It can be asked about an item, and has its own conversation there.
+  await page.goto("/item/it_worth/chat");
+  await page.getByTestId("ask-assistant").selectOption({ label: "条理君" });
+  await page.getByTestId("ask-box").fill("这条的结论是什么？");
+  await page.getByTestId("ask-send").click();
+  await expect(page.getByTestId("ask-read").first()).toContainText("条理君 回答");
+
+  // Changed: the name and the instructions.
+  await page.goto("/assistants");
+  await row.getByTestId("made-change").click();
+  await section.getByTestId("made-name").fill("条理君二号");
+  await section.getByTestId("made-instructions").fill("只用三句话回答。");
+  await section.getByTestId("made-save").click();
+  await expect(page.locator(".said")).toContainText("已保存。");
+  await expect(row.locator("b")).toHaveText("条理君二号");
+  await expect(row.getByTestId("made-text")).toHaveText("只用三句话回答。");
+  expect((await state(request)).assistants.at(-1)).toMatchObject({ id: made.id, name: "条理君二号", instructions: "只用三句话回答。" });
+
+  // Removed, after the page asked: its conversations go with it, and the item is asked about with the built-in one again.
+  await row.getByRole("button", { name: "删除" }).click();
+  await expect(row.locator(".confirm")).toContainText("删除 条理君二号？马上生效。和它的对话会一起删除，已存成的笔记留着。");
+  await row.locator(".confirm").getByRole("button", { name: "取消" }).click();
+  await expect(row).toHaveCount(1);
+  await row.getByRole("button", { name: "删除" }).click();
+  await row.locator(".confirm").getByRole("button", { name: "删除" }).click();
+  await expect(section.locator("[data-made]")).toHaveCount(0);
+  expect((await state(request)).counts.assistants).toBe(3);
+  await page.goto("/item/it_worth/chat");
+  await expect(page.getByTestId("ask-with")).toHaveText("内置助手");
+  await expect(page.getByTestId("ask-assistant")).toHaveCount(0);
+  await expect(page.getByTestId("ask-question")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test("custom assistants in English", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
+  await signIn(page, "/assistants");
+  const section = page.getByTestId("made-assistants");
+  await expect(section.getByRole("heading", { name: "Custom assistants" })).toBeVisible();
+  await expect(section.getByTestId("made-intro")).toHaveText("Give it a name and write what you ask of it. It uses the built-in assistant's model, answers your questions about an item only, and connects to no outside service.");
+  await section.getByTestId("made-new").click();
+  await expect(section.getByTestId("made-save")).toHaveText("Make it");
+  await section.getByTestId("made-name").fill("Plain");
+  await section.getByTestId("made-instructions").fill("Answer in three sentences.");
+  await section.getByTestId("made-save").click();
+  await expect(page.locator(".said")).toContainText("Plain is made. You can choose it when you ask about an item.");
+  await section.locator("[data-made]").getByRole("button", { name: "Remove" }).click();
+  await expect(section.locator(".confirm")).toContainText("Remove Plain? It takes effect at once. Your conversations with it are deleted too. Notes you kept stay.");
+});

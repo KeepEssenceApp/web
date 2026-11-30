@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
-import { Ask } from "../components/Ask";
+import { forgetKept } from "../conversation";
 import { Actions, AnalysisFields, itemActions } from "../components/Cards";
 import { DeepDive } from "../components/DeepDive";
 import { SavedFile } from "../components/SavedFile";
@@ -41,6 +41,10 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
     if (prev && ((!prev.analysis && next.analysis) || prev.stage !== next.stage)) refresh.set((n) => n + 1);
   };
   useWatch(!!item.data && !item.data.analysis, () => item.poll(landed));
+  // The item is gone: the conversations about it that this browser kept (for a core that keeps none) go too.
+  useEffect(() => {
+    if (item.status === 404) forgetKept(localStorage, id, session.get().user?.id);
+  }, [id, item.status]);
   // The analysis can also arrive with an ordinary load (one started just before it was handed
   // in, while the list's own load came back just too early). However this page learns of it,
   // the lists are told once, so they never show the item as waiting beside its analysis (QA #92).
@@ -211,8 +215,15 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
           {videoLine && <p class="quiet small" data-testid="video-state">{videoLine}</p>}
         </section>
 
-        {it.can_chat && <div><a class="btn" href={`/item/${encodeURIComponent(id)}/chat`}>{t("thread.open")}</a></div>}
-        {it.can_chat === undefined && it.can_ask && <Ask key={id} item={it} />}
+        {/* The conversation about this item, under its reading: it opens on its own full screen and is found again there. Only
+            when the core says there is something to go on and somebody to ask (no button that does nothing). */}
+        {(it.can_chat ?? it.can_ask) && (
+          <div>
+            <a class="btn" href={`/item/${encodeURIComponent(id)}/chat`} data-testid="chat-open">
+              {t("thread.open")}
+            </a>
+          </div>
+        )}
 
         {/* The original, on request: shut when there is a reading to start from, open when there is nothing else to read yet. */}
         <details class="original" open={original.current.open} aria-label={t("action.original")}>

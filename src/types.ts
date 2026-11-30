@@ -93,6 +93,10 @@ export interface ItemDetail extends Item {
   assistant_set_by?: "user" | "triage" | "default";
   /** Whether the built-in assistant can be asked about the item now. Absent on an older core: no. */
   can_ask?: boolean;
+  /**
+   * Whether the item has what a conversation the core keeps needs: a usable analysis, or something to read. Absent on a core
+   * from before that conversation: there is only the first version's asking, when `can_ask` is true.
+   */
   can_chat?: boolean;
 }
 /** One earlier turn of a conversation about an item, as the client keeps it and sends it back. */
@@ -107,20 +111,28 @@ export interface AskAnswer {
   read: { analysis: boolean; deep_read: boolean; rules: boolean; preference: boolean; notes: { id: string; title: string }[] };
   left_today: number;
 }
+/** One question of a conversation the core keeps, and what came of it. */
 export interface ThreadTurn {
   id: string;
   question: string;
+  /** Which asking of this question this is: 1, and one more each time it is asked again. */
   attempt: number;
   status: "pending" | "answered" | "failed" | "stopped";
   answer: AskAnswer | null;
+  /** One sentence on why there is no answer, for a `failed` turn. */
   failure: string | null;
+  /** The note this answer was kept as. */
   note_id: string | null;
 }
+/** The conversation the user has had about one item with one assistant, as the core keeps it. */
 export interface ItemThread {
   title: string;
   site: string | null;
   url: string | null;
+  /** Whom this conversation is with. */
+  assistant: { id: string; name: string };
   original_available: boolean;
+  /** Why no question can be asked now; null when one can. */
   unavailable: "analysis" | "assistant" | null;
   turns: ThreadTurn[];
 }
@@ -219,6 +231,11 @@ export interface Assistant {
   connected_at?: string | null;
   last_seen_at?: string | null;
   runs_at?: string | null;
+  /**
+   * What the user asks of an assistant they made in the product. Null or absent for every other assistant: that is how a
+   * made one is told apart. A made assistant is no connection, has no steps, and only answers questions about an item.
+   */
+  instructions?: string | null;
 }
 /** One assistant's row of `GET /v1/usage`: what it used in the days asked for. */
 export interface AssistantUsage {

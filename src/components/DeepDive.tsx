@@ -6,7 +6,6 @@ import { go } from "../router";
 import { canManage, meta } from "../session";
 import { useStore } from "../store";
 import type { DeepDiveEntry } from "../types";
-import { askAt } from "./Ask";
 import { Loading, Sheet } from "./ui";
 
 const isLink = (s: string) => /^https?:\/\/\S+$/i.test(s.trim());
@@ -25,11 +24,13 @@ export function DeepDive({ itemId, nowOnly, onClose, onQueued, onWent }: {
   const { data, error } = useLoad(async () => {
     // Whether the built-in assistant can be asked about the item, on the item's own page: the core says so with the item
     // (an older core does not, and then there is no such choice).
+    // Whether there is somebody to ask about the item in the product: the core says so with the item. A core that keeps the
+    // conversation says `can_chat`, one from before it says `can_ask` (the conversation is then kept in this browser).
     const [a, s, item] = await Promise.all([api.assistants(), api.settings(), api.item(itemId).catch(() => null)]);
     const able = a.assistants.filter((x) => x.steps.includes("deep_dive"));
     // The deep read is done by the assistant chosen for it, and only while it still may.
     const reader = a.assistants.some((x) => x.id === s.roles.deep_read && x.steps.includes("deep_read"));
-    return { able, reader, canChat: item?.can_chat === true, canAsk: item?.can_chat ?? !!item?.can_ask, preferred: s.roles.deep_dive ?? null };
+    return { able, reader, canAsk: item?.can_chat ?? !!item?.can_ask, preferred: s.roles.deep_dive ?? null };
   }, []);
   const [picked, setPicked] = useState<string | null>(null);
   const [entry, setEntry] = useState<DeepDiveEntry | null>(null);
@@ -62,10 +63,10 @@ export function DeepDive({ itemId, nowOnly, onClose, onQueued, onWent }: {
       setBusy(false);
     }
   }
+  /** Ask here: the item's own conversation, on its full screen. Nothing is registered: the core is told only when a question is asked. */
   function askHere() {
-    if (!data?.canChat) askAt.set({ id: itemId, at: Date.now() });
     onClose();
-    go(`/item/${encodeURIComponent(itemId)}${data?.canChat ? "/chat" : ""}`);
+    go(`/item/${encodeURIComponent(itemId)}/chat`);
   }
   async function start() {
     setBusy(true);
@@ -116,7 +117,7 @@ export function DeepDive({ itemId, nowOnly, onClose, onQueued, onWent }: {
           {data.canAsk && (
             <div class="choice">
               <button class="btn" type="button" disabled={busy} onClick={askHere} data-testid="dive-ask">
-                {t(data.canChat ? "thread.open" : "ask.title")}
+                {t("thread.open")}
               </button>
               <p class="quiet small">{t("dive.ask_hint")}</p>
             </div>

@@ -1,5 +1,6 @@
 // The device's credential lives in browser storage and nowhere else. Nothing in the
 // interface shows it, copies it or asks for it (rule B8).
+import { wipeKept } from "./conversation";
 import type { OpenDigest } from "./digest-days";
 import { createStore } from "./store";
 import type { Device, Meta, User } from "./types";
@@ -48,6 +49,8 @@ export function keepSession(cred: string, device: Device, user: User) {
 export function dropSession() {
   try {
     localStorage.removeItem(KEY);
+    // The conversations a core without its own kept in this browser go with the session: the next one to sign in here finds none.
+    wipeKept(localStorage);
   } catch {
     /* storage unavailable */
   }

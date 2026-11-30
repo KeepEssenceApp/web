@@ -122,6 +122,7 @@ export function App() {
   else if (s.device.tier === "save") body = <SaveOnly onSignOut={() => api.signOut().then(dropSession, dropSession)} />;
   else if (page === "approve") body = <Approve code={(query.get("code") ?? "").trim().toUpperCase()} />;
   else if (page === "authorize") body = <Authorize request={query.get("request") ?? ""} />;
+  // The conversation about one item, on its own full screen: entered from the item and held under its address, not an entry of its own.
   else if (page === "item" && seg[1] && seg[2] === "chat") body = <ItemThreadPage key={seg[1]} id={seg[1]} />;
   else if (page === "calendar") {
     // Opened from Today or from Notes (QA #43): the way back and the marked entry say which.
