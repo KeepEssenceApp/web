@@ -149,7 +149,7 @@ function seed(opts = {}) {
     asked: 0, askNoAnswer: false, askRequests: [], documentRequests: [], documentNotWritten: false, noModel: !!opts.no_model,
     // Conversations about an item (`…/thread`): the turns per item and assistant, whom each item was asked about last, how long an
     // answer takes, and every question that reached here. `old_core`: a core from before the thread (no `can_chat`, no thread routes).
-    threads: new Map(), threadLast: new Map(), threadMs: 0, threadNoAnswer: false, threadRequests: [], askMs: 0,
+    threads: new Map(), threadLast: new Map(), threadMs: 0, threadLoadMs: 0, threadNoAnswer: false, threadRequests: [], askMs: 0,
     // `no_threads`: a core that answers questions and keeps no conversation (no `can_chat`, no thread routes). `old_core`: one from
     // before custom assistants as well (none can be made, and the limits do not name them).
     oldCore: !!opts.old_core, noThreads: !!opts.no_threads || !!opts.old_core,
@@ -688,7 +688,12 @@ async function answerTurn(it, a, turn, lang) {
 const thread = (c) => { if (S.noThreads) fail(404, "not_found"); return getItem(c.p.id); };
 // The day's questions used up: said before anything is recorded, so the question stays the user's to ask tomorrow.
 const usedUp = (zh) => { const max = LIMITS.ask_per_user_per_day; if (S.asked >= max) fail(429, "rate_limited", zh ? `今天的 ${max} 问用完了，明天再问。` : `Today's ${max} questions are used up. Ask again tomorrow.`); };
-on("GET", "/v1/items/:id/thread", "read", (c) => { const it = thread(c); return [200, threadOut(it, threadAssistant(it, c.q.get("assistant")), c.lang)]; });
+on("GET", "/v1/items/:id/thread", "read", async (c) => {
+  const it = thread(c), a = threadAssistant(it, c.q.get("assistant"));
+  // `/__test/thread` with `load_ms`: reading a conversation takes that long (a slow connection, while another assistant is chosen).
+  if (S.threadLoadMs) await new Promise((r) => setTimeout(r, S.threadLoadMs));
+  return [200, threadOut(it, a, c.lang)];
+});
 on("POST", "/v1/items/:id/thread", "read", async (c) => {
   const it = thread(c), b = c.body, zh = c.lang === "zh";
   onlyKeys(b, ["turn_id", "after", "question", "assistant"]);
@@ -745,6 +750,7 @@ on("POST", "/v1/items/:id/thread/:turn_id", "read", async (c) => {
 // `/__test/reset` (`no_threads`, `old_core`), because the app reads what the core can do when it starts.
 on("POST", "/__test/thread", null, (c) => {
   if (typeof c.body.answer_ms === "number") S.threadMs = S.askMs = c.body.answer_ms;
+  if (typeof c.body.load_ms === "number") S.threadLoadMs = c.body.load_ms;
   if (c.body.no_answer) S.threadNoAnswer = true;
   return [200, { ok: true }];
 });

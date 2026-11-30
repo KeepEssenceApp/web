@@ -103,9 +103,37 @@ function Chat({ id, item, store }: { id: string; item: ItemDetail; store: Conver
   const transcript = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const follow = useRef(true);
+  // Following is left only by the reader's own scrolling: a wheel, a touch, a key, or the scroll bar dragged. While one of
+  // those is at work (and for a moment after it, as a touch glides on) the scroll position says whether the reader is
+  // still at the newest turn. What the page scrolls itself, and content that grows, never counts as the reader going up.
+  const byHand = useRef(false);
+  const handOver = useRef(0);
+  const hand = () => {
+    byHand.current = true;
+    clearTimeout(handOver.current);
+    handOver.current = window.setTimeout(() => (byHand.current = false), 400);
+  };
+  /** The reader asked (or asked again): back to following, whatever they were reading. */
+  const followAgain = () => {
+    follow.current = true;
+    byHand.current = false;
+    clearTimeout(handOver.current);
+  };
+  useEffect(() => {
+    // Keys that move a page. They reach the window wherever the keyboard is; in the box they move the caret and scroll nothing.
+    const keys = (ev: KeyboardEvent) => {
+      if (["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "].includes(ev.key)) hand();
+    };
+    window.addEventListener("keydown", keys);
+    return () => {
+      window.removeEventListener("keydown", keys);
+      clearTimeout(handOver.current);
+    };
+  }, []);
   // Who can be asked. A core from before custom assistants has no limit for them, and then there is nobody to choose.
   const custom = typeof limits?.made_assistants_max === "number";
-  const others = useLoad(() => (custom ? api.assistants().then((r) => askable(r.assistants), () => [] as Assistant[]) : Promise.resolve([] as Assistant[])), [custom]);
+  const [listed, setListed] = useState(0);
+  const others = useLoad(() => (custom ? api.assistants().then((r) => askable(r.assistants), () => [] as Assistant[]) : Promise.resolve([] as Assistant[])), [custom, listed]);
 
   useEffect(() => {
     // Safari's visual viewport shrinks and can shift when its keyboard opens.
@@ -156,7 +184,11 @@ function Chat({ id, item, store }: { id: string; item: ItemDetail; store: Conver
       (err) => {
         if (!alive.current || mine !== view.current) return;
         // The assistant that was chosen is gone (removed elsewhere): back to whoever the store says.
-        if (chosen !== undefined && err instanceof ApiError && err.status === 404) setChosen(undefined);
+        if (chosen !== undefined && err instanceof ApiError && err.status === 404) {
+          setChosen(undefined);
+          // Who can be asked has changed: read the list again, so the one that is gone is no longer offered.
+          setListed((n) => n + 1);
+        }
         else setLoadFail(errText(err));
       },
     );
@@ -167,6 +199,12 @@ function Chat({ id, item, store }: { id: string; item: ItemDetail; store: Conver
   const waiting = turns.find((x) => x.status === "pending");
   const pending = !!waiting;
   const who = thread?.assistant;
+  // Whether a question could be asked in the conversation last read on this page.
+  const wasOpen = useRef(false);
+  if (thread) wasOpen.current = !thread.unavailable;
+  // Another assistant was chosen and its conversation is still being read. The box belongs to that assistant from the
+  // moment it is chosen: it stays where it is with what was typed in it, and nothing can be sent until the conversation is there.
+  const switching = thread === null && chosen !== undefined && loadFail === null;
 
   // While an answer is awaited, ask what came of it. A failed read is asked again at the next turn of the clock.
   useEffect(() => {
@@ -214,7 +252,7 @@ function Chat({ id, item, store }: { id: string; item: ItemDetail; store: Conver
     setDraft("");
     setFail(null);
     setConfirming(false);
-    follow.current = true;
+    followAgain();
     // The box keeps the keyboard, so the next question can be typed while this one is answered.
     box.current?.focus({ preventScroll: true });
     try {
@@ -243,7 +281,7 @@ function Chat({ id, item, store }: { id: string; item: ItemDetail; store: Conver
     fly(flight);
     setFail(null);
     setConfirming(false);
-    follow.current = true;
+    followAgain();
     try {
       const next = await store.act(id, flight.assistant, turn, "retry");
       landed(flight);
@@ -327,7 +365,7 @@ function Chat({ id, item, store }: { id: string; item: ItemDetail; store: Conver
   }
 
   function choose(next: string) {
-    if (next === who?.id) return;
+    if (next === (who?.id ?? chosen)) return;
     unsent.current = null;
     setFail(null);
     setConfirming(false);
@@ -339,6 +377,8 @@ function Chat({ id, item, store }: { id: string; item: ItemDetail; store: Conver
   const some = custom && choices.some(isMade);
   const options = who && !choices.some((a) => a.id === who.id) ? [...choices.map((a) => ({ id: a.id, name: a.name })), who] : choices.map((a) => ({ id: a.id, name: a.name }));
   const open = !!thread && !thread.unavailable;
+  // The box is on the page when a question can be asked, and stays while the conversation with the assistant just chosen is read.
+  const boxed = open || (switching && wasOpen.current);
   const answered = turns.filter((x) => x.status === "answered" && x.answer);
   const lastAnswered = answered.at(-1);
   // A document counts as one of the day's questions: what is left is what it said, until the next answer says more.
@@ -353,10 +393,10 @@ function Chat({ id, item, store }: { id: string; item: ItemDetail; store: Conver
           <h1>{thread?.title ?? t("thread.open")}</h1>
           <div class="chat-context small">
             {/* Who answers. Not changed while an answer is awaited: the question on its way belongs to the conversation on the page. */}
-            {who && some ? (
+            {(who || switching) && some ? (
               <label class="chat-whom">
                 <span>{t("ask.whom")}</span>
-                <select value={who.id} disabled={pending || busy !== null} onChange={(ev) => choose(ev.currentTarget.value)} data-testid="ask-assistant">
+                <select value={who?.id ?? chosen} disabled={pending || busy !== null} onChange={(ev) => choose(ev.currentTarget.value)} data-testid="ask-assistant">
                   {options.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.name}
@@ -376,9 +416,17 @@ function Chat({ id, item, store }: { id: string; item: ItemDetail; store: Conver
       <div
         class="chat-scroll"
         ref={transcript}
+        onWheel={hand}
+        onTouchStart={hand}
+        onTouchMove={hand}
+        // The scroll bar belongs to the box itself: a press that lands on the box and on nothing inside it is a press on the bar.
+        onPointerDown={(ev) => {
+          if (ev.target === ev.currentTarget) hand();
+        }}
         onScroll={(ev) => {
-          const el = ev.currentTarget;
-          follow.current = belowLatest(el) < 80;
+          if (!byHand.current) return;
+          hand();
+          follow.current = belowLatest(ev.currentTarget) < 80;
         }}
       >
         <div class="chat-inner chat-transcript">
@@ -518,9 +566,9 @@ function Chat({ id, item, store }: { id: string; item: ItemDetail; store: Conver
               {fail}
             </p>
           )}
-          {open && who && (
+          {boxed && (
             <>
-              <form class="ask-form" onSubmit={ask}>
+              <form class="ask-form" onSubmit={ask} aria-busy={switching}>
                 <textarea
                   ref={box}
                   rows={2}
@@ -546,7 +594,7 @@ function Chat({ id, item, store }: { id: string; item: ItemDetail; store: Conver
                     {t("ask.stop")}
                   </button>
                 ) : (
-                  <button key="send" class="btn" type="submit" disabled={!draft.trim()} data-testid="ask-send">
+                  <button key="send" class="btn" type="submit" disabled={!draft.trim() || !open} data-testid="ask-send">
                     {t("thread.send")}
                   </button>
                 )}
