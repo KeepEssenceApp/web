@@ -265,6 +265,99 @@ for (const kept of ["core", "device"] as const) {
       await expect(page.getByTestId("ask-document-fail")).toHaveCount(0);
     });
 
+    // web#60 (project#4 7287589380): back in a conversation with an assistant the user made, the document was signed by the
+    // built-in assistant when it was asked for before the page's own list of assistants had come, or when the read of that
+    // list failed: the request named the assistant only once the list said it was one the user made. Who answered is now
+    // said by the conversation that was read. The first read of the list after a reload of this page is the page's own
+    // (where the browser keeps the conversation, the store reads the list once more after it, and that one is let through).
+    test("web#60: back in a custom assistant's conversation, the document is signed by that assistant while the page's list of assistants is still on its way, and when that list fails", async ({ page, request }) => {
+      await signIn(page, "/item/it_worth/chat");
+      const res = await page.request.post("/v1/assistants", { headers: { Authorization: `Bearer ${await credentialOf(page)}` }, data: { name: MADE.name, instructions: "先给结论，再列依据。" } });
+      expect(res.status()).toBe(201);
+      const made = { ...MADE, id: (await res.json()).id as string };
+      await page.reload();
+      const who = page.getByTestId("ask-assistant");
+      const answers = page.getByTestId("ask-answer");
+      const button = page.getByTestId("ask-document-write");
+      await who.selectOption({ label: made.name });
+      await expect(page.getByTestId("ask-box")).toBeVisible();
+      await expect(page.getByTestId("ask-question")).toHaveCount(0);
+      for (const [i, q] of made.questions.entries()) await ask(page, q, i + 1);
+      // Every document this page asks for, as it leaves the browser.
+      const posts: any[] = [];
+      page.on("request", (r) => {
+        if (r.method() === "POST" && /^\/v1\/items\/[^/]+\/document$/.test(new URL(r.url()).pathname)) posts.push(r.postDataJSON());
+      });
+      /** The conversation is back on the page and the list is not: nobody to choose from, the page names who it is with. */
+      const backWithoutList = async () => {
+        await expect(answers).toHaveCount(2);
+        await expect(page.getByTestId("ask-with")).toHaveText(made.name);
+        await expect(who).toHaveCount(0);
+        await expect(button).toBeEnabled();
+      };
+      /** Pressing the button gives the made assistant's conversation as a file, signed by it. */
+      const writes = async () => {
+        const before = posts.length;
+        const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
+        const file = fs.readFileSync((await download.path())!, "utf8");
+        expect(posts).toHaveLength(before + 1);
+        expect(posts.at(-1).assistant).toBe(made.id);
+        if (device) expect(posts.at(-1).turns.filter((t: any) => t.role === "user").map((t: any) => t.text)).toEqual(made.questions);
+        else expect(posts.at(-1).turns).toBeUndefined();
+        for (const q of made.questions) expect(file).toContain(`> ${q}`);
+        expect(file.match(new RegExp(`\\*\\*${made.name} 答：\\*\\*`, "g"))).toHaveLength(2);
+        expect(file).not.toContain(`**${BUILT_IN.name} 答：**`);
+      };
+
+      // 1. The page's list is slow to come: held until the document has been written.
+      let reads = 0;
+      let waiting = false;
+      let release = () => {};
+      const held = new Promise<void>((r) => (release = r));
+      await page.route("**/v1/assistants", async (route) => {
+        if (route.request().method() !== "GET" || reads++ > 0) return route.continue();
+        waiting = true;
+        await held;
+        waiting = false;
+        await route.continue();
+      });
+      await page.reload();
+      await backWithoutList();
+      expect(waiting).toBe(true);
+      await writes();
+      expect(waiting).toBe(true);
+      // The list comes: the choice appears, on the assistant the conversation is with.
+      release();
+      await expect(who).toHaveValue(made.id);
+      await page.unroute("**/v1/assistants");
+
+      // 2. The read of the page's list fails.
+      reads = 0;
+      await page.route("**/v1/assistants", async (route) => {
+        if (route.request().method() !== "GET" || reads++ > 0) return route.continue();
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "出错了，请稍后再试。" } }) });
+      });
+      await page.reload();
+      await backWithoutList();
+      expect(reads).toBeGreaterThan(0);
+      await writes();
+      await expect(who).toHaveCount(0);
+      await page.unroute("**/v1/assistants");
+
+      // 3. The assistant is removed meanwhile: the core does not find it, the page says so in one line beside the button,
+      // and nothing is asked again without the name.
+      const gone = await page.request.delete(`/v1/assistants/${made.id}`, { headers: { Authorization: `Bearer ${await credentialOf(page)}` } });
+      expect(gone.ok()).toBe(true);
+      const before = posts.length;
+      await button.click();
+      await expect(page.getByTestId("ask-document-fail")).toBeVisible();
+      await expect(page.getByTestId("ask-document-fail")).not.toBeEmpty();
+      await expect(button).toBeEnabled();
+      expect(posts).toHaveLength(before + 1);
+      expect(posts.at(-1).assistant).toBe(made.id);
+      expect((await state(request)).document_requests.filter((r: any) => r.assistant === undefined)).toHaveLength(0);
+    });
+
     test("W18: in English", async ({ page, request }) => {
       await reset(request, { account_lang: "en", ...(device ? { no_threads: true } : {}) });
       await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));

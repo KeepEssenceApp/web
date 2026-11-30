@@ -17,6 +17,13 @@ import type { AskAnswer, AskTurn, Assistant, ItemDetail, ItemThread, ThreadTurn 
 export interface Conversation extends ItemThread {
   /** A question that was on its way when the page was left, or that failed: offered again in the box, nothing more. */
   draft?: string;
+  /**
+   * Kept in this browser: whether the conversation is with an assistant the user made. Such an assistant is named in what
+   * is asked of the core for this conversation (a question, a document); the built-in one is not, as the core takes it
+   * when nobody is named. The store says it from the same read that gave the conversation, so who answered never waits
+   * for, or depends on, anything else the page reads (web#60).
+   */
+  made?: boolean;
 }
 
 export interface ConversationStore {
@@ -221,6 +228,7 @@ export function deviceStore(env: DeviceEnv): ConversationStore {
       site: item.site ?? null,
       url: item.url ?? null,
       assistant: { id: a.id, name: a.name },
+      made: isMade(a),
       // The core that only answers questions says with the item whether one can be asked now.
       unavailable: item.can_ask ? null : "assistant",
       original_available: true,

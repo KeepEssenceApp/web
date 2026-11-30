@@ -518,13 +518,15 @@ function Chat({ id, item, store }: { id: string; item: ItemDetail; store: Conver
                 ))}
               </ol>
               {/* The conversation as one document to download (segment B). It is told where the conversation is kept by what it is
-                  given: the turns when this browser keeps them, only the assistant when the core does and reads them itself. */}
+                  given: the turns when this browser keeps them, only the assistant when the core does and reads them itself.
+                  Who answered is the conversation's own to say (web#60): an assistant the user made is named, whatever has
+                  come of the list of who can be asked, which is read on its own and may come later or not at all. */}
               {who && (
                 <AskDocument
                   item={item}
                   ready={open && answered.length > 0 && !turns.some((x) => x.status === "pending")}
                   {...(store.kept === "device" ? { turns: answered.flatMap((x): AskTurn[] => [{ role: "user", text: x.question }, { role: "assistant", text: x.answer!.answer }]) } : { rounds: answered.length })}
-                  {...(store.kept === "core" || isMade(choices.find((a) => a.id === who.id) ?? { instructions: null }) ? { assistant: who.id } : {})}
+                  {...(store.kept === "core" || thread.made ? { assistant: who.id } : {})}
                   onLeft={(n) => setLeftAfterDocument({ after: lastAnswered?.id, left: n })}
                 />
               )}

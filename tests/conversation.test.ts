@@ -119,7 +119,7 @@ describe("a conversation this browser keeps", () => {
   it("starts empty, with the built-in assistant, and takes the item's own title and address", async () => {
     const { store, storage } = world();
     const v = await store.load("it_1");
-    expect(v).toEqual({ title: "租约与认领", site: "blog.example.dev", url: "https://blog.example.dev/leases", assistant: { id: "as_builtin", name: "内置助手" }, unavailable: null, original_available: true, turns: [] });
+    expect(v).toEqual({ title: "租约与认领", site: "blog.example.dev", url: "https://blog.example.dev/leases", assistant: { id: "as_builtin", name: "内置助手" }, made: false, unavailable: null, original_available: true, turns: [] });
     expect(storage.map.size).toBe(0);
   });
 
@@ -176,6 +176,24 @@ describe("a conversation this browser keeps", () => {
     expect((await store.load("it_1")).assistant.id).toBe("as_made");
     // A connected assistant cannot be asked here: naming it gives the built-in one's conversation.
     expect((await store.load("it_1", "as_adu")).assistant.id).toBe("as_builtin");
+  });
+
+  // web#60: the document of a conversation names the assistant when it is one the user made. The page takes that from
+  // the conversation, not from its own list of who can be asked, which may come later or not at all.
+  it("says with every view whether the conversation is with an assistant the user made", async () => {
+    const { store } = world({ assistants: [BUILT_IN, CONNECTED, CUSTOM] });
+    expect((await store.load("it_1")).made).toBe(false);
+    expect((await store.load("it_1", "as_builtin")).made).toBe(false);
+    expect((await store.load("it_1", "as_made")).made).toBe(true);
+    const asked = await store.send("it_1", "as_made", q(1));
+    expect([asked.assistant.id, asked.made]).toEqual(["as_made", true]);
+    expect((await store.act("it_1", "as_made", { id: q(1).turn_id, attempt: 1 }, "keep")).made).toBe(true);
+    // Come back to without a name, it is the one asked last: still said to be one the user made.
+    const back = await store.load("it_1");
+    expect([back.assistant.id, back.made, back.turns.length]).toEqual(["as_made", true, 1]);
+    expect((await store.clear("it_1", "as_made")).made).toBe(true);
+    // A connected assistant cannot be asked here: naming it gives the built-in one's conversation, which is not a made one's.
+    expect((await store.load("it_1", "as_adu")).made).toBe(false);
   });
 
   it("drops the conversation with a custom assistant that is gone, and goes back to the built-in one", async () => {
