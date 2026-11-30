@@ -127,7 +127,7 @@ for (const mode of MODES) {
       expect(await fits(page)).toBe(true);
     });
 
-    test("the line under the box says what a question takes to the model service, and the next one says where the conversation is kept", async ({ page, request }) => {
+    test("the line under the box says what a question takes to the model service, and a line under the turns says where the conversation is kept", async ({ page, request }) => {
       await signIn(page, "/item/it_worth/chat");
       const top = async (id: string) => (await page.getByTestId(id).boundingBox())!;
       const line = page.getByTestId("ask-sent");
@@ -135,7 +135,8 @@ for (const mode of MODES) {
       await expect(line).toBeInViewport();
       const [box, send, sent, hint] = await Promise.all(["ask-box", "ask-send", "ask-sent", "ask-hint"].map(top));
       expect(sent.y).toBeGreaterThanOrEqual(Math.max(box.y + box.height, send.y + send.height));
-      expect(hint.y).toBeGreaterThanOrEqual(sent.y + sent.height);
+      // Where the conversation is kept is said under the turns, above the box: it scrolls with the conversation.
+      expect(hint.y + hint.height).toBeLessThanOrEqual(box.y);
       expect(await page.getByTestId("ask-box").getAttribute("aria-describedby")).toBe(await line.getAttribute("id"));
       await expect(page.locator("#ask-sent")).toHaveCount(1);
       // Nothing lies over its first or its last line.
