@@ -165,6 +165,12 @@ function Chat({ id, store }: { id: string; store: ConversationStore }) {
   const waiting = turns.find((x) => x.status === "pending");
   const pending = !!waiting;
   const who = thread?.assistant;
+  // Whether a question could be asked in the conversation last read on this page.
+  const wasOpen = useRef(false);
+  if (thread) wasOpen.current = !thread.unavailable;
+  // Another assistant was chosen and its conversation is still being read. The box belongs to that assistant from the
+  // moment it is chosen: it stays where it is with what was typed in it, and nothing can be sent until the conversation is there.
+  const switching = thread === null && chosen !== undefined && loadFail === null;
 
   // While an answer is awaited, ask what came of it. A failed read is asked again at the next turn of the clock.
   useEffect(() => {
@@ -325,7 +331,7 @@ function Chat({ id, store }: { id: string; store: ConversationStore }) {
   }
 
   function choose(next: string) {
-    if (next === who?.id) return;
+    if (next === (who?.id ?? chosen)) return;
     unsent.current = null;
     setFail(null);
     setConfirming(false);
@@ -337,6 +343,8 @@ function Chat({ id, store }: { id: string; store: ConversationStore }) {
   const some = custom && choices.some(isMade);
   const options = who && !choices.some((a) => a.id === who.id) ? [...choices.map((a) => ({ id: a.id, name: a.name })), who] : choices.map((a) => ({ id: a.id, name: a.name }));
   const open = !!thread && !thread.unavailable;
+  // The box is on the page when a question can be asked, and stays while the conversation with the assistant just chosen is read.
+  const boxed = open || (switching && wasOpen.current);
   const left = [...turns].reverse().find((x) => x.answer)?.answer?.left_today;
   const back = `/item/${encodeURIComponent(id)}`;
 
@@ -348,10 +356,10 @@ function Chat({ id, store }: { id: string; store: ConversationStore }) {
           <h1>{thread?.title ?? t("thread.open")}</h1>
           <div class="chat-context small">
             {/* Who answers. Not changed while an answer is awaited: the question on its way belongs to the conversation on the page. */}
-            {who && some ? (
+            {(who || switching) && some ? (
               <label class="chat-whom">
                 <span>{t("ask.whom")}</span>
-                <select value={who.id} disabled={pending || busy !== null} onChange={(ev) => choose(ev.currentTarget.value)} data-testid="ask-assistant">
+                <select value={who?.id ?? chosen} disabled={pending || busy !== null} onChange={(ev) => choose(ev.currentTarget.value)} data-testid="ask-assistant">
                   {options.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.name}
@@ -503,9 +511,9 @@ function Chat({ id, store }: { id: string; store: ConversationStore }) {
               {fail}
             </p>
           )}
-          {open && who && (
+          {boxed && (
             <>
-              <form class="ask-form" onSubmit={ask}>
+              <form class="ask-form" onSubmit={ask} aria-busy={switching}>
                 <textarea
                   ref={box}
                   rows={2}
@@ -531,7 +539,7 @@ function Chat({ id, store }: { id: string; store: ConversationStore }) {
                     {t("ask.stop")}
                   </button>
                 ) : (
-                  <button key="send" class="btn" type="submit" disabled={!draft.trim()} data-testid="ask-send">
+                  <button key="send" class="btn" type="submit" disabled={!draft.trim() || !open} data-testid="ask-send">
                     {t("thread.send")}
                   </button>
                 )}

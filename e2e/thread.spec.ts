@@ -45,6 +45,9 @@ const questions = (page: Page) => page.getByTestId("ask-question");
 const keptKeys = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("ke.chat.")));
 const slow = (request: APIRequestContext, ms: number) => request.post("/__test/thread", { data: { answer_ms: ms } });
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+/** Reading a conversation takes this long from now on: the core's own read where it keeps conversations, every request where the browser does. */
+const slowRead = (request: APIRequestContext, kept: string, ms: number) =>
+  kept === "core" ? request.post("/__test/thread", { data: { load_ms: ms } }) : request.post("/__test/delay", { data: { ms } });
 async function made(page: Page, name: string, instructions: string) {
   const res = await page.request.post("/v1/assistants", { headers: { Authorization: `Bearer ${await credentialOf(page)}` }, data: { name, instructions } });
   expect(res.status()).toBe(201);
@@ -233,6 +236,67 @@ for (const mode of MODES) {
       await expect(page.locator("body")).toContainText(`问：${Q1}`);
       await expect(page.locator("body")).toContainText("第 1 问的回答");
       await expect(page.locator("body")).toContainText("内置助手");
+    });
+
+    // project#4 7279891486 / 7280055866: on a slow read, what was typed right after choosing another assistant was lost.
+    test("another assistant is chosen while its conversation is slow to come: what is typed at once stays in the box, cannot be sent until the conversation is there, and then goes to that assistant only", async ({ page, request }) => {
+      await signIn(page, "/item/it_worth/chat");
+      await ask(page, Q1);
+      await expect(answers(page)).toHaveCount(1);
+      const id = await made(page, "条理君", "先给结论，再列依据，每条依据引一句原文。");
+      await page.reload();
+      const who = page.getByTestId("ask-assistant");
+      await expect(who).toHaveValue("as_builtin");
+      await expect(answers(page)).toHaveCount(1);
+      const box = page.getByTestId("ask-box");
+      const send = page.getByTestId("ask-send");
+      const asked = async (question: string) => {
+        const s = await state(request);
+        return (mode.kept === "core" ? s.thread_requests : s.ask_requests).filter((r: any) => r.question === question);
+      };
+
+      await slowRead(request, mode.kept, 1500);
+      await who.selectOption({ label: "条理君" });
+      // Typed at once, while the conversation with 条理君 is still being read: the box is the one that was there, the
+      // words stay in it, the page shows that it is reading, and nothing can be sent yet (not with the keyboard either).
+      await box.fill(Q2);
+      await expect(who).toHaveValue(id);
+      await expect(box).toHaveValue(Q2);
+      await expect(send).toBeDisabled();
+      await expect(page.locator(".chat-transcript [aria-busy], .chat-transcript .loading").first()).toBeVisible();
+      await box.press("Control+Enter");
+      expect(await asked(Q2)).toHaveLength(0);
+      // The conversation is there: the same words, and now they can be sent.
+      await expect(send).toBeEnabled({ timeout: 10_000 });
+      await expect(box).toHaveValue(Q2);
+      await expect(questions(page)).toHaveCount(0);
+      await slowRead(request, mode.kept, 0);
+      await send.click();
+      await expect(answers(page)).toHaveCount(1);
+      await expect(page.getByTestId("ask-read").first()).toContainText("条理君 回答");
+      // Asked once, of the assistant that was chosen. The built-in assistant's conversation has only its own question.
+      const sent = await asked(Q2);
+      expect(sent).toHaveLength(1);
+      expect(sent[0].assistant).toBe(id);
+
+      // Chosen back and forth on a slow read (条理君 → 内置助手 → 条理君 → 内置助手): the draft stays with whoever is chosen
+      // now, and nothing is sent by the choosing.
+      await slowRead(request, mode.kept, 1500);
+      await box.fill("先放在这里的一句");
+      await who.selectOption({ label: "内置助手" });
+      await who.selectOption({ label: "条理君" });
+      await who.selectOption({ label: "内置助手" });
+      await expect(box).toHaveValue("先放在这里的一句");
+      await expect(send).toBeDisabled();
+      await expect(send).toBeEnabled({ timeout: 10_000 });
+      await expect(who).toHaveValue("as_builtin");
+      await expect(box).toHaveValue("先放在这里的一句");
+      await expect(answers(page)).toHaveCount(1);
+      await expect(questions(page).first()).toContainText(Q1);
+      await slowRead(request, mode.kept, 0);
+      expect(await asked("先放在这里的一句")).toHaveLength(0);
+      expect(await asked(Q2)).toHaveLength(1);
+      expect(await asked(Q1)).toHaveLength(1);
     });
 
     test("a custom assistant has its own conversation about the item and signs its answers; the built-in one's is untouched", async ({ page, request }) => {
