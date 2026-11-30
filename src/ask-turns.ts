@@ -14,6 +14,15 @@ export function historyOf(exchanges: { question: string; answer: { answer: strin
   ]);
 }
 
+/** The name a document is downloaded under: the item's title without what a file name cannot hold, and never empty. */
+export function documentFileName(title: string): string {
+  const name = title
+    .replace(/[\\/:*?"<>|\n\r\t]+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s.]+|[\s.]+$/g, "");
+  return `${[...name].slice(0, 80).join("").trim() || "document"}.md`;
+}
+
 type ReadKey = "ask.read" | "ask.read_item" | "ask.read_analysis" | "ask.read_deep_read" | "ask.read_rules" | "ask.read_preference" | "ask.read_notes" | "ask.sep";
 
 /** What the assistant was given for an answer, in one sentence: always the item, then what else there was. `t` is the interface's own words. */

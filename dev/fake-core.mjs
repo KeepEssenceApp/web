@@ -23,6 +23,7 @@ const LIMITS = {
   page_fetch_timeout_seconds: 8, queue_idle_days: 7, analysis_summary_max_chars: 60, analysis_points_max: 3,
   notify_wait_seconds: 120, notify_max_wait_seconds: 600, text_max_chars: 200000, video_max_minutes: 15, video_wait_minutes: 60,
   ask_per_user_per_day: 50, ask_question_max_chars: 2000, ask_history_max_messages: 20, ask_history_message_max_chars: 8000,
+  thread_history_max_turns: 10, made_assistants_max: 10, assistant_instructions_max_chars: 4000, document_max_messages: 40,
 };
 const SHARED_RULES = {
   secret_like: {
@@ -145,7 +146,13 @@ function seed(opts = {}) {
     saved: new Map(), noteDays: new Set(), idem: new Map(), codes: new Map(), oauth: new Map(),
     pushes: [], decisions: [], lastSaved: null, noDigestReason: opts.no_digest_reason, overQuota: !!opts.over_quota,
     delay: 0, failNext: null, digestListRequests: [], itemListRequests: [],
-    asked: 0, askNoAnswer: false, askRequests: [], noModel: !!opts.no_model,
+    asked: 0, askNoAnswer: false, askRequests: [], documentRequests: [], documentNotWritten: false, noModel: !!opts.no_model,
+    // Conversations about an item (`…/thread`): the turns per item and assistant, whom each item was asked about last, how long an
+    // answer takes, and every question that reached here. `old_core`: a core from before the thread (no `can_chat`, no thread routes).
+    threads: new Map(), threadLast: new Map(), threadMs: 0, threadLoadMs: 0, threadNoAnswer: false, threadRequests: [], askMs: 0,
+    // `no_threads`: a core that answers questions and keeps no conversation (no `can_chat`, no thread routes). `old_core`: one from
+    // before custom assistants as well (none can be made, and the limits do not name them).
+    oldCore: !!opts.old_core, noThreads: !!opts.no_threads || !!opts.old_core,
     pushKey: (() => { const e = crypto.createECDH("prime256v1"); e.generateKeys(); return e.getPublicKey().toString("base64url"); })(),
   };
   // An account that exists already, in this language: signing in does not change it.
@@ -269,10 +276,16 @@ function itemOut(it, detail = false) {
   if ((it.stage !== "saved" || it.user_set) && !it.pinned) tags.push(`expiry:${it.expiry_days}`);
   tags.push(`source:${it.source}`);
   return { ...o, body: it.body, recognized_text: it.recognized_text ?? null, asset_id: it.asset_id, tags, expiry_days: it.pinned ? null : it.expiry_days,
-    expires_at: it.pinned ? null : iso(termStart(it) + it.expiry_days * DAY), can_ask: canAsk(it) };
+    expires_at: it.pinned ? null : iso(termStart(it) + it.expiry_days * DAY), can_ask: canAsk(it), ...(S.noThreads ? {} : { can_chat: canChat(it) }) };
 }
 // As the core says it: something to read, a model to ask (`/__test/reset` with `no_model` takes it away), and the built-in assistant.
-const canAsk = (it) => !S.noModel && !it.content_unavailable && it.video_state !== "reading" && !!(it.body || it.recognized_text || it.asset_id) && S.assistants.some((a) => a.built_in);
+const readable = (it) => !it.content_unavailable && it.video_state !== "reading" && !!(it.body || it.recognized_text || it.asset_id);
+const canAsk = (it) => !S.noModel && readable(it) && S.assistants.some((a) => a.built_in);
+// What a conversation needs: a usable analysis, or something to read. Whether somebody can answer now is the thread's to say.
+const usableAnalysis = (it) => !!it.analysis && !it.analysis.unavailable && !!(it.analysis.summary ?? "").trim();
+const canChat = (it) => usableAnalysis(it) || readable(it);
+// An assistant the user made in the product: it has the user's instructions, and is no connection.
+const isMade = (a) => typeof a.instructions === "string";
 function deviceOut(d, me) {
   return { id: d.id, name: d.name, category: "client", client: d.client, tier: d.tier, created_at: d.created_at, last_used_at: d.last_used_at, notifications: !!d.notifications, this_device: d.id === me?.id };
 }
@@ -329,7 +342,7 @@ function statusOut() {
     else reason = [...S.items.values()].some((i) => !i.digest_day && i.analysis) ? "waiting_for_assistant" : "nothing_analysed";
   }
   return {
-    assistants: S.assistants.map((a) => ({ id: a.id, name: a.name, last_seen_at: a.last_seen_at,
+    assistants: S.assistants.filter((a) => !isMade(a)).map((a) => ({ id: a.id, name: a.name, last_seen_at: a.last_seen_at,
       state: a.working ? "working" : !a.last_seen_at ? "never" : Date.now() - Date.parse(a.last_seen_at) < DAY ? "recent" : "quiet" })),
     saved_today: S.saved.get(today()) ?? 0, waiting: waiting.length,
     oldest_waiting_deleted_on: oldest ? dayOf(Date.parse(oldest.created_at) + oldest.expiry_days * DAY) : null, no_digest_reason: reason,
@@ -392,7 +405,8 @@ function pendingCode(code) {
   return rec;
 }
 
-on("GET", "/v1/meta", null, () => [200, { contract_version: "1.0.0", limits: LIMITS, shared_rules: SHARED_RULES }]);
+const limitsOut = () => { if (!S.oldCore) return LIMITS; const { thread_history_max_turns, made_assistants_max, assistant_instructions_max_chars, ...old } = LIMITS; return old; };
+on("GET", "/v1/meta", null, () => [200, { contract_version: "1.0.0", limits: limitsOut(), shared_rules: SHARED_RULES }]);
 
 on("POST", "/v1/auth/email-codes", null, (c) => {
   need(typeof c.body.email === "string" && /^\S+@\S+\.\S+$/.test(c.body.email));
@@ -439,7 +453,7 @@ on("POST", "/v1/device-codes/:code/deny", "manage", (c) => {
   return [204];
 });
 
-on("GET", "/v1/devices", "manage", (c) => [200, { devices: [...[...S.devices.values()].map((d) => deviceOut(d, c.device)), ...S.assistants.filter((a) => !a.built_in).map(assistantDevice)] }]);
+on("GET", "/v1/devices", "manage", (c) => [200, { devices: [...[...S.devices.values()].map((d) => deviceOut(d, c.device)), ...S.assistants.filter((a) => !a.built_in && !isMade(a)).map(assistantDevice)] }]);
 on("GET", "/v1/devices/me", "save", (c) => [200, { device: deviceOut(c.device, c.device), user: S.user }]);
 on("DELETE", "/v1/devices/me", "save", (c) => { S.devices.delete(c.device.id); return [204]; });
 on("PUT", "/v1/devices/me/push", "read", (c) => {
@@ -451,7 +465,7 @@ on("DELETE", "/v1/devices/me/push", "read", (c) => { c.device.notifications = fa
 on("PATCH", "/v1/devices/:id", "manage", (c) => {
   onlyKeys(c.body, ["name", "tier"]);
   const a = assistantById(c.p.id);
-  if (a && !a.built_in) { if (c.body.name) a.name = c.body.name; return [200, assistantDevice(a)]; }
+  if (a && !a.built_in && !isMade(a)) { if (c.body.name) a.name = c.body.name; return [200, assistantDevice(a)]; }
   const d = S.devices.get(c.p.id) ?? fail(404, "not_found");
   if (c.body.tier !== undefined) { need(TIERS.includes(c.body.tier)); guardLastManager(d, rank(c.body.tier) < rank("manage")); d.tier = c.body.tier; }
   if (c.body.name !== undefined) { need(c.body.name.length >= 1 && c.body.name.length <= 60); d.name = c.body.name; }
@@ -459,7 +473,7 @@ on("PATCH", "/v1/devices/:id", "manage", (c) => {
 });
 on("DELETE", "/v1/devices/:id", "manage", (c) => {
   const a = assistantById(c.p.id);
-  if (a && !a.built_in) { removeAssistant(a); return [204]; }
+  if (a && !a.built_in && !isMade(a)) { removeAssistant(a); return [204]; }
   const d = S.devices.get(c.p.id) ?? fail(404, "not_found");
   guardLastManager(d, true); S.devices.delete(d.id);
   return [204];
@@ -534,34 +548,40 @@ on("PATCH", "/v1/items/:id", "manage", (c) => {
   return [200, itemOut(it, true)];
 });
 on("DELETE", "/v1/items/:id", "manage", (c) => {
-  const it = getItem(c.p.id); S.items.delete(it.id); S.queue.delete(it.id);
+  const it = getItem(c.p.id); S.items.delete(it.id); S.queue.delete(it.id); dropThreads((k) => k.startsWith(`${it.id}\n`)); S.threadLast.delete(it.id);
   const d = it.digest_day && S.digests.get(it.digest_day); if (d) (d.gone ??= {})[it.id] = it.title;
   return [204];
 });
 // Ask the built-in assistant about an item. The answer is made up from the item itself (never a model): what matters here is
 // what the page sends (the question, the earlier turns) and what it does with the answer. `/__test/ask` arranges the two cases
 // a page must say in a sentence: the day's questions used up, and no answer. Every request is kept for `/__test/state`.
-on("POST", "/v1/items/:id/ask", "read", (c) => {
+on("POST", "/v1/items/:id/ask", "read", async (c) => {
   const it = getItem(c.p.id), b = c.body, zh = c.lang === "zh";
-  onlyKeys(b, ["question", "history"]);
+  onlyKeys(b, S.oldCore ? ["question", "history"] : ["question", "history", "assistant"]);
+  // Whom to ask: an assistant the user made, when one is named; the built-in one otherwise.
+  const named = b.assistant === undefined ? null : assistantById(b.assistant);
+  need(b.assistant === undefined || (named && (named.built_in || isMade(named))));
   need(typeof b.question === "string" && b.question.trim().length >= 1 && b.question.length <= LIMITS.ask_question_max_chars);
   const history = b.history ?? [];
   need(Array.isArray(history) && history.length <= LIMITS.ask_history_max_messages && history.length % 2 === 0);
   history.forEach((h, i) => { onlyKeys(h, ["role", "text"]); need(h.role === (i % 2 ? "assistant" : "user") && typeof h.text === "string" && h.text.length >= 1 && h.text.length <= LIMITS.ask_history_message_max_chars); });
   if (S.noModel || !S.assistants.some((a) => a.built_in)) fail(409, "conflict", zh ? "现在没有内置助手可以问。" : "There is no built-in assistant to ask right now.");
   if (!canAsk(it)) fail(409, "conflict", zh ? "这一条没有可读的内容，问不了。" : "This item has nothing to read, so there is nothing to ask about.");
-  S.askRequests.push({ item_id: it.id, question: b.question, history });
+  S.askRequests.push({ item_id: it.id, question: b.question, history, ...(b.assistant ? { assistant: b.assistant } : {}) });
   const max = LIMITS.ask_per_user_per_day;
   if (S.asked >= max) fail(429, "rate_limited", zh ? `今天的 ${max} 问用完了，明天再问。` : `Today's ${max} questions are used up. Ask again tomorrow.`);
   if (S.askNoAnswer) { S.askNoAnswer = false; fail(500, "server_error", zh ? "内置助手这次没答上来，再问一次试试。" : "The built-in assistant did not answer this time. Ask again."); }
+  // The request is held for as long as the answer takes (`/__test/thread` `answer_ms`), as the core holds it while the model writes.
+  if (S.askMs) await new Promise((r) => setTimeout(r, S.askMs));
   S.asked++;
-  const builtin = S.assistants.find((a) => a.built_in);
+  const builtin = named ?? S.assistants.find((a) => a.built_in);
   const text = (it.body || it.recognized_text || it.title).replace(/\s+/g, " ").trim();
   const quote = text.slice(0, 40);
   const turn = history.length / 2 + 1;
+  const who = isMade(builtin) ? (zh ? `「${builtin.name}」照你的说明回答。\n\n` : `"${builtin.name}" answers as you instructed.\n\n`) : "";
   const answer = zh
-    ? `第 ${turn} 问的回答（编的，不是模型写的）。\n\n原文里的这一句：「${quote}」\n\n- 你问的是：${b.question.trim().slice(0, 80)}`
-    : `Answer to question ${turn} (made up, not written by a model).\n\nThis sentence of the original: "${quote}"\n\n- You asked: ${b.question.trim().slice(0, 80)}`;
+    ? `第 ${turn} 问的回答（编的，不是模型写的）。\n\n${who}原文里的这一句：「${quote}」\n\n- 你问的是：${b.question.trim().slice(0, 80)}`
+    : `Answer to question ${turn} (made up, not written by a model).\n\n${who}This sentence of the original: "${quote}"\n\n- You asked: ${b.question.trim().slice(0, 80)}`;
   const entry = S.queue.get(it.id);
   if (entry) entry.last_activity_at = ago(0);
   return [200, { answer, assistant: { id: builtin.id, name: builtin.name },
@@ -569,9 +589,169 @@ on("POST", "/v1/items/:id/ask", "read", (c) => {
       notes: S.notes.filter((n) => n.origin?.item_id === it.id).slice(0, 8).map((n) => ({ id: n.id, title: n.title })) },
     left_today: max - S.asked }];
 });
+// The conversation about an item as one document. The file is put together as the core does it (title, source, dates, the
+// turns word for word); the part a model would write is made up here and says so. Every request is kept for `/__test/state`.
+on("POST", "/v1/items/:id/document", "read", (c) => {
+  const it = getItem(c.p.id), b = c.body, zh = c.lang === "zh";
+  onlyKeys(b, ["turns", "assistant"]);
+  need(b.assistant === undefined || typeof b.assistant === "string");
+  const answered = b.assistant === undefined ? null : S.assistants.find((a) => a.id === b.assistant);
+  if (answered === undefined) fail(404, "not_found", zh ? "没有找到。" : "Not found.");
+  // Without turns the conversation is the one kept here for the item and the assistant (the one asked last when none is
+  // named): its answered questions, the latest twenty. A core that keeps no conversation has none to write from.
+  const kept = b.turns !== undefined || S.noThreads ? null
+    : turnsOf(it.id, b.assistant ?? S.threadLast.get(it.id) ?? S.assistants.find((a) => a.built_in).id).filter((t) => t.status === "answered").slice(-LIMITS.document_max_messages / 2)
+      .flatMap((t) => [{ role: "user", text: t.question }, { role: "assistant", text: t.answer.answer }]);
+  if (b.turns === undefined && !(kept?.length > 0)) fail(409, "conflict", zh ? "这一条还没有可以写成文稿的问答。" : "There are no questions and answers about this item to write from yet.");
+  const turns = b.turns ?? kept;
+  need(Array.isArray(turns) && turns.length >= 2 && turns.length <= LIMITS.document_max_messages && turns.length % 2 === 0);
+  turns.forEach((h, i) => { onlyKeys(h, ["role", "text"]); need(h.role === (i % 2 ? "assistant" : "user") && typeof h.text === "string" && h.text.trim().length >= 1 && h.text.length <= LIMITS.ask_history_message_max_chars); });
+  if (S.noModel || !S.assistants.some((a) => a.built_in)) fail(409, "conflict", zh ? "现在没有内置助手可以写。" : "There is no built-in assistant to write it right now.");
+  if (!canAsk(it)) fail(409, "conflict", zh ? "这一条没有可读的内容，写不了。" : "This item has nothing to read, so there is nothing to write from.");
+  S.documentRequests.push({ item_id: it.id, ...(b.turns ? { turns } : {}), ...(b.assistant ? { assistant: b.assistant } : {}) });
+  const max = LIMITS.ask_per_user_per_day;
+  if (S.asked >= max) fail(429, "rate_limited", zh ? `今天的 ${max} 问用完了，明天再来。` : `Today's ${max} questions are used up. Come back tomorrow.`);
+  if (S.documentNotWritten) { S.documentNotWritten = false; fail(500, "server_error", zh ? "内置助手这次没写出来，再试一次。" : "The built-in assistant did not write it this time. Try again."); }
+  S.asked++;
+  const builtin = S.assistants.find((a) => a.built_in), day = (ms) => new Date(ms).toISOString().slice(0, 10), n = turns.length / 2;
+  // As the core does it: an answer's own headings go below its question; a code fence is left alone.
+  const answerOf = (text) => { let fence = null; return text.trim().split(/\r?\n/).map((l) => { const m = l.match(/^ {0,3}(`{3,}|~{3,})/)?.[1]; if (m) { fence = fence ? (m[0] === fence ? null : fence) : m[0]; return l; } return fence ? l : l.replace(/^( {0,3})(#{1,6})(?=\s|$)/, (_, pad, marks) => pad + "#".repeat(Math.min(6, marks.length + 3))); }).join("\n"); };
+  const quote = (text) => text.trim().split(/\r?\n/).map((l) => (l ? `> ${l}` : ">")).join("\n");
+  const out = [`# ${it.title.replace(/\s*[\r\n]+\s*/g, " ")}`, ""];
+  if (it.kind === "link" && it.url) out.push(zh ? `- 来源：<${it.url}>` : `- Source: <${it.url}>`);
+  out.push(zh ? `- 存入：${day(new Date(it.created_at).getTime())}` : `- Saved: ${day(new Date(it.created_at).getTime())}`,
+    zh ? `- 整理：${builtin.name}，${day(Date.now())}，根据下面的 ${n} 轮问答` : `- Written by: ${builtin.name}, ${day(Date.now())}, from the ${n} ${n === 1 ? "question and its answer" : "questions and answers"} below`, "",
+    zh ? "*正文由模型根据问答写成，可能有错；末尾的问答原文是照录的。*" : "*The text was written by a model from the questions and answers and may contain mistakes. The questions and answers at the end are as they were asked and answered.*", "",
+    zh ? `## 结论\n\n（编的，不是模型写的。）这段问答一共 ${n} 轮。\n\n## 要点\n\n- 第一问：${turns[0].text.trim().slice(0, 80)}\n\n## 依据\n\n- 见下面的问答原文。\n\n## 还没弄清的\n\n没有。`
+       : `## Conclusions\n\n(Made up, not written by a model.) This conversation has ${n} ${n === 1 ? "round" : "rounds"}.\n\n## Points\n\n- First question: ${turns[0].text.trim().slice(0, 80)}\n\n## What it rests on\n\n- See the questions and answers below.\n\n## Still open\n\nNothing.`,
+    "", zh ? "## 问答原文" : "## Questions and answers");
+  for (let i = 0; i < turns.length; i += 2) out.push("", zh ? `### 问 ${i / 2 + 1}` : `### Question ${i / 2 + 1}`, "", quote(turns[i].text), "", zh ? `**${(answered ?? builtin).name} 答：**` : `**${(answered ?? builtin).name} answered:**`, "", answerOf(turns[i + 1].text));
+  return [200, { title: it.title, markdown: out.join("\n") + "\n", assistant: { id: builtin.id, name: builtin.name }, left_today: max - S.asked }];
+});
 on("POST", "/__test/ask", null, (c) => {
   if (typeof c.body.left === "number") S.asked = LIMITS.ask_per_user_per_day - c.body.left;
   if (c.body.no_answer) S.askNoAnswer = true;
+  if (c.body.no_document) S.documentNotWritten = true;
+  return [200, { ok: true }];
+});
+// A conversation about an item, kept by the core per item and assistant (`…/thread`). The answers are made up from the item
+// itself (never a model). What matters here is what the page sends, shows and finds again after a reload. `/__test/thread`
+// arranges a slow answer (`answer_ms`: the request is held that long, as the core holds it while the model writes) and a
+// question that gets no answer; `/__test/ask` `left` sets how many questions are left today. Every question that reached here
+// is in `/__test/state` (`thread_requests`).
+const threadKey = (itemId, assistantId) => `${itemId}\n${assistantId}`;
+const turnsOf = (itemId, assistantId) => S.threads.get(threadKey(itemId, assistantId)) ?? [];
+function dropThreads(match) { for (const k of [...S.threads.keys()]) if (match(k)) S.threads.delete(k); }
+/** Whom a conversation can be with: the built-in assistant, or an assistant the user made. */
+const answersHere = (a) => !!a && (a.built_in || isMade(a));
+function threadAssistant(it, id) {
+  if (id) { const a = assistantById(id); return answersHere(a) ? a : fail(404, "not_found"); }
+  const last = assistantById(S.threadLast.get(it.id));
+  return answersHere(last) ? last : S.assistants.find((a) => a.built_in) ?? fail(404, "not_found");
+}
+function threadOut(it, a, lang) {
+  return {
+    title: it.title, site: it.site, url: it.url, assistant: { id: a.id, name: a.name },
+    unavailable: !canChat(it) ? "analysis" : S.noModel ? "assistant" : null,
+    original_available: readable(it),
+    turns: turnsOf(it.id, a.id).map((t) => ({ id: t.id, question: t.question, attempt: t.attempt, status: t.status, answer: t.answer, failure: t.failure ? t.failure[lang] : null, note_id: t.note_id })),
+  };
+}
+function threadAnswer(it, a, turn, turns, lang) {
+  const zh = lang === "zh", text = (it.body || it.recognized_text || it.analysis?.summary || it.title).replace(/\s+/g, " ").trim(), quote = text.slice(0, 40);
+  const n = turns.filter((t) => t.status === "answered").length + 1;
+  const who = isMade(a) ? (zh ? `「${a.name}」照你的说明回答。\n\n` : `"${a.name}" answers as you instructed.\n\n`) : "";
+  const answer = zh
+    ? `第 ${n} 问的回答（编的，不是模型写的）。\n\n${who}原文里的这一句：「${quote}」\n\n- 你问的是：${turn.question.trim().slice(0, 80)}`
+    : `Answer to question ${n} (made up, not written by a model).\n\n${who}This sentence of the original: "${quote}"\n\n- You asked: ${turn.question.trim().slice(0, 80)}`;
+  const entry = S.queue.get(it.id);
+  if (entry) entry.last_activity_at = ago(0);
+  return { answer, assistant: { id: a.id, name: a.name },
+    read: { analysis: usableAnalysis(it), deep_read: !!entry?.report, rules: !!S.settings.rules.trim(), preference: false,
+      notes: S.notes.filter((x) => x.origin?.item_id === it.id).slice(0, 8).map((x) => ({ id: x.id, title: x.title })) },
+    left_today: LIMITS.ask_per_user_per_day - S.asked };
+}
+/** The wait for an answer: the request is held, and the turn is written when the wait is over unless it was stopped or asked again meanwhile. */
+async function answerTurn(it, a, turn, lang) {
+  const attempt = turn.attempt;
+  const said = (zh, en) => { if (turn.status === "pending" && turn.attempt === attempt) { turn.status = "failed"; turn.failure = { zh, en }; } };
+  const noAnswer = S.threadNoAnswer; S.threadNoAnswer = false;
+  if (S.threadMs) await new Promise((r) => setTimeout(r, S.threadMs));
+  // The item, the conversation or the assistant may be gone by now, and the turn may have been stopped: then nothing is written.
+  const turns = turnsOf(it.id, a.id);
+  if (!S.items.has(it.id) || !turns.includes(turn) || turn.status !== "pending" || turn.attempt !== attempt) return;
+  if (noAnswer) return said("这次没有答上来，再问一次试试。", "No answer came this time. Ask again.");
+  S.asked++;
+  turn.answer = threadAnswer(it, a, turn, turns, lang);
+  turn.status = "answered";
+}
+const thread = (c) => { if (S.noThreads) fail(404, "not_found"); return getItem(c.p.id); };
+// The day's questions used up: said before anything is recorded, so the question stays the user's to ask tomorrow.
+const usedUp = (zh) => { const max = LIMITS.ask_per_user_per_day; if (S.asked >= max) fail(429, "rate_limited", zh ? `今天的 ${max} 问用完了，明天再问。` : `Today's ${max} questions are used up. Ask again tomorrow.`); };
+on("GET", "/v1/items/:id/thread", "read", async (c) => {
+  const it = thread(c), a = threadAssistant(it, c.q.get("assistant"));
+  // `/__test/thread` with `load_ms`: reading a conversation takes that long (a slow connection, while another assistant is chosen).
+  if (S.threadLoadMs) await new Promise((r) => setTimeout(r, S.threadLoadMs));
+  return [200, threadOut(it, a, c.lang)];
+});
+on("POST", "/v1/items/:id/thread", "read", async (c) => {
+  const it = thread(c), b = c.body, zh = c.lang === "zh";
+  onlyKeys(b, ["turn_id", "after", "question", "assistant"]);
+  need(typeof b.turn_id === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(b.turn_id) && (b.after === null || typeof b.after === "string"));
+  need(typeof b.question === "string" && b.question.trim().length >= 1 && b.question.length <= LIMITS.ask_question_max_chars);
+  const a = threadAssistant(it, b.assistant), question = b.question.trim();
+  // The same question under the same id again: nothing new is recorded and nobody is asked again.
+  const same = [...S.threads.entries()].filter(([k]) => k.startsWith(`${it.id}\n`)).flatMap(([, ts]) => ts).find((t) => t.id === b.turn_id);
+  if (same) { if (same.question !== question) fail(409, "conflict"); return [200, threadOut(it, a, c.lang)]; }
+  if (!canChat(it)) fail(409, "conflict", zh ? "这一条还没有可用的解读，也没有可读的内容。" : "This item has no usable analysis and nothing to read yet.");
+  if (S.noModel) fail(409, "conflict", zh ? "现在没有助手可以回答，请稍后再试。" : "No assistant can answer right now. Try again later.");
+  const turns = turnsOf(it.id, a.id);
+  if ((turns.at(-1)?.id ?? null) !== b.after || turns.some((t) => t.status === "pending")) fail(409, "conflict", zh ? "这段对话刚刚有更新，请看过最新的再问。" : "The conversation has changed. Look at the latest before asking again.");
+  usedUp(zh);
+  const turn = { id: b.turn_id, question, attempt: 1, status: "pending", answer: null, failure: null, note_id: null };
+  // A question that got no answer is not part of the conversation: the last one stayed to be asked again, and goes now.
+  S.threads.set(threadKey(it.id, a.id), [...turns.filter((t) => t.status === "answered"), turn]); S.threadLast.set(it.id, a.id);
+  S.threadRequests.push({ kind: "send", item_id: it.id, assistant: a.id, turn_id: turn.id, after: b.after, question, earlier: turns.filter((t) => t.status === "answered").length });
+  await answerTurn(it, a, turn, c.lang);
+  return [200, threadOut(it, a, c.lang)];
+});
+on("DELETE", "/v1/items/:id/thread", "read", (c) => {
+  const it = thread(c); need(!!c.q.get("assistant"));
+  const a = threadAssistant(it, c.q.get("assistant"));
+  S.threads.delete(threadKey(it.id, a.id));
+  return [200, threadOut(it, a, c.lang)];
+});
+on("POST", "/v1/items/:id/thread/:turn_id", "read", async (c) => {
+  const it = thread(c), b = c.body, zh = c.lang === "zh";
+  onlyKeys(b, ["action", "attempt"]); need(["retry", "stop", "keep"].includes(b.action) && Number.isInteger(b.attempt) && b.attempt >= 1);
+  const hit = [...S.threads.entries()].filter(([k]) => k.startsWith(`${it.id}\n`)).map(([k, ts]) => ({ a: assistantById(k.split("\n")[1]), ts, turn: ts.find((t) => t.id === c.p.turn_id) })).find((x) => x.turn);
+  if (!hit || !hit.a) fail(404, "not_found");
+  const { a, ts, turn } = hit;
+  // An action for an attempt that is no longer the current one changes nothing.
+  if (turn.attempt !== b.attempt) return [200, threadOut(it, a, c.lang)];
+  if (b.action === "stop") { if (turn.status === "pending") turn.status = "stopped"; }
+  else if (b.action === "retry") {
+    if ((turn.status === "failed" || turn.status === "stopped") && ts.at(-1) === turn) {
+      if (S.noModel) fail(409, "conflict", zh ? "现在没有助手可以回答，请稍后再试。" : "No assistant can answer right now. Try again later.");
+      usedUp(zh);
+      turn.status = "pending"; turn.attempt++; turn.failure = null; S.threadLast.set(it.id, a.id);
+      S.threadRequests.push({ kind: "retry", item_id: it.id, assistant: a.id, turn_id: turn.id, after: null, question: turn.question, earlier: ts.filter((t) => t.status === "answered").length });
+      await answerTurn(it, a, turn, c.lang);
+    }
+  } else if (turn.status === "answered" && !turn.note_id) {
+    const n = { id: rid("n", 6), title: it.title.slice(0, 200), body: `> ${zh ? "问：" : "Question: "}${turn.question.replace(/\s*\n\s*/g, " ")}\n\n${turn.answer.answer}`, created_at: ago(0),
+      assistant: { ...turn.answer.assistant, submitted_by_user: true }, origin: { item_id: it.id, item_title: it.title, item_url: it.url, digest_day: it.digest_day }, sources: [], asset_ids: [] };
+    S.notes.push(n); S.noteDays.add(today()); S.queue.delete(it.id); turn.note_id = n.id;
+  }
+  return [200, threadOut(it, a, c.lang)];
+});
+// `answer_ms`: every answer from now on takes that long, in both ways of asking (the request is held meanwhile). `no_answer`: the
+// next question of a conversation gets none. A core without conversations, or from before custom assistants, is a matter of
+// `/__test/reset` (`no_threads`, `old_core`), because the app reads what the core can do when it starts.
+on("POST", "/__test/thread", null, (c) => {
+  if (typeof c.body.answer_ms === "number") S.threadMs = S.askMs = c.body.answer_ms;
+  if (typeof c.body.load_ms === "number") S.threadLoadMs = c.body.load_ms;
+  if (c.body.no_answer) S.threadNoAnswer = true;
   return [200, { ok: true }];
 });
 on("PUT", "/v1/items/:id/pin", "read", (c) => { const it = getItem(c.p.id); it.pinned = true; it.user_set = true; return [204]; });
@@ -683,7 +863,7 @@ on("GET", "/v1/stats", "read", (c) => {
   for (let i = 0; i < n; i++) { const day = dayN(i), saved = S.saved.get(day) ?? 0; days.push({ day, saved, analysed: Math.max(0, saved - 1), digests: S.digests.has(day) ? 1 : 0, notes: S.notes.filter((x) => dayOf(Date.parse(x.created_at)) === day).length, by_source: saved ? { web: saved } : {} }); }
   return [200, { days }];
 });
-on("GET", "/v1/usage", "manage", () => [200, { assistants: S.assistants.map((a, i) => ({ assistant_id: a.id, name: a.name, calls: 40 - i * 12, input_tokens: 52000 - i * 9000, output_tokens: 8100 - i * 1500, items: 36 - i * 10, self_reported: !a.built_in })) }]);
+on("GET", "/v1/usage", "manage", () => [200, { assistants: S.assistants.map((a, i) => ({ assistant_id: a.id, name: a.name, calls: 40 - i * 12, input_tokens: 52000 - i * 9000, output_tokens: 8100 - i * 1500, items: 36 - i * 10, self_reported: !a.built_in && !isMade(a) })) }]);
 
 on("GET", "/v1/settings", "read", (c) => [200, settingsOut(c.origin, c.device.tier)]);
 on("PATCH", "/v1/settings", "manage", (c) => {
@@ -758,15 +938,35 @@ on("DELETE", "/v1/account", "manage", (c) => {
 on("GET", "/v1/assistants", "read", (c) => [200, { assistants: S.assistants, connect_url: `${c.origin}/mcp` }]);
 function removeAssistant(a) {
   S.assistants = S.assistants.filter((x) => x !== a);
+  // The conversations with an assistant go with it; notes kept from them stay.
+  dropThreads((k) => k.endsWith(`\n${a.id}`));
   for (const k of Object.keys(S.settings.roles)) if (S.settings.roles[k] === a.id) S.settings.roles[k] = null;
 }
+// An assistant the user makes in the product (`createAssistant`): a name and the user's instructions, no steps, no connection.
+on("POST", "/v1/assistants", "manage", (c) => {
+  if (S.oldCore) fail(404, "not_found");
+  const b = c.body, zh = c.lang === "zh"; onlyKeys(b, ["name", "instructions"]);
+  need(typeof b.name === "string" && b.name.trim().length >= 1 && b.name.length <= 40);
+  need(typeof b.instructions === "string" && b.instructions.trim().length >= 1 && b.instructions.length <= LIMITS.assistant_instructions_max_chars);
+  if (S.assistants.some((x) => x.name === b.name.trim())) fail(409, "conflict", zh ? "已经有一个助手叫这个名字。" : "Another assistant already has this name.");
+  if (S.assistants.filter(isMade).length >= LIMITS.made_assistants_max) fail(409, "conflict", zh ? `自建助手最多 ${LIMITS.made_assistants_max} 个。` : `At most ${LIMITS.made_assistants_max} assistants can be made.`);
+  const a = { id: rid("as", 6), name: b.name.trim(), kind: "chat", steps: [], built_in: false, connected_at: ago(0), last_seen_at: null, runs_at: null, instructions: b.instructions.trim() };
+  S.assistants.push(a);
+  return [201, a];
+});
 on("PATCH", "/v1/assistants/:id", "manage", (c) => {
-  const a = assistantById(c.p.id) ?? fail(404, "not_found"); onlyKeys(c.body, ["name", "steps"]);
+  const a = assistantById(c.p.id) ?? fail(404, "not_found"); onlyKeys(c.body, ["name", "steps", "instructions"]);
+  if (c.body.instructions !== undefined) {
+    if (!isMade(a)) fail(409, "conflict");
+    need(typeof c.body.instructions === "string" && c.body.instructions.trim().length >= 1 && c.body.instructions.length <= LIMITS.assistant_instructions_max_chars);
+  }
+  if (c.body.steps !== undefined && isMade(a)) fail(409, "conflict", c.lang === "zh" ? "自建助手只在条目页上回答提问，不做别的步骤。" : "An assistant you made only answers questions on an item's page. It does no other step.");
   if (c.body.name !== undefined) {
     need(c.body.name.length >= 1 && c.body.name.length <= 40);
     if (S.assistants.some((x) => x !== a && x.name === c.body.name)) fail(409, "conflict", c.lang === "zh" ? "已经有一个助手叫这个名字。" : "Another assistant already has this name.");
     a.name = c.body.name;
   }
+  if (c.body.instructions !== undefined) a.instructions = c.body.instructions.trim();
   if (c.body.steps !== undefined) {
     need(Array.isArray(c.body.steps) && c.body.steps.every((s) => STEPS.includes(s)));
     a.steps = a.kind === "chat" ? c.body.steps.filter((s) => s === "deep_dive") : c.body.steps;
@@ -918,7 +1118,7 @@ on("POST", "/__test/set-tier", "save", (c) => { need(TIERS.includes(c.body.tier)
 on("GET", "/__test/state", null, () => [200, {
   counts: { items: S.items.size, today: [...S.items.values()].filter((i) => !i.digest_day).length, notes: S.notes.length, queue: S.queue.size, devices: S.devices.size, assistants: S.assistants.length, digests: S.digests.size, assets: [...S.assets.values()].filter((a) => a.stored).length },
   feedback: S.feedback ?? [], last_saved: S.lastSaved, pushes: S.pushes, decisions: S.decisions, settings: { ...S.settings, calendar_secret: undefined }, user: S.user, email: S.email,
-  ask_requests: S.askRequests,
+  ask_requests: S.askRequests, document_requests: S.documentRequests, thread_requests: S.threadRequests, assistants: S.assistants,
   deleted_account: DELETED, digest_list_requests: S.digestListRequests, item_list_requests: S.itemListRequests, item_list_drifts: S.todayDrift?.done ?? 0,
 }]);
 on("GET", "/__test/oauth-done", null, (c) => [200, `<!doctype html><meta charset="utf-8"><title>oauth-done</title><p id="done">oauth-done allowed=${c.q.get("allowed") === "1" ? 1 : 0}</p>`, "text/html; charset=utf-8"]);
@@ -975,7 +1175,7 @@ const server = http.createServer(async (req, res) => {
       if (rank(d.tier) < rank(hit.r.tier)) fail(403, "forbidden");
       d.last_used_at = ago(0); c.device = d;
     }
-    const [status, out, type, headers] = hit.r.handler(c);
+    const [status, out, type, headers] = await hit.r.handler(c);
     send(res, status, out, type, headers);
   } catch (e) {
     if (e instanceof HttpError) return send(res, e.status, { error: { code: e.code, message: e.text ?? (ERRORS[e.code] ?? ERRORS.server_error)[lang === "zh" ? 0 : 1] } });
