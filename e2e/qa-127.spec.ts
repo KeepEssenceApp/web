@@ -16,7 +16,7 @@ const dayAgo = (n: number) => new Date(Date.now() + 8 * 3600e3 - n * 86400e3).to
 const ZH = {
   header: (worth: number) => `这份每日摘要里有 9 条。${worth} 条值得深挖的还没处理。`,
   none: "值得深挖的都处理过了。加入了深挖队列的，精读好没好，去笔记页的深挖队列看。",
-  note: "页眉第二个数只算判定为「值得深挖」、你还没点深挖、不感兴趣或看过了的条目。点了深挖，这一条就移到「其余的」，标「在深挖队列里」，不再算进去。这时精读可能还没做，精读好没好，去笔记页的深挖队列看。",
+  note: "页眉第二个数只算判定为「值得深挖」、你还没加入深挖队列、也没标不感兴趣或看过了的条目。点「深挖」再选「加入深挖队列」，这一条就移到「其余的」，标「在深挖队列里」，不再算进去。这时精读可能还没做，精读好没好，去笔记页的深挖队列看。",
   dive: "深挖",
   queue: "加入深挖队列",
   seen: "看过了",
@@ -28,7 +28,7 @@ const ZH = {
 const EN: typeof ZH = {
   header: (worth: number) => `9 in this daily digest. ${worth} worth a deep dive not dealt with yet.`,
   none: "Everything worth a deep dive is handled. For anything you added to the deep-dive queue, see the deep-dive queue in Notes to check whether its deep read is ready.",
-  note: "The header's second number counts only items judged worth a deep dive that you haven't yet sent to a deep dive, marked not interested, or marked seen. Once you choose Deep dive, the item moves to The rest, marked “In the deep-dive queue”, and stops being counted. Its deep read may not have happened yet; check the deep-dive queue in Notes to see whether it's ready.",
+  note: "The header's second number counts only items judged worth a deep dive that you haven't yet added to the deep-dive queue, marked not interested, or marked seen. Once you choose Deep dive and then Add to the deep-dive queue, the item moves to The rest, marked “In the deep-dive queue”, and stops being counted. Its deep read may not have happened yet; check the deep-dive queue in Notes to see whether it's ready.",
   dive: "Deep dive",
   queue: "Add to the deep-dive queue",
   seen: "Seen",
@@ -100,6 +100,8 @@ async function expectNote(page: Page, root: ReturnType<Page["locator"]>, w: type
   await expect(scope).toHaveAttribute("open", "");
   await expect(note).toBeVisible();
   await expect(note).toHaveText(w.note);
+  // The step it names as the one that moves an item is the dialog's button `addToQueue` presses, not the card's alone.
+  await expect(note).toContainText(w.queue);
   expect(await scope.evaluate((d) => [...d.children].map((c) => `${c.tagName}:${c.getAttribute("data-testid") ?? ""}`))).toEqual([
     "SUMMARY:",
     "P:digest-scope-body",
