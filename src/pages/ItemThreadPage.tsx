@@ -25,6 +25,20 @@ const STORES = {
   }),
 };
 
+/**
+ * How far the end of the turns lies below what is seen of the transcript (negative: it is in sight, or above). The small
+ * print under the turns does not count: following the conversation means keeping the newest turn's end in sight.
+ */
+function belowLatest(el: HTMLElement): number {
+  const after = el.querySelector<HTMLElement>(".chat-after");
+  if (!after) return el.scrollHeight - el.clientHeight - el.scrollTop;
+  return after.getBoundingClientRect().top - el.getBoundingClientRect().bottom;
+}
+/** Brings the end of the newest turn to the bottom of what is seen. */
+function toLatest(el: HTMLElement) {
+  el.scrollTop = Math.max(0, el.scrollTop + belowLatest(el));
+}
+
 /** How often the page asks what came of a question it is waiting for, when the store can say. */
 const POLL_MS = 1000;
 
@@ -100,7 +114,7 @@ function Chat({ id, store }: { id: string; store: ConversationStore }) {
       page.current.style.height = `${viewport.height}px`;
       page.current.style.top = `${viewport.offsetTop}px`;
       const el = transcript.current;
-      if (el && follow.current) el.scrollTop = el.scrollHeight;
+      if (el && follow.current) toLatest(el);
     };
     reposition();
     viewport.addEventListener("resize", reposition);
@@ -179,7 +193,7 @@ function Chat({ id, store }: { id: string; store: ConversationStore }) {
   // The newest turn stays in sight while the reader has not scrolled away from it.
   useEffect(() => {
     const el = transcript.current;
-    if (el && follow.current) el.scrollTop = el.scrollHeight;
+    if (el && follow.current) toLatest(el);
   }, [last?.id, last?.status, turns.length]);
 
   async function ask(ev?: Event) {
@@ -359,7 +373,7 @@ function Chat({ id, store }: { id: string; store: ConversationStore }) {
         ref={transcript}
         onScroll={(ev) => {
           const el = ev.currentTarget;
-          follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 80;
+          follow.current = belowLatest(el) < 80;
         }}
       >
         <div class="chat-inner chat-transcript">
@@ -443,6 +457,40 @@ function Chat({ id, store }: { id: string; store: ConversationStore }) {
                   </li>
                 ))}
               </ol>
+              {/* Under the turns, and scrolled with them: where the conversation is kept, and starting a new one. The box and
+                  the line about what a question takes with it stay below, in sight. */}
+              {who && (
+                <div class="chat-after" data-testid="ask-after">
+                  <div class="chat-more">
+                    {/* Where this conversation is kept, in one line. */}
+                    {open && (
+                      <p class="quiet small" data-testid="ask-hint">
+                        {t(`ask.kept.${store.kept}`)}
+                        {typeof left === "number" && left <= 10 ? ` ${t("ask.left", { n: left })}` : ""}
+                      </p>
+                    )}
+                    {/* A new conversation clears this one, so it asks first. */}
+                    {turns.length > 0 && !confirming && (
+                      <button class="link small" type="button" disabled={busy !== null} onClick={() => setConfirming(true)} data-testid="ask-new">
+                        {t("ask.new")}
+                      </button>
+                    )}
+                  </div>
+                  {confirming && (
+                    <div class="confirm" role="alertdialog" aria-label={t("ask.new")} data-testid="ask-new-confirm">
+                      <p class="bad small">{t("ask.new_confirm", { name: who.name })}</p>
+                      <div class="row">
+                        <button class="btn danger small" type="button" disabled={busy !== null} aria-busy={busy === "new"} onClick={startNew} data-testid="ask-new-yes">
+                          {t("ask.new_yes")}
+                        </button>
+                        <button class="btn quiet small" type="button" disabled={busy !== null} onClick={() => setConfirming(false)} data-testid="ask-new-no">
+                          {t("common.cancel")}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </>
           )}
         </div>
@@ -492,38 +540,6 @@ function Chat({ id, store }: { id: string; store: ConversationStore }) {
               <p class="quiet small" id="ask-sent" data-testid="ask-sent">
                 {t("ask.sent")}
               </p>
-            </>
-          )}
-          {who && (
-            <>
-              <div class="chat-more">
-                {/* Where this conversation is kept, in one line. */}
-                {open && (
-                  <p class="quiet small" data-testid="ask-hint">
-                    {t(`ask.kept.${store.kept}`)}
-                    {typeof left === "number" && left <= 10 ? ` ${t("ask.left", { n: left })}` : ""}
-                  </p>
-                )}
-                {/* A new conversation clears this one, so it asks first. */}
-                {turns.length > 0 && !confirming && (
-                  <button class="link small" type="button" disabled={busy !== null} onClick={() => setConfirming(true)} data-testid="ask-new">
-                    {t("ask.new")}
-                  </button>
-                )}
-              </div>
-              {confirming && (
-                <div class="confirm" role="alertdialog" aria-label={t("ask.new")} data-testid="ask-new-confirm">
-                  <p class="bad small">{t("ask.new_confirm", { name: who.name })}</p>
-                  <div class="row">
-                    <button class="btn danger small" type="button" disabled={busy !== null} aria-busy={busy === "new"} onClick={startNew} data-testid="ask-new-yes">
-                      {t("ask.new_yes")}
-                    </button>
-                    <button class="btn quiet small" type="button" disabled={busy !== null} onClick={() => setConfirming(false)} data-testid="ask-new-no">
-                      {t("common.cancel")}
-                    </button>
-                  </div>
-                </div>
-              )}
             </>
           )}
         </div>
