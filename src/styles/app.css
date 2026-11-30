@@ -754,6 +754,8 @@ button.btn[aria-busy="true"]::after, button.link[aria-busy="true"]::after { cont
 .ask-answer > :first-child { margin-top: 0; }
 .ask-answer > :last-child { margin-bottom: 0; }
 .ask-answer pre { overflow-x: auto; }
+.ask-document { gap: 6px; min-width: 0; }
+.ask-document p { margin: 0; overflow-wrap: anywhere; }
 .ask-form { display: flex; align-items: flex-end; gap: 10px; }
 .ask-form textarea { flex: 1; min-width: 0; min-height: var(--ke-control-height); max-height: 30vh; border-radius: var(--ke-radius); }
 .original { border: 1px solid var(--ke-line); border-radius: var(--ke-radius-card); background: var(--ke-card); }

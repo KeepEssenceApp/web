@@ -23,7 +23,7 @@ const LIMITS = {
   page_fetch_timeout_seconds: 8, queue_idle_days: 7, analysis_summary_max_chars: 60, analysis_points_max: 3,
   notify_wait_seconds: 120, notify_max_wait_seconds: 600, text_max_chars: 200000, video_max_minutes: 15, video_wait_minutes: 60,
   ask_per_user_per_day: 50, ask_question_max_chars: 2000, ask_history_max_messages: 20, ask_history_message_max_chars: 8000,
-  thread_history_max_turns: 10, made_assistants_max: 10, assistant_instructions_max_chars: 4000,
+  thread_history_max_turns: 10, made_assistants_max: 10, assistant_instructions_max_chars: 4000, document_max_messages: 40,
 };
 const SHARED_RULES = {
   secret_like: {
@@ -146,7 +146,7 @@ function seed(opts = {}) {
     saved: new Map(), noteDays: new Set(), idem: new Map(), codes: new Map(), oauth: new Map(),
     pushes: [], decisions: [], lastSaved: null, noDigestReason: opts.no_digest_reason, overQuota: !!opts.over_quota,
     delay: 0, failNext: null, digestListRequests: [], itemListRequests: [],
-    asked: 0, askNoAnswer: false, askRequests: [], noModel: !!opts.no_model,
+    asked: 0, askNoAnswer: false, askRequests: [], documentRequests: [], documentNotWritten: false, noModel: !!opts.no_model,
     // Conversations about an item (`…/thread`): the turns per item and assistant, whom each item was asked about last, how long an
     // answer takes, and every question that reached here. `old_core`: a core from before the thread (no `can_chat`, no thread routes).
     threads: new Map(), threadLast: new Map(), threadMs: 0, threadNoAnswer: false, threadRequests: [], askMs: 0,
@@ -589,9 +589,49 @@ on("POST", "/v1/items/:id/ask", "read", async (c) => {
       notes: S.notes.filter((n) => n.origin?.item_id === it.id).slice(0, 8).map((n) => ({ id: n.id, title: n.title })) },
     left_today: max - S.asked }];
 });
+// The conversation about an item as one document. The file is put together as the core does it (title, source, dates, the
+// turns word for word); the part a model would write is made up here and says so. Every request is kept for `/__test/state`.
+on("POST", "/v1/items/:id/document", "read", (c) => {
+  const it = getItem(c.p.id), b = c.body, zh = c.lang === "zh";
+  onlyKeys(b, ["turns", "assistant"]);
+  need(b.assistant === undefined || typeof b.assistant === "string");
+  const answered = b.assistant === undefined ? null : S.assistants.find((a) => a.id === b.assistant);
+  if (answered === undefined) fail(404, "not_found", zh ? "没有找到。" : "Not found.");
+  // Without turns the conversation is the one kept here for the item and the assistant (the one asked last when none is
+  // named): its answered questions, the latest twenty. A core that keeps no conversation has none to write from.
+  const kept = b.turns !== undefined || S.noThreads ? null
+    : turnsOf(it.id, b.assistant ?? S.threadLast.get(it.id) ?? S.assistants.find((a) => a.built_in).id).filter((t) => t.status === "answered").slice(-LIMITS.document_max_messages / 2)
+      .flatMap((t) => [{ role: "user", text: t.question }, { role: "assistant", text: t.answer.answer }]);
+  if (b.turns === undefined && !(kept?.length > 0)) fail(409, "conflict", zh ? "这一条还没有可以写成文稿的问答。" : "There are no questions and answers about this item to write from yet.");
+  const turns = b.turns ?? kept;
+  need(Array.isArray(turns) && turns.length >= 2 && turns.length <= LIMITS.document_max_messages && turns.length % 2 === 0);
+  turns.forEach((h, i) => { onlyKeys(h, ["role", "text"]); need(h.role === (i % 2 ? "assistant" : "user") && typeof h.text === "string" && h.text.trim().length >= 1 && h.text.length <= LIMITS.ask_history_message_max_chars); });
+  if (S.noModel || !S.assistants.some((a) => a.built_in)) fail(409, "conflict", zh ? "现在没有内置助手可以写。" : "There is no built-in assistant to write it right now.");
+  if (!canAsk(it)) fail(409, "conflict", zh ? "这一条没有可读的内容，写不了。" : "This item has nothing to read, so there is nothing to write from.");
+  S.documentRequests.push({ item_id: it.id, ...(b.turns ? { turns } : {}), ...(b.assistant ? { assistant: b.assistant } : {}) });
+  const max = LIMITS.ask_per_user_per_day;
+  if (S.asked >= max) fail(429, "rate_limited", zh ? `今天的 ${max} 问用完了，明天再来。` : `Today's ${max} questions are used up. Come back tomorrow.`);
+  if (S.documentNotWritten) { S.documentNotWritten = false; fail(500, "server_error", zh ? "内置助手这次没写出来，再试一次。" : "The built-in assistant did not write it this time. Try again."); }
+  S.asked++;
+  const builtin = S.assistants.find((a) => a.built_in), day = (ms) => new Date(ms).toISOString().slice(0, 10), n = turns.length / 2;
+  // As the core does it: an answer's own headings go below its question; a code fence is left alone.
+  const answerOf = (text) => { let fence = null; return text.trim().split(/\r?\n/).map((l) => { const m = l.match(/^ {0,3}(`{3,}|~{3,})/)?.[1]; if (m) { fence = fence ? (m[0] === fence ? null : fence) : m[0]; return l; } return fence ? l : l.replace(/^( {0,3})(#{1,6})(?=\s|$)/, (_, pad, marks) => pad + "#".repeat(Math.min(6, marks.length + 3))); }).join("\n"); };
+  const quote = (text) => text.trim().split(/\r?\n/).map((l) => (l ? `> ${l}` : ">")).join("\n");
+  const out = [`# ${it.title.replace(/\s*[\r\n]+\s*/g, " ")}`, ""];
+  if (it.kind === "link" && it.url) out.push(zh ? `- 来源：<${it.url}>` : `- Source: <${it.url}>`);
+  out.push(zh ? `- 存入：${day(new Date(it.created_at).getTime())}` : `- Saved: ${day(new Date(it.created_at).getTime())}`,
+    zh ? `- 整理：${builtin.name}，${day(Date.now())}，根据下面的 ${n} 轮问答` : `- Written by: ${builtin.name}, ${day(Date.now())}, from the ${n} ${n === 1 ? "question and its answer" : "questions and answers"} below`, "",
+    zh ? "*正文由模型根据问答写成，可能有错；末尾的问答原文是照录的。*" : "*The text was written by a model from the questions and answers and may contain mistakes. The questions and answers at the end are as they were asked and answered.*", "",
+    zh ? `## 结论\n\n（编的，不是模型写的。）这段问答一共 ${n} 轮。\n\n## 要点\n\n- 第一问：${turns[0].text.trim().slice(0, 80)}\n\n## 依据\n\n- 见下面的问答原文。\n\n## 还没弄清的\n\n没有。`
+       : `## Conclusions\n\n(Made up, not written by a model.) This conversation has ${n} ${n === 1 ? "round" : "rounds"}.\n\n## Points\n\n- First question: ${turns[0].text.trim().slice(0, 80)}\n\n## What it rests on\n\n- See the questions and answers below.\n\n## Still open\n\nNothing.`,
+    "", zh ? "## 问答原文" : "## Questions and answers");
+  for (let i = 0; i < turns.length; i += 2) out.push("", zh ? `### 问 ${i / 2 + 1}` : `### Question ${i / 2 + 1}`, "", quote(turns[i].text), "", zh ? `**${(answered ?? builtin).name} 答：**` : `**${(answered ?? builtin).name} answered:**`, "", answerOf(turns[i + 1].text));
+  return [200, { title: it.title, markdown: out.join("\n") + "\n", assistant: { id: builtin.id, name: builtin.name }, left_today: max - S.asked }];
+});
 on("POST", "/__test/ask", null, (c) => {
   if (typeof c.body.left === "number") S.asked = LIMITS.ask_per_user_per_day - c.body.left;
   if (c.body.no_answer) S.askNoAnswer = true;
+  if (c.body.no_document) S.documentNotWritten = true;
   return [200, { ok: true }];
 });
 // A conversation about an item, kept by the core per item and assistant (`…/thread`). The answers are made up from the item
@@ -1072,7 +1112,7 @@ on("POST", "/__test/set-tier", "save", (c) => { need(TIERS.includes(c.body.tier)
 on("GET", "/__test/state", null, () => [200, {
   counts: { items: S.items.size, today: [...S.items.values()].filter((i) => !i.digest_day).length, notes: S.notes.length, queue: S.queue.size, devices: S.devices.size, assistants: S.assistants.length, digests: S.digests.size, assets: [...S.assets.values()].filter((a) => a.stored).length },
   feedback: S.feedback ?? [], last_saved: S.lastSaved, pushes: S.pushes, decisions: S.decisions, settings: { ...S.settings, calendar_secret: undefined }, user: S.user, email: S.email,
-  ask_requests: S.askRequests, thread_requests: S.threadRequests, assistants: S.assistants,
+  ask_requests: S.askRequests, document_requests: S.documentRequests, thread_requests: S.threadRequests, assistants: S.assistants,
   deleted_account: DELETED, digest_list_requests: S.digestListRequests, item_list_requests: S.itemListRequests, item_list_drifts: S.todayDrift?.done ?? 0,
 }]);
 on("GET", "/__test/oauth-done", null, (c) => [200, `<!doctype html><meta charset="utf-8"><title>oauth-done</title><p id="done">oauth-done allowed=${c.q.get("allowed") === "1" ? 1 : 0}</p>`, "text/html; charset=utf-8"]);

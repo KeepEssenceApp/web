@@ -36,6 +36,7 @@
 | 自建助手 | Custom assistant |
 | 新建助手 | New assistant |
 | 存成笔记 | Save as a note |
+| 生成文稿 | Write a document |
 | 移出队列 | Remove from the queue |
 | 不感兴趣 | Not interested |
 | 看过了 | Seen |

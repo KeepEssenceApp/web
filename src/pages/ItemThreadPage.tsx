@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { ApiError, api } from "../api";
 import { readSentence } from "../ask-turns";
+import { AskDocument } from "../components/AskDocument";
 import { Loading } from "../components/ui";
 import { coreStore, deviceStore, forgetKept, storeFor, type Conversation, type ConversationStore } from "../conversation";
 import { t } from "../i18n";
@@ -9,7 +10,7 @@ import { Markdown } from "../markdown";
 import { meta, refresh, session } from "../session";
 import { useStore } from "../store";
 import { askable, hasCaughtUp, isMade, shownTurns, type InFlight } from "../thread-turns";
-import type { Assistant, ThreadTurn } from "../types";
+import type { AskTurn, Assistant, ItemDetail, ThreadTurn } from "../types";
 
 // Where a conversation is read and written. The page asks `storeFor` which one an item has and knows no more than that.
 const STORES = {
@@ -39,7 +40,7 @@ export function ItemThreadPage({ id }: { id: string }) {
     if (item.status === 404) forgetKept(localStorage, id, session.get().user?.id);
   }, [id, item.status]);
   const store = item.data ? storeFor(item.data, STORES) : null;
-  if (store) return <Chat key={store.kept} id={id} store={store} />;
+  if (store && item.data) return <Chat key={store.kept} id={id} item={item.data} store={store} />;
   return (
     <main class="item-chat" aria-label={t("thread.open")} data-testid="ask">
       <header class="chat-header">
@@ -62,7 +63,8 @@ export function ItemThreadPage({ id }: { id: string }) {
  * say meanwhile what came of it (the core keeps the conversation), the page asks now and then, so a page reloaded in the
  * middle of an answer, or a request whose answer was lost on the way, still ends with the answer.
  */
-function Chat({ id, store }: { id: string; store: ConversationStore }) {
+function Chat({ id, item, store }: { id: string; item: ItemDetail; store: ConversationStore }) {
+  const [leftAfterDocument, setLeftAfterDocument] = useState<{ after: string | undefined; left: number } | null>(null);
   const limits = useStore(meta)?.limits;
   const maxQuestion = Number(limits?.ask_question_max_chars) || 2000;
   // Whom the user chose on this page. Until they choose, the store says whom this item was asked about last.
@@ -323,7 +325,10 @@ function Chat({ id, store }: { id: string; store: ConversationStore }) {
   const some = custom && choices.some(isMade);
   const options = who && !choices.some((a) => a.id === who.id) ? [...choices.map((a) => ({ id: a.id, name: a.name })), who] : choices.map((a) => ({ id: a.id, name: a.name }));
   const open = !!thread && !thread.unavailable;
-  const left = [...turns].reverse().find((x) => x.answer)?.answer?.left_today;
+  const answered = turns.filter((x) => x.status === "answered" && x.answer);
+  const lastAnswered = answered.at(-1);
+  // A document counts as one of the day's questions: what is left is what it said, until the next answer says more.
+  const left = leftAfterDocument?.after === lastAnswered?.id ? leftAfterDocument?.left : lastAnswered?.answer?.left_today;
   const back = `/item/${encodeURIComponent(id)}`;
 
   return (
@@ -443,11 +448,21 @@ function Chat({ id, store }: { id: string; store: ConversationStore }) {
                   </li>
                 ))}
               </ol>
+              {/* The conversation as one document to download (segment B). It is told where the conversation is kept by what it is
+                  given: the turns when this browser keeps them, only the assistant when the core does and reads them itself. */}
+              {who && (
+                <AskDocument
+                  item={item}
+                  ready={open && answered.length > 0 && !turns.some((x) => x.status === "pending")}
+                  {...(store.kept === "device" ? { turns: answered.flatMap((x): AskTurn[] => [{ role: "user", text: x.question }, { role: "assistant", text: x.answer!.answer }]) } : { rounds: answered.length })}
+                  {...(store.kept === "core" || isMade(choices.find((a) => a.id === who.id) ?? { instructions: null }) ? { assistant: who.id } : {})}
+                  onLeft={(n) => setLeftAfterDocument({ after: lastAnswered?.id, left: n })}
+                />
+              )}
             </>
           )}
         </div>
       </div>
-      {/* B (conversation document): <AskDocument item={id} assistant={thread.assistant.id} /> goes here */}
       <footer class="chat-composer">
         <div class="chat-inner">
           {fail && (

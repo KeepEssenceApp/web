@@ -115,6 +115,8 @@ export const api = {
     json<T.ItemThread>(`/v1/items/${e(id)}/thread/${e(turn.id)}`, { method: "POST", body: { action, attempt: turn.attempt } }),
   /** A new conversation: the one about this item with this assistant is deleted. Notes kept from it stay. */
   clearThread: (id: string, assistant: string) => json<T.ItemThread>(`/v1/items/${e(id)}/thread${q({ assistant })}`, { method: "DELETE" }),
+  /** The conversation about an item, written as one Markdown document. The page waits for it, as for an answer. */
+  document: (id: string, from: T.DocumentRequest) => json<T.ItemDocument>(`/v1/items/${e(id)}/document`, { method: "POST", body: from }),
   updateItem: (id: string, body: { expiry_days?: number; dispatch_to?: string }) =>
     json<T.ItemDetail>(`/v1/items/${e(id)}`, { method: "PATCH", body }),
   deleteItem: (id: string) => json<void>(`/v1/items/${e(id)}`, { method: "DELETE" }),
