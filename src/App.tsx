@@ -9,6 +9,7 @@ import { WIDE, errText, say, useMedia } from "./lib";
 import { AccountPage } from "./pages/AccountPage";
 import { AssistantsPage, type Section } from "./pages/AssistantsPage";
 import { Approve } from "./pages/Approve";
+import { shortcutName } from "./shortcut-return";
 import { Authorize } from "./pages/Authorize";
 import { calendarFrom } from "./calendar-link";
 import { CalendarPage } from "./pages/CalendarPage";
@@ -119,7 +120,8 @@ export function App() {
   else if (!s.device || !m) body = <main class="standalone"><Loading error={bootError} /></main>;
   else if (page === "share") body = <SharePage search={route.search} />;
   else if (s.device.tier === "save") body = <SaveOnly onSignOut={() => api.signOut().then(dropSession, dropSession)} />;
-  else if (page === "approve") body = <Approve code={(query.get("code") ?? "").trim().toUpperCase()} />;
+  else if (page === "approve")
+    body = <Approve code={(query.get("code") ?? "").trim().toUpperCase()} shortcut={query.get("from") === "shortcut" ? shortcutName(query.get("name")) : null} />;
   else if (page === "authorize") body = <Authorize request={query.get("request") ?? ""} />;
   else if (page === "calendar") {
     // Opened from Today or from Notes (QA #43): the way back and the marked entry say which.
