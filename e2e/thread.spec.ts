@@ -299,6 +299,80 @@ for (const mode of MODES) {
       expect(await asked(Q1)).toHaveLength(1);
     });
 
+    // project#4, web#58 7280616443 / 7280654954: following the conversation. Asking brings the page back to the newest
+    // turn however far up the reader was and however fast the answer comes; reading further up while an answer is awaited
+    // is left alone. Only the reader's own scrolling (here: the wheel) leaves following.
+    const scrolled = (page: Page) => page.locator(".chat-scroll").evaluate((el) => Math.round(el.scrollTop));
+    /** How far the end of the newest answer lies below the bottom edge of what is seen of the conversation (0 or less: in sight). */
+    const answerEndBelow = (page: Page) =>
+      page.evaluate(() => {
+        const seen = document.querySelector(".chat-scroll")!.getBoundingClientRect();
+        const all = document.querySelectorAll('[data-testid="ask-answer"]');
+        return Math.round(all[all.length - 1].getBoundingClientRect().bottom - seen.bottom);
+      });
+    /** Whether the newest question lies inside what is seen of the conversation. */
+    const questionSeen = (page: Page) =>
+      page.evaluate(() => {
+        const seen = document.querySelector(".chat-scroll")!.getBoundingClientRect();
+        const all = document.querySelectorAll('[data-testid="ask-question"]');
+        const q = all[all.length - 1].getBoundingClientRect();
+        return q.top >= seen.top - 1 && q.bottom <= seen.bottom + 1;
+      });
+    /** A conversation of eight rounds, longer than the screen, and the page at its newest turn. */
+    async function eightRounds(page: Page) {
+      await signIn(page, "/item/it_worth/chat");
+      for (let n = 1; n <= 8; n++) {
+        await ask(page, `第 ${n} 轮的问题`);
+        await expect(answers(page)).toHaveCount(n);
+      }
+      expect(await page.locator(".chat-scroll").evaluate((el) => el.scrollHeight > el.clientHeight * 2)).toBe(true);
+    }
+    /** The reader turns the wheel up, to the start of the conversation. */
+    async function wheelUp(page: Page) {
+      await page.locator(".chat-scroll").hover();
+      await page.mouse.wheel(0, -20000);
+      await expect.poll(() => scrolled(page)).toBeLessThan(40);
+    }
+
+    for (const ms of [0, 50, 1300]) {
+      test(`asking after scrolling up shows the question, and the end of the answer is in sight when it comes ${ms} ms later`, async ({ page, request }) => {
+        await eightRounds(page);
+        await wheelUp(page);
+        await slow(request, ms);
+        await ask(page, "上翻以后再问的一句");
+        // The question itself is seen at once, wherever the reader had been.
+        await expect.poll(() => questionSeen(page)).toBe(true);
+        await expect(answers(page)).toHaveCount(9);
+        // Measured twice after the answer is there: about a quarter of a second, and about two seconds.
+        await page.waitForTimeout(250);
+        expect(await answerEndBelow(page)).toBeLessThanOrEqual(1);
+        await page.waitForTimeout(1750);
+        expect(await answerEndBelow(page)).toBeLessThanOrEqual(1);
+        expect(await fits(page)).toBe(true);
+      });
+    }
+
+    test("reading further up while an answer is awaited: the answer does not pull the page down", async ({ page, request }) => {
+      await eightRounds(page);
+      await slow(request, 1500);
+      await ask(page, "等回答的时候往上翻");
+      await expect(page.getByTestId("ask-waiting")).toBeVisible();
+      await wheelUp(page);
+      const at = await scrolled(page);
+      await expect(answers(page)).toHaveCount(9);
+      await page.waitForTimeout(400);
+      expect(Math.abs((await scrolled(page)) - at)).toBeLessThanOrEqual(3);
+      // The reader comes back down by hand, and the page follows again from there.
+      await page.locator(".chat-scroll").hover();
+      await page.mouse.wheel(0, 40000);
+      await expect.poll(() => answerEndBelow(page)).toBeLessThanOrEqual(1);
+      await slow(request, 0);
+      await ask(page, "回到底部以后再问");
+      await expect(answers(page)).toHaveCount(10);
+      await page.waitForTimeout(250);
+      expect(await answerEndBelow(page)).toBeLessThanOrEqual(1);
+    });
+
     test("a custom assistant has its own conversation about the item and signs its answers; the built-in one's is untouched", async ({ page, request }) => {
       await signIn(page, "/item/it_worth/chat");
       // Nobody to choose from until an assistant is made: the page only names who answers.

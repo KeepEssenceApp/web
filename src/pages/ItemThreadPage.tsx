@@ -101,9 +101,37 @@ function Chat({ id, store }: { id: string; store: ConversationStore }) {
   const transcript = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const follow = useRef(true);
+  // Following is left only by the reader's own scrolling: a wheel, a touch, a key, or the scroll bar dragged. While one of
+  // those is at work (and for a moment after it, as a touch glides on) the scroll position says whether the reader is
+  // still at the newest turn. What the page scrolls itself, and content that grows, never counts as the reader going up.
+  const byHand = useRef(false);
+  const handOver = useRef(0);
+  const hand = () => {
+    byHand.current = true;
+    clearTimeout(handOver.current);
+    handOver.current = window.setTimeout(() => (byHand.current = false), 400);
+  };
+  /** The reader asked (or asked again): back to following, whatever they were reading. */
+  const followAgain = () => {
+    follow.current = true;
+    byHand.current = false;
+    clearTimeout(handOver.current);
+  };
+  useEffect(() => {
+    // Keys that move a page. They reach the window wherever the keyboard is; in the box they move the caret and scroll nothing.
+    const keys = (ev: KeyboardEvent) => {
+      if (["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "].includes(ev.key)) hand();
+    };
+    window.addEventListener("keydown", keys);
+    return () => {
+      window.removeEventListener("keydown", keys);
+      clearTimeout(handOver.current);
+    };
+  }, []);
   // Who can be asked. A core from before custom assistants has no limit for them, and then there is nobody to choose.
   const custom = typeof limits?.made_assistants_max === "number";
-  const others = useLoad(() => (custom ? api.assistants().then((r) => askable(r.assistants), () => [] as Assistant[]) : Promise.resolve([] as Assistant[])), [custom]);
+  const [listed, setListed] = useState(0);
+  const others = useLoad(() => (custom ? api.assistants().then((r) => askable(r.assistants), () => [] as Assistant[]) : Promise.resolve([] as Assistant[])), [custom, listed]);
 
   useEffect(() => {
     // Safari's visual viewport shrinks and can shift when its keyboard opens.
@@ -154,7 +182,11 @@ function Chat({ id, store }: { id: string; store: ConversationStore }) {
       (err) => {
         if (!alive.current || mine !== view.current) return;
         // The assistant that was chosen is gone (removed elsewhere): back to whoever the store says.
-        if (chosen !== undefined && err instanceof ApiError && err.status === 404) setChosen(undefined);
+        if (chosen !== undefined && err instanceof ApiError && err.status === 404) {
+          setChosen(undefined);
+          // Who can be asked has changed: read the list again, so the one that is gone is no longer offered.
+          setListed((n) => n + 1);
+        }
         else setLoadFail(errText(err));
       },
     );
@@ -218,7 +250,7 @@ function Chat({ id, store }: { id: string; store: ConversationStore }) {
     setDraft("");
     setFail(null);
     setConfirming(false);
-    follow.current = true;
+    followAgain();
     // The box keeps the keyboard, so the next question can be typed while this one is answered.
     box.current?.focus({ preventScroll: true });
     try {
@@ -247,7 +279,7 @@ function Chat({ id, store }: { id: string; store: ConversationStore }) {
     fly(flight);
     setFail(null);
     setConfirming(false);
-    follow.current = true;
+    followAgain();
     try {
       const next = await store.act(id, flight.assistant, turn, "retry");
       landed(flight);
@@ -379,9 +411,17 @@ function Chat({ id, store }: { id: string; store: ConversationStore }) {
       <div
         class="chat-scroll"
         ref={transcript}
+        onWheel={hand}
+        onTouchStart={hand}
+        onTouchMove={hand}
+        // The scroll bar belongs to the box itself: a press that lands on the box and on nothing inside it is a press on the bar.
+        onPointerDown={(ev) => {
+          if (ev.target === ev.currentTarget) hand();
+        }}
         onScroll={(ev) => {
-          const el = ev.currentTarget;
-          follow.current = belowLatest(el) < 80;
+          if (!byHand.current) return;
+          hand();
+          follow.current = belowLatest(ev.currentTarget) < 80;
         }}
       >
         <div class="chat-inner chat-transcript">
