@@ -93,6 +93,7 @@ export interface ItemDetail extends Item {
   assistant_set_by?: "user" | "triage" | "default";
   /** Whether the built-in assistant can be asked about the item now. Absent on an older core: no. */
   can_ask?: boolean;
+  can_chat?: boolean;
 }
 /** One earlier turn of a conversation about an item, as the client keeps it and sends it back. */
 export interface AskTurn {
@@ -105,6 +106,23 @@ export interface AskAnswer {
   /** What the assistant was given besides the item's own text. All of it is the asking user's. */
   read: { analysis: boolean; deep_read: boolean; rules: boolean; preference: boolean; notes: { id: string; title: string }[] };
   left_today: number;
+}
+export interface ThreadTurn {
+  id: string;
+  question: string;
+  attempt: number;
+  status: "pending" | "answered" | "failed" | "stopped";
+  answer: AskAnswer | null;
+  failure: string | null;
+  note_id: string | null;
+}
+export interface ItemThread {
+  title: string;
+  site: string | null;
+  url: string | null;
+  original_available: boolean;
+  unavailable: "analysis" | "assistant" | null;
+  turns: ThreadTurn[];
 }
 export interface SaveResult {
   status: "saved" | "duplicate";

@@ -96,6 +96,11 @@ export const api = {
   /** One question about an item, and the wait for its answer. The earlier turns go along: the core keeps none. */
   ask: (id: string, question: string, history: T.AskTurn[]) =>
     json<T.AskAnswer>(`/v1/items/${e(id)}/ask`, { method: "POST", body: history.length > 0 ? { question, history } : { question } }),
+  itemThread: (id: string) => json<T.ItemThread>(`/v1/items/${e(id)}/thread`),
+  sendThreadQuestion: (id: string, body: { turn_id: string; after: string | null; question: string }) =>
+    json<T.ItemThread>(`/v1/items/${e(id)}/thread`, { method: "POST", body }),
+  updateThreadTurn: (id: string, turn: T.ThreadTurn, action: "retry" | "stop" | "keep") =>
+    json<T.ItemThread>(`/v1/items/${e(id)}/thread/${e(turn.id)}`, { method: "POST", body: { action, attempt: turn.attempt } }),
   updateItem: (id: string, body: { expiry_days?: number; dispatch_to?: string }) =>
     json<T.ItemDetail>(`/v1/items/${e(id)}`, { method: "PATCH", body }),
   deleteItem: (id: string) => json<void>(`/v1/items/${e(id)}`, { method: "DELETE" }),

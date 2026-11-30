@@ -211,9 +211,8 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
           {videoLine && <p class="quiet small" data-testid="video-state">{videoLine}</p>}
         </section>
 
-        {/* Ask about this item, under its reading. Only when the core says there is something to read and somebody to ask
-            (no button that does nothing). Another item starts another conversation: nothing is carried over. */}
-        {it.can_ask && <Ask key={id} item={it} />}
+        {it.can_chat && <div><a class="btn" href={`/item/${encodeURIComponent(id)}/chat`}>{t("thread.open")}</a></div>}
+        {it.can_chat === undefined && it.can_ask && <Ask key={id} item={it} />}
 
         {/* The original, on request: shut when there is a reading to start from, open when there is nothing else to read yet. */}
         <details class="original" open={original.current.open} aria-label={t("action.original")}>

@@ -25,11 +25,11 @@ export function DeepDive({ itemId, nowOnly, onClose, onQueued, onWent }: {
   const { data, error } = useLoad(async () => {
     // Whether the built-in assistant can be asked about the item, on the item's own page: the core says so with the item
     // (an older core does not, and then there is no such choice).
-    const [a, s, canAsk] = await Promise.all([api.assistants(), api.settings(), api.item(itemId).then((i) => !!i.can_ask, () => false)]);
+    const [a, s, item] = await Promise.all([api.assistants(), api.settings(), api.item(itemId).catch(() => null)]);
     const able = a.assistants.filter((x) => x.steps.includes("deep_dive"));
     // The deep read is done by the assistant chosen for it, and only while it still may.
     const reader = a.assistants.some((x) => x.id === s.roles.deep_read && x.steps.includes("deep_read"));
-    return { able, reader, canAsk, preferred: s.roles.deep_dive ?? null };
+    return { able, reader, canChat: item?.can_chat === true, canAsk: item?.can_chat ?? !!item?.can_ask, preferred: s.roles.deep_dive ?? null };
   }, []);
   const [picked, setPicked] = useState<string | null>(null);
   const [entry, setEntry] = useState<DeepDiveEntry | null>(null);
@@ -62,11 +62,10 @@ export function DeepDive({ itemId, nowOnly, onClose, onQueued, onWent }: {
       setBusy(false);
     }
   }
-  /** Ask here: the item's own page, with its question box in view. Nothing is registered: the core is told only when a question is asked. */
   function askHere() {
-    askAt.set({ id: itemId, at: Date.now() });
+    if (!data?.canChat) askAt.set({ id: itemId, at: Date.now() });
     onClose();
-    go(`/item/${encodeURIComponent(itemId)}`);
+    go(`/item/${encodeURIComponent(itemId)}${data?.canChat ? "/chat" : ""}`);
   }
   async function start() {
     setBusy(true);
@@ -114,11 +113,10 @@ export function DeepDive({ itemId, nowOnly, onClose, onQueued, onWent }: {
         </div>
       ) : (
         <div class="stack">
-          {/* With the built-in assistant there is a deep dive that needs nobody connected: ask on the item's page. */}
           {data.canAsk && (
             <div class="choice">
               <button class="btn" type="button" disabled={busy} onClick={askHere} data-testid="dive-ask">
-                {t("ask.title")}
+                {t(data.canChat ? "thread.open" : "ask.title")}
               </button>
               <p class="quiet small">{t("dive.ask_hint")}</p>
             </div>
