@@ -3,8 +3,8 @@
 // assistant and the core reads the conversation itself) and in this browser (the page sends the turns). The file comes from the fake core (put together as the core does it; the part
 // a model would write is made up): what is checked is what the page sends, what it downloads, and what it says.
 import fs from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, state } from "./helpers";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { credentialOf, FAKE, reset, signIn, state } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 
@@ -15,6 +15,20 @@ async function ask(page: Page, question: string, n: number) {
   await page.getByTestId("ask-box").fill(question);
   await page.getByTestId("ask-send").click();
   await expect(page.getByTestId("ask-answer")).toHaveCount(n);
+}
+
+// web#59: two assistants, each with a conversation of its own about the same item.
+const BUILT_IN = { name: "内置助手", questions: ["内置的第一问：结论根据哪一段？", "内置的第二问：现场怎么复核？"] };
+const MADE = { name: "条理君", questions: ["条理君的第一问：先列依据。", "条理君的第二问：再给结论。"] };
+/** Reading a conversation takes this long from now on: the core's own read where it keeps conversations, every request where the browser does. */
+const slowRead = (request: APIRequestContext, device: boolean, ms: number) =>
+  device ? request.post("/__test/delay", { data: { ms } }) : request.post("/__test/thread", { data: { load_ms: ms } });
+/** Where a real pointer presses "生成文稿" now. */
+async function buttonPoint(page: Page) {
+  const button = page.getByTestId("ask-document-write");
+  await button.scrollIntoViewIfNeeded();
+  const box = (await button.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
 for (const kept of ["core", "device"] as const) {
@@ -149,6 +163,106 @@ for (const kept of ["core", "device"] as const) {
       expect(file).toContain("### 问 1\n\n> 第 2 轮的问题");
       expect(file).not.toContain("> 第 1 轮的问题");
       expect(file).toContain("### 问 20\n\n> 第 21 轮的问题");
+    });
+
+    // web#59 (project#4 7286783464): another assistant was chosen and "生成文稿" pressed at once. For about a frame the page
+    // still held the conversation it had before, with its button, and showed the choice as not made: the file that came
+    // was written from the conversation that had been left. From the choice on, the page is the chosen assistant's: until
+    // that conversation is read there is no button to press, and what is written afterwards is that conversation, signed
+    // by that assistant. Both directions, each pressed two ways: in the very task of the choice, and with a real pointer.
+    test("web#59: another assistant is chosen and the document asked for at once: nothing is written from the conversation that was on the page, and the file that comes is the chosen assistant's", async ({ page, request }) => {
+      await signIn(page, "/item/it_worth/chat");
+      for (const [i, q] of BUILT_IN.questions.entries()) await ask(page, q, i + 1);
+      const res = await page.request.post("/v1/assistants", { headers: { Authorization: `Bearer ${await credentialOf(page)}` }, data: { name: MADE.name, instructions: "先给结论，再列依据。" } });
+      expect(res.status()).toBe(201);
+      const builtIn = { ...BUILT_IN, id: (await state(request)).assistants.find((a: any) => a.built_in).id as string };
+      const made = { ...MADE, id: (await res.json()).id as string };
+      await page.reload();
+      const who = page.getByTestId("ask-assistant");
+      const button = page.getByTestId("ask-document-write");
+      const questions = page.getByTestId("ask-question");
+      await expect(who).toHaveValue(builtIn.id);
+      await who.selectOption({ label: made.name });
+      await expect(page.getByTestId("ask-box")).toBeVisible();
+      await expect(questions).toHaveCount(0);
+      for (const [i, q] of made.questions.entries()) await ask(page, q, i + 1);
+      const written = async () => (await state(request)).document_requests as any[];
+      expect(await written()).toHaveLength(0);
+
+      /** The conversation on the page is `a`'s, whole, and can be written. */
+      const shows = async (a: typeof made) => {
+        await expect(who).toHaveValue(a.id);
+        await expect(questions).toHaveCount(2);
+        await expect(questions.first()).toContainText(a.questions[0]);
+        await expect(page.getByTestId("ask-read").first()).toContainText(`${a.name} 回答`);
+        await expect(button).toBeEnabled();
+      };
+      /** Pressing the button now gives `to`'s conversation as a file, and nothing of `from`'s. */
+      const writes = async (to: typeof made, from: typeof made) => {
+        const before = (await written()).length;
+        const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
+        const file = fs.readFileSync((await download.path())!, "utf8");
+        const sent = await written();
+        expect(sent).toHaveLength(before + 1);
+        const last = sent.at(-1);
+        if (device) {
+          // Kept in this browser: the turns that go with the request are the chosen assistant's, and one the user made is named.
+          expect(last.turns.filter((t: any) => t.role === "user").map((t: any) => t.text)).toEqual(to.questions);
+          expect(last.assistant).toBe(to.id === made.id ? made.id : undefined);
+        } else {
+          // Kept by the core: the chosen assistant is named and the core reads its conversation.
+          expect(last.turns).toBeUndefined();
+          expect(last.assistant).toBe(to.id);
+        }
+        for (const q of to.questions) expect(file).toContain(`> ${q}`);
+        for (const q of from.questions) expect(file).not.toContain(q);
+        expect(file.match(new RegExp(`\\*\\*${to.name} 答：\\*\\*`, "g"))).toHaveLength(2);
+        expect(file).not.toContain(`**${from.name} 答：**`);
+      };
+
+      for (const [from, to] of [[made, builtIn], [builtIn, made]] as const) {
+        // 1. In the task of the choice itself, as early as a press can come: the choice arrives as the browser delivers it
+        // (the value, then `input` and `change`), the page draws, and whatever button is there is pressed.
+        await shows(from);
+        let before = (await written()).length;
+        const at = await page.evaluate(async (id) => {
+          const select = document.querySelector<HTMLSelectElement>('[data-testid="ask-assistant"]')!;
+          select.value = id;
+          select.dispatchEvent(new Event("input", { bubbles: true }));
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+          // The page draws what the choice changed before anything else can happen.
+          for (let i = 0; i < 5; i++) await Promise.resolve();
+          const write = document.querySelector<HTMLButtonElement>('[data-testid="ask-document-write"]');
+          const seen = { chosen: select.value, button: !!write && !write.disabled };
+          write?.click();
+          return seen;
+        }, to.id);
+        // The choice stays chosen, and there is no button that could write from what was on the page.
+        expect(at).toEqual({ chosen: to.id, button: false });
+        await shows(to);
+        expect(await written()).toHaveLength(before);
+        await writes(to, from);
+
+        // 2. Back, and the same with the controls a user has, on a read that is slow to come: the choice is made in the
+        // selector and a real pointer presses where the button is, at once.
+        await who.selectOption({ label: from.name });
+        await shows(from);
+        before = (await written()).length;
+        const point = await buttonPoint(page);
+        await slowRead(request, device, 1500);
+        await who.selectOption({ label: to.name });
+        await page.mouse.click(point.x, point.y);
+        // While the chosen conversation is being read: the selector says who was chosen, and there is nothing to press.
+        await expect(who).toHaveValue(to.id);
+        await expect(button).toHaveCount(0);
+        await expect(page.locator(".chat-transcript [aria-busy], .chat-transcript .loading").first()).toBeVisible();
+        await page.mouse.click(point.x, point.y);
+        await shows(to);
+        await slowRead(request, device, 0);
+        expect(await written()).toHaveLength(before);
+        await writes(to, from);
+      }
+      await expect(page.getByTestId("ask-document-fail")).toHaveCount(0);
     });
 
     test("W18: in English", async ({ page, request }) => {

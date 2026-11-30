@@ -369,6 +369,13 @@ function Chat({ id, item, store }: { id: string; item: ItemDetail; store: Conver
     unsent.current = null;
     setFail(null);
     setConfirming(false);
+    // From the choice on, the page is the chosen assistant's (web#59). The conversation that was on it leaves in the same
+    // draw as the choice, and with it everything that acts on it: the document button writes from the turns on the page,
+    // and for about a frame (until the read below started) it wrote the conversation that had just been left, while the
+    // selector showed the choice as not made. What is still on its way for the conversation that was left is dropped.
+    view.current++;
+    setThread(null);
+    setLoadFail(null);
     setChosen(next);
   }
 
