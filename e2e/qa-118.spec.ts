@@ -30,7 +30,7 @@ const y =async (page: Page, selector: string) => (await page.locator(selector).f
 test("#118: the entry says the built-in assistant already does the analysis and the daily digest", async ({ page }) => {
   await signIn(page, "/assistants");
   const intro = page.getByTestId("connect-intro");
-  await expect(intro).toHaveText("内置助手已经在做解读和每日摘要，不接也能用。要和助手聊着深挖，或要自己的定时助手，才需要接入一个。");
+  await expect(intro).toHaveText("内置助手会解读条目、写每日摘要，也能在条目里继续聊。想用自己的助手，可以在这里接入。");
   // Beside the entry: right under the link that opens the connect page, not elsewhere on the page.
   const link = (await page.getByRole("link", { name: "接入一个助手" }).boundingBox())!;
   const note = (await intro.boundingBox())!;
@@ -42,7 +42,7 @@ test("#118: the same entry line in English", async ({ page }) => {
   await pickLang(page, "en");
   await signIn(page, "/assistants");
   await expect(page.getByTestId("connect-intro")).toHaveText(
-    "The built-in assistant already does the analysis and the daily digest, so nothing has to be connected. Connect one only to talk a deep dive through with an assistant, or to have a scheduled assistant of your own.",
+    "The built-in assistant writes analyses and daily digests. It can also chat with you about an item. Connect an assistant here to use your own.",
   );
 });
 

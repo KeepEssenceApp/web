@@ -29,8 +29,9 @@ export function ItemThreadPage({ id }: { id: string }) {
     const viewport = window.visualViewport;
     if (!viewport) return;
     const reposition = () => {
-      page.current?.style.setProperty("--chat-height", `${viewport.height}px`);
-      page.current?.style.setProperty("--chat-top", `${viewport.offsetTop}px`);
+      if (!page.current) return;
+      page.current.style.height = `${viewport.height}px`;
+      page.current.style.top = `${viewport.offsetTop}px`;
     };
     reposition();
     viewport.addEventListener("resize", reposition);

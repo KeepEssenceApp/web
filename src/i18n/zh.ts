@@ -322,7 +322,7 @@ export const zh = {
   "assistant.steps": "它能干的步骤",
   "assistant.name": "名字",
   "assistant.connect": "接入一个助手",
-  "assistant.connect_intro": "内置助手已经在做解读和每日摘要，不接也能用。要和助手聊着深挖，或要自己的定时助手，才需要接入一个。",
+  "assistant.connect_intro": "内置助手会解读条目、写每日摘要，也能在条目里继续聊。想用自己的助手，可以在这里接入。",
   "assistant.roles": "谁做哪一步",
   "assistant.roles_hint": "设成「无」的那一步没人做。",
   "role.analysis": "缺省解读助手",

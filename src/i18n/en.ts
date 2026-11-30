@@ -157,7 +157,7 @@ export const en: Record<keyof typeof zh, string> = {
 
   "thread.open": "Continue chatting",
   "thread.back": "‹ Back to item",
-  "thread.opening": "What would you like to explore in this item?",
+  "thread.opening": "What do you want to explore in this item?",
   "thread.suggested": "What supports this analysis?",
   "thread.send": "Send",
   "thread.stop": "Stop",
@@ -324,7 +324,7 @@ export const en: Record<keyof typeof zh, string> = {
   "assistant.steps": "Steps it may do",
   "assistant.name": "Name",
   "assistant.connect": "Connect an assistant",
-  "assistant.connect_intro": "The built-in assistant already does the analysis and the daily digest, so nothing has to be connected. Connect one only to talk a deep dive through with an assistant, or to have a scheduled assistant of your own.",
+  "assistant.connect_intro": "The built-in assistant writes analyses and daily digests. It can also chat with you about an item. Connect an assistant here to use your own.",
   "assistant.roles": "Who does which step",
   "assistant.roles_hint": "A step set to None is done by nobody.",
   "role.analysis": "Default assistant for analysis",

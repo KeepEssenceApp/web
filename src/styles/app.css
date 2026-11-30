@@ -771,9 +771,9 @@ button.btn[aria-busy="true"]::after, button.link[aria-busy="true"]::after { cont
 /* An item's conversation has its own reading surface and scrolls between the header and composer. */
 .item-chat {
   position: fixed;
-  inset: var(--chat-top, 0px) 0 auto;
+  inset: 0 0 auto;
+  height: 100vh;
   height: 100dvh;
-  height: var(--chat-height, 100dvh);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   background: var(--ke-bg);
