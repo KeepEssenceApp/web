@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the KeepEssence iPhone Shortcut (r6.1, internal-qa#132). No account information is an input.
+"""Build the KeepEssence iPhone Shortcut (r6.2, internal-qa#132). No account information is an input.
 
 r5 was r4 by the original tester, with a stable release name (the Web approval page runs
 the shortcut back by that name), a revision-free callback marker and one entry tag. r6 adds
@@ -7,7 +7,9 @@ the screen: with nothing handed over, the shortcut takes a screenshot first, the
 user choose the clipboard link, the screen or nothing; the screen goes through Core's asset
 upload and is saved as an image item. r6.1: every exit that ends the save for good (Core's
 final no, a picture that is gone, or the receipt) clears the pending save and overwrites the
-picture; exits that can be retried keep both and the operation key."""
+picture; exits that can be retried keep both and the operation key. r6.2: the signed upload
+address is read from the JSON answer as a dictionary value, so every valid JSON encoding of
+the same address (escaped slashes, \\u escapes) gives the same PUT; the address check stays."""
 import argparse
 from contextlib import contextmanager
 from pathlib import Path
@@ -180,7 +182,7 @@ class Shortcut:
         self.add("exit")
 
 
-def build(simulator=False, revision="r6.1", origin=PRODUCTION):
+def build(simulator=False, revision="r6.2", origin=PRODUCTION):
     b = Shortcut(revision)
     base = SIMULATOR if simulator else origin
     # The Web approval page (web PR for internal-qa#132) runs the shortcut back with this text.
@@ -441,7 +443,13 @@ def build(simulator=False, revision="r6.1", origin=PRODUCTION):
                     b.stop(UPLOAD_RETRY)
                 b.extract("资产", ask, json_string("asset_id", ASSET))
                 with b.when(b.match(ask, result("upload"))):
-                    upload_url = b.replace(ask, json_string("upload_url", UPLOAD_URL), "$1")
+                    # Read the address as JSON, not as text: "https:\/\/…" and "…&…" are the
+                    # same address as "https://…&…", and a regex over the raw text only sees one.
+                    # The decoded value still has to be one plain http(s) address.
+                    answer = b.add("detect.dictionary", "Dictionary", WFInput=attachment(ask))
+                    found = b.add("getvalueforkey", "Dictionary Value", WFInput=attachment(answer),
+                                  WFGetDictionaryValueType="Value", WFDictionaryKey="upload_url")
+                    upload_url = b.val(text("￼", found))
                     with b.when(b.match(upload_url, rf"\A{UPLOAD_URL}\z"), 101):
                         b.stop(UPLOAD_RETRY)
                     put = request(text("\ufffc", upload_url), "PUT", headers={"Content-Type": "image/jpeg"}, file=screen)
@@ -511,7 +519,7 @@ def build(simulator=False, revision="r6.1", origin=PRODUCTION):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--revision", choices=("r6.1",), default="r6.1")
+    parser.add_argument("--revision", choices=("r6.2",), default="r6.2")
     parser.add_argument("--origin", default=PRODUCTION, help="HTTPS origin of the approved KeepEssence environment")
     parser.add_argument("--simulator-fixture", action="store_true", help="Test-only loopback transport and temporary state")
     args = parser.parse_args()

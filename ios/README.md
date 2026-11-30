@@ -12,8 +12,8 @@ shortcuts sign --mode anyone --input /tmp/ke.unsigned.shortcut --output "public/
 ```
 
 签名件里没有任何账户信息。`--simulator-fixture` 只用于隔离模拟器测试（回环地址、临时状态），不能发给用户。
-构建逻辑来自原 tester 的 r4（`keepessence-iphone-capture/r3/build.py`）。r5 只改了发布名、回跳标记、入口标签和提示文字；r6 加上「存当前画面」（见下）；r6.1 让每个结束出口都清掉待存记录和截图（见「结束和重试」），并改了两句提示。
-授权、凭据和待存记录沿用 r5 的文件名，从 r5 换成 r6.1 不用重新授权。
+构建逻辑来自原 tester 的 r4（`keepessence-iphone-capture/r3/build.py`）。r5 只改了发布名、回跳标记、入口标签和提示文字；r6 加上「存当前画面」（见下）；r6.1 让每个结束出口都清掉待存记录和截图（见「结束和重试」），并改了两句提示；r6.2 把签名地址按 JSON 字段读出（见「存当前画面」第 2 步）。
+授权、凭据和待存记录沿用 r5 的文件名，从 r5 或 r6.1 换成 r6.2 不用重新授权。
 
 ## 流程
 
@@ -44,6 +44,8 @@ shortcuts sign --mode anyone --input /tmp/ke.unsigned.shortcut --output "public/
 1. 截屏转成 JPEG（质量 0.7，去掉元数据），和操作键一起记在 iCloud Drive「快捷指令」文件夹（`…-screen.jpg`、`…-pending.txt` 里的 `KE3I`）。第一次授权回跳、回执丢了，都用这张图和这个键接着存。
 2. `POST /v1/assets`：`sha256`（小写十六进制）、`bytes`、`content_type: image/jpeg`。
    - `upload`：把图 `PUT` 到 Core 给的签名地址（`Content-Type: image/jpeg`），再 `POST /v1/assets/{id}/complete`。
+     签名地址用「从输入中获取词典」+「获取词典值 upload_url」读，不对原文跑正则：`https:\/\/…`、`\u0026` 这类转义和不转义的写法是同一个地址，读出来一样。
+     读出的值仍要整段是一个 http(s) 地址（不含空白、引号、反斜杠），否则按「没传完」处理，图和操作键都留着。
    - `stored`：同样的字节已经存过，不再上传。
    - `over_quota`：不上传，照样存条目，Core 回 `saved_image_skipped_quota`。
    - `too_large`（超过 3 MB）：通知「当前画面超过 3 MB，没有存入。」，清掉待存记录，截图用占位覆盖。
