@@ -20,6 +20,7 @@ export function ItemThreadPage({ id }: { id: string }) {
   const limit = Number(useStore(meta)?.limits.ask_question_max_chars) || 2000;
   const page = useRef<HTMLElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
   const follow = useRef(true);
   const locked = useRef(false);
   const outbound = useRef<{ turn_id: string; after: string | null; question: string } | null>(null);
@@ -32,6 +33,8 @@ export function ItemThreadPage({ id }: { id: string }) {
       if (!page.current) return;
       page.current.style.height = `${viewport.height}px`;
       page.current.style.top = `${viewport.offsetTop}px`;
+      const el = transcript.current;
+      if (el && follow.current) el.scrollTop = el.scrollHeight;
     };
     reposition();
     viewport.addEventListener("resize", reposition);
@@ -109,6 +112,7 @@ export function ItemThreadPage({ id }: { id: string }) {
       ? outbound.current
       : { turn_id: crypto.randomUUID(), after: last?.id ?? null, question };
     outbound.current = request;
+    composer.current?.focus({ preventScroll: true });
     follow.current = true;
     void run(() => api.sendThreadQuestion(id, request), () => {
       outbound.current = null;
@@ -152,6 +156,7 @@ export function ItemThreadPage({ id }: { id: string }) {
                   <button class="btn quiet" type="button" onClick={() => {
                     outbound.current = null;
                     setDraft(t("thread.suggested"));
+                    composer.current?.focus({ preventScroll: true });
                   }}>{t("thread.suggested")}</button>
                 </div>
               )}
@@ -191,6 +196,7 @@ export function ItemThreadPage({ id }: { id: string }) {
             <>
               <form class="ask-form" onSubmit={send}>
                 <textarea
+                  ref={composer}
                   rows={2} maxLength={limit} value={draft} placeholder={t("ask.placeholder")}
                   aria-label={t("ask.placeholder")} aria-describedby="thread-sent"
                   readOnly={busy && !pending}
