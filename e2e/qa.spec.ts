@@ -1,6 +1,6 @@
 // The internal QA issues #7 to #16, one or more tests each, named after the issue.
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, openInbox } from "./helpers";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { FAKE, credentialOf, dayAgo, reset, showMonthOf, signIn, openInbox } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -159,12 +159,16 @@ test("QA #10: handled analyses are listed under Today, collapsed, each restorabl
 
   // The calendar: a day that has a daily digest opens that day's digest.
   // On a wide screen the digest opens beside the month (QA #24); on a narrow one as its own page.
+  // In the seed the day before yesterday has a digest that was read, and no note, so its dot is the digest's. On the
+  // 1st and the 2nd of a month that day is in the month before, and the month is paged to first (web#61).
   await page.goto("/calendar");
-  const day = page.locator(".cal-large a.cal-day.mark-digest_unread, .cal-large a.cal-day.mark-digest_read").last();
-  const date = await day.getAttribute("data-day");
+  const date = dayAgo(2);
+  const paged = await showMonthOf(page, date);
+  const day = page.locator(`.cal-large a.cal-day[data-day="${date}"]`);
+  await expect(day).toHaveClass(/\bmark-digest_read\b/);
   await day.click();
-  await expect(page).toHaveURL(new RegExp(isMobile ? `/digest/${date}$` : `/calendar\\?day=${date}$`));
-  await expect(page.locator("article[data-day]")).toHaveAttribute("data-day", date!);
+  await expect(page).toHaveURL(new RegExp(isMobile ? `/digest/${date}$` : `/calendar${paged ? `/${date.slice(0, 7)}` : ""}\\?day=${date}$`));
+  await expect(page.locator("article[data-day]")).toHaveAttribute("data-day", date);
 });
 
 test("QA #11: every action gives one sentence, and counts follow at once; cumulative counts say so", async ({ page, isMobile }) => {
@@ -321,18 +325,13 @@ test("QA #15: the calendar pages by month with the month named, digest days open
   // Today is named without pointing at anything.
   const readout = page.getByTestId("cal-readout");
   await expect(readout).toContainText("今天，");
-  // Any day says its date on hover or focus.
+  // Any day says its date on hover or focus. On the 1st of a month the first day is today, and is named as today (web#61).
+  const point = async (day: Locator) => (isMobile ? day.focus() : day.hover());
   const first = page.locator(".cal-large .cal-day").first();
-  if (isMobile) await first.focus();
-  else await first.hover();
-  await expect(readout).toHaveText(new RegExp(`^${m}月1日: `));
-  await expect(first).toHaveAttribute("title", new RegExp(`^${m}月1日: `));
-
-  // A day with a daily digest can be pressed, and its label carries the date. On a wide screen
-  // (QA #24) every day can be chosen and shows beside the month, so the label is the day itself.
-  const day = page.locator(".cal-large a.cal-day.mark-digest_unread, .cal-large a.cal-day.mark-digest_read").last();
-  const date = (await day.getAttribute("data-day"))!;
-  await expect(day).toHaveAttribute("aria-label", new RegExp(`${Number(date.slice(5, 7))}月${Number(date.slice(8))}日${isMobile ? ".*打开这天的每日摘要" : ": 有每日摘要|: 每日摘要读了"}`));
+  const named = dayAgo(0) === `${month}-01` ? "今天，" : "";
+  await point(first);
+  await expect(readout).toHaveText(new RegExp(`^${named}${m}月1日: `));
+  await expect(first).toHaveAttribute("title", new RegExp(`^${named}${m}月1日: `));
 
   // By design the grid is dots only: seven to a row by date, no weekday columns, no printed numbers.
   await expect(page.locator(".cal-large")).toHaveText("");
@@ -344,11 +343,24 @@ test("QA #15: the calendar pages by month with the month named, digest days open
   await expect(page.locator("[data-month]")).not.toHaveAttribute("data-month", month);
   const prev = m === 1 ? `${y - 1}年12月` : `${y}年${m - 1}月`;
   await expect(nav.locator("h1")).toHaveText(prev);
+  // No day of an earlier month is today: its first day says its date and nothing in front of it, whatever today is.
+  await point(first);
+  await expect(readout).toHaveText(new RegExp(`^${m === 1 ? 12 : m - 1}月1日: `));
+  await expect(first).toHaveAttribute("title", new RegExp(`^${m === 1 ? 12 : m - 1}月1日: `));
   await nav.getByRole("link", { name: /下个月/ }).click();
   await expect(page.locator("[data-month]")).toHaveAttribute("data-month", month);
 
+  // A day with a daily digest can be pressed, and its label carries the date. On a wide screen
+  // (QA #24) every day can be chosen and shows beside the month, so the label is the day itself.
+  // In the seed the day before yesterday has a digest that was read, and no note, so its dot and its label are the
+  // digest's. On the 1st and the 2nd of a month that day is in the month before, and the month is paged to first.
+  const date = dayAgo(2);
+  await showMonthOf(page, date);
+  const day = page.locator(`.cal-large a.cal-day[data-day="${date}"]`);
+  await expect(day).toHaveClass(/\bmark-digest_read\b/);
+  await expect(day).toHaveAttribute("aria-label", new RegExp(`^${Number(date.slice(5, 7))}月${Number(date.slice(8))}日: 每日摘要读了${isMobile ? "。打开这天的每日摘要" : ""}$`));
   await day.click();
-  await expect(page).toHaveURL(new RegExp(isMobile ? `/digest/${date}$` : `/calendar/${month}\\?day=${date}$`));
+  await expect(page).toHaveURL(new RegExp(isMobile ? `/digest/${date}$` : `/calendar/${date.slice(0, 7)}\\?day=${date}$`));
 });
 
 test("QA #16: with no daily digest the page says when one comes, what it needs, how today stands, and where to read meanwhile", async ({ page, request }) => {

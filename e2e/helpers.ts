@@ -41,6 +41,23 @@ export async function state(request: APIRequestContext) {
   return (await request.get("/__test/state")).json();
 }
 
+/** The day `n` days before today, where the fake's seeded user lives (Asia/Shanghai). */
+export const dayAgo = (n: number) => new Date(Date.now() + 8 * 3600e3 - n * 86400e3).toISOString().slice(0, 10);
+
+/**
+ * The opened calendar shows the month of `day`: when that is not the month on screen it pages one month back, the way a
+ * user does, and says so. The fake's seed counts back from today (a daily digest on each of the five days before it, a
+ * note on the day before), so early in a month the day a test needs is in the month before: on the 1st this month has
+ * nothing but today, and on the 2nd its only digest day carries a note, whose mark comes first (web#61).
+ */
+export async function showMonthOf(page: Page, day: string): Promise<boolean> {
+  const shown = page.locator("[data-month]");
+  if ((await shown.getAttribute("data-month")) === day.slice(0, 7)) return false;
+  await page.locator('.month-nav a[rel="prev"]').click();
+  await expect(shown).toHaveAttribute("data-month", day.slice(0, 7));
+  return true;
+}
+
 /** A real finger swipe through the browser's touch input. */
 export async function swipe(page: Page, selector: string, dx: number) {
   await page.locator(selector).first().evaluate((el) => el.scrollIntoView({ block: "center" }));

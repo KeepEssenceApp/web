@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
-import { FAKE, reset, signIn, state } from "./helpers";
+import { FAKE, dayAgo, reset, showMonthOf, signIn, state } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed");
 test.beforeEach(async ({ request }) => reset(request));
@@ -128,7 +128,6 @@ test("W4: the calendar card opens the large month; paging; a day opens its diges
   const now = new Date(Date.now() + 8 * 3600e3);
   await expect(page.locator(".cal-large .cal-day")).toHaveCount(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate());
   await expect(page.locator(".cal-large .is-today")).toHaveCount(1);
-  expect(await page.locator(".cal-large .mark-note").count()).toBeGreaterThan(0);
   // A day without a digest cannot be pressed. (On a wide screen every day is chosen instead, QA #24.)
   if (isMobile) expect(await page.locator(".cal-large span.cal-day").count()).toBeGreaterThan(0);
 
@@ -137,12 +136,23 @@ test("W4: the calendar card opens the large month; paging; a day opens its diges
   await page.getByRole("link", { name: /下个月/ }).click();
   await expect(page.locator("[data-month]")).toHaveAttribute("data-month", month!);
 
+  // The month of a note has the note's dot. The seed's latest note is on the day before today, and on the 1st of a
+  // month that day is in the month before: the month is paged to, not taken to be this one (web#61).
+  const noted = dayAgo(1);
+  await showMonthOf(page, noted);
+  await expect(page.locator(`.cal-large [data-day="${noted}"]`)).toHaveClass(/\bmark-note\b/);
+  expect(await page.locator(".cal-large .mark-note").count()).toBeGreaterThan(0);
+
   // A day with a daily digest opens it: as its own page on a narrow screen, beside the month on a wide one.
-  const day = page.locator(isMobile ? ".cal-large a.cal-day" : ".cal-large a.cal-day.mark-digest_unread, .cal-large a.cal-day.mark-digest_read").last();
+  // In the seed the day before yesterday has a digest that was read, and no note, so its dot is the digest's (a note's
+  // mark comes first). On the 1st and the 2nd of a month it is in the month before.
+  const date = dayAgo(2);
+  await showMonthOf(page, date);
+  const day = page.locator(`.cal-large a.cal-day[data-day="${date}"]`);
+  await expect(day).toHaveClass(/\bmark-digest_read\b/);
   const href = await day.getAttribute("href");
-  const date = (await day.getAttribute("data-day"))!;
   await day.click();
   await expect(page).toHaveURL(new RegExp(`${href!.replace("?", "\\?")}$`));
-  expect(href).toBe(isMobile ? `/digest/${date}` : `/calendar/${month}?day=${date}`);
+  expect(href).toBe(isMobile ? `/digest/${date}` : `/calendar/${date.slice(0, 7)}?day=${date}`);
   await expect(page.locator("article[data-day]")).toHaveAttribute("data-day", date);
 });

@@ -4,7 +4,7 @@
 // deleted. #26: an open item and the Today list show an analysis when it lands.
 import fs from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { EMAIL, FAKE, credentialOf, reset, signIn, state, openInbox } from "./helpers";
+import { EMAIL, FAKE, credentialOf, reset, showMonthOf, signIn, state, openInbox } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -175,9 +175,12 @@ for (const [width, height] of [
       expect(new Set(xs.slice(0, 7)).size).toBe(7);
 
       // A day with a daily digest: its date, what happened as counts, and the digest with its actions.
+      // The seed's latest digest is yesterday's. On the 1st of a month yesterday is in the month before: the month is
+      // paged to first, and the address then names that month (web#61).
       const yesterday = dayAgo(1);
+      const at = (await showMonthOf(page, yesterday)) ? `/calendar/${yesterday.slice(0, 7)}` : "/calendar";
       await list(page).locator(`.cal-large [data-day="${yesterday}"]`).click();
-      await expect(page).toHaveURL(new RegExp(`/calendar\\?day=${yesterday}$`));
+      await expect(page).toHaveURL(new RegExp(`${at}\\?day=${yesterday}$`));
       await expect(day).toHaveAttribute("data-day", yesterday);
       await expect(list(page).locator(`.cal-large [data-day="${yesterday}"]`)).toHaveAttribute("aria-current", "true");
       await expect(list(page).locator(".cal-large [aria-current]")).toHaveCount(1);
@@ -209,7 +212,8 @@ for (const [width, height] of [
       // Reload keeps the chosen day; a day without a digest shows its counts and nothing more.
       await page.reload();
       await expect(day).toHaveAttribute("data-day", yesterday);
-      const plain = dayAgo(6).startsWith(today.slice(0, 7)) ? dayAgo(6) : null;
+      // (When that day is in the month on screen: from the 7th on, and on the 1st, when the month before is shown.)
+      const plain = dayAgo(6).startsWith(yesterday.slice(0, 7)) ? dayAgo(6) : null;
       if (plain) {
         await list(page).locator(`.cal-large [data-day="${plain}"]`).click();
         await expect(day).toHaveAttribute("data-day", plain);
@@ -221,9 +225,14 @@ for (const [width, height] of [
         await page.keyboard.press("ArrowUp");
         await expect(day).toHaveAttribute("data-day", plain);
       }
-      // "Close" (and Escape) clear the choice: today again.
+      // "Close" (and Escape) clear the choice: today again. The month before has no today to show, so with nothing
+      // chosen its numbers are there, and today is back with this month.
       await day.getByTestId("panel-close").click();
-      await expect(page).toHaveURL(/\/calendar$/);
+      await expect(page).toHaveURL(new RegExp(`${at}$`));
+      if (at !== "/calendar") {
+        await expect(panel(page).getByTestId("month-rest")).toBeVisible();
+        await list(page).locator(".month-nav a[rel=next]").click();
+      }
       await expect(day).toHaveAttribute("data-day", today);
 
       // Another month, nothing chosen: that month's counts.
@@ -305,10 +314,13 @@ test.describe("QA #24 below 1100 px", () => {
     const shell = await box(page.locator(".shell"));
     expect(Math.round(shell.width)).toBe(1000);
     expect(Math.round((await box(page.locator(".main"))).width)).toBe(1000 - 212);
-    // Days without a digest are not links; a day with one opens the digest page.
+    // Days without a digest are not links; a day with one opens the digest page. The seed's latest digest is
+    // yesterday's, the last link of its month. On the 1st that month is the one before, and it is paged to first (web#61).
     expect(await page.locator(".cal-large span.cal-day").count()).toBeGreaterThan(0);
+    const date = dayAgo(1);
+    await showMonthOf(page, date);
     const day = page.locator(".cal-large a.cal-day").last();
-    const date = await day.getAttribute("data-day");
+    await expect(day).toHaveAttribute("data-day", date);
     await expect(day).toHaveAttribute("href", `/digest/${date}`);
     await day.click();
     await expect(page).toHaveURL(new RegExp(`/digest/${date}$`));
