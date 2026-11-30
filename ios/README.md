@@ -12,8 +12,8 @@ shortcuts sign --mode anyone --input /tmp/ke.unsigned.shortcut --output "public/
 ```
 
 签名件里没有任何账户信息。`--simulator-fixture` 只用于隔离模拟器测试（回环地址、临时状态），不能发给用户。
-构建逻辑来自原 tester 的 r4（`keepessence-iphone-capture/r3/build.py`）。r5 只改了发布名、回跳标记、入口标签和提示文字；r6 加上「存当前画面」（见下）。
-授权、凭据和待存记录沿用 r5 的文件名，从 r5 换成 r6 不用重新授权。
+构建逻辑来自原 tester 的 r4（`keepessence-iphone-capture/r3/build.py`）。r5 只改了发布名、回跳标记、入口标签和提示文字；r6 加上「存当前画面」（见下）；r6.1 让每个结束出口都清掉待存记录和截图（见「结束和重试」），并改了两句提示。
+授权、凭据和待存记录沿用 r5 的文件名，从 r5 换成 r6.1 不用重新授权。
 
 ## 流程
 
@@ -46,15 +46,41 @@ shortcuts sign --mode anyone --input /tmp/ke.unsigned.shortcut --output "public/
    - `upload`：把图 `PUT` 到 Core 给的签名地址（`Content-Type: image/jpeg`），再 `POST /v1/assets/{id}/complete`。
    - `stored`：同样的字节已经存过，不再上传。
    - `over_quota`：不上传，照样存条目，Core 回 `saved_image_skipped_quota`。
-   - `too_large`（超过 3 MB）：通知「当前画面超过 3 MB，没有存入。」
+   - `too_large`（超过 3 MB）：通知「当前画面超过 3 MB，没有存入。」，清掉待存记录，截图用占位覆盖。
 3. `POST /v1/items {kind: "image", asset_id, entry: "ios-shortcut"}`，`Idempotency-Key` 用第 1 步记下的同一个键。
 4. 回执（要有 `item_id`）：
    - `saved` →「当前画面已存入 KeepEssence」
    - `saved` 且 `message_key` 是 `saved_image_skipped_quota` →「已存入。图片没存入：超出存储配额。」（Core 原话，不报「已存入 KeepEssence」）
    - `duplicate` →「这张图已存过」
    - 没收到回执：保留操作键和图，下次运行同一个键重放，Core 回第一次的结果。
+   - `bad_request`：通知「KeepEssence 拒绝了这次存入，没有存。」，清掉待存记录，截图用占位覆盖。
    - 收到回执后清掉待存记录，手机上那张截图用占位内容覆盖，不留。
 5. 上传或完成失败：通知「当前画面没传完…」，记录保留，再运行一次接着存同一张图。
+
+## 结束和重试
+
+截图和 `KE3I` 待存记录写下以后，每个出口不是「结束」就是「可重试」。
+
+**结束**（这次存入不会再重放）：先通知，再把待存记录写成占位，存图时再用占位覆盖 `…-screen.jpg`，然后退出。链接模式没有截图文件，只清待存记录。
+
+| 出口 | 通知 |
+| --- | --- |
+| 收到回执：`saved` / `saved_image_skipped_quota` / `duplicate`（要有 `item_id`） | 对应的回执文字 |
+| `POST /v1/assets` 回 `too_large` | 当前画面超过 3 MB，没有存入。 |
+| `POST /v1/items` 回 `bad_request` | KeepEssence 拒绝了这次存入，没有存。 |
+| 有 `KE3I` 记录，但截图文件已经读不到 | 没拿到当前画面，没有存入。请再轻点两下背面试一次。 |
+
+**可重试**（截图、`KE3I` 记录和原操作键都留着，下次运行用同一个 `Idempotency-Key` 重放）：
+
+| 出口 | 通知 |
+| --- | --- |
+| 没收到回执：连接断了（指令报错停下），或回来的不是 Core 的结果（没有 `item_id`），或 `conflict`（同一个键还在处理）等其他错误 | 未收到存入回执。请再运行一次，继续这次存入。（连接断了时由 iOS 报错） |
+| 读不出截图的大小或 SHA-256 | 没读出当前画面的大小或校验值，没有存入。请再运行一次。 |
+| `POST /v1/assets` 没给 `asset_id`、签名地址不对，`PUT` 或 `complete` 回了错误 | 当前画面没传完。请再运行一次「存入 KeepEssence」接着存这张图。 |
+| `unauthorized`（附件或条目）：清掉凭据，重新申请短码、打开授权页；授权完成前的各个出口 | 授权页 / 授权还未完成… / 暂时无法申请 KeepEssence 授权… |
+| 还没处理完上一次存入时又分享了别的链接 | 还有一次存入没收到回执… |
+
+截图写下之前就停下的出口（取消、没截到图、转 JPEG 失败、生成操作键失败、分享来的不是公开链接）什么都没写，不用清。
 
 每次截屏的字节都不一样，同一画面再触发一次会新增一张图，这是预期行为。
 

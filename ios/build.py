@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Build the KeepEssence iPhone Shortcut (r6, internal-qa#132). No account information is an input.
+"""Build the KeepEssence iPhone Shortcut (r6.1, internal-qa#132). No account information is an input.
 
 r5 was r4 by the original tester, with a stable release name (the Web approval page runs
 the shortcut back by that name), a revision-free callback marker and one entry tag. r6 adds
 the screen: with nothing handed over, the shortcut takes a screenshot first, then lets the
 user choose the clipboard link, the screen or nothing; the screen goes through Core's asset
-upload and is saved as an image item."""
+upload and is saved as an image item. r6.1: every exit that ends the save for good (Core's
+final no, a picture that is gone, or the receipt) clears the pending save and overwrites the
+picture; exits that can be retried keep both and the operation key."""
 import argparse
 from contextlib import contextmanager
 from pathlib import Path
@@ -47,7 +49,9 @@ IMAGE_SAVED = "当前画面已存入 KeepEssence"
 IMAGE_DUPLICATE = "这张图已存过"
 # Core's save_messages.saved_image_skipped_quota, word for word.
 IMAGE_QUOTA = "已存入。图片没存入：超出存储配额。"
-RETRY = "未收到存档回执。请再运行一次，继续这次存入。"
+RETRY = "未收到存入回执。请再运行一次，继续这次存入。"
+KEY_FAILED = "系统未能生成这次存入的编号。请再运行一次。"
+REFUSED = "KeepEssence 拒绝了这次存入，没有存。"
 NO_LINK = "分享来的不是公开的网页链接，没有存入。"
 NO_SCREEN = "没拿到当前画面，没有存入。请再轻点两下背面试一次。"
 SCREEN_UNREADABLE = "没读出当前画面的大小或校验值，没有存入。请再运行一次。"
@@ -176,7 +180,7 @@ class Shortcut:
         self.add("exit")
 
 
-def build(simulator=False, revision="r6", origin=PRODUCTION):
+def build(simulator=False, revision="r6.1", origin=PRODUCTION):
     b = Shortcut(revision)
     base = SIMULATOR if simulator else origin
     # The Web approval page (web PR for internal-qa#132) runs the shortcut back with this text.
@@ -235,6 +239,17 @@ def build(simulator=False, revision="r6", origin=PRODUCTION):
             return request(text(f"{base}/_fixture/\ufffc-screen.jpg", prefix))
         return b.add("documentpicker.open", "File", WFGetFilePath=text("\ufffc-screen.jpg", prefix),
                      WFShowFilePicker=False, WFFileErrorIfNotFound=False)
+
+    def finish(body):
+        """The save is over and will not be retried: Core's receipt, Core's final no, or a
+        picture that can no longer be read. The pending save is cleared and, for a screen, the
+        picture is overwritten, so nothing is replayed and no screenshot stays on the phone.
+        Every exit that can be retried calls stop() instead and keeps both, with the same key."""
+        b.notice(body)
+        persist("pending", "—")
+        with b.when(variable("种类"), 4, "image"):
+            persist("screen", "—", "jpg")
+        b.add("exit")
 
     auth = {"Authorization": text("Bearer \ufffc", variable("凭据")), "Accept-Language": "zh"}
     max_link = WEB_LINK.replace(r"\A", r"\A(?=[\s\S]{1,2000}\z)", 1)
@@ -304,7 +319,7 @@ def build(simulator=False, revision="r6", origin=PRODUCTION):
         # the underlying digits. Keep the operation key unchanged after journaling.
         key = b.replace(b.val(text("\ufffc\ufffc\ufffc", *raw)), r"[^0-9]", "")
         with b.when(b.match(key, rf"\A{OPERATION}\z"), 101):
-            b.stop("系统未能生成存档编号。请再运行一次。")
+            b.stop(KEY_FAILED)
         b.set("操作键", key)
         with b.when(variable("种类"), 4, "image") as journal_link:
             with b.when(variable("画面"), 101):
@@ -395,8 +410,8 @@ def build(simulator=False, revision="r6", origin=PRODUCTION):
         with b.when(variable("种类"), 4, "image"):
             screen = load_screen()
             with b.when(screen, 101):
-                persist("pending", "—")
-                b.stop(NO_SCREEN)
+                # The picture is gone (or unreadable for good): nothing left to replay.
+                finish(NO_SCREEN)
             details = b.add("properties.files", "File Size", WFInput=attachment(screen),
                             WFContentItemPropertyName="File Size")
             size_text = b.add("format.filesize", "Formatted File Size", WFFileSize=attachment(details),
@@ -420,8 +435,8 @@ def build(simulator=False, revision="r6", origin=PRODUCTION):
                 b.assign("凭据", "—")
                 authorized()
                 with b.when(b.match(ask, error("too_large"))):
-                    persist("pending", "—")
-                    b.stop(SCREEN_TOO_LARGE)
+                    # Final: the same picture is always too large.
+                    finish(SCREEN_TOO_LARGE)
                 with b.when(b.match(ask, json_string("asset_id", ASSET)), 101):
                     b.stop(UPLOAD_RETRY)
                 b.extract("资产", ask, json_string("asset_id", ASSET))
@@ -453,9 +468,8 @@ def build(simulator=False, revision="r6", origin=PRODUCTION):
                 b.assign("凭据", "—")
                 answered()
                 with b.when(b.match(receipt, error("bad_request"))):
-                    b.notice("KeepEssence 拒绝了这次存入，没有存。")
-                    persist("pending", "—")
-                    b.add("exit")
+                    # Final: Core refused this save; a replay would get the same answer.
+                    finish(REFUSED)
                 b.assign("回执", "—")
                 # Require both an outcome and a real item ID. HTTP status alone
                 # cannot distinguish a proxy page from a Core result in Shortcuts.
@@ -475,12 +489,8 @@ def build(simulator=False, revision="r6", origin=PRODUCTION):
                             b.assign("回执", DUPLICATE)
                 with b.when(variable("回执"), 4, "—"):
                     b.stop(RETRY)
-                b.notice(text("\ufffc", variable("回执")))
-                persist("pending", "—")
-                with b.when(variable("种类"), 4, "image"):
-                    # The saved screen is not kept on the phone.
-                    persist("screen", "—", "jpg")
-                b.add("exit")
+                # The saved screen is not kept on the phone.
+                finish(text("\ufffc", variable("回执")))
     b.stop(PAIR_RETRY)
     b.add("nothing")
     return {
@@ -501,7 +511,7 @@ def build(simulator=False, revision="r6", origin=PRODUCTION):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--revision", choices=("r6",), default="r6")
+    parser.add_argument("--revision", choices=("r6.1",), default="r6.1")
     parser.add_argument("--origin", default=PRODUCTION, help="HTTPS origin of the approved KeepEssence environment")
     parser.add_argument("--simulator-fixture", action="store_true", help="Test-only loopback transport and temporary state")
     args = parser.parse_args()
