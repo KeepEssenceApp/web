@@ -172,6 +172,7 @@ export const en: Record<keyof typeof zh, string> = {
   "digest.header": "{saved} in this daily digest. {worth} worth a deep dive not dealt with yet.",
   "digest.scope": "What a daily digest covers",
   "digest.scope_body": "A daily digest isn't built from “everything saved today”. When it's written, it picks from items you haven't deleted that have been processed (including any we couldn't analyse) and haven't been in a digest yet, earliest-processed first, up to a set limit per digest. So it can include items from earlier days. Items saved that day that weren't processed yet when it was written, or didn't fit, won't be in it; they may be picked for a later digest if they still qualify (for example, you haven't deleted them), but not on a set day. The Calendar's Saved count and the digest count measure different things, so they can differ.",
+  "digest.count_note": "The header's second number counts only items judged worth a deep dive that you haven't yet added to the deep-dive queue, marked not interested, or marked seen. Once you choose Deep dive and then Add to the deep-dive queue, the item moves to The rest, marked “In the deep-dive queue”, and stops being counted. Its deep read may not have happened yet; check the deep-dive queue in Notes to see whether it's ready.",
   "digest.summary": "Summary",
   "digest.worth": "Worth a deep dive",
   "digest.rest": "The rest",
@@ -198,7 +199,7 @@ export const en: Record<keyof typeof zh, string> = {
   "digest.item_deleted": "This item was deleted",
   "digest.in_queue": "In the deep-dive queue",
   "digest.signed": "Daily digest by {name}",
-  "digest.worth_none": "Everything worth a deep dive is handled.",
+  "digest.worth_none": "Everything worth a deep dive is handled. For anything you added to the deep-dive queue, see the deep-dive queue in Notes to check whether its deep read is ready.",
 
   "notes.find": "Quick find",
   "notes.find_placeholder": "Quick find: notes by title and text",

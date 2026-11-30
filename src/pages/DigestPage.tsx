@@ -253,6 +253,8 @@ function DayDigest({ day, beside = false, selected, embedded = false, status, pa
             <details class="scope" data-testid="digest-scope">
               <summary class="quiet small">{t("digest.scope")}</summary>
               <p class="quiet small" data-testid="digest-scope-body">{t("digest.scope_body")}</p>
+              {/* What the second number of the line above leaves out: an item added to the deep-dive queue, whose deep read may not be done (QA #127). */}
+              <p class="quiet small" data-testid="digest-count-note">{t("digest.count_note")}</p>
             </details>
             <p class="quiet small">{t("digest.signed", { name: d.assistant.name })}</p>
           </header>
