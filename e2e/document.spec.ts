@@ -1,4 +1,4 @@
-// W16: under the questions and answers on an item's page, "生成文稿" has the conversation written as one Markdown
+// W18: under the questions and answers on an item's page, "生成文稿" has the conversation written as one Markdown
 // document and the browser downloads it. The file comes from the fake core (put together as the core does it; the part
 // a model would write is made up): what is checked is what the page sends, what it downloads, and what it says.
 import fs from "node:fs";
@@ -17,7 +17,7 @@ async function ask(page: Page, question: string, n: number) {
   await expect(page.getByTestId("ask-answer")).toHaveCount(n);
 }
 
-test("W16: after a question, the conversation is written as a document and downloaded under the item's title; the file opens by itself", async ({ page, request }) => {
+test("W18: after a question, the conversation is written as a document and downloaded under the item's title; the file opens by itself", async ({ page, request }) => {
   await signIn(page, "/item/it_worth");
   // Nothing to write from yet: no button that does nothing.
   await expect(page.getByTestId("ask-document")).toHaveCount(0);
@@ -25,7 +25,8 @@ test("W16: after a question, the conversation is written as a document and downl
   await ask(page, Q2, 2);
   const button = page.getByTestId("ask-document-write");
   await expect(button).toHaveText("生成文稿");
-  await expect(page.getByTestId("ask-document-hint")).toHaveText("把本页的问答整理成一篇可以下载的 Markdown 文稿，算今天的一问。这一条的标题和解读、本页的问答会发送给模型服务。文稿不会留在这里。");
+  await expect(page.getByTestId("ask-document-hint")).toHaveText("把这段问答整理成一篇可以下载的 Markdown 文稿，算今天的一问。这一条的标题和解读、这段问答会发送给模型服务。文稿不会留在这里。");
+  await expect(page.getByTestId("ask-document-cut")).toHaveCount(0);
   // It sits under the turns and above the question box.
   const y = async (id: string) => (await page.getByTestId(id).boundingBox())!.y;
   expect(await y("ask-turns")).toBeLessThan(await y("ask-document"));
@@ -66,7 +67,7 @@ test("W16: after a question, the conversation is written as a document and downl
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test("W16: a document counts as one of the day's questions, and nothing of it is kept as a note", async ({ page, request }) => {
+test("W18: a document counts as one of the day's questions, and nothing of it is kept as a note", async ({ page, request }) => {
   await signIn(page, "/item/it_worth");
   const before = (await state(request)).counts.notes;
   await request.post("/__test/ask", { data: { left: 3 } });
@@ -81,7 +82,7 @@ test("W16: a document counts as one of the day's questions, and nothing of it is
   await expect(page.getByTestId("ask-hint")).toContainText("今天还能问 0 次。");
 });
 
-test("W16: while it is being written the button cannot be pressed again; not written and the day's limit are each one sentence, and the button stays", async ({ page, request }) => {
+test("W18: while it is being written the button cannot be pressed again; not written and the day's limit are each one sentence, and the button stays", async ({ page, request }) => {
   await signIn(page, "/item/it_worth");
   await ask(page, Q1, 1);
   const button = page.getByTestId("ask-document-write");
@@ -112,7 +113,27 @@ test("W16: while it is being written the button cannot be pressed again; not wri
   await expect(page.getByTestId("ask-answer")).toHaveCount(1);
 });
 
-test("W16: in English", async ({ page, request }) => {
+test("W18: of more than twenty rounds the page sends the latest twenty and says so; the file counts twenty", async ({ page, request }) => {
+  test.slow();
+  await signIn(page, "/item/it_worth");
+  for (let n = 1; n <= 21; n++) await ask(page, `第 ${n} 轮的问题`, n);
+  // Twenty rounds would be the whole conversation; the twenty-first is one too many.
+  await expect(page.getByTestId("ask-document-cut")).toHaveText("问答超过 20 轮，文稿只用最近的 20 轮。");
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("ask-document-write").click()]);
+  const file = fs.readFileSync((await download.path())!, "utf8");
+  const sent = (await state(request)).document_requests;
+  expect(sent).toHaveLength(1);
+  expect(sent[0].turns).toHaveLength(40);
+  expect(sent[0].turns[0]).toEqual({ role: "user", text: "第 2 轮的问题" });
+  expect(sent[0].turns.at(-2)).toEqual({ role: "user", text: "第 21 轮的问题" });
+  // The heading counts the rounds that were used, and the first question of the file is the second that was asked.
+  expect(file).toContain("根据下面的 20 轮问答");
+  expect(file).toContain("### 问 1\n\n> 第 2 轮的问题");
+  expect(file).not.toContain("> 第 1 轮的问题");
+  expect(file).toContain("### 问 20\n\n> 第 21 轮的问题");
+});
+
+test("W18: in English", async ({ page, request }) => {
   await reset(request, { account_lang: "en" });
   await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
   await signIn(page, "/item/it_worth");

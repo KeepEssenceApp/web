@@ -15,15 +15,35 @@ import type { AskTurn, ItemDetail } from "../types";
  * - `turns`: the page holds the conversation (in memory, or in the browser) and it is sent with the request;
  * - no `turns`: the core keeps it for this item and `assistant`, and reads it itself.
  * `ready` is whether there is an answered question to write from: without one there is no button. `assistant` is the
- * id of the assistant that answered (absent: the built-in one).
+ * id of the assistant that answered (absent: the built-in one). `rounds` is how many answered rounds the conversation
+ * has when the core keeps it (with `turns` they are counted here).
+ *
+ * A document is written from twenty rounds at most (the contract's `document_max_messages`, project#4 7279357345): of
+ * a longer conversation the page sends its latest twenty, the core reads its latest twenty, and a line under the
+ * button says so either way.
  */
-export function AskDocument({ item, ready, turns, assistant, onLeft }: { item: ItemDetail; ready: boolean; turns?: AskTurn[]; assistant?: string; onLeft?: (left: number) => void }) {
+export function AskDocument({
+  item,
+  ready,
+  turns,
+  assistant,
+  rounds: kept,
+  onLeft,
+}: {
+  item: ItemDetail;
+  ready: boolean;
+  turns?: AskTurn[];
+  assistant?: string;
+  rounds?: number;
+  onLeft?: (left: number) => void;
+}) {
   const max = Number(useStore(meta)?.limits?.document_max_messages) || 40;
   const [busy, setBusy] = useState(false);
   const [fail, setFail] = useState<string | null>(null);
   const rounds = Math.floor(max / 2);
   // The core takes `max` turns from a page: a longer conversation gives its newest whole pairs, and the page says so.
   const sent = turns && turns.length > max ? turns.slice(turns.length - rounds * 2) : turns;
+  const cut = turns ? turns.length > max : (kept ?? 0) > rounds;
 
   async function write() {
     if (busy || !ready) return;
@@ -62,7 +82,7 @@ export function AskDocument({ item, ready, turns, assistant, onLeft }: { item: I
       )}
       <p class="quiet small" id="ask-document-hint" data-testid="ask-document-hint">
         {t("ask.document_hint")}
-        {turns && turns.length > max ? ` ${t("ask.document_cut", { n: rounds })}` : ""}
+        {cut ? <span data-testid="ask-document-cut"> {t("ask.document_cut", { n: rounds })}</span> : null}
       </p>
     </div>
   );

@@ -1,4 +1,4 @@
-// W16: the name the file of a document gets, and the words beside the button. What the page sends is checked in e2e/document.spec.ts.
+// W18: the name the file of a document gets, and the words beside the button. What the page sends is checked in e2e/document.spec.ts.
 import { describe, expect, it } from "vitest";
 import { documentFileName } from "../src/ask-turns";
 import { en } from "../src/i18n/en";
@@ -32,8 +32,11 @@ describe("the words beside the button", () => {
   });
 
   it("say what is sent to the model service, that it counts as a question, and that the document is not kept", () => {
-    for (const part of ["标题和解读", "本页的问答", "发送给模型服务", "算今天的一问", "不会留在这里"]) expect(zh["ask.document_hint"], part).toContain(part);
-    for (const part of ["title and analysis", "questions and answers on this page", "sent to the model service", "one of today's questions", "not kept here"]) expect(en["ask.document_hint"], part).toContain(part);
+    for (const part of ["标题和解读", "这段问答", "发送给模型服务", "算今天的一问", "不会留在这里"]) expect(zh["ask.document_hint"], part).toContain(part);
+    for (const part of ["title and analysis", "these questions and answers", "sent to the model service", "one of today's questions", "not kept here"]) expect(en["ask.document_hint"], part).toContain(part);
+    // More than twenty rounds: only the latest twenty are used, and the page says the number (project#4 7279357345).
+    expect(zh["ask.document_cut"]).toBe("问答超过 {n} 轮，文稿只用最近的 {n} 轮。");
+    expect(en["ask.document_cut"]).toBe("There are more than {n} rounds: the document uses only the latest {n}.");
   });
 
   it("the page takes the most turns from the contract's own limit", () => {
