@@ -93,6 +93,7 @@ export const zh = {
   "today.open_digest": "看每日摘要",
   "today.unknown": "这里没有列出条目，但没读到今天的每日摘要有没有收走你存入的内容。",
   "today.unknown_retry": "再试一次",
+  "today.none_left": "现在这里没有等着处理的条目。",
   "today.given_to": "等 {name} 解读",
   "today.days_left": "还剩 {n} 天",
   "today.kept": "收藏了，不过期",
