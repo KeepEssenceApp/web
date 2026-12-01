@@ -95,6 +95,7 @@ export const en: Record<keyof typeof zh, string> = {
   "today.open_digest": "Open the daily digest",
   "today.unknown": "Nothing is listed here, but whether today's daily digest has taken what you saved could not be read.",
   "today.unknown_retry": "Try again",
+  "today.none_left": "Nothing here is waiting to be dealt with right now.",
   "today.given_to": "Waiting for {name}",
   "today.days_left": "{n} day{s:n} left",
   "today.kept": "Kept, never deleted",

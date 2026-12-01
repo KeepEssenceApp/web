@@ -3,6 +3,7 @@
 // debugger; no model is involved.
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { FAKE, credentialOf, reset, signIn } from "./helpers";
+import { noSavesToday } from "./today-empty";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 
@@ -39,7 +40,7 @@ async function holdCalendar(page: Page) {
   return { release, arrived };
 }
 
-/** Deletes what is in Today's list, as the user would from the item pages: the account has saved before, nothing today, no digest. */
+/** Deletes what is in Today's list, as the user would from the item pages: the account has saved before, the list is empty, no digest. */
 async function emptyTodayList(page: Page, request: import("@playwright/test").APIRequestContext) {
   const headers = { Authorization: `Bearer ${await credentialOf(page)}` };
   const list = await (await request.get("/v1/items?state=today&limit=100", { headers })).json();
@@ -73,6 +74,9 @@ test("QA #44: items and status finish first, the calendar is still pending, then
 test("QA #44: a calendar that answered and says no digest: 'nothing saved today yet' is shown, and only after the answer", async ({ page, request }) => {
   await signIn(page);
   await emptyTodayList(page, request);
+  // The day's count is not lowered by deleting, and with saves counted today the sentence is another one (web#66):
+  // this case is the day on which nothing was saved.
+  await noSavesToday(page, request);
   await watchEmptyTexts(page);
   const calendar = await holdCalendar(page);
   const items = page.waitForResponse((r) => r.url().includes("/v1/items?state=today") && r.ok());

@@ -9,7 +9,7 @@ import { opens } from "../components/Split";
 import { Loading } from "../components/ui";
 import { t } from "../i18n";
 import { useLoad, useWatch } from "../lib";
-import { emptyToday, type CalendarState } from "../today-empty";
+import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
 import { refresh } from "../session";
 import type { Item } from "../types";
 import { useStore } from "../store";
@@ -25,6 +25,11 @@ export function Today({ selected }: { selected?: string }) {
   const calLoad = useLoad(async () => ({ tick, calendar: await api.calendar() }), [tick]);
   const cal = { data: calLoad.data?.calendar, reload: calLoad.reload };
   const calendar: CalendarState = calLoad.data?.tick === tick ? "ready" : calLoad.error ? "failed" : "pending";
+  // How many were saved today: the number the totals line shows (`saved_today` of the status), asked in the same load as the
+  // list and the calendar and held to the calendar's rule, so an answer to an older load does not decide either (web#66).
+  const savedLoad = useLoad(async () => ({ tick, status: await api.status() }), [tick]);
+  const saved: LoadState = savedLoad.data?.tick === tick ? "ready" : savedLoad.error ? "failed" : "pending";
+  const savedToday = saved === "ready" ? savedLoad.data!.status.saved_today : 0;
   // An action shows at once: the card leaves the list before the core has answered.
   const act = itemActions(items.reload, (id, change) => {
     if (items.data) items.set(items.data.map((i) => (i.id === id ? { ...i, ...change } : i)));
@@ -42,7 +47,12 @@ export function Today({ selected }: { selected?: string }) {
   // here. Say so instead of "nothing saved" (QA #44), and say nothing about it until the calendar has answered.
   const inDigest = calendar === "ready" && !!cal.data?.days.find((d) => d.day === cal.data!.today)?.has_digest;
   const fresh = !!items.data && calendar === "ready" && !!cal.data && all.length === 0 && !inDigest && cal.data.counts.saved === 0 && !cal.data.previous_month;
-  const empty = emptyToday({ analyses: analyses.length, waiting: waiting.length, all: all.length, calendar, inDigest, fresh });
+  const empty = emptyToday({ analyses: analyses.length, waiting: waiting.length, all: all.length, calendar, inDigest, fresh, saved, savedToday });
+  // "Could not be read" is said for the calendar or for the day's count: trying again asks whichever did not answer.
+  const retry = () => {
+    if (calendar === "failed") cal.reload();
+    if (saved === "failed") savedLoad.reload();
+  };
   const count = (n: number) => ` · ${t("today.n", { n })}`;
   // While items wait, the list asks again quietly; an analysis that lands moves its item up
   // into the analyses without a reload (QA #26). The panel and the status bar are told.
@@ -86,18 +96,18 @@ export function Today({ selected }: { selected?: string }) {
           {empty === "unknown" && (
             <p class="sentence" role="status" data-testid="today-empty-unknown">
               {t("today.unknown")}{" "}
-              <button class="link" type="button" onClick={cal.reload}>
+              <button class="link" type="button" onClick={retry}>
                 {t("today.unknown_retry")}
               </button>
             </p>
           )}
-          {(empty === "all_done" || empty === "in_digest" || empty === "nothing") && (
+          {(empty === "all_done" || empty === "in_digest" || empty === "nothing" || empty === "none_left") && (
             <p class="sentence" data-testid="today-empty">
               {empty === "all_done" ? t("today.all_done") : empty === "in_digest" ? (
                 <>
                   {t("today.in_digest")} <a href="/digest">{t("today.open_digest")}</a>
                 </>
-              ) : t("today.nothing")}
+              ) : empty === "none_left" ? t("today.none_left") : t("today.nothing")}
             </p>
           )}
           {analyses.length > 0 && (
