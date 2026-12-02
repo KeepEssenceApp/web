@@ -504,7 +504,16 @@ a.cal-day:hover { border-color: var(--ke-text); }
   .connect .segments { display: flex; flex-wrap: nowrap; align-self: stretch; max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
   .connect .segments::-webkit-scrollbar { display: none; }
   .connect .segments button { flex: 0 0 auto; max-width: 100%; }
+  /* The address comes straight after the choices, and the page is set closer: a phone's browser leaves less of the
+     screen than its size says (Safari on a 390 x 844 phone shows 390 x 699), and the address with its Copy has to be
+     above the tab bar there too. What stood between the choices and the address follows it instead: which products
+     are not listed, the kind of assistant, and why the first choice is first. Only where they are drawn changes. */
+  .connect.stack.loose { gap: 18px; }
+  .connect .not-listed { order: 1; }
+  .connect .guide > .address-block { order: -1; }
 }
+/* What is shown once and may have to be copied by hand: one press selects all of it. */
+.address.whole { user-select: all; -webkit-user-select: all; }
 /* A step of the connect credential form: what the step reads and changes sits under its name, beside the box. */
 .option.can { flex-wrap: nowrap; align-items: flex-start; }
 .option.can input { align-self: flex-start; margin-top: 5px; flex: 0 0 auto; }

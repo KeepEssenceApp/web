@@ -210,7 +210,7 @@ for (const lang of ["zh", "en"] as const) {
     expect(await keptAnywhere(page, secret)).toEqual([]);
 
     // 6. The list: the name as trimmed, the mark, not come yet; opened, where its content goes.
-    await made.getByTestId("connect-back").click();
+    await page.getByTestId("connect-back").click();
     await expect(page).toHaveURL(/\/assistants$/);
     const row = page.locator("[data-assistant]").filter({ hasText: w.name });
     await expect(row).toHaveCount(1);
@@ -332,6 +332,7 @@ for (const width of [390, 320]) {
       await signIn(page, "/assistants/connect");
 
       // 1. As the page opens: the five do not fit, and the last one in sight is cut through by the edge, by enough to see.
+      await expect.poll(async () => (await line(page)).moreRight).toBe(true);
       const first = await line(page);
       expect(first.choices.map((c) => c.name)).toEqual(["Claude", "ChatGPT", "Gemini", w.self, w.choice]);
       expect(first.moreRight).toBe(true);
@@ -358,14 +359,20 @@ for (const width of [390, 320]) {
       await page.getByRole("tab", { name: "Claude" }).click();
       await expect.poll(async () => (await line(page)).moreLeft).toBe(false);
       expect(whole(await line(page), (await line(page)).choices[4])).toBe(false);
+      // Each press is seen to have moved on before the next one is made: a press sent while the page is busy is not lost.
+      const focused = async () => (await line(page)).choices.findIndex((c) => c.focused);
       await page.getByRole("tab", { name: "Claude" }).focus();
-      for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
-      await expect.poll(async () => { const l = await line(page); return l.choices[4].focused && whole(l, l.choices[4]); }).toBe(true);
+      await expect.poll(focused).toBe(0);
+      for (let i = 1; i <= 4; i++) {
+        await page.keyboard.press("Tab");
+        await expect.poll(focused).toBe(i);
+      }
+      await expect.poll(async () => { const l = await line(page); return whole(l, l.choices[4]); }).toBe(true);
       // Reaching it does not choose it; Enter does.
       expect((await line(page)).choices[0].chosen).toBe(true);
       await page.keyboard.press("Enter");
       await expect(page.getByTestId("header-form")).toBeVisible();
-      expect(await fits(page)).toBe(true);
+      await expect.poll(() => fits(page)).toBe(true);
     });
   }
 }
@@ -402,3 +409,332 @@ for (const width of [390, 320]) {
     });
   }
 }
+
+// ---------------------------------------------------------------- web#75, Project's batch 7346866714: B to F
+// B: Copy says what really happened. C: a read of the list that fails does not take the address off the result.
+// D: leaving the document takes the credential off the page, the browser's back-forward cache included, and an answer
+// that comes after a leave is not shown. E: the default way is for a chat agent too. F: the fallback ends, before and
+// after creating, with the way back to Assistants and to the built-in assistant.
+
+const MORE = {
+  zh: {
+    copied: "已复制。",
+    copyFailed: "没复制成。请选中文字，手动复制。",
+    addressUnread: "接入地址还没读到。再读一次不会再创建什么。",
+    left: "这条接入凭据已经创建，但你中途离开过这一页，所以不再显示。到助手列表里撤销这只助手，再创建一条新的。",
+    retry: "再试一次",
+    keep: "继续用内置助手",
+    selfFor: "你自己运行的 agent，定时型、对话型都走这条路：支持 MCP 的 Streamable HTTP 和 OAuth，并且能在它的 MCP 配置里加远程服务器。对话型的在允许页只勾「深挖」。凭据由它自己接收、保存、续用，你不用复制粘贴。",
+    self3: "定时型：给它设一个定时任务，每次来先问有什么活，认领，做完交回。对话型不用设：你和它聊的时候，它直接调用。",
+  },
+  en: {
+    copied: "Copied.",
+    copyFailed: "Could not copy. Select the text and copy it by hand.",
+    addressUnread: "The connect address has not been read yet. Reading it again creates nothing.",
+    left: "The connect credential was created, but you left this page meanwhile, so it is not shown. Revoke that assistant in the list and create a new one.",
+    retry: "Try again",
+    keep: "Keep using the built-in assistant",
+    selfFor: "An agent you run yourself, scheduled or chat: it supports MCP over Streamable HTTP and OAuth, and its MCP configuration can take a remote server. For a chat agent, tick only Deep dive on the allow page. It receives, keeps and renews its own credential; you copy and paste nothing.",
+    self3: "Scheduled: give it a timetable; on every visit it asks for work, claims it, and hands the results back. A chat agent needs none: it calls directly while you talk to it.",
+  },
+} as const;
+
+/** Counts what the page asks of the core, so a test can say that nothing was created twice. */
+function asked(page: Page) {
+  const seen = { creates: 0, lists: 0 };
+  page.on("request", (r) => {
+    const path = new URL(r.url()).pathname;
+    if (r.method() === "POST" && path === "/v1/assistants/credentials") seen.creates++;
+    if (r.method() === "GET" && path === "/v1/assistants") seen.lists++;
+  });
+  return seen;
+}
+const failNextList = (request: APIRequestContext) => request.post("/__test/fail-next", { data: { method: "GET", path: "^/v1/assistants$" } });
+const anyCredential = /ke_[A-Za-z0-9_-]{43}/;
+
+async function createOne(page: Page, lang: Lang, name: string = WORDS[lang].name): Promise<string> {
+  const form = page.getByTestId("header-form");
+  await form.locator('input[name="assistant-name"]').fill(name);
+  await form.getByRole("button", { name: WORDS[lang].create }).click();
+  await expect(page.getByTestId("header-made")).toBeVisible();
+  return (await page.getByTestId("header-secret").innerText()).trim();
+}
+
+for (const lang of ["zh", "en"] as const) {
+  const w = WORDS[lang];
+  const m = MORE[lang];
+
+  test(`core#43 B: Copy says "copied" only when it was; when it was not, the page says so beside the button and keeps everything (${lang})`, async ({ page }) => {
+    // This page's clipboard refuses, and the older way to copy answers as the test sets it.
+    await page.addInitScript(() => {
+      const win = window as unknown as { __old: string };
+      win.__old = "refuses";
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.reject(new DOMException("denied", "NotAllowedError")) } });
+      document.execCommand = (() => {
+        if (win.__old === "throws") throw new Error("not allowed here");
+        return win.__old === "copies";
+      }) as typeof document.execCommand;
+    });
+    const older = (how: "refuses" | "throws" | "copies") => page.evaluate((h) => void ((window as unknown as { __old: string }).__old = h), how);
+    await openChoice(page, lang);
+    const secret = await createOne(page, lang);
+    const made = page.getByTestId("header-made");
+    const said = page.locator(".said");
+
+    for (const what of ["secret", "address", "line"] as const) {
+      for (const how of ["refuses", "throws"] as const) {
+        await older(how);
+        const button = made.locator(`[data-copy="${what}"]`);
+        await button.click();
+        // Said beside the button that was pressed, and once.
+        const notice = made.getByTestId("header-copy-failed");
+        await expect(notice).toHaveCount(1);
+        await expect(notice).toHaveText(m.copyFailed);
+        const row = (await button.boundingBox())!;
+        const note = (await notice.boundingBox())!;
+        expect(note.y).toBeGreaterThanOrEqual(row.y + row.height - 1);
+        expect(note.y - (row.y + row.height)).toBeLessThan(40);
+        // The sentence that follows an action says the same, and never "copied".
+        await expect(said).toHaveText(m.copyFailed);
+        await expect(page.getByText(m.copied, { exact: true })).toHaveCount(0);
+        // The field the older way used is off the page again, whether it said no or threw.
+        await expect(page.locator("textarea")).toHaveCount(0);
+        // Everything is still there to copy by hand.
+        await expect(page.getByTestId("header-secret")).toHaveText(secret);
+        await expect(page.getByTestId("header-line")).toHaveText(`Authorization: Bearer ${secret}`);
+        await expect(page.getByTestId("header-address")).toHaveText(/\/mcp$/);
+        await expect(made.getByRole("button", { name: w.copy })).toHaveCount(3);
+      }
+    }
+    // One press selects the whole of the credential, to copy by hand.
+    await page.getByTestId("header-secret").click();
+    expect(await page.evaluate(() => String(getSelection()))).toBe(secret);
+
+    // When the older way does copy, it says so, and the notice beside the button goes.
+    await older("copies");
+    await made.locator('[data-copy="line"]').click();
+    await expect(said).toHaveText(m.copied);
+    await expect(made.getByTestId("header-copy-failed")).toHaveCount(0);
+    await expect(page.locator("textarea")).toHaveCount(0);
+  });
+
+  test(`core#43 C: a read of the list that fails right after creating takes nothing off the result, and nothing is created twice (${lang})`, async ({ page, request }) => {
+    const seen = asked(page);
+    await openChoice(page, lang);
+    // The address was read when the page opened: it is what the first choice shows.
+    await page.getByRole("tab", { name: "Claude" }).click();
+    const address = (await page.getByTestId("connect-address").innerText()).trim();
+    expect(address).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
+    await page.getByRole("tab", { name: w.choice, exact: true }).click();
+    const listsBefore = seen.lists;
+
+    // The read of the list that follows the creating fails.
+    await failNextList(request);
+    const failed = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/v1/assistants" && r.status() === 500);
+    const secret = await createOne(page, lang);
+    await failed;
+    expect(seen.lists).toBe(listsBefore + 1);
+
+    const made = page.getByTestId("header-made");
+    await expect(page.getByTestId("header-secret")).toHaveText(secret);
+    await expect(page.getByTestId("header-address")).toHaveText(address);
+    await expect(page.getByTestId("header-line")).toHaveText(`Authorization: Bearer ${secret}`);
+    await expect(made.getByRole("button", { name: w.copy })).toHaveCount(3);
+    await expect(page.getByTestId("header-address-unread")).toHaveCount(0);
+    expect(seen.creates).toBe(1);
+    expect((await state(request)).counts.connect_credentials).toBe(1);
+  });
+
+  test(`core#43 C: when the address was never read, the result reads it on its own, and nothing is created again (${lang})`, async ({ page, request }) => {
+    const seen = asked(page);
+    await pickLang(page, lang);
+    // The first read of the list, as the page opens, fails: the page has no address.
+    await failNextList(request);
+    await signIn(page, "/assistants/connect");
+    await expect(page.getByTestId("connect-address")).toHaveCount(0);
+    await page.getByRole("tab", { name: w.choice, exact: true }).click();
+    // The read that follows the creating fails too: the result has to get the address by itself.
+    await failNextList(request);
+    const failed = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/v1/assistants" && r.status() === 500);
+    const secret = await createOne(page, lang);
+    await failed;
+    const made = page.getByTestId("header-made");
+
+    // The credential and the header line are there; in the address's place, that it was not read, and a way to read it.
+    await expect(page.getByTestId("header-line")).toHaveText(`Authorization: Bearer ${secret}`);
+    await expect(page.getByTestId("header-address")).toHaveCount(0);
+    await expect(page.getByTestId("header-address-unread")).toHaveText(m.addressUnread);
+    await expect(made.getByRole("button", { name: w.copy })).toHaveCount(2);
+    const read = page.getByTestId("header-address-read");
+    await expect(read).toHaveText(m.retry);
+    const listsBefore = seen.lists;
+    await read.click();
+    await expect(page.getByTestId("header-address")).toHaveText(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
+    expect(seen.lists).toBe(listsBefore + 1);
+    await expect(page.getByTestId("header-address-unread")).toHaveCount(0);
+    await expect(made.getByRole("button", { name: w.copy })).toHaveCount(3);
+    await expect(page.getByTestId("header-secret")).toHaveText(secret);
+    expect(seen.creates).toBe(1);
+    expect((await state(request)).counts.connect_credentials).toBe(1);
+  });
+
+  test(`core#43 D: leaving the document takes the credential off the page at once, and coming back from the browser's cache does not bring it back (${lang})`, async ({ page, request }) => {
+    await page.addInitScript(() => addEventListener("pageshow", (ev) => ((window as unknown as { __persisted: boolean }).__persisted = ev.persisted)));
+    await openChoice(page, lang);
+    const secret = await createOne(page, lang);
+
+    // The document is left the way the browser says it: nothing of the credential is on the page when that returns.
+    const stillThere = await page.evaluate((s) => {
+      dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+      return document.documentElement.outerHTML.includes(s) || document.documentElement.outerHTML.includes(s.slice(3));
+    }, secret);
+    expect(stillThere).toBe(false);
+    // Shown again from the cache: the form, empty, and no credential.
+    await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await expect(page.getByTestId("header-made")).toHaveCount(0);
+    await expect(page.getByTestId("header-form")).toBeVisible();
+    await expect(page.getByTestId("header-form").locator('input[name="assistant-name"]')).toHaveValue("");
+    expect(await page.content()).not.toContain(secret);
+    expect(await keptAnywhere(page, secret)).toEqual([]);
+
+    // A real leave to another document and back with the browser's Back: whichever way the browser brings the page
+    // back, kept whole or loaded anew, the credential is not on it.
+    const second = await createOne(page, lang, `${w.name} 2`);
+    expect(second).not.toBe(secret);
+    await page.goto("/__test/oauth-done?allowed=1");
+    await expect(page.locator("#done")).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/assistants\/connect$/);
+    await expect(page.getByRole("tablist")).toBeVisible();
+    expect(await page.content()).not.toMatch(anyCredential);
+    await expect(page.getByTestId("header-made")).toHaveCount(0);
+    expect(await keptAnywhere(page, second)).toEqual([]);
+    test.info().annotations.push({ type: "came back", description: (await page.evaluate(() => (window as unknown as { __persisted?: boolean }).__persisted)) ? "from the back-forward cache" : "loaded anew" });
+    // Both were made in the core; neither can be seen again.
+    expect((await state(request)).counts.connect_credentials).toBe(2);
+  });
+
+  test(`core#43 D: an answer that arrives after the document was left is not shown; the page says what happened and creates nothing more (${lang})`, async ({ page, request }) => {
+    const seen = asked(page);
+    await openChoice(page, lang);
+    const form = page.getByTestId("header-form");
+    await form.locator('input[name="assistant-name"]').fill(w.name);
+    // The core takes its time over the next requests.
+    await request.post("/__test/delay", { data: { ms: 1200 } });
+    const answered = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/v1/assistants/credentials");
+    await form.getByRole("button", { name: w.create }).click();
+    await expect(form.getByRole("button", { name: w.create })).toBeDisabled();
+    // The document is left and shown again while the answer is on its way.
+    await page.evaluate(() => {
+      dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+      dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
+    expect((await answered).status()).toBe(201);
+    await request.post("/__test/delay", { data: { ms: 0 } });
+
+    await expect(form.locator('[role="alert"]')).toHaveText(m.left);
+    await expect(page.getByTestId("header-made")).toHaveCount(0);
+    expect(await page.content()).not.toMatch(anyCredential);
+    // The button is free again, and pressing nothing more happened on its own.
+    await expect(form.getByRole("button", { name: w.create })).toBeEnabled();
+    expect(seen.creates).toBe(1);
+    // What the core made is in the list, marked, where it can be revoked as the sentence says.
+    expect((await state(request)).counts.connect_credentials).toBe(1);
+    await page.getByTestId("connect-back").click();
+    const row = page.locator("[data-assistant]").filter({ hasText: w.name });
+    await expect(row.getByTestId("fixed-credential")).toHaveText(w.mark);
+    await row.getByRole("button", { name: w.revoke }).click();
+    await row.getByRole("alertdialog").getByRole("button", { name: w.revoke }).click();
+    await expect(page.locator("[data-assistant]").filter({ hasText: w.name })).toHaveCount(0);
+    expect((await state(request)).counts.connect_credentials).toBe(0);
+  });
+
+  test(`core#43 E: the default way says it is for a chat agent too, which ticks only deep dive and needs no timetable (${lang})`, async ({ page }) => {
+    await pickLang(page, lang);
+    await signIn(page, "/assistants/connect");
+    await page.getByRole("tab", { name: w.self, exact: true }).click();
+    await expect(page.locator('[data-testid="connect-needs"] [data-need="for"] dd')).toHaveText(m.selfFor);
+    await expect(page.locator(".guide-steps li")).toHaveCount(3);
+    await expect(page.locator(".guide-steps li").nth(2)).toHaveText(m.self3);
+    expect(await fits(page)).toBe(true);
+  });
+
+  test(`core#43 F: the fallback ends, before and after creating, with the way back to Assistants and to the built-in assistant (${lang})`, async ({ page }) => {
+    await openChoice(page, lang);
+    const panel = page.locator('[role="tabpanel"][data-product="header"]');
+    const ends = async (above: string) => {
+      const back = panel.getByTestId("connect-back");
+      const keep = panel.getByTestId("connect-keep");
+      await expect(back).toHaveText(w.back);
+      await expect(back).toHaveAttribute("href", "/assistants");
+      await expect(keep).toHaveText(m.keep);
+      await expect(keep).toHaveAttribute("href", "/");
+      // One of each on the page (the one at the top of the page is another control), and both below what they end.
+      await expect(page.getByTestId("connect-back")).toHaveCount(1);
+      await expect(page.getByTestId("connect-keep")).toHaveCount(1);
+      const body = (await page.getByTestId(above).boundingBox())!;
+      expect((await back.boundingBox())!.y).toBeGreaterThanOrEqual(body.y + body.height - 1);
+      expect((await keep.boundingBox())!.y).toBeGreaterThanOrEqual(body.y + body.height - 1);
+    };
+    await ends("header-form");
+    const secret = await createOne(page, lang);
+    await ends("header-made");
+    // No question is asked on the way out: the page has said it is shown once. Going on with the built-in assistant
+    // opens Today, and the credential went with the page.
+    await panel.getByTestId("connect-keep").click();
+    await expect(page).toHaveURL(/\/$/);
+    expect(await page.content()).not.toContain(secret);
+    expect(await keptAnywhere(page, secret)).toEqual([]);
+  });
+}
+
+// ---------------------------------------------------------------- web#75, item A, the addition of 7347219501
+// An iPhone's Safari leaves less of the screen than the phone's size says: on a 390 x 844 phone the page gets 390 x 699
+// (measured by the local tester on the simulator: the tab bar's top edge at 625, and, on the first candidate, the address
+// at 681 to 721, behind it). The Chinese address and its Copy have to be above the tab bar there as the page opens.
+// On a narrow screen the address therefore comes straight after the choices; what stood between them follows it.
+
+test("core#43 A: in the 390 x 699 an iPhone's Safari really leaves, the Chinese address and its Copy are above the tab bar, for every product", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 699 });
+  await pickLang(page, "zh");
+  await signIn(page, "/assistants/connect");
+  for (const name of ["Claude", "ChatGPT", "Gemini", WORDS.zh.self]) {
+    await page.getByRole("tab", { name, exact: true }).click();
+    await page.evaluate(() => scrollTo(0, 0));
+    const bar = (await page.locator("nav.nav").boundingBox())!;
+    const tabs = (await page.getByRole("tablist").boundingBox())!;
+    const address = (await page.getByTestId("connect-address").boundingBox())!;
+    const copy = (await page.getByTestId("connect-address-block").getByRole("button", { name: "复制" }).boundingBox())!;
+    expect(bar.y, "the tab bar is where the tester measured it").toBeGreaterThan(620);
+    expect(bar.y).toBeLessThan(630);
+    // The choice still comes before the address.
+    expect(tabs.y + tabs.height, name).toBeLessThanOrEqual(address.y);
+    // Both wholly above the bar, with room to spare for a browser that sets the type a little taller.
+    expect(address.y + address.height, name).toBeLessThanOrEqual(bar.y - 24);
+    expect(copy.y + copy.height, name).toBeLessThanOrEqual(bar.y - 24);
+    expect(copy.y, name).toBeGreaterThanOrEqual(0);
+    // Straight after the address: the three things the product needs. What used to stand above the address is below them.
+    const needs = (await page.getByTestId("connect-needs").boundingBox())!;
+    expect(needs.y).toBeGreaterThanOrEqual(address.y + address.height);
+    expect(needs.y - (address.y + address.height)).toBeLessThan(40);
+    const unlisted = (await page.getByTestId("not-verified").boundingBox())!;
+    expect(unlisted.y).toBeGreaterThan(needs.y + needs.height);
+    expect(await fits(page)).toBe(true);
+  }
+  const first = (await page.getByTestId("connect-first").count()) ? await page.getByTestId("connect-first").boundingBox() : null;
+  expect(first).toBeNull(); // the last product chosen is not the first choice; the line belongs to Claude
+  await page.getByRole("tab", { name: "Claude" }).click();
+  const needs = (await page.getByTestId("connect-needs").boundingBox())!;
+  expect((await page.getByTestId("connect-first").boundingBox())!.y).toBeGreaterThan(needs.y + needs.height);
+});
+
+test("core#43 A: on a wide screen the connect page is laid out as it was — what is not listed under the choices, then the first-choice line, then the address", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await pickLang(page, "zh");
+  await signIn(page, "/assistants/connect");
+  const y = async (id: string) => (await page.getByTestId(id).boundingBox())!.y;
+  const tabs = (await page.getByRole("tablist").boundingBox())!;
+  const order = [tabs.y, await y("not-verified"), await y("connect-first"), await y("connect-address"), await y("connect-needs")];
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  expect(new Set(order).size).toBe(order.length);
+});

@@ -43,8 +43,8 @@ export function NotePage({ id, panel = false }: { id: string; panel?: boolean })
         if ((err as DOMException)?.name === "AbortError") return;
       }
     }
-    await copyTextQuiet(text);
-    say(t("notes.share_copied"));
+    if (await copyTextQuiet(text)) say(t("notes.share_copied"));
+    else say(t("common.copy_failed"), undefined, true);
   }
 
   return (

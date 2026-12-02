@@ -56,6 +56,18 @@ describe("connect credential: words", () => {
   });
 });
 
+describe("connect credential: the default way beside it", () => {
+  it("says the allow page is for a chat agent too, which ticks only deep dive and needs no timetable", () => {
+    expect(zh["connect.self.for"]).toBe("你自己运行的 agent，定时型、对话型都走这条路：支持 MCP 的 Streamable HTTP 和 OAuth，并且能在它的 MCP 配置里加远程服务器。对话型的在允许页只勾「深挖」。凭据由它自己接收、保存、续用，你不用复制粘贴。");
+    expect(zh["connect.self.3"]).toBe("定时型：给它设一个定时任务，每次来先问有什么活，认领，做完交回。对话型不用设：你和它聊的时候，它直接调用。");
+    expect(en["connect.self.for"]).toBe("An agent you run yourself, scheduled or chat: it supports MCP over Streamable HTTP and OAuth, and its MCP configuration can take a remote server. For a chat agent, tick only Deep dive on the allow page. It receives, keeps and renews its own credential; you copy and paste nothing.");
+    expect(en["connect.self.3"]).toBe("Scheduled: give it a timetable; on every visit it asks for work, claims it, and hands the results back. A chat agent needs none: it calls directly while you talk to it.");
+    // The step it names on the allow page is the dictionary's own word for it.
+    expect(zh["connect.self.for"]).toContain(`「${zh["step.deep_dive"]}」`);
+    expect(en["connect.self.for"]).toContain(en["step.deep_dive"]);
+  });
+});
+
 describe("connect credential: the request", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -105,12 +117,50 @@ describe("connect credential: where it may be", () => {
     for (const kept of [/localStorage/, /sessionStorage/, /indexedDB/, /\bcaches\b/, /document\.cookie/, /\bhistory\b/, /\blocation\b/, /console\./, /useStore/, /from "\.\.\/session"/, /from "\.\.\/store"/, /from "\.\.\/router"/, /postMessage/, /navigator\.serviceWorker/]) {
       expect(code, String(kept)).not.toMatch(kept);
     }
-    // It leaves the component only towards the clipboard, when the user presses Copy.
-    expect(code.match(/copyText\(/g)).toHaveLength(3);
+    // It leaves the component only towards the clipboard, when the user presses Copy: one call, behind three buttons,
+    // and what the call answers decides what is said beside the button.
+    expect(code.match(/copyText\(/g)).toHaveLength(1);
+    expect(code).toContain("const copy = async (what: Copied, text: string) => setMissed((await copyText(text)) ? null : what);");
+    for (const what of ["secret", "address", "line"]) expect(code.match(new RegExp(`onClick=\\{\\(\\) => copy\\("${what}",`, "g")), what).toHaveLength(1);
     // The service worker caches no answer of the API.
     const sw = read("public/sw.js");
     expect(sw).toContain("No API response is ever cached.");
     expect(sw).not.toContain("/v1/");
+  });
+
+  it("is taken off the page when the document is left, and an answer that comes after a leave is not shown", () => {
+    // Left: the browser may keep the whole document and bring it back as it was (its back-forward cache).
+    expect(form).toContain('window.addEventListener("pagehide", drop);');
+    expect(form).toContain('window.addEventListener("pageshow", shown);');
+    expect(form).toContain("if (ev.persisted) drop();");
+    expect(form).toContain('root.current?.querySelectorAll("[data-once]").forEach((el) => (el.textContent = ""));');
+    // The two things that hold the credential are the two that are wiped: the credential itself and the header line.
+    expect(form.match(/data-once/g)).toHaveLength(3);
+    expect(form).toContain('<code class="address whole" data-once data-testid="header-secret">');
+    expect(form).toContain('<code class="address whole" data-once data-testid="header-line">');
+    // A request that was on its way across a leave shows a sentence, not the credential.
+    expect(form).toContain("if (asked !== leaves.current) {");
+    expect(form.indexOf("if (asked !== leaves.current) {")).toBeLessThan(form.indexOf("onMade({ name: answer.assistant.name, secret: answer.credential })"));
+    expect(zh["connect.header.left"]).toBe("这条接入凭据已经创建，但你中途离开过这一页，所以不再显示。到助手列表里撤销这只助手，再创建一条新的。");
+    expect(en["connect.header.left"]).toBe("The connect credential was created, but you left this page meanwhile, so it is not shown. Revoke that assistant in the list and create a new one.");
+  });
+
+  it("keeps the address it once read, and reads it again on its own without creating anything", () => {
+    expect(form).toContain("if (address) known.current = address;");
+    expect(form).toContain("<Shown made={made} address={known.current ?? recovered} onAddress={setRecovered} />");
+    // The only requests of this file: one that creates, in the form, and one that reads the list, in the result.
+    expect(form.match(/\bapi\.\w+\(/g)).toEqual(["api.createConnectCredential(", "api.assistants("]);
+    expect(zh["connect.header.address_unread"]).toBe("接入地址还没读到。再读一次不会再创建什么。");
+    expect(en["connect.header.address_unread"]).toBe("The connect address has not been read yet. Reading it again creates nothing.");
+  });
+
+  it("ends, before and after creating, with the way back to Assistants and to the built-in assistant", () => {
+    expect(form.match(/data-testid="connect-back"/g)).toHaveLength(1);
+    expect(form.match(/data-testid="connect-keep"/g)).toHaveLength(1);
+    // Both are outside the form and the result, so they are there in either state.
+    expect(form.indexOf('data-testid="connect-keep"')).toBeLessThan(form.indexOf("function Form("));
+    expect(form).toContain('<a class="btn quiet small" href="/" data-testid="connect-keep">');
+    expect(form).toContain('<a class="btn quiet small" href="/assistants" data-testid="connect-back">');
   });
 
   it("is not typed or pasted into any field of the app", () => {

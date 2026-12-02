@@ -396,7 +396,7 @@ function Connect() {
           </button>
         </div>
         {NOT_VERIFIED.length > 0 && (
-          <p class="quiet small" data-testid="not-verified">
+          <p class="quiet small not-listed" data-testid="not-verified">
             {t("connect.not_verified", { names: NOT_VERIFIED.join(", ") })}
           </p>
         )}
@@ -408,7 +408,7 @@ function Connect() {
             {[t(p.kind === "chat" ? "assistant.chat" : "assistant.scheduled"), ...(p.kind === "chat" ? (["deep_dive"] as Step[]) : STEPS).map((s) => t(`step.${s}`))].join(" · ")}
           </p>
           {product === "claude" && <p data-testid="connect-first">{t("connect.first")}</p>}
-          <div class="stack tight" data-testid="connect-address-block">
+          <div class="stack tight address-block" data-testid="connect-address-block">
             <h3 class="label">{t("connect.address")}</h3>
             {list.data ? (
               <div class="row wrap">
