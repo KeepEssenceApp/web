@@ -503,7 +503,7 @@ a.cal-day:hover { border-color: var(--ke-text); }
 @media (max-width: 559px) {
   .connect .segments { display: flex; flex-wrap: nowrap; align-self: stretch; max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
   .connect .segments::-webkit-scrollbar { display: none; }
-  .connect .segments button { flex: 0 0 auto; white-space: nowrap; }
+  .connect .segments button { flex: 0 0 auto; max-width: 100%; }
 }
 /* A step of the connect credential form: what the step reads and changes sits under its name, beside the box. */
 .option.can { flex-wrap: nowrap; align-items: flex-start; }

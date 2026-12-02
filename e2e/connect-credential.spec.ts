@@ -295,6 +295,81 @@ for (const lang of ["zh", "en"] as const) {
   });
 }
 
+/** The line of choices as it is on the screen: its visible span, whether more lies to either side, and each choice. */
+async function line(page: Page) {
+  return page.getByRole("tablist").evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const left = r.left + el.clientLeft;
+    return {
+      left,
+      right: left + el.clientWidth,
+      moreRight: el.scrollLeft + el.clientWidth < el.scrollWidth - 1,
+      moreLeft: el.scrollLeft > 1,
+      choices: [...el.querySelectorAll<HTMLElement>('[role="tab"]')].map((t) => {
+        const b = t.getBoundingClientRect();
+        return { name: (t.textContent ?? "").trim(), left: b.left, right: b.right, chosen: t.getAttribute("aria-selected") === "true", focused: document.activeElement === t };
+      }),
+    };
+  });
+}
+type Line = Awaited<ReturnType<typeof line>>;
+const whole = (l: Line, c: Line["choices"][number]) => c.left >= l.left - 0.5 && c.right <= l.right + 0.5;
+/** How much of the choice the edge cuts through is in sight and out of sight, or null when the edge falls between two. */
+const cutAt = (l: Line, edge: "left" | "right") => {
+  const at = l[edge];
+  const c = l.choices.find((x) => x.left < at && at < x.right);
+  return c ? { name: c.name, shown: edge === "right" ? at - c.left : c.right - at, hidden: edge === "right" ? c.right - at : at - c.left } : null;
+};
+
+// Project's conditions for the one line (web#75, 7346793120): it must show that there is more, and whatever is chosen
+// or reached with the keyboard must be wholly in sight.
+for (const width of [390, 320]) {
+  for (const lang of ["zh", "en"] as const) {
+    test(`core#43: at ${width} px the line of choices shows there is more, and the chosen or focused choice is wholly in sight (${lang})`, async ({ page }) => {
+      const w = WORDS[lang];
+      await page.setViewportSize({ width, height: 844 });
+      await pickLang(page, lang);
+      await signIn(page, "/assistants/connect");
+
+      // 1. As the page opens: the five do not fit, and the last one in sight is cut through by the edge, by enough to see.
+      const first = await line(page);
+      expect(first.choices.map((c) => c.name)).toEqual(["Claude", "ChatGPT", "Gemini", w.self, w.choice]);
+      expect(first.moreRight).toBe(true);
+      expect(first.moreLeft).toBe(false);
+      const cut = cutAt(first, "right");
+      expect(cut, "the right edge falls between two choices: nothing says there is more").not.toBeNull();
+      expect(cut!.shown, `${cut!.name}: in sight`).toBeGreaterThanOrEqual(8);
+      expect(cut!.hidden, `${cut!.name}: out of sight`).toBeGreaterThanOrEqual(8);
+      // No choice is wider than the line, so each can be wholly in sight.
+      for (const c of first.choices) expect(c.right - c.left, c.name).toBeLessThanOrEqual(first.right - first.left + 0.5);
+
+      // 2. The fallback, chosen: wholly in sight, and now the line shows there is more to the left.
+      await page.getByRole("tab", { name: w.choice, exact: true }).click();
+      await expect.poll(async () => { const l = await line(page); return whole(l, l.choices[4]); }).toBe(true);
+      const atEnd = await line(page);
+      expect(atEnd.choices[4].chosen).toBe(true);
+      expect(atEnd.moreLeft).toBe(true);
+      expect(cutAt(atEnd, "left"), "the left edge falls between two choices").not.toBeNull();
+      // The button at the top of the form goes back to the default choice, which comes wholly into sight.
+      await page.getByTestId("header-ask").getByRole("button", { name: w.self, exact: true }).click();
+      await expect.poll(async () => { const l = await line(page); return l.choices[3].chosen && whole(l, l.choices[3]); }).toBe(true);
+
+      // With the keyboard: from the first choice, Tab reaches the one hidden on the right, and it comes into sight.
+      await page.getByRole("tab", { name: "Claude" }).click();
+      await expect.poll(async () => (await line(page)).moreLeft).toBe(false);
+      expect(whole(await line(page), (await line(page)).choices[4])).toBe(false);
+      await page.getByRole("tab", { name: "Claude" }).focus();
+      for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
+      await expect.poll(async () => { const l = await line(page); return l.choices[4].focused && whole(l, l.choices[4]); }).toBe(true);
+      // Reaching it does not choose it; Enter does.
+      expect((await line(page)).choices[0].chosen).toBe(true);
+      await page.keyboard.press("Enter");
+      await expect(page.getByTestId("header-form")).toBeVisible();
+      expect(await fits(page)).toBe(true);
+    });
+  }
+}
+
 // The choices on a narrow screen: one line that moves sideways, so the address stays where it was.
 for (const width of [390, 320]) {
   for (const lang of ["zh", "en"] as const) {
