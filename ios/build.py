@@ -22,7 +22,12 @@ A URL or Safari page from iOS is always saved as a link. Without one, the first 
 (the preset) decides: 画面 (default; the screenshot, the clipboard is never read), 剪贴板 (the
 clipboard link, or one notice and nothing saved) or 询问 (r6.2's menu, unchanged). Anything
 else means 画面. Neither shortcut shows a menu of its own; Debug only adds its stage lines and
-asks the approval page to run back its own name."""
+asks the approval page to run back its own name.
+r7.2 (QA web#74 c7346551239): the pending save keeps where it came from (KE3Q / KE3J), so a
+rerun after a lost receipt or a first approval says what the first run would have said (a
+clipboard link already saved says so); r5–r7.1 pending saves (KE3P / KE3I) still continue.
+The screen is taken only for a new save (QA web#74 c7346564342): continuing one, or Debug's
+read-only look and 取消, takes no screenshot."""
 import argparse
 from contextlib import contextmanager
 from pathlib import Path
@@ -96,6 +101,17 @@ POLL_SECRET = r"kp_[A-Za-z0-9_-]{43}"
 CODE = r"[A-HJ-NP-Z2-9]{3}-[A-HJ-NP-Z2-9]{3}"
 OPERATION = r"[0-9]{27}"
 LINK = WEB_LINK.removeprefix(r"(?i)\A").removesuffix(r"\z")
+# Where a save came from, as written into the pending save (r7.2) and as shown in Debug lines
+# and the record. A rerun (lost receipt, first approval) reads it back, so it gives the same
+# feedback as the run that started the save.
+SOURCES = {"share": "分享或屏幕网页", "clipboard": "剪贴板", "ask_link": "询问→存剪贴板链接",
+           "screen": "画面", "ask_screen": "询问→存当前画面"}
+SOURCE = "(" + "|".join(SOURCES) + ")"
+LEGACY_SOURCE = "接着上次未确认的存入"
+# r7.2 pending saves: the operation key, the source and (for a link) the URL.
+PENDING_SOURCED = rf"(?i)\AKE3Q\n({OPERATION})\n{SOURCE}\n({LINK})\z"
+PENDING_IMAGE_SOURCED = rf"\AKE3J\n({OPERATION})\n{SOURCE}\z"
+# r5–r7.1 pending saves, still continued (their source was not kept).
 PENDING = rf"(?i)\AKE3P\n({OPERATION})\n({LINK})\z"
 # A screen waiting to be saved: the operation key; the JPEG itself is the "screen" file.
 PENDING_IMAGE = rf"\AKE3I\n({OPERATION})\z"
@@ -219,7 +235,7 @@ def compose(*parts):
     return text(template, *refs)
 
 
-def build(simulator=False, revision="r7.1", origin=PRODUCTION, variant="release"):
+def build(simulator=False, revision="r7.2", origin=PRODUCTION, variant="release"):
     debug = variant == "debug"
     name = DEBUG_NAME if debug else RELEASE_NAME
     # Percent-encoded once; the Web page only runs back names on its own allowlist.
@@ -242,17 +258,13 @@ def build(simulator=False, revision="r7.1", origin=PRODUCTION, variant="release"
     for preset in PRESETS[1:]:
         with b.when(variable("预设"), 4, preset):
             b.assign("无网址时", preset)
-    # The screen is taken first, before anything can draw on it (a menu, a notification, the
-    # paste permission). Only when iOS handed over nothing and the preset is not 剪贴板.
-    with b.when(INPUT) as nothing_given:
-        nothing_given()
-        with b.when(variable("无网址时"), 5, "剪贴板"):
-            b.set("画面", b.add("takescreenshot", "Screenshot"))
     now = b.add("date", "Date", WFDateActionMode="Current Date")
     b.set("时间", b.add("format.date", "Formatted Date", WFDate=attachment(now), WFDateFormatStyle="Custom",
                         WFDateFormat="yyyy-MM-dd HH:mm:ss"))
     b.assign("入口", "无网址")
     b.assign("来源", "—")
+    b.assign("来源码", "—")
+    b.assign("续跑", "否")
     b.assign("种类", "—")
     b.assign("过程", f"{DEBUG_NAME} {revision}")
     # Shown and recorded as fixed words only, never the typed text itself.
@@ -313,11 +325,16 @@ def build(simulator=False, revision="r7.1", origin=PRODUCTION, variant="release"
         if debug:
             b.assign("过程", compose(variable("过程"), "\n", *parts))
 
+    def source(code):
+        """Where this save comes from: the code goes into the pending save, the words are shown."""
+        b.assign("来源", SOURCES[code])
+        b.assign("来源码", code)
+
     def record(code, retry):
         """The redacted last-result record, readable after the fact (notifications off, iOS
         stopped the run). Codes only."""
         persist("last", compose(f"KE3L\n指令：{name} {revision}\n时间：", variable("时间"), "\n入口：", variable("入口"),
-                                "\n来源：", variable("来源"), "\n预设：", variable("预设显示"), "\n种类：",
+                                "\n来源：", variable("来源"), "\n续跑：", variable("续跑"), "\n预设：", variable("预设显示"), "\n种类：",
                                 variable("种类"), "\n结果：", code, f"\n再运行会接着这次存入：{retry}"))
 
     def show(code, retry, body):
@@ -361,7 +378,7 @@ def build(simulator=False, revision="r7.1", origin=PRODUCTION, variant="release"
 
     def clipboard_link():
         """Preset 剪贴板 only. No link: one notice, nothing sent, and not the screen instead."""
-        b.assign("来源", "剪贴板")
+        source("clipboard")
         clip = b.replace(b.add("getclipboard", "Clipboard"), r"\A\s+|\s+\z", "")
         with b.when(b.match(clip, max_link), 101):
             stop("no_clipboard_link", NO_CLIP_LINK, "否")
@@ -380,7 +397,7 @@ def build(simulator=False, revision="r7.1", origin=PRODUCTION, variant="release"
             with b.menu("存入 KeepEssence", [MENU_SCREEN, MENU_CANCEL]) as case:
                 case(MENU_SCREEN)
                 b.assign("种类", "image")
-                b.assign("来源", "询问→存当前画面")
+                source("ask_screen")
                 case(MENU_CANCEL)
                 b.add("exit")
             has_link()
@@ -389,10 +406,10 @@ def build(simulator=False, revision="r7.1", origin=PRODUCTION, variant="release"
                 case(MENU_LINK)
                 b.assign("网页链接", text("\ufffc", variable("剪贴板链接")))
                 b.assign("种类", "link")
-                b.assign("来源", "询问→存剪贴板链接")
+                source("ask_link")
                 case(MENU_SCREEN)
                 b.assign("种类", "image")
-                b.assign("来源", "询问→存当前画面")
+                source("ask_screen")
                 case(MENU_CANCEL)
                 b.add("exit")
 
@@ -416,16 +433,42 @@ def build(simulator=False, revision="r7.1", origin=PRODUCTION, variant="release"
     # 种类: what this run saves. link = a web address, image = the screen taken above.
     b.assign("网页链接", "—")
     pending = load("pending")
+    # r7.2 records carry the source of the save they continue; a rerun takes it over, so a
+    # clipboard link already saved is said again after a lost receipt or a first approval.
+    with b.when(b.match(pending, PENDING_SOURCED)):
+        b.assign("种类", "link")
+        b.extract("操作键", pending, PENDING_SOURCED)
+        b.extract("来源码", pending, PENDING_SOURCED, 2)
+        b.extract("网页链接", pending, PENDING_SOURCED, 3)
+    with b.when(b.match(pending, PENDING_IMAGE_SOURCED)):
+        b.assign("种类", "image")
+        b.extract("操作键", pending, PENDING_IMAGE_SOURCED)
+        b.extract("来源码", pending, PENDING_IMAGE_SOURCED, 2)
+    for code, words in SOURCES.items():
+        with b.when(variable("来源码"), 4, code):
+            b.assign("来源", words)
+    # r5–r7.1 records: continued with the same key; their source is unknown.
     with b.when(b.match(pending, PENDING)):
-        b.assign("来源", "接着上次未确认的存入")
+        b.assign("来源", LEGACY_SOURCE)
         b.assign("种类", "link")
         b.extract("操作键", pending, PENDING)
         b.extract("网页链接", pending, PENDING, 2)
     with b.when(b.match(pending, PENDING_IMAGE)):
-        b.assign("来源", "接着上次未确认的存入")
+        b.assign("来源", LEGACY_SOURCE)
         b.assign("种类", "image")
         b.extract("操作键", pending, PENDING_IMAGE)
-    stage("接着上次未确认的存入：", variable("种类"))
+    with b.when(variable("种类"), 5, "—"):
+        b.assign("续跑", "是")
+    stage("接着上次未确认的存入：", variable("种类"), "；原来源：", variable("来源"))
+    # The screen is taken only for a new save (KE QA web#74 c7346564342, #132 c7346586113):
+    # after the pending save is read, so continuing one, or Debug's read-only look and 取消,
+    # takes no screenshot. Still before anything can draw on it (a menu, a notification, the
+    # paste permission): only file reads come before. iOS handed over nothing, preset not 剪贴板.
+    with b.when(variable("种类"), 4, "—"):
+        with b.when(INPUT) as nothing_given:
+            nothing_given()
+            with b.when(variable("无网址时"), 5, "剪贴板"):
+                b.set("画面", b.add("takescreenshot", "Screenshot"))
     if debug:
         # Read-only look before anything is sent: an unfinished save from either shortcut is
         # shown with its record while still offline. 取消 stops here and changes nothing; 好
@@ -455,7 +498,7 @@ def build(simulator=False, revision="r7.1", origin=PRODUCTION, variant="release"
             b.set("网页链接", link)
             b.assign("种类", "link")
             # Shortcuts cannot tell the share sheet from on-screen content: both are this input.
-            b.assign("来源", "分享或屏幕网页")
+            source("share")
             nothing_shared()
             # No URL from iOS: the preset decides, the same in both shortcuts. Only 剪贴板 and
             # 询问 read the clipboard; only 询问 shows a menu.
@@ -466,7 +509,7 @@ def build(simulator=False, revision="r7.1", origin=PRODUCTION, variant="release"
                     ask()
                     screen()
                     b.assign("种类", "image")
-                    b.assign("来源", "画面")
+                    source("screen")
         stage("来源：", variable("来源"), "；本次种类：", variable("种类"))
         raw = [b.add("number.random", "Random Number", WFRandomNumberMinimum=100000000,
                      WFRandomNumberMaximum=999999999) for _ in range(3)]
@@ -487,9 +530,9 @@ def build(simulator=False, revision="r7.1", origin=PRODUCTION, variant="release"
             # The screen is kept until its receipt arrives, so a first approval or a lost
             # receipt continues with the same picture and the same key.
             persist("screen", jpeg, "jpg", raw=True)
-            persist("pending", text("KE3I\n￼", key))
+            persist("pending", text("KE3J\n￼\n￼", key, variable("来源码")))
             journal_link()
-            persist("pending", text("KE3P\n￼\n￼", key, variable("网页链接")))
+            persist("pending", text("KE3Q\n￼\n￼\n￼", key, variable("来源码"), variable("网页链接")))
         stage("已记下待存（同一编号可重放）")
 
     credential = load("device")
@@ -690,7 +733,8 @@ def build(simulator=False, revision="r7.1", origin=PRODUCTION, variant="release"
                         with b.when(b.match(receipt, result("duplicate"))):
                             b.assign("回执", DUPLICATE)
                             b.assign("结果码", "duplicate")
-                            with b.when(variable("来源"), 4, "剪贴板"):
+                            # Also on a rerun: the source comes from the pending save.
+                            with b.when(variable("来源码"), 4, "clipboard"):
                                 b.assign("回执", CLIP_DUPLICATE)
                 with b.when(variable("结果码"), 4, "—"):
                     stop("no_receipt", RETRY.format(name=name))
@@ -699,14 +743,15 @@ def build(simulator=False, revision="r7.1", origin=PRODUCTION, variant="release"
                 else:
                     # Release: a full success or a duplicate says nothing. A partial save says what
                     # is missing, a clipboard link already saved says so, and the run that
-                    # completes the first approval says it once.
+                    # completes the first approval says it once, with the receipt (so a clipboard
+                    # link already saved is still said). One notice at most.
                     b.assign("提示", "—")
-                    with b.when(variable("授权回跳"), 4, "1"):
-                        b.assign("提示", compose(PAIRED, variable("回执")))
                     with b.when(variable("结果码"), 4, "saved_without_image_quota"):
                         b.assign("提示", compose(variable("回执")))
                     with b.when(variable("回执"), 4, CLIP_DUPLICATE):
                         b.assign("提示", compose(variable("回执")))
+                    with b.when(variable("授权回跳"), 4, "1"):
+                        b.assign("提示", compose(PAIRED, variable("回执")))
                     with b.when(variable("提示"), 5, "—") as quiet:
                         finish(variable("结果码"), variable("提示"))
                         quiet()
@@ -735,7 +780,7 @@ def build(simulator=False, revision="r7.1", origin=PRODUCTION, variant="release"
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--revision", choices=("r7.1",), default="r7.1")
+    parser.add_argument("--revision", choices=("r7.2",), default="r7.2")
     parser.add_argument("--variant", choices=("release", "silent", "debug"), default="release",
                         help=f"release (silent is the same): 「{RELEASE_NAME}」, the daily one; debug: 「{DEBUG_NAME}」")
     parser.add_argument("--origin", default=PRODUCTION, help="HTTPS origin of the approved KeepEssence environment")
