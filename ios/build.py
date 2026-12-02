@@ -16,13 +16,19 @@ screen, the clipboard link, or nothing), success and duplicate show no banner an
 stays in the source app; only failures and a partial save show a short notification. Debug
 (a separate name) shows each run's redacted stages in an alert and can show the last result.
 Both write a redacted last-result record (codes only, never a URL, picture, code or
-credential) and share the r5 state, so one approval serves both."""
+credential) and share the r5 state, so one approval serves both.
+r7.1 (KE Project, internal-qa#132 c7346124747): both shortcuts take their source the same way.
+A URL or Safari page from iOS is always saved as a link. Without one, the first Text action
+(the preset) decides: 画面 (default; the screenshot, the clipboard is never read), 剪贴板 (the
+clipboard link, or one notice and nothing saved) or 询问 (r6.2's menu, unchanged). Anything
+else means 画面. Neither shortcut shows a menu of its own; Debug only adds its stage lines and
+asks the approval page to run back its own name."""
 import argparse
 from contextlib import contextmanager
 from pathlib import Path
 import plistlib
 import uuid
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 # Accept one HTTP(S) URL with a DNS hostname and reject userinfo, local names,
 # IP literals, whitespace and ambiguous delimiters. This is not a DNS check.
@@ -46,8 +52,6 @@ def variable(name):
 
 PRODUCTION = "https://keepessence.app"
 RELEASE_NAME = "存入 KeepEssence"
-# Percent-encoded once; the Web page only runs back names that match its own allowlist.
-RELEASE_NAME_Q = "%E5%AD%98%E5%85%A5%20KeepEssence"
 SIMULATOR = "http://127.0.0.1:8739"
 # Saved state (credential, pending save, approval) keeps the r5 file names, so r6 replaces r5
 # in place without a second approval.
@@ -58,26 +62,31 @@ IMAGE_SAVED = "当前画面已存入 KeepEssence"
 IMAGE_DUPLICATE = "这张图已存过"
 # Core's save_messages.saved_image_skipped_quota, word for word.
 IMAGE_QUOTA = "已存入。图片没存入：超出存储配额。"
-RETRY = "还没确认是否存入。请再运行一次「存入 KeepEssence」核对，同一条不会重复存。"
+RETRY = "还没确认是否存入。请再运行一次「{name}」核对，同一条不会重复存。"
 KEY_FAILED = "系统未能生成这次存入的编号。请再运行一次。"
 REFUSED = "未保存：KeepEssence 拒绝了这次存入。"
 DEBUG_NAME = "存入 KeepEssence 调试"
-# Silent: what a run without a URL from iOS saves. Asked once on import; editable later as the
-# first Text action. Anything other than 剪贴板 or 不存 means the screen.
+# What a run without a URL from iOS saves: the first Text action of either shortcut (the
+# preset). Edited in the Shortcuts app; a fresh import is 画面 again. Anything other than
+# 剪贴板 or 询问 means 画面.
 NO_URL_DEFAULT = "画面"
-NO_URL_QUESTION = "背面轻点或操作按钮没拿到网址时存什么？填「画面」（存当前画面为图片）、「剪贴板」（存剪贴板里的网页链接）或「不存」。"
-NO_CLIP_LINK = "未保存：剪贴板里没有公开的网页链接。"
-NO_URL_OFF = "未保存：这次没拿到网址，你选了没网址时不存。"
+PRESETS = ("画面", "剪贴板", "询问")
+# Import question (KE Project c7346154721): a convenience only. If iOS skips it, the preset stays 画面.
+NO_URL_QUESTION = "没收到链接时（比如轻点背面）存什么？只填一个词：画面（默认，存当前画面）、剪贴板（存剪贴板里的链接）或询问（每次让你选）。"
+NO_CLIP_LINK = "剪贴板里没有链接，没有存入。"
+# Preset 剪贴板 only: a duplicate is said in both shortcuts, or an old clipboard link would be
+# "saved" again and again without a word.
+CLIP_DUPLICATE = "剪贴板里的链接已经存过"
 PAIRED = "已授权，以后存入留在原 App，成功不提示。"
-MENU_LAST = "查看上次结果"
 NO_LINK = "分享来的不是公开的网页链接，没有存入。"
 NO_SCREEN = "没拿到当前画面，没有存入。请再轻点两下背面试一次。"
 SCREEN_UNREADABLE = "没读出当前画面的大小或校验值，没有存入。请再运行一次。"
 SCREEN_TOO_LARGE = "当前画面超过 3 MB，没有存入。"
-UPLOAD_RETRY = "当前画面没传完。请再运行一次「存入 KeepEssence」接着存这张图。"
+UPLOAD_RETRY = "当前画面没传完。请再运行一次「{name}」接着存这张图。"
 BUSY = "还有一次存入没收到回执。请先在「快捷指令」里运行一次本指令，再分享这条链接。"
-AUTH = "第一次使用或原授权已失效。请在浏览器登录并允许「仅存入」，允许后会自动回到「快捷指令」把刚才的内容存入。之后存入都留在原 App。"
-PAIR_RETRY = "授权还未完成。在浏览器允许后，回到「快捷指令」再运行一次「存入 KeepEssence」即可接着存入。"
+AUTH = ("第一次使用或原授权已失效。请在浏览器登录并允许「仅存入」，允许后会自动回到「快捷指令」把刚才的内容存入。之后存入都留在原 App。"
+        "以后没收到链接时（比如轻点背面），会存当前画面。要改成剪贴板或每次询问，在『快捷指令』App 里打开这条指令，改第一行的字。")
+PAIR_RETRY = "授权还未完成。在浏览器允许后，回到「快捷指令」再运行一次「{name}」即可接着存入。"
 MENU_LINK = "存剪贴板链接"
 MENU_SCREEN = "存当前画面"
 MENU_CANCEL = "取消"
@@ -210,37 +219,46 @@ def compose(*parts):
     return text(template, *refs)
 
 
-def build(simulator=False, revision="r7", origin=PRODUCTION, variant="silent"):
+def build(simulator=False, revision="r7.1", origin=PRODUCTION, variant="release"):
     debug = variant == "debug"
+    name = DEBUG_NAME if debug else RELEASE_NAME
+    # Percent-encoded once; the Web page only runs back names on its own allowlist.
+    name_q = quote(name, safe="")
     b = Shortcut(f"{revision}-{variant}")
     base = SIMULATOR if simulator else origin
     # The Web approval page (web PR for internal-qa#132) runs the shortcut back with this text.
     resume = rf"\Akeepessence-approve:({CODE})\z"
-    if debug:
-        b.add("comment", WFCommentActionText=f"KeepEssence iPhone {revision} 调试版（internal-qa#132）。和「{RELEASE_NAME}」同一套存入逻辑、同一份授权；每次运行结束弹出各阶段和结果，不含网址、截图、剪贴板、授权码或凭据。没有网址时让你选：查看上次结果、存当前画面、存剪贴板链接或取消。")
-    else:
-        b.add("comment", WFCommentActionText=f"KeepEssence iPhone {revision}（internal-qa#132）。授权后静默：成功不提示，留在原 App，只有失败或部分存入才发通知。下一行文本是没拿到网址时的做法：画面、剪贴板或不存。")
-    # Silent: what to save when iOS hands over no URL. Asked on import (WFWorkflowImportQuestions).
+    # The preset: the very first action (the first line in the editor), the same in both
+    # shortcuts; the comment explaining it comes right after. Normalised once into
+    # 无网址时, which is only ever 画面, 剪贴板 or 询问; anything else is 画面.
     setting_index = len(b.actions)
     setting = b.val(NO_URL_DEFAULT)
-    b.set("无网址时", b.replace(setting, r"\A\s+|\s+\z", ""))
+    if debug:
+        b.add("comment", WFCommentActionText=f"KeepEssence iPhone {revision} 调试版（internal-qa#132）。和「{RELEASE_NAME}」同一套取材和存入逻辑、同一份授权；每次运行结束弹出各阶段和结果，不含网址、截图、剪贴板、授权码或凭据。第一行的字是没收到链接时（比如轻点背面）存什么：画面（默认，只截屏、不读剪贴板）、剪贴板或询问，填别的按画面。只改本指令；重新导入会恢复成画面。")
+    else:
+        b.add("comment", WFCommentActionText=f"KeepEssence iPhone {revision}（internal-qa#132）。授权后静默：成功不提示，留在原 App，只有失败或部分存入才发通知。第一行的字是没收到链接时（比如轻点背面）存什么：画面（默认，只截屏、不读剪贴板）、剪贴板或询问，填别的按画面。只改本指令；重新导入会恢复成画面。")
+    b.set("预设", b.replace(setting, r"\A\s+|\s+\z", ""))
+    b.assign("无网址时", "画面")
+    for preset in PRESETS[1:]:
+        with b.when(variable("预设"), 4, preset):
+            b.assign("无网址时", preset)
     # The screen is taken first, before anything can draw on it (a menu, a notification, the
-    # paste permission). Only when iOS handed over nothing, and in Silent only when the
-    # setting says the screen: the clipboard and 不存 settings never take a screenshot.
+    # paste permission). Only when iOS handed over nothing and the preset is not 剪贴板.
     with b.when(INPUT) as nothing_given:
         nothing_given()
-        if debug:
+        with b.when(variable("无网址时"), 5, "剪贴板"):
             b.set("画面", b.add("takescreenshot", "Screenshot"))
-        else:
-            with b.when(variable("无网址时"), 5, "剪贴板"):
-                with b.when(variable("无网址时"), 5, "不存"):
-                    b.set("画面", b.add("takescreenshot", "Screenshot"))
     now = b.add("date", "Date", WFDateActionMode="Current Date")
     b.set("时间", b.add("format.date", "Formatted Date", WFDate=attachment(now), WFDateFormatStyle="Custom",
                         WFDateFormat="yyyy-MM-dd HH:mm:ss"))
     b.assign("入口", "无网址")
+    b.assign("来源", "—")
     b.assign("种类", "—")
     b.assign("过程", f"{DEBUG_NAME} {revision}")
+    # Shown and recorded as fixed words only, never the typed text itself.
+    b.set("预设显示", variable("无网址时"))
+    with b.when(variable("预设"), 5, text("￼", variable("无网址时"))):
+        b.assign("预设显示", "预设无效，按画面")
     # Simulator mode uses an ephemeral local state fixture because CoreSimulator
     # does not have the iPhone's iCloud Shortcuts folder. Never build it for a user.
     if simulator:
@@ -298,16 +316,26 @@ def build(simulator=False, revision="r7", origin=PRODUCTION, variant="silent"):
     def record(code, retry):
         """The redacted last-result record, readable after the fact (notifications off, iOS
         stopped the run). Codes only."""
-        persist("last", compose("KE3L\n时间：", variable("时间"), "\n入口：", variable("入口"), "\n种类：",
+        persist("last", compose(f"KE3L\n指令：{name} {revision}\n时间：", variable("时间"), "\n入口：", variable("入口"),
+                                "\n来源：", variable("来源"), "\n预设：", variable("预设显示"), "\n种类：",
                                 variable("种类"), "\n结果：", code, f"\n再运行会接着这次存入：{retry}"))
 
     def show(code, retry, body):
         if debug:
             b.add("alert", WFAlertActionTitle=DEBUG_NAME, WFAlertActionCancelButtonShown=False,
-                  WFAlertActionMessage=compose(variable("过程"), "\n结果：", code, f"\n再运行会接着这次存入：{retry}",
-                                               *(("\n提示：", body) if body is not None else ())))
+                  WFAlertActionMessage=compose(variable("过程"), "\n来源：", variable("来源"), "\n结果：", code,
+                                               f"\n再运行会接着这次存入：{retry}",
+                                               *(("\n提示：", body) if body is not None else ()),
+                                               "\n\n本次之前的上次结果\n", variable("上次")))
         elif body is not None:
             b.notice(compose(body))
+
+    def cut_point(code):
+        """Before a request iOS can cut off (no connection, the run stopped): the record already
+        says where this run is and that a rerun continues it, so the old result never stands in
+        for this run. The pending save and the operation key are written before any of these."""
+        record(code, "是")
+        stage("记下本次进行到：", code)
 
     def stop(code, body, retry="是"):
         """Exit that keeps the pending save, the picture and the operation key (unless nothing
@@ -332,6 +360,8 @@ def build(simulator=False, revision="r7", origin=PRODUCTION, variant="silent"):
     max_link = WEB_LINK.replace(r"\A", r"\A(?=[\s\S]{1,2000}\z)", 1)
 
     def clipboard_link():
+        """Preset 剪贴板 only. No link: one notice, nothing sent, and not the screen instead."""
+        b.assign("来源", "剪贴板")
         clip = b.replace(b.add("getclipboard", "Clipboard"), r"\A\s+|\s+\z", "")
         with b.when(b.match(clip, max_link), 101):
             stop("no_clipboard_link", NO_CLIP_LINK, "否")
@@ -339,6 +369,41 @@ def build(simulator=False, revision="r7", origin=PRODUCTION, variant="silent"):
         b.assign("种类", "link")
         stage("剪贴板：有网页链接")
 
+    def ask():
+        """Preset 询问 only: r6.2's choice (actions 74, 83 and 91 there), word for word."""
+        b.assign("来源", "询问")
+        clip = b.replace(b.add("getclipboard", "Clipboard"), r"\A\s+|\s+\z", "")
+        b.assign("剪贴板链接", "—")
+        with b.when(b.match(clip, max_link)):
+            b.set("剪贴板链接", clip)
+        with b.when(variable("剪贴板链接"), 4, "—") as has_link:
+            with b.menu("存入 KeepEssence", [MENU_SCREEN, MENU_CANCEL]) as case:
+                case(MENU_SCREEN)
+                b.assign("种类", "image")
+                b.assign("来源", "询问→存当前画面")
+                case(MENU_CANCEL)
+                b.add("exit")
+            has_link()
+            with b.menu(text("存入 KeepEssence\n剪贴板链接：\ufffc", variable("剪贴板链接")),
+                        [MENU_LINK, MENU_SCREEN, MENU_CANCEL]) as case:
+                case(MENU_LINK)
+                b.assign("网页链接", text("\ufffc", variable("剪贴板链接")))
+                b.assign("种类", "link")
+                b.assign("来源", "询问→存剪贴板链接")
+                case(MENU_SCREEN)
+                b.assign("种类", "image")
+                b.assign("来源", "询问→存当前画面")
+                case(MENU_CANCEL)
+                b.add("exit")
+
+    # Debug: the record of the run before this one, shown at the end. Read before this run
+    # writes its own.
+    b.assign("上次", "没有记录")
+    if debug:
+        last = load("last")
+        with b.when(b.match(last, r"\AKE3L\n")):
+            b.set("上次", b.replace(last, r"\AKE3L\n", ""))
+    stage("预设：", variable("预设显示"))
     b.assign("授权回跳", "0")
     with b.when(INPUT):
         b.assign("入口", "分享或屏幕内容")
@@ -352,13 +417,24 @@ def build(simulator=False, revision="r7", origin=PRODUCTION, variant="silent"):
     b.assign("网页链接", "—")
     pending = load("pending")
     with b.when(b.match(pending, PENDING)):
+        b.assign("来源", "接着上次未确认的存入")
         b.assign("种类", "link")
         b.extract("操作键", pending, PENDING)
         b.extract("网页链接", pending, PENDING, 2)
     with b.when(b.match(pending, PENDING_IMAGE)):
+        b.assign("来源", "接着上次未确认的存入")
         b.assign("种类", "image")
         b.extract("操作键", pending, PENDING_IMAGE)
     stage("接着上次未确认的存入：", variable("种类"))
+    if debug:
+        # Read-only look before anything is sent: an unfinished save from either shortcut is
+        # shown with its record while still offline. 取消 stops here and changes nothing; 好
+        # continues it with the same operation key. Not on the approval run-back.
+        with b.when(variable("种类"), 5, "—"):
+            with b.when(variable("授权回跳"), 4, "0"):
+                b.add("alert", WFAlertActionTitle=DEBUG_NAME, WFAlertActionCancelButtonShown=True,
+                      WFAlertActionMessage=compose("有一次存入还没确认（", variable("种类"), "），这次会用同一编号接着存。\n点「取消」只看不存。\n\n上次结果\n",
+                                                   variable("上次")))
     with b.when(variable("种类"), 5, "—") as new:
         # A save without a receipt is finished first, with its own operation key.
         with b.when(INPUT):
@@ -378,44 +454,20 @@ def build(simulator=False, revision="r7", origin=PRODUCTION, variant="silent"):
                 stop("not_a_web_link", NO_LINK, "否")
             b.set("网页链接", link)
             b.assign("种类", "link")
+            # Shortcuts cannot tell the share sheet from on-screen content: both are this input.
+            b.assign("来源", "分享或屏幕网页")
             nothing_shared()
-            if debug:
-                # Debug only: the user chooses, or looks at the last result. The clipboard is
-                # only read when chosen, and never shown.
-                with b.menu(DEBUG_NAME, [MENU_LAST, MENU_SCREEN, MENU_LINK, MENU_CANCEL]) as case:
-                    case(MENU_LAST)
-                    last = load("last")
-                    b.assign("上次", "没有记录")
-                    with b.when(b.match(last, r"\AKE3L\n")):
-                        b.set("上次", b.replace(last, r"\AKE3L\n", ""))
-                    b.assign("已配对", "否")
-                    with b.when(b.match(load("device"), CREDENTIAL)):
-                        b.assign("已配对", "是")
-                    b.assign("待授权", "否")
-                    with b.when(b.match(load("approval"), PAIR)):
-                        b.assign("待授权", "是")
-                    b.add("alert", WFAlertActionTitle=DEBUG_NAME, WFAlertActionCancelButtonShown=False,
-                          WFAlertActionMessage=compose("上次结果\n", variable("上次"), "\n\n已授权：", variable("已配对"),
-                                                       "\n授权进行中：", variable("待授权"),
-                                                       "\n未确认的存入：没有"))
-                    b.add("exit")
-                    case(MENU_SCREEN)
+            # No URL from iOS: the preset decides, the same in both shortcuts. Only 剪贴板 and
+            # 询问 read the clipboard; only 询问 shows a menu.
+            with b.when(variable("无网址时"), 4, "剪贴板") as not_clipboard:
+                clipboard_link()
+                not_clipboard()
+                with b.when(variable("无网址时"), 4, "询问") as screen:
+                    ask()
+                    screen()
                     b.assign("种类", "image")
-                    case(MENU_LINK)
-                    clipboard_link()
-                    case(MENU_CANCEL)
-                    b.add("exit")
-            else:
-                # Silent: the preset decides; nothing is asked. The clipboard is read only when
-                # the preset says so, never in place of the screen.
-                with b.when(variable("无网址时"), 4, "剪贴板") as not_clipboard:
-                    clipboard_link()
-                    not_clipboard()
-                    with b.when(variable("无网址时"), 4, "不存") as screen:
-                        stop("off_no_url", NO_URL_OFF, "否")
-                        screen()
-                        b.assign("种类", "image")
-        stage("本次种类：", variable("种类"))
+                    b.assign("来源", "画面")
+        stage("来源：", variable("来源"), "；本次种类：", variable("种类"))
         raw = [b.add("number.random", "Random Number", WFRandomNumberMinimum=100000000,
                      WFRandomNumberMaximum=999999999) for _ in range(3)]
         # Numeric interpolation is locale-dependent; a unique text key only needs
@@ -469,6 +521,7 @@ def build(simulator=False, revision="r7", origin=PRODUCTION, variant="silent"):
                 with b.when(variable("授权回跳"), 4, "1"):
                     with b.when(variable("短码"), 5, text("￼", variable("回跳短码"))):
                         b.add("exit")
+                cut_point("unconfirmed_pair_check")
                 fetched = get_poll()
                 with b.when(b.match(fetched, json_string("credential", TOKEN))) as unapproved:
                     b.extract("凭据", fetched, json_string("credential", TOKEN))
@@ -477,7 +530,7 @@ def build(simulator=False, revision="r7", origin=PRODUCTION, variant="silent"):
                     stage("授权：刚批准，已领取")
                     unapproved()
                     with b.when(variable("授权回跳"), 4, "1"):
-                        stop("pair_pending", PAIR_RETRY)
+                        stop("pair_pending", PAIR_RETRY.format(name=name))
                     with b.when(b.match(fetched, result("pending"))) as not_pending:
                         b.assign("重新申请", "0")
                         not_pending()
@@ -485,9 +538,10 @@ def build(simulator=False, revision="r7", origin=PRODUCTION, variant="silent"):
                         # valid code after transport or service failure.
                         expired = b.match(fetched, error("gone") + "|" + result("denied"))
                         with b.when(expired, 101):
-                            stop("pair_pending", PAIR_RETRY)
+                            stop("pair_pending", PAIR_RETRY.format(name=name))
 
             with b.when(variable("重新申请"), 4, "1"):
+                cut_point("unconfirmed_pair_request")
                 created = request(f"{base}/v1/device-codes", "POST", body={
                     "device_name": "KeepEssence iPhone 快捷指令", "client": "shortcut", "requested_tier": "save"
                 })
@@ -504,15 +558,16 @@ def build(simulator=False, revision="r7", origin=PRODUCTION, variant="silent"):
 
             with b.when(variable("打开批准页"), 4, "1"):
                 # First use or a revoked credential: the only place a run leaves the source app.
-                # The page always runs back the release name; Debug shares its state.
+                # Each shortcut sends its own name; the page runs back only names on its
+                # allowlist (src/i18n/shortcut.ts), so Debug is run back as Debug.
                 record("awaiting_approval", "是")
                 stage("授权：打开授权页")
                 b.add("alert", WFAlertActionTitle="授权存入 KeepEssence", WFAlertActionMessage=AUTH,
                       WFAlertActionCancelButtonShown=True)
-                b.add("openurl", WFInput=text(f"{base}/approve?code=￼&from=shortcut&name={RELEASE_NAME_Q}", variable("短码")))
+                b.add("openurl", WFInput=text(f"{base}/approve?code=￼&from=shortcut&name={name_q}", variable("短码")))
                 b.add("exit")
             with b.when(variable("凭据"), 4, "—"):
-                stop("pair_pending", PAIR_RETRY)
+                stop("pair_pending", PAIR_RETRY.format(name=name))
             persist("device", text("KE3D\n￼", variable("凭据")))
             persist("approval", "—")
 
@@ -538,6 +593,7 @@ def build(simulator=False, revision="r7", origin=PRODUCTION, variant="silent"):
                 stop("screen_unreadable", SCREEN_UNREADABLE)
             with b.when(b.match(sha, SHA256), 101):
                 stop("screen_unreadable", SCREEN_UNREADABLE)
+            cut_point("unconfirmed_asset_request")
             asked = request(f"{base}/v1/assets", "POST", headers=auth, body={
                 "sha256": text("￼", sha), "bytes": Number(text("￼", size)), "content_type": "image/jpeg",
             })
@@ -551,7 +607,7 @@ def build(simulator=False, revision="r7", origin=PRODUCTION, variant="silent"):
                     # Final: the same picture is always too large.
                     finish("too_large", SCREEN_TOO_LARGE)
                 with b.when(b.match(ask, json_string("asset_id", ASSET)), 101):
-                    stop("upload_unfinished", UPLOAD_RETRY)
+                    stop("upload_unfinished", UPLOAD_RETRY.format(name=name))
                 b.extract("资产", ask, json_string("asset_id", ASSET))
                 stage("附件申请：已受理")
                 with b.when(b.match(ask, result("upload"))):
@@ -563,14 +619,16 @@ def build(simulator=False, revision="r7", origin=PRODUCTION, variant="silent"):
                                   WFGetDictionaryValueType="Value", WFDictionaryKey="upload_url")
                     upload_url = b.val(text("￼", found))
                     with b.when(b.match(upload_url, rf"\A{UPLOAD_URL}\z"), 101):
-                        stop("upload_unfinished", UPLOAD_RETRY)
+                        stop("upload_unfinished", UPLOAD_RETRY.format(name=name))
+                    cut_point("unconfirmed_upload")
                     put = request(text("￼", upload_url), "PUT", headers={"Content-Type": "image/jpeg"}, file=screen)
                     # Success is an empty 204; Core answers every failure with an error object.
                     with b.when(b.match(b.val(text("￼", put)), r'"error"\s*:')):
-                        stop("upload_unfinished", UPLOAD_RETRY)
+                        stop("upload_unfinished", UPLOAD_RETRY.format(name=name))
+                    cut_point("unconfirmed_asset_complete")
                     done = request(text(f"{base}/v1/assets/￼/complete", variable("资产")), "POST", headers=auth)
                     with b.when(b.match(b.val(text("￼", done)), r'"error"\s*:')):
-                        stop("upload_unfinished", UPLOAD_RETRY)
+                        stop("upload_unfinished", UPLOAD_RETRY.format(name=name))
                     stage("附件：已上传")
 
         with b.when(variable("凭据"), 5, "—"):
@@ -601,6 +659,19 @@ def build(simulator=False, revision="r7", origin=PRODUCTION, variant="silent"):
                 # Require both an outcome and a real item ID. HTTP status alone
                 # cannot distinguish a proxy page from a Core result in Shortcuts.
                 # A replay of a lost receipt (same key) returns the first answer.
+                if debug:
+                    # Debug line: Core's status and message_key, and only the last 6 characters
+                    # of item_id.
+                    for label, key, pattern in (("status", "status", r"[a-z_]+"), ("message_key", "message_key", r"[a-z_]+")):
+                        b.assign(label, "—")
+                        with b.when(b.match(receipt, json_string(key, pattern))):
+                            b.extract(label, receipt, json_string(key, pattern))
+                    tail = rf'\A[\s\S]*?(?<!\\)"item_id"\s*:\s*"itm_[A-Za-z0-9_-]*?([A-Za-z0-9_-]{{6}})"[\s\S]*\z'
+                    b.assign("条目尾号", "—")
+                    with b.when(b.match(receipt, tail)):
+                        b.extract("条目尾号", receipt, tail)
+                    stage("Core：status=", variable("status"), " message_key=", variable("message_key"),
+                          " item_id 末 6 位=", variable("条目尾号"))
                 with b.when(b.match(receipt, json_string("item_id", r"itm_[A-Za-z0-9_-]+"))):
                     with b.when(variable("种类"), 4, "image") as link_receipt:
                         with b.when(b.match(receipt, result("saved"))):
@@ -619,23 +690,28 @@ def build(simulator=False, revision="r7", origin=PRODUCTION, variant="silent"):
                         with b.when(b.match(receipt, result("duplicate"))):
                             b.assign("回执", DUPLICATE)
                             b.assign("结果码", "duplicate")
+                            with b.when(variable("来源"), 4, "剪贴板"):
+                                b.assign("回执", CLIP_DUPLICATE)
                 with b.when(variable("结果码"), 4, "—"):
-                    stop("no_receipt", RETRY)
+                    stop("no_receipt", RETRY.format(name=name))
                 if debug:
                     finish(variable("结果码"), variable("回执"))
                 else:
-                    # Silent: a full success or a duplicate says nothing. A partial save says what
-                    # is missing; the run that completes the first approval says it once.
+                    # Release: a full success or a duplicate says nothing. A partial save says what
+                    # is missing, a clipboard link already saved says so, and the run that
+                    # completes the first approval says it once.
                     b.assign("提示", "—")
                     with b.when(variable("授权回跳"), 4, "1"):
                         b.assign("提示", compose(PAIRED, variable("回执")))
                     with b.when(variable("结果码"), 4, "saved_without_image_quota"):
                         b.assign("提示", compose(variable("回执")))
+                    with b.when(variable("回执"), 4, CLIP_DUPLICATE):
+                        b.assign("提示", compose(variable("回执")))
                     with b.when(variable("提示"), 5, "—") as quiet:
                         finish(variable("结果码"), variable("提示"))
                         quiet()
                         finish(variable("结果码"), None)
-    stop("pair_pending", PAIR_RETRY)
+    stop("pair_pending", PAIR_RETRY.format(name=name))
     b.add("nothing")
     icon = 4282601983 if debug else 4292093695
     return {
@@ -643,7 +719,7 @@ def build(simulator=False, revision="r7", origin=PRODUCTION, variant="silent"):
         "WFWorkflowMinimumClientVersion": 900,
         "WFWorkflowMinimumClientVersionString": "900",
         "WFWorkflowIcon": {"WFWorkflowIconStartColor": icon, "WFWorkflowIconGlyphNumber": 59511},
-        "WFWorkflowImportQuestions": [] if debug else [{
+        "WFWorkflowImportQuestions": [{
             "ActionIndex": setting_index, "Category": "Parameter", "ParameterKey": "WFTextActionText",
             "DefaultValue": NO_URL_DEFAULT, "Text": NO_URL_QUESTION,
         }],
@@ -659,9 +735,9 @@ def build(simulator=False, revision="r7", origin=PRODUCTION, variant="silent"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--revision", choices=("r7",), default="r7")
-    parser.add_argument("--variant", choices=("silent", "debug"), default="silent",
-                        help=f"silent: 「{RELEASE_NAME}」, the daily one; debug: 「{DEBUG_NAME}」")
+    parser.add_argument("--revision", choices=("r7.1",), default="r7.1")
+    parser.add_argument("--variant", choices=("release", "silent", "debug"), default="release",
+                        help=f"release (silent is the same): 「{RELEASE_NAME}」, the daily one; debug: 「{DEBUG_NAME}」")
     parser.add_argument("--origin", default=PRODUCTION, help="HTTPS origin of the approved KeepEssence environment")
     parser.add_argument("--simulator-fixture", action="store_true", help="Test-only loopback transport and temporary state")
     args = parser.parse_args()
@@ -671,5 +747,6 @@ if __name__ == "__main__":
         parser.error("--origin must be an HTTPS origin with no account information, path, query or fragment")
     if args.simulator_fixture and args.origin != PRODUCTION:
         parser.error("--simulator-fixture always uses its own loopback origin")
-    workflow = build(args.simulator_fixture, args.revision, args.origin.rstrip("/"), args.variant)
+    variant = "release" if args.variant == "silent" else args.variant
+    workflow = build(args.simulator_fixture, args.revision, args.origin.rstrip("/"), variant)
     args.output.write_bytes(plistlib.dumps(workflow, fmt=plistlib.FMT_BINARY))

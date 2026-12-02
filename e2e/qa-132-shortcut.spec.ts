@@ -32,7 +32,7 @@ test("#132: signed out, sign in, allow: the page runs the shortcut back with the
   await expect(page.locator('input[name="tier"]')).toHaveCount(1);
   await page.getByRole("button", { name: "允许" }).click();
   await expect(page.getByTestId("approve-result")).toHaveText(
-    `已允许。正在回到「快捷指令」存入刚才的链接。没有自动回去，就点下面的按钮，或在「快捷指令」里运行一次「${NAME}」。`,
+    `已允许。正在回到「快捷指令」存入刚才的内容。没有自动回去，就点下面的按钮，或在「快捷指令」里运行一次「${NAME}」。`,
   );
   await expect(page.getByTestId("shortcut-return")).toHaveAttribute("href", back(NAME, made.code));
   await expect(page.getByTestId("shortcut-return")).toHaveText("回到快捷指令");
@@ -61,6 +61,21 @@ test("#132: a numbered test build is run back by its own name", async ({ page, r
   await signIn(page, `/approve?code=${made.code}&from=shortcut&name=${encodeURIComponent("存入 KeepEssence r5")}`);
   await page.getByRole("button", { name: "允许" }).click();
   await expect(page.getByTestId("shortcut-return")).toHaveAttribute("href", back("存入 KeepEssence r5", made.code));
+});
+
+test("#132 r7: the debug build is run back by its own exact name, and only that one", async ({ page, request }) => {
+  await reset(request);
+  const DEBUG = `${NAME} 调试`;
+  const made = await shortcutCode(request);
+  await signIn(page, `/approve?code=${made.code}&from=shortcut&name=${encodeURIComponent(DEBUG)}`);
+  await page.getByRole("button", { name: "允许" }).click();
+  await expect(page.getByTestId("shortcut-return")).toHaveAttribute("href", back(DEBUG, made.code));
+  for (const near of [`${NAME} 调试版`, `${NAME}（调试）`, `${NAME} Debug`, `${NAME} 调试 `]) {
+    const other = await shortcutCode(request);
+    await page.goto(`/approve?code=${other.code}&from=shortcut&name=${encodeURIComponent(near)}`);
+    await page.getByRole("button", { name: "允许" }).click();
+    await expect(page.getByTestId("shortcut-return")).toHaveAttribute("href", back(NAME, other.code));
+  }
 });
 
 test("#132: without from=shortcut, or for another client or tier, approving is as before", async ({ page, request }) => {
