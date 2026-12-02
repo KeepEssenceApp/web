@@ -67,6 +67,32 @@ describe("connect credential: the default way beside it", () => {
     expect(zh["connect.self.for"]).toContain(`「${zh["step.deep_dive"]}」`);
     expect(en["connect.self.for"]).toContain(en["step.deep_dive"]);
   });
+
+  it("speaks of both kinds wherever the page of an agent you run yourself says the kind: the line at the top, the list, what comes next", () => {
+    const page = read("src/pages/AssistantsPage.tsx");
+    // Whichever kind is picked on the allow page; the three chat products are chat and nothing else.
+    expect(page).toContain('{ id: "self", name: null, kinds: ["scheduled", "chat"], steps: 3, notes: 0 },');
+    expect(page.match(/kinds: \["chat"\], steps: \d, notes: \d \}/g)).toHaveLength(3);
+    expect(page).not.toMatch(/\bp\.kind\b/);
+    // The list: the kind chosen on the allow page, one or the other, in the words the list shows.
+    expect(zh["connect.after.in_list.text.self"]).toBe("出现你起的名字，写着你在允许页选的「{scheduled}」或「{chat}」和它能干的步骤，状态是「{never}」。名字出现，只说明你点过「允许」；它第一次连上来，状态才变成「某某时间来过」，这只说明它连上过，不说明某一次调用成功。");
+    expect(en["connect.after.in_list.text.self"]).toBe("A row appears with the name you gave it, marked “{scheduled}” or “{chat}” as you chose on the allow page, with the steps it may do, and its status reads “{never}”. The name appearing only means you pressed Allow; once it has connected for the first time, the status changes to when it came, which only says it connected, not that a call worked.");
+    for (const d of [zh, en]) {
+      const said = fill(d["connect.after.in_list.text.self"], { scheduled: d["assistant.scheduled"], chat: d["assistant.chat"], never: d["status.never"] });
+      expect(said).not.toMatch(/[{}]/);
+      for (const word of [d["assistant.scheduled"], d["assistant.chat"], d["status.never"]]) expect(said).toContain(word);
+    }
+    // Apart from the kind it is the sentence the other products have: what a name in the list does and does not say.
+    const tail = (s: string, from: string) => s.slice(s.indexOf(from));
+    expect(tail(zh["connect.after.in_list.text.self"], "和它能干的步骤")).toBe(tail(zh["connect.after.in_list.text"], "和它能干的步骤"));
+    expect(tail(en["connect.after.in_list.text.self"], "its status reads")).toBe(tail(en["connect.after.in_list.text"], "its status reads"));
+    // What comes next: the two sentences as they were, each led by the kind it is for.
+    expect(zh["connect.after.next.scheduled"]).toBe("在「{roles}」里把它选作解读、每日摘要或精读的助手，才会有活分给它。");
+    expect(zh["connect.after.next.chat"]).toBe("要让「深挖」缺省找它：在「{roles}」里把「{role}」选成它。不选也行，点「深挖」时可以现选。");
+    expect(en["connect.after.next.scheduled"]).toBe("Under “{roles}”, choose it for the analysis, the daily digest or the deep read; only then is work given to it.");
+    expect(en["connect.after.next.chat"]).toBe("To make Deep dive look for it by default, choose it as “{role}” under “{roles}”. You can also leave that and choose it when you press Deep dive.");
+    expect([zh["connect.after.next.of_kind"], en["connect.after.next.of_kind"]]).toEqual(["{kind}：{text}", "{kind}: {text}"]);
+  });
 });
 
 describe("connect credential: the request", () => {

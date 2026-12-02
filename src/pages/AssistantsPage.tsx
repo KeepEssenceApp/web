@@ -1,3 +1,4 @@
+import { Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { PageHead } from "../components/Shell";
@@ -8,7 +9,7 @@ import { exportFileName, localDate, notesFileName, notesMarkdown } from "../expo
 import { copyText, downloadText, errText, say, sayError, unsayError, useBusy, useLoad } from "../lib";
 import { go } from "../router";
 import { accountDeleted, dropSession, refresh, session } from "../session";
-import type { Assistant, AssistantUsage, Device, ExportDoc, Lang, Role, Settings, Step, Tier } from "../types";
+import type { Assistant, AssistantKind, AssistantUsage, Device, ExportDoc, Lang, Role, Settings, Step, Tier } from "../types";
 import { askAndSubscribe, pushSupport } from "../push";
 import { ConnectCredential } from "./ConnectCredential";
 import { useStore } from "../store";
@@ -341,12 +342,17 @@ type Choice = Product | "header";
 // Only products whose steps were read in the vendor's own guide get a tab (rule D13: no made-up
 // steps). A tab is not a claim that it was connected with a real account: product/connect.md keeps
 // that status, and the page never says "verified" (internal-qa #118). `notes` counts connect.<id>.note.<n>.
-const PRODUCTS: { id: Product; name: string | null; kind: "chat" | "scheduled"; steps: number; notes: number }[] = [
-  { id: "claude", name: "Claude", kind: "chat", steps: 5, notes: 2 },
-  { id: "chatgpt", name: "ChatGPT", kind: "chat", steps: 4, notes: 1 },
-  { id: "gemini", name: "Gemini", kind: "chat", steps: 4, notes: 1 },
-  { id: "self", name: null, kind: "scheduled", steps: 3, notes: 0 },
+// `kinds`: the kind of assistant the product's way ends in. A chat product is always chat. An agent the user runs
+// themselves is whichever kind they pick on the allow page (spec product/connect.md: both kinds go this way), so its
+// page speaks of both wherever the kind is said: the line at the top, the list, and what comes next (web#75, E).
+const PRODUCTS: { id: Product; name: string | null; kinds: AssistantKind[]; steps: number; notes: number }[] = [
+  { id: "claude", name: "Claude", kinds: ["chat"], steps: 5, notes: 2 },
+  { id: "chatgpt", name: "ChatGPT", kinds: ["chat"], steps: 4, notes: 1 },
+  { id: "gemini", name: "Gemini", kinds: ["chat"], steps: 4, notes: 1 },
+  { id: "self", name: null, kinds: ["scheduled", "chat"], steps: 3, notes: 0 },
 ];
+/** "Chat · Deep dive": a kind of assistant and the steps one of that kind can be allowed. */
+const kindLine = (kind: AssistantKind) => [t(`assistant.${kind}`), ...(kind === "chat" ? (["deep_dive"] as Step[]) : STEPS).map((s) => t(`step.${s}`))].join(" · ");
 // Products not checked yet are named in one line under the tabs, and nothing more.
 const NOT_VERIFIED = ["Muse"];
 
@@ -404,8 +410,13 @@ function Connect() {
           <ConnectCredential address={list.data?.connect_url ?? null} onDefault={() => setChoice("self")} onMade={list.reload} />
         ) : (
         <div class="stack guide" role="tabpanel" data-product={product}>
-          <p class="quiet small">
-            {[t(p.kind === "chat" ? "assistant.chat" : "assistant.scheduled"), ...(p.kind === "chat" ? (["deep_dive"] as Step[]) : STEPS).map((s) => t(`step.${s}`))].join(" · ")}
+          <p class="quiet small" data-testid="connect-kinds">
+            {p.kinds.map((kind, i) => (
+              <Fragment key={kind}>
+                {i > 0 && <br />}
+                <span data-kind={kind}>{kindLine(kind)}</span>
+              </Fragment>
+            ))}
           </p>
           {product === "claude" && <p data-testid="connect-first">{t("connect.first")}</p>}
           <div class="stack tight address-block" data-testid="connect-address-block">
@@ -448,7 +459,7 @@ function Connect() {
                 <dt>{t("connect.after.at", { name })}</dt>
                 <dd>
                   {t(k("done"))}
-                  {p.kind === "chat" && (
+                  {!p.kinds.includes("scheduled") && (
                     <>
                       <br />
                       {t("connect.done.result")}
@@ -458,11 +469,26 @@ function Connect() {
               </div>
               <div data-after="list">
                 <dt>{t("connect.after.in_list", labels)}</dt>
-                <dd>{t("connect.after.in_list.text", { kind: t(p.kind === "chat" ? "assistant.chat" : "assistant.scheduled"), never: labels.never })}</dd>
+                <dd>
+                  {p.kinds.length === 1
+                    ? t("connect.after.in_list.text", { kind: t(`assistant.${p.kinds[0]}`), never: labels.never })
+                    : t("connect.after.in_list.text.self", { scheduled: t("assistant.scheduled"), chat: t("assistant.chat"), never: labels.never })}
+                </dd>
               </div>
               <div data-after="next">
                 <dt>{t("connect.after.next")}</dt>
-                <dd>{t(p.kind === "chat" ? "connect.after.next.chat" : "connect.after.next.scheduled", labels)}</dd>
+                <dd>
+                  {/* One kind: its sentence. Both: each on its own line, led by the kind it is for; only the scheduled
+                      kind is given scheduled work, a chat one is called while the user talks to it. */}
+                  {p.kinds.length === 1
+                    ? t(`connect.after.next.${p.kinds[0]}`, labels)
+                    : p.kinds.map((kind, i) => (
+                        <Fragment key={kind}>
+                          {i > 0 && <br />}
+                          <span data-kind={kind}>{t("connect.after.next.of_kind", { kind: t(`assistant.${kind}`), text: t(`connect.after.next.${kind}`, labels) })}</span>
+                        </Fragment>
+                      ))}
+                </dd>
               </div>
             </dl>
           </div>

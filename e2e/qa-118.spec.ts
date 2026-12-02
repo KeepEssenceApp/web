@@ -115,9 +115,16 @@ test("#118: after Allow, both ends are named, and the three ways it does not con
     await expect(after.locator("[data-after]")).toHaveCount(3);
     await expect(after.locator('[data-after="product"] dt')).toHaveText(chat ? `在 ${name}` : "在 你的 agent");
     await expect(after.locator('[data-after="list"] dt')).toHaveText("在「助手」");
-    await expect(after.locator('[data-after="list"] dd')).toContainText(`写着「${chat ? "对话型" : "定时型"}」和它能干的步骤，状态是「还没来过」`);
+    // An agent the user runs themselves is whichever kind was picked on the allow page: the page says both (web#75, E).
+    await expect(after.locator('[data-after="list"] dd')).toContainText(`写着${chat ? "「对话型」" : "你在允许页选的「定时型」或「对话型」"}和它能干的步骤，状态是「还没来过」`);
     await expect(after.locator('[data-after="list"] dd')).toContainText("名字出现，只说明你点过「允许」");
-    await expect(after.locator('[data-after="next"] dd')).toContainText(chat ? "「谁做哪一步」里把「缺省深挖助手」选成它" : "「谁做哪一步」里把它选作解读、每日摘要或精读的助手");
+    await expect(after.locator('[data-after="next"] dd')).toContainText("「谁做哪一步」里把「缺省深挖助手」选成它");
+    if (!chat) {
+      await expect(after.locator('[data-after="next"] dd')).toContainText("定时型：在「谁做哪一步」里把它选作解读、每日摘要或精读的助手");
+      await expect(after.locator('[data-after="next"] dd')).toContainText("对话型：要让「深挖」缺省找它");
+    } else {
+      await expect(after.locator('[data-after="next"] dd')).not.toContainText("选作解读、每日摘要或精读的助手");
+    }
 
     const failed = page.getByTestId("connect-failed");
     await expect(failed.locator("li")).toHaveCount(3);
@@ -267,7 +274,7 @@ test("#118: the English page uses the English labels", async ({ page }) => {
   await expect(page.getByTestId("connect-back")).toHaveText("Back to Assistants");
   await page.getByRole("tab", { name: SELF.en, exact: true }).click();
   await expect(after.locator('[data-after="product"] dt')).toHaveText("In your agent");
-  await expect(after.locator('[data-after="list"] dd')).toContainText("marked “Scheduled”");
+  await expect(after.locator('[data-after="list"] dd')).toContainText("marked “Scheduled” or “Chat” as you chose on the allow page, with the steps it may do");
   // Nothing says verified, apart from the one line that says it is not.
   const body = (await page.locator(".connect").innerText()).replace(await page.getByTestId("not-verified").innerText(), "");
   expect(body).not.toMatch(/verified/i);

@@ -428,6 +428,12 @@ const MORE = {
     keep: "继续用内置助手",
     selfFor: "你自己运行的 agent，定时型、对话型都走这条路：支持 MCP 的 Streamable HTTP 和 OAuth，并且能在它的 MCP 配置里加远程服务器。对话型的在允许页只勾「深挖」。凭据由它自己接收、保存、续用，你不用复制粘贴。",
     self3: "定时型：给它设一个定时任务，每次来先问有什么活，认领，做完交回。对话型不用设：你和它聊的时候，它直接调用。",
+    kindLines: ["定时型 · 解读 · 每日摘要 · 精读 · 深挖", "对话型 · 深挖"],
+    selfList: "出现你起的名字，写着你在允许页选的「定时型」或「对话型」和它能干的步骤，状态是「还没来过」。名字出现，只说明你点过「允许」；它第一次连上来，状态才变成「某某时间来过」，这只说明它连上过，不说明某一次调用成功。",
+    selfNext: ["定时型：在「谁做哪一步」里把它选作解读、每日摘要或精读的助手，才会有活分给它。", "对话型：要让「深挖」缺省找它：在「谁做哪一步」里把「缺省深挖助手」选成它。不选也行，点「深挖」时可以现选。"],
+    onlyScheduled: "写着「定时型」和它能干的步骤",
+    chatList: "出现你起的名字，写着「对话型」和它能干的步骤，状态是「还没来过」。名字出现，只说明你点过「允许」；它第一次连上来，状态才变成「某某时间来过」，这只说明它连上过，不说明某一次调用成功。",
+    chatNext: "要让「深挖」缺省找它：在「谁做哪一步」里把「缺省深挖助手」选成它。不选也行，点「深挖」时可以现选。",
   },
   en: {
     copied: "Copied.",
@@ -440,6 +446,12 @@ const MORE = {
     keep: "Keep using the built-in assistant",
     selfFor: "An agent you run yourself, scheduled or chat: it supports MCP over Streamable HTTP and OAuth, and its MCP configuration can take a remote server. For a chat agent, tick only Deep dive on the allow page. It receives, keeps and renews its own credential; you copy and paste nothing.",
     self3: "Scheduled: give it a timetable; on every visit it asks for work, claims it, and hands the results back. A chat agent needs none: it calls directly while you talk to it.",
+    kindLines: ["Scheduled · Analysis · Daily digest · Deep read · Deep dive", "Chat · Deep dive"],
+    selfList: "A row appears with the name you gave it, marked “Scheduled” or “Chat” as you chose on the allow page, with the steps it may do, and its status reads “has not come yet”. The name appearing only means you pressed Allow; once it has connected for the first time, the status changes to when it came, which only says it connected, not that a call worked.",
+    selfNext: ["Scheduled: Under “Who does which step”, choose it for the analysis, the daily digest or the deep read; only then is work given to it.", "Chat: To make Deep dive look for it by default, choose it as “Default assistant for a deep dive” under “Who does which step”. You can also leave that and choose it when you press Deep dive."],
+    onlyScheduled: "marked “Scheduled” and the steps it may do",
+    chatList: "A row appears with the name you gave it, marked “Chat” and the steps it may do, and its status reads “has not come yet”. The name appearing only means you pressed Allow; once it has connected for the first time, the status changes to when it came, which only says it connected, not that a call worked.",
+    chatNext: "To make Deep dive look for it by default, choose it as “Default assistant for a deep dive” under “Who does which step”. You can also leave that and choose it when you press Deep dive.",
   },
 } as const;
 
@@ -683,6 +695,50 @@ for (const lang of ["zh", "en"] as const) {
     await expect(page.locator(".guide-steps li")).toHaveCount(3);
     await expect(page.locator(".guide-steps li").nth(2)).toHaveText(m.self3);
     expect(await fits(page)).toBe(true);
+  });
+
+  // web#75, Project 7348539574 section 3. The kind is picked on the allow page, so the page of an agent the user runs
+  // says both wherever it says the kind; it used to say "Scheduled" in all three places, and told a chat agent's user
+  // to give it the analysis, the daily digest or the deep read.
+  test(`core#43 E: for an agent you run yourself the kind line, the list and what comes next speak of both kinds, and a chat product's page is as it was (${lang})`, async ({ page }) => {
+    await pickLang(page, lang);
+    await signIn(page, "/assistants/connect");
+    await page.getByRole("tab", { name: w.self, exact: true }).click();
+    const self = page.locator('[role="tabpanel"][data-product="self"]');
+    const tops = (els: (HTMLElement | SVGElement)[]) => els.map((el) => Math.round(el.getBoundingClientRect().top));
+
+    // 1. The line at the top: one line for each kind, with the steps that kind can be allowed.
+    const kinds = self.getByTestId("connect-kinds").locator("[data-kind]");
+    await expect(kinds).toHaveText([...m.kindLines]);
+    expect(await kinds.evaluateAll((els) => els.map((el) => el.getAttribute("data-kind")))).toEqual(["scheduled", "chat"]);
+    const kindTops = await kinds.evaluateAll(tops);
+    expect(kindTops[1]).toBeGreaterThan(kindTops[0]);
+
+    // 2. The list: the kind picked on the allow page, one or the other. No sentence expects a scheduled one alone.
+    const after = self.getByTestId("connect-after");
+    await expect(after.locator('[data-after="list"] dd')).toHaveText(m.selfList);
+    expect(await self.innerText()).not.toContain(m.onlyScheduled);
+
+    // 3. What comes next: each kind's own sentence on its own line, led by the kind. Only the scheduled one is told
+    //    to be given scheduled work; the chat one is told about the deep dive.
+    const next = after.locator('[data-after="next"] dd [data-kind]');
+    await expect(next).toHaveText([...m.selfNext]);
+    expect(await next.evaluateAll((els) => els.map((el) => el.getAttribute("data-kind")))).toEqual(["scheduled", "chat"]);
+    const nextTops = await next.evaluateAll(tops);
+    expect(nextTops[1]).toBeGreaterThan(nextTops[0]);
+    await expect(after.locator('[data-after="next"] dd')).toHaveText(m.selfNext.join(""));
+    expect(await fits(page)).toBe(true);
+
+    // A chat product's page says one kind in the same three places, in the words it had.
+    for (const name of ["Claude", "ChatGPT", "Gemini"]) {
+      await page.getByRole("tab", { name, exact: true }).click();
+      const panel = page.locator(`[role="tabpanel"][data-product="${name.toLowerCase()}"]`);
+      await expect(panel.getByTestId("connect-kinds")).toHaveText(m.kindLines[1]);
+      await expect(panel.getByTestId("connect-kinds").locator("[data-kind]")).toHaveCount(1);
+      await expect(panel.locator('[data-after="list"] dd')).toHaveText(m.chatList);
+      await expect(panel.locator('[data-after="next"] dd')).toHaveText(m.chatNext);
+      await expect(panel.locator('[data-after="next"] dd [data-kind]')).toHaveCount(0);
+    }
   });
 
   test(`core#43 F: the fallback ends, before and after creating, with the way back to Assistants and to the built-in assistant (${lang})`, async ({ page }) => {
