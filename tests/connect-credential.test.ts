@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { zh } from "../src/i18n/zh";
 import { en } from "../src/i18n/en";
+import { fill } from "../src/i18n/fill";
 import { read, walk } from "./helpers";
 
 const FORM = "src/pages/ConnectCredential.tsx";
@@ -141,8 +142,18 @@ describe("connect credential: where it may be", () => {
     // A request that was on its way across a leave shows a sentence, not the credential.
     expect(form).toContain("if (asked !== leaves.current) {");
     expect(form.indexOf("if (asked !== leaves.current) {")).toBeLessThan(form.indexOf("onMade({ name: answer.assistant.name, secret: answer.credential })"));
-    expect(zh["connect.header.left"]).toBe("这条接入凭据已经创建，但你中途离开过这一页，所以不再显示。到助手列表里撤销这只助手，再创建一条新的。");
-    expect(en["connect.header.left"]).toBe("The connect credential was created, but you left this page meanwhile, so it is not shown. Revoke that assistant in the list and create a new one.");
+    expect(zh["connect.header.left"]).toBe("这条接入凭据已经创建，但你中途离开过这一页，所以不再显示。到「{list}」里撤销「{name}」，再创建一条新的。");
+    expect(en["connect.header.left"]).toBe("The connect credential was created, but you left this page before it arrived, so it is not shown. Revoke “{name}” in “{list}” and create a new one.");
+    // It is filled where it is said: with the list's own name, and with the name the core gave back, not what is in the box.
+    expect(form).toContain('setFail(t("connect.header.left", { list: t("set.assistants"), name: answer.assistant.name }));');
+    // What the user reads has no placeholder left in it, and names the list and the assistant (a made-up one here).
+    const said = (d: typeof zh, name: string) => fill(d["connect.header.left"], { list: d["set.assistants"], name });
+    expect(said(zh, "编出来的助手")).toBe("这条接入凭据已经创建，但你中途离开过这一页，所以不再显示。到「助手」里撤销「编出来的助手」，再创建一条新的。");
+    expect(said(en, "Made-up Helper")).toBe("The connect credential was created, but you left this page before it arrived, so it is not shown. Revoke “Made-up Helper” in “Assistants” and create a new one.");
+    for (const text of [said(zh, "编出来的助手"), said(en, "Made-up Helper")]) expect(text).not.toMatch(/[{}]/);
+    // In that branch the assistant's name is all that is taken from the answer: not the credential.
+    const branch = form.slice(form.indexOf("if (asked !== leaves.current) {"), form.indexOf("onMade({ name: answer.assistant.name, secret: answer.credential })"));
+    expect(branch.match(/\banswer\.[\w.]+/g)).toEqual(["answer.assistant.name"]);
   });
 
   it("keeps the address it once read, and reads it again on its own without creating anything", () => {
@@ -150,8 +161,12 @@ describe("connect credential: where it may be", () => {
     expect(form).toContain("<Shown made={made} address={known.current ?? recovered} onAddress={setRecovered} />");
     // The only requests of this file: one that creates, in the form, and one that reads the list, in the result.
     expect(form.match(/\bapi\.\w+\(/g)).toEqual(["api.createConnectCredential(", "api.assistants("]);
-    expect(zh["connect.header.address_unread"]).toBe("接入地址还没读到。再读一次不会再创建什么。");
-    expect(en["connect.header.address_unread"]).toBe("The connect address has not been read yet. Reading it again creates nothing.");
+    expect(zh["connect.header.address_unread"]).toBe("接入地址没读到。按「再试一次」只重新读地址，不会再创建接入凭据。");
+    expect(en["connect.header.address_unread"]).toBe("The connect address could not be read. “Try again” only reads it again; it does not create another connect credential.");
+    // The button it names is the one under it, by the dictionary's own word for it.
+    expect(form).toContain('{t("today.unknown_retry")}');
+    expect(zh["connect.header.address_unread"]).toContain(`「${zh["today.unknown_retry"]}」`);
+    expect(en["connect.header.address_unread"]).toContain(`“${en["today.unknown_retry"]}”`);
   });
 
   it("ends, before and after creating, with the way back to Assistants and to the built-in assistant", () => {

@@ -97,9 +97,10 @@ function Form({ onDefault, onMade, leaves }: { onDefault: () => void; onMade: (m
       const answer = await api.createConnectCredential({ name: name.trim(), kind, steps: chosen });
       // The page was left for another one of the app while the core answered: nothing is shown anywhere.
       if (!here.current) return;
-      // The document was left and brought back meanwhile: what the core made exists, and is not shown.
+      // The document was left and brought back meanwhile: what the core made exists, and is not shown. The sentence
+      // names it by the name the core gave back, the one it has in the list; nothing else of the answer is used here.
       if (asked !== leaves.current) {
-        setFail(t("connect.header.left"));
+        setFail(t("connect.header.left", { list: t("set.assistants"), name: answer.assistant.name }));
         setBusy(false);
         return;
       }

@@ -420,8 +420,10 @@ const MORE = {
   zh: {
     copied: "已复制。",
     copyFailed: "没复制成。请选中文字，手动复制。",
-    addressUnread: "接入地址还没读到。再读一次不会再创建什么。",
-    left: "这条接入凭据已经创建，但你中途离开过这一页，所以不再显示。到助手列表里撤销这只助手，再创建一条新的。",
+    addressUnread: "接入地址没读到。按「再试一次」只重新读地址，不会再创建接入凭据。",
+    left: (name: string) => `这条接入凭据已经创建，但你中途离开过这一页，所以不再显示。到「助手」里撤销「${name}」，再创建一条新的。`,
+    list: "助手",
+    madeUp: "编出来的助手",
     retry: "再试一次",
     keep: "继续用内置助手",
     selfFor: "你自己运行的 agent，定时型、对话型都走这条路：支持 MCP 的 Streamable HTTP 和 OAuth，并且能在它的 MCP 配置里加远程服务器。对话型的在允许页只勾「深挖」。凭据由它自己接收、保存、续用，你不用复制粘贴。",
@@ -430,8 +432,10 @@ const MORE = {
   en: {
     copied: "Copied.",
     copyFailed: "Could not copy. Select the text and copy it by hand.",
-    addressUnread: "The connect address has not been read yet. Reading it again creates nothing.",
-    left: "The connect credential was created, but you left this page meanwhile, so it is not shown. Revoke that assistant in the list and create a new one.",
+    addressUnread: "The connect address could not be read. “Try again” only reads it again; it does not create another connect credential.",
+    left: (name: string) => `The connect credential was created, but you left this page before it arrived, so it is not shown. Revoke “${name}” in “Assistants” and create a new one.`,
+    list: "Assistants",
+    madeUp: "Made-up Helper",
     retry: "Try again",
     keep: "Keep using the built-in assistant",
     selfFor: "An agent you run yourself, scheduled or chat: it supports MCP over Streamable HTTP and OAuth, and its MCP configuration can take a remote server. For a chat agent, tick only Deep dive on the allow page. It receives, keeps and renews its own credential; you copy and paste nothing.",
@@ -565,8 +569,10 @@ for (const lang of ["zh", "en"] as const) {
     await expect(page.getByTestId("header-address")).toHaveCount(0);
     await expect(page.getByTestId("header-address-unread")).toHaveText(m.addressUnread);
     await expect(made.getByRole("button", { name: w.copy })).toHaveCount(2);
+    // The sentence names the button under it, which keeps its name.
     const read = page.getByTestId("header-address-read");
     await expect(read).toHaveText(m.retry);
+    expect(m.addressUnread).toContain(lang === "zh" ? `「${m.retry}」` : `“${m.retry}”`);
     const listsBefore = seen.lists;
     await read.click();
     await expect(page.getByTestId("header-address")).toHaveText(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
@@ -618,34 +624,54 @@ for (const lang of ["zh", "en"] as const) {
     const seen = asked(page);
     await openChoice(page, lang);
     const form = page.getByTestId("header-form");
-    await form.locator('input[name="assistant-name"]').fill(w.name);
+    const box = form.locator('input[name="assistant-name"]');
+    // A made-up name, so the sentence can only have it from this creating.
+    await box.fill(m.madeUp);
     // The core takes its time over the next requests.
     await request.post("/__test/delay", { data: { ms: 1200 } });
     const answered = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/v1/assistants/credentials");
     await form.getByRole("button", { name: w.create }).click();
     await expect(form.getByRole("button", { name: w.create })).toBeDisabled();
-    // The document is left and shown again while the answer is on its way.
+    // While the answer is on its way the box is given other words, and the document is left and shown again.
+    await box.fill(`${m.madeUp} (2)`);
     await page.evaluate(() => {
       dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
       dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
     });
-    expect((await answered).status()).toBe(201);
+    const answer = await answered;
+    expect(answer.status()).toBe(201);
+    expect((await answer.json()).assistant.name).toBe(m.madeUp);
     await request.post("/__test/delay", { data: { ms: 0 } });
 
-    await expect(form.locator('[role="alert"]')).toHaveText(m.left);
+    // The sentence names the list by the name it has on the page and the assistant by the name the core gave back,
+    // not by what the box holds now; nothing of it is a placeholder.
+    const alert = form.locator('[role="alert"]');
+    await expect(alert).toHaveText(m.left(m.madeUp));
+    const said = await alert.innerText();
+    expect(said).toContain(lang === "zh" ? `「${m.list}」` : `“${m.list}”`);
+    expect(said).toContain(lang === "zh" ? `「${m.madeUp}」` : `“${m.madeUp}”`);
+    expect(said).not.toMatch(/[{}]/);
+    expect(said).not.toContain("(2)");
+    await expect(box).toHaveValue(`${m.madeUp} (2)`);
+    // Nothing that is shown once is on the page: not the credential, not the header line.
     await expect(page.getByTestId("header-made")).toHaveCount(0);
+    await expect(page.locator("[data-once]")).toHaveCount(0);
     expect(await page.content()).not.toMatch(anyCredential);
+    expect(await page.locator("body").innerText()).not.toMatch(anyCredential);
     // The button is free again, and pressing nothing more happened on its own.
     await expect(form.getByRole("button", { name: w.create })).toBeEnabled();
     expect(seen.creates).toBe(1);
-    // What the core made is in the list, marked, where it can be revoked as the sentence says.
+    // What the core made is in the list the sentence names, under the name the sentence gives, marked, and can be
+    // revoked there as it says.
     expect((await state(request)).counts.connect_credentials).toBe(1);
     await page.getByTestId("connect-back").click();
-    const row = page.locator("[data-assistant]").filter({ hasText: w.name });
+    await expect(page.getByRole("heading", { name: m.list, exact: true })).toBeVisible();
+    const row = page.locator("[data-assistant]").filter({ hasText: m.madeUp });
+    await expect(row).toHaveCount(1);
     await expect(row.getByTestId("fixed-credential")).toHaveText(w.mark);
     await row.getByRole("button", { name: w.revoke }).click();
     await row.getByRole("alertdialog").getByRole("button", { name: w.revoke }).click();
-    await expect(page.locator("[data-assistant]").filter({ hasText: w.name })).toHaveCount(0);
+    await expect(page.locator("[data-assistant]").filter({ hasText: m.madeUp })).toHaveCount(0);
     expect((await state(request)).counts.connect_credentials).toBe(0);
   });
 
