@@ -265,7 +265,9 @@ test("QA #13: with no assistant for deep reads or deep dives, the dialog says wh
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("button", { name: "加入深挖队列" })).toBeVisible();
   await expect(sheet.getByTestId("queue-hint")).toContainText("还没有能精读或深挖的助手");
-  await expect(sheet.getByTestId("queue-hint")).toContainText("在队列里期间它不会删除");
+  // What queueing does is said as far as it goes: the usual clean-up is put on hold. Not "it is not deleted" (web#81).
+  await expect(sheet.getByTestId("queue-hint")).toContainText("现在加入队列只是暂缓它的普通到期清理");
+  await expect(sheet.getByTestId("queue-hint")).not.toContainText("不会删除");
   await expect(sheet.getByTestId("queue-hint")).toContainText("没有人会读它");
   // "Go now" is not there at all, and nothing claims a deep read will happen.
   await expect(sheet.getByRole("button", { name: "开始深挖" })).toHaveCount(0);

@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { shared, t } from "../i18n";
+import { waitingLifeOf } from "../item-life";
 import { isTouch, say, sayError } from "../lib";
 import { meta, refresh } from "../session";
 import { createStore, useStore } from "../store";
@@ -272,14 +273,11 @@ export function WaitingRow({ item, selected = false }: { item: Item; selected?: 
   // The video of the post is being read: the analysis waits for it, and the row says so (#103).
   const reading = item.video_state === "reading" ? shared(rules?.video?.reading) || null : null;
   // Not sorted yet: how long it is kept is not decided, so no number of days is shown (QA #32).
-  if (item.stage === "saved") {
-    facts.push(t("today.just_saved"));
-    if (item.pinned) facts.push(t("today.kept"));
-  } else {
-    if (item.dispatch_to) facts.push(t("today.given_to", { name: item.dispatch_to.name }));
-    if (item.pinned) facts.push(t("today.kept"));
-    else if (typeof item.days_left === "number") facts.push(item.days_left === 0 && !item.in_queue ? t("today.last_day") : t("today.days_left", { n: item.days_left }));
-  }
+  if (item.stage === "saved") facts.push(t("today.just_saved"));
+  else if (item.dispatch_to) facts.push(t("today.given_to", { name: item.dispatch_to.name }));
+  // Kept, the days left, its last day, or held by the deep-dive queue with no days left (web#82).
+  const life = waitingLifeOf(item);
+  if (life) facts.push(t(life.key, life.vars));
   return (
     <li class="waiting" data-item={item.id} {...opens(`/item/${item.id}`, selected)}>
       <KindIcon kind={item.kind} />
