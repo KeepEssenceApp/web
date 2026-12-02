@@ -112,10 +112,11 @@ export function Inbox() {
     setAsking(false);
     setBusy(true);
     setProblem(null);
-    const outcomes: Outcome[] = [];
-    if (body) outcomes.push(await saveText(body, "web-inbox"));
-    for (const f of list) outcomes.push(await saveFile(f, "web-inbox"));
-    const all = combine(outcomes);
+    // The text and each file are saved one by one, and each has its own answer.
+    const typed = body ? await saveText(body, "web-inbox") : null;
+    const chosen: Outcome[] = [];
+    for (const f of list) chosen.push(await saveFile(f, "web-inbox"));
+    const all = combine([...(typed ? [typed] : []), ...chosen]);
     setBusy(false);
     if (all.ok) {
       setText("");
@@ -123,9 +124,11 @@ export function Inbox() {
       notice.current = say(all.sentence);
       if (open) closeBox();
     } else {
-      // The box shows what was refused, with what was meant to be saved still in it, so that it can be tried again.
-      setText(body);
-      setFiles(list);
+      // The sentence speaks of every part. In the box stays only what the core has not confirmed, refused or not known,
+      // so that it can be tried again. What it confirmed leaves the box: whatever is in the box is what Save sends, and
+      // a confirmed part sent again would be saved a second time (web#49).
+      setText(typed && !typed.ok ? body : "");
+      setFiles(list.filter((_, i) => !chosen[i].ok));
       setProblem(all.sentence);
       if (!open) openBox();
     }

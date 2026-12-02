@@ -76,6 +76,7 @@ export const en: Record<keyof typeof zh, string> = {
   "inbox.too_large": "The file is larger than {mib} MiB",
   "inbox.bad_type": "This kind of file cannot be saved",
   "inbox.upload_failed": "The file could not be uploaded",
+  "inbox.unsure": "Not sure whether this was saved. Saving it again will not add it twice.",
   "inbox.image_note": "Images are processed on your device before saving; anything over {px} px on the long edge is scaled down. The original isn't uploaded.",
   "inbox.gif_one_frame": "Only one frame of the animation was kept.",
   "inbox.remove": "Remove",

@@ -74,6 +74,7 @@ export const zh = {
   "inbox.too_large": "文件超过 {mib} MiB",
   "inbox.bad_type": "这种文件存不了",
   "inbox.upload_failed": "文件没传上去",
+  "inbox.unsure": "不确定有没有存入，再存一次不会重复。",
   "inbox.image_note": "图片会先在你的设备上处理再存入，长边超过 {px} 像素的会缩小；原图不上传。",
   "inbox.gif_one_frame": "动图只保留了一帧。",
   "inbox.remove": "拿掉",

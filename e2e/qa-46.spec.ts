@@ -12,6 +12,8 @@
 //        plain sentence, on the sign-in page and in the inbox. A sentence with a figure and Latin words in it is shown
 //        exactly as it came (ruled in web#46, comment 7249931287).
 // The upload of the bytes itself is web#42's (e2e/qa-42.spec.ts).
+// Since web#49 the save itself (1 and 4) is worded apart when what comes back is not the core's answer: the page does
+// not know that the save failed, and says that instead of "not saved" with a reason (e2e/qa-123.spec.ts has the rest).
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { EMAIL, FAKE, credentialOf, loginCode, openInbox, reset, signIn, state } from "./helpers";
 
@@ -21,8 +23,8 @@ type Lang = "zh" | "en";
 /** The sentence the core gives with a failure it answers itself, in the language asked for. */
 const CORE_SAYS = { zh: "服务暂不可用。", en: "Service unavailable." } as const;
 const WORDS = {
-  zh: { saved: "已存入。", plain: "出错了，请稍后再试。", offline: "连不上，请稍后再试。", core: CORE_SAYS.zh, notSaved: (reason: string) => `没存入：${reason}` },
-  en: { saved: "Saved.", plain: "Something went wrong. Try again later.", offline: "No connection. Try again later.", core: CORE_SAYS.en, notSaved: (reason: string) => `Not saved: ${reason}` },
+  zh: { saved: "已存入。", plain: "出错了，请稍后再试。", offline: "连不上，请稍后再试。", core: CORE_SAYS.zh, notSaved: (reason: string) => `没存入：${reason}`, unsure: "不确定有没有存入，再存一次不会重复。" },
+  en: { saved: "Saved.", plain: "Something went wrong. Try again later.", offline: "No connection. Try again later.", core: CORE_SAYS.en, notSaved: (reason: string) => `Not saved: ${reason}`, unsure: "Not sure whether this was saved. Saving it again will not add it twice." },
 } as const;
 
 const ADDRESS = "https://example.com/web-46";
@@ -161,18 +163,20 @@ for (const lang of ["zh", "en"] as const) {
     const problem = (page: Page) => page.locator(".inbox-result");
     const sheet = (page: Page) => page.getByTestId("inbox-sheet");
 
-    for (const [how, name, reason] of [
-      ["html", "a gateway's HTML 502", w.plain],
-      ["json", "the core's JSON 502 with its own sentence", w.core],
+    // `atTheSave`: what the save itself says (1 and 4). The core's own refusal is "not saved" with its reason. A gateway's
+    // page in its place leaves it not known whether the save went through (web#49), in the inbox and on the share page alike.
+    for (const [how, name, reason, atTheSave] of [
+      ["html", "a gateway's HTML 502", w.plain, w.unsure],
+      ["json", "the core's JSON 502 with its own sentence", w.core, w.notSaved(w.core)],
     ] as const) {
-      test(`1. the inbox, text, creating the item answered by ${name}: the reason, nothing saved, and what was typed waits to be tried again`, async ({ page, request }) => {
+      test(`1. the inbox, text, creating the item answered by ${name}: what is known of it, nothing saved, and what was typed waits to be tried again`, async ({ page, request }) => {
         await signIn(page);
         const before = await held(page, request);
         const tried = await failing(page, POINTS.text, how);
         await openInbox(page);
         await page.locator(".inbox-box").fill(TYPED);
         await page.getByTestId("inbox-save").click();
-        await says(problem(page), sheet(page), w.notSaved(reason), lang);
+        await says(problem(page), sheet(page), atTheSave, lang);
         expect(tried.n).toBe(1);
         expect(await gained(page, request, before)).toEqual({ link: 0, text: 0, file: 0, entries: 0, stored: 0 });
         // The box is still open with the words in it. Once the core answers, Save saves them.
@@ -190,12 +194,12 @@ for (const lang of ["zh", "en"] as const) {
         [3, "complete", "confirming the upload", 0],
         [4, "file", "creating the file's item", 1],
       ] as const) {
-        test(`${n}. a share with an address and a file, ${what} answered by ${name}: the link is still said to be saved, the file says why, one link and no file`, async ({ page, request }) => {
+        test(`${n}. a share with an address and a file, ${what} answered by ${name}: the link is still said to be saved, the file says what is known of it, one link and no file`, async ({ page, request }) => {
           await signIn(page);
           const before = await held(page, request);
           const tried = await failing(page, POINTS[point], how);
           await share(page);
-          await says(result(page), page.locator("body"), `${w.saved} ${w.notSaved(reason)}`, lang);
+          await says(result(page), page.locator("body"), `${w.saved} ${point === "file" ? atTheSave : w.notSaved(reason)}`, lang);
           expect(tried.n).toBe(1);
           expect(await gained(page, request, before)).toEqual({ link: 1, text: 0, file: 0, entries: 1, stored });
         });

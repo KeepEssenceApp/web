@@ -6,7 +6,12 @@ import { allDigestDays, DIGEST_PAGE, type DigestsPage } from "./digest-days";
 import { allItems, ITEM_PAGE, type ItemsPage } from "./item-pages";
 
 export class ApiError extends Error {
-  constructor(public status: number, public code: string, message: string) {
+  /**
+   * `stated`: the answer was the core's own, its JSON with `error.code` in it, so what failed is the core's to say. It is
+   * false for a request that got no answer, for a gateway's page and for anything else that cannot be read as the core's:
+   * then nothing is known of what the core did with the request (web#49).
+   */
+  constructor(public status: number, public code: string, message: string, public stated = false) {
     super(message);
   }
 }
@@ -15,6 +20,8 @@ interface Opts {
   method?: string;
   body?: unknown;
   idempotent?: boolean;
+  /** The Idempotency-Key to send, when the caller keeps one for this request. Without it every call gets a new one. */
+  key?: string;
   accept?: string;
   anonymous?: boolean;
 }
@@ -24,7 +31,7 @@ async function call(path: string, o: Opts = {}): Promise<Response> {
   const cred = credential();
   if (cred && !o.anonymous) headers.Authorization = `Bearer ${cred}`;
   if (o.body !== undefined) headers["Content-Type"] = "application/json";
-  if (o.idempotent) headers["Idempotency-Key"] = crypto.randomUUID();
+  if (o.idempotent) headers["Idempotency-Key"] = o.key ?? crypto.randomUUID();
   let res: Response;
   try {
     res = await fetch(path, { method: o.method ?? "GET", headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
@@ -38,21 +45,44 @@ async function call(path: string, o: Opts = {}): Promise<Response> {
   // one place, `errText` (web#46).
   let code = "server_error";
   let message = "";
+  let stated = false;
   try {
     const j = await res.json();
-    if (typeof j.error?.code === "string") code = j.error.code;
+    if (typeof j.error?.code === "string") {
+      code = j.error.code;
+      stated = true;
+    }
     if (typeof j.error?.message === "string") message = j.error.message.trim();
   } catch {
     /* not JSON */
   }
   // A credential the core no longer knows: this device is signed out.
   if (res.status === 401 && cred && !o.anonymous) dropSession();
-  throw new ApiError(res.status, code, message);
+  throw new ApiError(res.status, code, message, stated);
 }
 
 async function json<R>(path: string, o?: Opts): Promise<R> {
   const res = await call(path, o);
   return res.status === 204 || res.status === 202 ? (undefined as R) : ((await res.json()) as R);
+}
+
+/**
+ * Whether a 2xx body is the core's answer to a save, by the contract's `SaveResult`: what became of the item (`saved`
+ * or `duplicate`), the key of the sentence, and the sentence itself, which is what the page shows. `item_id` may be
+ * missing. JSON that parses and is something else (`{}`, a body with only a `message`, one with an `error`, a list) does
+ * not confirm a save, however it reads.
+ */
+function isSaveResult(answer: unknown): answer is T.SaveResult {
+  const a = answer as Partial<T.SaveResult> | null;
+  return (
+    typeof a === "object" &&
+    a !== null &&
+    (a.status === "saved" || a.status === "duplicate") &&
+    typeof a.message_key === "string" &&
+    a.message_key !== "" &&
+    typeof a.message === "string" &&
+    a.message.trim() !== ""
+  );
 }
 
 const q = (params: Record<string, string | number | undefined | null>) => {
@@ -87,8 +117,26 @@ export const api = {
     json<T.Device>(`/v1/device-codes/${e(code)}/approve`, { method: "POST", body: { tier } }),
   denyCode: (code: string) => json<void>(`/v1/device-codes/${e(code)}/deny`, { method: "POST" }),
 
-  save: (body: { kind: T.ItemKind; url?: string; title?: string; text?: string; asset_id?: string; entry: string }) =>
-    json<T.SaveResult>("/v1/items", { method: "POST", body, idempotent: true }),
+  /**
+   * `key` is this save's Idempotency-Key. The caller keeps it for as long as it does not know that the save went through,
+   * so that the same thing sent again is the same request to the core (web#49). An answer is given back only when it is
+   * the core's answer to a save (`isSaveResult`). Anything else that comes with a 2xx (a page, JSON that is something
+   * else, nothing) is a failure the core did not state: the request may have been carried out all the same.
+   */
+  async save(body: { kind: T.ItemKind; url?: string; title?: string; text?: string; asset_id?: string; entry: string }, key: string): Promise<T.SaveResult> {
+    let res: Response;
+    try {
+      res = await call("/v1/items", { method: "POST", body, idempotent: true, key });
+    } catch (err) {
+      // The core's `conflict` on a save is about the key: a request under it is still being carried out, which is an
+      // earlier try of this same save. It does not say that this save failed, so it is not a failure the core stated.
+      if (err instanceof ApiError && err.status === 409 && err.code === "conflict") throw new ApiError(409, "conflict", "");
+      throw err;
+    }
+    const answer: unknown = await res.json().catch(() => null);
+    if (!isSaveResult(answer)) throw new ApiError(res.status, "server_error", "");
+    return answer;
+  },
   /** Every item of today, from all the pages, until the core gives no next page (QA #116). It fails as a whole when a page fails. */
   today: (): Promise<T.Item[]> =>
     allItems((cursor) => json<ItemsPage>(`/v1/items${q({ state: "today", limit: ITEM_PAGE, cursor })}`)),
