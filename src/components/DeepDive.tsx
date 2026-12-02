@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { copyText, errText, useLoad } from "../lib";
 import { canManage, meta } from "../session";
 import { useStore } from "../store";
+import { queueIdleDays } from "../item-life";
 import type { DeepDiveEntry } from "../types";
 import { Loading, Sheet } from "./ui";
 
@@ -33,7 +34,7 @@ export function DeepDive({ itemId, nowOnly, onClose, onQueued, onWent }: {
   const [fail, setFail] = useState<string | null>(null);
 
   const able = data?.able ?? [];
-  const idleDays = Number(useStore(meta)?.limits.queue_idle_days ?? 7);
+  const idleDays = queueIdleDays(useStore(meta));
   // What queueing does for this user's setup, said plainly.
   const queueHint = data?.reader
     ? t("dive.queue_hint")

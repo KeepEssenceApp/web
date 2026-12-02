@@ -868,6 +868,14 @@ on("POST", "/__test/triage", null, (c) => {
   }
   return [200, itemOut(it, true)];
 });
+// Time passes for one item (web#79): it was saved `days` days ago and its term counts from then, so `days_left` can
+// reach 0 the way it does when an item's time runs out. In the queue or not is left as it is.
+on("POST", "/__test/item-age", null, (c) => {
+  const it = getItem(c.body.item_id);
+  need(Number.isFinite(c.body.days) && c.body.days >= 0);
+  it.created_at = ago(c.body.days * DAY); delete it.term_from;
+  return [200, itemOut(it, true)];
+});
 // A slow core (every /v1 answer waits `ms`), and one answer that fails, to see what the app shows meanwhile.
 // Time passes: every download address handed out so far is past its five minutes.
 on("POST", "/__test/expire-downloads", null, () => { S.downloadsNotBefore = Date.now() + 1; return [200, { ok: true }]; });

@@ -7,6 +7,7 @@ import { StatusBar } from "../components/StatusBar";
 import { KindIcon, Loading, State } from "../components/ui";
 import { dateTime, endDay, shared, t } from "../i18n";
 import { say, useBusy, useLoad, useWatch } from "../lib";
+import { lifeOf, queueIdleDays } from "../item-life";
 import { go } from "../router";
 import { canManage, meta, refresh, session } from "../session";
 import { useStore } from "../store";
@@ -151,7 +152,9 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
   const decided = sorted || !!it.pinned || mine.current.retention;
   const days = it.pinned || !decided ? null : (it.expiry_days ?? null);
   const options = [...new Set([...(extra.data?.[1].expiry_options ?? []), ...(days === null ? [] : [days])])].sort((a, b) => a - b);
-  const life = it.pinned ? t("today.kept") : decided && typeof it.days_left === "number" ? (it.days_left === 0 && !it.in_queue ? t("today.last_day") : t("today.days_left", { n: it.days_left })) : null;
+  // No days left and in the deep-dive queue: the line says what the queue does for the item, and no longer "0 days left" (web#79).
+  const lifeIs = lifeOf(it, decided, queueIdleDays(about));
+  const life = lifeIs && t(lifeIs.key, lifeIs.vars);
   // After sorting, a value the user has not chosen says who set it.
   // The core says who decided each value; an older core does not, and then the note shows unless
   // this page changed the value itself.

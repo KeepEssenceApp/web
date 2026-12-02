@@ -144,6 +144,7 @@ export const zh = {
   "item.delete_confirm": "删除后马上消失，不能挽回。",
   "item.deleted": "已删除。",
   "item.saved_at": "{when} 存入",
+  "item.queue_hold": "在深挖队列里期间，普通到期清理会先暂缓；{days} 天没有动静会移出队列，之后到期就删除。",
   "item.attachment": "打开存入的文件",
   "item.download_file": "下载这个文件",
   "item.open_image": "打开图片",

@@ -1,0 +1,37 @@
+// What an item's own page says about the time the item has left, in the line under its title (web#79).
+// The decision is here, apart from the page, so that the checks can go through every case without a browser.
+import type { Key } from "./i18n";
+import type { ItemDetail, Meta } from "./types";
+
+/**
+ * The deep-dive queue's idle period: an entry nothing has happened to for this many days leaves the queue. It is the
+ * core's limit `queue_idle_days`, and 7 when the core does not say. Every sentence that names the number reads it here
+ * (the Add-to-queue dialog and the item's page), so the two cannot say different numbers.
+ */
+export const queueIdleDays = (about: Meta | null) => Number(about?.limits.queue_idle_days ?? 7);
+
+/** A sentence of the dictionary and what goes into it. */
+export interface Life {
+  key: Key;
+  vars?: Record<string, number>;
+}
+
+/**
+ * The words about the time an item has left, or null when nothing is said.
+ * - Kept: it is never deleted.
+ * - Not decided yet (not sorted, and nobody chose): nothing, a placeholder is not shown as a decision (QA #32).
+ * - No days left and in the deep-dive queue: the sentence says what the queue does (the usual clean-up is put on hold)
+ *   and when that stops. Before, the page said "0 days left" beside "In the deep-dive queue", which read as "about to
+ *   go". The sentence does not say whether the item's time is up, because the page cannot tell: the core counts days
+ *   on the calendar, so the number is 0 for the whole of the last day, hours before the end as well as after it. It
+ *   does not say that the item is not deleted either: its hard limit ends it while it is in the queue. `idleDays` is
+ *   the queue's idle period. No countdown: the page does not know when something last happened to the entry.
+ * - No days left and not in the queue: it ends today.
+ * - Otherwise: the days left.
+ */
+export function lifeOf(it: Pick<ItemDetail, "pinned" | "days_left" | "in_queue">, decided: boolean, idleDays: number): Life | null {
+  if (it.pinned) return { key: "today.kept" };
+  if (!decided || typeof it.days_left !== "number") return null;
+  if (it.days_left === 0) return it.in_queue ? { key: "item.queue_hold", vars: { days: idleDays } } : { key: "today.last_day" };
+  return { key: "today.days_left", vars: { n: it.days_left } };
+}
