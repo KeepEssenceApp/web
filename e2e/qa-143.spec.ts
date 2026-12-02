@@ -23,7 +23,7 @@ const ZH = {
   dive: "深挖",
   queue: "加入深挖队列",
   // The end of the Add-to-queue dialog's sentence when nobody does the deep read (`dive.queue_no_reader`).
-  dialog: (days: number) => `${days} 天没有动静会自动移出。`,
+  dialog: (days: number) => `${days} 天没有动静会自动移出队列。`,
   claims: /已到期|今天到期/,
 };
 const EN: typeof ZH = {

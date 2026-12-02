@@ -4,7 +4,7 @@ import { t } from "../i18n";
 import { copyText, errText, useLoad } from "../lib";
 import { canManage, meta } from "../session";
 import { useStore } from "../store";
-import { queueIdleDays } from "../item-life";
+import { queueHintOf, queueIdleDays } from "../item-life";
 import type { DeepDiveEntry } from "../types";
 import { Loading, Sheet } from "./ui";
 
@@ -36,11 +36,8 @@ export function DeepDive({ itemId, nowOnly, onClose, onQueued, onWent }: {
   const able = data?.able ?? [];
   const idleDays = queueIdleDays(useStore(meta));
   // What queueing does for this user's setup, said plainly.
-  const queueHint = data?.reader
-    ? t("dive.queue_hint")
-    : able.length > 0
-      ? t("dive.queue_no_reader", { days: idleDays })
-      : t("dive.queue_nobody", { days: idleDays });
+  const hint = queueHintOf(Boolean(data?.reader), able.length > 0, idleDays);
+  const queueHint = t(hint.key, hint.vars);
   const connect = canManage() && (
     <a class="link" href="/assistants/connect">
       {t("assistant.connect")}
