@@ -187,6 +187,13 @@ export interface Assistant {
   connected_at?: string | null;
   last_seen_at?: string | null;
   runs_at?: string | null;
+  /** It was created with a connect credential (the fallback way), not through the allow page. */
+  fixed_credential: boolean;
+}
+/** The answer to creating a connect credential: the only time the credential is given. */
+export interface ConnectCredentialGrant {
+  credential: string;
+  assistant: Assistant;
 }
 /** One assistant's row of `GET /v1/usage`: what it used in the days asked for. */
 export interface AssistantUsage {

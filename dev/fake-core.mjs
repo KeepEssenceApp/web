@@ -128,12 +128,12 @@ function analysis(a, summary, key_fact, points, verdict, related_hint = null, cr
 }
 
 function seed(opts = {}) {
-  const builtin = { id: "as_builtin", name: "内置助手", kind: "scheduled", steps: ["analysis", "digest"], built_in: true, connected_at: null, last_seen_at: ago(4 * 60e3), runs_at: null };
-  const adu = { id: "as_adu", name: "阿读", kind: "scheduled", steps: ["analysis", "digest", "deep_read", "deep_dive"], built_in: false, connected_at: ago(20 * DAY), last_seen_at: ago(50 * 60e3), runs_at: "agent.example.com" };
-  const ashen = { id: "as_ashen", name: "阿深", kind: "chat", steps: ["deep_dive"], built_in: false, connected_at: ago(12 * DAY), last_seen_at: ago(3 * DAY), runs_at: "chat.example.com" };
+  const builtin = { id: "as_builtin", name: "内置助手", kind: "scheduled", steps: ["analysis", "digest"], built_in: true, connected_at: null, last_seen_at: ago(4 * 60e3), runs_at: null, fixed_credential: false };
+  const adu = { id: "as_adu", name: "阿读", kind: "scheduled", steps: ["analysis", "digest", "deep_read", "deep_dive"], built_in: false, connected_at: ago(20 * DAY), last_seen_at: ago(50 * 60e3), runs_at: "agent.example.com", fixed_credential: false };
+  const ashen = { id: "as_ashen", name: "阿深", kind: "chat", steps: ["deep_dive"], built_in: false, connected_at: ago(12 * DAY), last_seen_at: ago(3 * DAY), runs_at: "chat.example.com", fixed_credential: false };
   S = {
     user: { id: "u_reader", timezone: "Asia/Shanghai", lang: "zh" }, email: "reader@example.com",
-    devices: new Map(), creds: new Map(), assistants: [builtin, adu, ashen],
+    devices: new Map(), creds: new Map(), connect: new Map(), connectMade: 0, assistants: [builtin, adu, ashen],
     settings: {
       rules: "讲工程实践的长文交给阿读，保留 90 天。\n新闻和版本发布保留 7 天。",
       expiry_options: [7, 30, 90, 365], notify: true, always_my_language: false,
@@ -718,6 +718,7 @@ on("DELETE", "/v1/account", "manage", (c) => {
 on("GET", "/v1/assistants", "read", (c) => [200, { assistants: S.assistants, connect_url: `${c.origin}/mcp` }]);
 function removeAssistant(a) {
   S.assistants = S.assistants.filter((x) => x !== a);
+  for (const [credential, id] of S.connect) if (id === a.id) S.connect.delete(credential);
   for (const k of Object.keys(S.settings.roles)) if (S.settings.roles[k] === a.id) S.settings.roles[k] = null;
 }
 on("PATCH", "/v1/assistants/:id", "manage", (c) => {
@@ -740,6 +741,43 @@ on("DELETE", "/v1/assistants/:id", "manage", (c) => {
   removeAssistant(a); return [204];
 });
 
+// The fallback way to connect (core#43): a manage device creates an assistant with a connect credential. The credential
+// is in this answer only. The rules are the core's: the name is trimmed and unique, a chat assistant only deep dives,
+// triage is never given, at least one step, at most CONNECT_PER_DAY in the life of one seed (the fake has no clock).
+const CONNECT_PER_DAY = 10;
+on("POST", "/v1/assistants/credentials", "manage", (c) => {
+  const b = c.body; onlyKeys(b, ["name", "kind", "steps"]);
+  need(typeof b.name === "string" && b.name.length >= 1 && b.name.length <= 40 && ["scheduled", "chat"].includes(b.kind));
+  need(Array.isArray(b.steps) && b.steps.length >= 1 && b.steps.every((s) => STEPS.includes(s)));
+  const name = b.name.trim(), steps = [...new Set(b.steps)], zh = c.lang === "zh";
+  if (!name) fail(400, "bad_request", zh ? "要给助手起个名字。" : "A name for the assistant is required.");
+  if (steps.includes("triage")) fail(400, "bad_request", zh ? "初筛由内置的分派助手做。" : "Triage is done by the built-in dispatch assistant.");
+  if (b.kind === "chat" && steps.some((s) => s !== "deep_dive")) fail(400, "bad_request", zh ? "对话型助手只能深挖。" : "A chat assistant can only deep dive.");
+  if (S.assistants.some((a) => a.name === name)) fail(409, "conflict", zh ? "已经有一只助手叫这个名字。" : "Another assistant already has this name.");
+  if (S.connectMade >= CONNECT_PER_DAY) fail(429, "rate_limited");
+  S.connectMade++;
+  const assistant = { id: rid("as", 6), name, kind: b.kind, steps, built_in: false, connected_at: ago(0), last_seen_at: null, runs_at: null, fixed_credential: true };
+  const credential = "ke_" + crypto.randomBytes(32).toString("base64url");
+  S.assistants.push(assistant); S.connect.set(credential, assistant.id);
+  return [201, { credential, assistant }];
+});
+// The assistant endpoint, as far as a connect credential needs it here: who the bearer is, and the three calls of the
+// acceptance (initialize, tools/list, list_deep_dive_candidates). Any other bearer, or one whose assistant was revoked, is 401.
+const DEEP_DIVE_TOOLS = ["get_context", "list_deep_dive_candidates", "register_deep_dive", "save_note"];
+on("POST", "/mcp", null, (c) => {
+  const a = assistantById(S.connect.get(c.bearer));
+  if (!a) fail(401, "unauthorized");
+  a.last_seen_at = ago(0);
+  const { id = null, method, params } = c.body, ok = (result) => [200, { jsonrpc: "2.0", id, result }];
+  if (method === "initialize") return ok({ protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "core", version: "fake" } });
+  if (method === "tools/list") return ok({ tools: (a.steps.includes("deep_dive") ? DEEP_DIVE_TOOLS : []).map((name) => ({ name })) });
+  if (method === "tools/call" && params?.name === "list_deep_dive_candidates" && a.steps.includes("deep_dive")) {
+    const value = { candidates: [...S.queue.keys()].map((item_id) => ({ item_id })) };
+    return ok({ content: [{ type: "text", text: JSON.stringify(value) }], structuredContent: value, isError: false });
+  }
+  return [200, { jsonrpc: "2.0", id, error: { code: -32601, message: "not in this fake" } }];
+});
+
 on("GET", "/oauth/authorize", null, (c) => {
   const id = rid("req", 6); let host = "unknown.example.com";
   try { host = new URL(c.q.get("redirect_uri")).host; } catch { fail(400, "bad_request"); }
@@ -756,7 +794,7 @@ on("POST", "/v1/oauth/requests/:id/decision", "manage", (c) => {
     if (S.assistants.some((a) => a.name === b.name)) fail(409, "conflict", c.lang === "zh" ? "已经有一个助手叫这个名字。" : "Another assistant already has this name.");
     const kind = b.kind ?? "scheduled"; need(["scheduled", "chat"].includes(kind));
     const steps = kind === "chat" ? ["deep_dive"] : (b.steps ?? r.steps_requested).filter((s) => r.steps_requested.includes(s));
-    S.assistants.push({ id: rid("as", 6), name: b.name, kind, steps, built_in: false, connected_at: ago(0), last_seen_at: null, runs_at: r.redirect_host });
+    S.assistants.push({ id: rid("as", 6), name: b.name, kind, steps, built_in: false, connected_at: ago(0), last_seen_at: null, runs_at: r.redirect_host, fixed_credential: false });
     S.decisions.push({ kind: "oauth", request: c.p.id, allowed: true, name: b.name, assistant_kind: kind, steps });
   } else S.decisions.push({ kind: "oauth", request: c.p.id, allowed: false });
   r.decided = true;
@@ -876,7 +914,7 @@ on("POST", "/__test/fail-next", null, (c) => { S.failNext = { method: c.body.met
 on("POST", "/__test/device-code", null, (c) => newDeviceCode(c.body, c.origin));
 on("POST", "/__test/set-tier", "save", (c) => { need(TIERS.includes(c.body.tier)); c.device.tier = c.body.tier; return [200, deviceOut(c.device, c.device)]; });
 on("GET", "/__test/state", null, () => [200, {
-  counts: { items: S.items.size, today: [...S.items.values()].filter((i) => !i.digest_day).length, notes: S.notes.length, queue: S.queue.size, devices: S.devices.size, assistants: S.assistants.length, digests: S.digests.size, assets: [...S.assets.values()].filter((a) => a.stored).length },
+  counts: { items: S.items.size, today: [...S.items.values()].filter((i) => !i.digest_day).length, notes: S.notes.length, queue: S.queue.size, devices: S.devices.size, assistants: S.assistants.length, connect_credentials: S.connect.size, digests: S.digests.size, assets: [...S.assets.values()].filter((a) => a.stored).length },
   feedback: S.feedback ?? [], last_saved: S.lastSaved, pushes: S.pushes, decisions: S.decisions, settings: { ...S.settings, calendar_secret: undefined }, user: S.user, email: S.email,
   deleted_account: DELETED, digest_list_requests: S.digestListRequests, item_list_requests: S.itemListRequests, item_list_drifts: S.todayDrift?.done ?? 0,
 }]);

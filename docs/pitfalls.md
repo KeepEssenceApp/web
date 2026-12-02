@@ -100,6 +100,14 @@
 - **接入页引用的句子要是界面上真有的那一句。** 页面里「状态是…」「允许页说…」「在谁做哪一步里选…」都是用 `t(...)` 的标签拼出来的，不另抄一份；`e2e/qa-118.spec.ts` 还会真的走一遍允许页和助手列表，核对这些标签在那边出现。有一处例外是允许页上核心给的错误句：假核心的 `gone` 曾写成「它已经失效了。」，真核心（`src/errors.ts`）是「它已经不在了。」，现在假核心跟真核心一致；假核心别的错误句没有逐条对过。
 - **Claude 官方页没有给输入框的字面标签。** 个人版步骤里只说「输入名字」「输入 remote MCP server URL」，没有写那一栏叫什么，所以页面写「填服务器地址的那一栏（官方称 remote MCP server URL）」，不把它写成一个按钮名。认证选项（Sign in now / Sign in when needed / No sign in）和 OAuth client 的三个选项是官方页写明的。官方页没写个人版添加之后连接器显示什么，所以第 4 步写「如果显示 Connect」。这些都没有用真实 Claude 账号走过。
 
+- **接入凭据是应用里唯一会显示出来的凭据，只在一个组件的状态里（core#43）。** 备选的路「自己部署的 agent（只能粘贴请求头）」创建之后显示一次接入凭据。它只在 `src/pages/ConnectCredential.tsx` 的组件状态里：不进 `localStorage`、缓存、地址、`session` 或 `store`，不打日志；离开、退回、刷新都没有了，核心也给不出第二次。`tests/connect-credential.test.ts` 读这个文件的源码守着这几条，`e2e/connect-credential.spec.ts` 在浏览器里把存储、cookie、缓存、地址、历史都翻一遍。几处容易踩的：
+  1. **词典的键别以 `.credential` 结尾。** `tests/credential.test.ts`（W11）按 `.credential` 这个字面找「谁碰了设备凭据」，键写成 `connect.credential` 时 `zh.ts`、`en.ts`、`AssistantsPage.tsx` 都被它算了进去。现在键是 `connect.fixed`。这条测试的名单里多了 `ConnectCredential.tsx` 一个文件：它碰的是接入凭据，不是这台设备的凭据，设备凭据仍然只在 `SignIn.tsx` 存、`api.ts` 用。
+  2. **第五个选项不能把地址挤出第一屏。** 接入页的选项原来在窄屏上折成两行，再加一个长名字的选项就是三行，中文 390 px 屏上地址的下沿从 754–764 px 掉到 795–805 px，落到底栏（770 px）后面，QA #118 的那条位置测试挂了。现在窄屏（560 px 以下）上选项排成一行、横着滑（`.connect .segments`），选中的那个自己滑进来（`Connect` 里的 `useEffect`）；地址反而比原来高了一行。宽屏照旧折行。
+  3. **按名字找「自己部署的 agent」这个选项要写 `exact: true`。** 备选项的名字以它开头（中英都是），Playwright 的 `getByRole("tab", { name })` 缺省是包含匹配，会找到两个。已有的测试里用到的地方都加了。
+  4. **步骤按固定的顺序发给核心。** 表单里先勾深挖、再勾解读，发出去的原来是 `["deep_dive", "analysis"]`，核心照样存，列表里就显示成「深挖 · 解读」。现在按「解读、每日摘要、精读、深挖」的顺序发，不管勾的先后。
+  5. **假核心的 `/mcp` 只够验这一件事。** `dev/fake-core.mjs` 加了 `POST /v1/assistants/credentials` 和一个很小的 `POST /mcp`：只认接入凭据，只会 `initialize`、`tools/list`、`list_deep_dive_candidates`。端到端用它验「页面上显示的那一条，独立的客户端拿着就能调通，撤销之后 401」。它不是核心的助手端点：别的工具、OAuth 的凭据、每天的上限按 UTC 日算，它都没有（上限在假核心里是每次重置之后最多 10 条）。真的行为看 core 的 `test/connect-credential.test.ts`。
+  6. **没验的：** 没有接真的核心，没有上线验过；剪贴板只在 Chromium 里验了；没有在 iPhone 的 Safari 上看过那一行横滑的选项。
+
 ## 提交
 
 - 仓库的提交钩子会跑 gitleaks。测试里用来验「像密码」规则的假样本会被它拦下，所以样本在测试里用几段字符串拼出来，不写成整串。

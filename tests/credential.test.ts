@@ -25,9 +25,11 @@ describe("credential", () => {
       expect(text, f).not.toMatch(/console\.(log|info|debug|warn|error)/);
       if (f.endsWith(".tsx")) expect(text, f).not.toMatch(/grant\.credential\s*}/);
     }
-    // The only place a grant's credential is touched is where it is stored.
+    // The only place a device grant's credential is touched is where it is stored. The one other credential the app
+    // ever holds is a connect credential (core#43), which is not this device's: it is shown once by the form that
+    // created it and kept nowhere (tests/connect-credential.test.ts).
     const touching = files.filter((f) => /(?<!ke)\.credential\b/.test(read(f)));
-    expect(touching).toEqual(["src/pages/SignIn.tsx"]);
+    expect(touching.sort()).toEqual(["src/pages/ConnectCredential.tsx", "src/pages/SignIn.tsx"]);
   });
 
   it("has no field where a credential could be typed or pasted", () => {

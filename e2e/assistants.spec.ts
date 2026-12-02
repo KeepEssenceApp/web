@@ -50,12 +50,12 @@ test("W5: connect an assistant shows the address and the steps for each product"
   await page.locator(".connect").getByRole("button", { name: "复制" }).first().click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await address.innerText());
 
-  await expect(page.locator(".segments button")).toHaveText(["Claude", "ChatGPT", "Gemini", "自己部署的 agent"]);
+  await expect(page.locator(".segments button")).toHaveText(["Claude", "ChatGPT", "Gemini", "自己部署的 agent", "自己部署的 agent（只能粘贴请求头）"]);
   await expect(page.locator(".guide-steps li")).toHaveCount(5);
   await expect(page.locator(".guide")).toContainText("Add custom connector");
   await page.getByRole("tab", { name: "ChatGPT" }).click();
   await expect(page.locator(".guide")).toContainText("把结果贴回来");
-  await page.getByRole("tab", { name: "自己部署的 agent" }).click();
+  await page.getByRole("tab", { name: "自己部署的 agent", exact: true }).click();
   await expect(page.locator(".guide-steps li")).toHaveCount(3);
   // Not verified: no tab and no made-up steps, one line that names it.
   await expect(page.getByTestId("not-verified")).toHaveText("另外这些产品还没验证过接入步骤，所以没有列出：Muse。");

@@ -298,12 +298,12 @@ test("QA #13: with assistants for both, the dialog is as before", async ({ page 
 
 test("QA #14: a product that is not verified has no tab, only one line that names it", async ({ page }) => {
   await signIn(page, "/assistants/connect");
-  await expect(page.getByRole("tab")).toHaveText(["Claude", "ChatGPT", "Gemini", "自己部署的 agent"]);
+  await expect(page.getByRole("tab")).toHaveText(["Claude", "ChatGPT", "Gemini", "自己部署的 agent", "自己部署的 agent（只能粘贴请求头）"]);
   await expect(page.getByRole("tab", { name: "Muse" })).toHaveCount(0);
   await expect(page.getByTestId("not-verified")).toHaveText("另外这些产品还没验证过接入步骤，所以没有列出：Muse。");
   // Every tab that is there has real steps.
   for (const name of ["Claude", "ChatGPT", "Gemini", "自己部署的 agent"]) {
-    await page.getByRole("tab", { name }).click();
+    await page.getByRole("tab", { name, exact: true }).click();
     expect(await page.locator(".guide-steps li").count()).toBeGreaterThanOrEqual(3);
   }
 });
