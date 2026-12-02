@@ -100,3 +100,10 @@ test("#132: the signed shortcut is served for download under its release name", 
   // Apple-signed shortcuts are an Apple Encrypted Archive ("AEA1"), not a plain plist.
   expect(body.subarray(0, 4).toString("latin1")).toBe("AEA1");
 });
+
+test("#132 r7: the signed debug shortcut is served beside the silent one", async ({ request }) => {
+  const res = await request.get(`/ios/${encodeURIComponent(`${NAME} 调试`)}.shortcut`);
+  expect(res.status()).toBe(200);
+  const body = await res.body();
+  expect(body.subarray(0, 4).toString("latin1")).toBe("AEA1");
+});
