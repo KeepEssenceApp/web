@@ -6,7 +6,9 @@
 //   2. While it waits, nothing of the month that was left can be pressed: no paging link, no day, no day panel.
 //   3. A read that fails says so for the month in the address; the month that was left does not come back.
 //   4. The same month asked again (a refresh) keeps the month on the page: no loading sentence in between.
-//   5. Back to the address with no month, an answer that comes late for a month already left (also in the moment before
+//   5. The two actions of the tester's receipt: a second press on the paging control and a press on a day while the month
+//      loads. Both are blocked, plainly; once the month has loaded the same press takes effect and everything names one day.
+//   6. Back to the address with no month, an answer that comes late for a month already left (also in the moment before
 //      the page has asked again for the month it is back at), and paging with the keyboard.
 // Synthetic data only (the fake core's seed). The answers are the fake's own: a test holds one back (`route.fetch()` when the
 // page asks, `route.fulfill()` later), so the page gets what was true when it asked. Both languages, the wide screen and the
@@ -271,6 +273,107 @@ async function expectWaiting(page: Page, month: string | null, lang: Lang) {
     await expect(cal(page).locator(".month-nav")).toHaveCount(0);
   }
   await expect(page.locator('[data-testid="day-panel"], [data-testid="month-rest"]')).toHaveCount(0);
+  // They do not look pressable either: dimmed, no link, the pointer passes through them.
+  const look = await cal(page).locator(".month-nav .btn").evaluateAll((els) =>
+    els.map((e) => {
+      const s = getComputedStyle(e);
+      return { tag: e.tagName, href: e.getAttribute("href"), disabled: e.getAttribute("aria-disabled"), pointer: s.pointerEvents, dimmed: Number(s.opacity) < 1, cursor: s.cursor };
+    }),
+  );
+  for (const control of look) expect(control).toEqual({ tag: "SPAN", href: null, disabled: "true", pointer: "none", dimmed: true, cursor: "default" });
+}
+
+/** One press, as the page got it: what was under the pointer, and what the page showed and where it was at that moment. */
+interface Press {
+  t: number;
+  trusted: boolean;
+  path: string;
+  /** The paging control or the day that was pressed, if the press landed on one. */
+  on: "step" | "day" | null;
+  /** Where it leads, when it is a link. */
+  href: string | null;
+  disabled: boolean;
+  day: string | null;
+  heading: string | null;
+  /** The page was waiting for the month in its address: no month was on it. */
+  waiting: boolean;
+}
+interface Actions {
+  presses: Press[];
+  /** Every address written to History, in order. */
+  writes: { t: number; url: string }[];
+}
+
+/** From now on: every press the page gets and every address it writes to History. */
+async function actions(page: Page) {
+  await page.evaluate(() => {
+    const log: Actions = { presses: [], writes: [] };
+    document.addEventListener(
+      "click",
+      (ev) => {
+        const el = ev.target instanceof Element ? ev.target : null;
+        const control = el?.closest(".calendar-page .month-nav .btn, .calendar-page .cal-large .cal-day") ?? null;
+        log.presses.push({
+          t: performance.now(),
+          trusted: ev.isTrusted,
+          path: location.pathname + location.search,
+          on: control ? (control.matches(".month-nav .btn") ? "step" : "day") : null,
+          href: control?.getAttribute("href") ?? null,
+          disabled: control?.getAttribute("aria-disabled") === "true",
+          day: control?.getAttribute("data-day") ?? null,
+          heading: document.querySelector(".calendar-page .month-nav h1")?.textContent ?? null,
+          waiting: !document.querySelector(".calendar-page [data-month]"),
+        });
+      },
+      true,
+    );
+    for (const how of ["pushState", "replaceState"] as const) {
+      const write = history[how];
+      history[how] = function (this: History, ...args: Parameters<History["pushState"]>) {
+        write.apply(this, args);
+        log.writes.push({ t: performance.now(), url: String(args[2]) });
+      };
+    }
+    (window as unknown as { __actions: Actions }).__actions = log;
+  });
+  return () => page.evaluate(() => (window as unknown as { __actions: Actions }).__actions);
+}
+
+/** Every read the page makes of the core from now on, in order: the path with its query. */
+function requests(page: Page) {
+  const made: string[] = [];
+  page.on("request", (r) => {
+    const url = new URL(r.url());
+    if (url.pathname.startsWith("/v1/") && r.method() === "GET") made.push(url.pathname + url.search);
+  });
+  return made;
+}
+const monthsAsked = (made: string[]) => made.filter((p) => p.startsWith("/v1/calendar")).map((p) => new URL(p, "http://x").searchParams.get("month"));
+const digestsAsked = (made: string[]) => made.flatMap((p) => /^\/v1\/digests\/(\d{4}-\d{2}-\d{2})$/.exec(p)?.[1] ?? []);
+
+/**
+ * What holds of every press, whenever it landed: a paging control that could be pressed led from the month in the
+ * address (the one the heading named) to the month next to it, and wrote that address; a day that could be pressed was
+ * a day of the month in the address. Nothing that looked pressable did nothing, and nothing of another month was pressed.
+ */
+function expectPressesFit(log: Actions, lang: Lang) {
+  for (const p of log.presses) {
+    expect(p.trusted, "a real press").toBe(true);
+    const at = /^\/calendar\/(\d{4}-\d{2})/.exec(p.path)?.[1];
+    if (!at) continue;
+    if (p.on === "step" && !p.disabled) {
+      expect(p.waiting, `a paging control could be pressed while ${at} was awaited`).toBe(false);
+      expect(p.heading).toBe(nameOf(at, lang));
+      expect([`/calendar/${shift(at, -1)}`, `/calendar/${shift(at, 1)}`], `at ${p.path} a paging control led to ${p.href}`).toContain(p.href);
+      const wrote = log.writes.find((x) => x.t >= p.t && x.url === p.href);
+      expect(wrote, `the press on the control to ${p.href} changed the address`).toBeTruthy();
+    }
+    if (p.on === "day") {
+      expect(p.waiting, `a day could be pressed while ${at} was awaited`).toBe(false);
+      expect(p.day?.slice(0, 7), `at ${p.path} the day ${p.day} was pressed`).toBe(at);
+      if (p.href?.startsWith("/calendar")) expect(p.href).toBe(`/calendar/${at}?day=${p.day}`);
+    }
+  }
 }
 
 const centre = async (page: Page, selector: string, nth = 0) => {
@@ -399,6 +502,160 @@ for (const lang of ["zh", "en"] as const) {
         expect(asked.slice(before)).toEqual([to]);
       }
     });
+
+    // The two actions of the tester's receipt 7337126381 (web#68 "Done when" 5 and 6): a second press on the paging control,
+    // and a press on a day, while the month in the address is on its way. Real presses at fixed places on the screen, the
+    // second one about 60 ms after the first when the answer is held, at once when it is not; every press, every address
+    // written to History and every read of the core is recorded.
+    for (const dir of ["this month → the month before", "the month before → this month"] as const) {
+      for (const speed of ["held", "ordinary"] as const) {
+        const how = speed === "held" ? `the answer held ${HELD_MS} ms` : "an ordinary answer";
+
+        test(`a second press on the paging control, ${dir}, ${how}: it is plainly blocked while the month loads, and takes effect once it has`, async ({ page }) => {
+          const cur = thisMonth();
+          const prev = shift(cur, -1);
+          const [from, to, rel] = dir.startsWith("this") ? ([cur, prev, "prev"] as const) : ([prev, cur, "next"] as const);
+          await signIn(page, `/calendar/${cur}`);
+          await expectMonth(page, cur, lang);
+          if (from === prev) {
+            await step(page, "prev").click();
+            await expectMonth(page, prev, lang);
+          }
+          const spot = await centre(page, ".month-nav .btn", rel === "prev" ? 0 : 1);
+          const other = await centre(page, ".month-nav .btn", rel === "prev" ? 1 : 0);
+          if (speed === "held") await hold(page, to, { ms: HELD_MS });
+          await settle(page);
+          const made = requests(page);
+          const pressed = await actions(page);
+
+          await page.mouse.click(spot.x, spot.y);
+          if (speed === "held") {
+            await page.waitForTimeout(60);
+            await expectWaiting(page, to, lang);
+          }
+          await page.mouse.click(spot.x, spot.y);
+          if (speed === "held") await page.mouse.click(other.x, other.y);
+          await expect(waitingSign(page)).toHaveCount(0);
+          await settle(page);
+          await expect(waitingSign(page)).toHaveCount(0);
+
+          const log = await pressed();
+          expectPressesFit(log, lang);
+          // The first press was on the control, which could be pressed and led to the next month.
+          expect(log.presses[0]).toMatchObject({ on: "step", disabled: false, href: `/calendar/${to}`, path: `/calendar/${from}`, waiting: false });
+          // Where the page is now is where its presses led, one month for each press that took effect, and it asked for those months.
+          const went = log.writes.map((x) => x.url);
+          expect(went[0]).toBe(`/calendar/${to}`);
+          const end = went[went.length - 1].replace("/calendar/", "");
+          expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(`/calendar/${end}`);
+          expect(monthsAsked(made)).toEqual(went.map((u) => u.replace("/calendar/", "")));
+          await expectMonth(page, end, lang);
+          if (speed === "held") {
+            // Both later presses came while the month was loading, on controls that could not be pressed: nothing was under the pointer.
+            expect(log.presses).toHaveLength(3);
+            for (const p of log.presses.slice(1)) {
+              expect(p).toMatchObject({ on: null, waiting: true, path: `/calendar/${to}`, heading: nameOf(to, lang) });
+              expect(p.t - log.presses[0].t).toBeLessThan(HELD_MS);
+            }
+            expect(went).toEqual([`/calendar/${to}`]);
+            // Now that it has loaded, the same press goes one month further, and that month is asked for.
+            if (rel === "prev") {
+              await page.mouse.click(spot.x, spot.y);
+              await expectMonth(page, shift(to, -1), lang);
+              expect(monthsAsked(made)).toEqual([to, shift(to, -1)]);
+              expect((await pressed()).writes.map((x) => x.url)).toEqual([`/calendar/${to}`, `/calendar/${shift(to, -1)}`]);
+            } else {
+              // At this month there is no later one: the control says so, and the other one leads back.
+              await expect(cal(page).locator('.month-nav [aria-disabled="true"]')).toHaveAttribute("title", w.noLater);
+              await page.mouse.click(other.x, other.y);
+              await expectMonth(page, prev, lang);
+              expect(monthsAsked(made)).toEqual([to, prev]);
+            }
+            expectPressesFit(await pressed(), lang);
+          }
+        });
+
+        test(`a press on a day, ${dir}, ${how}: it is plainly blocked while the month loads; a day that is chosen is the one in the address, in the panel and asked for`, async ({ page, isMobile }) => {
+          const cur = thisMonth();
+          const prev = shift(cur, -1);
+          const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+          const [from, to, rel] = dir.startsWith("this") ? ([cur, prev, "prev"] as const) : ([prev, cur, "next"] as const);
+          await signIn(page, `/calendar/${cur}`);
+          await expectMonth(page, cur, lang);
+          if (from === prev) {
+            await step(page, "prev").click();
+            await expectMonth(page, prev, lang);
+          }
+          const spot = await centre(page, ".month-nav .btn", rel === "prev" ? 0 : 1);
+          // The first day of the month that is being left: the one the tester pressed.
+          const day1 = await centre(page, ".cal-large .cal-day", 0);
+          if (speed === "held") await hold(page, to, { ms: HELD_MS });
+          await settle(page);
+          const made = requests(page);
+          const pressed = await actions(page);
+
+          await page.mouse.click(spot.x, spot.y);
+          if (speed === "held") {
+            await page.waitForTimeout(60);
+            await expectWaiting(page, to, lang);
+          }
+          await page.mouse.click(day1.x, day1.y);
+          await expect(waitingSign(page)).toHaveCount(0);
+          await settle(page);
+
+          const log = await pressed();
+          expectPressesFit(log, lang);
+          expect(log.presses[0]).toMatchObject({ on: "step", disabled: false, href: `/calendar/${to}`, path: `/calendar/${from}` });
+          // No day of the month that was left was asked for, whenever the second press landed.
+          for (const day of digestsAsked(made)) expect(day.slice(0, 7), `the digest of ${day} was asked for`).toBe(to);
+          const chosenBy = (await page.evaluate(() => location.pathname + location.search)).replace(`/calendar/${to}`, "");
+          if (speed === "held") {
+            // The press came while the month was loading: there was no day to press, and nothing was chosen.
+            expect(log.presses).toHaveLength(2);
+            expect(log.presses[1]).toMatchObject({ on: null, waiting: true, path: `/calendar/${to}`, day: null });
+            expect(log.presses[1].t - log.presses[0].t).toBeLessThan(HELD_MS);
+            expect(log.writes.map((x) => x.url)).toEqual([`/calendar/${to}`]);
+            expect(chosenBy, "no day is left in the address").toBe("");
+          }
+          if (new URL(page.url()).pathname.startsWith("/digest/")) {
+            // A narrow screen, and the press landed on a day with a digest once the month had loaded: that day's own page.
+            expect(isMobile).toBe(true);
+            expect(new URL(page.url()).pathname.slice(8, 15)).toBe(to);
+            return;
+          }
+          await expectMonth(page, to, lang);
+          const panel = page.getByTestId("panel");
+          const marked = cal(page).locator(".cal-large [aria-current]");
+          if (chosenBy === "") {
+            // Nothing chosen: no day is marked, and the panel (wide screens) is the month's own with nothing chosen.
+            await expect(marked).toHaveCount(0);
+            if (!isMobile && to === cur) await expect(panel.getByTestId("day-panel")).toHaveAttribute("data-day", today);
+            if (!isMobile && to !== cur) await expect(panel.getByTestId("month-rest")).toHaveAttribute("data-rest-month", to);
+          } else {
+            // The press landed once the month had loaded (an ordinary answer, a wide screen): the day of this month under the pointer.
+            expect(chosenBy).toBe(`?day=${to}-01`);
+            await expect(marked).toHaveAttribute("data-day", `${to}-01`);
+            await expect(panel.getByTestId("day-panel")).toHaveAttribute("data-day", `${to}-01`);
+          }
+          if (isMobile) return;
+
+          // Now that the month is there: the same press chooses its first day, and the address, the marked day, the panel
+          // and what is asked for all name that day. A refresh keeps the choice.
+          const before = made.length;
+          if (chosenBy === "") await page.mouse.click(day1.x, day1.y);
+          await expect(page).toHaveURL(new RegExp(`/calendar/${to}\\?day=${to}-01$`));
+          await expect(marked).toHaveAttribute("data-day", `${to}-01`);
+          await expect(panel.getByTestId("day-panel")).toHaveAttribute("data-day", `${to}-01`);
+          await refreshApp(page);
+          await settle(page);
+          await expect(page).toHaveURL(new RegExp(`/calendar/${to}\\?day=${to}-01$`));
+          await expect(marked).toHaveAttribute("data-day", `${to}-01`);
+          await expect(panel.getByTestId("day-panel")).toHaveAttribute("data-day", `${to}-01`);
+          for (const day of digestsAsked(made.slice(before))) expect(day).toBe(`${to}-01`);
+          expectPressesFit(await pressed(), lang);
+        });
+      }
+    }
 
     test("the read of the month in the address fails: the failure is said for that month, and the month that was left does not come back", async ({ page }) => {
       const cur = thisMonth();
