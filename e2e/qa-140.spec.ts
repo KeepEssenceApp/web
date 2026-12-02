@@ -11,8 +11,8 @@
 //   3. At 360 and 412 px the heading has a line of its own above the two controls, which stand at the two ends of
 //      the row below it. Pressing them goes to the month before and back.
 //   4. Labels wider than this machine's typeface draws them still split nothing and push nothing past the edge.
-//   5. Chinese is as it was: the heading between the two controls, on one line at 412 and 1280 px, with none of the
-//      English rules on it.
+//   5. Chinese has rules and cases of its own since web#72 (the name in two pieces that are never split):
+//      e2e/qa-141.spec.ts. Until then its case stood here: one line between the two controls at 412 and 1280 px.
 // Synthetic data only (the fake core's seed). The months are the twelve up to this one, whatever the date: every
 // month's name once, and no case needs a seeded day. Each case sets its own widths; on the phone the widths are a
 // phone's, with its touch input and pixel ratio.
@@ -246,28 +246,6 @@ test.describe("QA #140 in English", () => {
       await page.setViewportSize({ width, height });
       const l = await look(page);
       for (const p of problems(l, width)) found.push(`@${width}px  ${p}`);
-    }
-    expect(found).toEqual([]);
-  });
-});
-
-test.describe("QA #140 in Chinese", () => {
-  test.use({ locale: "zh-CN" });
-  test.beforeEach(async ({ request }) => reset(request));
-
-  test("the heading is as it was: one line between the two controls, with none of the English rules", async ({ page }, info) => {
-    const width = info.project.name === "phone" ? 412 : 1280;
-    const found: string[] = [];
-    for (const [i, month] of year().entries()) {
-      await open(page, month, i === 0);
-      await page.setViewportSize({ width, height: 839 });
-      const l = await look(page);
-      const [prev, next] = l.steps;
-      expect(l.heading).toBe(nameOf(month, "zh"));
-      if (l.lines.length !== 1) found.push(`${l.heading}: ${l.lines.join(" / ")}`);
-      if (!(prev.right <= l.h1.left + 0.5 && l.h1.right <= next.left + 0.5 && prev.top === next.top)) found.push(`${l.heading}: not between the controls`);
-      found.push(...problems(l, width).map((p) => `${l.heading}: ${p}`));
-      expect(l.styles, l.heading).toEqual({ wrap: "nowrap", container: "normal", overflowWrap: "anywhere", order: "0", basis: "auto" });
     }
     expect(found).toEqual([]);
   });

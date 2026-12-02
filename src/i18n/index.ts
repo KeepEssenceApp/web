@@ -3,6 +3,7 @@ import type { Lang, LangText } from "../types";
 import { zh } from "./zh";
 import { en } from "./en";
 import { fill } from "./fill";
+import { monthPieces as piecesOf } from "./month";
 
 export type Key = keyof typeof zh;
 const dict: Record<Lang, Record<Key, string>> = { zh, en };
@@ -63,6 +64,8 @@ export const shortDay = (day: string) =>
 /** A `YYYY-MM` month as "November 2026" / "2026年11月". */
 export const monthName = (month: string) =>
   new Intl.DateTimeFormat(locale(), { year: "numeric", month: "long", timeZone: "UTC" }).format(utc(`${month}-01`));
+/** The same name in the pieces a heading keeps on one line each: "2026年" and "11月"; in English the one piece "November 2026". */
+export const monthPieces = (month: string) => piecesOf(month, locale());
 export const dateTime = (iso: string, timeZone?: string) => {
   try {
     return new Intl.DateTimeFormat(locale(), { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone }).format(new Date(iso));

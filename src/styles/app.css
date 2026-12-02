@@ -682,6 +682,16 @@ button.btn[aria-busy="true"]::after, button.link[aria-busy="true"]::after { cont
 @container (width < 460px) {
   .month-nav:lang(en) h1 { order: -1; flex-basis: 100%; }
 }
+/* A Chinese month name goes to a second line only between the year and the month (web#72). It is written without
+   spaces, "2026年11月", and a line may end between any two of its characters: at 360 px ten of the twelve months came
+   out as "2026年11 / 月". The page writes the name in two pieces, "2026年" and "11月" (`monthPieces`), and a piece is
+   never split. The heading still gets what the two controls leave it: at 412 px the name is one line, at 360 px it is
+   "2026年 / 11月". Its flex-basis is 0 for the same reason as in English: whether the row fits is asked of the wider
+   piece, not of the whole name. Should even that not fit beside the two controls (a wider typeface on a 320 px
+   screen), a control goes to the next line: nothing is split and nothing reaches past the edge. */
+.month-nav:lang(zh) { flex-wrap: wrap; }
+.month-nav:lang(zh) h1 { flex-basis: 0; }
+.month-nav .month-piece { white-space: nowrap; }
 .month-nav .btn[aria-disabled="true"] { opacity: 0.45; cursor: default; pointer-events: none; }
 .cal-large .cal-day:focus-visible { outline: none; border-color: var(--ke-text); }
 .cal-large span.cal-day:not(.mark-future):hover { border-color: var(--ke-line); }

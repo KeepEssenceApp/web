@@ -5,7 +5,7 @@ import { monthView, readFor, type MonthRead } from "../calendar-month";
 import { CalendarCounts, CalendarDots, dayLabel } from "../components/CalendarDots";
 import { Split } from "../components/Split";
 import { Loading, State, Stats, type DotKind } from "../components/ui";
-import { dayName, monthName, t } from "../i18n";
+import { dayName, monthName, monthPieces, t } from "../i18n";
 import { errText, useLoad } from "../lib";
 import { refresh } from "../session";
 import { useStore } from "../store";
@@ -80,7 +80,7 @@ export function CalendarPage({ month, wide = false, day, from = "notes" }: { mon
         {heading && (
           <nav class="month-nav" aria-label={t("calendar.title")} ref={navRef}>
             <Step from={from} to={c?.previous_month} label={t("calendar.prev")} none={c ? t("calendar.no_earlier") : undefined} rel="prev" onTurn={turn} />
-            <h1 aria-live="polite">{monthName(heading)}</h1>
+            <MonthHeading month={heading} />
             <Step from={from} to={c?.next_month} label={t("calendar.next")} none={c ? t("calendar.no_later") : undefined} rel="next" onTurn={turn} />
           </nav>
         )}
@@ -122,6 +122,26 @@ export function CalendarPage({ month, wide = false, day, from = "notes" }: { mon
       list={page}
       panel={!c ? null : shown ? <DayPanel key={shown} cal={c} day={shown} close={closable ? base : null} /> : <MonthRest cal={c} />}
     />
+  );
+}
+
+/**
+ * The month's name, as the heading between the two paging controls (web#72). A name of more than one piece (Chinese:
+ * "2026年" and "11月") has each piece marked, and the style sheet keeps a piece on one line: the name goes to a
+ * second line only between the year and the month, never between a number and its unit. The letters are the same as
+ * `monthName`'s. A name of one piece (English) is the one plain text it always was.
+ */
+function MonthHeading({ month }: { month: string }) {
+  const pieces = monthPieces(month);
+  if (pieces.length < 2) return <h1 aria-live="polite">{monthName(month)}</h1>;
+  // Going to another month changes one piece's text ("11月" to "12月"), and what is said of a change is by default
+  // only what changed. `aria-atomic` has the whole name said, as it was when the name was one text.
+  return (
+    <h1 aria-live="polite" aria-atomic="true">
+      {pieces.map((piece) => (
+        <span class="month-piece">{piece}</span>
+      ))}
+    </h1>
   );
 }
 
