@@ -146,6 +146,7 @@ export const en: Record<keyof typeof zh, string> = {
   "item.delete_confirm": "It disappears at once and cannot be restored.",
   "item.deleted": "Deleted.",
   "item.saved_at": "Saved {when}",
+  "item.queue_hold": "While it is in the deep-dive queue, its usual clean-up is put on hold. After {days} day{s:days} with no activity it leaves the queue, and is deleted once its time is up.",
   "item.attachment": "Open the saved file",
   "item.download_file": "Download the file",
   "item.open_image": "Open the image",
