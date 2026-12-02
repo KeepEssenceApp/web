@@ -49,6 +49,12 @@ describe("the calendar's month heading", () => {
     expect(css).toMatch(/^\.month-nav \.month-piece \{ white-space: nowrap; \}$/m);
   });
 
+  it("has the whole name said when a piece changes, and leaves the one-piece heading as it was", () => {
+    // In pieces, going to another month changes only the month's piece; without this only "12月" would be said.
+    expect(page).toContain('<h1 aria-live="polite" aria-atomic="true">');
+    expect(page).toContain('<h1 aria-live="polite">{monthName(month)}</h1>');
+  });
+
   it("is the only place that marks pieces: the other month names are plain text", () => {
     const marked = [...page.matchAll(/month-piece/g)].length;
     expect(marked).toBe(1);

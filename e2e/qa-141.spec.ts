@@ -12,7 +12,10 @@
 //   3. At 1280 px the name is one line between the two controls, as it was.
 //   4. Glyphs wider than this machine's typeface draws them still split no piece and push nothing past the edge
 //      (a control may then go to the next line).
-//   5. English is as it was: its heading is one plain text with no piece marked. How it is laid out is QA #140's.
+//   5. Going to another month changes only the month's piece, so the heading asks for the whole name to be said
+//      (aria-atomic), as it was said when the name was one text.
+//   6. English is as it was: its heading is one plain text with no piece marked and nothing added to it. How it is
+//      laid out is QA #140's.
 // Synthetic data only (the fake core's seed). The months are the twelve up to this one, whatever the date: every
 // month's number once, and no case needs a seeded day. Each case sets its own widths; on the phone the widths are a
 // phone's, with its touch input and pixel ratio.
@@ -58,6 +61,8 @@ interface Look {
   pieces: string[];
   /** The heading is one text and nothing else. */
   plain: boolean;
+  /** What the heading says of how a change in it is to be announced: its aria-live and aria-atomic. */
+  said: { live: string | null; atomic: string | null };
   /** The heading's lines, read letter by letter from where each one is drawn. */
   lines: string[];
   h1: Box;
@@ -119,6 +124,7 @@ async function look(page: Page): Promise<Look> {
       heading: h1.textContent ?? "",
       pieces: [...h1.querySelectorAll(".month-piece")].map((el) => el.textContent ?? ""),
       plain: h1.childNodes.length === 1 && h1.firstChild!.nodeType === Node.TEXT_NODE,
+      said: { live: h1.getAttribute("aria-live"), atomic: h1.getAttribute("aria-atomic") },
       lines: linesOf(h1),
       h1: box(h1),
       nav: box(nav),
@@ -218,11 +224,19 @@ test.describe("QA #141 in Chinese", () => {
       }
       expect(found).toEqual([]);
       // From the month before this one: forward to this month, and back again.
+      const h1 = page.locator(".month-nav h1");
+      await h1.evaluate((el) => el.setAttribute("data-seen", "before paging"));
       await page.locator('.month-nav a[rel="next"]').click();
       await expect(page).toHaveURL(new RegExp(`/calendar/${cur}$`));
       await expect(shownMonth(page, cur)).toBeVisible();
-      await expect(page.locator(".month-nav h1")).toHaveText(nameOf(cur, "zh"));
-      expect(problems(await look(page), width, cur)).toEqual([]);
+      await expect(h1).toHaveText(nameOf(cur, "zh"));
+      const there = await look(page);
+      expect(problems(there, width, cur)).toEqual([]);
+      // The heading that was there took the new month (a change is only announced in an element that stays): its
+      // pieces are the new name's, and the whole name is what is said.
+      await expect(h1).toHaveAttribute("data-seen", "before paging");
+      expect(there.pieces).toEqual(piecesOf(cur));
+      expect(there.said).toEqual({ live: "polite", atomic: "true" });
       await page.locator('.month-nav a[rel="prev"]').click();
       await expect(page).toHaveURL(new RegExp(`/calendar/${before}$`));
       await expect(shownMonth(page, before)).toBeVisible();
@@ -274,13 +288,14 @@ test.describe("QA #141 in English", () => {
   test.use({ locale: "en-US" });
   test.beforeEach(async ({ request }) => reset(request, { account_lang: "en" }));
 
-  test("the heading is one plain text as it was: no piece is marked", async ({ page }) => {
+  test("the heading is one plain text as it was: no piece is marked and nothing is added to it", async ({ page }) => {
     for (const [i, month] of year().entries()) {
       await open(page, month, i === 0);
       const l = await look(page);
       expect(l.heading).toBe(nameOf(month, "en"));
       expect(l.plain, l.heading).toBe(true);
       expect(l.pieces, l.heading).toEqual([]);
+      expect(l.said, l.heading).toEqual({ live: "polite", atomic: null });
     }
   });
 });
