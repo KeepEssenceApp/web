@@ -27,7 +27,13 @@ r7.2 (QA web#74 c7346551239): the pending save keeps where it came from (KE3Q / 
 rerun after a lost receipt or a first approval says what the first run would have said (a
 clipboard link already saved says so); r5–r7.1 pending saves (KE3P / KE3I) still continue.
 The screen is taken only for a new save (QA web#74 c7346564342): continuing one, or Debug's
-read-only look and 取消, takes no screenshot."""
+read-only look and 取消, takes no screenshot.
+r7.3 (KE Project, internal-qa#132 c7350297062) changes only what the shortcut says, not what it
+does: the reminder before the approval page names the preset in effect (and the other two), and
+the second action says that a fresh import takes what is typed in the import question (画面 if
+it is skipped). Every other action stays byte for byte that of r7.2 (web ee716870): the action
+UUIDs keep r7.2's seed and positions, and the actions added for the reminder take UUIDs of their
+own."""
 import argparse
 from contextlib import contextmanager
 from pathlib import Path
@@ -72,8 +78,8 @@ KEY_FAILED = "系统未能生成这次存入的编号。请再运行一次。"
 REFUSED = "未保存：KeepEssence 拒绝了这次存入。"
 DEBUG_NAME = "存入 KeepEssence 调试"
 # What a run without a URL from iOS saves: the first Text action of either shortcut (the
-# preset). Edited in the Shortcuts app; a fresh import is 画面 again. Anything other than
-# 剪贴板 or 询问 means 画面.
+# preset). Edited in the Shortcuts app; a fresh import takes what is typed in the import
+# question, or 画面 if it is skipped. Anything other than 剪贴板 or 询问 means 画面.
 NO_URL_DEFAULT = "画面"
 PRESETS = ("画面", "剪贴板", "询问")
 # Import question (KE Project c7346154721): a convenience only. If iOS skips it, the preset stays 画面.
@@ -89,8 +95,16 @@ SCREEN_UNREADABLE = "没读出当前画面的大小或校验值，没有存入�
 SCREEN_TOO_LARGE = "当前画面超过 3 MB，没有存入。"
 UPLOAD_RETRY = "当前画面没传完。请再运行一次「{name}」接着存这张图。"
 BUSY = "还有一次存入没收到回执。请先在「快捷指令」里运行一次本指令，再分享这条链接。"
-AUTH = ("第一次使用或原授权已失效。请在浏览器登录并允许「仅存入」，允许后会自动回到「快捷指令」把刚才的内容存入。之后存入都留在原 App。"
-        "以后没收到链接时（比如轻点背面），会存当前画面。要改成剪贴板或每次询问，在『快捷指令』App 里打开这条指令，改第一行的字。")
+AUTH = "第一次使用或原授权已失效。请在浏览器登录并允许「仅存入」，允许后会自动回到「快捷指令」把刚才的内容存入。之后存入都留在原 App。"
+# r7.3: the reminder's second half follows the preset in effect (无网址时, already normalised, so
+# an invalid preset reads as 画面) and lists only the other two.
+AUTH_PRESET = {
+    "画面": "以后没收到链接时（比如轻点背面），会存当前画面。要改成剪贴板或每次询问，在『快捷指令』App 里打开这条指令，改第一行的字。",
+    "剪贴板": "以后没收到链接时（比如轻点背面），会存剪贴板里的链接。要改成画面或每次询问，在『快捷指令』App 里打开这条指令，改第一行的字。",
+    "询问": "以后没收到链接时（比如轻点背面），会每次让你选存什么。要改成画面或剪贴板，在『快捷指令』App 里打开这条指令，改第一行的字。",
+}
+# The second action's last sentence (both shortcuts).
+REIMPORT = "只改本指令；重新导入时，导入问题里填的字就是新预设，跳过就是画面。"
 PAIR_RETRY = "授权还未完成。在浏览器允许后，回到「快捷指令」再运行一次「{name}」即可接着存入。"
 MENU_LINK = "存剪贴板链接"
 MENU_SCREEN = "存当前画面"
@@ -160,14 +174,32 @@ class Shortcut:
     def __init__(self, revision):
         self.actions = []
         self.revision = revision
+        # Actions added by a later wording-only revision (see added()) do not count as positions,
+        # so every other action keeps the UUID it had before.
+        self.adding = None
+        self.added_count = 0
 
     def uid(self, key):
-        return str(uuid.uuid5(uuid.NAMESPACE_URL, f"keepessence/capture-{self.revision}/{len(self.actions)}/{key}")).upper()
+        if self.adding:
+            return str(uuid.uuid5(uuid.NAMESPACE_URL, f"keepessence/capture-{self.revision}/{self.adding}/{self.added_count}/{key}")).upper()
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, f"keepessence/capture-{self.revision}/{len(self.actions) - self.added_count}/{key}")).upper()
+
+    @contextmanager
+    def added(self, tag):
+        """Actions added in the block take UUIDs of their own (tag + their own count)."""
+        assert self.adding is None
+        self.adding = tag
+        try:
+            yield
+        finally:
+            self.adding = None
 
     def add(self, name, output=None, **parameters):
         uid = self.uid(name)
         self.actions.append({"WFWorkflowActionIdentifier": f"is.workflow.actions.{name}",
                              "WFWorkflowActionParameters": {"UUID": uid, **parameters}})
+        if self.adding:
+            self.added_count += 1
         return {"Type": "ActionOutput", "OutputUUID": uid, "OutputName": output}
 
     def val(self, value):
@@ -235,12 +267,17 @@ def compose(*parts):
     return text(template, *refs)
 
 
-def build(simulator=False, revision="r7.2", origin=PRODUCTION, variant="release"):
+REVISION = "r7.3"
+# The revision whose action UUIDs every later wording-only revision keeps (r7.3: web ee716870).
+UUID_REVISION = "r7.2"
+
+
+def build(simulator=False, revision=REVISION, origin=PRODUCTION, variant="release"):
     debug = variant == "debug"
     name = DEBUG_NAME if debug else RELEASE_NAME
     # Percent-encoded once; the Web page only runs back names on its own allowlist.
     name_q = quote(name, safe="")
-    b = Shortcut(f"{revision}-{variant}")
+    b = Shortcut(f"{UUID_REVISION}-{variant}")
     base = SIMULATOR if simulator else origin
     # The Web approval page (web PR for internal-qa#132) runs the shortcut back with this text.
     resume = rf"\Akeepessence-approve:({CODE})\z"
@@ -250,9 +287,9 @@ def build(simulator=False, revision="r7.2", origin=PRODUCTION, variant="release"
     setting_index = len(b.actions)
     setting = b.val(NO_URL_DEFAULT)
     if debug:
-        b.add("comment", WFCommentActionText=f"KeepEssence iPhone {revision} 调试版（internal-qa#132）。和「{RELEASE_NAME}」同一套取材和存入逻辑、同一份授权；每次运行结束弹出各阶段和结果，不含网址、截图、剪贴板、授权码或凭据。第一行的字是没收到链接时（比如轻点背面）存什么：画面（默认，只截屏、不读剪贴板）、剪贴板或询问，填别的按画面。只改本指令；重新导入会恢复成画面。")
+        b.add("comment", WFCommentActionText=f"KeepEssence iPhone {revision} 调试版（internal-qa#132）。和「{RELEASE_NAME}」同一套取材和存入逻辑、同一份授权；每次运行结束弹出各阶段和结果，不含网址、截图、剪贴板、授权码或凭据。第一行的字是没收到链接时（比如轻点背面）存什么：画面（默认，只截屏、不读剪贴板）、剪贴板或询问，填别的按画面。" + REIMPORT)
     else:
-        b.add("comment", WFCommentActionText=f"KeepEssence iPhone {revision}（internal-qa#132）。授权后静默：成功不提示，留在原 App，只有失败或部分存入才发通知。第一行的字是没收到链接时（比如轻点背面）存什么：画面（默认，只截屏、不读剪贴板）、剪贴板或询问，填别的按画面。只改本指令；重新导入会恢复成画面。")
+        b.add("comment", WFCommentActionText=f"KeepEssence iPhone {revision}（internal-qa#132）。授权后静默：成功不提示，留在原 App，只有失败或部分存入才发通知。第一行的字是没收到链接时（比如轻点背面）存什么：画面（默认，只截屏、不读剪贴板）、剪贴板或询问，填别的按画面。" + REIMPORT)
     b.set("预设", b.replace(setting, r"\A\s+|\s+\z", ""))
     b.assign("无网址时", "画面")
     for preset in PRESETS[1:]:
@@ -605,7 +642,15 @@ def build(simulator=False, revision="r7.2", origin=PRODUCTION, variant="release"
                 # allowlist (src/i18n/shortcut.ts), so Debug is run back as Debug.
                 record("awaiting_approval", "是")
                 stage("授权：打开授权页")
-                b.add("alert", WFAlertActionTitle="授权存入 KeepEssence", WFAlertActionMessage=AUTH,
+                # r7.3: the second half names the preset in effect; 无网址时 is normalised, so
+                # an invalid preset reads as 画面.
+                with b.added("r7.3-auth"):
+                    b.assign("授权预设说明", AUTH_PRESET["画面"])
+                    for preset in PRESETS[1:]:
+                        with b.when(variable("无网址时"), 4, preset):
+                            b.assign("授权预设说明", AUTH_PRESET[preset])
+                b.add("alert", WFAlertActionTitle="授权存入 KeepEssence",
+                      WFAlertActionMessage=compose(AUTH, variable("授权预设说明")),
                       WFAlertActionCancelButtonShown=True)
                 b.add("openurl", WFInput=text(f"{base}/approve?code=￼&from=shortcut&name={name_q}", variable("短码")))
                 b.add("exit")
@@ -780,7 +825,7 @@ def build(simulator=False, revision="r7.2", origin=PRODUCTION, variant="release"
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--revision", choices=("r7.2",), default="r7.2")
+    parser.add_argument("--revision", choices=(REVISION,), default=REVISION)
     parser.add_argument("--variant", choices=("release", "silent", "debug"), default="release",
                         help=f"release (silent is the same): 「{RELEASE_NAME}」, the daily one; debug: 「{DEBUG_NAME}」")
     parser.add_argument("--origin", default=PRODUCTION, help="HTTPS origin of the approved KeepEssence environment")
