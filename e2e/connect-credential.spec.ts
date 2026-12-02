@@ -377,6 +377,49 @@ for (const width of [390, 320]) {
   }
 }
 
+// web#75, A2 (Project 7348539574, section 4). The line is put where the chosen choice is as the choice is taken in, not
+// a frame later. A frame later it could land after the focus had moved on: in the case above, on a busy machine, the
+// place for "Claude" arrived just after Tab had brought the last choice into sight, put the line back at its start, and
+// left the choice that had the focus out of sight for good. Here the choice is made and the focus is moved with no
+// frame between them, so the order does not depend on how busy the machine is.
+for (const width of [390, 320]) {
+  for (const lang of ["zh", "en"] as const) {
+    test(`core#43 A2: at ${width} px a choice made just before the focus moves on does not take the focused choice out of sight (${lang})`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await pickLang(page, lang);
+      await signIn(page, "/assistants/connect");
+      // As in the case above: a choice near the start is the chosen one and has the focus, and the last choice is out
+      // of sight on the right.
+      await page.getByRole("tab", { name: "ChatGPT" }).click();
+      await expect.poll(async () => { const l = await line(page); return l.choices[1].chosen && l.choices[1].focused; }).toBe(true);
+      const before = await line(page);
+      expect(whole(before, before.choices[4])).toBe(false);
+
+      const broughtIn = await page.getByRole("tablist").evaluate(async (el) => {
+        const tabs = el.querySelectorAll<HTMLElement>('[role="tab"]');
+        const edge = () => tabs[4].getBoundingClientRect().right - (el.getBoundingClientRect().left + el.clientLeft + el.clientWidth);
+        tabs[0].click();
+        // The page takes a choice in before anything else runs, a frame included.
+        await Promise.resolve();
+        await Promise.resolve();
+        // The focus goes to the last choice, which the browser brings into sight there and then.
+        tabs[4].focus();
+        const wasIn = edge() <= 0.5;
+        // Two frames and a little more: longer than anything left for "after the next frame" waits.
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 150))));
+        return wasIn;
+      });
+      expect(broughtIn, "the focus did not bring the last choice into sight: the case tests nothing").toBe(true);
+
+      const l = await line(page);
+      expect(l.choices[0].chosen, "the first choice was not taken in").toBe(true);
+      expect(l.choices[4].focused).toBe(true);
+      expect(whole(l, l.choices[4]), "the choice that has the focus was taken out of sight").toBe(true);
+      expect(await fits(page)).toBe(true);
+    });
+  }
+}
+
 // The choices on a narrow screen: one line that moves sideways, so the address stays where it was.
 for (const width of [390, 320]) {
   for (const lang of ["zh", "en"] as const) {

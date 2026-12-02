@@ -1,5 +1,5 @@
 import { Fragment } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { PageHead } from "../components/Shell";
 import { Split, opens } from "../components/Split";
@@ -361,9 +361,12 @@ function Connect() {
   const list = useLoad(api.assistants, []);
   const [choice, setChoice] = useState<Choice>("claude");
   const setProduct = setChoice;
-  // On a narrow screen the choices are one line that moves sideways: the chosen one is brought into sight.
+  // On a narrow screen the choices are one line that moves sideways: the chosen one is brought into sight. That is
+  // done as the choice is taken in, before the browser draws it, and not a frame later: a frame later it can land
+  // after the focus has moved on to another choice, and take the one that has the focus out of sight for good
+  // (web#75, A2: the place for the choice just made arrived after Tab had brought the last choice into sight).
   const tabs = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const chosen = tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]');
     const strip = tabs.current;
     if (!chosen || !strip || strip.scrollWidth <= strip.clientWidth) return;
