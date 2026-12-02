@@ -1,0 +1,9 @@
+build	lang	view	sample	days_left	in_queue	pinned	fits	line
+before	zh	phone	A	0	true	false	true	11月26日 02:58 存入 · 还剩 0 天
+before	zh	phone	B	0	false	false	true	11月26日 02:58 存入 · 今天到期
+before	zh	desktop	A	0	true	false	true	11月26日 02:59 存入 · 还剩 0 天
+before	zh	desktop	B	0	false	false	true	11月26日 02:59 存入 · 今天到期
+before	en	phone	A	0	true	false	true	Saved 26 November at 02:59 · 0 days left
+before	en	phone	B	0	false	false	true	Saved 26 November at 02:59 · Ends today
+before	en	desktop	A	0	true	false	true	Saved 26 November at 02:59 · 0 days left
+before	en	desktop	B	0	false	false	true	Saved 26 November at 02:59 · Ends today

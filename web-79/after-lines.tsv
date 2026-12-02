@@ -1,0 +1,9 @@
+build	lang	view	sample	days_left	in_queue	pinned	fits	line
+after	zh	phone	A	0	true	false	true	11月26日 02:59 存入 · 在深挖队列里期间，普通到期清理会先暂缓；7 天没有动静会移出队列，之后到期就删除。
+after	zh	phone	B	0	false	false	true	11月26日 02:59 存入 · 今天到期
+after	zh	desktop	A	0	true	false	true	11月26日 02:59 存入 · 在深挖队列里期间，普通到期清理会先暂缓；7 天没有动静会移出队列，之后到期就删除。
+after	zh	desktop	B	0	false	false	true	11月26日 02:59 存入 · 今天到期
+after	en	phone	A	0	true	false	true	Saved 26 November at 02:59 · While it is in the deep-dive queue, its usual clean-up is put on hold. After 7 days with no activity it leaves the queue, and is deleted once its time is up.
+after	en	phone	B	0	false	false	true	Saved 26 November at 02:59 · Ends today
+after	en	desktop	A	0	true	false	true	Saved 26 November at 02:59 · While it is in the deep-dive queue, its usual clean-up is put on hold. After 7 days with no activity it leaves the queue, and is deleted once its time is up.
+after	en	desktop	B	0	false	false	true	Saved 26 November at 02:59 · Ends today
