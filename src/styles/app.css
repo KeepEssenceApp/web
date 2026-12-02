@@ -669,6 +669,19 @@ button.btn[aria-busy="true"]::after, button.link[aria-busy="true"]::after { cont
 /* The opened month: paging with the month's name between, and one line that names a day. */
 .month-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .month-nav h1 { margin: 0; text-align: center; flex: 1 1 auto; }
+/* An English month name stays one whole word (web#70). The page sets overflow-wrap: anywhere (.main), which the
+   heading inherits; that let the row squeeze it to a letter's width, and at 412 px "November 2026" came out as
+   "Novem / ber / 2026". Now the name is never split, and the year may take a second line. The two English paging
+   labels are long, though: with "September" between them the row needs 427 px, and a phone does not have that
+   (328 at 360 px), nor does the narrowest list column of a wide screen. So where the row is narrower than 460 px
+   the heading takes a line of its own above the two controls. Should the three still not fit on one line (a wider
+   typeface), a control goes to the next line: nothing is split and nothing reaches past the edge.
+   Chinese is as it was: its labels are short, and every rule here is for English only. */
+.month-nav:lang(en) { container-type: inline-size; flex-wrap: wrap; }
+.month-nav:lang(en) h1 { overflow-wrap: normal; flex-basis: 0; }
+@container (width < 460px) {
+  .month-nav:lang(en) h1 { order: -1; flex-basis: 100%; }
+}
 .month-nav .btn[aria-disabled="true"] { opacity: 0.45; cursor: default; pointer-events: none; }
 .cal-large .cal-day:focus-visible { outline: none; border-color: var(--ke-text); }
 .cal-large span.cal-day:not(.mark-future):hover { border-color: var(--ke-line); }
