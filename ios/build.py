@@ -33,7 +33,12 @@ does: the reminder before the approval page names the preset in effect (and the 
 the second action says that a fresh import takes what is typed in the import question (画面 if
 it is skipped). Every other action stays byte for byte that of r7.2 (web ee716870): the action
 UUIDs keep r7.2's seed and positions, and the actions added for the reminder take UUIDs of their
-own."""
+own.
+r7.4 (KE Project, internal-qa#132 c7352397634): the date in the last-result record. Format Date
+(action 16) takes the current date as a one-attachment text token string, as the Shortcuts
+editor writes it; the bare token attachment of r7–r7.3 formatted to an empty string (simulator,
+internal-qa#132 c7352320042). It refers
+to the same Date output. Nothing else changes apart from the revision number."""
 import argparse
 from contextlib import contextmanager
 from pathlib import Path
@@ -267,8 +272,8 @@ def compose(*parts):
     return text(template, *refs)
 
 
-REVISION = "r7.3"
-# The revision whose action UUIDs every later wording-only revision keeps (r7.3: web ee716870).
+REVISION = "r7.4"
+# The revision whose action UUIDs every later revision keeps (r7.3, r7.4: web ee716870).
 UUID_REVISION = "r7.2"
 
 
@@ -296,7 +301,9 @@ def build(simulator=False, revision=REVISION, origin=PRODUCTION, variant="releas
         with b.when(variable("预设"), 4, preset):
             b.assign("无网址时", preset)
     now = b.add("date", "Date", WFDateActionMode="Current Date")
-    b.set("时间", b.add("format.date", "Formatted Date", WFDate=attachment(now), WFDateFormatStyle="Custom",
+    # r7.4: a one-attachment text token string, the form the Shortcuts editor writes. As a bare
+    # token attachment (r7–r7.3) it formatted to an empty 时间 (simulator, internal-qa#132 c7352320042).
+    b.set("时间", b.add("format.date", "Formatted Date", WFDate=text("￼", now), WFDateFormatStyle="Custom",
                         WFDateFormat="yyyy-MM-dd HH:mm:ss"))
     b.assign("入口", "无网址")
     b.assign("来源", "—")
