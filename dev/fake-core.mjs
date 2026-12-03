@@ -143,6 +143,9 @@ function seed(opts = {}) {
     items: new Map(), digests: new Map(), queue: new Map(), notes: [], assets: new Map(),
     saved: new Map(), noteDays: new Set(), idem: new Map(), codes: new Map(), oauth: new Map(),
     pushes: [], decisions: [], lastSaved: null, noDigestReason: opts.no_digest_reason, overQuota: !!opts.over_quota,
+    // `digest_due`: the time for today's daily digest has passed (true) or has not (false), whatever the hour of the
+    // run is; the reason given for "no digest today" then follows what is saved and analysed, as the core's does.
+    digestDue: opts.digest_due,
     delay: 0, failNext: null, digestListRequests: [], itemListRequests: [],
     pushKey: (() => { const e = crypto.createECDH("prime256v1"); e.generateKeys(); return e.getPublicKey().toString("base64url"); })(),
   };
@@ -321,7 +324,7 @@ function statusOut() {
   let reason = S.noDigestReason;
   if (reason === undefined) {
     if (S.digests.has(today())) reason = null;
-    else if (new Date(Date.now() + TZ_OFFSET_MS).getUTCHours() < 21) reason = "not_yet_time";
+    else if (!(S.digestDue ?? new Date(Date.now() + TZ_OFFSET_MS).getUTCHours() >= 21)) reason = "not_yet_time";
     else reason = [...S.items.values()].some((i) => !i.digest_day && i.analysis) ? "waiting_for_assistant" : "nothing_analysed";
   }
   return {
@@ -786,9 +789,11 @@ on("POST", "/__test/video", null, (c) => {
 });
 // Today's daily digest is written (#44): everything that was not in a digest goes into it, so Today's list is empty and
 // the calendar says today has a digest. As the core does when the digest is built.
-on("POST", "/__test/digest-today", null, () => {
+// `only_analysed`: what has no analysis yet stays out of it and stays in Today (internal-qa#145: the rows that still wait
+// are there to be looked at when the status bar stops saying why there is no digest).
+on("POST", "/__test/digest-today", null, (c) => {
   const day = today(), a = S.assistants[0];
-  const ids = [...S.items.values()].filter((i) => !i.digest_day).map((i) => { i.digest_day = day; return i.id; });
+  const ids = [...S.items.values()].filter((i) => !i.digest_day && (!c.body?.only_analysed || i.analysis)).map((i) => { i.digest_day = day; return i.id; });
   S.digests.set(day, { day, read: false, item_ids: ids, saved: ids.length, summary: "今天存入的几条，内容是编的。", question: "明天最想弄明白的一个问题是什么？", assistant: { id: a.id, name: a.name } });
   S.saved.set(day, Math.max(S.saved.get(day) ?? 0, ids.length));
   return [200, { ok: true, items: ids.length }];

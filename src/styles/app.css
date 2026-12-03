@@ -303,6 +303,10 @@ label > .label { margin-bottom: 6px; }
 .status-notes { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: var(--ke-size-secondary); }
 /* Nothing to note: no line and no gap for it. (Beside the panel it keeps its line: see the wide screens below.) */
 .status-notes:empty { display: none; }
+/* The room kept for the notes beside the panel (the wide screens below). Anywhere else there is none: the notes lie in the
+   bar as if this were not around them. */
+.status-notes-room { display: contents; }
+.status-note-room { display: none; }
 .status-narrow { font-size: var(--ke-size-secondary); color: var(--ke-text-2); min-height: 20px; text-align: right; }
 .status-narrowest { position: relative; }
 .status-mark {
@@ -761,12 +765,24 @@ button.btn[aria-busy="true"]::after, button.link[aria-busy="true"]::after { cont
      second line inside the cell.
      The notes under the cells have a half each, so the date in the first cannot push the second to a new line, and the
      line stays when there is nothing to note: the note about the oldest waiting item goes when the last one is analysed.
+     The second note says why there is no daily digest today, and it says something else, or nothing, in the moment an
+     analysis lands: "no analysis today" becomes "the digest is due, … writes it on its next visit", and the digest
+     being written takes it away. The longer sentence had a second line in its half, so the rows went down 20.8 px and
+     came back up. The notes are as high as the longest of those sentences whichever is shown: every one of them is laid
+     out in the second half, over the others and not shown (`.status-note-room`, its words come from an attribute), and
+     the line takes the height of the highest. Laid out by the browser in this width, this language and these names,
+     so no number of lines is written down here. Nothing is cut and no word is changed.
      Below 1100 px, and on other pages, the bar is as it was. */
   .split-list .status-cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
   :lang(en) .split-list .status-cells { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); }
   .split-list .status-cell { overflow-wrap: anywhere; }
   .split-list .status-cell:first-child { grid-column: span 2; }
   .split-list .status-notes, .split-list .status-notes:empty { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-height: 1.6em; }
+  /* The same two halves around the notes: the notes take both, each sentence kept room for takes the second. */
+  .split-list .status-notes-room { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; font-size: var(--ke-size-secondary); }
+  .split-list .status-notes-room > .status-notes { grid-area: 1 / 1 / 2 / 3; }
+  .split-list .status-note-room { display: block; grid-area: 1 / 2; visibility: hidden; }
+  .split-list .status-note-room::before { content: attr(data-says); }
 
   /* Assistants: the sections are the list. */
   .split-list .tabs { flex-direction: column; gap: 0; border-bottom: 0; overflow: visible; }

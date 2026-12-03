@@ -806,6 +806,249 @@ test.describe("internal-qa#145: the status bar on the narrowest two-column scree
   });
 });
 
+// ---------------------------------------------------------------- the note that says why there is no daily digest today
+// Project's ruling 7379744109 §3, and §4 item 4 of it. The bar's second note changes what it says in the very frame an analysis
+// lands: past the time for the digest, the day's first analysis turns "no analysis today, so no daily digest" into "today's daily
+// digest is due: … writes it on its next visit", and the digest being written takes the note away. At 1280 px in Chinese the
+// longer sentence had a second line, so the bar grew from 151.98 to 172.78 px and every row went down 20.8 px; at 1100 px in
+// English the sentence that does not name the writer yet had a third line for as long as the settings took to answer. Beside the
+// panel the bar is as high whichever of its sentences the note says, or none.
+
+const A_TEXT = "写给自己的发布检查单\n发布前逐条核对。";
+const noDigestNote = (page: Page) => list(page).getByTestId("status-no-digest");
+const ROOMS = ".status-wide .status-note-room";
+/** What the note says, by the reason the core gives; `named` is the last one once the page knows who writes the digest. */
+const NOTE = {
+  zh: {
+    not_yet_time: "今天的每日摘要还没到时间",
+    nothing_analysed: "今天还没有解读，所以没有每日摘要",
+    no_assistant: "没有指定出每日摘要的助手，所以今天不会出",
+    waiting_for_assistant: "今天的每日摘要该出了：出每日摘要的助手下次来时出",
+    named: "今天的每日摘要该出了：内置助手下次来时出",
+  },
+  en: {
+    not_yet_time: "It is not time for today's daily digest yet",
+    nothing_analysed: "No analysis today, so no daily digest",
+    no_assistant: "No assistant is set to write the daily digest, so none is written today",
+    waiting_for_assistant: "Today's daily digest is due: it is written on the next visit of the assistant that writes it",
+    named: "Today's daily digest is due: 内置助手 writes it on its next visit",
+  },
+};
+type NoteLang = keyof typeof NOTE;
+
+/**
+ * Every height the bar has from now on, in order, one entry per change. It is measured at each change of the list column as the
+ * change is made, so a height the bar had for less than a frame is in it too.
+ */
+async function watchBar(page: Page) {
+  await page.evaluate(() => {
+    const seen: number[] = [];
+    (window as unknown as { __bar: number[] }).__bar = seen;
+    const column = document.querySelector<HTMLElement>('[data-testid="split-list"]')!;
+    const look = () => {
+      const h = column.querySelector<HTMLElement>(".status-wide")?.getBoundingClientRect().height;
+      if (h !== undefined && seen[seen.length - 1] !== h) seen.push(h);
+    };
+    look();
+    new MutationObserver(look).observe(column, { subtree: true, childList: true, characterData: true, attributes: true });
+    new ResizeObserver(look).observe(column.querySelector(".status-wide")!);
+  });
+  return () => page.evaluate(() => (window as unknown as { __bar: number[] }).__bar);
+}
+
+/** How high the note's own words are, first line to last, and how high the line kept for the notes is. */
+const noteInItsRoom = (page: Page) =>
+  noDigestNote(page).evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const rects = [...range.getClientRects()];
+    return {
+      words: Math.max(...rects.map((r) => r.bottom)) - Math.min(...rects.map((r) => r.top)),
+      lines: new Set(rects.map((r) => Math.round(r.top))).size,
+      room: el.closest(".status-notes-room")!.getBoundingClientRect().height,
+      line: parseFloat(getComputedStyle(el).fontSize) * 1.6,
+    };
+  });
+
+/**
+ * Past the time for today's digest, nothing analysed today, an assistant set to write the digest: the note says "no analysis
+ * today". A goes through its three states. Its analysis is the day's first, so the note changes with it: to the sentence that
+ * speaks of "the assistant that writes it" while the settings that name it are on their way (held back here, to look at that
+ * frame), then to the one that names it. Then the digest is written with what is analysed: the note goes, A is in the digest and
+ * B still waits. The bar has one height through all of it, every figure and word is whole, and no row moves.
+ */
+async function noteChangesAsTheAnalysisLands(page: Page, request: APIRequestContext, lang: NoteLang, counts2: { before: string; after: string }) {
+  const says = NOTE[lang];
+  await page.clock.install();
+  await signIn(page);
+  const first = await saveText(page, request, A_TEXT);
+  const B = await saveText(page, request, B_TEXT);
+  let hold = false;
+  let release!: () => void;
+  const held = new Promise<void>((done) => (release = done));
+  await page.route("**/v1/settings", async (route) => {
+    if (hold) await held;
+    await route.continue();
+  });
+  await page.goto(`/item/${first}`);
+  await expect(row(page, B)).toBeVisible();
+  await expect(panel(page).locator(`[data-open-item="${first}"]`)).toBeVisible();
+  await expect(counts(page)).toHaveText(counts2.before);
+  await expect(noDigestNote(page)).toHaveText(says.nothing_analysed);
+  await page.waitForLoadState("networkidle");
+  const heights = await watchBar(page);
+  const f1 = await frame(page);
+  expect(f1.order).toEqual([B, first]);
+  expect([f1.current, f1.open]).toEqual([first, first]);
+  expect(await cutInBar(page)).toEqual([]);
+
+  expect((await request.post("/__test/triage", { data: { item_id: first } })).ok()).toBe(true);
+  await page.clock.fastForward(15500);
+  await expect(row(page, first)).toHaveAttribute("data-stage", "triaged");
+  await page.waitForLoadState("networkidle");
+  expectUnmoved(await frame(page), f1, "sorted");
+
+  hold = true;
+  expect((await request.post("/__test/analyse", { data: { item_id: first } })).ok()).toBe(true);
+  await page.clock.fastForward(15500);
+  await expect(row(page, first)).toHaveAttribute("data-stage", "analysed");
+  await expect(counts(page)).toHaveText(counts2.after);
+  // The digest is due now, and who writes it is not known yet.
+  await expect(noDigestNote(page)).toHaveText(says.waiting_for_assistant);
+  expectUnmoved(await frame(page), f1, "analysed, the writer not known yet");
+  expect(await cutInBar(page)).toEqual([]);
+  // This is the longest of the sentences here, and the room kept is its own: less than a line is left under its last line.
+  const fit = await noteInItsRoom(page);
+  expect(fit.room - fit.words, JSON.stringify(fit)).toBeGreaterThanOrEqual(0);
+  expect(fit.room - fit.words, JSON.stringify(fit)).toBeLessThan(fit.line);
+  release();
+  await expect(noDigestNote(page)).toHaveText(says.named);
+  await page.waitForLoadState("networkidle");
+  const f3 = await frame(page);
+  expectUnmoved(f3, f1, "analysed, the writer named");
+  expect(await cutInBar(page)).toEqual([]);
+
+  // The digest is written with what is analysed. The bar asks for the status again within a minute: the note is gone.
+  expect((await request.post("/__test/digest-today", { data: { only_analysed: true } })).ok()).toBe(true);
+  await page.clock.fastForward(61000);
+  await expect(noDigestNote(page)).toHaveCount(0);
+  await expect(row(page, first)).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
+  const f4 = await frame(page);
+  expect(f4.bar, "the digest is written: the status bar").toEqual(f1.bar);
+  expect(f4.order).toEqual([B]);
+  expect(Math.abs(f4.at[B].y - f1.at[B].y), `the digest is written: B went from y ${f1.at[B].y} to ${f4.at[B].y}`).toBeLessThanOrEqual(1);
+  expect(f4.at[B].h).toBe(f1.at[B].h);
+  expect([f4.scroll[0], f4.scroll[2]]).toEqual([f1.scroll[0], f1.scroll[2]]);
+  expect(await cutInBar(page)).toEqual([]);
+  expect(await heights(), "every height the bar had, from the first frame to the last").toEqual([f1.bar.h]);
+  test.info().annotations.push({ type: "frames", description: JSON.stringify({ bar: [f1.bar, f3.bar, f4.bar], lines: fit.lines, A: [f1.at[first], f3.at[first]], B: [f1.at[B], f3.at[B], f4.at[B]] }) });
+}
+
+/**
+ * The seed with B added, once for every reason the core gives and once for none: each time the bar is as high and the rows are
+ * where they were. The room kept is not something to read: the bar's text has the sentence that is shown and no other, and a
+ * screen reader is not told of the rest.
+ */
+async function everyReason(page: Page, request: APIRequestContext, lang: NoteLang) {
+  const says = NOTE[lang];
+  const seen: { reason: string | null; bar: Frame["bar"]; A: number; B: number }[] = [];
+  for (const reason of [null, "not_yet_time", "nothing_analysed", "no_assistant", "waiting_for_assistant"] as const) {
+    await reset(request, { no_digest_reason: reason, ...(lang === "en" ? { account_lang: "en" } : {}) });
+    await signIn(page);
+    const B = await saveText(page, request, B_TEXT);
+    await page.goto(`/item/${A}`);
+    await expect(row(page, B)).toBeVisible();
+    await expect(panel(page).locator(`[data-open-item="${A}"]`)).toBeVisible();
+    const shown = reason === "waiting_for_assistant" ? says.named : reason ? says[reason] : null;
+    if (shown) await expect(noDigestNote(page)).toHaveText(shown);
+    else await expect(noDigestNote(page)).toHaveCount(0);
+    await page.waitForLoadState("networkidle");
+    const f = await frame(page);
+    expect(f.order.slice(0, 2)).toEqual([B, A]);
+    expect(await cutInBar(page)).toEqual([]);
+    seen.push({ reason, bar: f.bar, A: f.at[A].y, B: f.at[B].y });
+
+    // Room is kept for the four reasons and for the sentence that names each of the seed's three assistants.
+    await expect(list(page).locator(ROOMS)).toHaveCount(7);
+    expect(await list(page).locator(ROOMS).evaluateAll((els) => els.every((el) => el.getAttribute("aria-hidden") === "true" && el.textContent === "" && el.childElementCount === 0))).toBe(true);
+    const text = (await list(page).locator(".status-wide").evaluate((el) => el.textContent)) ?? "";
+    for (const sentence of Object.values(says)) expect(text.split(sentence).length - 1, `"${sentence}" in the bar's text`).toBe(sentence === shown ? 1 : 0);
+  }
+  for (const s of seen) {
+    expect(s.bar, `the reason is ${s.reason}: the status bar`).toEqual(seen[0].bar);
+    expect(Math.abs(s.A - seen[0].A), `the reason is ${s.reason}: A is at y ${s.A}, with no reason at ${seen[0].A}`).toBeLessThanOrEqual(1);
+    expect(Math.abs(s.B - seen[0].B), `the reason is ${s.reason}: B is at y ${s.B}, with no reason at ${seen[0].B}`).toBeLessThanOrEqual(1);
+  }
+  test.info().annotations.push({ type: "frames", description: JSON.stringify(seen) });
+}
+
+test.describe("internal-qa#145: the note about the daily digest changes or goes and the bar keeps its height, 1280 × 900", () => {
+  test.use({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
+  test.skip(({ isMobile }) => isMobile, "the two-column layout is for wide screens");
+  test.beforeEach(() => {
+    test.setTimeout(90000);
+  });
+
+  test("in Chinese, past the time for the digest: the day's first analysis lands and the note says who writes the digest, then the digest is written and the note goes; one height all the way, A and B stay where they are", async ({ page, request }) => {
+    await reset(request, { empty: true, digest_due: true });
+    await noteChangesAsTheAnalysisLands(page, request, "zh", { before: "今天存入了 2 条 · 2 条在等", after: "今天存入了 2 条 · 1 条在等" });
+  });
+
+  for (const lang of ["zh", "en"] as const) {
+    test(`in ${lang === "zh" ? "Chinese" : "English"}: every reason the core gives, and none: the bar is as high each time, and the room it keeps is not text`, async ({ page, request }) => {
+      await everyReason(page, request, lang);
+    });
+  }
+});
+
+test.describe("internal-qa#145: the note about the daily digest on the narrowest two-column screen, 1100 × 900", () => {
+  test.use({ viewport: { width: 1100, height: 900 }, deviceScaleFactor: 1 });
+  test.skip(({ isMobile }) => isMobile, "the two-column layout is for wide screens");
+  test.beforeEach(() => {
+    test.setTimeout(90000);
+  });
+
+  test("in English, past the time for the digest: the day's first analysis lands and the note says who writes the digest, then the digest is written and the note goes; one height all the way, A and B stay where they are", async ({ page, request }) => {
+    await reset(request, { empty: true, digest_due: true, account_lang: "en" });
+    await noteChangesAsTheAnalysisLands(page, request, "en", { before: "2 saved today · 2 waiting", after: "2 saved today · 1 waiting" });
+  });
+
+  for (const lang of ["zh", "en"] as const) {
+    test(`in ${lang === "zh" ? "Chinese" : "English"}: every reason the core gives, and none: the bar is as high each time, and the room it keeps is not text`, async ({ page, request }) => {
+      await everyReason(page, request, lang);
+    });
+  }
+});
+
+test.describe("internal-qa#145: one column, 1099 × 900: the bar keeps no room", () => {
+  test.use({ viewport: { width: 1099, height: 900 }, deviceScaleFactor: 1 });
+  test.skip(({ isMobile }) => isMobile, "a phone has the one-line bar");
+
+  test("a pixel under the two-column layout the bar is as it was: nothing is kept for the note, and with nothing to note there is no line for it", async ({ page, request }) => {
+    for (const reason of [null, "waiting_for_assistant"]) {
+      await reset(request, { no_digest_reason: reason });
+      await signIn(page);
+      // Only the seed's two waiting items are left to wait or not: with them analysed there is nothing to note about the oldest.
+      if (!reason) for (const id of [A, "it_triaged"]) expect((await request.post("/__test/analyse", { data: { item_id: id } })).ok()).toBe(true);
+      await page.goto("/");
+      const bar = page.locator(".page-head .status-wide");
+      await expect(bar).toBeVisible();
+      await expect(page.getByTestId("split-list")).toHaveCount(0);
+      await expect(bar.locator(".status-cell").first().locator("span.quiet")).toHaveText(reason ? "今天存入了 7 条 · 2 条在等" : "今天存入了 7 条 · 0 条在等");
+      if (reason) await expect(bar.getByTestId("status-no-digest")).toHaveText(NOTE.zh.named);
+      await expect(bar.locator(".status-note-room")).toHaveCount(0);
+      const laid = await bar.evaluate((el) => {
+        const notes = el.querySelector<HTMLElement>(".status-notes")!;
+        return { around: getComputedStyle(notes.parentElement!).display, notes: getComputedStyle(notes).display, parts: notes.childElementCount, h: notes.getBoundingClientRect().height };
+      });
+      // The notes lie in the bar itself, side by side on one line as before; with none, the line is not there.
+      expect(laid).toEqual(reason ? { around: "contents", notes: "flex", parts: 2, h: laid.h } : { around: "contents", notes: "none", parts: 0, h: 0 });
+      if (reason) expect(await bar.locator(".status-notes > *").evaluateAll((els) => new Set(els.map((el) => Math.round(el.getBoundingClientRect().top))).size)).toBe(1);
+    }
+  });
+});
+
 // ---------------------------------------------------------------- a row's title is one line, and a row says no verdict
 // Project's ruling 7377379712 §3: both as the candidate has them, with the limits it names.
 test.describe("internal-qa#145: long titles and the verdict, 1280 × 900", () => {
