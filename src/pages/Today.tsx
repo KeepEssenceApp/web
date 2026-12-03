@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "preact/hooks";
 import { api } from "../api";
 import { AnalysisCard, WaitingRow, itemActions } from "../components/Cards";
 import { calendarHref } from "../calendar-link";
@@ -75,17 +76,33 @@ export function Today({ selected }: { selected?: string }) {
   // brings the list back, clears the error and tells the column beside Today (`landed`: an answer after none).
   // Never on together with the one above: a failed read has no list.
   useWatch(!!items.error, askAgain);
-  // An account that has never saved anything is led to its first save by a layer of its own, not by the list (a proposal:
-  // internal-qa#105 F06, project open #86). While that layer has not been closed the list asks again quietly, so a first
-  // item saved somewhere else (the Share menu, the extension) is here without a reload: the core has it, which is what
-  // ends the first run. A save made on this page says its own sentence and reloads the list, and does not come this way.
+  // An account that has never saved anything is led to its first save by a layer of its own, not by the list
+  // (internal-qa#105 F06). What ends the first run is that the core has the first item, wherever it was saved, so while
+  // the layer has not been closed the page asks the core again quietly: its word (`ever_saved`), not the list. The list
+  // cannot say it: an item saved on another device and deleted there leaves the list as empty as before, and the layer
+  // would go on asking for a first save that was made. Once the core says the account has saved, everything is read
+  // anew, and the sentence is said only when the item is there to be seen. A save made on this page says its own
+  // sentence and reloads the page itself: by then the page is no longer in its first run, and this stays out of it.
   const run = useFirstRun(empty === "start");
-  const firstLanded = (next: Item[]) => {
-    if (!next.length) return;
-    say(t("first.arrived"));
-    refresh.set((n) => n + 1);
+  const inFirstRun = useRef(false);
+  inFirstRun.current = empty === "start";
+  const here = useRef(true);
+  useEffect(() => () => void (here.current = false), []);
+  const firstOver = useRef(false);
+  const askFirst = async () => {
+    try {
+      if (firstOver.current || !(await api.status()).ever_saved) return;
+      if (firstOver.current || !here.current || !inFirstRun.current) return;
+      firstOver.current = true;
+      const listed = await api.today().then((list) => list.length > 0, () => false);
+      if (!here.current) return;
+      if (listed && inFirstRun.current) say(t("first.arrived"));
+      refresh.set((n) => n + 1);
+    } catch {
+      /* a quiet ask: one that fails says nothing, and the next one asks again */
+    }
   };
-  useWatch(run.view.view !== "none", () => items.poll(firstLanded));
+  useWatch(run.view.view !== "none", () => void askFirst());
 
   return (
     <div class="page today">

@@ -153,6 +153,44 @@ test("another way: only its steps, kept over a reload, and the layer goes by its
   await expect(layer(page)).toHaveCount(0);
 });
 
+// QA on web#87 (7375687884): the layer is up on one device; on another the first item is saved and deleted again. The list
+// here stays empty, so only the core's word can end the first run on this page.
+test("the first item is saved and deleted on another device while the layer is up: the layer goes without a reload, and nothing speaks of an item that is not listed", async ({ page, request, isMobile }) => {
+  const other = elsewhere(isMobile);
+  await fresh(page, request);
+  await pick(page, other.way);
+  /** The page comes back to the front, asks the core quietly, and has drawn what the answer made of it. */
+  const quietAsk = async () => {
+    const answered = page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/status");
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await answered;
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+  };
+  // The control: an account that has still never saved is still on its steps after the ask.
+  await quietAsk();
+  await expect(layer(page)).toHaveAttribute("data-way", other.way);
+  await expect(page.locator(".said")).toHaveCount(0);
+
+  // The other device: saved, the core answered it, and deleted. Nothing is listed here, before or after.
+  const headers = { Authorization: `Bearer ${await credentialOf(page)}` };
+  const saved = await request.post("/v1/items", { headers: { ...headers, "Idempotency-Key": `qa-105-gone-${Date.now()}` }, data: { kind: "text", text: "另一端存了又删的一条。", entry: "box" } });
+  expect(saved.status()).toBe(201);
+  expect((await request.delete(`/v1/items/${(await saved.json()).item_id}`, { headers })).ok()).toBe(true);
+  expect((await state(request)).counts.items).toBe(0);
+  await expect(layer(page)).toHaveAttribute("data-way", other.way);
+
+  await quietAsk();
+  await expect(layer(page)).toHaveCount(0);
+  // The list says what it says of any account whose saves of today are gone, and no sentence claims an arrival.
+  await expect(page.getByTestId("today-empty")).toHaveText("现在这里没有等着处理的条目。");
+  await expect(page.locator(".waiting")).toHaveCount(0);
+  await expect(page.locator(".said")).toHaveCount(0);
+  // And it stays that way at the next visit.
+  await page.reload();
+  await expect(page.getByTestId("today-empty")).toHaveText("现在这里没有等着处理的条目。");
+  await expect(layer(page)).toHaveCount(0);
+});
+
 test("the extension's steps say what the install list says, and lead to where it is allowed", async ({ page, request, isMobile }) => {
   test.skip(isMobile, "the extension is offered on a computer only");
   await fresh(page, request);
