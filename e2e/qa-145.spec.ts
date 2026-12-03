@@ -79,6 +79,15 @@ function queueReads(page: Page) {
   });
   return sent;
 }
+/**
+ * Signs in on Notes and waits until that page has read the queue and shows it. The reads counted afterwards
+ * (`queueReads`) are then those of what follows, and not this first one: left alone, the page's first read can go out
+ * after the calls a test makes next, and was counted as a second read of the page loaded after it.
+ */
+async function signInOnNotes(page: Page) {
+  await signIn(page, "/notes");
+  await expect(page.locator("ul.queue")).toBeVisible();
+}
 /** A quarter of a minute passes on the page's clock (`page.clock.install()` first). */
 const interval = (page: Page) => page.clock.fastForward(15500);
 /** Long enough for a request the page would have sent to be seen. */
@@ -250,7 +259,7 @@ test.describe("a page with rows that wait or are being read reads the queue agai
   test("every row only waits and an assistant claims one elsewhere: within 20 seconds the row says it is being read, the other is as it was, and the page has read the queue once an interval", async ({ page, request, isMobile }) => {
     // The browser's own clock: two intervals are waited for.
     test.setTimeout(75000);
-    await signIn(page, "/notes");
+    await signInOnNotes(page);
     const a = await queued(page, request);
     const b = "it_queued";
     await leaveQueue(page, request, "d2_q1", "d3_q1");
@@ -286,7 +295,7 @@ test.describe("a page with rows that wait or are being read reads the queue agai
 
   test("no row waits or is being read: the page does not read the queue again, however long it is open", async ({ page, request, isMobile }) => {
     await page.clock.install();
-    await signIn(page, "/notes");
+    await signInOnNotes(page);
     const a = await queued(page, request);
     // Nobody is set to do deep reads: every entry without a deep read says so, and the one that has its deep read keeps it.
     await setReader(page, request, null);
@@ -304,7 +313,7 @@ test.describe("a page with rows that wait or are being read reads the queue agai
 
   test("in the background the page does not read the queue; back in front it reads at once, and again a quarter of a minute later", async ({ page, request, isMobile }) => {
     await page.clock.install();
-    await signIn(page, "/notes");
+    await signInOnNotes(page);
     const a = await queued(page, request);
     const reads = queueReads(page);
     await page.reload();
@@ -330,7 +339,7 @@ test.describe("a page with rows that wait or are being read reads the queue agai
 
   test("the timed read sees a claim that has expired, and goes on while the row waits", async ({ page, request, isMobile }) => {
     await page.clock.install();
-    await signIn(page, "/notes");
+    await signInOnNotes(page);
     const a = await queued(page, request);
     await leaveQueue(page, request, "d3_q1", "it_queued");
     expect((await hook(request, "queue-claim", { item_id: a, ms: 1500 })).claimed).toBe(true);
@@ -351,7 +360,7 @@ test.describe("a page with rows that wait or are being read reads the queue agai
 
   test("one timed read is answered with a 500: the busy sign stops, the rows stay, and the next timed read puts it back", async ({ page, request, isMobile }) => {
     await page.clock.install();
-    await signIn(page, "/notes");
+    await signInOnNotes(page);
     const a = await queued(page, request);
     await hook(request, "queue-claim", { item_id: a });
     const reads = queueReads(page);
@@ -375,7 +384,7 @@ test.describe("a page with rows that wait or are being read reads the queue agai
 
   test("wide screen, something open beside the list: still one read of the queue, and the read made every quarter of a minute does not replace what is open", async ({ page, request, isMobile }) => {
     test.skip(isMobile, "the panel beside the list is the wide layout");
-    await signIn(page, "/notes");
+    await signInOnNotes(page);
     const a = await queued(page, request);
     const reads = queueReads(page);
     const panel = page.getByTestId("panel");
@@ -732,8 +741,8 @@ test.describe("the link waits for the core (internal-qa#145)", () => {
     // The reason is said on the page the user is on, which is the same page; the row they asked for is as it was.
     await expect(page.locator(".said.bad")).toBeVisible();
     expect(await here(page)).toBe("/");
-    await expect(handledRow(page, "it_skip")).toHaveAttribute("data-found", "");
-    await expect(handledRow(page, "it_skip")).toBeInViewport();
+    await quiet(page);
+    await expectFound(handledRow(page, "it_skip"));
     expect(await isOpen(handledBox(page))).toBe(true);
     // The card is back and the item is not in the queue: not in what the core gives, and not on Notes.
     await expect(card(page, "it_know")).toBeVisible();
@@ -788,6 +797,73 @@ test.describe("the link waits for the core (internal-qa#145)", () => {
     expect(await here(page)).toBe("/item/it_know");
     await expect(handledRow(page, "it_know")).toHaveCount(1);
     expect(await isOpen(handledBox(page))).toBe(false);
+    await expect(page.locator("[data-found]")).toHaveCount(0);
+  });
+
+  // Wide, and what the link waits for is refused (Project's ruling, comment 7379722046). The dialog has added the item
+  // already; the request that is refused is the clearing of the earlier mark. So the item stays in the queue, the
+  // reason is said on the page, and the link is not followed. This is not the dialog's own refusal: there the reason is
+  // said in the dialog, the item is not in the queue, and no sentence or link has appeared yet.
+  /** "it_know", marked before, is added from the column beside the list; the clearing of its mark is held, and refused when let go. */
+  async function addedWhileMarkClears(page: Page, request: APIRequestContext) {
+    await signIn(page, "/item/it_know");
+    await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
+    await pressIn(panel(page), "看过了");
+    await expect(panel(page).getByTestId("item-state")).toContainText("看过了");
+    await hook(request, "fail-next", { method: "DELETE", path: "^/v1/items/it_know/signal$" });
+    const waits = await hold(page, "DELETE", "/v1/items/it_know/signal");
+    await pressIn(panel(page), ZH.dive);
+    await page.getByRole("dialog").getByRole("button", { name: ZH.add, exact: true }).click();
+    await expect(page.locator(".said")).toContainText(ZH.queued);
+    // The dialog has added the item: it is in the queue before the link is pressed.
+    expect(await inQueue(page, request)).toContain("it_know");
+    return waits;
+  }
+  /** After the refusal: the reason is said on the page, with no link and no word of the queue, and the item is still in the queue. */
+  async function refusedOnThePage(page: Page, request: APIRequestContext, at: string) {
+    await expect(page.locator(".said.bad")).toBeVisible();
+    expect((await page.locator(".said.bad").innerText()).trim()).not.toBe("");
+    await expect(page.getByTestId("said-link")).toHaveCount(0);
+    await expect(page.locator(".said", { hasText: ZH.queued })).toHaveCount(0);
+    // The list has been read again by now; the address is the one the link was pressed at.
+    await quiet(page);
+    expect(await here(page)).toBe(at);
+    expect(await inQueue(page, request)).toContain("it_know");
+  }
+  const NARROW_HAS_NO_MARK_TO_CLEAR = "on a narrow screen an item goes straight into the queue with the swipe: no earlier mark is cleared, so the link never waits for that";
+
+  test("wide: the link waits for the earlier mark being cleared, another item's group name is pressed, and the clearing is refused: the user stays at that row, the reason is said on that page, and the item stays in the queue", async ({ page, request, isMobile }) => {
+    test.skip(isMobile, NARROW_HAS_NO_MARK_TO_CLEAR);
+    const waits = await addedWhileMarkClears(page, request);
+    const at = await here(page);
+    await page.getByTestId("said-link").click();
+
+    await markOtherAndPressName(page);
+    expect(waits.seen.status).toBeNull();
+    expect(await here(page)).toBe(at);
+
+    waits.release();
+    await expect.poll(() => waits.seen.status).toBe(500);
+    await refusedOnThePage(page, request, at);
+    // The list was read again after the refusal: the row the user asked for is still found and holds the keyboard, and its group is open.
+    await expectFound(handledRow(page, "it_skip"));
+    expect(await isOpen(handledBox(page))).toBe(true);
+    // The user goes to Notes themselves: the item is in the queue there, and no row is marked as landed on.
+    await entry(page, "notes").click();
+    await expect(row(page, "it_know")).toBeVisible();
+    await expect(page.locator('li.queue-row[data-landed="true"]')).toHaveCount(0);
+  });
+
+  test("wide: the same with nothing pressed after the link: the clearing is refused, the link is not followed, and the item stays in the queue", async ({ page, request, isMobile }) => {
+    test.skip(isMobile, NARROW_HAS_NO_MARK_TO_CLEAR);
+    const waits = await addedWhileMarkClears(page, request);
+    const at = await here(page);
+    await page.getByTestId("said-link").click();
+    expect(waits.seen.status).toBeNull();
+
+    waits.release();
+    await expect.poll(() => waits.seen.status).toBe(500);
+    await refusedOnThePage(page, request, at);
     await expect(page.locator("[data-found]")).toHaveCount(0);
   });
 
