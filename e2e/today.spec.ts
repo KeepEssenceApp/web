@@ -61,13 +61,13 @@ test("W2: the three actions, each said in one sentence and restorable", async ({
   await signIn(page);
   await page.locator('[data-item="it_know"] .actions button', { hasText: "看过了" }).click();
   await expect(page.locator('[data-item="it_know"]')).toHaveCount(0);
-  await expect(page.locator(".said")).toContainText("标了看过了。");
+  await expect(page.locator(".said")).toContainText("标了看过了，已移到「今天处理过的」。");
   await page.locator(".said button", { hasText: "挽回" }).click();
   await expect(page.locator('[data-item="it_know"]')).toBeVisible();
 
   await page.locator('[data-item="it_skip"] .actions button', { hasText: "不感兴趣" }).click();
   await expect(page.locator('[data-item="it_skip"]')).toHaveCount(0);
-  await expect(page.locator(".said")).toContainText("标了不感兴趣。");
+  await expect(page.locator(".said")).toContainText("标了不感兴趣，已移到「今天处理过的」。");
 });
 
 test("W2: when everything is handled there is one sentence only", async ({ page, request }) => {

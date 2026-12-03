@@ -8,8 +8,10 @@ import { Inbox } from "../components/Inbox";
 import { AccountLink, HelpLinks, PageHead } from "../components/Shell";
 import { opens } from "../components/Split";
 import { Loading } from "../components/ui";
+import { inToday } from "../destination";
 import { t } from "../i18n";
 import { say, useLoad, useWatch } from "../lib";
+import { useDestinations, useShown } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
 import { refresh } from "../session";
 import type { Item } from "../types";
@@ -44,6 +46,13 @@ export function Today({ selected }: { selected?: string }) {
   const waiting = all.filter((i) => !i.analysis).sort(newest);
   // What was handled is still here, one line each, until the daily digest takes it into its rest.
   const handled = all.filter((i) => i.analysis && (i.signal || i.in_queue));
+  // An item of this list that is marked, here or in the panel beside it, is found in that group from then on: the list says
+  // so to whoever marks it, and when the group's name is pressed in the sentence about the mark, the group opens here and
+  // the item's row is brought into view (internal-qa#145). On a wide screen too this is the one place the group is listed
+  // (internal-qa#146): the column beside Today only counts it.
+  useDestinations((id) => inToday(items.data, id));
+  const handledBox = useRef<HTMLDetailsElement>(null);
+  useShown("handled", (id) => handled.some((i) => i.id === id), handledBox, (id) => `[data-handled="${CSS.escape(id)}"]`);
   // Once today's daily digest is written, what was saved today is in it and no longer listed
   // here. Say so instead of "nothing saved" (QA #44), and say nothing about it until the calendar has answered.
   const inDigest = calendar === "ready" && !!cal.data?.days.find((d) => d.day === cal.data!.today)?.has_digest;
@@ -175,7 +184,7 @@ export function Today({ selected }: { selected?: string }) {
           )}
           {handled.length > 0 && (
             <section data-part="handled">
-              <details class="rest handled">
+              <details class="rest handled" ref={handledBox}>
                 <summary class="label">{t("today.handled_n", { n: handled.length })}</summary>
                 <ul>
                   {handled.map((i) => (
