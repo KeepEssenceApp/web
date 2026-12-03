@@ -14,8 +14,12 @@
 // - The sentence "Added to the deep-dive queue." carries a link that lands on the item's row on the Notes page; the
 //   item's own page has the same link. Pressed before the core has answered, the link waits for the answer; when the
 //   user has gone somewhere else by then, they stay where they went (ruling on web#88, comment 7376904591).
+// - The sentence about a mark has something to press too: the name of the group the item is in now, which shows the
+//   item's row on the page the user is on. The two share one "latest" (ruling 7379202868): the group's name pressed
+//   after the link, before the core has answered, keeps the user at that row; the link pressed after a group's name
+//   that has not been met yet voids that one. Marking an item without pressing the name voids nothing.
 // Synthetic items only. The assistant's side (claim, release, hand in) is the fake's hooks: the web never calls it.
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { FAKE, credentialOf, reset, signIn, swipe } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's hooks");
@@ -616,5 +620,190 @@ test.describe("the link waits for the core (internal-qa#145)", () => {
     await hook(request, "delay", { ms: 0 });
     await quiet(page);
     expect(await here(page)).toBe("/");
+  });
+
+  // ---- The link and a group's name share one "latest" (Project's ruling on internal-qa#145, comment 7379202868).
+  // What can be pressed, and where:
+  // - The link while the core has not answered: on a narrow screen after the swipe, whose answer is the queue's own.
+  //   On a wide screen the item is added by the dialog, which waits for the core itself; a link that still waits
+  //   there is the one of an item that had been marked before, and what it waits for is that mark being cleared.
+  // - A group's name that is not met at once: on a wide screen, for a mark made in the column beside the list (the
+  //   list hears of it with the core's answer). On a card the row is in the group from the press on.
+  const card = (page: Page, id: string) => page.locator(`.card[data-item="${id}"]`);
+  const panel = (page: Page) => page.getByTestId("panel");
+  const place = (page: Page) => page.getByTestId("said-place");
+  const handledBox = (page: Page) => page.locator('[data-part="handled"] details');
+  const handledRow = (page: Page, id: string) => page.locator(`[data-handled="${id}"]`);
+  const pressIn = (within: Locator, name: string) => within.locator(".actions button", { hasText: name }).click();
+  const isOpen = (box: Locator) => box.evaluate((el) => (el as HTMLDetailsElement).open);
+  /** The row a group's name led to: on the screen, marked, and holding the keyboard. */
+  async function expectFound(found: Locator) {
+    await expect(found).toBeVisible();
+    await expect(found).toBeInViewport();
+    await expect(found).toHaveAttribute("data-found", "");
+    expect(await found.evaluate((el) => el === document.activeElement || el.contains(document.activeElement))).toBe(true);
+  }
+  /** Holds one request of the page until `release()`; everything else is as fast as ever. `status` is the core's answer, once it has come. */
+  async function hold(page: Page, method: string, path: string) {
+    let release!: () => void;
+    const open = new Promise<void>((done) => (release = done));
+    const seen = { status: null as number | null };
+    await page.route(`**${path}`, async (route) => {
+      if (route.request().method() === method) await open;
+      await route.continue();
+    });
+    page.on("response", (res) => {
+      if (res.request().method() === method && new URL(res.url()).pathname === path) seen.status = res.status();
+    });
+    return { release, seen };
+  }
+  const inQueue = async (page: Page, request: APIRequestContext) =>
+    ((await (await request.get("/v1/deep-read-queue", { headers: await auth(page) })).json()).entries as { item_id: string }[]).map((e) => e.item_id);
+  /** Marks "it_skip" on its card and presses the group's name in the sentence: its row is found at once. */
+  async function markOtherAndPressName(page: Page) {
+    await pressIn(card(page, "it_skip"), "不感兴趣");
+    await expect(page.locator(".said > span")).toHaveText("标了不感兴趣，已移到「今天处理过的」。");
+    await place(page).click();
+    await expectFound(handledRow(page, "it_skip"));
+    expect(await isOpen(handledBox(page))).toBe(true);
+  }
+
+  test("the link pressed, then another item's group name pressed on the same page, and then the item is taken: the user stays at that row, nothing more is said, and the item is in the queue", async ({ page, request, isMobile }) => {
+    await signIn(page, isMobile ? "/" : "/item/it_know");
+    let waits: Awaited<ReturnType<typeof hold>>;
+    if (isMobile) {
+      await expect(card(page, "it_know")).toBeVisible();
+      waits = await hold(page, "PUT", "/v1/deep-read-queue/it_know");
+      await swipe(page, '[data-item="it_know"]', 220);
+    } else {
+      // Wide: the item was marked before, and is added from the column beside the list. The dialog adds it; the link
+      // waits for the earlier mark being cleared.
+      await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
+      await pressIn(panel(page), "看过了");
+      await expect(panel(page).getByTestId("item-state")).toContainText("看过了");
+      waits = await hold(page, "DELETE", "/v1/items/it_know/signal");
+      await pressIn(panel(page), ZH.dive);
+      await page.getByRole("dialog").getByRole("button", { name: ZH.add, exact: true }).click();
+    }
+    await expect(page.locator(".said")).toContainText(ZH.queued);
+    const at = await here(page);
+    await page.getByTestId("said-link").click();
+
+    await markOtherAndPressName(page);
+    // The core has not answered the first item yet, and the page is where it was.
+    expect(waits.seen.status).toBeNull();
+    expect(await here(page)).toBe(at);
+
+    waits.release();
+    await expect.poll(() => waits.seen.status).not.toBeNull();
+    expect(waits.seen.status).toBeLessThan(300);
+    await quiet(page);
+    // The late answer takes the user nowhere: the address is the same and the row they asked for is still the one found.
+    expect(await here(page)).toBe(at);
+    await expectFound(handledRow(page, "it_skip"));
+    expect(await isOpen(handledBox(page))).toBe(true);
+    // Nothing more is said about the queue, and nothing went wrong.
+    await expect(page.locator(".said.bad")).toHaveCount(0);
+    await expect(page.getByTestId("said-link")).toHaveCount(0);
+    await expect(page.locator(".said", { hasText: ZH.queued })).toHaveCount(0);
+    // The item is in the queue all the same; the user finds it on Notes themselves, and no row is marked as landed on.
+    expect(await inQueue(page, request)).toContain("it_know");
+    await entry(page, "notes").click();
+    await expect(row(page, "it_know")).toBeVisible();
+    await expect(page.locator('li.queue-row[data-landed="true"]')).toHaveCount(0);
+  });
+
+  test("the same, and the core refuses the item: the user stays at that row, the reason is said on that page, and the item is not in the queue", async ({ page, request, isMobile }) => {
+    test.skip(!isMobile, "on a wide screen the item is added by the dialog, which waits for the core itself: a refusal is said in the dialog, and there is no sentence and no link yet");
+    await signIn(page);
+    await expect(card(page, "it_know")).toBeVisible();
+    await hook(request, "fail-next", { method: "PUT", path: "^/v1/deep-read-queue/it_know$" });
+    const waits = await hold(page, "PUT", "/v1/deep-read-queue/it_know");
+    await swipe(page, '[data-item="it_know"]', 220);
+    await expect(page.locator(".said")).toContainText(ZH.queued);
+    await page.getByTestId("said-link").click();
+
+    await markOtherAndPressName(page);
+    expect(waits.seen.status).toBeNull();
+    expect(await here(page)).toBe("/");
+
+    waits.release();
+    await expect.poll(() => waits.seen.status).toBe(500);
+    // The reason is said on the page the user is on, which is the same page; the row they asked for is as it was.
+    await expect(page.locator(".said.bad")).toBeVisible();
+    expect(await here(page)).toBe("/");
+    await expect(handledRow(page, "it_skip")).toHaveAttribute("data-found", "");
+    await expect(handledRow(page, "it_skip")).toBeInViewport();
+    expect(await isOpen(handledBox(page))).toBe(true);
+    // The card is back and the item is not in the queue: not in what the core gives, and not on Notes.
+    await expect(card(page, "it_know")).toBeVisible();
+    expect(await inQueue(page, request)).not.toContain("it_know");
+    await entry(page, "notes").click();
+    await expect(page.locator("ul.queue")).toBeVisible();
+    await expect(row(page, "it_know")).toHaveCount(0);
+  });
+
+  test("a group's name pressed first, then the link of another item: the later press is the one that counts, the link is followed, and the earlier name opens nothing afterwards", async ({ page, isMobile }) => {
+    if (isMobile) {
+      // Narrow: the name is met at once (the row is in the group from the press on). The link pressed after it is followed.
+      await signIn(page);
+      await expect(card(page, "it_know")).toBeVisible();
+      await markOtherAndPressName(page);
+      const waits = await hold(page, "PUT", "/v1/deep-read-queue/it_know");
+      await swipe(page, '[data-item="it_know"]', 220);
+      await expect(page.locator(".said")).toContainText(ZH.queued);
+      await page.getByTestId("said-link").click();
+      expect(waits.seen.status).toBeNull();
+      expect(await here(page)).toBe("/");
+      waits.release();
+      await expect.poll(() => here(page), { timeout: 10000 }).toBe("/notes?row=it_know");
+      await expect(row(page, "it_know")).toHaveAttribute("data-landed", "true");
+      return;
+    }
+    // Wide: the mark is made in the column beside the list and held, so the name pressed for it is not met yet.
+    await signIn(page, "/item/it_know");
+    await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
+    const mark = await hold(page, "PUT", "/v1/items/it_know/signal");
+    await pressIn(panel(page), "看过了");
+    await expect(page.locator(".said > span")).toHaveText("标了看过了，已移到「今天处理过的」。");
+    await place(page).click();
+    // Not met: the list has not heard of the mark, the card is where it was and the group is shut.
+    await expect(card(page, "it_know")).toBeVisible();
+    expect(await isOpen(handledBox(page))).toBe(false);
+
+    // Another item goes into the queue and its link is pressed: that is the user's latest choice.
+    await page.locator('[data-item="it_worth"] .actions').getByRole("button", { name: ZH.dive, exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: ZH.add, exact: true }).click();
+    await expect(page.locator(".said")).toContainText(ZH.queued);
+    await page.getByTestId("said-link").click();
+    await expect.poll(() => here(page)).toBe("/notes?row=it_worth");
+    await expect(row(page, "it_worth")).toHaveAttribute("data-landed", "true");
+
+    // The mark is answered now. Back on Today the item is in its group, and the group was not opened for it.
+    expect(mark.seen.status).toBeNull();
+    mark.release();
+    await expect.poll(() => mark.seen.status).not.toBeNull();
+    expect(mark.seen.status).toBeLessThan(300);
+    await page.goBack();
+    expect(await here(page)).toBe("/item/it_know");
+    await expect(handledRow(page, "it_know")).toHaveCount(1);
+    expect(await isOpen(handledBox(page))).toBe(false);
+    await expect(page.locator("[data-found]")).toHaveCount(0);
+  });
+
+  test("an item marked without its group's name being pressed is no choice of a place: the link pressed before is still followed", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "adding straight to the queue, with no dialog, is the swipe");
+    await signIn(page);
+    await expect(card(page, "it_know")).toBeVisible();
+    const waits = await hold(page, "PUT", "/v1/deep-read-queue/it_know");
+    await swipe(page, '[data-item="it_know"]', 220);
+    await expect(page.locator(".said")).toContainText(ZH.queued);
+    await page.getByTestId("said-link").click();
+    await pressIn(card(page, "it_skip"), "不感兴趣");
+    await expect(place(page)).toBeVisible();
+    expect(waits.seen.status).toBeNull();
+    waits.release();
+    await expect.poll(() => here(page), { timeout: 10000 }).toBe("/notes?row=it_know");
+    await expect(row(page, "it_know")).toHaveAttribute("data-landed", "true");
   });
 });

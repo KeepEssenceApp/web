@@ -4,6 +4,7 @@ import { useStore } from "../store";
 import { said } from "../lib";
 import { go, moved } from "../router";
 import { meta } from "../session";
+import { forget } from "../shown";
 import { shared, t } from "../i18n";
 import type { ItemKind, Verdict } from "../types";
 
@@ -124,11 +125,15 @@ export function Said() {
             if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
             ev.preventDefault();
             const { href, when } = s.link!;
+            // The two things pressed in a sentence share one "latest": this press voids a group's name that was pressed
+            // before it and has not been met yet, as that press voids this one when it comes after (`show`).
+            forget();
             const pressedAt = moved();
             said.set(null);
             // The page it leads to is read after the core has answered: not before, and not at all when it refused.
-            // Nor when the user has gone somewhere since the press: an answer that comes late does not take them from
-            // where they went last. The change itself is made either way.
+            // Nor when the user has chosen another place since the press (gone somewhere, or asked for a row on the
+            // page they are on): an answer that comes late does not take them from where they chose to be last. The
+            // change itself is made either way.
             void (when ?? Promise.resolve(true)).then((ok) => ok && pressedAt === moved() && go(href));
           }}
         >
