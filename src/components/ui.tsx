@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useStore } from "../store";
 import { said } from "../lib";
-import { go } from "../router";
+import { go, moved } from "../router";
 import { meta } from "../session";
 import { shared, t } from "../i18n";
 import type { ItemKind, Verdict } from "../types";
@@ -112,9 +112,12 @@ export function Said() {
             if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
             ev.preventDefault();
             const { href, when } = s.link!;
+            const pressedAt = moved();
             said.set(null);
             // The page it leads to is read after the core has answered: not before, and not at all when it refused.
-            void (when ?? Promise.resolve(true)).then((ok) => ok && go(href));
+            // Nor when the user has gone somewhere since the press: an answer that comes late does not take them from
+            // where they went last. The change itself is made either way.
+            void (when ?? Promise.resolve(true)).then((ok) => ok && pressedAt === moved() && go(href));
           }}
         >
           {s.link.label}

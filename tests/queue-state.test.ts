@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
-import { anyReading, queueRowHref, queueStateOf } from "../src/queue-state";
+import { anyPending, queueRowHref, queueStateOf } from "../src/queue-state";
 import type { QueueEntry } from "../src/types";
 import { read, walk } from "./helpers";
 
@@ -61,11 +61,13 @@ describe("the state of one queue entry (internal-qa#145)", () => {
     }
   });
 
-  it("the page keeps asking only while an entry is being read", () => {
-    expect(anyReading(undefined)).toBe(false);
-    expect(anyReading([])).toBe(false);
-    expect(anyReading([entry("waiting"), entry("ready"), entry("none")])).toBe(false);
-    expect(anyReading([entry("waiting"), entry("reading")])).toBe(true);
+  it("the page keeps asking while an entry waits for a deep read or is being read, and for no other state", () => {
+    expect(anyPending(undefined)).toBe(false);
+    expect(anyPending([])).toBe(false);
+    expect(anyPending([entry("ready"), entry("none")])).toBe(false);
+    expect(anyPending([entry("paused")])).toBe(false);
+    expect(anyPending([entry("ready"), entry("waiting")])).toBe(true);
+    expect(anyPending([entry("none"), entry("reading")])).toBe(true);
   });
 
   it("the row's address is Notes with the item named", () => {
@@ -83,7 +85,7 @@ describe("where the busy sign and an assistant's own state are used (internal-qa
   });
 
   it("no queue file reads an assistant's working / recent state or when it last came", () => {
-    for (const f of ["src/queue-state.ts", "src/queue.ts", "src/pages/NotesPage.tsx"]) {
+    for (const f of ["src/queue-state.ts", "src/queue.ts", "src/queue-watch.ts", "src/pages/NotesPage.tsx"]) {
       const code = read(f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
       expect(code, f).not.toMatch(/last_seen_at|"working"|"recent"|api\.status\b/);
     }

@@ -5,7 +5,7 @@ import { Shell } from "./components/Shell";
 import { Split } from "./components/Split";
 import { Loading, Said } from "./components/ui";
 import { lang as currentLang, langStore, setLang, t } from "./i18n";
-import { WIDE, errText, say, useLoad, useMedia } from "./lib";
+import { WIDE, errText, say, useMedia } from "./lib";
 import { AccountPage } from "./pages/AccountPage";
 import { AssistantsPage, type Section } from "./pages/AssistantsPage";
 import { Approve } from "./pages/Approve";
@@ -21,6 +21,7 @@ import { NotesPage } from "./pages/NotesPage";
 import { SaveOnly, SharePage } from "./pages/SharePage";
 import { SignIn } from "./pages/SignIn";
 import { Today } from "./pages/Today";
+import { useQueueBeside } from "./queue";
 import { go, onLinkClick, useRoute } from "./router";
 import { accountEmail, digestUnread, dropSession, meta, refresh, session } from "./session";
 import type { Tier } from "./types";
@@ -32,8 +33,7 @@ import { useStore } from "./store";
  * the item.
  */
 function QueueRowPanel({ itemId }: { itemId: string }) {
-  const tick = useStore(refresh);
-  const queue = useLoad(api.queue, [tick]);
+  const queue = useQueueBeside();
   if (!queue.data && !queue.error) return <div class="page reading"><Loading /></div>;
   const report = queue.data?.entries.find((e) => e.item_id === itemId)?.report;
   return report ? <DeepReadPanel itemId={itemId} /> : <ItemPage id={itemId} back="/notes" panel />;

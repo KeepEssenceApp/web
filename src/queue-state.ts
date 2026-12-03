@@ -24,7 +24,8 @@ export interface QueueShown {
  * - `waiting`: somebody is set, and this entry has no claim that still holds.
  *
  * The busy sign goes with `reading` only, and only while that answer stands (`sure`): the page asks again while a row
- * shows it, and when an ask fails the row says no more than that the item is in the queue, until the core answers.
+ * waits or is being read, and when an ask fails the row says no more than that the item is in the queue, until the core
+ * answers.
  * That an assistant came lately, holds a claim on something else, or has other work waiting is not looked at here: none
  * of it is about this entry. A value this build does not know says no more than "in the queue" either.
  */
@@ -42,8 +43,13 @@ export function queueStateOf(e: Pick<QueueEntry, "deep_read">, sure: boolean): Q
   return { state: "queued", key: "digest.in_queue", dot: "grey", busy: false };
 }
 
-/** Whether a row shows the busy sign as the core last answered: the page keeps asking for as long as one does. */
-export const anyReading = (entries: Pick<QueueEntry, "deep_read">[] | undefined) => !!entries?.some((e) => e.deep_read === "reading");
+/**
+ * Whether an entry's deep read is still to come and somebody is set to do it: it waits for one, or is being read. What
+ * the core says of such an entry changes with no act of the user's (the assistant claims it, the claim ends, the deep
+ * read is handed in), so the page keeps asking for as long as one is there. An entry that has its deep read, or that
+ * nobody is set to read, does not make the page ask.
+ */
+export const anyPending = (entries: Pick<QueueEntry, "deep_read">[] | undefined) => !!entries?.some((e) => e.deep_read === "waiting" || e.deep_read === "reading");
 
 /**
  * Notes, at the row of this item in the deep-dive queue. The sentence that says an item was added to the queue, and

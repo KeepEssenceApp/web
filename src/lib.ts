@@ -132,14 +132,14 @@ export const WATCH_FOR_MS = 20 * 60000;
  * 20 minutes, and once whenever the browser tab becomes visible again. Nothing runs once `on`
  * is false (the thing waited for has arrived).
  */
-export function useWatch(on: boolean, ask: () => void, forMs = WATCH_FOR_MS) {
+export function useWatch(on: boolean, ask: () => void) {
   const latest = useRef(ask);
   latest.current = ask;
   useEffect(() => {
     if (!on) return;
     const began = Date.now();
     const timer = window.setInterval(() => {
-      if (Date.now() - began > forMs) return window.clearInterval(timer);
+      if (Date.now() - began > WATCH_FOR_MS) return window.clearInterval(timer);
       if (document.visibilityState === "visible") latest.current();
     }, WATCH_EVERY_MS);
     const onVisible = () => {
@@ -150,7 +150,7 @@ export function useWatch(on: boolean, ask: () => void, forMs = WATCH_FOR_MS) {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [on, forMs]);
+  }, [on]);
 }
 
 // One unbroken word: `server_error`, `save_messages.failed`, `ECONNRESET`, `Error`.
@@ -297,7 +297,8 @@ export interface Said {
   /**
    * Where what the sentence is about can be seen. Followed once `when` has answered true (the core took the change the
    * sentence speaks of), so that the page it leads to is not read before the change is there; not followed when it
-   * answers false.
+   * answers false, nor when the user has gone somewhere else in the meantime (`moved` in the router): the change is made
+   * all the same, and the user stays where they last chose to be.
    */
   link?: { label: string; href: string; when?: Promise<boolean> };
   bad?: boolean;

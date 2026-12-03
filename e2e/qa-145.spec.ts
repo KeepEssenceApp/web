@@ -4,11 +4,16 @@
 //   somebody is and this entry has no claim that holds ("等精读"), its own claim holds ("精读中"), it has its deep read
 //   ("精读好了"). The busy sign is there for "精读中" only. That the assistant holds a claim on another entry, or came
 //   lately, changes nothing on this row.
-// - A row that says "精读中" asks the core again while it does: when the claim has expired or was handed back it says
-//   "等精读" again, when the assistant is disconnected "无人精读", with no reload. When an ask fails, the row says no
-//   more than that the item is in the queue, until the core answers.
+// - While a row says "等精读" or "精读中" and the page is in front, the page reads the queue again every quarter of a
+//   minute (rulings 7375064739, 7375124652): a claim made elsewhere shows within 20 seconds with no reload, also when
+//   every row only waits; when the claim has expired or was handed back the row says "等精读" again, when the assistant
+//   is disconnected "无人精读". It is one request for the list an interval, on a wide screen too, where the list and
+//   the panel beside it show the same answer. In the background the page does not ask, back in front it asks at once,
+//   and with no row in either state it does not ask at all. When an ask fails, the row says no more than that the item
+//   is in the queue, until the core answers.
 // - The sentence "Added to the deep-dive queue." carries a link that lands on the item's row on the Notes page; the
-//   item's own page has the same link.
+//   item's own page has the same link. Pressed before the core has answered, the link waits for the answer; when the
+//   user has gone somewhere else by then, they stay where they went (ruling on web#88, comment 7376904591).
 // Synthetic items only. The assistant's side (claim, release, hand in) is the fake's hooks: the web never calls it.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { FAKE, credentialOf, reset, signIn, swipe } from "./helpers";
@@ -49,8 +54,31 @@ const here = (page: Page) => page.evaluate(() => location.pathname + location.se
 const row = (page: Page, id: string) => page.locator(`li.queue-row[data-item="${id}"]`);
 /** The same entry in the panel beside Notes, when nothing is open (wide screens). */
 const line = (page: Page, id: string) => page.getByTestId("panel").locator(`li.queue-line[data-item="${id}"]`);
-/** The page comes back to the front: a row that says "being read" asks the core again at once. */
+/** The page comes back to the front: with a row that waits or is being read, it asks the core again at once. */
 const askAgain = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
+/** The page goes to the background, as the browser says it when another tab is in front, and comes back. */
+const toBack = (page: Page) =>
+  page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+const toFront = (page: Page) =>
+  page.evaluate(() => {
+    delete (document as unknown as Record<string, unknown>).visibilityState;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+/** The page's reads of the whole queue from here on: when each `GET /v1/deep-read-queue` was sent. */
+function queueReads(page: Page) {
+  const sent: number[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "GET" && new URL(r.url()).pathname === "/v1/deep-read-queue") sent.push(Date.now());
+  });
+  return sent;
+}
+/** A quarter of a minute passes on the page's clock (`page.clock.install()` first). */
+const interval = (page: Page) => page.clock.fastForward(15500);
+/** Long enough for a request the page would have sent to be seen. */
+const quiet = (page: Page) => page.waitForTimeout(400);
 
 /** What one row shows: its words, what it is marked with, and whether the busy sign is there. */
 async function shows(page: Page, id: string, words: string, state: string, busy: boolean, isMobile: boolean) {
@@ -81,6 +109,9 @@ const hook = async (request: APIRequestContext, name: string, data: Record<strin
 };
 const setReader = async (page: Page, request: APIRequestContext, id: string | null) =>
   expect((await request.patch("/v1/settings", { headers: await auth(page), data: { roles: { deep_read: id } } })).ok()).toBe(true);
+const leaveQueue = async (page: Page, request: APIRequestContext, ...ids: string[]) => {
+  for (const id of ids) expect((await request.delete(`/v1/deep-read-queue/${id}`, { headers: await auth(page) })).status()).toBe(204);
+};
 
 for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
   const seed = lang === "en" ? { account_lang: "en" } : {};
@@ -206,6 +237,171 @@ test.describe("a row that says 'being read' follows the core (internal-qa#145)",
     // The words beside it are there either way.
     await expect(row(page, "d3_q1").locator(".state")).toHaveText(ZH.reading);
     void request;
+  });
+});
+
+test.describe("a page with rows that wait or are being read reads the queue again by itself (internal-qa#145)", () => {
+  test.beforeEach(async ({ request }) => reset(request));
+
+  test("every row only waits and an assistant claims one elsewhere: within 20 seconds the row says it is being read, the other is as it was, and the page has read the queue once an interval", async ({ page, request, isMobile }) => {
+    // The browser's own clock: two intervals are waited for.
+    test.setTimeout(75000);
+    await signIn(page, "/notes");
+    const a = await queued(page, request);
+    const b = "it_queued";
+    await leaveQueue(page, request, "d2_q1", "d3_q1");
+    const reads = queueReads(page);
+    await page.reload();
+    await shows(page, a, ZH.waiting, "waiting", false, isMobile);
+    await shows(page, b, ZH.waiting, "waiting", false, isMobile);
+    await expect(page.locator("li.queue-row")).toHaveCount(2);
+    await expect(page.locator(".dot.busy")).toHaveCount(0);
+    // One read for the page: on a wide screen the list and the panel beside it show the same answer.
+    await quiet(page);
+    expect(reads).toHaveLength(1);
+
+    // The assistant's side claims A. Nobody touches the page.
+    expect((await hook(request, "queue-claim", { item_id: a })).claimed).toBe(true);
+    const claimed = Date.now();
+    await expect(row(page, a)).toHaveAttribute("data-busy", "true", { timeout: 20000 });
+    expect(Date.now() - claimed).toBeLessThanOrEqual(20000);
+    await shows(page, a, ZH.reading, "reading", true, isMobile);
+    await shows(page, b, ZH.waiting, "waiting", false, isMobile);
+    await expect(page.locator(".dot.busy")).toHaveCount(isMobile ? 1 : 2);
+    expect(reads).toHaveLength(2);
+
+    // The next interval: one read again, and neither interval has a second one.
+    await expect.poll(() => reads.length, { timeout: 17000 }).toBe(3);
+    await quiet(page);
+    expect(reads).toHaveLength(3);
+    for (const gap of [reads[1] - reads[0], reads[2] - reads[1]]) {
+      expect(gap).toBeGreaterThanOrEqual(14000);
+      expect(gap).toBeLessThanOrEqual(16000);
+    }
+  });
+
+  test("no row waits or is being read: the page does not read the queue again, however long it is open", async ({ page, request, isMobile }) => {
+    await page.clock.install();
+    await signIn(page, "/notes");
+    const a = await queued(page, request);
+    // Nobody is set to do deep reads: every entry without a deep read says so, and the one that has its deep read keeps it.
+    await setReader(page, request, null);
+    const reads = queueReads(page);
+    await page.reload();
+    await shows(page, a, ZH.none, "none", false, isMobile);
+    await shows(page, "d2_q1", ZH.ready, "ready", false, isMobile);
+    await quiet(page);
+    expect(reads).toHaveLength(1);
+    for (let i = 0; i < 4; i++) await interval(page);
+    await askAgain(page);
+    await quiet(page);
+    expect(reads).toHaveLength(1);
+  });
+
+  test("in the background the page does not read the queue; back in front it reads at once, and again a quarter of a minute later", async ({ page, request, isMobile }) => {
+    await page.clock.install();
+    await signIn(page, "/notes");
+    const a = await queued(page, request);
+    const reads = queueReads(page);
+    await page.reload();
+    await shows(page, a, ZH.waiting, "waiting", false, isMobile);
+    await quiet(page);
+    expect(reads).toHaveLength(1);
+
+    await toBack(page);
+    expect((await hook(request, "queue-claim", { item_id: a })).claimed).toBe(true);
+    for (let i = 0; i < 4; i++) await interval(page);
+    await quiet(page);
+    expect(reads).toHaveLength(1);
+    await shows(page, a, ZH.waiting, "waiting", false, isMobile);
+
+    await toFront(page);
+    await shows(page, a, ZH.reading, "reading", true, isMobile);
+    expect(reads).toHaveLength(2);
+    await interval(page);
+    await expect.poll(() => reads.length).toBe(3);
+    await quiet(page);
+    expect(reads).toHaveLength(3);
+  });
+
+  test("the timed read sees a claim that has expired, and goes on while the row waits", async ({ page, request, isMobile }) => {
+    await page.clock.install();
+    await signIn(page, "/notes");
+    const a = await queued(page, request);
+    await leaveQueue(page, request, "d3_q1", "it_queued");
+    expect((await hook(request, "queue-claim", { item_id: a, ms: 1500 })).claimed).toBe(true);
+    const reads = queueReads(page);
+    await page.reload();
+    await shows(page, a, ZH.reading, "reading", true, isMobile);
+    await page.waitForTimeout(1600);
+    await interval(page);
+    await shows(page, a, ZH.waiting, "waiting", false, isMobile);
+    await expect(page.locator(".dot.busy")).toHaveCount(0);
+    // The row waits now, and that keeps the page asking: the next claim is seen too.
+    expect((await hook(request, "queue-claim", { item_id: a })).claimed).toBe(true);
+    await interval(page);
+    await shows(page, a, ZH.reading, "reading", true, isMobile);
+    await quiet(page);
+    expect(reads).toHaveLength(3);
+  });
+
+  test("one timed read is answered with a 500: the busy sign stops, the rows stay, and the next timed read puts it back", async ({ page, request, isMobile }) => {
+    await page.clock.install();
+    await signIn(page, "/notes");
+    const a = await queued(page, request);
+    await hook(request, "queue-claim", { item_id: a });
+    const reads = queueReads(page);
+    await page.reload();
+    await shows(page, a, ZH.reading, "reading", true, isMobile);
+    await quiet(page);
+    await page.route("**/v1/deep-read-queue", (route) => route.fulfill({ status: 500, json: { error: { code: "server_error", message: "服务暂不可用。" } } }), { times: 1 });
+    await interval(page);
+    await shows(page, a, ZH.inQueue, "queued", false, isMobile);
+    await expect(page.locator(".dot.busy")).toHaveCount(0);
+    await expect(row(page, "it_queued").locator(".state")).toHaveText(ZH.waiting);
+    await expect(row(page, "d2_q1").locator(".state")).toHaveText(ZH.ready);
+    // Nothing is said about it: the rows are still there, and the page asks again by itself.
+    await expect(page.locator(".said")).toHaveCount(0);
+    await interval(page);
+    await shows(page, a, ZH.reading, "reading", true, isMobile);
+    await shows(page, "it_queued", ZH.waiting, "waiting", false, isMobile);
+    await quiet(page);
+    expect(reads).toHaveLength(3);
+  });
+
+  test("wide screen, something open beside the list: still one read of the queue, and the read made every quarter of a minute does not replace what is open", async ({ page, request, isMobile }) => {
+    test.skip(isMobile, "the panel beside the list is the wide layout");
+    await signIn(page, "/notes");
+    const a = await queued(page, request);
+    const reads = queueReads(page);
+    const panel = page.getByTestId("panel");
+
+    // The row's address, for an entry with no deep read yet: the item is beside the list.
+    await page.goto(`/notes?row=${a}`);
+    await expect(row(page, a)).toHaveAttribute("data-landed", "true");
+    await expect(panel.locator(`[data-open-item="${a}"]`)).toBeVisible();
+    await quiet(page);
+    expect(reads).toHaveLength(1);
+    // Its deep read is handed in. The row says so with the next read; the item stays open beside it.
+    await hook(request, "queue-claim", { item_id: a });
+    await hook(request, "queue-report", { item_id: a });
+    await askAgain(page);
+    await expect(row(page, a).locator(".state")).toHaveText(ZH.ready);
+    await expect(panel.locator(`[data-open-item="${a}"]`)).toBeVisible();
+    await expect(panel.locator(`[data-read="${a}"]`)).toHaveCount(0);
+    // The user opens the deep read from the row: it is shown from the answer the list has, with no further request.
+    const before = reads.length;
+    await row(page, a).getByRole("button", { name: ZH.report }).click();
+    await expect(panel.locator(`[data-read="${a}"]`)).toBeVisible();
+    await quiet(page);
+    expect(reads).toHaveLength(before);
+
+    // An address that opens a deep read: one read as well.
+    reads.length = 0;
+    await page.goto("/notes?read=d2_q1");
+    await expect(panel.locator('[data-read="d2_q1"]')).toBeVisible();
+    await quiet(page);
+    expect(reads).toHaveLength(1);
   });
 });
 
@@ -340,5 +536,85 @@ test.describe("the link waits for the core (internal-qa#145)", () => {
     expect(await here(page)).toBe("/");
     // The card is back: the item is not in the queue.
     await expect(page.locator('[data-item="it_know"]')).toBeVisible();
+  });
+
+  /** Swipes "it_know" into the queue with the core's answer held back, presses the link, and gives the answer when it comes. */
+  async function pressedWhileWaiting(page: Page, request: APIRequestContext, refused = false) {
+    await signIn(page);
+    await expect(page.locator('[data-item="it_know"]')).toBeVisible();
+    await hook(request, "delay", { ms: 1500 });
+    if (refused) await hook(request, "fail-next", { method: "PUT", path: "^/v1/deep-read-queue/it_know$" });
+    const sent = { answered: false };
+    const answer = page.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname === "/v1/deep-read-queue/it_know").then((r) => {
+      sent.answered = true;
+      return r.status();
+    });
+    await swipe(page, '[data-item="it_know"]', 220);
+    await page.getByTestId("said-link").click();
+    return { sent, answer };
+  }
+  const entry = (page: Page, name: "today" | "digest" | "notes") => page.locator(`nav.nav .nav-entry[data-entry="${name}"]`);
+
+  test("pressed, and the user opens the Daily digest before the core answers: the answer does not take them from it, and the item is in the queue all the same", async ({ page, request, isMobile }) => {
+    test.skip(!isMobile, "adding straight to the queue, with no dialog, is the swipe");
+    const { sent, answer } = await pressedWhileWaiting(page, request);
+    await entry(page, "digest").click();
+    // The core has not answered yet, and the page is the digest.
+    expect(await here(page)).toBe("/digest");
+    expect(sent.answered).toBe(false);
+    expect(await answer).toBe(200);
+    await hook(request, "delay", { ms: 0 });
+    await quiet(page);
+    expect(await here(page)).toBe("/digest");
+    await expect(page.locator(".said")).toHaveCount(0);
+    // The user goes to Notes themselves: the row is in the queue, and none is marked as the one the page was opened at.
+    await entry(page, "notes").click();
+    expect(await here(page)).toBe("/notes");
+    await expect(row(page, "it_know").locator(".state")).toHaveText(ZH.waiting);
+    await expect(page.locator('li.queue-row[data-landed="true"]')).toHaveCount(0);
+  });
+
+  test("the same, and the core refuses: the page is still the digest, the reason is said there, and the item is not in the queue", async ({ page, request, isMobile }) => {
+    test.skip(!isMobile, "adding straight to the queue, with no dialog, is the swipe");
+    const { sent, answer } = await pressedWhileWaiting(page, request, true);
+    await entry(page, "digest").click();
+    expect(await here(page)).toBe("/digest");
+    expect(sent.answered).toBe(false);
+    expect(await answer).toBe(500);
+    await hook(request, "delay", { ms: 0 });
+    await expect(page.locator(".said.bad")).toBeVisible();
+    expect(await here(page)).toBe("/digest");
+    await entry(page, "notes").click();
+    await expect(page.locator("ul.queue")).toBeVisible();
+    await expect(row(page, "it_know")).toHaveCount(0);
+  });
+
+  test("gone to the digest and back to Today before the core answers: the user has chosen since, and stays on Today", async ({ page, request, isMobile }) => {
+    test.skip(!isMobile, "adding straight to the queue, with no dialog, is the swipe");
+    const { sent, answer } = await pressedWhileWaiting(page, request);
+    await entry(page, "digest").click();
+    expect(await here(page)).toBe("/digest");
+    await page.goBack();
+    // The address is the one the link was pressed at, and the answer has not come yet.
+    expect(await here(page)).toBe("/");
+    expect(sent.answered).toBe(false);
+    expect(await answer).toBe(200);
+    await hook(request, "delay", { ms: 0 });
+    await quiet(page);
+    expect(await here(page)).toBe("/");
+    // The item is in the queue all the same.
+    const inQueue = await (await request.get("/v1/deep-read-queue", { headers: await auth(page) })).json();
+    expect(inQueue.entries.map((e: { item_id: string }) => e.item_id)).toContain("it_know");
+  });
+
+  test("pressing the entry of the page the user is on counts as choosing it: the answer does not take them from Today", async ({ page, request, isMobile }) => {
+    test.skip(!isMobile, "adding straight to the queue, with no dialog, is the swipe");
+    const { sent, answer } = await pressedWhileWaiting(page, request);
+    await entry(page, "today").click();
+    expect(sent.answered).toBe(false);
+    expect(await answer).toBe(200);
+    await hook(request, "delay", { ms: 0 });
+    await quiet(page);
+    expect(await here(page)).toBe("/");
   });
 });

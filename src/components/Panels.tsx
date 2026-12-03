@@ -6,7 +6,7 @@ import { markedDay, needsReread, type DigestHistory } from "../digest-days";
 import { dayName, monthName, t } from "../i18n";
 import { useLoad } from "../lib";
 import { go } from "../router";
-import { useQueue } from "../queue";
+import { useQueue, useQueueBeside } from "../queue";
 import { queueStateOf } from "../queue-state";
 import { openDigest, refresh } from "../session";
 import { useStore } from "../store";
@@ -263,8 +263,7 @@ export function ReportBody({ report: r }: { report: NonNullable<QueueEntry["repo
 
 /** The deep read of one queue entry, in the panel beside Notes. */
 export function DeepReadPanel({ itemId }: { itemId: string }) {
-  const tick = useStore(refresh);
-  const queue = useLoad(api.queue, [tick]);
+  const queue = useQueueBeside();
   if (!queue.data) return <div class="page reading"><Loading error={queue.error} /></div>;
   const entry = queue.data.entries.find((e) => e.item_id === itemId);
   const close = (
