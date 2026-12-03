@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { useRoute } from "../router";
 import { shared, t } from "../i18n";
 import { looksSecret, PHONE, said, say, useMedia, useVisualViewport } from "../lib";
 import { combine, imageLongEdge, PICKER_ACCEPT, saveFile, saveText, type Outcome } from "../save";
 import { meta } from "../session";
 import { useStore } from "../store";
+import { sheetOpen, useSheetOpen } from "./ui";
 
 /**
  * The two controls of the inbox that is on the page, for the first-run layer: it offers the same two presses and holds
@@ -19,11 +20,21 @@ const ext = (type: string) => (type.split("/")[1] ?? "png").replace(/[^a-z0-9]/g
  * the small round one opens a box to type or paste into (a sheet from the bottom on a phone, a popover beside the
  * button on a wide screen). One sentence back, at the top. What looks like a password is asked about first (B4),
  * whichever way it came in.
+ *
+ * The box is part of the page. While a sheet lies over the page the page is out of reach, and a box drawn then could be
+ * seen and not used (web#87, Project 7388620948 B): it is not drawn until the sheet is gone. A read that found nothing
+ * to save has nothing to keep and says its one sentence at the top instead; a question about a password, or what a
+ * failed save left to try again, waits in the box and comes out with it.
  */
 export function Inbox() {
   const rules = useStore(meta)?.shared_rules;
   const phone = useMedia(PHONE);
+  /** The box is due: opened by the user, or by an answer that needs it. */
   const [open, setOpen] = useState(false);
+  /** A sheet lies over the page. */
+  const behind = useSheetOpen();
+  /** The box is drawn, and has the keyboard. */
+  const shown = open && !behind;
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   /** A save has been sent and has not answered. Only this says "Saving…" and holds Save back. */
@@ -45,7 +56,7 @@ export function Inbox() {
   const [anchor, setAnchor] = useState<{ left: number; bottom: number; origin: number } | null>(null);
   // On a phone the sheet is pinned to the visible part of the screen: above the keyboard, and not left behind when the
   // visible part moves sideways.
-  const vv = useVisualViewport(open && phone);
+  const vv = useVisualViewport(shown && phone);
   // The sentence answers one save. It goes when the user moves on to something else (opens an item, comes back): later it
   // would speak of a save long past (QA #76). Other sentences, said for other things, stay.
   const route = useRoute();
@@ -100,13 +111,18 @@ export function Inbox() {
     if (text.trim() || files.length) abandonRead();
     void send(text.trim(), files, confirmed);
   };
+  // The box takes the keyboard once it is drawn. After the paint: whatever made way for it has let the page go by then.
   useEffect(() => {
-    if (!open) return;
-    box.current?.focus();
+    if (shown) box.current?.focus();
+  }, [shown]);
+  // Escape closes the box for exactly as long as it is drawn, set and taken away in the step that draws it. Taken away
+  // later, the Escape that closes a sheet which has just come over the box would close the box behind it as well.
+  useLayoutEffect(() => {
+    if (!shown) return;
     const onKey = (ev: KeyboardEvent) => ev.key === "Escape" && closeBox();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [shown]);
 
   /** Sends what is given. Nothing is sent, and nothing is dropped, before a password-looking text has been asked about. */
   async function send(body: string, list: File[], confirmed = false) {
@@ -146,8 +162,10 @@ export function Inbox() {
   /**
    * The big button: what is on the clipboard is saved, text or a picture. Where the browser will not say what is there, the box opens.
    * Waiting for the browser is `reading`, not `busy`: the box the user opens meanwhile is theirs to use (web#36).
+   * `byLayer`: the first-run layer pressed for the user and is making way; it is no sheet over the page for this read,
+   * even when the browser answers before the layer is gone.
    */
-  async function fromClipboard() {
+  async function fromClipboard(byLayer = false) {
     if (busy || reading) return;
     const mine = ++readId.current;
     // False once this read was let go (abandonRead) or a newer one began: from then on nothing below may touch the page.
@@ -182,8 +200,14 @@ export function Inbox() {
     if (!live()) return;
     setReading(false);
     if (!body && !pictures.length) {
-      setProblem(t(readable ? "inbox.clipboard_empty" : "inbox.clipboard_blocked"));
-      openBox();
+      const why = t(readable ? "inbox.clipboard_empty" : "inbox.clipboard_blocked");
+      // A sheet was opened while the browser was asked: there is nothing to keep, so no box is owed. The sentence is said
+      // at the top, over the sheet, and the next press of either control is as any other.
+      if (sheetOpen() && !byLayer) notice.current = say(why, undefined, true);
+      else {
+        setProblem(why);
+        openBox();
+      }
       return;
     }
     await send(body, pictures);
@@ -201,7 +225,7 @@ export function Inbox() {
 
   inboxControls.paste = () => {
     setHanded(true);
-    void fromClipboard();
+    void fromClipboard(true);
   };
   inboxControls.open = openBoxByUser;
   useEffect(
@@ -231,16 +255,16 @@ export function Inbox() {
       }}
     >
       <div class="savebar">
-        <button class="btn" type="button" ref={paster} data-testid="inbox-paste" aria-busy={reading || (busy && !open)} disabled={busy || reading} onClick={() => void fromClipboard()}>
+        <button class="btn" type="button" ref={paster} data-testid="inbox-paste" aria-busy={reading || (busy && !shown)} disabled={busy || reading} onClick={() => void fromClipboard()}>
           {t("inbox.paste")}
         </button>
-        <button class="savebar-type" type="button" ref={typer} data-testid="inbox-open" aria-label={t("inbox.type")} title={t("inbox.type")} aria-haspopup="dialog" aria-expanded={open} onClick={openBoxByUser}>
+        <button class="savebar-type" type="button" ref={typer} data-testid="inbox-open" aria-label={t("inbox.type")} title={t("inbox.type")} aria-haspopup="dialog" aria-expanded={shown} onClick={openBoxByUser}>
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
             <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" />
           </svg>
         </button>
       </div>
-      {open && (
+      {shown && (
         <div class="compose-scrim" onClick={closeBox}>
           <div
             class="compose"

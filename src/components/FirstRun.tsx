@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import {
   EXTENSION_DOWNLOAD,
   FIRST_RUN_KEY,
@@ -84,17 +84,21 @@ const STEPS: Record<Way, Key[]> = {
  * save itself is done by the page's own two controls, which this layer only presses.
  */
 export function FirstRun({ run }: { run: Run }) {
+  // The user has pressed one of the two save controls in the layer. Where the focus was before the layer came no longer
+  // counts: it is the box's, or the big button's once the clipboard has been saved, and the layer does not give it back.
+  const pressed = useRef(false);
   if (run.view.view === "none" || run.aside) return null;
   const way = run.view.view === "way" ? run.view.way : null;
   const several = run.offered.length > 1;
   // Each press of a save control is the user's own, and is handed on within it: the browser gives the clipboard, and the
   // box the keyboard, only to that (B5). The layer then makes way, so the page's sentence and box are not behind it.
   const press = (control: "paste" | "open") => {
+    pressed.current = true;
     inboxControls[control]?.();
     run.stepAside();
   };
   return (
-    <Sheet key={way ?? "choose"} title={t("start.title")} onClose={run.close}>
+    <Sheet key={way ?? "choose"} title={t("start.title")} onClose={run.close} madeWay={() => pressed.current}>
       <div class="first" data-testid="first-run" data-view={run.view.view} data-way={way ?? undefined}>
         {/* What it is for, said once: before the choice, or before the steps where there is nothing to choose. */}
         {(!way || !several) && <p>{t("first.lead")}</p>}

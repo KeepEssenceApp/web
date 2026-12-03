@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import { useStore } from "../store";
+import { createStore, useStore } from "../store";
 import { said } from "../lib";
 import { meta } from "../session";
 import { shared, t } from "../i18n";
@@ -102,24 +102,58 @@ function leaves(root: HTMLElement, stops: HTMLElement[], at: Element | null, bac
  * undoes it. The layer's own ancestors hold it and stay; what is not this page's own (beside its root) is left alone.
  */
 function holdPage(layer: HTMLElement): () => void {
-  const held: HTMLElement[] = [];
+  const held = new Set<HTMLElement>();
+  const hold = (other: Node) => {
+    if (!(other instanceof HTMLElement) || other.contains(layer) || other.inert || other.matches(SPOKEN)) return;
+    other.inert = true;
+    held.add(other);
+  };
+  // What is put into the page while the layer is up is behind it like the rest: a part that was still waiting for its
+  // answer when the layer opened (the month card under the notes) would else be in reach of a `focus()` and of a screen
+  // reader's cursor, and Enter on it would leave the page (internal-qa#105, Project 7388780241). It is held the moment
+  // it is put in, before anything else can happen to it, and let go with the others.
+  const watch = new MutationObserver((changes) => changes.forEach((change) => change.addedNodes.forEach(hold)));
   for (let el = layer; el.parentElement && el.parentElement !== document.body; el = el.parentElement) {
-    for (const other of el.parentElement.children) {
-      if (other === el || !(other instanceof HTMLElement) || other.inert || other.matches(SPOKEN)) continue;
-      other.inert = true;
-      held.push(other);
-    }
+    [...el.parentElement.children].forEach(hold);
+    watch.observe(el.parentElement, { childList: true });
   }
-  return () => held.forEach((el) => (el.inert = false));
+  return () => {
+    watch.disconnect();
+    held.forEach((el) => (el.inert = false));
+  };
+}
+
+// How many sheets are open. While one is, the page around it is out of reach.
+const sheets = createStore(0);
+/** A sheet is open at this moment. */
+export const sheetOpen = () => sheets.get() > 0;
+/**
+ * A sheet is open, so the page around it is out of reach. What the page would draw over it by itself meanwhile (the
+ * inbox's box) is part of that page: drawn, it could be seen and not used. It waits until the sheet is gone.
+ */
+export function useSheetOpen(): boolean {
+  const [open, setOpen] = useState(sheetOpen);
+  useLayoutEffect(() => {
+    const read = () => setOpen(sheetOpen());
+    // Asked once more now that it listens: a sheet drawn in the same step has counted itself already.
+    read();
+    return sheets.subscribe(read);
+  }, []);
+  return open;
 }
 
 /**
  * A dialog: centred on wide screens, a bottom sheet on phones. While it is open the keyboard stays in it: Tab and
  * Shift+Tab go round its own controls, and the page behind it can be neither focused nor pressed (web#87, internal-qa#105).
  * Escape, Close and a press beside it close it, and the focus goes back to where it was before the sheet opened.
+ *
+ * `madeWay`: asked when the sheet goes. True when the user chose something in it that it made way for: where the focus
+ * was before the sheet opened no longer counts then, and what was chosen takes the focus itself (Project 7388698920).
  */
-export function Sheet({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean }) {
+export function Sheet({ title, onClose, children, wide, madeWay }: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean; madeWay?: () => boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  const way = useRef(madeWay);
+  way.current = madeWay;
   // In the same step in which the sheet is drawn: there is no moment in which it is up and a key still goes to the page.
   useLayoutEffect(() => {
     const sheet = ref.current!;
@@ -142,12 +176,15 @@ export function Sheet({ title, onClose, children, wide }: { title: string; onClo
     document.addEventListener("keydown", onKey);
     const prev = document.activeElement as HTMLElement | null;
     const release = holdPage(sheet.parentElement!);
+    sheets.set((n) => n + 1);
     sheet.focus();
     return () => {
       document.removeEventListener("keydown", onKey);
       // First the page is given back, then the focus: what is out of reach cannot take it.
       release();
-      prev?.focus?.();
+      if (!way.current?.()) prev?.focus?.();
+      // Last: what waited for the sheet to go is drawn on a page that is in reach again, and takes the focus after this.
+      sheets.set((n) => n - 1);
     };
   }, []);
   return (
