@@ -102,7 +102,7 @@ test("QA #8: the item page always shows the current state, the way back and the 
   await page.goto("/");
   await page.locator('[data-item="it_know"] .actions button', { hasText: "看过了" }).click();
   await expect(page.locator('.card[data-item="it_know"]')).toHaveCount(0);
-  await expect(page.locator(".said")).toContainText("标了看过了。");
+  await expect(page.locator(".said")).toContainText("标了看过了，已移到「今天处理过的」。");
   await expect(page.locator(".said button", { hasText: "挽回" })).toBeVisible();
 });
 
@@ -177,7 +177,7 @@ test("QA #11: every action gives one sentence, and counts follow at once; cumula
 
   // Seen, and its restore, each say one sentence; the count next to the list follows.
   await page.locator('[data-item="it_know"] .actions button', { hasText: "看过了" }).click();
-  await expect(page.locator(".said")).toContainText("标了看过了。");
+  await expect(page.locator(".said")).toContainText("标了看过了，已移到「今天处理过的」。");
   await expect(analyses).toContainText("现有 3 条");
   await page.locator(".said button", { hasText: "挽回" }).click();
   await expect(page.locator(".said")).toHaveText("已挽回。");
@@ -239,7 +239,7 @@ test("QA #12: a verdict action shows and says its result at once, and is taken b
   await request.post("/__test/delay", { data: { ms: 1500 } });
   await page.locator('[data-item="it_know"] .actions button', { hasText: "看过了" }).click();
   await expect(page.locator('.card[data-item="it_know"]')).toHaveCount(0, { timeout: 700 });
-  await expect(page.locator(".said")).toContainText("标了看过了。", { timeout: 700 });
+  await expect(page.locator(".said")).toContainText("标了看过了，已移到「今天处理过的」。", { timeout: 700 });
   await request.post("/__test/delay", { data: { ms: 0 } });
 
   await request.post("/__test/fail-next", { data: { method: "PUT", path: "^/v1/items/it_skip/signal$" } });

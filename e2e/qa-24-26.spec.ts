@@ -73,7 +73,7 @@ for (const [width, height] of [
     test.use({ viewport: { width, height } });
     test.skip(({ isMobile }) => isMobile, "the panel is for wide screens");
 
-    test(`QA #24: Today — the app is at most 1440 px wide and centred; idle, the panel shows today's counts, the month and what was handled; open, the item`, async ({ page, request }) => {
+    test(`QA #24: Today — the app is at most 1440 px wide and centred; idle, the panel shows today's counts and the month, and what was handled is listed once, in the list; open, the item`, async ({ page, request }) => {
       await signIn(page);
       const rest = panel(page).getByTestId("panel-rest");
       await expect(rest.getByTestId("today-counts")).toBeVisible();
@@ -89,26 +89,34 @@ for (const [width, height] of [
       await expect(month.getByTestId("month-counts").locator(".stat-label")).toHaveText(["存入", "每日摘要", "读了的摘要", "笔记"]);
       expect((await box(month)).width).toBeGreaterThanOrEqual((await box(panel(page))).width - 73);
       expect((await box(month.getByTestId("month-counts"))).x).toBeGreaterThan((await box(month.locator(".cal"))).x + 150);
-      // "Handled today", when there is something: the seed has one item in the deep-dive queue.
-      await expect(rest.getByTestId("rest-handled").locator("h2")).toHaveText("今天处理过的 · 1 条");
-      await expect(rest.locator('[data-handled="it_queued"]')).toContainText("durable-harness");
-      await expect(rest.locator('[data-handled="it_queued"]')).toContainText("在深挖队列里");
-      // Marking one in the list adds it to the panel's list at once.
+      // "Handled today", when there is something, is counted in the panel and listed once, in the list's own group beside it
+      // (internal-qa#146: listed in the panel too, every handled item stood on the page twice). The seed has one item in the
+      // deep-dive queue.
+      const handled = list(page).locator('[data-part="handled"]');
+      await expect(rest.getByTestId("rest-handled")).toHaveCount(0);
+      await expect(rest.locator("[data-handled]")).toHaveCount(0);
+      await expect(handled.locator("summary")).toHaveText("今天处理过的 · 1 条");
+      // Marking one in the list adds it to the group and to the panel's count at once.
       await list(page).locator('[data-item="it_skip"] .actions button', { hasText: "看过了" }).click();
-      await expect(rest.getByTestId("rest-handled").locator("h2")).toHaveText("今天处理过的 · 2 条");
+      await expect(handled.locator("summary")).toHaveText("今天处理过的 · 2 条");
       await expect(rest.getByTestId("today-counts").locator('[data-stat="handled"] .stat-n')).toHaveText("2");
+      await handled.locator("summary").click();
+      await expect(handled.locator('[data-handled="it_queued"]')).toContainText("durable-harness");
+      await expect(handled.locator('[data-handled="it_queued"]')).toContainText("在深挖队列里");
+      await expect(page.locator('[data-handled="it_queued"]')).toHaveCount(1);
       // A handled line opens its item, and the text of an open item is no wider than 720 px.
-      await rest.locator('[data-handled="it_queued"]').click();
+      await handled.locator('[data-handled="it_queued"] a').click();
       await expect(page).toHaveURL(/\/item\/it_queued$/);
       await expect(panel(page).locator(".item-title")).toContainText("durable-harness");
       await expectFrame(page, width);
       expect((await box(panel(page).locator("article"))).width).toBeLessThanOrEqual(720);
       await expectFilled(page, "article");
-      // With nothing handled there is no such list.
+      // With nothing handled there is no such group.
       await reset(request, { empty: true });
       await signIn(page);
       await expect(panel(page).getByTestId("today-counts")).toBeVisible();
-      await expect(panel(page).getByTestId("rest-handled")).toHaveCount(0);
+      await expect(page.locator('[data-part="handled"]')).toHaveCount(0);
+      await expect(page.locator("[data-handled]")).toHaveCount(0);
     });
 
     test("QA #24: Notes — idle, the panel shows the deep-dive queue in short beside the month card; open, the note", async ({ page }) => {

@@ -1,9 +1,11 @@
 import type { ComponentChildren } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { api } from "../api";
+import { markWords } from "../destination";
 import { shared, t } from "../i18n";
 import { waitingLifeOf } from "../item-life";
-import { isTouch, say, sayError } from "../lib";
+import { isTouch, say, sayError, type Said } from "../lib";
+import { destinationOf, show } from "../shown";
 import { meta, refresh } from "../session";
 import { createStore, useStore } from "../store";
 import type { Analysis, Item, Signal } from "../types";
@@ -35,7 +37,8 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
     after();
     refresh.set((n) => n + 1);
   };
-  const step = (id: string, change: Change, call: () => Promise<unknown>, sentence: string, undo?: { change: Change; call: () => Promise<unknown>; sentence: string }) => {
+  // `place`: the group the sentence says the item is in now, pressed in the sentence to be shown there (internal-qa#145).
+  const step = (id: string, change: Change, call: () => Promise<unknown>, sentence: string, undo?: { change: Change; call: () => Promise<unknown>; sentence: string }, place?: Said["place"]) => {
     optimistic?.(id, change);
     lastChange.set((p) => ({ id, change, n: (p?.n ?? 0) + 1 }));
     const sent = call().then(
@@ -57,30 +60,39 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
         // A restore pressed before the core answered waits for that answer first.
         run: () => void sent.then((ok) => ok && step(id, undo.change, undo.call, undo.sentence)),
       },
+      false,
+      place,
     );
     return sent;
   };
   const leaveQueue = (id: string) => ({ change: { in_queue: false }, call: () => api.dequeue(id), sentence: t("queue.removed") });
   const clear = (id: string) => ({ change: { signal: null }, call: () => api.clearSignal(id), sentence: t("action.restored") });
-  const mark = (id: string, signal: Signal, sentence: string, was?: Change) =>
-    step(
+  const mark = (id: string, signal: Signal, was?: Change) => {
+    // Where the item is found from now on: asked of the lists on the screen before the mark is shown, since showing it
+    // moves the item. The sentence names that group, and the name is pressed to be taken to the item's row in it. With
+    // no list that holds the item, the sentence is the one from before and names nothing (internal-qa#145).
+    const to = destinationOf(id);
+    const words = markWords(signal, to, t);
+    return step(
       id,
       { signal, in_queue: false },
       async () => {
         if (was?.in_queue) await api.dequeue(id);
         await api.signal(id, signal);
       },
-      sentence,
+      words.text,
       clear(id),
+      to && words.place ? { ...words.place, show: (sentence) => show(to, id, sentence) } : undefined,
     );
+  };
   return {
     /** Straight into the queue (the swipe). */
     queue: (id: string) => step(id, { in_queue: true }, () => api.enqueue(id), t("today.queued"), leaveQueue(id)),
     /** The dialog already added it to the queue; `was` is what the item was marked before. */
     queued: (id: string, was?: Change) =>
       step(id, { in_queue: true, signal: null }, async () => void (was?.signal && (await api.clearSignal(id))), t("today.queued"), leaveQueue(id)),
-    notInterested: (id: string, was?: Change) => mark(id, "not_interested", t("today.not_interested_done"), was),
-    seen: (id: string, was?: Change) => mark(id, "seen", t("today.seen_done"), was),
+    notInterested: (id: string, was?: Change) => mark(id, "not_interested", was),
+    seen: (id: string, was?: Change) => mark(id, "seen", was),
     /** The way back from seen, not interested or the queue. */
     restore: (id: string, was: Change) =>
       step(

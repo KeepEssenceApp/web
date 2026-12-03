@@ -98,9 +98,21 @@ export function Sheet({ title, onClose, children, wide }: { title: string; onClo
 export function Said() {
   const s = useStore(said);
   if (!s) return null;
+  // The group the sentence names is pressed where it stands in the sentence; the sentence stays, with its way back.
+  const place = s.place && s.text.startsWith(s.place.label, s.place.at) ? s.place : null;
   return (
     <div class={`said${s.bad ? " bad" : ""}`} role="status" aria-live="polite">
-      <span>{s.text}</span>
+      {place ? (
+        <span>
+          {s.text.slice(0, place.at)}
+          <button class="link" type="button" data-testid="said-place" onClick={() => place.show(s.id)}>
+            {place.label}
+          </button>
+          {s.text.slice(place.at + place.label.length)}
+        </span>
+      ) : (
+        <span>{s.text}</span>
+      )}
       {s.action && (
         <button
           class="link"
