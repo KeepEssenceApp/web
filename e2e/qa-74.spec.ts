@@ -1,6 +1,6 @@
 // QA #74: marking a line of the daily digest from its panel shows on the line at once.
 import { expect, test } from "@playwright/test";
-import { FAKE, reset, signIn, openInbox } from "./helpers";
+import { FAKE, reset, signIn, openInbox, todayWaiting } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed");
 test.beforeEach(async ({ request }) => {
@@ -73,7 +73,7 @@ test("QA #92: an analysis the panel learns of first also moves the item in the l
   await openInbox(page);
   await page.locator(".inbox-box").fill("等解读的一条 " + Date.now());
   await page.locator(".inbox-box").press("Meta+Enter");
-  const row = page.locator(".waiting").first();
+  const row = todayWaiting(page).first();
   await expect(row).toBeVisible();
   const id = await row.getAttribute("data-item");
   await row.locator("a").click();
@@ -90,5 +90,5 @@ test("QA #92: an analysis the panel learns of first also moves the item in the l
   await page.locator(".inbox-box").fill("又一条 " + Date.now());
   await page.locator(".inbox-box").press("Meta+Enter");
   await expect(page.getByRole("complementary").locator("dt").first()).toBeVisible({ timeout: 5000 });
-  await expect(page.locator(`.waiting[data-item="${id}"]`)).toHaveCount(0, { timeout: 3000 });
+  await expect(todayWaiting(page, id!)).toHaveCount(0, { timeout: 3000 });
 });

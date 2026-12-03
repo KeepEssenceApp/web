@@ -1,6 +1,6 @@
 // The internal QA issues #7 to #16, one or more tests each, named after the issue.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, openInbox } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, openInbox, besidePanel, pressToday, todayAnalysed, todayReading } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -100,8 +100,8 @@ test("QA #8: the item page always shows the current state, the way back and the 
 
   // On Today a handled analysis still leaves the list, with one sentence and Restore.
   await page.goto("/");
-  await page.locator('[data-item="it_know"] .actions button', { hasText: "看过了" }).click();
-  await expect(page.locator('.card[data-item="it_know"]')).toHaveCount(0);
+  await pressToday(page, "it_know", "看过了");
+  await expect(todayAnalysed(page, "it_know")).toHaveCount(0);
   await expect(page.locator(".said")).toContainText("标了看过了，已移到「今天处理过的」。");
   await expect(page.locator(".said button", { hasText: "挽回" })).toBeVisible();
 });
@@ -137,8 +137,8 @@ test("QA #10: handled analyses are listed under Today, collapsed, each restorabl
   // The seed has one item in the deep-dive queue.
   await expect(handled.locator("summary")).toHaveText("今天处理过的 · 1 条");
   await expect(handled.locator("details")).not.toHaveAttribute("open", "");
-  await page.locator('[data-item="it_know"] .actions button', { hasText: "看过了" }).click();
-  await page.locator('[data-item="it_skip"] .actions button', { hasText: "不感兴趣" }).click();
+  await pressToday(page, "it_know", "看过了");
+  await pressToday(page, "it_skip", "不感兴趣");
   await expect(handled.locator("summary")).toHaveText("今天处理过的 · 3 条");
 
   await handled.locator("summary").click();
@@ -150,7 +150,7 @@ test("QA #10: handled analyses are listed under Today, collapsed, each restorabl
   // A line opens the item, where the state can be changed; and it can be restored right here.
   await expect(line.locator("a")).toHaveAttribute("href", "/item/it_know");
   await line.getByRole("button", { name: "挽回" }).click();
-  await expect(page.locator('.card[data-item="it_know"]')).toBeVisible();
+  await expect(todayAnalysed(page, "it_know")).toBeVisible();
   await expect(handled.locator("summary")).toHaveText("今天处理过的 · 2 条");
 
   // It is still there after signing in afresh on a reload.
@@ -171,17 +171,19 @@ test("QA #11: every action gives one sentence, and counts follow at once; cumula
   await signIn(page);
   const status = page.locator(".page-head .status");
   await expect(status).toContainText("2 条在等");
-  await expect(page.locator("section", { hasText: "还没解读的条目" }).locator("h2")).toContainText("现有 2 条");
-  const analyses = page.locator("section", { hasText: "新的在前" }).first().locator("h2");
-  await expect(analyses).toContainText("现有 4 条");
+  // On one column two groups, each with its count; beside the panel one list, counted once (internal-qa#145).
+  const beside = besidePanel(page);
+  if (!beside) await expect(page.locator("section", { hasText: "还没解读的条目" }).locator("h2")).toContainText("现有 2 条");
+  const analyses = page.locator("section", { hasText: beside ? "新存入的在前" : "新的在前" }).first().locator("h2");
+  await expect(analyses).toContainText(beside ? "现有 6 条" : "现有 4 条");
 
   // Seen, and its restore, each say one sentence; the count next to the list follows.
-  await page.locator('[data-item="it_know"] .actions button', { hasText: "看过了" }).click();
+  await pressToday(page, "it_know", "看过了");
   await expect(page.locator(".said")).toContainText("标了看过了，已移到「今天处理过的」。");
-  await expect(analyses).toContainText("现有 3 条");
+  await expect(analyses).toContainText(beside ? "现有 5 条" : "现有 3 条");
   await page.locator(".said button", { hasText: "挽回" }).click();
   await expect(page.locator(".said")).toHaveText("已挽回。");
-  await expect(analyses).toContainText("现有 4 条");
+  await expect(analyses).toContainText(beside ? "现有 6 条" : "现有 4 条");
 
   // Delete: one sentence; "waiting" and the list count drop at once. "Saved today" counts saves,
   // so it stays, and says so.
@@ -192,7 +194,8 @@ test("QA #11: every action gives one sentence, and counts follow at once; cumula
   await expect(page).toHaveURL(/\/$/);
   await expect(status).toContainText("1 条在等");
   await expect(status).toContainText("今天存入了 7 条");
-  await expect(page.locator("section", { hasText: "还没解读的条目" }).locator("h2")).toContainText("现有 1 条");
+  if (beside) await expect(analyses).toContainText("现有 5 条");
+  else await expect(page.locator("section", { hasText: "还没解读的条目" }).locator("h2")).toContainText("现有 1 条");
   const hint = isMobile ? status : status.locator(".status-cell .quiet").first();
   await expect(hint).toHaveAttribute("title", "今天存入过几条。之后删除条目，这个数不变。");
 
@@ -235,17 +238,19 @@ test("QA #12: a switch moves at once, shows it is waiting, and goes back with a 
 
 test("QA #12: a verdict action shows and says its result at once, and is taken back when the core refuses", async ({ page, request }) => {
   await signIn(page);
-  await expect(page.locator('.card[data-item="it_know"]')).toBeVisible();
+  await expect(todayAnalysed(page, "it_know")).toBeVisible();
+  // Where the actions are: the card, or beside the panel the opened item. It is opened before the core is made slow.
+  const know = await todayReading(page, "it_know");
   await request.post("/__test/delay", { data: { ms: 1500 } });
-  await page.locator('[data-item="it_know"] .actions button', { hasText: "看过了" }).click();
-  await expect(page.locator('.card[data-item="it_know"]')).toHaveCount(0, { timeout: 700 });
+  await know.locator(".actions button", { hasText: "看过了" }).click();
+  await expect(todayAnalysed(page, "it_know")).toHaveCount(0, { timeout: 700 });
   await expect(page.locator(".said")).toContainText("标了看过了，已移到「今天处理过的」。", { timeout: 700 });
   await request.post("/__test/delay", { data: { ms: 0 } });
 
   await request.post("/__test/fail-next", { data: { method: "PUT", path: "^/v1/items/it_skip/signal$" } });
-  await page.locator('[data-item="it_skip"] .actions button', { hasText: "不感兴趣" }).click();
+  await pressToday(page, "it_skip", "不感兴趣");
   await expect(page.locator(".said.bad")).toBeVisible();
-  await expect(page.locator('.card[data-item="it_skip"]')).toBeVisible();
+  await expect(todayAnalysed(page, "it_skip")).toBeVisible();
 
   // A select that waits on the core is busy and not pressable until the answer.
   await page.goto("/item/it_worth");
@@ -261,7 +266,7 @@ test("QA #12: a verdict action shows and says its result at once, and is taken b
 test("QA #13: with no assistant for deep reads or deep dives, the dialog says what queueing does and hides Go now", async ({ page, request }) => {
   await reset(request, { no_deep: true });
   await signIn(page);
-  await page.locator('[data-item="it_worth"] .actions button', { hasText: "深挖" }).click();
+  await pressToday(page, "it_worth", "深挖");
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("button", { name: "加入深挖队列" })).toBeVisible();
   await expect(sheet.getByTestId("queue-hint")).toContainText("还没有能精读或深挖的助手");
@@ -284,14 +289,14 @@ test("QA #13: with no assistant for deep reads or deep dives, the dialog says wh
   // A device without the manage tier is not sent to a page it cannot open.
   await setTier(page, request, "read");
   await page.goto("/");
-  await page.locator('[data-item="it_know"] .actions button', { hasText: "深挖" }).click();
+  await pressToday(page, "it_know", "深挖");
   await expect(page.getByRole("dialog").getByTestId("queue-hint")).toContainText("还没有能精读或深挖的助手");
   await expect(page.getByRole("dialog").getByRole("link", { name: "接入一个助手" })).toHaveCount(0);
 });
 
 test("QA #13: with assistants for both, the dialog is as before", async ({ page }) => {
   await signIn(page);
-  await page.locator('[data-item="it_worth"] .actions button', { hasText: "深挖" }).click();
+  await pressToday(page, "it_worth", "深挖");
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByTestId("queue-hint")).toContainText("精读助手下次来时先精读这一条");
   await expect(sheet.getByRole("button", { name: "开始深挖" })).toBeVisible();

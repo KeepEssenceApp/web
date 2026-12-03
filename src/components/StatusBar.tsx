@@ -1,7 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import { api } from "../api";
 import { ago, shortDay, t } from "../i18n";
-import { PHONE, useLoad, useMedia } from "../lib";
+import { PHONE, WIDE, useLoad, useMedia } from "../lib";
+import { everyNoDigestSaying, noDigestSaying } from "../no-digest";
 import { canManage, refresh } from "../session";
 import { useStore } from "../store";
 import type { AssistantState, Status } from "../types";
@@ -27,13 +28,6 @@ export function useDigestWriter(s: Status | undefined): Status["assistants"][num
   return (id && s?.assistants.find((a) => a.id === id)) || null;
 }
 
-/** Why there is no daily digest today, in one line that never says no assistant has come. */
-function noDigest(s: Status, writer: Status["assistants"][number] | null) {
-  if (!s.no_digest_reason) return null;
-  if (s.no_digest_reason === "waiting_for_assistant" && writer) return t("status.no_digest.waiting_for", { name: writer.name });
-  return t(`status.no_digest.${s.no_digest_reason}`);
-}
-
 /**
  * Always there on every main page. Three layouts:
  * wide (Today on wide screens), narrow (one line), narrowest (a count and a dot that opens the wide one).
@@ -41,6 +35,8 @@ function noDigest(s: Status, writer: Status["assistants"][number] | null) {
 export function StatusBar({ page }: { page: "today" | "other" }) {
   const tick = useStore(refresh);
   const phone = useMedia(PHONE);
+  // From this width Today's list has the panel beside it, and the bar keeps its height there (internal-qa#145).
+  const beside = useMedia(WIDE) && page === "today";
   const { data: s, reload } = useLoad(api.status, [tick]);
   const [open, setOpen] = useState(false);
   const writer = useDigestWriter(s);
@@ -71,6 +67,7 @@ export function StatusBar({ page }: { page: "today" | "other" }) {
           : t("status.none_working");
   const counts = nothingYet ? [] : [t("status.saved_today", { n: s.saved_today }), t("status.waiting", { n: s.waiting })];
   const manage = canManage();
+  const noDigest = noDigestSaying(s.no_digest_reason, writer);
   const layout = phone ? (page === "today" ? "narrow" : "narrowest") : page === "today" ? "wide" : "narrow";
 
   const wide = (
@@ -92,14 +89,20 @@ export function StatusBar({ page }: { page: "today" | "other" }) {
           </div>
         ))}
       </div>
-      {(s.waiting > 0 && s.oldest_waiting_deleted_on) || s.no_digest_reason ? (
+      <div class="status-notes-room">
+        {/* Always in the page, empty when there is nothing to note: beside the panel the line keeps its room then, so the bar is
+            as high once the last waiting item is analysed as it was before (internal-qa#145). Elsewhere an empty one takes no room. */}
         <p class="status-notes">
           {s.waiting > 0 && s.oldest_waiting_deleted_on && (
             <span class={losing ? "bad" : "quiet"}>{t("status.oldest", { date: shortDay(s.oldest_waiting_deleted_on) })}</span>
           )}
-          {s.no_digest_reason && <span class="quiet" data-testid="status-no-digest">{noDigest(s, writer)}</span>}
+          {noDigest && <span class="quiet" data-testid="status-no-digest">{t(noDigest.key, noDigest.vars)}</span>}
         </p>
-      ) : null}
+        {/* Beside the panel only: the room of every sentence the second note can say, the one it says now among them, so
+            the line is as high as the longest whichever is shown, or none. Nothing to read: each is an empty element whose
+            words are in an attribute, laid out by the style sheet and not shown; a screen reader is not told of them. */}
+        {beside && everyNoDigestSaying(s.assistants).map((x, i) => <span class="status-note-room" aria-hidden="true" data-says={t(x.key, x.vars)} key={i} />)}
+      </div>
       {manage && layout !== "wide" && (
         <a class="link" href="/assistants">
           {t("status.open")}

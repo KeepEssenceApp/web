@@ -174,7 +174,7 @@ export function App() {
             label={t("panel.item")}
             at={at}
             close="/"
-            list={<Today selected={item} />}
+            list={<Today selected={item} beside />}
             panel={item ? <ItemPage key={item} id={item} back="/" panel /> : <TodayRest />}
           />
         </Shell>

@@ -4,18 +4,20 @@
 // the core's order, and `/__test/state` (`item_list_requests`) says which pages were asked for. In each language, in a session
 // of its own. The real core (e1f578f) and the production accounts are the tester's check.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, state } from "./helpers";
+import { FAKE, TODAY_WAITING, reset, signIn, state, todayAnalysed, todayWaiting } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-list hook");
 
 const WORDS = {
-  zh: { done: "今天的都处理完了。", handled: (n: number) => `今天处理过的 · ${n} 条`, analyses: (n: number) => `解读 · 新的在前 · 现有 ${n} 条`, waiting: (n: number) => `还没解读的条目 · 现有 ${n} 条`, failed: /出错了/ },
-  en: { done: "Everything for today is handled.", handled: (n: number) => `Handled today · ${n}`, analyses: (n: number) => `Analyses · newest first · ${n} here now`, waiting: (n: number) => `Items not analysed yet · ${n} here now`, failed: /Something went wrong/ },
+  zh: { done: "今天的都处理完了。", handled: (n: number) => `今天处理过的 · ${n} 条`, analyses: (n: number) => `解读 · 新的在前 · 现有 ${n} 条`, waiting: (n: number) => `还没解读的条目 · 现有 ${n} 条`, open: (n: number) => `还没处理的 · 新存入的在前 · 现有 ${n} 条`, failed: /出错了/ },
+  en: { done: "Everything for today is handled.", handled: (n: number) => `Handled today · ${n}`, analyses: (n: number) => `Analyses · newest first · ${n} here now`, waiting: (n: number) => `Items not analysed yet · ${n} here now`, open: (n: number) => `Not handled yet · newest saved first · ${n} here now`, failed: /Something went wrong/ },
 } as const;
 type Lang = keyof typeof WORDS;
 
 const done = (page: Page) => page.getByTestId("today-empty");
-const waitingRows = (page: Page) => page.locator(".waiting-list li.waiting");
+// Whichever layout the project shows (internal-qa#145): the lighter rows and the cards on one column, the rows of one list
+// beside the panel. Which items are listed, and as what, is the same in both.
+const waitingRows = (page: Page) => todayWaiting(page);
 const handledRows = (page: Page) => page.locator("[data-handled]").filter({ has: page.locator(".rest-title") });
 const handledTitle = (page: Page) => page.locator('[data-part="handled"] summary');
 
@@ -92,7 +94,7 @@ for (const lang of ["zh", "en"] as const) {
       await signIn(page, "/");
       await expect(waitingRows(page)).toHaveCount(1);
       await expect(waitingRows(page).first()).toHaveAttribute("data-item", "it_w0001");
-      await expect(page.locator("section", { hasText: w.waiting(1) })).toBeVisible();
+      await expect(page.locator("section", { hasText: isMobile ? w.waiting(1) : w.open(1) })).toBeVisible();
       await expect(handledTitle(page)).toHaveText(w.handled(499));
       await expect(handledRows(page)).toHaveCount(499);
       await expect(done(page)).toHaveCount(0);
@@ -105,7 +107,7 @@ for (const lang of ["zh", "en"] as const) {
       await signIn(page, "/");
       await expect(waitingRows(page)).toHaveCount(1);
       await expect(waitingRows(page).first()).toHaveAttribute("data-item", "it_w0001");
-      await expect(page.locator("section", { hasText: w.waiting(1) })).toBeVisible();
+      await expect(page.locator("section", { hasText: isMobile ? w.waiting(1) : w.open(1) })).toBeVisible();
       await expect(handledTitle(page)).toHaveText(w.handled(500));
       await expect(handledRows(page)).toHaveCount(500);
       await expect(done(page)).toHaveCount(0);
@@ -147,11 +149,11 @@ for (const lang of ["zh", "en"] as const) {
       expect(perPage(await asked(request))).toEqual(reads(1, isMobile ? 1 : 2));
     });
 
-    test("analyses that are not handled are all listed too, past the 500th: 501 analyses, no waiting row, no done sentence", async ({ page, request }) => {
+    test("analyses that are not handled are all listed too, past the 500th: 501 analyses, no waiting row, no done sentence", async ({ page, request, isMobile }) => {
       await today(request, lang, 501, 0, false);
       await signIn(page, "/");
-      await expect(page.locator("section", { hasText: w.analyses(501) })).toBeVisible();
-      await expect(page.locator(".cards .card")).toHaveCount(501);
+      await expect(page.locator("section", { hasText: isMobile ? w.analyses(501) : w.open(501) })).toBeVisible();
+      await expect(todayAnalysed(page)).toHaveCount(501);
       await expect(done(page)).toHaveCount(0);
     });
 
@@ -168,7 +170,7 @@ for (const lang of ["zh", "en"] as const) {
       await expect(done(page)).toHaveCount(0);
       await expect(waitingRows(page)).toHaveCount(0);
       await expect(handledTitle(page)).toHaveCount(0);
-      await expect(page.locator(".cards .card")).toHaveCount(0);
+      await expect(todayAnalysed(page)).toHaveCount(0);
       // The sixth page was asked for (it is the one that failed); the core got the five before it and nothing after.
       expect(sixth.n).toBeGreaterThan(0);
       expect(Object.keys(perPage(await asked(request))).sort()).toEqual(["100", "200", "300", "400", "first"]);
@@ -210,7 +212,7 @@ for (const lang of ["zh", "en"] as const) {
         await expect(done(page)).toHaveCount(0);
         await expect(waitingRows(page)).toHaveCount(0);
         await expect(handledTitle(page)).toHaveCount(0);
-        await expect(page.locator(".cards .card")).toHaveCount(0);
+        await expect(todayAnalysed(page)).toHaveCount(0);
         await expect(todayColumn(page).locator("h2.label")).toHaveCount(0);
         await quiet(request);
         expect((await asked(request)).length).toBe(before + at.reached);
@@ -240,8 +242,8 @@ for (const lang of ["zh", "en"] as const) {
           })
           .toBe(500);
         await expect(page.getByRole("alert")).toHaveCount(0);
-        await expect(page.locator('.cards .card[data-item="it_w0001"]')).toBeVisible();
-        await expect(page.locator("section", { hasText: w.analyses(1) })).toBeVisible();
+        await expect(todayAnalysed(page, "it_w0001")).toBeVisible();
+        await expect(page.locator("section", { hasText: isMobile ? w.analyses(1) : w.open(1) })).toBeVisible();
         await expect(handledTitle(page)).toHaveText(w.handled(500));
         await expect(waitingRows(page)).toHaveCount(0);
         await expect(done(page)).toHaveCount(0);
@@ -272,7 +274,7 @@ for (const lang of ["zh", "en"] as const) {
       await expect(done(page)).toHaveCount(0);
       await expect(waitingRows(page)).toHaveCount(0);
       await expect(handledTitle(page)).toHaveCount(0);
-      await expect(page.locator(".cards .card")).toHaveCount(0);
+      await expect(todayAnalysed(page)).toHaveCount(0);
       await expect(todayColumn(page).locator("h2.label")).toHaveCount(0);
       // The column beside Today did not ask: it has the count from before the shifts.
       if (!isMobile) await expect(page.getByTestId("today-counts").locator(".stat-n").nth(1)).toHaveText("12");
@@ -282,7 +284,7 @@ for (const lang of ["zh", "en"] as const) {
       expect((await state(request)).item_list_drifts).toBe(6);
       await expect(todayColumn(page).getByRole("alert")).toHaveText(w.failed);
       await expect(done(page)).toHaveCount(0);
-      await expect(page.locator(".cards .card")).toHaveCount(0);
+      await expect(todayAnalysed(page)).toHaveCount(0);
 
       // The list holds still: the next ask is the whole list (six of the twelve were analysed by the shifts, not seen).
       expect((await request.post("/__test/today-drift", { data: { cursor: "500", times: 0 } })).ok()).toBe(true);
@@ -294,7 +296,7 @@ for (const lang of ["zh", "en"] as const) {
         .toBe(500);
       await expect(page.getByRole("alert")).toHaveCount(0);
       await expect(waitingRows(page)).toHaveCount(6);
-      await expect(page.locator(".cards .card")).toHaveCount(6);
+      await expect(todayAnalysed(page)).toHaveCount(6);
       await expect(handledTitle(page)).toHaveText(w.handled(500));
       await expect(done(page)).toHaveCount(0);
       // The column beside Today asked again with it.
@@ -312,8 +314,8 @@ for (const lang of ["zh", "en"] as const) {
       expect((await request.post("/__test/today-drift", { data: { cursor: "500", times: 1 } })).ok()).toBe(true);
       await signIn(page, "/");
       // The analysis that landed is listed as an analysis, not seen (it is not among the handled), and nothing is waiting.
-      await expect(page.locator('.cards .card[data-item="it_w0001"]')).toBeVisible();
-      await expect(page.locator("section", { hasText: w.analyses(1) })).toBeVisible();
+      await expect(todayAnalysed(page, "it_w0001")).toBeVisible();
+      await expect(page.locator("section", { hasText: isMobile ? w.analyses(1) : w.open(1) })).toBeVisible();
       await expect(handledTitle(page)).toHaveText(w.handled(500));
       await expect(handledRows(page)).toHaveCount(500);
       await expect(page.locator('[data-handled="it_w0001"]')).toHaveCount(0);
@@ -343,7 +345,7 @@ for (const lang of ["zh", "en"] as const) {
       await expect(done(page)).toHaveCount(0);
       await expect(waitingRows(page)).toHaveCount(0);
       await expect(handledTitle(page)).toHaveCount(0);
-      await expect(page.locator(".cards .card")).toHaveCount(0);
+      await expect(todayAnalysed(page)).toHaveCount(0);
       await expect(page.locator("h2.label")).toHaveCount(0);
       // Three reads of six pages (each stops at the sixth) and the core is asked nothing more by itself: 18 requests on a phone.
       // A wide screen has two readers, 36 at most: each one's shift can end the other's read on an earlier page, so how many
@@ -445,7 +447,7 @@ for (const lang of ["zh", "en"] as const) {
       await page.clock.fastForward(15500);
       await expect(page.getByRole("alert")).toHaveCount(0);
       await expect(waitingRows(page)).toHaveCount(12 - drifted);
-      await expect(page.locator(".cards .card")).toHaveCount(drifted);
+      await expect(todayAnalysed(page)).toHaveCount(drifted);
       await expect(handledTitle(page)).toHaveText(w.handled(500));
       await expect(done(page)).toHaveCount(0);
     });
@@ -471,7 +473,7 @@ for (const lang of ["zh", "en"] as const) {
       // The assistant hands the 501st's analysis in. The next quiet ask finds it.
       expect((await request.post("/__test/analyse", { data: { item_id: "it_w0001" } })).ok()).toBe(true);
       await page.clock.fastForward(15000);
-      await expect(page.locator('.cards .card[data-item="it_w0001"]')).toBeVisible();
+      await expect(todayAnalysed(page, "it_w0001")).toBeVisible();
       await expect(waitingRows(page)).toHaveCount(0);
       await expect(done(page)).toHaveCount(0);
       expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept)).toBe(1);
@@ -524,7 +526,7 @@ for (const lang of ["zh", "en"] as const) {
         // Watch the page from inside: one entry for each different thing it shows, in order. Only Today's own list: on a wide
         // screen the column beside it reads the list too (and a refresh makes it read again), and what it shows is not what is
         // under test.
-        await page.evaluate(() => {
+        await page.evaluate((waitingRow) => {
           const log: string[] = [];
           (window as unknown as { __shows: string[] }).__shows = log;
           const look = () => {
@@ -535,12 +537,12 @@ for (const lang of ["zh", "en"] as const) {
               ? "done"
               : root.querySelector('[role="alert"]')
                 ? "error"
-                : `w${rows(".waiting-list li.waiting")}h${handled}`;
+                : `w${rows(waitingRow)}h${handled}`;
             if (log[log.length - 1] !== now) log.push(now);
           };
           look();
           new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
-        });
+        }, TODAY_WAITING);
         const shows = () => page.evaluate(() => (window as unknown as { __shows: string[] }).__shows);
 
         // The other end handles the last item: the list the older ask will read has 501 handled and nothing waiting.

@@ -2,13 +2,15 @@ import type { ComponentChildren } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { markWords } from "../destination";
-import { shared, t } from "../i18n";
+import { focusBack, pressOf } from "../focus-back";
+import { dateTime, shared, t } from "../i18n";
 import { waitingLifeOf } from "../item-life";
 import { isTouch, say, sayError } from "../lib";
 import { destinationOf, forget, show, type Destination } from "../shown";
-import { meta, refresh } from "../session";
+import { meta, refresh, session } from "../session";
 import { createStore, useStore } from "../store";
 import type { Analysis, Item, Signal } from "../types";
+import { rowStage, type PendingChange } from "../today-rows";
 import { DeepDive } from "./DeepDive";
 import { opens } from "./Split";
 import { KindIcon, VerdictMark } from "./ui";
@@ -24,8 +26,19 @@ export interface Change {
  * without waiting for the core (QA #74).
  */
 export const lastChange = createStore<{ id: string; change: Change; n: number } | null>(null);
-/** Shows a change before the core has answered. The core's answer (a reload) is what stays. */
-export type Optimistic = (id: string, change: Change) => void;
+/**
+ * The changes that were pressed and that the lists have not read back from the core yet, by item: from the press until the
+ * core has answered and the lists are told to read again (`settled` is that refresh). Today beside the panel puts them over
+ * what it has read (`withPending`), so the row follows a press in the panel at once and a read asked meanwhile cannot undo it.
+ */
+export const pendingChanges = createStore<Record<string, PendingChange & { n: number }>>({});
+let presses = 0;
+/**
+ * Shows a change before the core has answered. The core's answer (a reload) is what stays. It may give back the way to take
+ * the change off the page again: that is called the moment the core refuses, so that a page beside a list takes its mark back
+ * in the same instant as the list does, and not each when its own reload has answered.
+ */
+export type Optimistic = (id: string, change: Change) => void | (() => void);
 
 /**
  * The user's actions on one analysis or one line of a daily digest. Each is shown and said in
@@ -38,20 +51,52 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
     refresh.set((n) => n + 1);
   };
   // `place`: the group the sentence says the item is in now (`to`), and where its name stands in the sentence (internal-qa#145).
-  const step = (id: string, change: Change, call: () => Promise<unknown>, sentence: string, undo?: { change: Change; call: () => Promise<unknown>; sentence: string }, place?: { label: string; at: number; to: Destination }) => {
+  // `by`: the control of the item that was pressed, when it was a button (not a swipe, not the sentence's own way back).
+  const step = (
+    id: string,
+    change: Change,
+    call: () => Promise<unknown>,
+    sentence: string,
+    undo?: { change: Change; call: () => Promise<unknown>; sentence: string },
+    place?: { label: string; at: number; to: Destination },
+    by?: Element | null,
+  ) => {
     // Something else is done with an item: a group's name pressed in an earlier sentence and not met yet is void.
     forget();
-    optimistic?.(id, change);
+    // Read before the change is shown: showing it takes the pressed button off the page.
+    const pressed = { press: pressOf(by), at: location.pathname + location.search, named: false };
+    const takeBack = optimistic?.(id, change);
     lastChange.set((p) => ({ id, change, n: (p?.n ?? 0) + 1 }));
+    // On its way: a second press on the same item before the first is answered adds to it, and the later answer is the one waited for.
+    const mine = ++presses;
+    pendingChanges.set((p) => ({ ...p, [id]: { change: { ...(p[id] && p[id].settled === undefined ? p[id].change : {}), ...change }, n: mine } }));
+    // Taken: the press stays over the list until the list has been read for the refresh that `settle` starts next, the first
+    // one asked after the answer. A read asked before the answer may still hold the state from before the write.
+    const taken = () => pendingChanges.set((p) => (p[id]?.n === mine ? { ...p, [id]: { ...p[id], settled: refresh.get() + 1 } } : p));
+    // Refused: nothing was written, so what the list has read is right as it is. The press goes at once, and with it what the
+    // page that pressed had shown: both columns go back in the same instant, before either has read the core again.
+    const refused = () => {
+      pendingChanges.set((p) => {
+        if (p[id]?.n !== mine) return p;
+        const { [id]: _gone, ...rest } = p;
+        return rest;
+      });
+      if (typeof takeBack === "function") takeBack();
+    };
     const sent = call().then(
       () => {
+        taken();
         settle();
         return true;
       },
       (err) => {
         // Reloading puts back what the core really has.
+        refused();
         settle();
         sayError(err);
+        // The button that was pressed went with the change that was shown, and the keyboard with it: it goes back to that
+        // button, or to the item's row when the group's name was pressed since (internal-qa#145).
+        focusBack(id, pressed, change.signal || change.in_queue ? "handled" : "open");
         return false;
       },
     );
@@ -69,13 +114,20 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
       false,
       // The name leads to the item's row once this very mark has its answer: at once when the list has the row already,
       // with the core's answer when the row comes later, and not at all when the core refuses.
-      place && { label: place.label, at: place.at, show: () => show(place.to, id, sent) },
+      place && {
+        label: place.label,
+        at: place.at,
+        show: () => {
+          pressed.named = true;
+          show(place.to, id, sent);
+        },
+      },
     );
     return sent;
   };
   const leaveQueue = (id: string) => ({ change: { in_queue: false }, call: () => api.dequeue(id), sentence: t("queue.removed") });
   const clear = (id: string) => ({ change: { signal: null }, call: () => api.clearSignal(id), sentence: t("action.restored") });
-  const mark = (id: string, signal: Signal, was?: Change) => {
+  const mark = (id: string, signal: Signal, was?: Change, by?: Element | null) => {
     // Where the item is found from now on: asked of the lists on the screen before the mark is shown, since showing it
     // moves the item. The sentence names that group, and the name is pressed to be taken to the item's row in it. With
     // no list that holds the item, the sentence is the one from before and names nothing (internal-qa#145).
@@ -91,6 +143,7 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
       words.text,
       clear(id),
       to && words.place ? { ...words.place, to } : undefined,
+      by,
     );
   };
   return {
@@ -99,10 +152,11 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
     /** The dialog already added it to the queue; `was` is what the item was marked before. */
     queued: (id: string, was?: Change) =>
       step(id, { in_queue: true, signal: null }, async () => void (was?.signal && (await api.clearSignal(id))), t("today.queued"), leaveQueue(id)),
-    notInterested: (id: string, was?: Change) => mark(id, "not_interested", was),
-    seen: (id: string, was?: Change) => mark(id, "seen", was),
+    /** `by` (here and below): the button that was pressed. A swipe gives none. */
+    notInterested: (id: string, was?: Change, by?: Element | null) => mark(id, "not_interested", was, by),
+    seen: (id: string, was?: Change, by?: Element | null) => mark(id, "seen", was, by),
     /** The way back from seen, not interested or the queue. */
-    restore: (id: string, was: Change) =>
+    restore: (id: string, was: Change, by?: Element | null) =>
       step(
         id,
         { signal: null, in_queue: false },
@@ -111,6 +165,9 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
           if (was.in_queue) await api.dequeue(id);
         },
         was.in_queue ? t("queue.removed") : t("action.restored"),
+        undefined,
+        undefined,
+        by,
       ),
   };
 }
@@ -183,13 +240,15 @@ export function Actions({ itemId, act, onSheet, was }: { itemId: string; act: It
           {t("action.deep_dive")}
         </button>
       )}
+      {/* `data-act`, `data-of`: which action of which item a button is, so that the keyboard finds the same button again when
+          the core refuses and the button comes back (internal-qa#145). */}
       {was?.signal !== "not_interested" && (
-        <button class="btn quiet small" type="button" onClick={() => act.notInterested(itemId, was)}>
+        <button class="btn quiet small" type="button" data-act="not_interested" data-of={itemId} onClick={(ev) => act.notInterested(itemId, was, ev.currentTarget)}>
           {t("action.not_interested")}
         </button>
       )}
       {was?.signal !== "seen" && (
-        <button class="btn quiet small" type="button" onClick={() => act.seen(itemId, was)}>
+        <button class="btn quiet small" type="button" data-act="seen" data-of={itemId} onClick={(ev) => act.seen(itemId, was, ev.currentTarget)}>
           {t("action.seen")}
         </button>
       )}
@@ -309,4 +368,49 @@ export function WaitingRow({ item, selected = false }: { item: Item; selected?: 
       </div>
     </li>
   );
+}
+
+/**
+ * One item in Today's list beside the panel (the two-column layout, from 1100 px): the same row whether the item is not sorted yet,
+ * is with the assistant that will analyse it, or is analysed. The title (one line), the source and the time it was saved, two lines
+ * of preview and the state each have their place and their height, so the row is as high after its analysis lands as it was before,
+ * and the rows under it do not move (internal-qa#145). The four fields of the analysis and the three actions are not here: they are in the
+ * panel, for the selected item. On a touch screen a row with an analysis swipes as the card does (right: the queue, left: not
+ * interested); a row without one has nothing to decide yet, as before.
+ */
+export function TodayRow({ item, act, selected = false }: { item: Item; act: ItemActions; selected?: boolean }) {
+  const rules = useStore(meta)?.shared_rules;
+  const a = item.analysis;
+  const href = `/item/${item.id}`;
+  const unavailable = shared(rules?.content_unavailable);
+  // The video of the post is being read: the analysis waits for it, and the row says so (#103).
+  const reading = item.video_state === "reading" ? shared(rules?.video?.reading) || null : null;
+  // The preview is the start of the analysis's summary once there is one. Until then the list knows nothing of the item's text,
+  // so the place holds the sentence the item's own page has there: nothing could be read, the video is being read, or not analysed yet.
+  const preview = a
+    ? ((a.unavailable ? a.summary || unavailable : a.summary) ?? "")
+    : [item.content_unavailable ? unavailable : null, reading ?? t("item.not_analysed")].filter(Boolean).join(" ");
+  // The state: who analysed it; or where it waits (not sorted yet, or with whom) and how long it is kept, as the lighter row said.
+  const state: string[] = [];
+  if (a) state.push(t("today.signed", { name: a.assistant.name }));
+  else {
+    if (item.stage === "saved") state.push(t("today.just_saved"));
+    else if (item.dispatch_to) state.push(t("today.given_to", { name: item.dispatch_to.name }));
+    const life = waitingLifeOf(item);
+    if (life) state.push(t(life.key, life.vars));
+  }
+  const row = (
+    <div class="today-row" data-item={item.id} data-stage={rowStage(item)} {...opens(href, selected)}>
+      <KindIcon kind={item.kind} />
+      <div class="today-row-text">
+        <a class="title-clip" href={href} title={item.title}>{item.title}</a>
+        <p class="today-row-line quiet small" data-part="source">
+          {[item.site, t("item.saved_at", { when: dateTime(item.created_at, session.get().user?.timezone) })].filter(Boolean).join(" · ")}
+        </p>
+        <p class="today-row-preview" data-part="preview">{preview}</p>
+        <p class="today-row-line quiet small" data-part="state">{state.join(" · ")}</p>
+      </div>
+    </div>
+  );
+  return <li>{a ? <Swipeable onRight={() => act.queue(item.id)} onLeft={() => act.notInterested(item.id)}>{row}</Swipeable> : row}</li>;
 }

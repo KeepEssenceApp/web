@@ -4,7 +4,7 @@
 // on a phone: (a) saved today, the list empty, no digest; (b) nothing saved today; (c) today's digest is written.
 // The number that tells (a) from (b) is the totals line's own (`saved_today`), and it has to have answered for this load.
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, todayWaiting } from "./helpers";
 import { emptyTodayList, noSavesToday } from "./today-empty";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
@@ -190,7 +190,7 @@ for (const lang of ["zh", "en"] as const) {
       const saved = await request.post("/v1/items", { headers, data: { kind: "text", text: "qa138 probe" } });
       expect(saved.ok()).toBe(true);
       await page.goto("/");
-      await expect(page.locator(".waiting-list li")).toHaveCount(1);
+      await expect(todayWaiting(page)).toHaveCount(1);
       await expect(sentence(page)).toHaveCount(0);
       await emptyTodayList(page, request);
       await page.goto("/");

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { FAKE, reset, signIn, swipe } from "./helpers";
+import { FAKE, reset, signIn, swipe, todayAnalysed } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed");
 test.beforeEach(async ({ request }) => reset(request));
@@ -39,9 +39,9 @@ test("W7: a daily digest card swipes the same way", async ({ page, isMobile }) =
   await expect(page.locator('.rest-line[data-item="d1_w2"]')).toContainText("不感兴趣");
 });
 
-test("W7: there is no swipe on wide screens", async ({ page, isMobile }) => {
+test("W7: there is no swipe on wide screens with a mouse", async ({ page, isMobile }) => {
   test.skip(isMobile, "desktop only");
   await signIn(page);
-  await expect(page.locator(".card.analysis").first()).toBeVisible();
+  await expect(todayAnalysed(page).first()).toBeVisible();
   await expect(page.locator(".swipe")).toHaveCount(0);
 });

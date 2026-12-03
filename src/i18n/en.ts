@@ -88,6 +88,7 @@ export const en: Record<keyof typeof zh, string> = {
 
   "today.analyses": "Analyses · newest first",
   "today.waiting": "Items not analysed yet",
+  "today.open": "Not handled yet · newest saved first",
   "today.handled_n": "Handled today · {n}",
   "today.n": "{n} here now",
   "today.all_done": "Everything for today is handled.",

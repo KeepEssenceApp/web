@@ -2,7 +2,7 @@
 // field and says so, on the cards and on the item. Nothing is made up; an unavailable analysis
 // stays its single honest sentence.
 import { expect, test } from "@playwright/test";
-import { FAKE, reset, signIn, state } from "./helpers";
+import { FAKE, reset, signIn, state, todayReading } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -13,7 +13,8 @@ test("QA #69: no key point — the field stays on the Today card and on the item
   await signIn(page);
   expect((await analyse(request, { item_id: "it_saved", points: [] })).ok()).toBe(true);
   await page.goto("/");
-  const card = page.locator('[data-item="it_saved"]');
+  // The card on one column; beside the panel the fields are in the opened item (internal-qa#145).
+  const card = await todayReading(page, "it_saved");
   await expect(card.locator("dt")).toHaveText(["内容概述", "关键事实", "要点", "判定"]);
   await expect(card.getByTestId("points-none")).toHaveText("解读里没有列出要点。");
   await expect(card.locator(".points li")).toHaveCount(0);
@@ -31,7 +32,7 @@ test("QA #69: the same in English", async ({ page, request }) => {
   expect((await state(request)).user.lang).toBe("en");
   await analyse(request, { item_id: "it_saved", points: [] });
   await page.goto("/");
-  const card = page.locator('[data-item="it_saved"]');
+  const card = await todayReading(page, "it_saved");
   await expect(card.locator("dt")).toHaveText(["Summary", "Key fact", "Key points", "Verdict"]);
   await expect(card.getByTestId("points-none")).toHaveText("The analysis lists none.");
   await page.goto("/item/it_saved");
@@ -43,10 +44,10 @@ test("QA #69: one to three key points still render as a list, and no empty-state
   await analyse(request, { item_id: "it_saved", points: ["只有一条。"] });
   await analyse(request, { item_id: "it_triaged", points: ["一。", "二。", "三。"] });
   await page.goto("/");
-  const one = page.locator('[data-item="it_saved"]');
+  const one = await todayReading(page, "it_saved");
   await expect(one.locator(".points li")).toHaveText(["只有一条。"]);
   await expect(one.getByTestId("points-none")).toHaveCount(0);
-  const three = page.locator('[data-item="it_triaged"]');
+  const three = await todayReading(page, "it_triaged");
   await expect(three.locator(".points li")).toHaveText(["一。", "二。", "三。"]);
   await expect(three.getByTestId("points-none")).toHaveCount(0);
   await page.goto("/item/it_saved");
@@ -66,6 +67,7 @@ test("QA #69: an analysis that could not read the content stays one sentence: no
 test("QA #69: the seeded analyses (which have key points) are unchanged", async ({ page }) => {
   await signIn(page);
   await page.goto("/");
-  await expect(page.locator('[data-item="it_worth"] .points li')).toHaveCount(3);
-  await expect(page.locator('[data-item="it_worth"]').getByTestId("points-none")).toHaveCount(0);
+  const worth = await todayReading(page, "it_worth");
+  await expect(worth.locator(".points li")).toHaveCount(3);
+  await expect(worth.getByTestId("points-none")).toHaveCount(0);
 });
