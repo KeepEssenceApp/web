@@ -5,10 +5,12 @@ import { DeepDive } from "../components/DeepDive";
 import { PageHead } from "../components/Shell";
 import { opens } from "../components/Split";
 import { Loading, State } from "../components/ui";
+import { inDigest } from "../destination";
 import { ago, dayName, shared, t } from "../i18n";
 import { useDigestWriter } from "../components/StatusBar";
 import { useBusy, useLoad } from "../lib";
 import { canManage, digestUnread, meta, openDigest, refresh, session } from "../session";
+import { useDestinations, useShown } from "../shown";
 import { useStore } from "../store";
 import type { Digest, DigestRest, DigestWorth, Signal, Status } from "../types";
 
@@ -39,7 +41,7 @@ function WorthCard({ w, act, beside, selected }: { w: DigestWorth; act: ItemActi
   );
 }
 
-function RestLine({ r, onRestore, beside, selected }: { r: DigestRest; onRestore: () => void; beside?: string; selected: boolean }) {
+function RestLine({ r, onRestore, beside, selected }: { r: DigestRest; onRestore: (by: Element) => void; beside?: string; selected: boolean }) {
   const why = r.available === false ? t("digest.item_deleted") : r.in_queue ? t("digest.in_queue") : r.signal === "not_interested" ? t("action.not_interested") : r.signal === "seen" ? t("action.seen") : null;
   // What the user did with it, said as such: it is not the assistant's verdict (QA #68).
   const shown = why && r.available !== false && !r.in_queue ? t("action.you_marked", { what: why }) : why;
@@ -49,7 +51,7 @@ function RestLine({ r, onRestore, beside, selected }: { r: DigestRest; onRestore
       <span class="rest-title">{beside && r.available !== false ? <a href={itemHref(r.item_id, beside)}>{r.title}</a> : r.title}</span>
       {shown && <span class="quiet small" data-testid="rest-state">{shown}</span>}
       {r.can_restore && (
-        <button class="link" type="button" onClick={onRestore} title={why ? t("action.restore_hint", { what: why }) : undefined}>
+        <button class="link" type="button" data-act="restore" data-of={r.item_id} onClick={(ev) => onRestore(ev.currentTarget)} title={why ? t("action.restore_hint", { what: why }) : undefined}>
           {t("action.restore")}
         </button>
       )}
@@ -198,6 +200,11 @@ function DayDigest({ day, beside = false, selected, embedded = false, status, pa
   useEffect(() => {
     if (inRest && restRef.current) restRef.current.open = true;
   }, [inRest]);
+  // An item of this digest that is marked, on its card or in the panel beside the digest, is found in the rest from then
+  // on: the digest says so to whoever marks it, and when "The rest" is pressed in the sentence about the mark, the rest
+  // opens and the item's line is brought into view (internal-qa#145).
+  useDestinations((id) => inDigest(digest.data, id));
+  useShown("rest", (id) => !!d?.rest.some((r) => r.item_id === id && r.available !== false), restRef, (id) => `.rest-line[data-item="${CSS.escape(id)}"]`);
 
   // The paging link that had the keyboard is gone with the day it was on (the page of that day is taken away). When the day
   // it led to is here, the link of the same direction takes the keyboard, so paging on with Enter still works. Only when
@@ -217,7 +224,7 @@ function DayDigest({ day, beside = false, selected, embedded = false, status, pa
     paged.current = document.activeElement === ev.currentTarget ? { rel, to } : null;
   };
 
-  const restore = (r: DigestRest) => act.restore(r.item_id, { signal: (r.signal as Signal | null) ?? null, in_queue: r.in_queue });
+  const restore = (r: DigestRest, by?: Element) => act.restore(r.item_id, { signal: (r.signal as Signal | null) ?? null, in_queue: r.in_queue }, by);
   const markRead = (dg: Read) =>
     run("read", async () => {
       await api.markRead(dg.day);
@@ -285,7 +292,7 @@ function DayDigest({ day, beside = false, selected, embedded = false, status, pa
               <summary class="label">{t("digest.rest_n", { n: d.rest.length })}</summary>
               <ul>
                 {d.rest.map((r) => (
-                  <RestLine key={r.item_id} r={r} onRestore={() => restore(r)} beside={base} selected={r.item_id === selected} />
+                  <RestLine key={r.item_id} r={r} onRestore={(by) => restore(r, by)} beside={base} selected={r.item_id === selected} />
                 ))}
               </ul>
             </details>

@@ -8,8 +8,10 @@ import { AccountLink, HelpLinks, PageHead } from "../components/Shell";
 import { Start } from "./StartPage";
 import { opens } from "../components/Split";
 import { Loading } from "../components/ui";
+import { inToday } from "../destination";
 import { t } from "../i18n";
 import { useLoad, useWatch } from "../lib";
+import { useDestinations, useShown } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
 import { isHandled, openItems, withPending } from "../today-rows";
 import { refresh } from "../session";
@@ -40,12 +42,25 @@ export function Today({ selected, beside = false }: { selected?: string; beside?
   const savedLoad = useLoad(async () => ({ tick, status: await api.status() }), [tick]);
   const saved: LoadState = savedLoad.data?.tick === tick ? "ready" : savedLoad.error ? "failed" : "pending";
   const savedToday = saved === "ready" ? savedLoad.data!.status.saved_today : 0;
-  // An action shows at once: the card leaves the list before the core has answered.
+  // An action shows at once: the card leaves the list before the core has answered. When the core refuses, the list puts the
+  // item back at once too, and does not wait for its next read: the button that was pressed is there again for the keyboard
+  // (internal-qa#145). Only what the press changed is put back, on whatever the list holds by then; the read that follows the
+  // refusal is still what stays.
+  const held = useRef(items.data);
+  held.current = items.data;
   const act = itemActions(items.reload, (id, change) => {
-    if (!items.data) return;
+    const before = items.data?.find((i) => i.id === id);
+    if (!items.data || !before) return;
     const next = items.data.map((i) => (i.id === id ? { ...i, ...change } : i));
     readFor.current.set(next, readFor.current.get(items.data) ?? -1);
     items.set(next);
+    return () => {
+      const now = held.current;
+      if (!now) return;
+      const back = now.map((i) => (i.id === id ? { ...i, ...("signal" in change ? { signal: before.signal ?? null } : {}), ...("in_queue" in change ? { in_queue: !!before.in_queue } : {}) } : i));
+      readFor.current.set(back, readFor.current.get(now) ?? -1);
+      items.set(back);
+    };
   });
 
   // Beside the panel the three actions are pressed in the panel, not in the list. What is pressed there shows in the list at
@@ -65,6 +80,15 @@ export function Today({ selected, beside = false }: { selected?: string; beside?
   // Beside the panel: the two groups above as one list, by the time each was saved. Counts, the empty sentences and
   // the quiet ask below still go by the two groups, which hold the same items.
   const open = beside ? openItems(all) : [];
+  // An item of this list that is marked, here or in the panel beside it, is found in that group from then on: the list says
+  // so to whoever marks it, and when the group's name is pressed in the sentence about the mark, the group opens here and
+  // the item's row is brought into view (internal-qa#145). On a wide screen too this is the one place the group is listed
+  // (internal-qa#146): the column beside Today only counts it.
+  // The list answers with what it shows (`all`), not with what it last read: beside the panel a mark that is on its way has
+  // put the item in the group already, and a second mark of it is "still in" the group, not "moved to" it.
+  useDestinations((id) => inToday(all, id));
+  const handledBox = useRef<HTMLDetailsElement>(null);
+  useShown("handled", (id) => handled.some((i) => i.id === id), handledBox, (id) => `[data-handled="${CSS.escape(id)}"]`);
   // Once today's daily digest is written, what was saved today is in it and no longer listed
   // here. Say so instead of "nothing saved" (QA #44), and say nothing about it until the calendar has answered.
   const inDigest = calendar === "ready" && !!cal.data?.days.find((d) => d.day === cal.data!.today)?.has_digest;
@@ -173,7 +197,7 @@ export function Today({ selected, beside = false }: { selected?: string; beside?
           )}
           {handled.length > 0 && (
             <section data-part="handled">
-              <details class="rest handled">
+              <details class="rest handled" ref={handledBox}>
                 <summary class="label">{t("today.handled_n", { n: handled.length })}</summary>
                 <ul>
                   {handled.map((i) => (
@@ -182,7 +206,7 @@ export function Today({ selected, beside = false }: { selected?: string; beside?
                         <a class="title-clip" href={`/item/${i.id}`} title={i.title}>{i.title}</a>
                       </span>
                       <span class="quiet small">{i.in_queue ? t("digest.in_queue") : t("action.you_marked", { what: i.signal === "not_interested" ? t("action.not_interested") : t("action.seen") })}</span>
-                      <button class="link" type="button" onClick={() => act.restore(i.id, { signal: i.signal, in_queue: i.in_queue })} title={i.in_queue ? undefined : t("action.restore_hint", { what: i.signal === "not_interested" ? t("action.not_interested") : t("action.seen") })}>
+                      <button class="link" type="button" data-act="restore" data-of={i.id} onClick={(ev) => act.restore(i.id, { signal: i.signal, in_queue: i.in_queue }, ev.currentTarget)} title={i.in_queue ? undefined : t("action.restore_hint", { what: i.signal === "not_interested" ? t("action.not_interested") : t("action.seen") })}>
                         {i.in_queue ? t("queue.remove") : t("action.restore")}
                       </button>
                     </li>

@@ -13,7 +13,7 @@ test("W7: on a phone an analysis swipes right into the deep-dive queue, left to 
   await expect(page.locator('[data-item="it_know"]')).toHaveCount(0);
 
   await swipe(page, '[data-item="it_skip"]', -220);
-  await expect(page.locator(".said")).toContainText("标了不感兴趣。");
+  await expect(page.locator(".said")).toContainText("标了不感兴趣，已移到「今天处理过的」。");
   await expect(page.locator('[data-item="it_skip"]')).toHaveCount(0);
 
   // A short drag does nothing; "seen" has no swipe.
@@ -33,7 +33,7 @@ test("W7: a daily digest card swipes the same way", async ({ page, isMobile }) =
   await expect(page.locator(".said")).toContainText("已加入深挖队列。");
   await expect(page.locator('[data-part="worth"] [data-item="d1_w1"]')).toHaveCount(0);
   await swipe(page, '[data-part="worth"] [data-item="d1_w2"]', -220);
-  await expect(page.locator(".said")).toContainText("标了不感兴趣。");
+  await expect(page.locator(".said")).toContainText("标了不感兴趣，已移到「其余的」。");
   await page.locator('[data-part="rest"] summary').click();
   await expect(page.locator('.rest-line[data-item="d1_w1"]')).toContainText("在深挖队列里");
   await expect(page.locator('.rest-line[data-item="d1_w2"]')).toContainText("不感兴趣");

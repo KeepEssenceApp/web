@@ -1,9 +1,12 @@
 import type { ComponentChildren } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { api } from "../api";
+import { markWords } from "../destination";
+import { focusBack, pressOf } from "../focus-back";
 import { dateTime, shared, t } from "../i18n";
 import { waitingLifeOf } from "../item-life";
 import { isTouch, say, sayError } from "../lib";
+import { destinationOf, forget, show, type Destination } from "../shown";
 import { meta, refresh, session } from "../session";
 import { createStore, useStore } from "../store";
 import type { Analysis, Item, Signal } from "../types";
@@ -47,7 +50,21 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
     after();
     refresh.set((n) => n + 1);
   };
-  const step = (id: string, change: Change, call: () => Promise<unknown>, sentence: string, undo?: { change: Change; call: () => Promise<unknown>; sentence: string }) => {
+  // `place`: the group the sentence says the item is in now (`to`), and where its name stands in the sentence (internal-qa#145).
+  // `by`: the control of the item that was pressed, when it was a button (not a swipe, not the sentence's own way back).
+  const step = (
+    id: string,
+    change: Change,
+    call: () => Promise<unknown>,
+    sentence: string,
+    undo?: { change: Change; call: () => Promise<unknown>; sentence: string },
+    place?: { label: string; at: number; to: Destination },
+    by?: Element | null,
+  ) => {
+    // Something else is done with an item: a group's name pressed in an earlier sentence and not met yet is void.
+    forget();
+    // Read before the change is shown: showing it takes the pressed button off the page.
+    const pressed = { press: pressOf(by), at: location.pathname + location.search, named: false };
     const takeBack = optimistic?.(id, change);
     lastChange.set((p) => ({ id, change, n: (p?.n ?? 0) + 1 }));
     // On its way: a second press on the same item before the first is answered adds to it, and the later answer is the one waited for.
@@ -77,6 +94,9 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
         refused();
         settle();
         sayError(err);
+        // The button that was pressed went with the change that was shown, and the keyboard with it: it goes back to that
+        // button, or to the item's row when the group's name was pressed since (internal-qa#145).
+        focusBack(id, pressed, change.signal || change.in_queue ? "handled" : "open");
         return false;
       },
     );
@@ -84,35 +104,59 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
       sentence,
       undo && {
         label: t("action.restore"),
-        // A restore pressed before the core answered waits for that answer first.
-        run: () => void sent.then((ok) => ok && step(id, undo.change, undo.call, undo.sentence)),
+        // A restore pressed before the core answered waits for that answer first. The mark is being taken back from the
+        // moment it is pressed: the group's name pressed before it leads nowhere any more.
+        run: () => {
+          forget();
+          void sent.then((ok) => ok && step(id, undo.change, undo.call, undo.sentence));
+        },
+      },
+      false,
+      // The name leads to the item's row once this very mark has its answer: at once when the list has the row already,
+      // with the core's answer when the row comes later, and not at all when the core refuses.
+      place && {
+        label: place.label,
+        at: place.at,
+        show: () => {
+          pressed.named = true;
+          show(place.to, id, sent);
+        },
       },
     );
     return sent;
   };
   const leaveQueue = (id: string) => ({ change: { in_queue: false }, call: () => api.dequeue(id), sentence: t("queue.removed") });
   const clear = (id: string) => ({ change: { signal: null }, call: () => api.clearSignal(id), sentence: t("action.restored") });
-  const mark = (id: string, signal: Signal, sentence: string, was?: Change) =>
-    step(
+  const mark = (id: string, signal: Signal, was?: Change, by?: Element | null) => {
+    // Where the item is found from now on: asked of the lists on the screen before the mark is shown, since showing it
+    // moves the item. The sentence names that group, and the name is pressed to be taken to the item's row in it. With
+    // no list that holds the item, the sentence is the one from before and names nothing (internal-qa#145).
+    const to = destinationOf(id);
+    const words = markWords(signal, to, t);
+    return step(
       id,
       { signal, in_queue: false },
       async () => {
         if (was?.in_queue) await api.dequeue(id);
         await api.signal(id, signal);
       },
-      sentence,
+      words.text,
       clear(id),
+      to && words.place ? { ...words.place, to } : undefined,
+      by,
     );
+  };
   return {
     /** Straight into the queue (the swipe). */
     queue: (id: string) => step(id, { in_queue: true }, () => api.enqueue(id), t("today.queued"), leaveQueue(id)),
     /** The dialog already added it to the queue; `was` is what the item was marked before. */
     queued: (id: string, was?: Change) =>
       step(id, { in_queue: true, signal: null }, async () => void (was?.signal && (await api.clearSignal(id))), t("today.queued"), leaveQueue(id)),
-    notInterested: (id: string, was?: Change) => mark(id, "not_interested", t("today.not_interested_done"), was),
-    seen: (id: string, was?: Change) => mark(id, "seen", t("today.seen_done"), was),
+    /** `by` (here and below): the button that was pressed. A swipe gives none. */
+    notInterested: (id: string, was?: Change, by?: Element | null) => mark(id, "not_interested", was, by),
+    seen: (id: string, was?: Change, by?: Element | null) => mark(id, "seen", was, by),
     /** The way back from seen, not interested or the queue. */
-    restore: (id: string, was: Change) =>
+    restore: (id: string, was: Change, by?: Element | null) =>
       step(
         id,
         { signal: null, in_queue: false },
@@ -121,6 +165,9 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
           if (was.in_queue) await api.dequeue(id);
         },
         was.in_queue ? t("queue.removed") : t("action.restored"),
+        undefined,
+        undefined,
+        by,
       ),
   };
 }
@@ -193,13 +240,15 @@ export function Actions({ itemId, act, onSheet, was }: { itemId: string; act: It
           {t("action.deep_dive")}
         </button>
       )}
+      {/* `data-act`, `data-of`: which action of which item a button is, so that the keyboard finds the same button again when
+          the core refuses and the button comes back (internal-qa#145). */}
       {was?.signal !== "not_interested" && (
-        <button class="btn quiet small" type="button" onClick={() => act.notInterested(itemId, was)}>
+        <button class="btn quiet small" type="button" data-act="not_interested" data-of={itemId} onClick={(ev) => act.notInterested(itemId, was, ev.currentTarget)}>
           {t("action.not_interested")}
         </button>
       )}
       {was?.signal !== "seen" && (
-        <button class="btn quiet small" type="button" onClick={() => act.seen(itemId, was)}>
+        <button class="btn quiet small" type="button" data-act="seen" data-of={itemId} onClick={(ev) => act.seen(itemId, was, ev.currentTarget)}>
           {t("action.seen")}
         </button>
       )}

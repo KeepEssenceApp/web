@@ -431,6 +431,9 @@ label > .label { margin-bottom: 6px; }
 .rest ul { display: flex; flex-direction: column; }
 .rest-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--ke-line); color: var(--ke-text-2); font-size: var(--ke-size-secondary); }
 .rest-title { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+/* The line the sentence about a mark led to (internal-qa#145): the calm fill of the open row, at any width, for as long as
+   the line has the keyboard. Nothing moves. */
+.rest-line[data-found] { background: var(--ke-quiet); box-shadow: -10px 0 0 var(--ke-quiet), 10px 0 0 var(--ke-quiet); color: var(--ke-text); }
 .pager { padding-top: 16px; border-top: 1px solid var(--ke-line); font-size: var(--ke-size-secondary); }
 
 /* ---------------------------------------------------------------- notes */
@@ -759,8 +762,8 @@ button.btn[aria-busy="true"]::after, button.link[aria-busy="true"]::after { cont
      The notes under the cells have a half each, so the date in the first cannot push the second to a new line, and the
      line stays when there is nothing to note: the note about the oldest waiting item goes when the last one is analysed.
      Below 1100 px, and on other pages, the bar is as it was. */
-  .split-list .status-cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--status-track, 104px), 1fr)); }
-  :lang(en) .split-list .status-cells { --status-track: 136px; }
+  .split-list .status-cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+  :lang(en) .split-list .status-cells { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); }
   .split-list .status-cell { overflow-wrap: anywhere; }
   .split-list .status-cell:first-child { grid-column: span 2; }
   .split-list .status-notes, .split-list .status-notes:empty { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-height: 1.6em; }
@@ -778,8 +781,6 @@ button.btn[aria-busy="true"]::after, button.link[aria-busy="true"]::after { cont
   .month-body { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px 36px; width: 100%; }
   .month-body .stats { flex: 1 1 200px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rest-rows a { color: inherit; }
-  .rest-rows a.row:hover .title-clip { text-decoration: underline; text-underline-offset: 3px; }
-  .rest-rows .row { gap: 16px; }
   /* A queue entry in the panel: the whole row is its link. */
   .rest-rows > .queue-line { padding: 0; }
   .rest-rows > .queue-line > a { display: flex; padding: 14px 0; text-decoration: none; }
