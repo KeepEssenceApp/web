@@ -80,7 +80,8 @@ export function App() {
       );
   }, [s.signedIn, s.device]);
   // The account has one language: analyses and daily digests are written in it, and the interface
-  // of a signed-in device follows it (QA #18). Before sign-in the browser's language decides.
+  // of a signed-in device follows it (QA #18). Before sign-in the language this browser has kept decides,
+  // else `?lang=` in the address it came in with, else the browser's language (`i18n/start.ts`, web#85).
   const accountLang = s.user?.lang;
   useEffect(() => {
     if (accountLang && accountLang !== currentLang()) setLang(accountLang);

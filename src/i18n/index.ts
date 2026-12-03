@@ -4,19 +4,31 @@ import { zh } from "./zh";
 import { en } from "./en";
 import { fill } from "./fill";
 import { monthPieces as piecesOf } from "./month";
+import { startLang } from "./start";
 
 export type Key = keyof typeof zh;
 const dict: Record<Lang, Record<Key, string>> = { zh, en };
 const KEY = "ke.lang";
 
 function initial(): Lang {
+  let kept: string | null = null;
   try {
-    const kept = localStorage.getItem(KEY);
-    if (kept === "zh" || kept === "en") return kept;
+    kept = localStorage.getItem(KEY);
   } catch {
     /* storage unavailable */
   }
-  return (navigator.language || "en").toLowerCase().startsWith("zh") ? "zh" : "en";
+  // The unit tests load this module with no page around it (no `location`): no address is as good as no parameter.
+  const search = typeof location === "undefined" ? "" : location.search;
+  const start = startLang(kept, search, navigator.language);
+  // A language that came in with the address is kept the way `setLang` keeps one.
+  if (start.keep) {
+    try {
+      localStorage.setItem(KEY, start.lang);
+    } catch {
+      /* storage unavailable */
+    }
+  }
+  return start.lang;
 }
 
 export const langStore = createStore<Lang>(initial());
