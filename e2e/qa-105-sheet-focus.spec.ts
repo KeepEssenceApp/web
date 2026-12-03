@@ -21,6 +21,18 @@
 //    7388620948 B, internal-qa#105 7388684767);
 //  - after "Save from clipboard" in the first-run layer the focus was given back to where it had been before the
 //    layer came, and stayed there (Project 7388698920).
+//
+// And what the next head (d486b3c5) was returned for, at the end of this file. Each says on which head it fails:
+//  - the layer came over the box the user had open, and the box was put away until the layer was closed. Now the layer
+//    waits for the box to be shut (Project 7390041935 ②; fails on ff5fccad);
+//  - a refused clipboard read that opens no box, because a sheet is open, said "paste into the box" (Project 7390139114;
+//    fails on d486b3c5);
+//  - the group's name in the sentence about a mark could be pressed, and given the focus, while a sheet was open
+//    (Project 7390149067 ①; fails on d486b3c5);
+//  - a save from the clipboard emptied the box of the draft and the files the user had left in it (Project 7390149067 ③;
+//    fails on d486b3c5).
+// One case guards what already held: "Try again" under Today's unread calendar, on a wide screen, while Deep dive is
+// open in the column beside it (Project 7390149067 ②).
 import { expect, test, type APIRequestContext, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { FAKE, reset, signIn, state } from "./helpers";
 
@@ -40,6 +52,12 @@ const SAY = {
     empty: "剪贴板里没有文字，也没有图片。",
     ask: "这段内容看起来像密码或凭据，还要存入吗？",
     dontSave: "不存入",
+    blockedSaid: "这里读不了剪贴板。",
+    never: "还没有存入过任何东西。",
+    seen: "看过了",
+    handled: "今天处理过的",
+    restore: "挽回",
+    queue: "加入深挖队列",
   },
   en: {
     close: "Close",
@@ -52,6 +70,12 @@ const SAY = {
     empty: "The clipboard holds no text or picture.",
     ask: "This looks like a password or a credential. Save it anyway?",
     dontSave: "Don't save",
+    blockedSaid: "The clipboard can't be read here.",
+    never: "Nothing has been saved yet.",
+    seen: "Seen",
+    handled: "Handled today",
+    restore: "Restore",
+    queue: "Add to the deep-dive queue",
   },
 } as const;
 
@@ -61,6 +85,8 @@ declare global {
     __clip: { give(text: string): void; refuse(): void };
     /** The control the user moved the focus to (the cases of Project 7388698920). */
     __moved: Element | null;
+    /** How often the first-run layer was found on the page since the test began to look (Project 7390041935 ②). */
+    __layerSeen: number;
   }
 }
 
@@ -338,7 +364,8 @@ for (const lang of LANGS) {
       await tabTo(page, "first-paste");
       await page.keyboard.press("Enter");
       await expect(layer(page)).toHaveCount(0);
-      await expect(page.getByTestId("inbox-sheet")).toContainText(SAY[lang].blocked);
+      // The box is opened, so the sentence sends the user to it, in the box itself (Project 7390139114: as it was).
+      await expect(page.locator(".inbox-result")).toHaveText(SAY[lang].blocked);
       await expect(page.locator(".inbox-box")).toBeFocused();
       await page.keyboard.type("https://example.com/typed-after-a-refusal");
       await page.keyboard.press("Control+Enter");
@@ -697,7 +724,10 @@ for (const lang of LANGS)
         await openSheet(page);
         await page.evaluate((how) => (how === "refused" ? window.__clip.refuse() : window.__clip.give("")), end);
         await sheetAlone(page);
-        await expect(page.locator(".said")).toContainText(SAY[lang][end === "refused" ? "blocked" : "empty"]);
+        // No box is open, so the user is not sent to one, nor to any control: none of the page's is in reach
+        // (Project 7390139114). An empty clipboard is said as it always is.
+        await expect(page.locator(".said > span")).toHaveText(SAY[lang][end === "refused" ? "blockedSaid" : "empty"]);
+        if (end === "refused") expect(await page.locator(".said").innerText()).not.toMatch(/框|box/i);
         // One Escape closes the sheet, and nothing else was there for it to close. The focus is the opener's (ruling 2).
         await page.keyboard.press("Escape");
         await expect(sheet(page)).toHaveCount(0);
@@ -771,34 +801,34 @@ for (const lang of LANGS)
       expect((await state(request)).counts.items).toBe(items + 1);
     });
 
-    test("the first-run layer comes while the user's own box is open: the box is put away with what was typed, and is back with the keyboard when the layer is closed", async ({ page, request }) => {
-      await reset(request, { empty: true, account_lang: lang });
-      await signIn(page, "/");
-      await layer(page).locator('.first-way[data-way="web"]').click();
-      let answer = () => {};
-      const held = new Promise<void>((done) => (answer = done));
-      await page.route("**/v1/status", async (route) => {
-        await held;
-        await route.continue();
-      });
-      await page.reload();
-      await page.getByTestId("inbox-open").click();
+    // The sheet is not closed by the user: it goes with its card, which leaves Today when it is queued from the sheet.
+    // What waited for the sheet comes out all the same, and the keyboard is the box's, not a button's that is gone
+    // (Project 7390041935 ①, point 2).
+    test("the sheet goes with its card, queued from it, while a question waits: the box comes out with the question and has the keyboard", async ({ page, request }) => {
+      await pressed(page, request);
+      const items = (await state(request)).counts.items;
+      await openSheet(page);
+      await page.evaluate(() => window.__clip.give("password: hunter2-hunter2"));
+      await sheetAlone(page);
+      const cards = await page.locator(".card.analysis").count();
+      await sheet(page).getByRole("button", { name: SAY[lang].queue, exact: true }).click();
+      await expect(sheet(page)).toHaveCount(0);
+      await expect(page.locator(".card.analysis")).toHaveCount(cards - 1);
+      await expect(page.locator(".inbox-ask")).toContainText(SAY[lang].ask);
+      await expect(page.locator(".inbox-box")).toHaveValue("password: hunter2-hunter2");
       await expect(page.locator(".inbox-box")).toBeFocused();
-      await page.keyboard.type("typed before the layer came");
-      await expect(layer(page)).toHaveCount(0);
-      answer();
-      await expect(layer(page)).toHaveAttribute("data-way", "web");
-      await expect(sheet(page)).toBeFocused();
-      expect(await unusable(page), "a layer that can be seen and not used").toEqual([]);
-      await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);
-      await page.keyboard.press("Escape");
-      await expect(layer(page)).toHaveCount(0);
-      await expect(page.locator(".inbox-box")).toHaveValue("typed before the layer came");
-      await expect(page.locator(".inbox-box")).toBeFocused();
+      expect(await unusable(page)).toEqual([]);
       expect(await inertCount(page)).toBe(0);
-      await page.keyboard.press("Control+Enter");
-      await expect(page.locator(".waiting")).toHaveCount(1);
-      expect((await state(request)).last_saved).toMatchObject({ kind: "text", text: "typed before the layer came" });
+      expect((await state(request)).counts.items).toBe(items);
+    });
+
+    // The plain refusal, with no sheet and no layer: the box is opened, and the sentence in it sends the user to it.
+    test("the clipboard read is refused with no sheet open: the box opens and its sentence says to paste into it", async ({ page, request }) => {
+      await pressed(page, request);
+      await page.evaluate(() => window.__clip.refuse());
+      await expect(page.locator(".inbox-result")).toHaveText(SAY[lang].blocked);
+      await expect(page.locator(".inbox-box")).toBeFocused();
+      await expect(page.locator(".said")).toHaveCount(0);
     });
   });
 
@@ -975,3 +1005,366 @@ for (const lang of LANGS)
       await page.keyboard.press("Enter");
       await expect(page).toHaveURL(/\/calendar/);
     });
+
+// ---------------------------------------------------------------- what the next head (d486b3c5) was returned for
+
+/** Every save the page sends. */
+const savesOf = (page: Page) => {
+  let n = 0;
+  page.on("request", (r) => void (r.method() === "POST" && new URL(r.url()).pathname === "/v1/items" && n++));
+  return () => n;
+};
+const DRAFT = "typed before the layer was due";
+const NOTE = { name: "left-in-the-box.txt", mimeType: "text/plain", buffer: Buffer.from("a file the user left in the box") };
+
+// ---- the layer waits for the box the user has open (Project 7390041935 ②). Each case fails on ff5fccad.
+for (const lang of LANGS)
+  test.describe(`the first-run layer and the box the user has open (${lang})`, () => {
+    /**
+     * The next visit of a never-saved account on the page's own way. The core's word on whether the account has saved is
+     * held back; meanwhile the user opens the box and types. Then the core answers: the list says the account has never
+     * saved, which is the moment the layer is due. From here on every drawing of the layer is counted.
+     */
+    async function boxOpenWhenTheLayerIsDue(page: Page, request: APIRequestContext) {
+      await reset(request, { empty: true, account_lang: lang });
+      await signIn(page, "/");
+      await layer(page).locator('.first-way[data-way="web"]').click();
+      let answer = () => {};
+      const held = new Promise<void>((done) => (answer = done));
+      await page.route("**/v1/status", async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.reload();
+      await page.getByTestId("inbox-open").click();
+      await expect(page.locator(".inbox-box")).toBeFocused();
+      await page.keyboard.type(DRAFT);
+      await expect(layer(page)).toHaveCount(0);
+      await page.evaluate(() => {
+        window.__layerSeen = 0;
+        new MutationObserver(() => void (document.querySelector('[data-testid="first-run"]') && window.__layerSeen++)).observe(document.body, { childList: true, subtree: true });
+      });
+      answer();
+      await expect(page.getByTestId("today-empty")).toHaveText(SAY[lang].never);
+      await page.unroute("**/v1/status");
+    }
+    const layerSeen = (page: Page) => page.evaluate(() => window.__layerSeen);
+
+    test("the box is open with a draft when the layer is due: no layer comes, the draft and the keyboard stay in the box, the save from it is the first save, and no layer comes after it", async ({ page, request }) => {
+      const sent = savesOf(page);
+      await boxOpenWhenTheLayerIsDue(page, request);
+      // No layer, and nothing drawn that cannot be used: the box is as the user left it.
+      await expect(layer(page)).toHaveCount(0);
+      await expect(sheet(page)).toHaveCount(0);
+      expect(await unusable(page), "a layer that can be seen and not used").toEqual([]);
+      expect(await inertCount(page)).toBe(0);
+      await expect(page.locator(".inbox-box")).toHaveValue(DRAFT);
+      await expect(page.locator(".inbox-box")).toBeFocused();
+      // It stays so, and the user goes on typing where they were.
+      await page.waitForTimeout(400);
+      await expect(page.locator(".inbox-box")).toBeFocused();
+      await page.keyboard.type(", and after");
+      await expect(page.locator(".inbox-box")).toHaveValue(`${DRAFT}, and after`);
+      expect(await layerSeen(page)).toBe(0);
+      // The save from the box: one request, one row, and the first run is over without the layer having come.
+      await page.keyboard.press("Control+Enter");
+      await expect(page.locator(".waiting")).toHaveCount(1);
+      await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);
+      expect(sent()).toBe(1);
+      expect((await state(request)).counts.items).toBe(1);
+      expect((await state(request)).last_saved).toMatchObject({ kind: "text", text: `${DRAFT}, and after`, entry: "web-inbox" });
+      await page.waitForTimeout(400);
+      expect(await layerSeen(page), "the layer was drawn at some moment").toBe(0);
+      await expect(layer(page)).toHaveCount(0);
+      expect(pathOf(page)).toBe("/");
+      // Nor at the next visit.
+      await page.reload();
+      await expect(page.locator(".waiting")).toHaveCount(1);
+      await expect(layer(page)).toHaveCount(0);
+      expect(sent()).toBe(1);
+    });
+
+    test("the box is shut with Escape, nothing saved: the layer comes then as it always comes, with the page behind it out of reach, and closing it gives the focus back", async ({ page, request }) => {
+      await boxOpenWhenTheLayerIsDue(page, request);
+      await expect(page.locator(".inbox-box")).toBeFocused();
+      await expect(layer(page)).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);
+      // As it comes by itself at any other visit: up, the keyboard in it, and no field in it to type into (B5).
+      await expect(layer(page)).toHaveAttribute("data-way", "web");
+      await expect(sheet(page)).toBeFocused();
+      expect(await unusable(page), "a layer that can be seen and not used").toEqual([]);
+      await expect(layer(page).locator("input, textarea")).toHaveCount(0);
+      await outOfReach(page, BEHIND_TODAY);
+      await step(page, "Tab", "the layer that came once the box was shut");
+      expect((await state(request)).counts.items).toBe(0);
+      // Closing it gives the focus back to where it was when the layer came: the small button, where shutting the box left it.
+      await page.keyboard.press("Escape");
+      await expect(layer(page)).toHaveCount(0);
+      await expect(page.getByTestId("inbox-open")).toBeFocused();
+      expect(await inertCount(page)).toBe(0);
+      // What was typed is still the user's: the box opens with it.
+      await page.keyboard.press("Enter");
+      await expect(page.locator(".inbox-box")).toBeFocused();
+      await expect(page.locator(".inbox-box")).toHaveValue(DRAFT);
+      expect((await state(request)).counts.items).toBe(0);
+    });
+
+    test("the box is shut with its Close button, nothing saved: the layer comes then, and makes way for the box again with the draft still in it", async ({ page, request }) => {
+      const sent = savesOf(page);
+      await boxOpenWhenTheLayerIsDue(page, request);
+      await expect(page.locator(".inbox-box")).toBeFocused();
+      await expect(layer(page)).toHaveCount(0);
+      await page.getByTestId("inbox-sheet").getByRole("button", { name: SAY[lang].close, exact: true }).click();
+      await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);
+      await expect(layer(page)).toHaveAttribute("data-way", "web");
+      await expect(sheet(page)).toBeFocused();
+      expect(await unusable(page), "a layer that can be seen and not used").toEqual([]);
+      await outOfReach(page, BEHIND_TODAY);
+      // The layer's own "type" button: the layer makes way, and the box is the user's again, with what they had typed.
+      await tabTo(page, "first-type");
+      await page.keyboard.press("Enter");
+      await expect(layer(page)).toHaveCount(0);
+      await expect(page.locator(".inbox-box")).toBeFocused();
+      await expect(page.locator(".inbox-box")).toHaveValue(DRAFT);
+      expect(await unusable(page)).toEqual([]);
+      await page.keyboard.press("Control+Enter");
+      await expect(page.locator(".waiting")).toHaveCount(1);
+      expect(sent()).toBe(1);
+      expect((await state(request)).last_saved).toMatchObject({ kind: "text", text: DRAFT });
+      await expect(layer(page)).toHaveCount(0);
+    });
+  });
+
+// ---- the group's name in the sentence is not pressed while a sheet is open (Project 7390149067 ①). Fails on d486b3c5.
+for (const lang of LANGS)
+  test(`the sentence about a mark while a sheet is open (${lang}): the group's name is plain words in it, out of reach of a press and of the focus, the way back stays, and the name is a button again once the sheet is closed`, async ({ page, request }) => {
+    await reset(request, { account_lang: lang });
+    await signIn(page, "/");
+    const name = page.getByTestId("said-place");
+    const words = page.locator(".said > span");
+    const handled = page.locator('[data-part="handled"] details');
+    const wayBack = page.locator(".said").getByRole("button", { name: SAY[lang].restore, exact: true });
+    // "Seen" on one card: the sentence names the group the item is in now, and the name is pressed there.
+    await page.locator('.card[data-item="it_know"] .actions button', { hasText: SAY[lang].seen }).click();
+    await expect(name).toHaveText(SAY[lang].handled);
+    const whole = await words.innerText();
+    expect(whole).toContain(SAY[lang].handled);
+    // While the sentence is there, Deep dive is opened on another card.
+    const opener = page.locator('.card[data-item="it_worth"]').getByRole("button", { name: SAY[lang].deepDive, exact: true });
+    await opener.focus();
+    await page.keyboard.press("Enter");
+    await expect(sheet(page)).toBeFocused();
+
+    // Given the focus, the name does not take it out of the sheet.
+    await page.evaluate(() => (document.querySelector<HTMLElement>('[data-testid="said-place"]') ?? document.querySelector<HTMLElement>(".said > span"))?.focus());
+    expect.soft((await focusAt(page)).inside, "the group's name took the focus out of the sheet").toBe(true);
+    await sheet(page).focus();
+    // It is no button: the sentence is whole, read out as before, and its way back is the one control in it.
+    await expect(name).toHaveCount(0, { timeout: 2000 });
+    await expect(words).toHaveText(whole);
+    await expect(page.locator(".said")).toHaveAttribute("aria-live", "polite");
+    expect(await page.locator(".said").evaluate((el) => !!el.closest("[inert]"))).toBe(false);
+    await expect(wayBack).toBeVisible();
+    await expect(page.locator(".said button")).toHaveCount(1);
+    // A press on the words of the name does nothing: the address, the group behind the sheet, the sheet, the focus.
+    const spot = await page.evaluate((label) => {
+      const walker = document.createTreeWalker(document.querySelector(".said")!, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const at = (node.textContent ?? "").indexOf(label);
+        if (at < 0) continue;
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, at + label.length);
+        const box = range.getBoundingClientRect();
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      }
+      return null;
+    }, SAY[lang].handled);
+    expect(spot, "the group's name is in the sentence").not.toBeNull();
+    await page.mouse.click(spot!.x, spot!.y);
+    await page.waitForTimeout(300);
+    expect(pathOf(page)).toBe("/");
+    expect(await handled.evaluate((el) => (el as HTMLDetailsElement).open)).toBe(false);
+    await expect(page.locator("[data-found]")).toHaveCount(0);
+    await expect(sheet(page)).toBeVisible();
+    expect((await focusAt(page)).inside, "the press took the focus out of the sheet").toBe(true);
+    await step(page, "Tab", "after a press on the group's name");
+
+    // The sheet is closed and the sentence is still there: the name is a button again, and does its job.
+    await page.keyboard.press("Escape");
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(name).toHaveText(SAY[lang].handled);
+    await expect(wayBack).toBeVisible();
+    await name.click();
+    await expect(page.locator('[data-handled="it_know"]')).toHaveAttribute("data-found", "");
+    expect(await handled.evaluate((el) => (el as HTMLDetailsElement).open)).toBe(true);
+    expect(pathOf(page)).toBe("/");
+  });
+
+// ---- a wide screen: "Try again" in the list and Deep dive in the column beside it (Project 7390149067 ②). A guard: this
+// held on ff5fccad already. The two are on the screen together; what counts is that the button cannot be reached.
+for (const lang of LANGS)
+  test(`a wide screen, an item open beside Today (${lang}): "Try again" under Today's unread calendar is out of reach of Tab, of the focus and of a press while Deep dive is open beside it, and in reach again once it is closed`, async ({ page, request }) => {
+    test.skip((page.viewportSize()?.width ?? 0) < 1100, "the column beside the list is for wide screens");
+    await reset(request, { account_lang: lang });
+    // Today has nothing to list and its calendar cannot be read: the list says so, with a button to ask again.
+    let calendar = 0;
+    await page.route("**/v1/calendar*", async (route) => {
+      calendar++;
+      await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "The calendar could not be read." } }) });
+    });
+    await page.route(/\/v1\/items\?[^#]*state=today/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [], next_cursor: null }) }));
+    await signIn(page, "/item/it_worth");
+    const retry = page.getByTestId("today-empty-unknown").getByRole("button");
+    await expect(retry).toBeVisible();
+    const opener = page.getByTestId("panel").locator(".actions").getByRole("button", { name: SAY[lang].deepDive, exact: true });
+    await opener.focus();
+    await page.keyboard.press("Enter");
+    await expect(sheet(page)).toBeFocused();
+    await expect(sheet(page).locator('input[type="radio"]').first()).toBeVisible();
+    // Both are on the screen at once: the sheet in the column, the button in the list.
+    await expect(retry).toBeVisible();
+    expect(await retry.evaluate((el) => !!el.closest(".split-list[inert]")), "the whole list beside the sheet is out of reach").toBe(true);
+
+    // 1. Tab and Shift+Tab go round the sheet, every step in it: the button is no stop of theirs.
+    const forward = await round(page, "Tab", "Deep dive beside Today");
+    const backward = await round(page, "Shift+Tab", "Deep dive beside Today");
+    expect([...backward].sort()).toEqual([...forward].sort());
+    expect(forward.length).toBeGreaterThanOrEqual(4);
+    // 2. Given the focus, it does not take it.
+    await outOfReach(page, ['[data-testid="today-empty-unknown"] button', '[data-testid="inbox-paste"]']);
+    expect((await focusAt(page)).inside).toBe(true);
+    // 3. A press where it shows does not ask the calendar again. (It is a press beside the sheet, and closes it.)
+    const asked = calendar;
+    const box = (await retry.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(400);
+    expect(calendar, "the calendar was asked again from behind the sheet").toBe(asked);
+    expect(pathOf(page)).toBe("/item/it_worth");
+    await expect(retry).toBeVisible();
+
+    // The sheet is closed: the button is the page's again, for Tab, for the focus and for a press.
+    if (await sheet(page).count()) await page.keyboard.press("Escape");
+    await expect(sheet(page)).toHaveCount(0);
+    expect(await inertCount(page)).toBe(0);
+    await retry.evaluate((el: HTMLElement) => el.focus());
+    await expect(retry).toBeFocused();
+    await page.locator("body").evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    let reached = false;
+    for (let n = 0; n < 200 && !reached; n++) {
+      await page.keyboard.press("Tab");
+      reached = await retry.evaluate((el) => el === document.activeElement);
+    }
+    expect(reached, "Tab reaches the button once the sheet is closed").toBe(true);
+    await retry.click();
+    await expect.poll(() => calendar, { message: "a press on the button asks the calendar again" }).toBe(asked + 1);
+  });
+
+// ---- what the user left in the box is not what a save from the clipboard saves, and stays (Project 7390149067 ③, the
+// save that goes through). Each case fails on d486b3c5.
+for (const lang of LANGS)
+  test.describe(`a draft and a file left in the box, and a save from the clipboard (${lang})`, () => {
+    const CLIP = "https://example.com/what-the-clipboard-held";
+    const files = (page: Page) => page.locator(".inbox-files li");
+    /** The user types and adds a file in the box. */
+    async function draftInTheBox(page: Page) {
+      await page.getByTestId("inbox-open").click();
+      await expect(page.locator(".inbox-box")).toBeFocused();
+      await page.keyboard.type(DRAFT);
+      await page.getByTestId("inbox-file").setInputFiles(NOTE);
+      await expect(files(page)).toHaveCount(1);
+    }
+    /** The box holds what the user left in it, and nothing else. */
+    async function draftIsThere(page: Page) {
+      await expect(page.locator(".inbox-box")).toHaveValue(DRAFT);
+      await expect(files(page)).toHaveCount(1);
+      await expect(files(page)).toContainText(NOTE.name);
+    }
+
+    test("the box is shut on them, the layer comes and the clipboard is saved from it: one save, of what the clipboard held, and the draft and the file are in the box when it is opened again", async ({ page, request }) => {
+      await holdClipboard(page);
+      await reset(request, { empty: true, account_lang: lang });
+      await signIn(page, "/");
+      await layer(page).locator('.first-way[data-way="web"]').click();
+      // The next visit. The box is opened, filled and shut before the core has said that the account never saved.
+      let answer = () => {};
+      const held = new Promise<void>((done) => (answer = done));
+      await page.route("**/v1/status", async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.reload();
+      await draftInTheBox(page);
+      await page.locator(".inbox-box").focus();
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);
+      answer();
+      await expect(layer(page)).toHaveAttribute("data-way", "web");
+      await expect(sheet(page)).toBeFocused();
+      await page.unroute("**/v1/status");
+      const sent = savesOf(page);
+      await tabTo(page, "first-paste");
+      await page.keyboard.press("Enter");
+      await expect(layer(page)).toHaveCount(0);
+      await expect(waits(page)).toHaveAttribute("aria-busy", "true");
+      await page.evaluate((text) => window.__clip.give(text), CLIP);
+      await expect(page.locator(".waiting")).toHaveCount(1);
+      await expect(waits(page)).toHaveAttribute("aria-busy", "false");
+      // One save, and it is the clipboard's. The box stayed shut.
+      expect(sent()).toBe(1);
+      expect((await state(request)).counts.items).toBe(1);
+      expect((await state(request)).last_saved).toMatchObject({ kind: "link", url: CLIP, entry: "web-inbox" });
+      await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);
+      // The small button opens the box: what the user left in it is there.
+      await page.getByTestId("inbox-open").click();
+      await expect(page.locator(".inbox-box")).toBeFocused();
+      await draftIsThere(page);
+      expect(sent()).toBe(1);
+    });
+
+    test("the box is shut on them and the page's big button saves the clipboard: one save, of what the clipboard held, and the draft and the file are in the box when it is opened again", async ({ page, request }) => {
+      await holdClipboard(page);
+      await reset(request, { account_lang: lang });
+      await signIn(page, "/");
+      const items = (await state(request)).counts.items;
+      await draftInTheBox(page);
+      await page.locator(".inbox-box").focus();
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);
+      const sent = savesOf(page);
+      await waits(page).click();
+      await expect(waits(page)).toHaveAttribute("aria-busy", "true");
+      await page.evaluate((text) => window.__clip.give(text), CLIP);
+      await expect(waits(page)).toHaveAttribute("aria-busy", "false");
+      await expect.poll(async () => (await state(request)).counts.items).toBe(items + 1);
+      expect(sent()).toBe(1);
+      expect((await state(request)).last_saved).toMatchObject({ kind: "link", url: CLIP, entry: "web-inbox" });
+      await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);
+      await page.getByTestId("inbox-open").click();
+      await expect(page.locator(".inbox-box")).toBeFocused();
+      await draftIsThere(page);
+      expect(sent()).toBe(1);
+    });
+
+    test("the box is open on them and the big button, reached with the keyboard, saves the clipboard: one save, of what the clipboard held, and the box stays open with the draft and the file", async ({ page, request }) => {
+      await holdClipboard(page);
+      await reset(request, { account_lang: lang });
+      await signIn(page, "/");
+      const items = (await state(request)).counts.items;
+      await draftInTheBox(page);
+      const sent = savesOf(page);
+      await waits(page).focus();
+      await page.keyboard.press("Enter");
+      await expect(waits(page)).toHaveAttribute("aria-busy", "true");
+      await page.evaluate((text) => window.__clip.give(text), CLIP);
+      await expect.poll(async () => (await state(request)).counts.items).toBe(items + 1);
+      await expect(waits(page)).toBeEnabled();
+      expect(sent()).toBe(1);
+      expect((await state(request)).last_saved).toMatchObject({ kind: "link", url: CLIP, entry: "web-inbox" });
+      // The box was not shut and not emptied.
+      await expect(page.getByTestId("inbox-sheet")).toBeVisible();
+      await draftIsThere(page);
+      expect(await unusable(page)).toEqual([]);
+    });
+  });

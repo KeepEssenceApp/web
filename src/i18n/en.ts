@@ -85,6 +85,7 @@ export const en: Record<keyof typeof zh, string> = {
   "inbox.type": "Type or paste something",
   "inbox.clipboard_empty": "The clipboard holds no text or picture.",
   "inbox.clipboard_blocked": "The clipboard can't be read here. Paste into the box instead.",
+  "inbox.clipboard_blocked_said": "The clipboard can't be read here.",
 
   "today.analyses": "Analyses · newest first",
   "today.waiting": "Items not analysed yet",

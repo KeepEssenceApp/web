@@ -4,7 +4,7 @@ import { shared, t } from "../i18n";
 import { looksSecret, PHONE, said, say, useMedia, useVisualViewport } from "../lib";
 import { combine, imageLongEdge, PICKER_ACCEPT, saveFile, saveText, type Outcome } from "../save";
 import { meta } from "../session";
-import { useStore } from "../store";
+import { createStore, useStore } from "../store";
 import { sheetOpen, useSheetOpen } from "./ui";
 
 /**
@@ -12,6 +12,23 @@ import { sheetOpen, useSheetOpen } from "./ui";
  * no way to save of its own. Each is called within the user's press, so the browser treats it as that press.
  */
 export const inboxControls: { paste?: () => void; open?: () => void } = {};
+
+// Whether the box is drawn on the page at this moment.
+const boxDrawn = createStore(false);
+/**
+ * The page's box is open: drawn, and the keyboard's. What would come over the page by itself meanwhile (the first-run
+ * layer) waits for the box to be shut (Project 7390041935 ②).
+ */
+export function useBoxOpen(): boolean {
+  const [drawn, setDrawn] = useState(boxDrawn.get);
+  useLayoutEffect(() => {
+    const read = () => setDrawn(boxDrawn.get());
+    // Asked once more now that it listens: a box drawn in the same step has said so already.
+    read();
+    return boxDrawn.subscribe(read);
+  }, []);
+  return drawn;
+}
 
 const ext = (type: string) => (type.split("/")[1] ?? "png").replace(/[^a-z0-9]/gi, "").slice(0, 5) || "png";
 
@@ -109,7 +126,7 @@ export function Inbox() {
   /** Save, from the box: the user's own hand. What is in it is what is saved; a read still waiting is let go first. */
   const saveByHand = (confirmed = false) => {
     if (text.trim() || files.length) abandonRead();
-    void send(text.trim(), files, confirmed);
+    void send(text.trim(), files, confirmed, true);
   };
   // The box takes the keyboard once it is drawn. After the paint: whatever made way for it has let the page go by then.
   useEffect(() => {
@@ -117,15 +134,24 @@ export function Inbox() {
   }, [shown]);
   // Escape closes the box for exactly as long as it is drawn, set and taken away in the step that draws it. Taken away
   // later, the Escape that closes a sheet which has just come over the box would close the box behind it as well.
+  // In that same step it is said that the box is drawn, and that it is not: nothing comes over it by itself meanwhile.
   useLayoutEffect(() => {
     if (!shown) return;
     const onKey = (ev: KeyboardEvent) => ev.key === "Escape" && closeBox();
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    boxDrawn.set(true);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      boxDrawn.set(false);
+    };
   }, [shown]);
 
-  /** Sends what is given. Nothing is sent, and nothing is dropped, before a password-looking text has been asked about. */
-  async function send(body: string, list: File[], confirmed = false) {
+  /**
+   * Sends what is given. Nothing is sent, and nothing is dropped, before a password-looking text has been asked about.
+   * `fromBox`: what is sent is what the box holds (Save in the box). Otherwise it came from the clipboard, and was never
+   * in the box.
+   */
+  async function send(body: string, list: File[], confirmed = false, fromBox = false) {
     if (busy || (!body && !list.length)) return;
     if (body && !confirmed && looksSecret(body, rules)) {
       setText(body);
@@ -144,10 +170,15 @@ export function Inbox() {
     const all = combine([...(typed ? [typed] : []), ...chosen]);
     setBusy(false);
     if (all.ok) {
-      setText("");
-      setFiles([]);
       notice.current = say(all.sentence);
-      if (open) closeBox();
+      // Saved from the box: the box is emptied and shut. Saved from the clipboard: what the user left in the box, a text
+      // or files, is theirs and was not what was saved, so it stays as it is, and so does the box, open or shut
+      // (Project 7390149067 ③; it was emptied before, and a draft in a box that was shut went without a word).
+      if (fromBox) {
+        setText("");
+        setFiles([]);
+        if (open) closeBox();
+      }
     } else {
       // The sentence speaks of every part. In the box stays only what the core has not confirmed, refused or not known,
       // so that it can be tried again. What it confirmed leaves the box: whatever is in the box is what Save sends, and
@@ -200,12 +231,14 @@ export function Inbox() {
     if (!live()) return;
     setReading(false);
     if (!body && !pictures.length) {
-      const why = t(readable ? "inbox.clipboard_empty" : "inbox.clipboard_blocked");
       // A sheet was opened while the browser was asked: there is nothing to keep, so no box is owed. The sentence is said
-      // at the top, over the sheet, and the next press of either control is as any other.
-      if (sheetOpen() && !byLayer) notice.current = say(why, undefined, true);
+      // at the top, over the sheet, and the next press of either control is as any other. A refusal is said there
+      // without a way on: no box is open to paste into, and nothing of the page is in reach to be named
+      // (Project 7390139114). An empty clipboard is said in the same words either way.
+      if (sheetOpen() && !byLayer) notice.current = say(t(readable ? "inbox.clipboard_empty" : "inbox.clipboard_blocked_said"), undefined, true);
       else {
-        setProblem(why);
+        // The box is opened, and only then is the user sent to it.
+        setProblem(t(readable ? "inbox.clipboard_empty" : "inbox.clipboard_blocked"));
         openBox();
       }
       return;

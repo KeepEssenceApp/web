@@ -3,6 +3,7 @@ import {
   EXTENSION_DOWNLOAD,
   FIRST_RUN_KEY,
   deviceOf,
+  firstRunUp,
   firstRunView,
   isChromium,
   readFirstRun,
@@ -15,7 +16,7 @@ import {
 import { t, type Key } from "../i18n";
 import { canManage, session } from "../session";
 import { useStore } from "../store";
-import { inboxControls } from "./Inbox";
+import { inboxControls, useBoxOpen } from "./Inbox";
 import { Sheet } from "./ui";
 
 // Kept in the browser's storage; where that is unavailable, for as long as the page is open.
@@ -81,13 +82,19 @@ const STEPS: Record<Way, Key[]> = {
  * screen, a sheet from the bottom on a phone) that leads one way to the first save. It lists only the ways that are usable
  * on this device, shows the steps of the one that was picked and of no other, and is not shown again once it was closed
  * here or the account has its first item. It opens by itself, so it holds no field and never takes the keyboard (B5); the
- * save itself is done by the page's own two controls, which this layer only presses.
+ * save itself is done by the page's own two controls, which this layer only presses. For the same reason it does not
+ * come while the user has the page's box open: it waits for the box to be shut, and a save from the box ends it.
  */
 export function FirstRun({ run }: { run: Run }) {
   // The user has pressed one of the two save controls in the layer. Where the focus was before the layer came no longer
   // counts: it is the box's, or the big button's once the clipboard has been saved, and the layer does not give it back.
   const pressed = useRef(false);
-  if (run.view.view === "none" || run.aside) return null;
+  // The layer does not come over the box the user has open on the page: it waits until the box is shut, and comes then
+  // as it always does (`firstRunUp`). Decided at each drawing, from what is on the page then.
+  const boxOpen = useBoxOpen();
+  const up = useRef(false);
+  up.current = firstRunUp({ due: run.view.view !== "none" && !run.aside, boxOpen, up: up.current });
+  if (run.view.view === "none" || !up.current) return null;
   const way = run.view.view === "way" ? run.view.way : null;
   const several = run.offered.length > 1;
   // Each press of a save control is the user's own, and is handed on within it: the browser gives the clipboard, and the

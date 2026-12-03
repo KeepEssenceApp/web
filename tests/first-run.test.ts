@@ -1,7 +1,7 @@
 // internal-qa#105 F06/U01a (a proposal, project open #86): an account that has never saved anything is led to its first
 // save by a layer of its own. Which ways it offers on which device, and when it is up, are decided apart from the page.
 import { describe, expect, it } from "vitest";
-import { deviceOf, firstRunView, isChromium, readFirstRun, waysFor, writeFirstRun, type FirstRun, type Way } from "../src/first-run";
+import { deviceOf, firstRunUp, firstRunView, isChromium, readFirstRun, waysFor, writeFirstRun, type FirstRun, type Way } from "../src/first-run";
 import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
 
@@ -210,5 +210,48 @@ describe("the first-run layer's words", () => {
   it("an empty list on a never-saved account says only that, with no steps in it", () => {
     expect(zh["today.never"]).toBe("还没有存入过任何东西。");
     expect(en["today.never"]).toBe("Nothing has been saved yet.");
+  });
+});
+
+// Project 7390041935 ②: the layer does not come over the box the user has open on the page. It waits for the box.
+describe("the first-run layer and the box the user has open", () => {
+  it("there is no layer to show: it is not up, whatever the box does", () => {
+    for (const boxOpen of [false, true]) for (const up of [false, true]) expect(firstRunUp({ due: false, boxOpen, up })).toBe(false);
+  });
+
+  it("the layer is due and the box is shut: it comes", () => {
+    expect(firstRunUp({ due: true, boxOpen: false, up: false })).toBe(true);
+  });
+
+  it("the layer is due and the box is open: it waits, with a draft in the box or without (the rule does not ask)", () => {
+    expect(firstRunUp({ due: true, boxOpen: true, up: false })).toBe(false);
+  });
+
+  it("the layer is up: it stays up, and what the page has to put in its box meanwhile waits for it", () => {
+    expect(firstRunUp({ due: true, boxOpen: true, up: true })).toBe(true);
+    expect(firstRunUp({ due: true, boxOpen: false, up: true })).toBe(true);
+  });
+
+  it("the box only holds the layer back for as long as it is open: shut with nothing saved, the layer comes at the next drawing", () => {
+    // Every order in which the box is opened and shut while the layer is due ends with the layer up once the box is shut.
+    for (const boxes of [[true, false], [true, true, false], [true, false, true, false], [false], [false, true]]) {
+      let up = false;
+      const seen: boolean[] = [];
+      for (const boxOpen of boxes) seen.push((up = firstRunUp({ due: true, boxOpen, up })));
+      const firstShut = boxes.indexOf(false);
+      // Not before the box is shut for the first time, and from then on always.
+      expect(seen.slice(0, firstShut)).toEqual(boxes.slice(0, firstShut).map(() => false));
+      expect(seen.slice(firstShut)).toEqual(boxes.slice(firstShut).map(() => true));
+    }
+  });
+
+  it("a save from the box ends the first run: once the layer is no longer due it is not up, and does not come back by the box being shut", () => {
+    let up = firstRunUp({ due: true, boxOpen: true, up: false });
+    expect(up).toBe(false);
+    // The save goes through: the account has saved, so there is no layer to show any more; then the box shuts.
+    up = firstRunUp({ due: false, boxOpen: true, up });
+    expect(up).toBe(false);
+    up = firstRunUp({ due: false, boxOpen: false, up });
+    expect(up).toBe(false);
   });
 });

@@ -83,6 +83,7 @@ export const zh = {
   "inbox.type": "输入或粘贴内容",
   "inbox.clipboard_empty": "剪贴板里没有文字，也没有图片。",
   "inbox.clipboard_blocked": "这里读不了剪贴板，请粘贴到框里。",
+  "inbox.clipboard_blocked_said": "这里读不了剪贴板。",
 
   "today.analyses": "解读 · 新的在前",
   "today.waiting": "还没解读的条目",

@@ -97,3 +97,16 @@ export function firstRunView(a: { fresh: boolean; state: FirstRun; offered: Way[
   if (a.offered.length === 1) return { view: "way", way: a.offered[0] };
   return { view: "choose" };
 }
+
+/**
+ * Whether the layer is up. It comes by itself, and it does not come over the box the user has open on the page, with a
+ * draft in it or without: the user is already at the first save, and a layer that took the box away would interrupt
+ * more than one that took the keyboard (Project 7390041935 ②). `due`: there is a layer to show (`firstRunView`), and it
+ * has not made way. `boxOpen`: the page's box is drawn at this moment. `up`: the layer was up before this.
+ *
+ * The box only holds the layer back at the moment it would come. Once the box is shut, by Escape or Close with nothing
+ * saved, the layer comes as it always does; a save from the box ends the first run by itself (`due` is false from then
+ * on). A layer that is up stays up: what the page has to put in its box meanwhile waits for the layer to go, as under
+ * any other sheet.
+ */
+export const firstRunUp = (a: { due: boolean; boxOpen: boolean; up: boolean }): boolean => a.due && (a.up || !a.boxOpen);

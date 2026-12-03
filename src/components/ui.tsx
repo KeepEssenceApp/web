@@ -214,11 +214,23 @@ export function Sheet({ title, onClose, children, wide, madeWay }: { title: stri
 /** The one sentence said after an action, with its undo when there is one. */
 export function Said() {
   const s = useStore(said);
+  // Asked at every drawing, not when the sentence came: a sheet opened after the sentence, and a sentence said while a
+  // sheet is open, are the same to it.
+  const behind = useSheetOpen();
   if (!s) return null;
   // The group the sentence names is pressed where it stands in the sentence; the sentence stays, with its way back.
-  const place = s.place && s.text.startsWith(s.place.label, s.place.at) ? s.place : null;
+  // Not while a sheet is open: the name opens a group on the page behind the sheet and gives a row there the keyboard,
+  // or leaves the page, which is what a sheet is there to keep from happening (Project 7390149067 ①). The sentence is
+  // said and read out as it is, the name plain words in it, and the name is a button again once the sheet is gone. The
+  // way back beside it only undoes what the user just did, and stays (Project 7388620948 ②).
+  const place = !behind && s.place && s.text.startsWith(s.place.label, s.place.at) ? s.place : null;
+  // A press on the words of the sentence is a press on nothing. While a sheet is open it would still take the keyboard
+  // from the sheet (a press on what cannot hold the focus leaves the focus nowhere): it is kept where it is.
+  const onWords = (ev: MouseEvent) => {
+    if (!(ev.target as Element).closest(PRESSED)) ev.preventDefault();
+  };
   return (
-    <div class={`said${s.bad ? " bad" : ""}`} role="status" aria-live="polite">
+    <div class={`said${s.bad ? " bad" : ""}`} role="status" aria-live="polite" onMouseDown={behind ? onWords : undefined}>
       {place ? (
         <span>
           {s.text.slice(0, place.at)}
