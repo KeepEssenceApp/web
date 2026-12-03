@@ -30,8 +30,12 @@ export const lastChange = createStore<{ id: string; change: Change; n: number } 
  */
 export const pendingChanges = createStore<Record<string, PendingChange & { n: number }>>({});
 let presses = 0;
-/** Shows a change before the core has answered. The core's answer (a reload) is what stays. */
-export type Optimistic = (id: string, change: Change) => void;
+/**
+ * Shows a change before the core has answered. The core's answer (a reload) is what stays. It may give back the way to take
+ * the change off the page again: that is called the moment the core refuses, so that a page beside a list takes its mark back
+ * in the same instant as the list does, and not each when its own reload has answered.
+ */
+export type Optimistic = (id: string, change: Change) => void | (() => void);
 
 /**
  * The user's actions on one analysis or one line of a daily digest. Each is shown and said in
@@ -44,22 +48,33 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
     refresh.set((n) => n + 1);
   };
   const step = (id: string, change: Change, call: () => Promise<unknown>, sentence: string, undo?: { change: Change; call: () => Promise<unknown>; sentence: string }) => {
-    optimistic?.(id, change);
+    const takeBack = optimistic?.(id, change);
     lastChange.set((p) => ({ id, change, n: (p?.n ?? 0) + 1 }));
     // On its way: a second press on the same item before the first is answered adds to it, and the later answer is the one waited for.
     const mine = ++presses;
     pendingChanges.set((p) => ({ ...p, [id]: { change: { ...(p[id] && p[id].settled === undefined ? p[id].change : {}), ...change }, n: mine } }));
-    // Answered, yes or no: the refresh that `settle` starts next is the one whose read replaces what was shown.
-    const answered = () => pendingChanges.set((p) => (p[id]?.n === mine ? { ...p, [id]: { ...p[id], settled: refresh.get() + 1 } } : p));
+    // Taken: the press stays over the list until the list has been read for the refresh that `settle` starts next, the first
+    // one asked after the answer. A read asked before the answer may still hold the state from before the write.
+    const taken = () => pendingChanges.set((p) => (p[id]?.n === mine ? { ...p, [id]: { ...p[id], settled: refresh.get() + 1 } } : p));
+    // Refused: nothing was written, so what the list has read is right as it is. The press goes at once, and with it what the
+    // page that pressed had shown: both columns go back in the same instant, before either has read the core again.
+    const refused = () => {
+      pendingChanges.set((p) => {
+        if (p[id]?.n !== mine) return p;
+        const { [id]: _gone, ...rest } = p;
+        return rest;
+      });
+      if (typeof takeBack === "function") takeBack();
+    };
     const sent = call().then(
       () => {
-        answered();
+        taken();
         settle();
         return true;
       },
       (err) => {
         // Reloading puts back what the core really has.
-        answered();
+        refused();
         settle();
         sayError(err);
         return false;

@@ -90,8 +90,21 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
   // answered the control shows what the item has: the new value, or after a refusal the old one, and the refusal is said.
   const picked = useRef("");
   // An action shows at once here too: the state line changes before the core has answered.
+  // Beside a list (`panel`) a refusal takes the change back here in the same instant as in the list, and does not wait for this
+  // page's own reload: the two columns never say different things about one press (internal-qa#145). Only what the press changed
+  // is put back, on whatever the page holds by then. On its own page it is as it was: the reload puts back what the core has.
+  const held = useRef(item.data);
+  held.current = item.data;
   const act = itemActions(item.reload, (_, change) => {
-    if (item.data) item.set({ ...item.data, ...change });
+    const before = item.data;
+    if (!before) return;
+    item.set({ ...before, ...change });
+    if (!panel) return;
+    return () => {
+      const now = held.current;
+      if (!now || now.id !== before.id) return;
+      item.set({ ...now, ...("signal" in change ? { signal: before.signal ?? null } : {}), ...("in_queue" in change ? { in_queue: !!before.in_queue } : {}) });
+    };
   });
   const it = item.data;
   if (original.current.id !== id) original.current = { id, decided: false, open: true };

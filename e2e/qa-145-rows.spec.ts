@@ -58,6 +58,24 @@ const frame = (page: Page): Promise<Frame> =>
     };
   });
 
+/**
+ * What the user sees did not move (Project's criterion, internal-qa#145 comment 7376799319 §4): the rows are in the same order,
+ * every one is where it was on the screen to within 1 CSS px and exactly as high, the same row is selected and the panel shows
+ * the same item, and the window and the panel are scrolled as they were. How far the list column says it is scrolled is not part
+ * of it: when something above the rows grows (the status bar going to a second line), the browser changes that number so that
+ * the rows stay where they are. It is kept with the test's notes, not judged.
+ */
+function expectUnmoved(now: Frame, base: Frame, what: string) {
+  expect(now.order, what).toEqual(base.order);
+  for (const id of base.order) {
+    expect(Math.abs(now.at[id].y - base.at[id].y), `${what}: ${id} went from y ${base.at[id].y} to ${now.at[id].y}`).toBeLessThanOrEqual(1);
+    expect(now.at[id].h, `${what}: the height of ${id}`).toBe(base.at[id].h);
+  }
+  expect([now.current, now.open], what).toEqual([base.current, base.open]);
+  expect([now.scroll[0], now.scroll[2]], `${what}: the window and the panel`).toEqual([base.scroll[0], base.scroll[2]]);
+  test.info().annotations.push({ type: "list column scrollTop", description: `${what}: ${base.scroll[1]} → ${now.scroll[1]}` });
+}
+
 const A = "it_saved"; // "写给自己的发布检查单", saved two minutes before the test, not sorted yet
 const SUMMARY = "这是一份刚交回的解读，内容是编的。";
 
@@ -95,10 +113,7 @@ test.describe("internal-qa#145 at 1280 × 900, DPR 1", () => {
     await expect(part(page, A, "state")).toContainText(/^等 .+ 解读/);
     await expect(part(page, A, "preview")).toHaveText("还没解读。");
     const f2 = await frame(page);
-    expect(f2.order).toEqual(f1.order);
-    expect(f2.at).toEqual(f1.at);
-    expect(f2.scroll).toEqual([0, 0, 0]);
-    expect([f2.current, f2.open]).toEqual([A, A]);
+    expectUnmoved(f2, f1, "sorted");
 
     // Frame 3: the analysis is handed in. The row stays a row where it was; the reading is in the panel.
     expect((await request.post("/__test/analyse", { data: { item_id: A } })).ok()).toBe(true);
@@ -107,12 +122,11 @@ test.describe("internal-qa#145 at 1280 × 900, DPR 1", () => {
     await expect(part(page, A, "preview")).toHaveText(SUMMARY);
     await expect(part(page, A, "state")).toHaveText(/ 解读$/);
     const f3 = await frame(page);
-    expect(f3.order).toEqual(f1.order);
+    expectUnmoved(f3, f1, "analysed");
+    // With nothing above the rows changing, they are exactly where they were, and the list column is not scrolled either.
     expect(f3.at[B]).toEqual(f1.at[B]);
     expect(f3.at[A]).toEqual(f1.at[A]);
-    expect(f3.at).toEqual(f1.at);
     expect(f3.scroll).toEqual([0, 0, 0]);
-    expect([f3.current, f3.open]).toEqual([A, A]);
     // The four fields and the three actions: in the panel, not in the list.
     const shown = panel(page).locator(`[data-open-item="${A}"]`);
     await expect(shown.locator(".summary")).toHaveText(SUMMARY);
@@ -140,8 +154,37 @@ test.describe("internal-qa#145 at 1280 × 900, DPR 1", () => {
     await shown.getByTestId("item-state").getByRole("button", { name: "挽回" }).click();
     await expect(row(page, A)).toHaveAttribute("aria-current", "true");
     const f5 = await frame(page);
-    expect(f5.order).toEqual(f1.order);
-    expect(f5.at).toEqual(f1.at);
+    expectUnmoved(f5, f1, "restored");
+  });
+
+  test("the same three states with the list column scrolled down 550 px and fourteen more items: no row moves on the screen", async ({ page, request }) => {
+    await page.clock.install();
+    await signIn(page);
+    const B = await saveText(page, request, "蓝杯刻度草图\n杯壁上每隔五十毫升画一道线。");
+    for (let n = 1; n <= 14; n++) await saveText(page, request, `合成条目 ${n}\n只为把列表撑长。`);
+    await page.goto(`/item/${A}`);
+    await expect(row(page, B)).toBeVisible();
+    await expect(panel(page).locator(`[data-open-item="${A}"]`)).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await list(page).evaluate((el) => (el.scrollTop = 550));
+    const f1 = await frame(page);
+    expect(f1.scroll).toEqual([0, 550, 0]);
+    expect(f1.order).toHaveLength(21);
+    expect(f1.order.indexOf(B) + 1).toBe(f1.order.indexOf(A));
+    expect([f1.current, f1.open]).toEqual([A, A]);
+
+    expect((await request.post("/__test/triage", { data: { item_id: A } })).ok()).toBe(true);
+    await page.clock.fastForward(15500);
+    await expect(row(page, A)).toHaveAttribute("data-stage", "triaged");
+    await page.waitForLoadState("networkidle");
+    expectUnmoved(await frame(page), f1, "sorted, scrolled");
+
+    expect((await request.post("/__test/analyse", { data: { item_id: A } })).ok()).toBe(true);
+    await page.clock.fastForward(15500);
+    await expect(row(page, A)).toHaveAttribute("data-stage", "analysed");
+    await expect(panel(page).locator(`[data-open-item="${A}"] .actions button`)).toHaveCount(3);
+    await page.waitForLoadState("networkidle");
+    expectUnmoved(await frame(page), f1, "analysed, scrolled");
   });
 
   test("one list by the time saved: an item with an analysis sits between two without, under one heading; every row is equally high and each has its four parts", async ({ page, request }) => {
@@ -273,14 +316,14 @@ test.describe("internal-qa#145 at 1280 × 900, DPR 1", () => {
         await expect(list(page).locator(`[data-handled="${id}"]`)).toHaveCount(1);
         expect(await states()).toEqual(["open / plain", "handled / marked"]);
       } else {
-        // Refused: the reason is said, the row is back where it was and the panel takes the mark back. Never "open" beside "marked"
-        // for longer than the two reads take, and it ends as it began.
+        // Refused: the reason is said, and the two columns go back together: the row where it was, the mark gone from the panel.
+        // No moment with the row back and the mark still there, or the other way round; the reads that follow change nothing.
         await expect(page.locator(".said.bad")).toContainText("这一条现在不能标。");
         await expect(row(page, id)).toHaveAttribute("aria-current", "true");
         await expect(shown.getByTestId("item-state")).toHaveCount(0);
-        const log = await states();
-        expect(log.slice(0, 2)).toEqual(["open / plain", "handled / marked"]);
-        expect(log[log.length - 1]).toBe("open / plain");
+        await page.waitForLoadState("networkidle");
+        await page.waitForTimeout(300);
+        expect(await states()).toEqual(["open / plain", "handled / marked", "open / plain"]);
       }
     });
   }
