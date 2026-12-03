@@ -76,6 +76,29 @@ function expectUnmoved(now: Frame, base: Frame, what: string) {
   test.info().annotations.push({ type: "list column scrollTop", description: `${what}: ${base.scroll[1]} → ${now.scroll[1]}` });
 }
 
+/**
+ * Watches from inside the page every different thing the two columns show for one item, in order: where it is in the list (its
+ * row among the ones not handled, or its line under "handled today") and whether the panel shows a mark. Gives the way to read
+ * what was seen so far. A state that shows for one frame is in it too.
+ */
+async function watchStates(page: Page, id: string) {
+  await page.evaluate((item) => {
+    const log: string[] = [];
+    (window as unknown as { __states: string[] }).__states = log;
+    const look = () => {
+      const count = (sel: string) => document.querySelectorAll(sel).length;
+      const open = count(`[data-testid="split-list"] .today-row[data-item="${item}"]`);
+      const handled = count(`[data-testid="split-list"] [data-handled="${item}"]`);
+      const marked = count(`[data-testid="panel"] [data-open-item="${item}"] [data-testid="item-state"]`);
+      const now = `${open ? "open" : handled ? "handled" : "nowhere"} / ${marked ? "marked" : "plain"}`;
+      if (log[log.length - 1] !== now) log.push(now);
+    };
+    look();
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+  }, id);
+  return () => page.evaluate(() => (window as unknown as { __states: string[] }).__states);
+}
+
 const A = "it_saved"; // "写给自己的发布检查单", saved two minutes before the test, not sorted yet
 const SUMMARY = "这是一份刚交回的解读，内容是编的。";
 
@@ -249,23 +272,7 @@ test.describe("internal-qa#145 at 1280 × 900, DPR 1", () => {
       await expect(shown.locator(".actions button")).toHaveCount(3);
       await page.waitForLoadState("networkidle");
 
-      // Every different thing the two columns show for this item, in order: its row among the ones not handled, its line under
-      // "handled today", and the mark in the panel.
-      await page.evaluate((item) => {
-        const log: string[] = [];
-        (window as unknown as { __states: string[] }).__states = log;
-        const look = () => {
-          const count = (sel: string) => document.querySelectorAll(sel).length;
-          const open = count(`[data-testid="split-list"] .today-row[data-item="${item}"]`);
-          const handled = count(`[data-testid="split-list"] [data-handled="${item}"]`);
-          const marked = count(`[data-testid="panel"] [data-open-item="${item}"] [data-testid="item-state"]`);
-          const now = `${open ? "open" : handled ? "handled" : "nowhere"} / ${marked ? "marked" : "plain"}`;
-          if (log[log.length - 1] !== now) log.push(now);
-        };
-        look();
-        new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
-      }, id);
-      const states = () => page.evaluate(() => (window as unknown as { __states: string[] }).__states);
+      const states = await watchStates(page, id);
       expect(await states()).toEqual(["open / plain"]);
 
       // Only this item's mark is held; its answer is the core's own, or a refusal in the core's envelope.
@@ -325,6 +332,69 @@ test.describe("internal-qa#145 at 1280 × 900, DPR 1", () => {
         await page.waitForTimeout(300);
         expect(await states()).toEqual(["open / plain", "handled / marked", "open / plain"]);
       }
+    });
+  }
+
+  // After a refusal one of the two reads that follow it is held (QA, internal-qa#145 comment 7376899198). The two columns go
+  // back together at the refusal and do not wait for either read: with the list's read held the list is not left "handled"
+  // beside a panel that took the mark back, and with the item's read held the panel is not left "marked" beside a list that put
+  // the row back.
+  for (const read of [
+    { name: "the list's read is held", path: (_: string) => "/v1/items" },
+    { name: "the item's read is held", path: (id: string) => `/v1/items/${id}` },
+  ]) {
+    test(`a refused mark goes back in both columns at once, whichever read is still on its way: ${read.name}`, async ({ page }) => {
+      const id = "it_know";
+      await signIn(page);
+      await row(page, id).locator("a.title-clip").click();
+      const shown = panel(page).locator(`[data-open-item="${id}"]`);
+      await expect(shown.locator(".actions button")).toHaveCount(3);
+      await page.waitForLoadState("networkidle");
+      const states = await watchStates(page, id);
+
+      // The core refuses the mark (500, its own envelope) after a moment; from then on the one read is held.
+      let refused = false;
+      let release!: () => void;
+      const held = new Promise<void>((done) => (release = done));
+      const waiting = { n: 0 };
+      await page.route(`**/v1/items/${id}/signal`, async (route) => {
+        if (route.request().method() !== "PUT") return route.continue();
+        await new Promise((done) => setTimeout(done, 200));
+        refused = true;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "现在标不了，请稍后再试。" } }) });
+      });
+      await page.route(
+        (url) => url.pathname === read.path(id),
+        async (route) => {
+          if (route.request().method() === "GET" && refused) {
+            waiting.n++;
+            await held;
+          }
+          await route.continue();
+        },
+      );
+
+      await shown.locator(".actions button", { hasText: "看过了" }).click();
+      await expect(page.locator(".said.bad")).toContainText("现在标不了，请稍后再试。");
+      const now = async () => ({ open: await row(page, id).count(), handled: await list(page).locator(`[data-handled="${id}"]`).count(), marked: await shown.getByTestId("item-state").count() });
+      // At the error, with the read still held: the row is back and the mark is gone. The same 1.2 s later.
+      expect(await now()).toEqual({ open: 1, handled: 0, marked: 0 });
+      await expect.poll(() => waiting.n).toBeGreaterThan(0);
+      await page.waitForTimeout(1200);
+      expect(await now()).toEqual({ open: 1, handled: 0, marked: 0 });
+      expect(await states()).toEqual(["open / plain", "handled / marked", "open / plain"]);
+      // Where the keyboard is after the taking back: kept with the test's notes. (The button that was pressed is left out while
+      // the mark shows, as on the item's own page.)
+      test.info().annotations.push({ type: "focus after the refusal", description: await page.evaluate(() => (document.activeElement ? `${document.activeElement.tagName.toLowerCase()}${document.activeElement.className ? "." + String(document.activeElement.className).replace(/\s+/g, ".") : ""}` : "none")) });
+
+      // The held read comes back: nothing changes.
+      release();
+      await page.waitForLoadState("networkidle");
+      await page.waitForTimeout(300);
+      expect(await now()).toEqual({ open: 1, handled: 0, marked: 0 });
+      expect(await states()).toEqual(["open / plain", "handled / marked", "open / plain"]);
+      await expect(row(page, id)).toHaveAttribute("aria-current", "true");
+      await expect(shown.locator(".actions button")).toHaveText(["深挖", "不感兴趣", "看过了"]);
     });
   }
 
