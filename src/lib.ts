@@ -301,13 +301,19 @@ export interface Said {
    * all the same, and the user stays where they last chose to be.
    */
   link?: { label: string; href: string; when?: Promise<boolean> };
+  /**
+   * The group the sentence says the thing is in now (internal-qa#145). Its name stands in `text` from `at` on and can be
+   * pressed there: `show` opens the group and brings the thing's row into view.
+   */
+  place?: { label: string; at: number; show: () => void };
   bad?: boolean;
 }
 export const said = createStore<Said | null>(null);
 let sayTimer = 0;
-export function say(text: string, action?: Said["action"], bad = false, link?: Said["link"]): number {
+/** `link` and `place` are the two ways on from a sentence: to another page (the queue row on Notes), or to a row in a group of this one. */
+export function say(text: string, action?: Said["action"], bad = false, link?: Said["link"], place?: Said["place"]): number {
   const id = Date.now();
-  said.set({ id, text, action, link, bad });
+  said.set({ id, text, action, link, place, bad });
   clearTimeout(sayTimer);
   sayTimer = window.setTimeout(() => said.get()?.id === id && said.set(null), action || link ? 8000 : 5000);
   return id;

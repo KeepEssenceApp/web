@@ -1,10 +1,12 @@
 import type { ComponentChildren } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { api } from "../api";
+import { markWords } from "../destination";
 import { shared, t } from "../i18n";
 import { waitingLifeOf } from "../item-life";
 import { queueRowHref } from "../queue-state";
 import { isTouch, say, sayError } from "../lib";
+import { destinationOf, forget, show, type Destination } from "../shown";
 import { meta, refresh } from "../session";
 import { createStore, useStore } from "../store";
 import type { Analysis, Item, Signal } from "../types";
@@ -36,8 +38,20 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
     after();
     refresh.set((n) => n + 1);
   };
-  // `toRow`: the sentence also leads to the item's row in the deep-dive queue, on the Notes page (internal-qa#145).
-  const step = (id: string, change: Change, call: () => Promise<unknown>, sentence: string, undo?: { change: Change; call: () => Promise<unknown>; sentence: string }, toRow = false) => {
+  // The two ways on from the sentence (internal-qa#145), one for each kind of step:
+  // `place`: the group the sentence says the item is in now (`to`), and where its name stands in the sentence (a mark).
+  // `toRow`: the sentence also leads to the item's row in the deep-dive queue, on the Notes page (adding to the queue).
+  const step = (
+    id: string,
+    change: Change,
+    call: () => Promise<unknown>,
+    sentence: string,
+    undo?: { change: Change; call: () => Promise<unknown>; sentence: string },
+    place?: { label: string; at: number; to: Destination },
+    toRow = false,
+  ) => {
+    // Something else is done with an item: a group's name pressed in an earlier sentence and not met yet is void.
+    forget();
     optimistic?.(id, change);
     lastChange.set((p) => ({ id, change, n: (p?.n ?? 0) + 1 }));
     const sent = call().then(
@@ -56,36 +70,50 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
       sentence,
       undo && {
         label: t("action.restore"),
-        // A restore pressed before the core answered waits for that answer first.
-        run: () => void sent.then((ok) => ok && step(id, undo.change, undo.call, undo.sentence)),
+        // A restore pressed before the core answered waits for that answer first. The mark is being taken back from the
+        // moment it is pressed: the group's name pressed before it leads nowhere any more.
+        run: () => {
+          forget();
+          void sent.then((ok) => ok && step(id, undo.change, undo.call, undo.sentence));
+        },
       },
       false,
       // Followed once the core has taken the item into the queue, so the row is there when Notes is read.
       toRow ? { label: t("queue.see_row"), href: queueRowHref(id), when: sent } : undefined,
+      // The name leads to the item's row once this very mark has its answer: at once when the list has the row already,
+      // with the core's answer when the row comes later, and not at all when the core refuses.
+      place && { label: place.label, at: place.at, show: () => show(place.to, id, sent) },
     );
     return sent;
   };
   const leaveQueue = (id: string) => ({ change: { in_queue: false }, call: () => api.dequeue(id), sentence: t("queue.removed") });
   const clear = (id: string) => ({ change: { signal: null }, call: () => api.clearSignal(id), sentence: t("action.restored") });
-  const mark = (id: string, signal: Signal, sentence: string, was?: Change) =>
-    step(
+  const mark = (id: string, signal: Signal, was?: Change) => {
+    // Where the item is found from now on: asked of the lists on the screen before the mark is shown, since showing it
+    // moves the item. The sentence names that group, and the name is pressed to be taken to the item's row in it. With
+    // no list that holds the item, the sentence is the one from before and names nothing (internal-qa#145).
+    const to = destinationOf(id);
+    const words = markWords(signal, to, t);
+    return step(
       id,
       { signal, in_queue: false },
       async () => {
         if (was?.in_queue) await api.dequeue(id);
         await api.signal(id, signal);
       },
-      sentence,
+      words.text,
       clear(id),
+      to && words.place ? { ...words.place, to } : undefined,
     );
+  };
   return {
     /** Straight into the queue (the swipe). */
-    queue: (id: string) => step(id, { in_queue: true }, () => api.enqueue(id), t("today.queued"), leaveQueue(id), true),
+    queue: (id: string) => step(id, { in_queue: true }, () => api.enqueue(id), t("today.queued"), leaveQueue(id), undefined, true),
     /** The dialog already added it to the queue; `was` is what the item was marked before. */
     queued: (id: string, was?: Change) =>
-      step(id, { in_queue: true, signal: null }, async () => void (was?.signal && (await api.clearSignal(id))), t("today.queued"), leaveQueue(id), true),
-    notInterested: (id: string, was?: Change) => mark(id, "not_interested", t("today.not_interested_done"), was),
-    seen: (id: string, was?: Change) => mark(id, "seen", t("today.seen_done"), was),
+      step(id, { in_queue: true, signal: null }, async () => void (was?.signal && (await api.clearSignal(id))), t("today.queued"), leaveQueue(id), undefined, true),
+    notInterested: (id: string, was?: Change) => mark(id, "not_interested", was),
+    seen: (id: string, was?: Change) => mark(id, "seen", was),
     /** The way back from seen, not interested or the queue. */
     restore: (id: string, was: Change) =>
       step(
