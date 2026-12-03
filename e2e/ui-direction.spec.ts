@@ -106,7 +106,8 @@ test("the daily screens carry no paragraph of instructions: the calendar page ha
 
 test("controls are as big as the tokens say, buttons are pills, cards are rounded by the scale, and nothing uses the old 6px", async ({ page }) => {
   await signIn(page);
-  await expect(page.locator(".card.analysis").first()).toBeVisible();
+  // Any card: an analysis on one column; beside the panel Today's items are rows, and the month beside them is the card.
+  await expect(page.locator(".card").first()).toBeVisible();
   const sizes = await page.evaluate(() => {
     const px = (v: string) => parseFloat(v);
     const get = (sel: string) => {
@@ -114,7 +115,7 @@ test("controls are as big as the tokens say, buttons are pills, cards are rounde
       const cs = getComputedStyle(el);
       return { h: el.getBoundingClientRect().height, radius: px(cs.borderTopLeftRadius) };
     };
-    return { paste: get('[data-testid="inbox-paste"]'), card: get(".card.analysis"), type: get('[data-testid="inbox-open"]') };
+    return { paste: get('[data-testid="inbox-paste"]'), card: get(".card"), type: get('[data-testid="inbox-open"]') };
   });
   expect(sizes.paste.h).toBeGreaterThanOrEqual(44);
   expect(sizes.paste.radius).toBeGreaterThanOrEqual(sizes.paste.h / 2 - 1);

@@ -8,7 +8,7 @@
 // `/__test/item-age`, so the `days_left` the list gets is the fake's own answer. The two Sydney moments are the
 // exception: the fake has no clock to set, so there the item's answer is the one the core gives at that moment.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, todayReading } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's hooks");
 
@@ -48,11 +48,14 @@ const auth = async (page: Page) => ({ Authorization: `Bearer ${await credentialO
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 /** The Add-to-queue dialog, opened from the first card of Today that has the button. */
 async function dialogHint(page: Page, dive: string) {
-  await page.locator('[data-item="it_worth"] .actions').getByRole("button", { name: dive, exact: true }).click();
+  await (await todayReading(page, "it_worth")).locator(".actions").getByRole("button", { name: dive, exact: true }).click();
   return page.getByRole("dialog").getByTestId("queue-hint");
 }
-/** The small line of an item's row among those nobody has analysed yet. */
-const rowLine = (page: Page, id: string) => page.locator(`li.waiting[data-item="${id}"] p.quiet.small`);
+/**
+ * The small line of an item nobody has analysed yet that says where it waits and how long it is kept: the lighter row's one line
+ * on one column; beside the panel the row's state line (internal-qa#145). The facts and their order are the same.
+ */
+const rowLine = (page: Page, id: string) => page.locator(`li.waiting[data-item="${id}"] p.quiet.small, .today-row[data-item="${id}"] [data-part="state"]`);
 /** What the core lists for the item right now. */
 async function listed(page: Page, request: APIRequestContext, id: string) {
   const body = await (await request.get("/v1/items?state=today&limit=100", { headers: await auth(page) })).json();

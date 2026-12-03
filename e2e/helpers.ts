@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 export const FAKE = !process.env.BASE_URL || process.env.FAKE === "1";
 export const EMAIL = process.env.LOGIN_EMAIL ?? "reader@example.com";
@@ -33,6 +33,38 @@ export async function signIn(page: Page, path = "/") {
   await page.locator('input[name="code"]').fill(await loginCode(page.request));
   await page.locator('button[type="submit"]').click();
   await expect(page.locator('input[name="code"]')).toHaveCount(0);
+}
+
+/**
+ * Today's list, in whichever layout the project shows it (internal-qa#145). On one column (below 1100 px: the phone project)
+ * the items with an analysis are cards and the others the lighter rows under them. Beside the panel (from 1100 px: the desktop
+ * project) both are rows of one list, newest saved first, and `data-stage` says how far each got.
+ */
+export const TODAY_WAITING = '.waiting-list li.waiting, .today-rows .today-row:not([data-stage="analysed"])';
+export const TODAY_ANALYSED = '.cards .card.analysis, .today-rows .today-row[data-stage="analysed"]';
+/** The rows of Today's items nobody has analysed yet; with `id`, that item's. */
+export const todayWaiting = (page: Page, id?: string) =>
+  page.locator(id ? `.waiting-list li.waiting[data-item="${id}"], .today-rows .today-row:not([data-stage="analysed"])[data-item="${id}"]` : TODAY_WAITING);
+/** Today's items that have an analysis and are not handled: the cards, or their rows; with `id`, that item's. */
+export const todayAnalysed = (page: Page, id?: string) =>
+  page.locator(id ? `.cards .card.analysis[data-item="${id}"], .today-rows .today-row[data-stage="analysed"][data-item="${id}"]` : TODAY_ANALYSED);
+
+/** Whether this project shows Today beside the panel (the two-column layout, from 1100 px). */
+export const besidePanel = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1100;
+/**
+ * Where an analysed item of Today shows its four fields and its three actions (internal-qa#145). On one column that is its card
+ * in the list. Beside the panel the row has neither: this opens the item the way a user does, and gives what the panel shows.
+ */
+export async function todayReading(page: Page, id: string): Promise<Locator> {
+  if (!besidePanel(page)) return page.locator(`.card.analysis[data-item="${id}"]`);
+  const shown = page.getByTestId("panel").locator(`[data-open-item="${id}"]`);
+  if ((await shown.count()) === 0) await page.locator(`.today-row[data-item="${id}"] a.title-clip`).click();
+  await expect(shown.locator(".item-title")).toBeVisible();
+  return shown;
+}
+/** Presses one of an analysed item's three actions in Today: on its card, or in the panel beside the list. */
+export async function pressToday(page: Page, id: string, action: string) {
+  await (await todayReading(page, id)).locator(".actions button", { hasText: action }).click();
 }
 
 export const credentialOf = (page: Page) => page.evaluate(() => localStorage.getItem("ke.credential") ?? "");

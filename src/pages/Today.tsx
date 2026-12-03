@@ -1,5 +1,6 @@
+import { useEffect, useRef } from "preact/hooks";
 import { api } from "../api";
-import { AnalysisCard, WaitingRow, itemActions } from "../components/Cards";
+import { AnalysisCard, TodayRow, WaitingRow, itemActions, lastChange } from "../components/Cards";
 import { calendarHref } from "../calendar-link";
 import { CalendarDots } from "../components/CalendarDots";
 import { Inbox } from "../components/Inbox";
@@ -10,14 +11,20 @@ import { Loading } from "../components/ui";
 import { t } from "../i18n";
 import { useLoad, useWatch } from "../lib";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
+import { isHandled, openItems } from "../today-rows";
 import { refresh } from "../session";
 import type { Item } from "../types";
 import { useStore } from "../store";
 
 const newest = (a: { created_at: string }, b: { created_at: string }) => (a.created_at < b.created_at ? 1 : -1);
 
-/** `selected` is the item open in the panel beside the list (wide screens). */
-export function Today({ selected }: { selected?: string }) {
+/**
+ * `selected` is the item open in the panel beside the list (wide screens). `beside`: the list is beside that panel
+ * (the two-column layout). There the items not handled yet are one list, newest saved first, each the same row; the
+ * full analysis and the three actions are in the panel (internal-qa#145). On its own (one column) Today is as it was:
+ * the analyses as cards with their actions, then the items not analysed yet.
+ */
+export function Today({ selected, beside = false }: { selected?: string; beside?: boolean }) {
   const tick = useStore(refresh);
   const items = useLoad(api.today, [tick]);
   // The calendar answers for the load it was asked in (`tick`): what an older load found is shown, but it does not
@@ -35,6 +42,22 @@ export function Today({ selected }: { selected?: string }) {
     if (items.data) items.set(items.data.map((i) => (i.id === id ? { ...i, ...change } : i)));
   });
 
+  // Beside the panel the three actions are pressed in the panel, not in the list. What is pressed there shows in the list at
+  // once, as it did when the action was on the card: the row leaves before the core has answered (QA #12). The core's answer
+  // (the refresh every action ends with) is what stays. A change the list has already (its own swipe) is not set again.
+  const elsewhere = useStore(lastChange);
+  const applied = useRef(elsewhere?.n ?? 0);
+  useEffect(() => {
+    const now = items.data;
+    if (!beside || !elsewhere || elsewhere.n === applied.current || !now) return;
+    applied.current = elsewhere.n;
+    const { id, change } = elsewhere;
+    const it = now.find((i) => i.id === id);
+    if (!it) return;
+    const has = (change.signal === undefined || (it.signal ?? null) === change.signal) && (change.in_queue === undefined || !!it.in_queue === change.in_queue);
+    if (!has) items.set(now.map((i) => (i.id === id ? { ...i, ...change } : i)));
+  }, [elsewhere]);
+
   const all = items.data ?? [];
   // Handled ones (not interested, seen, queued) leave Today; they wait in the daily digest's rest.
   const analyses = all
@@ -42,7 +65,10 @@ export function Today({ selected }: { selected?: string }) {
     .sort((a, b) => newest({ created_at: a.analysis!.created_at ?? a.created_at }, { created_at: b.analysis!.created_at ?? b.created_at }));
   const waiting = all.filter((i) => !i.analysis).sort(newest);
   // What was handled is still here, one line each, until the daily digest takes it into its rest.
-  const handled = all.filter((i) => i.analysis && (i.signal || i.in_queue));
+  const handled = all.filter(isHandled);
+  // Beside the panel: the two groups above as one list, by the time each was saved. Counts, the empty sentences and
+  // the quiet ask below still go by the two groups, which hold the same items.
+  const open = beside ? openItems(all) : [];
   // Once today's daily digest is written, what was saved today is in it and no longer listed
   // here. Say so instead of "nothing saved" (QA #44), and say nothing about it until the calendar has answered.
   const inDigest = calendar === "ready" && !!cal.data?.days.find((d) => d.day === cal.data!.today)?.has_digest;
@@ -110,7 +136,20 @@ export function Today({ selected }: { selected?: string }) {
               ) : empty === "none_left" ? t("today.none_left") : t("today.nothing")}
             </p>
           )}
-          {analyses.length > 0 && (
+          {beside && open.length > 0 && (
+            <section aria-label={t("today.open")} data-part="open">
+              <h2 class="label">
+                {/* One run of text, so the space before the dot cannot be lost (QA #72). */}
+                {t("today.open") + count(open.length)}
+              </h2>
+              <ul class="today-rows">
+                {open.map((i) => (
+                  <TodayRow key={i.id} item={i} act={act} selected={i.id === selected} />
+                ))}
+              </ul>
+            </section>
+          )}
+          {!beside && analyses.length > 0 && (
             <section aria-label={t("today.analyses")}>
               <h2 class="label">
                 {/* One run of text, so the space before the dot cannot be lost (QA #72). */}
@@ -123,7 +162,7 @@ export function Today({ selected }: { selected?: string }) {
               </div>
             </section>
           )}
-          {waiting.length > 0 && (
+          {!beside && waiting.length > 0 && (
             <section aria-label={t("today.waiting")}>
               <h2 class="label">
                 {/* One run of text, so the space before the dot cannot be lost (QA #72). */}

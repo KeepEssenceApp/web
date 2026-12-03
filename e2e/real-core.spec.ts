@@ -2,7 +2,7 @@
 // real authorization server, real short codes and a note saved by a real assistant credential.
 import { expect, test } from "@playwright/test";
 import crypto from "node:crypto";
-import { FAKE, credentialOf, signIn, openInbox } from "./helpers";
+import { FAKE, credentialOf, signIn, openInbox, todayWaiting } from "./helpers";
 
 test.skip(FAKE, "needs a real core");
 
@@ -16,10 +16,10 @@ test("real core: save, see it in Today, status bar, calendar", async ({ page }) 
   await page.getByTestId("inbox-save").click();
   await expect(page.locator(".said")).toHaveText("已存入。");
   // Not analysed yet: listed after the analyses, lighter.
-  await expect(page.locator(".waiting").first()).toBeVisible();
+  await expect(todayWaiting(page).first()).toBeVisible();
   await expect(page.locator(".page-head .status")).toContainText(/今天存入了 \d+ 条/);
   await expect(page.locator(".today-cal .cal-day").first()).toBeVisible();
-  await page.locator(".waiting a").first().click();
+  await todayWaiting(page).locator("a").first().click();
   await expect(page).toHaveURL(/\/item\//);
   await expect(page.locator(".item-title")).toBeVisible();
   await page.goto("/digest");

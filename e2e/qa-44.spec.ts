@@ -115,7 +115,7 @@ test("QA #44: the digest is written while the page is open and a notification sa
   await watchEmptyTexts(page);
   await signIn(page);
   // The page is open on Today with its items and a calendar that said "no digest yet".
-  await expect(page.locator(".card.analysis, .waiting-list li").first()).toBeVisible();
+  await expect(page.locator(".card.analysis, .waiting-list li, .today-rows li").first()).toBeVisible();
   await expect(page.getByTestId("today-empty")).toHaveCount(0);
   // The digest is written; the notification's refresh reloads the list, and the calendar's answer is slow.
   expect((await request.post("/__test/digest-today")).ok()).toBe(true);

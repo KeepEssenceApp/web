@@ -1,12 +1,13 @@
 import type { ComponentChildren } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { api } from "../api";
-import { shared, t } from "../i18n";
+import { dateTime, shared, t } from "../i18n";
 import { waitingLifeOf } from "../item-life";
 import { isTouch, say, sayError } from "../lib";
-import { meta, refresh } from "../session";
+import { meta, refresh, session } from "../session";
 import { createStore, useStore } from "../store";
 import type { Analysis, Item, Signal } from "../types";
+import { rowStage } from "../today-rows";
 import { DeepDive } from "./DeepDive";
 import { opens } from "./Split";
 import { KindIcon, VerdictMark } from "./ui";
@@ -289,4 +290,49 @@ export function WaitingRow({ item, selected = false }: { item: Item; selected?: 
       </div>
     </li>
   );
+}
+
+/**
+ * One item in Today's list beside the panel (the two-column layout, from 1100 px): the same row whether the item is not sorted yet,
+ * is with the assistant that will analyse it, or is analysed. The title (one line), the source and the time it was saved, two lines
+ * of preview and the state each have their place and their height, so the row is as high after its analysis lands as it was before,
+ * and the rows under it do not move (internal-qa#145). The four fields of the analysis and the three actions are not here: they are in the
+ * panel, for the selected item. On a touch screen a row with an analysis swipes as the card does (right: the queue, left: not
+ * interested); a row without one has nothing to decide yet, as before.
+ */
+export function TodayRow({ item, act, selected = false }: { item: Item; act: ItemActions; selected?: boolean }) {
+  const rules = useStore(meta)?.shared_rules;
+  const a = item.analysis;
+  const href = `/item/${item.id}`;
+  const unavailable = shared(rules?.content_unavailable);
+  // The video of the post is being read: the analysis waits for it, and the row says so (#103).
+  const reading = item.video_state === "reading" ? shared(rules?.video?.reading) || null : null;
+  // The preview is the start of the analysis's summary once there is one. Until then the list knows nothing of the item's text,
+  // so the place holds the sentence the item's own page has there: nothing could be read, the video is being read, or not analysed yet.
+  const preview = a
+    ? ((a.unavailable ? a.summary || unavailable : a.summary) ?? "")
+    : [item.content_unavailable ? unavailable : null, reading ?? t("item.not_analysed")].filter(Boolean).join(" ");
+  // The state: who analysed it; or where it waits (not sorted yet, or with whom) and how long it is kept, as the lighter row said.
+  const state: string[] = [];
+  if (a) state.push(t("today.signed", { name: a.assistant.name }));
+  else {
+    if (item.stage === "saved") state.push(t("today.just_saved"));
+    else if (item.dispatch_to) state.push(t("today.given_to", { name: item.dispatch_to.name }));
+    const life = waitingLifeOf(item);
+    if (life) state.push(t(life.key, life.vars));
+  }
+  const row = (
+    <div class="today-row" data-item={item.id} data-stage={rowStage(item)} {...opens(href, selected)}>
+      <KindIcon kind={item.kind} />
+      <div class="today-row-text">
+        <a class="title-clip" href={href} title={item.title}>{item.title}</a>
+        <p class="today-row-line quiet small" data-part="source">
+          {[item.site, t("item.saved_at", { when: dateTime(item.created_at, session.get().user?.timezone) })].filter(Boolean).join(" · ")}
+        </p>
+        <p class="today-row-preview" data-part="preview">{preview}</p>
+        <p class="today-row-line quiet small" data-part="state">{state.join(" · ")}</p>
+      </div>
+    </div>
+  );
+  return <li>{a ? <Swipeable onRight={() => act.queue(item.id)} onLeft={() => act.notInterested(item.id)}>{row}</Swipeable> : row}</li>;
 }

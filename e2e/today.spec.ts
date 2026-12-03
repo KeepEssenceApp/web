@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { FAKE, reset, signIn, state, openInbox } from "./helpers";
+import { FAKE, reset, signIn, state, openInbox, besidePanel, pressToday, todayAnalysed, todayReading, todayWaiting } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed");
 test.beforeEach(async ({ request }) => reset(request));
@@ -20,7 +20,10 @@ test("W2: status bar, analyses with four fields and three actions, lighter unana
     await expect(status.locator(".status-cell", { hasText: "阿读" }).locator(".dot")).toHaveClass(/solid/);
   }
 
-  const card = page.locator('[data-item="it_worth"]');
+  // The four fields and the three actions: on the card on one column; beside the panel the row opens the item and they are there
+  // (internal-qa#145).
+  const beside = besidePanel(page);
+  const card = await todayReading(page, "it_worth");
   await expect(card.locator("dt")).toHaveText(["内容概述", "关键事实", "要点", "判定"]);
   expect(await card.locator(".points li").count()).toBeLessThanOrEqual(3);
   await expect(card.locator(".state")).toContainText("值得深挖");
@@ -28,24 +31,36 @@ test("W2: status bar, analyses with four fields and three actions, lighter unana
   // QA #52: the label and its text are two lines, never run together.
   expect(await card.locator(".related").innerText()).toMatch(/^关联提示\n+\S/);
   await expect(card.locator(".actions button")).toHaveText(["深挖", "不感兴趣", "看过了"]);
-  await expect(card.locator("a.corner")).toHaveText("原文");
-  await expect(card.locator("a.corner")).toHaveAttribute("href", /^https?:\/\//);
-  // The raw address is not shown.
-  await expect(card).not.toContainText("http");
+  if (beside) {
+    // The row itself: the title, the source and the time saved, the start of the summary, who analysed it. No field, no action.
+    const row = page.locator('.today-row[data-item="it_worth"]');
+    await expect(row.locator('[data-part="source"]')).toContainText("blog.example.dev · ");
+    await expect(row.locator('[data-part="preview"]')).toContainText("用租约解决任务队列里");
+    await expect(row.locator('[data-part="state"]')).toHaveText("内置助手 解读");
+    await expect(row.locator("dt, .actions")).toHaveCount(0);
+    await expect(row).not.toContainText("http");
+  } else {
+    await expect(card.locator("a.corner")).toHaveText("原文");
+    await expect(card.locator("a.corner")).toHaveAttribute("href", /^https?:\/\//);
+    // The raw address is not shown.
+    await expect(card).not.toContainText("http");
+  }
 
   // Content that could not be fetched is said plainly, with no points and no verdict.
   const missing = page.locator('[data-item="it_unavail"]');
   await expect(missing).toContainText("没取到内容");
   await expect(missing.locator("dt")).toHaveCount(0);
 
-  // Analyses first, then the unanalysed ones, lighter: no card.
-  const order = await page.locator("[data-item]").evaluateAll((els) => els.map((e) => e.getAttribute("data-item")));
-  expect(order.indexOf("it_worth")).toBeLessThan(order.indexOf("it_triaged"));
+  // On one column: analyses first, then the unanalysed ones, lighter: no card. Beside the panel: one list by the time saved, so
+  // the one saved twenty minutes ago is above the one saved an hour ago, analysed or not.
+  const order = await page.locator(".today [data-item]").evaluateAll((els) => els.map((e) => e.getAttribute("data-item")));
+  if (beside) expect(order.indexOf("it_triaged")).toBeLessThan(order.indexOf("it_worth"));
+  else expect(order.indexOf("it_worth")).toBeLessThan(order.indexOf("it_triaged"));
   expect(order).not.toContain("it_queued");
-  const waiting = page.locator('.waiting[data-item="it_triaged"]');
+  const waiting = todayWaiting(page, "it_triaged");
   await expect(waiting).toContainText("等 阿读 解读");
   await expect(waiting).toContainText("还剩 30 天");
-  await expect(page.locator('.waiting[data-item="it_saved"]')).toBeVisible();
+  await expect(todayWaiting(page, "it_saved")).toBeVisible();
   expect(await waiting.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
 
   // The month sits faint in the top-right background.
@@ -59,13 +74,13 @@ test("W2: status bar, analyses with four fields and three actions, lighter unana
 
 test("W2: the three actions, each said in one sentence and restorable", async ({ page }) => {
   await signIn(page);
-  await page.locator('[data-item="it_know"] .actions button', { hasText: "看过了" }).click();
+  await pressToday(page, "it_know", "看过了");
   await expect(page.locator('[data-item="it_know"]')).toHaveCount(0);
   await expect(page.locator(".said")).toContainText("标了看过了。");
   await page.locator(".said button", { hasText: "挽回" }).click();
   await expect(page.locator('[data-item="it_know"]')).toBeVisible();
 
-  await page.locator('[data-item="it_skip"] .actions button', { hasText: "不感兴趣" }).click();
+  await pressToday(page, "it_skip", "不感兴趣");
   await expect(page.locator('[data-item="it_skip"]')).toHaveCount(0);
   await expect(page.locator(".said")).toContainText("标了不感兴趣。");
 });
@@ -76,17 +91,18 @@ test("W2: when everything is handled there is one sentence only", async ({ page,
   // A new account with nothing saved is shown how a day goes (QA #79), in words only.
   await expect(page.getByTestId("start")).toBeVisible();
   await expect(page.getByTestId("today-empty")).toHaveCount(0);
-  await expect(page.locator(".card.analysis")).toHaveCount(0);
+  await expect(todayAnalysed(page)).toHaveCount(0);
   await expect(page.locator(".page img, .page svg.illustration")).toHaveCount(0);
 
   await openInbox(page);
   await page.locator(".inbox-box").fill("https://example.com/one-thing");
   await page.getByTestId("inbox-save").click();
   await expect(page.locator(".said")).toHaveText("已存入。");
-  await expect(page.locator(".waiting")).toHaveCount(1);
+  await expect(todayWaiting(page)).toHaveCount(1);
   await request.post("/__test/analyse", { data: {} });
   await page.reload();
-  await page.locator(".card.analysis .actions button", { hasText: "看过了" }).click();
+  await expect(todayAnalysed(page)).toHaveCount(1);
+  await pressToday(page, (await todayAnalysed(page).getAttribute("data-item"))!, "看过了");
   await expect(page.getByTestId("today-empty")).toHaveText("今天的都处理完了。");
 });
 
@@ -106,7 +122,7 @@ test("W2: with no assistant working it shows, in red, what will be lost", async 
 test("deep dive: add to the queue, or go now with a choice of assistant", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await signIn(page);
-  await page.locator('[data-item="it_worth"] .actions button', { hasText: "深挖" }).click();
+  await pressToday(page, "it_worth", "深挖");
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("button", { name: "加入深挖队列" })).toBeVisible();
   await expect(sheet.getByRole("radio")).toHaveCount(2);
@@ -120,7 +136,7 @@ test("deep dive: add to the queue, or go now with a choice of assistant", async 
   await expect(sheet.getByRole("link", { name: "打开 阿深" })).toHaveAttribute("href", /^https:\/\/chat\.example\.com\//);
   await sheet.getByRole("button", { name: "关闭" }).click();
 
-  await page.locator('[data-item="it_worth"] .actions button', { hasText: "深挖" }).click();
+  await pressToday(page, "it_worth", "深挖");
   await page.getByRole("dialog").getByRole("button", { name: "加入深挖队列" }).click();
   await expect(page.locator(".said")).toContainText("已加入深挖队列。");
   await expect(page.locator('[data-item="it_worth"]')).toHaveCount(0);

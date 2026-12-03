@@ -4,7 +4,7 @@
 // deleted. #26: an open item and the Today list show an analysis when it lands.
 import fs from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { EMAIL, FAKE, credentialOf, reset, signIn, state, openInbox } from "./helpers";
+import { EMAIL, FAKE, credentialOf, reset, signIn, state, openInbox, besidePanel, todayAnalysed, todayWaiting } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -93,8 +93,11 @@ for (const [width, height] of [
       await expect(rest.getByTestId("rest-handled").locator("h2")).toHaveText("今天处理过的 · 1 条");
       await expect(rest.locator('[data-handled="it_queued"]')).toContainText("durable-harness");
       await expect(rest.locator('[data-handled="it_queued"]')).toContainText("在深挖队列里");
-      // Marking one in the list adds it to the panel's list at once.
-      await list(page).locator('[data-item="it_skip"] .actions button', { hasText: "看过了" }).click();
+      // Marking one adds it to the panel's list. The actions are in the panel (internal-qa#145): the item is opened, marked there and closed.
+      await list(page).locator('[data-item="it_skip"] a.title-clip').click();
+      await panel(page).locator(".actions button", { hasText: "看过了" }).click();
+      await expect(panel(page).getByTestId("item-state")).toContainText("看过了");
+      await panel(page).getByTestId("panel-close").click();
       await expect(rest.getByTestId("rest-handled").locator("h2")).toHaveText("今天处理过的 · 2 条");
       await expect(rest.getByTestId("today-counts").locator('[data-stat="handled"] .stat-n')).toHaveText("2");
       // A handled line opens its item, and the text of an open item is no wider than 720 px.
@@ -560,9 +563,9 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     expect(await scrollTop()).toBeGreaterThanOrEqual(before);
     await expect(page).toHaveURL(/\/item\/it_triaged$/);
     if (!isMobile) {
-      // Beside the list: the item moved up into the analyses there as well.
-      await expect(page.getByTestId("split-list").locator('.card[data-item="it_triaged"]')).toBeVisible();
-      await expect(page.getByTestId("split-list").locator('.waiting[data-item="it_triaged"]')).toHaveCount(0);
+      // Beside the list: the item's row says it is analysed there as well, and is still one row (internal-qa#145).
+      await expect(page.getByTestId("split-list").locator('.today-row[data-item="it_triaged"]')).toHaveAttribute("data-stage", "analysed");
+      await expect(page.getByTestId("split-list").locator('[data-item="it_triaged"]')).toHaveCount(1);
     }
 
     // Analysed: the page stops asking.
@@ -642,9 +645,13 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
   test("QA #26: Today moves a waiting item up into the analyses when its analysis lands; what is typed in the inbox stays", async ({ page, request, isMobile }) => {
     await page.clock.install();
     await signIn(page);
-    const waiting = page.locator('.waiting[data-item="it_triaged"]');
+    // On one column the item moves up from the lighter rows into the cards. Beside the panel it is one row of one list, which
+    // stays where it is and shows the start of the summary (internal-qa#145).
+    const beside = besidePanel(page);
+    const waiting = todayWaiting(page, "it_triaged");
     await expect(waiting).toBeVisible();
-    await expect(page.locator("section", { hasText: "还没解读的条目" }).locator("h2")).toContainText("现有 2 条");
+    const heading = page.locator("section", { hasText: beside ? "还没处理的" : "还没解读的条目" }).locator("h2");
+    await expect(heading).toContainText(beside ? "现有 6 条" : "现有 2 条");
     await page.evaluate(() => ((window as unknown as { stayed: boolean }).stayed = true));
     const inbox = page.locator(".inbox-box");
     await openInbox(page);
@@ -652,10 +659,10 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
 
     expect((await request.post("/__test/analyse", { data: { item_id: "it_triaged" } })).ok()).toBe(true);
     await page.clock.fastForward(15500);
-    const card = page.locator('.card[data-item="it_triaged"]');
-    await expect(card.locator(".summary")).toHaveText(SUMMARY);
+    const card = todayAnalysed(page, "it_triaged");
+    await expect(card.locator(beside ? '[data-part="preview"]' : ".summary")).toHaveText(SUMMARY);
     await expect(waiting).toHaveCount(0);
-    await expect(page.locator("section", { hasText: "还没解读的条目" }).locator("h2")).toContainText("现有 1 条");
+    await expect(heading).toContainText(beside ? "现有 6 条" : "现有 1 条");
     await expect(inbox).toHaveValue("写到一半的话");
     expect(await page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed)).toBe(true);
     // The numbers beside the list follow (wide screens: the panel's counts).
@@ -664,7 +671,7 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     // With nothing waiting the list no longer asks.
     expect((await request.post("/__test/analyse", { data: { item_id: "it_saved" } })).ok()).toBe(true);
     await page.clock.fastForward(15500);
-    await expect(page.locator('.card[data-item="it_saved"]')).toBeVisible();
+    await expect(todayAnalysed(page, "it_saved")).toBeVisible();
     await page.waitForLoadState("networkidle");
     let lists = 0;
     page.on("request", (r) => {
