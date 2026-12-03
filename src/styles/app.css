@@ -301,6 +301,8 @@ label > .label { margin-bottom: 6px; }
 .status-cells { display: flex; flex-wrap: wrap; gap: 10px 36px; }
 .status-cell { display: flex; flex-direction: column; gap: 2px; font-size: var(--ke-size-secondary); min-width: 0; }
 .status-notes { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: var(--ke-size-secondary); }
+/* Nothing to note: no line and no gap for it. (Beside the panel it keeps its line: see the wide screens below.) */
+.status-notes:empty { display: none; }
 .status-narrow { font-size: var(--ke-size-secondary); color: var(--ke-text-2); min-height: 20px; text-align: right; }
 .status-narrowest { position: relative; }
 .status-mark {
@@ -737,11 +739,31 @@ button.btn[aria-busy="true"]::after, button.link[aria-busy="true"]::after { cont
   .today-row { display: flex; gap: 10px; padding: 12px 0; }
   .today-row .kind { margin-top: 5px; }
   .today-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .today-row-text > .title-clip { font-weight: 600; -webkit-line-clamp: 1; }
+  /* One line, cut by the style sheet alone: all of the title stays in the page (it is the link's own text, and its `title`),
+     and a title with no place to break (an address) ends in the same three dots as any other. */
+  .today-row-text > .title-clip { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .today-row-line { line-height: 1.5; min-height: 1.5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .today-row-preview { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: var(--ke-size-secondary); line-height: 1.5; height: 3em; color: var(--ke-text-2); }
   /* On a touch screen a row with an analysis swipes; a row is flat, so what shows under it is square too. */
   .today-rows .swipe { border-radius: 0; }
+
+  /* The status bar above that list is as high whatever the figures in it are (internal-qa#145). Its cells used to be as wide
+     as their words and went to a second line when they no longer fitted: "17 waiting" became "16 waiting", the cell was
+     0.9 px wider, the last cell went down a line, and every row under the bar moved 54 px while the user was reading it.
+     Beside the panel the cells stand in tracks of one width instead. How many tracks there are goes by the width of the
+     column and nothing else, so which cell is on which line goes by how many cells there are, never by what they say.
+     The first cell (the headline and the two counts) has two tracks, enough for five figures in each count; an assistant
+     has one. A track is as wide as the longest thing an assistant's cell says in that language with room to spare, so
+     English has fewer tracks on a narrow column. Nothing is cut: words that do not fit their track (a long name) go to a
+     second line inside the cell.
+     The notes under the cells have a half each, so the date in the first cannot push the second to a new line, and the
+     line stays when there is nothing to note: the note about the oldest waiting item goes when the last one is analysed.
+     Below 1100 px, and on other pages, the bar is as it was. */
+  .split-list .status-cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--status-track, 104px), 1fr)); }
+  :lang(en) .split-list .status-cells { --status-track: 136px; }
+  .split-list .status-cell { overflow-wrap: anywhere; }
+  .split-list .status-cell:first-child { grid-column: span 2; }
+  .split-list .status-notes, .split-list .status-notes:empty { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-height: 1.6em; }
 
   /* Assistants: the sections are the list. */
   .split-list .tabs { flex-direction: column; gap: 0; border-bottom: 0; overflow: visible; }

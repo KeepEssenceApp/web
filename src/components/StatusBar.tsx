@@ -92,14 +92,14 @@ export function StatusBar({ page }: { page: "today" | "other" }) {
           </div>
         ))}
       </div>
-      {(s.waiting > 0 && s.oldest_waiting_deleted_on) || s.no_digest_reason ? (
-        <p class="status-notes">
-          {s.waiting > 0 && s.oldest_waiting_deleted_on && (
-            <span class={losing ? "bad" : "quiet"}>{t("status.oldest", { date: shortDay(s.oldest_waiting_deleted_on) })}</span>
-          )}
-          {s.no_digest_reason && <span class="quiet" data-testid="status-no-digest">{noDigest(s, writer)}</span>}
-        </p>
-      ) : null}
+      {/* Always in the page, empty when there is nothing to note: beside the panel the line keeps its room then, so the bar is
+          as high once the last waiting item is analysed as it was before (internal-qa#145). Elsewhere an empty one takes no room. */}
+      <p class="status-notes">
+        {s.waiting > 0 && s.oldest_waiting_deleted_on && (
+          <span class={losing ? "bad" : "quiet"}>{t("status.oldest", { date: shortDay(s.oldest_waiting_deleted_on) })}</span>
+        )}
+        {s.no_digest_reason && <span class="quiet" data-testid="status-no-digest">{noDigest(s, writer)}</span>}
+      </p>
       {manage && layout !== "wide" && (
         <a class="link" href="/assistants">
           {t("status.open")}

@@ -36,6 +36,8 @@ interface Frame {
   open: string | null;
   /** Where the list column is. */
   list: { x: number; w: number };
+  /** The status bar above the rows: how high it is, and how far down in it each of its cells stands. */
+  bar: { h: number; lines: number[] };
 }
 const frame = (page: Page): Promise<Frame> =>
   page.evaluate(() => {
@@ -48,6 +50,8 @@ const frame = (page: Page): Promise<Frame> =>
       at[r.dataset.item!] = { y: b.y, h: b.height };
     }
     const lb = listEl.getBoundingClientRect();
+    const barEl = listEl.querySelector<HTMLElement>(".status-wide");
+    const bb = barEl?.getBoundingClientRect();
     return {
       order: rows.map((r) => r.dataset.item!),
       at,
@@ -55,6 +59,7 @@ const frame = (page: Page): Promise<Frame> =>
       current: listEl.querySelector<HTMLElement>('.today-row[aria-current="true"]')?.dataset.item ?? null,
       open: panelEl.querySelector("[data-open-item]")?.getAttribute("data-open-item") ?? null,
       list: { x: lb.x, w: lb.width },
+      bar: { h: bb?.height ?? 0, lines: barEl ? [...barEl.querySelectorAll(".status-cell")].map((c) => Math.round(c.getBoundingClientRect().top - bb!.top)) : [] },
     };
   });
 
@@ -62,10 +67,12 @@ const frame = (page: Page): Promise<Frame> =>
  * What the user sees did not move (Project's criterion, internal-qa#145 comment 7376799319 §4): the rows are in the same order,
  * every one is where it was on the screen to within 1 CSS px and exactly as high, the same row is selected and the panel shows
  * the same item, and the window and the panel are scrolled as they were. How far the list column says it is scrolled is not part
- * of it: when something above the rows grows (the status bar going to a second line), the browser changes that number so that
- * the rows stay where they are. It is kept with the test's notes, not judged.
+ * of it: when something above the rows grows, the browser changes that number so that the rows stay where they are. It is kept
+ * with the test's notes, not judged. The status bar above the rows is part of it (comment 7377338501 §1): it is as high as it
+ * was, and each of its cells is on the line it was on.
  */
 function expectUnmoved(now: Frame, base: Frame, what: string) {
+  expect(now.bar, `${what}: the status bar`).toEqual(base.bar);
   expect(now.order, what).toEqual(base.order);
   for (const id of base.order) {
     expect(Math.abs(now.at[id].y - base.at[id].y), `${what}: ${id} went from y ${base.at[id].y} to ${now.at[id].y}`).toBeLessThanOrEqual(1);
