@@ -21,18 +21,25 @@ const SEED = [
   { id: "d3_q1", state: "在队列里。精读中" },
   { id: "d2_q1", state: "精读好了" },
 ];
-const NONE = "在队列里。还没有助手做精读";
+const NONE = "在队列里。无人精读";
+// Nobody is set to do deep reads (`no_deep`): the core says so of every entry that has no deep read, whenever the entry
+// was added (internal-qa#145), so the seed's waiting and being-read entries say it too. The one that has its deep
+// read keeps it.
+const SEED_NOBODY = SEED.map((e) => (e.id === "d2_q1" ? e : { ...e, state: NONE }));
 
 test.describe("QA #34 on a wide screen", () => {
   test.skip(({ isMobile }) => isMobile, "the panel beside the list exists on wide screens");
 
-  test("QA #34: every state is a row with the item's title first and its state under it, in the panel and in the list", async ({ page, request }) => {
-    await reset(request, { no_deep: true });
+  for (const nobody of [false, true]) {
+   test(`QA #34: every state is a row with the item's title first and its state under it, in the panel and in the list (${nobody ? "nobody" : "somebody"} is set to do deep reads)`, async ({ page, request }) => {
+    await reset(request, nobody ? { no_deep: true } : {});
     await signIn(page, "/notes");
-    // No assistant is set to do deep reads: an entry added now has the state "none".
-    await enqueue(page, request, "it_worth");
-    await page.reload();
-    const all = [{ id: "it_worth", state: NONE }, ...SEED];
+    // No assistant is set to do deep reads: an entry added now has the state "none", and so has every other one with no deep read.
+    if (nobody) {
+      await enqueue(page, request, "it_worth");
+      await page.reload();
+    }
+    const all = nobody ? [{ id: "it_worth", state: NONE }, ...SEED_NOBODY] : SEED;
     for (const where of [summary(page), list(page)]) {
       for (const { id, state } of all) {
         const row = where.locator(`[data-item="${id}"]`);
@@ -49,7 +56,8 @@ test.describe("QA #34 on a wide screen", () => {
     await expect(summary(page).locator('[data-item="d2_q1"] .title-clip')).toHaveText("认领过期之后：重放安全的三种做法");
     // No row reads as if the queue were empty.
     await expect(page.getByText("没做精读")).toHaveCount(0);
-  });
+   });
+  }
 
   test("QA #34: the count in the heading is the number of rows, and an empty queue has its sentence and no count", async ({ page, request }) => {
     await signIn(page, "/notes");
@@ -167,7 +175,7 @@ test.describe("QA #34 on a narrow screen", () => {
     await enqueue(page, request, "it_worth");
     await page.reload();
     await expect(page.getByTestId("panel")).toHaveCount(0);
-    for (const { id, state } of [{ id: "it_worth", state: NONE }, ...SEED]) {
+    for (const { id, state } of [{ id: "it_worth", state: NONE }, ...SEED_NOBODY]) {
       const row = page.locator(`.queue-row[data-item="${id}"]`);
       await expect(row.locator("a.queue-title")).not.toBeEmpty();
       await expect(row.locator(".state")).toHaveText(state);
@@ -215,22 +223,24 @@ test.describe("QA #34 on a narrow screen", () => {
 });
 
 test("QA #34: in English no state reads as an empty queue", async ({ browser, baseURL, request }) => {
-  await reset(request, { no_deep: true });
-  const ctx = await browser.newContext({ locale: "en-US", baseURL, viewport: { width: 1280, height: 860 } });
-  const page = await ctx.newPage();
-  await signIn(page, "/notes");
-  await enqueue(page, request, "it_worth");
-  await page.reload();
-  await expect(list(page).locator(".queue-row .state")).toHaveText([
-    "Queued. No assistant is set to do deep reads",
-    "Queued. Waiting for a deep read",
-    "Queued. Being read",
-    "Deep read ready",
-  ]);
-  await expect(summary(page).locator("h2")).toHaveText("Deep-dive queue · 4");
-  await expect(summary(page).locator("li")).toHaveCount(4);
-  await expect(page.getByText("No deep read", { exact: true })).toHaveCount(0);
-  await ctx.close();
+  // Somebody is set to do deep reads, then nobody is: then every entry with no deep read says so (internal-qa#145).
+  const NOBODY = "Queued. No deep-read assistant";
+  for (const states of [["Queued. Waiting for a deep read", "Queued. Being read", "Deep read ready"], [NOBODY, NOBODY, NOBODY, "Deep read ready"]]) {
+    const nobody = states.length === 4;
+    await reset(request, nobody ? { no_deep: true } : {});
+    const ctx = await browser.newContext({ locale: "en-US", baseURL, viewport: { width: 1280, height: 860 } });
+    const page = await ctx.newPage();
+    await signIn(page, "/notes");
+    if (nobody) {
+      await enqueue(page, request, "it_worth");
+      await page.reload();
+    }
+    await expect(list(page).locator(".queue-row .state")).toHaveText(states);
+    await expect(summary(page).locator("h2")).toHaveText(`Deep-dive queue · ${states.length}`);
+    await expect(summary(page).locator("li")).toHaveCount(states.length);
+    await expect(page.getByText("No deep read", { exact: true })).toHaveCount(0);
+    await ctx.close();
+  }
 });
 
 test("QA #41: while something is typed in quick find the queue is not in the list, whatever the word", async ({ page }) => {

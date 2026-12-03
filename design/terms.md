@@ -29,6 +29,7 @@
 | 开始深挖 | Start a deep dive |
 | 看精读 | See the deep read |
 | 等精读 / 精读中 / 精读好了 | Waiting for a deep read / Being read / Deep read ready |
+| 无人精读 | No deep-read assistant |
 | 把结果贴回来 | Paste the result back |
 | 移出队列 | Remove from the queue |
 | 不感兴趣 | Not interested |

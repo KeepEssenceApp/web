@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useStore } from "../store";
 import { said } from "../lib";
+import { go } from "../router";
 import { meta } from "../session";
 import { shared, t } from "../i18n";
 import type { ItemKind, Verdict } from "../types";
@@ -18,7 +19,8 @@ export function Logo({ size = 32 }: { size?: number }) {
   );
 }
 
-export type DotKind = "solid" | "ring" | "grey" | "small" | "gold" | "gold-ring" | "danger";
+/** `busy` turns: it is for work the core has just confirmed is being done on the very thing the dot is beside (internal-qa#145). */
+export type DotKind = "solid" | "ring" | "grey" | "small" | "gold" | "gold-ring" | "danger" | "busy";
 /** A state is a dot plus words, never a chip. */
 export function State({ dot, children, title }: { dot: DotKind; children?: ComponentChildren; title?: string }) {
   return (
@@ -101,6 +103,23 @@ export function Said() {
   return (
     <div class={`said${s.bad ? " bad" : ""}`} role="status" aria-live="polite">
       <span>{s.text}</span>
+      {s.link && (
+        <a
+          class="link"
+          href={s.link.href}
+          data-testid="said-link"
+          onClick={(ev) => {
+            if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+            ev.preventDefault();
+            const { href, when } = s.link!;
+            said.set(null);
+            // The page it leads to is read after the core has answered: not before, and not at all when it refused.
+            void (when ?? Promise.resolve(true)).then((ok) => ok && go(href));
+          }}
+        >
+          {s.link.label}
+        </a>
+      )}
       {s.action && (
         <button
           class="link"

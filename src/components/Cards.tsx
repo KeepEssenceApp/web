@@ -3,6 +3,7 @@ import { useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { shared, t } from "../i18n";
 import { waitingLifeOf } from "../item-life";
+import { queueRowHref } from "../queue-state";
 import { isTouch, say, sayError } from "../lib";
 import { meta, refresh } from "../session";
 import { createStore, useStore } from "../store";
@@ -35,7 +36,8 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
     after();
     refresh.set((n) => n + 1);
   };
-  const step = (id: string, change: Change, call: () => Promise<unknown>, sentence: string, undo?: { change: Change; call: () => Promise<unknown>; sentence: string }) => {
+  // `toRow`: the sentence also leads to the item's row in the deep-dive queue, on the Notes page (internal-qa#145).
+  const step = (id: string, change: Change, call: () => Promise<unknown>, sentence: string, undo?: { change: Change; call: () => Promise<unknown>; sentence: string }, toRow = false) => {
     optimistic?.(id, change);
     lastChange.set((p) => ({ id, change, n: (p?.n ?? 0) + 1 }));
     const sent = call().then(
@@ -57,6 +59,9 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
         // A restore pressed before the core answered waits for that answer first.
         run: () => void sent.then((ok) => ok && step(id, undo.change, undo.call, undo.sentence)),
       },
+      false,
+      // Followed once the core has taken the item into the queue, so the row is there when Notes is read.
+      toRow ? { label: t("queue.see_row"), href: queueRowHref(id), when: sent } : undefined,
     );
     return sent;
   };
@@ -75,10 +80,10 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
     );
   return {
     /** Straight into the queue (the swipe). */
-    queue: (id: string) => step(id, { in_queue: true }, () => api.enqueue(id), t("today.queued"), leaveQueue(id)),
+    queue: (id: string) => step(id, { in_queue: true }, () => api.enqueue(id), t("today.queued"), leaveQueue(id), true),
     /** The dialog already added it to the queue; `was` is what the item was marked before. */
     queued: (id: string, was?: Change) =>
-      step(id, { in_queue: true, signal: null }, async () => void (was?.signal && (await api.clearSignal(id))), t("today.queued"), leaveQueue(id)),
+      step(id, { in_queue: true, signal: null }, async () => void (was?.signal && (await api.clearSignal(id))), t("today.queued"), leaveQueue(id), true),
     notInterested: (id: string, was?: Change) => mark(id, "not_interested", t("today.not_interested_done"), was),
     seen: (id: string, was?: Change) => mark(id, "seen", t("today.seen_done"), was),
     /** The way back from seen, not interested or the queue. */

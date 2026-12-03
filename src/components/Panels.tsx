@@ -6,12 +6,14 @@ import { markedDay, needsReread, type DigestHistory } from "../digest-days";
 import { dayName, monthName, t } from "../i18n";
 import { useLoad } from "../lib";
 import { go } from "../router";
+import { useQueue } from "../queue";
+import { queueStateOf } from "../queue-state";
 import { openDigest, refresh } from "../session";
 import { useStore } from "../store";
 import type { Calendar, QueueEntry } from "../types";
 import { calendarHref, type CalendarFrom } from "../calendar-link";
 import { CalendarCounts, CalendarDots } from "./CalendarDots";
-import { Loading, State, Stats, type DotKind } from "./ui";
+import { Loading, State, Stats } from "./ui";
 
 /**
  * The card opens the month. Pressed on one of its days, it opens the month with that day
@@ -105,8 +107,19 @@ export function TodayRest() {
   );
 }
 
-/** The dot of a queue entry's state. */
-export const QUEUE_DOT: Record<QueueEntry["deep_read"], DotKind> = { waiting: "ring", reading: "grey", ready: "solid", none: "small" };
+/**
+ * The state of a queue entry: a dot and its words. What they are, and when the dot is the busy sign, is decided in
+ * `queueStateOf` from what the core says about this entry (`sure`: that answer still stands).
+ */
+export function QueueState({ e, sure }: { e: QueueEntry; sure: boolean }) {
+  const shown = queueStateOf(e, sure);
+  return <State dot={shown.dot}>{t(shown.key)}</State>;
+}
+/** What a row is marked with: the state it shows, and `data-busy` only while it shows the busy sign. */
+export const queueMarks = (e: QueueEntry, sure: boolean) => {
+  const shown = queueStateOf(e, sure);
+  return { "data-item": e.item_id, "data-state": shown.state, "data-busy": shown.busy ? "true" : undefined };
+};
 /** A queue entry is never shown without a name (QA #34): the item's title, or a plain stand-in. */
 export const queueTitle = (e: QueueEntry) => (e.title ?? "").trim() || t("queue.untitled");
 /**
@@ -119,7 +132,7 @@ export const queueHref = (e: QueueEntry) => `/notes?${e.report ? "read" : "item"
 export function NotesRest() {
   const tick = useStore(refresh);
   const cal = useLoad(() => api.calendar(), [tick]);
-  const queue = useLoad(api.queue, [tick]);
+  const queue = useQueue();
   if (!cal.data || !queue.data) return <div class="page"><Loading error={cal.error ?? queue.error} /></div>;
   const entries = queue.data.entries;
   return (
@@ -135,11 +148,11 @@ export function NotesRest() {
             <ul class="rows rest-rows">
               {/* One row an entry: its title first, its state under it. The whole row is the link. */}
               {entries.map((e) => (
-                <li key={e.item_id} class="queue-line" data-item={e.item_id} data-state={e.deep_read}>
+                <li key={e.item_id} class="queue-line" {...queueMarks(e, queue.sure)}>
                   <a class="stack tight" href={queueHref(e)}>
                     <b class="title-clip" title={queueTitle(e)}>{queueTitle(e)}</b>
                     <span class="small quiet">
-                      <State dot={QUEUE_DOT[e.deep_read]}>{t(`queue.${e.deep_read}`)}</State>
+                      <QueueState e={e} sure={queue.sure} />
                     </span>
                   </a>
                 </li>

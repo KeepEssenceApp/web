@@ -204,6 +204,12 @@ label > .label { margin-bottom: 6px; }
 .dot.gold { background: var(--ke-gold); }
 .dot.gold-ring { background: transparent; border: 2px solid var(--ke-gold); }
 .dot.danger { background: var(--ke-danger); }
+/* The busy sign: a ring that turns. Only beside the one thing the core has just confirmed is being worked on
+   (a queue entry whose own claim holds, internal-qa#145). The words beside it say the same; with reduced motion the
+   ring stands still and keeps its darker arc, so it is still not the plain ring of "waiting". */
+.dot.busy { width: 11px; height: 11px; background: transparent; border: 2px solid var(--ke-line); border-top-color: var(--ke-text); animation: ke-busy 0.9s linear infinite; }
+@keyframes ke-busy { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .dot.busy { animation: none; } }
 /* The mark is never recoloured: the black file shows on light, the white one on dark. */
 .logo { display: block; }
 .logo-on-light { display: block; }
@@ -438,6 +444,8 @@ label > .label { margin-bottom: 6px; }
 .queue-title { font-weight: 600; overflow-wrap: anywhere; }
 /* The whole row opens the entry. */
 .queue-row { cursor: pointer; }
+/* The row the page was opened at (the link in "Added to the deep-dive queue"): said calmly, as an open row is. */
+.queue-row[data-landed="true"] { background: var(--ke-quiet); box-shadow: -10px 0 0 var(--ke-quiet), 10px 0 0 var(--ke-quiet); }
 .note-row { display: block; padding: 14px 0; border-top: 1px solid var(--ke-line); }
 .note-row b { font-size: var(--ke-size-item); }
 .note-row:hover b { text-decoration: underline; text-underline-offset: 3px; }

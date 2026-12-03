@@ -5,7 +5,7 @@ import { Shell } from "./components/Shell";
 import { Split } from "./components/Split";
 import { Loading, Said } from "./components/ui";
 import { lang as currentLang, langStore, setLang, t } from "./i18n";
-import { WIDE, errText, say, useMedia } from "./lib";
+import { WIDE, errText, say, useLoad, useMedia } from "./lib";
 import { AccountPage } from "./pages/AccountPage";
 import { AssistantsPage, type Section } from "./pages/AssistantsPage";
 import { Approve } from "./pages/Approve";
@@ -25,6 +25,19 @@ import { go, onLinkClick, useRoute } from "./router";
 import { accountEmail, digestUnread, dropSession, meta, refresh, session } from "./session";
 import type { Tier } from "./types";
 import { useStore } from "./store";
+
+/**
+ * Beside Notes, for an address that names a queue entry's row (`queueRowHref`): what that row opens, the deep read
+ * when the entry has one, otherwise the item. A queue that could not be read, or that no longer has the entry, leaves
+ * the item.
+ */
+function QueueRowPanel({ itemId }: { itemId: string }) {
+  const tick = useStore(refresh);
+  const queue = useLoad(api.queue, [tick]);
+  if (!queue.data && !queue.error) return <div class="page reading"><Loading /></div>;
+  const report = queue.data?.entries.find((e) => e.item_id === itemId)?.report;
+  return report ? <DeepReadPanel itemId={itemId} /> : <ItemPage id={itemId} back="/notes" panel />;
+}
 
 const SECTIONS: Section[] = ["assistants", "connect", "rules", "devices", "calendar", "notify", "account"];
 
@@ -155,14 +168,16 @@ export function App() {
       const read = seg[1] ? null : query.get("read");
       // A queue entry with no deep read yet opens as the item itself, still beside Notes.
       const item = seg[1] || read ? null : query.get("item");
+      // Opened at an entry's row (`queueRowHref`, internal-qa#145): the row is marked, and what it opens is beside the list.
+      const row = seg[1] || read || item ? null : query.get("row");
       body = (
         <Shell current="notes">
           <Split
             label={t("panel.note")}
             at={at}
             close="/notes"
-            list={<NotesPage beside selected={seg[1]} reading={read ?? item} />}
-            panel={seg[1] ? <NotePage key={seg[1]} id={seg[1]} panel /> : read ? <DeepReadPanel key={read} itemId={read} /> : item ? <ItemPage key={item} id={item} back="/notes" panel /> : <NotesRest />}
+            list={<NotesPage beside selected={seg[1]} reading={read ?? item ?? row} at={row} />}
+            panel={seg[1] ? <NotePage key={seg[1]} id={seg[1]} panel /> : read ? <DeepReadPanel key={read} itemId={read} /> : item ? <ItemPage key={item} id={item} back="/notes" panel /> : row ? <QueueRowPanel key={row} itemId={row} /> : <NotesRest />}
           />
         </Shell>
       );
@@ -185,7 +200,8 @@ export function App() {
   else if (page === "notes" && seg[1]) body = <Shell current="notes"><NotePage key={seg[1]} id={seg[1]} /></Shell>;
   // The same address on a narrow screen: the item as its page, with Notes as the way back.
   else if (page === "notes" && query.get("item")) body = <Shell current="notes"><ItemPage key={query.get("item")!} id={query.get("item")!} back="/notes" /></Shell>;
-  else if (page === "notes") body = <Shell current="notes"><NotesPage /></Shell>;
+  // Opened at an entry's row (`queueRowHref`): Notes, with that row in view and marked.
+  else if (page === "notes") body = <Shell current="notes"><NotesPage at={query.get("row")} /></Shell>;
   else body = <Shell current="today"><Today /></Shell>;
 
   return (

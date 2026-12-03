@@ -132,14 +132,14 @@ export const WATCH_FOR_MS = 20 * 60000;
  * 20 minutes, and once whenever the browser tab becomes visible again. Nothing runs once `on`
  * is false (the thing waited for has arrived).
  */
-export function useWatch(on: boolean, ask: () => void) {
+export function useWatch(on: boolean, ask: () => void, forMs = WATCH_FOR_MS) {
   const latest = useRef(ask);
   latest.current = ask;
   useEffect(() => {
     if (!on) return;
     const began = Date.now();
     const timer = window.setInterval(() => {
-      if (Date.now() - began > WATCH_FOR_MS) return window.clearInterval(timer);
+      if (Date.now() - began > forMs) return window.clearInterval(timer);
       if (document.visibilityState === "visible") latest.current();
     }, WATCH_EVERY_MS);
     const onVisible = () => {
@@ -150,7 +150,7 @@ export function useWatch(on: boolean, ask: () => void) {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [on]);
+  }, [on, forMs]);
 }
 
 // One unbroken word: `server_error`, `save_messages.failed`, `ECONNRESET`, `Error`.
@@ -294,15 +294,21 @@ export interface Said {
   id: number;
   text: string;
   action?: { label: string; run: () => void };
+  /**
+   * Where what the sentence is about can be seen. Followed once `when` has answered true (the core took the change the
+   * sentence speaks of), so that the page it leads to is not read before the change is there; not followed when it
+   * answers false.
+   */
+  link?: { label: string; href: string; when?: Promise<boolean> };
   bad?: boolean;
 }
 export const said = createStore<Said | null>(null);
 let sayTimer = 0;
-export function say(text: string, action?: Said["action"], bad = false): number {
+export function say(text: string, action?: Said["action"], bad = false, link?: Said["link"]): number {
   const id = Date.now();
-  said.set({ id, text, action, bad });
+  said.set({ id, text, action, link, bad });
   clearTimeout(sayTimer);
-  sayTimer = window.setTimeout(() => said.get()?.id === id && said.set(null), action ? 8000 : 5000);
+  sayTimer = window.setTimeout(() => said.get()?.id === id && said.set(null), action || link ? 8000 : 5000);
   return id;
 }
 export const sayError = (err: unknown) => say(errText(err), undefined, true);

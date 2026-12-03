@@ -171,7 +171,7 @@ function seed(opts = {}) {
     analysis: analysis(builtin, "例行版本更新：启动快了一些，修了几个缺陷，没有破坏性改动。", "新闻 · 约 400 字", ["冷启动快了约一成。"], "skippable", null, 3 * H) });
   put({ id: "it_unavail", title: "example.org 上的一个页面", site: "example.org", url: "https://example.org/members/only", created_at: ago(5 * H), content_unavailable: true,
     analysis: { unavailable: true, summary: "没取到内容", assistant: { id: builtin.id, name: builtin.name }, created_at: ago(4 * H) } });
-  S.queue.set("it_queued", { item_id: "it_queued", added_at: ago(90 * 60e3), deep_read: "waiting", report: null, went_at: null, fetched_at: null, entry: null });
+  S.queue.set("it_queued", { item_id: "it_queued", added_at: ago(90 * 60e3), report: null, went_at: null, fetched_at: null, entry: null });
 
   // Daily digests for the previous five days; yesterday's is unread.
   const worthPool = [
@@ -211,9 +211,10 @@ function seed(opts = {}) {
     });
     S.saved.set(day, ids.length + 2);
   }
-  S.queue.set("d2_q1", { item_id: "d2_q1", added_at: ago(2 * DAY), deep_read: "ready", went_at: ago(20 * H), fetched_at: ago(19 * H), entry: "https://agent.example.com/dive/abc",
+  S.queue.set("d2_q1", { item_id: "d2_q1", added_at: ago(2 * DAY), went_at: ago(20 * H), fetched_at: ago(19 * H), entry: "https://agent.example.com/dive/abc",
     report: { read: "文章比较了三种做法：按请求键去重、按内容去重、按版本号拒绝旧的交回。作者的结论是按内容去重最省事，但要求结果是确定的。", found: "另外查了两篇相关的文章：一篇讲租约的时钟漂移，一篇讲幂等键该存多久。两篇都同意「期限要比最慢的一次处理长」。", questions: ["结果不确定（比如带时间戳）时，按内容去重还成立吗？", "幂等键存 7 天的依据是什么？", "续期失败时该放弃还是做完再交？"], assistant: { id: adu.id, name: adu.name } } });
-  S.queue.set("d3_q1", { item_id: "d3_q1", added_at: ago(5 * H), deep_read: "reading", report: null, went_at: null, fetched_at: null, entry: null });
+  // Being read: the deep-read assistant holds a claim on this entry that has not expired.
+  S.queue.set("d3_q1", { item_id: "d3_q1", added_at: ago(5 * H), report: null, went_at: null, fetched_at: null, entry: null, claim_id: "cl_seed", claim_by: adu.id, claim_expires_at: Date.now() + 25 * 60e3 });
 
   // Notes.
   const note = (id, daysAgo, title, body, sources, itemId) => {
@@ -291,8 +292,13 @@ function digestOut(d) {
   return { day: d.day, read: d.read, counts: { saved: d.saved, worth: worth.length }, summary: d.summary, worth, rest, question: d.question, assistant: d.assistant,
     previous_day: i > 0 ? days[i - 1] : null, next_day: i < days.length - 1 ? days[i + 1] : null };
 }
+// The state of one queue entry, worked out when it is read, the way the core does (its `queueView`): ready when the
+// entry has its deep read; else none when nobody is set to do deep reads; else reading only while this entry's own
+// claim has not expired; else waiting. Nothing about an assistant (that it came lately, that it holds other claims)
+// goes into it.
+const queueState = (e) => (e.report ? "ready" : !S.settings.roles.deep_read ? "none" : e.claim_id && e.claim_expires_at > Date.now() ? "reading" : "waiting");
 function queueOut(e) {
-  return { item_id: e.item_id, title: S.items.get(e.item_id)?.title ?? "", added_at: e.added_at, deep_read: e.deep_read, report: e.report, went_at: e.went_at, fetched_at: e.fetched_at, entry: e.entry };
+  return { item_id: e.item_id, title: S.items.get(e.item_id)?.title ?? "", added_at: e.added_at, deep_read: queueState(e), report: e.report, went_at: e.went_at, fetched_at: e.fetched_at, entry: e.entry };
 }
 function markOf(day) {
   if (day > today()) return "future";
@@ -555,7 +561,7 @@ on("POST", "/v1/digests/:day/read", "read", (c) => { getDigest(c.p.day).read = t
 on("GET", "/v1/deep-read-queue", "read", () => [200, { entries: [...S.queue.values()].sort((a, b) => b.added_at.localeCompare(a.added_at)).map(queueOut) }]);
 on("PUT", "/v1/deep-read-queue/:item_id", "read", (c) => {
   const it = getItem(c.p.item_id);
-  if (!S.queue.has(it.id)) S.queue.set(it.id, { item_id: it.id, added_at: ago(0), deep_read: S.settings.roles.deep_read ? "waiting" : "none", report: null, went_at: null, fetched_at: null, entry: null });
+  if (!S.queue.has(it.id)) S.queue.set(it.id, { item_id: it.id, added_at: ago(0), report: null, went_at: null, fetched_at: null, entry: null });
   return [200, queueOut(S.queue.get(it.id))];
 });
 on("DELETE", "/v1/deep-read-queue/:item_id", "read", (c) => { S.queue.delete(c.p.item_id); return [204]; });
@@ -719,6 +725,8 @@ on("GET", "/v1/assistants", "read", (c) => [200, { assistants: S.assistants, con
 function removeAssistant(a) {
   S.assistants = S.assistants.filter((x) => x !== a);
   for (const k of Object.keys(S.settings.roles)) if (S.settings.roles[k] === a.id) S.settings.roles[k] = null;
+  // Its claims are released at once, as the core does.
+  for (const e of S.queue.values()) if (e.claim_by === a.id) { e.claim_id = null; e.claim_by = null; e.claim_expires_at = null; }
 }
 on("PATCH", "/v1/assistants/:id", "manage", (c) => {
   const a = assistantById(c.p.id) ?? fail(404, "not_found"); onlyKeys(c.body, ["name", "steps"]);
@@ -875,6 +883,29 @@ on("POST", "/__test/item-age", null, (c) => {
   need(Number.isFinite(c.body.days) && c.body.days >= 0);
   it.created_at = ago(c.body.days * DAY); delete it.term_from;
   return [200, itemOut(it, true)];
+});
+// The deep-read assistant's side of one queue entry (internal-qa#145), which the web never calls itself.
+// claim: as the core's claim_work does for deep reads, only the assistant set to do deep reads gets the entry, and only
+// when it is waiting with no claim that still holds; the claim lasts `ms` (30 minutes when not given). `claimed` says
+// whether it was taken. release: the claim is handed back. report: the deep read is handed in.
+on("POST", "/__test/queue-claim", null, (c) => {
+  const e = S.queue.get(c.body.item_id) ?? fail(404, "not_found");
+  const reader = S.settings.roles.deep_read;
+  if (!reader || queueState(e) !== "waiting") return [200, { claimed: false, entry: queueOut(e) }];
+  e.claim_id = rid("cl", 6); e.claim_by = reader; e.claim_expires_at = Date.now() + (Number(c.body.ms) || 30 * 60e3);
+  return [200, { claimed: true, entry: queueOut(e) }];
+});
+on("POST", "/__test/queue-release", null, (c) => {
+  const e = S.queue.get(c.body.item_id) ?? fail(404, "not_found");
+  e.claim_id = null; e.claim_by = null; e.claim_expires_at = null;
+  return [200, { entry: queueOut(e) }];
+});
+on("POST", "/__test/queue-report", null, (c) => {
+  const e = S.queue.get(c.body.item_id) ?? fail(404, "not_found");
+  const a = assistantById(e.claim_by ?? S.settings.roles.deep_read) ?? fail(409, "conflict");
+  e.report = { read: "读出来的：" + (S.items.get(e.item_id)?.title ?? ""), found: "", questions: [], assistant: { id: a.id, name: a.name } };
+  e.claim_id = null; e.claim_by = null; e.claim_expires_at = null;
+  return [200, { entry: queueOut(e) }];
 });
 // A slow core (every /v1 answer waits `ms`), and one answer that fails, to see what the app shows meanwhile.
 // Time passes: every download address handed out so far is past its five minutes.
