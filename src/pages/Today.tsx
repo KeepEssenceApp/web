@@ -2,13 +2,13 @@ import { api } from "../api";
 import { AnalysisCard, WaitingRow, itemActions } from "../components/Cards";
 import { calendarHref } from "../calendar-link";
 import { CalendarDots } from "../components/CalendarDots";
+import { FirstRun, useFirstRun } from "../components/FirstRun";
 import { Inbox } from "../components/Inbox";
 import { AccountLink, HelpLinks, PageHead } from "../components/Shell";
-import { Start } from "./StartPage";
 import { opens } from "../components/Split";
 import { Loading } from "../components/ui";
 import { t } from "../i18n";
-import { useLoad, useWatch } from "../lib";
+import { say, useLoad, useWatch } from "../lib";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
 import { refresh } from "../session";
 import type { Item } from "../types";
@@ -71,6 +71,17 @@ export function Today({ selected }: { selected?: string }) {
   // brings the list back, clears the error and tells the column beside Today (`landed`: an answer after none).
   // Never on together with the one above: a failed read has no list.
   useWatch(!!items.error, askAgain);
+  // An account that has never saved anything is led to its first save by a layer of its own, not by the list (a proposal:
+  // internal-qa#105 F06, project open #86). While that layer has not been closed the list asks again quietly, so a first
+  // item saved somewhere else (the Share menu, the extension) is here without a reload: the core has it, which is what
+  // ends the first run. A save made on this page says its own sentence and reloads the list, and does not come this way.
+  const run = useFirstRun(empty === "start");
+  const firstLanded = (next: Item[]) => {
+    if (!next.length) return;
+    say(t("first.arrived"));
+    refresh.set((n) => n + 1);
+  };
+  useWatch(run.view.view !== "none", () => items.poll(firstLanded));
 
   return (
     <div class="page today">
@@ -85,8 +96,13 @@ export function Today({ selected }: { selected?: string }) {
         <Loading error={items.error} />
       ) : (
         <>
-          {/* An account that has never saved anything is shown how a day goes, not one bare sentence. */}
-          {empty === "start" && <Start inline />}
+          {/* An account that has never saved anything: the list says so in one sentence and stays clear. How to save
+              the first item is the first-run layer's to say, and Getting started holds the whole guide. */}
+          {empty === "start" && (
+            <p class="sentence" data-testid="today-empty">
+              {t("today.never")}
+            </p>
+          )}
           {/* The calendar has not answered: it is not yet known what an empty list means (QA #44). */}
           {empty === "pending" && (
             <p class="sentence quiet" aria-busy="true" data-testid="today-empty-pending">
@@ -163,6 +179,8 @@ export function Today({ selected }: { selected?: string }) {
         <AccountLink place="today" />
         <HelpLinks place="today" />
       </p>
+      {/* The first-run layer lies over the page; the two controls below stay where they always are, and it presses them. */}
+      <FirstRun run={run} />
       {/* The two ways to save stay at the foot of the screen, where a thumb is: a bar of its own, above the phone's. */}
       <Inbox />
     </div>

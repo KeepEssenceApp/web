@@ -6,6 +6,12 @@ import { combine, imageLongEdge, PICKER_ACCEPT, saveFile, saveText, type Outcome
 import { meta } from "../session";
 import { useStore } from "../store";
 
+/**
+ * The two controls of the inbox that is on the page, for the first-run layer: it offers the same two presses and holds
+ * no way to save of its own. Each is called within the user's press, so the browser treats it as that press.
+ */
+export const inboxControls: { paste?: () => void; open?: () => void } = {};
+
 const ext = (type: string) => (type.split("/")[1] ?? "png").replace(/[^a-z0-9]/gi, "").slice(0, 5) || "png";
 
 /**
@@ -179,6 +185,16 @@ export function Inbox() {
     }
     await send(body, pictures);
   }
+
+  inboxControls.paste = () => void fromClipboard();
+  inboxControls.open = openBoxByUser;
+  useEffect(
+    () => () => {
+      delete inboxControls.paste;
+      delete inboxControls.open;
+    },
+    [],
+  );
 
   return (
     <section

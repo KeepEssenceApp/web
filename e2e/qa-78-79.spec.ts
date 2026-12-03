@@ -1,22 +1,28 @@
 // QA #78: feedback from inside the app. QA #79: a new account is shown how to use it.
 import { expect, test } from "@playwright/test";
-import { FAKE, reset, signIn, state, openInbox } from "./helpers";
+import { FAKE, closeFirstRun, reset, signIn, state, openInbox } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed and state");
 
-test("QA #79: an account that has never saved anything sees how a day goes, with the ways to save", async ({ page, request }) => {
+// As QA #79 left it (D40), Today's list held the whole guide for such an account. internal-qa#105 F06 moves the first run
+// into a layer of its own (`qa-105-first-run.spec.ts`): the guide is not in Today's list, and is whole on its own page.
+test("QA #79: an account that has never saved anything is told how to start, and the whole guide is on Getting started, not in Today's list", async ({ page, request }) => {
   await reset(request, { empty: true });
   await signIn(page, "/");
-  const start = page.getByTestId("start");
-  await expect(start).toBeVisible();
-  await expect(start.locator(".start-steps li")).toHaveCount(5);
-  await expect(start.locator(".start-ways dt")).toHaveText(["在这个网页上", "安卓", "iPhone", "浏览器扩展（Chrome、Edge、Brave）"]);
-  await expect(page.getByTestId("today-empty")).toHaveCount(0);
-  // The first save: the guide makes way for the item.
+  await closeFirstRun(page);
+  await expect(page.getByTestId("start")).toHaveCount(0);
+  await expect(page.getByTestId("today-empty")).toHaveText("还没有存入过任何东西。");
+  // The first save: the sentence makes way for the item.
   await openInbox(page);
   await page.locator(".inbox-box").fill("第一条");
   await page.locator(".inbox-box").press("Meta+Enter");
-  await expect(start).toHaveCount(0);
+  await expect(page.locator(".waiting")).toHaveCount(1);
+  await expect(page.getByTestId("today-empty")).toHaveCount(0);
+  // The whole guide, with every way to save, on its own page.
+  await page.goto("/start");
+  const start = page.getByTestId("start");
+  await expect(start.locator(".start-steps li")).toHaveCount(5);
+  await expect(start.locator(".start-ways dt")).toHaveText(["在这个网页上", "安卓", "iPhone", "浏览器扩展（Chrome、Edge、Brave）"]);
 });
 
 test("QA #79: the guide stays reachable, and an account with items is not shown it on Today", async ({ page, request, isMobile }) => {
