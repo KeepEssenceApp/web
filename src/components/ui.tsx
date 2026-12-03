@@ -105,7 +105,7 @@ export function Said() {
       {place ? (
         <span>
           {s.text.slice(0, place.at)}
-          <button class="link" type="button" data-testid="said-place" onClick={() => place.show(s.id)}>
+          <button class="link" type="button" data-testid="said-place" onClick={place.show}>
             {place.label}
           </button>
           {s.text.slice(place.at + place.label.length)}

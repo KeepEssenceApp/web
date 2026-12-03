@@ -4,8 +4,8 @@ import { api } from "../api";
 import { markWords } from "../destination";
 import { shared, t } from "../i18n";
 import { waitingLifeOf } from "../item-life";
-import { isTouch, say, sayError, type Said } from "../lib";
-import { destinationOf, show } from "../shown";
+import { isTouch, say, sayError } from "../lib";
+import { destinationOf, forget, show, type Destination } from "../shown";
 import { meta, refresh } from "../session";
 import { createStore, useStore } from "../store";
 import type { Analysis, Item, Signal } from "../types";
@@ -37,8 +37,10 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
     after();
     refresh.set((n) => n + 1);
   };
-  // `place`: the group the sentence says the item is in now, pressed in the sentence to be shown there (internal-qa#145).
-  const step = (id: string, change: Change, call: () => Promise<unknown>, sentence: string, undo?: { change: Change; call: () => Promise<unknown>; sentence: string }, place?: Said["place"]) => {
+  // `place`: the group the sentence says the item is in now (`to`), and where its name stands in the sentence (internal-qa#145).
+  const step = (id: string, change: Change, call: () => Promise<unknown>, sentence: string, undo?: { change: Change; call: () => Promise<unknown>; sentence: string }, place?: { label: string; at: number; to: Destination }) => {
+    // Something else is done with an item: a group's name pressed in an earlier sentence and not met yet is void.
+    forget();
     optimistic?.(id, change);
     lastChange.set((p) => ({ id, change, n: (p?.n ?? 0) + 1 }));
     const sent = call().then(
@@ -57,11 +59,17 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
       sentence,
       undo && {
         label: t("action.restore"),
-        // A restore pressed before the core answered waits for that answer first.
-        run: () => void sent.then((ok) => ok && step(id, undo.change, undo.call, undo.sentence)),
+        // A restore pressed before the core answered waits for that answer first. The mark is being taken back from the
+        // moment it is pressed: the group's name pressed before it leads nowhere any more.
+        run: () => {
+          forget();
+          void sent.then((ok) => ok && step(id, undo.change, undo.call, undo.sentence));
+        },
       },
       false,
-      place,
+      // The name leads to the item's row once this very mark has its answer: at once when the list has the row already,
+      // with the core's answer when the row comes later, and not at all when the core refuses.
+      place && { label: place.label, at: place.at, show: () => show(place.to, id, sent) },
     );
     return sent;
   };
@@ -82,7 +90,7 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
       },
       words.text,
       clear(id),
-      to && words.place ? { ...words.place, show: (sentence) => show(to, id, sentence) } : undefined,
+      to && words.place ? { ...words.place, to } : undefined,
     );
   };
   return {

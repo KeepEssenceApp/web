@@ -296,9 +296,9 @@ export interface Said {
   action?: { label: string; run: () => void };
   /**
    * The group the sentence says the thing is in now (internal-qa#145). Its name stands in `text` from `at` on and can be
-   * pressed there: `show` opens the group and brings the thing's row into view. It is given the sentence's `id`.
+   * pressed there: `show` opens the group and brings the thing's row into view.
    */
-  place?: { label: string; at: number; show: (id: number) => void };
+  place?: { label: string; at: number; show: () => void };
   bad?: boolean;
 }
 export const said = createStore<Said | null>(null);

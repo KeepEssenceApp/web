@@ -3,7 +3,6 @@
 import type { RefObject } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import type { Found, Group } from "./destination";
-import { said } from "./lib";
 import { go } from "./router";
 import { createStore, useStore } from "./store";
 
@@ -36,25 +35,39 @@ export function destinationOf(id: string): Destination | null {
 }
 
 /**
- * The row the user asked to be shown, by pressing the group's name in a sentence. `said` is that sentence: the request
- * lasts as long as the sentence is on the screen, so one that could not be met (the core refused the mark, and the item
- * never came into the group) does not open anything later.
+ * The row the user asked to be shown, by pressing the group's name in the sentence about a mark. The press is kept until
+ * that mark has its answer, however long the core takes: the sentence goes after its eight seconds, the press does not go
+ * with it (QA's return on internal-qa#145: a mark answered after 9.5 s left the row folded away). It is void when the core
+ * refuses the mark, when the user has left the list by the time the answer comes (`show`), and when the user does
+ * something else with an item before it was met (`forget`), so that it opens nothing later.
  */
-export const wanted = createStore<{ group: Group; id: string; said: number } | null>(null);
+export const wanted = createStore<{ group: Group; id: string } | null>(null);
+
+/** The user did something else with an item (marked one, took a mark back): a press that was not met yet is void. */
+export const forget = () => wanted.set(null);
 
 /**
- * Pressed on the group's name: ask for the row. While a list that holds the item is on the screen the address stays as
- * it is; when the user has left the list meanwhile, the page goes back to where it was.
+ * Pressed on the group's name: ask for the row. `sent` is the mark the sentence is about: true once the core has taken
+ * it, false when it refused. While a list that holds the item is on the screen the address stays as it is; when the user
+ * has left the list meanwhile, the page goes back to where it was.
  */
-export function show(to: Destination, id: string, sentence: number) {
-  wanted.set({ group: to.group, id, said: sentence });
-  if (!destinationOf(id)) go(to.at);
+export function show(to: Destination, id: string, sent: Promise<boolean>) {
+  const want = { group: to.group, id };
+  wanted.set(want);
+  const here = !!destinationOf(id);
+  if (!here) go(to.at);
+  void sent.then((ok) => {
+    if (wanted.get() !== want) return;
+    // Refused: the item does not come into the group, and this press must not wait for a later mark of it.
+    // Taken, but the list the press was made beside is gone from the screen: there is nothing to open, now or on the way back.
+    if (!ok || (here && !destinationOf(id))) wanted.set(null);
+  });
 }
 
 /**
  * The list's side. Once the row that was asked for is in this list's group (`has`), the group is opened, and the row is
- * brought into view and takes the keyboard. The row may come a moment after the press: a mark made in the panel beside
- * the list reaches the list with the core's answer.
+ * brought into view and takes the keyboard. The row may come after the press, and after the sentence has gone: a mark
+ * made in the panel beside the list reaches the list with the core's answer.
  */
 export function useShown(group: Group, has: (id: string) => boolean, box: RefObject<HTMLDetailsElement>, row: (id: string) => string) {
   const want = useStore(wanted);
@@ -63,7 +76,7 @@ export function useShown(group: Group, has: (id: string) => boolean, box: RefObj
     if (!here) return;
     wanted.set(null);
     const details = box.current;
-    if (!details || said.get()?.id !== here.said) return;
+    if (!details) return;
     details.open = true;
     reveal(details.querySelector<HTMLElement>(row(here.id)));
   }, [here]);

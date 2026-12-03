@@ -42,6 +42,30 @@ async function expectFound(row: Locator) {
 }
 const isOpen = (box: Locator) => box.evaluate((el) => (el as HTMLDetailsElement).open);
 
+/**
+ * Holds the mark of one item for `ms` before it reaches the core: that request only, everything else is as fast as ever.
+ * Says how the core answered it (`status`), and how often Today's list or the digest was read after that answer (`reread`).
+ */
+async function holdMark(page: Page, id: string, ms: number) {
+  const seen = { status: null as number | null, reread: 0 };
+  await page.route(`**/v1/items/${id}/signal`, async (route) => {
+    if (route.request().method() === "PUT") await new Promise((r) => setTimeout(r, ms));
+    await route.continue();
+  });
+  page.on("response", (res) => {
+    const path = new URL(res.url()).pathname;
+    const method = res.request().method();
+    if (method === "PUT" && path === `/v1/items/${id}/signal`) seen.status = res.status();
+    else if (seen.status !== null && method === "GET" && (path === "/v1/items" || path.startsWith("/v1/digests/"))) seen.reread++;
+  });
+  return seen;
+}
+/** The core has answered the held mark, and the list has been read again since. */
+async function answered(seen: { status: number | null; reread: number }, status: number) {
+  await expect.poll(() => seen.status, { timeout: 20000 }).toBe(status);
+  await expect.poll(() => seen.reread, { timeout: 20000 }).toBeGreaterThan(0);
+}
+
 test.describe("Today, pressed on the card", () => {
   test("Seen: the sentence names Handled today; pressing the name opens the group at the item's row; the sentence keeps its way back", async ({ page }) => {
     await signIn(page);
@@ -209,6 +233,166 @@ test.describe("Today on a wide screen, pressed in the column beside the list", (
     await expect(sentence(page)).toHaveText("标了看过了。");
     await expect(place(page)).toHaveCount(0);
     await expect(restore(page)).toBeVisible();
+  });
+});
+
+// QA's return on web#89 `47290225` (internal-qa#145, 7375453191; Project 7375494826): the name was pressed beside the list, the
+// core took the mark after 9.5 s, and the row stayed folded away, because the press went with the sentence after its eight
+// seconds. The press is kept until that mark has its answer.
+test.describe("the core answers after the sentence has gone (9.5 s)", () => {
+  test.beforeEach(() => {
+    test.setTimeout(60000);
+  });
+  const NO_COLUMN = "a narrow screen has no column beside the list: there the mark is pressed on the card, whose row is in the group from the press on (the two card cases)";
+
+  test("beside the list, the mark is taken: the name pressed before is met then, at the same item's row", async ({ page }) => {
+    test.skip(!isWide(page), NO_COLUMN);
+    await signIn(page, "/item/it_know");
+    await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
+    const mark = await holdMark(page, "it_know", 9500);
+    await press(panel(page), "看过了");
+    await expect(sentence(page)).toHaveText("标了看过了，已移到「今天处理过的」。");
+    await place(page).click();
+    // The sentence goes after its eight seconds. The core has not answered: the card is where it was, the group is shut.
+    await expect(page.locator(".said")).toHaveCount(0, { timeout: 12000 });
+    expect(mark.status).toBeNull();
+    await expect(card(page, "it_know")).toBeVisible();
+    expect(await isOpen(handledBox(page))).toBe(false);
+
+    await answered(mark, 204);
+    await expectFound(handledRow(page, "it_know"));
+    expect(await isOpen(handledBox(page))).toBe(true);
+    await expect(handledRow(page, "it_know")).toHaveAttribute("aria-current", "true");
+    await expect(handledRow(page, "it_know")).toContainText("你标的：看过了");
+    await expect(page.locator("[data-found]")).toHaveCount(1);
+    await expect(page).toHaveURL(/\/item\/it_know$/);
+    await expect(panel(page).getByTestId("item-state")).toContainText("看过了");
+  });
+
+  test("beside the list, the mark is refused: rolled back, the reason said, nothing opened; a later mark of another item leads to that item only", async ({ page, request }) => {
+    test.skip(!isWide(page), NO_COLUMN);
+    await signIn(page, "/item/it_know");
+    await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
+    await request.post("/__test/fail-next", { data: { method: "PUT", path: "^/v1/items/it_know/signal$" } });
+    const mark = await holdMark(page, "it_know", 9500);
+    await press(panel(page), "看过了");
+    await place(page).click();
+    await expect(page.locator(".said")).toHaveCount(0, { timeout: 12000 });
+    expect(mark.status).toBeNull();
+
+    await answered(mark, 500);
+    await expect(page.locator(".said.bad")).toBeVisible();
+    await expect(place(page)).toHaveCount(0);
+    await expect(panel(page).getByTestId("item-state")).toHaveCount(0);
+    await expect(card(page, "it_know")).toBeVisible();
+    await expect(handledRow(page, "it_know")).toHaveCount(0);
+    expect(await isOpen(handledBox(page))).toBe(false);
+    await expect(page.locator("[data-found]")).toHaveCount(0);
+
+    // Another item is marked: that alone opens nothing. Its own name, pressed, leads to it and to nothing else.
+    await press(card(page, "it_skip"), "不感兴趣");
+    await expect(sentence(page)).toHaveText("标了不感兴趣，已移到「今天处理过的」。");
+    await expect(handledRow(page, "it_skip")).toHaveCount(1);
+    expect(await isOpen(handledBox(page))).toBe(false);
+    await place(page).click();
+    await expectFound(handledRow(page, "it_skip"));
+    await expect(page.locator("[data-found]")).toHaveCount(1);
+    await expect(handledRow(page, "it_know")).toHaveCount(0);
+  });
+
+  test("on the card, the mark is taken: the row is in the group from the press on, the name leads to it at once, and the answer leaves it there", async ({ page }) => {
+    await signIn(page);
+    const mark = await holdMark(page, "it_know", 9500);
+    await press(card(page, "it_know"), "看过了");
+    await place(page).click();
+    await expectFound(handledRow(page, "it_know"));
+    expect(mark.status).toBeNull();
+    await expect(page.locator(".said")).toHaveCount(0, { timeout: 12000 });
+
+    await answered(mark, 204);
+    await expect(handledRow(page, "it_know")).toBeVisible();
+    await expect(handledRow(page, "it_know")).toContainText("你标的：看过了");
+    expect(await isOpen(handledBox(page))).toBe(true);
+    await expect(card(page, "it_know")).toHaveCount(0);
+  });
+
+  test("on the card, the mark is refused: the row leaves the group, the card is back, the reason is said; a later mark of another item leads to that item only", async ({ page, request }) => {
+    await signIn(page);
+    await request.post("/__test/fail-next", { data: { method: "PUT", path: "^/v1/items/it_know/signal$" } });
+    const mark = await holdMark(page, "it_know", 9500);
+    await press(card(page, "it_know"), "看过了");
+    await place(page).click();
+    await expectFound(handledRow(page, "it_know"));
+
+    await answered(mark, 500);
+    await expect(page.locator(".said.bad")).toBeVisible();
+    await expect(place(page)).toHaveCount(0);
+    await expect(card(page, "it_know")).toBeVisible();
+    await expect(handledRow(page, "it_know")).toHaveCount(0);
+    await expect(page.locator("[data-found]")).toHaveCount(0);
+
+    await press(card(page, "it_skip"), "不感兴趣");
+    await expect(sentence(page)).toHaveText("标了不感兴趣，已移到「今天处理过的」。");
+    await expect(handledRow(page, "it_skip")).toHaveCount(1);
+    await expect(page.locator("[data-found]")).toHaveCount(0);
+    await place(page).click();
+    await expectFound(handledRow(page, "it_skip"));
+    await expect(page.locator("[data-found]")).toHaveCount(1);
+    await expect(handledRow(page, "it_know")).toHaveCount(0);
+  });
+});
+
+// Project's addition to the return (7375494826, point 3): the press is void when, before the core answers, the user takes
+// the mark back or marks another item; and nothing is opened for a list the user has left by then.
+test.describe("the name pressed, and then something else is done before the core answers", () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) < 1100, "the row comes later than the press only beside the list, on a wide screen");
+
+  test("Restore, pressed in the sentence: the mark is taken back once the core has taken it, and nothing is opened", async ({ page }) => {
+    await signIn(page, "/item/it_know");
+    await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
+    const mark = await holdMark(page, "it_know", 2500);
+    await press(panel(page), "看过了");
+    await place(page).click();
+    await restore(page).click();
+    await answered(mark, 204);
+    await expect(page.locator(".said")).toHaveText("已挽回。");
+    await expect(card(page, "it_know")).toBeVisible();
+    await expect(handledRow(page, "it_know")).toHaveCount(0);
+    expect(await isOpen(handledBox(page))).toBe(false);
+    await expect(page.locator("[data-found]")).toHaveCount(0);
+  });
+
+  test("another item is marked: the earlier item comes into the group with the core's answer, and the group stays shut", async ({ page }) => {
+    await signIn(page, "/item/it_know");
+    await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
+    const mark = await holdMark(page, "it_know", 2500);
+    await press(panel(page), "看过了");
+    await place(page).click();
+    await press(card(page, "it_skip"), "不感兴趣");
+    await expect(sentence(page)).toHaveText("标了不感兴趣，已移到「今天处理过的」。");
+    await answered(mark, 204);
+    await expect(handledRow(page, "it_know")).toHaveCount(1);
+    await expect(handledRow(page, "it_skip")).toHaveCount(1);
+    expect(await isOpen(handledBox(page))).toBe(false);
+    await expect(page.locator("[data-found]")).toHaveCount(0);
+  });
+
+  test("the user leaves Today: nothing is opened when the core answers, nor on the way back", async ({ page }) => {
+    await signIn(page, "/item/it_know");
+    await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
+    const mark = await holdMark(page, "it_know", 2500);
+    await press(panel(page), "看过了");
+    await place(page).click();
+    await page.locator('nav a[href="/digest"]').first().click();
+    await expect(page.locator("article[data-day]")).toBeVisible();
+    await expect.poll(() => mark.status, { timeout: 20000 }).toBe(204);
+    await expect(page).toHaveURL(/\/digest$/);
+
+    await page.locator('nav a[href="/"]').first().click();
+    await expect(handledBox(page)).toBeVisible();
+    await expect(handledRow(page, "it_know")).toHaveCount(1);
+    expect(await isOpen(handledBox(page))).toBe(false);
+    await expect(page.locator("[data-found]")).toHaveCount(0);
   });
 });
 
