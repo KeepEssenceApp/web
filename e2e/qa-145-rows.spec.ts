@@ -619,16 +619,19 @@ const B_TEXT = "蓝杯刻度草图\n杯壁上每隔五十毫升画一道线。";
 
 /**
  * Makes the day's two counts: `older` more saves that lie under the seed's items (each is made a day and a bit old, so the rows
- * the case watches stay at the top), `analysed` of them analysed at once, and then B, the newest save. With the seed (7 saved
- * today, 2 waiting) the bar says `7 + older + 1` saved and `2 + older - analysed + 1` waiting.
+ * the case watches stay near the top), `analysed` of them analysed at once, then B, and then `newer` saves that lie over B (so
+ * that B and A are that many rows down, and on the screen when the column is scrolled). With the seed (7 saved today, 2
+ * waiting) the bar says `7 + older + 1 + newer` saved and `2 + older - analysed + 1 + newer` waiting.
  */
-async function fill(page: Page, request: APIRequestContext, older: number, analysed = 0): Promise<string> {
+async function fill(page: Page, request: APIRequestContext, older: number, analysed = 0, newer = 0): Promise<string> {
   for (let n = 1; n <= older; n++) {
     const id = await saveText(page, request, filler(n));
     expect((await request.post("/__test/item-age", { data: { item_id: id, days: 1 + n / 1000 } })).ok()).toBe(true);
     if (n <= analysed) expect((await request.post("/__test/analyse", { data: { item_id: id } })).ok()).toBe(true);
   }
-  return saveText(page, request, B_TEXT);
+  const B = await saveText(page, request, B_TEXT);
+  for (let n = 1; n <= newer; n++) await saveText(page, request, filler(older + n));
+  return B;
 }
 
 /** The two counts, as the bar's first cell says them. */
@@ -700,21 +703,28 @@ test.describe("internal-qa#145: the status bar above the list is as high whateve
   test.use({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
   test.skip(({ isMobile }) => isMobile, "the two-column layout is for wide screens");
 
-  for (const start of [0, 550]) {
-    test(`QA's sample, 22 saved today and 17 waiting, then 16, the list column ${start} px down: the bar keeps its height and its lines, and A and B stay where they are`, async ({ page, request }) => {
+  // From the top B and A are the first two rows. For the column scrolled 550 px down, four of the fifteen saves are made after B,
+  // so B and A are the fifth and sixth rows: on the screen in all three frames there too.
+  for (const { start, newer } of [
+    { start: 0, newer: 0 },
+    { start: 550, newer: 4 },
+  ]) {
+    test(`QA's sample, 22 saved today and 17 waiting, then 16, the list column ${start} px down: the bar keeps its height and its lines, and A and B stay where they are on the screen`, async ({ page, request }) => {
       await page.clock.install();
       await signIn(page);
-      const B = await fill(page, request, 14);
+      const B = await fill(page, request, 14 - newer, 0, newer);
       await page.goto(`/item/${A}`);
       await expect(row(page, B)).toBeVisible();
       await expect(panel(page).locator(`[data-open-item="${A}"]`)).toBeVisible();
       const { f1, f3 } = await throughThreeStates(page, request, { start, before: "今天存入了 22 条 · 17 条在等", after: "今天存入了 22 条 · 16 条在等" });
-      // B is the newest save and A the next: the two rows at the top of the list.
-      expect(f1.order.slice(0, 2)).toEqual([B, A]);
+      expect(f1.order.slice(newer, newer + 2)).toEqual([B, A]);
       expect(f1.order).toHaveLength(21);
-      for (const id of [A, B]) expect(Math.abs(f3.at[id].y - f1.at[id].y), `${id}: ${f1.at[id].y} → ${f3.at[id].y}`).toBeLessThanOrEqual(1);
-      // From the top, A and B are on the screen in all three frames.
-      if (start === 0) for (const id of [A, B]) await expect(row(page, id)).toBeInViewport();
+      for (const id of [A, B]) {
+        expect(Math.abs(f3.at[id].y - f1.at[id].y), `${id}: ${f1.at[id].y} → ${f3.at[id].y}`).toBeLessThanOrEqual(1);
+        // Both are inside the list column and over the two ways to save, in the first frame and in the last.
+        await expect(row(page, id)).toBeInViewport({ ratio: 1 });
+        for (const f of [f1, f3]) expect(f.at[id].y, `${id} is under the top of the window`).toBeGreaterThanOrEqual(0);
+      }
       test.info().annotations.push({ type: "frames", description: JSON.stringify({ start, bar: [f1.bar, f3.bar], A: [f1.at[A], f3.at[A]], B: [f1.at[B], f3.at[B]], scroll: [f1.scroll, f3.scroll] }) });
     });
   }

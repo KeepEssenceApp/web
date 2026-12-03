@@ -473,16 +473,29 @@ test.describe("QA #19: titles", () => {
     await page.reload();
 
     // In the list: at most two lines, the cut marked by the browser's ellipsis, the whole title one hover away. Beside the panel
-    // Today's row gives the title one line, so that a title that changes cannot change the row's height (internal-qa#145).
-    const lines = besidePanel(page) ? 1 : 2;
+    // Today's row gives the title one line, so that a title that changes cannot change the row's height (internal-qa#145): a
+    // line that does not wrap and is cut at the row's edge, where the other lists clamp at their second line.
+    const beside = besidePanel(page);
     const title = page.locator(`[data-item="${id}"] a.title-clip`);
     await expect(title).toHaveAttribute("title", LONG);
     await expect(title).toHaveText(LONG);
     const clip = await title.evaluate((el) => {
       const cs = getComputedStyle(el);
-      return { clamp: cs.getPropertyValue("-webkit-line-clamp"), overflow: cs.overflowY, ellipsis: cs.textOverflow, cut: el.scrollHeight > el.clientHeight + 1, lines: Math.round(el.clientHeight / parseFloat(cs.lineHeight)) };
+      return {
+        clamped: cs.display === "-webkit-box" || cs.display === "flow-root" ? cs.getPropertyValue("-webkit-line-clamp") : "no",
+        oneLine: cs.whiteSpace === "nowrap",
+        overflow: cs.overflowY,
+        ellipsis: cs.textOverflow,
+        cutDown: el.scrollHeight > el.clientHeight + 1,
+        cutAcross: el.scrollWidth > el.clientWidth + 1,
+        lines: Math.round(el.clientHeight / parseFloat(cs.lineHeight)),
+      };
     });
-    expect(clip).toEqual({ clamp: String(lines), overflow: "hidden", ellipsis: "ellipsis", cut: true, lines });
+    expect(clip).toEqual(
+      beside
+        ? { clamped: "no", oneLine: true, overflow: "hidden", ellipsis: "ellipsis", cutDown: false, cutAcross: true, lines: 1 }
+        : { clamped: "2", oneLine: false, overflow: "hidden", ellipsis: "ellipsis", cutDown: true, cutAcross: false, lines: 2 },
+    );
 
     // On the item: the full title, wrapped, never clipped.
     await title.click();
