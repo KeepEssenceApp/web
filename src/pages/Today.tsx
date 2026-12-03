@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "preact/hooks";
+import { useRef } from "preact/hooks";
 import { api } from "../api";
-import { AnalysisCard, TodayRow, WaitingRow, itemActions, lastChange } from "../components/Cards";
+import { AnalysisCard, TodayRow, WaitingRow, itemActions, pendingChanges } from "../components/Cards";
 import { calendarHref } from "../calendar-link";
 import { CalendarDots } from "../components/CalendarDots";
 import { Inbox } from "../components/Inbox";
@@ -11,7 +11,7 @@ import { Loading } from "../components/ui";
 import { t } from "../i18n";
 import { useLoad, useWatch } from "../lib";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
-import { isHandled, openItems } from "../today-rows";
+import { isHandled, openItems, withPending } from "../today-rows";
 import { refresh } from "../session";
 import type { Item } from "../types";
 import { useStore } from "../store";
@@ -26,7 +26,10 @@ const newest = (a: { created_at: string }, b: { created_at: string }) => (a.crea
  */
 export function Today({ selected, beside = false }: { selected?: string; beside?: boolean }) {
   const tick = useStore(refresh);
-  const items = useLoad(api.today, [tick]);
+  // Which refresh each list that was read is the answer to (see `withPending` below). A list changed by hand keeps the mark of
+  // the one it was made from.
+  const readFor = useRef(new WeakMap<Item[], number>());
+  const items = useLoad(() => api.today().then((list) => (readFor.current.set(list, tick), list)), [tick]);
   // The calendar answers for the load it was asked in (`tick`): what an older load found is shown, but it does not
   // decide what the empty list means (QA #44).
   const calLoad = useLoad(async () => ({ tick, calendar: await api.calendar() }), [tick]);
@@ -39,26 +42,19 @@ export function Today({ selected, beside = false }: { selected?: string; beside?
   const savedToday = saved === "ready" ? savedLoad.data!.status.saved_today : 0;
   // An action shows at once: the card leaves the list before the core has answered.
   const act = itemActions(items.reload, (id, change) => {
-    if (items.data) items.set(items.data.map((i) => (i.id === id ? { ...i, ...change } : i)));
+    if (!items.data) return;
+    const next = items.data.map((i) => (i.id === id ? { ...i, ...change } : i));
+    readFor.current.set(next, readFor.current.get(items.data) ?? -1);
+    items.set(next);
   });
 
   // Beside the panel the three actions are pressed in the panel, not in the list. What is pressed there shows in the list at
-  // once, as it did when the action was on the card: the row leaves before the core has answered (QA #12). The core's answer
-  // (the refresh every action ends with) is what stays. A change the list has already (its own swipe) is not set again.
-  const elsewhere = useStore(lastChange);
-  const applied = useRef(elsewhere?.n ?? 0);
-  useEffect(() => {
-    const now = items.data;
-    if (!beside || !elsewhere || elsewhere.n === applied.current || !now) return;
-    applied.current = elsewhere.n;
-    const { id, change } = elsewhere;
-    const it = now.find((i) => i.id === id);
-    if (!it) return;
-    const has = (change.signal === undefined || (it.signal ?? null) === change.signal) && (change.in_queue === undefined || !!it.in_queue === change.in_queue);
-    if (!has) items.set(now.map((i) => (i.id === id ? { ...i, ...change } : i)));
-  }, [elsewhere]);
-
-  const all = items.data ?? [];
+  // once, as it did when the action was on the card: the row leaves before the core has answered (QA #12). The press stays
+  // over whatever the list reads until the list has been read again after the core's answer, so a read that was asked while
+  // the write was on its way (the quiet ask) cannot put the row back for a moment while the panel still shows the mark.
+  const pending = useStore(pendingChanges);
+  const read = items.data ?? [];
+  const all = beside ? withPending(read, pending, readFor.current.get(read) ?? -1) : read;
   // Handled ones (not interested, seen, queued) leave Today; they wait in the daily digest's rest.
   const analyses = all
     .filter((i) => i.analysis && !i.signal && !i.in_queue)

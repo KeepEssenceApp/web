@@ -1,7 +1,7 @@
 // internal-qa#145 (project open #87 a, b): beside the panel, Today's items not handled yet are one list, newest saved
 // first. The order goes by the time an item was saved and by nothing else, so an analysis that lands does not move a row.
 import { describe, expect, it } from "vitest";
-import { bySaved, isHandled, openItems, rowStage } from "../src/today-rows";
+import { bySaved, isHandled, openItems, rowStage, withPending } from "../src/today-rows";
 import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
 import type { Analysis, Item } from "../src/types";
@@ -91,6 +91,49 @@ describe("internal-qa#145: the row says how far the item got", () => {
     expect(rowStage(item("a", "2026-12-03T01:00:00Z", { stage: "triaged", analysis: analysis("2026-12-03T02:00:00Z") }))).toBe("analysed");
     // The stage says analysed and no analysis came with it: the row has none to show, so it waits.
     expect(rowStage(item("n", "2026-12-03T01:00:00Z", { stage: "analysed" }))).toBe("triaged");
+  });
+});
+
+describe("internal-qa#145: a press in the panel stays over what the list reads until the list has read the core's answer", () => {
+  // `it_know` has an analysis and is not handled; the list was read for refresh 4.
+  const know = item("it_know", "2026-12-03T01:00:00Z", { stage: "analysed", analysis: analysis("2026-12-03T02:00:00Z"), signal: null, in_queue: false });
+  const seen = { change: { signal: "seen" as const, in_queue: false } };
+  const shown = (pending: Parameters<typeof withPending>[1], readFor: number) => openItems(withPending([know, B], pending, readFor)).map((i) => i.id);
+
+  it("nothing pressed: the list is what was read", () => {
+    expect(withPending([know, B], {}, 4)).toEqual([know, B]);
+  });
+
+  it("pressed, the write on its way: the item is handled in the list, whatever a read asked meanwhile says", () => {
+    // The quiet ask answered with the core's state from before the write: the item unmarked, read for the same refresh.
+    expect(shown({ it_know: seen }, 4)).toEqual(["itm_b"]);
+    expect(withPending([know], { it_know: seen }, 4)[0]).toMatchObject({ signal: "seen", in_queue: false });
+  });
+
+  it("answered, the list not read again yet: still as pressed, a yes and a no alike (the next read says which)", () => {
+    expect(shown({ it_know: { ...seen, settled: 5 } }, 4)).toEqual(["itm_b"]);
+  });
+
+  it("answered and read again: the read is what counts. Marked when the core took it, back in the list when it refused", () => {
+    const marked = { ...know, signal: "seen" as const };
+    expect(openItems(withPending([marked, B], { it_know: { ...seen, settled: 5 } }, 5)).map((i) => i.id)).toEqual(["itm_b"]);
+    expect(shown({ it_know: { ...seen, settled: 5 } }, 5)).toEqual(["itm_b", "it_know"]);
+    // A read for a later refresh as well.
+    expect(shown({ it_know: { ...seen, settled: 5 } }, 9)).toEqual(["itm_b", "it_know"]);
+  });
+
+  it("the way back is a press too: a handled item returns to the list at once", () => {
+    const handled = { ...know, signal: "not_interested" as const };
+    expect(openItems([handled, B]).map((i) => i.id)).toEqual(["itm_b"]);
+    expect(openItems(withPending([handled, B], { it_know: { change: { signal: null, in_queue: false } } }, 4)).map((i) => i.id)).toEqual(["itm_b", "it_know"]);
+  });
+
+  it("a press on an item that is not in the list changes nothing, and the list that was read is not altered", () => {
+    const read = [know, B];
+    const out = withPending(read, { other: seen }, 4);
+    expect(out).toEqual(read);
+    withPending(read, { it_know: seen }, 4);
+    expect(know.signal).toBeNull();
   });
 });
 

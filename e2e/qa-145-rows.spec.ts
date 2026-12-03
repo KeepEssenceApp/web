@@ -189,6 +189,102 @@ test.describe("internal-qa#145 at 1280 × 900, DPR 1", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });
 
+  // QA's three orders (internal-qa#145, comment 7376401660). The mark is pressed in the panel and its write is held. Meanwhile
+  // the list's own quiet ask (an item is still waiting for its analysis, so it asks every 15 s) comes back with the core's
+  // state from before the write. The item must not go back among the ones not handled while the panel says it is marked.
+  for (const order of [
+    { name: "the list is read again before the mark is answered, then the core takes it", quietFirst: true, taken: true },
+    { name: "the list is read again before the mark is answered, then the core refuses it", quietFirst: true, taken: false },
+    { name: "the core takes the mark before the list is read again (the control)", quietFirst: false, taken: true },
+  ]) {
+    test(`a mark pressed in the panel is one state in both columns until the core has answered: ${order.name}`, async ({ page }) => {
+      const id = "it_know";
+      await page.clock.install();
+      await signIn(page);
+      await row(page, id).locator("a.title-clip").click();
+      const shown = panel(page).locator(`[data-open-item="${id}"]`);
+      await expect(shown.locator(".actions button")).toHaveCount(3);
+      await page.waitForLoadState("networkidle");
+
+      // Every different thing the two columns show for this item, in order: its row among the ones not handled, its line under
+      // "handled today", and the mark in the panel.
+      await page.evaluate((item) => {
+        const log: string[] = [];
+        (window as unknown as { __states: string[] }).__states = log;
+        const look = () => {
+          const count = (sel: string) => document.querySelectorAll(sel).length;
+          const open = count(`[data-testid="split-list"] .today-row[data-item="${item}"]`);
+          const handled = count(`[data-testid="split-list"] [data-handled="${item}"]`);
+          const marked = count(`[data-testid="panel"] [data-open-item="${item}"] [data-testid="item-state"]`);
+          const now = `${open ? "open" : handled ? "handled" : "nowhere"} / ${marked ? "marked" : "plain"}`;
+          if (log[log.length - 1] !== now) log.push(now);
+        };
+        look();
+        new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+      }, id);
+      const states = () => page.evaluate(() => (window as unknown as { __states: string[] }).__states);
+      expect(await states()).toEqual(["open / plain"]);
+
+      // Only this item's mark is held; its answer is the core's own, or a refusal in the core's envelope.
+      let release!: () => void;
+      const held = new Promise<void>((done) => (release = done));
+      let reached!: () => void;
+      const sent = new Promise<void>((done) => (reached = done));
+      await page.route(`**/v1/items/${id}/signal`, async (route) => {
+        if (route.request().method() !== "PUT") return route.continue();
+        reached();
+        await held;
+        if (order.taken) await route.continue();
+        else await route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: { code: "forbidden", message: "这一条现在不能标。" } }) });
+      });
+      const lists = { n: 0 };
+      page.on("response", (r) => {
+        if (r.request().method() === "GET" && new URL(r.url()).pathname === "/v1/items") lists.n++;
+      });
+
+      await shown.locator(".actions button", { hasText: "看过了" }).click();
+      await sent;
+      await expect(row(page, id)).toHaveCount(0);
+      await expect(shown.getByTestId("item-state")).toContainText("看过了");
+      expect(await states()).toEqual(["open / plain", "handled / marked"]);
+
+      if (order.quietFirst) {
+        // The quiet ask goes out and comes back while the write is still held.
+        const before = lists.n;
+        await page.clock.fastForward(15500);
+        await expect.poll(() => lists.n).toBeGreaterThan(before);
+        await page.waitForLoadState("networkidle");
+        await page.waitForTimeout(300);
+        expect(await states()).toEqual(["open / plain", "handled / marked"]);
+      }
+
+      release();
+      if (order.taken) {
+        // Taken: nothing moves again. The reads that follow the answer say the same.
+        await expect.poll(() => lists.n, { timeout: 5000 }).toBeGreaterThan(order.quietFirst ? 1 : 0);
+        await page.waitForLoadState("networkidle");
+        if (!order.quietFirst) {
+          const before = lists.n;
+          await page.clock.fastForward(15500);
+          await expect.poll(() => lists.n).toBeGreaterThan(before);
+          await page.waitForLoadState("networkidle");
+        }
+        await page.waitForTimeout(300);
+        await expect(list(page).locator(`[data-handled="${id}"]`)).toHaveCount(1);
+        expect(await states()).toEqual(["open / plain", "handled / marked"]);
+      } else {
+        // Refused: the reason is said, the row is back where it was and the panel takes the mark back. Never "open" beside "marked"
+        // for longer than the two reads take, and it ends as it began.
+        await expect(page.locator(".said.bad")).toContainText("这一条现在不能标。");
+        await expect(row(page, id)).toHaveAttribute("aria-current", "true");
+        await expect(shown.getByTestId("item-state")).toHaveCount(0);
+        const log = await states();
+        expect(log.slice(0, 2)).toEqual(["open / plain", "handled / marked"]);
+        expect(log[log.length - 1]).toBe("open / plain");
+      }
+    });
+  }
+
   test("the up and down keys go through the list in the order shown; Escape closes the panel", async ({ page }) => {
     await signIn(page);
     await row(page, "it_saved").locator("a.title-clip").click();

@@ -7,7 +7,7 @@ import { isTouch, say, sayError } from "../lib";
 import { meta, refresh, session } from "../session";
 import { createStore, useStore } from "../store";
 import type { Analysis, Item, Signal } from "../types";
-import { rowStage } from "../today-rows";
+import { rowStage, type PendingChange } from "../today-rows";
 import { DeepDive } from "./DeepDive";
 import { opens } from "./Split";
 import { KindIcon, VerdictMark } from "./ui";
@@ -23,6 +23,13 @@ export interface Change {
  * without waiting for the core (QA #74).
  */
 export const lastChange = createStore<{ id: string; change: Change; n: number } | null>(null);
+/**
+ * The changes that were pressed and that the lists have not read back from the core yet, by item: from the press until the
+ * core has answered and the lists are told to read again (`settled` is that refresh). Today beside the panel puts them over
+ * what it has read (`withPending`), so the row follows a press in the panel at once and a read asked meanwhile cannot undo it.
+ */
+export const pendingChanges = createStore<Record<string, PendingChange & { n: number }>>({});
+let presses = 0;
 /** Shows a change before the core has answered. The core's answer (a reload) is what stays. */
 export type Optimistic = (id: string, change: Change) => void;
 
@@ -39,13 +46,20 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
   const step = (id: string, change: Change, call: () => Promise<unknown>, sentence: string, undo?: { change: Change; call: () => Promise<unknown>; sentence: string }) => {
     optimistic?.(id, change);
     lastChange.set((p) => ({ id, change, n: (p?.n ?? 0) + 1 }));
+    // On its way: a second press on the same item before the first is answered adds to it, and the later answer is the one waited for.
+    const mine = ++presses;
+    pendingChanges.set((p) => ({ ...p, [id]: { change: { ...(p[id] && p[id].settled === undefined ? p[id].change : {}), ...change }, n: mine } }));
+    // Answered, yes or no: the refresh that `settle` starts next is the one whose read replaces what was shown.
+    const answered = () => pendingChanges.set((p) => (p[id]?.n === mine ? { ...p, [id]: { ...p[id], settled: refresh.get() + 1 } } : p));
     const sent = call().then(
       () => {
+        answered();
         settle();
         return true;
       },
       (err) => {
         // Reloading puts back what the core really has.
+        answered();
         settle();
         sayError(err);
         return false;
