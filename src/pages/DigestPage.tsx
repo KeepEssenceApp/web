@@ -5,10 +5,12 @@ import { DeepDive } from "../components/DeepDive";
 import { PageHead } from "../components/Shell";
 import { opens } from "../components/Split";
 import { Loading, State } from "../components/ui";
+import { inDigest } from "../destination";
 import { ago, dayName, shared, t } from "../i18n";
 import { useDigestWriter } from "../components/StatusBar";
 import { useBusy, useLoad } from "../lib";
 import { canManage, digestUnread, meta, openDigest, refresh, session } from "../session";
+import { useDestinations, useShown } from "../shown";
 import { useStore } from "../store";
 import type { Digest, DigestRest, DigestWorth, Signal, Status } from "../types";
 
@@ -198,6 +200,11 @@ function DayDigest({ day, beside = false, selected, embedded = false, status, pa
   useEffect(() => {
     if (inRest && restRef.current) restRef.current.open = true;
   }, [inRest]);
+  // An item of this digest that is marked, on its card or in the panel beside the digest, is found in the rest from then
+  // on: the digest says so to whoever marks it, and when "The rest" is pressed in the sentence about the mark, the rest
+  // opens and the item's line is brought into view (internal-qa#145).
+  useDestinations((id) => inDigest(digest.data, id));
+  useShown("rest", (id) => !!d?.rest.some((r) => r.item_id === id && r.available !== false), restRef, (id) => `.rest-line[data-item="${CSS.escape(id)}"]`);
 
   // The paging link that had the keyboard is gone with the day it was on (the page of that day is taken away). When the day
   // it led to is here, the link of the same direction takes the keyboard, so paging on with Enter still works. Only when

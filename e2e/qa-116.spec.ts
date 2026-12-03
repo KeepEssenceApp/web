@@ -632,14 +632,16 @@ for (const lang of ["zh", "en"] as const) {
       await expect(counts.locator(".stat-n").nth(1)).toHaveText("1");
       await expect(counts.locator(".stat-n").nth(2)).toHaveText("0");
       await expect(counts.locator(".stat-n").nth(3)).toHaveText("500");
-      await expect(page.getByTestId("rest-handled").locator("h2")).toHaveText(w.handled(500));
+      // The column lists no handled item (internal-qa#146): the group in the list says how many there are.
+      await expect(page.getByTestId("rest-handled")).toHaveCount(0);
+      await expect(handledTitle(page)).toHaveText(w.handled(500));
 
       // The same account, now with all 501 handled.
       expect((await request.post("/__test/today-list", { data: { analysed: 501, waiting: 0, handled: true } })).ok()).toBe(true);
       await page.reload();
       await expect(counts.locator(".stat-n").nth(1)).toHaveText("0");
       await expect(counts.locator(".stat-n").nth(3)).toHaveText("501");
-      await expect(page.getByTestId("rest-handled").locator("h2")).toHaveText(w.handled(501));
+      await expect(handledTitle(page)).toHaveText(w.handled(501));
       await expect(done(page)).toHaveText(w.done);
     });
   });

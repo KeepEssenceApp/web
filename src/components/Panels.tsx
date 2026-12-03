@@ -61,7 +61,10 @@ export function MonthPanel({ cal, from }: { cal: Calendar; from: CalendarFrom })
   );
 }
 
-/** Today with nothing open: today's numbers, the month, and what was handled today. */
+/**
+ * Today with nothing open: today's numbers and the month. What was handled today is counted here and listed once, in the
+ * list's own group beside this column: listed here too, every handled item stood on the screen twice (internal-qa#146).
+ */
 export function TodayRest() {
   const tick = useStore(refresh);
   const status = useLoad(api.status, [tick]);
@@ -86,21 +89,6 @@ export function TodayRest() {
         />
       </section>
       <MonthPanel cal={cal.data} from="today" />
-      {handled.length > 0 && (
-        <section aria-label={t("rest.handled")} data-testid="rest-handled">
-          <h2 class="label">{t("today.handled_n", { n: handled.length })}</h2>
-          <ul class="rows rest-rows">
-            {handled.map((i) => (
-              <li key={i.id}>
-                <a class="row spread" href={`/item/${i.id}`} data-handled={i.id}>
-                  <span class="title-clip" title={i.title}>{i.title}</span>
-                  <span class="quiet small nowrap">{i.in_queue ? t("digest.in_queue") : i.signal === "not_interested" ? t("action.not_interested") : t("action.seen")}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
     </div>
   );
 }

@@ -294,13 +294,18 @@ export interface Said {
   id: number;
   text: string;
   action?: { label: string; run: () => void };
+  /**
+   * The group the sentence says the thing is in now (internal-qa#145). Its name stands in `text` from `at` on and can be
+   * pressed there: `show` opens the group and brings the thing's row into view.
+   */
+  place?: { label: string; at: number; show: () => void };
   bad?: boolean;
 }
 export const said = createStore<Said | null>(null);
 let sayTimer = 0;
-export function say(text: string, action?: Said["action"], bad = false): number {
+export function say(text: string, action?: Said["action"], bad = false, place?: Said["place"]): number {
   const id = Date.now();
-  said.set({ id, text, action, bad });
+  said.set({ id, text, action, place, bad });
   clearTimeout(sayTimer);
   sayTimer = window.setTimeout(() => said.get()?.id === id && said.set(null), action ? 8000 : 5000);
   return id;
