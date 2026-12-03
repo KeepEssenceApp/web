@@ -29,6 +29,7 @@ export function emptyToday(a: {
   all: number;
   calendar: CalendarState;
   inDigest: boolean;
+  /** The account has never saved anything, as the core said it for this load. */
   fresh: boolean;
   /** The read of the day's saved count for this load, and the count itself (only looked at when `ready`). */
   saved: LoadState;
@@ -40,8 +41,9 @@ export function emptyToday(a: {
   if (a.all > 0) return "all_done";
   if (a.calendar === "pending") return "pending";
   if (a.calendar === "failed") return "unknown";
-  // These two are the calendar's alone, whatever the count says and whether or not it has answered.
+  // Never saved is the core's own word (the status's `ever_saved`, of this load: `fresh` is only true once it has answered).
   if (a.fresh) return "start";
+  // This one is the calendar's alone, whatever the count says and whether or not it has answered.
   if (a.inDigest) return "in_digest";
   // No digest today, in an account that has saved before: the day's count says which of the two it is.
   if (a.saved === "pending") return "pending";

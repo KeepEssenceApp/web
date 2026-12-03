@@ -1,6 +1,6 @@
 // The internal QA issues #7 to #16, one or more tests each, named after the issue.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, openInbox } from "./helpers";
+import { FAKE, closeFirstRun, credentialOf, reset, signIn, openInbox } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -366,6 +366,8 @@ test("QA #16: with no daily digest the page says when one comes, what it needs, 
 
   // The count is the current one.
   await page.goto("/");
+  // The account has never saved anything: Today meets it with the first-run layer (internal-qa#105 F06).
+  await closeFirstRun(page);
   await openInbox(page);
   await page.locator(".inbox-box").fill("https://example.com/for-tonight");
   await page.getByTestId("inbox-save").click();

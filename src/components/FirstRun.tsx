@@ -55,7 +55,7 @@ export function useFirstRun(fresh: boolean): Run {
   const state = kept.user === user ? kept.state : readFirstRun(user, load());
   const [aside, setAside] = useState(false);
   const put = (next: Kept) => {
-    keep(writeFirstRun(user, next));
+    keep(writeFirstRun(user, next, load()));
     setKept({ user, state: next });
   };
   const offered = waysFor({ device: deviceOf(navigator.userAgent, navigator.maxTouchPoints), chromium: isChromium(navigator.userAgent), manage: canManage() });

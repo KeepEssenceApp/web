@@ -42,30 +42,43 @@ export function waysFor(a: { device: Device; chromium: boolean; manage: boolean 
   return ways;
 }
 
-/** What this browser keeps about the layer: closed for good, or the way that was picked. */
+/** What this browser keeps about the layer for one account: closed for good, or the way that was picked. */
 export interface FirstRun {
   closed: boolean;
   way: Way | null;
 }
 export const FIRST_RUN_KEY = "ke.first_run";
 const NOTHING: FirstRun = { closed: false, way: null };
+const isWay = (w: unknown): w is Way => w === "web" || w === "android_share" || w === "extension";
+
+/** Every account's record in the stored text, by user id. Anything that is not such a record is left out. */
+function records(raw: string | null): Record<string, FirstRun> {
+  const out: Record<string, FirstRun> = {};
+  if (!raw) return out;
+  try {
+    const kept: unknown = JSON.parse(raw);
+    if (!kept || typeof kept !== "object" || Array.isArray(kept)) return out;
+    for (const [user, value] of Object.entries(kept as Record<string, unknown>)) {
+      if (!value || typeof value !== "object") continue;
+      const v = value as { closed?: unknown; way?: unknown };
+      out[user] = { closed: v.closed === true, way: isWay(v.way) ? v.way : null };
+    }
+  } catch {
+    /* not ours, or damaged: nothing is kept */
+  }
+  return out;
+}
 
 /**
- * Reads what was kept (`raw`, the stored text) for this account. What was kept for another account on the same browser,
- * or cannot be read, counts as nothing: that account has neither closed the layer nor picked a way.
+ * What was kept (`raw`, the stored text) for this account. One browser keeps a record for each account that used it, so
+ * an account that closed the layer finds it closed after another account has been signed in here and has picked or closed
+ * for itself. No record, or a text that cannot be read: the account has neither closed the layer nor picked a way.
  */
-export function readFirstRun(user: string, raw: string | null): FirstRun {
-  if (!raw) return NOTHING;
-  try {
-    const kept = JSON.parse(raw) as { user?: unknown; closed?: unknown; way?: unknown };
-    if (kept.user !== user) return NOTHING;
-    const way = kept.way === "web" || kept.way === "android_share" || kept.way === "extension" ? kept.way : null;
-    return { closed: kept.closed === true, way };
-  } catch {
-    return NOTHING;
-  }
-}
-export const writeFirstRun = (user: string, state: FirstRun) => JSON.stringify({ user, closed: state.closed, way: state.way });
+export const readFirstRun = (user: string, raw: string | null): FirstRun => records(raw)[user] ?? NOTHING;
+
+/** The text to store: this account's record put in place of its old one, every other account's left as it was. */
+export const writeFirstRun = (user: string, state: FirstRun, raw: string | null) =>
+  JSON.stringify({ ...records(raw), [user]: { closed: state.closed, way: state.way } });
 
 export type FirstRunView =
   | { view: "none" } // not a never-saved account, or the layer was closed here

@@ -46,7 +46,11 @@ export function Today({ selected }: { selected?: string }) {
   // Once today's daily digest is written, what was saved today is in it and no longer listed
   // here. Say so instead of "nothing saved" (QA #44), and say nothing about it until the calendar has answered.
   const inDigest = calendar === "ready" && !!cal.data?.days.find((d) => d.day === cal.data!.today)?.has_digest;
-  const fresh = !!items.data && calendar === "ready" && !!cal.data && all.length === 0 && !inDigest && cal.data.counts.saved === 0 && !cal.data.previous_month;
+  // An account that has never saved anything: the core says so (`ever_saved` of the status, read in this very load), and
+  // nothing else can. Not the calendar's `previous_month`, which goes by the month the account was made in; not this month's
+  // or today's count, which a new month empties; not the list, which a deletion empties (internal-qa#105 F06). A core that
+  // does not say is not taken to have said "never".
+  const fresh = !!items.data && all.length === 0 && saved === "ready" && savedLoad.data!.status.ever_saved === false;
   const empty = emptyToday({ analyses: analyses.length, waiting: waiting.length, all: all.length, calendar, inDigest, fresh, saved, savedToday });
   // "Could not be read" is said for the calendar or for the day's count: trying again asks whichever did not answer.
   const retry = () => {

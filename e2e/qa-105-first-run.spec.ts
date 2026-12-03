@@ -25,6 +25,9 @@ async function fresh(page: Page, request: APIRequestContext, body: Record<string
   await reset(request, { empty: true, ...body });
   await signIn(page, "/");
   await expect(layer(page)).toBeVisible();
+  // The layer takes the focus in the same step in which it starts to listen for Escape: a key pressed in the instant
+  // between its being drawn and that step would go nowhere, which no person is fast enough for and a test is.
+  await expect(page.getByRole("dialog")).toBeFocused();
 }
 
 /** A save that does not come from this page: what the Share menu or the extension does, as the core sees it. */
@@ -225,6 +228,129 @@ test("an account that has saved before is never shown the layer", async ({ page,
   await expect(page.locator(".card.analysis").first()).toBeVisible();
   await expect(layer(page)).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+// ---------------------------------------------------------------- who is a never-saved account
+// Project's scope (internal-qa#105, 7374730112): the account has never saved one item. Not the month it was made in, not
+// this month's count, not what is listed now. The page reads the core's own word for it, `ever_saved` of the status.
+const NOTHING_TODAY = "今天还没有存入。点底部的「从剪贴板存入」，或点旁边的圆形按钮输入。";
+const auth = async (page: Page) => ({ Authorization: `Bearer ${await credentialOf(page)}` });
+/** What the calendar and the status say of the signed-in account: the two things the old test went by, and the new one. */
+async function says(page: Page, request: APIRequestContext) {
+  const headers = await auth(page);
+  const cal = await (await request.get("/v1/calendar", { headers })).json();
+  const status = await (await request.get("/v1/status", { headers })).json();
+  return { previous_month: cal.previous_month !== null, saved_this_month: cal.counts.saved, ever_saved: status.ever_saved };
+}
+
+test.describe("never saved is the core's word, not the month's", () => {
+  test("A: made last month, opens Today for the first time now, has saved nothing: the layer is shown", async ({ page, request }) => {
+    await reset(request, { empty: true, joined_earlier: true });
+    await signIn(page, "/");
+    await expect(layer(page)).toBeVisible();
+    await listAnswered(page);
+    // The calendar has an earlier month for this account, which the test this replaces took for "has saved before".
+    expect(await says(page, request)).toEqual({ previous_month: true, saved_this_month: 0, ever_saved: false });
+  });
+
+  test("B: saved last month, nothing this month, nothing listed: no layer, and the list says what it says on any such day", async ({ page, request }) => {
+    await reset(request, { empty: true, saved_earlier: true });
+    await signIn(page, "/");
+    await expect(page.getByTestId("today-empty")).toHaveText(NOTHING_TODAY);
+    await expect(layer(page)).toHaveCount(0);
+    // The calendar says of B exactly what it says of A. Only the core's word tells them apart.
+    expect(await says(page, request)).toEqual({ previous_month: true, saved_this_month: 0, ever_saved: true });
+  });
+
+  test("C: saved one item and deleted it: the first save was made, so no layer although nothing is left", async ({ page, request }) => {
+    await fresh(page, request);
+    const headers = await auth(page);
+    const saved = await request.post("/v1/items", { headers: { ...headers, "Idempotency-Key": `qa-105-c-${Date.now()}` }, data: { kind: "text", text: "存了又删的一条。", entry: "box" } });
+    expect(saved.ok()).toBe(true);
+    expect((await request.delete(`/v1/items/${(await saved.json()).item_id}`, { headers })).ok()).toBe(true);
+    expect((await state(request)).counts.items).toBe(0);
+    await page.reload();
+    await expect(page.getByTestId("today-empty")).toHaveText("现在这里没有等着处理的条目。");
+    await expect(layer(page)).toHaveCount(0);
+    expect((await says(page, request)).ever_saved).toBe(true);
+  });
+
+  test("a core that does not say whether the account has saved: that is not taken for never, and no layer is shown", async ({ page, request }) => {
+    await reset(request, { empty: true });
+    await page.route("**/v1/status", async (route) => {
+      const response = await route.fetch();
+      const { ever_saved: _, ...rest } = await response.json();
+      await route.fulfill({ response, json: rest });
+    });
+    await signIn(page, "/");
+    await expect(page.getByTestId("today-empty")).toHaveText(NOTHING_TODAY);
+    await expect(layer(page)).toHaveCount(0);
+  });
+});
+
+// ---------------------------------------------------------------- tiers
+// spec `design/first-run.md`: tier limits the extension only. The same account and browser, the device's tier lowered.
+test.describe("by tier", () => {
+  const setTier = async (page: Page, request: APIRequestContext, tier: "read" | "save") => {
+    expect((await request.post("/__test/set-tier", { headers: await auth(page), data: { tier } })).ok()).toBe(true);
+    await page.reload();
+  };
+
+  test("the read tier: an Android phone is offered the page and the Share menu, as with the manage tier; a computer the page only", async ({ page, request, isMobile }) => {
+    await fresh(page, request);
+    // With the manage tier, as signed in: two ways on both.
+    await expect(layer(page).locator(".first-way")).toHaveCount(2);
+    await setTier(page, request, "read");
+    await expect(layer(page)).toBeVisible();
+    await expect(page.locator('nav.nav [data-entry="assistants"]')).toHaveCount(0);
+    if (isMobile) {
+      await expect(layer(page)).toHaveAttribute("data-view", "choose");
+      await expect(layer(page).locator(".first-way b")).toHaveText(["在这个网页上存入", "从安卓的分享菜单存入"]);
+    } else {
+      // The extension is allowed under Assistants › Devices, which this device does not have: one way, so nothing to choose.
+      await expect(layer(page)).toHaveAttribute("data-view", "way");
+      await expect(layer(page)).toHaveAttribute("data-way", "web");
+      await expect(layer(page)).not.toContainText(/扩展/);
+      await expect(page.getByTestId("first-other")).toHaveCount(0);
+    }
+    // Saving needs no more than this tier: the first save goes through from the layer.
+    if (isMobile) await pick(page, "web");
+    await page.getByTestId("first-type").click();
+    await page.locator(".inbox-box").fill("读档的第一条");
+    await page.getByTestId("inbox-save").click();
+    await expect(page.locator(".said")).toHaveText("已存入。");
+    await expect(page.locator(".waiting")).toHaveCount(1);
+  });
+
+  test("the save-only tier has no Today, and is not shown the layer", async ({ page, request }) => {
+    await fresh(page, request);
+    await setTier(page, request, "save");
+    await expect(page.getByTestId("inbox-paste")).toBeVisible();
+    await expect(page.locator(".page.today")).toHaveCount(0);
+    await expect(layer(page)).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+});
+
+// ---------------------------------------------------------------- one browser, several accounts
+test("what another account kept on this browser is neither taken for this account's nor lost when this account picks and closes", async ({ page, request }) => {
+  await reset(request, { empty: true });
+  const other = { closed: true, way: "web" };
+  await page.addInitScript((kept) => {
+    if (!localStorage.getItem("ke.first_run")) localStorage.setItem("ke.first_run", JSON.stringify({ u_other: kept }));
+  }, other);
+  await signIn(page, "/");
+  // The other account closed it; this one has not.
+  await expect(layer(page)).toHaveAttribute("data-view", "choose");
+  const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem("ke.first_run") ?? "{}"));
+  await layer(page).locator(".first-way").nth(1).click();
+  const way = await layer(page).getAttribute("data-way");
+  expect(await kept()).toEqual({ u_other: other, u_reader: { closed: false, way } });
+  await dialog(page).getByRole("button", { name: "关闭" }).click();
+  expect(await kept()).toEqual({ u_other: other, u_reader: { closed: true, way } });
+  await page.reload();
+  await listAnswered(page);
+  await expect(layer(page)).toHaveCount(0);
 });
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";

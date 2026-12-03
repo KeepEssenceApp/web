@@ -64,6 +64,23 @@ describe("the ways the first-run layer offers: only what the install list marks 
     expect(offered(UA.safariMac, true, 5)).toEqual(["web"]);
   });
 
+  // The table of spec `design/first-run.md`: tier limits the extension only. Saving needs no more than the save tier, and
+  // the Share menu is this very page installed as an app, so an Android device with the read tier is offered what one with
+  // the manage tier is. (A save-only device has no Today, so the layer is never asked about it.)
+  it("by device and tier: Android shows the page and the Share menu with the manage tier and with the read tier alike", () => {
+    const table: [string, string, boolean, Way[]][] = [
+      ["Android", UA.chromeAndroid, true, ["web", "android_share"]],
+      ["Android", UA.chromeAndroid, false, ["web", "android_share"]],
+      ["iPhone", UA.safariIphone, true, ["web"]],
+      ["iPhone", UA.safariIphone, false, ["web"]],
+      ["computer, Chromium-based", UA.chromeMac, true, ["web", "extension"]],
+      ["computer, Chromium-based", UA.chromeMac, false, ["web"]],
+      ["computer, another browser", UA.firefoxMac, true, ["web"]],
+      ["computer, another browser", UA.firefoxMac, false, ["web"]],
+    ];
+    for (const [name, ua, manage, ways] of table) expect(offered(ua, manage), `${name}, ${manage ? "manage" : "read"}`).toEqual(ways);
+  });
+
   it("never offers a way that is not usable yet, on any device: no Shortcut, no Mac menu bar app", () => {
     const all = new Set<string>();
     for (const ua of Object.values(UA)) for (const manage of [true, false]) for (const touch of [0, 5]) offered(ua, manage, touch).forEach((w) => all.add(w));
@@ -103,19 +120,67 @@ describe("when the first-run layer is up, and what it shows", () => {
 });
 
 describe("what this browser keeps about the first-run layer", () => {
+  const nothing: FirstRun = { closed: false, way: null };
+
   it("reads back what it wrote, for the same account", () => {
     for (const state of [{ closed: true, way: null }, { closed: false, way: "android_share" as Way }, { closed: true, way: "web" as Way }]) {
-      expect(readFirstRun("u_1", writeFirstRun("u_1", state))).toEqual(state);
+      expect(readFirstRun("u_1", writeFirstRun("u_1", state, null))).toEqual(state);
     }
   });
 
   it("another account on the same browser starts from nothing: it has neither closed the layer nor picked a way", () => {
-    expect(readFirstRun("u_2", writeFirstRun("u_1", { closed: true, way: "web" }))).toEqual({ closed: false, way: null });
+    expect(readFirstRun("u_2", writeFirstRun("u_1", { closed: true, way: "web" }, null))).toEqual(nothing);
   });
 
-  it("nothing kept, or something that cannot be read, counts as nothing", () => {
-    for (const raw of [null, "", "{", "null", "7", '"closed"', JSON.stringify({ user: "u_1" }), JSON.stringify({ user: "u_1", closed: "yes", way: "telepathy" })]) {
-      expect(readFirstRun("u_1", raw), String(raw)).toEqual({ closed: false, way: null });
+  // QA's replay on web#87 (7374641533): A closes, B closes, back to A. One record for the browser lost A's.
+  it("A closes, B is shown the layer and closes too, and back at A it is still closed", () => {
+    let stored: string | null = null;
+    const two: Way[] = ["web", "extension"];
+    const view = (user: string) => firstRunView({ fresh: true, state: readFirstRun(user, stored), offered: two });
+    stored = writeFirstRun("a", { closed: true, way: null }, stored);
+    expect(view("a")).toEqual({ view: "none" });
+    // B is not held to what A did.
+    expect(view("b")).toEqual({ view: "choose" });
+    stored = writeFirstRun("b", { closed: true, way: null }, stored);
+    expect(view("b")).toEqual({ view: "none" });
+    expect(view("a")).toEqual({ view: "none" });
+  });
+
+  it("A picks a way, B picks another and closes, and back at A the way A picked is the one shown", () => {
+    let stored: string | null = null;
+    const two: Way[] = ["web", "extension"];
+    const view = (user: string) => firstRunView({ fresh: true, state: readFirstRun(user, stored), offered: two });
+    stored = writeFirstRun("a", { closed: false, way: "extension" }, stored);
+    stored = writeFirstRun("b", { closed: false, way: "web" }, stored);
+    expect(view("a")).toEqual({ view: "way", way: "extension" });
+    expect(view("b")).toEqual({ view: "way", way: "web" });
+    stored = writeFirstRun("b", { closed: true, way: "web" }, stored);
+    expect(view("b")).toEqual({ view: "none" });
+    expect(view("a")).toEqual({ view: "way", way: "extension" });
+    // A goes back to the choice: B's record is still B's.
+    stored = writeFirstRun("a", { closed: false, way: null }, stored);
+    expect(view("a")).toEqual({ view: "choose" });
+    expect(readFirstRun("b", stored)).toEqual({ closed: true, way: "web" });
+  });
+
+  it("writing one account's record keeps every other account's, however many there are", () => {
+    let stored: string | null = null;
+    for (let i = 0; i < 5; i++) stored = writeFirstRun(`u_${i}`, { closed: i % 2 === 0, way: i % 2 ? "web" : null }, stored);
+    stored = writeFirstRun("u_2", { closed: false, way: "android_share" }, stored);
+    expect([0, 1, 2, 3, 4].map((i) => readFirstRun(`u_${i}`, stored))).toEqual([
+      { closed: true, way: null },
+      { closed: false, way: "web" },
+      { closed: false, way: "android_share" },
+      { closed: false, way: "web" },
+      { closed: true, way: null },
+    ]);
+  });
+
+  it("nothing kept, or something that cannot be read, counts as nothing, and a write on top of it starts clean", () => {
+    const junk = [null, "", "{", "null", "7", '"closed"', "[]", JSON.stringify({ u_1: "closed" }), JSON.stringify({ u_1: { closed: "yes", way: "telepathy" } }), JSON.stringify({ user: "u_1", closed: true, way: "web" })];
+    for (const raw of junk) {
+      expect(readFirstRun("u_1", raw), String(raw)).toEqual(nothing);
+      expect(readFirstRun("u_1", writeFirstRun("u_1", { closed: true, way: null }, raw)), String(raw)).toEqual({ closed: true, way: null });
     }
   });
 });

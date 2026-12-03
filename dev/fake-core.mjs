@@ -154,7 +154,13 @@ function seed(opts = {}) {
   // A new service: no assistant has come yet (what a real new account shows).
   if (opts.never_came) for (const a of [builtin, adu, ashen]) a.last_seen_at = null;
   // An empty account is a new one: this is its first month, as the core would say.
-  if (opts.empty) { S.firstMonth = true; return; }
+  if (opts.empty) {
+    // A new account has no earlier month. Two that have one, and nothing listed (internal-qa#105 F06): `joined_earlier`
+    // was made last month and never saved; `saved_earlier` saved once last month, and that item is gone.
+    S.firstMonth = !(opts.joined_earlier || opts.saved_earlier);
+    if (opts.saved_earlier) { const d = new Date(Date.now() + TZ_OFFSET_MS); d.setUTCDate(0); S.saved.set(d.toISOString().slice(0, 10), 1); }
+    return;
+  }
 
   const put = (it) => S.items.set(it.id, { kind: "link", site: null, url: null, stage: "analysed", content_unavailable: false, dispatch_to: { id: builtin.id, name: builtin.name }, expiry_days: 30, pinned: false, signal: null, analysis: null, body: null, asset_id: null, digest_day: null, source: "web", ...it });
   const H = 3600e3;
@@ -327,7 +333,7 @@ function statusOut() {
   return {
     assistants: S.assistants.map((a) => ({ id: a.id, name: a.name, last_seen_at: a.last_seen_at,
       state: a.working ? "working" : !a.last_seen_at ? "never" : Date.now() - Date.parse(a.last_seen_at) < DAY ? "recent" : "quiet" })),
-    saved_today: S.saved.get(today()) ?? 0, waiting: waiting.length,
+    saved_today: S.saved.get(today()) ?? 0, ever_saved: [...S.saved.values()].some((n) => n > 0), waiting: waiting.length,
     oldest_waiting_deleted_on: oldest ? dayOf(Date.parse(oldest.created_at) + oldest.expiry_days * DAY) : null, no_digest_reason: reason,
   };
 }
