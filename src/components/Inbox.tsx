@@ -39,6 +39,9 @@ export function Inbox() {
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const typer = useRef<HTMLButtonElement>(null);
+  const paster = useRef<HTMLButtonElement>(null);
+  /** The first-run layer has pressed the big button for the user and made way, and where the focus goes is still open. */
+  const [handed, setHanded] = useState(false);
   const [anchor, setAnchor] = useState<{ left: number; bottom: number; origin: number } | null>(null);
   // On a phone the sheet is pinned to the visible part of the screen: above the keyboard, and not left behind when the
   // visible part moves sideways.
@@ -186,7 +189,20 @@ export function Inbox() {
     await send(body, pictures);
   }
 
-  inboxControls.paste = () => void fromClipboard();
+  // The layer that pressed the big button is gone, and the focus it had with it. Once the read and the save have
+  // answered, the focus goes to the button that stands for that press, where the user's own press here would have been.
+  // Only when nothing has it: the box, when it had to open, keeps the keyboard, and so does whatever the user turned to.
+  useEffect(() => {
+    if (!handed || busy || reading) return;
+    setHanded(false);
+    const at = document.activeElement;
+    if (!open && (!at || at === document.body)) paster.current?.focus();
+  }, [handed, busy, reading, open]);
+
+  inboxControls.paste = () => {
+    setHanded(true);
+    void fromClipboard();
+  };
   inboxControls.open = openBoxByUser;
   useEffect(
     () => () => {
@@ -215,7 +231,7 @@ export function Inbox() {
       }}
     >
       <div class="savebar">
-        <button class="btn" type="button" data-testid="inbox-paste" aria-busy={reading || (busy && !open)} disabled={busy || reading} onClick={() => void fromClipboard()}>
+        <button class="btn" type="button" ref={paster} data-testid="inbox-paste" aria-busy={reading || (busy && !open)} disabled={busy || reading} onClick={() => void fromClipboard()}>
           {t("inbox.paste")}
         </button>
         <button class="savebar-type" type="button" ref={typer} data-testid="inbox-open" aria-label={t("inbox.type")} title={t("inbox.type")} aria-haspopup="dialog" aria-expanded={open} onClick={openBoxByUser}>
