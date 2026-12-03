@@ -64,8 +64,9 @@ const EVERY_MS = 50;
 
 /**
  * Called when the core has refused. `pressed`: the button (if one was pressed), the address then, and whether the group's name
- * was pressed since. `shown`: what the refused action had shown. Waits for the page to be put back, for at most three seconds,
- * and gives up the moment the keyboard is somewhere, or the user has left for another address where the item is not.
+ * was pressed since. `shown`: what the refused action had shown. The item is back on the page by the next turn where the page
+ * takes its own change back (Today, the item's page); a daily digest puts it back with its next read of the core, and that is
+ * waited for, for at most three seconds, and not once the keyboard is somewhere or the user has gone to another address.
  */
 export function focusBack(id: string, pressed: { press: Press | null; at: string; named: boolean }, shown: Shown) {
   const until = Date.now() + WAIT_MS;
@@ -74,13 +75,11 @@ export function focusBack(id: string, pressed: { press: Press | null; at: string
     const free = !on || on === document.body || !on.isConnected;
     const button = pressed.press ? buttonOf(id, pressed.press) : null;
     const row = rowOf(id, shown);
-    const last = Date.now() >= until;
-    // While the button may still come back, the row is not taken in its place.
-    const to = backTo({ free, named: pressed.named, button: !!button, row: !!row && (pressed.named || !pressed.press || last) });
+    const to = backTo({ free, named: pressed.named, button: !!button, row: !!row });
     if (to === "button") return button!.focus();
     if (to === "row") return focusRow(row!);
-    if (!free || last) return;
-    if (!button && !row && location.pathname + location.search !== pressed.at) return;
+    // Neither is on the page: the item is not put back yet (its list reads the core first), or the user has left.
+    if (!free || Date.now() >= until || location.pathname + location.search !== pressed.at) return;
     window.setTimeout(look, EVERY_MS);
   };
   // After this turn: the taking back is on the page by then.

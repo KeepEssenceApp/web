@@ -390,9 +390,8 @@ test.describe("internal-qa#145 at 1280 × 900, DPR 1", () => {
       await page.waitForTimeout(1200);
       expect(await now()).toEqual({ open: 1, handled: 0, marked: 0 });
       expect(await states()).toEqual(["open / plain", "handled / marked", "open / plain"]);
-      // Where the keyboard is after the taking back: kept with the test's notes. (The button that was pressed is left out while
-      // the mark shows, as on the item's own page.)
-      test.info().annotations.push({ type: "focus after the refusal", description: await page.evaluate(() => (document.activeElement ? `${document.activeElement.tagName.toLowerCase()}${document.activeElement.className ? "." + String(document.activeElement.className).replace(/\s+/g, ".") : ""}` : "none")) });
+      // The keyboard is back on the button that was pressed (Project's ruling 7377338501 §2), with the read still held.
+      await expect(shown.locator('.actions button[data-act="seen"]')).toBeFocused();
 
       // The held read comes back: nothing changes.
       release();
@@ -525,7 +524,7 @@ test.describe("internal-qa#145 on a wide touch screen (1280 × 900)", () => {
     await expect(page.locator(".said")).toContainText("已加入深挖队列。");
     await expect(row(page, "it_know")).toHaveCount(0);
     await swipe(page, '.today-row[data-item="it_skip"]', -220);
-    await expect(page.locator(".said")).toContainText("标了不感兴趣。");
+    await expect(page.locator(".said")).toContainText("标了不感兴趣，已移到「今天处理过的」。");
     await expect(row(page, "it_skip")).toHaveCount(0);
     // A short drag does nothing; a row nobody has analysed has nothing to swipe to.
     await swipe(page, '.today-row[data-item="it_worth"]', 40);
@@ -548,11 +547,16 @@ const asBefore = async (page: Page) => {
   const card = page.locator('.card.analysis[data-item="it_worth"]');
   await expect(card.locator(".fields dt")).toHaveText(["内容概述", "关键事实", "要点", "判定"]);
   await expect(card.locator(".actions button")).toHaveText(["深挖", "不感兴趣", "看过了"]);
+  // The one-line title and the row without a verdict are for the list beside the panel only: here the title may take two
+  // lines and the verdict is on the card, as on main (Project's ruling 7377379712 §3).
+  expect(await card.locator("h3 a.title-clip").evaluate((el) => getComputedStyle(el).webkitLineClamp)).toBe("2");
+  await expect(card.locator(".fields dd").last()).toHaveText("值得深挖");
   await expect(page.locator('.waiting[data-item="it_saved"] p')).toHaveText("notes.example.net · 刚存入，等分派");
   // In: the item is a page of its own. Back: Today again, as it was.
   await card.locator("h3 a").click();
   await expect(page).toHaveURL(/\/item\/it_worth$/);
   await expect(page.locator('[data-open-item="it_worth"] .item-title')).toContainText("租约与认领：一份活怎么只归一个人");
+  await expect(page.locator('[data-open-item="it_worth"] .fields dd').last()).toHaveText("值得深挖");
   await expect(page.locator(".today")).toHaveCount(0);
   await expect(page.locator('[data-open-item="it_worth"] .actions button')).toHaveText(["深挖", "不感兴趣", "看过了"]);
   await page.locator("a.back").click();
@@ -564,7 +568,7 @@ const asBefore = async (page: Page) => {
   await expect(page.locator(".today .waiting-list li.waiting")).toHaveCount(2);
   // An action on the card still works from the list.
   await card.locator(".actions button", { hasText: "看过了" }).click();
-  await expect(page.locator(".said")).toContainText("标了看过了。");
+  await expect(page.locator(".said")).toContainText("标了看过了，已移到「今天处理过的」。");
   await expect(card).toHaveCount(0);
 };
 
@@ -601,5 +605,421 @@ test.describe("internal-qa#145 across the 1100 px line", () => {
     await page.setViewportSize({ width: 1100, height: 900 });
     await expect(list(page).locator(".today-row")).toHaveCount(6);
     await expect(page.locator(".card.analysis")).toHaveCount(0);
+  });
+});
+
+// ---------------------------------------------------------------- the status bar above the list
+// Project's ruling on internal-qa#145, 7377338501 §1 (QA 7377344674, the tester 7377414906): with 22 saved today and 17 waiting,
+// one analysis landing made the bar's last cell go to a second line, the bar grew from 98.39 to 151.98 px and every row under it
+// moved down 53.59 px. Beside the panel the bar is as high whatever its figures are.
+
+/** The text of an item nobody will open: only there to be counted, or to make the list long. */
+const filler = (n: number) => `合成条目 ${n}\n只为把列表撑长。`;
+const B_TEXT = "蓝杯刻度草图\n杯壁上每隔五十毫升画一道线。";
+
+/**
+ * Makes the day's two counts: `older` more saves that lie under the seed's items (each is made a day and a bit old, so the rows
+ * the case watches stay at the top), `analysed` of them analysed at once, and then B, the newest save. With the seed (7 saved
+ * today, 2 waiting) the bar says `7 + older + 1` saved and `2 + older - analysed + 1` waiting.
+ */
+async function fill(page: Page, request: APIRequestContext, older: number, analysed = 0): Promise<string> {
+  for (let n = 1; n <= older; n++) {
+    const id = await saveText(page, request, filler(n));
+    expect((await request.post("/__test/item-age", { data: { item_id: id, days: 1 + n / 1000 } })).ok()).toBe(true);
+    if (n <= analysed) expect((await request.post("/__test/analyse", { data: { item_id: id } })).ok()).toBe(true);
+  }
+  return saveText(page, request, B_TEXT);
+}
+
+/** The two counts, as the bar's first cell says them. */
+const counts = (page: Page) => list(page).locator(".status-wide .status-cell").first().locator("span.quiet");
+
+/**
+ * What is not whole in the bar: a word or a figure that reaches out of its own cell or note, a cell or note that reaches out of
+ * the bar, anything a style cuts or hides. An empty list means every word and every figure is all there to read.
+ */
+const cutInBar = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    const bar = document.querySelector<HTMLElement>('[data-testid="split-list"] .status-wide')!;
+    const bb = bar.getBoundingClientRect();
+    const column = document.querySelector<HTMLElement>('[data-testid="split-list"]')!.getBoundingClientRect();
+    const out: string[] = [];
+    const range = document.createRange();
+    for (const part of bar.querySelectorAll<HTMLElement>(".status-cell, .status-notes > *")) {
+      const pb = part.getBoundingClientRect();
+      const name = (part.textContent ?? "").slice(0, 24);
+      if (pb.left < bb.left - 0.5 || pb.right > bb.right + 0.5 || pb.bottom > bb.bottom + 0.5) out.push(`${name}: reaches out of the bar`);
+      if (pb.right > column.right) out.push(`${name}: reaches out of the list column`);
+      const walker = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent?.trim()) continue;
+        range.selectNodeContents(node);
+        for (const r of range.getClientRects()) if (r.left < pb.left - 0.5 || r.right > pb.right + 0.5 || r.top < pb.top - 0.5 || r.bottom > pb.bottom + 0.5) out.push(`${name}: "${node.textContent}" reaches out of its place`);
+      }
+      for (const el of [part, ...part.querySelectorAll<HTMLElement>("*")]) {
+        const cs = getComputedStyle(el);
+        if (cs.textOverflow !== "clip" || cs.overflow !== "visible" || cs.visibility !== "visible") out.push(`${name}: cut or hidden by a style`);
+      }
+    }
+    return out;
+  });
+
+/**
+ * A (the seed's item that is not sorted yet) goes through its three states with the list column scrolled `start` px down; after
+ * the third the bar says `after`. In every frame the bar is as high as in the first and every row is where it was.
+ */
+async function throughThreeStates(page: Page, request: APIRequestContext, o: { start: number; before: string; after: string }) {
+  await expect(counts(page)).toHaveText(o.before);
+  await page.waitForLoadState("networkidle");
+  await list(page).evaluate((el, y) => (el.scrollTop = y), o.start);
+  const f1 = await frame(page);
+  expect(f1.scroll).toEqual([0, o.start, 0]);
+  expect([f1.current, f1.open]).toEqual([A, A]);
+  expect(await cutInBar(page)).toEqual([]);
+
+  expect((await request.post("/__test/triage", { data: { item_id: A } })).ok()).toBe(true);
+  await page.clock.fastForward(15500);
+  await expect(row(page, A)).toHaveAttribute("data-stage", "triaged");
+  await page.waitForLoadState("networkidle");
+  expectUnmoved(await frame(page), f1, "sorted");
+
+  expect((await request.post("/__test/analyse", { data: { item_id: A } })).ok()).toBe(true);
+  await page.clock.fastForward(15500);
+  await expect(row(page, A)).toHaveAttribute("data-stage", "analysed");
+  // The bar is told when an analysis lands: it says one fewer waiting.
+  await expect(counts(page)).toHaveText(o.after);
+  await expect(panel(page).locator(`[data-open-item="${A}"] .actions button`)).toHaveCount(3);
+  await page.waitForLoadState("networkidle");
+  const f3 = await frame(page);
+  expectUnmoved(f3, f1, "analysed");
+  expect(await cutInBar(page)).toEqual([]);
+  return { f1, f3 };
+}
+
+test.describe("internal-qa#145: the status bar above the list is as high whatever its figures are, 1280 × 900", () => {
+  test.use({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
+  test.skip(({ isMobile }) => isMobile, "the two-column layout is for wide screens");
+
+  for (const start of [0, 550]) {
+    test(`QA's sample, 22 saved today and 17 waiting, then 16, the list column ${start} px down: the bar keeps its height and its lines, and A and B stay where they are`, async ({ page, request }) => {
+      await page.clock.install();
+      await signIn(page);
+      const B = await fill(page, request, 14);
+      await page.goto(`/item/${A}`);
+      await expect(row(page, B)).toBeVisible();
+      await expect(panel(page).locator(`[data-open-item="${A}"]`)).toBeVisible();
+      const { f1, f3 } = await throughThreeStates(page, request, { start, before: "今天存入了 22 条 · 17 条在等", after: "今天存入了 22 条 · 16 条在等" });
+      // B is the newest save and A the next: the two rows at the top of the list.
+      expect(f1.order.slice(0, 2)).toEqual([B, A]);
+      expect(f1.order).toHaveLength(21);
+      for (const id of [A, B]) expect(Math.abs(f3.at[id].y - f1.at[id].y), `${id}: ${f1.at[id].y} → ${f3.at[id].y}`).toBeLessThanOrEqual(1);
+      // From the top, A and B are on the screen in all three frames.
+      if (start === 0) for (const id of [A, B]) await expect(row(page, id)).toBeInViewport();
+      test.info().annotations.push({ type: "frames", description: JSON.stringify({ start, bar: [f1.bar, f3.bar], A: [f1.at[A], f3.at[A]], B: [f1.at[B], f3.at[B]], scroll: [f1.scroll, f3.scroll] }) });
+    });
+  }
+
+  test("the last waiting item is analysed and the note about the oldest one goes: the bar keeps its height, with another note left and with none", async ({ page, request }) => {
+    for (const reason of ["not_yet_time", null]) {
+      await reset(request, { no_digest_reason: reason });
+      await page.clock.install();
+      await signIn(page);
+      // Only A waits: the seed's other waiting item is analysed, and B is analysed as soon as it is saved.
+      expect((await request.post("/__test/analyse", { data: { item_id: "it_triaged" } })).ok()).toBe(true);
+      const B = await saveText(page, request, B_TEXT);
+      expect((await request.post("/__test/analyse", { data: { item_id: B } })).ok()).toBe(true);
+      await page.goto(`/item/${A}`);
+      await expect(row(page, B)).toBeVisible();
+      await expect(panel(page).locator(`[data-open-item="${A}"]`)).toBeVisible();
+      const notes = () => list(page).locator(".status-notes > *").allTextContents();
+      await expect(counts(page)).toHaveText("今天存入了 8 条 · 1 条在等");
+      expect((await notes()).map((n) => n.replace(/\d+月\d+日/, "某日"))).toEqual(reason ? ["最早的一条 某日 删除", "今天的每日摘要还没到时间"] : ["最早的一条 某日 删除"]);
+      await throughThreeStates(page, request, { start: 0, before: "今天存入了 8 条 · 1 条在等", after: "今天存入了 8 条 · 0 条在等" });
+      // Nothing waits: the note about the oldest waiting item is gone, and the line it stood on is kept.
+      expect(await notes()).toEqual(reason ? ["今天的每日摘要还没到时间"] : []);
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    }
+  });
+
+  test("in English at 1280 × 900: the same sample, the same result", async ({ page, request }) => {
+    await reset(request, { account_lang: "en" });
+    await page.clock.install();
+    await signIn(page);
+    const B = await fill(page, request, 14);
+    await page.goto(`/item/${A}`);
+    await expect(row(page, B)).toBeVisible();
+    await expect(panel(page).locator(`[data-open-item="${A}"]`)).toBeVisible();
+    await throughThreeStates(page, request, { start: 0, before: "22 saved today · 17 waiting", after: "22 saved today · 16 waiting" });
+  });
+});
+
+test.describe("internal-qa#145: the status bar on the narrowest two-column screen, 1100 × 900", () => {
+  test.use({ viewport: { width: 1100, height: 900 }, deviceScaleFactor: 1 });
+  test.skip(({ isMobile }) => isMobile, "the two-column layout is for wide screens");
+  test.beforeEach(() => {
+    test.setTimeout(90000);
+  });
+
+  for (const sample of [
+    { name: "three figures: 120 saved today and 105 waiting, then 104", analysed: 10, before: "今天存入了 120 条 · 105 条在等", after: "今天存入了 120 条 · 104 条在等" },
+    { name: "a figure fewer: 120 saved today and 100 waiting, then 99", analysed: 15, before: "今天存入了 120 条 · 100 条在等", after: "今天存入了 120 条 · 99 条在等" },
+  ]) {
+    test(`${sample.name}: the bar keeps its height, every figure is whole, and A and B stay where they are`, async ({ page, request }) => {
+      await page.clock.install();
+      await signIn(page);
+      const B = await fill(page, request, 112, sample.analysed);
+      await page.goto(`/item/${A}`);
+      await expect(row(page, B)).toBeVisible();
+      await expect(panel(page).locator(`[data-open-item="${A}"]`)).toBeVisible();
+      const { f1, f3 } = await throughThreeStates(page, request, { start: 0, before: sample.before, after: sample.after });
+      expect(f1.order.slice(0, 2)).toEqual([B, A]);
+      for (const id of [A, B]) {
+        expect(Math.abs(f3.at[id].y - f1.at[id].y), `${id}: ${f1.at[id].y} → ${f3.at[id].y}`).toBeLessThanOrEqual(1);
+        await expect(row(page, id)).toBeInViewport();
+      }
+      // The two counts are one line, and the page is no wider than the window.
+      expect(await counts(page).evaluate((el) => el.getClientRects().length)).toBe(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      test.info().annotations.push({ type: "frames", description: JSON.stringify({ bar: [f1.bar, f3.bar], A: [f1.at[A], f3.at[A]], B: [f1.at[B], f3.at[B]] }) });
+    });
+  }
+
+  test("in English, 22 saved today and 17 waiting, then 16: the same", async ({ page, request }) => {
+    await reset(request, { account_lang: "en" });
+    await page.clock.install();
+    await signIn(page);
+    const B = await fill(page, request, 14);
+    await page.goto(`/item/${A}`);
+    await expect(row(page, B)).toBeVisible();
+    await expect(panel(page).locator(`[data-open-item="${A}"]`)).toBeVisible();
+    await throughThreeStates(page, request, { start: 0, before: "22 saved today · 17 waiting", after: "22 saved today · 16 waiting" });
+  });
+});
+
+// ---------------------------------------------------------------- a row's title is one line, and a row says no verdict
+// Project's ruling 7377379712 §3: both as the candidate has them, with the limits it names.
+test.describe("internal-qa#145: long titles and the verdict, 1280 × 900", () => {
+  test.use({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
+  test.skip(({ isMobile }) => isMobile, "the two-column layout is for wide screens");
+
+  const LONG_TITLE = "这个标题很长，是为了看一行放不下的时候怎么办。".repeat(9); // 207 characters
+  const ADDRESS_TITLE = `https://example.com/${"averylongpathwithoutasinglespaceinit".repeat(7)}`;
+  const VERDICTS = ["值得深挖", "知道就行", "可以略过", "Worth a deep dive", "Good to know", "Skippable"];
+
+  test("a title of some 200 characters and one with no place to break: one line cut by the style sheet, all of it in the page and in the panel, the row as high as the others, the page no wider; no row says a verdict in any of the three states", async ({ page, request }) => {
+    await page.clock.install();
+    await signIn(page);
+    const B = await fill(page, request, 14);
+    const LONG = await saveText(page, request, "正文。", LONG_TITLE);
+    const ADDRESS = await saveText(page, request, "正文。", ADDRESS_TITLE);
+    await page.goto(`/item/${A}`);
+    await expect(row(page, B)).toBeVisible();
+    await expect(row(page, LONG)).toBeVisible();
+
+    for (const [id, title] of [
+      [LONG, LONG_TITLE],
+      [ADDRESS, ADDRESS_TITLE],
+    ]) {
+      const link = row(page, id).locator("a.title-clip");
+      // All of the title is the link's own text, so it is its name for a screen reader too: nothing was shortened in script.
+      expect(await link.evaluate((el) => el.textContent)).toBe(title);
+      await expect(row(page, id).getByRole("link", { name: title, exact: true })).toHaveCount(1);
+      // One line, with the three dots the style sheet puts where it cuts.
+      const look = await link.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        const plain = document.querySelector<HTMLElement>('.today-row[data-item="it_saved"] a.title-clip')!;
+        return { asHighAsAnother: el.getBoundingClientRect().height === plain.getBoundingClientRect().height, cut: el.scrollWidth > el.clientWidth, dots: cs.textOverflow, lines: cs.whiteSpace };
+      });
+      expect(look, title.slice(0, 20)).toEqual({ asHighAsAnother: true, cut: true, dots: "ellipsis", lines: "nowrap" });
+    }
+    // Every row is as high as every other: 133 px.
+    const f = await frame(page);
+    expect([...new Set(f.order.map((id) => f.at[id].h))]).toEqual([133]);
+    // Nothing is wider than it is shown: the page, the list column, and no row reaches out of the column.
+    expect(
+      await page.evaluate(() => {
+        const column = document.querySelector<HTMLElement>('[data-testid="split-list"]')!;
+        const right = column.getBoundingClientRect().right;
+        return {
+          page: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+          column: column.scrollWidth <= column.clientWidth,
+          rows: [...column.querySelectorAll(".today-row")].every((r) => r.getBoundingClientRect().right <= right),
+        };
+      }),
+    ).toEqual({ page: true, column: true, rows: true });
+
+    // Selected, the item shows all of its title in the panel, uncut.
+    for (const [id, title] of [
+      [LONG, LONG_TITLE],
+      [ADDRESS, ADDRESS_TITLE],
+    ]) {
+      await row(page, id).locator("a.title-clip").click();
+      const heading = panel(page).locator(`[data-open-item="${id}"] .item-title`);
+      await expect(heading).toContainText(title);
+      expect(await heading.evaluate((el) => ({ cut: el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight, dots: getComputedStyle(el).textOverflow }))).toEqual({ cut: false, dots: "clip" });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    }
+
+    // The verdict is the fourth field in the panel. No row says one, whatever state its item is in.
+    const noVerdictInRows = async (when: string) => {
+      const said = await list(page).locator(".today-rows").innerText();
+      for (const v of VERDICTS) expect(said, `${when}: ${v}`).not.toContain(v);
+      await expect(list(page).locator(".today-rows .verdict-worth, .today-rows .state")).toHaveCount(0);
+    };
+    await row(page, A).locator("a.title-clip").click();
+    await expect(panel(page).locator(`[data-open-item="${A}"]`)).toBeVisible();
+    await noVerdictInRows("not sorted yet");
+    expect((await request.post("/__test/triage", { data: { item_id: A } })).ok()).toBe(true);
+    await page.clock.fastForward(15500);
+    await expect(row(page, A)).toHaveAttribute("data-stage", "triaged");
+    await noVerdictInRows("sorted");
+    expect((await request.post("/__test/analyse", { data: { item_id: A } })).ok()).toBe(true);
+    await page.clock.fastForward(15500);
+    await expect(row(page, A)).toHaveAttribute("data-stage", "analysed");
+    await noVerdictInRows("analysed");
+    const shown = panel(page).locator(`[data-open-item="${A}"]`);
+    await expect(shown.locator(".fields dt").nth(3)).toHaveText("判定");
+    await expect(shown.locator(".fields dd").nth(3)).toHaveText("知道就行");
+    // An item whose analysis says "worth a deep dive": said in the panel, not in its row.
+    await row(page, "it_worth").locator("a.title-clip").click();
+    await expect(panel(page).locator('[data-open-item="it_worth"] .fields dd').nth(3)).toHaveText("值得深挖");
+    await noVerdictInRows("with a worth-a-deep-dive item open");
+  });
+});
+
+// ---------------------------------------------------------------- where the keyboard is after a refusal
+// Project's ruling 7377338501 §2. The button that was pressed leaves the page with the mark it made; when the core refuses, the
+// mark is taken back and the keyboard goes to that button again, or to the item's row, and is never taken from the user.
+
+/** Holds this item's mark until `release()`, then refuses it (500, the core's envelope). Gives `sent`: the mark has left the page. */
+async function holdThenRefuse(page: Page, id: string) {
+  let release!: () => void;
+  const held = new Promise<void>((done) => (release = done));
+  let reached!: () => void;
+  const sent = new Promise<void>((done) => (reached = done));
+  await page.route(`**/v1/items/${id}/signal`, async (route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    reached();
+    await held;
+    await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "现在标不了，请稍后再试。" } }) });
+  });
+  return { release, sent, pass: () => page.unroute(`**/v1/items/${id}/signal`) };
+}
+const onNothing = (page: Page) => page.evaluate(() => !document.activeElement || document.activeElement === document.body);
+const hasKeyboard = (within: ReturnType<typeof row>) => within.evaluate((el) => el === document.activeElement || el.contains(document.activeElement));
+
+test.describe("internal-qa#145: the keyboard after a refused mark, 1280 × 860", () => {
+  test.use({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1 });
+  test.skip(({ isMobile }) => isMobile, "the two-column layout is for wide screens");
+  const id = "it_know";
+
+  /** Opens the item beside the list, holds its mark and presses the action in the panel. */
+  async function pressHeld(page: Page, act: "seen" | "not_interested") {
+    await signIn(page);
+    await row(page, id).locator("a.title-clip").click();
+    const shown = panel(page).locator(`[data-open-item="${id}"]`);
+    await expect(shown.locator(".actions button")).toHaveCount(3);
+    await page.waitForLoadState("networkidle");
+    const mark = await holdThenRefuse(page, id);
+    const button = shown.locator(`.actions button[data-act="${act}"]`);
+    await expect(button).toHaveAttribute("data-of", id);
+    await button.click();
+    await mark.sent;
+    await expect(row(page, id)).toHaveCount(0);
+    await expect(shown.getByTestId("item-state")).toBeVisible();
+    return { shown, mark, button };
+  }
+  const refused = async (page: Page) => {
+    await expect(page.locator(".said.bad")).toContainText("现在标不了，请稍后再试。");
+    await expect(row(page, id)).toHaveAttribute("data-stage", "analysed");
+  };
+
+  for (const [act, key, done] of [
+    ["seen", "Enter", "看过了"],
+    ["not_interested", "Space", "不感兴趣"],
+  ] as const) {
+    test(`pressed in the panel, the group's name not pressed (${done}): the keyboard is back on the same action of the same item, and ${key} tries again`, async ({ page }) => {
+      const { shown, mark, button } = await pressHeld(page, act);
+      // The button left with the mark: the keyboard is on nothing while the core is asked.
+      expect(await onNothing(page)).toBe(true);
+      mark.release();
+      await refused(page);
+      await expect(button).toBeFocused();
+      await expect(shown.locator(".actions button")).toHaveText(["深挖", "不感兴趣", "看过了"]);
+      // Not on the sentence that says the reason, and the row is the open one as before.
+      expect(await page.locator(".said").evaluate((el) => el.contains(document.activeElement))).toBe(false);
+      await expect(row(page, id)).toHaveAttribute("aria-current", "true");
+      // The same key that presses a button tries again; this time the core takes it.
+      await mark.pass();
+      await page.keyboard.press(key);
+      await expect(page.locator(".said > span")).toHaveText(`标了${done}，已移到「今天处理过的」。`);
+      await expect(shown.getByTestId("item-state")).toContainText(done);
+      await expect(list(page).locator(`[data-handled="${id}"]`)).toHaveCount(1);
+    });
+  }
+
+  test("another item was selected while the core was asked: the keyboard stays on that item's row", async ({ page }) => {
+    const { mark } = await pressHeld(page, "seen");
+    await row(page, "it_worth").locator("a.title-clip").click();
+    await expect(panel(page).locator('[data-open-item="it_worth"]')).toBeVisible();
+    expect(await hasKeyboard(row(page, "it_worth"))).toBe(true);
+    mark.release();
+    await refused(page);
+    // Well past the time the keyboard would have been moved in.
+    await page.waitForTimeout(600);
+    expect(await hasKeyboard(row(page, "it_worth"))).toBe(true);
+    expect(await hasKeyboard(row(page, id))).toBe(false);
+    await expect(row(page, "it_worth")).toHaveAttribute("aria-current", "true");
+  });
+
+  test("another control was pressed while the core was asked: the keyboard stays on it", async ({ page }) => {
+    const { mark } = await pressHeld(page, "seen");
+    const summary = list(page).locator('[data-part="handled"] summary');
+    await summary.click();
+    await expect(summary).toBeFocused();
+    mark.release();
+    await refused(page);
+    await page.waitForTimeout(600);
+    await expect(summary).toBeFocused();
+  });
+
+  test("the button is not on the page any more (the panel shows another item) and the keyboard is on nothing: it goes to the item's row, back where it was", async ({ page }) => {
+    const { mark } = await pressHeld(page, "seen");
+    await row(page, "it_worth").locator("a.title-clip").click();
+    await expect(panel(page).locator('[data-open-item="it_worth"]')).toBeVisible();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    expect(await onNothing(page)).toBe(true);
+    mark.release();
+    await refused(page);
+    await expect.poll(() => hasKeyboard(row(page, id))).toBe(true);
+    await expect(panel(page).locator('[data-open-item="it_worth"]')).toBeVisible();
+  });
+
+  test("the user has left Today when the core refuses: the reason is said there and the keyboard is left alone", async ({ page }) => {
+    const { mark } = await pressHeld(page, "seen");
+    await page.locator('nav a[href="/notes"]').first().click();
+    await expect(page).toHaveURL(/\/notes$/);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    mark.release();
+    await expect(page.locator(".said.bad")).toContainText("现在标不了，请稍后再试。");
+    await page.waitForTimeout(600);
+    expect(await onNothing(page)).toBe(true);
+    await expect(page).toHaveURL(/\/notes$/);
+  });
+});
+
+test.describe("internal-qa#145: the keyboard after a refused swipe on a wide touch screen (1280 × 900)", () => {
+  test.use({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+
+  test("a swipe has no button: the row is back where it was and has the keyboard", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "one wide touch screen is enough");
+    await signIn(page);
+    await expect(row(page, "it_skip")).toBeVisible();
+    await request.post("/__test/fail-next", { data: { method: "PUT", path: "^/v1/items/it_skip/signal$" } });
+    await swipe(page, '.today-row[data-item="it_skip"]', -220);
+    await expect(page.locator(".said.bad")).toBeVisible();
+    await expect(row(page, "it_skip")).toBeVisible();
+    await expect(list(page).locator('[data-handled="it_skip"]')).toHaveCount(0);
+    await expect.poll(() => hasKeyboard(row(page, "it_skip"))).toBe(true);
   });
 });
