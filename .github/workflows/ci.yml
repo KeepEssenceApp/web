@@ -21,3 +21,17 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # The release run builds the app as the version semantic-release has just worked out, packs it and checks
+      # the package (dev/release-tarball.mjs). Rehearse that with a made-up version, so a broken build, pack or
+      # check shows here and not on a release; and twice over, so a package that is not the same when it is
+      # made again shows here too. Nothing is published.
+      - name: release package drill
+        run: |
+          grep -qxF '{"name":"keepessence-web","version":"0.0.0-development","commit":""}' dist/version.json
+          node dev/release-tarball.mjs 99.0.0
+          sha256sum -c keepessence-web-v99.0.0.tar.gz.sha256
+          first=$(cat keepessence-web-v99.0.0.tar.gz.sha256)
+          node dev/release-tarball.mjs 99.0.0
+          test "$first" = "$(cat keepessence-web-v99.0.0.tar.gz.sha256)"
+          tar -xzOf keepessence-web-v99.0.0.tar.gz version.json | grep -qxF "{\"name\":\"keepessence-web\",\"version\":\"99.0.0\",\"commit\":\"$(git rev-parse HEAD)\"}"
+          if node dev/release-tarball.mjs --check keepessence-web-v99.0.0.tar.gz 99.0.1; then echo "a package of 99.0.0 passed as 99.0.1"; exit 1; fi
