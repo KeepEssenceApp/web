@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import { ApiError } from "./api";
+import { api, ApiError } from "./api";
 import { createStore } from "./store";
 import { t } from "./i18n";
+import { createTodayReading, useReading } from "./today-reading";
 
 // ---------------------------------------------------------------- loading
 export interface Loaded<T> {
@@ -249,6 +250,14 @@ export function errText(err: unknown): string {
   }
   return t("common.failed");
 }
+
+/**
+ * The status and this month's calendar as Today's page shows them on a wide screen: one reading for the status line, the
+ * numbers in the column beside the list and the month in that column, so that they change together (internal-qa#49,
+ * `today-reading.ts`). A read that failed is said the way every failed call is (`errText`).
+ */
+export const todaysReading = createTodayReading({ status: () => api.status(), calendar: () => api.calendar() }, errText);
+export const useTodayReading = (tick: number) => useReading(todaysReading, tick);
 
 /**
  * For a control that waits on the core: `busy` names what is waiting from the press until the

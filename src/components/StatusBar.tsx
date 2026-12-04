@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { api } from "../api";
 import { ago, shortDay, t } from "../i18n";
-import { PHONE, useLoad, useMedia } from "../lib";
+import { PHONE, WIDE, todaysReading, useLoad, useMedia, useTodayReading } from "../lib";
 import { canManage, refresh } from "../session";
 import { useStore } from "../store";
 import type { AssistantState, Status } from "../types";
@@ -39,15 +39,46 @@ function noDigest(s: Status, writer: Status["assistants"][number] | null) {
  * wide (Today on wide screens), narrow (one line), narrowest (a count and a dot that opens the wide one).
  */
 export function StatusBar({ page }: { page: "today" | "other" }) {
+  // On a wide screen Today has a column beside the list that shows the same numbers: there the bar shows the page's one
+  // reading of them (internal-qa#49). Everywhere else it is the only place that shows the status, and reads it itself.
+  const beside = useMedia(WIDE) && page === "today";
+  return beside ? <SharedStatus /> : <OwnStatus page={page} />;
+}
+
+/** The bar reads the status itself: when something is saved or handled, and once a minute. */
+function OwnStatus({ page }: { page: "today" | "other" }) {
   const tick = useStore(refresh);
-  const phone = useMedia(PHONE);
   const { data: s, reload } = useLoad(api.status, [tick]);
-  const [open, setOpen] = useState(false);
-  const writer = useDigestWriter(s);
   useEffect(() => {
     const id = setInterval(reload, 60000);
     return () => clearInterval(id);
   }, [reload]);
+  return <StatusLine s={s} page={page} />;
+}
+
+/**
+ * Today on a wide screen: the bar shows the reading that the column beside the list shows too, so the line, the
+ * column's numbers and its month change in the same drawing (internal-qa#49).
+ */
+function SharedStatus() {
+  const tick = useStore(refresh);
+  const status = useTodayReading(tick).status;
+  // The bar's own look once a minute, as everywhere else. What it finds goes where every place on the page reads it.
+  // When it finds nothing, the bar alone goes blank until a later read answers, as it always did, and the other places
+  // keep what they show: `lost` is the status that was on the page when the look failed.
+  const [lost, setLost] = useState<unknown>(null);
+  useEffect(() => {
+    const look = () => void todaysReading.rereadStatus().then((read) => setLost(read ? null : (todaysReading.now().status ?? null)));
+    const id = setInterval(look, 60000);
+    return () => clearInterval(id);
+  }, []);
+  return <StatusLine s={lost !== null && lost === status ? undefined : status?.data} page="today" />;
+}
+
+function StatusLine({ s, page }: { s: Status | undefined; page: "today" | "other" }) {
+  const phone = useMedia(PHONE);
+  const [open, setOpen] = useState(false);
+  const writer = useDigestWriter(s);
   if (!s) return <div class="status status-narrow" aria-label={t("status.label")} aria-busy="true" />;
 
   const active = s.assistants.filter((a) => a.state === "working" || a.state === "recent").length;
