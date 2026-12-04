@@ -101,9 +101,9 @@
 
 ## 部署
 
-- **用令牌部署要同时给 `CLOUDFLARE_ACCOUNT_ID`。** `wrangler.toml` 里没有 `account_id`：这个仓库是公开的，自托管的人用自己的账号，写死一个就让别人部署不了。只给令牌（wrangler 读的变量名是 `CLOUDFLARE_API_TOKEN`）时，wrangler 去调 `/memberships` 找账号，令牌没有这项权限就报 `10000` 鉴权失败。把账号 ID 放在环境变量 `CLOUDFLARE_ACCOUNT_ID` 里，和令牌放在一起，不进仓库；core 用的是同一个账号。用 `wrangler login` 登录的人不会碰到这个。
+- **线上不再经 Worker 发网页。** 网页由 core 的服务器从一个目录直接发，仓库里没有 `wrangler.toml` 了。发版产物是什么、怎么校验，见 README 的「构建和部署」；合并和发 tag 不等于上线。
 
-- **静态文件的地址，状态码 200 说明不了什么。** `wrangler.toml` 里 `not_found_handling = "single-page-application"`：不存在的路径一律回 200 加应用的页面，连 `.png` 结尾的也是（2026-11-27 在线上量过：`/brand/lockup-en-black.png` 在文件发布之前回 `200 text/html`）。所以邮件里引用的图片（`/brand/lockup-{en,zh}-black.png`，core 的邀请通知和验证码邮件用）要看 `Content-Type` 是 `image/png`、文件头是 PNG、字节和 `tests/brand.test.ts` 钉的 sha256 一致。**本地的假核心（`dev/fake-core.mjs`）对「有扩展名又不存在」的路径回 404，不回页面**，和线上不一样：端到端在假核心上通过，只说明构建里有这两个文件，不说明线上的回答；上线后要对真地址量一次。
+- **静态文件的地址，状态码 200 说明不了什么。** 线上有单页回退：不存在的路径一律回 200 加应用的页面，连 `.png` 结尾的也是（2026-11-27 在线上量过，那时还经 Worker 发：`/brand/lockup-en-black.png` 在文件发布之前回 `200 text/html`。core 的服务器是照同一条规则写的，见 core 的 `src/node/web.ts`；在它上面没有再量）。所以邮件里引用的图片（`/brand/lockup-{en,zh}-black.png`，core 的邀请通知和验证码邮件用）要看 `Content-Type` 是 `image/png`、文件头是 PNG、字节和 `tests/brand.test.ts` 钉的 sha256 一致。**本地的假核心（`dev/fake-core.mjs`）对「有扩展名又不存在」的路径回 404，不回页面**，和线上不一样：端到端在假核心上通过，只说明构建里有这两个文件，不说明线上的回答；上线后要对真地址量一次。
 - **标志文件是 marketing 的，按 sha256 钉住。** `public/brand/lockup-{en,zh}-black.png` 从 marketing 的 `brand/lockup/` 原样拷来（2026-11-27 取自 marketing 的 PR #2，提交 `b77cb15`，当时还不在它的 `main` 上）。不手改、不重画；那边换了文件，同时换这里的文件和 `tests/brand.test.ts` 里的 sha256，以及 core 的 `src/services/mailcopy.ts` 里写的显示宽度（高度 32 像素时，英文 137、中文 73）。
 
 ## 接入页
@@ -132,6 +132,11 @@
   ```
   gh pr view <N> -R KeepEssenceApp/web --json title,body,commits -q '.title,.body,(.commits[]|.messageHeadline,.messageBody)' | grep -niE '(close[sd]?|fix(e[sd])?|resolve[sd]?):? +([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+'
   ```
+
+- **发版的包不用系统的 `tar` 和 `gzip` 打（web#99）。** 同一个提交打出来的包要每个字节都一样：谁打、什么时候打，sha256 都相同。GNU tar 能用 `--sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner` 做到，Mac 自带的 `tar`（bsdtar 3.5.3）不认 `--sort` 和 `--mtime=@0`，本地演练就跑不了；两边的 `gzip` 也不是同一个实现。所以 `dev/release-tarball.mjs` 自己写 tar：条目按路径的字节顺序排，时间 0，属主 0:0 不带名字，文件一律 644、目录一律 755（不看磁盘上的权限），路径超过 100 字节直接报错。压缩用 Node 的 zlib，它不写文件名和时间，但 **gzip 头的第 10 个字节是运行它的系统**（Mac 上量到 19；gzip 的格式里 Unix 是 3），不改的话同一份内容在两种系统上 sha256 不同，所以固定写成 3。读回来检查用的是系统的 `tar`，不是这个写入器。在这台 Mac 上用 Node 24.14.1、24.22.2、26.14.0 各打一次，三个包相同。
+- **`semantic-release --dry-run` 不运行 `prepare`**（日志是 `Skip step "prepare" … in dry-run mode`），演练不了打包和检查。离线演练：`node dev/release-tarball.mjs 99.0.0`（CI 的「release package drill」跑的就是它，连打两次比 sha256，再拿这个包当 99.0.1 检查，必须失败）。要演练「检查不过就不打 tag」，拿一个本地的裸仓库当 origin、去掉 `@semantic-release/github`，真跑一次 semantic-release；`--repository-url` 写成 `file:///…`。
+- **发版只发检查过的那个提交。** `release.yml` 检出的是 `main`（semantic-release 只肯在分支的最新提交上发版），不是刚通过检查的那个提交；所以它先比对 `HEAD` 和 `workflow_run.head_sha`，不一样就什么都不发，等新提交的检查通过后的那一次。两个后果：`main` 上后一个提交的检查没过，前一个提交也发不出去，要等下一次全绿；重跑一次旧的 release run 也不会发版（它比的还是当时那个提交），要发就重跑 `main` 最新提交的 `ci`。
+- **Release 的附件是按模式找的。** `.releaserc.json` 里给 `@semantic-release/github` 的是 `keepessence-web-v*.tar.gz` 和 `keepessence-web-v*.tar.gz.sha256`（版本号在文件名里，写不成固定的名字）。目录里有上一次留下的包，就会一起传上去，所以打包前先删掉根目录里所有这个名字的文件，检查不过时把刚打的也删掉。
 
 ## 先显示、后确认的动作
 
