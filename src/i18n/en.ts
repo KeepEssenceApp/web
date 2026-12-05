@@ -426,7 +426,7 @@ export const en: Record<keyof typeof zh, string> = {
   "approve.shortcut_today": "Go to Today",
   "approve.shortcut_unseen_title": "It’s allowed now",
   "approve.shortcut_unseen": "This one didn’t show up as newly saved. If you saved it before, it’s already in your KeepEssence; if not, it’s still on your phone and isn’t lost.",
-  "approve.shortcut_unseen_again": "If you’re not sure, go back to where you were and save it again the same way. If it’s already saved, you won’t get a second copy.",
+  "approve.shortcut_unseen_again": "If you’re not sure, go back to where you were and save it again the same way.",
   "approve.shortcut_unseen_queued": "If you didn’t save it before, it will go in with the next thing you save.",
 
   "authorize.title": "Allow an assistant",

@@ -599,6 +599,30 @@ test.describe("on an iPhone", () => {
     await expect(trialCard(page)).toHaveCount(0);
   });
 
+  test("the second step is showing, \"save your first one\" was never pressed, and an item the owner shared from another app comes in: the card no longer asks whether it is installed; it says \"saved\" with that item, once, and is gone from then on with nothing pressed", async ({ page, request }) => {
+    await signIn(page);
+    await press(page);
+    await comeBack(page);
+    await expect(card(page)).toHaveAttribute("data-step", "try");
+    await expect(card(page).locator(".install-pitch")).toHaveText("装好了吗？现在存第一条试试。");
+    const id = await saveOne(page, request);
+    await comeBack(page);
+    // The item is seen in Today: the card with the question goes by itself, and what is said is that item, saved.
+    await expect(moment(page)).toHaveAttribute("data-kind", "saved");
+    await expect(moment(page).getByTestId("install-see")).toHaveAttribute("href", `/item/${id}`);
+    await expect(card(page)).toHaveCount(0);
+    await expect(page.locator(".page.today")).not.toContainText("装好了吗");
+    await expect(page.locator(".page.today")).not.toContainText(TRY);
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.tried"))).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.saved"))).toBe("1");
+    // Nothing has to be pressed for it to stay away: on the next visit there is neither the card nor "saved".
+    await page.reload();
+    await todayShown(page);
+    await expect(card(page)).toHaveCount(0);
+    await expect(moment(page)).toHaveCount(0);
+    await expect(page.locator(".page.today")).not.toContainText("装好了吗");
+  });
+
   const unseenCard = (page: Page) => page.getByTestId("install-unseen");
   const UNSEEN = "试存的这一条没看到新存进来。以前存过的话，它已经在你的 KeepEssence 里；没存过的话，再点一次试试。";
   /** "Save your first one" was pressed, and the shortcut is then seen to have run with nothing new: up to the card saying so. */
@@ -649,15 +673,29 @@ test.describe("on an iPhone", () => {
     expect(await page.evaluate(() => localStorage.getItem("ke.install.saved"))).toBe("1");
   });
 
-  test("that card is put away by \"got it\", and stays away", async ({ page }) => {
+  test("that card is put away by \"got it\", and stays away on this device: on a page loaded anew, when the page comes back to the front with the shortcut still read as used, and in another tab", async ({ page, context }) => {
     await triedUnseen(page);
     await unseenCard(page).getByTestId("install-close").click();
     await expect(unseenCard(page)).toHaveCount(0);
     await expect(card(page)).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.closed"))).toBe("1");
+    const gone = async (p: Page) => {
+      await todayShown(p);
+      for (const part of [unseenCard(p), card(p), moment(p), trialCard(p)]) await expect(part).toHaveCount(0);
+      await expect(p.locator(".page.today")).not.toContainText(UNSEEN);
+    };
     await page.reload();
-    await todayShown(page);
-    await expect(unseenCard(page)).toHaveCount(0);
-    await expect(card(page)).toHaveCount(0);
+    await gone(page);
+    // The press of "save your first one" still counts and the shortcut still reads as used: coming back twice, which brought the card up, brings nothing.
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.tried"))).toMatch(/^\d{4}-\d\d-\d\dT/);
+    await comeBack(page);
+    await comeBack(page);
+    await gone(page);
+    // Another tab of the same browser reads what this device kept.
+    const tab = await context.newPage();
+    await tab.goto("/");
+    await gone(tab);
+    await tab.close();
   });
 
   test("that card stays on a page loaded anew, as long as the press counts", async ({ page }) => {

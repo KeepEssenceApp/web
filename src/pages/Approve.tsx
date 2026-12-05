@@ -108,6 +108,8 @@ function Decide({ code, shortcut, build, again }: { code: string; shortcut: stri
   // already and when the save broke off, and the page cannot tell which (web#118): it says what holds for both, never
   // "saved", and leads to Today. No button to run the shortcut again: with its permission picked up, the shortcuts
   // before the queue do nothing on that run. How what is not in Today gets in goes by the build, as on the expired page.
+  // That saving again leaves no second copy is true of a link or a piece of text only, and this page does not know what
+  // was being saved (the address says no kind, and nothing came in to look at): it is not said, and nothing in its place.
   const unseen = (
     <>
       <h1>{t("approve.shortcut_unseen_title")}</h1>

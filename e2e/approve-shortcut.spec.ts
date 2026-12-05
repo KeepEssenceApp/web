@@ -370,7 +370,7 @@ test("in English", async ({ page, request }) => {
 // page for a code that cannot be answered.
 const UNSEEN_TITLE = "已经允许了";
 const UNSEEN = "这一条没看到新存进来。以前存过的话，它已经在你的 KeepEssence 里；没存过的话，它还留在手机上，没丢。";
-const UNSEEN_AGAIN = "拿不准的话，回到刚才的地方，照样再存一次。存过的不会多存一份。";
+const UNSEEN_AGAIN = "拿不准的话，回到刚才的地方，照样再存一次。";
 const UNSEEN_QUEUED = "没存过的话，下次存东西时会一起存进去。";
 const comeBack = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
 /** From the moment the returned function is called, the account's shortcut reads as used just now: what the core notes at the first request it accepts from it. */
@@ -508,7 +508,7 @@ test("that page in English", async ({ page, request }) => {
   const said = ["It’s allowed now", "This one didn’t show up as newly saved. If you saved it before, it’s already in your KeepEssence; if not, it’s still on your phone and isn’t lost.", "Go to Today"];
   await page.goto(fromShortcut((await ask(request)).code));
   await allowed(page, "Allow");
-  await isUnseen(page, "If you’re not sure, go back to where you were and save it again the same way. If it’s already saved, you won’t get a second copy.", "again", said);
+  await isUnseen(page, "If you’re not sure, go back to where you were and save it again the same way.", "again", said);
   for (const absent of ["✓", "Saved", "already here", "Finish saving", "Shortcuts"]) await expect(box(page)).not.toContainText(absent);
   await shot(page, "approve-unseen-en");
   await page.goto(`${fromShortcut((await ask(request)).code)}&v=706`);

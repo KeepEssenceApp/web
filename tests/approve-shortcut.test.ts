@@ -221,14 +221,17 @@ describe("the approval page: when it is the short one", () => {
     // an earlier day is in that day's digest, not in Today: the words do not say where it is.
     expect(zh["approve.shortcut_unseen_title"]).toBe("已经允许了");
     expect(zh["approve.shortcut_unseen"]).toBe("这一条没看到新存进来。以前存过的话，它已经在你的 KeepEssence 里；没存过的话，它还留在手机上，没丢。");
-    expect(zh["approve.shortcut_unseen_again"]).toBe("拿不准的话，回到刚才的地方，照样再存一次。存过的不会多存一份。");
+    expect(zh["approve.shortcut_unseen_again"]).toBe("拿不准的话，回到刚才的地方，照样再存一次。");
     expect(zh["approve.shortcut_unseen_queued"]).toBe("没存过的话，下次存东西时会一起存进去。");
     expect(en["approve.shortcut_unseen_title"]).toBe("It’s allowed now");
     expect(en["approve.shortcut_unseen"]).toBe("This one didn’t show up as newly saved. If you saved it before, it’s already in your KeepEssence; if not, it’s still on your phone and isn’t lost.");
-    expect(en["approve.shortcut_unseen_again"]).toBe("If you’re not sure, go back to where you were and save it again the same way. If it’s already saved, you won’t get a second copy.");
+    expect(en["approve.shortcut_unseen_again"]).toBe("If you’re not sure, go back to where you were and save it again the same way.");
     expect(en["approve.shortcut_unseen_queued"]).toBe("If you didn’t save it before, it will go in with the next thing you save.");
     for (const d of [zh, en] as Record<string, string>[]) {
       for (const k of Object.keys(d).filter((k) => k.startsWith("approve.shortcut_unseen"))) expect(d[k], k).not.toMatch(/✓|存好了|之前就在|接着存完|快捷指令|今天|Saved|already here|Finish saving|Shortcuts|Today/);
+      // "Saved before? Then there is no second copy" holds for a link or a piece of text, not for a picture or a file,
+      // and this page does not know which it was (user experience, 2026-12-05): not said, and nothing in its place.
+      for (const k of Object.keys(d).filter((k) => k.startsWith("approve.shortcut_unseen"))) expect(d[k], k).not.toMatch(/多存|一份|second copy|duplicate|twice/i);
     }
     const src = page();
     // The button is the one of the expired page, to Today; the last sentence goes by the build, like that page's.
