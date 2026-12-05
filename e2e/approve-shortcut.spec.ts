@@ -153,7 +153,7 @@ test("in English", async ({ page, request }) => {
   await reset(request, { account_lang: "en" });
   const made = await ask(request);
   await signIn(page, fromShortcut(made.code));
-  await expect(page.getByTestId("approve-ask")).toHaveText("Did you just tap Share on this iPhone? If so, tap Allow.");
+  await expect(page.getByTestId("approve-ask")).toHaveText("Did you just share something from this iPhone? If so, tap Allow.");
   await expect(page.getByTestId("approve-tier")).toHaveText(/^Save only\s*can only save and sees no content$/);
   await expect(page.getByTestId("short-code")).toHaveCount(0);
   for (const absent of [made.code, "short code", "Short code", GIVEN]) await expect(box(page)).not.toContainText(absent);

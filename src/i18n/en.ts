@@ -419,7 +419,7 @@ export const en: Record<keyof typeof zh, string> = {
   "approve.allowed": "Allowed. {name} can be used now.",
   "approve.refused": "Refused.",
   "approve.need_manage": "This device does not have the Manage permission, so it cannot allow other devices.",
-  "approve.shortcut_ask": "Did you just tap Share on this iPhone? If so, tap Allow.",
+  "approve.shortcut_ask": "Did you just share something from this iPhone? If so, tap Allow.",
 
   "authorize.title": "Allow an assistant",
   "authorize.wants": "{name} wants to connect",

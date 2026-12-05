@@ -86,7 +86,7 @@ describe("the approval page: when it is the short one", () => {
     expect(buttons).toContain('t("approve.refuse")');
     expect(buttons).toContain("api.denyCode(code)");
     expect(zh["approve.shortcut_ask"]).toBe("是你刚在这部 iPhone 上点的分享吗？是就点「允许」。");
-    expect(en["approve.shortcut_ask"]).toBe("Did you just tap Share on this iPhone? If so, tap Allow.");
+    expect(en["approve.shortcut_ask"]).toBe("Did you just share something from this iPhone? If so, tap Allow.");
     expect(zh["tier.save"]).toBe("只存入");
     expect(zh["tier.save.desc"]).toBe("只能存入，看不到任何内容");
     expect(zh["approve.allow"]).toBe("允许");
