@@ -73,12 +73,14 @@ function Decide({ code, shortcut }: { code: string; shortcut: string | null }) {
     });
   };
 
+  const title = <h1>{t("approve.title")}</h1>;
+  const after = !!(done && returning && back);
   return (
     <Standalone>
-      <h1>{t("approve.title")}</h1>
+      {!after && title}
       {done && returning && back ? (
-        // Until the item is seen to have come in, what was here; then "saved" in its place.
-        <SavedAfterAllow since={allowedAt}>
+        // Until the item is seen to have come in, what was here; then "saved" in its place, as the page's heading.
+        <SavedAfterAllow since={allowedAt} title={title}>
           <p class="sentence" data-testid="approve-result">{done}</p>
           <a class="btn" href={back} data-testid="shortcut-return">
             {shortcutText("back")}

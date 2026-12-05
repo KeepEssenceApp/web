@@ -63,8 +63,10 @@ const LOOK_FOR_MS = 60000;
  *
  * `since` gives the moment that counts (null: nothing is waited on). `again`: it looks even on a
  * device that has seen a first save before (the approval page: each approval is followed by a save).
+ * `lateMs`: how long in front with nothing seen makes it `late`, where that is sooner than the
+ * minute it goes on looking for.
  */
-function useFirstSave(on: boolean, since: () => string | null = waitingSince, again = false) {
+function useFirstSave(on: boolean, since: () => string | null = waitingSince, again = false, lateMs = LOOK_FOR_MS) {
   const [found, setFound] = useState<Found<Item> | null>(null);
   const [late, setLate] = useState(false);
   const [came, setCame] = useState(false);
@@ -113,10 +115,11 @@ function useFirstSave(on: boolean, since: () => string | null = waitingSince, ag
       const began = Date.now();
       void look();
       timer = window.setInterval(() => {
-        if (Date.now() - began > LOOK_FOR_MS) {
+        const passed = Date.now() - began;
+        // Said only to someone who went away to install and came back: not while they are still reading the card.
+        if (passed > lateMs && alive && !done && arrived) setLate(true);
+        if (passed > LOOK_FOR_MS) {
           window.clearInterval(timer);
-          // Said only to someone who went away to install and came back: not while they are still reading the card.
-          if (alive && !done && arrived) setLate(true);
           return;
         }
         if (document.visibilityState === "visible") void look();
@@ -342,8 +345,9 @@ function Android({ close }: { close?: ComponentChildren }) {
   );
 }
 
-const Close = () => (
-  <button class="link small install-close" type="button" data-testid="install-close" onClick={closeCard}>{t("install.close")}</button>
+/** Puts the card away on this device. To someone who has most likely installed it already (`late`) it is "got it", not "not now": nothing is being put off. */
+const Close = ({ late = false }: { late?: boolean }) => (
+  <button class="link small install-close" type="button" data-testid="install-close" onClick={closeCard}>{t(late ? "install.late_close" : "install.close")}</button>
 );
 
 /** What the page found since the button was pressed: "saved", with the item and the way to it; or that it was already there. */
@@ -366,8 +370,14 @@ function Done({ found, onOk }: { found: Found<Item>; onOk: () => void }) {
   );
 }
 
-/** The card's heading: what it is for, in view; or, to someone who pressed the button and came back, what comes next. */
-const Title = ({ late }: { late: boolean }) => <h2 class="install-title">{t(late ? "install.late_title" : "install.card_title")}</h2>;
+/**
+ * The card's heading: what it is for, in view; to someone who has just pressed the install button
+ * and is still here (`waits`), what to do once it is installed; to someone who pressed it, came
+ * back and saw a minute pass (`late`), what comes next.
+ */
+const Title = ({ late = false, waits = false }: { late?: boolean; waits?: boolean }) => (
+  <h2 class="install-title">{t(late ? "install.late_title" : waits ? "install.wait_title" : "install.card_title")}</h2>
+);
 
 /**
  * The second step, for someone who pressed the install button and came back: one sentence and one
@@ -385,7 +395,7 @@ function TryFirst({ onBack }: { onBack: () => void }) {
   };
   return (
     <section class="card install-card stack tight" data-testid="install-card" data-platform="iphone" data-step="try">
-      <Title late={false} />
+      <Title />
       <p class="install-pitch">{t("install.try_pitch")}</p>
       <div class="row wrap">
         {FIRST_SAVE_WAY === "run" ? (
@@ -478,7 +488,7 @@ function Trial({ id, known, onEnd }: { id: string; known?: Item; onEnd: (how: En
 function TrialEnded({ how, onOk }: { how: Ended; onOk: () => void }) {
   return (
     <section class="card install-card install-moment stack tight" role="status" data-testid="install-trial-ended" data-how={how}>
-      <p class="install-pitch">{how === "deleted" ? t("install.trial_deleted") : `${t("today.not_interested_done")}${t("install.saved_more")}`}</p>
+      <p class="install-pitch">{t(how === "deleted" ? "install.trial_deleted" : "install.trial_away")}</p>
       <div class="row install-done">
         <button class="btn quiet" type="button" data-testid="install-ok" onClick={onOk}>{t("install.ok")}</button>
       </div>
@@ -525,10 +535,13 @@ export function InstallCard() {
   if (link === undefined) return null;
   // Pressed the install button and came back: the second step.
   if (iphone && came && !late && !first && waitingSince()) return <TryFirst onBack={() => setFirst(true)} />;
+  const isLate = iphone && late && !first;
+  // Pressed the install button and still here: the sentence is what to do next, and the heading says when.
+  const waits = iphone && !!pressedAt() && !first;
   return (
     <section class="card install-card stack tight" data-testid="install-card" data-platform={where} data-step="install">
-      <Title late={iphone && late && !first} />
-      {where === "iphone" ? <IPhone link={link} waits={!!pressedAt() && !first} late={late && !first} close={<Close />} /> : <Android close={<Close />} />}
+      <Title late={isLate} waits={waits} />
+      {where === "iphone" ? <IPhone link={link} waits={waits} late={isLate} close={<Close late={isLate} />} /> : <Android close={<Close />} />}
     </section>
   );
 }
@@ -562,22 +575,37 @@ export function InstallSection({ heading = "h2" }: { heading?: "h2" | "h3" }) {
   );
 }
 
+/** On the approval page: how long in front after "Allow", with nothing seen to come in, before it says what to do. */
+const ALLOWED_LATE_MS = 20000;
+
 /**
  * On the approval page, once "Allow" was pressed for the shortcut's own save (at `since`): the
  * shortcut is run back and saves what was shared, and the owner, coming back to the browser, finds
- * this page in front. What the page had (`children`: that it is allowed, and the way back to
- * Shortcuts) stays until the item is seen to have come in; then it says "saved", with the item and
- * one large button to Today. It also counts as this phone having seen it work.
+ * this page in front. What the page had (`title`, and `children`: that it is allowed, and the way
+ * back to Shortcuts) stays until the item is seen to have come in; then "saved" is the page's
+ * heading, with the item and one large button to Today. It also counts as this phone having seen
+ * it work. When nothing has come in after a while in front, the page says that it is allowed and
+ * that sharing once more does it, with the way to Today; it goes on looking, and says "saved" if
+ * the item comes after all.
  */
-export function SavedAfterAllow({ since, children }: { since: string; children: ComponentChildren }) {
-  const { found } = useFirstSave(true, () => since, true);
-  if (!found) return <>{children}</>;
+export function SavedAfterAllow({ since, title, children }: { since: string; title: ComponentChildren; children: ComponentChildren }) {
+  const { found, late } = useFirstSave(true, () => since, true, ALLOWED_LATE_MS);
+  if (!found && late) {
+    return (
+      // Without the page's title: it asks to allow a device, and that is done.
+      <div class="stack" role="status" data-testid="approve-late">
+        <p class="sentence">{t("install.allowed_late")}</p>
+        <a class="btn install-button" href="/" data-testid="approve-late-see">{t("install.see")}</a>
+      </div>
+    );
+  }
+  if (!found) return <>{title}{children}</>;
   return (
     <div class="stack" role="status" data-testid="approve-saved" data-kind={found.kind}>
-      <p class="install-saved">
+      <h1 class="install-saved">
         <span aria-hidden="true">✓ </span>
         {t(found.kind === "saved" ? "install.saved" : "install.saved_known")}
-      </p>
+      </h1>
       {found.kind === "saved" && <p class="install-item" data-testid="approve-saved-item">{nameOf(found.item)}</p>}
       <a class="btn install-button" href="/" data-testid="approve-see">{t("install.see")}</a>
     </div>
