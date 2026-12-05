@@ -218,7 +218,9 @@ test("QA #87: what the system share sheet sends is told the same way, only when 
   await expect(page.getByTestId("share-image-note")).toHaveCount(0);
 });
 
-test("QA #87: a file over the limit says the limit in MiB, the unit it is in, and saves nothing", async ({ page }) => {
+// internal-qa#87, 2026-12-05: the sentence a person reads says 「3 MB」. The number is still counted in MiB (3,145,728
+// bytes gives 3), so "larger than 3 MB" is true of every file that is refused.
+test("QA #87: a file over the limit says the limit as 3 MB, never MiB, and saves nothing", async ({ page }) => {
   await signIn(page);
   const before = (await state(page.request)).counts.items;
   const limit = ((await (await page.request.get("/v1/meta")).json()).limits.asset_max_bytes as number);
@@ -234,8 +236,8 @@ test("QA #87: a file over the limit says the limit in MiB, the unit it is in, an
   await openInbox(page);
   await expect(page.locator(".inbox-files li")).toHaveCount(1);
   await page.getByTestId("inbox-save").click();
-  await expect(page.locator(".inbox-result")).toContainText("文件超过 3 MiB");
-  await expect(page.locator(".inbox-result")).not.toContainText("MB ");
+  await expect(page.locator(".inbox-result")).toContainText("文件超过 3 MB");
+  await expect(page.locator(".inbox-result")).not.toContainText("MiB");
   expect((await state(page.request)).counts.items).toBe(before);
 });
 
