@@ -40,6 +40,9 @@ const AGAIN = "快捷指令里确实没有它，再装一次。";
 /** On a phone that has it (web#142): no button; installing again is this one line, inside the fold, which there asks "having trouble?". */
 const REINSTALL = "需要重装？先在「快捷指令」里把旧的那条删掉，再装一次。";
 const REINSTALL_EN = "Need to reinstall? First delete the old one in the Shortcuts app, then install it again.";
+/** The last line of that fold, before a press and after it: the way to tell us. Not "still can't install it?": the phone has it. */
+const READY_MORE = "没解决？告诉我们";
+const READY_MORE_EN = "Still stuck? Tell us.";
 const HAVE_IT_EN = "Already installed? No need to install it again. Just choose “存入 KeepEssence” in the share menu.";
 const ASKS_EN = "This is new. The first time you use it, your iPhone will ask a few times. Say yes each time. If there are two ways to say yes, pick the one with “Always”.";
 const CARRY_ON_EN = "Not saved? Open the Shortcuts app and tap “存入 KeepEssence”. It will pick up where it left off and finish saving.";
@@ -279,7 +282,7 @@ test.describe("on an iPhone", () => {
     await expect(part).not.toContainText("已经装好");
   });
 
-  test("this phone has seen an item come in through the Share menu: Today has no card, and Account says this phone has it and when the shortcut last saved, with no button; installing again is one line inside \"having trouble?\", and only a press of it downloads; no list of devices", async ({ page }) => {
+  test("this phone has seen an item come in through the Share menu: Today has no card, and Account says this phone has it and when the shortcut last saved, with no button; installing again is one line inside \"having trouble?\", and only a press of it downloads; the fold's last line, before the press and after it, is the way to tell us; no list of devices", async ({ page }) => {
     // Used three minutes ago. The sentence names the day by the account's calendar (the fake's account is in
     // Asia/Shanghai, as the browser is) and the time by its clock; just after midnight there, that is yesterday.
     const used = new Date(Date.now() - 180000);
@@ -313,7 +316,7 @@ test.describe("on an iPhone", () => {
     expect(await part.evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""))).toBe(`安装到手机${said}遇到问题？`.replace(/\s+/g, ""));
     await shot(page, "account-iphone-installed");
 
-    // Inside the fold: the one line, word for word, and nothing else. The whole line is the link.
+    // Inside the fold: the one line, word for word, and under it the way to tell us; nothing else. The whole line is the link.
     await fold.locator("summary").click();
     const again = fold.getByTestId("install-reinstall");
     await expect(again).toHaveText(REINSTALL);
@@ -321,8 +324,18 @@ test.describe("on an iPhone", () => {
     await expect(again).toHaveAttribute("data-way", "download");
     await expect(again).toHaveAttribute("href", FILE);
     await expect(again).toHaveAttribute("download", `${NAME}.shortcut`);
-    await expect(fold.locator("a, button")).toHaveCount(1);
-    expect(await fold.evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""))).toBe(`遇到问题？${REINSTALL}`.replace(/\s+/g, ""));
+    // The last line: for a trouble that installing again does not mend. It leads to the feedback page and downloads nothing.
+    const more = fold.getByTestId("install-ready-more");
+    await expect(more).toHaveText(READY_MORE);
+    await expect(more).toBeVisible();
+    await expect(more).toHaveAttribute("href", "/feedback");
+    await expect(more).not.toHaveAttribute("download", /.*/);
+    expect((await more.boundingBox())!.y).toBeGreaterThanOrEqual((await again.boundingBox())!.y + (await again.boundingBox())!.height);
+    // The line of the other looks ("still can't install it?") is not here: this phone has it.
+    await expect(fold.getByTestId("install-help-more")).toHaveCount(0);
+    await expect(fold).not.toContainText("装不上");
+    await expect(fold.locator("a, button")).toHaveCount(2);
+    expect(await fold.evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""))).toBe(`遇到问题？${REINSTALL}${READY_MORE}`.replace(/\s+/g, ""));
     // The line is whole on the screen: nothing of it is past either edge.
     const line = (await again.boundingBox())!;
     expect(line.x).toBeGreaterThanOrEqual(0);
@@ -333,23 +346,38 @@ test.describe("on an iPhone", () => {
     await shot(page, "account-iphone-installed-fold");
 
     // A press of the line downloads the file, once; the owner stays here, and the fold then says where the downloaded
-    // file is, what an empty Shortcuts list means, and how to tell us. The line itself is still the first thing in it.
+    // file is and what an empty Shortcuts list means. The line itself is still the first thing in it, and the way to
+    // tell us is still the last, in the same words: it takes the place the other looks' line has, and is not beside it.
     const [file] = await Promise.all([page.waitForEvent("download"), again.click()]);
     expect(file.suggestedFilename()).toBe(`${NAME}.shortcut`);
     await expect(page).toHaveURL(/\/account$/);
     await expect(fold.getByTestId("install-reinstall-file")).toHaveText(TAP_ONLY);
     await expect(fold.getByTestId("install-help-empty").locator("h3")).toHaveText(EMPTY_TITLE);
     await expect(fold.getByTestId("install-help-empty").locator("p")).toHaveText(EMPTY);
-    await expect(fold.getByTestId("install-help-more")).toHaveAttribute("href", "/feedback");
+    await expect(more).toHaveText(READY_MORE);
+    await expect(more).toHaveAttribute("href", "/feedback");
+    await expect(fold.getByTestId("install-help-more")).toHaveCount(0);
+    await expect(fold).not.toContainText(MORE);
+    await expect(fold.locator("a, button")).toHaveCount(2);
+    const empty = (await fold.getByTestId("install-help-empty").boundingBox())!;
+    expect((await more.boundingBox())!.y).toBeGreaterThanOrEqual(empty.y + empty.height);
     await expect(fold.getByTestId("install-help-tap")).toHaveCount(0);
     await expect(fold.getByTestId("install-alt")).toHaveCount(0);
     await expect(fold).toHaveAttribute("open", "");
-    expect(await fold.evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""))).toBe(`遇到问题？${REINSTALL}${TAP_ONLY}${EMPTY_TITLE}${EMPTY}${MORE}`.replace(/\s+/g, ""));
+    expect(await fold.evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""))).toBe(`遇到问题？${REINSTALL}${TAP_ONLY}${EMPTY_TITLE}${EMPTY}${READY_MORE}`.replace(/\s+/g, ""));
     expect(await page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toMatch(/^\d{4}-\d\d-\d\dT/);
     // Still a phone that has it: no button came back.
     await expect(part.getByTestId("install-ready")).toHaveText(said);
     await expect(part.getByTestId("install-main")).toHaveCount(0);
     await shot(page, "account-iphone-installed-fold-pressed");
+
+    // The last line leads to the feedback page, and nothing more is downloaded on the way.
+    let second = 0;
+    page.on("download", () => second++);
+    await more.click();
+    await expect(page).toHaveURL(/\/feedback$/);
+    await expect(page.locator("h1")).toHaveText("反馈");
+    expect(second).toBe(0);
   });
 
   test("this phone has it, and the site has Apple's share link: still no button; the line inside \"having trouble?\" leads to that link", async ({ page }) => {
@@ -369,7 +397,15 @@ test.describe("on an iPhone", () => {
     await expect(again).toHaveAttribute("data-way", "icloud");
     await expect(again).toHaveAttribute("href", ICLOUD);
     await expect(again).not.toHaveAttribute("download", /.*/);
-    await expect(fold.locator("a, button")).toHaveCount(1);
+    // Here too the fold ends with the way to tell us; a press of it goes to the feedback page, not to Apple's link.
+    const more = fold.getByTestId("install-ready-more");
+    await expect(more).toHaveText(READY_MORE);
+    await expect(fold.getByTestId("install-help-more")).toHaveCount(0);
+    await expect(fold.locator("a, button")).toHaveCount(2);
+    expect(await fold.evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""))).toBe(`遇到问题？${REINSTALL}${READY_MORE}`.replace(/\s+/g, ""));
+    await more.click();
+    await expect(page).toHaveURL(/\/feedback$/);
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toBeNull();
   });
 
   test("this phone has it, in English: no button; \"Having trouble?\" and the one line, whole on the screen and pressable", async ({ page, request }) => {
@@ -387,7 +423,12 @@ test.describe("on an iPhone", () => {
     await fold.locator("summary").click();
     const again = fold.getByTestId("install-reinstall");
     await expect(again).toHaveText(REINSTALL_EN);
-    await expect(fold.locator("a, button")).toHaveCount(1);
+    // The last line, in KE Market's words (the same sentence the other looks end with in English).
+    const more = fold.getByTestId("install-ready-more");
+    await expect(more).toHaveText(READY_MORE_EN);
+    await expect(more).toHaveAttribute("href", "/feedback");
+    await expect(fold.locator("a, button")).toHaveCount(2);
+    expect(await fold.evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""))).toBe(`Having trouble?${REINSTALL_EN}${READY_MORE_EN}`.replace(/\s+/g, ""));
     const line = (await again.boundingBox())!;
     expect(line.x).toBeGreaterThanOrEqual(0);
     expect(line.x + line.width).toBeLessThanOrEqual(page.viewportSize()!.width);
@@ -396,6 +437,12 @@ test.describe("on an iPhone", () => {
     const [file] = await Promise.all([page.waitForEvent("download"), again.click()]);
     expect(file.suggestedFilename()).toBe(`${NAME}.shortcut`);
     await expect(fold.getByTestId("install-reinstall-file")).toHaveText("Tap the download arrow next to the address bar, then open the file you just downloaded.");
+    // After the press it is still the fold's one line of that kind, and still its last.
+    await expect(more).toHaveText(READY_MORE_EN);
+    await expect(fold.getByTestId("install-help-more")).toHaveCount(0);
+    await expect(fold.locator("a, button")).toHaveCount(2);
+    expect((await fold.evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""))).endsWith(READY_MORE_EN.replace(/\s+/g, ""))).toBe(true);
+    await shot(page, "account-iphone-installed-fold-pressed-en");
   });
 
   test("this phone has seen it work, on a device that is not shown the device list: Account says this phone has it, with no time", async ({ page, request }) => {
