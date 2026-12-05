@@ -10,8 +10,9 @@ import { Start } from "./StartPage";
 import { opens } from "../components/Split";
 import { Loading } from "../components/ui";
 import { inToday } from "../destination";
+import { listReadFor } from "../front";
 import { t } from "../i18n";
-import { useLoad, useWatch } from "../lib";
+import { useFront, useLoad, useWatch } from "../lib";
 import { useDestinations, useShown } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
 import { refresh } from "../session";
@@ -23,7 +24,11 @@ const newest = (a: { created_at: string }, b: { created_at: string }) => (a.crea
 /** `selected` is the item open in the panel beside the list (wide screens). */
 export function Today({ selected }: { selected?: string }) {
   const tick = useStore(refresh);
-  const items = useLoad(api.today, [tick]);
+  // How many refreshes of the page this list raised itself for a list it had just read at a coming back (`told`, below).
+  // The list is not read again for those: the read that raised it is the list, and a second read that failed took it away
+  // again and showed an error for it (QA on web#140). Every other refresh reads the list, and shows a failure, as before.
+  const own = useRef(0);
+  const items = useLoad(api.today, [tick - own.current]);
   // The calendar answers for the load it was asked in (`tick`): what an older load found is shown, but it does not
   // decide what the empty list means (QA #44).
   const calLoad = useLoad(async () => ({ tick, calendar: await api.calendar() }), [tick]);
@@ -82,6 +87,23 @@ export function Today({ selected }: { selected?: string }) {
   // brings the list back, clears the error and tells the column beside Today (`landed`: an answer after none).
   // Never on together with the one above: a failed read has no list.
   useWatch(!!items.error, askAgain);
+  // With a list on the page and nothing in it waiting, neither ask above is on: what was saved from another app while this
+  // page was behind it was not on the list until the page was loaded again (web#137). So each time the page comes back to
+  // the front it asks for the list once, quietly: nothing says "loading", and what is typed or open stays as it is.
+  // This ask IS silent when it fails (coming back with no network): the list from before stays and no error is shown. Until
+  // now nothing asked about that list at all, so nothing is kept on the page that would have been taken away before.
+  // A list that differs from the one shown is news for the whole page: the status line, the calendar and the column beside
+  // Today ask again with it (`refresh`), as they do after a save made here. The list is the one thing not asked for again
+  // at that refresh: this page keeps the one it has just read (`own`), and the column beside it is handed the same one
+  // (`listReadFor`). One coming back is one read of the list, whatever it finds.
+  // Never on together with the two above: each of them asks at a coming back itself, and shows a failure (QA #116).
+  const told = (next: Item[]) => {
+    const at = refresh.get() + 1;
+    own.current++;
+    listReadFor(at, next);
+    refresh.set(at);
+  };
+  useFront(!!items.data && waiting.length === 0, () => items.poll(told));
 
   return (
     <div class="page today">

@@ -142,6 +142,7 @@ function seed(opts = {}) {
     },
     items: new Map(), digests: new Map(), queue: new Map(), notes: [], assets: new Map(),
     saved: new Map(), noteDays: new Set(), idem: new Map(), codes: new Map(), oauth: new Map(),
+    storage: { used_bytes: 320 * 1048576 + 4096, quota_bytes: 1073741824 },
     pushes: [], decisions: [], lastSaved: null, noDigestReason: opts.no_digest_reason, overQuota: !!opts.over_quota,
     delay: 0, failNext: null, digestListRequests: [], itemListRequests: [],
     pushKey: (() => { const e = crypto.createECDH("prime256v1"); e.generateKeys(); return e.getPublicKey().toString("base64url"); })(),
@@ -278,7 +279,9 @@ function settingsOut(origin, tier) {
   return { rules: s.rules, preference: null, expiry_options: s.expiry_options, notify: s.notify, timezone: S.user.timezone, lang: S.user.lang, always_my_language: !!s.always_my_language,
     // The account's email, for the manage tier only.
     ...(tier === "manage" ? { email: S.email } : {}), roles: s.roles,
-    calendar_image: { enabled: s.calendar_enabled, url: s.calendar_enabled && tier === "manage" ? `${origin}/c/${s.calendar_secret}.svg` : null } };
+    calendar_image: { enabled: s.calendar_enabled, url: s.calendar_enabled && tier === "manage" ? `${origin}/c/${s.calendar_secret}.svg` : null },
+    // core#97: both tiers get it. `/__test/storage` sets the numbers, or takes the field away (a core older than it).
+    ...(S.storage ? { storage: S.storage } : {}) };
 }
 function digestOut(d) {
   const days = [...S.digests.keys()].sort(), i = days.indexOf(d.day), worth = [], rest = [];
@@ -475,8 +478,10 @@ on("POST", "/v1/items", "save", (c) => {
     S.lastSaved = { kind: b.kind, url: b.url ?? null, text: b.text ?? null, title: b.title ?? null, entry: b.entry ?? null, asset_bytes: asset?.data?.length ?? null, asset_content_type: asset?.content_type ?? null };
     if (b.url) { const dup = [...S.items.values()].find((i) => i.url === b.url); if (dup) return [200, { status: "duplicate", item_id: dup.id, message_key: "duplicate", message: msg("duplicate") }]; }
     const skipped = !!asset?.over_quota;
-    const title = b.title || (b.kind === "link" ? hostOf(b.url) : b.kind === "text" ? shorten(b.text.trim().split("\n")[0], 80) : b.kind === "image" ? (c.lang === "zh" ? "图片" : "Image") : (c.lang === "zh" ? "文件" : "File"));
-    const it = { id: rid("it", 6), kind: b.kind, title, site: b.url ? hostOf(b.url) : null, url: b.url ?? null, created_at: ago(0), stage: "saved", content_unavailable: false, dispatch_to: null, expiry_days: 30, pinned: false, signal: null, analysis: null,
+    // As the core does: bytes refused for quota, and no text given with them, leave nothing to read; an entry without a title is then named so.
+    const unreadable = skipped && !b.text;
+    const title = b.title || (b.kind === "link" ? hostOf(b.url) : b.kind === "text" ? shorten(b.text.trim().split("\n")[0], 80) : unreadable ? SHARED_RULES.content_unavailable[c.lang] : b.kind === "image" ? (c.lang === "zh" ? "图片" : "Image") : (c.lang === "zh" ? "文件" : "File"));
+    const it = { id: rid("it", 6), kind: b.kind, title, site: b.url ? hostOf(b.url) : null, url: b.url ?? null, created_at: ago(0), stage: "saved", content_unavailable: unreadable, dispatch_to: null, expiry_days: 30, pinned: false, signal: null, analysis: null,
       // The core reads a text file itself: its text is the item's body.
       body: b.text ?? (asset && !skipped && /^text\/(plain|markdown)$/.test(asset.content_type) ? asset.data.toString("utf8") : null), asset_id: asset && !skipped ? b.asset_id : null, digest_day: null, source: c.device.client };
     S.items.set(it.id, it); S.saved.set(today(), (S.saved.get(today()) ?? 0) + 1);
@@ -882,6 +887,7 @@ on("POST", "/__test/expire-downloads", null, () => { S.downloadsNotBefore = Date
 on("POST", "/__test/delay", null, (c) => { S.delay = Number(c.body.ms) || 0; return [200, { ok: true }]; });
 on("POST", "/__test/fail-next", null, (c) => { S.failNext = { method: c.body.method, path: c.body.path }; return [200, { ok: true }]; });
 on("POST", "/__test/device-code", null, (c) => newDeviceCode(c.body, c.origin));
+on("POST", "/__test/storage", null, (c) => { S.storage = c.body.none ? null : { used_bytes: Number(c.body.used_bytes), quota_bytes: Number(c.body.quota_bytes ?? 1073741824) }; return [200, { ok: true }]; });
 on("POST", "/__test/set-tier", "save", (c) => { need(TIERS.includes(c.body.tier)); c.device.tier = c.body.tier; return [200, deviceOut(c.device, c.device)]; });
 on("GET", "/__test/state", null, () => [200, {
   counts: { items: S.items.size, today: [...S.items.values()].filter((i) => !i.digest_day).length, notes: S.notes.length, queue: S.queue.size, devices: S.devices.size, assistants: S.assistants.length, digests: S.digests.size, assets: [...S.assets.values()].filter((a) => a.stored).length },

@@ -97,6 +97,20 @@ export function shortcutSince(devices: Device[], since: string): "used" | "new" 
   return ours.some((d) => d.created_at >= since) ? "new" : null;
 }
 
+/**
+ * Whether what came in is the screen: the shortcut was handed no link and saved a picture of what was in front. Told
+ * by the item's own kind, so it holds for every build of the shortcut. Not when the picture itself was left out (the
+ * account had no room for it): the core then saves the entry without its bytes and marks it as having nothing to
+ * read, and for a picture nothing else sets that mark.
+ */
+export const savedScreen = (item: { kind?: string; content_unavailable?: boolean }): boolean => item.kind === "image" && !item.content_unavailable;
+/**
+ * Whether what came in is a picture without its bytes: the account had no room for it, and the core saved an empty
+ * entry in its place, named only by the words for "nothing could be read". For a picture nothing else sets that mark.
+ * A core that refuses such a save makes no entry at all, so nothing is seen to come in and this is never so.
+ */
+export const pictureLeftOut = (item: { kind?: string; content_unavailable?: boolean }): boolean => item.kind === "image" && !!item.content_unavailable;
+
 /** The item that came in since `since`: the newest one, or null. Times are ISO strings. */
 export function newestSince<T extends { created_at: string }>(items: T[], since: string): T | null {
   let found: T | null = null;
@@ -129,13 +143,19 @@ export function showsCard(o: { platform: Platform; dismissed: boolean; saved: bo
   return o.platform === "iphone" || !o.installed;
 }
 
-// ---------------------------------------------------------------- whether the iPhone's entry is out yet
+// ---------------------------------------------------------------- what of the iPhone's entry shows on this device
 /**
- * Whether the iPhone's entry (the card on Today and the part in Account) shows on a device that
- * was never told either way. False until the shortcut is seen to install and save from here on the
- * newest system; making it true is the whole of letting it out.
+ * Whether the iPhone's card on Today, and the note under an old shortcut's share, show on a device
+ * that was never told either way. False, and meant to stay so: the page cannot know whether a phone
+ * already has the shortcut, so neither is put in front of everyone (decided for web#136). A device
+ * opened once with the address below has them.
  */
 export const IPHONE_ENTRY_DEFAULT = false;
+/**
+ * Whether the standing part in Account shows on such a device. True: that is where the way to
+ * install is found, with no address to know. Only a device told off by the address is without it.
+ */
+export const IPHONE_SECTION_DEFAULT = true;
 
 /**
  * Whether "can't install it?" has its third part: installed, and the shortcut is not in the Share
@@ -143,9 +163,18 @@ export const IPHONE_ENTRY_DEFAULT = false;
  * the newest system.
  */
 export const HELP_SHARE_MENU = false;
-/** The address parameter that turns it on or off for this device: `?install-entry=on`, `?install-entry=off`. */
+/**
+ * The address parameter that tells this device: `?install-entry=on` (it has the card on Today too),
+ * `?install-entry=off` (it has neither the card nor the part in Account).
+ */
 export const GATE_PARAM = "install-entry";
-const GATE = "ke.install.iphone";
+/**
+ * Where the device keeps what it was told. Not the name this had while the entry was being tried:
+ * what was kept under that one is neither read nor carried over, so that a phone let in then starts
+ * from the defaults like any other, and does not go on having the card (web#136). The old name is
+ * written nowhere in the app any more; the tests name it, to put it on a device and see it ignored.
+ */
+const GATE = "ke.install.entry";
 
 /**
  * What the device is told by the address it was opened with ("1" on, "0" off, null nothing), and
@@ -163,11 +192,11 @@ export function gateOf(search: string, keptBefore: string | null, byDefault = IP
   return { on: known === "1" ? true : known === "0" ? false : byDefault, keep };
 }
 
-let gate: boolean | null = null;
-/** True when the iPhone's entry shows on this device. Read once per visit, from the address and what the device kept. */
-export function iphoneEntryOn(): boolean {
+let gate: { card: boolean; section: boolean } | null = null;
+/** What shows on this device. Read once per visit, from the address and what the device kept; the two differ only in their default. */
+function gateNow(): { card: boolean; section: boolean } {
   if (gate !== null) return gate;
-  if (typeof location === "undefined") return IPHONE_ENTRY_DEFAULT;
+  if (typeof location === "undefined") return { card: IPHONE_ENTRY_DEFAULT, section: IPHONE_SECTION_DEFAULT };
   let before: string | null = null;
   try {
     before = localStorage.getItem(GATE);
@@ -182,10 +211,18 @@ export function iphoneEntryOn(): boolean {
       /* known for this visit only */
     }
   }
-  return (gate = on);
+  return (gate = { card: on, section: gateOf(location.search, before, IPHONE_SECTION_DEFAULT).on });
+}
+/** True when the iPhone's card on Today, and the note under an old shortcut's share, show on this device: it was told on. */
+export function iphoneEntryOn(): boolean {
+  return gateNow().card;
+}
+/** True when the standing part in Account shows on this device, on an iPhone: it was not told off. */
+export function iphoneSectionOn(): boolean {
+  return gateNow().section;
 }
 // Read when the app starts, so that the address counts whichever page it leads to.
-if (typeof window !== "undefined") iphoneEntryOn();
+if (typeof window !== "undefined") gateNow();
 
 // ---------------------------------------------------------------- closed on this device
 const KEY = "ke.install.closed";

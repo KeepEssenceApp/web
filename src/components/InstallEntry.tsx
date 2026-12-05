@@ -29,6 +29,7 @@ import {
   installPrompt,
   installedNow,
   iphoneEntryOn,
+  iphoneSectionOn,
   lastUsed,
   foundSince,
   nameOf,
@@ -40,6 +41,8 @@ import {
   pressedAt,
   runsInstalled,
   savedOnce,
+  savedScreen,
+  pictureLeftOut,
   showsCard,
   type Found,
 } from "../install-entry";
@@ -225,8 +228,11 @@ function useIcloud(on: boolean): string | null | undefined {
   return link;
 }
 
-/** The folded part under the button: closed until asked for; `open` opens it (the button was pressed and what comes next is in here). */
-function Help({ open = false, close, children }: { open?: boolean; close?: ComponentChildren; children: ComponentChildren }) {
+/**
+ * The folded part under the button: closed until asked for; `open` opens it (the button was pressed and what comes
+ * next is in here). Its line asks "can't install it?", or what it is given (`title`) where that is not the question.
+ */
+function Help({ open = false, close, title, children }: { open?: boolean; close?: ComponentChildren; title?: string; children: ComponentChildren }) {
   const box = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (!open || !box.current) return;
@@ -238,7 +244,7 @@ function Help({ open = false, close, children }: { open?: boolean; close?: Compo
       {/* "Not now" sits on the fold's own line, at its other end. */}
       {close}
       <details class="install-help" ref={box} data-testid="install-help">
-        <summary class="quiet small">{t("install.help")}</summary>
+        <summary class="quiet small">{title ?? t("install.help")}</summary>
         <div class="stack tight">{children}</div>
       </details>
     </div>
@@ -255,6 +261,22 @@ function HelpPart({ id, title, children }: { id: string; title: string; children
   );
 }
 
+// Four small lines, each set word for word (web#136). None of them is a button.
+/**
+ * Under the button, until it was pressed, and in the standing part until this phone has seen it work: someone who has
+ * it already is not to install it once more (each download is one more copy, with a number to its name).
+ */
+const HaveIt = () => <p class="small" data-testid="install-have-it">{t("install.have_it")}</p>;
+/**
+ * In the standing part in Account, on an iPhone that has not seen its first item come in: the first time the phone asks
+ * a few times, and which answer to give. Not once this phone has it, not in the card on Today, not on an Android phone.
+ */
+const Asks = () => <p class="small" data-testid="install-asks">{t("install.first_asks")}</p>;
+/** Where a save may be waited on in vain: running the shortcut once from the Shortcuts app carries on with it. */
+const CarryOn = ({ id }: { id: string }) => <p class="small" data-testid={id}>{t("install.carry_on")}</p>;
+/** In the same two places, after it: several copies in the Shortcuts app are deleted, and one is installed. */
+const Several = ({ id }: { id: string }) => <p class="small" data-testid={id}>{t("install.several")}</p>;
+
 /** The published file, as a link that downloads it under its name. */
 function Download({ cls, id, label, onPress }: { cls: string; id: string; label: string; onPress?: () => void }) {
   return <a class={cls} href={SHORTCUT_PATH} download={SHORTCUT_FILE} data-testid={id} data-way="download" onClick={onPress}>{label}</a>;
@@ -262,21 +284,29 @@ function Download({ cls, id, label, onPress }: { cls: string; id: string; label:
 
 /**
  * The iPhone's part. Not installed: one sentence and one large button. Seen to work on this phone
- * (`ready`, in Account): the sentence that says so, and the way to install again. The button is
+ * (`ready`, in Account): the sentence that says so and no button (web#142): someone who has it is
+ * not shown a button that downloads one more copy. The fold there asks "having trouble?" and holds
+ * one line, for someone who needs to install it again: delete the old one first; only a press of
+ * that line downloads, and then the fold says where the downloaded file is. The button is
  * Apple's share link when the site has one (`link`); otherwise it downloads the file. Under it
  * there is only the fold: what to do when the button did nothing (with the other way to install
  * where there is one), what an empty Shortcuts list means, and a way to tell us. Pressing a button
  * that downloads leaves the owner on this page, so the fold then opens by itself: where the
- * downloaded file is found is said when it is needed, not before.
+ * downloaded file is found is said when it is needed, not before. Nothing in it sends someone who
+ * has the shortcut to download it once more: where the button is itself the download there is no
+ * second download, and the fold says where the downloaded file is. Under the button, until it was
+ * pressed, a small line says that someone who has it need not install it; in the standing part
+ * (`asks`), until this phone has seen it work, another says what the phone asks the first time.
  *
  * Once the button was pressed (`waits`), the sentence is what to do next: share something, and this
  * page will say when it is in. `late` (came back, a minute in front, nothing seen): most often it is
- * installed and nothing was shared yet, so the card is that next step alone, with no large button;
- * installing again is one small line.
+ * installed and nothing was shared yet, so the card is that next step alone, with no large button:
+ * under it, what to do when something was shared and did not come in, and when the Shortcuts app
+ * has several copies; then that someone who has it need not install it. Installing again is inside
+ * the fold, said to be for someone whose Shortcuts app does not have it.
  */
-function IPhone({ link, ready, waits, late, close }: { link: string | null; ready?: string; waits?: boolean; late?: boolean; close?: ComponentChildren }) {
-  const label = ready ? t("install.update") : t("install.button");
-  const cls = ready ? "btn quiet small" : "btn install-button";
+function IPhone({ link, ready, waits, late, close, asks }: { link: string | null; ready?: string; waits?: boolean; late?: boolean; close?: ComponentChildren; asks?: boolean }) {
+  const label = t("install.button");
   const [downloaded, setDownloaded] = useState(false);
   // When the button was pressed is kept on this device: what comes in after it is the first save.
   const press = () => notePressed();
@@ -284,37 +314,70 @@ function IPhone({ link, ready, waits, late, close }: { link: string | null; read
     press();
     setDownloaded(true);
   };
+  // For a line inside the fold that installs. A press is heard just after the browser has acted on the tap, not
+  // before: what is drawn changes as soon as one is heard (the late card is drawn anew without its line; the fold of
+  // a phone that has it gets more lines), so the browser would find the line gone, or another link in its place,
+  // when it came to follow the link or begin the download. (Where the link leads away and the page is gone first,
+  // the press that brought the card here is still the one kept on the device.)
+  const after = (act: () => void) => () => void window.setTimeout(act);
+  if (ready) {
+    // Its own key, as the late card's line below: it is not made over into another link of the fold.
+    const reinstall = { key: "reinstall", class: "link small install-again", "data-testid": "install-reinstall", children: t("install.ready_again") };
+    return (
+      <>
+        <p class="small install-ready" data-testid="install-ready">{ready}</p>
+        <Help title={t("install.ready_help")} open={downloaded} close={close}>
+          {link ? (
+            <a {...reinstall} href={link} data-way="icloud" onClick={after(press)} />
+          ) : (
+            <a {...reinstall} href={SHORTCUT_PATH} download={SHORTCUT_FILE} data-way="download" onClick={after(download)} />
+          )}
+          {/* The file was downloaded and the owner is still here: where it is, what an empty Shortcuts list means, and a way to tell us, as under the button elsewhere. */}
+          {downloaded && (
+            <>
+              <p class="small" data-testid="install-reinstall-file">{t("install.help_tap_only")}</p>
+              <HelpPart id="empty" title={t("install.help_empty_title")}>{t("install.help_empty")}</HelpPart>
+              <a class="link small install-help-more" href="/feedback" data-testid="install-help-more">{t("install.help_more")}</a>
+            </>
+          )}
+        </Help>
+      </>
+    );
+  }
   const main = link ? (
-    <a class={cls} href={link} data-testid="install-main" data-way="icloud" onClick={press}>{label}</a>
+    <a class="btn install-button" href={link} data-testid="install-main" data-way="icloud" onClick={press}>{label}</a>
   ) : (
-    <Download cls={cls} id="install-main" label={label} onPress={download} />
+    <Download cls="btn install-button" id="install-main" label={label} onPress={download} />
   );
-  if (late && !ready) {
-    const again = { class: "link small install-again", "data-testid": "install-again", children: t("install.again") };
+  if (late) {
+    // Its own key: when the card is drawn anew this line goes, and is not made over into another link of the fold.
+    const again = { key: "again", class: "link small install-again", "data-testid": "install-again", children: t("install.again") };
     return (
       <>
         <p class="install-pitch" role="status" data-testid="install-late">{t("install.next")}</p>
-        <div class="row install-late-foot">
+        <CarryOn id="install-late-carry-on" />
+        <Several id="install-late-several" />
+        <HaveIt />
+        <Help close={close}>
           {link ? (
-            <a {...again} href={link} data-way="icloud" onClick={press} />
+            <a {...again} href={link} data-way="icloud" onClick={after(press)} />
           ) : (
-            <a {...again} href={SHORTCUT_PATH} download={SHORTCUT_FILE} data-way="download" onClick={download} />
+            <a {...again} href={SHORTCUT_PATH} download={SHORTCUT_FILE} data-way="download" onClick={after(download)} />
           )}
-          {close}
-        </div>
+        </Help>
       </>
     );
   }
   return (
     <>
-      {ready ? (
-        <p class="small install-ready" data-testid="install-ready">{ready}</p>
-      ) : waits ? (
+      {waits ? (
         <p class="install-pitch" data-testid="install-next">{t("install.next")}</p>
       ) : (
         <p class="install-pitch">{t("install.pitch")}</p>
       )}
       <div class="row wrap">{main}</div>
+      {!waits && <HaveIt />}
+      {asks && <Asks />}
       <Help open={downloaded} close={close}>
         {/* The button did nothing. Where the button is Apple's link, the other way is the file, right under this part; where the button is the file itself, there is no other way to name. */}
         <HelpPart id="tap" title={t("install.help_tap_title", { button: label })}>
@@ -325,7 +388,7 @@ function IPhone({ link, ready, waits, late, close }: { link: string | null; read
             <Download cls="btn quiet small" id="install-alt" label={t("install.ios_download")} onPress={download} />
           </div>
         )}
-        <HelpPart id="empty" title={t("install.help_empty_title")}>{t("install.help_empty", { button: label })}</HelpPart>
+        <HelpPart id="empty" title={t("install.help_empty_title")}>{t("install.help_empty")}</HelpPart>
         {HELP_SHARE_MENU && (
           <HelpPart id="share" title={t("install.help_share_title", { name: SHORTCUT_NAME })}>{t("install.help_share", { name: SHORTCUT_NAME })}</HelpPart>
         )}
@@ -565,8 +628,9 @@ function TrialEnded({ how, onOk }: { how: Ended; onOk: () => void }) {
  * was pressed on this device, once this device has seen the first item come in after the button
  * was pressed (it says so, once), and on Android when the page already runs as the installed app.
  * What the account has among its devices does not decide whether it shows, nor what it says: that
- * list is the whole account's, not this phone's. Nothing on a computer; nothing on an iPhone while
- * the iPhone's entry is not out (`iphoneEntryOn`).
+ * list is the whole account's, not this phone's. Nothing on a computer; and on an iPhone only on a
+ * device that was told to have it (`iphoneEntryOn`): the page cannot know whether a phone has the
+ * shortcut already, so the card is not put in front of everyone.
  */
 export function InstallCard() {
   const closed = useStore(cardClosed);
@@ -611,13 +675,15 @@ export function InstallCard() {
 
 /**
  * The same entry as a standing part of Account: always there, whatever was closed. On an iPhone it
- * is a button, unless this phone itself has seen an item come in through the Share menu: then it
- * says so, with the way to install again. Not there on an iPhone while the iPhone's entry is not out.
+ * is a button, with small lines under it for someone who has it already and about what the phone
+ * asks the first time, unless this phone itself has seen an item come in through the Share menu:
+ * then it says so and has no button; installing again is a line in its fold. It is there on an iPhone that was told nothing,
+ * unlike the card; only a device told off by the address is without it (`iphoneSectionOn`).
  */
 export function InstallSection({ heading = "h2" }: { heading?: "h2" | "h3" }) {
   const where = platform();
   const H = heading;
-  const out = where !== "iphone" || iphoneEntryOn();
+  const out = where !== "iphone" || iphoneSectionOn();
   const here = where === "iphone" && out && savedOnce();
   // The time of the last save is the account's shortcut's; it is only said on a phone that has seen it work.
   const devices = useDevices(here && canManage());
@@ -628,7 +694,7 @@ export function InstallSection({ heading = "h2" }: { heading?: "h2" | "h3" }) {
       <H class="label">{t("install.title")}</H>
       {where === "iphone" ? (
         // While the link is on its way nothing is drawn, so the button does not show and then change.
-        link !== undefined && <IPhone link={link} ready={here ? readyText(devices) : undefined} />
+        link !== undefined && <IPhone link={link} ready={here ? readyText(devices) : undefined} asks />
       ) : where === "android" ? (
         <Android />
       ) : (
@@ -651,8 +717,14 @@ const ALLOWED_LATE_MS = 20000;
  * offers one large button that runs the shortcut once more, by `back`: the address the page ran it
  * back with, which carries the approval's code. A phone that still holds the save finishes it; a
  * phone with nothing left to finish does nothing, where a run without the code would save
- * whatever is on the screen. Under it, what the button does and where to look, with the way to
- * Today. The page goes on looking, and says "saved" if the item comes after all.
+ * whatever is on the screen. Under it, what the button does; then, small, the two lines this page
+ * has had since web#136 (running the shortcut from the Shortcuts app carries on with the save; what
+ * to do when that app has several copies); then where to look, with the way to Today. The page
+ * goes on looking, and says "saved" if the item comes after all.
+ *
+ * The button and the first of the two small lines were set at different times and do not agree
+ * (the review that set the button took "open Shortcuts and tap it" off this page): both are kept
+ * until user experience says which holds here.
  */
 export function SavedAfterAllow({ since, title, back, children }: { since: string; title: ComponentChildren; back: string; children: ComponentChildren }) {
   const { found, late } = useFirstSave(true, () => since, true, ALLOWED_LATE_MS);
@@ -663,12 +735,26 @@ export function SavedAfterAllow({ since, title, back, children }: { since: strin
         <h1>{t("install.allowed_late_title")}</h1>
         <a class="btn install-button" href={back} data-testid="approve-late-finish">{t("install.finish")}</a>
         <p class="quiet small" data-testid="approve-late-note">{t("install.finish_note")}</p>
+        <CarryOn id="approve-late-carry-on" />
+        <Several id="approve-late-several" />
         <p class="sentence" data-testid="approve-late-then">{t("install.allowed_late_then")}</p>
         <a class="link" href="/" data-testid="approve-late-see">{t("install.see")}</a>
       </div>
     );
   }
   if (!found) return <>{title}{children}</>;
+  // The picture was left out for want of room: that is not "saved", and the entry's name would only say that nothing
+  // could be read. What happened and what to do as the heading and one sentence, and the way to Today. The empty entry
+  // the core leaves in Today is not spoken of (user experience, 2026-12-05).
+  if (found.kind === "saved" && pictureLeftOut(found.item)) {
+    return (
+      <div class="stack" role="status" data-testid="approve-no-room">
+        <h1>{t("install.no_room_title")}</h1>
+        <p class="sentence">{t("install.no_room")}</p>
+        <a class="btn install-button" href="/" data-testid="approve-no-room-see">{t("install.no_room_see")}</a>
+      </div>
+    );
+  }
   return (
     <div class="stack" role="status" data-testid="approve-saved" data-kind={found.kind}>
       <h1 class="install-saved">
@@ -676,6 +762,8 @@ export function SavedAfterAllow({ since, title, back, children }: { since: strin
         {t(found.kind === "saved" ? "install.saved" : "install.saved_known")}
       </h1>
       {found.kind === "saved" && <p class="install-item" data-testid="approve-saved-item">{nameOf(found.item)}</p>}
+      {/* The shortcut was handed no link and saved the screen instead: said by the kind of the item that came in. */}
+      {found.kind === "saved" && savedScreen(found.item) && <p class="quiet small" data-testid="approve-saved-screen">{t("install.saved_screen")}</p>}
       <a class="btn install-button" href="/" data-testid="approve-see">{t("install.see")}</a>
     </div>
   );

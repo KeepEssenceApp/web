@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "preact/hooks";
 import { api } from "../api";
 import { markedDay, needsReread, type DigestHistory } from "../digest-days";
+import { listOf } from "../front";
 import { dayName, monthName, t } from "../i18n";
 import { useLoad, useTodayReading } from "../lib";
 import { go } from "../router";
@@ -71,7 +72,11 @@ export function MonthPanel({ cal, from }: { cal: Calendar; from: CalendarFrom })
 export function TodayRest() {
   const tick = useStore(refresh);
   const { status, calendar: cal } = useTodayReading(tick);
-  const items = useLoad(api.today, [tick]);
+  // The list is read here at every refresh but one: the refresh Today raises for a list it has just read at a coming back
+  // (web#137) comes with that list, and a second read of it that failed put an error in this column's place (QA on
+  // web#140). Only a refresh that comes while this column is on the page: the read it starts with is always its own.
+  const opened = useRef(tick);
+  const items = useLoad(async () => (tick === opened.current ? undefined : listOf(tick)) ?? api.today(), [tick]);
   if (!status?.data || !cal?.data || !items.data) return <div class="page"><Loading error={status?.error ?? cal?.error ?? items.error} /></div>;
   const s = status.data;
   const analysed = items.data.filter((i) => i.analysis);
