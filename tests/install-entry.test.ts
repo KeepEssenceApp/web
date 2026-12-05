@@ -465,7 +465,7 @@ describe("install entry: the words", () => {
   });
 
   // ------------------------------------------------------------ web#142: a phone that has it is not shown a button that installs once more
-  it("this phone has it: no button; the fold asks \"having trouble?\" and holds one line for installing again, which says to delete the old one first", () => {
+  it("this phone has it: no button; the fold asks \"having trouble?\" and holds one line for installing again, which says to delete the old one first, and at its end the way to tell us", () => {
     expect(zh["install.ready_help"]).toBe("遇到问题？");
     expect(zh[READY_AGAIN]).toBe("需要重装？先在「快捷指令」里把旧的那条删掉，再装一次。");
     // KE Market's English (web#142 comment 7439616618).
@@ -492,6 +492,18 @@ describe("install entry: the words", () => {
     // Where the downloaded file is, is said once it was downloaded and not before; it is the sentence that sends nobody to a second download.
     expect(ready).toMatch(/\{downloaded && \(\s*<>\s*<p class="small" data-testid="install-reinstall-file">\{t\("install\.help_tap_only"\)\}<\/p>/);
     expect(ready).not.toMatch(/install\.help_tap"|install\.help_tap_title|install-alt/);
+    // The fold's last line is the way to tell us, the same before a press and after it (user experience, web#142
+    // comment 7440314852; English KE Market, comment 7440341368). Its own words: a phone that has it is not asked
+    // "still can't install it?". It is drawn after what a download adds, not inside it, and has a key of its own.
+    expect(zh["install.ready_more"]).toBe("没解决？告诉我们");
+    expect(en["install.ready_more"]).toBe("Still stuck? Tell us.");
+    expect(ready).toMatch(/<HelpPart id="empty" title=\{t\("install\.help_empty_title"\)\}>\{t\("install\.help_empty"\)\}<\/HelpPart>\s*<\/>\s*\)\}\s*\{\/\*.*?\*\/\}\s*<a key="more" class="link small install-help-more" href="\/feedback" data-testid="install-ready-more">\{t\("install\.ready_more"\)\}<\/a>\s*<\/Help>/);
+    expect(entry().match(/t\("install\.ready_more"\)/g)).toHaveLength(1);
+    // The other looks' line ("still can't install it?") is not drawn on a phone that has it, and is where it was elsewhere.
+    expect(ready).not.toMatch(/install\.help_more|data-testid="install-help-more"/);
+    expect(entry().match(/t\("install\.help_more"\)/g)).toHaveLength(1);
+    expect(zh["install.help_more"]).toBe("还是装不上？告诉我们");
+    expect(en["install.help_more"]).toBe(en["install.ready_more"]);
     // Every other look of the fold asks "can't install it?", as it did.
     expect(entry().match(/<Help title=/g)).toHaveLength(1);
     expect(entry()).toContain('<summary class="quiet small">{title ?? t("install.help")}</summary>');
