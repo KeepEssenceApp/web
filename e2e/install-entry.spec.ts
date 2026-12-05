@@ -35,10 +35,13 @@ const CARRY_ON = "没存进去？打开「快捷指令」，点一下「存入 K
 const SEVERAL = "快捷指令里有好几条「存入 KeepEssence」？把它们都删掉，再装一次，只留一条就好。";
 /** Installing again, inside "can't install it?" on the late card: for someone whose Shortcuts app does not have it. */
 const AGAIN = "快捷指令里确实没有它，再装一次。";
-const HAVE_IT_EN = "Already installed? No need to install it again. Just choose “存入 KeepEssence” in the Share menu.";
-const ASKS_EN = "This is new. The first time, your iPhone will ask a few times. Tap the button that agrees each time; if there are two, pick the one that says “Always”.";
-const CARRY_ON_EN = "Not saved? Open the Shortcuts app and tap “存入 KeepEssence”. It will carry on and save it.";
-const SEVERAL_EN = "Several “存入 KeepEssence” in the Shortcuts app? Delete them all, install it again, and keep just the one.";
+/** On a phone that has it (web#142): no button; installing again is this one line, inside the fold, which there asks "having trouble?". */
+const REINSTALL = "需要重装？先在「快捷指令」里把旧的那条删掉，再装一次。";
+const REINSTALL_EN = "Need to reinstall? First delete the old one in the Shortcuts app, then install it again.";
+const HAVE_IT_EN = "Already installed? No need to install it again. Just choose “存入 KeepEssence” in the share menu.";
+const ASKS_EN = "This is new. The first time you use it, your iPhone will ask a few times. Say yes each time. If there are two ways to say yes, pick the one with “Always”.";
+const CARRY_ON_EN = "Not saved? Open the Shortcuts app and tap “存入 KeepEssence”. It will pick up where it left off and finish saving.";
+const SEVERAL_EN = "More than one “存入 KeepEssence” in the Shortcuts app? Delete them all, then install it once more so there’s just one.";
 const fontSize = (el: Locator) => el.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
 /**
  * The standing part in Account, on an iPhone that has not seen it work: one part on the page; under its button and
@@ -274,7 +277,7 @@ test.describe("on an iPhone", () => {
     await expect(part).not.toContainText("已经装好");
   });
 
-  test("this phone has seen an item come in through the Share menu: Today has no card, and Account says this phone has it, when the shortcut last saved, and the way to install again; no list of devices", async ({ page }) => {
+  test("this phone has seen an item come in through the Share menu: Today has no card, and Account says this phone has it and when the shortcut last saved, with no button; installing again is one line inside \"having trouble?\", and only a press of it downloads; no list of devices", async ({ page }) => {
     // Used three minutes ago. The sentence names the day by the account's calendar (the fake's account is in
     // Asia/Shanghai, as the browser is) and the time by its clock; just after midnight there, that is yesterday.
     const used = new Date(Date.now() - 180000);
@@ -291,15 +294,106 @@ test.describe("on an iPhone", () => {
     await page.goto("/account");
     const part = page.getByTestId("install-section");
     await expect(part.getByTestId("install-ready")).toHaveText(said);
-    await expect(part.getByTestId("install-main")).toHaveText("重新安装");
-    await expect(part.getByTestId("install-main")).toHaveAttribute("download", `${NAME}.shortcut`);
+    // No button (web#142): someone who has it is not shown one that downloads a copy more. In view: the heading, the sentence, the fold's line.
+    await expect(part.getByTestId("install-main")).toHaveCount(0);
+    await expect(part.locator(".btn")).toHaveCount(0);
+    await expect(part.locator("a:visible, button:visible")).toHaveCount(0);
+    await expect(part).not.toContainText("重新安装");
     await expect(part.locator(".install-pitch")).toHaveCount(0);
     await expect(part.locator("table, ul")).toHaveCount(0);
     await expect(part).not.toContainText("iPhone");
     // It has it, and has been through what the phone asks: neither small line is there.
     await expect(part.getByTestId("install-have-it")).toHaveCount(0);
     await expect(part.getByTestId("install-asks")).toHaveCount(0);
+    const fold = part.getByTestId("install-help");
+    await expect(fold.locator("summary")).toHaveText("遇到问题？");
+    await expect(fold).not.toHaveAttribute("open", "");
+    expect(await part.evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""))).toBe(`安装到手机${said}遇到问题？`.replace(/\s+/g, ""));
     await shot(page, "account-iphone-installed");
+
+    // Inside the fold: the one line, word for word, and nothing else. The whole line is the link.
+    await fold.locator("summary").click();
+    const again = fold.getByTestId("install-reinstall");
+    await expect(again).toHaveText(REINSTALL);
+    await expect(again).toBeVisible();
+    await expect(again).toHaveAttribute("data-way", "download");
+    await expect(again).toHaveAttribute("href", FILE);
+    await expect(again).toHaveAttribute("download", `${NAME}.shortcut`);
+    await expect(fold.locator("a, button")).toHaveCount(1);
+    expect(await fold.evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""))).toBe(`遇到问题？${REINSTALL}`.replace(/\s+/g, ""));
+    // The line is whole on the screen: nothing of it is past either edge.
+    const line = (await again.boundingBox())!;
+    expect(line.x).toBeGreaterThanOrEqual(0);
+    expect(line.x + line.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    // Nothing was downloaded so far, and no press is kept.
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toBeNull();
+    await shot(page, "account-iphone-installed-fold");
+
+    // A press of the line downloads the file, once; the owner stays here, and the fold then says where the downloaded
+    // file is, what an empty Shortcuts list means, and how to tell us. The line itself is still the first thing in it.
+    const [file] = await Promise.all([page.waitForEvent("download"), again.click()]);
+    expect(file.suggestedFilename()).toBe(`${NAME}.shortcut`);
+    await expect(page).toHaveURL(/\/account$/);
+    await expect(fold.getByTestId("install-reinstall-file")).toHaveText(TAP_ONLY);
+    await expect(fold.getByTestId("install-help-empty").locator("h3")).toHaveText(EMPTY_TITLE);
+    await expect(fold.getByTestId("install-help-empty").locator("p")).toHaveText(EMPTY);
+    await expect(fold.getByTestId("install-help-more")).toHaveAttribute("href", "/feedback");
+    await expect(fold.getByTestId("install-help-tap")).toHaveCount(0);
+    await expect(fold.getByTestId("install-alt")).toHaveCount(0);
+    await expect(fold).toHaveAttribute("open", "");
+    expect(await fold.evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""))).toBe(`遇到问题？${REINSTALL}${TAP_ONLY}${EMPTY_TITLE}${EMPTY}${MORE}`.replace(/\s+/g, ""));
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toMatch(/^\d{4}-\d\d-\d\dT/);
+    // Still a phone that has it: no button came back.
+    await expect(part.getByTestId("install-ready")).toHaveText(said);
+    await expect(part.getByTestId("install-main")).toHaveCount(0);
+    await shot(page, "account-iphone-installed-fold-pressed");
+  });
+
+  test("this phone has it, and the site has Apple's share link: still no button; the line inside \"having trouble?\" leads to that link", async ({ page }) => {
+    await withIcloud(page);
+    await page.addInitScript(() => localStorage.setItem("ke.install.saved", "1"));
+    await signIn(page);
+    await page.goto("/account");
+    const part = page.getByTestId("install-section");
+    await expect(part.getByTestId("install-ready")).toBeVisible();
+    await expect(part.getByTestId("install-main")).toHaveCount(0);
+    await expect(part.locator(".btn")).toHaveCount(0);
+    const fold = part.getByTestId("install-help");
+    await expect(fold.locator("summary")).toHaveText("遇到问题？");
+    await fold.locator("summary").click();
+    const again = fold.getByTestId("install-reinstall");
+    await expect(again).toHaveText(REINSTALL);
+    await expect(again).toHaveAttribute("data-way", "icloud");
+    await expect(again).toHaveAttribute("href", ICLOUD);
+    await expect(again).not.toHaveAttribute("download", /.*/);
+    await expect(fold.locator("a, button")).toHaveCount(1);
+  });
+
+  test("this phone has it, in English: no button; \"Having trouble?\" and the one line, whole on the screen and pressable", async ({ page, request }) => {
+    await reset(request, { account_lang: "en" });
+    await page.addInitScript(() => localStorage.setItem("ke.install.saved", "1"));
+    await signIn(page);
+    await page.goto("/account");
+    const part = page.getByTestId("install-section");
+    await expect(part.getByTestId("install-ready")).toBeVisible();
+    await expect(part.getByTestId("install-main")).toHaveCount(0);
+    await expect(part.locator(".btn")).toHaveCount(0);
+    await expect(part).not.toContainText("Install again");
+    const fold = part.getByTestId("install-help");
+    await expect(fold.locator("summary")).toHaveText("Having trouble?");
+    await fold.locator("summary").click();
+    const again = fold.getByTestId("install-reinstall");
+    await expect(again).toHaveText(REINSTALL_EN);
+    await expect(fold.locator("a, button")).toHaveCount(1);
+    const line = (await again.boundingBox())!;
+    expect(line.x).toBeGreaterThanOrEqual(0);
+    expect(line.x + line.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await shot(page, "account-iphone-installed-fold-en");
+    const [file] = await Promise.all([page.waitForEvent("download"), again.click()]);
+    expect(file.suggestedFilename()).toBe(`${NAME}.shortcut`);
+    await expect(fold.getByTestId("install-reinstall-file")).toHaveText("Tap the download arrow next to the address bar, then open the file you just downloaded.");
   });
 
   test("this phone has seen it work, on a device that is not shown the device list: Account says this phone has it, with no time", async ({ page, request }) => {
@@ -783,7 +877,7 @@ test.describe("on an iPhone", () => {
     await expect(tapPart(page).locator("h3")).toHaveText("Tapped “Install on iPhone” and nothing happened");
     await expect(tapPart(page).locator("p")).toHaveText("Tap the download arrow next to the address bar, then open the file you just downloaded.");
     await expect(card(page).getByTestId("install-help-empty").locator("h3")).toHaveText("It opened to an empty Shortcuts list");
-    await expect(card(page).getByTestId("install-help-empty").locator("p")).toHaveText("It didn’t install, and you did nothing wrong. Go back to Safari, tap the download arrow next to the address bar, and tap that same file again. There’s no need for a second download.");
+    await expect(card(page).getByTestId("install-help-empty").locator("p")).toHaveText("It didn’t install, and it’s nothing you did. Go back to Safari, tap the download arrow next to the address bar, and tap that same file again. There’s no need for a second download.");
     await expect(card(page).getByTestId("install-help-share")).toHaveCount(0);
     await expect(card(page).getByTestId("install-help-more")).toHaveText("Still stuck? Tell us.");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
