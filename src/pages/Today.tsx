@@ -113,6 +113,14 @@ export function Today({ selected }: { selected?: string }) {
     }
   };
   useWatch(run.view.view !== "none", () => void askFirst());
+  // The install card and the first-run layer are not on the page together (UX final of 2026-12-05): while the layer is
+  // up the card is not drawn, and it is back once the layer is closed or has made way. Nothing is kept about that: the
+  // card's own "not now" is not pressed by closing the layer. Whether the layer comes is known only once the list, and
+  // for an empty list the calendar and the status, have answered, so the card waits for that first answer: it is not
+  // drawn first and then taken away. From then on only the layer itself holds it back.
+  const layerKnown = useRef(false);
+  layerKnown.current ||= !!items.error || (!!items.data && empty !== "pending");
+  const cardShows = layerKnown.current && !run.up;
 
   return (
     <div class="page today">
@@ -124,7 +132,7 @@ export function Today({ selected }: { selected?: string }) {
         )}
       </PageHead>
       {/* On a phone: the way to put saving into its Share menu, until it is closed or done. */}
-      <InstallCard />
+      {cardShows && <InstallCard />}
       {!items.data ? (
         <Loading error={items.error} />
       ) : (

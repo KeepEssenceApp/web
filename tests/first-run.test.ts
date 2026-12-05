@@ -1,7 +1,7 @@
 // internal-qa#105 F06/U01a (a proposal, project open #86): an account that has never saved anything is led to its first
 // save by a layer of its own. Which ways it offers on which device, and when it is up, are decided apart from the page.
 import { describe, expect, it } from "vitest";
-import { deviceOf, firstRunUp, firstRunView, isChromium, readFirstRun, waysFor, writeFirstRun, type FirstRun, type Way } from "../src/first-run";
+import { deviceOf, firstRunUp, firstRunView, hasSteps, isChromium, readFirstRun, waysFor, writeFirstRun, type FirstRun, type StepWay, type Way } from "../src/first-run";
 import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
 
@@ -53,9 +53,14 @@ describe("the ways the first-run layer offers: only what the install list marks 
     expect(offered(UA.chromeMac, false)).toEqual(["web"]);
   });
 
-  it("an Android phone: this page, and the Share menu; never the extension", () => {
-    expect(offered(UA.chromeAndroid)).toEqual(["web", "android_share"]);
-    expect(offered(UA.firefoxAndroid)).toEqual(["web", "android_share"]);
+  // UX final of 2026-12-05 (web#87): on an Android phone the Share menu's install is the first way and this page the second.
+  it("an Android phone: the Share menu first, and this page second; never the extension", () => {
+    expect(offered(UA.chromeAndroid)).toEqual(["android_share", "web"]);
+    expect(offered(UA.firefoxAndroid)).toEqual(["android_share", "web"]);
+  });
+
+  it("only the Android way has no page of steps: it is done in the list itself", () => {
+    expect((["web", "android_share", "extension"] as Way[]).filter(hasSteps)).toEqual(["web", "extension"]);
   });
 
   it("an iPhone or iPad: this page only, while the Shortcuts are planned and the app has no public download", () => {
@@ -69,8 +74,8 @@ describe("the ways the first-run layer offers: only what the install list marks 
   // the manage tier is. (A save-only device has no Today, so the layer is never asked about it.)
   it("by device and tier: Android shows the page and the Share menu with the manage tier and with the read tier alike", () => {
     const table: [string, string, boolean, Way[]][] = [
-      ["Android", UA.chromeAndroid, true, ["web", "android_share"]],
-      ["Android", UA.chromeAndroid, false, ["web", "android_share"]],
+      ["Android", UA.chromeAndroid, true, ["android_share", "web"]],
+      ["Android", UA.chromeAndroid, false, ["android_share", "web"]],
       ["iPhone", UA.safariIphone, true, ["web"]],
       ["iPhone", UA.safariIphone, false, ["web"]],
       ["computer, Chromium-based", UA.chromeMac, true, ["web", "extension"]],
@@ -93,7 +98,7 @@ describe("when the first-run layer is up, and what it shows", () => {
   const two: Way[] = ["web", "extension"];
 
   it("an account that has saved something is never shown it, whatever this browser kept", () => {
-    for (const state of [nothing, { closed: false, way: "web" as Way }, { closed: true, way: null }]) {
+    for (const state of [nothing, { closed: false, way: "web" as StepWay }, { closed: true, way: null }]) {
       expect(firstRunView({ fresh: false, state, offered: two })).toEqual({ view: "none" });
     }
   });
@@ -114,8 +119,19 @@ describe("when the first-run layer is up, and what it shows", () => {
   });
 
   it("a way picked on another kind of device is not shown where it is not offered: the choice again", () => {
-    expect(firstRunView({ fresh: true, state: { closed: false, way: "extension" }, offered: ["web", "android_share"] })).toEqual({ view: "choose" });
+    expect(firstRunView({ fresh: true, state: { closed: false, way: "extension" }, offered: ["android_share", "web"] })).toEqual({ view: "choose" });
     expect(firstRunView({ fresh: true, state: { closed: false, way: "extension" }, offered: ["web"] })).toEqual({ view: "way", way: "web" });
+  });
+
+  // The Android way is the install card's button in the list, so the list is what an Android phone is shown: there is
+  // no page of that way to open, picked or not, and saving on this page is still picked from the list and gone back from.
+  it("an Android phone is shown the choice, with the install in it, and never a page of the Android way", () => {
+    const android: Way[] = ["android_share", "web"];
+    expect(firstRunView({ fresh: true, state: nothing, offered: android })).toEqual({ view: "choose" });
+    expect(firstRunView({ fresh: true, state: { closed: false, way: "web" }, offered: android })).toEqual({ view: "way", way: "web" });
+    expect(firstRunView({ fresh: true, state: { closed: true, way: null }, offered: android })).toEqual({ view: "none" });
+    // Even offered alone it is the list, not a page.
+    expect(firstRunView({ fresh: true, state: nothing, offered: ["android_share"] })).toEqual({ view: "choose" });
   });
 });
 
@@ -123,9 +139,18 @@ describe("what this browser keeps about the first-run layer", () => {
   const nothing: FirstRun = { closed: false, way: null };
 
   it("reads back what it wrote, for the same account", () => {
-    for (const state of [{ closed: true, way: null }, { closed: false, way: "android_share" as Way }, { closed: true, way: "web" as Way }]) {
+    for (const state of [{ closed: true, way: null }, { closed: false, way: "extension" as StepWay }, { closed: true, way: "web" as StepWay }]) {
       expect(readFirstRun("u_1", writeFirstRun("u_1", state, null))).toEqual(state);
     }
+  });
+
+  // Kept while the Android way still had a page of three steps: that page is gone, so the record picks nothing, and
+  // whether the layer was closed is kept as it was.
+  it("a record that names the Android way is read as no way picked, closed or not as it was", () => {
+    const old = (closed: boolean) => JSON.stringify({ u_1: { closed, way: "android_share" } });
+    expect(readFirstRun("u_1", old(false))).toEqual({ closed: false, way: null });
+    expect(readFirstRun("u_1", old(true))).toEqual({ closed: true, way: null });
+    expect(firstRunView({ fresh: true, state: readFirstRun("u_1", old(false)), offered: ["android_share", "web"] })).toEqual({ view: "choose" });
   });
 
   it("another account on the same browser starts from nothing: it has neither closed the layer nor picked a way", () => {
@@ -166,11 +191,11 @@ describe("what this browser keeps about the first-run layer", () => {
   it("writing one account's record keeps every other account's, however many there are", () => {
     let stored: string | null = null;
     for (let i = 0; i < 5; i++) stored = writeFirstRun(`u_${i}`, { closed: i % 2 === 0, way: i % 2 ? "web" : null }, stored);
-    stored = writeFirstRun("u_2", { closed: false, way: "android_share" }, stored);
+    stored = writeFirstRun("u_2", { closed: false, way: "extension" }, stored);
     expect([0, 1, 2, 3, 4].map((i) => readFirstRun(`u_${i}`, stored))).toEqual([
       { closed: true, way: null },
       { closed: false, way: "web" },
-      { closed: false, way: "android_share" },
+      { closed: false, way: "extension" },
       { closed: false, way: "web" },
       { closed: true, way: null },
     ]);
@@ -186,9 +211,9 @@ describe("what this browser keeps about the first-run layer", () => {
 });
 
 describe("the first-run layer's words", () => {
-  const WAYS: Way[] = ["web", "android_share", "extension"];
+  const WAYS: StepWay[] = ["web", "extension"];
 
-  it("has a name and one line for every way it can offer, in both languages", () => {
+  it("has a name and one line for every way that is picked from the list, in both languages", () => {
     for (const dict of [zh, en] as Record<string, string>[]) {
       for (const w of WAYS) {
         expect(dict[`first.way.${w}`], w).toBeTruthy();
@@ -202,9 +227,21 @@ describe("the first-run layer's words", () => {
     expect(en["first.way.extension.about"]).toBe("For Chromium-based browsers on a computer. Saving from Google Chrome has not been verified yet.");
     // Not named as supported anywhere in the layer: Chrome (beyond that one sentence), Edge, Brave.
     for (const dict of [zh, en] as Record<string, string>[]) {
-      const layer = Object.entries(dict).filter(([k]) => k.startsWith("first.") && k !== "first.way.extension.about" && k !== "first.android_share.1");
+      const layer = Object.entries(dict).filter(([k]) => k.startsWith("first.") && k !== "first.way.extension.about");
       for (const [k, v] of layer) expect(v, k).not.toMatch(/Chrome|Edge|Brave/);
     }
+  });
+
+  // UX final of 2026-12-05 (web#87): the Android way says the install card's words and has none of its own.
+  it("the Android way has no words of its own left: no name, no line, no three steps, in either language", () => {
+    for (const dict of [zh, en] as Record<string, string>[]) {
+      expect(Object.keys(dict).filter((k) => k.startsWith("first.android_share") || k.startsWith("first.way.android_share"))).toEqual([]);
+    }
+  });
+
+  it("what the Android way says is there in both languages: the card's heading, sentence, button, fold and done line", () => {
+    const said = ["install.card_title", "install.pitch", "install.button_android", "install.help", "install.android_stuck", "install.android_step1", "install.android_step2", "install.android_done"];
+    for (const dict of [zh, en] as Record<string, string>[]) for (const k of said) expect(dict[k], k).toBeTruthy();
   });
 
   it("an empty list on a never-saved account says only that, with no steps in it", () => {

@@ -332,6 +332,11 @@ function IPhone({ link, ready, waits, late, close }: { link: string | null; read
   );
 }
 
+/** What the Android phone's part says once it is installed. */
+const AndroidDone = () => (
+  <p class="small" role="status" data-testid="install-done">{t("install.android_done")}</p>
+);
+
 /** The Android phone's part: the browser's own install, by one button; where it is in the menu is in the fold. */
 function Android({ close }: { close?: ComponentChildren }) {
   const prompt = useStore(installPrompt);
@@ -341,7 +346,7 @@ function Android({ close }: { close?: ComponentChildren }) {
   if (done) {
     return (
       <>
-        <p class="small" role="status" data-testid="install-done">{t("install.android_done")}</p>
+        <AndroidDone />
         {close}
       </>
     );
@@ -360,6 +365,24 @@ function Android({ close }: { close?: ComponentChildren }) {
           <li>{t("install.android_step2")}</li>
         </ol>
       </Help>
+    </>
+  );
+}
+
+/**
+ * The Android phone's part as the first way of the first-run layer (web#87; UX final of 2026-12-05): the card's own
+ * heading, sentence, button and fold, the same ones, so that the layer does not teach by hand what one press does. It
+ * has nothing to put it off by: the layer has its own way to be closed, and closing that does not close the card.
+ * Once it is installed, only that is said: installed in this visit, or before it, when the page runs as the installed
+ * app (there the card is not drawn at all, so the layer looks for itself).
+ */
+export function AndroidWay() {
+  const done = useStore(installedNow);
+  if (done || runsInstalled()) return <AndroidDone />;
+  return (
+    <>
+      <p class="install-title">{t("install.card_title")}</p>
+      <Android />
     </>
   );
 }

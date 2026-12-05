@@ -635,6 +635,9 @@ test.describe("on an iPhone", () => {
     await page.evaluate(() => localStorage.setItem("ke.install.pressed", new Date().toISOString()));
     await page.reload();
     await todayShown(page);
+    // The card comes with the list, not before it (it waits to know whether the first-run layer comes, web#87): the
+    // minute it counts begins once it is on the page.
+    await expect(card(page)).toBeVisible();
     await page.clock.runFor(70000);
     await expect(card(page).getByTestId("install-late")).toHaveText(NEXT);
     const again = card(page).getByTestId("install-again");

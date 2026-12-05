@@ -12,6 +12,12 @@ export const EXTENSION_DOWNLOAD = "https://github.com/KeepEssenceApp/extension/r
 
 export type Device = "android" | "iphone" | "desktop";
 export type Way = "web" | "android_share" | "extension";
+/**
+ * A way that has a page of steps of its own. The Android way has none: it is the install card's one button, shown in the
+ * choice itself (web#87, UX final of 2026-12-05), so it cannot be picked and is never the one way shown.
+ */
+export type StepWay = Exclude<Way, "android_share">;
+export const hasSteps = (w: Way): w is StepWay => w !== "android_share";
 
 /** The kind of device this browser is on. An iPad says "Macintosh" and is told apart by its touch points. */
 export function deviceOf(ua: string, touchPoints = 0): Device {
@@ -28,7 +34,7 @@ export const isChromium = (ua: string) => /\b(Chrome|Chromium)\//.test(ua) && !/
  *
  * - `web`: entries `web` and `iphone-safari`, both "available". The two controls at the foot of Today, on every device.
  * - `android_share`: entry `android`, "available" with a known limitation (a picture shared from a page in Chrome). The
- *   Share menu, once the web app is installed.
+ *   Share menu, once the web app is installed. On an Android phone it is listed first, and saving on this page second.
  * - `extension`: entry `extension`, "released, available to download", for Chromium-based browsers on a computer. It is
  *   allowed under Assistants › Devices, which only the manage tier has, so another tier is not sent there.
  *
@@ -36,8 +42,8 @@ export const isChromium = (ua: string) => /\b(Chrome|Chromium)\//.test(ua) && !/
  * `iphone-home` (not verified yet), `iphone-app` (no public download yet), `zen` (not offered).
  */
 export function waysFor(a: { device: Device; chromium: boolean; manage: boolean }): Way[] {
+  if (a.device === "android") return ["android_share", "web"];
   const ways: Way[] = ["web"];
-  if (a.device === "android") ways.push("android_share");
   if (a.device === "desktop" && a.chromium && a.manage) ways.push("extension");
   return ways;
 }
@@ -45,11 +51,12 @@ export function waysFor(a: { device: Device; chromium: boolean; manage: boolean 
 /** What this browser keeps about the layer for one account: closed for good, or the way that was picked. */
 export interface FirstRun {
   closed: boolean;
-  way: Way | null;
+  way: StepWay | null;
 }
 export const FIRST_RUN_KEY = "ke.first_run";
 const NOTHING: FirstRun = { closed: false, way: null };
-const isWay = (w: unknown): w is Way => w === "web" || w === "android_share" || w === "extension";
+// A record that names the Android way is from before it lost its page: it is read as no way picked.
+const isWay = (w: unknown): w is StepWay => w === "web" || w === "extension";
 
 /** Every account's record in the stored text, by user id. Anything that is not such a record is left out. */
 function records(raw: string | null): Record<string, FirstRun> {
@@ -83,7 +90,7 @@ export const writeFirstRun = (user: string, state: FirstRun, raw: string | null)
 export type FirstRunView =
   | { view: "none" } // not a never-saved account, or the layer was closed here
   | { view: "choose" } // more than one way is offered and none is picked
-  | { view: "way"; way: Way }; // the steps of one way, and only that one
+  | { view: "way"; way: StepWay }; // the steps of one way, and only that one
 
 /**
  * What the layer shows. `fresh`: the account has never saved anything, as the core says it for this load. The first
@@ -93,8 +100,9 @@ export type FirstRunView =
 export function firstRunView(a: { fresh: boolean; state: FirstRun; offered: Way[] }): FirstRunView {
   if (!a.fresh || a.state.closed || a.offered.length === 0) return { view: "none" };
   if (a.state.way && a.offered.includes(a.state.way)) return { view: "way", way: a.state.way };
-  // One way only: there is nothing to choose between.
-  if (a.offered.length === 1) return { view: "way", way: a.offered[0] };
+  // One way only, and it has steps: there is nothing to choose between.
+  const [only] = a.offered;
+  if (a.offered.length === 1 && hasSteps(only)) return { view: "way", way: only };
   return { view: "choose" };
 }
 
