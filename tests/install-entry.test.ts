@@ -234,14 +234,36 @@ describe("install entry: the words", () => {
     }
   });
 
-  // The one sentence that does say to share again: on the approval page, when "Allow" was pressed
-  // and what was shared did not come in. Set word for word by the UX review (batch fifteen, B2).
-  const ALLOWED_LATE = "install.allowed_late";
+  // The one place that does say to save again: on the approval page, when "Allow" was pressed and
+  // what was to be saved did not come in. Its four pieces are set word for word by the UX review.
+  const ALLOWED_LATE = ["install.allowed_late_title", "install.finish", "install.finish_note", "install.allowed_late_then"];
   const HELP_TAP = ["install.help_tap", "install.help_tap_only"];
-  it("allowed, and nothing came in: the one place where sharing again is what to do, in the words that were set; and the words of batches fourteen and fifteen", () => {
-    // Reset by the UX review on 2026-12-05: it must be the same item that is shared again. The English is KE Market's, the same day.
-    expect(zh[ALLOWED_LATE]).toBe("已经允许了。回到刚才的 App，把刚才那一条再分享一次就好。");
-    expect(en[ALLOWED_LATE]).toBe("It’s allowed now. Go back to the app you were in and share the same thing again.");
+  it("allowed, and nothing came in: a heading, a button that runs the shortcut with the approval's code, what it does, and where to look, in the words that were set; and the words of batches fourteen and fifteen", () => {
+    // Set by the UX review on 2026-12-05 (internal-qa#132): "open Shortcuts and tap it" is not said, since
+    // with nothing left to finish that saves the screen. The English is KE Market's, the same day (web#116).
+    const words = (d: Record<string, string>) => ALLOWED_LATE.map((k) => d[k]);
+    expect(words(zh)).toEqual([
+      "还没等到存好的消息",
+      "接着存完",
+      "刚才那条没存完的话，点一下会接着存完；已经存好了，也不会多存一份。",
+      "存好后在「今天」里能看到。要是「今天」里没有，回到刚才的地方，照样再存一次。",
+    ]);
+    expect(words(en)).toEqual([
+      "No word yet that it’s saved",
+      "Finish saving",
+      "If the one you were just saving isn’t saved yet, tapping this finishes saving it; if it’s already saved, you won’t get a second copy.",
+      "Once it’s saved, you’ll see it in Today. If it isn’t there, go back to where you were and save it again the same way.",
+    ]);
+    // The sentences these replaced are gone from both dictionaries, and nothing on this page sends anyone to tap the shortcut in the Shortcuts app.
+    for (const d of [zh, en] as Record<string, string>[]) {
+      expect(d["install.allowed_late"]).toBeUndefined();
+      for (const k of ALLOWED_LATE) expect(d[k], k).not.toMatch(/快捷指令|Shortcuts/);
+    }
+    // The button is the address the page ran the shortcut back with (it carries the approval's code), never a run without it.
+    const late = read("src/components/InstallEntry.tsx");
+    expect(late).toContain('<a class="btn install-button" href={back} data-testid="approve-late-finish">{t("install.finish")}</a>');
+    expect(read("src/pages/Approve.tsx")).toContain("<SavedAfterAllow since={allowedAt} title={title} back={back}>");
+    expect(read("src/shortcut-return.ts")).toContain("&input=text&text=${encodeURIComponent(`keepessence-approve:${code}`)}`");
     expect(zh["install.wait_title"]).toBe("装好后，去存第一条");
     expect(en["install.wait_title"]).toBe("Once it’s installed, save your first one");
     expect(zh["install.late_close"]).toBe("知道了");
@@ -282,7 +304,7 @@ describe("install entry: the words", () => {
     expect("install.late" in en).toBe(false);
     for (const d of [zh, en] as Record<string, string>[]) {
       // The fold's first part is about a button that did nothing, not about a save that was not seen: it says to press once more, by decision (batch seventeen).
-      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && k !== ALLOWED_LATE && !HELP_TAP.includes(k))) {
+      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && !ALLOWED_LATE.includes(k) && !HELP_TAP.includes(k))) {
         expect(v, k).not.toMatch(/还没看到|不会丢|做错|再点一次|nothing is lost|nothing you did|once more/i);
       }
     }
@@ -294,7 +316,7 @@ describe("install entry: the words", () => {
 
   it("nobody is sent looking for a Replace button, told to share a second time, or told to delete an older one", () => {
     for (const d of [zh, en] as Record<string, string>[]) {
-      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && k !== ALLOWED_LATE)) {
+      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !ALLOWED_LATE.includes(k))) {
         expect(v, k).not.toMatch(/替换|再分享一次|旧版|旧的那条|\breplace\b|share once more|older version/i);
       }
     }

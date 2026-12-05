@@ -647,18 +647,24 @@ const ALLOWED_LATE_MS = 20000;
  * this page in front. What the page had (`title`, and `children`: that it is allowed, and the way
  * back to Shortcuts) stays until the item is seen to have come in; then "saved" is the page's
  * heading, with the item and one large button to Today. It also counts as this phone having seen
- * it work. When nothing has come in after a while in front, the page says that it is allowed and
- * that sharing once more does it, with the way to Today; it goes on looking, and says "saved" if
- * the item comes after all.
+ * it work. When nothing has come in after a while in front, the page says so as its heading and
+ * offers one large button that runs the shortcut once more, by `back`: the address the page ran it
+ * back with, which carries the approval's code. A phone that still holds the save finishes it; a
+ * phone with nothing left to finish does nothing, where a run without the code would save
+ * whatever is on the screen. Under it, what the button does and where to look, with the way to
+ * Today. The page goes on looking, and says "saved" if the item comes after all.
  */
-export function SavedAfterAllow({ since, title, children }: { since: string; title: ComponentChildren; children: ComponentChildren }) {
+export function SavedAfterAllow({ since, title, back, children }: { since: string; title: ComponentChildren; back: string; children: ComponentChildren }) {
   const { found, late } = useFirstSave(true, () => since, true, ALLOWED_LATE_MS);
   if (!found && late) {
     return (
-      // Without the page's title: it asks to allow a device, and that is done.
+      // The page's own title asks to allow a device, and that is done: this is the heading now.
       <div class="stack" role="status" data-testid="approve-late">
-        <p class="sentence">{t("install.allowed_late")}</p>
-        <a class="btn install-button" href="/" data-testid="approve-late-see">{t("install.see")}</a>
+        <h1>{t("install.allowed_late_title")}</h1>
+        <a class="btn install-button" href={back} data-testid="approve-late-finish">{t("install.finish")}</a>
+        <p class="quiet small" data-testid="approve-late-note">{t("install.finish_note")}</p>
+        <p class="sentence" data-testid="approve-late-then">{t("install.allowed_late_then")}</p>
+        <a class="link" href="/" data-testid="approve-late-see">{t("install.see")}</a>
       </div>
     );
   }

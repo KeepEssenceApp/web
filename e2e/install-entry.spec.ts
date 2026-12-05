@@ -1061,21 +1061,37 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await expect(page.getByTestId("install-card")).toHaveCount(0);
   });
 
-  test("Allow was pressed and nothing comes in: after about twenty seconds in front the page says it is allowed and to share once more, with the way to Today; an item that comes after all is still said to be saved", async ({ page, request }) => {
+  test("Allow was pressed and nothing comes in: after about twenty seconds in front the page says no word has come that it is saved, with one large button that runs the shortcut with the approval's code, what the button does, where to look, and the way to Today; an item that comes after all is still said to be saved", async ({ page, request }) => {
     await page.clock.install();
-    await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
+    const asked = await code(request);
+    await signIn(page, `/approve?code=${asked}&from=shortcut&name=${encodeURIComponent(NAME)}`);
     await allow(page);
+    const back = await page.getByTestId("shortcut-return").getAttribute("href");
     const late = page.getByTestId("approve-late");
     await page.clock.runFor(15000);
     await expect(late).toHaveCount(0);
     await expect(page.getByTestId("shortcut-return")).toBeVisible();
     await page.clock.runFor(10000);
-    await expect(late.locator("p")).toHaveText("已经允许了。回到刚才的 App，把刚才那一条再分享一次就好。");
+    // The heading is the page's only one: the title about allowing a device has given way.
+    await expect(page.locator("h1")).toHaveText(["还没等到存好的消息"]);
+    await expect(page.locator(".standalone-box")).not.toContainText("允许一台设备");
+    const finish = late.getByTestId("approve-late-finish");
+    await expect(finish).toHaveText("接着存完");
+    // The button runs the shortcut by the address the page ran it back with: it carries the approval's code, so a phone
+    // with nothing left to finish does nothing. Never a run without it (that one saves the screen).
+    expect(back).toBe(`shortcuts://run-shortcut?name=${encodeURIComponent(NAME)}&input=text&text=${encodeURIComponent(`keepessence-approve:${asked}`)}`);
+    await expect(finish).toHaveAttribute("href", back!);
+    expect((await finish.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    await expect(late.getByTestId("approve-late-note")).toHaveText("刚才那条没存完的话，点一下会接着存完；已经存好了，也不会多存一份。");
+    await expect(late.getByTestId("approve-late-then")).toHaveText("存好后在「今天」里能看到。要是「今天」里没有，回到刚才的地方，照样再存一次。");
     await expect(late.getByTestId("approve-late-see")).toHaveText("去看看");
     await expect(late.getByTestId("approve-late-see")).toHaveAttribute("href", "/");
-    expect((await late.getByTestId("approve-late-see").boundingBox())!.height).toBeGreaterThanOrEqual(48);
-    // What was there before has given way, the title with it: one sentence and one way out.
-    await expect(page.locator("h1")).toHaveCount(0);
+    // In this order, top to bottom: heading, button, what it does, where to look, the way to Today.
+    const tops = await Promise.all([page.locator("h1"), finish, late.getByTestId("approve-late-note"), late.getByTestId("approve-late-then"), late.getByTestId("approve-late-see")].map(async (l) => (await l.boundingBox())!.y));
+    expect(tops).toEqual([...tops].sort((a, b) => a - b));
+    // Nobody is sent to the Shortcuts app to tap the shortcut there.
+    await expect(late).not.toContainText("快捷指令");
+    // What was there before has given way: one button, and it is this one.
     await expect(page.getByTestId("approve-result")).toHaveCount(0);
     await expect(page.getByTestId("shortcut-return")).toHaveCount(0);
     await expect(page.locator(".standalone-box .btn")).toHaveCount(1);
@@ -1108,7 +1124,11 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await page.getByRole("button", { name: "Allow" }).click();
     await expect(page.getByTestId("shortcut-return")).toBeVisible();
     await page.clock.runFor(25000);
-    await expect(page.getByTestId("approve-late").locator("p")).toHaveText("It’s allowed now. Go back to the app you were in and share the same thing again.");
+    await expect(page.locator("h1")).toHaveText(["No word yet that it’s saved"]);
+    await expect(page.getByTestId("approve-late-finish")).toHaveText("Finish saving");
+    await expect(page.getByTestId("approve-late-finish")).toHaveAttribute("href", /^shortcuts:\/\/run-shortcut\?name=.+&input=text&text=keepessence-approve%3A/);
+    await expect(page.getByTestId("approve-late-note")).toHaveText("If the one you were just saving isn’t saved yet, tapping this finishes saving it; if it’s already saved, you won’t get a second copy.");
+    await expect(page.getByTestId("approve-late-then")).toHaveText("Once it’s saved, you’ll see it in Today. If it isn’t there, go back to where you were and save it again the same way.");
     await expect(page.getByTestId("approve-late-see")).toHaveText("Take a look");
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-late-en.png` });
     await save(page, request, "https://example.org/shared-and-then-allowed");
