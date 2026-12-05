@@ -513,8 +513,8 @@ test.describe("on an iPhone", () => {
     await page.clock.runFor(4000);
     await expect(otherPart(page)).toHaveCount(0);
     await page.clock.runFor(3000);
-    await expect(card(page).getByTestId("install-try-other-note")).toHaveText("没存进来？换个办法：点下面，在菜单里选「存入 KeepEssence」。");
-    await expect(other(page)).toHaveText("从分享菜单存");
+    await expect(card(page).getByTestId("install-try-other-note")).toHaveText("没存进来？换个办法：点下面，在弹出的菜单里往下找「存入 KeepEssence」。");
+    await expect(other(page)).toHaveText("打开分享菜单");
     await expect(other(page)).toHaveAttribute("data-way", "share");
     // The first button is still there and still the large one.
     await expect(card(page).getByTestId("install-try")).toHaveAttribute("href", RUN);
@@ -575,8 +575,8 @@ test.describe("on an iPhone", () => {
     await page.clock.runFor(4000);
     await expect(otherPart(page)).toHaveCount(0);
     await page.clock.runFor(3000);
-    await expect(card(page).getByTestId("install-try-other-note")).toHaveText("菜单里没找到「存入 KeepEssence」？换个办法：点下面直接存。");
-    await expect(other(page)).toHaveText("直接存这一条");
+    await expect(card(page).getByTestId("install-try-other-note")).toHaveText("没存进来？换个办法：点下面直接存。");
+    await expect(other(page)).toHaveText("直接存");
     await expect(other(page)).toHaveAttribute("data-way", "run");
     await expect(other(page)).toHaveAttribute("href", RUN);
     await expect(button).toHaveAttribute("data-way", "share");

@@ -467,9 +467,13 @@ describe("install entry: \"save your first one\" was pressed and nothing came in
     for (const d of [zh, en] as Record<string, string>[]) {
       for (const k of ["install.try_other_share", "install.try_other_share_button", "install.try_other_run", "install.try_other_run_button"]) expect(d[k], k).toBeTruthy();
       expect(d["install.try_other_share"]).toContain(SHORTCUT_NAME);
-      expect(d["install.try_other_run"]).toContain(SHORTCUT_NAME);
       for (const v of Object.values(d)) expect(v).not.toContain("first-save");
     }
+    // the user-experience reading of #116 (c7431375733): the button says what pressing it does, and neither sentence guesses why
+    expect(zh["install.try_other_share"]).toBe("没存进来？换个办法：点下面，在弹出的菜单里往下找「存入 KeepEssence」。");
+    expect(zh["install.try_other_share_button"]).toBe("打开分享菜单");
+    expect(zh["install.try_other_run"]).toBe("没存进来？换个办法：点下面直接存。");
+    expect(zh["install.try_other_run_button"]).toBe("直接存");
   });
   it("the card draws the way it is given first and the other one second, by the same two buttons", () => {
     const card = read("src/components/InstallEntry.tsx");
