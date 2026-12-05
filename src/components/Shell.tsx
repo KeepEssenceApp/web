@@ -46,11 +46,12 @@ export function AccountLink({ place, current = false }: { place: "rail" | "today
   );
 }
 
-/** Two quiet lines beside the way in to Account: how to use it, and where to say what is wrong. */
+/** Three quiet lines beside the way in to Account: how to use it, how to put it on a phone, and where to say what is wrong. */
 export function HelpLinks({ place }: { place: "rail" | "today" }) {
   return (
     <span class={`help-links help-links-${place}`} data-testid={`${place}-help`}>
       <a href="/start">{t("start.link")}</a>
+      <a href="/install">{t("install.title")}</a>
       <a href="/feedback">{t("feedback.title")}</a>
     </span>
   );

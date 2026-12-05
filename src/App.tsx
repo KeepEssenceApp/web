@@ -14,6 +14,7 @@ import { Authorize } from "./pages/Authorize";
 import { calendarFrom } from "./calendar-link";
 import { CalendarPage } from "./pages/CalendarPage";
 import { DigestPage } from "./pages/DigestPage";
+import { InstallPage } from "./pages/InstallPage";
 import { ItemPage } from "./pages/ItemPage";
 import { StartPage } from "./pages/StartPage";
 import { FeedbackPage } from "./pages/FeedbackPage";
@@ -47,7 +48,7 @@ function elsewhere(seg: string[], tier: Tier | undefined): { to: string; unknown
   if (page === "share" || page === "approve" || page === "authorize") return null;
   if (page === "" || page === "digest" || page === "notes" || page === "calendar") return null;
   if (page === "item" && seg[1]) return null;
-  if (page === "start" || page === "feedback") return null;
+  if (page === "start" || page === "feedback" || page === "install") return null;
   if (tier === "manage") {
     if (page === "assistants") return null;
     if (MANAGE_ALIAS[page]) return { to: MANAGE_ALIAS[page] };
@@ -116,7 +117,7 @@ export function App() {
   const query = new URLSearchParams(moveTo ? "" : route.search);
 
   let body;
-  if (!s.signedIn) body = <SignIn returning={page === "approve" || page === "authorize"} />;
+  if (!s.signedIn) body = <SignIn returning={page === "approve" || page === "authorize" || page === "install"} />;
   else if (!s.device || !m) body = <main class="standalone"><Loading error={bootError} /></main>;
   else if (page === "share") body = <SharePage search={route.search} />;
   else if (s.device.tier === "save") body = <SaveOnly onSignOut={() => api.signOut().then(dropSession, dropSession)} />;
@@ -133,6 +134,7 @@ export function App() {
     body = <Shell current="assistants" account={section === "account"}><AssistantsPage section={section} wide={wide} /></Shell>;
   } else if (page === "account") body = <Shell current={null} account><AccountPage /></Shell>;
   else if (page === "start") body = <Shell current={null}><StartPage /></Shell>;
+  else if (page === "install") body = <Shell current={null}><InstallPage /></Shell>;
   else if (page === "feedback") body = <Shell current={null}><FeedbackPage /></Shell>;
   else if (wide) {
     // The same addresses as on a narrow screen; the opened thing sits beside its list.

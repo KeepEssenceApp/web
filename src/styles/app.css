@@ -273,6 +273,18 @@ label > .label { margin-bottom: 6px; }
 .start-ways { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px 28px; max-width: 760px; }
 .start-ways dt { font-weight: 600; margin-bottom: 4px; }
 .start-ways dd { margin: 0; }
+/* Install and upgrade: the start page's numbered steps, one main button as wide as a phone, quiet lists. */
+.install-page .segments { align-self: flex-start; }
+.install-main { align-self: flex-start; min-width: min(100%, 320px); min-height: 52px; text-align: center; justify-content: center; }
+.install-steps p { color: var(--ke-text-2); }
+.install-status { margin: 0; color: var(--ke-text-2); }
+.install-status .state { align-items: baseline; }
+.install-notes { list-style: disc; margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; max-width: 640px; color: var(--ke-text-2); }
+.install-address { margin: 0; font-weight: 600; overflow-wrap: anywhere; user-select: all; }
+.install-notice .btn { align-self: flex-start; }
+.install-trouble > summary { cursor: pointer; padding: 12px 0; min-height: var(--ke-control-height); color: var(--ke-text-2); }
+.install-trouble > .stack { padding-top: 6px; max-width: 640px; }
+.install-trouble .btn { align-self: flex-start; }
 .feedback-page form, .feedback-page [role="status"] { max-width: 560px; }
 .today-foot { display: none; }
 /* A long unbroken word (an address, a run of hashtags) breaks at the edge instead of pushing the page wider than the screen. */
