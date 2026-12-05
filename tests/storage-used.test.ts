@@ -68,6 +68,11 @@ describe("core#97: how much storage is used, as one line", () => {
     expect(en["account.storage_full"]).toBe("Your storage is full, so new images and files can’t be saved. Text and links can still be saved. Delete some items with images or files to make room for new ones.");
   });
 
+  it("the full line where items cannot be deleted (the small account page; 用户体验, web#124): it says where to delete; English by Market, c7435228961", () => {
+    expect(zh["account.storage_full_elsewhere"]).toBe("空间满了，新的图片和文件存不进来。文字和链接照常能存。要腾出空间，得在管理档的设备上删掉一些带图片或文件的条目。");
+    expect(en["account.storage_full_elsewhere"]).toBe("Your storage is full, so new images and files can’t be saved. Text and links can still be saved. To make room, you need a device with the manage tier to delete some items with images or files.");
+  });
+
   it("what is used is not capped at the total", () => {
     expect(line("zh", 2.5 * GB)).toBe("已用 2.5 GB / 1 GB");
     expect(line("en", 12 * GB + 300 * MB)).toBe("12.2 GB of 1 GB used");
@@ -92,7 +97,7 @@ describe("core#97: how much storage is used, as one line", () => {
 
   it("the sentences have no percentage and no word for a limit", () => {
     for (const words of [zh, en]) {
-      const text = ["account.storage_used", "account.storage_under", "account.storage_near", "account.storage_full"].map((k) => words[k as keyof typeof zh]).join(" ");
+      const text = ["account.storage_used", "account.storage_under", "account.storage_near", "account.storage_full", "account.storage_full_elsewhere"].map((k) => words[k as keyof typeof zh]).join(" ");
       expect(text).not.toMatch(/%|配额|额度|上限|quota|limit|allowance|plan/i);
     }
   });

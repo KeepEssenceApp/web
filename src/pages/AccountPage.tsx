@@ -52,7 +52,7 @@ export function AccountPage() {
       </section>
       <section class="stack tight" data-part="storage">
         <h2 class="label">{t("account.data")}</h2>
-        <StorageUsed storage={storage} />
+        <StorageUsed storage={storage} elsewhere />
         <p class="quiet small" data-testid="needs-manage">{t("account.needs_manage")}</p>
       </section>
       <InstallSection />

@@ -72,7 +72,14 @@ test("read tier: this device with the way out, the language, then your data: the
   await expect(data.locator("p")).toHaveText(["已用 320 MB / 1 GB", "下载数据和删除账户，要用管理档的设备。"]);
   await storage(request, { used_bytes: GB });
   await page.reload();
-  await expect(data.locator("p")).toHaveText(["已用 1.0 GB / 1 GB", FULL, "下载数据和删除账户，要用管理档的设备。"]);
+  await expect(data.locator("p")).toHaveText(["已用 1.0 GB / 1 GB", "空间满了，新的图片和文件存不进来。文字和链接照常能存。要腾出空间，得在管理档的设备上删掉一些带图片或文件的条目。", "下载数据和删除账户，要用管理档的设备。"]);
+  // The same in English.
+  await reset(request, { account_lang: "en" });
+  await storage(request, { used_bytes: GB });
+  await signIn(page);
+  await asReadDevice(page, request);
+  await page.goto("/account");
+  await expect(page.locator('[data-part="storage"] p')).toHaveText(["1.0 GB of 1 GB used", "Your storage is full, so new images and files can’t be saved. Text and links can still be saved. To make room, you need a device with the manage tier to delete some items with images or files.", "Downloading the data and deleting the account need a device with the manage tier."]);
 });
 
 test("English: '320 MB of 1 GB used', 'Less than 1 MB of 1 GB used', a comma in 1,023, and the small lines", async ({ page, request }) => {
