@@ -3,9 +3,12 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { ApiError, api } from "../api";
 import { dateTime, t } from "../i18n";
 import {
-  FIRST_SAVE_WAY,
   SHORTCUT_FILE,
   TRIAL_URL,
+  TRY_OTHER_MS,
+  firstSaveWay,
+  otherWay,
+  type FirstSaveWay,
   endTrial,
   firstSaveUrl,
   isTrial,
@@ -382,29 +385,70 @@ const Title = ({ late = false, waits = false }: { late?: boolean; waits?: boolea
 /**
  * The second step, for someone who pressed the install button and came back: one sentence and one
  * large button that saves a first item for them, so that they need not find the Share menu to see
- * it work. Under it, the way back to the first step. After a minute with nothing seen it gives way
- * to the card that says to share something from any app.
+ * it work. Under it, the way back to the first step. The button saves in one of two ways (`way`):
+ * it runs the shortcut with the address, or it opens the system's Share sheet with it. Once it was
+ * pressed and the page has been in front a few seconds with nothing seen to come in, the card
+ * offers the other of the two, under one sentence. After a minute with nothing seen it gives way to
+ * the card that says to share something from any app.
  */
-function TryFirst({ onBack }: { onBack: () => void }) {
-  const [shared, setShared] = useState(false);
+function TryFirst({ onBack, way = firstSaveWay() }: { onBack: () => void; way?: FirstSaveWay }) {
+  // Which of the two was pressed last: the Share sheet has a line saying what to pick in it.
+  const [last, setLast] = useState<FirstSaveWay | null>(null);
+  // Bumped when a press has done what it does at once (the sheet is closed, or the shortcut was asked for): the wait for the other way starts there.
+  const [waits, setWaits] = useState(0);
+  const [other, setOther] = useState(false);
+  useEffect(() => {
+    if (!waits || other) return;
+    // Only time in front counts: the owner may be in Shortcuts, and is told nothing until back and looked for once more.
+    let timer = 0;
+    const set = () => {
+      window.clearTimeout(timer);
+      if (document.visibilityState === "visible") timer = window.setTimeout(() => setOther(true), TRY_OTHER_MS);
+    };
+    set();
+    document.addEventListener("visibilitychange", set);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", set);
+    };
+  }, [waits, other]);
+  const run = () => {
+    noteTried();
+    setLast("run");
+    setWaits((n) => n + 1);
+  };
   const share = () => {
     noteTried();
-    setShared(true);
-    // The system's own sheet; closing it without choosing is not a failure.
-    void (navigator as Navigator & { share?: (d: { url: string }) => Promise<void> }).share?.({ url: TRIAL_URL })?.catch(() => undefined);
+    setLast("share");
+    const settled = () => setWaits((n) => n + 1);
+    // The system's own sheet; closing it without choosing is not a failure. The wait starts when it is closed.
+    const sheet = (navigator as Navigator & { share?: (d: { url: string }) => Promise<void> }).share?.({ url: TRIAL_URL });
+    if (sheet) void sheet.then(settled, settled);
+    else settled();
+  };
+  const button = (how: FirstSaveWay, main: boolean) => {
+    const cls = main ? "btn install-button" : "btn quiet";
+    const id = main ? "install-try" : "install-try-other";
+    const label = t(main ? "install.try" : how === "share" ? "install.try_other_share_button" : "install.try_other_run_button");
+    return how === "run" ? (
+      <a class={cls} href={firstSaveUrl()} data-testid={id} data-way="run" onClick={run}>{label}</a>
+    ) : (
+      <button class={cls} type="button" data-testid={id} data-way="share" onClick={share}>{label}</button>
+    );
   };
   return (
     <section class="card install-card stack tight" data-testid="install-card" data-platform="iphone" data-step="try">
       <Title />
       <p class="install-pitch">{t("install.try_pitch")}</p>
-      <div class="row wrap">
-        {FIRST_SAVE_WAY === "run" ? (
-          <a class="btn install-button" href={firstSaveUrl()} data-testid="install-try" data-way="run" onClick={() => noteTried()}>{t("install.try")}</a>
-        ) : (
-          <button class="btn install-button" type="button" data-testid="install-try" data-way="share" onClick={share}>{t("install.try")}</button>
-        )}
-      </div>
-      {shared && <p class="small" data-testid="install-try-hint">{t("install.try_share_hint")}</p>}
+      <div class="row wrap">{button(way, true)}</div>
+      {other && (
+        <div class="stack tight" role="status" data-testid="install-try-other-part">
+          <p class="small" data-testid="install-try-other-note">{t(way === "run" ? "install.try_other_share" : "install.try_other_run")}</p>
+          <div class="row wrap">{button(otherWay(way), false)}</div>
+        </div>
+      )}
+      {/* What to pick in the sheet; not under a second button that is there because it was not found in it. */}
+      {last === "share" && !(way === "share" && other) && <p class="small" data-testid="install-try-hint">{t("install.try_share_hint")}</p>}
       <div class="row">
         <button class="link small quiet" type="button" data-testid="install-try-back" onClick={onBack}>{t("install.try_back")}</button>
       </div>

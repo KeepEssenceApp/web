@@ -459,6 +459,161 @@ test.describe("on an iPhone", () => {
     });
   }
 
+  // ------------------------------------------------------------ pressed, and nothing came in: the other way
+  const RUN = "shortcuts://run-shortcut?name=%E5%AD%98%E5%85%A5%20KeepEssence&input=text&text=https%3A%2F%2Fwww.keepessence.app%2F";
+  const otherPart = (page: Page) => card(page).getByTestId("install-try-other-part");
+  const other = (page: Page) => card(page).getByTestId("install-try-other");
+  /** The system's Share sheet, stood in for: what it was opened with is kept, and it stays open until `closeSheet`. */
+  const sheet = (page: Page) =>
+    page.addInitScript(() => {
+      const w = window as unknown as { shared: unknown[]; closeSheet: () => void };
+      w.shared = [];
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: (d: unknown) => {
+          w.shared.push(d);
+          return new Promise<void>((done) => (w.closeSheet = done));
+        },
+      });
+    });
+  const shared = (page: Page) => page.evaluate(() => (window as unknown as { shared: unknown[] }).shared);
+  /** Up to the second step, with the clock in the test's hands. */
+  const secondStep = async (page: Page) => {
+    await page.clock.install();
+    await signIn(page);
+    await press(page);
+    await comeBack(page);
+    await expect(card(page)).toHaveAttribute("data-step", "try");
+  };
+
+  test("the button runs the shortcut, was pressed and nothing came in: after a few seconds in front the card has one sentence and a second button that opens the Share sheet with the same address; not before, and not without a press", async ({ page }) => {
+    await sheet(page);
+    await secondStep(page);
+    // Not pressed: however long, no second button.
+    await page.clock.runFor(20000);
+    await expect(otherPart(page)).toHaveCount(0);
+    await tryIt(page);
+    await page.clock.runFor(4000);
+    await expect(otherPart(page)).toHaveCount(0);
+    await page.clock.runFor(3000);
+    await expect(card(page).getByTestId("install-try-other-note")).toHaveText("没存进来？换个办法：点下面，在菜单里选「存入 KeepEssence」。");
+    await expect(other(page)).toHaveText("从分享菜单存");
+    await expect(other(page)).toHaveAttribute("data-way", "share");
+    // The first button is still there and still the large one.
+    await expect(card(page).getByTestId("install-try")).toHaveAttribute("href", RUN);
+    await expect(card(page).getByTestId("install-try")).toHaveAttribute("data-way", "run");
+    expect((await other(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await expect(card(page).getByTestId("install-try-hint")).toHaveCount(0);
+    await shot(page, "today-iphone-try-other-share");
+    expect(await shared(page)).toEqual([]);
+    await other(page).click();
+    expect(await shared(page)).toEqual([{ url: TRIAL }]);
+    await expect(card(page).getByTestId("install-try-hint")).toHaveText("在菜单里点「存入 KeepEssence」。");
+    await expect(otherPart(page)).toBeVisible();
+  });
+
+  test("pressed, and the item comes in before those seconds are up: the card is the trial item's, and the other way is never offered", async ({ page, request }) => {
+    await secondStep(page);
+    await tryIt(page);
+    await saveUrl(page, request, TRIAL);
+    await page.clock.runFor(3000);
+    await expect(trialCard(page)).toBeVisible();
+    await page.clock.runFor(10000);
+    await expect(otherPart(page)).toHaveCount(0);
+  });
+
+  test("pressed, the other way offered and taken, and the item comes in by it: it is the trial item all the same", async ({ page, request }) => {
+    await sheet(page);
+    await secondStep(page);
+    await tryIt(page);
+    await page.clock.runFor(7000);
+    await other(page).click();
+    await saveUrl(page, request, TRIAL);
+    await page.clock.runFor(3000);
+    await expect(trialCard(page)).toContainText("存好了。这是试存的一条，不想留可以删掉。");
+  });
+
+  test("a device told to save by the Share sheet (the address says so, and it is kept): the large button opens the sheet; while the sheet is open nothing more is said; once it is closed and nothing came in, the second button runs the shortcut; the address turns it back", async ({ page }) => {
+    await sheet(page);
+    await page.clock.install();
+    await signIn(page);
+    await page.goto("/?first-save=share");
+    await todayShown(page);
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.way"))).toBe("share");
+    await press(page);
+    await comeBack(page);
+    const button = card(page).getByTestId("install-try");
+    await expect(button).toHaveText(TRY);
+    await expect(button).toHaveAttribute("data-way", "share");
+    expect(await button.evaluate((el) => el.tagName)).toBe("BUTTON");
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    await tryIt(page);
+    expect(await shared(page)).toEqual([{ url: TRIAL }]);
+    await expect(card(page).getByTestId("install-try-hint")).toHaveText("在菜单里点「存入 KeepEssence」。");
+    // The sheet is still open: the owner is choosing in it.
+    await page.clock.runFor(15000);
+    await expect(otherPart(page)).toHaveCount(0);
+    await page.evaluate(() => (window as unknown as { closeSheet: () => void }).closeSheet());
+    await page.clock.runFor(4000);
+    await expect(otherPart(page)).toHaveCount(0);
+    await page.clock.runFor(3000);
+    await expect(card(page).getByTestId("install-try-other-note")).toHaveText("菜单里没找到「存入 KeepEssence」？换个办法：点下面直接存。");
+    await expect(other(page)).toHaveText("直接存这一条");
+    await expect(other(page)).toHaveAttribute("data-way", "run");
+    await expect(other(page)).toHaveAttribute("href", RUN);
+    await expect(button).toHaveAttribute("data-way", "share");
+    // The line about the menu is gone: the second button is there because it was not found in it.
+    await expect(card(page).getByTestId("install-try-hint")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await shot(page, "today-iphone-try-other-run");
+    // Kept on the device: a page loaded anew, without the parameter, is the same; the parameter turns it back.
+    await page.goto("/");
+    await expect(card(page).getByTestId("install-try")).toHaveAttribute("data-way", "share");
+    await expect(page.locator("body")).not.toContainText("first-save");
+    await page.goto("/?first-save=run");
+    await expect(card(page).getByTestId("install-try")).toHaveAttribute("data-way", "run");
+    await expect(card(page).getByTestId("install-try")).toHaveAttribute("href", RUN);
+  });
+
+  test("the Share sheet is closed with an error (the owner put it away): the same wait, the same second button; a browser without a Share sheet starts the wait at the press", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("ke.install.way", "share");
+      if (sessionStorage.getItem("no-sheet")) Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
+      else Object.defineProperty(navigator, "share", { configurable: true, value: () => Promise.reject(new DOMException("put away", "AbortError")) });
+    });
+    await secondStep(page);
+    await tryIt(page);
+    await page.clock.runFor(7000);
+    await expect(other(page)).toHaveAttribute("data-way", "run");
+    await page.evaluate(() => sessionStorage.setItem("no-sheet", "1"));
+    await page.reload();
+    await expect(card(page)).toHaveAttribute("data-step", "try");
+    await tryIt(page);
+    await page.clock.runFor(7000);
+    await expect(other(page)).toHaveAttribute("data-way", "run");
+  });
+
+  test("in English: the other way, both directions", async ({ page, request }) => {
+    await reset(request, { account_lang: "en" });
+    await sheet(page);
+    await secondStep(page);
+    await tryIt(page);
+    await page.clock.runFor(7000);
+    await expect(card(page).getByTestId("install-try-other-note")).toHaveText("Didn't come in? Try another way: tap below, then pick 存入 KeepEssence in the menu.");
+    await expect(other(page)).toHaveText("Save from the Share menu");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await shot(page, "today-iphone-try-other-share-en");
+    await page.goto("/?first-save=share");
+    await expect(card(page)).toHaveAttribute("data-step", "try");
+    await tryIt(page);
+    await page.evaluate(() => (window as unknown as { closeSheet: () => void }).closeSheet());
+    await page.clock.runFor(7000);
+    await expect(card(page).getByTestId("install-try-other-note")).toHaveText("Can't find 存入 KeepEssence in the menu? Try another way: tap below to save it directly.");
+    await expect(other(page)).toHaveText("Save it directly");
+    await shot(page, "today-iphone-try-other-run-en");
+  });
+
   test("the trial item: \"save your first one\" was pressed and its address came in: the card says it is a trial, with the item, \"delete\" and \"keep\"; \"delete\" deletes it in one press, with no second question, and says so", async ({ page, request }) => {
     await signIn(page);
     const deletes: string[] = [];
@@ -864,7 +1019,7 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await expect(late).toHaveCount(0);
     await expect(page.getByTestId("shortcut-return")).toBeVisible();
     await page.clock.runFor(10000);
-    await expect(late.locator("p")).toHaveText("已经允许了。回到刚才的 App 再点一次分享就好。");
+    await expect(late.locator("p")).toHaveText("已经允许了。回到刚才的 App，把刚才那一条再分享一次就好。");
     await expect(late.getByTestId("approve-late-see")).toHaveText("去看看");
     await expect(late.getByTestId("approve-late-see")).toHaveAttribute("href", "/");
     expect((await late.getByTestId("approve-late-see").boundingBox())!.height).toBeGreaterThanOrEqual(48);
@@ -902,7 +1057,7 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await page.getByRole("button", { name: "Allow" }).click();
     await expect(page.getByTestId("shortcut-return")).toBeVisible();
     await page.clock.runFor(25000);
-    await expect(page.getByTestId("approve-late").locator("p")).toHaveText("It's allowed now. Go back to the app you were in and tap Share again.");
+    await expect(page.getByTestId("approve-late").locator("p")).toHaveText("It's allowed now. Go back to the app you were in and share the same thing again.");
     await expect(page.getByTestId("approve-late-see")).toHaveText("Take a look");
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-late-en.png` });
     await save(page, request, "https://example.org/shared-and-then-allowed");

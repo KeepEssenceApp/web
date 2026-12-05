@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { TRIAL_URL, FIRST_SAVE_WAY, firstSaveUrl, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, lastUsed, newestSince, platformOf, shortcutSince, showsCard } from "../src/install-entry";
+import { TRIAL_URL, FIRST_SAVE_WAY, otherWay, wayOf, WAY_PARAM, TRY_OTHER_MS, firstSaveUrl, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, lastUsed, newestSince, platformOf, shortcutSince, showsCard } from "../src/install-entry";
 import { zh } from "../src/i18n/zh";
 import { en } from "../src/i18n/en";
 import type { Device } from "../src/types";
@@ -238,8 +238,9 @@ describe("install entry: the words", () => {
   // and what was shared did not come in. Set word for word by the UX review (batch fifteen, B2).
   const ALLOWED_LATE = "install.allowed_late";
   it("allowed, and nothing came in: the one place where sharing again is what to do, in the words that were set; and the words of batches fourteen and fifteen", () => {
-    expect(zh[ALLOWED_LATE]).toBe("已经允许了。回到刚才的 App 再点一次分享就好。");
-    expect(en[ALLOWED_LATE]).toBe("It's allowed now. Go back to the app you were in and tap Share again.");
+    // Reset by the UX review on 2026-12-05: it must be the same item that is shared again. The English is KE Market's, the same day.
+    expect(zh[ALLOWED_LATE]).toBe("已经允许了。回到刚才的 App，把刚才那一条再分享一次就好。");
+    expect(en[ALLOWED_LATE]).toBe("It's allowed now. Go back to the app you were in and share the same thing again.");
     expect(zh["install.wait_title"]).toBe("装好后，去存第一条");
     expect(en["install.wait_title"]).toBe("Once it's installed, save your first one");
     expect(zh["install.late_close"]).toBe("知道了");
@@ -372,5 +373,51 @@ describe("install entry: the first save by a button, and the item it puts in", (
     expect(isTrial(item("https://example.org/", "2026-12-05T02:00:20.000Z"), at)).toBe(false);
     expect(isTrial(item(null, "2026-12-05T02:00:20.000Z"), at)).toBe(false);
     expect(isTrial(item(TRIAL_URL, "2026-12-05T02:00:20.000Z"), null)).toBe(false);
+  });
+});
+
+describe("install entry: \"save your first one\" was pressed and nothing came in: the other way", () => {
+  it("there are two ways and each has the other", () => {
+    expect(otherWay("run")).toBe("share");
+    expect(otherWay("share")).toBe("run");
+    expect(otherWay(otherWay(FIRST_SAVE_WAY))).toBe(FIRST_SAVE_WAY);
+  });
+  it("the way is the constant unless the address or the device says otherwise; the address is kept, and wins over what was kept", () => {
+    expect(WAY_PARAM).toBe("first-save");
+    expect(wayOf("", null)).toEqual({ way: FIRST_SAVE_WAY, keep: null });
+    expect(wayOf("?code=ABC", null)).toEqual({ way: FIRST_SAVE_WAY, keep: null });
+    expect(wayOf("?first-save=share", null)).toEqual({ way: "share", keep: "share" });
+    expect(wayOf("", "share")).toEqual({ way: "share", keep: null });
+    expect(wayOf("?first-save=run", "share")).toEqual({ way: "run", keep: "run" });
+    expect(wayOf("?first-save=share", "run")).toEqual({ way: "share", keep: "share" });
+    // Anything else says nothing, in the address or on the device.
+    expect(wayOf("?first-save=both", "share")).toEqual({ way: "share", keep: null });
+    expect(wayOf("?first-save=", null)).toEqual({ way: FIRST_SAVE_WAY, keep: null });
+    expect(wayOf("", "1")).toEqual({ way: FIRST_SAVE_WAY, keep: null });
+    // Whichever the constant is, both are reachable.
+    for (const byDefault of ["run", "share"] as const) {
+      expect(wayOf("", null, byDefault).way).toBe(byDefault);
+      expect(wayOf(`?first-save=${otherWay(byDefault)}`, null, byDefault).way).toBe(otherWay(byDefault));
+    }
+  });
+  it("the wait is long enough for two looks at Today and far short of the minute after which the card changes", () => {
+    expect(TRY_OTHER_MS).toBeGreaterThanOrEqual(5000);
+    expect(TRY_OTHER_MS).toBeLessThanOrEqual(15000);
+  });
+  it("each way has its sentence and its button in both languages, the shortcut is named as the Share menu names it, and the switch has no word in the interface", () => {
+    for (const d of [zh, en] as Record<string, string>[]) {
+      for (const k of ["install.try_other_share", "install.try_other_share_button", "install.try_other_run", "install.try_other_run_button"]) expect(d[k], k).toBeTruthy();
+      expect(d["install.try_other_share"]).toContain(SHORTCUT_NAME);
+      expect(d["install.try_other_run"]).toContain(SHORTCUT_NAME);
+      for (const v of Object.values(d)) expect(v).not.toContain("first-save");
+    }
+  });
+  it("the card draws the way it is given first and the other one second, by the same two buttons", () => {
+    const card = read("src/components/InstallEntry.tsx");
+    expect(card).toContain("{button(way, true)}");
+    expect(card).toContain("{button(otherWay(way), false)}");
+    expect(card).toContain('t(way === "run" ? "install.try_other_share" : "install.try_other_run")');
+    // The way comes from the device's reading, not from the constant directly.
+    expect(card).not.toContain("FIRST_SAVE_WAY");
   });
 });
