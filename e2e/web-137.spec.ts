@@ -45,9 +45,8 @@ const hide = (page: Page, hidden: boolean) =>
     Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
     document.dispatchEvent(new Event("visibilitychange"));
   }, hidden);
-/** Away and back. The clock is moved on first: two comings back within a second are taken as one. */
+/** Away and back. The page hears that it was away, so this is a coming back of its own however soon after the last one. */
 async function comeBack(page: Page) {
-  await page.clock.fastForward(1500);
   await hide(page, true);
   await hide(page, false);
 }
@@ -178,21 +177,40 @@ test("web#137: one coming back is one ask for the list and nothing else when the
   await expect.poll(() => seen.list).toBe(1);
   await page.waitForLoadState("networkidle");
   expect(seen).toEqual({ list: 1, status: 0, calendar: 0 });
-  // The browser reports one coming back twice when it brings a kept page back (`pageshow`, then `visibilitychange`): still one ask.
-  await page.clock.fastForward(1500);
+  // The browser reports one coming back twice when it brings a kept page back: it was told it is hidden and left, and is
+  // told it is shown again (`pageshow`) and visible (`visibilitychange`). Right after the coming back above, with no time
+  // between: it was away, so it is a coming back of its own, and its two reports are one ask.
   await page.evaluate(() => {
+    const state = (hidden: boolean) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    };
+    state(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    state(false);
     window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
     document.dispatchEvent(new Event("visibilitychange"));
   });
   await expect.poll(() => seen.list).toBe(2);
   await page.waitForLoadState("networkidle");
   expect(seen).toEqual({ list: 2, status: 0, calendar: 0 });
+  // The same two reports with nothing before them that said the page had gone anywhere (a going away the browser did not
+  // report): more than a second after the last coming back they count, and are still one ask.
+  await page.clock.fastForward(1500);
+  await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => seen.list).toBe(3);
+  await page.waitForLoadState("networkidle");
+  expect(seen).toEqual({ list: 3, status: 0, calendar: 0 });
   // The showing of a page that was loaded (`pageshow`, not kept) is not a coming back: that page has just asked.
   await page.clock.fastForward(1500);
   await page.evaluate(() => void window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false })));
   await page.clock.fastForward(500);
   await page.waitForLoadState("networkidle");
-  expect(seen).toEqual({ list: 2, status: 0, calendar: 0 });
+  expect(seen).toEqual({ list: 3, status: 0, calendar: 0 });
   expect(await watched(page)).toEqual(QUIET);
   await expect(cards(page)).toHaveCount(2);
 
@@ -220,4 +238,105 @@ test("web#137: with an item waiting, the list's own ask at a coming back is the 
   await comeBack(page);
   await expect(page.locator('.page.today [role="alert"]')).toBeVisible();
   await expect(waitingRows(page)).toHaveCount(0);
+});
+
+// ---------------------------------------------------------------- KE QA's return on web#140 (comment 7438729914)
+// Both start from Today with a list on it and nothing in it waiting, and nothing in them ever waits: the asks of QA #116
+// (an item waiting, a read that failed) are never on.
+
+/** From now on only the first read of today's list is answered: every one after it gets a 503. Counts them. */
+async function onlyFirstListRead(page: Page) {
+  const reads = { n: 0 };
+  await page.route(
+    (url) => url.pathname === "/v1/items" && url.searchParams.get("state") === "today",
+    (route) =>
+      route.request().method() !== "GET" || ++reads.n === 1
+        ? route.continue()
+        : route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "Service Unavailable" } }) }),
+  );
+  return reads;
+}
+
+test("web#137 (QA on web#140): the list a coming back has read is not read again for the refresh it raises; a read of the list that fails right after it takes nothing away, shows no error and starts no asking", async ({ page, request, isMobile }) => {
+  await open(page, request, 2, 0);
+  const savedBefore = Number((await page.locator(".status").first().innerText()).match(/今天存入了 (\d+) 条/)?.[1]);
+  expect(savedBefore).toBeGreaterThan(0);
+  await watch(page);
+  const seen = asks(page);
+
+  // Behind another app. A link is saved there and its analysis lands: three analyses on the core, nothing waiting.
+  await hide(page, true);
+  const id = await saveElsewhere(page, request, "https://example.org/web-140-read-once");
+  expect((await request.post("/__test/analyse", { data: { item_id: id } })).ok()).toBe(true);
+  // QA's case: the first read of the list after the coming back is answered, the one right after it is not. Here: none after it is.
+  const reads = await onlyFirstListRead(page);
+  await hide(page, false);
+
+  // The new analysis is on the list, and the rest of the page says the same: the status line, and on a wide screen the
+  // column beside the list, whose count of analyses is of the list that was read.
+  await expect(page.locator(`.card[data-item="${id}"]`)).toBeVisible();
+  await expect(cards(page)).toHaveCount(3);
+  await expect(page.locator(".status").first()).toContainText(`今天存入了 ${savedBefore + 1} 条`);
+  if (!isMobile) {
+    const counts = page.getByTestId("today-counts");
+    await expect(counts.locator('[data-stat="saved_today"] .stat-n')).toHaveText(String(savedBefore + 1));
+    await expect(counts.locator('[data-stat="analyses"] .stat-n')).toHaveText("3");
+  }
+  await page.waitForLoadState("networkidle");
+  // The list that was read is still there, and nothing on the page says a read failed.
+  await expect(cards(page)).toHaveCount(3);
+  await expect(page.locator('[role="alert"]')).toHaveCount(0);
+  await expect(page.locator(".said")).toHaveCount(0);
+  expect(await watched(page)).toEqual(QUIET);
+  // One read of the list for the whole page, and the status and the calendar were asked for.
+  expect(reads.n).toBe(1);
+  expect(seen.list).toBe(1);
+  expect(seen.status).toBeGreaterThan(0);
+  expect(seen.calendar).toBeGreaterThan(0);
+
+  // In front for 16 seconds: nothing asks for the list again by itself, and the page is as it was.
+  await page.clock.fastForward(16000);
+  await page.waitForLoadState("networkidle");
+  expect(reads.n).toBe(1);
+  await expect(cards(page)).toHaveCount(3);
+  await expect(page.locator('[role="alert"]')).toHaveCount(0);
+  expect(await watched(page)).toEqual(QUIET);
+  if (!isMobile) await expect(page.getByTestId("panel-rest")).toBeVisible();
+});
+
+test("web#137 (QA on web#140): behind another app and back again 650 ms after the last coming back is a coming back of its own: what was saved meanwhile shows at that one, not at the one after", async ({ page, request, isMobile }) => {
+  await open(page, request, 2, 0);
+  await watch(page);
+  const seen = asks(page);
+  // When the page is told it is visible, by its own clock. The clock's time is held by the test, so the two comings back
+  // are 650 ms apart whatever the machine's speed; its timers go on.
+  await page.evaluate(() => {
+    const w = window as unknown as { web137Fronts: number[] };
+    w.web137Fronts = [];
+    document.addEventListener("visibilitychange", () => void (document.visibilityState === "visible" && w.web137Fronts.push(Date.now())));
+  });
+  const at = (await page.evaluate(() => Date.now())) + 5000;
+
+  // The first coming back: nothing changed, one ask, answered.
+  await page.clock.setFixedTime(at);
+  await comeBack(page);
+  await expect.poll(() => seen.list).toBe(1);
+  await page.waitForLoadState("networkidle");
+  await expect(waitingRows(page)).toHaveCount(0);
+
+  // Behind another app again. A link is saved there. Back in front 650 ms after the first time.
+  await hide(page, true);
+  const id = await saveElsewhere(page, request, "https://example.org/web-140-back-within-the-second");
+  await page.clock.setFixedTime(at + 650);
+  await hide(page, false);
+  expect(await page.evaluate(() => (window as unknown as { web137Fronts: number[] }).web137Fronts)).toEqual([at, at + 650]);
+
+  // This coming back asked, and shows the item: no third one is needed.
+  await expect(page.locator(`.waiting[data-item="${id}"]`)).toBeVisible();
+  await expect(waitingRows(page)).toHaveCount(1);
+  await expectWaiting(page, 1, !isMobile);
+  await page.waitForLoadState("networkidle");
+  expect(seen.list).toBe(2);
+  await expect(page.locator('[role="alert"]')).toHaveCount(0);
+  expect(await watched(page)).toEqual(QUIET);
 });

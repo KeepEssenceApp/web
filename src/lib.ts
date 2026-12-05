@@ -156,35 +156,46 @@ export function useWatch(on: boolean, ask: () => void) {
 }
 
 /**
- * While `on`: calls `ask` once each time the page comes back to the front. That is when the browser tab, or the app the
- * page is in, is shown again after something else was (`visibilitychange` to visible), and when a page that was left is
- * brought back as it was left, not loaded again (`pageshow` of a kept page). A page that is loaded has just asked: its
- * first showing is not a coming back. No timer: nothing is asked while the page stays where it is.
+ * Calls `ask` once each time the page comes back to the front, if `on` at that moment. That is when the browser tab, or
+ * the app the page is in, is shown again after something else was (`visibilitychange` to visible), and when a page that
+ * was left is brought back as it was left, not loaded again (`pageshow` of a kept page). A page that is loaded has just
+ * asked: its first showing is not a coming back. No timer: nothing is asked while the page stays where it is.
+ *
+ * It listens whether `on` or not, and also hears the page go behind something else (`visibilitychange` to hidden) and be
+ * left (`pagehide`): a report that follows one of those is a coming back of its own however soon it comes, and two
+ * reports with neither between them are one (`comesBack`). A coming back while not `on` is used up: whatever made it
+ * not `on` asks at a coming back itself, and `on` a moment later does not ask a second time for the same one.
  */
 export function useFront(on: boolean, ask: () => void) {
   const latest = useRef(ask);
   latest.current = ask;
-  // Kept while `on` goes off and on again: one coming back is not counted a second time for that.
-  const last = useRef(-FRONT_ONCE_MS);
+  const wanted = useRef(on);
+  wanted.current = on;
   useEffect(() => {
-    if (!on) return;
-    const front = () => {
-      if (document.visibilityState !== "visible") return;
+    // Whether the page was behind something else, or left, since the last coming back that counted.
+    let away = document.visibilityState !== "visible";
+    let last = -FRONT_ONCE_MS;
+    const seen = () => {
+      if (document.visibilityState !== "visible") return void (away = true);
       const now = Date.now();
-      if (!comesBack(now, last.current)) return;
-      last.current = now;
-      latest.current();
+      if (!comesBack(now, last, away)) return;
+      away = false;
+      last = now;
+      if (wanted.current) latest.current();
     };
     const kept = (ev: PageTransitionEvent) => {
-      if (ev.persisted) front();
+      if (ev.persisted) seen();
     };
-    document.addEventListener("visibilitychange", front);
+    const left = () => void (away = true);
+    document.addEventListener("visibilitychange", seen);
     window.addEventListener("pageshow", kept);
+    window.addEventListener("pagehide", left);
     return () => {
-      document.removeEventListener("visibilitychange", front);
+      document.removeEventListener("visibilitychange", seen);
       window.removeEventListener("pageshow", kept);
+      window.removeEventListener("pagehide", left);
     };
-  }, [on]);
+  }, []);
 }
 
 // One unbroken word: `server_error`, `save_messages.failed`, `ECONNRESET`, `Error`.
