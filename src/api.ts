@@ -205,6 +205,9 @@ export const api = {
   updateAssistant: (id: string, body: { name?: string; steps?: T.Step[] }) =>
     json<T.Assistant>(`/v1/assistants/${e(id)}`, { method: "PATCH", body }),
   revokeAssistant: (id: string) => json<void>(`/v1/assistants/${e(id)}`, { method: "DELETE" }),
+  /** The fallback way to connect. The answer holds the connect credential this once: the caller shows it and keeps it nowhere. */
+  createConnectCredential: (body: { name: string; kind: T.AssistantKind; steps: T.Step[] }) =>
+    json<T.ConnectCredentialGrant>("/v1/assistants/credentials", { method: "POST", body }),
 
   authRequest: (id: string) => json<T.AuthorizationRequest>(`/v1/oauth/requests/${e(id)}`),
   decide: (id: string, body: { allow: boolean; name?: string; kind?: T.AssistantKind; steps?: T.Step[] }) =>

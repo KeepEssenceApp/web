@@ -66,7 +66,7 @@ test("#118: the product comes first, then the address, and under it what that pr
 
   const seen = new Map<string, string[]>();
   for (const name of [...PRODUCTS, SELF.zh]) {
-    await page.getByRole("tab", { name }).click();
+    await page.getByRole("tab", { name, exact: true }).click();
     const rows = await page.locator('[data-testid="connect-needs"] dd').allInnerTexts();
     expect(rows).toHaveLength(3);
     for (const row of rows) expect(row.trim().length).toBeGreaterThan(8);
@@ -109,15 +109,22 @@ test("#118: Claude's steps carry the Customize and the authentication branch", a
 test("#118: after Allow, both ends are named, and the three ways it does not connect say where to start again", async ({ page }) => {
   await signIn(page, "/assistants/connect");
   for (const name of [...PRODUCTS, SELF.zh]) {
-    await page.getByRole("tab", { name }).click();
+    await page.getByRole("tab", { name, exact: true }).click();
     const chat = name !== SELF.zh;
     const after = page.getByTestId("connect-after");
     await expect(after.locator("[data-after]")).toHaveCount(3);
     await expect(after.locator('[data-after="product"] dt')).toHaveText(chat ? `在 ${name}` : "在 你的 agent");
     await expect(after.locator('[data-after="list"] dt')).toHaveText("在「助手」");
-    await expect(after.locator('[data-after="list"] dd')).toContainText(`写着「${chat ? "对话型" : "定时型"}」和它能干的步骤，状态是「还没来过」`);
+    // An agent the user runs themselves is whichever kind was picked on the allow page: the page says both (web#75, E).
+    await expect(after.locator('[data-after="list"] dd')).toContainText(`写着${chat ? "「对话型」" : "你在允许页选的「定时型」或「对话型」"}和它能干的步骤，状态是「还没来过」`);
     await expect(after.locator('[data-after="list"] dd')).toContainText("名字出现，只说明你点过「允许」");
-    await expect(after.locator('[data-after="next"] dd')).toContainText(chat ? "「谁做哪一步」里把「缺省深挖助手」选成它" : "「谁做哪一步」里把它选作解读、每日摘要或精读的助手");
+    await expect(after.locator('[data-after="next"] dd')).toContainText("「谁做哪一步」里把「缺省深挖助手」选成它");
+    if (!chat) {
+      await expect(after.locator('[data-after="next"] dd')).toContainText("定时型：在「谁做哪一步」里把它选作解读、每日摘要或精读的助手");
+      await expect(after.locator('[data-after="next"] dd')).toContainText("对话型：要让「深挖」缺省找它");
+    } else {
+      await expect(after.locator('[data-after="next"] dd')).not.toContainText("选作解读、每日摘要或精读的助手");
+    }
 
     const failed = page.getByTestId("connect-failed");
     await expect(failed.locator("li")).toHaveCount(3);
@@ -170,7 +177,7 @@ for (const lang of ["zh", "en"] as const) {
     // The three sentences follow one another, in this order.
     const call = [shown, empty, unconfirmed].join(lang === "zh" ? "" : " ");
     for (const name of [...PRODUCTS, SELF[lang]]) {
-      await page.getByRole("tab", { name }).click();
+      await page.getByRole("tab", { name, exact: true }).click();
       const chat = name !== SELF[lang];
       const product = after.locator('[data-after="product"] dd');
       if (chat) {
@@ -233,7 +240,7 @@ test("#118: every product can go back to Assistants and to the built-in assistan
   // One at the top of the page, and one at the foot of every product.
   await expect(page.getByTestId("connect-built-in").getByRole("link", { name: "继续用内置助手" })).toHaveAttribute("href", "/");
   for (const name of [...PRODUCTS, SELF.zh]) {
-    await page.getByRole("tab", { name }).click();
+    await page.getByRole("tab", { name, exact: true }).click();
     await expect(page.getByTestId("connect-keep")).toHaveAttribute("href", "/");
     await expect(page.getByTestId("connect-back")).toHaveAttribute("href", "/assistants");
     const body = (await page.locator(".connect").innerText()).replace(await page.getByTestId("not-verified").innerText(), "");
@@ -251,7 +258,7 @@ test("#118: every product can go back to Assistants and to the built-in assistan
 test("#118: the English page uses the English labels", async ({ page }) => {
   await pickLang(page, "en");
   await signIn(page, "/assistants/connect");
-  await expect(page.getByRole("tab")).toHaveText(["Claude", "ChatGPT", "Gemini", SELF.en]);
+  await expect(page.getByRole("tab")).toHaveText(["Claude", "ChatGPT", "Gemini", SELF.en, "An agent you run yourself (fixed header only)"]);
   await expect(page.getByTestId("connect-first")).toHaveText("Suggested first: every plan can connect, the free plan too.");
   await expect(page.locator('[data-testid="connect-needs"] dt')).toHaveText(["Works with", "Who starts the connection", "Paste the address into"]);
   await expect(page.locator('[data-testid="connect-needs"] dd').nth(2)).toContainText("remote MCP server URL");
@@ -265,9 +272,9 @@ test("#118: the English page uses the English labels", async ({ page }) => {
   await expect(failed.locator("li").nth(2)).toContainText("This device does not have the Manage permission, so it cannot allow an assistant.");
   await expect(page.getByTestId("connect-keep")).toHaveText("Keep using the built-in assistant");
   await expect(page.getByTestId("connect-back")).toHaveText("Back to Assistants");
-  await page.getByRole("tab", { name: SELF.en }).click();
+  await page.getByRole("tab", { name: SELF.en, exact: true }).click();
   await expect(after.locator('[data-after="product"] dt')).toHaveText("In your agent");
-  await expect(after.locator('[data-after="list"] dd')).toContainText("marked “Scheduled”");
+  await expect(after.locator('[data-after="list"] dd')).toContainText("marked “Scheduled” or “Chat” as you chose on the allow page, with the steps it may do");
   // Nothing says verified, apart from the one line that says it is not.
   const body = (await page.locator(".connect").innerText()).replace(await page.getByTestId("not-verified").innerText(), "");
   expect(body).not.toMatch(/verified/i);
@@ -280,7 +287,7 @@ for (const width of [390, 320]) {
       await pickLang(page, lang);
       await signIn(page, "/assistants/connect");
       for (const name of [...PRODUCTS, SELF[lang]]) {
-        await page.getByRole("tab", { name }).click();
+        await page.getByRole("tab", { name, exact: true }).click();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${lang} ${name}`).toBe(true);
       }
     });

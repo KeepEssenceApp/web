@@ -325,23 +325,39 @@ export const unsayError = () => {
   if (said.get()?.bad) said.set(null);
 };
 
-export async function copyTextQuiet(text: string) {
+/**
+ * Puts text on the clipboard and answers whether it got there. The browser's clipboard first; when that is refused or
+ * is not there, the older way, through a field that is selected and copied. `false` when neither worked: the older way
+ * can say no, or throw. The field is taken off the page again whatever happened, and nothing is thrown or said here.
+ */
+export async function copyTextQuiet(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
+    return true;
   } catch {
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    ta.style.position = "fixed";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand("copy");
-    ta.remove();
+    /* refused, or no such interface here: the older way */
+  }
+  let field: HTMLTextAreaElement | null = null;
+  try {
+    field = document.createElement("textarea");
+    field.value = text;
+    field.style.position = "fixed";
+    field.style.opacity = "0";
+    document.body.appendChild(field);
+    field.select();
+    return document.execCommand("copy") === true;
+  } catch {
+    return false;
+  } finally {
+    field?.remove();
   }
 }
-export async function copyText(text: string) {
-  await copyTextQuiet(text);
-  say(t("common.copied"));
+/** Copies, and says what happened: "Copied." only when it was; otherwise that it was not, and to copy by hand. */
+export async function copyText(text: string): Promise<boolean> {
+  const copied = await copyTextQuiet(text);
+  if (copied) say(t("common.copied"));
+  else say(t("common.copy_failed"), undefined, true);
+  return copied;
 }
 
 export { compileRule, looksSecret } from "./secret";
