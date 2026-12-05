@@ -45,7 +45,8 @@ const LOOK_FOR_MS = 60000;
  * those or after a press. `found`: an item came in (any tier sees that), or the account's shortcut
  * ran and nothing new came of it (it was already there; manage tier only). It is then kept on the
  * device that this phone has it. `late`: the owner came back, a minute passed in front, and nothing
- * was seen.
+ * was seen. It stays so on each later return, until the button is pressed again: the card does not go
+ * back to the large button under someone who is on their way to their first save.
  */
 function useFirstSave(on: boolean) {
   const [found, setFound] = useState<Found<Item> | null>(null);
@@ -86,7 +87,8 @@ function useFirstSave(on: boolean) {
       window.clearInterval(timer);
       if (done || !pressedAt() || savedOnce()) return;
       came.current = arrived;
-      setLate(false);
+      // Only a press starts over; coming back again leaves what the card says.
+      if (!arrived) setLate(false);
       const began = Date.now();
       void look();
       timer = window.setInterval(() => {
@@ -222,8 +224,13 @@ function Download({ cls, id, label, onPress }: { cls: string; id: string; label:
  * downloaded file, and that the first use asks for one "Allow". Pressing a button that downloads
  * leaves the owner on this page, so the fold then opens by itself: the line about the file is said
  * when it is needed, not before.
+ *
+ * Once the button was pressed (`waits`), the sentence is what to do next: share something, and this
+ * page will say when it is in. `late` (came back, a minute in front, nothing seen): most often it is
+ * installed and nothing was shared yet, so the card is that next step alone, with no large button;
+ * installing again is one small line.
  */
-function IPhone({ link, ready, late, close }: { link: string | null; ready?: string; late?: boolean; close?: ComponentChildren }) {
+function IPhone({ link, ready, waits, late, close }: { link: string | null; ready?: string; waits?: boolean; late?: boolean; close?: ComponentChildren }) {
   const label = ready ? t("install.update") : t("install.button");
   const cls = ready ? "btn quiet small" : "btn install-button";
   const [downloaded, setDownloaded] = useState(false);
@@ -238,13 +245,28 @@ function IPhone({ link, ready, late, close }: { link: string | null; ready?: str
   ) : (
     <Download cls={cls} id="install-main" label={label} onPress={download} />
   );
+  if (late && !ready) {
+    const again = { class: "link small install-again", "data-testid": "install-again", children: t("install.again") };
+    return (
+      <>
+        <p class="install-pitch" role="status" data-testid="install-late">{t("install.next")}</p>
+        <div class="row install-late-foot">
+          {link ? (
+            <a {...again} href={link} data-way="icloud" onClick={press} />
+          ) : (
+            <a {...again} href={SHORTCUT_PATH} download={SHORTCUT_FILE} data-way="download" onClick={download} />
+          )}
+          {close}
+        </div>
+      </>
+    );
+  }
   return (
     <>
       {ready ? (
         <p class="small install-ready" data-testid="install-ready">{ready}</p>
-      ) : late ? (
-        // Came back, waited, and nothing was seen: first that nothing is lost and nothing was done wrong, then the same button.
-        <p class="install-pitch" role="status" data-testid="install-late">{t("install.late")}</p>
+      ) : waits ? (
+        <p class="install-pitch" data-testid="install-next">{t("install.next")}</p>
       ) : (
         <p class="install-pitch">{t("install.pitch")}</p>
       )}
@@ -318,8 +340,8 @@ function Done({ found, onOk }: { found: Found<Item>; onOk: () => void }) {
   );
 }
 
-/** The card's heading: what it is for, in view. */
-const Title = () => <h2 class="install-title">{t("install.card_title")}</h2>;
+/** The card's heading: what it is for, in view; or, to someone who pressed the button and came back, what comes next. */
+const Title = ({ late }: { late: boolean }) => <h2 class="install-title">{t(late ? "install.late_title" : "install.card_title")}</h2>;
 
 /**
  * The entry at the top of Today, on a phone: a card with a heading, one sentence and one button,
@@ -347,8 +369,8 @@ export function InstallCard() {
   if (link === undefined) return null;
   return (
     <section class="card install-card stack tight" data-testid="install-card" data-platform={where}>
-      <Title />
-      {where === "iphone" ? <IPhone link={link} late={late} close={<Close />} /> : <Android close={<Close />} />}
+      <Title late={where === "iphone" && late} />
+      {where === "iphone" ? <IPhone link={link} waits={!!pressedAt()} late={late} close={<Close />} /> : <Android close={<Close />} />}
     </section>
   );
 }
