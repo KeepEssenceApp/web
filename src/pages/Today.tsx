@@ -5,6 +5,7 @@ import { calendarHref } from "../calendar-link";
 import { CalendarDots } from "../components/CalendarDots";
 import { FirstRun, useFirstRun } from "../components/FirstRun";
 import { Inbox } from "../components/Inbox";
+import { InstallCard } from "../components/InstallEntry";
 import { AccountLink, HelpLinks, PageHead } from "../components/Shell";
 import { opens } from "../components/Split";
 import { Loading } from "../components/ui";
@@ -122,6 +123,8 @@ export function Today({ selected }: { selected?: string }) {
           </a>
         )}
       </PageHead>
+      {/* On a phone: the way to put saving into its Share menu, until it is closed or done. */}
+      <InstallCard />
       {!items.data ? (
         <Loading error={items.error} />
       ) : (

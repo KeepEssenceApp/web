@@ -179,6 +179,36 @@ label > .label { margin-bottom: 6px; }
 .segments button[aria-selected="true"], .segments button[aria-pressed="true"] { background: var(--ke-solid); color: var(--ke-on-solid); font-weight: 600; }
 
 .card { background: var(--ke-card); border: 1px solid var(--ke-line); border-radius: var(--ke-radius-card); padding: 20px 22px; }
+/* The way to install on a phone: at the top of Today and as a standing part of Account. One sentence, one large
+   button; the rest is folded under "can't install it?". */
+.install-card { border-color: var(--ke-text); }
+.install-title { font-size: var(--ke-size-item); font-weight: 600; margin: 0; }
+.install-pitch { margin: 0; }
+.install-button { display: flex; width: 100%; justify-content: center; text-align: center; white-space: normal; min-height: 52px; font-size: var(--ke-size-item); }
+.install-section .btn, .install-help .btn { white-space: normal; }
+.install-help > summary { cursor: pointer; padding: 8px 0; min-height: var(--ke-control-height); display: flex; align-items: center; list-style: none; }
+.install-help > summary::-webkit-details-marker { display: none; }
+.install-help > summary::after { content: "›"; margin-left: 6px; color: var(--ke-text-3); }
+.install-help[open] > summary::after { transform: rotate(90deg); }
+.install-help-part > * { margin: 0; }
+.install-help-title { font-weight: 600; }
+/* The other way to install belongs to the part above it: some air before the next part's heading. */
+.install-alt-row { margin-bottom: 12px; }
+.install-help-more { display: inline-flex; align-items: center; min-height: var(--ke-control-height); font-size: var(--ke-size-secondary); }
+.install-steps { margin: 0; padding-left: 1.4em; list-style: decimal; }
+.install-steps li + li { margin-top: 4px; }
+.install-more > .install-close { float: right; min-height: var(--ke-control-height); }
+.install-close { flex: none; }
+.old-shortcut-close { flex: none; min-height: var(--ke-control-height); }
+.install-foot { justify-content: flex-end; }
+.install-ready { margin: 0; }
+.install-saved { font-size: var(--ke-size-item); font-weight: 600; margin: 0; }
+h1.install-saved { font-size: var(--ke-size-title); }
+.install-item { font-weight: 500; overflow-wrap: anywhere; margin: 0; }
+.install-done { justify-content: space-between; align-items: center; }
+/* Came back and nothing was seen yet: no large button; installing again is one small line, with "not now" at the other end. */
+.install-late-foot { justify-content: space-between; align-items: center; }
+.install-again { display: inline-flex; align-items: center; min-height: var(--ke-control-height); font-size: var(--ke-size-secondary); }
 
 /* A few numbers, each over its name: a grid that fills the width it is given. */
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 14px 24px; }

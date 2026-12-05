@@ -20,9 +20,31 @@ jobs:
         with:
           fetch-depth: 0
           ref: main
-      - uses: actions/setup-node@v4
+      # What is released is the commit the checks have just passed on. `main` is what is checked out, because
+      # semantic-release publishes only from the tip of the branch; when `main` has moved on since those checks
+      # began, this run stops here and publishes nothing. The checks of the newer commit start the next run,
+      # and when they pass that run releases both.
+      - id: commit
+        env:
+          CHECKED: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          head=$(git rev-parse HEAD)
+          if [ "$head" = "$CHECKED" ]; then
+            echo "checked=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main is at $head and the checks passed on $CHECKED: this run releases nothing"
+          fi
+      - if: steps.commit.outputs.checked == 'yes'
+        uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npx --yes -p semantic-release@24 -p conventional-changelog-conventionalcommits@8 semantic-release
+      # Every release carries the built app, so that the server can take it by its tag instead of building it.
+      # semantic-release builds and packs it (dev/release-tarball.mjs, a plugin in .releaserc.json) once it has
+      # worked out the next version, so that version.json says that version and this commit, and checks the
+      # package it is about to upload: when a check fails the run fails before the tag and the Release are made.
+      - if: steps.commit.outputs.checked == 'yes'
+        run: npm ci
+      - if: steps.commit.outputs.checked == 'yes'
+        run: npx --yes -p semantic-release@24 -p conventional-changelog-conventionalcommits@8 semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -4,7 +4,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { api } from "../api";
 import { markedDay, needsReread, type DigestHistory } from "../digest-days";
 import { dayName, monthName, t } from "../i18n";
-import { useLoad } from "../lib";
+import { useLoad, useTodayReading } from "../lib";
 import { go } from "../router";
 import { openDigest, refresh } from "../session";
 import { useStore } from "../store";
@@ -64,13 +64,15 @@ export function MonthPanel({ cal, from }: { cal: Calendar; from: CalendarFrom })
 /**
  * Today with nothing open: today's numbers and the month. What was handled today is counted here and listed once, in the
  * list's own group beside this column: listed here too, every handled item stood on the screen twice (internal-qa#146).
+ *
+ * How many were saved today, how many wait, and the month are the page's one reading of them, the one the status line
+ * shows as well: after a save the line, these numbers and the month change in the same drawing (internal-qa#49).
  */
 export function TodayRest() {
   const tick = useStore(refresh);
-  const status = useLoad(api.status, [tick]);
-  const cal = useLoad(() => api.calendar(), [tick]);
+  const { status, calendar: cal } = useTodayReading(tick);
   const items = useLoad(api.today, [tick]);
-  if (!status.data || !cal.data || !items.data) return <div class="page"><Loading error={status.error ?? cal.error ?? items.error} /></div>;
+  if (!status?.data || !cal?.data || !items.data) return <div class="page"><Loading error={status?.error ?? cal?.error ?? items.error} /></div>;
   const s = status.data;
   const analysed = items.data.filter((i) => i.analysis);
   const handled = analysed.filter((i) => i.signal || i.in_queue);

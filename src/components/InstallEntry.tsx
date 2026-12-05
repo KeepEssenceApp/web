@@ -1,0 +1,632 @@
+import type { ComponentChildren } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { ApiError, api } from "../api";
+import { dateTime, t } from "../i18n";
+import {
+  FIRST_SAVE_WAY,
+  HELP_SHARE_MENU,
+  SHORTCUT_NAME,
+  SHORTCUT_FILE,
+  TRIAL_URL,
+  endTrial,
+  firstSaveUrl,
+  isTrial,
+  keepTrial,
+  noteTried,
+  trial,
+  tried,
+  triedAt,
+  waitingSince,
+  SHORTCUT_PATH,
+  askInstall,
+  cardClosed,
+  closeCard,
+  dayOf,
+  icloudLink,
+  installPrompt,
+  installedNow,
+  iphoneEntryOn,
+  lastUsed,
+  foundSince,
+  nameOf,
+  notePressed,
+  ownSaves,
+  pressed,
+  noteSaved,
+  platformOf,
+  pressedAt,
+  runsInstalled,
+  savedOnce,
+  showsCard,
+  type Found,
+} from "../install-entry";
+import { canManage, refresh, session } from "../session";
+import { useStore } from "../store";
+import type { Device, Item } from "../types";
+
+const platform = () => platformOf(navigator.userAgent, navigator.maxTouchPoints);
+
+// ---------------------------------------------------------------- what came in since the button was pressed
+/** While the page is in front, how often it looks for the first save, and for how long. */
+const LOOK_EVERY_MS = 2500;
+const LOOK_FOR_MS = 60000;
+
+/**
+ * Looks for the first save after a button was pressed on this device (the press is kept on the
+ * device, so a page loaded anew, or another tab, knows it): when the page is loaded, each time it
+ * comes back to the front, and every few seconds for a minute while it is in front after any of
+ * those or after a press. `found`: an item came in (any tier sees that), or the account's shortcut
+ * ran and nothing new came of it (it was already there; manage tier only). It is then kept on the
+ * device that this phone has it, and, when the item is the one "save your first one" put there,
+ * which item that is. `came`: the owner came (back) to the page with a press waited on, and has not
+ * pressed the install button since. `late`: they came back, a minute passed in front, and nothing
+ * was seen. It stays so on each later return, until the install button is pressed again: the card
+ * does not go back to a large button under someone who is on their way to their first save.
+ *
+ * `since` gives the moment that counts (null: nothing is waited on). `again`: it looks even on a
+ * device that has seen a first save before (the approval page: each approval is followed by a save).
+ * `lateMs`: how long in front with nothing seen makes it `late`, where that is sooner than the
+ * minute it goes on looking for.
+ */
+function useFirstSave(on: boolean, since: () => string | null = waitingSince, again = false, lateMs = LOOK_FOR_MS) {
+  const [found, setFound] = useState<Found<Item> | null>(null);
+  const [late, setLate] = useState(false);
+  const [came, setCame] = useState(false);
+  const sinceOf = useRef(since);
+  sinceOf.current = since;
+  useEffect(() => {
+    if (!on) return;
+    let alive = true;
+    let busy = false;
+    let done = false;
+    let timer = 0;
+    // Whether the look that is going on began with the owner coming (back) to the page, not with a press of the install button on it.
+    let arrived = true;
+    const waits = () => (again || !savedOnce() ? sinceOf.current() : null);
+    const look = async () => {
+      const at = waits();
+      if (busy || done || !at) return;
+      busy = true;
+      try {
+        const items = await api.today();
+        let what = foundSince(items, null, at, ownSaves());
+        if (!what && canManage()) what = foundSince(items, (await api.devices()).devices, at, ownSaves());
+        if (!alive || !what) return;
+        done = true;
+        window.clearInterval(timer);
+        // Put there by "save your first one" on this device: the card asks whether to keep it, until answered.
+        if (what.kind === "saved" && isTrial(what.item, triedAt())) keepTrial(what.item.id);
+        noteSaved();
+        setLate(false);
+        setFound(what);
+        // The lists on the page are asked again, so the new item is in them too.
+        if (what.kind === "saved") refresh.set((n) => n + 1);
+      } catch {
+        /* a reading that failed says nothing; the next one may */
+      } finally {
+        busy = false;
+      }
+    };
+    const begin = (back: boolean) => {
+      window.clearInterval(timer);
+      if (done || !waits()) return;
+      arrived = back;
+      setCame(back);
+      // Only a press of the install button starts over; coming back again leaves what the card says.
+      if (!back) setLate(false);
+      const began = Date.now();
+      void look();
+      timer = window.setInterval(() => {
+        const passed = Date.now() - began;
+        // Said only to someone who went away to install and came back: not while they are still reading the card.
+        if (passed > lateMs && alive && !done && arrived) setLate(true);
+        if (passed > LOOK_FOR_MS) {
+          window.clearInterval(timer);
+          return;
+        }
+        if (document.visibilityState === "visible") void look();
+      }, LOOK_EVERY_MS);
+    };
+    // The owner comes to the page. A press of "save your first one" is the same (they are back from
+    // installing); a press of the install button is not. Presses are heard at once, not at the next
+    // drawing: the owner may be gone to another app by then.
+    begin(true);
+    const offPress = pressed.subscribe(() => begin(false));
+    const offTry = tried.subscribe(() => begin(true));
+    const front = () => {
+      if (document.visibilityState === "visible") begin(true);
+    };
+    document.addEventListener("visibilitychange", front);
+    window.addEventListener("pageshow", front);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      offPress();
+      offTry();
+      document.removeEventListener("visibilitychange", front);
+      window.removeEventListener("pageshow", front);
+    };
+  }, [on, again]);
+  return { found, late, came, clear: () => setFound(null) };
+}
+
+// ---------------------------------------------------------------- what is known of the account's shortcuts
+/**
+ * The account's devices, read when asked for and again each time the page comes back to the front:
+ * null while the first reading is on its way, false when it cannot be had.
+ */
+function useDevices(asks: boolean) {
+  const [devices, setDevices] = useState<Device[] | null | false>(asks ? null : false);
+  useEffect(() => {
+    if (!asks) return;
+    let alive = true;
+    let known = false;
+    const read = async () => {
+      try {
+        const next = (await api.devices()).devices;
+        if (!alive) return;
+        known = true;
+        setDevices(next);
+      } catch {
+        // A reading that fails later leaves what was known; the first one failing means it is not known.
+        if (alive && !known) setDevices(false);
+      }
+    };
+    void read();
+    const front = () => {
+      if (document.visibilityState === "visible") void read();
+    };
+    document.addEventListener("visibilitychange", front);
+    return () => {
+      alive = false;
+      document.removeEventListener("visibilitychange", front);
+    };
+  }, [asks]);
+  return devices;
+}
+
+/** "今天 10:32", "昨天 10:32", or the day and the time, in the account's time zone. */
+function when(iso: string): string {
+  const timeZone = session.get().user?.timezone;
+  const day = dayOf(iso, new Date(), timeZone);
+  if (day === "earlier") return dateTime(iso, timeZone);
+  const clock = (zone?: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone }).format(new Date(iso));
+  let time: string;
+  try {
+    time = clock(timeZone);
+  } catch {
+    time = clock();
+  }
+  return t(day === "today" ? "install.today_at" : "install.yesterday_at", { time });
+}
+
+/** One sentence: this phone has it, and when the account's shortcut last saved, where that is known. */
+const readyText = (devices: Device[] | null | false) => {
+  const last = devices ? lastUsed(devices) : null;
+  return last ? t("install.ready_here_last", { when: when(last) }) : t("install.ready_here");
+};
+
+// ---------------------------------------------------------------- the pieces
+/**
+ * Apple's share link for the shortcut: undefined while the site is being asked, null when it has
+ * none (then the file is downloaded instead).
+ */
+function useIcloud(on: boolean): string | null | undefined {
+  const [link, setLink] = useState<string | null | undefined>(on ? undefined : null);
+  useEffect(() => {
+    if (!on) return;
+    let alive = true;
+    void icloudLink().then((v) => alive && setLink(v));
+    return () => void (alive = false);
+  }, [on]);
+  return link;
+}
+
+/** The folded part under the button: closed until asked for; `open` opens it (the button was pressed and what comes next is in here). */
+function Help({ open = false, close, children }: { open?: boolean; close?: ComponentChildren; children: ComponentChildren }) {
+  const box = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!open || !box.current) return;
+    box.current.open = true;
+    box.current.scrollIntoView?.({ block: "nearest" });
+  }, [open]);
+  return (
+    <div class="install-more">
+      {/* "Not now" sits on the fold's own line, at its other end. */}
+      {close}
+      <details class="install-help" ref={box} data-testid="install-help">
+        <summary class="quiet small">{t("install.help")}</summary>
+        <div class="stack tight">{children}</div>
+      </details>
+    </div>
+  );
+}
+
+/** One thing that can go wrong, in the fold: what was seen, as a small heading, and what to do, in a sentence or two. */
+function HelpPart({ id, title, children }: { id: string; title: string; children: ComponentChildren }) {
+  return (
+    <div class="install-help-part" data-testid={`install-help-${id}`}>
+      <h3 class="small install-help-title">{title}</h3>
+      <p class="small">{children}</p>
+    </div>
+  );
+}
+
+/** The published file, as a link that downloads it under its name. */
+function Download({ cls, id, label, onPress }: { cls: string; id: string; label: string; onPress?: () => void }) {
+  return <a class={cls} href={SHORTCUT_PATH} download={SHORTCUT_FILE} data-testid={id} data-way="download" onClick={onPress}>{label}</a>;
+}
+
+/**
+ * The iPhone's part. Not installed: one sentence and one large button. Seen to work on this phone
+ * (`ready`, in Account): the sentence that says so, and the way to install again. The button is
+ * Apple's share link when the site has one (`link`); otherwise it downloads the file. Under it
+ * there is only the fold: what to do when the button did nothing (with the other way to install
+ * where there is one), what an empty Shortcuts list means, and a way to tell us. Pressing a button
+ * that downloads leaves the owner on this page, so the fold then opens by itself: where the
+ * downloaded file is found is said when it is needed, not before.
+ *
+ * Once the button was pressed (`waits`), the sentence is what to do next: share something, and this
+ * page will say when it is in. `late` (came back, a minute in front, nothing seen): most often it is
+ * installed and nothing was shared yet, so the card is that next step alone, with no large button;
+ * installing again is one small line.
+ */
+function IPhone({ link, ready, waits, late, close }: { link: string | null; ready?: string; waits?: boolean; late?: boolean; close?: ComponentChildren }) {
+  const label = ready ? t("install.update") : t("install.button");
+  const cls = ready ? "btn quiet small" : "btn install-button";
+  const [downloaded, setDownloaded] = useState(false);
+  // When the button was pressed is kept on this device: what comes in after it is the first save.
+  const press = () => notePressed();
+  const download = () => {
+    press();
+    setDownloaded(true);
+  };
+  const main = link ? (
+    <a class={cls} href={link} data-testid="install-main" data-way="icloud" onClick={press}>{label}</a>
+  ) : (
+    <Download cls={cls} id="install-main" label={label} onPress={download} />
+  );
+  if (late && !ready) {
+    const again = { class: "link small install-again", "data-testid": "install-again", children: t("install.again") };
+    return (
+      <>
+        <p class="install-pitch" role="status" data-testid="install-late">{t("install.next")}</p>
+        <div class="row install-late-foot">
+          {link ? (
+            <a {...again} href={link} data-way="icloud" onClick={press} />
+          ) : (
+            <a {...again} href={SHORTCUT_PATH} download={SHORTCUT_FILE} data-way="download" onClick={download} />
+          )}
+          {close}
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      {ready ? (
+        <p class="small install-ready" data-testid="install-ready">{ready}</p>
+      ) : waits ? (
+        <p class="install-pitch" data-testid="install-next">{t("install.next")}</p>
+      ) : (
+        <p class="install-pitch">{t("install.pitch")}</p>
+      )}
+      <div class="row wrap">{main}</div>
+      <Help open={downloaded} close={close}>
+        {/* The button did nothing. Where the button is Apple's link, the other way is the file, right under this part; where the button is the file itself, there is no other way to name. */}
+        <HelpPart id="tap" title={t("install.help_tap_title", { button: label })}>
+          {link ? t("install.help_tap", { button: label, download: t("install.ios_download") }) : t("install.help_tap_only")}
+        </HelpPart>
+        {link && (
+          <div class="row wrap install-alt-row">
+            <Download cls="btn quiet small" id="install-alt" label={t("install.ios_download")} onPress={download} />
+          </div>
+        )}
+        <HelpPart id="empty" title={t("install.help_empty_title")}>{t("install.help_empty", { button: label })}</HelpPart>
+        {HELP_SHARE_MENU && (
+          <HelpPart id="share" title={t("install.help_share_title", { name: SHORTCUT_NAME })}>{t("install.help_share", { name: SHORTCUT_NAME })}</HelpPart>
+        )}
+        <a class="link small install-help-more" href="/feedback" data-testid="install-help-more">{t("install.help_more")}</a>
+      </Help>
+    </>
+  );
+}
+
+/** The Android phone's part: the browser's own install, by one button; where it is in the menu is in the fold. */
+function Android({ close }: { close?: ComponentChildren }) {
+  const prompt = useStore(installPrompt);
+  const done = useStore(installedNow);
+  // Pressed with nothing to show: the fold opens with the other way.
+  const [stuck, setStuck] = useState(false);
+  if (done) {
+    return (
+      <>
+        <p class="small" role="status" data-testid="install-done">{t("install.android_done")}</p>
+        {close}
+      </>
+    );
+  }
+  return (
+    <>
+      <p class="install-pitch">{t("install.pitch")}</p>
+      {/* A browser that has not offered its own prompt cannot be made to: the button then opens the other way. */}
+      <button class="btn install-button" type="button" data-testid="install-android" data-prompt={prompt ? "offered" : "none"} onClick={() => (prompt ? void askInstall() : setStuck(true))}>
+        {t("install.button_android")}
+      </button>
+      <Help open={stuck} close={close}>
+        {stuck && <p class="small" role="status" data-testid="install-stuck">{t("install.android_stuck")}</p>}
+        <ol class="install-steps quiet small">
+          <li>{t("install.android_step1")}</li>
+          <li>{t("install.android_step2")}</li>
+        </ol>
+      </Help>
+    </>
+  );
+}
+
+/** Puts the card away on this device. To someone who has most likely installed it already (`late`) it is "got it", not "not now": nothing is being put off. */
+const Close = ({ late = false }: { late?: boolean }) => (
+  <button class="link small install-close" type="button" data-testid="install-close" onClick={closeCard}>{t(late ? "install.late_close" : "install.close")}</button>
+);
+
+/** What the page found since the button was pressed: "saved", with the item and the way to it; or that it was already there. */
+function Done({ found, onOk }: { found: Found<Item>; onOk: () => void }) {
+  return (
+    <section class="card install-card install-moment stack tight" role="status" data-testid="install-moment" data-kind={found.kind}>
+      <p class="install-saved">
+        <span aria-hidden="true">✓ </span>
+        {t(found.kind === "saved" ? "install.saved" : "install.saved_known")}
+      </p>
+      {found.kind === "saved" && <p class="install-item" data-testid="install-moment-item">{nameOf(found.item)}</p>}
+      <p class="quiet small">{t("install.saved_more")}</p>
+      <div class="row install-done">
+        {found.kind === "saved" && (
+          <a class="btn" href={`/item/${found.item.id}`} data-testid="install-see" onClick={onOk}>{t("install.see")}</a>
+        )}
+        <button class="link small" type="button" data-testid="install-ok" onClick={onOk}>{t("install.ok")}</button>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The card's heading: what it is for, in view; to someone who has just pressed the install button
+ * and is still here (`waits`), what to do once it is installed; to someone who pressed it, came
+ * back and saw a minute pass (`late`), what comes next.
+ */
+const Title = ({ late = false, waits = false }: { late?: boolean; waits?: boolean }) => (
+  <h2 class="install-title">{t(late ? "install.late_title" : waits ? "install.wait_title" : "install.card_title")}</h2>
+);
+
+/**
+ * The second step, for someone who pressed the install button and came back: one sentence and one
+ * large button that saves a first item for them, so that they need not find the Share menu to see
+ * it work. Under it, the way back to the first step. After a minute with nothing seen it gives way
+ * to the card that says to share something from any app.
+ */
+function TryFirst({ onBack }: { onBack: () => void }) {
+  const [shared, setShared] = useState(false);
+  const share = () => {
+    noteTried();
+    setShared(true);
+    // The system's own sheet; closing it without choosing is not a failure.
+    void (navigator as Navigator & { share?: (d: { url: string }) => Promise<void> }).share?.({ url: TRIAL_URL })?.catch(() => undefined);
+  };
+  return (
+    <section class="card install-card stack tight" data-testid="install-card" data-platform="iphone" data-step="try">
+      <Title />
+      <p class="install-pitch">{t("install.try_pitch")}</p>
+      <div class="row wrap">
+        {FIRST_SAVE_WAY === "run" ? (
+          <a class="btn install-button" href={firstSaveUrl()} data-testid="install-try" data-way="run" onClick={() => noteTried()}>{t("install.try")}</a>
+        ) : (
+          <button class="btn install-button" type="button" data-testid="install-try" data-way="share" onClick={share}>{t("install.try")}</button>
+        )}
+      </div>
+      {shared && <p class="small" data-testid="install-try-hint">{t("install.try_share_hint")}</p>}
+      <div class="row">
+        <button class="link small quiet" type="button" data-testid="install-try-back" onClick={onBack}>{t("install.try_back")}</button>
+      </div>
+    </section>
+  );
+}
+
+/** How the question about the trial item ended: it was deleted, or put away as "not interested". */
+type Ended = "deleted" | "away";
+
+/**
+ * The item "save your first one" put into Today: said to be a trial, with one press to delete it
+ * (no second question: it is not something the owner chose to save) and one to keep it. A device
+ * that may not delete has "not interested" in its place. It stays until one of them is pressed,
+ * whatever else was closed; if the item is no longer there, it goes.
+ */
+function Trial({ id, known, onEnd }: { id: string; known?: Item; onEnd: (how: Ended | null) => void }) {
+  const [item, setItem] = useState<{ title?: string | null; site?: string | null; url?: string | null } | null>(known ?? null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const manage = canManage();
+  const gone = (err: unknown) => err instanceof ApiError && err.status === 404;
+  useEffect(() => {
+    if (known) return;
+    let alive = true;
+    api.item(id).then(
+      (it) => alive && setItem(it),
+      (err) => {
+        // Deleted somewhere else: nothing left to ask about. Any other failure says nothing; the next load asks again.
+        if (alive && gone(err)) {
+          endTrial();
+          onEnd(null);
+        }
+      },
+    );
+    return () => void (alive = false);
+  }, [id]);
+  if (!item) return null;
+  const end = (how: Ended | null) => {
+    endTrial();
+    onEnd(how);
+  };
+  const act = async () => {
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      if (manage) await api.deleteItem(id);
+      else await api.signal(id, "not_interested");
+      refresh.set((n) => n + 1);
+      end(manage ? "deleted" : "away");
+    } catch (err) {
+      if (gone(err)) {
+        refresh.set((n) => n + 1);
+        end(manage ? "deleted" : null);
+      } else {
+        setFailed(true);
+        setBusy(false);
+      }
+    }
+  };
+  return (
+    <section class="card install-card install-moment stack tight" role="status" data-testid="install-trial">
+      <p class="install-saved">
+        <span aria-hidden="true">✓ </span>
+        {t(manage ? "install.trial_saved" : "install.trial_saved_read")}
+      </p>
+      <a class="install-item" href={`/item/${id}`} data-testid="install-trial-item">{nameOf(item)}</a>
+      {failed && <p class="small" role="alert" data-testid="install-trial-failed">{t("install.trial_delete_failed")}</p>}
+      <div class="row install-done">
+        <button class="btn quiet" type="button" disabled={busy} data-testid="install-trial-remove" data-way={manage ? "delete" : "signal"} onClick={() => void act()}>
+          {failed ? t("install.trial_retry") : manage ? t("install.trial_delete") : t("action.not_interested")}
+        </button>
+        <button class="btn" type="button" disabled={busy} data-testid="install-trial-keep" onClick={() => end(null)}>{t("install.trial_keep")}</button>
+      </div>
+    </section>
+  );
+}
+
+/** Said once after the trial item was deleted or put away. */
+function TrialEnded({ how, onOk }: { how: Ended; onOk: () => void }) {
+  return (
+    <section class="card install-card install-moment stack tight" role="status" data-testid="install-trial-ended" data-how={how}>
+      <p class="install-pitch">{t(how === "deleted" ? "install.trial_deleted" : "install.trial_away")}</p>
+      <div class="row install-done">
+        <button class="btn quiet" type="button" data-testid="install-ok" onClick={onOk}>{t("install.ok")}</button>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The entry at the top of Today, on a phone: a card with a heading, one sentence and one button,
+ * drawn in full whenever it cannot be told that this phone already has it. It goes once "not now"
+ * was pressed on this device, once this device has seen the first item come in after the button
+ * was pressed (it says so, once), and on Android when the page already runs as the installed app.
+ * What the account has among its devices does not decide whether it shows, nor what it says: that
+ * list is the whole account's, not this phone's. Nothing on a computer; nothing on an iPhone while
+ * the iPhone's entry is not out (`iphoneEntryOn`).
+ */
+export function InstallCard() {
+  const closed = useStore(cardClosed);
+  const where = platform();
+  // Whether it had already been seen to work when this page was loaded: then there is nothing to show at all.
+  const [saved] = useState(savedOnce);
+  const out = where !== "iphone" || iphoneEntryOn();
+  const shows = out && showsCard({ platform: where, dismissed: closed, saved, installed: where === "android" && runsInstalled() });
+  const iphone = where === "iphone" && out;
+  // The trial item still to be answered about: shown whatever was closed, and whether or not the card itself shows.
+  const asked = useStore(trial);
+  const [ended, setEnded] = useState<Ended | null>(null);
+  const { found, late, came, clear } = useFirstSave(shows && iphone);
+  const link = useIcloud(shows && iphone);
+  // "Not installed yet?" was pressed: the first step again, until the install button is pressed anew.
+  const [first, setFirst] = useState(false);
+  useEffect(() => pressed.subscribe(() => setFirst(false)), []);
+  // Drawn again at each press: what the card says depends on whether one is waited on.
+  useStore(pressed);
+  if (iphone && asked) {
+    return <Trial key={asked} id={asked} known={found?.kind === "saved" && found.item.id === asked ? found.item : undefined} onEnd={(how) => { clear(); setEnded(how); }} />;
+  }
+  if (iphone && ended) return <TrialEnded how={ended} onOk={() => setEnded(null)} />;
+  if (!shows) return null;
+  if (found) return <Done found={found} onOk={clear} />;
+  // Said once: after that, this device has nothing more to show here.
+  if (savedOnce()) return null;
+  // Which button it is waits for the site's answer (not for the account's devices), so that it does not show and then change.
+  if (link === undefined) return null;
+  // Pressed the install button and came back: the second step.
+  if (iphone && came && !late && !first && waitingSince()) return <TryFirst onBack={() => setFirst(true)} />;
+  const isLate = iphone && late && !first;
+  // Pressed the install button and still here: the sentence is what to do next, and the heading says when.
+  const waits = iphone && !!pressedAt() && !first;
+  return (
+    <section class="card install-card stack tight" data-testid="install-card" data-platform={where} data-step="install">
+      <Title late={isLate} waits={waits} />
+      {where === "iphone" ? <IPhone link={link} waits={waits} late={isLate} close={<Close late={isLate} />} /> : <Android close={<Close />} />}
+    </section>
+  );
+}
+
+/**
+ * The same entry as a standing part of Account: always there, whatever was closed. On an iPhone it
+ * is a button, unless this phone itself has seen an item come in through the Share menu: then it
+ * says so, with the way to install again. Not there on an iPhone while the iPhone's entry is not out.
+ */
+export function InstallSection({ heading = "h2" }: { heading?: "h2" | "h3" }) {
+  const where = platform();
+  const H = heading;
+  const out = where !== "iphone" || iphoneEntryOn();
+  const here = where === "iphone" && out && savedOnce();
+  // The time of the last save is the account's shortcut's; it is only said on a phone that has seen it work.
+  const devices = useDevices(here && canManage());
+  const link = useIcloud(where === "iphone" && out);
+  if (!out) return null;
+  return (
+    <section class="stack tight install-section" data-part="install" data-testid="install-section" data-platform={where}>
+      <H class="label">{t("install.title")}</H>
+      {where === "iphone" ? (
+        // While the link is on its way nothing is drawn, so the button does not show and then change.
+        link !== undefined && <IPhone link={link} ready={here ? readyText(devices) : undefined} />
+      ) : where === "android" ? (
+        <Android />
+      ) : (
+        <p class="small" data-testid="install-desktop">{t("install.desktop", { host: location.host })}</p>
+      )}
+    </section>
+  );
+}
+
+/** On the approval page: how long in front after "Allow", with nothing seen to come in, before it says what to do. */
+const ALLOWED_LATE_MS = 20000;
+
+/**
+ * On the approval page, once "Allow" was pressed for the shortcut's own save (at `since`): the
+ * shortcut is run back and saves what was shared, and the owner, coming back to the browser, finds
+ * this page in front. What the page had (`title`, and `children`: that it is allowed, and the way
+ * back to Shortcuts) stays until the item is seen to have come in; then "saved" is the page's
+ * heading, with the item and one large button to Today. It also counts as this phone having seen
+ * it work. When nothing has come in after a while in front, the page says that it is allowed and
+ * that sharing once more does it, with the way to Today; it goes on looking, and says "saved" if
+ * the item comes after all.
+ */
+export function SavedAfterAllow({ since, title, children }: { since: string; title: ComponentChildren; children: ComponentChildren }) {
+  const { found, late } = useFirstSave(true, () => since, true, ALLOWED_LATE_MS);
+  if (!found && late) {
+    return (
+      // Without the page's title: it asks to allow a device, and that is done.
+      <div class="stack" role="status" data-testid="approve-late">
+        <p class="sentence">{t("install.allowed_late")}</p>
+        <a class="btn install-button" href="/" data-testid="approve-late-see">{t("install.see")}</a>
+      </div>
+    );
+  }
+  if (!found) return <>{title}{children}</>;
+  return (
+    <div class="stack" role="status" data-testid="approve-saved" data-kind={found.kind}>
+      <h1 class="install-saved">
+        <span aria-hidden="true">✓ </span>
+        {t(found.kind === "saved" ? "install.saved" : "install.saved_known")}
+      </h1>
+      {found.kind === "saved" && <p class="install-item" data-testid="approve-saved-item">{nameOf(found.item)}</p>}
+      <a class="btn install-button" href="/" data-testid="approve-see">{t("install.see")}</a>
+    </div>
+  );
+}
