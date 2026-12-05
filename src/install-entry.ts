@@ -411,17 +411,26 @@ if (typeof window !== "undefined") {
   });
 }
 
-/** Shows the browser's prompt; it can be shown once, so it is dropped whatever the answer is. */
-export async function askInstall(): Promise<void> {
+/**
+ * Shows the browser's prompt; it can be shown once, so it is dropped whatever the answer is.
+ * True when the prompt was shown, whatever the owner answered in it. False when there was none to show, or the
+ * browser would not show the one it had offered (it withdrew it): the caller then has the other way to give.
+ */
+export async function askInstall(): Promise<boolean> {
   const ev = installPrompt.get();
-  if (!ev) return;
+  if (!ev) return false;
   installPrompt.set(null);
   try {
     await ev.prompt();
+  } catch {
+    return false; // the browser withdrew it
+  }
+  try {
     await ev.userChoice;
   } catch {
-    /* the browser withdrew it */
+    /* shown, and the answer cannot be read: it is the owner's all the same */
   }
+  return true;
 }
 
 /** True when the page runs as the installed app (its own window, no browser bar). */

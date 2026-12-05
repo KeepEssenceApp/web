@@ -605,6 +605,75 @@ test.describe("on an Android phone: the first way is the install card's own butt
     await expect(install(page).getByTestId("install-android")).toBeVisible();
   });
 
+  // KE QA's return on web#121 (7433432310): a press that gets no prompt must show the other way at that press, every time.
+  /** Chrome's event with a prompt that the browser will not show after all (it throws), or one that is shown and declined. */
+  const offerOther = (page: Page, how: "withdrawn" | "declined") =>
+    page.evaluate((how) => {
+      const ev = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+        prompt: () => {
+          const w = window as unknown as { prompted?: number };
+          w.prompted = (w.prompted ?? 0) + 1;
+          if (how === "withdrawn") throw new DOMException("the prompt is no longer on offer", "InvalidStateError");
+          return Promise.resolve({ outcome: "dismissed" });
+        },
+        userChoice: how === "withdrawn" ? new Promise(() => {}) : Promise.resolve({ outcome: "dismissed" }),
+      });
+      window.dispatchEvent(ev);
+    }, how);
+
+  test("no prompt to show, and the fold was shut again by its heading: every further press opens it again in the list", async ({ page, request }) => {
+    await fresh(page, request);
+    const part = install(page);
+    const fold = part.getByTestId("install-help");
+    await part.getByTestId("install-android").click();
+    await expect(fold).toHaveAttribute("open", "");
+    for (const press of [2, 3]) {
+      await fold.locator("> summary").click();
+      await expect(fold, `shut before press ${press}`).not.toHaveAttribute("open", "");
+      await expect(part.locator(".install-steps")).toBeHidden();
+      await part.getByTestId("install-android").click();
+      await expect(fold, `press ${press}`).toHaveAttribute("open", "");
+      await expect(part.getByTestId("install-stuck")).toHaveText(STUCK);
+      await expect(part.locator(".install-steps li")).toHaveText(STEPS);
+      await expect(part.locator(".install-steps li").first()).toBeVisible();
+    }
+    // Still the list, with this page as the other way.
+    await expect(layer(page)).toHaveAttribute("data-view", "choose");
+    await expect(layer(page).locator('.first-way[data-way="web"]')).toBeVisible();
+  });
+
+  test("the browser offered its prompt and then will not show it: that same press opens the fold in the list, with the notice and the two steps", async ({ page, request }) => {
+    await fresh(page, request);
+    const part = install(page);
+    const button = part.getByTestId("install-android");
+    await offerOther(page, "withdrawn");
+    await expect(button).toHaveAttribute("data-prompt", "offered");
+    await button.click();
+    await expect(part.getByTestId("install-help")).toHaveAttribute("open", "");
+    await expect(part.getByTestId("install-stuck")).toHaveText(STUCK);
+    await expect(part.locator(".install-steps li")).toHaveText(STEPS);
+    await expect(part.locator(".install-steps li").first()).toBeVisible();
+    expect(await prompted(page)).toBe(1);
+    await expect(button).toHaveAttribute("data-prompt", "none");
+    // Nothing was gone into and nothing says it is installed.
+    await expect(layer(page)).toHaveAttribute("data-view", "choose");
+    await expect(part.getByTestId("install-done")).toHaveCount(0);
+  });
+
+  test("the prompt is shown and the owner says no in it: the list adds nothing to that", async ({ page, request }) => {
+    await fresh(page, request);
+    const part = install(page);
+    const button = part.getByTestId("install-android");
+    await offerOther(page, "declined");
+    await expect(button).toHaveAttribute("data-prompt", "offered");
+    await button.click();
+    await expect(button).toHaveAttribute("data-prompt", "none");
+    expect(await prompted(page)).toBe(1);
+    await expect(part.getByTestId("install-stuck")).toHaveCount(0);
+    await expect(part.getByTestId("install-help")).not.toHaveAttribute("open", "");
+    await expect(layer(page)).toHaveAttribute("data-view", "choose");
+  });
+
   test("the layer is closed: the card is on the page and can be used, its own 'not now' was not pressed for it, and it is there at the next visit with no layer", async ({ page, request }) => {
     await fresh(page, request);
     await listAnswered(page);

@@ -1082,6 +1082,77 @@ test.describe("on an Android phone", () => {
     await expect(card(page)).toContainText("点浏览器右上角的菜单，选「安装应用」。");
     await shot(page, "today-android-stuck");
   });
+
+  // KE QA's return on web#121 (7433432310). Both are the card's own button; the first-run layer's first way is the same
+  // part, and has its own cases in qa-105-first-run.spec.ts.
+  const STUCK = "这个浏览器没有弹出安装，不是你哪里做错了。照下面两步也能装：";
+  /** Chrome's event with a prompt of the test's own; how often it was asked for is counted on the page. */
+  const offer = (page: Page, how: "withdrawn" | "declined") =>
+    page.evaluate((how) => {
+      const ev = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+        prompt: () => {
+          const w = window as unknown as { prompted?: number };
+          w.prompted = (w.prompted ?? 0) + 1;
+          return how === "withdrawn" ? Promise.reject(new DOMException("the prompt is no longer on offer", "InvalidStateError")) : Promise.resolve({ outcome: "dismissed" });
+        },
+        userChoice: how === "withdrawn" ? new Promise(() => {}) : Promise.resolve({ outcome: "dismissed" }),
+      });
+      window.dispatchEvent(ev);
+    }, how);
+  const prompted = (page: Page) => page.evaluate(() => (window as unknown as { prompted?: number }).prompted ?? 0);
+
+  test("no prompt to show, and the fold was shut again by its heading: every further press of the button opens it again", async ({ page }) => {
+    await signIn(page);
+    const button = card(page).getByTestId("install-android");
+    await button.click();
+    await expect(help(page)).toHaveAttribute("open", "");
+    for (const press of [2, 3]) {
+      await help(page).locator("> summary").click();
+      await expect(help(page), `shut before press ${press}`).not.toHaveAttribute("open", "");
+      await expect(card(page).locator(".install-steps")).toBeHidden();
+      await button.click();
+      await expect(help(page), `press ${press}`).toHaveAttribute("open", "");
+      await expect(card(page).getByTestId("install-stuck")).toHaveText(STUCK);
+      await expect(card(page).locator(".install-steps li").first()).toBeVisible();
+    }
+    // Pressed while it is open: it stays open, and the notice is there once.
+    await button.click();
+    await expect(help(page)).toHaveAttribute("open", "");
+    await expect(card(page).getByTestId("install-stuck")).toHaveCount(1);
+  });
+
+  test("the browser offered its prompt and then will not show it: that same press opens the fold, with the notice and the two steps", async ({ page }) => {
+    await signIn(page);
+    const button = card(page).getByTestId("install-android");
+    await offer(page, "withdrawn");
+    await expect(button).toHaveAttribute("data-prompt", "offered");
+    await expect(help(page)).not.toHaveAttribute("open", "");
+    await button.click();
+    await expect(help(page)).toHaveAttribute("open", "");
+    await expect(card(page).getByTestId("install-stuck")).toHaveText(STUCK);
+    await expect(card(page).locator(".install-steps li")).toHaveCount(2);
+    await expect(card(page).locator(".install-steps li").first()).toBeVisible();
+    // Asked for once; the offer is used up, and nothing says it is installed.
+    expect(await prompted(page)).toBe(1);
+    await expect(button).toHaveAttribute("data-prompt", "none");
+    await expect(card(page).getByTestId("install-done")).toHaveCount(0);
+  });
+
+  test("the prompt is shown and the owner says no in it: the card adds nothing to that; the offer is used up, so the next press has the other way", async ({ page }) => {
+    await signIn(page);
+    const button = card(page).getByTestId("install-android");
+    await offer(page, "declined");
+    await expect(button).toHaveAttribute("data-prompt", "offered");
+    await button.click();
+    await expect(button).toHaveAttribute("data-prompt", "none");
+    expect(await prompted(page)).toBe(1);
+    await expect(card(page).getByTestId("install-stuck")).toHaveCount(0);
+    await expect(help(page)).not.toHaveAttribute("open", "");
+    await button.click();
+    expect(await prompted(page)).toBe(1);
+    await expect(help(page)).toHaveAttribute("open", "");
+    await expect(card(page).getByTestId("install-stuck")).toHaveText(STUCK);
+  });
 });
 
 test.describe("on a computer", () => {
