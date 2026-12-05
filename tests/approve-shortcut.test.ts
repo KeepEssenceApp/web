@@ -236,18 +236,22 @@ describe("the approval page: when it is the short one", () => {
       for (const k of Object.keys(d).filter((k) => k.startsWith("approve.shortcut_unseen"))) expect(d[k], k).not.toMatch(/没丢|留在手机|still on your phone|lost/i);
     }
     const src = page();
-    // The button is the one of the expired page, to Today. The last sentence is for the shortcuts before the queue.
+    // The button is the one of the expired page, to Today.
     expect(src).toContain('<a class="btn install-button" href="/" data-testid="approve-unseen-see">\n        {t("approve.shortcut_today")}');
-    // From the queue on (`v=706`) nothing stands under the button, and nothing was put in the place of "it will go in
-    // with the next thing you save" (user experience, 2026-12-05): that key is out of both word lists.
-    expect(src).toContain('{words !== "queued" && (\n        <p class="sentence" data-testid="approve-unseen-then">\n          {t("approve.shortcut_unseen_again")}\n        </p>\n      )}');
+    // 706: the same sentence as every other build. The last sentence stands under the button whatever build the
+    // address says, so the page reads the same with `v=706` and without: nothing of it hangs on the build.
+    expect(src).toContain('      </a>\n      <p class="sentence" data-testid="approve-unseen-then">\n        {t("approve.shortcut_unseen_again")}\n      </p>\n    </>');
+    const unseen = src.slice(src.indexOf("const unseen = ("), src.indexOf("  return (\n    <Standalone>"));
+    expect(unseen).not.toMatch(/\bwords\b|\bbuild\b|queued|&&|\?/);
+    expect(unseen.match(/\{t\("[^"]+"\)\}/g)).toEqual(['{t("approve.shortcut_unseen_title")}', '{t("approve.shortcut_unseen")}', '{t("approve.shortcut_today")}', '{t("approve.shortcut_unseen_again")}']);
+    // What was taken out is "it will go in with the next thing you save" and that alone (user experience, 2026-12-05):
+    // its key is out of both word lists, and no word of this page says it.
     for (const d of [zh, en] as Record<string, string>[]) {
       expect(d["approve.shortcut_unseen_queued"]).toBeUndefined();
       for (const k of Object.keys(d).filter((k) => k.startsWith("approve.shortcut_unseen"))) expect(d[k], k).not.toMatch(/下次存|一起存进去|next thing you save/);
     }
     expect(src).toContain("<SavedAfterAllow since={allowedAt} title={title} unseen={unseen}>");
     // No way to run the shortcut again in it: the only address is Today.
-    const unseen = src.slice(src.indexOf("const unseen = ("), src.indexOf("  return (\n    <Standalone>"));
     expect(unseen).not.toMatch(/back\b|shortcutReturnUrl|shortcuts:/);
     expect(unseen.match(/href=/g)).toHaveLength(1);
     // Only an item that came in is "saved": that the shortcut was used is never read as "it was here before", and one
