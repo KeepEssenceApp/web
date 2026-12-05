@@ -1288,7 +1288,7 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await save(page, request, "https://example.org/shared-and-then-allowed");
     await comeBack(page);
     await expect(page.locator("h1")).toHaveText([/^✓ Saved$/]);
-    await expect(saved(page).getByTestId("approve-saved-stay")).toContainText("Today");
+    await expect(saved(page).getByTestId("approve-saved-stay")).toHaveText("From now on, when you save, you’ll stay right where you are and we won’t interrupt you. Everything you save is in Today.");
     await expect(saved(page).getByTestId("approve-see")).toHaveText("Take a look");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-saved-en.png` });

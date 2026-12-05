@@ -273,9 +273,9 @@ describe("install entry: the words", () => {
 
   it("saved on the approval page: one sentence says that from now on saving stays where it was done and that what is saved is in Today, above the way out, whether the item is new or was there before", () => {
     // The words are user experience's (internal-qa#155, web#146); they take the place of the shortcut's own sentence.
-    // The English is a stand-in until KE Market's arrives.
+    // The English is KE Market's (web#146 c7441005231); Today has no quotation marks, as elsewhere in en.ts.
     expect(zh["install.saved_stay"]).toBe("以后在哪儿存，就留在哪儿，不打断你。存好的都在「今天」里。");
-    expect(en["install.saved_stay"]).toContain("Today");
+    expect(en["install.saved_stay"]).toBe("From now on, when you save, you’ll stay right where you are and we won’t interrupt you. Everything you save is in Today.");
     const card = read("src/components/InstallEntry.tsx");
     const line = '<p class="sentence" data-testid="approve-saved-stay">{t("install.saved_stay")}</p>';
     expect(card.split(line).length).toBe(2);
