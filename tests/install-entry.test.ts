@@ -256,7 +256,8 @@ describe("install entry: the words", () => {
     expect("install.late" in zh).toBe(false);
     expect("install.late" in en).toBe(false);
     for (const d of [zh, en] as Record<string, string>[]) {
-      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android"))) {
+      // The fold's line about the Shortcuts app's first opening is not about a save that was not seen: it may say to press again.
+      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && k !== "install.ios_first_open")) {
         expect(v, k).not.toMatch(/还没看到|不会丢|做错|再点一次|nothing is lost|nothing you did|once more/i);
       }
     }
@@ -314,5 +315,17 @@ describe("install entry: the iPhone's entry is not out until it is let out", () 
   });
   it("has no word of its own in the interface", () => {
     for (const d of [zh, en] as Record<string, string>[]) for (const v of Object.values(d)) expect(v).not.toContain("install-entry");
+  });
+});
+
+describe("install entry: the fold's line about the Shortcuts app's first opening", () => {
+  it("is the settled sentence, word for word, and sits in the fold between what to do with the file and the line about Allow", () => {
+    expect(zh["install.ios_first_open"]).toBe("第一次打开「快捷指令」会先看到一页介绍，点「继续」。之后要是看到一页空的，回到这里再点一次就好。");
+    expect(en["install.ios_first_open"]).toBe("The first time Shortcuts opens, it shows an introduction page first: tap Continue. If you then see an empty page, come back here and tap again.");
+    const card = read("src/components/InstallEntry.tsx");
+    const at = (key: string) => card.indexOf(`t("${key}")`);
+    expect(at("install.ios_download_hint")).toBeGreaterThan(0);
+    expect(at("install.ios_first_open")).toBeGreaterThan(at("install.ios_download_hint"));
+    expect(at("install.ios_allow_note")).toBeGreaterThan(at("install.ios_first_open"));
   });
 });

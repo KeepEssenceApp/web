@@ -25,6 +25,8 @@ const PITCH = "装到分享菜单里，以后看到想留的，点一下就好�
 const NEXT = "在任何 App 里点分享，选「存入 KeepEssence」。存好了这里会告诉你。";
 const HINT = "下载后点开文件，选「添加快捷指令」。";
 const ALLOW = "第一次用会打开网页，请你点一次「允许」。";
+/** What the Shortcuts app shows of its own the first time it is opened. */
+const FIRST_OPEN = "第一次打开「快捷指令」会先看到一页介绍，点「继续」。之后要是看到一页空的，回到这里再点一次就好。";
 /** This device was told that the iPhone's entry is out (it is not, by default). */
 const entryOut = (page: Page) => page.addInitScript(() => localStorage.setItem("ke.install.iphone", "1"));
 /** The device list with a shortcut added, as the core would give it once the owner has installed one. */
@@ -97,7 +99,9 @@ test.describe("on an iPhone", () => {
     await expect(help(page)).toHaveAttribute("open", "");
     await expect(card(page).getByTestId("install-hint")).toHaveText(HINT);
     await expect(card(page).getByTestId("install-allow-note")).toHaveText(ALLOW);
-    expect(await help(page).evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""))).toBe(`装不上？${HINT}${ALLOW}`.replace(/\s+/g, ""));
+    await expect(card(page).getByTestId("install-first-open")).toHaveText(FIRST_OPEN);
+    expect(await help(page).evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""))).toBe(`装不上？${HINT}${FIRST_OPEN}${ALLOW}`.replace(/\s+/g, ""));
+    await expect(card(page).getByTestId("install-first-open")).toHaveText(FIRST_OPEN);
     await expect(card(page).getByTestId("install-alt")).toHaveCount(0);
     // The sentence is now what comes next; the heading and the button are as they were.
     await expect(card(page).getByTestId("install-next")).toHaveText(NEXT);

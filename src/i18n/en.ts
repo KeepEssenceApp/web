@@ -561,6 +561,7 @@ export const en: Record<keyof typeof zh, string> = {
   "install.help": "Can't install it?",
   "install.ios_download": "Download and install",
   "install.ios_download_hint": "After the download, open the file and choose Add Shortcut.",
+  "install.ios_first_open": "The first time Shortcuts opens, it shows an introduction page first: tap Continue. If you then see an empty page, come back here and tap again.",
   "install.ios_allow_note": "The first time you use it, a web page opens and asks you to tap Allow once.",
   "install.approve_note": "Tap Allow, and what you just shared is saved to your KeepEssence. From then on, sharing from any app saves it straight away, and you won't need this page again.",
   "install.android_stuck": "This browser did not offer to install, and it's nothing you did. These two steps work too:",

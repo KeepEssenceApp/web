@@ -559,6 +559,7 @@ export const zh = {
   "install.help": "装不上？",
   "install.ios_download": "下载安装",
   "install.ios_download_hint": "下载后点开文件，选「添加快捷指令」。",
+  "install.ios_first_open": "第一次打开「快捷指令」会先看到一页介绍，点「继续」。之后要是看到一页空的，回到这里再点一次就好。",
   "install.ios_allow_note": "第一次用会打开网页，请你点一次「允许」。",
   "install.approve_note": "点「允许」，刚才分享的那条就会存进你的 KeepEssence；以后在任何 App 里点分享都能直接存，不用再来这一页。",
   "install.android_stuck": "这个浏览器没有弹出安装，不是你哪里做错了。照下面两步也能装：",

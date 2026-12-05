@@ -278,6 +278,8 @@ function IPhone({ link, ready, waits, late, close }: { link: string | null; read
           </div>
         )}
         <p class="small" data-testid="install-hint">{t("install.ios_download_hint")}</p>
+        {/* What the Shortcuts app shows of its own the first time it is opened, and what to do if nothing follows. */}
+        <p class="small" data-testid="install-first-open">{t("install.ios_first_open")}</p>
         <p class="quiet small" data-testid="install-allow-note">{t("install.ios_allow_note")}</p>
       </Help>
     </>
