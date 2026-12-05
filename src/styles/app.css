@@ -190,6 +190,9 @@ label > .label { margin-bottom: 6px; }
 .install-help > summary::-webkit-details-marker { display: none; }
 .install-help > summary::after { content: "›"; margin-left: 6px; color: var(--ke-text-3); }
 .install-help[open] > summary::after { transform: rotate(90deg); }
+.install-help-part > * { margin: 0; }
+.install-help-title { font-weight: 600; }
+.install-help-more { display: inline-flex; align-items: center; min-height: var(--ke-control-height); font-size: var(--ke-size-secondary); }
 .install-steps { margin: 0; padding-left: 1.4em; list-style: decimal; }
 .install-steps li + li { margin-top: 4px; }
 .install-more > .install-close { float: right; min-height: var(--ke-control-height); }
