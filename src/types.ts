@@ -91,6 +91,67 @@ export interface ItemDetail extends Item {
   expires_at?: string | null;
   retention_set_by?: "user" | "triage" | "default";
   assistant_set_by?: "user" | "triage" | "default";
+  /** Whether the built-in assistant can be asked about the item now. Absent on an older core: no. */
+  can_ask?: boolean;
+  /**
+   * Whether the item has what a conversation the core keeps needs: a usable analysis, or something to read. Absent on a core
+   * from before that conversation: there is only the first version's asking, when `can_ask` is true.
+   */
+  can_chat?: boolean;
+}
+/** One earlier turn of a conversation about an item, as the client keeps it and sends it back. */
+export interface AskTurn {
+  role: "user" | "assistant";
+  text: string;
+}
+export interface AskAnswer {
+  answer: string;
+  assistant: { id: string; name: string };
+  /** What the assistant was given besides the item's own text. All of it is the asking user's. */
+  read: { analysis: boolean; deep_read: boolean; rules: boolean; preference: boolean; notes: { id: string; title: string }[] };
+  left_today: number;
+}
+/** One question of a conversation the core keeps, and what came of it. */
+export interface ThreadTurn {
+  id: string;
+  question: string;
+  /** Which asking of this question this is: 1, and one more each time it is asked again. */
+  attempt: number;
+  status: "pending" | "answered" | "failed" | "stopped";
+  answer: AskAnswer | null;
+  /** One sentence on why there is no answer, for a `failed` turn. */
+  failure: string | null;
+  /** The note this answer was kept as. */
+  note_id: string | null;
+}
+/** The conversation the user has had about one item with one assistant, as the core keeps it. */
+export interface ItemThread {
+  title: string;
+  site: string | null;
+  url: string | null;
+  /** Whom this conversation is with. */
+  assistant: { id: string; name: string };
+  original_available: boolean;
+  /** Why no question can be asked now; null when one can. */
+  unavailable: "analysis" | "assistant" | null;
+  turns: ThreadTurn[];
+}
+/**
+ * Which conversation a document is written from: with `turns`, the one this page holds; without, the one the core keeps
+ * for the item and the assistant. `assistant` is the assistant that answered (absent: the built-in one, or the one last asked).
+ */
+export interface DocumentRequest {
+  turns?: AskTurn[];
+  assistant?: string;
+}
+/** A conversation about an item as one Markdown file. The core keeps none of it. */
+export interface ItemDocument {
+  /** The item's title, to name the file by. */
+  title: string;
+  /** The whole file. */
+  markdown: string;
+  assistant: { id: string; name: string };
+  left_today: number;
 }
 export interface SaveResult {
   status: "saved" | "duplicate";
@@ -187,6 +248,11 @@ export interface Assistant {
   connected_at?: string | null;
   last_seen_at?: string | null;
   runs_at?: string | null;
+  /**
+   * What the user asks of an assistant they made in the product. Null or absent for every other assistant: that is how a
+   * made one is told apart. A made assistant is no connection, has no steps, and only answers questions about an item.
+   */
+  instructions?: string | null;
 }
 /** One assistant's row of `GET /v1/usage`: what it used in the days asked for. */
 export interface AssistantUsage {

@@ -24,6 +24,8 @@ interface Opts {
   key?: string;
   accept?: string;
   anonymous?: boolean;
+  /** Lets the caller give the request up: it then fails as one that got no answer. */
+  signal?: AbortSignal;
 }
 
 async function call(path: string, o: Opts = {}): Promise<Response> {
@@ -34,7 +36,7 @@ async function call(path: string, o: Opts = {}): Promise<Response> {
   if (o.idempotent) headers["Idempotency-Key"] = o.key ?? crypto.randomUUID();
   let res: Response;
   try {
-    res = await fetch(path, { method: o.method ?? "GET", headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
+    res = await fetch(path, { method: o.method ?? "GET", headers, body: o.body === undefined ? undefined : JSON.stringify(o.body), signal: o.signal });
   } catch {
     throw new ApiError(0, "offline", "");
   }
@@ -141,6 +143,28 @@ export const api = {
   today: (): Promise<T.Item[]> =>
     allItems((cursor) => json<ItemsPage>(`/v1/items${q({ state: "today", limit: ITEM_PAGE, cursor })}`)),
   item: (id: string) => json<T.ItemDetail>(`/v1/items/${e(id)}`),
+  /**
+   * One question about an item, and the wait for its answer. The earlier turns go along: the core keeps none. `assistant`
+   * names an assistant the user made; without it the built-in one answers.
+   */
+  ask: (id: string, question: string, history: T.AskTurn[], opts: { assistant?: string; signal?: AbortSignal } = {}) =>
+    json<T.AskAnswer>(`/v1/items/${e(id)}/ask`, {
+      method: "POST",
+      body: { question, ...(history.length > 0 ? { history } : {}), ...(opts.assistant ? { assistant: opts.assistant } : {}) },
+      signal: opts.signal,
+    }),
+  /** The conversation about an item with one assistant, as the core keeps it. Without `assistant`: with whoever was asked last. */
+  itemThread: (id: string, assistant?: string) => json<T.ItemThread>(`/v1/items/${e(id)}/thread${q({ assistant })}`),
+  /** The next question of that conversation. The core answers when the answer is there, so this can take as long as the answer does. */
+  sendThreadQuestion: (id: string, body: { turn_id: string; after: string | null; question: string; assistant?: string }) =>
+    json<T.ItemThread>(`/v1/items/${e(id)}/thread`, { method: "POST", body }),
+  /** Ask a failed or stopped last question again (waits as a question does), stop waiting for an answer, or keep an answer as a note. */
+  updateThreadTurn: (id: string, turn: Pick<T.ThreadTurn, "id" | "attempt">, action: "retry" | "stop" | "keep") =>
+    json<T.ItemThread>(`/v1/items/${e(id)}/thread/${e(turn.id)}`, { method: "POST", body: { action, attempt: turn.attempt } }),
+  /** A new conversation: the one about this item with this assistant is deleted. Notes kept from it stay. */
+  clearThread: (id: string, assistant: string) => json<T.ItemThread>(`/v1/items/${e(id)}/thread${q({ assistant })}`, { method: "DELETE" }),
+  /** The conversation about an item, written as one Markdown document. The page waits for it, as for an answer. */
+  document: (id: string, from: T.DocumentRequest) => json<T.ItemDocument>(`/v1/items/${e(id)}/document`, { method: "POST", body: from }),
   updateItem: (id: string, body: { expiry_days?: number; dispatch_to?: string }) =>
     json<T.ItemDetail>(`/v1/items/${e(id)}`, { method: "PATCH", body }),
   deleteItem: (id: string) => json<void>(`/v1/items/${e(id)}`, { method: "DELETE" }),
@@ -202,7 +226,9 @@ export const api = {
   deleteAccount: (confirm_email: string) => json<void>("/v1/account", { method: "DELETE", body: { confirm_email } }),
 
   assistants: () => json<{ assistants: T.Assistant[]; connect_url: string }>("/v1/assistants"),
-  updateAssistant: (id: string, body: { name?: string; steps?: T.Step[] }) =>
+  /** An assistant of the user's own that answers in the product: a name and what the user asks of it. Not a connection. */
+  createAssistant: (body: { name: string; instructions: string }) => json<T.Assistant>("/v1/assistants", { method: "POST", body }),
+  updateAssistant: (id: string, body: { name?: string; steps?: T.Step[]; instructions?: string }) =>
     json<T.Assistant>(`/v1/assistants/${e(id)}`, { method: "PATCH", body }),
   revokeAssistant: (id: string) => json<void>(`/v1/assistants/${e(id)}`, { method: "DELETE" }),
 
