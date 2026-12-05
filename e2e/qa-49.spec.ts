@@ -2,7 +2,7 @@
 // column beside the list too, and the month there says whether anything was saved today: after a save all of them change
 // in one step, and none is ever ahead of another.
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, openInbox } from "./helpers";
+import { FAKE, closeFirstRun, credentialOf, reset, signIn, openInbox } from "./helpers";
 
 test.beforeEach(async ({ request }) => {
   await reset(request);
@@ -58,6 +58,8 @@ test.describe("on a wide screen, where the column beside the list shows the same
   async function emptyDay(page: Page) {
     await reset(page.request, { empty: true });
     await signIn(page, "/");
+    // A new account is met by the first-run layer (internal-qa#105 F06). These cases are about the page behind it.
+    await closeFirstRun(page);
     await expect(page.getByTestId("today-counts")).toBeVisible();
     await expect(page.getByTestId("month-panel")).toBeVisible();
     await expect.poll(() => page.evaluate(reading)).toBe(said(0, 0));
