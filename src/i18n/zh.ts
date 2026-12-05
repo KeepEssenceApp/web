@@ -584,6 +584,7 @@ export const zh = {
   "install.yesterday_at": "昨天 {time}",
   "install.ready_help": "遇到问题？",
   "install.ready_again": "需要重装？先在「快捷指令」里把旧的那条删掉，再装一次。",
+  "install.ready_more": "没解决？告诉我们",
   "install.saved": "存好了",
   "install.saved_known": "存好了，这条之前就在。",
   "install.saved_screen": "这次没收到链接，存的是当前画面。",
