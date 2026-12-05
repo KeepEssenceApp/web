@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Inbox } from "../components/Inbox";
+import { OldShortcutNote } from "../components/OldShortcut";
 import { Loading } from "../components/ui";
 import { shared, t } from "../i18n";
 import { looksSecret } from "../lib";
@@ -114,6 +115,8 @@ export function SharePage({ search }: { search: string }) {
               </button>
             </div>
           )}
+          {/* Saved by the shortcut of November: said here, with the way to the new one. */}
+          <OldShortcutNote search={search} />
           {canRead() && (
             <a class="link" href="/">
               {t("share.go_today")}

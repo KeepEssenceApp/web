@@ -19,6 +19,20 @@ export function platformOf(userAgent: string, maxTouchPoints = 0): Platform {
 }
 
 /**
+ * Whether a share that landed on /share came from the shortcut of November: that one saves by
+ * opening this page with the address in `url`. An iPhone has no other way to this page with one
+ * (it cannot share to an installed web app), so on an iPhone the parameter alone tells it.
+ */
+export function fromOldShortcut(search: string, platform: Platform): boolean {
+  if (platform !== "iphone") return false;
+  try {
+    return !!new URLSearchParams(search).get("url")?.trim();
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The name the shortcut is published under: the same as `SHORTCUT_NAME` in i18n/shortcut.ts (a test
  * holds the two together). Written by code point, since Chinese text is kept to the i18n files.
  */
@@ -203,6 +217,26 @@ const keep = (key: string, value: string) => {
     /* storage unavailable: known for this visit only */
   }
 };
+// ---------------------------------------------------------------- the note on /share, on this device
+const OLD_CLOSED = "ke.install.old.closed";
+const OLD_SHOWN = "ke.install.old.shown";
+/** How many times the note under an old shortcut's share is shown on a device where "not now" was never pressed. */
+export const OLD_NOTE_TIMES = 3;
+/** Whether the note is shown once more: not after "not now", and not after it was shown `OLD_NOTE_TIMES` times. */
+export function oldNoteShows(closed: boolean, shown: number): boolean {
+  return !closed && !(shown >= OLD_NOTE_TIMES);
+}
+const oldShown = (): number => {
+  const n = Number(keptText(OLD_SHOWN) ?? "0");
+  return Number.isInteger(n) && n > 0 ? n : 0;
+};
+/** Whether this device is told once more that there is a quicker way than the old shortcut. */
+export const oldNoteDue = (): boolean => oldNoteShows(keptText(OLD_CLOSED) === "1", oldShown());
+/** The note was shown once more on this device. */
+export const noteOldShown = () => keep(OLD_SHOWN, String(oldShown() + 1));
+/** "Not now" was pressed on the note: it is not shown on this device again. */
+export const closeOldNote = () => keep(OLD_CLOSED, "1");
+
 /** How long a press of the button is waited on. After that, an item coming in is no longer taken for its first save. */
 export const PRESS_TTL_MS = 30 * 60 * 1000;
 /** How far the page's clock and the core's may differ when something is taken for "since the button was pressed". */

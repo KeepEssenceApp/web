@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 dist/
 keepessence-web-v*.tar.gz
 keepessence-web-v*.tar.gz.sha256
