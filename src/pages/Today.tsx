@@ -11,7 +11,7 @@ import { opens } from "../components/Split";
 import { Loading } from "../components/ui";
 import { inToday } from "../destination";
 import { t } from "../i18n";
-import { useLoad, useWatch } from "../lib";
+import { useFront, useLoad, useWatch } from "../lib";
 import { useDestinations, useShown } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
 import { refresh } from "../session";
@@ -82,6 +82,15 @@ export function Today({ selected }: { selected?: string }) {
   // brings the list back, clears the error and tells the column beside Today (`landed`: an answer after none).
   // Never on together with the one above: a failed read has no list.
   useWatch(!!items.error, askAgain);
+  // With a list on the page and nothing in it waiting, neither ask above is on: what was saved from another app while this
+  // page was behind it was not on the list until the page was loaded again (web#137). So each time the page comes back to
+  // the front it asks for the list once, quietly: nothing says "loading", and what is typed or open stays as it is.
+  // This ask IS silent when it fails (coming back with no network): the list from before stays and no error is shown. Until
+  // now nothing asked about that list at all, so nothing is kept on the page that would have been taken away before.
+  // A list that differs from the one shown is news for the whole page: the status line, the calendar and the column beside
+  // Today ask again with it (`refresh`), as they do after a save made here.
+  // Never on together with the two above: each of them asks at a coming back itself, and shows a failure (QA #116).
+  useFront(!!items.data && waiting.length === 0, () => items.poll(() => refresh.set((n) => n + 1)));
 
   return (
     <div class="page today">

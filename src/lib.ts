@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError } from "./api";
+import { FRONT_ONCE_MS, comesBack } from "./front";
 import { createStore } from "./store";
 import { t } from "./i18n";
 import { createTodayReading, useReading } from "./today-reading";
@@ -150,6 +151,38 @@ export function useWatch(on: boolean, ask: () => void) {
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [on]);
+}
+
+/**
+ * While `on`: calls `ask` once each time the page comes back to the front. That is when the browser tab, or the app the
+ * page is in, is shown again after something else was (`visibilitychange` to visible), and when a page that was left is
+ * brought back as it was left, not loaded again (`pageshow` of a kept page). A page that is loaded has just asked: its
+ * first showing is not a coming back. No timer: nothing is asked while the page stays where it is.
+ */
+export function useFront(on: boolean, ask: () => void) {
+  const latest = useRef(ask);
+  latest.current = ask;
+  // Kept while `on` goes off and on again: one coming back is not counted a second time for that.
+  const last = useRef(-FRONT_ONCE_MS);
+  useEffect(() => {
+    if (!on) return;
+    const front = () => {
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (!comesBack(now, last.current)) return;
+      last.current = now;
+      latest.current();
+    };
+    const kept = (ev: PageTransitionEvent) => {
+      if (ev.persisted) front();
+    };
+    document.addEventListener("visibilitychange", front);
+    window.addEventListener("pageshow", kept);
+    return () => {
+      document.removeEventListener("visibilitychange", front);
+      window.removeEventListener("pageshow", kept);
     };
   }, [on]);
 }
