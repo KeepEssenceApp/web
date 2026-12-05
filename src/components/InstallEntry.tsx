@@ -14,15 +14,18 @@ import {
   installedNow,
   iphoneEntryOn,
   lastUsed,
-  newestSince,
+  foundSince,
+  nameOf,
   notePressed,
+  ownSaves,
+  pressed,
   noteSaved,
   platformOf,
   pressedAt,
   runsInstalled,
   savedOnce,
-  shortcutSince,
   showsCard,
+  type Found,
 } from "../install-entry";
 import { canManage, refresh, session } from "../session";
 import { useStore } from "../store";
@@ -30,75 +33,123 @@ import type { Device, Item } from "../types";
 
 const platform = () => platformOf(navigator.userAgent, navigator.maxTouchPoints);
 
-// ---------------------------------------------------------------- what is known of the account's shortcuts
-/** What the page has found since the button was pressed: an item came in, or the shortcut is there and nothing came in yet. */
-type Moment = { kind: "saved"; item: Item } | { kind: "fresh" };
-/** How far the page's clock and the core's may differ when something is taken for "since the button was pressed". */
-const CLOCK_SLACK_MS = 5000;
+// ---------------------------------------------------------------- what came in since the button was pressed
+/** While the page is in front, how often it looks for the first save, and for how long. */
+const LOOK_EVERY_MS = 2500;
+const LOOK_FOR_MS = 60000;
 
 /**
- * The account's devices, read when the entry is drawn and again each time the page comes back to
- * the front. `devices` is null while the first reading is on its way and false when it cannot be
- * had (this device is not shown the list, or the reading failed).
- *
- * With `watch`, each reading is also held against the moment the button was pressed on this device
- * (kept on the device, so a page loaded anew still knows it): a shortcut used since then, and an
- * item that came in since then, is the first save, and the page says so (`moment`) and keeps on
- * the device that it has. A shortcut that is there and has not saved yet is said too.
+ * Looks for the first save after the button was pressed on this device (the press is kept on the
+ * device, so a page loaded anew, or another tab, knows it): when the page is loaded, each time it
+ * comes back to the front, and every few seconds for a minute while it is in front after any of
+ * those or after a press. `found`: an item came in (any tier sees that), or the account's shortcut
+ * ran and nothing new came of it (it was already there; manage tier only). It is then kept on the
+ * device that this phone has it. `late`: the owner came back, a minute passed in front, and nothing
+ * was seen.
  */
-function useShortcut(asks: boolean, watch = false) {
+function useFirstSave(on: boolean) {
+  const [found, setFound] = useState<Found<Item> | null>(null);
+  const [late, setLate] = useState(false);
+  const presses = useStore(pressed);
+  // Whether the look that is going on began with the owner coming (back) to the page, not with a press on it.
+  const came = useRef(true);
+  const counted = useRef(presses);
+  useEffect(() => {
+    if (!on) return;
+    let alive = true;
+    let busy = false;
+    let done = false;
+    let timer = 0;
+    const look = async () => {
+      const at = pressedAt();
+      if (busy || done || !at || savedOnce()) return;
+      busy = true;
+      try {
+        const items = await api.today();
+        let what = foundSince(items, null, at, ownSaves());
+        if (!what && canManage()) what = foundSince(items, (await api.devices()).devices, at, ownSaves());
+        if (!alive || !what) return;
+        done = true;
+        window.clearInterval(timer);
+        noteSaved();
+        setLate(false);
+        setFound(what);
+        // The lists on the page are asked again, so the new item is in them too.
+        if (what.kind === "saved") refresh.set((n) => n + 1);
+      } catch {
+        /* a reading that failed says nothing; the next one may */
+      } finally {
+        busy = false;
+      }
+    };
+    const begin = (arrived: boolean) => {
+      window.clearInterval(timer);
+      if (done || !pressedAt() || savedOnce()) return;
+      came.current = arrived;
+      setLate(false);
+      const began = Date.now();
+      void look();
+      timer = window.setInterval(() => {
+        if (Date.now() - began > LOOK_FOR_MS) {
+          window.clearInterval(timer);
+          // Said only to someone who went away to install and came back: not while they are still reading the card.
+          if (alive && !done && came.current) setLate(true);
+          return;
+        }
+        if (document.visibilityState === "visible") void look();
+      }, LOOK_EVERY_MS);
+    };
+    // The first run is the owner coming to the page; a later one is a press on it.
+    begin(counted.current === presses);
+    counted.current = presses;
+    const front = () => {
+      if (document.visibilityState === "visible") begin(true);
+    };
+    document.addEventListener("visibilitychange", front);
+    window.addEventListener("pageshow", front);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", front);
+      window.removeEventListener("pageshow", front);
+    };
+  }, [on, presses]);
+  return { found, late, clear: () => setFound(null) };
+}
+
+// ---------------------------------------------------------------- what is known of the account's shortcuts
+/**
+ * The account's devices, read when asked for and again each time the page comes back to the front:
+ * null while the first reading is on its way, false when it cannot be had.
+ */
+function useDevices(asks: boolean) {
   const [devices, setDevices] = useState<Device[] | null | false>(asks ? null : false);
-  const [moment, setMoment] = useState<Moment | null>(null);
   useEffect(() => {
     if (!asks) return;
     let alive = true;
     let known = false;
     const read = async () => {
-      let next: Device[];
       try {
-        next = (await api.devices()).devices;
+        const next = (await api.devices()).devices;
+        if (!alive) return;
+        known = true;
+        setDevices(next);
       } catch {
         // A reading that fails later leaves what was known; the first one failing means it is not known.
         if (alive && !known) setDevices(false);
-        return;
       }
-      if (!alive) return;
-      known = true;
-      setDevices(next);
-      const pressed = pressedAt();
-      if (!watch || !pressed || savedOnce()) return;
-      const since = new Date(new Date(pressed).getTime() - CLOCK_SLACK_MS).toISOString();
-      const what = shortcutSince(next, since);
-      if (!what) return;
-      let item: Item | null = null;
-      if (what === "used") {
-        try {
-          item = newestSince(await api.today(), since);
-        } catch {
-          /* the list could not be read: the shortcut being there is still said */
-        }
-        if (!alive) return;
-      }
-      if (item) {
-        noteSaved();
-        setMoment({ kind: "saved", item });
-        // The lists on the page are asked again, so the new item is in them too.
-        refresh.set((n) => n + 1);
-      } else setMoment((was) => was ?? { kind: "fresh" });
     };
     void read();
     const front = () => {
       if (document.visibilityState === "visible") void read();
     };
     document.addEventListener("visibilitychange", front);
-    window.addEventListener("pageshow", front);
     return () => {
       alive = false;
       document.removeEventListener("visibilitychange", front);
-      window.removeEventListener("pageshow", front);
     };
-  }, [asks, watch]);
-  return { devices, moment, clear: () => setMoment(null) };
+  }, [asks]);
+  return devices;
 }
 
 /** "今天 10:32", "昨天 10:32", or the day and the time, in the account's time zone. */
@@ -172,7 +223,7 @@ function Download({ cls, id, label, onPress }: { cls: string; id: string; label:
  * leaves the owner on this page, so the fold then opens by itself: the line about the file is said
  * when it is needed, not before.
  */
-function IPhone({ link, ready, close }: { link: string | null; ready?: string; close?: ComponentChildren }) {
+function IPhone({ link, ready, late, close }: { link: string | null; ready?: string; late?: boolean; close?: ComponentChildren }) {
   const label = ready ? t("install.update") : t("install.button");
   const cls = ready ? "btn quiet small" : "btn install-button";
   const [downloaded, setDownloaded] = useState(false);
@@ -189,7 +240,14 @@ function IPhone({ link, ready, close }: { link: string | null; ready?: string; c
   );
   return (
     <>
-      {ready ? <p class="small install-ready" data-testid="install-ready">{ready}</p> : <p class="install-pitch">{t("install.pitch")}</p>}
+      {ready ? (
+        <p class="small install-ready" data-testid="install-ready">{ready}</p>
+      ) : late ? (
+        // Came back, waited, and nothing was seen: first that nothing is lost and nothing was done wrong, then the same button.
+        <p class="install-pitch" role="status" data-testid="install-late">{t("install.late")}</p>
+      ) : (
+        <p class="install-pitch">{t("install.pitch")}</p>
+      )}
       <div class="row wrap">{main}</div>
       <Help open={downloaded} close={close}>
         {link && (
@@ -240,30 +298,22 @@ const Close = () => (
   <button class="link small install-close" type="button" data-testid="install-close" onClick={closeCard}>{t("install.close")}</button>
 );
 
-/** What the page found since the button was pressed: the item that was just saved, or that the shortcut is there. */
-function Done({ moment, onOk }: { moment: Moment; onOk: () => void }) {
+/** What the page found since the button was pressed: "saved", with the item and the way to it; or that it was already there. */
+function Done({ found, onOk }: { found: Found<Item>; onOk: () => void }) {
   return (
-    <section class="card install-card install-moment stack tight" role="status" data-testid="install-moment" data-kind={moment.kind}>
-      {moment.kind === "saved" ? (
-        <>
-          <p class="install-saved">
-            <span aria-hidden="true">✓ </span>
-            {t("install.saved")}
-          </p>
-          <a class="install-item" href={`/item/${moment.item.id}`} data-testid="install-moment-item">{moment.item.title}</a>
-          <p class="quiet small">{t("install.saved_more")}</p>
-          <div class="row">
-            <button class="link small" type="button" data-testid="install-ok" onClick={onOk}>{t("install.ok")}</button>
-          </div>
-        </>
-      ) : (
-        <>
-          <p class="install-pitch">{t("install.fresh")}</p>
-          <div class="row install-foot">
-            <Close />
-          </div>
-        </>
-      )}
+    <section class="card install-card install-moment stack tight" role="status" data-testid="install-moment" data-kind={found.kind}>
+      <p class="install-saved">
+        <span aria-hidden="true">✓ </span>
+        {t(found.kind === "saved" ? "install.saved" : "install.saved_known")}
+      </p>
+      {found.kind === "saved" && <p class="install-item" data-testid="install-moment-item">{nameOf(found.item)}</p>}
+      <p class="quiet small">{t("install.saved_more")}</p>
+      <div class="row install-done">
+        {found.kind === "saved" && (
+          <a class="btn" href={`/item/${found.item.id}`} data-testid="install-see" onClick={onOk}>{t("install.see")}</a>
+        )}
+        <button class="link small" type="button" data-testid="install-ok" onClick={onOk}>{t("install.ok")}</button>
+      </div>
     </section>
   );
 }
@@ -287,11 +337,10 @@ export function InstallCard() {
   const [saved] = useState(savedOnce);
   const out = where !== "iphone" || iphoneEntryOn();
   const shows = out && showsCard({ platform: where, dismissed: closed, saved, installed: where === "android" && runsInstalled() });
-  // Only a device with the manage tier is shown the account's devices; another one cannot be told that it worked.
-  const { moment, clear } = useShortcut(shows && where === "iphone" && canManage(), true);
+  const { found, late, clear } = useFirstSave(shows && where === "iphone");
   const link = useIcloud(shows && where === "iphone");
   if (!shows) return null;
-  if (moment) return <Done moment={moment} onOk={clear} />;
+  if (found) return <Done found={found} onOk={clear} />;
   // Said once: after that, this device has nothing more to show here.
   if (savedOnce()) return null;
   // Which button it is waits for the site's answer (not for the account's devices), so that it does not show and then change.
@@ -299,7 +348,7 @@ export function InstallCard() {
   return (
     <section class="card install-card stack tight" data-testid="install-card" data-platform={where}>
       <Title />
-      {where === "iphone" ? <IPhone link={link} close={<Close />} /> : <Android close={<Close />} />}
+      {where === "iphone" ? <IPhone link={link} late={late} close={<Close />} /> : <Android close={<Close />} />}
     </section>
   );
 }
@@ -315,7 +364,7 @@ export function InstallSection({ heading = "h2" }: { heading?: "h2" | "h3" }) {
   const out = where !== "iphone" || iphoneEntryOn();
   const here = where === "iphone" && out && savedOnce();
   // The time of the last save is the account's shortcut's; it is only said on a phone that has seen it work.
-  const { devices } = useShortcut(here && canManage());
+  const devices = useDevices(here && canManage());
   const link = useIcloud(where === "iphone" && out);
   if (!out) return null;
   return (

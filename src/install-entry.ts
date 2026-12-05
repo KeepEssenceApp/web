@@ -203,16 +203,71 @@ const keep = (key: string, value: string) => {
     /* storage unavailable: known for this visit only */
   }
 };
+/** How long a press of the button is waited on. After that, an item coming in is no longer taken for its first save. */
+export const PRESS_TTL_MS = 30 * 60 * 1000;
+/** How far the page's clock and the core's may differ when something is taken for "since the button was pressed". */
+export const CLOCK_SLACK_MS = 5000;
+const OWN = "ke.install.own";
+
+/** Whether a kept press still counts at `now`: it is a time, not in the future, and not older than `PRESS_TTL_MS`. */
+export function pressCounts(at: string | null, now: number): boolean {
+  if (!at) return false;
+  const then = Date.parse(at);
+  return Number.isFinite(then) && then <= now + CLOCK_SLACK_MS && now - then <= PRESS_TTL_MS;
+}
 /**
  * When the install button was first pressed on this device and nothing has come in since, as an ISO
- * time; null when it never was. Kept on the device, so that it is still known when the page is
- * loaded again after the owner comes back from the other app.
+ * time; null when it never was, or was too long ago to count. Kept on the device, not in the page:
+ * the owner may come back in another tab, or to a page loaded anew.
  */
-export const pressedAt = (): string | null => keptText(PRESSED);
-/** The button was pressed now. The first press is the one kept: what came in after it counts. */
-export function notePressed(now = new Date()) {
-  if (!pressedAt()) keep(PRESSED, now.toISOString());
+export function pressedAt(now = Date.now()): string | null {
+  const at = keptText(PRESSED);
+  return pressCounts(at, now) ? at : null;
 }
+/** Bumped at each press, so that the card starts looking for what comes in. */
+export const pressed = createStore(0);
+/** The button was pressed now. The first press that still counts is the one kept: what came in after it counts. */
+export function notePressed(now = new Date()) {
+  if (!pressedAt(now.getTime())) {
+    keep(PRESSED, now.toISOString());
+    keep(OWN, "");
+  }
+  pressed.set((n) => n + 1);
+}
+/** The items this page itself saved since the press: they did not come through the Share menu. */
+export const ownSaves = (): string[] => (keptText(OWN) ?? "").split(",").filter(Boolean);
+/** This page saved an item (its own save button, not the Share menu). Only kept while a press is waited on. */
+export function noteOwnSave(id: string | null | undefined) {
+  if (!id || !pressedAt()) return;
+  keep(OWN, [...ownSaves(), id].join(","));
+}
+
+/** What was found to have happened since the press: an item came in, or the shortcut ran and what it saved was already there. */
+export type Found<T> = { kind: "saved"; item: T } | { kind: "known" };
+/**
+ * What happened since the button was pressed at `at`. An item that came in since then, other than
+ * the ones this page saved itself, is the first save: any device that can read Today sees that.
+ * Without one, a shortcut of the account used since then (`devices`, which only the manage tier is
+ * shown; null otherwise) means it saved something that was already there. Null: nothing yet.
+ */
+export function foundSince<T extends { id: string; created_at: string }>(items: T[], devices: Device[] | null, at: string, own: string[] = []): Found<T> | null {
+  const since = new Date(Date.parse(at) - CLOCK_SLACK_MS).toISOString();
+  const item = newestSince(items.filter((i) => !own.includes(i.id)), since);
+  if (item) return { kind: "saved", item };
+  return devices && shortcutSince(devices, since) === "used" ? { kind: "known" } : null;
+}
+
+/** What an item is called where there is room for a few words: its title, else its site, else the host of its address. */
+export function nameOf(item: { title?: string | null; site?: string | null; url?: string | null }): string {
+  if (item.title?.trim()) return item.title.trim();
+  if (item.site?.trim()) return item.site.trim();
+  try {
+    return new URL(item.url ?? "").hostname;
+  } catch {
+    return "";
+  }
+}
+
 /** True once this device has seen the first item come in after the button was pressed. */
 export const savedOnce = (): boolean => keptText(SAVED) === "1";
 export function noteSaved() {

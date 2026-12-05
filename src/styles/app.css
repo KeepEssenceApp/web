@@ -197,7 +197,8 @@ label > .label { margin-bottom: 6px; }
 .install-foot { justify-content: flex-end; }
 .install-ready { margin: 0; }
 .install-saved { font-size: var(--ke-size-item); font-weight: 600; margin: 0; }
-.install-item { font-weight: 500; overflow-wrap: anywhere; }
+.install-item { font-weight: 500; overflow-wrap: anywhere; margin: 0; }
+.install-done { justify-content: space-between; align-items: center; }
 
 /* A few numbers, each over its name: a grid that fills the width it is given. */
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 14px 24px; }

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { GATE_PARAM, IPHONE_ENTRY_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, lastUsed, newestSince, platformOf, shortcutSince, showsCard } from "../src/install-entry";
+import { CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, lastUsed, newestSince, platformOf, shortcutSince, showsCard } from "../src/install-entry";
 import { zh } from "../src/i18n/zh";
 import { en } from "../src/i18n/en";
 import type { Device } from "../src/types";
@@ -154,6 +154,61 @@ describe("install entry: what happened since the button was pressed", () => {
     expect(newestSince(items, "2026-12-05T02:00:06.000Z")?.id).toBe("b");
     expect(newestSince(items, "2026-12-05T02:01:00.000Z")).toBeNull();
     expect(newestSince([], "2026-12-05T02:00:00.000Z")).toBeNull();
+  });
+});
+
+describe("install entry: the first save after the button was pressed", () => {
+  const at = "2026-12-05T02:00:00.000Z";
+  const item = (id: string, created_at: string) => ({ id, created_at, title: id });
+  const before = item("before", "2026-12-05T01:00:00.000Z");
+  const after = item("after", "2026-12-05T02:03:00.000Z");
+  const used = device({ id: "s", client: "shortcut", last_used_at: "2026-12-05T02:03:00.000Z" });
+  const stale = device({ id: "s", client: "shortcut", last_used_at: "2026-12-05T01:00:00.000Z" });
+
+  it("an item that came in since the press is the first save, with no device list at all (any tier sees it)", () => {
+    expect(foundSince([before, after], null, at)).toEqual({ kind: "saved", item: after });
+    expect(foundSince([before, after], [], at)).toEqual({ kind: "saved", item: after });
+    // The newest one, when several came in.
+    expect(foundSince([after, item("later", "2026-12-05T02:04:00.000Z")], null, at)).toMatchObject({ item: { id: "later" } });
+  });
+  it("the clocks may differ by a few seconds, not more", () => {
+    expect(foundSince([item("near", new Date(Date.parse(at) - CLOCK_SLACK_MS + 1).toISOString())], null, at)?.kind).toBe("saved");
+    expect(foundSince([item("far", new Date(Date.parse(at) - CLOCK_SLACK_MS - 1000).toISOString())], null, at)).toBeNull();
+  });
+  it("nothing new, but the account's shortcut ran since: it saved something that was already there", () => {
+    expect(foundSince([before], [used], at)).toEqual({ kind: "known" });
+    expect(foundSince([before], [stale], at)).toBeNull();
+    // A device that is not shown the list goes by new items alone.
+    expect(foundSince([before], null, at)).toBeNull();
+  });
+  it("an item this page saved itself did not come through the Share menu", () => {
+    expect(foundSince([before, after], null, at, ["after"])).toBeNull();
+    expect(foundSince([before, after, item("shared", "2026-12-05T02:02:00.000Z")], null, at, ["after"])).toMatchObject({ item: { id: "shared" } });
+  });
+  it("a press is waited on for half an hour, then no longer", () => {
+    const now = Date.parse(at);
+    expect(PRESS_TTL_MS).toBe(30 * 60 * 1000);
+    expect(pressCounts(at, now)).toBe(true);
+    expect(pressCounts(at, now + PRESS_TTL_MS)).toBe(true);
+    expect(pressCounts(at, now + PRESS_TTL_MS + 1)).toBe(false);
+    expect(pressCounts(null, now)).toBe(false);
+    expect(pressCounts("not a time", now)).toBe(false);
+    // A time far in the future (a clock that was wrong) does not count either.
+    expect(pressCounts(at, now - 60000)).toBe(false);
+  });
+  it("the item is called by its title, else its site, else the host of its address", () => {
+    expect(nameOf({ title: " A title ", site: "example.org", url: "https://example.org/a" })).toBe("A title");
+    expect(nameOf({ title: "", site: "example.org", url: "https://example.org/a" })).toBe("example.org");
+    expect(nameOf({ title: "", site: null, url: "https://www.example.org/a?b=1" })).toBe("www.example.org");
+    expect(nameOf({ title: "", url: null })).toBe("");
+  });
+  it("the press is kept on the device, not in the page, and Today looks when it is loaded and when it comes back to the front", () => {
+    const entry = read("src/install-entry.ts");
+    expect(entry).toMatch(/const PRESSED = "ke\.install\.pressed";/);
+    expect(entry).toMatch(/const SAVED = "ke\.install\.saved";/);
+    const card = read("src/components/InstallEntry.tsx");
+    expect(card).toContain('document.addEventListener("visibilitychange", front)');
+    expect(card).toContain('window.addEventListener("pageshow", front)');
   });
 });
 

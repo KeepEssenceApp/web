@@ -1,6 +1,6 @@
 // The way to install on a phone: one sentence and one large button at the top of Today, and a standing part of Account.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn } from "./helpers";
+import { FAKE, credentialOf, openInbox, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's seed and its set-tier hook");
 test.beforeEach(async ({ request }) => reset(request));
@@ -171,25 +171,17 @@ test.describe("on an iPhone", () => {
     await shot(page, "account-iphone-manage");
   });
 
-  test("an account that already has a shortcut (on some phone): Today has the whole card all the same, drawn without waiting for the device list, and Account has the button; neither says it is installed", async ({ page }) => {
-    // The device list is held back: the card does not wait for it.
-    let let_go!: () => void;
-    const held = new Promise<void>((ok) => (let_go = ok));
-    await page.route("**/v1/devices", async (route) => {
-      await held;
-      const res = await route.fetch();
-      const body = await res.json();
-      body.devices.push({ id: "dev_sc", name: "iPhone", category: "client", client: "shortcut", tier: "save", created_at: new Date().toISOString(), last_used_at: new Date(Date.now() - 180000).toISOString() });
-      await route.fulfill({ response: res, json: body });
-    });
+  test("an account that already has a shortcut (on some phone): Today has the whole card all the same, drawn without asking for the device list, and Account has the button; neither says it is installed", async ({ page }) => {
+    // The card does not wait for the device list: Today does not ask for it at all.
+    let asked = 0;
+    page.on("request", (r) => void (new URL(r.url()).pathname === "/v1/devices" && asked++));
+    await withShortcut(page, () => new Date(Date.now() - 180000).toISOString());
     await signIn(page);
     await todayShown(page);
     await expect(card(page).locator(".install-title")).toHaveText(TITLE);
     await expect(card(page).locator(".install-pitch")).toHaveText(PITCH);
     await expect(card(page).getByTestId("install-main")).toHaveText("安装到 iPhone");
-    let_go();
-    await page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/devices");
-    await expect(card(page).getByTestId("install-main")).toHaveText("安装到 iPhone");
+    expect(asked).toBe(0);
     await expect(page.getByTestId("install-moment")).toHaveCount(0);
     await expect(page.locator(".page.today")).not.toContainText("已经装好");
 
@@ -247,73 +239,145 @@ test.describe("on an iPhone", () => {
     return (await saved.json()).item_id as string;
   };
 
-  for (const how of ["comes back to the front", "is loaded anew"] as const) {
-    test(`the moment it worked: the button was pressed, an item came in through the shortcut, and the page ${how}: it says so with that item, once`, async ({ page, request }) => {
-      let installed = false;
-      await withShortcut(page, () => new Date().toISOString(), () => installed);
-      await signIn(page);
-      await expect(card(page)).toBeVisible();
-      await press(page);
-      // Coming back with nothing changed says nothing.
-      const again = page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/devices");
-      await comeBack(page);
-      await again;
-      await expect(page.getByTestId("install-moment")).toHaveCount(0);
-      await expect(card(page)).toBeVisible();
+  const moment = (page: Page) => page.getByTestId("install-moment");
+  /** The device is made one of the read tier: it is not shown the account's devices. */
+  const readTier = async (page: Page, request: APIRequestContext) => {
+    const res = await request.post("/__test/set-tier", { data: { tier: "read" }, headers: { Authorization: `Bearer ${await credentialOf(page)}` } });
+    expect(res.ok()).toBe(true);
+    await page.reload();
+    await expect(card(page)).toBeVisible();
+  };
 
-      const id = await saveOne(page, request);
-      installed = true;
-      if (how === "is loaded anew") await page.reload();
-      else await comeBack(page);
-      const moment = page.getByTestId("install-moment");
-      await expect(moment).toHaveAttribute("data-kind", "saved");
-      await expect(moment).toContainText("存好了");
-      await expect(moment.getByTestId("install-moment-item")).toHaveAttribute("href", `/item/${id}`);
-      await expect(moment.getByTestId("install-moment-item")).not.toHaveText("");
-      await expect(card(page)).toHaveCount(0);
-      // The list under it has the item too, without a reload.
-      await expect(page.locator(`.page.today [data-item="${id}"]`)).toBeVisible();
-      if (how === "comes back to the front") await shot(page, "today-iphone-saved");
-      // Taken note of: nothing stays in its place, now or on a later visit.
-      await moment.getByTestId("install-ok").click();
-      await expect(moment).toHaveCount(0);
-      await expect(card(page)).toHaveCount(0);
-      await page.reload();
-      await todayShown(page);
-      await expect(card(page)).toHaveCount(0);
-      await expect(page.getByTestId("install-moment")).toHaveCount(0);
-    });
+  for (const tier of ["manage", "read"] as const) {
+    for (const how of ["comes back to the front", "is loaded anew"] as const) {
+      test(`saved: the button was pressed, an item came in, and the page ${how} (${tier} tier): it says so with that item and the way to it, once`, async ({ page, request }) => {
+        await signIn(page);
+        if (tier === "read") await readTier(page, request);
+        await expect(card(page)).toBeVisible();
+        await press(page);
+        // Coming back with nothing changed says nothing.
+        const again = page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/items" && r.request().method() === "GET");
+        await comeBack(page);
+        await again;
+        await expect(moment(page)).toHaveCount(0);
+        await expect(card(page)).toBeVisible();
+
+        const id = await saveOne(page, request);
+        if (how === "is loaded anew") await page.reload();
+        else await comeBack(page);
+        await expect(moment(page)).toHaveAttribute("data-kind", "saved");
+        await expect(moment(page)).toContainText("存好了");
+        await expect(moment(page).getByTestId("install-moment-item")).not.toHaveText("");
+        await expect(moment(page).getByTestId("install-see")).toHaveText("去看看");
+        await expect(moment(page).getByTestId("install-see")).toHaveAttribute("href", `/item/${id}`);
+        await expect(card(page)).toHaveCount(0);
+        expect(await page.evaluate(() => localStorage.getItem("ke.install.saved"))).toBe("1");
+        // The list under it has the item too, without a reload.
+        await expect(page.locator(`.page.today [data-item="${id}"]`)).toBeVisible();
+        if (how === "comes back to the front" && tier === "manage") await shot(page, "today-iphone-saved");
+        // Taken note of: nothing stays in its place, now or on a later visit.
+        await moment(page).getByTestId("install-ok").click();
+        await expect(moment(page)).toHaveCount(0);
+        await expect(card(page)).toHaveCount(0);
+        await page.reload();
+        await todayShown(page);
+        await expect(card(page)).toHaveCount(0);
+        await expect(moment(page)).toHaveCount(0);
+      });
+    }
   }
 
-  test("the shortcut is there since the button was pressed but nothing was saved yet: the page says it is installed and what to do next, also after a reload", async ({ page }) => {
-    let installed = false;
-    await withShortcut(page, () => null, () => installed);
+  test("saved, seen while the page stays in front: it looks every few seconds after the press, with no coming back", async ({ page, request }) => {
     await signIn(page);
     await press(page);
-    installed = true;
-    await comeBack(page);
-    const moment = page.getByTestId("install-moment");
-    await expect(moment).toHaveAttribute("data-kind", "fresh");
-    await expect(moment).toContainText("装好了。现在去任何 App 里点分享，选「存入 KeepEssence」，存第一条试试。");
-    await shot(page, "today-iphone-fresh");
-    await page.reload();
-    await expect(page.getByTestId("install-moment")).toHaveAttribute("data-kind", "fresh");
-    await page.getByTestId("install-moment").getByTestId("install-close").click();
-    await expect(page.getByTestId("install-moment")).toHaveCount(0);
-    await expect(card(page)).toHaveCount(0);
+    const id = await saveOne(page, request);
+    await expect(moment(page).getByTestId("install-see")).toHaveAttribute("href", `/item/${id}`);
   });
 
-  test("the button was never pressed on this device: an item coming in and a shortcut appearing say nothing here", async ({ page, request }) => {
-    let installed = false;
-    await withShortcut(page, () => new Date().toISOString(), () => installed);
+  test("\"take a look\" leads to the item", async ({ page, request }) => {
+    await signIn(page);
+    await press(page);
+    const id = await saveOne(page, request);
+    await comeBack(page);
+    await moment(page).getByTestId("install-see").click();
+    await expect(page).toHaveURL(new RegExp(`/item/${id}$`));
+  });
+
+  test("what the shortcut saved was already there: nothing new comes in, the account's shortcut ran since the press, and the page says it is saved and was here before", async ({ page }) => {
+    let ran = false;
+    await withShortcut(page, () => (ran ? new Date().toISOString() : new Date(Date.now() - 3600000).toISOString()));
+    await signIn(page);
+    await press(page);
+    await comeBack(page);
+    await expect(moment(page)).toHaveCount(0);
+    ran = true;
+    await comeBack(page);
+    await expect(moment(page)).toHaveAttribute("data-kind", "known");
+    await expect(moment(page)).toContainText("存好了，这条之前就在。");
+    await expect(moment(page).getByTestId("install-see")).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.saved"))).toBe("1");
+  });
+
+  test("an item the page saved itself after the press is not taken for the first save", async ({ page }) => {
+    await signIn(page);
+    await press(page);
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.own"))).toBe("");
+    // Saved from the page's own box.
+    await openInbox(page);
+    await page.locator(".inbox-box").fill(`https://example.com/saved-by-the-page-itself-${Date.now()}`);
+    await page.getByTestId("inbox-save").click();
+    await expect(page.locator(".said")).toHaveText("已存入。");
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("ke.install.own"))).toMatch(/\S/);
+    await comeBack(page);
+    await page.goto("/");
+    await todayShown(page);
+    await expect(card(page)).toBeVisible();
+    await expect(moment(page)).toHaveCount(0);
+  });
+
+  test("came back, a minute passed, nothing came in: one calm sentence (nothing is lost, nothing was done wrong) and the same button; pressing it again starts over", async ({ page, request }) => {
+    await page.clock.install();
+    await signIn(page);
+    await press(page);
+    // Still reading the card after pressing: a minute goes by and it says nothing.
+    await page.clock.runFor(70000);
+    await expect(card(page).getByTestId("install-late")).toHaveCount(0);
+    await comeBack(page);
+    await page.clock.runFor(30000);
+    await expect(card(page).getByTestId("install-late")).toHaveCount(0);
+    await page.clock.runFor(40000);
+    await expect(card(page).getByTestId("install-late")).toHaveText("还没看到新存进来的。内容不会丢，也不是你哪里做错了，再点一次试试。");
+    await expect(card(page).getByTestId("install-main")).toHaveText("安装到 iPhone");
+    await expect(card(page).locator(".install-title")).toHaveText(TITLE);
+    await shot(page, "today-iphone-late");
+    await Promise.all([page.waitForEvent("download"), card(page).getByTestId("install-main").click()]);
+    await expect(card(page).getByTestId("install-late")).toHaveCount(0);
+    // It still finds what comes in afterwards.
+    const id = await saveOne(page, request);
+    await comeBack(page);
+    await expect(moment(page).getByTestId("install-see")).toHaveAttribute("href", `/item/${id}`);
+  });
+
+  test("a press from more than half an hour ago is no longer waited on", async ({ page, request }) => {
+    await page.addInitScript(() => localStorage.setItem("ke.install.pressed", new Date(Date.now() - 31 * 60000).toISOString()));
+    await signIn(page);
+    await saveOne(page, request);
+    const again = page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/items" && r.request().method() === "GET").catch(() => null);
+    await page.reload();
+    await again;
+    await todayShown(page);
+    await expect(card(page)).toBeVisible();
+    await expect(moment(page)).toHaveCount(0);
+  });
+
+  test("the button was never pressed on this device: an item coming in says nothing here", async ({ page, request }) => {
     await signIn(page);
     await expect(card(page)).toBeVisible();
     await saveOne(page, request);
-    installed = true;
-    const again = page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/devices");
     await comeBack(page);
-    await again;
-    await expect(page.getByTestId("install-moment")).toHaveCount(0);
+    await page.reload();
+    await todayShown(page);
+    await expect(moment(page)).toHaveCount(0);
     await expect(card(page)).toBeVisible();
   });
 
