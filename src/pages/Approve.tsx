@@ -5,12 +5,14 @@ import { t } from "../i18n";
 import { errText, useLoad } from "../lib";
 import { go } from "../router";
 import { canManage } from "../session";
+import { shortcutReturnUrl, shortcutText } from "../shortcut-return";
 import type { Tier } from "../types";
 
 const ORDER: Tier[] = ["save", "read", "manage"];
 
-/** A manage device allows one of our own clients by its short code. */
-export function Approve({ code }: { code: string }) {
+/** A manage device allows one of our own clients by its short code. `shortcut`: the iPhone shortcut
+ * that opened this page and is to be run back once it is allowed (internal-qa#132). */
+export function Approve({ code, shortcut = null }: { code: string; shortcut?: string | null }) {
   const [typed, setTyped] = useState(code);
   if (!canManage()) return <Standalone><p class="sentence">{t("approve.need_manage")}</p></Standalone>;
   if (!code)
@@ -32,16 +34,31 @@ export function Approve({ code }: { code: string }) {
         </form>
       </Standalone>
     );
-  return <Decide key={code} code={code} />;
+  return <Decide key={code} code={code} shortcut={shortcut} />;
 }
 
-function Decide({ code }: { code: string }) {
+function Decide({ code, shortcut }: { code: string; shortcut: string | null }) {
   const req = useLoad(() => api.codeRequest(code), [code]);
   const [tier, setTier] = useState<Tier | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [fail, setFail] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const r = req.data;
+  // Only the save-only request of our own shortcut is sent back to Shortcuts.
+  const back = shortcut && r?.client === "shortcut" && r.requested_tier === "save" ? shortcutReturnUrl(shortcut, code) : null;
+  const [returning, setReturning] = useState(false);
+
+  const allow = () =>
+    api.approveCode(code, tier ?? r!.requested_tier).then((d) => {
+      if (!back || !shortcut) return t("approve.allowed", { name: d.name });
+      setReturning(true);
+      try {
+        window.location.assign(back);
+      } catch {
+        // The button below does the same when the browser wants a tap first.
+      }
+      return shortcutText("allowed", { name: shortcut });
+    });
 
   const run = (p: Promise<string>) => {
     setBusy(true);
@@ -58,9 +75,15 @@ function Decide({ code }: { code: string }) {
       {done ? (
         <>
           <p class="sentence" data-testid="approve-result">{done}</p>
-          <a class="link" href="/assistants/devices">
-            {t("set.devices")}
-          </a>
+          {returning && back ? (
+            <a class="btn" href={back} data-testid="shortcut-return">
+              {shortcutText("back")}
+            </a>
+          ) : (
+            <a class="link" href="/assistants/devices">
+              {t("set.devices")}
+            </a>
+          )}
         </>
       ) : !r ? (
         <>
@@ -93,7 +116,7 @@ function Decide({ code }: { code: string }) {
           </fieldset>
           {fail && <p class="bad small" role="alert">{fail}</p>}
           <div class="row">
-            <button class="btn" type="button" disabled={busy} onClick={() => run(api.approveCode(code, tier ?? r.requested_tier).then((d) => t("approve.allowed", { name: d.name })))}>
+            <button class="btn" type="button" disabled={busy} onClick={() => run(allow())}>
               {t("approve.allow")}
             </button>
             <button class="btn quiet" type="button" disabled={busy} onClick={() => run(api.denyCode(code).then(() => t("approve.refused")))}>
