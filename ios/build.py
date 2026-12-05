@@ -38,7 +38,15 @@ r7.4 (KE Project, internal-qa#132 c7352397634): the date in the last-result reco
 (action 16) takes the current date as a one-attachment text token string, as the Shortcuts
 editor writes it; the bare token attachment of r7–r7.3 formatted to an empty string (simulator,
 internal-qa#132 c7352320042). It refers
-to the same Date output. Nothing else changes apart from the revision number."""
+to the same Date output. Nothing else changes apart from the revision number.
+r7.5 (KE v2 cto, 2026-12-05): r5–r7.4 kept their files in the Shortcuts folder, which exists only
+in iCloud Drive; on an iPhone with no iCloud account or with iCloud Drive off, the first file
+action (and every later one, reading or saving) ended the run with "The file doesn't exist"
+before anything was sent (first real run of r7.4, iOS 26.0 simulator, action 57). The files now
+live on the phone itself, in On My iPhone › KeepEssence, which every iPhone has; iOS asks once
+whether the shortcut may use that folder. Files written by r5–r7.4 are not read, so a phone that
+approved an earlier revision approves once more. The import question is gone: a fresh import
+always starts with 画面."""
 import argparse
 from contextlib import contextmanager
 import hashlib
@@ -87,12 +95,10 @@ KEY_FAILED = "系统未能生成这次存入的编号。请再运行一次。"
 REFUSED = "未保存：KeepEssence 拒绝了这次存入。"
 DEBUG_NAME = "存入 KeepEssence 调试"
 # What a run without a URL from iOS saves: the first Text action of either shortcut (the
-# preset). Edited in the Shortcuts app; a fresh import takes what is typed in the import
-# question, or 画面 if it is skipped. Anything other than 剪贴板 or 询问 means 画面.
+# preset). Edited in the Shortcuts app; a fresh import starts with 画面 (r7.5: no import
+# question). Anything other than 剪贴板 or 询问 means 画面.
 NO_URL_DEFAULT = "画面"
 PRESETS = ("画面", "剪贴板", "询问")
-# Import question (KE Project c7346154721): a convenience only. If iOS skips it, the preset stays 画面.
-NO_URL_QUESTION = "没收到链接时（比如轻点背面）存什么？只填一个词：画面（默认，存当前画面）、剪贴板（存剪贴板里的链接）或询问（每次让你选）。"
 NO_CLIP_LINK = "剪贴板里没有链接，没有存入。"
 # Preset 剪贴板 only: a duplicate is said in both shortcuts, or an old clipboard link would be
 # "saved" again and again without a word.
@@ -108,12 +114,21 @@ AUTH = "第一次使用或原授权已失效。请在浏览器登录并允许「
 # r7.3: the reminder's second half follows the preset in effect (无网址时, already normalised, so
 # an invalid preset reads as 画面) and lists only the other two.
 AUTH_PRESET = {
-    "画面": "以后没收到链接时（比如轻点背面），会存当前画面。要改成剪贴板或每次询问，在『快捷指令』App 里打开这条指令，改第一行的字。",
-    "剪贴板": "以后没收到链接时（比如轻点背面），会存剪贴板里的链接。要改成画面或每次询问，在『快捷指令』App 里打开这条指令，改第一行的字。",
-    "询问": "以后没收到链接时（比如轻点背面），会每次让你选存什么。要改成画面或剪贴板，在『快捷指令』App 里打开这条指令，改第一行的字。",
+    "画面": "以后没收到链接时（比如轻点背面），会存当前画面。要改成剪贴板或每次询问，在「快捷指令」App 里打开这条指令，改第一行的字。",
+    "剪贴板": "以后没收到链接时（比如轻点背面），会存剪贴板里的链接。要改成画面或每次询问，在「快捷指令」App 里打开这条指令，改第一行的字。",
+    "询问": "以后没收到链接时（比如轻点背面），会每次让你选存什么。要改成画面或剪贴板，在「快捷指令」App 里打开这条指令，改第一行的字。",
 }
 # The second action's last sentence (both shortcuts).
-REIMPORT = "只改本指令；重新导入时，导入问题里填的字就是新预设，跳过就是画面。"
+REIMPORT = "只改本指令；重新下载导入后，这个字回到画面。"
+# r7.5: where the shortcut keeps its own files. Files' local storage ("On My iPhone") is on every
+# iPhone; the Shortcuts folder (the default of the file actions, used by r5–r7.4) is an iCloud
+# Drive container and does not exist without iCloud. Written as the Shortcuts editor writes a
+# folder parameter; the subfolder is made by the first save.
+LOCAL_FILES = {"fileLocation": {"WFFileLocationType": "LocalStorage",
+                                "fileProviderDomainID": "com.apple.FileProvider.LocalStorage",
+                                "relativeSubpath": ""},
+               "filename": "File Provider Storage", "displayName": "On My iPhone"}
+FOLDER = "KeepEssence"
 PAIR_RETRY = "授权还未完成。在浏览器允许后，回到「快捷指令」再运行一次「{name}」即可接着存入。"
 MENU_LINK = "存剪贴板链接"
 MENU_SCREEN = "存当前画面"
@@ -276,8 +291,8 @@ def compose(*parts):
     return text(template, *refs)
 
 
-REVISION = "r7.4"
-# The revision whose action UUIDs every later revision keeps (r7.3, r7.4: web ee716870).
+REVISION = "r7.5"
+# The revision whose action UUIDs every later revision keeps (r7.3–r7.5: web ee716870).
 UUID_REVISION = "r7.2"
 
 
@@ -293,7 +308,6 @@ def build(simulator=False, revision=REVISION, origin=PRODUCTION, variant="releas
     # The preset: the very first action (the first line in the editor), the same in both
     # shortcuts; the comment explaining it comes right after. Normalised once into
     # 无网址时, which is only ever 画面, 剪贴板 or 询问; anything else is 画面.
-    setting_index = len(b.actions)
     setting = b.val(NO_URL_DEFAULT)
     if debug:
         b.add("comment", WFCommentActionText=f"KeepEssence iPhone {revision} 调试版（internal-qa#132）。和「{RELEASE_NAME}」同一套取材和存入逻辑、同一份授权；每次运行结束弹出各阶段和结果，不含网址、截图、剪贴板、授权码或凭据。第一行的字是没收到链接时（比如轻点背面）存什么：画面（默认，只截屏、不读剪贴板）、剪贴板或询问，填别的按画面。" + REIMPORT)
@@ -319,8 +333,8 @@ def build(simulator=False, revision=REVISION, origin=PRODUCTION, variant="releas
     b.set("预设显示", variable("无网址时"))
     with b.when(variable("预设"), 5, text("￼", variable("无网址时"))):
         b.assign("预设显示", "预设无效，按画面")
-    # Simulator mode uses an ephemeral local state fixture because CoreSimulator
-    # does not have the iPhone's iCloud Shortcuts folder. Never build it for a user.
+    # Simulator mode keeps its state in a loopback fixture instead of files (r4–r7.4: CoreSimulator
+    # has no iCloud Shortcuts folder; kept for the fixture-driven cases). Never build it for a user.
     if simulator:
         prefix = b.val(f"ke-{STATE}-simulator")
     else:
@@ -339,11 +353,12 @@ def build(simulator=False, revision=REVISION, origin=PRODUCTION, variant="releas
         return b.add("downloadurl", "Contents of URL", **params)
 
     def load(label):
-        path = text(f"￼-{label}.txt", prefix)
         if simulator:
             payload = request(text(f"{base}/_fixture/￼-{label}.txt", prefix))
             return b.val(text("￼", payload))
-        file = b.add("documentpicker.open", "File", WFGetFilePath=path, WFShowFilePicker=False, WFFileErrorIfNotFound=False)
+        # A file that is not there yet (first run) gives nothing; the run goes on.
+        file = b.add("documentpicker.open", "File", WFFile=LOCAL_FILES, WFGetFilePath=text(f"{FOLDER}/￼-{label}.txt", prefix),
+                     WFShowFilePicker=False, WFFileErrorIfNotFound=False)
         name = f"file:{label}"
         b.assign(name, "—")
         with b.when(file):
@@ -358,13 +373,13 @@ def build(simulator=False, revision=REVISION, origin=PRODUCTION, variant="releas
                   WFHTTPMethod="POST", WFHTTPBodyType="File", WFRequestVariable=attachment(body))
             return
         named = b.add("setitemname", "Renamed Item", WFInput=attachment(body), WFName=path)
-        b.add("documentpicker.save", WFInput=attachment(named), WFAskWhereToSave=False,
-              WFFileDestinationPath=path, WFSaveFileOverwrite=True)
+        b.add("documentpicker.save", WFInput=attachment(named), WFAskWhereToSave=False, WFFolder=LOCAL_FILES,
+              WFFileDestinationPath=text(f"{FOLDER}/￼-{label}.{ext}", prefix), WFSaveFileOverwrite=True)
 
     def load_screen():
         if simulator:
             return request(text(f"{base}/_fixture/￼-screen.jpg", prefix))
-        return b.add("documentpicker.open", "File", WFGetFilePath=text("￼-screen.jpg", prefix),
+        return b.add("documentpicker.open", "File", WFFile=LOCAL_FILES, WFGetFilePath=text(f"{FOLDER}/￼-screen.jpg", prefix),
                      WFShowFilePicker=False, WFFileErrorIfNotFound=False)
 
     def stage(*parts):
@@ -820,10 +835,9 @@ def build(simulator=False, revision=REVISION, origin=PRODUCTION, variant="releas
         "WFWorkflowMinimumClientVersion": 900,
         "WFWorkflowMinimumClientVersionString": "900",
         "WFWorkflowIcon": {"WFWorkflowIconStartColor": icon, "WFWorkflowIconGlyphNumber": 59511},
-        "WFWorkflowImportQuestions": [{
-            "ActionIndex": setting_index, "Category": "Parameter", "ParameterKey": "WFTextActionText",
-            "DefaultValue": NO_URL_DEFAULT, "Text": NO_URL_QUESTION,
-        }],
+        # r7.5: nothing is asked on import (on iOS 27.0 the question page's Add Shortcut did not
+        # respond); the preset is the first line and starts as 画面.
+        "WFWorkflowImportQuestions": [],
         "WFWorkflowTypes": ["ActionExtension", "ReceivesOnScreenContent"],
         "WFWorkflowInputContentItemClasses": ["WFURLContentItem", "WFSafariWebPageContentItem"],
         "WFWorkflowHasShortcutInputVariables": True,
@@ -839,8 +853,8 @@ def build(simulator=False, revision=REVISION, origin=PRODUCTION, variant="releas
 LATEST_SCHEMA = 1
 RELEASED = "2026-12-05"
 NOTES = {
-    "zh": ["「上次结果」记录里的时间不再是空的。"],
-    "en": ["The time in the last-result record is no longer empty."],
+    "zh": ["没开 iCloud 云盘的 iPhone 也能用了；安装时不再多问一步。"],
+    "en": ["Works on an iPhone without iCloud Drive, and installing no longer asks an extra question."],
 }
 
 
