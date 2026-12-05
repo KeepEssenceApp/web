@@ -48,6 +48,7 @@ r7.5 起这些文件改放在手机上的「我的 iPhone › KeepEssence」，r
 | `seq` | 只增不减的整数，主 × 100 + 次（r7.4 是 704，r8 是 800）。比新旧只用它，不比 `revision` 的字 |
 | `released` | 放出日期（`ios/build.py` 的 `RELEASED`，手写） |
 | `release`、`debug` | 正式版、调试版签名件的站内路径（`path`，不转义）、字节数（`bytes`）、SHA-256（`sha256`，小写十六进制） |
+| `icloud` | 可选。正式版「存入 KeepEssence」的 iCloud 分享链接（`https://www.icloud.com/shortcuts/…`）。有这一项，安装按钮走这个链接；没有，走下载（`release.path`）。调试版没有这一项 |
 | `notes.zh`、`notes.en` | 这一版改了什么，一行一条，两种语言条数相同（`ios/build.py` 的 `NOTES`，手写） |
 
 字节数和 SHA-256 由脚本从 `public/ios` 里的两个签名件算，不手填。换了签名件，或改了修订号、日期、说明，都要重写一次：
@@ -59,7 +60,20 @@ python3.11 ios/build.py --latest --check public/ios/latest.json  # 只核对、�
 
 `npm test` 里的 `tests/ios-latest.test.ts` 不用 Python 再核对一遍：`latest.json` 和签名件对不上、修订号和 `REVISION` 对不上、字段多了少了，测试都不过。
 
-出新一版的顺序：改 `REVISION`、`RELEASED`、`NOTES` → 构建 → 签名 → 写 `latest.json`。
+**iCloud 链接（`icloud`）** 脚本算不出来：要有人在「快捷指令」里对这一版的「存入 KeepEssence」点「拷贝 iCloud 链接」，把得到的链接写进 `ios/icloud-link.txt`。
+这个文件只有一行，先写链接是从哪一版拷出来的，空一格，再写链接；脚本把链接原样写进 `latest.json`，不改一个字：
+
+```
+r7.4 https://www.icloud.com/shortcuts/…
+```
+
+- 没有这个文件，`latest.json` 里就没有 `icloud`（现在就是这样）。
+- 链接分享的是拷贝那一刻的指令，所以每出一版都要重新拷一条。文件里的修订号和 `REVISION` 不一样时，脚本不写、报错：要么换成新一版的链接，要么删掉文件。
+- 文件不是「修订号 + 一条 `https://www.icloud.com/shortcuts/` 链接」，脚本也不写、报错。脚本不联网，认不出链接背后是不是这一版，这要拷的人自己对。
+- 试写到别处时用 `--icloud-link 文件` 指另一个文件。
+- 链接是公开的，谁拿到都能装；它是用拷贝的人的 Apple 账号发出去的，发之前要这个账号的主人同意。
+
+出新一版的顺序：改 `REVISION`、`RELEASED`、`NOTES` → 构建 → 签名 →（要走 iCloud 链接的话：导入这一版、拷贝链接、改 `ios/icloud-link.txt`）→ 写 `latest.json`。
 脚本和测试都认不出签名件里装的是哪一版：只改 `REVISION`、不重新签名就重写，`latest.json` 会写着新修订号、指着旧文件。
 
 ## 内容从哪来（两版相同，从上往下，命中一条就停）
