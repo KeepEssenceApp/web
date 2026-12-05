@@ -5,18 +5,21 @@ import {
   deviceOf,
   firstRunUp,
   firstRunView,
+  hasSteps,
   isChromium,
   readFirstRun,
   waysFor,
   writeFirstRun,
   type FirstRun as Kept,
   type FirstRunView,
+  type StepWay,
   type Way,
 } from "../first-run";
 import { t, type Key } from "../i18n";
 import { canManage, session } from "../session";
 import { useStore } from "../store";
 import { inboxControls, useBoxOpen } from "./Inbox";
+import { AndroidWay } from "./InstallEntry";
 import { Sheet } from "./ui";
 
 // Kept in the browser's storage; where that is unavailable, for as long as the page is open.
@@ -43,7 +46,13 @@ export interface Run {
   offered: Way[];
   /** The layer has made way for the page's own save controls, for as long as this page is open. Nothing is kept. */
   aside: boolean;
-  pick(way: Way): void;
+  /**
+   * The layer is on the page at this moment: there is one to show, it has not made way, and it did not have to wait for
+   * the page's box to be shut. The page goes by this, not by `view`: what gives way to the layer (the install card)
+   * is back as soon as the layer is not there.
+   */
+  up: boolean;
+  pick(way: StepWay): void;
   back(): void;
   close(): void;
   stepAside(): void;
@@ -60,10 +69,17 @@ export function useFirstRun(fresh: boolean): Run {
     setKept({ user, state: next });
   };
   const offered = waysFor({ device: deviceOf(navigator.userAgent, navigator.maxTouchPoints), chromium: isChromium(navigator.userAgent), manage: canManage() });
+  const view = firstRunView({ fresh, state, offered });
+  // The layer does not come over the box the user has open on the page: it waits until the box is shut, and comes then
+  // as it always does (`firstRunUp`). Decided at each drawing, from what is on the page then.
+  const boxOpen = useBoxOpen();
+  const up = useRef(false);
+  up.current = firstRunUp({ due: view.view !== "none" && !aside, boxOpen, up: up.current });
   return {
-    view: firstRunView({ fresh, state, offered }),
+    view,
     offered,
     aside,
+    up: up.current,
     pick: (way) => put({ closed: false, way }),
     back: () => put({ closed: false, way: null }),
     close: () => put({ closed: true, way: state.way }),
@@ -71,9 +87,8 @@ export function useFirstRun(fresh: boolean): Run {
   };
 }
 
-const STEPS: Record<Way, Key[]> = {
+const STEPS: Record<StepWay, Key[]> = {
   web: ["first.web.1", "first.web.2"],
-  android_share: ["first.android_share.1", "first.android_share.2", "first.android_share.3"],
   extension: ["first.extension.1", "first.extension.2", "first.extension.3", "first.extension.4"],
 };
 
@@ -81,20 +96,17 @@ const STEPS: Record<Way, Key[]> = {
  * The first-run layer: on an account that has never saved anything, one layer of its own over Today (centred on a wide
  * screen, a sheet from the bottom on a phone) that leads one way to the first save. It lists only the ways that are usable
  * on this device, shows the steps of the one that was picked and of no other, and is not shown again once it was closed
- * here or the account has its first item. It opens by itself, so it holds no field and never takes the keyboard (B5); the
- * save itself is done by the page's own two controls, which this layer only presses. For the same reason it does not
- * come while the user has the page's box open: it waits for the box to be shut, and a save from the box ends it.
+ * here or the account has its first item. On an Android phone the first way has no steps to show: it is the install
+ * card's own button, in the list itself, and one press of it is the browser's install (UX final of 2026-12-05). The
+ * layer opens by itself, so it holds no field and never takes the keyboard (B5); the save itself is done by the page's
+ * own two controls, which this layer only presses. For the same reason it does not come while the user has the page's
+ * box open: it waits for the box to be shut, and a save from the box ends it.
  */
 export function FirstRun({ run }: { run: Run }) {
   // The user has pressed one of the two save controls in the layer. Where the focus was before the layer came no longer
   // counts: it is the box's, or the big button's once the clipboard has been saved, and the layer does not give it back.
   const pressed = useRef(false);
-  // The layer does not come over the box the user has open on the page: it waits until the box is shut, and comes then
-  // as it always does (`firstRunUp`). Decided at each drawing, from what is on the page then.
-  const boxOpen = useBoxOpen();
-  const up = useRef(false);
-  up.current = firstRunUp({ due: run.view.view !== "none" && !run.aside, boxOpen, up: up.current });
-  if (run.view.view === "none" || !up.current) return null;
+  if (run.view.view === "none" || !run.up) return null;
   const way = run.view.view === "way" ? run.view.way : null;
   const several = run.offered.length > 1;
   // Each press of a save control is the user's own, and is handed on within it: the browser gives the clipboard, and the
@@ -115,14 +127,21 @@ export function FirstRun({ run }: { run: Run }) {
               {t("first.pick")}
             </h3>
             <ul class="first-ways" aria-labelledby="first-pick">
-              {run.offered.map((w) => (
-                <li key={w}>
-                  <button class="first-way" type="button" data-way={w} onClick={() => run.pick(w)}>
-                    <b>{t(`first.way.${w}`)}</b>
-                    <span class="quiet small">{t(`first.way.${w}.about`)}</span>
-                  </button>
-                </li>
-              ))}
+              {run.offered.map((w) =>
+                hasSteps(w) ? (
+                  <li key={w}>
+                    <button class="first-way" type="button" data-way={w} onClick={() => run.pick(w)}>
+                      <b>{t(`first.way.${w}`)}</b>
+                      <span class="quiet small">{t(`first.way.${w}.about`)}</span>
+                    </button>
+                  </li>
+                ) : (
+                  // The Android way is done here, in the list: the install card's own part, and nothing to go into.
+                  <li key={w} class="first-install" data-way={w}>
+                    <AndroidWay />
+                  </li>
+                ),
+              )}
             </ul>
           </>
         ) : (

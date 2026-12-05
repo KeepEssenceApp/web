@@ -222,8 +222,12 @@ function useIcloud(on: boolean): string | null | undefined {
   return link;
 }
 
-/** The folded part under the button: closed until asked for; `open` opens it (the button was pressed and what comes next is in here). */
-function Help({ open = false, close, children }: { open?: boolean; close?: ComponentChildren; children: ComponentChildren }) {
+/**
+ * The folded part under the button: closed until asked for; `open` opens it (the button was pressed and what comes
+ * next is in here). Where `open` is a count of such presses, each new one opens it again: the owner may have folded
+ * it in between, and a press that again has nothing else to show must not look as if it did nothing.
+ */
+function Help({ open = false, close, children }: { open?: boolean | number; close?: ComponentChildren; children: ComponentChildren }) {
   const box = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (!open || !box.current) return;
@@ -332,16 +336,28 @@ function IPhone({ link, ready, waits, late, close }: { link: string | null; read
   );
 }
 
+/** What the Android phone's part says once it is installed. */
+const AndroidDone = () => (
+  <p class="small" role="status" data-testid="install-done">{t("install.android_done")}</p>
+);
+
 /** The Android phone's part: the browser's own install, by one button; where it is in the menu is in the fold. */
 function Android({ close }: { close?: ComponentChildren }) {
   const prompt = useStore(installPrompt);
   const done = useStore(installedNow);
-  // Pressed with nothing to show: the fold opens with the other way.
-  const [stuck, setStuck] = useState(false);
+  // How often the button was pressed with nothing shown for it: each time the fold opens with the other way.
+  const [stuck, setStuck] = useState(0);
+  const noPrompt = () => setStuck((n) => n + 1);
+  // The browser's prompt where it has offered one. It may still refuse to show it (it withdrew the offer): that press
+  // gets the other way too. A prompt that was shown and answered "no" was the owner's answer, and nothing is added to it.
+  const press = () => {
+    if (!prompt) return noPrompt();
+    void askInstall().then((shown) => shown || noPrompt());
+  };
   if (done) {
     return (
       <>
-        <p class="small" role="status" data-testid="install-done">{t("install.android_done")}</p>
+        <AndroidDone />
         {close}
       </>
     );
@@ -350,16 +366,34 @@ function Android({ close }: { close?: ComponentChildren }) {
     <>
       <p class="install-pitch">{t("install.pitch")}</p>
       {/* A browser that has not offered its own prompt cannot be made to: the button then opens the other way. */}
-      <button class="btn install-button" type="button" data-testid="install-android" data-prompt={prompt ? "offered" : "none"} onClick={() => (prompt ? void askInstall() : setStuck(true))}>
+      <button class="btn install-button" type="button" data-testid="install-android" data-prompt={prompt ? "offered" : "none"} onClick={press}>
         {t("install.button_android")}
       </button>
       <Help open={stuck} close={close}>
-        {stuck && <p class="small" role="status" data-testid="install-stuck">{t("install.android_stuck")}</p>}
+        {stuck > 0 && <p class="small" role="status" data-testid="install-stuck">{t("install.android_stuck")}</p>}
         <ol class="install-steps quiet small">
           <li>{t("install.android_step1")}</li>
           <li>{t("install.android_step2")}</li>
         </ol>
       </Help>
+    </>
+  );
+}
+
+/**
+ * The Android phone's part as the first way of the first-run layer (web#87; UX final of 2026-12-05): the card's own
+ * heading, sentence, button and fold, the same ones, so that the layer does not teach by hand what one press does. It
+ * has nothing to put it off by: the layer has its own way to be closed, and closing that does not close the card.
+ * Once it is installed, only that is said: installed in this visit, or before it, when the page runs as the installed
+ * app (there the card is not drawn at all, so the layer looks for itself).
+ */
+export function AndroidWay() {
+  const done = useStore(installedNow);
+  if (done || runsInstalled()) return <AndroidDone />;
+  return (
+    <>
+      <p class="install-title">{t("install.card_title")}</p>
+      <Android />
     </>
   );
 }

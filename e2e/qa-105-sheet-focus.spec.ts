@@ -58,6 +58,7 @@ const SAY = {
     handled: "今天处理过的",
     restore: "挽回",
     queue: "加入深挖队列",
+    installHelp: "装不上？",
   },
   en: {
     close: "Close",
@@ -76,6 +77,7 @@ const SAY = {
     handled: "Handled today",
     restore: "Restore",
     queue: "Add to the deep-dive queue",
+    installHelp: "Can’t install it?",
   },
 } as const;
 
@@ -179,7 +181,11 @@ async function freshOnWeb(page: Page, request: APIRequestContext, lang: Lang) {
   await expect(sheet(page)).toBeFocused();
 }
 
-const waysOn = (isMobile: boolean) => ["way:web", isMobile ? "way:android_share" : "way:extension"];
+/**
+ * The stops of the choice between Close and the link to Getting started. On a computer, the two ways. On an Android
+ * phone the first way is the install card's own part, in the list itself: its button and its fold, and then this page.
+ */
+const waysOn = (isMobile: boolean, lang: Lang) => (isMobile ? ["install-android", `summary:${SAY[lang].installHelp}`, "way:web"] : ["way:web", "way:extension"]);
 
 /**
  * Enter on a control of the layer does that control's own job (Project 7386269169, point 4), and nothing behind the
@@ -192,6 +198,15 @@ async function enterDoesItsJob(page: Page, request: APIRequestContext, context: 
     await expect(layer(page)).toHaveCount(0);
     // It came by itself: nothing had the focus before it, and nothing has it now.
     expect((await focusAt(page)).name).toBe("nothing");
+    await nothingBehindPressed(page, request, "/", items);
+  } else if (on === "install-android") {
+    await page.keyboard.press("Enter");
+    // This browser has no prompt on offer: the fold opens with where the install is, in the layer, and the layer stays
+    // on the choice. Nothing is gone into.
+    await expect(layer(page).getByTestId("install-stuck")).toBeVisible();
+    await expect(layer(page).getByTestId("install-help")).toHaveAttribute("open", "");
+    await expect(layer(page)).toHaveAttribute("data-view", "choose");
+    await expect(page.getByTestId("install-android")).toBeFocused();
     await nothingBehindPressed(page, request, "/", items);
   } else if (on.startsWith("way:")) {
     await page.keyboard.press("Enter");
@@ -255,14 +270,14 @@ for (const lang of LANGS) {
   test.describe(`the first-run layer (${lang})`, () => {
     test("choosing a way: Tab goes round the layer's own controls from the moment it opens", async ({ page, request, isMobile }) => {
       await fresh(page, request, lang);
-      expect(await round(page, "Tab", "the choice")).toEqual([closeOf(lang), ...waysOn(isMobile), "link:/start"]);
+      expect(await round(page, "Tab", "the choice")).toEqual([closeOf(lang), ...waysOn(isMobile, lang), "link:/start"]);
       await outOfReach(page, BEHIND_TODAY);
       await nothingBehindPressed(page, request, "/", 0);
     });
 
     test("choosing a way: Shift+Tab goes round them the other way, the first press to the last of them", async ({ page, request, isMobile }) => {
       await fresh(page, request, lang);
-      expect(await round(page, "Shift+Tab", "the choice")).toEqual(["link:/start", ...waysOn(isMobile).reverse(), closeOf(lang)]);
+      expect(await round(page, "Shift+Tab", "the choice")).toEqual(["link:/start", ...waysOn(isMobile, lang).reverse(), closeOf(lang)]);
       await outOfReach(page, BEHIND_TODAY);
       await nothingBehindPressed(page, request, "/", 0);
     });
@@ -304,7 +319,9 @@ for (const lang of LANGS) {
         const on = (await sevenTabs(page, view))[6];
         info.annotations.push({ type: "the seventh Tab is on", description: on });
         console.log(`[seventh Tab] ${info.project.name}, ${lang}, ${view}: ${on}`);
-        expect(on).toBe(view === "the choice" ? waysOn(info.project.name === "phone")[1] : "first-paste");
+        // The choice: the round is Close, the ways, the link; the seventh Tab is that many steps on from where it began.
+        const choice = [closeOf(lang), ...waysOn(info.project.name === "phone", lang), "link:/start"];
+        expect(on).toBe(view === "the choice" ? choice[6 % choice.length] : "first-paste");
         await enterDoesItsJob(page, request, context, lang, on);
       });
     }
