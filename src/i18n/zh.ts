@@ -509,7 +509,7 @@ export const zh = {
   "account.storage_used": "已用 {used} / {total}",
   "account.storage_under": "不到 1 MB",
   "account.storage_near": "快满了。满了以后，新的图片和文件存不进来。",
-  "account.storage_full": "空间满了，新的图片和文件存不进来。删掉几条带图片或文件的条目，就能再存。",
+  "account.storage_full": "空间满了，新的图片和文件存不进来。删掉一些带图片或文件的条目，腾出空间就能再存。",
   "account.data_in": "下载的文件里有：你的规则和各项选择、每一份每日摘要、每一篇笔记连同出处和来源、每一条还在的条目连同解读。",
   "account.data_out": "里面没有：已经删除的条目，和文件本身的内容。文件只列出名称、类型和大小，要到它所在的条目里单独下载。",
   "account.download_data": "下载我的数据",

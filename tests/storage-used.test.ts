@@ -1,5 +1,5 @@
 // core#97: the account page's line for how much of the storage is used. The rules are KE v2 用户体验's and
-// KE Market's (comments on core#97, then web#124): whole MB up to 999, GB with one decimal from 1000 MB on,
+// KE Market's (comments on core#97, then web#124): whole MB under 1 GB, GB with one decimal from 1 GB on,
 // "less than 1 MB" instead of 0, no percentage, none of the words for a limit; a small line from nine tenths on.
 import { describe, expect, it } from "vitest";
 import { en } from "../src/i18n/en";
@@ -33,18 +33,17 @@ describe("core#97: how much storage is used, as one line", () => {
     expect(line("zh", 1000 * 1000)).toBe("已用 不到 1 MB / 1 GB"); // a decimal megabyte is under 1 MB here
     expect(line("zh", 320 * MB + MB - 1)).toBe("已用 320 MB / 1 GB");
     // One byte short of full is not "1 GB", and "1.0 GB" is not written before a whole GB is in use.
-    expect(line("zh", GB - 1)).toBe("已用 0.9 GB / 1 GB");
-    expect(line("en", GB - 1)).toBe("0.9 GB of 1 GB used");
+    expect(line("zh", GB - 1)).toBe("已用 1023 MB / 1 GB");
+    expect(line("en", GB - 1)).toBe("1,023 MB of 1 GB used");
     expect(line("zh", 1.19 * GB)).toBe("已用 1.1 GB / 1 GB");
   });
 
-  it("MB go up to 999; from 1000 MB on it is GB, so what is used never has a thousands mark", () => {
-    expect(line("zh", 999 * MB + MB - 1)).toBe("已用 999 MB / 1 GB");
-    expect(line("en", 999 * MB + MB - 1)).toBe("999 MB of 1 GB used");
-    expect(line("zh", 1000 * MB)).toBe("已用 0.9 GB / 1 GB");
-    expect(line("en", 1000 * MB)).toBe("0.9 GB of 1 GB used");
-    expect(line("en", 1023 * MB, 5 * GB)).toBe("0.9 GB of 5 GB used");
-    for (let mb = 0; mb <= 3000; mb += 7) expect(line("en", mb * MB + 5, 5 * GB)).not.toMatch(/,|\d{4}/);
+  it("under 1 GB it stays in MB, so the number never goes down as more is stored; English has the comma", () => {
+    expect(line("zh", 999 * MB)).toBe("已用 999 MB / 1 GB");
+    expect(line("zh", 1000 * MB)).toBe("已用 1000 MB / 1 GB");
+    expect(line("en", 1000 * MB)).toBe("1,000 MB of 1 GB used");
+    expect(line("en", 1023 * MB, 5 * GB)).toBe("1,023 MB of 5 GB used");
+    expect(line("zh", 1024 * MB, 5 * GB)).toBe("已用 1.0 GB / 5 GB");
   });
 
   it("the small line: none under nine tenths, 'near' from nine tenths, 'full' from the total on, counted on the bytes", () => {
@@ -62,9 +61,11 @@ describe("core#97: how much storage is used, as one line", () => {
     expect(level(9, 10)).toBe("near");
   });
 
-  it("the small line's Chinese, word for word (用户体验, web#124)", () => {
+  it("the small line, word for word (用户体验 and Market, web#124, third version)", () => {
     expect(zh["account.storage_near"]).toBe("快满了。满了以后，新的图片和文件存不进来。");
-    expect(zh["account.storage_full"]).toBe("空间满了，新的图片和文件存不进来。删掉几条带图片或文件的条目，就能再存。");
+    expect(zh["account.storage_full"]).toBe("空间满了，新的图片和文件存不进来。删掉一些带图片或文件的条目，腾出空间就能再存。");
+    expect(en["account.storage_near"]).toBe("Your storage is almost full. Once it’s full, new images and files can’t be saved.");
+    expect(en["account.storage_full"]).toBe("Your storage is full, so new images and files can’t be saved. Delete some items with images or files to make room, and you can save again.");
   });
 
   it("what is used is not capped at the total", () => {

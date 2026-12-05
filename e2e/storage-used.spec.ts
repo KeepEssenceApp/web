@@ -15,7 +15,7 @@ async function asReadDevice(page: Page, request: APIRequestContext) {
 }
 
 const NEAR = "快满了。满了以后，新的图片和文件存不进来。";
-const FULL = "空间满了，新的图片和文件存不进来。删掉几条带图片或文件的条目，就能再存。";
+const FULL = "空间满了，新的图片和文件存不进来。删掉一些带图片或文件的条目，腾出空间就能再存。";
 
 test("manage tier: the line is under 'your data', in its forms, with the small line from nine tenths on", async ({ page, request }) => {
   await signIn(page);
@@ -26,10 +26,10 @@ test("manage tier: the line is under 'your data', in its forms, with the small l
   await expect(hint).toHaveCount(0);
   for (const [used, text, small] of [
     [0, "已用 不到 1 MB / 1 GB", null],
-    [999 * MB, "已用 999 MB / 1 GB", NEAR],
+    [1000 * MB, "已用 1000 MB / 1 GB", NEAR],
     [GB * 0.9 - 1, "已用 921 MB / 1 GB", null],
     [GB * 0.9, "已用 921 MB / 1 GB", NEAR],
-    [GB - 1, "已用 0.9 GB / 1 GB", NEAR],
+    [GB - 1, "已用 1023 MB / 1 GB", NEAR],
     [GB, "已用 1.0 GB / 1 GB", FULL],
     [GB + 200 * MB, "已用 1.1 GB / 1 GB", FULL],
   ] as const) {
@@ -75,7 +75,7 @@ test("read tier: this device with the way out, the language, then your data: the
   await expect(data.locator("p")).toHaveText(["已用 1.0 GB / 1 GB", FULL, "下载数据和删除账户，要用管理档的设备。"]);
 });
 
-test("English: '320 MB of 1 GB used', 'Less than 1 MB of 1 GB used', and '0.9 GB' one byte short of full", async ({ page, request }) => {
+test("English: '320 MB of 1 GB used', 'Less than 1 MB of 1 GB used', a comma in 1,023, and the small lines", async ({ page, request }) => {
   await reset(request, { account_lang: "en" });
   await signIn(page);
   await page.goto("/assistants/account");
@@ -86,7 +86,12 @@ test("English: '320 MB of 1 GB used', 'Less than 1 MB of 1 GB used', and '0.9 GB
   await expect(line).toHaveText("Less than 1 MB of 1 GB used");
   await storage(request, { used_bytes: GB - 1 });
   await page.reload();
-  await expect(line).toHaveText("0.9 GB of 1 GB used");
+  await expect(line).toHaveText("1,023 MB of 1 GB used");
+  await expect(page.getByTestId("storage-hint")).toHaveText("Your storage is almost full. Once it’s full, new images and files can’t be saved.");
+  await storage(request, { used_bytes: GB + 200 * MB });
+  await page.reload();
+  await expect(line).toHaveText("1.1 GB of 1 GB used");
+  await expect(page.getByTestId("storage-hint")).toHaveText("Your storage is full, so new images and files can’t be saved. Delete some items with images or files to make room, and you can save again.");
 });
 
 test("a core that sends no storage numbers: no line, nothing said to have failed", async ({ page, request }) => {
