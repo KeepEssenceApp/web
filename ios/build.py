@@ -836,7 +836,11 @@ def build(simulator=False, revision=REVISION, origin=PRODUCTION, variant="releas
 # https://keepessence.app/ios/latest.json says which signed pair is in public/ios. The install page
 # reads it, and from r8 the shortcut's own update check. The date and the notes are written here by
 # hand with each revision; the sizes and SHA-256 are always read from the signed files themselves.
+# The iCloud share link is the one thing nothing here can work out: a person copies it in Shortcuts
+# ("Copy iCloud Link") and puts it in ios/icloud-link.txt; with no such file latest.json has no `icloud`.
 LATEST_SCHEMA = 1
+ICLOUD_LINK = Path(__file__).with_name("icloud-link.txt")
+ICLOUD = r"https://www\.icloud\.com/shortcuts/[0-9A-Za-z]+"
 RELEASED = "2026-12-05"
 NOTES = {
     "zh": ["「上次结果」记录里的时间不再是空的。"],
@@ -853,7 +857,24 @@ def sequence(revision):
     return int(parts[1]) * 100 + int(parts[2] or 0)
 
 
-def latest(folder, revision=REVISION):
+def icloud_link(file=ICLOUD_LINK, revision=REVISION):
+    """The iCloud share link of 「存入 KeepEssence」 as `file` gives it, or None when there is no such
+    file. The file is one line, the revision the link was made from and the link: `r7.4 https://www.icloud.com/shortcuts/…`.
+    A link shares the shortcut as it was when the link was made, so each revision needs a new one;
+    the revision in the file is how a link left over from the revision before is caught."""
+    if not file.is_file():
+        return None
+    words = file.read_text(encoding="utf-8").split()
+    if len(words) != 2 or not re.fullmatch(ICLOUD, words[1]):
+        raise ValueError(f"{file} must be one line, the revision and the link: "
+                         f"{revision} https://www.icloud.com/shortcuts/… (delete the file when there is no link)")
+    if words[0] != revision:
+        raise ValueError(f"{file} holds the link made from {words[0]}, not from {revision}: "
+                         f"copy a new iCloud link from Shortcuts, or delete the file")
+    return words[1]
+
+
+def latest(folder, revision=REVISION, link_file=ICLOUD_LINK):
     """What latest.json says about the two signed files in `folder` (public/ios)."""
     def signed(name):
         file = folder / f"{name}.shortcut"
@@ -862,6 +883,7 @@ def latest(folder, revision=REVISION):
         if data[:4] != b"AEA1":
             raise ValueError(f"{file} is not a signed shortcut (sign it first, see ios/README.md)")
         return {"path": f"/ios/{name}.shortcut", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    link = icloud_link(link_file, revision)
     return {
         "schema": LATEST_SCHEMA,
         "revision": revision,
@@ -869,13 +891,15 @@ def latest(folder, revision=REVISION):
         "released": RELEASED,
         "release": signed(RELEASE_NAME),
         "debug": signed(DEBUG_NAME),
+        # Optional, and written exactly as given: without it the install button downloads the file.
+        **({"icloud": link} if link else {}),
         "notes": NOTES,
     }
 
 
-def latest_text(folder, revision=REVISION):
+def latest_text(folder, revision=REVISION, link_file=ICLOUD_LINK):
     """latest.json as it is written: UTF-8, names not escaped, the same bytes for the same files."""
-    return json.dumps(latest(folder, revision), ensure_ascii=False, indent=2) + "\n"
+    return json.dumps(latest(folder, revision, link_file), ensure_ascii=False, indent=2) + "\n"
 
 
 if __name__ == "__main__":
@@ -890,14 +914,19 @@ if __name__ == "__main__":
                         help="Build nothing: write latest.json (the output) for the two signed files in the same folder")
     parser.add_argument("--check", action="store_true",
                         help="With --latest, write nothing: fail unless latest.json already says what the signed files are")
+    parser.add_argument("--icloud-link", type=Path, default=ICLOUD_LINK, metavar="FILE",
+                        help="With --latest: the file that gives the iCloud share link (default ios/icloud-link.txt; "
+                             "no such file, no `icloud` in latest.json)")
     args = parser.parse_args()
     if args.check and not args.latest:
         parser.error("--check goes with --latest")
+    if args.icloud_link != ICLOUD_LINK and not args.latest:
+        parser.error("--icloud-link goes with --latest")
     if args.latest:
         if args.variant != "release" or args.origin != PRODUCTION or args.simulator_fixture:
             parser.error("--latest describes the signed pair as it is; it takes no --variant, --origin or --simulator-fixture")
         try:
-            wanted = latest_text(args.output.parent, args.revision)
+            wanted = latest_text(args.output.parent, args.revision, args.icloud_link)
         except (OSError, ValueError) as problem:
             sys.exit(f"latest.json not written: {problem}")
         if not args.check:

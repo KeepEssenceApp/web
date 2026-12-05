@@ -2,7 +2,8 @@
 // shortcuts is in `public/ios`: the install page reads it, and from r8 the shortcut's own update check.
 // `python3.11 ios/build.py --latest public/ios/latest.json` writes it from the signed files. This checks, without
 // Python, that the committed file still says what the committed files are, so a re-signed shortcut or a new
-// revision cannot go out beside an old latest.json.
+// revision cannot go out beside an old latest.json. The one optional field, `icloud`, is there only when
+// `ios/icloud-link.txt` gives the link for this revision.
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -21,10 +22,14 @@ const constant = (name: string) => {
 };
 /** The two files, by the key latest.json lists them under and the name the shortcut is imported as. */
 const FILES = { release: constant("RELEASE_NAME"), debug: constant("DEBUG_NAME") } as const;
+/** `ios/icloud-link.txt`, when someone has put the iCloud share link there: the revision it was copied from, then the link. */
+const LINK = path.join(ROOT, "ios", "icloud-link.txt");
+const link = fs.existsSync(LINK) ? fs.readFileSync(LINK, "utf8").trim().split(/\s+/) : null;
 
 describe("public/ios/latest.json", () => {
   it("has the agreed fields in the agreed order, and nothing else", () => {
-    expect(Object.keys(latest)).toEqual(["schema", "revision", "seq", "released", "release", "debug", "notes"]);
+    const optional = link ? ["icloud"] : [];
+    expect(Object.keys(latest)).toEqual(["schema", "revision", "seq", "released", "release", "debug", ...optional, "notes"]);
     expect(latest.schema).toBe(1);
     expect(latest.released).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(new Date(`${latest.released}T00:00:00Z`).toISOString().slice(0, 10)).toBe(latest.released);
@@ -51,6 +56,18 @@ describe("public/ios/latest.json", () => {
       expect(entry.sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
     });
   }
+
+  it("gives the iCloud link only when ios/icloud-link.txt holds one copied from this revision, and then that link as it is", () => {
+    if (!link) {
+      expect(latest).not.toHaveProperty("icloud");
+      return;
+    }
+    expect(link).toHaveLength(2);
+    // A link shares the shortcut as it was when the link was copied, so one left over from another revision must not go out.
+    expect(link[0]).toBe(constant("REVISION"));
+    expect(link[1]).toMatch(/^https:\/\/www\.icloud\.com\/shortcuts\/[0-9A-Za-z]+$/);
+    expect(latest.icloud).toBe(link[1]);
+  });
 
   it("says what changed in both languages, one line each, with no empty line", () => {
     for (const lang of ["zh", "en"] as const) {
