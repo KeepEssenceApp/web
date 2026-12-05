@@ -539,3 +539,25 @@ export function InstallSection({ heading = "h2" }: { heading?: "h2" | "h3" }) {
     </section>
   );
 }
+
+/**
+ * On the approval page, once "Allow" was pressed for the shortcut's own save (at `since`): the
+ * shortcut is run back and saves what was shared, and the owner, coming back to the browser, finds
+ * this page in front. What the page had (`children`: that it is allowed, and the way back to
+ * Shortcuts) stays until the item is seen to have come in; then it says "saved", with the item and
+ * one large button to Today. It also counts as this phone having seen it work.
+ */
+export function SavedAfterAllow({ since, children }: { since: string; children: ComponentChildren }) {
+  const { found } = useFirstSave(true, () => since, true);
+  if (!found) return <>{children}</>;
+  return (
+    <div class="stack" role="status" data-testid="approve-saved" data-kind={found.kind}>
+      <p class="install-saved">
+        <span aria-hidden="true">✓ </span>
+        {t(found.kind === "saved" ? "install.saved" : "install.saved_known")}
+      </p>
+      {found.kind === "saved" && <p class="install-item" data-testid="approve-saved-item">{nameOf(found.item)}</p>}
+      <a class="btn install-button" href="/" data-testid="approve-see">{t("install.see")}</a>
+    </div>
+  );
+}

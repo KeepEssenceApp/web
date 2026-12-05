@@ -699,6 +699,117 @@ test.describe("the approval page, reached from the shortcut", () => {
   });
 });
 
+test.describe("the approval page, after Allow was pressed for the shortcut's save", () => {
+  test.use({ userAgent: IPHONE });
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's screen"));
+  const code = async (request: APIRequestContext, client = "shortcut", tier = "save") =>
+    (await (await request.post("/__test/device-code", { data: { device_name: "KeepEssence iPhone", client, requested_tier: tier } })).json()).code as string;
+  const save = async (page: Page, request: APIRequestContext, url: string) => {
+    const saved = await request.post("/v1/items", { data: { kind: "link", url }, headers: { Authorization: `Bearer ${await credentialOf(page)}`, "Idempotency-Key": `e2e-${Date.now()}-${Math.random()}` } });
+    expect(saved.ok()).toBe(true);
+    return (await saved.json()).item_id as string;
+  };
+  const saved = (page: Page) => page.getByTestId("approve-saved");
+  const allow = async (page: Page) => {
+    await page.getByRole("button", { name: "允许" }).click();
+    await expect(page.getByTestId("shortcut-return")).toBeVisible();
+  };
+
+  test("until the item comes in the page is as it was (allowed, and the way back to Shortcuts); once it has, the same page says \"saved\" with the item and one large button to Today, and this phone counts as having it", async ({ page, request }) => {
+    await entryOut(page);
+    await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
+    // Saved before Allow: not what this approval let in.
+    await save(page, request, "https://example.org/saved-before-allow");
+    // Longer than the difference allowed between the page's clock and the core's.
+    await page.waitForTimeout(5500);
+    await allow(page);
+    await expect(page.getByTestId("approve-result")).toContainText("已允许");
+    await comeBack(page);
+    await expect(page.getByTestId("shortcut-return")).toBeVisible();
+    await expect(saved(page)).toHaveCount(0);
+
+    const id = await save(page, request, "https://example.org/shared-and-then-allowed");
+    await comeBack(page);
+    await expect(saved(page)).toHaveAttribute("data-kind", "saved");
+    await expect(saved(page).locator(".install-saved")).toHaveText(/存好了$/);
+    await expect(saved(page).getByTestId("approve-saved-item")).toHaveText("example.org");
+    await expect(saved(page).getByTestId("approve-see")).toHaveText("去看看");
+    expect((await saved(page).getByTestId("approve-see").boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    await expect(page.getByTestId("shortcut-return")).toHaveCount(0);
+    await expect(page.getByTestId("approve-result")).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.saved"))).toBe("1");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-saved.png` });
+    await saved(page).getByTestId("approve-see").click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.locator(`.page.today [data-item="${id}"]`)).toBeVisible();
+    // This phone has seen it work: Today has no card.
+    await expect(page.getByTestId("install-card")).toHaveCount(0);
+  });
+
+  test("seen while the page stays in front too; and on a device where the iPhone's entry is not out", async ({ page, request }) => {
+    await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
+    await allow(page);
+    await save(page, request, "https://example.org/in-front");
+    await expect(saved(page).getByTestId("approve-see")).toBeVisible();
+  });
+
+  test("the item is the one \"save your first one\" put in: the page says \"saved\", and Today then has the card that says it is a trial, with \"delete\"", async ({ page, request }) => {
+    await entryOut(page);
+    await page.addInitScript(() => {
+      const at = new Date(Date.now() - 20000).toISOString();
+      if (!localStorage.getItem("ke.install.tried") && !localStorage.getItem("ke.install.trial")) {
+        localStorage.setItem("ke.install.pressed", at);
+        localStorage.setItem("ke.install.tried", at);
+      }
+    });
+    await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
+    await allow(page);
+    const id = await save(page, request, "https://www.keepessence.app/");
+    await comeBack(page);
+    await expect(saved(page)).toHaveAttribute("data-kind", "saved");
+    await expect(saved(page)).not.toContainText("试存");
+    await saved(page).getByTestId("approve-see").click();
+    const trial = page.getByTestId("install-trial");
+    await expect(trial).toContainText("存好了。这是试存的一条，不想留可以删掉。");
+    await expect(trial.getByTestId("install-trial-item")).toHaveAttribute("href", `/item/${id}`);
+    await expect(trial.getByTestId("install-trial-remove")).toHaveText("删掉");
+  });
+
+  test("what was shared was already there: the shortcut ran after Allow and nothing new came in, and the page says it was here before", async ({ page, request }) => {
+    let ran = false;
+    await page.route("**/v1/devices", async (route) => {
+      const res = await route.fetch();
+      const body = await res.json();
+      if (ran) for (const d of body.devices) if (d.client === "shortcut") d.last_used_at = new Date().toISOString();
+      await route.fulfill({ response: res, json: body });
+    });
+    await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
+    await allow(page);
+    await comeBack(page);
+    await expect(saved(page)).toHaveCount(0);
+    ran = true;
+    await comeBack(page);
+    await expect(saved(page)).toHaveAttribute("data-kind", "known");
+    await expect(saved(page)).toContainText("存好了，这条之前就在。");
+    await expect(saved(page).getByTestId("approve-see")).toBeVisible();
+  });
+
+  test("an approval that is not the shortcut's own save is as it was: nothing is looked for", async ({ page, request }) => {
+    await signIn(page, `/approve?code=${await code(request, "extension", "read")}&from=shortcut&name=${encodeURIComponent(NAME)}`);
+    let asked = 0;
+    page.on("request", (r) => void (new URL(r.url()).pathname === "/v1/items" && r.method() === "GET" && asked++));
+    await page.getByRole("button", { name: "允许" }).click();
+    await expect(page.getByTestId("approve-result")).toContainText("已允许");
+    await save(page, request, "https://example.org/not-the-shortcut");
+    await comeBack(page);
+    await page.waitForTimeout(500);
+    await expect(saved(page)).toHaveCount(0);
+    await expect(page.getByTestId("shortcut-return")).toHaveCount(0);
+    expect(asked).toBe(0);
+  });
+});
+
 test.describe("on an Android phone", () => {
   test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "the phone project is an Android phone"));
 
