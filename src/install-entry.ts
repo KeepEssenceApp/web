@@ -104,6 +104,12 @@ export function shortcutSince(devices: Device[], since: string): "used" | "new" 
  * read, and for a picture nothing else sets that mark.
  */
 export const savedScreen = (item: { kind?: string; content_unavailable?: boolean }): boolean => item.kind === "image" && !item.content_unavailable;
+/**
+ * Whether what came in is a picture without its bytes: the account had no room for it, and the core saved an empty
+ * entry in its place, named only by the words for "nothing could be read". For a picture nothing else sets that mark.
+ * A core that refuses such a save makes no entry at all, so nothing is seen to come in and this is never so.
+ */
+export const pictureLeftOut = (item: { kind?: string; content_unavailable?: boolean }): boolean => item.kind === "image" && !!item.content_unavailable;
 
 /** The item that came in since `since`: the newest one, or null. Times are ISO strings. */
 export function newestSince<T extends { created_at: string }>(items: T[], since: string): T | null {

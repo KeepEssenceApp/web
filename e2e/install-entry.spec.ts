@@ -1003,16 +1003,43 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     });
   }
 
-  test("a picture that came in without its bytes (the account had no room for it) is not said to be the screen that was saved", async ({ page, request }) => {
-    await reset(request, { over_quota: true });
-    await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
-    await allow(page);
-    expect((await savePicture(page, request)).message_key).toBe("saved_image_skipped_quota");
-    await comeBack(page);
-    // As before this line was added: the entry is named by the core.
-    await expect(saved(page).getByTestId("approve-saved-item")).toHaveText("没取到内容");
-    await expect(saved(page).getByTestId("approve-saved-screen")).toHaveCount(0);
-  });
+  for (const [lang, said] of [
+    ["zh", ["这张图片没存进去", "空间满了。删掉几条带图片或文件的，再回到刚才的地方重新存一次。", "「今天」里多了一条「没取到内容」，是空的，可以删掉。", "去「今天」看看"]],
+    ["en", ["This image wasn’t saved", "Your storage is full. Delete a few items with images or files, then go back to where you were and save it again.", "There’s a new item in Today called “Content could not be fetched”. It’s empty, so you can delete it.", "Go to Today"]],
+  ] as const) {
+    test(`a picture that came in without its bytes (the account had no room for it): the page does not say "saved" and does not name the entry; it says the picture was not saved, what to do, that the empty entry can go, with one button to Today (${lang})`, async ({ page, request }) => {
+      await reset(request, { over_quota: true, account_lang: lang });
+      await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
+      await page.getByRole("button", { name: lang === "zh" ? "允许" : "Allow" }).click();
+      await expect(page.getByTestId("shortcut-return")).toBeVisible();
+      expect((await savePicture(page, request)).message_key).toBe("saved_image_skipped_quota");
+      await comeBack(page);
+      const room = page.getByTestId("approve-no-room");
+      await expect(room).toBeVisible();
+      // The heading, one sentence, the small line, one button: nothing else on the page.
+      await expect(page.locator("h1")).toHaveText([said[0]]);
+      await expect(page.locator(".standalone-box")).toHaveText(said.join(""));
+      await expect(page.locator(".standalone-box").locator("a, button, input")).toHaveCount(1);
+      const see = page.getByTestId("approve-no-room-see");
+      await expect(see).toHaveAttribute("href", "/");
+      expect((await see.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+      const small = page.getByTestId("approve-no-room-entry");
+      const tops = await Promise.all([page.locator("h1"), room.locator("p.sentence"), small, see].map(async (l) => (await l.boundingBox())!.y));
+      expect(tops).toEqual([...tops].sort((a, b) => a - b));
+      expect(parseFloat(await small.evaluate((el) => getComputedStyle(el).fontSize))).toBeLessThan(parseFloat(await room.locator("p.sentence").evaluate((el) => getComputedStyle(el).fontSize)));
+      // No tick, no "saved", not the line about the screen, and the entry is not named as what was saved.
+      await expect(saved(page)).toHaveCount(0);
+      await expect(page.getByTestId("approve-saved-item")).toHaveCount(0);
+      await expect(page.getByTestId("approve-saved-screen")).toHaveCount(0);
+      for (const absent of ["✓", "存好了", "Saved", "这次没收到链接", "No link came through"]) await expect(page.locator(".standalone-box")).not.toContainText(absent);
+      // The entry the small line speaks of is in Today under that name.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-no-room-${lang}.png` });
+      await see.click();
+      await expect(page.locator(".page.today")).toBeVisible();
+      await expect(page.locator(".page.today")).toContainText(lang === "zh" ? "没取到内容" : "Content could not be fetched");
+    });
+  }
 
   test("seen while the page stays in front too; and on a device where the iPhone's entry is not out", async ({ page, request }) => {
     await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);

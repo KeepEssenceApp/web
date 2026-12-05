@@ -38,6 +38,7 @@ import {
   runsInstalled,
   savedOnce,
   savedScreen,
+  pictureLeftOut,
   showsCard,
   type Found,
 } from "../install-entry";
@@ -620,6 +621,19 @@ export function SavedAfterAllow({ since, title, children }: { since: string; tit
     );
   }
   if (!found) return <>{title}{children}</>;
+  // The picture was left out for want of room: that is not "saved", and the entry's name would only say that nothing
+  // could be read. What happened and what to do as the heading and one sentence; that the empty entry is in Today and
+  // can go, in small; and the way to Today.
+  if (found.kind === "saved" && pictureLeftOut(found.item)) {
+    return (
+      <div class="stack" role="status" data-testid="approve-no-room">
+        <h1>{t("install.no_room_title")}</h1>
+        <p class="sentence">{t("install.no_room")}</p>
+        <p class="quiet small" data-testid="approve-no-room-entry">{t("install.no_room_entry")}</p>
+        <a class="btn install-button" href="/" data-testid="approve-no-room-see">{t("install.no_room_see")}</a>
+      </div>
+    );
+  }
   return (
     <div class="stack" role="status" data-testid="approve-saved" data-kind={found.kind}>
       <h1 class="install-saved">

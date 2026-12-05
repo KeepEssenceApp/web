@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, firstSaveUrl, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, lastUsed, newestSince, platformOf, savedScreen, shortcutSince, showsCard } from "../src/install-entry";
+import { HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, firstSaveUrl, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, lastUsed, newestSince, platformOf, savedScreen, pictureLeftOut, shortcutSince, showsCard } from "../src/install-entry";
 import { zh } from "../src/i18n/zh";
 import { en } from "../src/i18n/en";
 import type { Device } from "../src/types";
@@ -267,6 +267,40 @@ describe("install entry: the words", () => {
     for (const kind of ["link", "text", "file"]) expect(savedScreen({ kind })).toBe(false);
     expect(savedScreen({ kind: "image", content_unavailable: true })).toBe(false);
     expect(savedScreen({})).toBe(false);
+  });
+
+  it("what came in on the approval page is a picture without its bytes (no room): not \"saved\" and not the entry's name, but what happened, what to do, that the empty entry can go, and the way to Today", () => {
+    // User experience, 2026-12-05; the English is KE Market's (web#119, comment 7433686853).
+    expect(zh["install.no_room_title"]).toBe("这张图片没存进去");
+    expect(zh["install.no_room"]).toBe("空间满了。删掉几条带图片或文件的，再回到刚才的地方重新存一次。");
+    expect(zh["install.no_room_entry"]).toBe("「今天」里多了一条「没取到内容」，是空的，可以删掉。");
+    expect(zh["install.no_room_see"]).toBe("去「今天」看看");
+    expect(en["install.no_room_title"]).toBe("This image wasn’t saved");
+    expect(en["install.no_room"]).toBe("Your storage is full. Delete a few items with images or files, then go back to where you were and save it again.");
+    expect(en["install.no_room_entry"]).toBe("There’s a new item in Today called “Content could not be fetched”. It’s empty, so you can delete it.");
+    expect(en["install.no_room_see"]).toBe("Go to Today");
+    // The small line names the entry as Today shows it: the contract's words for "nothing could be read", letter for letter.
+    const named = /^\s*content_unavailable: \{ zh: "([^"]+)", en: "([^"]+)" \}/m.exec(read("contract/openapi.yaml"))!;
+    expect(zh["install.no_room_entry"]).toContain(`「${named[1]}」`);
+    expect(en["install.no_room_entry"]).toContain(`“${named[2]}”`);
+    for (const d of [zh, en] as Record<string, string>[]) {
+      for (const k of Object.keys(d).filter((k) => k.startsWith("install.no_room"))) expect(d[k], k).not.toMatch(/✓|存好了|Saved\b|配额|额度|quota|allowance/);
+    }
+    expect(pictureLeftOut({ kind: "image", content_unavailable: true })).toBe(true);
+    expect(pictureLeftOut({ kind: "image", content_unavailable: false })).toBe(false);
+    expect(pictureLeftOut({ kind: "image" })).toBe(false);
+    // A file, a link or a piece of text may have nothing to read for other reasons.
+    for (const kind of ["link", "text", "file"]) expect(pictureLeftOut({ kind, content_unavailable: true })).toBe(false);
+    expect(pictureLeftOut({})).toBe(false);
+    // Drawn in place of "saved", the entry's name and the line about the screen; its only address is Today.
+    const card = read("src/components/InstallEntry.tsx");
+    const part = card.slice(card.indexOf('if (found.kind === "saved" && pictureLeftOut(found.item)) {'), card.indexOf('<div class="stack" role="status" data-testid="approve-saved"'));
+    expect(part).toContain('<h1>{t("install.no_room_title")}</h1>');
+    expect(part).toContain('<p class="sentence">{t("install.no_room")}</p>');
+    expect(part).toContain('<p class="quiet small" data-testid="approve-no-room-entry">{t("install.no_room_entry")}</p>');
+    expect(part).toContain('<a class="btn install-button" href="/" data-testid="approve-no-room-see">{t("install.no_room_see")}</a>');
+    expect(part).not.toMatch(/✓|install\.saved|nameOf/);
+    expect(part.match(/href=/g)).toHaveLength(1);
   });
 
   it("the card is a heading, one sentence and one button, in the words that were settled", () => {
