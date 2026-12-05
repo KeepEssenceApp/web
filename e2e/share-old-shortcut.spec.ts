@@ -90,14 +90,20 @@ test.describe("on an iPhone", () => {
     expect(await page.evaluate(() => localStorage.getItem("ke.install.old.shown"))).toBe("3");
   });
 
-  test("in English", async ({ page, request }) => {
+  // The sentence about the save is the core's, in the language the request asked for, and the request goes out in the
+  // phone's own language before the account's is known. So an English page is looked at on an English phone.
+  test.describe("in English", () => {
+    test.use({ locale: "en-US" });
+    test("in English", async ({ page, request }) => {
     await reset(request, { account_lang: "en" });
     await entryOut(page);
     await signIn(page, SHARE);
+    await expect(page.getByTestId("share-result")).toHaveText("Saved.");
     await expect(note(page).locator("p").first()).toHaveText("There's a quicker way to save now. Install it, and sharing saves right away. No need to open this page.");
     await expect(note(page).getByTestId("old-shortcut-install")).toHaveText("Install on iPhone");
     await expect(note(page).getByTestId("old-shortcut-close")).toHaveText("Not now");
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/share-old-shortcut-en.png` });
+    });
   });
 
   test("while the iPhone's entry is not out, the page is as it was, and the site is not asked what it published", async ({ page }) => {

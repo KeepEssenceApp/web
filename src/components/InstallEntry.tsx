@@ -4,6 +4,8 @@ import { ApiError, api } from "../api";
 import { dateTime, t } from "../i18n";
 import {
   FIRST_SAVE_WAY,
+  HELP_SHARE_MENU,
+  SHORTCUT_NAME,
   SHORTCUT_FILE,
   TRIAL_URL,
   endTrial,
@@ -240,6 +242,16 @@ function Help({ open = false, close, children }: { open?: boolean; close?: Compo
   );
 }
 
+/** One thing that can go wrong, in the fold: what was seen, as a small heading, and what to do, in a sentence or two. */
+function HelpPart({ id, title, children }: { id: string; title: string; children: ComponentChildren }) {
+  return (
+    <div class="install-help-part" data-testid={`install-help-${id}`}>
+      <h3 class="small install-help-title">{title}</h3>
+      <p class="small">{children}</p>
+    </div>
+  );
+}
+
 /** The published file, as a link that downloads it under its name. */
 function Download({ cls, id, label, onPress }: { cls: string; id: string; label: string; onPress?: () => void }) {
   return <a class={cls} href={SHORTCUT_PATH} download={SHORTCUT_FILE} data-testid={id} data-way="download" onClick={onPress}>{label}</a>;
@@ -249,10 +261,10 @@ function Download({ cls, id, label, onPress }: { cls: string; id: string; label:
  * The iPhone's part. Not installed: one sentence and one large button. Seen to work on this phone
  * (`ready`, in Account): the sentence that says so, and the way to install again. The button is
  * Apple's share link when the site has one (`link`); otherwise it downloads the file. Under it
- * there is only the fold: the other way to install where there is one, what to do with a
- * downloaded file, and that the first use asks for one "Allow". Pressing a button that downloads
- * leaves the owner on this page, so the fold then opens by itself: the line about the file is said
- * when it is needed, not before.
+ * there is only the fold: what to do when the button did nothing (with the other way to install
+ * where there is one), what an empty Shortcuts list means, and a way to tell us. Pressing a button
+ * that downloads leaves the owner on this page, so the fold then opens by itself: where the
+ * downloaded file is found is said when it is needed, not before.
  *
  * Once the button was pressed (`waits`), the sentence is what to do next: share something, and this
  * page will say when it is in. `late` (came back, a minute in front, nothing seen): most often it is
@@ -301,13 +313,20 @@ function IPhone({ link, ready, waits, late, close }: { link: string | null; read
       )}
       <div class="row wrap">{main}</div>
       <Help open={downloaded} close={close}>
+        {/* The button did nothing. Where the button is Apple's link, the other way is the file, right under this part; where the button is the file itself, there is no other way to name. */}
+        <HelpPart id="tap" title={t("install.help_tap_title", { button: label })}>
+          {link ? t("install.help_tap", { button: label, download: t("install.ios_download") }) : t("install.help_tap_only")}
+        </HelpPart>
         {link && (
           <div class="row wrap">
             <Download cls="btn quiet small" id="install-alt" label={t("install.ios_download")} onPress={download} />
           </div>
         )}
-        <p class="small" data-testid="install-hint">{t("install.ios_download_hint")}</p>
-        <p class="quiet small" data-testid="install-allow-note">{t("install.ios_allow_note")}</p>
+        <HelpPart id="empty" title={t("install.help_empty_title")}>{t("install.help_empty", { button: label })}</HelpPart>
+        {HELP_SHARE_MENU && (
+          <HelpPart id="share" title={t("install.help_share_title", { name: SHORTCUT_NAME })}>{t("install.help_share", { name: SHORTCUT_NAME })}</HelpPart>
+        )}
+        <a class="link small install-help-more" href="/feedback" data-testid="install-help-more">{t("install.help_more")}</a>
       </Help>
     </>
   );
