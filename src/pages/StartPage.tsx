@@ -1,4 +1,5 @@
 import { PageHead } from "../components/Shell";
+import { EXTENSION_DOWNLOAD } from "../first-run";
 import { t, type Key } from "../i18n";
 import { canManage } from "../session";
 
@@ -13,17 +14,16 @@ const WAYS: { title: Key; body: Key; href?: string; link?: Key }[] = [
   { title: "start.way_web", body: "start.way_web_body" },
   { title: "start.way_android", body: "start.way_android_body" },
   { title: "start.way_iphone", body: "start.way_iphone_body" },
-  { title: "start.way_extension", body: "start.way_extension_body", href: "https://github.com/KeepEssenceApp/extension/releases/latest", link: "start.way_extension_link" },
+  { title: "start.way_extension", body: "start.way_extension_body", href: EXTENSION_DOWNLOAD, link: "start.way_extension_link" },
 ];
 
 /**
- * How to use it, in the order a day goes. Shown in place of an empty Today on an account that has
- * never saved anything (`inline`), and always reachable as a page of its own.
+ * How to use it, in the order a day goes, with every way to save: a page of its own, always reachable. An account that
+ * has never saved anything is led to its first save by the first-run layer over Today (`FirstRun`), not by this page.
  */
-export function Start({ inline = false }: { inline?: boolean }) {
+export function Start() {
   return (
     <div class="start stack loose" data-testid="start">
-      {inline && <h2>{t("start.title")}</h2>}
       <p class="quiet">{t("start.lead")}</p>
       <ol class="start-steps">
         {STEPS.map((s, i) => (

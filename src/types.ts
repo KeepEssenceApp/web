@@ -163,6 +163,8 @@ export type AssistantState = "working" | "recent" | "quiet" | "never";
 export interface Status {
   assistants: { id: string; name: string; state: AssistantState; last_seen_at?: string | null }[];
   saved_today: number;
+  /** Whether the account has ever saved anything, whatever was deleted since and whichever month it is. Absent: the core has not said. */
+  ever_saved?: boolean;
   waiting: number;
   oldest_waiting_deleted_on?: string | null;
   no_digest_reason?: "not_yet_time" | "nothing_analysed" | "no_assistant" | "waiting_for_assistant" | null;

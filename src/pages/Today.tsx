@@ -1,17 +1,17 @@
-import { useRef } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import { api } from "../api";
 import { AnalysisCard, WaitingRow, itemActions } from "../components/Cards";
 import { calendarHref } from "../calendar-link";
 import { CalendarDots } from "../components/CalendarDots";
+import { FirstRun, useFirstRun } from "../components/FirstRun";
 import { Inbox } from "../components/Inbox";
 import { InstallCard } from "../components/InstallEntry";
 import { AccountLink, HelpLinks, PageHead } from "../components/Shell";
-import { Start } from "./StartPage";
 import { opens } from "../components/Split";
 import { Loading } from "../components/ui";
 import { inToday } from "../destination";
 import { t } from "../i18n";
-import { useLoad, useWatch } from "../lib";
+import { say, useLoad, useWatch } from "../lib";
 import { useDestinations, useShown } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
 import { refresh } from "../session";
@@ -57,7 +57,11 @@ export function Today({ selected }: { selected?: string }) {
   // Once today's daily digest is written, what was saved today is in it and no longer listed
   // here. Say so instead of "nothing saved" (QA #44), and say nothing about it until the calendar has answered.
   const inDigest = calendar === "ready" && !!cal.data?.days.find((d) => d.day === cal.data!.today)?.has_digest;
-  const fresh = !!items.data && calendar === "ready" && !!cal.data && all.length === 0 && !inDigest && cal.data.counts.saved === 0 && !cal.data.previous_month;
+  // An account that has never saved anything: the core says so (`ever_saved` of the status, read in this very load), and
+  // nothing else can. Not the calendar's `previous_month`, which goes by the month the account was made in; not this month's
+  // or today's count, which a new month empties; not the list, which a deletion empties (internal-qa#105 F06). A core that
+  // does not say is not taken to have said "never".
+  const fresh = !!items.data && all.length === 0 && saved === "ready" && savedLoad.data!.status.ever_saved === false;
   const empty = emptyToday({ analyses: analyses.length, waiting: waiting.length, all: all.length, calendar, inDigest, fresh, saved, savedToday });
   // "Could not be read" is said for the calendar or for the day's count: trying again asks whichever did not answer.
   const retry = () => {
@@ -82,6 +86,33 @@ export function Today({ selected }: { selected?: string }) {
   // brings the list back, clears the error and tells the column beside Today (`landed`: an answer after none).
   // Never on together with the one above: a failed read has no list.
   useWatch(!!items.error, askAgain);
+  // An account that has never saved anything is led to its first save by a layer of its own, not by the list
+  // (internal-qa#105 F06). What ends the first run is that the core has the first item, wherever it was saved, so while
+  // the layer has not been closed the page asks the core again quietly: its word (`ever_saved`), not the list. The list
+  // cannot say it: an item saved on another device and deleted there leaves the list as empty as before, and the layer
+  // would go on asking for a first save that was made. Once the core says the account has saved, everything is read
+  // anew, and the sentence is said only when the item is there to be seen. A save made on this page says its own
+  // sentence and reloads the page itself: by then the page is no longer in its first run, and this stays out of it.
+  const run = useFirstRun(empty === "start");
+  const inFirstRun = useRef(false);
+  inFirstRun.current = empty === "start";
+  const here = useRef(true);
+  useEffect(() => () => void (here.current = false), []);
+  const firstOver = useRef(false);
+  const askFirst = async () => {
+    try {
+      if (firstOver.current || !(await api.status()).ever_saved) return;
+      if (firstOver.current || !here.current || !inFirstRun.current) return;
+      firstOver.current = true;
+      const listed = await api.today().then((list) => list.length > 0, () => false);
+      if (!here.current) return;
+      if (listed && inFirstRun.current) say(t("first.arrived"));
+      refresh.set((n) => n + 1);
+    } catch {
+      /* a quiet ask: one that fails says nothing, and the next one asks again */
+    }
+  };
+  useWatch(run.view.view !== "none", () => void askFirst());
 
   return (
     <div class="page today">
@@ -98,8 +129,13 @@ export function Today({ selected }: { selected?: string }) {
         <Loading error={items.error} />
       ) : (
         <>
-          {/* An account that has never saved anything is shown how a day goes, not one bare sentence. */}
-          {empty === "start" && <Start inline />}
+          {/* An account that has never saved anything: the list says so in one sentence and stays clear. How to save
+              the first item is the first-run layer's to say, and Getting started holds the whole guide. */}
+          {empty === "start" && (
+            <p class="sentence" data-testid="today-empty">
+              {t("today.never")}
+            </p>
+          )}
           {/* The calendar has not answered: it is not yet known what an empty list means (QA #44). */}
           {empty === "pending" && (
             <p class="sentence quiet" aria-busy="true" data-testid="today-empty-pending">
@@ -176,6 +212,8 @@ export function Today({ selected }: { selected?: string }) {
         <AccountLink place="today" />
         <HelpLinks place="today" />
       </p>
+      {/* The first-run layer lies over the page; the two controls below stay where they always are, and it presses them. */}
+      <FirstRun run={run} />
       {/* The two ways to save stay at the foot of the screen, where a thumb is: a bar of its own, above the phone's. */}
       <Inbox />
     </div>

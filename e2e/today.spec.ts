@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { FAKE, reset, signIn, state, openInbox } from "./helpers";
+import { FAKE, closeFirstRun, reset, signIn, state, openInbox } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed");
 test.beforeEach(async ({ request }) => reset(request));
@@ -73,9 +73,11 @@ test("W2: the three actions, each said in one sentence and restorable", async ({
 test("W2: when everything is handled there is one sentence only", async ({ page, request }) => {
   await reset(request, { empty: true });
   await signIn(page);
-  // A new account with nothing saved is shown how a day goes (QA #79), in words only.
-  await expect(page.getByTestId("start")).toBeVisible();
-  await expect(page.getByTestId("today-empty")).toHaveCount(0);
+  // A new account with nothing saved is met by the first-run layer (internal-qa#105 F06); behind it the list is one
+  // sentence, in words only.
+  await closeFirstRun(page);
+  await expect(page.getByTestId("start")).toHaveCount(0);
+  await expect(page.getByTestId("today-empty")).toHaveText("还没有存入过任何东西。");
   await expect(page.locator(".card.analysis")).toHaveCount(0);
   await expect(page.locator(".page img, .page svg.illustration")).toHaveCount(0);
 

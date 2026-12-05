@@ -35,6 +35,17 @@ export async function signIn(page: Page, path = "/") {
   await expect(page.locator('input[name="code"]')).toHaveCount(0);
 }
 
+/**
+ * A never-saved account is met by the first-run layer over Today (internal-qa#105 F06). A case about something else
+ * closes it the way a user does, and goes on with the page behind it.
+ */
+export async function closeFirstRun(page: Page) {
+  const layer = page.getByTestId("first-run");
+  await expect(layer).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: /^(关闭|Close)$/ }).click();
+  await expect(layer).toHaveCount(0);
+}
+
 export const credentialOf = (page: Page) => page.evaluate(() => localStorage.getItem("ke.credential") ?? "");
 
 export async function state(request: APIRequestContext) {

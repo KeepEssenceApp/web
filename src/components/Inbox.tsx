@@ -1,10 +1,34 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { useRoute } from "../router";
 import { shared, t } from "../i18n";
 import { looksSecret, PHONE, said, say, useMedia, useVisualViewport } from "../lib";
 import { combine, imageLongEdge, PICKER_ACCEPT, saveFile, saveText, type Outcome } from "../save";
 import { meta } from "../session";
-import { useStore } from "../store";
+import { createStore, useStore } from "../store";
+import { sheetOpen, useSheetOpen } from "./ui";
+
+/**
+ * The two controls of the inbox that is on the page, for the first-run layer: it offers the same two presses and holds
+ * no way to save of its own. Each is called within the user's press, so the browser treats it as that press.
+ */
+export const inboxControls: { paste?: () => void; open?: () => void } = {};
+
+// Whether the box is drawn on the page at this moment.
+const boxDrawn = createStore(false);
+/**
+ * The page's box is open: drawn, and the keyboard's. What would come over the page by itself meanwhile (the first-run
+ * layer) waits for the box to be shut (Project 7390041935 ②).
+ */
+export function useBoxOpen(): boolean {
+  const [drawn, setDrawn] = useState(boxDrawn.get);
+  useLayoutEffect(() => {
+    const read = () => setDrawn(boxDrawn.get());
+    // Asked once more now that it listens: a box drawn in the same step has said so already.
+    read();
+    return boxDrawn.subscribe(read);
+  }, []);
+  return drawn;
+}
 
 const ext = (type: string) => (type.split("/")[1] ?? "png").replace(/[^a-z0-9]/gi, "").slice(0, 5) || "png";
 
@@ -13,11 +37,21 @@ const ext = (type: string) => (type.split("/")[1] ?? "png").replace(/[^a-z0-9]/g
  * the small round one opens a box to type or paste into (a sheet from the bottom on a phone, a popover beside the
  * button on a wide screen). One sentence back, at the top. What looks like a password is asked about first (B4),
  * whichever way it came in.
+ *
+ * The box is part of the page. While a sheet lies over the page the page is out of reach, and a box drawn then could be
+ * seen and not used (web#87, Project 7388620948 B): it is not drawn until the sheet is gone. A read that found nothing
+ * to save has nothing to keep and says its one sentence at the top instead; a question about a password, or what a
+ * failed save left to try again, waits in the box and comes out with it.
  */
 export function Inbox() {
   const rules = useStore(meta)?.shared_rules;
   const phone = useMedia(PHONE);
+  /** The box is due: opened by the user, or by an answer that needs it. */
   const [open, setOpen] = useState(false);
+  /** A sheet lies over the page. */
+  const behind = useSheetOpen();
+  /** The box is drawn, and has the keyboard. */
+  const shown = open && !behind;
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   /** A save has been sent and has not answered. Only this says "Saving…" and holds Save back. */
@@ -33,10 +67,13 @@ export function Inbox() {
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const typer = useRef<HTMLButtonElement>(null);
+  const paster = useRef<HTMLButtonElement>(null);
+  /** The first-run layer has pressed the big button for the user and made way, and where the focus goes is still open. */
+  const [handed, setHanded] = useState(false);
   const [anchor, setAnchor] = useState<{ left: number; bottom: number; origin: number } | null>(null);
   // On a phone the sheet is pinned to the visible part of the screen: above the keyboard, and not left behind when the
   // visible part moves sideways.
-  const vv = useVisualViewport(open && phone);
+  const vv = useVisualViewport(shown && phone);
   // The sentence answers one save. It goes when the user moves on to something else (opens an item, comes back): later it
   // would speak of a save long past (QA #76). Other sentences, said for other things, stay.
   const route = useRoute();
@@ -89,18 +126,32 @@ export function Inbox() {
   /** Save, from the box: the user's own hand. What is in it is what is saved; a read still waiting is let go first. */
   const saveByHand = (confirmed = false) => {
     if (text.trim() || files.length) abandonRead();
-    void send(text.trim(), files, confirmed);
+    void send(text.trim(), files, confirmed, true);
   };
+  // The box takes the keyboard once it is drawn. After the paint: whatever made way for it has let the page go by then.
   useEffect(() => {
-    if (!open) return;
-    box.current?.focus();
+    if (shown) box.current?.focus();
+  }, [shown]);
+  // Escape closes the box for exactly as long as it is drawn, set and taken away in the step that draws it. Taken away
+  // later, the Escape that closes a sheet which has just come over the box would close the box behind it as well.
+  // In that same step it is said that the box is drawn, and that it is not: nothing comes over it by itself meanwhile.
+  useLayoutEffect(() => {
+    if (!shown) return;
     const onKey = (ev: KeyboardEvent) => ev.key === "Escape" && closeBox();
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
+    boxDrawn.set(true);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      boxDrawn.set(false);
+    };
+  }, [shown]);
 
-  /** Sends what is given. Nothing is sent, and nothing is dropped, before a password-looking text has been asked about. */
-  async function send(body: string, list: File[], confirmed = false) {
+  /**
+   * Sends what is given. Nothing is sent, and nothing is dropped, before a password-looking text has been asked about.
+   * `fromBox`: what is sent is what the box holds (Save in the box). Otherwise it came from the clipboard, and was never
+   * in the box.
+   */
+  async function send(body: string, list: File[], confirmed = false, fromBox = false) {
     if (busy || (!body && !list.length)) return;
     if (body && !confirmed && looksSecret(body, rules)) {
       setText(body);
@@ -119,10 +170,15 @@ export function Inbox() {
     const all = combine([...(typed ? [typed] : []), ...chosen]);
     setBusy(false);
     if (all.ok) {
-      setText("");
-      setFiles([]);
       notice.current = say(all.sentence);
-      if (open) closeBox();
+      // Saved from the box: the box is emptied and shut. Saved from the clipboard: what the user left in the box, a text
+      // or files, is theirs and was not what was saved, so it stays as it is, and so does the box, open or shut
+      // (Project 7390149067 ③; it was emptied before, and a draft in a box that was shut went without a word).
+      if (fromBox) {
+        setText("");
+        setFiles([]);
+        if (open) closeBox();
+      }
     } else {
       // The sentence speaks of every part. In the box stays only what the core has not confirmed, refused or not known,
       // so that it can be tried again. What it confirmed leaves the box: whatever is in the box is what Save sends, and
@@ -137,8 +193,10 @@ export function Inbox() {
   /**
    * The big button: what is on the clipboard is saved, text or a picture. Where the browser will not say what is there, the box opens.
    * Waiting for the browser is `reading`, not `busy`: the box the user opens meanwhile is theirs to use (web#36).
+   * `byLayer`: the first-run layer pressed for the user and is making way; it is no sheet over the page for this read,
+   * even when the browser answers before the layer is gone.
    */
-  async function fromClipboard() {
+  async function fromClipboard(byLayer = false) {
     if (busy || reading) return;
     const mine = ++readId.current;
     // False once this read was let go (abandonRead) or a newer one began: from then on nothing below may touch the page.
@@ -173,12 +231,43 @@ export function Inbox() {
     if (!live()) return;
     setReading(false);
     if (!body && !pictures.length) {
-      setProblem(t(readable ? "inbox.clipboard_empty" : "inbox.clipboard_blocked"));
-      openBox();
+      // A sheet was opened while the browser was asked: there is nothing to keep, so no box is owed. The sentence is said
+      // at the top, over the sheet, and the next press of either control is as any other. A refusal is said there
+      // without a way on: no box is open to paste into, and nothing of the page is in reach to be named
+      // (Project 7390139114). An empty clipboard is said in the same words either way.
+      if (sheetOpen() && !byLayer) notice.current = say(t(readable ? "inbox.clipboard_empty" : "inbox.clipboard_blocked_said"), undefined, true);
+      else {
+        // The box is opened, and only then is the user sent to it.
+        setProblem(t(readable ? "inbox.clipboard_empty" : "inbox.clipboard_blocked"));
+        openBox();
+      }
       return;
     }
     await send(body, pictures);
   }
+
+  // The layer that pressed the big button is gone, and the focus it had with it. Once the read and the save have
+  // answered, the focus goes to the button that stands for that press, where the user's own press here would have been.
+  // Only when nothing has it: the box, when it had to open, keeps the keyboard, and so does whatever the user turned to.
+  useEffect(() => {
+    if (!handed || busy || reading) return;
+    setHanded(false);
+    const at = document.activeElement;
+    if (!open && (!at || at === document.body)) paster.current?.focus();
+  }, [handed, busy, reading, open]);
+
+  inboxControls.paste = () => {
+    setHanded(true);
+    void fromClipboard(true);
+  };
+  inboxControls.open = openBoxByUser;
+  useEffect(
+    () => () => {
+      delete inboxControls.paste;
+      delete inboxControls.open;
+    },
+    [],
+  );
 
   return (
     <section
@@ -199,16 +288,16 @@ export function Inbox() {
       }}
     >
       <div class="savebar">
-        <button class="btn" type="button" data-testid="inbox-paste" aria-busy={reading || (busy && !open)} disabled={busy || reading} onClick={() => void fromClipboard()}>
+        <button class="btn" type="button" ref={paster} data-testid="inbox-paste" aria-busy={reading || (busy && !shown)} disabled={busy || reading} onClick={() => void fromClipboard()}>
           {t("inbox.paste")}
         </button>
-        <button class="savebar-type" type="button" ref={typer} data-testid="inbox-open" aria-label={t("inbox.type")} title={t("inbox.type")} aria-haspopup="dialog" aria-expanded={open} onClick={openBoxByUser}>
+        <button class="savebar-type" type="button" ref={typer} data-testid="inbox-open" aria-label={t("inbox.type")} title={t("inbox.type")} aria-haspopup="dialog" aria-expanded={shown} onClick={openBoxByUser}>
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
             <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" />
           </svg>
         </button>
       </div>
-      {open && (
+      {shown && (
         <div class="compose-scrim" onClick={closeBox}>
           <div
             class="compose"

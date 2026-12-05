@@ -185,7 +185,9 @@ for (const lang of ["zh", "en"] as const) {
       // A new account, so the day starts with no save at all and the count is this test's own.
       await reset(request, { empty: true });
       await signIn(page);
-      await expect(page.getByTestId("today-empty")).toHaveCount(0);
+      // A never-saved account is met by the first-run layer (internal-qa#105 F06). The save below is not made on this page,
+      // and the page is opened again after it, so the layer is left as it is.
+      await expect(page.getByTestId("first-run")).toBeVisible();
       const headers = { Authorization: `Bearer ${await credentialOf(page)}`, "Idempotency-Key": `qa138-${lang}-${test.info().project.name}` };
       const saved = await request.post("/v1/items", { headers, data: { kind: "text", text: "qa138 probe" } });
       expect(saved.ok()).toBe(true);

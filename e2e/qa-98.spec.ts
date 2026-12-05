@@ -4,7 +4,7 @@
 //  3 the Devices page says what each permission is, as the core really treats it;
 //  4 Account says the interface language changed, and promises nothing about later analyses (QA #18 is open).
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, openInbox } from "./helpers";
+import { FAKE, reset, signIn, openInbox, closeFirstRun } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 
@@ -15,26 +15,30 @@ test.describe("QA #98 (1): an empty account", () => {
   test("in Chinese the status bar gives the next step, and does not say the assistant has not come", async ({ page, request }) => {
     await reset(request, { empty: true, never_came: true });
     await signIn(page);
-    await expect(page.getByTestId("start")).toBeVisible();
+    // Such an account is met by the first-run layer (internal-qa#105 F06); the status bar is behind it.
+    await closeFirstRun(page);
     await expect(status(page)).toContainText("今天还没有存入。点底部的「从剪贴板存入」，或点旁边的圆形按钮输入。");
     await expect(status(page)).not.toContainText("还没来过");
-    // The same words as Getting started's first step.
-    await expect(page.getByTestId("start")).toContainText("点「今天」底部的「从剪贴板存入」");
     await expect(page.locator(".status-cell").filter({ hasText: "还没来过" })).toHaveCount(0);
+    // The same words as Getting started's first step.
+    await page.goto("/start");
+    await expect(page.getByTestId("start")).toContainText("点「今天」底部的「从剪贴板存入」");
   });
 
   test("in English the status bar gives the next step, and does not say the assistant has not come", async ({ page, request }) => {
     await reset(request, { empty: true, never_came: true, account_lang: "en" });
     await signIn(page);
-    await expect(page.getByTestId("start")).toBeVisible();
+    await closeFirstRun(page);
     await expect(status(page)).toContainText("Nothing saved today yet. Press “Save from clipboard” at the bottom, or the round button beside it to type.");
     await expect(status(page)).not.toContainText(/has not come yet/i);
+    await page.goto("/start");
     await expect(page.getByTestId("start")).toContainText("Press “Save from clipboard” at the bottom of Today");
   });
 
   test("once something is waiting for an assistant that has never come, that is said, as it is true", async ({ page, request }) => {
     await reset(request, { empty: true, never_came: true });
     await signIn(page);
+    await closeFirstRun(page);
     await openInbox(page);
     await page.locator(".inbox-box").fill("https://example.com/first-thing-98");
     await saveButton(page).click();
