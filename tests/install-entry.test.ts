@@ -241,9 +241,9 @@ describe("install entry: the words", () => {
   it("allowed, and nothing came in: the one place where sharing again is what to do, in the words that were set; and the words of batches fourteen and fifteen", () => {
     // Reset by the UX review on 2026-12-05: it must be the same item that is shared again. The English is KE Market's, the same day.
     expect(zh[ALLOWED_LATE]).toBe("已经允许了。回到刚才的 App，把刚才那一条再分享一次就好。");
-    expect(en[ALLOWED_LATE]).toBe("It's allowed now. Go back to the app you were in and share the same thing again.");
+    expect(en[ALLOWED_LATE]).toBe("It’s allowed now. Go back to the app you were in and share the same thing again.");
     expect(zh["install.wait_title"]).toBe("装好后，去存第一条");
-    expect(en["install.wait_title"]).toBe("Once it's installed, save your first one");
+    expect(en["install.wait_title"]).toBe("Once it’s installed, save your first one");
     expect(zh["install.late_close"]).toBe("知道了");
     expect(en["install.late_close"]).toBe("Got it");
     expect(zh["install.trial_away"]).toBe("好，记下了。以后在哪儿看到想留的，点分享就行。");
@@ -362,9 +362,9 @@ describe("install entry: what is inside \"can't install it?\" on an iPhone", () 
     expect(fill(en["install.help_tap_title"], e)).toBe("Tapped “Install on iPhone” and nothing happened");
     expect(fill(en["install.help_tap"], e)).toBe("Tap it once more. Still nothing? Tap “Download the install file” below, then tap the download arrow next to the address bar and open the file you just downloaded.");
     expect(en["install.help_empty_title"]).toBe("It opened to an empty Shortcuts list");
-    expect(fill(en["install.help_empty"], e)).toBe("It didn't install, and you did nothing wrong. Come back to this page and tap “Install on iPhone” above.");
+    expect(fill(en["install.help_empty"], e)).toBe("It didn’t install, and you did nothing wrong. Come back to this page and tap “Install on iPhone” above.");
     // The Share menu shows the shortcut under its one name, in either language.
-    expect(fill(en["install.help_share_title"], e)).toBe("Installed, but “存入 KeepEssence” isn't in the share menu");
+    expect(fill(en["install.help_share_title"], e)).toBe("Installed, but “存入 KeepEssence” isn’t in the share menu");
     expect(fill(en["install.help_share"], e)).toBe("Scroll to the bottom of the share menu, tap “Edit Actions”, and add “存入 KeepEssence”.");
     // The button's name is whatever the button says where the fold is drawn ("install again" in Account), not a word of its own.
     expect(card).toContain('t("install.help_tap_title", { button: label })');

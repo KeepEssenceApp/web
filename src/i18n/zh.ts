@@ -559,7 +559,7 @@ export const zh = {
   "install.button_android": "安装到这部手机",
   "install.help": "装不上？",
   "install.ios_download": "下载安装文件",
-  "install.ios_download_hint": "下载后点开文件，选「添加快捷指令」。",
+  "install.ios_download_hint": "下载完点地址栏旁的下载箭头，再点刚下载的那一个，选「添加快捷指令」。",
   "install.help_tap_title": "点了「{button}」没反应",
   "install.help_tap": "再点一次。还是不行，就点下面的「{download}」，下载完点地址栏旁的下载箭头，再点刚下载的那一个。",
   "install.help_tap_only": "再点一次。下载完点地址栏旁的下载箭头，再点刚下载的那一个。",
