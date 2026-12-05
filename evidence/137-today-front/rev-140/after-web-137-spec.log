@@ -1,0 +1,20 @@
+
+Running 14 tests using 1 worker
+
+  ✓   1 [desktop] › e2e/web-137.spec.ts:87:1 › web#137: Today is open with nothing waiting, a link is saved from another app, and coming back shows it: no reload, nothing says “loading”, what was typed stays (957ms)
+  ✓   2 [desktop] › e2e/web-137.spec.ts:121:1 › web#137: coming back with no network leaves the list as it was and shows no error; the next coming back, with the network, shows what was saved meanwhile (854ms)
+  ✓   3 [desktop] › e2e/web-137.spec.ts:154:1 › web#137: a core that answers the ask with an error changes nothing on the page either (783ms)
+  ✓   4 [desktop] › e2e/web-137.spec.ts:170:1 › web#137: one coming back is one ask for the list and nothing else when the list is the same; a page loaded again asks as a page that opens does (1.3s)
+  ✓   5 [desktop] › e2e/web-137.spec.ts:234:1 › web#137: with an item waiting, the list's own ask at a coming back is the only one, and a read that fails is shown as before (QA #116) (787ms)
+  ✓   6 [desktop] › e2e/web-137.spec.ts:267:1 › web#137 (QA on web#140): the list a coming back has read is not read again for the refresh it raises; a read of the list that fails right after it takes nothing away, shows no error and starts no asking (854ms)
+  ✓   7 [desktop] › e2e/web-137.spec.ts:314:1 › web#137 (QA on web#140): behind another app and back again 650 ms after the last coming back is a coming back of its own: what was saved meanwhile shows at that one, not at the one after (807ms)
+  ✓   8 [phone] › e2e/web-137.spec.ts:87:1 › web#137: Today is open with nothing waiting, a link is saved from another app, and coming back shows it: no reload, nothing says “loading”, what was typed stays (902ms)
+  ✓   9 [phone] › e2e/web-137.spec.ts:121:1 › web#137: coming back with no network leaves the list as it was and shows no error; the next coming back, with the network, shows what was saved meanwhile (835ms)
+  ✓  10 [phone] › e2e/web-137.spec.ts:154:1 › web#137: a core that answers the ask with an error changes nothing on the page either (786ms)
+  ✓  11 [phone] › e2e/web-137.spec.ts:170:1 › web#137: one coming back is one ask for the list and nothing else when the list is the same; a page loaded again asks as a page that opens does (1.4s)
+  ✓  12 [phone] › e2e/web-137.spec.ts:234:1 › web#137: with an item waiting, the list's own ask at a coming back is the only one, and a read that fails is shown as before (QA #116) (810ms)
+  ✓  13 [phone] › e2e/web-137.spec.ts:267:1 › web#137 (QA on web#140): the list a coming back has read is not read again for the refresh it raises; a read of the list that fails right after it takes nothing away, shows no error and starts no asking (837ms)
+  ✓  14 [phone] › e2e/web-137.spec.ts:314:1 › web#137 (QA on web#140): behind another app and back again 650 ms after the last coming back is a coming back of its own: what was saved meanwhile shows at that one, not at the one after (839ms)
+
+  14 passed (13.7s)
+exit 0

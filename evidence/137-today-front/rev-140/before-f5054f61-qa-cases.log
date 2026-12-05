@@ -1,0 +1,149 @@
+
+Running 4 tests using 1 worker
+
+  ✘  1 [desktop] › e2e/web-137.spec.ts:267:1 › web#137 (QA on web#140): the list a coming back has read is not read again for the refresh it raises; a read of the list that fails right after it takes nothing away, shows no error and starts no asking (15.9s)
+  ✘  2 [desktop] › e2e/web-137.spec.ts:314:1 › web#137 (QA on web#140): behind another app and back again 650 ms after the last coming back is a coming back of its own: what was saved meanwhile shows at that one, not at the one after (15.9s)
+  ✘  3 [phone] › e2e/web-137.spec.ts:267:1 › web#137 (QA on web#140): the list a coming back has read is not read again for the refresh it raises; a read of the list that fails right after it takes nothing away, shows no error and starts no asking (15.9s)
+  ✘  4 [phone] › e2e/web-137.spec.ts:314:1 › web#137 (QA on web#140): behind another app and back again 650 ms after the last coming back is a coming back of its own: what was saved meanwhile shows at that one, not at the one after (15.8s)
+
+
+  1) [desktop] › e2e/web-137.spec.ts:267:1 › web#137 (QA on web#140): the list a coming back has read is not read again for the refresh it raises; a read of the list that fails right after it takes nothing away, shows no error and starts no asking 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: getByTestId('today-counts').locator('[data-stat="saved_today"] .stat-n')
+    Expected: "8"
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveText" getByTestId('today-counts').locator('[data-stat="saved_today"] .stat-n') with timeout 15000ms
+      - waiting for getByTestId('today-counts').locator('[data-stat="saved_today"] .stat-n')
+
+
+      287 |   if (!isMobile) {
+      288 |     const counts = page.getByTestId("today-counts");
+    > 289 |     await expect(counts.locator('[data-stat="saved_today"] .stat-n')).toHaveText(String(savedBefore + 1));
+          |                                                                       ^
+      290 |     await expect(counts.locator('[data-stat="analyses"] .stat-n')).toHaveText("3");
+      291 |   }
+      292 |   await page.waitForLoadState("networkidle");
+        at <web>/e2e/web-137.spec.ts:289:71
+
+    Error Context: <run>/out/results-before-qa-3/web-137-web-137-QA-on-web--f06e5--error-and-starts-no-asking-desktop/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    <run>/out/results-before-qa-3/web-137-web-137-QA-on-web--f06e5--error-and-starts-no-asking-desktop/trace.zip
+    Usage:
+
+        npx playwright show-trace <run>/out/results-before-qa-3/web-137-web-137-QA-on-web--f06e5--error-and-starts-no-asking-desktop/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [desktop] › e2e/web-137.spec.ts:314:1 › web#137 (QA on web#140): behind another app and back again 650 ms after the last coming back is a coming back of its own: what was saved meanwhile shows at that one, not at the one after 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.waiting[data-item="it_ad8f03dc7789"]')
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.waiting[data-item="it_ad8f03dc7789"]') with timeout 15000ms
+      - waiting for locator('.waiting[data-item="it_ad8f03dc7789"]')
+
+
+      340 |
+      341 |   // This coming back asked, and shows the item: no third one is needed.
+    > 342 |   await expect(page.locator(`.waiting[data-item="${id}"]`)).toBeVisible();
+          |                                                             ^
+      343 |   await expect(waitingRows(page)).toHaveCount(1);
+      344 |   await expectWaiting(page, 1, !isMobile);
+      345 |   await page.waitForLoadState("networkidle");
+        at <web>/e2e/web-137.spec.ts:342:61
+
+    Error Context: <run>/out/results-before-qa-3/web-137-web-137-QA-on-web--be4a7-at-one-not-at-the-one-after-desktop/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    <run>/out/results-before-qa-3/web-137-web-137-QA-on-web--be4a7-at-one-not-at-the-one-after-desktop/trace.zip
+    Usage:
+
+        npx playwright show-trace <run>/out/results-before-qa-3/web-137-web-137-QA-on-web--be4a7-at-one-not-at-the-one-after-desktop/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [phone] › e2e/web-137.spec.ts:267:1 › web#137 (QA on web#140): the list a coming back has read is not read again for the refresh it raises; a read of the list that fails right after it takes nothing away, shows no error and starts no asking 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('.cards .card[data-item]')
+    Expected: 3
+    Received: 0
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveCount" locator('.cards .card[data-item]') with timeout 15000ms
+      - waiting for locator('.cards .card[data-item]')
+        34 × locator resolved to 0 elements
+           - unexpected value "0"
+
+
+      292 |   await page.waitForLoadState("networkidle");
+      293 |   // The list that was read is still there, and nothing on the page says a read failed.
+    > 294 |   await expect(cards(page)).toHaveCount(3);
+          |                             ^
+      295 |   await expect(page.locator('[role="alert"]')).toHaveCount(0);
+      296 |   await expect(page.locator(".said")).toHaveCount(0);
+      297 |   expect(await watched(page)).toEqual(QUIET);
+        at <web>/e2e/web-137.spec.ts:294:29
+
+    Error Context: <run>/out/results-before-qa-3/web-137-web-137-QA-on-web--f06e5--error-and-starts-no-asking-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    <run>/out/results-before-qa-3/web-137-web-137-QA-on-web--f06e5--error-and-starts-no-asking-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace <run>/out/results-before-qa-3/web-137-web-137-QA-on-web--f06e5--error-and-starts-no-asking-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [phone] › e2e/web-137.spec.ts:314:1 › web#137 (QA on web#140): behind another app and back again 650 ms after the last coming back is a coming back of its own: what was saved meanwhile shows at that one, not at the one after 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.waiting[data-item="it_d8cf1b0baf1c"]')
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.waiting[data-item="it_d8cf1b0baf1c"]') with timeout 15000ms
+      - waiting for locator('.waiting[data-item="it_d8cf1b0baf1c"]')
+
+
+      340 |
+      341 |   // This coming back asked, and shows the item: no third one is needed.
+    > 342 |   await expect(page.locator(`.waiting[data-item="${id}"]`)).toBeVisible();
+          |                                                             ^
+      343 |   await expect(waitingRows(page)).toHaveCount(1);
+      344 |   await expectWaiting(page, 1, !isMobile);
+      345 |   await page.waitForLoadState("networkidle");
+        at <web>/e2e/web-137.spec.ts:342:61
+
+    Error Context: <run>/out/results-before-qa-3/web-137-web-137-QA-on-web--be4a7-at-one-not-at-the-one-after-phone/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    <run>/out/results-before-qa-3/web-137-web-137-QA-on-web--be4a7-at-one-not-at-the-one-after-phone/trace.zip
+    Usage:
+
+        npx playwright show-trace <run>/out/results-before-qa-3/web-137-web-137-QA-on-web--be4a7-at-one-not-at-the-one-after-phone/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4 failed
+    [desktop] › e2e/web-137.spec.ts:267:1 › web#137 (QA on web#140): the list a coming back has read is not read again for the refresh it raises; a read of the list that fails right after it takes nothing away, shows no error and starts no asking 
+    [desktop] › e2e/web-137.spec.ts:314:1 › web#137 (QA on web#140): behind another app and back again 650 ms after the last coming back is a coming back of its own: what was saved meanwhile shows at that one, not at the one after 
+    [phone] › e2e/web-137.spec.ts:267:1 › web#137 (QA on web#140): the list a coming back has read is not read again for the refresh it raises; a read of the list that fails right after it takes nothing away, shows no error and starts no asking 
+    [phone] › e2e/web-137.spec.ts:314:1 › web#137 (QA on web#140): behind another app and back again 650 ms after the last coming back is a coming back of its own: what was saved meanwhile shows at that one, not at the one after 
+exit 1
