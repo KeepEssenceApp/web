@@ -622,14 +622,13 @@ export function SavedAfterAllow({ since, title, children }: { since: string; tit
   }
   if (!found) return <>{title}{children}</>;
   // The picture was left out for want of room: that is not "saved", and the entry's name would only say that nothing
-  // could be read. What happened and what to do as the heading and one sentence; that the empty entry is in Today and
-  // can go, in small; and the way to Today.
+  // could be read. What happened and what to do as the heading and one sentence, and the way to Today. The empty entry
+  // the core leaves in Today is not spoken of (user experience, 2026-12-05).
   if (found.kind === "saved" && pictureLeftOut(found.item)) {
     return (
       <div class="stack" role="status" data-testid="approve-no-room">
         <h1>{t("install.no_room_title")}</h1>
         <p class="sentence">{t("install.no_room")}</p>
-        <p class="quiet small" data-testid="approve-no-room-entry">{t("install.no_room_entry")}</p>
         <a class="btn install-button" href="/" data-testid="approve-no-room-see">{t("install.no_room_see")}</a>
       </div>
     );

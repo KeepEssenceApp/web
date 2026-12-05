@@ -269,22 +269,25 @@ describe("install entry: the words", () => {
     expect(savedScreen({})).toBe(false);
   });
 
-  it("what came in on the approval page is a picture without its bytes (no room): not \"saved\" and not the entry's name, but what happened, what to do, that the empty entry can go, and the way to Today", () => {
-    // User experience, 2026-12-05; the English is KE Market's (web#119, comment 7433686853).
+  it("what came in on the approval page is a picture without its bytes (no room): not \"saved\" and not the entry's name, but what happened, what to do, and the way to Today; nothing about the empty entry", () => {
+    // User experience, 2026-12-05; the English is KE Market's (web#119, comment 7433686853). The small line about the
+    // empty entry in Today was taken out again the same day (user experience, by way of KE 排期中枢).
     expect(zh["install.no_room_title"]).toBe("这张图片没存进去");
     expect(zh["install.no_room"]).toBe("空间满了。删掉几条带图片或文件的，再回到刚才的地方重新存一次。");
-    expect(zh["install.no_room_entry"]).toBe("「今天」里多了一条「没取到内容」，是空的，可以删掉。");
     expect(zh["install.no_room_see"]).toBe("去「今天」看看");
     expect(en["install.no_room_title"]).toBe("This image wasn’t saved");
     expect(en["install.no_room"]).toBe("Your storage is full. Delete a few items with images or files, then go back to where you were and save it again.");
-    expect(en["install.no_room_entry"]).toBe("There’s a new item in Today called “Content could not be fetched”. It’s empty, so you can delete it.");
     expect(en["install.no_room_see"]).toBe("Go to Today");
-    // The small line names the entry as Today shows it: the contract's words for "nothing could be read", letter for letter.
+    // Three keys and no more: the page says nothing of the empty entry, by its name or otherwise.
     const named = /^\s*content_unavailable: \{ zh: "([^"]+)", en: "([^"]+)" \}/m.exec(read("contract/openapi.yaml"))!;
-    expect(zh["install.no_room_entry"]).toContain(`「${named[1]}」`);
-    expect(en["install.no_room_entry"]).toContain(`“${named[2]}”`);
     for (const d of [zh, en] as Record<string, string>[]) {
-      for (const k of Object.keys(d).filter((k) => k.startsWith("install.no_room"))) expect(d[k], k).not.toMatch(/✓|存好了|Saved\b|配额|额度|quota|allowance/);
+      const keys = Object.keys(d).filter((k) => k.startsWith("install.no_room"));
+      expect(keys).toEqual(["install.no_room_title", "install.no_room", "install.no_room_see"]);
+      for (const k of keys) {
+        expect(d[k], k).not.toMatch(/✓|存好了|Saved\b|配额|额度|quota|allowance/);
+        expect(d[k], k).not.toContain(named[1]);
+        expect(d[k], k).not.toContain(named[2]);
+      }
     }
     expect(pictureLeftOut({ kind: "image", content_unavailable: true })).toBe(true);
     expect(pictureLeftOut({ kind: "image", content_unavailable: false })).toBe(false);
@@ -297,9 +300,8 @@ describe("install entry: the words", () => {
     const part = card.slice(card.indexOf('if (found.kind === "saved" && pictureLeftOut(found.item)) {'), card.indexOf('<div class="stack" role="status" data-testid="approve-saved"'));
     expect(part).toContain('<h1>{t("install.no_room_title")}</h1>');
     expect(part).toContain('<p class="sentence">{t("install.no_room")}</p>');
-    expect(part).toContain('<p class="quiet small" data-testid="approve-no-room-entry">{t("install.no_room_entry")}</p>');
     expect(part).toContain('<a class="btn install-button" href="/" data-testid="approve-no-room-see">{t("install.no_room_see")}</a>');
-    expect(part).not.toMatch(/✓|install\.saved|nameOf/);
+    expect(part).not.toMatch(/✓|install\.saved|nameOf|no_room_entry|class="quiet small"/);
     expect(part.match(/href=/g)).toHaveLength(1);
   });
 

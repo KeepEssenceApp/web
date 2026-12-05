@@ -1004,10 +1004,10 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
   }
 
   for (const [lang, said] of [
-    ["zh", ["这张图片没存进去", "空间满了。删掉几条带图片或文件的，再回到刚才的地方重新存一次。", "「今天」里多了一条「没取到内容」，是空的，可以删掉。", "去「今天」看看"]],
-    ["en", ["This image wasn’t saved", "Your storage is full. Delete a few items with images or files, then go back to where you were and save it again.", "There’s a new item in Today called “Content could not be fetched”. It’s empty, so you can delete it.", "Go to Today"]],
+    ["zh", ["这张图片没存进去", "空间满了。删掉几条带图片或文件的，再回到刚才的地方重新存一次。", "去「今天」看看"]],
+    ["en", ["This image wasn’t saved", "Your storage is full. Delete a few items with images or files, then go back to where you were and save it again.", "Go to Today"]],
   ] as const) {
-    test(`a picture that came in without its bytes (the account had no room for it): the page does not say "saved" and does not name the entry; it says the picture was not saved, what to do, that the empty entry can go, with one button to Today (${lang})`, async ({ page, request }) => {
+    test(`a picture that came in without its bytes (the account had no room for it): the page does not say "saved" and does not name the entry; it says the picture was not saved and what to do, with one button to Today, and nothing about the empty entry (${lang})`, async ({ page, request }) => {
       await reset(request, { over_quota: true, account_lang: lang });
       await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
       await page.getByRole("button", { name: lang === "zh" ? "允许" : "Allow" }).click();
@@ -1016,23 +1016,24 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
       await comeBack(page);
       const room = page.getByTestId("approve-no-room");
       await expect(room).toBeVisible();
-      // The heading, one sentence, the small line, one button: nothing else on the page.
+      // The heading, one sentence, one button: nothing else on the page.
       await expect(page.locator("h1")).toHaveText([said[0]]);
       await expect(page.locator(".standalone-box")).toHaveText(said.join(""));
       await expect(page.locator(".standalone-box").locator("a, button, input")).toHaveCount(1);
       const see = page.getByTestId("approve-no-room-see");
       await expect(see).toHaveAttribute("href", "/");
       expect((await see.boundingBox())!.height).toBeGreaterThanOrEqual(48);
-      const small = page.getByTestId("approve-no-room-entry");
-      const tops = await Promise.all([page.locator("h1"), room.locator("p.sentence"), small, see].map(async (l) => (await l.boundingBox())!.y));
+      const tops = await Promise.all([page.locator("h1"), room.locator("p.sentence"), see].map(async (l) => (await l.boundingBox())!.y));
       expect(tops).toEqual([...tops].sort((a, b) => a - b));
-      expect(parseFloat(await small.evaluate((el) => getComputedStyle(el).fontSize))).toBeLessThan(parseFloat(await room.locator("p.sentence").evaluate((el) => getComputedStyle(el).fontSize)));
-      // No tick, no "saved", not the line about the screen, and the entry is not named as what was saved.
+      // No small print: the empty entry the core leaves in Today is not spoken of.
+      await expect(room.locator("p")).toHaveCount(1);
+      await expect(page.getByTestId("approve-no-room-entry")).toHaveCount(0);
+      // No tick, no "saved", not the line about the screen, and the entry is not named, as what was saved or otherwise.
       await expect(saved(page)).toHaveCount(0);
       await expect(page.getByTestId("approve-saved-item")).toHaveCount(0);
       await expect(page.getByTestId("approve-saved-screen")).toHaveCount(0);
-      for (const absent of ["✓", "存好了", "Saved", "这次没收到链接", "No link came through"]) await expect(page.locator(".standalone-box")).not.toContainText(absent);
-      // The entry the small line speaks of is in Today under that name.
+      for (const absent of ["✓", "存好了", "Saved", "这次没收到链接", "No link came through", "没取到内容", "Content could not be fetched"]) await expect(page.locator(".standalone-box")).not.toContainText(absent);
+      // The core still leaves the empty entry in Today, under the name it gives such an entry.
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-no-room-${lang}.png` });
       await see.click();
