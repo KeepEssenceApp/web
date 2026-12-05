@@ -12,7 +12,7 @@ const FILE = `/ios/${NAME}.shortcut`;
 const shot = async (page: Page, name: string) => {
   if (!process.env.SHOTS) return;
   // What the screen shows, with the entry in view.
-  await page.locator("[data-testid='install-card'], [data-testid='install-moment'], [data-testid='install-section']").first().evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.locator("[data-testid='install-card'], [data-testid='install-moment'], [data-testid='install-trial'], [data-testid='install-trial-ended'], [data-testid='install-section']").first().evaluate((el) => el.scrollIntoView({ block: "center" }));
   await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
 };
 const card = (page: Page) => page.getByTestId("install-card");
@@ -347,15 +347,220 @@ test.describe("on an iPhone", () => {
     await expect(card(page).getByTestId("install-late")).toHaveCount(0);
     await page.clock.runFor(40000);
     await expect(card(page).getByTestId("install-late")).toHaveText("还没看到新存进来的。内容不会丢，也不是你哪里做错了，再点一次试试。");
-    await expect(card(page).getByTestId("install-main")).toHaveText("安装到 iPhone");
+    // The same button: by now it is the second step's.
+    await expect(card(page).getByTestId("install-try")).toHaveText(TRY);
     await expect(card(page).locator(".install-title")).toHaveText(TITLE);
     await shot(page, "today-iphone-late");
-    await Promise.all([page.waitForEvent("download"), card(page).getByTestId("install-main").click()]);
+    await card(page).getByTestId("install-try").click();
     await expect(card(page).getByTestId("install-late")).toHaveCount(0);
     // It still finds what comes in afterwards.
     const id = await saveOne(page, request);
     await comeBack(page);
     await expect(moment(page).getByTestId("install-see")).toHaveAttribute("href", `/item/${id}`);
+  });
+
+  // ------------------------------------------------------------ the second step, and the item it puts in
+  const TRY = "存第一条试试";
+  const TRIAL = "https://www.keepessence.app/";
+  const trialCard = (page: Page) => page.getByTestId("install-trial");
+  /** The second step's button is pressed: the time is kept on the device. */
+  const tryIt = async (page: Page) => {
+    await card(page).getByTestId("install-try").click();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("ke.install.tried"))).toMatch(/^\d{4}-\d\d-\d\dT/);
+  };
+  /** What the shortcut does when it is run with an address: an item with that address on the account. */
+  const saveUrl = async (page: Page, request: APIRequestContext, url: string) => {
+    const saved = await request.post("/v1/items", { data: { kind: "link", url }, headers: { Authorization: `Bearer ${await credentialOf(page)}`, "Idempotency-Key": `e2e-${Date.now()}-${Math.random()}` } });
+    expect(saved.ok()).toBe(true);
+    return (await saved.json()).item_id as string;
+  };
+  /** Up to the trial item being in Today and the card asking about it. */
+  const trialIn = async (page: Page, request: APIRequestContext) => {
+    await press(page);
+    await comeBack(page);
+    await tryIt(page);
+    const id = await saveUrl(page, request, TRIAL);
+    await comeBack(page);
+    await expect(trialCard(page)).toBeVisible();
+    return id;
+  };
+
+  for (const how of ["comes back to the front", "is loaded anew"] as const) {
+    test(`the install button was pressed and the page ${how}: the card is the second step, one sentence and one large button that runs the shortcut with an address to save; "not installed yet?" leads back to the first step`, async ({ page }) => {
+      await signIn(page);
+      await press(page);
+      // Still on the page after pressing: the first step stays, with its fold open.
+      await expect(card(page)).toHaveAttribute("data-step", "install");
+      if (how === "is loaded anew") await page.reload();
+      else await comeBack(page);
+      await expect(card(page)).toHaveAttribute("data-step", "try");
+      await expect(card(page).locator(".install-title")).toHaveText(TITLE);
+      await expect(card(page).locator(".install-pitch")).toHaveText("装好了吗？现在存第一条试试。");
+      const button = card(page).getByTestId("install-try");
+      await expect(button).toHaveText(TRY);
+      // The shortcut's name and the address, each escaped once.
+      await expect(button).toHaveAttribute("href", "shortcuts://run-shortcut?name=%E5%AD%98%E5%85%A5%20KeepEssence&input=text&text=https%3A%2F%2Fwww.keepessence.app%2F");
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+      await expect(card(page).getByTestId("install-main")).toHaveCount(0);
+      await expect(help(page)).toHaveCount(0);
+      await expect(card(page).getByTestId("install-try-back")).toHaveText("还没装上？");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      if (how === "comes back to the front") await shot(page, "today-iphone-try");
+
+      await card(page).getByTestId("install-try-back").click();
+      await expect(card(page)).toHaveAttribute("data-step", "install");
+      await expect(card(page).getByTestId("install-main")).toHaveText("安装到 iPhone");
+      await expect(card(page).locator(".install-pitch")).toHaveText(PITCH);
+      // Coming back without pressing it again leaves the first step; pressed again and back, it is the second.
+      await comeBack(page);
+      await expect(card(page)).toHaveAttribute("data-step", "install");
+      await Promise.all([page.waitForEvent("download"), card(page).getByTestId("install-main").click()]);
+      await comeBack(page);
+      await expect(card(page)).toHaveAttribute("data-step", "try");
+    });
+  }
+
+  test("the trial item: \"save your first one\" was pressed and its address came in: the card says it is a trial, with the item, \"delete\" and \"keep\"; \"delete\" deletes it in one press, with no second question, and says so", async ({ page, request }) => {
+    await signIn(page);
+    const deletes: string[] = [];
+    page.on("request", (r) => void (r.method() === "DELETE" && deletes.push(new URL(r.url()).pathname)));
+    const id = await trialIn(page, request);
+    await expect(trialCard(page)).toContainText("存好了。这是试存的一条，不想留可以删掉。");
+    await expect(trialCard(page).getByTestId("install-trial-item")).not.toHaveText("");
+    await expect(trialCard(page).getByTestId("install-trial-item")).toHaveAttribute("href", `/item/${id}`);
+    await expect(trialCard(page).getByTestId("install-trial-remove")).toHaveText("删掉");
+    await expect(trialCard(page).getByTestId("install-trial-keep")).toHaveText("留着");
+    await expect(moment(page)).toHaveCount(0);
+    await expect(card(page)).toHaveCount(0);
+    await expect(page.locator(`.page.today [data-item="${id}"]`)).toBeVisible();
+    expect(await page.evaluate(() => [localStorage.getItem("ke.install.saved"), localStorage.getItem("ke.install.trial")])).toEqual(["1", id]);
+    await shot(page, "today-iphone-trial");
+
+    await trialCard(page).getByTestId("install-trial-remove").click();
+    const ended = page.getByTestId("install-trial-ended");
+    await expect(ended).toHaveText(/^删掉了。以后在哪儿看到想留的，点分享就行。\s*好$/);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(deletes).toEqual([`/v1/items/${id}`]);
+    // Today's list follows.
+    await expect(page.locator(`.page.today [data-item="${id}"]`)).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.trial"))).toBe("");
+    await shot(page, "today-iphone-trial-deleted");
+    await ended.getByTestId("install-ok").click();
+    await expect(ended).toHaveCount(0);
+    await page.reload();
+    await todayShown(page);
+    await expect(card(page)).toHaveCount(0);
+    await expect(moment(page)).toHaveCount(0);
+    expect(deletes).toHaveLength(1);
+  });
+
+  test("the trial card is there after a reload, on another page's way back, and with the card closed, until it is answered; \"keep\" puts it away for good and the item stays", async ({ page, request }) => {
+    await signIn(page);
+    const id = await trialIn(page, request);
+    await page.evaluate(() => localStorage.setItem("ke.install.closed", "1"));
+    await page.reload();
+    await expect(trialCard(page).getByTestId("install-trial-item")).toHaveAttribute("href", `/item/${id}`);
+    await expect(trialCard(page)).toContainText("这是试存的一条");
+    // The item's own page, and back.
+    await trialCard(page).getByTestId("install-trial-item").click();
+    await expect(page).toHaveURL(new RegExp(`/item/${id}$`));
+    await page.goto("/");
+    await expect(trialCard(page)).toBeVisible();
+    await trialCard(page).getByTestId("install-trial-keep").click();
+    await expect(trialCard(page)).toHaveCount(0);
+    await expect(page.getByTestId("install-trial-ended")).toHaveCount(0);
+    await expect(page.locator(`.page.today [data-item="${id}"]`)).toBeVisible();
+    await page.reload();
+    await todayShown(page);
+    await expect(trialCard(page)).toHaveCount(0);
+    await expect(card(page)).toHaveCount(0);
+    await expect(page.locator(`.page.today [data-item="${id}"]`)).toBeVisible();
+  });
+
+  test("the trial item was deleted somewhere else: the card about it goes", async ({ page, request }) => {
+    await signIn(page);
+    const id = await trialIn(page, request);
+    expect((await request.delete(`/v1/items/${id}`, { headers: { Authorization: `Bearer ${await credentialOf(page)}` } })).ok()).toBe(true);
+    await page.reload();
+    await todayShown(page);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("ke.install.trial"))).toBe("");
+    await expect(trialCard(page)).toHaveCount(0);
+    await expect(card(page)).toHaveCount(0);
+  });
+
+  test("deleting the trial item fails: one calm sentence with no reason, and \"try again\"; the second press deletes it", async ({ page, request }) => {
+    await signIn(page);
+    const id = await trialIn(page, request);
+    let fail = true;
+    await page.route(`**/v1/items/${id}`, (route) => (route.request().method() === "DELETE" && fail ? route.fulfill({ status: 503, body: "busy" }) : route.fallback()));
+    await trialCard(page).getByTestId("install-trial-remove").click();
+    await expect(trialCard(page).getByTestId("install-trial-failed")).toHaveText("这一条还没删掉，再试一次就好。");
+    await expect(trialCard(page).getByTestId("install-trial-remove")).toHaveText("再试一次");
+    await expect(trialCard(page).getByTestId("install-trial-keep")).toBeVisible();
+    fail = false;
+    await trialCard(page).getByTestId("install-trial-remove").click();
+    await expect(page.getByTestId("install-trial-ended")).toContainText("删掉了。");
+    await expect(page.locator(`.page.today [data-item="${id}"]`)).toHaveCount(0);
+  });
+
+  test("an item the owner shared themselves is not a trial: \"save your first one\" was pressed but another address came in, or the same address came in with that button never pressed", async ({ page, request }) => {
+    await signIn(page);
+    await press(page);
+    await comeBack(page);
+    await tryIt(page);
+    const id = await saveOne(page, request);
+    await comeBack(page);
+    await expect(moment(page)).toHaveAttribute("data-kind", "saved");
+    await expect(moment(page).getByTestId("install-see")).toHaveAttribute("href", `/item/${id}`);
+    await expect(moment(page)).not.toContainText("试存");
+    await expect(trialCard(page)).toHaveCount(0);
+    await expect(page.getByTestId("install-trial-remove")).toHaveCount(0);
+
+    // The same address, shared by hand after installing.
+    await reset(request);
+    await page.evaluate(() => localStorage.clear());
+    await page.evaluate(() => localStorage.setItem("ke.install.iphone", "1"));
+    await signIn(page);
+    await press(page);
+    await comeBack(page);
+    const own = await saveUrl(page, request, TRIAL);
+    await comeBack(page);
+    await expect(moment(page).getByTestId("install-see")).toHaveAttribute("href", `/item/${own}`);
+    await expect(moment(page)).not.toContainText("试存");
+    await expect(trialCard(page)).toHaveCount(0);
+  });
+
+  test("the trial's address was already saved: nothing new comes in, the shortcut ran, and the page says it was here before, with nothing to delete", async ({ page }) => {
+    let ran = false;
+    await withShortcut(page, () => (ran ? new Date().toISOString() : new Date(Date.now() - 3600000).toISOString()));
+    await signIn(page);
+    await press(page);
+    await comeBack(page);
+    await tryIt(page);
+    ran = true;
+    await comeBack(page);
+    await expect(moment(page)).toHaveAttribute("data-kind", "known");
+    await expect(moment(page)).toContainText("存好了，这条之前就在。");
+    await expect(trialCard(page)).toHaveCount(0);
+    await expect(page.getByTestId("install-trial-remove")).toHaveCount(0);
+  });
+
+  test("a device that may not delete (read tier) is told it is a trial, without \"delete\": \"not interested\" takes it out of Today, and \"keep\" leaves it", async ({ page, request }) => {
+    await signIn(page);
+    await readTier(page, request);
+    const deletes: string[] = [];
+    page.on("request", (r) => void (r.method() === "DELETE" && deletes.push(r.url())));
+    const id = await trialIn(page, request);
+    await expect(trialCard(page).locator(".install-saved")).toHaveText(/存好了。这是试存的一条。$/);
+    await expect(trialCard(page)).not.toContainText("删掉");
+    await expect(trialCard(page).getByTestId("install-trial-remove")).toHaveText("不感兴趣");
+    await expect(trialCard(page).getByTestId("install-trial-keep")).toHaveText("留着");
+    const marked = page.waitForRequest((r) => r.method() === "PUT" && new URL(r.url()).pathname === `/v1/items/${id}/signal`);
+    await trialCard(page).getByTestId("install-trial-remove").click();
+    expect((await marked).postDataJSON()).toEqual({ signal: "not_interested" });
+    await expect(page.getByTestId("install-trial-ended")).toHaveAttribute("data-how", "away");
+    await expect(page.getByTestId("install-trial-ended")).toContainText("标了不感兴趣。以后在哪儿看到想留的，点分享就行。");
+    expect(deletes).toEqual([]);
   });
 
   test("a press from more than half an hour ago is no longer waited on", async ({ page, request }) => {
