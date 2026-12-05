@@ -1,24 +1,24 @@
 {
   "schema": 1,
-  "revision": "r7.4",
-  "seq": 704,
+  "revision": "r7.5",
+  "seq": 705,
   "released": "2026-12-05",
   "release": {
     "path": "/ios/存入 KeepEssence.shortcut",
-    "bytes": 76751,
-    "sha256": "8a342ef1f18f46faa58c4965b751762b35bac48d0d31d696e89e2353abd7bb3e"
+    "bytes": 82013,
+    "sha256": "653c411fad880c20d1c25cc2c2c10df9abe1afa752b10f102c22174c73479296"
   },
   "debug": {
     "path": "/ios/存入 KeepEssence 调试.shortcut",
-    "bytes": 81799,
-    "sha256": "9755b789358867ebfd92b3a3da0a36b23c98517394976ff32baef7af59cead24"
+    "bytes": 86172,
+    "sha256": "d444f84b99198962624f907c3ae7aa155aa00538ba42a0ff3de9a08051805f05"
   },
   "notes": {
     "zh": [
-      "「上次结果」记录里的时间不再是空的。"
+      "没开 iCloud 云盘的手机上也能用了。"
     ],
     "en": [
-      "The time in the last-result record is no longer empty."
+      "Works on phones without iCloud Drive too."
     ]
   }
 }

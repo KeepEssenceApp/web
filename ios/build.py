@@ -110,7 +110,7 @@ SCREEN_UNREADABLE = "没读出当前画面的大小或校验值，没有存入�
 SCREEN_TOO_LARGE = "当前画面超过 3 MB，没有存入。"
 UPLOAD_RETRY = "当前画面没传完。请再运行一次「{name}」接着存这张图。"
 BUSY = "还有一次存入没收到回执。请先在「快捷指令」里运行一次本指令，再分享这条链接。"
-AUTH = "第一次使用或原授权已失效。请在浏览器登录并允许「只存入」，允许后会自动回到「快捷指令」把刚才的内容存入。之后存入都留在原 App。"
+AUTH = "第一次使用或原授权已失效。请在浏览器登录并允许「仅存入」，允许后会自动回到「快捷指令」把刚才的内容存入。之后存入都留在原 App。"
 # r7.3: the reminder's second half follows the preset in effect (无网址时, already normalised, so
 # an invalid preset reads as 画面) and lists only the other two.
 AUTH_PRESET = {
@@ -140,7 +140,10 @@ WRITE = r"\Akeepessence-write:([\s\S]+)\z"
 # with a text of its choosing): it is made on this phone at the first run, kept in key.txt, and
 # an order is carried out only if it starts with it.
 WRITE_KEY = r"[0-9]{9,40}"
-KEY = rf"\AKE5K\n({WRITE_KEY})\z"
+KEY = rf"\A[^\n]*\nKE5K\n({WRITE_KEY})\z"
+# The first line of key.txt. iOS shows the text in its own question about this one save ("Allow …
+# to save 1 text item to a file?"), so it says what the number is.
+KEY_NOTE = "「存入 KeepEssence」在这部 iPhone 上自用的编号，请不要改动。"
 # An order: the key, the file's name, the text to put in it.
 ORDER = rf"\A({WRITE_KEY})\n((?:pending|last|approval|device|screen)\.(?:txt|jpg))\n([\s\S]*)\z"
 # "Run Shortcut" with isSelf runs the shortcut it is in, whatever it is called in the library
@@ -345,9 +348,10 @@ def build(simulator=False, revision=REVISION, origin=PRODUCTION, variant="releas
         b.add("comment", WFCommentActionText=f"KeepEssence iPhone {revision}（internal-qa#132）。授权后静默：成功不提示，留在原 App，只有失败或部分存入才发通知。第一行的字是没收到链接时（比如轻点背面）存什么：画面（默认，只截屏、不读剪贴板）、剪贴板或询问，填别的按画面。" + REIMPORT)
     if not simulator:
         with b.added("r7.5-write"):
-            # The key of this phone (see WRITE_KEY), read first and made at the first run. It comes
-            # before anything looks at what was shared: iOS counts whatever runs after a branch on
-            # shared content as coming from that app, and would ask about saving the key.
+            # The key of this phone (see WRITE_KEY), read first and made at the first run, before
+            # anything looks at what was shared. iOS asks once about this save (it shows the text);
+            # with "Always Allow" there, the saves through the entrance below are not asked about
+            # (iOS 26.0 and 27.0 simulators).
             kept = b.val(text("￼", b.add("documentpicker.open", "File", WFFile=LOCAL_FILES, WFGetFilePath=f"{FOLDER}/key.txt",
                                          WFShowFilePicker=False, WFFileErrorIfNotFound=False)))
             b.assign("写钥", "—")
@@ -358,7 +362,7 @@ def build(simulator=False, revision=REVISION, origin=PRODUCTION, variant="releas
                           for _ in range(3)]
                 made = b.replace(b.val(text("￼￼￼", *digits)), r"[^0-9]", "")
                 b.set("写钥", made)
-                named = b.add("setitemname", "Renamed Item", WFInput=attachment(b.val(text("KE5K\n￼", made))), WFName="key.txt")
+                named = b.add("setitemname", "Renamed Item", WFInput=attachment(b.val(text(f"{KEY_NOTE}\nKE5K\n￼", made))), WFName="key.txt")
                 b.add("documentpicker.save", WFInput=attachment(named), WFAskWhereToSave=False, WFFolder=LOCAL_FILES,
                       WFFileDestinationPath=f"{FOLDER}/key.txt", WFSaveFileOverwrite=True)
             # The entrance of the save sites (see WRITE): an order that carries this phone's key is
@@ -926,8 +930,8 @@ def build(simulator=False, revision=REVISION, origin=PRODUCTION, variant="releas
 LATEST_SCHEMA = 1
 RELEASED = "2026-12-05"
 NOTES = {
-    "zh": ["没开 iCloud 云盘的 iPhone 也能用了；安装时不再多问一步。"],
-    "en": ["Works on an iPhone without iCloud Drive, and installing no longer asks an extra question."],
+    "zh": ["没开 iCloud 云盘的手机上也能用了。"],
+    "en": ["Works on phones without iCloud Drive too."],
 }
 
 
