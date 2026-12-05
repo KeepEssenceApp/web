@@ -210,10 +210,41 @@ describe("the approval page: when it is the short one", () => {
     expect(zh["today.unknown_retry"]).toBe("再试一次");
     expect(en["today.unknown_retry"]).toBe("Try again");
     // No key of its own was added for it.
-    expect(Object.keys(zh).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today"]);
-    expect(Object.keys(en).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today"]);
+    expect(Object.keys(zh).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today", "approve.shortcut_unseen_title", "approve.shortcut_unseen", "approve.shortcut_unseen_again", "approve.shortcut_unseen_queued"]);
+    expect(Object.keys(en).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today", "approve.shortcut_unseen_title", "approve.shortcut_unseen", "approve.shortcut_unseen_again", "approve.shortcut_unseen_queued"]);
     // "Try again" draws the page anew, which asks the core again.
     expect(src).toContain("<Decide key={`${code}:${attempt}`} code={code} shortcut={shortcut} build={build} again={() => setAttempt((n) => n + 1)} />");
+  });
+
+  it("after Allow, the shortcut reached the core and nothing new came in: words that hold whether the item was there already or the save broke off, a button to Today, no \"saved\" (web#118)", () => {
+    // Set by the UX review on 2026-12-05; the English is KE Market's (web#118).
+    expect(zh["approve.shortcut_unseen_title"]).toBe("已经允许了");
+    expect(zh["approve.shortcut_unseen"]).toBe("这一条没看到新存进来。以前存过的话，它已经在「今天」里；没存过的话，它还留在手机上，没丢。");
+    expect(zh["approve.shortcut_unseen_again"]).toBe("「今天」里没有的话，回到刚才的地方，照样再存一次。");
+    expect(zh["approve.shortcut_unseen_queued"]).toBe("「今天」里没有的话，下次存东西时会一起存进去。");
+    expect(en["approve.shortcut_unseen_title"]).toBe("It’s allowed now");
+    expect(en["approve.shortcut_unseen"]).toBe("This one didn’t show up as newly saved. If you saved it before, it’s already in Today; if not, it’s still on your phone and isn’t lost.");
+    expect(en["approve.shortcut_unseen_again"]).toBe("If it’s not in Today, go back to where you were and save it again the same way.");
+    expect(en["approve.shortcut_unseen_queued"]).toBe("If it’s not in Today, it will go in with the next thing you save.");
+    for (const d of [zh, en] as Record<string, string>[]) {
+      for (const k of Object.keys(d).filter((k) => k.startsWith("approve.shortcut_unseen"))) expect(d[k], k).not.toMatch(/✓|存好了|之前就在|接着存完|快捷指令|Saved|already here|Finish saving|Shortcuts/);
+    }
+    const src = page();
+    // The button is the one of the expired page, to Today; the last sentence goes by the build, like that page's.
+    expect(src).toContain('<a class="btn install-button" href="/" data-testid="approve-unseen-see">\n        {t("approve.shortcut_today")}');
+    expect(src).toContain('{t(words === "queued" ? "approve.shortcut_unseen_queued" : "approve.shortcut_unseen_again")}');
+    expect(src).toContain("<SavedAfterAllow since={allowedAt} title={title} unseen={unseen}>");
+    // No way to run the shortcut again in it: the only address is Today.
+    const unseen = src.slice(src.indexOf("const unseen = ("), src.indexOf("  return (\n    <Standalone>"));
+    expect(unseen).not.toMatch(/back\b|shortcutReturnUrl|shortcuts:/);
+    expect(unseen.match(/href=/g)).toHaveLength(1);
+    // On this page only an item that came in is "saved": that the shortcut was used is never read as "it was here before",
+    // and one look that sees the use is not enough.
+    const card = read("src/components/InstallEntry.tsx");
+    expect(card).toContain("const { found: seen, late, reached } = useFirstSave(true, () => since, true, ALLOWED_LATE_MS, true);");
+    expect(card).toContain('const found = seen?.kind === "saved" ? seen : null;');
+    expect(card).toContain('if (!found && reached) return <div class="stack" role="status" data-testid="approve-unseen">{unseen}</div>;');
+    expect(card).toContain('if (seenOnly && what.kind === "known") {\n          if (++usedOnly >= 2) setReached(true);\n          return;\n        }');
   });
 
   it("the full page is as it was: who asks, the short code to compare, the tier to pick", () => {

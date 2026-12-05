@@ -104,6 +104,22 @@ function Decide({ code, shortcut, build, again }: { code: string; shortcut: stri
     </div>
   );
   const after = !!(done && returning && back);
+  // After "Allow": the shortcut was seen to reach the core and nothing new came in. That is so when the item was there
+  // already and when the save broke off, and the page cannot tell which (web#118): it says what holds for both, never
+  // "saved", and leads to Today. No button to run the shortcut again: with its permission picked up, the shortcuts
+  // before the queue do nothing on that run. How what is not in Today gets in goes by the build, as on the expired page.
+  const unseen = (
+    <>
+      <h1>{t("approve.shortcut_unseen_title")}</h1>
+      <p class="sentence">{t("approve.shortcut_unseen")}</p>
+      <a class="btn install-button" href="/" data-testid="approve-unseen-see">
+        {t("approve.shortcut_today")}
+      </a>
+      <p class="sentence" data-testid="approve-unseen-then" data-words={words}>
+        {t(words === "queued" ? "approve.shortcut_unseen_queued" : "approve.shortcut_unseen_again")}
+      </p>
+    </>
+  );
   return (
     <Standalone>
       {!after && title}
@@ -117,7 +133,7 @@ function Decide({ code, shortcut, build, again }: { code: string; shortcut: stri
         </div>
       ) : done && returning && back ? (
         // Until the item is seen to have come in, what was here; then "saved" in its place, as the page's heading.
-        <SavedAfterAllow since={allowedAt} title={title}>
+        <SavedAfterAllow since={allowedAt} title={title} unseen={unseen}>
           <p class="sentence" data-testid="approve-result">{done}</p>
           <a class="btn" href={back} data-testid="shortcut-return">
             {shortcutText("back")}

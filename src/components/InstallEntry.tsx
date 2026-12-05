@@ -67,11 +67,18 @@ const LOOK_FOR_MS = 60000;
  * device that has seen a first save before (the approval page: each approval is followed by a save).
  * `lateMs`: how long in front with nothing seen makes it `late`, where that is sooner than the
  * minute it goes on looking for.
+ *
+ * `seenOnly`: only an item that came in is `found`. That the account's shortcut was used and nothing
+ * new came of it ends nothing then: the core notes a use at the first request it accepts, so a save
+ * that broke off after it looks the same as one that found the item already there, and a picture is
+ * announced (a use) some seconds before it is saved. It goes on looking, and says `reached` once
+ * two looks in a row saw the use and nothing new; an item that comes after all is still `found`.
  */
-function useFirstSave(on: boolean, since: () => string | null = waitingSince, again = false, lateMs = LOOK_FOR_MS) {
+function useFirstSave(on: boolean, since: () => string | null = waitingSince, again = false, lateMs = LOOK_FOR_MS, seenOnly = false) {
   const [found, setFound] = useState<Found<Item> | null>(null);
   const [late, setLate] = useState(false);
   const [came, setCame] = useState(false);
+  const [reached, setReached] = useState(false);
   const sinceOf = useRef(since);
   sinceOf.current = since;
   useEffect(() => {
@@ -80,6 +87,8 @@ function useFirstSave(on: boolean, since: () => string | null = waitingSince, ag
     let busy = false;
     let done = false;
     let timer = 0;
+    // `seenOnly`: how many looks in a row saw the shortcut used and nothing new.
+    let usedOnly = 0;
     // Whether the look that is going on began with the owner coming (back) to the page, not with a press of the install button on it.
     let arrived = true;
     const waits = () => (again || !savedOnce() ? sinceOf.current() : null);
@@ -92,6 +101,10 @@ function useFirstSave(on: boolean, since: () => string | null = waitingSince, ag
         let what = foundSince(items, null, at, ownSaves());
         if (!what && canManage()) what = foundSince(items, (await api.devices()).devices, at, ownSaves());
         if (!alive || !what) return;
+        if (seenOnly && what.kind === "known") {
+          if (++usedOnly >= 2) setReached(true);
+          return;
+        }
         done = true;
         window.clearInterval(timer);
         // Put there by "save your first one" on this device: the card asks whether to keep it, until answered.
@@ -146,8 +159,8 @@ function useFirstSave(on: boolean, since: () => string | null = waitingSince, ag
       document.removeEventListener("visibilitychange", front);
       window.removeEventListener("pageshow", front);
     };
-  }, [on, again]);
-  return { found, late, came, clear: () => setFound(null) };
+  }, [on, again, seenOnly]);
+  return { found, late, came, reached, clear: () => setFound(null) };
 }
 
 // ---------------------------------------------------------------- what is known of the account's shortcuts
@@ -606,9 +619,17 @@ const ALLOWED_LATE_MS = 20000;
  * it work. When nothing has come in after a while in front, the page says that it is allowed and
  * that sharing once more does it, with the way to Today; it goes on looking, and says "saved" if
  * the item comes after all.
+ *
+ * Only an item seen to come in is "saved" here. When the account's shortcut was seen to reach the
+ * core since "Allow" and nothing new came in, the page cannot tell an item that was there already
+ * from a save that broke off (web#118): it then shows `unseen`, the caller's words that hold for
+ * both, in place of what it had, and goes on looking.
  */
-export function SavedAfterAllow({ since, title, children }: { since: string; title: ComponentChildren; children: ComponentChildren }) {
-  const { found, late } = useFirstSave(true, () => since, true, ALLOWED_LATE_MS);
+export function SavedAfterAllow({ since, title, unseen, children }: { since: string; title: ComponentChildren; unseen: ComponentChildren; children: ComponentChildren }) {
+  const { found: seen, late, reached } = useFirstSave(true, () => since, true, ALLOWED_LATE_MS, true);
+  // Never "it was here before" on this page: that is not something it can see.
+  const found = seen?.kind === "saved" ? seen : null;
+  if (!found && reached) return <div class="stack" role="status" data-testid="approve-unseen">{unseen}</div>;
   if (!found && late) {
     return (
       // Without the page's title: it asks to allow a device, and that is done.

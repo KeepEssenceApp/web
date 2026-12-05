@@ -1003,7 +1003,7 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await expect(trial.getByTestId("install-trial-remove")).toHaveText("删掉");
   });
 
-  test("what was shared was already there: the shortcut ran after Allow and nothing new came in, and the page says it was here before", async ({ page, request }) => {
+  test("the shortcut ran after Allow and nothing new came in: the page does not say it is saved, nor that it was here before (it cannot see which; web#118)", async ({ page, request }) => {
     let ran = false;
     await page.route("**/v1/devices", async (route) => {
       const res = await route.fetch();
@@ -1017,9 +1017,10 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await expect(saved(page)).toHaveCount(0);
     ran = true;
     await comeBack(page);
-    await expect(saved(page)).toHaveAttribute("data-kind", "known");
-    await expect(saved(page)).toContainText("存好了，这条之前就在。");
-    await expect(saved(page).getByTestId("approve-see")).toBeVisible();
+    // What it says instead is in approve-shortcut.spec.ts.
+    await expect(page.getByTestId("approve-unseen")).toBeVisible();
+    await expect(saved(page)).toHaveCount(0);
+    for (const absent of ["✓", "存好了", "之前就在"]) await expect(page.locator(".standalone-box")).not.toContainText(absent);
   });
 
   test("an approval that is not the shortcut's own save is as it was: nothing is looked for", async ({ page, request }) => {
