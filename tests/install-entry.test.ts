@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, firstSaveUrl, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, lastUsed, newestSince, platformOf, shortcutSince, showsCard } from "../src/install-entry";
+import { HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, firstSaveUrl, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, lastUsed, newestSince, platformOf, savedScreen, pictureLeftOut, shortcutSince, showsCard } from "../src/install-entry";
 import { zh } from "../src/i18n/zh";
 import { en } from "../src/i18n/en";
 import type { Device } from "../src/types";
@@ -254,6 +254,57 @@ describe("install entry: the words", () => {
     // Saved on the approval page: "saved" is the heading, and the page's own title is not drawn with it.
     expect(card).toMatch(/<h1 class="install-saved">/);
     expect(read("src/pages/Approve.tsx")).toContain("{!after && title}");
+  });
+
+  it("saved on the approval page, and what came in is a picture: one small line says the screen was saved, by the item's own kind, in the words that were set", () => {
+    // UX review, 2026-12-05 (internal-qa#132, #155); the English is KE Market's (web#116).
+    expect(zh["install.saved_screen"]).toBe("这次没收到链接，存的是当前画面。");
+    expect(en["install.saved_screen"]).toBe("No link came through this time, so what was saved is a screenshot.");
+    expect(read("src/components/InstallEntry.tsx")).toContain('{found.kind === "saved" && savedScreen(found.item) && <p class="quiet small" data-testid="approve-saved-screen">{t("install.saved_screen")}</p>}');
+    expect(savedScreen({ kind: "image" })).toBe(true);
+    expect(savedScreen({ kind: "image", content_unavailable: false })).toBe(true);
+    // A link, a piece of text or a file is not the screen; neither is a picture whose bytes the account had no room for.
+    for (const kind of ["link", "text", "file"]) expect(savedScreen({ kind })).toBe(false);
+    expect(savedScreen({ kind: "image", content_unavailable: true })).toBe(false);
+    expect(savedScreen({})).toBe(false);
+  });
+
+  it("what came in on the approval page is a picture without its bytes (no room): not \"saved\" and not the entry's name, but what happened, what to do, and the way to Today; nothing about the empty entry", () => {
+    // User experience, 2026-12-05; the English is KE Market's (web#119, comment 7433686853). The small line about the
+    // empty entry in Today was taken out again the same day (user experience, by way of KE 排期中枢). The sentence was
+    // then set again, also that day and by the same way: 「一些…的条目」 where it said 「几条…的」, "some" where it said
+    // "a few", and "save again" where it said "save it again".
+    expect(zh["install.no_room_title"]).toBe("这张图片没存进去");
+    expect(zh["install.no_room"]).toBe("空间满了。删掉一些带图片或文件的条目，再回到刚才的地方重新存一次。");
+    expect(zh["install.no_room_see"]).toBe("去「今天」看看");
+    expect(en["install.no_room_title"]).toBe("This image wasn’t saved");
+    expect(en["install.no_room"]).toBe("Your storage is full. Delete some items with images or files, then go back to where you were and save again.");
+    expect(en["install.no_room_see"]).toBe("Go to Today");
+    // Three keys and no more: the page says nothing of the empty entry, by its name or otherwise.
+    const named = /^\s*content_unavailable: \{ zh: "([^"]+)", en: "([^"]+)" \}/m.exec(read("contract/openapi.yaml"))!;
+    for (const d of [zh, en] as Record<string, string>[]) {
+      const keys = Object.keys(d).filter((k) => k.startsWith("install.no_room"));
+      expect(keys).toEqual(["install.no_room_title", "install.no_room", "install.no_room_see"]);
+      for (const k of keys) {
+        expect(d[k], k).not.toMatch(/✓|存好了|Saved\b|配额|额度|quota|allowance/);
+        expect(d[k], k).not.toContain(named[1]);
+        expect(d[k], k).not.toContain(named[2]);
+      }
+    }
+    expect(pictureLeftOut({ kind: "image", content_unavailable: true })).toBe(true);
+    expect(pictureLeftOut({ kind: "image", content_unavailable: false })).toBe(false);
+    expect(pictureLeftOut({ kind: "image" })).toBe(false);
+    // A file, a link or a piece of text may have nothing to read for other reasons.
+    for (const kind of ["link", "text", "file"]) expect(pictureLeftOut({ kind, content_unavailable: true })).toBe(false);
+    expect(pictureLeftOut({})).toBe(false);
+    // Drawn in place of "saved", the entry's name and the line about the screen; its only address is Today.
+    const card = read("src/components/InstallEntry.tsx");
+    const part = card.slice(card.indexOf('if (found.kind === "saved" && pictureLeftOut(found.item)) {'), card.indexOf('<div class="stack" role="status" data-testid="approve-saved"'));
+    expect(part).toContain('<h1>{t("install.no_room_title")}</h1>');
+    expect(part).toContain('<p class="sentence">{t("install.no_room")}</p>');
+    expect(part).toContain('<a class="btn install-button" href="/" data-testid="approve-no-room-see">{t("install.no_room_see")}</a>');
+    expect(part).not.toMatch(/✓|install\.saved|nameOf|no_room_entry|class="quiet small"/);
+    expect(part.match(/href=/g)).toHaveLength(1);
   });
 
   it("the card is a heading, one sentence and one button, in the words that were settled", () => {
