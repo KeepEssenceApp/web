@@ -11,7 +11,7 @@ const SHARE = `/share?url=${encodeURIComponent("https://example.org/shared-by-th
 const SHARE_AGAIN = `/share?url=${encodeURIComponent("https://example.org/shared-again")}`;
 const SAID = "有更省事的存法了。装上它，以后点分享就直接存好，不用再打开这个网页。";
 const ICLOUD = "https://www.icloud.com/shortcuts/0123456789abcdef0123456789abcdef";
-const entryOut = (page: Page) => page.addInitScript(() => localStorage.setItem("ke.install.iphone", "1"));
+const entryOut = (page: Page) => page.addInitScript(() => localStorage.setItem("ke.install.entry", "1"));
 const note = (page: Page) => page.getByTestId("old-shortcut");
 
 test.describe("on an iPhone", () => {
@@ -109,7 +109,7 @@ test.describe("on an iPhone", () => {
     });
   });
 
-  test("while the iPhone's entry is not out, the page is as it was, and the site is not asked what it published", async ({ page }) => {
+  test("on a device that was told nothing, the page is as it was, and the site is not asked what it published: the note is not put in front of everyone", async ({ page }) => {
     let asked = 0;
     page.on("request", (r) => void (new URL(r.url()).pathname === "/ios/latest.json" && asked++));
     await signIn(page, SHARE);
@@ -117,6 +117,18 @@ test.describe("on an iPhone", () => {
     await expect(page.getByRole("link", { name: "去今天" })).toBeVisible();
     await expect(note(page)).toHaveCount(0);
     expect(asked).toBe(0);
+  });
+
+  test("a device that was let in under the name the switch had before is not told either: what it kept then is not read", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ke.install.iphone", "1"));
+    let asked = 0;
+    page.on("request", (r) => void (new URL(r.url()).pathname === "/ios/latest.json" && asked++));
+    await signIn(page, SHARE);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await expect(page.getByRole("link", { name: "去今天" })).toBeVisible();
+    await expect(note(page)).toHaveCount(0);
+    expect(asked).toBe(0);
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.entry"))).toBeNull();
   });
 
   test("a share that brought no address in `url` is not taken for the old shortcut's", async ({ page }) => {
@@ -130,7 +142,7 @@ test.describe("on an iPhone", () => {
 
 test("on an Android phone, where the installed app is shared to with the address in `url`, nothing is said", async ({ page }, info) => {
   test.skip(info.project.name !== "phone", "the phone project is an Android phone");
-  await page.addInitScript(() => localStorage.setItem("ke.install.iphone", "1"));
+  await page.addInitScript(() => localStorage.setItem("ke.install.entry", "1"));
   await signIn(page, SHARE);
   await expect(page.getByTestId("share-result")).toHaveText("已存入。");
   await expect(page.getByRole("link", { name: "去今天" })).toBeVisible();
