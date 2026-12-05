@@ -1,6 +1,6 @@
 // core#97: the account page's line for how much of the storage is used. The rules are KE v2 用户体验's and
-// KE Market's (comments on core#97): whole MB, GB with one decimal, "less than 1 MB" instead of 0, no percentage,
-// and none of the words for a limit.
+// KE Market's (comments on core#97, then web#124): whole MB up to 999, GB with one decimal from 1000 MB on,
+// "less than 1 MB" instead of 0, no percentage, none of the words for a limit; a small line from nine tenths on.
 import { describe, expect, it } from "vitest";
 import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
@@ -33,9 +33,38 @@ describe("core#97: how much storage is used, as one line", () => {
     expect(line("zh", 1000 * 1000)).toBe("已用 不到 1 MB / 1 GB"); // a decimal megabyte is under 1 MB here
     expect(line("zh", 320 * MB + MB - 1)).toBe("已用 320 MB / 1 GB");
     // One byte short of full is not "1 GB", and "1.0 GB" is not written before a whole GB is in use.
-    expect(line("zh", GB - 1)).toBe("已用 1023 MB / 1 GB");
-    expect(line("en", GB - 1)).toBe("1,023 MB of 1 GB used");
+    expect(line("zh", GB - 1)).toBe("已用 0.9 GB / 1 GB");
+    expect(line("en", GB - 1)).toBe("0.9 GB of 1 GB used");
     expect(line("zh", 1.19 * GB)).toBe("已用 1.1 GB / 1 GB");
+  });
+
+  it("MB go up to 999; from 1000 MB on it is GB, so what is used never has a thousands mark", () => {
+    expect(line("zh", 999 * MB + MB - 1)).toBe("已用 999 MB / 1 GB");
+    expect(line("en", 999 * MB + MB - 1)).toBe("999 MB of 1 GB used");
+    expect(line("zh", 1000 * MB)).toBe("已用 0.9 GB / 1 GB");
+    expect(line("en", 1000 * MB)).toBe("0.9 GB of 1 GB used");
+    expect(line("en", 1023 * MB, 5 * GB)).toBe("0.9 GB of 5 GB used");
+    for (let mb = 0; mb <= 3000; mb += 7) expect(line("en", mb * MB + 5, 5 * GB)).not.toMatch(/,|\d{4}/);
+  });
+
+  it("the small line: none under nine tenths, 'near' from nine tenths, 'full' from the total on, counted on the bytes", () => {
+    const level = (used: number, quota = GB) => storageUsed(of(used, quota), "zh")!.level;
+    expect(level(0)).toBe("room");
+    expect(level(GB * 0.9 - 1)).toBe("room");
+    expect(level(GB * 0.9)).toBe("near");
+    expect(level(GB - 1)).toBe("near");
+    expect(level(GB)).toBe("full");
+    expect(level(GB + 200 * MB)).toBe("full");
+    expect(level(4.5 * GB - 1, 5 * GB)).toBe("room");
+    expect(level(4.5 * GB, 5 * GB)).toBe("near");
+    // A total that nine tenths does not divide: the comparison is on whole bytes.
+    expect(level(8, 9)).toBe("room");
+    expect(level(9, 10)).toBe("near");
+  });
+
+  it("the small line's Chinese, word for word (用户体验, web#124)", () => {
+    expect(zh["account.storage_near"]).toBe("快满了。满了以后，新的图片和文件存不进来。");
+    expect(zh["account.storage_full"]).toBe("空间满了，新的图片和文件存不进来。删掉几条带图片或文件的条目，就能再存。");
   });
 
   it("what is used is not capped at the total", () => {
@@ -62,7 +91,7 @@ describe("core#97: how much storage is used, as one line", () => {
 
   it("the sentences have no percentage and no word for a limit", () => {
     for (const words of [zh, en]) {
-      const text = `${words["account.storage_used"]} ${words["account.storage_under"]}`;
+      const text = ["account.storage_used", "account.storage_under", "account.storage_near", "account.storage_full"].map((k) => words[k as keyof typeof zh]).join(" ");
       expect(text).not.toMatch(/%|配额|额度|上限|quota|limit|allowance|plan/i);
     }
   });

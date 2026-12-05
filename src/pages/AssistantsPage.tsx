@@ -1012,7 +1012,7 @@ function YourData({ timeZone, storage }: { timeZone: string; storage: Settings["
   return (
     <section class="stack tight" data-part="data" data-testid="your-data">
       <h3 class="label">{t("account.data")}</h3>
-      <StorageUsed storage={storage} />
+      <StorageUsed storage={storage} apart />
       <p class="small" data-testid="data-in">{t("account.data_in")}</p>
       <p class="quiet small" data-testid="data-out">{t("account.data_out")}</p>
       <div class="row wrap">

@@ -510,6 +510,9 @@ export const en: Record<keyof typeof zh, string> = {
   "account.data": "Your data",
   "account.storage_used": "{used} of {total} used",
   "account.storage_under": "Less than 1 MB",
+  // The two below are drafts: KE Market has not settled the English yet (web#124).
+  "account.storage_near": "Almost full. Once it’s full, new images and files can’t be saved.",
+  "account.storage_full": "Your storage is full, so new images and files can’t be saved. Delete a few items with images or files and you can save them again.",
   "account.data_in": "The download holds your rules and choices, every daily digest, every note with its sources and origin, and every item that still exists with its analysis.",
   "account.data_out": "It does not hold items that were already deleted, or the contents of files. Files are listed by name, type and size; each one is downloaded separately from its own item.",
   "account.download_data": "Download my data",

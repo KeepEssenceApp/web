@@ -69,6 +69,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 .stack { display: flex; flex-direction: column; gap: 14px; }
 .stack.tight { gap: 6px; }
 .stack.loose { gap: 30px; }
+/* The account page's usage line (core#97): where the section goes on to other text, it stands apart from it. */
+.storage-used.apart { margin-bottom: 12px; }
 .row { display: flex; align-items: center; gap: 10px; }
 .row.wrap { flex-wrap: wrap; }
 .row.spread { justify-content: space-between; }

@@ -14,37 +14,68 @@ async function asReadDevice(page: Page, request: APIRequestContext) {
   expect((await request.post("/__test/set-tier", { data: { tier: "read" }, headers: { Authorization: `Bearer ${cred}` } })).ok()).toBe(true);
 }
 
-test("manage tier: the line is under 'your data', in the three forms", async ({ page, request }) => {
+const NEAR = "快满了。满了以后，新的图片和文件存不进来。";
+const FULL = "空间满了，新的图片和文件存不进来。删掉几条带图片或文件的条目，就能再存。";
+
+test("manage tier: the line is under 'your data', in its forms, with the small line from nine tenths on", async ({ page, request }) => {
   await signIn(page);
   await page.goto("/assistants/account");
   const line = page.getByTestId("your-data").getByTestId("storage-used");
+  const hint = page.getByTestId("your-data").getByTestId("storage-hint");
   await expect(line).toHaveText("已用 320 MB / 1 GB");
-  for (const [used, text] of [
-    [0, "已用 不到 1 MB / 1 GB"],
-    [GB - 1, "已用 1023 MB / 1 GB"],
-    [GB, "已用 1.0 GB / 1 GB"],
-    [GB + 200 * MB, "已用 1.1 GB / 1 GB"],
+  await expect(hint).toHaveCount(0);
+  for (const [used, text, small] of [
+    [0, "已用 不到 1 MB / 1 GB", null],
+    [999 * MB, "已用 999 MB / 1 GB", NEAR],
+    [GB * 0.9 - 1, "已用 921 MB / 1 GB", null],
+    [GB * 0.9, "已用 921 MB / 1 GB", NEAR],
+    [GB - 1, "已用 0.9 GB / 1 GB", NEAR],
+    [GB, "已用 1.0 GB / 1 GB", FULL],
+    [GB + 200 * MB, "已用 1.1 GB / 1 GB", FULL],
   ] as const) {
-    await storage(request, { used_bytes: used });
+    await storage(request, { used_bytes: Math.ceil(used) });
     await page.reload();
     await expect(line).toHaveText(text);
+    if (small) await expect(hint).toHaveText(small);
+    else await expect(hint).toHaveCount(0);
   }
+  // The small line is the usage line's size and colour, and the text about the download stands apart from both.
+  const [a, b] = await Promise.all([line, hint].map((l) => l.evaluate((e) => [getComputedStyle(e).color, getComputedStyle(e).fontSize].join())));
+  expect(b).toBe(a);
+  const gap = async () => (await page.getByTestId("data-in").boundingBox())!.y - (await hint.or(line).last().boundingBox())!.y - (await hint.or(line).last().boundingBox())!.height;
+  expect(await gap()).toBeGreaterThanOrEqual(16);
+  await storage(request, { used_bytes: 320 * MB });
+  await page.reload();
+  await expect(line).toHaveText("已用 320 MB / 1 GB");
+  expect(await gap()).toBeGreaterThanOrEqual(16);
   // The total is the core's number.
   await storage(request, { used_bytes: 320 * MB, quota_bytes: 5 * GB });
   await page.reload();
   await expect(line).toHaveText("已用 320 MB / 5 GB");
 });
 
-test("read tier: the small account page has the same line under the same heading", async ({ page, request }) => {
+test("read tier: this device with the way out, the language, then your data: the line, and what needs the manage tier", async ({ page, request }) => {
   await signIn(page);
   await asReadDevice(page, request);
   await page.goto("/account");
-  const data = page.getByTestId("device-account").locator('[data-part="storage"]');
-  await expect(data.locator("h2")).toHaveText("你的数据");
+  const account = page.getByTestId("device-account");
+  const data = account.locator('[data-part="storage"]');
   await expect(data.getByTestId("storage-used")).toHaveText("已用 320 MB / 1 GB");
+  await expect(account.locator("section > h2").first()).toHaveText("这台设备");
+  expect((await account.locator("section > h2").allTextContents()).slice(0, 3)).toEqual(["这台设备", "语言", "你的数据"]);
+  // Signing out, and what it does, are in "this device".
+  const device = account.locator('[data-part="device"]');
+  await expect(device.getByTestId("device-name")).toBeVisible();
+  await expect(device.getByTestId("sign-out")).toBeVisible();
+  await expect(device).toContainText("退出会撤销这台设备。");
+  // Under "your data": the usage line, and on the next line where the download and the deletion are.
+  await expect(data.locator("p")).toHaveText(["已用 320 MB / 1 GB", "下载数据和删除账户，要用管理档的设备。"]);
+  await storage(request, { used_bytes: GB });
+  await page.reload();
+  await expect(data.locator("p")).toHaveText(["已用 1.0 GB / 1 GB", FULL, "下载数据和删除账户，要用管理档的设备。"]);
 });
 
-test("English: '320 MB of 1 GB used', 'Less than 1 MB of 1 GB used', and a comma in 1,023", async ({ page, request }) => {
+test("English: '320 MB of 1 GB used', 'Less than 1 MB of 1 GB used', and '0.9 GB' one byte short of full", async ({ page, request }) => {
   await reset(request, { account_lang: "en" });
   await signIn(page);
   await page.goto("/assistants/account");
@@ -55,10 +86,10 @@ test("English: '320 MB of 1 GB used', 'Less than 1 MB of 1 GB used', and a comma
   await expect(line).toHaveText("Less than 1 MB of 1 GB used");
   await storage(request, { used_bytes: GB - 1 });
   await page.reload();
-  await expect(line).toHaveText("1,023 MB of 1 GB used");
+  await expect(line).toHaveText("0.9 GB of 1 GB used");
 });
 
-test("a core that sends no storage numbers: no line, no section for it, nothing said to have failed", async ({ page, request }) => {
+test("a core that sends no storage numbers: no line, nothing said to have failed", async ({ page, request }) => {
   await storage(request, { none: true });
   await signIn(page);
   await page.goto("/assistants/account");
@@ -69,6 +100,8 @@ test("a core that sends no storage numbers: no line, no section for it, nothing 
   await page.goto("/account");
   await expect(page.getByTestId("device-account")).toBeVisible();
   await expect(page.getByTestId("storage-used")).toHaveCount(0);
-  await expect(page.locator('[data-part="storage"]')).toHaveCount(0);
+  await expect(page.getByTestId("storage-hint")).toHaveCount(0);
+  // "Your data" is still there, with the one sentence it always has.
+  await expect(page.locator('[data-part="storage"] p')).toHaveText(["下载数据和删除账户，要用管理档的设备。"]);
   await expect(page.locator(".said, [role=alert]")).toHaveCount(0);
 });
