@@ -8,6 +8,7 @@ import { KindIcon, Loading, State } from "../components/ui";
 import { dateTime, endDay, shared, t } from "../i18n";
 import { say, useBusy, useLoad, useWatch } from "../lib";
 import { lifeOf, queueIdleDays } from "../item-life";
+import { queueRowHref } from "../queue-state";
 import { go } from "../router";
 import { canManage, meta, refresh, session } from "../session";
 import { useStore } from "../store";
@@ -338,6 +339,13 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
             {state && (
               <p class="item-state" data-testid="item-state" aria-label={t("item.state")}>
                 <State dot="solid">{state}</State>
+                {/* Where the queue is, and this item's row in it, with what the core says about its deep read (internal-qa#145).
+                    Not beside Notes, where that row is already on the screen. */}
+                {it.in_queue && !(panel && back === "/notes") && (
+                  <a class="link" href={queueRowHref(id)} data-testid="queue-row-link">
+                    {t("queue.see_row")}
+                  </a>
+                )}
                 <button class="link" type="button" onClick={() => act.restore(id, was)} title={it.in_queue ? undefined : t("action.restore_hint", { what: state })}>
                   {it.in_queue ? t("queue.remove") : t("action.restore")}
                 </button>

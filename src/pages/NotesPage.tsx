@@ -1,12 +1,13 @@
-import { useEffect, useState } from "preact/hooks";
-import { api } from "../api";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { ApiError, api } from "../api";
 import { DeepDive } from "../components/DeepDive";
-import { MonthCard, QUEUE_DOT, ReportBody, queueHref, queueTitle } from "../components/Panels";
+import { MonthCard, QueueState, ReportBody, queueHref, queueMarks, queueTitle } from "../components/Panels";
 import { opens } from "../components/Split";
 import { PageHead } from "../components/Shell";
 import { Loading, Sheet, State } from "../components/ui";
 import { ago, shortDate, t } from "../i18n";
 import { errText, say, sayError, useBusy, useLoad } from "../lib";
+import { useQueue } from "../queue";
 import { go } from "../router";
 import { refresh, session } from "../session";
 import { useStore } from "../store";
@@ -80,8 +81,11 @@ function PasteBack({ entry, onClose, onSaved }: { entry: QueueEntry; onClose: ()
   );
 }
 
-/** `beside`: a wide screen, where the deep read opens in the panel instead of a dialog. */
-function QueueRow({ e, onChanged, beside, selected }: { e: QueueEntry; onChanged: () => void; beside: boolean; selected: boolean }) {
+/**
+ * `beside`: a wide screen, where the deep read opens in the panel instead of a dialog.
+ * `sure`: the queue's last answer still stands (see `useQueue`). `landed`: the page was opened at this row.
+ */
+function QueueRow({ e, onChanged, beside, selected, sure, landed }: { e: QueueEntry; onChanged: () => void; beside: boolean; selected: boolean; sure: boolean; landed: boolean }) {
   const [open, setOpen] = useState<null | "report" | "dive" | "paste">(null);
   const [busy, run] = useBusy();
   // Lists and the status bar elsewhere follow at once.
@@ -114,7 +118,7 @@ function QueueRow({ e, onChanged, beside, selected }: { e: QueueEntry; onChanged
     openHere();
   };
   return (
-    <li class="queue-row" data-item={e.item_id} data-state={e.deep_read} {...opens(beside ? queueHref(e) : null, selected)} onClick={beside ? undefined : onRow}>
+    <li class="queue-row" {...queueMarks(e, sure)} data-landed={landed ? "true" : undefined} {...opens(beside ? queueHref(e) : null, selected)} onClick={beside ? undefined : onRow}>
       <div class="stack tight">
         <a
           class="queue-title title-clip"
@@ -129,7 +133,7 @@ function QueueRow({ e, onChanged, beside, selected }: { e: QueueEntry; onChanged
           {title}
         </a>
         <p class="row wrap small">
-          <State dot={QUEUE_DOT[e.deep_read]}>{t(`queue.${e.deep_read}`)}</State>
+          <QueueState e={e} sure={sure} />
           {e.went_at && <span class="quiet">{t("queue.went", { when: ago(e.went_at) })}</span>}
         </p>
       </div>
@@ -173,8 +177,10 @@ function QueueRow({ e, onChanged, beside, selected }: { e: QueueEntry; onChanged
 /**
  * On a wide screen (`beside`) the opened note (`selected`) or the deep read of a queue entry
  * (`reading`) is in the panel, and so is the month card.
+ * `at`: the page was opened at the row of this item in the queue (`queueRowHref`): the row is brought into view, its
+ * title takes the focus and the row is marked. When the queue no longer has the item, one sentence says so.
  */
-export function NotesPage({ beside = false, selected, reading }: { beside?: boolean; selected?: string; reading?: string | null }) {
+export function NotesPage({ beside = false, selected, reading, at }: { beside?: boolean; selected?: string; reading?: string | null; at?: string | null }) {
   const tick = useStore(refresh);
   const [find, setFind] = useState("");
   const [query, setQuery] = useState("");
@@ -189,8 +195,28 @@ export function NotesPage({ beside = false, selected, reading }: { beside?: bool
   // sentence of another question (QA #54).
   const notes = useLoad(() => api.notes(query || undefined).then((r) => ({ ...r, asked: query })), [query, tick]);
   const stale = notes.data ? notes.data.asked !== find.trim() : false;
-  const queue = useLoad(api.queue, [tick]);
+  const queue = useQueue();
   const cal = useLoad(async () => (beside ? null : api.calendar()), [tick, beside]);
+  // The row the page was opened at. Once for each address: reading the queue again does not move the page again.
+  const rows = useRef<HTMLUListElement>(null);
+  const arrived = useRef<string | null>(null);
+  const entries = queue.data?.entries;
+  useEffect(() => {
+    if (!at || !entries || arrived.current === at) return;
+    arrived.current = at;
+    if (entries.some((e) => e.item_id === at)) {
+      const row = [...(rows.current?.children ?? [])].find((el) => (el as HTMLElement).dataset.item === at) as HTMLElement | undefined;
+      row?.querySelector<HTMLElement>("a.queue-title")?.focus({ preventScroll: true });
+      row?.scrollIntoView({ block: "center" });
+      return;
+    }
+    // Not among the rows. The item itself says whether it is in the queue: only when it is not (or is gone) is that said.
+    // A queue longer than the list the core gives has rows this page cannot show, and of those nothing is said.
+    api.item(at).then(
+      (it) => void (it.in_queue || say(t("queue.row_gone"))),
+      (err) => void (err instanceof ApiError && err.status === 404 && say(t("queue.row_gone"))),
+    );
+  }, [at, entries]);
 
   return (
     <div class="page notes">
@@ -213,9 +239,9 @@ export function NotesPage({ beside = false, selected, reading }: { beside?: bool
       {!searching && queue.data && queue.data.entries.length > 0 && (
         <section aria-label={t("notes.queue")}>
           <h2 class="label">{t("notes.queue")}</h2>
-          <ul class="queue">
+          <ul class="queue" ref={rows}>
             {queue.data.entries.map((e) => (
-              <QueueRow key={e.item_id} e={e} onChanged={queue.reload} beside={beside} selected={e.item_id === reading} />
+              <QueueRow key={e.item_id} e={e} onChanged={queue.reload} beside={beside} selected={e.item_id === reading} sure={queue.sure} landed={e.item_id === at} />
             ))}
           </ul>
         </section>

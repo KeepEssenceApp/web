@@ -304,6 +304,13 @@ export interface Said {
   text: string;
   action?: { label: string; run: () => void };
   /**
+   * Where what the sentence is about can be seen. Followed once `when` has answered true (the core took the change the
+   * sentence speaks of), so that the page it leads to is not read before the change is there; not followed when it
+   * answers false, nor when the user has gone somewhere else in the meantime (`moved` in the router): the change is made
+   * all the same, and the user stays where they last chose to be.
+   */
+  link?: { label: string; href: string; when?: Promise<boolean> };
+  /**
    * The group the sentence says the thing is in now (internal-qa#145). Its name stands in `text` from `at` on and can be
    * pressed there: `show` opens the group and brings the thing's row into view.
    */
@@ -312,11 +319,12 @@ export interface Said {
 }
 export const said = createStore<Said | null>(null);
 let sayTimer = 0;
-export function say(text: string, action?: Said["action"], bad = false, place?: Said["place"]): number {
+/** `link` and `place` are the two ways on from a sentence: to another page (the queue row on Notes), or to a row in a group of this one. */
+export function say(text: string, action?: Said["action"], bad = false, link?: Said["link"], place?: Said["place"]): number {
   const id = Date.now();
-  said.set({ id, text, action, place, bad });
+  said.set({ id, text, action, link, place, bad });
   clearTimeout(sayTimer);
-  sayTimer = window.setTimeout(() => said.get()?.id === id && said.set(null), action ? 8000 : 5000);
+  sayTimer = window.setTimeout(() => said.get()?.id === id && said.set(null), action || link ? 8000 : 5000);
   return id;
 }
 export const sayError = (err: unknown) => say(errText(err), undefined, true);

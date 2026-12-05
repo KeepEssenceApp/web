@@ -3,7 +3,7 @@
 import type { RefObject } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import type { Found, Group } from "./destination";
-import { go } from "./router";
+import { chose, go } from "./router";
 import { createStore, useStore } from "./store";
 
 /** What a list answered, with the address the list was at. */
@@ -50,8 +50,11 @@ export const forget = () => wanted.set(null);
  * Pressed on the group's name: ask for the row. `sent` is the mark the sentence is about: true once the core has taken
  * it, false when it refused. While a list that holds the item is on the screen the address stays as it is; when the user
  * has left the list meanwhile, the page goes back to where it was.
+ * Either way the press is the user's latest choice of where to be (`chose`): the link to a queue row pressed in an
+ * earlier sentence, whose answer has not come yet, no longer takes them to Notes.
  */
 export function show(to: Destination, id: string, sent: Promise<boolean>) {
+  chose();
   const want = { group: to.group, id };
   wanted.set(want);
   const here = !!destinationOf(id);
