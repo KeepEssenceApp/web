@@ -820,7 +820,8 @@ test.describe("on an iPhone, while the iPhone's entry is not out", () => {
 test.describe("the approval page, reached from the shortcut", () => {
   test.use({ userAgent: IPHONE });
   test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's screen"));
-  const NOTE = "点「允许」，刚才分享的那条就会存进你的 KeepEssence；以后在任何 App 里点分享都能直接存，不用再来这一页。";
+  const NOTE = "刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。";
+  const AFTER = "以后在任何 App 里点分享都能直接存，不用再来这一页。";
   const code = async (request: APIRequestContext, client = "shortcut", tier = "save") =>
     (await (await request.post("/__test/device-code", { data: { device_name: "KeepEssence iPhone", client, requested_tier: tier } })).json()).code as string;
 
@@ -830,6 +831,10 @@ test.describe("the approval page, reached from the shortcut", () => {
     await expect(note).toHaveText(NOTE);
     const allow = page.getByRole("button", { name: "允许" });
     expect((await note.boundingBox())!.y).toBeLessThan((await allow.boundingBox())!.y);
+    // Under the buttons, in small print: what is different from then on.
+    const after = page.getByTestId("approve-after");
+    await expect(after).toHaveText(AFTER);
+    expect((await after.boundingBox())!.y).toBeGreaterThan((await allow.boundingBox())!.y);
     await expect(page.getByTestId("short-code")).toHaveCount(0);
     await expect(page.locator('input[name="tier"]')).toHaveCount(0);
     await expect(page.getByRole("button", { name: "拒绝" })).toBeVisible();
@@ -840,16 +845,19 @@ test.describe("the approval page, reached from the shortcut", () => {
   test("in English", async ({ page, request }) => {
     await reset(request, { account_lang: "en" });
     await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
-    await expect(page.getByTestId("approve-note")).toHaveText("Tap Allow, and what you just shared is saved to your KeepEssence. From then on, sharing from any app saves it straight away, and you won’t need this page again.");
+    await expect(page.getByTestId("approve-note")).toHaveText("What you were about to save is being kept for you. It isn’t saved yet. Tap Allow, and it’s saved to your KeepEssence.");
+    await expect(page.getByTestId("approve-after")).toHaveText("From then on, sharing from any app saves straight away, and you won’t need this page again.");
   });
 
   test("a request that is not the shortcut's own share (typed by hand, or another client) has no such sentence", async ({ page, request }) => {
     await signIn(page, `/approve?code=${await code(request)}`);
     await expect(page.getByTestId("short-code")).toBeVisible();
     await expect(page.getByTestId("approve-note")).toHaveCount(0);
+    await expect(page.getByTestId("approve-after")).toHaveCount(0);
     await page.goto(`/approve?code=${await code(request, "extension", "read")}&from=shortcut&name=${encodeURIComponent(NAME)}`);
     await expect(page.getByTestId("short-code")).toBeVisible();
     await expect(page.getByTestId("approve-note")).toHaveCount(0);
+    await expect(page.getByTestId("approve-after")).toHaveCount(0);
   });
 });
 
@@ -881,7 +889,9 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await comeBack(page);
     await expect(page.getByTestId("shortcut-return")).toBeVisible();
     await expect(saved(page)).toHaveCount(0);
-    await expect(page.locator("h1")).toHaveText(["允许一台设备"]);
+    // On the route from the shortcut the title about allowing a device is not drawn, before "saved" or after it.
+    await expect(page.locator("h1")).toHaveCount(0);
+    await expect(page.locator(".standalone-box")).not.toContainText("允许一台设备");
 
     const id = await save(page, request, "https://example.org/shared-and-then-allowed");
     await comeBack(page);

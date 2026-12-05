@@ -24,3 +24,25 @@ export const simpleApproval = (fromShortcut: boolean, asked: Pick<DeviceCodeRequ
 
 /** What "Allow" on the short page gives, whatever the page holds: save-only. */
 export const SIMPLE_TIER: Tier = "save";
+
+/**
+ * The shortcut's build number, as it says it in the address of the approval page (`v=706`): the `seq` of
+ * `public/ios/latest.json` (r7.5 is 705, r7.6 is 706), a whole number, so that a later 7.10 is not taken for less than
+ * 7.6. The shortcuts before r7.6 say none. Only three to five digits are a number here; anything else (`7.6`, `abc`,
+ * nothing at all) is no build.
+ */
+export const shortcutBuild = (v: string | null | undefined): number | null => (v && /^\d{3,5}$/.test(v) ? Number(v) : null);
+
+/** The first build that keeps what is not saved yet in a queue and saves it along with the next thing saved (r7.6). */
+export const QUEUES_FROM_BUILD = 706;
+
+/**
+ * What the route from the shortcut says of a code that was answered already or is too old. Nothing is lost either way,
+ * what is saved is in Today, and a button leads there; what differs is how what is not saved yet gets in:
+ * - "queued": it goes in with the next thing saved. True of a shortcut that keeps it in a queue (`QUEUES_FROM_BUILD` on).
+ * - "again": share the same thing again. True of the shortcuts before that (every phone today), which stop another share
+ *   while one is unfinished and finish it when the same thing is shared again.
+ * The build only picks the sentence. It is no part of `simpleApproval` and gives nothing.
+ */
+export type ExpiredWords = "queued" | "again";
+export const expiredWords = (build: number | null): ExpiredWords => (build !== null && build >= QUEUES_FROM_BUILD ? "queued" : "again");

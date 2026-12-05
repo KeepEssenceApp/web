@@ -881,7 +881,12 @@ on("POST", "/__test/item-age", null, (c) => {
 on("POST", "/__test/expire-downloads", null, () => { S.downloadsNotBefore = Date.now() + 1; return [200, { ok: true }]; });
 on("POST", "/__test/delay", null, (c) => { S.delay = Number(c.body.ms) || 0; return [200, { ok: true }]; });
 on("POST", "/__test/fail-next", null, (c) => { S.failNext = { method: c.body.method, path: c.body.path }; return [200, { ok: true }]; });
-on("POST", "/__test/device-code", null, (c) => newDeviceCode(c.body, c.origin));
+on("POST", "/__test/device-code", null, (c) => {
+  const made = newDeviceCode(c.body, c.origin);
+  // `expired`: a code that is past its ten minutes when the page is opened.
+  if (c.body.expired) S.codes.get(normCode(made[1].code)).expires = Date.now() - 1;
+  return made;
+});
 on("POST", "/__test/set-tier", "save", (c) => { need(TIERS.includes(c.body.tier)); c.device.tier = c.body.tier; return [200, deviceOut(c.device, c.device)]; });
 on("GET", "/__test/state", null, () => [200, {
   counts: { items: S.items.size, today: [...S.items.values()].filter((i) => !i.digest_day).length, notes: S.notes.length, queue: S.queue.size, devices: S.devices.size, assistants: S.assistants.length, digests: S.digests.size, assets: [...S.assets.values()].filter((a) => a.stored).length },
