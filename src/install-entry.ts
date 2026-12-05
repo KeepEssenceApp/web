@@ -309,6 +309,42 @@ export const TRIAL_URL = "https://www.keepessence.app/";
  */
 export type FirstSaveWay = "run" | "share";
 export const FIRST_SAVE_WAY: FirstSaveWay = "run";
+/** The way that is not `way`: what the card offers once the first has been pressed and nothing has come in. */
+export const otherWay = (way: FirstSaveWay): FirstSaveWay => (way === "run" ? "share" : "run");
+/**
+ * The address parameter that sets the way for this device, for whoever tries both on a phone:
+ * `?first-save=share`, `?first-save=run`. Like the entry's own switch it is kept on the device.
+ */
+export const WAY_PARAM = "first-save";
+const WAY = "ke.install.way";
+const isWay = (v: string | null): v is FirstSaveWay => v === "run" || v === "share";
+/** The way given the address the device was opened with, what it kept before, and the constant. */
+export function wayOf(search: string, keptBefore: string | null, byDefault: FirstSaveWay = FIRST_SAVE_WAY): { way: FirstSaveWay; keep: FirstSaveWay | null } {
+  let asked: string | null = null;
+  try {
+    asked = new URLSearchParams(search).get(WAY_PARAM);
+  } catch {
+    /* not a query string: nothing asked */
+  }
+  const keep = isWay(asked) ? asked : null;
+  return { way: keep ?? (isWay(keptBefore) ? keptBefore : byDefault), keep };
+}
+let way: FirstSaveWay | null = null;
+/** How the button saves on this device. Read once per visit, from the address and what the device kept. */
+export function firstSaveWay(): FirstSaveWay {
+  if (way !== null) return way;
+  if (typeof location === "undefined") return FIRST_SAVE_WAY;
+  const found = wayOf(location.search, keptText(WAY) || null);
+  if (found.keep) keep(WAY, found.keep);
+  return (way = found.way);
+}
+// Read when the app starts, so that the address counts whichever page it leads to.
+if (typeof window !== "undefined") firstSaveWay();
+/**
+ * How long the page is in front after a press of "save your first one", with nothing seen to come
+ * in, before the card offers the other way. Two looks at Today fit in it.
+ */
+export const TRY_OTHER_MS = 6000;
 /** The address that runs the shortcut with `url` as what was shared to it. `url` is escaped once. */
 export const firstSaveUrl = (url: string = TRIAL_URL) =>
   `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}&input=text&text=${encodeURIComponent(url)}`;
