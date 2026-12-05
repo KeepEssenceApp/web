@@ -41,8 +41,12 @@ internal-qa#132 c7352320042). It refers
 to the same Date output. Nothing else changes apart from the revision number."""
 import argparse
 from contextlib import contextmanager
+import hashlib
+import json
 from pathlib import Path
 import plistlib
+import re
+import sys
 import uuid
 from urllib.parse import quote, urlsplit
 
@@ -829,6 +833,51 @@ def build(simulator=False, revision=REVISION, origin=PRODUCTION, variant="releas
     }
 
 
+# https://keepessence.app/ios/latest.json says which signed pair is in public/ios. The install page
+# reads it, and from r8 the shortcut's own update check. The date and the notes are written here by
+# hand with each revision; the sizes and SHA-256 are always read from the signed files themselves.
+LATEST_SCHEMA = 1
+RELEASED = "2026-12-05"
+NOTES = {
+    "zh": ["「上次结果」记录里的时间不再是空的。"],
+    "en": ["The time in the last-result record is no longer empty."],
+}
+
+
+def sequence(revision):
+    """r7.4 → 704, r8 → 800 (major × 100 + minor). Newer and older are told apart by this number
+    alone, so it only ever goes up; the minor part stays below 100 to keep it that way."""
+    parts = re.fullmatch(r"r([1-9][0-9]*)(?:\.([0-9]{1,2}))?", revision)
+    if not parts:
+        raise ValueError(f"{revision!r} is not a revision like r7.4 or r8")
+    return int(parts[1]) * 100 + int(parts[2] or 0)
+
+
+def latest(folder, revision=REVISION):
+    """What latest.json says about the two signed files in `folder` (public/ios)."""
+    def signed(name):
+        file = folder / f"{name}.shortcut"
+        data = file.read_bytes()
+        # A signed shortcut is an Apple Encrypted Archive; the unsigned build is a binary plist.
+        if data[:4] != b"AEA1":
+            raise ValueError(f"{file} is not a signed shortcut (sign it first, see ios/README.md)")
+        return {"path": f"/ios/{name}.shortcut", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    return {
+        "schema": LATEST_SCHEMA,
+        "revision": revision,
+        "seq": sequence(revision),
+        "released": RELEASED,
+        "release": signed(RELEASE_NAME),
+        "debug": signed(DEBUG_NAME),
+        "notes": NOTES,
+    }
+
+
+def latest_text(folder, revision=REVISION):
+    """latest.json as it is written: UTF-8, names not escaped, the same bytes for the same files."""
+    return json.dumps(latest(folder, revision), ensure_ascii=False, indent=2) + "\n"
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -837,7 +886,26 @@ if __name__ == "__main__":
                         help=f"release (silent is the same): 「{RELEASE_NAME}」, the daily one; debug: 「{DEBUG_NAME}」")
     parser.add_argument("--origin", default=PRODUCTION, help="HTTPS origin of the approved KeepEssence environment")
     parser.add_argument("--simulator-fixture", action="store_true", help="Test-only loopback transport and temporary state")
+    parser.add_argument("--latest", action="store_true",
+                        help="Build nothing: write latest.json (the output) for the two signed files in the same folder")
+    parser.add_argument("--check", action="store_true",
+                        help="With --latest, write nothing: fail unless latest.json already says what the signed files are")
     args = parser.parse_args()
+    if args.check and not args.latest:
+        parser.error("--check goes with --latest")
+    if args.latest:
+        if args.variant != "release" or args.origin != PRODUCTION or args.simulator_fixture:
+            parser.error("--latest describes the signed pair as it is; it takes no --variant, --origin or --simulator-fixture")
+        try:
+            wanted = latest_text(args.output.parent, args.revision)
+        except (OSError, ValueError) as problem:
+            sys.exit(f"latest.json not written: {problem}")
+        if not args.check:
+            args.output.write_text(wanted, encoding="utf-8")
+        elif not args.output.is_file() or args.output.read_text(encoding="utf-8") != wanted:
+            sys.exit(f"{args.output} does not say what the signed files in {args.output.parent} are; "
+                     f"run: python3.11 ios/build.py --latest {args.output}")
+        sys.exit(0)
     parsed = urlsplit(args.origin)
     if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None or parsed.password is not None or
             parsed.path not in ("", "/") or parsed.query or parsed.fragment or any(c.isspace() for c in args.origin)):
