@@ -474,6 +474,10 @@ describe("install entry: \"save your first one\" was pressed and nothing came in
     expect(zh["install.try_other_share_button"]).toBe("打开分享菜单");
     expect(zh["install.try_other_run"]).toBe("没存进来？换个办法：点下面直接存。");
     expect(zh["install.try_other_run_button"]).toBe("直接存");
+    expect(en["install.try_other_share"]).toBe("Not saved? Try another way: tap below, then find “存入 KeepEssence” further down the menu.");
+    expect(en["install.try_other_share_button"]).toBe("Open the Share menu");
+    expect(en["install.try_other_run"]).toBe("Not saved? Try another way: tap below to save directly.");
+    expect(en["install.try_other_run_button"]).toBe("Save directly");
   });
   it("the card draws the way it is given first and the other one second, by the same two buttons", () => {
     const card = read("src/components/InstallEntry.tsx");

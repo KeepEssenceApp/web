@@ -617,8 +617,8 @@ test.describe("on an iPhone", () => {
     await secondStep(page);
     await tryIt(page);
     await page.clock.runFor(7000);
-    await expect(card(page).getByTestId("install-try-other-note")).toHaveText("Didn't come in? Try another way: tap below, then pick 存入 KeepEssence in the menu.");
-    await expect(other(page)).toHaveText("Save from the Share menu");
+    await expect(card(page).getByTestId("install-try-other-note")).toHaveText("Not saved? Try another way: tap below, then find “存入 KeepEssence” further down the menu.");
+    await expect(other(page)).toHaveText("Open the Share menu");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await shot(page, "today-iphone-try-other-share-en");
     await page.goto("/?first-save=share");
@@ -626,8 +626,8 @@ test.describe("on an iPhone", () => {
     await tryIt(page);
     await page.evaluate(() => (window as unknown as { closeSheet: () => void }).closeSheet());
     await page.clock.runFor(7000);
-    await expect(card(page).getByTestId("install-try-other-note")).toHaveText("Can't find 存入 KeepEssence in the menu? Try another way: tap below to save it directly.");
-    await expect(other(page)).toHaveText("Save it directly");
+    await expect(card(page).getByTestId("install-try-other-note")).toHaveText("Not saved? Try another way: tap below to save directly.");
+    await expect(other(page)).toHaveText("Save directly");
     await shot(page, "today-iphone-try-other-run-en");
   });
 
