@@ -582,7 +582,7 @@ export const zh = {
   "install.saved_known": "存好了，这条之前就在。",
   "install.saved_screen": "这次没收到链接，存的是当前画面。",
   "install.no_room_title": "这张图片没存进去",
-  "install.no_room": "空间满了。删掉几条带图片或文件的，再回到刚才的地方重新存一次。",
+  "install.no_room": "空间满了。删掉一些带图片或文件的，再回到刚才的地方重新存一次。",
   "install.no_room_see": "去「今天」看看",
   "install.see": "去看看",
   "install.wait_title": "装好后，去存第一条",

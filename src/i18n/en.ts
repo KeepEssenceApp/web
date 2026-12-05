@@ -584,7 +584,7 @@ export const en: Record<keyof typeof zh, string> = {
   "install.saved_known": "Saved. This one was already here.",
   "install.saved_screen": "No link came through this time, so what was saved is a screenshot.",
   "install.no_room_title": "This image wasn’t saved",
-  "install.no_room": "Your storage is full. Delete a few items with images or files, then go back to where you were and save it again.",
+  "install.no_room": "Your storage is full. Delete some items with images or files, then go back to where you were and save it again.",
   "install.no_room_see": "Go to Today",
   "install.see": "Take a look",
   "install.wait_title": "Once it’s installed, save your first one",
