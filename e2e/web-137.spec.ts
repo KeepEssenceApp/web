@@ -196,8 +196,7 @@ test("web#137: one coming back is one ask for the list and nothing else when the
   await page.waitForLoadState("networkidle");
   expect(seen).toEqual({ list: 2, status: 0, calendar: 0 });
   // The same two reports with nothing before them that said the page had gone anywhere (a going away the browser did not
-  // report): more than a second after the last coming back they count, and are still one ask.
-  await page.clock.fastForward(1500);
+  // report), again with no time between: they count, and are still one ask.
   await page.evaluate(() => {
     window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
     document.dispatchEvent(new Event("visibilitychange"));
@@ -205,12 +204,20 @@ test("web#137: one coming back is one ask for the list and nothing else when the
   await expect.poll(() => seen.list).toBe(3);
   await page.waitForLoadState("networkidle");
   expect(seen).toEqual({ list: 3, status: 0, calendar: 0 });
+  // Only that pair is one. Two reports of the same kind are two comings back, even in the same moment and with no going
+  // away between them: nothing is passed over on the clock alone, and one ask too many does no harm.
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => seen.list).toBe(5);
+  await page.waitForLoadState("networkidle");
+  expect(seen).toEqual({ list: 5, status: 0, calendar: 0 });
   // The showing of a page that was loaded (`pageshow`, not kept) is not a coming back: that page has just asked.
-  await page.clock.fastForward(1500);
   await page.evaluate(() => void window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false })));
   await page.clock.fastForward(500);
   await page.waitForLoadState("networkidle");
-  expect(seen).toEqual({ list: 3, status: 0, calendar: 0 });
+  expect(seen).toEqual({ list: 5, status: 0, calendar: 0 });
   expect(await watched(page)).toEqual(QUIET);
   await expect(cards(page)).toHaveCount(2);
 

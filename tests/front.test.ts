@@ -2,38 +2,49 @@
 // browser counts as a coming back (`src/front.ts`), which refresh comes with the list that was read (the same file), and
 // how Today and the column beside it are wired to them. `e2e/web-137.spec.ts` has the page.
 import { describe, expect, it } from "vitest";
-import { FRONT_ONCE_MS, comesBack, listOf, listReadFor } from "../src/front";
+import { FRONT_ONCE_MS, listOf, listReadFor, sameComingBack, type FrontReport } from "../src/front";
 import type { Item } from "../src/types";
 import { read } from "./helpers";
 
-describe("web#137: a coming back to the front", () => {
-  it("with nothing that said the page had gone anywhere, counts when no other one counted in the second before it", () => {
-    const at = Date.parse("2026-12-05T12:00:00Z");
+describe("web#137: which reports that the page is at the front are one coming back", () => {
+  const at = Date.parse("2026-12-05T12:00:00Z");
+  const shown = (ms: number): FrontReport => ({ at: at + ms, by: "shown" });
+  const visible = (ms: number): FrontReport => ({ at: at + ms, by: "visible" });
+
+  it("only the two a browser gives when it brings a kept page back: the other kind of report, within the second, nothing in between", () => {
     expect(FRONT_ONCE_MS).toBe(1000);
-    // The first one of a page: nothing counted before it.
-    expect(comesBack(at, -FRONT_ONCE_MS, false)).toBe(true);
-    // The same coming back, reported again in the same moment and a little later: one.
-    expect(comesBack(at, at, false)).toBe(false);
-    expect(comesBack(at + 40, at, false)).toBe(false);
-    expect(comesBack(at + FRONT_ONCE_MS - 1, at, false)).toBe(false);
-    // A second later it is another coming back.
-    expect(comesBack(at + FRONT_ONCE_MS, at, false)).toBe(true);
-    expect(comesBack(at + 5 * 60000, at, false)).toBe(true);
+    // Shown again, then visible again; and the other way round.
+    expect(sameComingBack(visible(0), shown(0), false)).toBe(true);
+    expect(sameComingBack(visible(40), shown(0), false)).toBe(true);
+    expect(sameComingBack(shown(40), visible(0), false)).toBe(true);
+    expect(sameComingBack(visible(FRONT_ONCE_MS - 1), shown(0), false)).toBe(true);
+    // A second later they are not one coming back.
+    expect(sameComingBack(visible(FRONT_ONCE_MS), shown(0), false)).toBe(false);
+    expect(sameComingBack(visible(5 * 60000), shown(0), false)).toBe(false);
   });
 
-  it("counts however soon after the last one when the page was behind something, or left, in between (QA on web#140)", () => {
-    const at = Date.parse("2026-12-05T12:00:00Z");
+  it("the first report of a page, and the one after a pair was found, have nothing to be the second of", () => {
+    expect(sameComingBack(visible(0), null, false)).toBe(false);
+    expect(sameComingBack(shown(0), null, false)).toBe(false);
+  });
+
+  it("a report after the page was behind something, or left, is a coming back of its own however soon (QA on web#140)", () => {
     // QA's case: back, away, and back again 650 ms after the first time.
-    expect(comesBack(at + 650, at, true)).toBe(true);
-    expect(comesBack(at, at, true)).toBe(true);
-    expect(comesBack(at + 1, at, true)).toBe(true);
-    expect(comesBack(at + FRONT_ONCE_MS, at, true)).toBe(true);
+    expect(sameComingBack(visible(650), visible(0), true)).toBe(false);
+    // Also when it is the other kind of report: the page was away between the two.
+    expect(sameComingBack(visible(650), shown(0), true)).toBe(false);
+    expect(sameComingBack(shown(1), visible(0), true)).toBe(false);
   });
 
-  it("is not held up by a clock that was set back", () => {
-    const at = Date.parse("2026-12-05T12:00:00Z");
-    expect(comesBack(at - 1, at, false)).toBe(true);
-    expect(comesBack(at - 24 * 3600000, at, false)).toBe(true);
+  it("two reports of the same kind are two, with or without a going away between them: nothing is merged that is not that pair", () => {
+    expect(sameComingBack(visible(0), visible(0), false)).toBe(false);
+    expect(sameComingBack(visible(650), visible(0), false)).toBe(false);
+    expect(sameComingBack(shown(650), shown(0), false)).toBe(false);
+  });
+
+  it("a clock that was set back takes nothing for one", () => {
+    expect(sameComingBack(visible(-1), shown(0), false)).toBe(false);
+    expect(sameComingBack(visible(-24 * 3600000), shown(0), false)).toBe(false);
   });
 });
 
@@ -70,13 +81,13 @@ describe("web#137: how the page hears of it, and what Today asks", () => {
   const panels = read("src/components/Panels.tsx");
 
   it("hears the page become visible again and a kept page shown again, and has no timer", () => {
-    expect(hook).toContain('document.addEventListener("visibilitychange", seen)');
+    expect(hook).toContain('document.addEventListener("visibilitychange", visible)');
     expect(hook).toContain('window.addEventListener("pageshow", kept)');
     // Only a page that was kept and is shown again: the showing of a page that was loaded is not a coming back.
-    expect(hook).toContain("if (ev.persisted) seen();");
+    expect(hook).toContain('if (ev.persisted) front("shown");');
     expect(hook).not.toMatch(/setInterval|setTimeout/);
     // What it added is taken away again.
-    expect(hook).toContain('document.removeEventListener("visibilitychange", seen)');
+    expect(hook).toContain('document.removeEventListener("visibilitychange", visible)');
     expect(hook).toContain('window.removeEventListener("pageshow", kept)');
   });
 
@@ -85,7 +96,8 @@ describe("web#137: how the page hears of it, and what Today asks", () => {
     expect(hook).toContain('if (document.visibilityState !== "visible") return void (away = true);');
     expect(hook).toContain('window.addEventListener("pagehide", left)');
     expect(hook).toContain('window.removeEventListener("pagehide", left)');
-    expect(hook).toContain("if (!comesBack(now, last, away)) return;");
+    // The second report of a pair is passed over, and nothing can be the second of that pair again.
+    expect(hook).toContain("if (sameComingBack(report, last, away)) return void (last = null);");
     // It listens for as long as the page is there: a going away while something else was asking is still one.
     expect(hook).toContain("}, []);");
     expect(hook).not.toContain("if (!on) return;");
