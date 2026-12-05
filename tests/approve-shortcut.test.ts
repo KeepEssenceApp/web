@@ -210,33 +210,41 @@ describe("the approval page: when it is the short one", () => {
     expect(zh["today.unknown_retry"]).toBe("再试一次");
     expect(en["today.unknown_retry"]).toBe("Try again");
     // No key of its own was added for it.
-    expect(Object.keys(zh).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today", "approve.shortcut_unseen_title", "approve.shortcut_unseen", "approve.shortcut_unseen_again", "approve.shortcut_unseen_queued"]);
-    expect(Object.keys(en).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today", "approve.shortcut_unseen_title", "approve.shortcut_unseen", "approve.shortcut_unseen_again", "approve.shortcut_unseen_queued"]);
+    expect(Object.keys(zh).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today", "approve.shortcut_unseen_title", "approve.shortcut_unseen", "approve.shortcut_unseen_again"]);
+    expect(Object.keys(en).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today", "approve.shortcut_unseen_title", "approve.shortcut_unseen", "approve.shortcut_unseen_again"]);
     // "Try again" draws the page anew, which asks the core again.
     expect(src).toContain("<Decide key={`${code}:${attempt}`} code={code} shortcut={shortcut} build={build} again={() => setAttempt((n) => n + 1)} />");
   });
 
   it("after Allow, the shortcut reached the core and nothing new came in: words that hold whether the item was there already or the save broke off, a button to Today, no \"saved\" (web#118)", () => {
-    // Set by the UX review on 2026-12-05; the English is KE Market's (web#118, comment 7433686645). An item saved on
-    // an earlier day is in that day's digest, not in Today: the words do not say where it is.
+    // Set by the UX review on 2026-12-05; the English is KE Market's (web#118, comment 7433686645; the second half of
+    // the body, web#120, comment 7434365512). An item saved on an earlier day is in that day's digest, not in Today:
+    // the words do not say where it is.
     expect(zh["approve.shortcut_unseen_title"]).toBe("已经允许了");
-    expect(zh["approve.shortcut_unseen"]).toBe("这一条没看到新存进来。以前存过的话，它已经在你的 KeepEssence 里；没存过的话，它还留在手机上，没丢。");
+    expect(zh["approve.shortcut_unseen"]).toBe("这一条没看到新存进来。以前存过的话，它已经在你的 KeepEssence 里；没存过的话，请再存一次。");
     expect(zh["approve.shortcut_unseen_again"]).toBe("拿不准的话，回到刚才的地方，照样再存一次。");
-    expect(zh["approve.shortcut_unseen_queued"]).toBe("没存过的话，下次存东西时会一起存进去。");
     expect(en["approve.shortcut_unseen_title"]).toBe("It’s allowed now");
-    expect(en["approve.shortcut_unseen"]).toBe("This one didn’t show up as newly saved. If you saved it before, it’s already in your KeepEssence; if not, it’s still on your phone and isn’t lost.");
+    expect(en["approve.shortcut_unseen"]).toBe("This one didn’t show up as newly saved. If you saved it before, it’s already in your KeepEssence; if not, please save it again.");
     expect(en["approve.shortcut_unseen_again"]).toBe("If you’re not sure, go back to where you were and save it again the same way.");
-    expect(en["approve.shortcut_unseen_queued"]).toBe("If you didn’t save it before, it will go in with the next thing you save.");
     for (const d of [zh, en] as Record<string, string>[]) {
       for (const k of Object.keys(d).filter((k) => k.startsWith("approve.shortcut_unseen"))) expect(d[k], k).not.toMatch(/✓|存好了|之前就在|接着存完|快捷指令|今天|Saved|already here|Finish saving|Shortcuts|Today/);
       // "Saved before? Then there is no second copy" holds for a link or a piece of text, not for a picture or a file,
       // and this page does not know which it was (user experience, 2026-12-05): not said, and nothing in its place.
       for (const k of Object.keys(d).filter((k) => k.startsWith("approve.shortcut_unseen"))) expect(d[k], k).not.toMatch(/多存|一份|second copy|duplicate|twice/i);
+      // "Not saved? Then it is still on the phone" is untrue for a save the core refused: the shortcuts out today
+      // clear what they kept at a refusal (user experience, 2026-12-05). Not said until a refused save is kept too.
+      for (const k of Object.keys(d).filter((k) => k.startsWith("approve.shortcut_unseen"))) expect(d[k], k).not.toMatch(/没丢|留在手机|still on your phone|lost/i);
     }
     const src = page();
-    // The button is the one of the expired page, to Today; the last sentence goes by the build, like that page's.
+    // The button is the one of the expired page, to Today. The last sentence is for the shortcuts before the queue.
     expect(src).toContain('<a class="btn install-button" href="/" data-testid="approve-unseen-see">\n        {t("approve.shortcut_today")}');
-    expect(src).toContain('{t(words === "queued" ? "approve.shortcut_unseen_queued" : "approve.shortcut_unseen_again")}');
+    // From the queue on (`v=706`) nothing stands under the button, and nothing was put in the place of "it will go in
+    // with the next thing you save" (user experience, 2026-12-05): that key is out of both word lists.
+    expect(src).toContain('{words !== "queued" && (\n        <p class="sentence" data-testid="approve-unseen-then">\n          {t("approve.shortcut_unseen_again")}\n        </p>\n      )}');
+    for (const d of [zh, en] as Record<string, string>[]) {
+      expect(d["approve.shortcut_unseen_queued"]).toBeUndefined();
+      for (const k of Object.keys(d).filter((k) => k.startsWith("approve.shortcut_unseen"))) expect(d[k], k).not.toMatch(/下次存|一起存进去|next thing you save/);
+    }
     expect(src).toContain("<SavedAfterAllow since={allowedAt} title={title} unseen={unseen}>");
     // No way to run the shortcut again in it: the only address is Today.
     const unseen = src.slice(src.indexOf("const unseen = ("), src.indexOf("  return (\n    <Standalone>"));

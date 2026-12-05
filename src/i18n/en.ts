@@ -425,9 +425,8 @@ export const en: Record<keyof typeof zh, string> = {
   "approve.shortcut_expired_before": "This page can’t be used anymore. What you were saving isn’t lost: anything already saved is in Today; for anything not saved yet, go back to the app you were in and save it again the same way you did before.",
   "approve.shortcut_today": "Go to Today",
   "approve.shortcut_unseen_title": "It’s allowed now",
-  "approve.shortcut_unseen": "This one didn’t show up as newly saved. If you saved it before, it’s already in your KeepEssence; if not, it’s still on your phone and isn’t lost.",
+  "approve.shortcut_unseen": "This one didn’t show up as newly saved. If you saved it before, it’s already in your KeepEssence; if not, please save it again.",
   "approve.shortcut_unseen_again": "If you’re not sure, go back to where you were and save it again the same way.",
-  "approve.shortcut_unseen_queued": "If you didn’t save it before, it will go in with the next thing you save.",
 
   "authorize.title": "Allow an assistant",
   "authorize.wants": "{name} wants to connect",

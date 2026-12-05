@@ -423,9 +423,8 @@ export const zh = {
   "approve.shortcut_expired_before": "这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，回到刚才的 App，刚才怎么存的，就把它照样再存一次。",
   "approve.shortcut_today": "去「今天」看看",
   "approve.shortcut_unseen_title": "已经允许了",
-  "approve.shortcut_unseen": "这一条没看到新存进来。以前存过的话，它已经在你的 KeepEssence 里；没存过的话，它还留在手机上，没丢。",
+  "approve.shortcut_unseen": "这一条没看到新存进来。以前存过的话，它已经在你的 KeepEssence 里；没存过的话，请再存一次。",
   "approve.shortcut_unseen_again": "拿不准的话，回到刚才的地方，照样再存一次。",
-  "approve.shortcut_unseen_queued": "没存过的话，下次存东西时会一起存进去。",
 
   "authorize.title": "允许一个助手",
   "authorize.wants": "{name} 想接入",

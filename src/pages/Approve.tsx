@@ -107,9 +107,13 @@ function Decide({ code, shortcut, build, again }: { code: string; shortcut: stri
   // After "Allow": the shortcut was seen to reach the core and nothing new came in. That is so when the item was there
   // already and when the save broke off, and the page cannot tell which (web#118): it says what holds for both, never
   // "saved", and leads to Today. No button to run the shortcut again: with its permission picked up, the shortcuts
-  // before the queue do nothing on that run. How what is not in Today gets in goes by the build, as on the expired page.
+  // before the queue do nothing on that run. The last sentence (save it again the same way) is for those shortcuts.
+  // From the queue on nothing stands under the button: that what was not saved goes in with the next save has not
+  // been seen on a phone yet, and it read against "save it again" (user experience, 2026-12-05).
   // That saving again leaves no second copy is true of a link or a piece of text only, and this page does not know what
   // was being saved (the address says no kind, and nothing came in to look at): it is not said, and nothing in its place.
+  // Nor that what was not saved is still on the phone: a save the core refused is cleared there by the shortcuts out
+  // today, so the page asks for it to be saved again.
   const unseen = (
     <>
       <h1>{t("approve.shortcut_unseen_title")}</h1>
@@ -117,9 +121,11 @@ function Decide({ code, shortcut, build, again }: { code: string; shortcut: stri
       <a class="btn install-button" href="/" data-testid="approve-unseen-see">
         {t("approve.shortcut_today")}
       </a>
-      <p class="sentence" data-testid="approve-unseen-then" data-words={words}>
-        {t(words === "queued" ? "approve.shortcut_unseen_queued" : "approve.shortcut_unseen_again")}
-      </p>
+      {words !== "queued" && (
+        <p class="sentence" data-testid="approve-unseen-then">
+          {t("approve.shortcut_unseen_again")}
+        </p>
+      )}
     </>
   );
   return (

@@ -366,12 +366,11 @@ test("in English", async ({ page, request }) => {
 // web#118. After "Allow" the page looks for what the shortcut saves. An item that comes in is "saved". When the account's
 // shortcut was seen to reach the core and nothing new came in, that is so both when the item was there already and when
 // the save broke off, and the page cannot tell which: it says what holds for both, never "saved" and never "it was here
-// before", has no button that runs the shortcut again, and leads to Today. The last sentence goes by the build, as on the
-// page for a code that cannot be answered.
+// before", has no button that runs the shortcut again, and leads to Today. The last sentence is there for the shortcuts
+// before the queue; from the queue on (`v=706`) nothing stands under the button.
 const UNSEEN_TITLE = "已经允许了";
-const UNSEEN = "这一条没看到新存进来。以前存过的话，它已经在你的 KeepEssence 里；没存过的话，它还留在手机上，没丢。";
+const UNSEEN = "这一条没看到新存进来。以前存过的话，它已经在你的 KeepEssence 里；没存过的话，请再存一次。";
 const UNSEEN_AGAIN = "拿不准的话，回到刚才的地方，照样再存一次。";
-const UNSEEN_QUEUED = "没存过的话，下次存东西时会一起存进去。";
 const comeBack = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
 /** From the moment the returned function is called, the account's shortcut reads as used just now: what the core notes at the first request it accepts from it. */
 async function shortcutUse(page: Page) {
@@ -390,20 +389,21 @@ async function allowed(page: Page, name = "允许") {
   await page.getByRole("button", { name }).click();
   await expect(page.getByTestId("shortcut-return")).toBeVisible();
 }
-async function isUnseen(page: Page, then = UNSEEN_AGAIN, words = "again", said = [UNSEEN_TITLE, UNSEEN, SEE]) {
+/** `then`: the last sentence, under the button; null when the page has none (an address that says the queue's build). */
+async function isUnseen(page: Page, then: string | null = UNSEEN_AGAIN, said = [UNSEEN_TITLE, UNSEEN, SEE]) {
   const unseen = page.getByTestId("approve-unseen");
   await expect(unseen).toBeVisible();
-  // A heading, what was and was not seen, one button to Today, and how what is not there gets in. Nothing else.
+  // A heading, what was and was not seen, one button to Today, and under it at most one sentence. Nothing else.
   await expect(page.locator("h1")).toHaveText([said[0]]);
-  await expect(box(page)).toHaveText(said.join("") + then);
+  await expect(box(page)).toHaveText(said.join("") + (then ?? ""));
   await expect(box(page).locator("a, button, input")).toHaveCount(1);
   const go = page.getByTestId("approve-unseen-see");
   await expect(go).toHaveText(said[2]);
   await expect(go).toHaveAttribute("href", "/");
   expect((await go.boundingBox())!.height).toBeGreaterThanOrEqual(48);
-  await expect(page.getByTestId("approve-unseen-then")).toHaveText(then);
-  await expect(page.getByTestId("approve-unseen-then")).toHaveAttribute("data-words", words);
-  const tops = await Promise.all([page.locator("h1"), unseen.locator("p").first(), go, page.getByTestId("approve-unseen-then")].map(async (l) => (await l.boundingBox())!.y));
+  await expect(unseen.locator("p")).toHaveCount(then === null ? 1 : 2);
+  await expect(page.getByTestId("approve-unseen-then")).toHaveText(then === null ? [] : [then]);
+  const tops = await Promise.all([page.locator("h1"), unseen.locator("p").first(), go, ...(then === null ? [] : [page.getByTestId("approve-unseen-then")])].map(async (l) => (await l.boundingBox())!.y));
   expect(tops).toEqual([...tops].sort((a, b) => a - b));
   // Not "saved", not "it was here before", nothing in the colour of an error, and no way to run the shortcut again.
   await expect(page.getByTestId("approve-saved")).toHaveCount(0);
@@ -488,15 +488,19 @@ test("one look that sees the shortcut used and nothing new is not enough (a pict
   expect(shown).toBe(false);
 });
 
-test("the last sentence of that page goes by the build in the address: none or 705, save it again the same way; 706, it goes in with the next save", async ({ page, request }) => {
+test("the last sentence of that page goes by the build in the address: none or 705, save it again the same way; 706, no last sentence and nothing in its place", async ({ page, request }) => {
   const use = await shortcutUse(page);
   await signIn(page);
   use();
-  for (const [v, then, words] of [["", UNSEEN_AGAIN, "again"], ["&v=705", UNSEEN_AGAIN, "again"], ["&v=7.6", UNSEEN_AGAIN, "again"], ["&v=706", UNSEEN_QUEUED, "queued"]] as const) {
+  for (const [v, then] of [["", UNSEEN_AGAIN], ["&v=705", UNSEEN_AGAIN], ["&v=7.6", UNSEEN_AGAIN], ["&v=706", null]] as const) {
     await page.goto(`${fromShortcut((await ask(request)).code)}${v}`);
     await allowed(page);
-    await isUnseen(page, then, words);
-    if (v === "&v=706") await shot(page, "approve-unseen-706");
+    await isUnseen(page, then);
+    if (v === "&v=706") {
+      // Heading, body and button are those of every other build; neither sentence about what was not saved is there.
+      for (const absent of [UNSEEN_AGAIN, "下次存东西时会一起存进去", "拿不准"]) await expect(box(page)).not.toContainText(absent);
+      await shot(page, "approve-unseen-706");
+    }
   }
 });
 
@@ -505,13 +509,15 @@ test("that page in English", async ({ page, request }) => {
   const use = await shortcutUse(page);
   await signIn(page);
   use();
-  const said = ["It’s allowed now", "This one didn’t show up as newly saved. If you saved it before, it’s already in your KeepEssence; if not, it’s still on your phone and isn’t lost.", "Go to Today"];
+  const said = ["It’s allowed now", "This one didn’t show up as newly saved. If you saved it before, it’s already in your KeepEssence; if not, please save it again.", "Go to Today"];
   await page.goto(fromShortcut((await ask(request)).code));
   await allowed(page, "Allow");
-  await isUnseen(page, "If you’re not sure, go back to where you were and save it again the same way.", "again", said);
+  await isUnseen(page, "If you’re not sure, go back to where you were and save it again the same way.", said);
   for (const absent of ["✓", "Saved", "already here", "Finish saving", "Shortcuts"]) await expect(box(page)).not.toContainText(absent);
   await shot(page, "approve-unseen-en");
   await page.goto(`${fromShortcut((await ask(request)).code)}&v=706`);
   await allowed(page, "Allow");
-  await isUnseen(page, "If you didn’t save it before, it will go in with the next thing you save.", "queued", said);
+  await isUnseen(page, null, said);
+  for (const absent of ["If you’re not sure", "next thing you save"]) await expect(box(page)).not.toContainText(absent);
+  await shot(page, "approve-unseen-706-en");
 });
