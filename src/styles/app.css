@@ -179,6 +179,13 @@ label > .label { margin-bottom: 6px; }
 .segments button[aria-selected="true"], .segments button[aria-pressed="true"] { background: var(--ke-solid); color: var(--ke-on-solid); font-weight: 600; }
 
 .card { background: var(--ke-card); border: 1px solid var(--ke-line); border-radius: var(--ke-radius-card); padding: 20px 22px; }
+/* The way to install on a phone: a card at the top of Today, and a standing part of Account. */
+.install-card { border-color: var(--ke-text); }
+.install-card .btn, .install-section .btn { white-space: normal; }
+.install-card .install-title { font-size: var(--ke-size-item); min-width: 0; }
+.install-card .row.spread { align-items: flex-start; }
+.install-card .row.spread > .link { flex: none; }
+.install-notes { margin: 0; padding-left: 1.2em; list-style: disc; }
 
 /* A few numbers, each over its name: a grid that fills the width it is given. */
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 14px 24px; }
