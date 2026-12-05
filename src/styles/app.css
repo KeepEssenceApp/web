@@ -211,6 +211,8 @@ h1.install-saved { font-size: var(--ke-size-title); }
    holds, so nothing under or over it moves when it does. A name of one line sits at the top; a longer one is cut at the
    end of the second line. The line's height is a whole number of pixels, so that one line and two measure alike. */
 .install-item.may-change { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; line-height: 26px; height: 52px; flex: none; }
+/* Called by its site, the page's title not there yet: a shade lighter, and the usual colour once it has its title. */
+.install-item.by-site { color: var(--ke-text-2); }
 .install-done { justify-content: space-between; align-items: center; }
 /* Came back and nothing was seen yet: no large button; installing again is one small line, with "not now" at the other end. */
 .install-late-foot { justify-content: space-between; align-items: center; }

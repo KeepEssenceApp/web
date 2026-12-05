@@ -43,9 +43,11 @@ import {
   showsCard,
   type Found,
 } from "../install-entry";
+import { namedBySite } from "../saved-title";
 import { canManage, refresh, session } from "../session";
 import { useStore } from "../store";
 import type { Device, Item } from "../types";
+import { useSavedTitle } from "../use-saved-title";
 
 const platform = () => platformOf(navigator.userAgent, navigator.maxTouchPoints);
 
@@ -435,18 +437,24 @@ const Close = ({ late = false }: { late?: boolean }) => (
   <button class="link small install-close" type="button" data-testid="install-close" onClick={closeCard}>{t(late ? "install.late_close" : "install.close")}</button>
 );
 
-/** A link's name may yet change from its site to the page's title, so its block keeps two lines' height (web#150); a picture's or a text's name does not change, and keeps its own height. */
-const nameClass = (item: { kind?: string }): string => (item.kind === "link" ? "install-item may-change" : "install-item");
+/**
+ * A link's name may yet change from its site to the page's title, so its block keeps two lines' height (web#150); a
+ * picture's or a text's name does not change, and keeps its own height. While a link is called by its site its name is
+ * a shade lighter: it is where the item is from, not yet what it is called.
+ */
+const nameClass = (item: Item): string => (item.kind !== "link" ? "install-item" : namedBySite(item) ? "install-item may-change by-site" : "install-item may-change");
 
 /** What the page found since the button was pressed: "saved", with the item and the way to it; or that it was already there. */
 function Done({ found, onOk }: { found: Found<Item>; onOk: () => void }) {
+  // The item with the page's title, once the core has read the page (web#150).
+  const item = useSavedTitle(found.kind === "saved" ? found.item : null);
   return (
     <section class="card install-card install-moment stack tight" role="status" data-testid="install-moment" data-kind={found.kind}>
       <p class="install-saved">
         <span aria-hidden="true">✓ </span>
         {t(found.kind === "saved" ? "install.saved" : "install.saved_known")}
       </p>
-      {found.kind === "saved" && <p class={nameClass(found.item)} data-testid="install-moment-item">{nameOf(found.item)}</p>}
+      {item && <p class={nameClass(item)} data-testid="install-moment-item">{nameOf(item)}</p>}
       <p class="quiet small">{t("install.saved_more")}</p>
       <div class="row install-done">
         {found.kind === "saved" && (
@@ -682,6 +690,8 @@ const ALLOWED_LATE_MS = 20000;
  */
 export function SavedAfterAllow({ since, title, children }: { since: string; title: ComponentChildren; children: ComponentChildren }) {
   const { found, late } = useFirstSave(true, () => since, true, ALLOWED_LATE_MS);
+  // The item with the page's title, once the core has read the page (web#150).
+  const item = useSavedTitle(found?.kind === "saved" ? found.item : null);
   if (!found && late) {
     return (
       // Without the page's title: it asks to allow a device, and that is done.
@@ -712,7 +722,7 @@ export function SavedAfterAllow({ since, title, children }: { since: string; tit
         <span aria-hidden="true">✓ </span>
         {t(found.kind === "saved" ? "install.saved" : "install.saved_known")}
       </h1>
-      {found.kind === "saved" && <p class={nameClass(found.item)} data-testid="approve-saved-item">{nameOf(found.item)}</p>}
+      {item && <p class={nameClass(item)} data-testid="approve-saved-item">{nameOf(item)}</p>}
       {/* The shortcut was handed no link and saved the screen instead: said by the kind of the item that came in. */}
       {found.kind === "saved" && savedScreen(found.item) && <p class="quiet small" data-testid="approve-saved-screen">{t("install.saved_screen")}</p>}
       <a class="btn install-button" href="/" data-testid="approve-see">{t("install.see")}</a>
