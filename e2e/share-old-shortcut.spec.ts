@@ -37,7 +37,8 @@ test.describe("on an iPhone", () => {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/share-old-shortcut.png` });
     const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
     expect(download.suggestedFilename()).toBe(`${NAME}.shortcut`);
-    await expect(note(page).getByTestId("old-shortcut-hint")).toHaveText("下载完点地址栏旁的下载箭头，再点刚下载的那一个。");
+    await expect(note(page).getByTestId("old-shortcut-hint")).toHaveText("下载完点地址栏旁的下载箭头，再点刚下载的那一个，选「添加快捷指令」。");
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/share-old-shortcut-pressed.png` });
     expect(await page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toMatch(/^\d{4}-\d\d-\d\dT/);
     // The way to Today is still there.
     await expect(page.getByRole("link", { name: "去今天" })).toBeVisible();
@@ -99,9 +100,11 @@ test.describe("on an iPhone", () => {
     await entryOut(page);
     await signIn(page, SHARE);
     await expect(page.getByTestId("share-result")).toHaveText("Saved.");
-    await expect(note(page).locator("p").first()).toHaveText("There's a quicker way to save now. Install it, and sharing saves right away. No need to open this page.");
+    await expect(note(page).locator("p").first()).toHaveText("There’s a quicker way to save now. Install it, and sharing saves right away. No need to open this page.");
     await expect(note(page).getByTestId("old-shortcut-install")).toHaveText("Install on iPhone");
     await expect(note(page).getByTestId("old-shortcut-close")).toHaveText("Not now");
+    await Promise.all([page.waitForEvent("download"), note(page).getByTestId("old-shortcut-install").click()]);
+    await expect(note(page).getByTestId("old-shortcut-hint")).toHaveText("After the download, tap the download arrow next to the address bar, open the file you just downloaded, and choose Add Shortcut.");
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/share-old-shortcut-en.png` });
     });
   });
