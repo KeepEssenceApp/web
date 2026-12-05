@@ -32,6 +32,7 @@ import {
   pressed,
   noteSaved,
   platformOf,
+  pressedAt,
   runsInstalled,
   savedOnce,
   showsCard,
@@ -57,7 +58,8 @@ const LOOK_FOR_MS = 60000;
  * device that this phone has it, and, when the item is the one "save your first one" put there,
  * which item that is. `came`: the owner came (back) to the page with a press waited on, and has not
  * pressed the install button since. `late`: they came back, a minute passed in front, and nothing
- * was seen.
+ * was seen. It stays so on each later return, until the install button is pressed again: the card
+ * does not go back to a large button under someone who is on their way to their first save.
  *
  * `since` gives the moment that counts (null: nothing is waited on). `again`: it looks even on a
  * device that has seen a first save before (the approval page: each approval is followed by a save).
@@ -106,7 +108,8 @@ function useFirstSave(on: boolean, since: () => string | null = waitingSince, ag
       if (done || !waits()) return;
       arrived = back;
       setCame(back);
-      setLate(false);
+      // Only a press of the install button starts over; coming back again leaves what the card says.
+      if (!back) setLate(false);
       const began = Date.now();
       void look();
       timer = window.setInterval(() => {
@@ -247,8 +250,13 @@ function Download({ cls, id, label, onPress }: { cls: string; id: string; label:
  * downloaded file, and that the first use asks for one "Allow". Pressing a button that downloads
  * leaves the owner on this page, so the fold then opens by itself: the line about the file is said
  * when it is needed, not before.
+ *
+ * Once the button was pressed (`waits`), the sentence is what to do next: share something, and this
+ * page will say when it is in. `late` (came back, a minute in front, nothing seen): most often it is
+ * installed and nothing was shared yet, so the card is that next step alone, with no large button;
+ * installing again is one small line.
  */
-function IPhone({ link, ready, late, close }: { link: string | null; ready?: string; late?: boolean; close?: ComponentChildren }) {
+function IPhone({ link, ready, waits, late, close }: { link: string | null; ready?: string; waits?: boolean; late?: boolean; close?: ComponentChildren }) {
   const label = ready ? t("install.update") : t("install.button");
   const cls = ready ? "btn quiet small" : "btn install-button";
   const [downloaded, setDownloaded] = useState(false);
@@ -263,13 +271,28 @@ function IPhone({ link, ready, late, close }: { link: string | null; ready?: str
   ) : (
     <Download cls={cls} id="install-main" label={label} onPress={download} />
   );
+  if (late && !ready) {
+    const again = { class: "link small install-again", "data-testid": "install-again", children: t("install.again") };
+    return (
+      <>
+        <p class="install-pitch" role="status" data-testid="install-late">{t("install.next")}</p>
+        <div class="row install-late-foot">
+          {link ? (
+            <a {...again} href={link} data-way="icloud" onClick={press} />
+          ) : (
+            <a {...again} href={SHORTCUT_PATH} download={SHORTCUT_FILE} data-way="download" onClick={download} />
+          )}
+          {close}
+        </div>
+      </>
+    );
+  }
   return (
     <>
       {ready ? (
         <p class="small install-ready" data-testid="install-ready">{ready}</p>
-      ) : late ? (
-        // Came back, waited, and nothing was seen: first that nothing is lost and nothing was done wrong, then the same button.
-        <p class="install-pitch" role="status" data-testid="install-late">{t("install.late")}</p>
+      ) : waits ? (
+        <p class="install-pitch" data-testid="install-next">{t("install.next")}</p>
       ) : (
         <p class="install-pitch">{t("install.pitch")}</p>
       )}
@@ -343,15 +366,16 @@ function Done({ found, onOk }: { found: Found<Item>; onOk: () => void }) {
   );
 }
 
-/** The card's heading: what it is for, in view. */
-const Title = () => <h2 class="install-title">{t("install.card_title")}</h2>;
+/** The card's heading: what it is for, in view; or, to someone who pressed the button and came back, what comes next. */
+const Title = ({ late }: { late: boolean }) => <h2 class="install-title">{t(late ? "install.late_title" : "install.card_title")}</h2>;
 
 /**
  * The second step, for someone who pressed the install button and came back: one sentence and one
  * large button that saves a first item for them, so that they need not find the Share menu to see
- * it work. Under it, the way back to the first step. `late`: a minute passed with nothing seen.
+ * it work. Under it, the way back to the first step. After a minute with nothing seen it gives way
+ * to the card that says to share something from any app.
  */
-function TryFirst({ late, onBack }: { late: boolean; onBack: () => void }) {
+function TryFirst({ onBack }: { onBack: () => void }) {
   const [shared, setShared] = useState(false);
   const share = () => {
     noteTried();
@@ -361,12 +385,8 @@ function TryFirst({ late, onBack }: { late: boolean; onBack: () => void }) {
   };
   return (
     <section class="card install-card stack tight" data-testid="install-card" data-platform="iphone" data-step="try">
-      <Title />
-      {late ? (
-        <p class="install-pitch" role="status" data-testid="install-late">{t("install.late")}</p>
-      ) : (
-        <p class="install-pitch">{t("install.try_pitch")}</p>
-      )}
+      <Title late={false} />
+      <p class="install-pitch">{t("install.try_pitch")}</p>
       <div class="row wrap">
         {FIRST_SAVE_WAY === "run" ? (
           <a class="btn install-button" href={firstSaveUrl()} data-testid="install-try" data-way="run" onClick={() => noteTried()}>{t("install.try")}</a>
@@ -491,6 +511,8 @@ export function InstallCard() {
   // "Not installed yet?" was pressed: the first step again, until the install button is pressed anew.
   const [first, setFirst] = useState(false);
   useEffect(() => pressed.subscribe(() => setFirst(false)), []);
+  // Drawn again at each press: what the card says depends on whether one is waited on.
+  useStore(pressed);
   if (iphone && asked) {
     return <Trial key={asked} id={asked} known={found?.kind === "saved" && found.item.id === asked ? found.item : undefined} onEnd={(how) => { clear(); setEnded(how); }} />;
   }
@@ -502,11 +524,11 @@ export function InstallCard() {
   // Which button it is waits for the site's answer (not for the account's devices), so that it does not show and then change.
   if (link === undefined) return null;
   // Pressed the install button and came back: the second step.
-  if (iphone && came && !first && waitingSince()) return <TryFirst late={late} onBack={() => setFirst(true)} />;
+  if (iphone && came && !late && !first && waitingSince()) return <TryFirst onBack={() => setFirst(true)} />;
   return (
     <section class="card install-card stack tight" data-testid="install-card" data-platform={where} data-step="install">
-      <Title />
-      {where === "iphone" ? <IPhone link={link} late={late && !first} close={<Close />} /> : <Android close={<Close />} />}
+      <Title late={iphone && late && !first} />
+      {where === "iphone" ? <IPhone link={link} waits={!!pressedAt() && !first} late={late && !first} close={<Close />} /> : <Android close={<Close />} />}
     </section>
   );
 }

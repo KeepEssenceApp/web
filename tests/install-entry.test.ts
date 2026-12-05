@@ -246,6 +246,28 @@ describe("install entry: the words", () => {
     expect(en["install.close"]).toBe("Not now");
   });
 
+  it("after the button was pressed the card says what comes next; someone who came back is not told that nothing was seen, that nothing is lost, or to press again", () => {
+    expect(zh["install.late_title"]).toBe("装好了吗？现在去存第一条");
+    expect(zh["install.next"]).toBe("在任何 App 里点分享，选「存入 KeepEssence」。存好了这里会告诉你。");
+    expect(zh["install.again"]).toBe("还没装上？再装一次");
+    expect(en["install.late_title"]).toBe("Installed? Now save your first one");
+    expect(en["install.again"]).toBe("Not installed yet? Install again");
+    // The Share menu shows the shortcut under its one name, in either language.
+    expect(zh["install.next"]).toContain(`「${SHORTCUT_NAME}」`);
+    expect(en["install.next"]).toContain(`“${SHORTCUT_NAME}”`);
+    expect("install.late" in zh).toBe(false);
+    expect("install.late" in en).toBe(false);
+    for (const d of [zh, en] as Record<string, string>[]) {
+      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android"))) {
+        expect(v, k).not.toMatch(/还没看到|不会丢|做错|再点一次|nothing is lost|nothing you did|once more/i);
+      }
+    }
+    // The late card has no large button: the component draws the small line in its place.
+    const card = read("src/components/InstallEntry.tsx");
+    expect(card).toMatch(/if \(late && !ready\) \{/);
+    expect(card).not.toMatch(/install\.late"/);
+  });
+
   it("nobody is sent looking for a Replace button, told to share a second time, or told to delete an older one", () => {
     for (const d of [zh, en] as Record<string, string>[]) {
       for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install."))) {

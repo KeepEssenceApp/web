@@ -21,6 +21,8 @@ const todayShown = (page: Page) => expect(page.locator(".page.today section, .pa
 const help = (page: Page) => page.getByTestId("install-help");
 const TITLE = "在任何 App 里，点一下就存进来";
 const PITCH = "装到分享菜单里，以后看到想留的，点一下就好。";
+/** After the button was pressed: what to do next. */
+const NEXT = "在任何 App 里点分享，选「存入 KeepEssence」。存好了这里会告诉你。";
 const HINT = "下载后点开文件，选「添加快捷指令」。";
 const ALLOW = "第一次用会打开网页，请你点一次「允许」。";
 /** This device was told that the iPhone's entry is out (it is not, by default). */
@@ -97,6 +99,11 @@ test.describe("on an iPhone", () => {
     await expect(card(page).getByTestId("install-allow-note")).toHaveText(ALLOW);
     expect(await help(page).evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""))).toBe(`装不上？${HINT}${ALLOW}`.replace(/\s+/g, ""));
     await expect(card(page).getByTestId("install-alt")).toHaveCount(0);
+    // The sentence is now what comes next; the heading and the button are as they were.
+    await expect(card(page).getByTestId("install-next")).toHaveText(NEXT);
+    await expect(card(page)).not.toContainText(PITCH);
+    await expect(card(page).locator(".install-title")).toHaveText(TITLE);
+    await expect(main).toHaveText("安装到 iPhone");
     await expect(card(page)).not.toContainText("替换");
     await expect(card(page)).not.toContainText("旧");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -335,24 +342,47 @@ test.describe("on an iPhone", () => {
     await expect(moment(page)).toHaveCount(0);
   });
 
-  test("came back, a minute passed, nothing came in: one calm sentence (nothing is lost, nothing was done wrong) and the same button; pressing it again starts over", async ({ page, request }) => {
+  test("came back, a minute passed, nothing came in: the card is the next step (go and save the first one), with no large button; installing again is one small line, and pressing it starts over", async ({ page, request }) => {
     await page.clock.install();
     await signIn(page);
     await press(page);
-    // Still reading the card after pressing: a minute goes by and it says nothing.
+    const late = card(page).getByTestId("install-late");
+    // Still reading the card after pressing: a minute goes by and it stays as it was.
     await page.clock.runFor(70000);
-    await expect(card(page).getByTestId("install-late")).toHaveCount(0);
+    await expect(late).toHaveCount(0);
     await comeBack(page);
     await page.clock.runFor(30000);
-    await expect(card(page).getByTestId("install-late")).toHaveCount(0);
+    await expect(late).toHaveCount(0);
     await page.clock.runFor(40000);
-    await expect(card(page).getByTestId("install-late")).toHaveText("还没看到新存进来的。内容不会丢，也不是你哪里做错了，再点一次试试。");
-    // The same button: by now it is the second step's.
-    await expect(card(page).getByTestId("install-try")).toHaveText(TRY);
-    await expect(card(page).locator(".install-title")).toHaveText(TITLE);
+    await expect(late).toHaveText(NEXT);
+    await expect(card(page).locator(".install-title")).toHaveText("装好了吗？现在去存第一条");
+    // No large button, no fold: the heading, the sentence, the small line and "not now".
+    await expect(card(page).getByTestId("install-main")).toHaveCount(0);
+    await expect(card(page).locator(".btn")).toHaveCount(0);
+    await expect(help(page)).toHaveCount(0);
+    const again = card(page).getByTestId("install-again");
+    await expect(again).toHaveText("还没装上？再装一次");
+    await expect(again).toHaveAttribute("href", FILE);
+    expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    expect(parseFloat(await again.evaluate((el) => getComputedStyle(el).fontSize))).toBeLessThan(parseFloat(await late.evaluate((el) => getComputedStyle(el).fontSize)));
+    expect(await card(page).evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""))).toBe(`装好了吗？现在去存第一条${NEXT}还没装上？再装一次以后再说`.replace(/\s+/g, ""));
+    // Nobody here is told that nothing was seen, that nothing is lost, or to press again.
+    for (const gone of ["还没看到", "不会丢", "做错", "再点一次", "安装到 iPhone"]) await expect(card(page)).not.toContainText(gone);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await shot(page, "today-iphone-late");
-    await card(page).getByTestId("install-try").click();
-    await expect(card(page).getByTestId("install-late")).toHaveCount(0);
+    // Coming back once more leaves the card as it is: the large button does not return under them.
+    await comeBack(page);
+    await page.clock.runFor(5000);
+    await expect(late).toHaveText(NEXT);
+    await expect(card(page).getByTestId("install-main")).toHaveCount(0);
+    // Installing again downloads the file and starts over: the first card's button, with the fold open on what to do with the file.
+    const [download] = await Promise.all([page.waitForEvent("download"), again.click()]);
+    expect(download.suggestedFilename()).toBe(`${NAME}.shortcut`);
+    await expect(late).toHaveCount(0);
+    await expect(card(page).getByTestId("install-main")).toHaveText("安装到 iPhone");
+    await expect(card(page).getByTestId("install-next")).toHaveText(NEXT);
+    await expect(help(page)).toHaveAttribute("open", "");
+    await expect(card(page).getByTestId("install-hint")).toHaveText(HINT);
     // It still finds what comes in afterwards.
     const id = await saveOne(page, request);
     await comeBack(page);
@@ -561,6 +591,27 @@ test.describe("on an iPhone", () => {
     await expect(page.getByTestId("install-trial-ended")).toHaveAttribute("data-how", "away");
     await expect(page.getByTestId("install-trial-ended")).toContainText("标了不感兴趣。以后在哪儿看到想留的，点分享就行。");
     expect(deletes).toEqual([]);
+  });
+
+  test("the same late card where the site published Apple's share link: the small line is a plain link to it, and what comes in while it shows is still found", async ({ page, request }) => {
+    await withIcloud(page);
+    await page.clock.install();
+    await signIn(page);
+    // Pressed on a page since left (the link leads away from it), and now back on one loaded anew.
+    await page.evaluate(() => localStorage.setItem("ke.install.pressed", new Date().toISOString()));
+    await page.reload();
+    await todayShown(page);
+    await page.clock.runFor(70000);
+    await expect(card(page).getByTestId("install-late")).toHaveText(NEXT);
+    const again = card(page).getByTestId("install-again");
+    await expect(again).toHaveAttribute("data-way", "icloud");
+    await expect(again).toHaveAttribute("href", ICLOUD);
+    expect(await again.getAttribute("download")).toBeNull();
+    await expect(card(page).getByTestId("install-main")).toHaveCount(0);
+    // "It will tell you here": saved from another app, back to this page, and it says so.
+    const id = await saveOne(page, request);
+    await comeBack(page);
+    await expect(moment(page).getByTestId("install-see")).toHaveAttribute("href", `/item/${id}`);
   });
 
   test("a press from more than half an hour ago is no longer waited on", async ({ page, request }) => {
