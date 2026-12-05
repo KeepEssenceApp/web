@@ -318,7 +318,7 @@ function IPhone({ link, ready, waits, late, close }: { link: string | null; read
           {link ? t("install.help_tap", { button: label, download: t("install.ios_download") }) : t("install.help_tap_only")}
         </HelpPart>
         {link && (
-          <div class="row wrap">
+          <div class="row wrap install-alt-row">
             <Download cls="btn quiet small" id="install-alt" label={t("install.ios_download")} onPress={download} />
           </div>
         )}

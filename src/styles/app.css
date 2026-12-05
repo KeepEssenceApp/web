@@ -192,6 +192,8 @@ label > .label { margin-bottom: 6px; }
 .install-help[open] > summary::after { transform: rotate(90deg); }
 .install-help-part > * { margin: 0; }
 .install-help-title { font-weight: 600; }
+/* The other way to install belongs to the part above it: some air before the next part's heading. */
+.install-alt-row { margin-bottom: 12px; }
 .install-help-more { display: inline-flex; align-items: center; min-height: var(--ke-control-height); font-size: var(--ke-size-secondary); }
 .install-steps { margin: 0; padding-left: 1.4em; list-style: decimal; }
 .install-steps li + li { margin-top: 4px; }

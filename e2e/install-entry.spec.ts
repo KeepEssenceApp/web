@@ -159,6 +159,12 @@ test.describe("on an iPhone", () => {
     await expect(card(page).locator(".install-help ol")).toHaveCount(0);
     const [download] = await Promise.all([page.waitForEvent("download"), alt.click()]);
     expect(download.suggestedFilename()).toBe(`${NAME}.shortcut`);
+    // The download belongs to the part above it: it is further from the next part's heading than from its own sentence.
+    const gaps = await card(page).evaluate((el) => {
+      const y = (q: string) => el.querySelector(q)!.getBoundingClientRect();
+      return { above: y('[data-testid="install-alt"]').top - y('[data-testid="install-help-tap"]').bottom, below: y('[data-testid="install-help-empty"]').top - y('[data-testid="install-alt"]').bottom };
+    });
+    expect(gaps.below).toBeGreaterThanOrEqual(gaps.above + 10);
     await shot(page, "today-iphone-icloud-help-open");
     // Account has the same button.
     await page.goto("/account");
@@ -686,14 +692,17 @@ test.describe("on an iPhone", () => {
     await expect(card(page).locator(".install-pitch")).toHaveText("Add it to your Share menu. When you see something worth keeping, one tap saves it.");
     await expect(card(page).getByTestId("install-main")).toHaveText("Install on iPhone");
     await expect(card(page).getByTestId("install-close")).toHaveText("Not now");
-    await expect(help(page).locator("summary")).toHaveText("Can't install it?");
+    await expect(help(page).locator("summary")).toHaveText("Can’t install it?");
     await shot(page, "today-iphone-en");
-    // The fold, with the large button as the download: two parts and the way to tell us.
-    await help(page).locator("summary").click();
+    // The fold, with the large button as the download: two parts and the way to tell us. The button is pressed first, as in the
+    // Chinese picture, so that the two pictures show the same state: the fold opens by itself and the heading is what comes next.
+    await Promise.all([page.waitForEvent("download"), card(page).getByTestId("install-main").click()]);
+    await expect(help(page)).toHaveAttribute("open", "");
+    await expect(card(page).locator(".install-title")).toHaveText("Once it’s installed, save your first one");
     await expect(tapPart(page).locator("h3")).toHaveText("Tapped “Install on iPhone” and nothing happened");
     await expect(tapPart(page).locator("p")).toHaveText("Tap it once more. Then tap the download arrow next to the address bar and open the file you just downloaded.");
     await expect(card(page).getByTestId("install-help-empty").locator("h3")).toHaveText("It opened to an empty Shortcuts list");
-    await expect(card(page).getByTestId("install-help-empty").locator("p")).toHaveText("It didn't install, and you did nothing wrong. Come back to this page and tap “Install on iPhone” above.");
+    await expect(card(page).getByTestId("install-help-empty").locator("p")).toHaveText("It didn’t install, and you did nothing wrong. Come back to this page and tap “Install on iPhone” above.");
     await expect(card(page).getByTestId("install-help-share")).toHaveCount(0);
     await expect(card(page).getByTestId("install-help-more")).toHaveText("Still stuck? Tell us.");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -709,6 +718,9 @@ test.describe("on an iPhone", () => {
     await expect(card(page).getByTestId("install-alt")).toHaveText("Download the install file");
     await expect(card(page).getByTestId("install-help-more")).toHaveAttribute("href", "/feedback");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    // As in the Chinese picture: the download under the first part was pressed.
+    await Promise.all([page.waitForEvent("download"), card(page).getByTestId("install-alt").click()]);
+    await expect(card(page).locator(".install-title")).toHaveText("Once it’s installed, save your first one");
     await shot(page, "today-iphone-icloud-help-open-en");
   });
 
@@ -717,8 +729,8 @@ test.describe("on an iPhone", () => {
     await page.clock.install();
     await signIn(page);
     await press(page);
-    await expect(card(page).locator(".install-title")).toHaveText("Once it's installed, save your first one");
-    await expect(card(page).getByTestId("install-next")).toHaveText("In any app, tap Share and choose “存入 KeepEssence”. Once it's saved, this page will tell you.");
+    await expect(card(page).locator(".install-title")).toHaveText("Once it’s installed, save your first one");
+    await expect(card(page).getByTestId("install-next")).toHaveText("In any app, tap Share and choose “存入 KeepEssence”. Once it’s saved, this page will tell you.");
     await shot(page, "today-iphone-wait-en");
     await comeBack(page);
     await expect(card(page)).toHaveAttribute("data-step", "try");
@@ -740,7 +752,7 @@ test.describe("on an iPhone", () => {
       await signIn(page);
       if (tier === "read") await readTier(page, request);
       await trialIn(page, request);
-      await expect(trialCard(page).locator(".install-saved")).toHaveText(tier === "manage" ? /Saved\. This was a test save — delete it if you don't want it\.$/ : /Saved\. This was a test save\.$/);
+      await expect(trialCard(page).locator(".install-saved")).toHaveText(tier === "manage" ? /Saved\. This was a test save — delete it if you don’t want it\.$/ : /Saved\. This was a test save\.$/);
       await expect(trialCard(page).getByTestId("install-trial-remove")).toHaveText(tier === "manage" ? "Delete" : "Not interested");
       await expect(trialCard(page).getByTestId("install-trial-keep")).toHaveText("Keep it");
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -828,7 +840,7 @@ test.describe("the approval page, reached from the shortcut", () => {
   test("in English", async ({ page, request }) => {
     await reset(request, { account_lang: "en" });
     await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
-    await expect(page.getByTestId("approve-note")).toHaveText("Tap Allow, and what you just shared is saved to your KeepEssence. From then on, sharing from any app saves it straight away, and you won't need this page again.");
+    await expect(page.getByTestId("approve-note")).toHaveText("Tap Allow, and what you just shared is saved to your KeepEssence. From then on, sharing from any app saves it straight away, and you won’t need this page again.");
   });
 
   test("a request that is not the shortcut's own share (typed by hand, or another client) has no such sentence", async ({ page, request }) => {
@@ -941,7 +953,7 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await page.getByRole("button", { name: "Allow" }).click();
     await expect(page.getByTestId("shortcut-return")).toBeVisible();
     await page.clock.runFor(25000);
-    await expect(page.getByTestId("approve-late").locator("p")).toHaveText("It's allowed now. Go back to the app you were in and tap Share again.");
+    await expect(page.getByTestId("approve-late").locator("p")).toHaveText("It’s allowed now. Go back to the app you were in and tap Share again.");
     await expect(page.getByTestId("approve-late-see")).toHaveText("Take a look");
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-late-en.png` });
     await save(page, request, "https://example.org/shared-and-then-allowed");
