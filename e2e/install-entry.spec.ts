@@ -1333,6 +1333,37 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-saved-en.png` });
   });
 
+  test("a link's name keeps two lines' height whatever it holds (web#150): the site's name, a title of one line, of two, and one cut at the end of the second all leave the mark, \"saved\" and the button where they were", async ({ page, request }) => {
+    const titles = [null, "第二杯茶为什么更好喝", "为什么第二杯茶总比第一杯好喝：水温、时间和茶叶舒展开之后的事", "为什么第二杯茶总比第一杯好喝：水温、时间和茶叶舒展开之后发生的事，以及我用了三年才弄明白的一件小事"];
+    const seen: { tops: number[]; lines: number; cut: boolean }[] = [];
+    const top = (l: Locator) => l.evaluate((el) => el.getBoundingClientRect().top);
+    for (const title of titles) {
+      await reset(request);
+      await page.context().clearCookies();
+      await page.evaluate(() => localStorage.clear()).catch(() => undefined);
+      await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
+      await allow(page);
+      const res = await request.post("/v1/items", { data: { kind: "link", url: "https://www.chaguan.example.org/posts/second-cup", ...(title ? { title } : {}) }, headers: { Authorization: `Bearer ${await credentialOf(page)}`, "Idempotency-Key": `e2e-${Date.now()}-${Math.random()}` } });
+      expect(res.ok()).toBe(true);
+      await comeBack(page);
+      const name = saved(page).getByTestId("approve-saved-item");
+      await expect(name).toHaveText(title ?? "chaguan.example.org");
+      // Not rounded: a third of a pixel's difference would show here.
+      seen.push({
+        tops: [await top(page.locator(".standalone-logo")), await top(page.locator("h1")), await top(name), await top(saved(page).getByTestId("approve-see"))],
+        lines: await name.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((c) => Math.round(c.top))).size; }),
+        cut: await name.evaluate((el) => el.scrollHeight > el.clientHeight),
+      });
+      expect(await name.evaluate((el) => el.getBoundingClientRect().height)).toBe(52);
+      // One line sits at the top of the block, right under "saved"; the room left is between it and the button.
+      expect(await name.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getClientRects()[0].top - el.getBoundingClientRect().top; })).toBeLessThan(6);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    }
+    expect(seen.map((s) => s.cut)).toEqual([false, false, false, true]);
+    expect(seen.slice(0, 3).map((s) => s.lines)).toEqual([1, 1, 2]);
+    for (const s of seen) expect(s.tops).toEqual(seen[0].tops);
+  });
+
   for (const [lang, heading, line] of [
     ["zh", /^✓ 存好了$/, "这次没收到链接，存的是当前画面。"],
     ["en", /^✓ Saved$/, "No link came through this time, so what was saved is a screenshot."],
@@ -1350,6 +1381,8 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
       // Heading, the item, the small line, then the button.
       const tops = await Promise.all([page.locator("h1"), saved(page).getByTestId("approve-saved-item"), said, saved(page).getByTestId("approve-see")].map(async (l) => (await l.boundingBox())!.y));
       expect(tops).toEqual([...tops].sort((a, b) => a - b));
+      // A picture's name does not change later: no room is kept under it (web#150).
+      expect(await saved(page).getByTestId("approve-saved-item").evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(40);
       expect(parseFloat(await said.evaluate((el) => getComputedStyle(el).fontSize))).toBeLessThan(parseFloat(await saved(page).getByTestId("approve-saved-item").evaluate((el) => getComputedStyle(el).fontSize)));
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-saved-screen-${lang}.png` });

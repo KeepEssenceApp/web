@@ -435,6 +435,9 @@ const Close = ({ late = false }: { late?: boolean }) => (
   <button class="link small install-close" type="button" data-testid="install-close" onClick={closeCard}>{t(late ? "install.late_close" : "install.close")}</button>
 );
 
+/** A link's name may yet change from its site to the page's title, so its block keeps two lines' height (web#150); a picture's or a text's name does not change, and keeps its own height. */
+const nameClass = (item: { kind?: string }): string => (item.kind === "link" ? "install-item may-change" : "install-item");
+
 /** What the page found since the button was pressed: "saved", with the item and the way to it; or that it was already there. */
 function Done({ found, onOk }: { found: Found<Item>; onOk: () => void }) {
   return (
@@ -443,7 +446,7 @@ function Done({ found, onOk }: { found: Found<Item>; onOk: () => void }) {
         <span aria-hidden="true">✓ </span>
         {t(found.kind === "saved" ? "install.saved" : "install.saved_known")}
       </p>
-      {found.kind === "saved" && <p class="install-item" data-testid="install-moment-item">{nameOf(found.item)}</p>}
+      {found.kind === "saved" && <p class={nameClass(found.item)} data-testid="install-moment-item">{nameOf(found.item)}</p>}
       <p class="quiet small">{t("install.saved_more")}</p>
       <div class="row install-done">
         {found.kind === "saved" && (
@@ -709,7 +712,7 @@ export function SavedAfterAllow({ since, title, children }: { since: string; tit
         <span aria-hidden="true">✓ </span>
         {t(found.kind === "saved" ? "install.saved" : "install.saved_known")}
       </h1>
-      {found.kind === "saved" && <p class="install-item" data-testid="approve-saved-item">{nameOf(found.item)}</p>}
+      {found.kind === "saved" && <p class={nameClass(found.item)} data-testid="approve-saved-item">{nameOf(found.item)}</p>}
       {/* The shortcut was handed no link and saved the screen instead: said by the kind of the item that came in. */}
       {found.kind === "saved" && savedScreen(found.item) && <p class="quiet small" data-testid="approve-saved-screen">{t("install.saved_screen")}</p>}
       <a class="btn install-button" href="/" data-testid="approve-see">{t("install.see")}</a>
