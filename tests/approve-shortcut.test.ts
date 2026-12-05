@@ -210,10 +210,82 @@ describe("the approval page: when it is the short one", () => {
     expect(zh["today.unknown_retry"]).toBe("再试一次");
     expect(en["today.unknown_retry"]).toBe("Try again");
     // No key of its own was added for it.
-    expect(Object.keys(zh).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today"]);
-    expect(Object.keys(en).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today"]);
+    expect(Object.keys(zh).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today", "approve.shortcut_unseen_title", "approve.shortcut_unseen", "approve.shortcut_unseen_again"]);
+    expect(Object.keys(en).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today", "approve.shortcut_unseen_title", "approve.shortcut_unseen", "approve.shortcut_unseen_again"]);
     // "Try again" draws the page anew, which asks the core again.
     expect(src).toContain("<Decide key={`${code}:${attempt}`} code={code} shortcut={shortcut} build={build} again={() => setAttempt((n) => n + 1)} />");
+  });
+
+  it("after Allow, the shortcut reached the core and nothing new came in: words that hold whether the item was there already or the save broke off, a button to Today, no \"saved\" (web#118)", () => {
+    // Set by the UX review on 2026-12-05; the English is KE Market's (web#118, comment 7433686645; the second half of
+    // the body, web#120, comment 7434365512). An item saved on an earlier day is in that day's digest, not in Today:
+    // the words do not say where it is.
+    expect(zh["approve.shortcut_unseen_title"]).toBe("已经允许了");
+    expect(zh["approve.shortcut_unseen"]).toBe("这一条没看到新存进来。以前存过的话，它已经在你的 KeepEssence 里；没存过的话，请再存一次。");
+    expect(zh["approve.shortcut_unseen_again"]).toBe("拿不准的话，回到刚才的地方，照样再存一次。");
+    expect(en["approve.shortcut_unseen_title"]).toBe("It’s allowed now");
+    expect(en["approve.shortcut_unseen"]).toBe("This one didn’t show up as newly saved. If you saved it before, it’s already in your KeepEssence; if not, please save it again.");
+    expect(en["approve.shortcut_unseen_again"]).toBe("If you’re not sure, go back to where you were and save it again the same way.");
+    for (const d of [zh, en] as Record<string, string>[]) {
+      for (const k of Object.keys(d).filter((k) => k.startsWith("approve.shortcut_unseen"))) expect(d[k], k).not.toMatch(/✓|存好了|之前就在|接着存完|快捷指令|今天|Saved|already here|Finish saving|Shortcuts|Today/);
+      // "Saved before? Then there is no second copy" holds for a link or a piece of text, not for a picture or a file,
+      // and this page does not know which it was (user experience, 2026-12-05): not said, and nothing in its place.
+      for (const k of Object.keys(d).filter((k) => k.startsWith("approve.shortcut_unseen"))) expect(d[k], k).not.toMatch(/多存|一份|second copy|duplicate|twice/i);
+      // "Not saved? Then it is still on the phone" is untrue for a save the core refused: the shortcuts out today
+      // clear what they kept at a refusal (user experience, 2026-12-05). Not said until a refused save is kept too.
+      for (const k of Object.keys(d).filter((k) => k.startsWith("approve.shortcut_unseen"))) expect(d[k], k).not.toMatch(/没丢|留在手机|still on your phone|lost/i);
+    }
+    const src = page();
+    // The button is the one of the expired page, to Today.
+    expect(src).toContain('<a class="btn install-button" href="/" data-testid="approve-unseen-see">\n        {t("approve.shortcut_today")}');
+    // 706: the same sentence as every other build. The last sentence stands under the button whatever build the
+    // address says, so the page reads the same with `v=706` and without: nothing of it hangs on the build.
+    expect(src).toContain('      </a>\n      <p class="sentence" data-testid="approve-unseen-then">\n        {t("approve.shortcut_unseen_again")}\n      </p>\n    </>');
+    const unseen = src.slice(src.indexOf("const unseen = ("), src.indexOf("  return (\n    <Standalone>"));
+    expect(unseen).not.toMatch(/\bwords\b|\bbuild\b|queued|&&|\?/);
+    expect(unseen.match(/\{t\("[^"]+"\)\}/g)).toEqual(['{t("approve.shortcut_unseen_title")}', '{t("approve.shortcut_unseen")}', '{t("approve.shortcut_today")}', '{t("approve.shortcut_unseen_again")}']);
+    // What was taken out is "it will go in with the next thing you save" and that alone (user experience, 2026-12-05):
+    // its key is out of both word lists, and no word of this page says it.
+    for (const d of [zh, en] as Record<string, string>[]) {
+      expect(d["approve.shortcut_unseen_queued"]).toBeUndefined();
+      for (const k of Object.keys(d).filter((k) => k.startsWith("approve.shortcut_unseen"))) expect(d[k], k).not.toMatch(/下次存|一起存进去|next thing you save/);
+    }
+    expect(src).toContain("<SavedAfterAllow since={allowedAt} title={title} unseen={unseen}>");
+    // No way to run the shortcut again in it: the only address is Today.
+    expect(unseen).not.toMatch(/back\b|shortcutReturnUrl|shortcuts:/);
+    expect(unseen.match(/href=/g)).toHaveLength(1);
+    // Only an item that came in is "saved": that the shortcut was used is never read as "it was here before", and one
+    // look that sees the use is not enough.
+    const card = read("src/components/InstallEntry.tsx");
+    expect(card).toContain("const { found, late, reached } = useFirstSave(true, () => since, true, ALLOWED_LATE_MS);");
+    expect(card).toContain('if (!found && reached) return <div class="stack" role="status" data-testid="approve-unseen">{unseen}</div>;');
+    expect(card).toContain('if (what.kind === "known") {');
+    expect(card).toContain("if (++usedOnly >= 2) setReached(true);\n          } else usedOnly = 0;\n          return;");
+    expect(card).toContain("const [found, setFound] = useState<Saved | null>(null);");
+    // It is asked before "nothing has come in after a while": a page that already says that changes to this one once
+    // the use is seen, and either of them gives way to "saved" when an item comes in.
+    const after = card.slice(card.indexOf("export function SavedAfterAllow("));
+    expect(after.indexOf("if (!found && reached)")).toBeGreaterThan(-1);
+    expect(after.indexOf("if (!found && reached)")).toBeLessThan(after.indexOf("if (!found && late)"));
+    expect(after.indexOf("if (!found && late)")).toBeLessThan(after.indexOf("if (!found) return <>{title}{children}</>;"));
+  });
+
+  it("no page says \"saved, this one was already here\": neither the approval page nor the card on Today (web#118)", () => {
+    const card = read("src/components/InstallEntry.tsx");
+    expect(card).not.toContain("install.saved_known");
+    for (const f of ["src/pages/Approve.tsx", "src/pages/Today.tsx"]) expect(read(f), f).not.toContain("install.saved_known");
+    // The card on Today, after "save your first one": the words user experience set, and KE Market's English (web#118,
+    // comment 7433686645). No tick, no "saved"; the button is "save your first one" again.
+    expect(zh["install.trial_unseen"]).toBe("试存的这一条没看到新存进来。以前存过的话，它已经在你的 KeepEssence 里；没存过的话，再点一次试试。");
+    expect(en["install.trial_unseen"]).toBe("Your test save didn’t show up as newly saved. If you saved it before, it’s already in your KeepEssence; if not, try tapping again.");
+    for (const d of [zh, en] as Record<string, string>[]) expect(d["install.trial_unseen"]).not.toMatch(/✓|存好了|之前就在|今天|Saved|already here|Today/);
+    const unseen = card.slice(card.indexOf("function Unseen()"), card.indexOf("export function InstallCard()"));
+    expect(unseen).toContain('<p class="install-pitch">{t("install.trial_unseen")}</p>');
+    expect(unseen.match(/\{t\("install\.try"\)\}/g)).toHaveLength(2);
+    expect(unseen).not.toMatch(/✓|install\.saved/);
+    // It counts a use from the press of "save your first one", not from the press of the install button.
+    expect(card).toContain("useFirstSave(shows && iphone, waitingSince, false, LOOK_FOR_MS, triedAt);");
+    expect(card).toContain("if (iphone && reached) return <Unseen />;");
   });
 
   it("the full page is as it was: who asks, the short code to compare, the tier to pick", () => {
