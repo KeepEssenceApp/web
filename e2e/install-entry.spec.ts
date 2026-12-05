@@ -12,7 +12,7 @@ const FILE = `/ios/${NAME}.shortcut`;
 const shot = async (page: Page, name: string) => {
   if (!process.env.SHOTS) return;
   // What the screen shows, with the entry in view.
-  await page.locator("[data-testid='install-card'], [data-testid='install-moment'], [data-testid='install-trial'], [data-testid='install-trial-ended'], [data-testid='install-section']").first().evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.locator("[data-testid='install-card'], [data-testid='install-moment'], [data-testid='install-unseen'], [data-testid='install-trial'], [data-testid='install-trial-ended'], [data-testid='install-section']").first().evaluate((el) => el.scrollIntoView({ block: "center" }));
   await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
 };
 const card = (page: Page) => page.getByTestId("install-card");
@@ -335,7 +335,7 @@ test.describe("on an iPhone", () => {
     await expect(page).toHaveURL(new RegExp(`/item/${id}$`));
   });
 
-  test("what the shortcut saved was already there: nothing new comes in, the account's shortcut ran since the press, and the page says it is saved and was here before", async ({ page }) => {
+  test("the account's shortcut ran since the press of the install button and nothing new came in: the card does not say it is saved, nor that it was here before (it cannot see which; web#118); it stays at its second step", async ({ page }) => {
     let ran = false;
     await withShortcut(page, () => (ran ? new Date().toISOString() : new Date(Date.now() - 3600000).toISOString()));
     await signIn(page);
@@ -343,11 +343,18 @@ test.describe("on an iPhone", () => {
     await comeBack(page);
     await expect(moment(page)).toHaveCount(0);
     ran = true;
+    const looks = [0, 1].map(() => page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/devices"));
     await comeBack(page);
-    await expect(moment(page)).toHaveAttribute("data-kind", "known");
-    await expect(moment(page)).toContainText("存好了，这条之前就在。");
-    await expect(moment(page).getByTestId("install-see")).toHaveCount(0);
-    expect(await page.evaluate(() => localStorage.getItem("ke.install.saved"))).toBe("1");
+    await looks[0];
+    await comeBack(page);
+    await looks[1];
+    await expect(moment(page)).toHaveCount(0);
+    // The sentence about a trial save is not for someone who never pressed "save your first one".
+    await expect(page.getByTestId("install-unseen")).toHaveCount(0);
+    await expect(card(page)).toHaveAttribute("data-step", "try");
+    for (const absent of ["✓", "存好了", "之前就在"]) await expect(card(page)).not.toContainText(absent);
+    // Not taken for this phone having seen it work.
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.saved"))).toBeNull();
   });
 
   test("an item the page saved itself after the press is not taken for the first save", async ({ page }) => {
@@ -592,7 +599,10 @@ test.describe("on an iPhone", () => {
     await expect(trialCard(page)).toHaveCount(0);
   });
 
-  test("the trial's address was already saved: nothing new comes in, the shortcut ran, and the page says it was here before, with nothing to delete", async ({ page }) => {
+  const unseenCard = (page: Page) => page.getByTestId("install-unseen");
+  const UNSEEN = "试存的这一条没看到新存进来。以前存过的话，它已经在你的 KeepEssence 里；没存过的话，再点一次试试。";
+  /** "Save your first one" was pressed, and the shortcut is then seen to have run with nothing new: up to the card saying so. */
+  const triedUnseen = async (page: Page) => {
     let ran = false;
     await withShortcut(page, () => (ran ? new Date().toISOString() : new Date(Date.now() - 3600000).toISOString()));
     await signIn(page);
@@ -600,11 +610,91 @@ test.describe("on an iPhone", () => {
     await comeBack(page);
     await tryIt(page);
     ran = true;
+    // One look that sees the use is not enough; the second one is.
+    const looked = page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/devices");
     await comeBack(page);
-    await expect(moment(page)).toHaveAttribute("data-kind", "known");
-    await expect(moment(page)).toContainText("存好了，这条之前就在。");
+    await looked;
+    await expect(unseenCard(page)).toHaveCount(0);
+    await comeBack(page);
+    await expect(unseenCard(page)).toBeVisible();
+  };
+
+  test("\"save your first one\" was pressed, the shortcut ran and nothing new came in: the card does not say it is saved, nor that it was here before (web#118); one sentence that holds either way, and the same button once more", async ({ page, request }) => {
+    await triedUnseen(page);
+    // No tick, no "saved": the sentence, the button, and the way to put the card away. Nothing to delete.
+    await expect(unseenCard(page).locator("p")).toHaveText([UNSEEN]);
+    for (const absent of ["✓", "存好了", "之前就在"]) await expect(unseenCard(page)).not.toContainText(absent);
+    const button = unseenCard(page).getByTestId("install-try");
+    await expect(button).toHaveText(TRY);
+    await expect(button).toHaveAttribute("href", "shortcuts://run-shortcut?name=%E5%AD%98%E5%85%A5%20KeepEssence&input=text&text=https%3A%2F%2Fwww.keepessence.app%2F");
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    await expect(unseenCard(page).locator("a, button")).toHaveCount(2);
+    await expect(unseenCard(page).getByTestId("install-close")).toHaveText("知道了");
+    await expect(moment(page)).toHaveCount(0);
+    await expect(card(page)).toHaveCount(0);
     await expect(trialCard(page)).toHaveCount(0);
     await expect(page.getByTestId("install-trial-remove")).toHaveCount(0);
+    // Not taken for this phone having seen it work.
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.saved"))).toBeNull();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await shot(page, "today-iphone-unseen");
+    // Pressed once more, and this time the item comes in: it is the trial item, as on a first press.
+    await button.click();
+    await expect(unseenCard(page)).toBeVisible();
+    const id = await saveUrl(page, request, TRIAL);
+    await comeBack(page);
+    await expect(trialCard(page)).toBeVisible();
+    await expect(trialCard(page).getByTestId("install-trial-item")).toHaveAttribute("href", `/item/${id}`);
+    await expect(unseenCard(page)).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.saved"))).toBe("1");
+  });
+
+  test("that card is put away by \"got it\", and stays away", async ({ page }) => {
+    await triedUnseen(page);
+    await unseenCard(page).getByTestId("install-close").click();
+    await expect(unseenCard(page)).toHaveCount(0);
+    await expect(card(page)).toHaveCount(0);
+    await page.reload();
+    await todayShown(page);
+    await expect(unseenCard(page)).toHaveCount(0);
+    await expect(card(page)).toHaveCount(0);
+  });
+
+  test("that card stays on a page loaded anew, as long as the press counts", async ({ page }) => {
+    await triedUnseen(page);
+    await page.reload();
+    await expect(unseenCard(page)).toBeVisible();
+    await expect(unseenCard(page).locator("p")).toHaveText([UNSEEN]);
+  });
+
+  test("a run of the shortcut before \"save your first one\" was pressed does not count: the card stays at its second step after the press", async ({ page }) => {
+    // The shortcut ran once, after the install button was pressed and well before the second step's button.
+    let usedAt: string | null = null;
+    await withShortcut(page, () => usedAt ?? new Date(Date.now() - 3600000).toISOString());
+    await page.clock.install();
+    await signIn(page);
+    await press(page);
+    await page.clock.runFor(10000);
+    usedAt = await page.evaluate(() => new Date().toISOString());
+    await page.clock.runFor(20000);
+    await comeBack(page);
+    await tryIt(page);
+    const looks = [0, 1].map(() => page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/devices"));
+    await comeBack(page);
+    await looks[0];
+    await comeBack(page);
+    await looks[1];
+    await expect(unseenCard(page)).toHaveCount(0);
+    await expect(card(page)).toHaveAttribute("data-step", "try");
+  });
+
+  test("that card in English", async ({ page, request }) => {
+    await reset(request, { account_lang: "en" });
+    await triedUnseen(page);
+    await expect(unseenCard(page).locator("p")).toHaveText(["Your test save didn’t show up as newly saved. If you saved it before, it’s already in your KeepEssence; if not, try tapping again."]);
+    await expect(unseenCard(page).getByTestId("install-try")).toHaveText("Try saving your first one");
+    for (const absent of ["✓", "Saved", "already here"]) await expect(unseenCard(page)).not.toContainText(absent);
+    await shot(page, "today-iphone-unseen-en");
   });
 
   test("a device that may not delete (read tier) is told it is a trial, without \"delete\": \"not interested\" takes it out of Today, and \"keep\" leaves it", async ({ page, request }) => {

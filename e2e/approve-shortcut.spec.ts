@@ -369,9 +369,9 @@ test("in English", async ({ page, request }) => {
 // before", has no button that runs the shortcut again, and leads to Today. The last sentence goes by the build, as on the
 // page for a code that cannot be answered.
 const UNSEEN_TITLE = "已经允许了";
-const UNSEEN = "这一条没看到新存进来。以前存过的话，它已经在「今天」里；没存过的话，它还留在手机上，没丢。";
-const UNSEEN_AGAIN = "「今天」里没有的话，回到刚才的地方，照样再存一次。";
-const UNSEEN_QUEUED = "「今天」里没有的话，下次存东西时会一起存进去。";
+const UNSEEN = "这一条没看到新存进来。以前存过的话，它已经在你的 KeepEssence 里；没存过的话，它还留在手机上，没丢。";
+const UNSEEN_AGAIN = "拿不准的话，回到刚才的地方，照样再存一次。存过的不会多存一份。";
+const UNSEEN_QUEUED = "没存过的话，下次存东西时会一起存进去。";
 const comeBack = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
 /** From the moment the returned function is called, the account's shortcut reads as used just now: what the core notes at the first request it accepts from it. */
 async function shortcutUse(page: Page) {
@@ -446,6 +446,27 @@ test("the button on that page leads to Today", async ({ page, request }) => {
   await expect(page.locator(".page.today")).toBeVisible();
 });
 
+test("the page already says that nothing has come in after a while, and the shortcut is then seen to have run with nothing new: it changes to this page; an item that comes in after that is still said to be saved", async ({ page, request }) => {
+  await page.clock.install();
+  const use = await shortcutUse(page);
+  await signIn(page, fromShortcut((await ask(request)).code));
+  await allowed(page);
+  await page.clock.runFor(25000);
+  await expect(page.getByTestId("approve-late")).toBeVisible();
+  await expect(page.getByTestId("approve-unseen")).toHaveCount(0);
+  use();
+  // It is still looking, every few seconds for a minute in front: two looks see the use.
+  await page.clock.runFor(3000);
+  await page.clock.runFor(3000);
+  await isUnseen(page);
+  await expect(page.getByTestId("approve-late")).toHaveCount(0);
+  await saveLink(page, request, "https://example.org/came-after-both");
+  await page.clock.runFor(3000);
+  await expect(page.getByTestId("approve-saved")).toBeVisible();
+  await expect(page.locator("h1")).toHaveText([/^✓ 存好了$/]);
+  await expect(page.getByTestId("approve-unseen")).toHaveCount(0);
+});
+
 test("one look that sees the shortcut used and nothing new is not enough (a picture is announced some seconds before it is saved): the page waits for the next look, and an item that came in meanwhile is \"saved\" without the other page ever showing", async ({ page, request }) => {
   await page.clock.install();
   const use = await shortcutUse(page);
@@ -484,13 +505,13 @@ test("that page in English", async ({ page, request }) => {
   const use = await shortcutUse(page);
   await signIn(page);
   use();
-  const said = ["It’s allowed now", "This one didn’t show up as newly saved. If you saved it before, it’s already in Today; if not, it’s still on your phone and isn’t lost.", "Go to Today"];
+  const said = ["It’s allowed now", "This one didn’t show up as newly saved. If you saved it before, it’s already in your KeepEssence; if not, it’s still on your phone and isn’t lost.", "Go to Today"];
   await page.goto(fromShortcut((await ask(request)).code));
   await allowed(page, "Allow");
-  await isUnseen(page, "If it’s not in Today, go back to where you were and save it again the same way.", "again", said);
+  await isUnseen(page, "If you’re not sure, go back to where you were and save it again the same way. If it’s already saved, you won’t get a second copy.", "again", said);
   for (const absent of ["✓", "Saved", "already here", "Finish saving", "Shortcuts"]) await expect(box(page)).not.toContainText(absent);
   await shot(page, "approve-unseen-en");
   await page.goto(`${fromShortcut((await ask(request)).code)}&v=706`);
   await allowed(page, "Allow");
-  await isUnseen(page, "If it’s not in Today, it will go in with the next thing you save.", "queued", said);
+  await isUnseen(page, "If you didn’t save it before, it will go in with the next thing you save.", "queued", said);
 });

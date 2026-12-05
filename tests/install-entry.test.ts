@@ -281,7 +281,8 @@ describe("install entry: the words", () => {
     expect("install.late" in en).toBe(false);
     for (const d of [zh, en] as Record<string, string>[]) {
       // The fold's first part is about a button that did nothing, not about a save that was not seen: it says to press once more, by decision (batch seventeen).
-      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && k !== ALLOWED_LATE && !HELP_TAP.includes(k))) {
+      // `install.trial_unseen` is not said to someone who merely came back: "save your first one" was pressed and the shortcut was seen to run, with nothing new. User experience set "press once more" for it (web#118, 2026-12-05).
+      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && k !== ALLOWED_LATE && k !== "install.trial_unseen" && !HELP_TAP.includes(k))) {
         expect(v, k).not.toMatch(/还没看到|不会丢|做错|再点一次|nothing is lost|nothing you did|once more/i);
       }
     }
