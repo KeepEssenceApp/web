@@ -197,6 +197,7 @@ label > .label { margin-bottom: 6px; }
 .install-foot { justify-content: flex-end; }
 .install-ready { margin: 0; }
 .install-saved { font-size: var(--ke-size-item); font-weight: 600; margin: 0; }
+h1.install-saved { font-size: var(--ke-size-title); }
 .install-item { font-weight: 500; overflow-wrap: anywhere; margin: 0; }
 .install-done { justify-content: space-between; align-items: center; }
 /* Came back and nothing was seen yet: no large button; installing again is one small line, with "not now" at the other end. */

@@ -234,6 +234,27 @@ describe("install entry: the words", () => {
     }
   });
 
+  // The one sentence that does say to share again: on the approval page, when "Allow" was pressed
+  // and what was shared did not come in. Set word for word by the UX review (batch fifteen, B2).
+  const ALLOWED_LATE = "install.allowed_late";
+  it("allowed, and nothing came in: the one place where sharing again is what to do, in the words that were set; and the words of batches fourteen and fifteen", () => {
+    expect(zh[ALLOWED_LATE]).toBe("已经允许了。回到刚才的 App 再点一次分享就好。");
+    expect(en[ALLOWED_LATE]).toBe("It's allowed now. Go back to the app you were in and tap Share again.");
+    expect(zh["install.wait_title"]).toBe("装好后，去存第一条");
+    expect(en["install.wait_title"]).toBe("Once it's installed, save your first one");
+    expect(zh["install.late_close"]).toBe("知道了");
+    expect(en["install.late_close"]).toBe("Got it");
+    expect(zh["install.trial_away"]).toBe("好，记下了。以后在哪儿看到想留的，点分享就行。");
+    expect(en["install.trial_away"]).toBe("OK, noted. From now on, wherever you find something worth keeping, just share it.");
+    const card = read("src/components/InstallEntry.tsx");
+    // "Got it" only on the late card; the system's "marked not interested" is no longer said here.
+    expect(card).toContain('t(late ? "install.late_close" : "install.close")');
+    expect(card).not.toContain("today.not_interested_done");
+    // Saved on the approval page: "saved" is the heading, and the page's own title is not drawn with it.
+    expect(card).toMatch(/<h1 class="install-saved">/);
+    expect(read("src/pages/Approve.tsx")).toContain("{!after && title}");
+  });
+
   it("the card is a heading, one sentence and one button, in the words that were settled", () => {
     expect(zh["install.card_title"]).toBe("在任何 App 里，点一下就存进来");
     expect(zh["install.pitch"]).toBe("装到分享菜单里，以后看到想留的，点一下就好。");
@@ -258,7 +279,7 @@ describe("install entry: the words", () => {
     expect("install.late" in zh).toBe(false);
     expect("install.late" in en).toBe(false);
     for (const d of [zh, en] as Record<string, string>[]) {
-      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android"))) {
+      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && k !== ALLOWED_LATE)) {
         expect(v, k).not.toMatch(/还没看到|不会丢|做错|再点一次|nothing is lost|nothing you did|once more/i);
       }
     }
@@ -270,7 +291,7 @@ describe("install entry: the words", () => {
 
   it("nobody is sent looking for a Replace button, told to share a second time, or told to delete an older one", () => {
     for (const d of [zh, en] as Record<string, string>[]) {
-      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install."))) {
+      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && k !== ALLOWED_LATE)) {
         expect(v, k).not.toMatch(/替换|再分享一次|旧版|旧的那条|\breplace\b|share once more|older version/i);
       }
     }
