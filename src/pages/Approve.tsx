@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import { api } from "../api";
+import { SavedAfterAllow } from "../components/InstallEntry";
 import { Loading, Logo } from "../components/ui";
 import { t } from "../i18n";
 import { errText, useLoad } from "../lib";
@@ -47,10 +48,13 @@ function Decide({ code, shortcut }: { code: string; shortcut: string | null }) {
   // Only the save-only request of our own shortcut is sent back to Shortcuts.
   const back = shortcut && r?.client === "shortcut" && r.requested_tier === "save" ? shortcutReturnUrl(shortcut, code) : null;
   const [returning, setReturning] = useState(false);
+  // When "Allow" was pressed for the shortcut's own save: what comes in after it is that save.
+  const [allowedAt, setAllowedAt] = useState("");
 
   const allow = () =>
     api.approveCode(code, tier ?? r!.requested_tier).then((d) => {
       if (!back || !shortcut) return t("approve.allowed", { name: d.name });
+      setAllowedAt(new Date().toISOString());
       setReturning(true);
       try {
         window.location.assign(back);
@@ -72,18 +76,20 @@ function Decide({ code, shortcut }: { code: string; shortcut: string | null }) {
   return (
     <Standalone>
       <h1>{t("approve.title")}</h1>
-      {done ? (
+      {done && returning && back ? (
+        // Until the item is seen to have come in, what was here; then "saved" in its place.
+        <SavedAfterAllow since={allowedAt}>
+          <p class="sentence" data-testid="approve-result">{done}</p>
+          <a class="btn" href={back} data-testid="shortcut-return">
+            {shortcutText("back")}
+          </a>
+        </SavedAfterAllow>
+      ) : done ? (
         <>
           <p class="sentence" data-testid="approve-result">{done}</p>
-          {returning && back ? (
-            <a class="btn" href={back} data-testid="shortcut-return">
-              {shortcutText("back")}
-            </a>
-          ) : (
-            <a class="link" href="/assistants/devices">
-              {t("set.devices")}
-            </a>
-          )}
+          <a class="link" href="/assistants/devices">
+            {t("set.devices")}
+          </a>
         </>
       ) : !r ? (
         <>

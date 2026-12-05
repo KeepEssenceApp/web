@@ -271,6 +271,76 @@ export function foundSince<T extends { id: string; created_at: string }>(items: 
   return devices && shortcutSince(devices, since) === "used" ? { kind: "known" } : null;
 }
 
+// ---------------------------------------------------------------- the first save, by a button
+/** The address the "save your first one" button saves. The site's own front page, until there is something better for a newcomer. */
+export const TRIAL_URL = "https://www.keepessence.app/";
+/**
+ * How that button gets the address saved. "run": it runs the shortcut with the address as its
+ * input, the way the approval page runs it back. "share": it opens the system's Share sheet with
+ * the address, and the owner picks the shortcut there. One line to change if running it by address
+ * turns out not to work on a phone.
+ */
+export type FirstSaveWay = "run" | "share";
+export const FIRST_SAVE_WAY: FirstSaveWay = "run";
+/** The address that runs the shortcut with `url` as what was shared to it. `url` is escaped once. */
+export const firstSaveUrl = (url: string = TRIAL_URL) =>
+  `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}&input=text&text=${encodeURIComponent(url)}`;
+
+/** Whether two addresses are the same page: host, path (a slash at the end aside) and query. */
+export function sameAddress(a: string | null | undefined, b: string): boolean {
+  const parts = (v: string) => {
+    const at = new URL(v);
+    return `${at.host.toLowerCase()}${at.pathname.replace(/\/+$/, "")}${at.search}`;
+  };
+  try {
+    return parts(a ?? "") === parts(b);
+  } catch {
+    return false;
+  }
+}
+
+const TRIED = "ke.install.tried";
+const TRIAL = "ke.install.trial";
+/** When "save your first one" was first pressed on this device, while that still counts (as a press of the install button does). */
+export function triedAt(now = Date.now()): string | null {
+  const at = keptText(TRIED);
+  return pressCounts(at, now) ? at : null;
+}
+/** Bumped at each press of "save your first one", so that the card looks for what comes in. */
+export const tried = createStore(0);
+export function noteTried(now = new Date()) {
+  if (!triedAt(now.getTime())) keep(TRIED, now.toISOString());
+  tried.set((n) => n + 1);
+}
+/** What is waited on since: the install button's press, or without one the press of "save your first one". */
+export const waitingSince = (now = Date.now()): string | null => pressedAt(now) ?? triedAt(now);
+
+/**
+ * Whether an item that came in is the one this device put there by "save your first one": that
+ * button was pressed here (`at`), the item came in after it, and its address is the one the button
+ * saves. Anything else is the owner's own.
+ */
+export function isTrial(item: { url?: string | null; created_at: string }, at: string | null, url: string = TRIAL_URL): boolean {
+  if (!at || !sameAddress(item.url, url)) return false;
+  return item.created_at >= new Date(Date.parse(at) - CLOCK_SLACK_MS).toISOString();
+}
+
+/**
+ * The trial item the owner has not yet said to delete or keep: its id, kept on the device so that
+ * the card asking about it is there on every load until they do. Null when there is none.
+ */
+export const trial = createStore<string | null>(typeof localStorage === "undefined" ? null : keptText(TRIAL) || null);
+export function keepTrial(id: string) {
+  keep(TRIAL, id);
+  // The press has done its work: a later item with the same address is not taken for another trial.
+  keep(TRIED, "");
+  trial.set(id);
+}
+export function endTrial() {
+  keep(TRIAL, "");
+  trial.set(null);
+}
+
 /** What an item is called where there is room for a few words: its title, else its site, else the host of its address. */
 export function nameOf(item: { title?: string | null; site?: string | null; url?: string | null }): string {
   if (item.title?.trim()) return item.title.trim();

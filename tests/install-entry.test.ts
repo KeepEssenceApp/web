@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, lastUsed, newestSince, platformOf, shortcutSince, showsCard } from "../src/install-entry";
+import { TRIAL_URL, FIRST_SAVE_WAY, firstSaveUrl, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, lastUsed, newestSince, platformOf, shortcutSince, showsCard } from "../src/install-entry";
 import { zh } from "../src/i18n/zh";
 import { en } from "../src/i18n/en";
 import type { Device } from "../src/types";
@@ -61,11 +61,13 @@ describe("install entry: the two links", () => {
     ]) expect(icloudOf({ icloud: bad }), String(bad)).toBeNull();
   });
 
-  it("reads the site's own latest.json, writes no host, and no longer knows the address that opens the Shortcuts app", () => {
+  it("reads the site's own latest.json, writes no host for what it installs, and no longer knows the address that imports into the Shortcuts app", () => {
     expect(LATEST_PATH).toBe("/ios/latest.json");
     for (const file of ["src/install-entry.ts", "src/components/InstallEntry.tsx"]) {
-      expect(read(file), file).not.toMatch(/keepessence\.app/);
-      expect(read(file), file).not.toMatch(/shortcuts:\/\/|import-shortcut/);
+      // The one host written is the address "save your first one" saves; the one Shortcuts address is the one that runs the shortcut.
+      const text = read(file).replace('export const TRIAL_URL = "https://www.keepessence.app/";', "").replace("`shortcuts://run-shortcut?name=", "");
+      expect(text, file).not.toMatch(/keepessence\.app/);
+      expect(text, file).not.toMatch(/shortcuts:\/\/|import-shortcut/);
     }
     // The share link is not written here: it comes with what the site published.
     expect(read("src/components/InstallEntry.tsx")).not.toMatch(/icloud\.com/);
@@ -314,5 +316,40 @@ describe("install entry: the iPhone's entry is not out until it is let out", () 
   });
   it("has no word of its own in the interface", () => {
     for (const d of [zh, en] as Record<string, string>[]) for (const v of Object.values(d)) expect(v).not.toContain("install-entry");
+  });
+});
+
+describe("install entry: the first save by a button, and the item it puts in", () => {
+  it("the button runs the shortcut by its name with the address as what was shared to it, each escaped once", () => {
+    expect(TRIAL_URL).toBe("https://www.keepessence.app/");
+    expect(FIRST_SAVE_WAY).toBe("run");
+    expect(firstSaveUrl()).toBe("shortcuts://run-shortcut?name=%E5%AD%98%E5%85%A5%20KeepEssence&input=text&text=https%3A%2F%2Fwww.keepessence.app%2F");
+    const at = new URL(firstSaveUrl("https://example.org/a b?x=1&y=2"));
+    expect(at.searchParams.get("name")).toBe(SHORTCUT_NAME);
+    expect(at.searchParams.get("input")).toBe("text");
+    expect(at.searchParams.get("text")).toBe("https://example.org/a b?x=1&y=2");
+    // The same shape the approval page runs the shortcut back by.
+    expect(read("src/shortcut-return.ts")).toContain("shortcuts://run-shortcut?name=${encodeURIComponent(name)}&input=text&text=");
+  });
+
+  it("two addresses are the same page whatever the slash at the end and the case of the host; another path, query or host is another page", () => {
+    expect(sameAddress("https://www.keepessence.app", TRIAL_URL)).toBe(true);
+    expect(sameAddress("https://WWW.KeepEssence.app/", TRIAL_URL)).toBe(true);
+    expect(sameAddress("http://www.keepessence.app/", TRIAL_URL)).toBe(true);
+    for (const other of ["https://www.keepessence.app/install", "https://www.keepessence.app/?a=1", "https://keepessence.app/", "https://example.org/", "", null, undefined, "not an address"]) {
+      expect(sameAddress(other, TRIAL_URL), String(other)).toBe(false);
+    }
+  });
+
+  it("an item is the trial only when the button was pressed on this device, the item came in after that, and its address is the one the button saves", () => {
+    const at = "2026-12-05T02:00:00.000Z";
+    const item = (url: string | null, created_at: string) => ({ url, created_at });
+    expect(isTrial(item(TRIAL_URL, "2026-12-05T02:00:20.000Z"), at)).toBe(true);
+    // The core's clock a little behind the page's.
+    expect(isTrial(item(TRIAL_URL, new Date(Date.parse(at) - CLOCK_SLACK_MS + 1).toISOString()), at)).toBe(true);
+    expect(isTrial(item(TRIAL_URL, "2026-12-05T01:00:00.000Z"), at)).toBe(false);
+    expect(isTrial(item("https://example.org/", "2026-12-05T02:00:20.000Z"), at)).toBe(false);
+    expect(isTrial(item(null, "2026-12-05T02:00:20.000Z"), at)).toBe(false);
+    expect(isTrial(item(TRIAL_URL, "2026-12-05T02:00:20.000Z"), null)).toBe(false);
   });
 });
