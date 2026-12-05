@@ -46,7 +46,7 @@ async function approve(name, title) {
   console.log(name, JSON.stringify(m));
   await ctx.close();
 }
-async function today(name, title) {
+async function today(name, title, empty = false) {
   await post("/__test/reset", {});
   const ctx = await phone();
   const page = await ctx.newPage();
@@ -54,12 +54,20 @@ async function today(name, title) {
   await page.goto(BASE + "/");
   await signIn(page);
   await page.waitForSelector('[data-testid="install-card"]');
+  if (empty) {
+    // An account that has nothing yet, as a new user's: what the seed put in Today is deleted, as the user would.
+    const authorization = `Bearer ${await page.evaluate(() => localStorage.getItem("ke.credential"))}`;
+    const list = await (await fetch(BASE + "/v1/items?state=today&limit=100", { headers: { authorization } })).json();
+    for (const item of list.items) await fetch(`${BASE}/v1/items/${item.id}`, { method: "DELETE", headers: { authorization } });
+    await page.reload();
+    await page.waitForSelector('[data-testid="install-card"]');
+  }
   await Promise.all([page.waitForEvent("download"), page.getByTestId("install-card").getByTestId("install-main").click()]);
   await save(page, title);
   await page.waitForSelector('[data-testid="install-moment"][data-kind="saved"]');
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/${name}.png` });
-  console.log(name, JSON.stringify({ card: await rect(page, '[data-testid="install-moment"]'), name: await rect(page, '[data-testid="install-moment-item"]'), see: await rect(page, '[data-testid="install-see"]') }));
+  console.log(name, JSON.stringify({ row: await rect(page, ".today .title-clip"), card: await rect(page, '[data-testid="install-moment"]'), name: await rect(page, '[data-testid="install-moment-item"]'), see: await rect(page, '[data-testid="install-see"]') }));
   await ctx.close();
 }
 await approve("01-approve-site-name-one-line", null);
@@ -68,4 +76,6 @@ await approve("03-approve-title-two-lines", TWO);
 await approve("04-approve-title-cut", LONG);
 await today("05-today-card-and-list-site-name", null);
 await today("06-today-card-and-list-title-two-lines", TWO);
+await today("07-today-new-account-site-name", null, true);
+await today("08-today-new-account-title-two-lines", TWO, true);
 await browser.close();
