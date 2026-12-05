@@ -1396,17 +1396,16 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await expect(late.getByTestId("approve-late-then")).toHaveText("存好后在「今天」里能看到。要是「今天」里没有，回到刚才的地方，照样再存一次。");
     await expect(late.getByTestId("approve-late-see")).toHaveText("去看看");
     await expect(late.getByTestId("approve-late-see")).toHaveAttribute("href", "/");
-    // The two small lines this page has had since web#136, one after the other, under what the button does and above
-    // where to look; nothing here is about what the phone asks. (The first of them sends to the Shortcuts app, which
-    // the review that set the button took off this page: both stand until user experience says which holds here.)
-    const small = [late.getByTestId("approve-late-carry-on"), late.getByTestId("approve-late-several")];
-    await expect(small[0]).toHaveText(CARRY_ON);
-    await expect(small[1]).toHaveText(SEVERAL);
-    for (const line of small) expect(await fontSize(line)).toBeLessThan(await fontSize(late.getByTestId("approve-late-then")));
-    for (const id of ["install-asks", "install-have-it"]) await expect(page.getByTestId(id)).toHaveCount(0);
-    await expect(late.locator("p")).toHaveText(["刚才那条没存完的话，点一下会接着存完；已经存好了，也不会多存一份。", CARRY_ON, SEVERAL, "存好后在「今天」里能看到。要是「今天」里没有，回到刚才的地方，照样再存一次。"]);
-    // In this order, top to bottom: heading, button, what it does, the two small lines, where to look, the way to Today.
-    const tops = await Promise.all([page.locator("h1"), finish, late.getByTestId("approve-late-note"), ...small, late.getByTestId("approve-late-then"), late.getByTestId("approve-late-see")].map(async (l) => (await l.boundingBox())!.y));
+    // These five and nothing else (user experience, 2026-12-06). The two small lines of the late card are not here:
+    // not the one that sends to the Shortcuts app to tap the shortcut, not the one about several copies; nothing
+    // here is about what the phone asks either.
+    for (const id of ["approve-late-carry-on", "approve-late-several", "install-late-carry-on", "install-late-several", "install-asks", "install-have-it"]) await expect(page.getByTestId(id)).toHaveCount(0);
+    for (const gone of [CARRY_ON, SEVERAL, "快捷指令"]) await expect(page.locator(".standalone-box")).not.toContainText(gone);
+    await expect(late.locator("p")).toHaveText(["刚才那条没存完的话，点一下会接着存完；已经存好了，也不会多存一份。", "存好后在「今天」里能看到。要是「今天」里没有，回到刚才的地方，照样再存一次。"]);
+    expect(await late.locator(":scope > *").evaluateAll((els) => els.map((e) => e.tagName.toLowerCase()))).toEqual(["h1", "a", "p", "p", "a"]);
+    expect(await late.evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""))).toBe("还没等到存好的消息接着存完刚才那条没存完的话，点一下会接着存完；已经存好了，也不会多存一份。存好后在「今天」里能看到。要是「今天」里没有，回到刚才的地方，照样再存一次。去看看");
+    // In this order, top to bottom: heading, button, what it does, where to look, the way to Today.
+    const tops = await Promise.all([page.locator("h1"), finish, late.getByTestId("approve-late-note"), late.getByTestId("approve-late-then"), late.getByTestId("approve-late-see")].map(async (l) => (await l.boundingBox())!.y));
     expect(tops).toEqual([...tops].sort((a, b) => a - b));
     // What was there before has given way: one button, and it is this one.
     await expect(page.getByTestId("approve-result")).toHaveCount(0);
@@ -1446,7 +1445,12 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await expect(page.getByTestId("approve-late-finish")).toHaveAttribute("href", /^shortcuts:\/\/run-shortcut\?name=.+&input=text&text=keepessence-approve%3A/);
     await expect(page.getByTestId("approve-late-note")).toHaveText("If the one you were just saving isn’t saved yet, tapping this finishes saving it; if it’s already saved, you won’t get a second copy.");
     await expect(page.getByTestId("approve-late-then")).toHaveText("Once it’s saved, you’ll see it in Today. If it isn’t there, go back to where you were and save it again the same way.");
-    await expect(page.getByTestId("approve-late").locator("p")).toHaveText(["If the one you were just saving isn’t saved yet, tapping this finishes saving it; if it’s already saved, you won’t get a second copy.", CARRY_ON_EN, SEVERAL_EN, "Once it’s saved, you’ll see it in Today. If it isn’t there, go back to where you were and save it again the same way."]);
+    // The same five in English, and neither of the late card's two small lines.
+    await expect(page.getByTestId("approve-late").locator("p")).toHaveText(["If the one you were just saving isn’t saved yet, tapping this finishes saving it; if it’s already saved, you won’t get a second copy.", "Once it’s saved, you’ll see it in Today. If it isn’t there, go back to where you were and save it again the same way."]);
+    for (const id of ["approve-late-carry-on", "approve-late-several"]) await expect(page.getByTestId(id)).toHaveCount(0);
+    for (const gone of [CARRY_ON_EN, SEVERAL_EN, "Shortcuts"]) await expect(page.locator(".standalone-box")).not.toContainText(gone);
+    expect(await page.getByTestId("approve-late").locator(":scope > *").evaluateAll((els) => els.map((e) => e.tagName.toLowerCase()))).toEqual(["h1", "a", "p", "p", "a"]);
+    expect(await page.getByTestId("approve-late").evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, " ").trim())).toBe("No word yet that it’s saved Finish saving If the one you were just saving isn’t saved yet, tapping this finishes saving it; if it’s already saved, you won’t get a second copy. Once it’s saved, you’ll see it in Today. If it isn’t there, go back to where you were and save it again the same way. Take a look");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await expect(page.getByTestId("approve-late-see")).toHaveText("Take a look");
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-late-en.png` });

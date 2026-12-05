@@ -272,9 +272,9 @@ const HaveIt = () => <p class="small" data-testid="install-have-it">{t("install.
  * a few times, and which answer to give. Not once this phone has it, not in the card on Today, not on an Android phone.
  */
 const Asks = () => <p class="small" data-testid="install-asks">{t("install.first_asks")}</p>;
-/** Where a save may be waited on in vain: running the shortcut once from the Shortcuts app carries on with it. */
+/** On the late card, where a save may be waited on in vain: running the shortcut once from the Shortcuts app carries on with it. */
 const CarryOn = ({ id }: { id: string }) => <p class="small" data-testid={id}>{t("install.carry_on")}</p>;
-/** In the same two places, after it: several copies in the Shortcuts app are deleted, and one is installed. */
+/** In the same place, after it: several copies in the Shortcuts app are deleted, and one is installed. */
 const Several = ({ id }: { id: string }) => <p class="small" data-testid={id}>{t("install.several")}</p>;
 
 /** The published file, as a link that downloads it under its name. */
@@ -717,14 +717,13 @@ const ALLOWED_LATE_MS = 20000;
  * offers one large button that runs the shortcut once more, by `back`: the address the page ran it
  * back with, which carries the approval's code. A phone that still holds the save finishes it; a
  * phone with nothing left to finish does nothing, where a run without the code would save
- * whatever is on the screen. Under it, what the button does; then, small, the two lines this page
- * has had since web#136 (running the shortcut from the Shortcuts app carries on with the save; what
- * to do when that app has several copies); then where to look, with the way to Today. The page
- * goes on looking, and says "saved" if the item comes after all.
+ * whatever is on the screen. Under it, what the button does and where to look, with the way to
+ * Today. The page goes on looking, and says "saved" if the item comes after all.
  *
- * The button and the first of the two small lines were set at different times and do not agree
- * (the review that set the button took "open Shortcuts and tap it" off this page): both are kept
- * until user experience says which holds here.
+ * These five and nothing else (user experience, 2026-12-06). The two small lines of the late card
+ * are not on this page: running the shortcut from the Shortcuts app is the button's own errand
+ * done another way, and with nothing left on the phone it saves the screen; deleting several
+ * copies and installing once more is another errand than finishing this one save.
  */
 export function SavedAfterAllow({ since, title, back, children }: { since: string; title: ComponentChildren; back: string; children: ComponentChildren }) {
   const { found, late } = useFirstSave(true, () => since, true, ALLOWED_LATE_MS);
@@ -735,8 +734,6 @@ export function SavedAfterAllow({ since, title, back, children }: { since: strin
         <h1>{t("install.allowed_late_title")}</h1>
         <a class="btn install-button" href={back} data-testid="approve-late-finish">{t("install.finish")}</a>
         <p class="quiet small" data-testid="approve-late-note">{t("install.finish_note")}</p>
-        <CarryOn id="approve-late-carry-on" />
-        <Several id="approve-late-several" />
         <p class="sentence" data-testid="approve-late-then">{t("install.allowed_late_then")}</p>
         <a class="link" href="/" data-testid="approve-late-see">{t("install.see")}</a>
       </div>

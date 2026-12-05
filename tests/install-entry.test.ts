@@ -270,7 +270,7 @@ describe("install entry: the words", () => {
       "Once it’s saved, you’ll see it in Today. If it isn’t there, go back to where you were and save it again the same way.",
     ]);
     // The sentence these replaced is gone from both dictionaries, and none of these four sends anyone to tap the shortcut in the
-    // Shortcuts app. (The small line main has on this page since web#136 does; whether it stays here is user experience's to say.)
+    // Shortcuts app. (The small line that does, on the late card since web#136, is not on this page: user experience, 2026-12-06.)
     for (const d of [zh, en] as Record<string, string>[]) {
       expect(d["install.allowed_late"]).toBeUndefined();
       for (const k of ALLOWED_LATE) expect(d[k], k).not.toMatch(/快捷指令|Shortcuts/);
@@ -446,7 +446,7 @@ describe("install entry: the words", () => {
     }
   });
 
-  it("shared and nothing came in: under the sentence, small, that running the shortcut from the Shortcuts app carries on with the save, and then what to do when that app has several copies; on the late card and on the approval page, and nowhere else", () => {
+  it("shared and nothing came in: under the sentence, small, that running the shortcut from the Shortcuts app carries on with the save, and then what to do when that app has several copies; on the late card and nowhere else, not on the approval page", () => {
     expect(zh[CARRY_ON]).toBe("没存进去？打开「快捷指令」，点一下「存入 KeepEssence」，它会接着存。");
     expect(en[CARRY_ON]).toBe("Not saved? Open the Shortcuts app and tap “存入 KeepEssence”. It will pick up where it left off and finish saving.");
     // The one place that says to delete: all the copies, so that the one installed after is the only one.
@@ -461,10 +461,12 @@ describe("install entry: the words", () => {
     expect(entry()).toContain('const Several = ({ id }: { id: string }) => <p class="small" data-testid={id}>{t("install.several")}</p>;');
     // The late card: right under what comes next, one after the other, and then the line for someone who has it.
     expect(stretch(...IPHONE_PART)).toMatch(/data-testid="install-late">\{t\("install\.next"\)\}<\/p>\s*<CarryOn id="install-late-carry-on" \/>\s*<Several id="install-late-several" \/>\s*<HaveIt \/>/);
-    // The approval page, allowed and nothing came in: under what the button does, above where to look and the way to Today.
-    expect(entry()).toMatch(/<p class="quiet small" data-testid="approve-late-note">\{t\("install\.finish_note"\)\}<\/p>\s*<CarryOn id="approve-late-carry-on" \/>\s*<Several id="approve-late-several" \/>\s*<p class="sentence" data-testid="approve-late-then">\{t\("install\.allowed_late_then"\)\}<\/p>\s*<a class="link" href="\/" data-testid="approve-late-see">/);
-    expect(entry().match(/<CarryOn /g)).toHaveLength(2);
-    expect(entry().match(/<Several /g)).toHaveLength(2);
+    // The approval page, allowed and nothing came in, has neither (user experience, 2026-12-06): heading, button, what the
+    // button does, where to look, the way to Today, one right after the other. The keys stay; they are drawn on the late card only.
+    expect(entry()).toMatch(/<div class="stack" role="status" data-testid="approve-late">\s*<h1>\{t\("install\.allowed_late_title"\)\}<\/h1>\s*<a class="btn install-button" href=\{back\} data-testid="approve-late-finish">\{t\("install\.finish"\)\}<\/a>\s*<p class="quiet small" data-testid="approve-late-note">\{t\("install\.finish_note"\)\}<\/p>\s*<p class="sentence" data-testid="approve-late-then">\{t\("install\.allowed_late_then"\)\}<\/p>\s*<a class="link" href="\/" data-testid="approve-late-see">\{t\("install\.see"\)\}<\/a>\s*<\/div>/);
+    expect(stretch("export function SavedAfterAllow(", "\n}\n")).not.toMatch(/CarryOn|Several|carry_on|install\.several|approve-late-carry-on|approve-late-several/);
+    expect(entry().match(/<CarryOn /g)).toHaveLength(1);
+    expect(entry().match(/<Several /g)).toHaveLength(1);
     // Sentences, not buttons: nothing new hands over to the Shortcuts app, and the rest is as it was.
     expect(FIRST_SAVE_WAY).toBe("run");
     expect(HELP_SHARE_MENU).toBe(false);
