@@ -1,0 +1,23 @@
+12:51:44Z  A: events page
+12:52:03Z  shot a1-events-open
+12:52:05Z  A: Settings in front
+12:52:17Z  A: Safari in front again
+12:52:25Z  shot a2-events-back
+12:52:25Z  B: list of 2 analyses, nothing waiting
+12:52:39Z  shot b1-today-open
+12:52:39Z  B: list requests after opening: 2
+12:53:01Z  B: list requests after 20 s in front: 2
+12:53:02Z  B: Settings in front
+{"status":"saved","item_id":"it_becf803f5c10","message_key":"saved","message":"已存入。"}
+12:53:14Z  B: list requests while behind Settings, after the save: 2
+12:53:14Z  B: Safari in front again
+12:53:22Z  shot b2-today-back
+12:53:22Z  B: list requests after coming back: 4
+12:53:43Z  shot c1-nothing-waiting
+12:53:43Z  C: list requests before going behind: 6
+12:53:43Z  C: Settings in front
+12:53:49Z  C: fake core stopped (listeners left on 8839: 0)
+12:53:49Z  C: Safari in front again, core unreachable
+12:53:53Z  shot c2-back-core-unreachable-3s
+12:54:02Z  shot c3-back-core-unreachable-9s
+12:54:02Z  done

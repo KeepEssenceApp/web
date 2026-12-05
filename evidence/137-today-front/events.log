@@ -1,0 +1,16 @@
+2026-12-05T12:54:51.321Z       0 ms  script runs  [visibilityState=visible hasFocus=true]
+2026-12-05T12:54:51.331Z      35 ms  pageshow persisted=false  [visibilityState=visible hasFocus=true]
+2026-12-05T12:54:57.000Z  ---- Settings is brought to the front
+2026-12-05T12:55:03.000Z  ---- Safari is brought to the front again
+2026-12-05T12:55:03.697Z   12383 ms  window blur  [visibilityState=hidden hasFocus=false]
+2026-12-05T12:55:03.699Z   12385 ms  visibilitychange  [visibilityState=hidden hasFocus=false]
+2026-12-05T12:55:03.814Z   12509 ms  window focus  [visibilityState=visible hasFocus=true]
+2026-12-05T12:55:03.819Z   12510 ms  window focus  [visibilityState=visible hasFocus=true]
+2026-12-05T12:55:03.820Z   12511 ms  visibilitychange  [visibilityState=visible hasFocus=true]
+2026-12-05T12:55:09.000Z  ---- Settings is brought to the front, second time
+2026-12-05T12:55:11.129Z   19824 ms  window blur  [visibilityState=hidden hasFocus=false]
+2026-12-05T12:55:11.130Z   19824 ms  visibilitychange  [visibilityState=hidden hasFocus=false]
+2026-12-05T12:55:16.000Z  ---- Safari is brought to the front again, second time
+2026-12-05T12:55:16.454Z   25112 ms  window focus  [visibilityState=visible hasFocus=true]
+2026-12-05T12:55:16.455Z   25113 ms  window focus  [visibilityState=visible hasFocus=true]
+2026-12-05T12:55:16.457Z   25113 ms  visibilitychange  [visibilityState=visible hasFocus=true]
