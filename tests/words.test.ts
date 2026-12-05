@@ -38,6 +38,8 @@ const { zhWords, enWords } = banned();
 // "设置 / settings" is banned as the name of an entry; 助手设置 is the glossary's own term,
 // and the connect guides quote another product's menu ("Settings → Connected Apps").
 const entryOnly = new Set(["设置", "settings"]);
+// One step of the install page names the iPhone's own Settings app, where Back Tap is turned on.
+const SYSTEM_MENU = "install.ios_step4";
 
 describe("words", () => {
   it("reads a real list of banned words", () => {
@@ -49,7 +51,10 @@ describe("words", () => {
     const hits: string[] = [];
     for (const [key, value] of Object.entries(zh)) {
       const text = value.replace(/助手设置/g, "");
-      for (const w of zhWords) if (text.includes(w)) hits.push(`${key}: ${w}`);
+      for (const w of zhWords) {
+        if (entryOnly.has(w) && key === SYSTEM_MENU) continue;
+        if (text.includes(w)) hits.push(`${key}: ${w}`);
+      }
       for (const w of enWords) if (!entryOnly.has(w) && new RegExp(`\\b${w}s?\\b`, "i").test(text)) hits.push(`${key}: ${w}`);
     }
     expect(hits).toEqual([]);
@@ -59,7 +64,7 @@ describe("words", () => {
     const hits: string[] = [];
     for (const [key, value] of Object.entries(en)) {
       for (const w of enWords) {
-        if (entryOnly.has(w) && key.startsWith("connect.")) continue;
+        if (entryOnly.has(w) && (key.startsWith("connect.") || key === SYSTEM_MENU)) continue;
         if (new RegExp(`\\b${w}s?\\b`, "i").test(value)) hits.push(`${key}: ${w}`);
       }
       for (const w of zhWords) if (value.includes(w)) hits.push(`${key}: ${w}`);
