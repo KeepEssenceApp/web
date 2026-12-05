@@ -194,6 +194,7 @@ label > .label { margin-bottom: 6px; }
 .install-steps li + li { margin-top: 4px; }
 .install-more > .install-close { float: right; min-height: var(--ke-control-height); }
 .install-close { flex: none; }
+.old-shortcut-close { flex: none; min-height: var(--ke-control-height); }
 .install-foot { justify-content: flex-end; }
 .install-ready { margin: 0; }
 .install-saved { font-size: var(--ke-size-item); font-weight: 600; margin: 0; }

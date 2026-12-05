@@ -553,7 +553,7 @@ export const en: Record<keyof typeof zh, string> = {
   "start.stuck": "Something unclear or broken? Tell us:",
   "start.link": "Getting started",
   "install.title": "Install on your phone",
-  "install.old_shortcut": "That was the old shortcut. Install the new one, and sharing saves straight away, without opening this page.",
+  "install.old_shortcut": "There's a quicker way to save now. Install it, and sharing saves right away. No need to open this page.",
   "install.card_title": "Save from any app, in one tap",
   "install.close": "Not now",
   "install.pitch": "Add it to your Share menu. When you see something worth keeping, one tap saves it.",

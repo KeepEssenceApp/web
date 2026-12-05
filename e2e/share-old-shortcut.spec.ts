@@ -8,7 +8,8 @@ test.beforeEach(async ({ request }) => reset(request));
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
 const NAME = "存入 KeepEssence";
 const SHARE = `/share?url=${encodeURIComponent("https://example.org/shared-by-the-old-one")}&title=${encodeURIComponent("旧的那一条存的")}`;
-const SAID = "你用的是旧的那一条。装上新的，以后点分享就直接存好，不用再打开这个网页。";
+const SHARE_AGAIN = `/share?url=${encodeURIComponent("https://example.org/shared-again")}`;
+const SAID = "有更省事的存法了。装上它，以后点分享就直接存好，不用再打开这个网页。";
 const ICLOUD = "https://www.icloud.com/shortcuts/0123456789abcdef0123456789abcdef";
 const entryOut = (page: Page) => page.addInitScript(() => localStorage.setItem("ke.install.iphone", "1"));
 const note = (page: Page) => page.getByTestId("old-shortcut");
@@ -17,7 +18,7 @@ test.describe("on an iPhone", () => {
   test.use({ userAgent: IPHONE });
   test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's screen"));
 
-  test("with the iPhone's entry out: under the result, one sentence that it is the old one and one button that downloads the new one; pressed, it says what to do with the file and keeps the press", async ({ page }) => {
+  test("with the iPhone's entry out: under the result, one sentence that there is a quicker way and one button that downloads it, with \"not now\" beside it; pressed, it says what to do with the file and keeps the press", async ({ page }) => {
     await entryOut(page);
     await signIn(page, SHARE);
     await expect(page.getByTestId("share-result")).toHaveText("已存入。");
@@ -27,7 +28,9 @@ test.describe("on an iPhone", () => {
     await expect(button).toHaveText("安装到 iPhone");
     await expect(button).toHaveAttribute("data-way", "download");
     await expect(button).toHaveAttribute("href", `/ios/${NAME}.shortcut`);
+    await expect(note(page).getByTestId("old-shortcut-close")).toHaveText("以后再说");
     await expect(note(page).getByTestId("old-shortcut-hint")).toHaveCount(0);
+    await expect(note(page)).not.toContainText("旧");
     await expect(note(page)).not.toContainText("替换");
     await expect(note(page)).not.toContainText("删");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -53,12 +56,48 @@ test.describe("on an iPhone", () => {
     expect(await button.getAttribute("download")).toBeNull();
   });
 
+  test("\"not now\" takes it away, and the next share by the old shortcut does not bring it back", async ({ page }) => {
+    await entryOut(page);
+    await signIn(page, SHARE);
+    await note(page).getByTestId("old-shortcut-close").click();
+    await expect(note(page)).toHaveCount(0);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await expect(page.getByRole("link", { name: "去今天" })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.old.closed"))).toBe("1");
+    await page.goto(SHARE_AGAIN);
+    await expect(page.getByTestId("share-result")).toBeVisible();
+    await expect(page.getByRole("link", { name: "去今天" })).toBeVisible();
+    await expect(note(page)).toHaveCount(0);
+  });
+
+  test("without \"not now\" it is shown on three shares and not on the fourth", async ({ page }) => {
+    await entryOut(page);
+    await signIn(page, SHARE);
+    // The count is written just after the note is drawn: waited for before the page is left.
+    const counted = (n: number) => expect.poll(() => page.evaluate(() => localStorage.getItem("ke.install.old.shown"))).toBe(String(n));
+    await expect(note(page)).toBeVisible();
+    await counted(1);
+    for (const n of [2, 3]) {
+      await page.goto(`${SHARE_AGAIN}-${n}`);
+      await expect(page.getByTestId("share-result")).toBeVisible();
+      await expect(note(page)).toBeVisible();
+      await counted(n);
+    }
+    await page.goto(`${SHARE_AGAIN}-4`);
+    await expect(page.getByTestId("share-result")).toBeVisible();
+    await expect(page.getByRole("link", { name: "去今天" })).toBeVisible();
+    await expect(note(page)).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.old.shown"))).toBe("3");
+  });
+
   test("in English", async ({ page, request }) => {
     await reset(request, { account_lang: "en" });
     await entryOut(page);
     await signIn(page, SHARE);
-    await expect(note(page).locator("p").first()).toHaveText("That was the old shortcut. Install the new one, and sharing saves straight away, without opening this page.");
+    await expect(note(page).locator("p").first()).toHaveText("There's a quicker way to save now. Install it, and sharing saves right away. No need to open this page.");
     await expect(note(page).getByTestId("old-shortcut-install")).toHaveText("Install on iPhone");
+    await expect(note(page).getByTestId("old-shortcut-close")).toHaveText("Not now");
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/share-old-shortcut-en.png` });
   });
 
   test("while the iPhone's entry is not out, the page is as it was, and the site is not asked what it published", async ({ page }) => {
