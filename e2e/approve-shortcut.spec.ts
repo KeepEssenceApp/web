@@ -260,6 +260,8 @@ test("the build picks a sentence and nothing else: it makes no page short, and A
   const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith(`/v1/device-codes/${made.code}/approve`));
   await page.getByRole("button", { name: "允许" }).click();
   expect((await sent).postDataJSON()).toEqual({ tier: "save" });
+  // The page has answered and has set off back to Shortcuts before the test goes elsewhere.
+  await expect(page.getByTestId("shortcut-return")).toBeVisible();
   expect((await poll(request, made)).grant.device.tier).toBe("save");
   // An expired code that was not opened by the shortcut is as before, with a build or without.
   const gone = await ask(request, "shortcut", "save", GIVEN, true);
