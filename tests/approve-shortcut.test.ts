@@ -80,7 +80,7 @@ describe("the approval page: when it is the short one", () => {
 
   it("the short page asks the question, says the permission is save-only and sees nothing, says what Allow does, and has both buttons", () => {
     const part = shortPart();
-    for (const used of ['t("approve.shortcut_ask")', 't("approve.give")', "t(`tier.${SIMPLE_TIER}`)", "t(`tier.${SIMPLE_TIER}.desc`)", 't("install.approve_note")', "{buttons}", 't("install.approve_after")']) expect(part, used).toContain(used);
+    for (const used of ['t("approve.shortcut_ask")', 't("approve.shortcut_give")', "t(`tier.${SIMPLE_TIER}`)", "t(`tier.${SIMPLE_TIER}.desc`)", 't("install.approve_note")', "{buttons}", 't("install.approve_after")']) expect(part, used).toContain(used);
     // In that order: the question, the permission, what Allow does, the buttons, and under them what is different from then on.
     const at = ['t("approve.shortcut_ask")', "t(`tier.${SIMPLE_TIER}`)", 't("install.approve_note")', "{buttons}", 't("install.approve_after")'].map((x) => part.indexOf(x));
     expect([...at].sort((a, b) => a - b)).toEqual(at);
@@ -98,10 +98,22 @@ describe("the approval page: when it is the short one", () => {
     // What Allow does, above the buttons; what is different from then on, under them. Together they stand where one sentence stood.
     expect(zh["install.approve_note"]).toBe("刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。");
     expect(en["install.approve_note"]).toBe("What you were about to save is being kept for you. It isn’t saved yet. Tap Allow, and it’s saved to your KeepEssence.");
-    expect(zh["install.approve_after"]).toBe("以后在任何 App 里点分享都能直接存，不用再来这一页。");
-    expect(en["install.approve_after"]).toBe("From then on, sharing from any app saves straight away, and you won’t need this page again.");
+    expect(zh["install.approve_after"]).toBe("以后在任何 App 里点分享就能存，不用再来这一页。");
+    expect(en["install.approve_after"]).toBe("From then on, you can save from any app by tapping Share, and you won’t need this page again.");
     expect(part.split("install.approve_note").length - 1).toBe(1);
     expect(part.split("install.approve_after").length - 1).toBe(1);
+    // The small line promises no "straight away": whether iOS asks again for an app it has not seen is not measured.
+    expect(zh["install.approve_after"]).not.toContain("直接");
+    expect(en["install.approve_after"]).not.toMatch(/straight away|directly|just/i);
+    // No name is shown on this page, so its permission label names no "it". The full page's label is its own key, unchanged.
+    expect(zh["approve.shortcut_give"]).toBe("这次给的权限");
+    expect(en["approve.shortcut_give"]).toBe("Permission given this time");
+    expect(part).not.toContain('t("approve.give")');
+    expect(page().split('t("approve.shortcut_give")').length - 1).toBe(1);
+    expect(page().split('t("approve.give")').length - 1).toBe(1);
+    expect(page()).toContain('<legend class="label">{t("approve.give")}</legend>');
+    expect(zh["approve.give"]).toBe("给它的权限");
+    expect(en["approve.give"]).toBe("Permission it gets");
     expect(zh["tier.save"]).toBe("只存入");
     expect(zh["tier.save.desc"]).toBe("只能存入，看不到任何内容");
     expect(zh["approve.allow"]).toBe("允许");
@@ -198,8 +210,8 @@ describe("the approval page: when it is the short one", () => {
     expect(zh["today.unknown_retry"]).toBe("再试一次");
     expect(en["today.unknown_retry"]).toBe("Try again");
     // No key of its own was added for it.
-    expect(Object.keys(zh).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today"]);
-    expect(Object.keys(en).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today"]);
+    expect(Object.keys(zh).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today"]);
+    expect(Object.keys(en).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today"]);
     // "Try again" draws the page anew, which asks the core again.
     expect(src).toContain("<Decide key={`${code}:${attempt}`} code={code} shortcut={shortcut} build={build} again={() => setAttempt((n) => n + 1)} />");
   });

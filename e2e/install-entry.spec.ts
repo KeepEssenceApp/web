@@ -821,7 +821,7 @@ test.describe("the approval page, reached from the shortcut", () => {
   test.use({ userAgent: IPHONE });
   test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's screen"));
   const NOTE = "刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。";
-  const AFTER = "以后在任何 App 里点分享都能直接存，不用再来这一页。";
+  const AFTER = "以后在任何 App 里点分享就能存，不用再来这一页。";
   const code = async (request: APIRequestContext, client = "shortcut", tier = "save") =>
     (await (await request.post("/__test/device-code", { data: { device_name: "KeepEssence iPhone", client, requested_tier: tier } })).json()).code as string;
 
@@ -846,7 +846,7 @@ test.describe("the approval page, reached from the shortcut", () => {
     await reset(request, { account_lang: "en" });
     await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
     await expect(page.getByTestId("approve-note")).toHaveText("What you were about to save is being kept for you. It isn’t saved yet. Tap Allow, and it’s saved to your KeepEssence.");
-    await expect(page.getByTestId("approve-after")).toHaveText("From then on, sharing from any app saves straight away, and you won’t need this page again.");
+    await expect(page.getByTestId("approve-after")).toHaveText("From then on, you can save from any app by tapping Share, and you won’t need this page again.");
   });
 
   test("a request that is not the shortcut's own share (typed by hand, or another client) has no such sentence", async ({ page, request }) => {

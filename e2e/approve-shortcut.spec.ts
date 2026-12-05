@@ -21,7 +21,7 @@ const QUEUED = "这一页用不上了。你要存的东西没丢：已经存好�
 const EXPIRED = "这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，回到刚才的 App，刚才怎么存的，就把它照样再存一次。";
 const SEE = "去「今天」看看";
 const NOTE = "刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。";
-const AFTER = "以后在任何 App 里点分享都能直接存，不用再来这一页。";
+const AFTER = "以后在任何 App 里点分享就能存，不用再来这一页。";
 // What the one asking typed as its own name: anything at all.
 const GIVEN = "官方客服 点允许领红包";
 const box = (page: Page) => page.locator(".standalone-box");
@@ -78,6 +78,9 @@ test("all three hold: the short page, with the question, what the permission is,
   const made = await ask(request);
   await signIn(page, fromShortcut(made.code));
   await isShort(page, made.code);
+  // No name is shown, so the label over the permission names no "it".
+  await expect(page.getByTestId("approve-give")).toHaveText("这次给的权限");
+  await expect(box(page)).not.toContainText("给它的权限");
   await expect(page.getByTestId("approve-tier")).toHaveText(/^只存入\s*只能存入，看不到任何内容$/);
   await expect(page.getByTestId("approve-note")).toHaveText(NOTE);
   await expect(page.getByTestId("approve-after")).toHaveText(AFTER);
@@ -100,6 +103,9 @@ test("any one of the three missing: the full page, as before", async ({ page, re
   const typed = await ask(request);
   await signIn(page, `/approve?code=${typed.code}`);
   await isFull(page, typed.code, GIVEN, 1);
+  // The full page shows the name, and its label over the permission is as it was.
+  await expect(page.locator("legend.label")).toHaveText("给它的权限");
+  await expect(box(page)).not.toContainText("这次给的权限");
   await shot(page, "approve-full-zh");
   // from=shortcut with another name in the address is still "opened by the shortcut"; without from= it is not, whatever the name.
   const named = await ask(request);
@@ -333,13 +339,14 @@ test("in English", async ({ page, request }) => {
   await expect(page.getByTestId("approve-ask")).toHaveText("Did you just share something from this iPhone?");
   await expect(page.locator("h1")).toHaveText(["Did you just share something from this iPhone?"]);
   await expect(box(page)).not.toContainText("Allow a device");
+  await expect(page.getByTestId("approve-give")).toHaveText("Permission given this time");
   await expect(page.getByTestId("approve-tier")).toHaveText(/^Save only\s*can only save and sees no content$/);
   await expect(page.getByTestId("short-code")).toHaveCount(0);
   for (const absent of [made.code, "short code", "Short code", GIVEN]) await expect(box(page)).not.toContainText(absent);
   await expect(page.getByRole("button", { name: "Allow" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Refuse" })).toBeVisible();
   await expect(page.getByTestId("approve-note")).toHaveText("What you were about to save is being kept for you. It isn’t saved yet. Tap Allow, and it’s saved to your KeepEssence.");
-  await expect(page.getByTestId("approve-after")).toHaveText("From then on, sharing from any app saves straight away, and you won’t need this page again.");
+  await expect(page.getByTestId("approve-after")).toHaveText("From then on, you can save from any app by tapping Share, and you won’t need this page again.");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await shot(page, "approve-short-en");
   // A code that is too old, and a page that cannot be opened, in English.

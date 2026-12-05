@@ -153,7 +153,8 @@ function Decide({ code, shortcut, build, again }: { code: string; shortcut: stri
         <div class="stack" data-testid="approve-simple">
           <h1 data-testid="approve-ask">{t("approve.shortcut_ask")}</h1>
           <div class="stack tight">
-            <span class="label">{t("approve.give")}</span>
+            {/* The name is not shown here, so the label names no "it": a key of this route; the full page keeps its own. */}
+            <span class="label" data-testid="approve-give">{t("approve.shortcut_give")}</span>
             <p class="row wrap" data-testid="approve-tier">
               <span>{t(`tier.${SIMPLE_TIER}`)}</span>
               <span class="quiet small">{t(`tier.${SIMPLE_TIER}.desc`)}</span>
