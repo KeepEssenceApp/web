@@ -419,7 +419,7 @@ export const zh = {
   "approve.need_manage": "这台设备不是管理档，不能允许别的设备。",
   "approve.shortcut_ask": "是你刚在这部 iPhone 上点的分享吗？",
   "approve.shortcut_expired": "这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，下次存东西时会一起存进去。",
-  "approve.shortcut_expired_before": "这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，回到刚才的 App，把刚才那一条再分享一次就好。",
+  "approve.shortcut_expired_before": "这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，回到刚才的 App，刚才怎么存的，就把它照样再存一次。",
   "approve.shortcut_today": "去「今天」看看",
 
   "authorize.title": "允许一个助手",

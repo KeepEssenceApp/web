@@ -132,12 +132,14 @@ describe("the approval page: when it is the short one", () => {
     expect(en["approve.shortcut_today"]).toBe(en["share.go_today"]);
     expect(zh["share.go_today"]).toBe("去今天");
     // For a shortcut that does not queue what is not saved yet (every phone today): the same first half and the same
-    // button; what is not saved yet gets in when the same thing is shared again.
-    expect(zh["approve.shortcut_expired_before"]).toBe("这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，回到刚才的 App，把刚才那一条再分享一次就好。");
-    expect(en["approve.shortcut_expired_before"]).toBe("This page can’t be used anymore. What you were saving isn’t lost: anything already saved is in Today, and for anything not saved yet, go back to the app you were in and share the same thing again.");
+    // button; what is not saved yet gets in when it is saved again the way it was saved (shared, or the back of the
+    // phone tapped), so the sentence names neither.
+    for (const text of [zh["approve.shortcut_expired_before"], en["approve.shortcut_expired_before"]]) expect(text).not.toMatch(/分享|share/i);
+    expect(zh["approve.shortcut_expired_before"]).toBe("这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，回到刚才的 App，刚才怎么存的，就把它照样再存一次。");
+    expect(en["approve.shortcut_expired_before"]).toBe("This page can’t be used anymore. What you were saving isn’t lost: anything already saved is in Today; for anything not saved yet, go back to the app you were in and save it again the same way you did before.");
     const half = (text: string, at: string) => text.slice(0, text.indexOf(at) + at.length);
     expect(half(zh["approve.shortcut_expired_before"], "；")).toBe(half(zh["approve.shortcut_expired"], "；"));
-    expect(half(en["approve.shortcut_expired_before"], "is in Today, and ")).toBe(half(en["approve.shortcut_expired"], "is in Today, and "));
+    expect(half(en["approve.shortcut_expired_before"], "is in Today")).toBe(half(en["approve.shortcut_expired"], "is in Today"));
     expect(src).toContain('<p class="sentence">{t(words === "queued" ? "approve.shortcut_expired" : "approve.shortcut_expired_before")}</p>');
     expect(src).toContain("const words = expiredWords(build);");
     // The core's two answers for a code that is not there to be answered, when the page is opened or when a button is pressed.

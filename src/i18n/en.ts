@@ -421,7 +421,7 @@ export const en: Record<keyof typeof zh, string> = {
   "approve.need_manage": "This device does not have the Manage permission, so it cannot allow other devices.",
   "approve.shortcut_ask": "Did you just share something from this iPhone?",
   "approve.shortcut_expired": "This page can’t be used anymore. What you were saving isn’t lost: anything already saved is in Today, and anything not saved yet will go in with the next thing you save.",
-  "approve.shortcut_expired_before": "This page can’t be used anymore. What you were saving isn’t lost: anything already saved is in Today, and for anything not saved yet, go back to the app you were in and share the same thing again.",
+  "approve.shortcut_expired_before": "This page can’t be used anymore. What you were saving isn’t lost: anything already saved is in Today; for anything not saved yet, go back to the app you were in and save it again the same way you did before.",
   "approve.shortcut_today": "Go to Today",
 
   "authorize.title": "Allow an assistant",

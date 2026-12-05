@@ -9,7 +9,7 @@ import { FAKE, credentialOf, reset, signIn, state } from "./helpers";
 // tapped Share): the question is the heading. A code that was answered or is too old gets one plain
 // sentence and a button to Today, and no way to the page that asks for a short code; any other failure
 // gets "Try again". Which sentence goes by the build the shortcut says in the address (`v=706` on: what
-// is not saved yet goes in with the next save; before that, every phone today: share the same thing again).
+// is not saved yet goes in with the next save; before that, every phone today: save it again the way it was saved).
 test.skip(!FAKE, "needs the fake's device-code hook");
 test.beforeEach(async ({ request }) => reset(request));
 
@@ -18,7 +18,7 @@ const ASK = "是你刚在这部 iPhone 上点的分享吗？";
 const TITLE = "允许一台设备";
 // For a shortcut that says build 706 or later in the address; and for every other, which is every phone today.
 const QUEUED = "这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，下次存东西时会一起存进去。";
-const EXPIRED = "这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，回到刚才的 App，把刚才那一条再分享一次就好。";
+const EXPIRED = "这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，回到刚才的 App，刚才怎么存的，就把它照样再存一次。";
 const SEE = "去「今天」看看";
 const NOTE = "刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。";
 const AFTER = "以后在任何 App 里点分享都能直接存，不用再来这一页。";
@@ -208,7 +208,7 @@ test("a code past its ten minutes, or one that was never made: the same sentence
   expect((await state(request)).decisions).toEqual([]);
 });
 
-test("which sentence a page that cannot be answered shows goes by the build in the address: none, 705, 7.6 or abc, share the same thing again; 706, it goes in with the next save", async ({ page, request }) => {
+test("which sentence a page that cannot be answered shows goes by the build in the address: none, 705, 7.6 or abc, save it again the way it was saved; 706, it goes in with the next save", async ({ page, request }) => {
   const old = await ask(request, "shortcut", "save", GIVEN, true);
   await signIn(page, fromShortcut(old.code));
   await isExpired(page, EXPIRED, SEE, "again");
@@ -345,7 +345,7 @@ test("in English", async ({ page, request }) => {
   // A code that is too old, and a page that cannot be opened, in English.
   const old = await ask(request, "shortcut", "save", GIVEN, true);
   await page.goto(fromShortcut(old.code));
-  await isExpired(page, "This page can’t be used anymore. What you were saving isn’t lost: anything already saved is in Today, and for anything not saved yet, go back to the app you were in and share the same thing again.", "Go to Today");
+  await isExpired(page, "This page can’t be used anymore. What you were saving isn’t lost: anything already saved is in Today; for anything not saved yet, go back to the app you were in and save it again the same way you did before.", "Go to Today");
   await shot(page, "approve-short-expired-en");
   await page.goto(`${fromShortcut(old.code)}&v=706`);
   await isExpired(page, "This page can’t be used anymore. What you were saving isn’t lost: anything already saved is in Today, and anything not saved yet will go in with the next thing you save.", "Go to Today", "queued");
