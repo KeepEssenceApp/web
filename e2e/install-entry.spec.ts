@@ -1,4 +1,5 @@
 // The way to install on a phone: one sentence and one large button at the top of Today, and a standing part of Account.
+import { createHash } from "node:crypto";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { FAKE, credentialOf, openInbox, reset, signIn } from "./helpers";
 
@@ -868,6 +869,19 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await page.getByRole("button", { name: "允许" }).click();
     await expect(page.getByTestId("shortcut-return")).toBeVisible();
   };
+  // What the shortcut does with the screen: it says what bytes are coming, uploads them where the core has room, and saves an image by the file's id.
+  const savePicture = async (page: Page, request: APIRequestContext) => {
+    const headers = { Authorization: `Bearer ${await credentialOf(page)}` };
+    const bytes = Buffer.from(`a screen, ${Date.now()}-${Math.random()}`);
+    const asked = await (await request.post("/v1/assets", { headers, data: { sha256: createHash("sha256").update(bytes).digest("hex"), bytes: bytes.length, content_type: "image/jpeg" } })).json();
+    if (asked.status === "upload") {
+      expect((await request.put(asked.upload_url, { data: bytes, headers: { "Content-Type": "image/jpeg" } })).ok()).toBe(true);
+      expect((await request.post(`/v1/assets/${asked.asset_id}/complete`, { headers })).ok()).toBe(true);
+    }
+    const res = await request.post("/v1/items", { data: { kind: "image", asset_id: asked.asset_id, entry: "ios-shortcut" }, headers: { ...headers, "Idempotency-Key": `e2e-${Date.now()}-${Math.random()}` } });
+    expect(res.ok()).toBe(true);
+    return (await res.json()) as { item_id: string; message_key: string };
+  };
 
   test("until the item comes in the page is as it was (allowed, and the way back to Shortcuts); once it has, the same page says \"saved\" with the item and one large button to Today, and this phone counts as having it", async ({ page, request }) => {
     await entryOut(page);
@@ -892,6 +906,8 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await expect(page.locator(".standalone-box")).not.toContainText("允许一台设备");
     expect(parseFloat(await page.locator("h1").evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThan(parseFloat(await saved(page).getByTestId("approve-saved-item").evaluate((el) => getComputedStyle(el).fontSize)));
     await expect(saved(page).getByTestId("approve-saved-item")).toHaveText("example.org");
+    // What came in is a link: nothing is said about the screen.
+    await expect(saved(page).getByTestId("approve-saved-screen")).toHaveCount(0);
     await expect(saved(page).getByTestId("approve-see")).toHaveText("去看看");
     expect((await saved(page).getByTestId("approve-see").boundingBox())!.height).toBeGreaterThanOrEqual(48);
     await expect(page.getByTestId("shortcut-return")).toHaveCount(0);
@@ -962,6 +978,40 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await expect(saved(page).getByTestId("approve-see")).toHaveText("Take a look");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-saved-en.png` });
+  });
+
+  for (const [lang, heading, line] of [
+    ["zh", /^✓ 存好了$/, "这次没收到链接，存的是当前画面。"],
+    ["en", /^✓ Saved$/, "No link came through this time, so what was saved is a screenshot."],
+  ] as const) {
+    test(`what came in is a picture (the shortcut was handed no link and saved the screen): under "saved" a small line says so (${lang})`, async ({ page, request }) => {
+      await reset(request, { account_lang: lang });
+      await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
+      await page.getByRole("button", { name: lang === "zh" ? "允许" : "Allow" }).click();
+      await expect(page.getByTestId("shortcut-return")).toBeVisible();
+      expect((await savePicture(page, request)).message_key).toBe("saved");
+      await comeBack(page);
+      await expect(page.locator("h1")).toHaveText([heading]);
+      const said = saved(page).getByTestId("approve-saved-screen");
+      await expect(said).toHaveText(line);
+      // Heading, the item, the small line, then the button.
+      const tops = await Promise.all([page.locator("h1"), saved(page).getByTestId("approve-saved-item"), said, saved(page).getByTestId("approve-see")].map(async (l) => (await l.boundingBox())!.y));
+      expect(tops).toEqual([...tops].sort((a, b) => a - b));
+      expect(parseFloat(await said.evaluate((el) => getComputedStyle(el).fontSize))).toBeLessThan(parseFloat(await saved(page).getByTestId("approve-saved-item").evaluate((el) => getComputedStyle(el).fontSize)));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-saved-screen-${lang}.png` });
+    });
+  }
+
+  test("a picture that came in without its bytes (the account had no room for it) is not said to be the screen that was saved", async ({ page, request }) => {
+    await reset(request, { over_quota: true });
+    await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
+    await allow(page);
+    expect((await savePicture(page, request)).message_key).toBe("saved_image_skipped_quota");
+    await comeBack(page);
+    // As before this line was added: the entry is named by the core.
+    await expect(saved(page).getByTestId("approve-saved-item")).toHaveText("没取到内容");
+    await expect(saved(page).getByTestId("approve-saved-screen")).toHaveCount(0);
   });
 
   test("seen while the page stays in front too; and on a device where the iPhone's entry is not out", async ({ page, request }) => {

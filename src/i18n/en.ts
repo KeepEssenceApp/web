@@ -582,6 +582,7 @@ export const en: Record<keyof typeof zh, string> = {
   "install.update": "Install again",
   "install.saved": "Saved",
   "install.saved_known": "Saved. This one was already here.",
+  "install.saved_screen": "No link came through this time, so what was saved is a screenshot.",
   "install.see": "Take a look",
   "install.wait_title": "Once it’s installed, save your first one",
   "install.late_close": "Got it",

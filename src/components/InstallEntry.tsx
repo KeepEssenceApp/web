@@ -37,6 +37,7 @@ import {
   pressedAt,
   runsInstalled,
   savedOnce,
+  savedScreen,
   showsCard,
   type Found,
 } from "../install-entry";
@@ -626,6 +627,8 @@ export function SavedAfterAllow({ since, title, children }: { since: string; tit
         {t(found.kind === "saved" ? "install.saved" : "install.saved_known")}
       </h1>
       {found.kind === "saved" && <p class="install-item" data-testid="approve-saved-item">{nameOf(found.item)}</p>}
+      {/* The shortcut was handed no link and saved the screen instead: said by the kind of the item that came in. */}
+      {found.kind === "saved" && savedScreen(found.item) && <p class="quiet small" data-testid="approve-saved-screen">{t("install.saved_screen")}</p>}
       <a class="btn install-button" href="/" data-testid="approve-see">{t("install.see")}</a>
     </div>
   );

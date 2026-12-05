@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, firstSaveUrl, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, lastUsed, newestSince, platformOf, shortcutSince, showsCard } from "../src/install-entry";
+import { HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, firstSaveUrl, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, lastUsed, newestSince, platformOf, savedScreen, shortcutSince, showsCard } from "../src/install-entry";
 import { zh } from "../src/i18n/zh";
 import { en } from "../src/i18n/en";
 import type { Device } from "../src/types";
@@ -254,6 +254,19 @@ describe("install entry: the words", () => {
     // Saved on the approval page: "saved" is the heading, and the page's own title is not drawn with it.
     expect(card).toMatch(/<h1 class="install-saved">/);
     expect(read("src/pages/Approve.tsx")).toContain("{!after && title}");
+  });
+
+  it("saved on the approval page, and what came in is a picture: one small line says the screen was saved, by the item's own kind, in the words that were set", () => {
+    // UX review, 2026-12-05 (internal-qa#132, #155); the English is KE Market's (web#116).
+    expect(zh["install.saved_screen"]).toBe("这次没收到链接，存的是当前画面。");
+    expect(en["install.saved_screen"]).toBe("No link came through this time, so what was saved is a screenshot.");
+    expect(read("src/components/InstallEntry.tsx")).toContain('{found.kind === "saved" && savedScreen(found.item) && <p class="quiet small" data-testid="approve-saved-screen">{t("install.saved_screen")}</p>}');
+    expect(savedScreen({ kind: "image" })).toBe(true);
+    expect(savedScreen({ kind: "image", content_unavailable: false })).toBe(true);
+    // A link, a piece of text or a file is not the screen; neither is a picture whose bytes the account had no room for.
+    for (const kind of ["link", "text", "file"]) expect(savedScreen({ kind })).toBe(false);
+    expect(savedScreen({ kind: "image", content_unavailable: true })).toBe(false);
+    expect(savedScreen({})).toBe(false);
   });
 
   it("the card is a heading, one sentence and one button, in the words that were settled", () => {

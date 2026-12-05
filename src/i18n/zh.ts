@@ -580,6 +580,7 @@ export const zh = {
   "install.update": "重新安装",
   "install.saved": "存好了",
   "install.saved_known": "存好了，这条之前就在。",
+  "install.saved_screen": "这次没收到链接，存的是当前画面。",
   "install.see": "去看看",
   "install.wait_title": "装好后，去存第一条",
   "install.late_close": "知道了",

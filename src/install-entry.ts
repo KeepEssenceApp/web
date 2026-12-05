@@ -97,6 +97,14 @@ export function shortcutSince(devices: Device[], since: string): "used" | "new" 
   return ours.some((d) => d.created_at >= since) ? "new" : null;
 }
 
+/**
+ * Whether what came in is the screen: the shortcut was handed no link and saved a picture of what was in front. Told
+ * by the item's own kind, so it holds for every build of the shortcut. Not when the picture itself was left out (the
+ * account had no room for it): the core then saves the entry without its bytes and marks it as having nothing to
+ * read, and for a picture nothing else sets that mark.
+ */
+export const savedScreen = (item: { kind?: string; content_unavailable?: boolean }): boolean => item.kind === "image" && !item.content_unavailable;
+
 /** The item that came in since `since`: the newest one, or null. Times are ISO strings. */
 export function newestSince<T extends { created_at: string }>(items: T[], since: string): T | null {
   let found: T | null = null;
