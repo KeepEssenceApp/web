@@ -540,7 +540,7 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     await page.setViewportSize(isMobile ? { width: 412, height: 520 } : { width: 1280, height: 520 });
     await signIn(page, "/item/it_triaged");
     const item = page.locator('[data-open-item="it_triaged"]');
-    await expect(item.locator("section", { hasText: "解读" }).last()).toContainText("还没解读");
+    await expect(item.locator("section.read")).toContainText("还没解读");
     await expect(item.getByTestId("kept-for")).toBeEnabled();
     // A mark on the page that a reload would wipe, an open choice (the delete question), and a scroll position.
     await page.evaluate(() => ((window as unknown as { stayed: boolean }).stayed = true));

@@ -7,10 +7,11 @@ import { ago, lang, setLang, t, type Key } from "../i18n";
 import { exportFileName, localDate, notesFileName, notesMarkdown } from "../export";
 import { copyText, downloadText, errText, say, sayError, unsayError, useBusy, useLoad } from "../lib";
 import { go } from "../router";
-import { accountDeleted, dropSession, refresh, session } from "../session";
+import { accountDeleted, canManage, dropSession, meta, refresh, session } from "../session";
 import type { Assistant, AssistantUsage, Device, ExportDoc, Lang, Role, Settings, Step, Tier } from "../types";
 import { askAndSubscribe, pushSupport } from "../push";
 import { useStore } from "../store";
+import { isMade } from "../thread-turns";
 
 export type Section = "assistants" | "connect" | "rules" | "devices" | "calendar" | "notify" | "account";
 const TABS: { id: Section; label: Key }[] = [
@@ -122,17 +123,18 @@ function Rename({ name, max, onSave, onEdit }: { name: string; max: number; onSa
   );
 }
 
-function Revoke({ question, onRevoke }: { question: string; onRevoke: () => Promise<unknown> }) {
+/** `label`: the word for what is done, on the link and on the button that does it ("Revoke" unless another is given). */
+function Revoke({ question, onRevoke, label = t("assistant.revoke") }: { question: string; onRevoke: () => Promise<unknown>; label?: string }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!asking)
     return (
       <button class="link danger" type="button" onClick={() => setAsking(true)}>
-        {t("assistant.revoke")}
+        {label}
       </button>
     );
   return (
-    <div class="confirm" role="alertdialog" aria-label={t("assistant.revoke")}>
+    <div class="confirm" role="alertdialog" aria-label={label}>
       <p class="bad">{question}</p>
       <div class="row">
         <button
@@ -146,7 +148,7 @@ function Revoke({ question, onRevoke }: { question: string; onRevoke: () => Prom
             onRevoke().then(done, (err) => (done(), sayError(err)));
           }}
         >
-          {t("assistant.revoke")}
+          {label}
         </button>
         <button class="btn quiet small" type="button" onClick={() => setAsking(false)}>
           {t("common.cancel")}
@@ -222,11 +224,14 @@ function AssistantAbout({ a, usage }: { a: Assistant; usage: { rows?: AssistantU
 // ---------------------------------------------------------------- assistants and who does which step
 function AssistantList() {
   const list = useLoad(api.assistants, []);
+  const limits = useStore(meta)?.limits;
   const used = useLoad(() => api.usage(USAGE_DAYS), []);
   const settings = useLoad(api.settings, []);
   const [busy, run] = useBusy();
   if (!list.data || !settings.data) return <Loading error={list.error ?? settings.error} />;
-  const assistants = list.data.assistants;
+  // An assistant the user made is no connection: it has its own section below, and is not listed among the connected ones.
+  const assistants = list.data.assistants.filter((a) => !isMade(a));
+  const made = list.data.assistants.filter(isMade);
   const roles = settings.data.roles;
 
   const able = (role: Role) => assistants.filter((a) => a.steps.includes(role) && (a.kind !== "chat" || role === "deep_dive"));
@@ -301,6 +306,9 @@ function AssistantList() {
         </ul>
       </section>
 
+      {/* A core from before custom assistants has no limit for them, and then there is nothing to make. */}
+      {typeof limits?.made_assistants_max === "number" && <MadeAssistants made={made} reload={list.reload} />}
+
       <section class="stack">
         <h2>{t("assistant.roles")}</h2>
         <div class="rows">
@@ -321,6 +329,108 @@ function AssistantList() {
         <p class="quiet small">{t("assistant.roles_hint")}</p>
       </section>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- assistants the user made
+/** The name and the instructions of an assistant the user makes, or changes. */
+function MadeForm({ a, maxText, onDone, onCancel }: { a?: Assistant; maxText: number; onDone: () => void; onCancel: () => void }) {
+  const [name, setName] = useState(a?.name ?? "");
+  const [text, setText] = useState(a?.instructions ?? "");
+  const [busy, run] = useBusy();
+  const ready = name.trim() !== "" && text.trim() !== "";
+  return (
+    <form
+      class="stack made-form"
+      data-testid="made-form"
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        if (!ready) return;
+        void run("save", async () => {
+          const body = { name: name.trim(), instructions: text.trim() };
+          if (a) await api.updateAssistant(a.id, body);
+          else await api.createAssistant(body);
+          onDone();
+          say(a ? t("common.saved") : t("made.made", { name: body.name }));
+        });
+      }}
+    >
+      <label class="stack tight">
+        <span class="quiet small">{t("assistant.name")}</span>
+        <input type="text" value={name} maxLength={40} data-testid="made-name" onInput={(ev) => (setName(ev.currentTarget.value), unsayError())} />
+      </label>
+      <label class="stack tight">
+        <span class="quiet small">{t("made.instructions")}</span>
+        <textarea rows={5} value={text} maxLength={maxText} aria-describedby="made-sent" data-testid="made-instructions" onInput={(ev) => (setText(ev.currentTarget.value), unsayError())} />
+      </label>
+      {/* What the instructions are for, and where they go: said before they are written. */}
+      <p class="quiet small" id="made-sent">{t("made.instructions_hint")}</p>
+      <div class="row">
+        <button class="btn small" type="submit" disabled={!ready || busy !== null} aria-busy={busy !== null} data-testid="made-save">
+          {a ? t("common.save") : t("made.create")}
+        </button>
+        <button class="btn quiet small" type="button" onClick={onCancel}>
+          {t("common.cancel")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Assistants the user makes in the product: a name and what the user asks of it. Not a connection: nothing outside the
+ * core is involved, it does no step, and it only answers questions on an item's page (where it can be chosen).
+ */
+function MadeAssistants({ made, reload }: { made: Assistant[]; reload: () => void }) {
+  const limits = useStore(meta)?.limits;
+  const max = Number(limits?.made_assistants_max) || 10;
+  const maxText = Number(limits?.assistant_instructions_max_chars) || 4000;
+  const manage = canManage();
+  // Which one is being changed, or "new" for one being made.
+  const [editing, setEditing] = useState<string | null>(null);
+  const done = () => (setEditing(null), reload());
+  return (
+    <section class="stack" data-testid="made-assistants">
+      <h2>{t("made.title")}</h2>
+      <p class="quiet small" data-testid="made-intro">{t("made.intro")}</p>
+      {made.length > 0 && (
+        <ul class="rows">
+          {made.map((a) => (
+            <li key={a.id} class="stack tight" data-made={a.id}>
+              {editing === a.id ? (
+                <MadeForm a={a} maxText={maxText} onDone={done} onCancel={() => setEditing(null)} />
+              ) : (
+                <>
+                  <b>{a.name}</b>
+                  <p class="quiet small made-text" data-testid="made-text">{a.instructions}</p>
+                  {manage && (
+                    <div class="row wrap">
+                      <button class="link" type="button" onClick={() => setEditing(a.id)} data-testid="made-change">
+                        {t("made.change")}
+                      </button>
+                      <Revoke label={t("made.remove")} question={t("made.remove_confirm", { name: a.name })} onRevoke={() => api.revokeAssistant(a.id).then(reload)} />
+                    </div>
+                  )}
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!manage ? (
+        <p class="quiet small" data-testid="made-needs-manage">{t("made.needs_manage")}</p>
+      ) : editing === "new" ? (
+        <MadeForm maxText={maxText} onDone={done} onCancel={() => setEditing(null)} />
+      ) : made.length >= max ? (
+        <p class="quiet small" data-testid="made-full">{t("made.full", { n: max })}</p>
+      ) : (
+        <div>
+          <button class="btn quiet small" type="button" onClick={() => setEditing("new")} data-testid="made-new">
+            {t("made.new")}
+          </button>
+        </div>
+      )}
+    </section>
   );
 }
 
