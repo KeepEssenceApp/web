@@ -511,7 +511,7 @@ export const en: Record<keyof typeof zh, string> = {
   "account.storage_used": "{used} of {total} used",
   "account.storage_under": "Less than 1 MB",
   "account.storage_near": "Your storage is almost full. Once it’s full, new images and files can’t be saved.",
-  "account.storage_full": "Your storage is full, so new images and files can’t be saved. Delete some items with images or files to make room, and you can save again.",
+  "account.storage_full": "Your storage is full, so new images and files can’t be saved. Delete some items with images or files to make room, and you can save again. Text and links can still be saved.",
   "account.data_in": "The download holds your rules and choices, every daily digest, every note with its sources and origin, and every item that still exists with its analysis.",
   "account.data_out": "It does not hold items that were already deleted, or the contents of files. Files are listed by name, type and size; each one is downloaded separately from its own item.",
   "account.download_data": "Download my data",
