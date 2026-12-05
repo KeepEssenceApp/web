@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, lastUsed, newestSince, platformOf, shortcutSince, showsCard } from "../src/install-entry";
+import { TRIAL_URL, FIRST_SAVE_WAY, firstSaveUrl, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, lastUsed, newestSince, platformOf, shortcutSince, showsCard } from "../src/install-entry";
 import { zh } from "../src/i18n/zh";
 import { en } from "../src/i18n/en";
 import type { Device } from "../src/types";
@@ -61,11 +61,13 @@ describe("install entry: the two links", () => {
     ]) expect(icloudOf({ icloud: bad }), String(bad)).toBeNull();
   });
 
-  it("reads the site's own latest.json, writes no host, and no longer knows the address that opens the Shortcuts app", () => {
+  it("reads the site's own latest.json, writes no host for what it installs, and no longer knows the address that imports into the Shortcuts app", () => {
     expect(LATEST_PATH).toBe("/ios/latest.json");
     for (const file of ["src/install-entry.ts", "src/components/InstallEntry.tsx"]) {
-      expect(read(file), file).not.toMatch(/keepessence\.app/);
-      expect(read(file), file).not.toMatch(/shortcuts:\/\/|import-shortcut/);
+      // The one host written is the address "save your first one" saves; the one Shortcuts address is the one that runs the shortcut.
+      const text = read(file).replace('export const TRIAL_URL = "https://www.keepessence.app/";', "").replace("`shortcuts://run-shortcut?name=", "");
+      expect(text, file).not.toMatch(/keepessence\.app/);
+      expect(text, file).not.toMatch(/shortcuts:\/\/|import-shortcut/);
     }
     // The share link is not written here: it comes with what the site published.
     expect(read("src/components/InstallEntry.tsx")).not.toMatch(/icloud\.com/);
@@ -232,6 +234,27 @@ describe("install entry: the words", () => {
     }
   });
 
+  // The one sentence that does say to share again: on the approval page, when "Allow" was pressed
+  // and what was shared did not come in. Set word for word by the UX review (batch fifteen, B2).
+  const ALLOWED_LATE = "install.allowed_late";
+  it("allowed, and nothing came in: the one place where sharing again is what to do, in the words that were set; and the words of batches fourteen and fifteen", () => {
+    expect(zh[ALLOWED_LATE]).toBe("已经允许了。回到刚才的 App 再点一次分享就好。");
+    expect(en[ALLOWED_LATE]).toBe("It's allowed now. Go back to the app you were in and tap Share again.");
+    expect(zh["install.wait_title"]).toBe("装好后，去存第一条");
+    expect(en["install.wait_title"]).toBe("Once it's installed, save your first one");
+    expect(zh["install.late_close"]).toBe("知道了");
+    expect(en["install.late_close"]).toBe("Got it");
+    expect(zh["install.trial_away"]).toBe("好，记下了。以后在哪儿看到想留的，点分享就行。");
+    expect(en["install.trial_away"]).toBe("OK, noted. From now on, wherever you find something worth keeping, just share it.");
+    const card = read("src/components/InstallEntry.tsx");
+    // "Got it" only on the late card; the system's "marked not interested" is no longer said here.
+    expect(card).toContain('t(late ? "install.late_close" : "install.close")');
+    expect(card).not.toContain("today.not_interested_done");
+    // Saved on the approval page: "saved" is the heading, and the page's own title is not drawn with it.
+    expect(card).toMatch(/<h1 class="install-saved">/);
+    expect(read("src/pages/Approve.tsx")).toContain("{!after && title}");
+  });
+
   it("the card is a heading, one sentence and one button, in the words that were settled", () => {
     expect(zh["install.card_title"]).toBe("在任何 App 里，点一下就存进来");
     expect(zh["install.pitch"]).toBe("装到分享菜单里，以后看到想留的，点一下就好。");
@@ -256,8 +279,7 @@ describe("install entry: the words", () => {
     expect("install.late" in zh).toBe(false);
     expect("install.late" in en).toBe(false);
     for (const d of [zh, en] as Record<string, string>[]) {
-      // The fold's line about the Shortcuts app's first opening is not about a save that was not seen: it may say to press again.
-      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && k !== "install.ios_first_open")) {
+      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && k !== ALLOWED_LATE)) {
         expect(v, k).not.toMatch(/还没看到|不会丢|做错|再点一次|nothing is lost|nothing you did|once more/i);
       }
     }
@@ -269,7 +291,7 @@ describe("install entry: the words", () => {
 
   it("nobody is sent looking for a Replace button, told to share a second time, or told to delete an older one", () => {
     for (const d of [zh, en] as Record<string, string>[]) {
-      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install."))) {
+      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && k !== ALLOWED_LATE)) {
         expect(v, k).not.toMatch(/替换|再分享一次|旧版|旧的那条|\breplace\b|share once more|older version/i);
       }
     }
@@ -318,14 +340,37 @@ describe("install entry: the iPhone's entry is not out until it is let out", () 
   });
 });
 
-describe("install entry: the fold's line about the Shortcuts app's first opening", () => {
-  it("is the settled sentence, word for word, and sits in the fold between what to do with the file and the line about Allow", () => {
-    expect(zh["install.ios_first_open"]).toBe("第一次打开「快捷指令」会先看到一页介绍，点「继续」。之后要是看到一页空的，回到这里再点一次就好。");
-    expect(en["install.ios_first_open"]).toBe("The first time Shortcuts opens, it shows an introduction page first: tap Continue. If you then see an empty page, come back here and tap again.");
-    const card = read("src/components/InstallEntry.tsx");
-    const at = (key: string) => card.indexOf(`t("${key}")`);
-    expect(at("install.ios_download_hint")).toBeGreaterThan(0);
-    expect(at("install.ios_first_open")).toBeGreaterThan(at("install.ios_download_hint"));
-    expect(at("install.ios_allow_note")).toBeGreaterThan(at("install.ios_first_open"));
+describe("install entry: the first save by a button, and the item it puts in", () => {
+  it("the button runs the shortcut by its name with the address as what was shared to it, each escaped once", () => {
+    expect(TRIAL_URL).toBe("https://www.keepessence.app/");
+    expect(FIRST_SAVE_WAY).toBe("run");
+    expect(firstSaveUrl()).toBe("shortcuts://run-shortcut?name=%E5%AD%98%E5%85%A5%20KeepEssence&input=text&text=https%3A%2F%2Fwww.keepessence.app%2F");
+    const at = new URL(firstSaveUrl("https://example.org/a b?x=1&y=2"));
+    expect(at.searchParams.get("name")).toBe(SHORTCUT_NAME);
+    expect(at.searchParams.get("input")).toBe("text");
+    expect(at.searchParams.get("text")).toBe("https://example.org/a b?x=1&y=2");
+    // The same shape the approval page runs the shortcut back by.
+    expect(read("src/shortcut-return.ts")).toContain("shortcuts://run-shortcut?name=${encodeURIComponent(name)}&input=text&text=");
+  });
+
+  it("two addresses are the same page whatever the slash at the end and the case of the host; another path, query or host is another page", () => {
+    expect(sameAddress("https://www.keepessence.app", TRIAL_URL)).toBe(true);
+    expect(sameAddress("https://WWW.KeepEssence.app/", TRIAL_URL)).toBe(true);
+    expect(sameAddress("http://www.keepessence.app/", TRIAL_URL)).toBe(true);
+    for (const other of ["https://www.keepessence.app/install", "https://www.keepessence.app/?a=1", "https://keepessence.app/", "https://example.org/", "", null, undefined, "not an address"]) {
+      expect(sameAddress(other, TRIAL_URL), String(other)).toBe(false);
+    }
+  });
+
+  it("an item is the trial only when the button was pressed on this device, the item came in after that, and its address is the one the button saves", () => {
+    const at = "2026-12-05T02:00:00.000Z";
+    const item = (url: string | null, created_at: string) => ({ url, created_at });
+    expect(isTrial(item(TRIAL_URL, "2026-12-05T02:00:20.000Z"), at)).toBe(true);
+    // The core's clock a little behind the page's.
+    expect(isTrial(item(TRIAL_URL, new Date(Date.parse(at) - CLOCK_SLACK_MS + 1).toISOString()), at)).toBe(true);
+    expect(isTrial(item(TRIAL_URL, "2026-12-05T01:00:00.000Z"), at)).toBe(false);
+    expect(isTrial(item("https://example.org/", "2026-12-05T02:00:20.000Z"), at)).toBe(false);
+    expect(isTrial(item(null, "2026-12-05T02:00:20.000Z"), at)).toBe(false);
+    expect(isTrial(item(TRIAL_URL, "2026-12-05T02:00:20.000Z"), null)).toBe(false);
   });
 });
