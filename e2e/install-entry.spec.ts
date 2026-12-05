@@ -773,14 +773,14 @@ test.describe("the approval page, reached from the shortcut", () => {
   const code = async (request: APIRequestContext, client = "shortcut", tier = "save") =>
     (await (await request.post("/__test/device-code", { data: { device_name: "KeepEssence iPhone", client, requested_tier: tier } })).json()).code as string;
 
-  test("says, above the Allow button, what pressing it does; the rest of the page is as it was", async ({ page, request }) => {
+  test("says, above the Allow button, what pressing it does; no short code to compare and no tier to pick, and a way to say no", async ({ page, request }) => {
     await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
     const note = page.getByTestId("approve-note");
     await expect(note).toHaveText(NOTE);
     const allow = page.getByRole("button", { name: "允许" });
     expect((await note.boundingBox())!.y).toBeLessThan((await allow.boundingBox())!.y);
-    await expect(page.getByTestId("short-code")).toBeVisible();
-    await expect(page.locator('input[name="tier"]')).toHaveCount(1);
+    await expect(page.getByTestId("short-code")).toHaveCount(0);
+    await expect(page.locator('input[name="tier"]')).toHaveCount(0);
     await expect(page.getByRole("button", { name: "拒绝" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-note.png` });

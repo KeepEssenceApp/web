@@ -6,7 +6,7 @@ import { t } from "../i18n";
 import { errText, useLoad } from "../lib";
 import { go } from "../router";
 import { canManage } from "../session";
-import { shortcutReturnUrl, shortcutText } from "../shortcut-return";
+import { SIMPLE_TIER, shortcutReturnUrl, shortcutText, simpleApproval } from "../shortcut-return";
 import type { Tier } from "../types";
 
 const ORDER: Tier[] = ["save", "read", "manage"];
@@ -45,14 +45,17 @@ function Decide({ code, shortcut }: { code: string; shortcut: string | null }) {
   const [fail, setFail] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const r = req.data;
-  // Only the save-only request of our own shortcut is sent back to Shortcuts.
-  const back = shortcut && r?.client === "shortcut" && r.requested_tier === "save" ? shortcutReturnUrl(shortcut, code) : null;
+  // The short page, and the way back to Shortcuts after it: only for the save-only request of our own
+  // shortcut that opened this page itself. The core's answer decides it, not the address alone.
+  const simple = simpleApproval(shortcut !== null, r);
+  const back = simple && shortcut ? shortcutReturnUrl(shortcut, code) : null;
   const [returning, setReturning] = useState(false);
   // When "Allow" was pressed for the shortcut's own save: what comes in after it is that save.
   const [allowedAt, setAllowedAt] = useState("");
 
   const allow = () =>
-    api.approveCode(code, tier ?? r!.requested_tier).then((d) => {
+    // The short page has no tier to pick and gives save-only, whatever else this page holds.
+    api.approveCode(code, simple ? SIMPLE_TIER : tier ?? r!.requested_tier).then((d) => {
       if (!back || !shortcut) return t("approve.allowed", { name: d.name });
       setAllowedAt(new Date().toISOString());
       setReturning(true);
@@ -74,6 +77,16 @@ function Decide({ code, shortcut }: { code: string; shortcut: string | null }) {
   };
 
   const title = <h1>{t("approve.title")}</h1>;
+  const buttons = (
+    <div class="row">
+      <button class="btn" type="button" disabled={busy} onClick={() => run(allow())}>
+        {t("approve.allow")}
+      </button>
+      <button class="btn quiet" type="button" disabled={busy} onClick={() => run(api.denyCode(code).then(() => t("approve.refused")))}>
+        {t("approve.refuse")}
+      </button>
+    </div>
+  );
   const after = !!(done && returning && back);
   return (
     <Standalone>
@@ -102,6 +115,24 @@ function Decide({ code, shortcut }: { code: string; shortcut: string | null }) {
             </a>
           )}
         </>
+      ) : simple ? (
+        // Our own shortcut, opened by a share tapped on this phone a moment ago: the reader never saw a short
+        // code, so there is none to compare, and there is one tier, so none to pick. The name the one asking
+        // gave itself is not shown before "Allow": it is whatever was typed there.
+        <div class="stack" data-testid="approve-simple">
+          <p class="who" data-testid="approve-ask">{t("approve.shortcut_ask")}</p>
+          <div class="stack tight">
+            <span class="label">{t("approve.give")}</span>
+            <p class="row wrap" data-testid="approve-tier">
+              <span>{t(`tier.${SIMPLE_TIER}`)}</span>
+              <span class="quiet small">{t(`tier.${SIMPLE_TIER}.desc`)}</span>
+            </p>
+          </div>
+          {fail && <p class="bad small" role="alert">{fail}</p>}
+          {/* What "Allow" does, said before it is pressed: the share is saved because the page then runs the shortcut back. */}
+          {back && <p data-testid="approve-note">{t("install.approve_note")}</p>}
+          {buttons}
+        </div>
       ) : (
         <div class="stack">
           <p class="who">{t("approve.wants", { name: r.device_name })}</p>
@@ -123,16 +154,7 @@ function Decide({ code, shortcut }: { code: string; shortcut: string | null }) {
             ))}
           </fieldset>
           {fail && <p class="bad small" role="alert">{fail}</p>}
-          {/* Our own shortcut, sent here by a share: what "Allow" does, said before it is pressed. */}
-          {back && <p data-testid="approve-note">{t("install.approve_note")}</p>}
-          <div class="row">
-            <button class="btn" type="button" disabled={busy} onClick={() => run(allow())}>
-              {t("approve.allow")}
-            </button>
-            <button class="btn quiet" type="button" disabled={busy} onClick={() => run(api.denyCode(code).then(() => t("approve.refused")))}>
-              {t("approve.refuse")}
-            </button>
-          </div>
+          {buttons}
         </div>
       )}
     </Standalone>

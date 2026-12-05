@@ -417,6 +417,7 @@ export const zh = {
   "approve.allowed": "已允许。{name} 可以用了。",
   "approve.refused": "已拒绝。",
   "approve.need_manage": "这台设备不是管理档，不能允许别的设备。",
+  "approve.shortcut_ask": "是你刚在这部 iPhone 上点的分享吗？是就点「允许」。",
 
   "authorize.title": "允许一个助手",
   "authorize.wants": "{name} 想接入",
