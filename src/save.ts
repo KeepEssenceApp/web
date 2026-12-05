@@ -5,6 +5,7 @@ import { shared, t } from "./i18n";
 import { imageFrames } from "./frames";
 import { mib } from "./size";
 import { errText, sha256Hex, toWebp } from "./lib";
+import { noteOwnSave } from "./install-entry";
 
 const ASSET_TYPES = ["image/webp", "image/png", "image/jpeg", "image/gif", "application/pdf", "text/plain", "text/markdown"];
 /**
@@ -77,6 +78,8 @@ async function send(thing: Thing, body: Save) {
   const cut = typeof navigator !== "undefined" && navigator.onLine === false;
   try {
     const res = await api.save(body, mine.key);
+    // Saved by this page, not through the Share menu: the install card does not take it for its first save.
+    if (res.status === "saved") noteOwnSave(res.item_id);
     if (typeof thing === "string") texts.delete(thing);
     else files.delete(thing);
     return res;

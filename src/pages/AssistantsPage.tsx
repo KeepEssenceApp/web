@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import { api } from "../api";
+import { InstallSection } from "../components/InstallEntry";
 import { PageHead } from "../components/Shell";
 import { Split, opens } from "../components/Split";
 import { Loading, State, Switch } from "../components/ui";
@@ -955,6 +956,8 @@ function Account() {
           </label>
         </section>
         <div class="stack loose">
+          {/* A device with the manage tier has its Account here, so the standing way to install is here too. */}
+          <InstallSection heading="h3" />
           <section class="stack tight" data-part="session">
             <h3 class="label">{t("account.session")}</h3>
             <div class="row">

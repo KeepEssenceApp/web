@@ -1,0 +1,318 @@
+// What the "install on your phone" entry decides without drawing anything: which device this is,
+// where its links lead, and what Today shows in its place. The pure parts take what they
+// need as arguments, so they are tested alone.
+import { createStore } from "./store";
+import type { Device } from "./types";
+
+/** The device the page is opened on: one of the two phones, or something that is not a phone. */
+export type Platform = "iphone" | "android" | "desktop";
+
+/**
+ * An iPad says it is a Mac and is told apart by its touch points; it takes the iPhone's way (it has
+ * the Shortcuts app). Anything that is neither phone is "desktop".
+ */
+export function platformOf(userAgent: string, maxTouchPoints = 0): Platform {
+  if (/iPhone|iPod|iPad/.test(userAgent)) return "iphone";
+  if (/Macintosh/.test(userAgent) && maxTouchPoints > 1) return "iphone";
+  if (/Android/i.test(userAgent)) return "android";
+  return "desktop";
+}
+
+/**
+ * The name the shortcut is published under: the same as `SHORTCUT_NAME` in i18n/shortcut.ts (a test
+ * holds the two together). Written by code point, since Chinese text is kept to the i18n files.
+ */
+export const SHORTCUT_NAME = "\u5b58\u5165 KeepEssence";
+/** The published file, as a path on this site. */
+export const SHORTCUT_PATH = `/ios/${SHORTCUT_NAME}.shortcut`;
+/** The name the downloaded file gets. */
+export const SHORTCUT_FILE = `${SHORTCUT_NAME}.shortcut`;
+
+/** Where the site says which shortcut is out. Written by the shortcut's build; only read here. */
+export const LATEST_PATH = "/ios/latest.json";
+
+/**
+ * Apple's own share link for the shortcut, when what the site published names one (the optional
+ * `icloud` of latest.json): pressing it is "add shortcut" on every version of the system. Only an
+ * https address on www.icloud.com under /shortcuts/ is taken; anything else is as good as none.
+ */
+export function icloudOf(latest: unknown): string | null {
+  const value = (latest as { icloud?: unknown } | null)?.icloud;
+  if (typeof value !== "string") return null;
+  let at: URL;
+  try {
+    at = new URL(value);
+  } catch {
+    return null;
+  }
+  const ok = at.protocol === "https:" && at.hostname === "www.icloud.com" && !at.port && !at.username && !at.password && /^\/shortcuts\/[A-Za-z0-9]+\/?$/.test(at.pathname);
+  return ok ? at.href : null;
+}
+
+let asked: Promise<string | null> | null = null;
+/**
+ * The share link, read once per visit; null when there is none or the file could not be read, and
+ * then the entry downloads the file instead.
+ */
+export function icloudLink(): Promise<string | null> {
+  asked ??= fetch(LATEST_PATH, { cache: "no-store" })
+    .then((res) => (res.ok ? res.json() : null))
+    .then(icloudOf, () => null);
+  return asked;
+}
+
+const isShortcut = (d: Device) => d.category === "client" && d.client === "shortcut";
+/** True when the account already has a shortcut among its devices. */
+export const hasShortcut = (devices: Device[]) => devices.some(isShortcut);
+
+/** The newest moment a shortcut of the account was used, or null when none was used yet (or there is none). */
+export function lastUsed(devices: Device[]): string | null {
+  let newest: string | null = null;
+  for (const d of devices) if (isShortcut(d) && d.last_used_at && (!newest || d.last_used_at > newest)) newest = d.last_used_at;
+  return newest;
+}
+
+/**
+ * What the account's shortcuts did since `since` (the moment the button was pressed on this
+ * device): "used" when one was used since then, "new" when one was only added since then, null
+ * when neither. Times are ISO strings.
+ */
+export function shortcutSince(devices: Device[], since: string): "used" | "new" | null {
+  const ours = devices.filter(isShortcut);
+  if (ours.some((d) => (d.last_used_at ?? "") >= since)) return "used";
+  return ours.some((d) => d.created_at >= since) ? "new" : null;
+}
+
+/** The item that came in since `since`: the newest one, or null. Times are ISO strings. */
+export function newestSince<T extends { created_at: string }>(items: T[], since: string): T | null {
+  let found: T | null = null;
+  for (const i of items) if (i.created_at >= since && (!found || i.created_at > found.created_at)) found = i;
+  return found;
+}
+
+/** Whether a moment was today, yesterday or earlier, by the calendar of the given time zone. */
+export function dayOf(iso: string, now: Date, timeZone?: string): "today" | "yesterday" | "earlier" {
+  const day = (d: Date) => {
+    try {
+      return new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone }).format(d);
+    } catch {
+      return new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+    }
+  };
+  const that = day(new Date(iso));
+  if (that === day(now)) return "today";
+  return that === day(new Date(now.getTime() - 86400000)) ? "yesterday" : "earlier";
+}
+
+/**
+ * Whether Today shows the card. Never on a computer; never once it was closed on this device, or
+ * once this device has seen its first item come in through the Share menu (`saved`). What the
+ * account has among its devices does not decide it: another phone's shortcut says nothing about
+ * this phone. On an Android phone it also goes when the page already runs as the installed app.
+ */
+export function showsCard(o: { platform: Platform; dismissed: boolean; saved: boolean; installed: boolean }): boolean {
+  if (o.platform === "desktop" || o.dismissed || o.saved) return false;
+  return o.platform === "iphone" || !o.installed;
+}
+
+// ---------------------------------------------------------------- whether the iPhone's entry is out yet
+/**
+ * Whether the iPhone's entry (the card on Today and the part in Account) shows on a device that
+ * was never told either way. False until the shortcut is seen to install and save from here on the
+ * newest system; making it true is the whole of letting it out.
+ */
+export const IPHONE_ENTRY_DEFAULT = false;
+/** The address parameter that turns it on or off for this device: `?install-entry=on`, `?install-entry=off`. */
+export const GATE_PARAM = "install-entry";
+const GATE = "ke.install.iphone";
+
+/**
+ * What the device is told by the address it was opened with ("1" on, "0" off, null nothing), and
+ * whether the entry shows given that, what was kept before, and the default.
+ */
+export function gateOf(search: string, keptBefore: string | null, byDefault = IPHONE_ENTRY_DEFAULT): { on: boolean; keep: "1" | "0" | null } {
+  let asked: string | null = null;
+  try {
+    asked = new URLSearchParams(search).get(GATE_PARAM);
+  } catch {
+    /* not a query string: nothing asked */
+  }
+  const keep = asked === "on" ? "1" : asked === "off" ? "0" : null;
+  const known = keep ?? keptBefore;
+  return { on: known === "1" ? true : known === "0" ? false : byDefault, keep };
+}
+
+let gate: boolean | null = null;
+/** True when the iPhone's entry shows on this device. Read once per visit, from the address and what the device kept. */
+export function iphoneEntryOn(): boolean {
+  if (gate !== null) return gate;
+  if (typeof location === "undefined") return IPHONE_ENTRY_DEFAULT;
+  let before: string | null = null;
+  try {
+    before = localStorage.getItem(GATE);
+  } catch {
+    /* storage unavailable: the address alone decides, for this visit */
+  }
+  const { on, keep } = gateOf(location.search, before);
+  if (keep) {
+    try {
+      localStorage.setItem(GATE, keep);
+    } catch {
+      /* known for this visit only */
+    }
+  }
+  return (gate = on);
+}
+// Read when the app starts, so that the address counts whichever page it leads to.
+if (typeof window !== "undefined") iphoneEntryOn();
+
+// ---------------------------------------------------------------- closed on this device
+const KEY = "ke.install.closed";
+function kept(): boolean {
+  try {
+    return localStorage.getItem(KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+/** True once the card on Today was closed on this device. */
+export const cardClosed = createStore(typeof localStorage === "undefined" ? false : kept());
+export function closeCard() {
+  try {
+    localStorage.setItem(KEY, "1");
+  } catch {
+    /* storage unavailable: closed for this visit only */
+  }
+  cardClosed.set(true);
+}
+
+// ---------------------------------------------------------------- pressed and saved, on this device
+const PRESSED = "ke.install.pressed";
+const SAVED = "ke.install.saved";
+const keptText = (key: string): string | null => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const keep = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* storage unavailable: known for this visit only */
+  }
+};
+/** How long a press of the button is waited on. After that, an item coming in is no longer taken for its first save. */
+export const PRESS_TTL_MS = 30 * 60 * 1000;
+/** How far the page's clock and the core's may differ when something is taken for "since the button was pressed". */
+export const CLOCK_SLACK_MS = 5000;
+const OWN = "ke.install.own";
+
+/** Whether a kept press still counts at `now`: it is a time, not in the future, and not older than `PRESS_TTL_MS`. */
+export function pressCounts(at: string | null, now: number): boolean {
+  if (!at) return false;
+  const then = Date.parse(at);
+  return Number.isFinite(then) && then <= now + CLOCK_SLACK_MS && now - then <= PRESS_TTL_MS;
+}
+/**
+ * When the install button was first pressed on this device and nothing has come in since, as an ISO
+ * time; null when it never was, or was too long ago to count. Kept on the device, not in the page:
+ * the owner may come back in another tab, or to a page loaded anew.
+ */
+export function pressedAt(now = Date.now()): string | null {
+  const at = keptText(PRESSED);
+  return pressCounts(at, now) ? at : null;
+}
+/** Bumped at each press, so that the card starts looking for what comes in. */
+export const pressed = createStore(0);
+/** The button was pressed now. The first press that still counts is the one kept: what came in after it counts. */
+export function notePressed(now = new Date()) {
+  if (!pressedAt(now.getTime())) {
+    keep(PRESSED, now.toISOString());
+    keep(OWN, "");
+  }
+  pressed.set((n) => n + 1);
+}
+/** The items this page itself saved since the press: they did not come through the Share menu. */
+export const ownSaves = (): string[] => (keptText(OWN) ?? "").split(",").filter(Boolean);
+/** This page saved an item (its own save button, not the Share menu). Only kept while a press is waited on. */
+export function noteOwnSave(id: string | null | undefined) {
+  if (!id || !pressedAt()) return;
+  keep(OWN, [...ownSaves(), id].join(","));
+}
+
+/** What was found to have happened since the press: an item came in, or the shortcut ran and what it saved was already there. */
+export type Found<T> = { kind: "saved"; item: T } | { kind: "known" };
+/**
+ * What happened since the button was pressed at `at`. An item that came in since then, other than
+ * the ones this page saved itself, is the first save: any device that can read Today sees that.
+ * Without one, a shortcut of the account used since then (`devices`, which only the manage tier is
+ * shown; null otherwise) means it saved something that was already there. Null: nothing yet.
+ */
+export function foundSince<T extends { id: string; created_at: string }>(items: T[], devices: Device[] | null, at: string, own: string[] = []): Found<T> | null {
+  const since = new Date(Date.parse(at) - CLOCK_SLACK_MS).toISOString();
+  const item = newestSince(items.filter((i) => !own.includes(i.id)), since);
+  if (item) return { kind: "saved", item };
+  return devices && shortcutSince(devices, since) === "used" ? { kind: "known" } : null;
+}
+
+/** What an item is called where there is room for a few words: its title, else its site, else the host of its address. */
+export function nameOf(item: { title?: string | null; site?: string | null; url?: string | null }): string {
+  if (item.title?.trim()) return item.title.trim();
+  if (item.site?.trim()) return item.site.trim();
+  try {
+    return new URL(item.url ?? "").hostname;
+  } catch {
+    return "";
+  }
+}
+
+/** True once this device has seen the first item come in after the button was pressed. */
+export const savedOnce = (): boolean => keptText(SAVED) === "1";
+export function noteSaved() {
+  keep(SAVED, "1");
+}
+
+// ---------------------------------------------------------------- the browser's own install prompt
+/** Chrome's `beforeinstallprompt` event, which no type library names. */
+interface InstallPromptEvent extends Event {
+  prompt(): Promise<unknown>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
+/**
+ * The prompt Chrome offers, kept from the moment it is offered: that can be before the page that
+ * shows the button is drawn, so the listener is set when the app starts.
+ */
+export const installPrompt = createStore<InstallPromptEvent | null>(null);
+/** True once the browser says the app was installed in this visit. */
+export const installedNow = createStore(false);
+
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeinstallprompt", (ev) => {
+    ev.preventDefault();
+    installPrompt.set(ev as InstallPromptEvent);
+  });
+  window.addEventListener("appinstalled", () => {
+    installPrompt.set(null);
+    installedNow.set(true);
+  });
+}
+
+/** Shows the browser's prompt; it can be shown once, so it is dropped whatever the answer is. */
+export async function askInstall(): Promise<void> {
+  const ev = installPrompt.get();
+  if (!ev) return;
+  installPrompt.set(null);
+  try {
+    await ev.prompt();
+    await ev.userChoice;
+  } catch {
+    /* the browser withdrew it */
+  }
+}
+
+/** True when the page runs as the installed app (its own window, no browser bar). */
+export const runsInstalled = () =>
+  matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;

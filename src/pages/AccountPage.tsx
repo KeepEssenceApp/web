@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import { api } from "../api";
+import { InstallSection } from "../components/InstallEntry";
 import { PageHead } from "../components/Shell";
 import { lang, t } from "../i18n";
 import { errText, useBusy } from "../lib";
@@ -36,6 +37,7 @@ export function AccountPage() {
         <p data-testid="language">{(s.user?.lang ?? lang()) === "zh" ? t("account.lang_zh") : t("account.lang_en")}</p>
         <p class="quiet small">{t("account.language_fixed")}</p>
       </section>
+      <InstallSection />
       <section class="stack tight" data-part="session">
         <div class="row">
           <button class="btn quiet" type="button" data-testid="sign-out" disabled={busy !== null} aria-busy={busy === "out"} onClick={signOut}>
