@@ -37,7 +37,7 @@ test.describe("on an iPhone", () => {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/share-old-shortcut.png` });
     const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
     expect(download.suggestedFilename()).toBe(`${NAME}.shortcut`);
-    await expect(note(page).getByTestId("old-shortcut-hint")).toHaveText("下载后点开文件，选「添加快捷指令」。");
+    await expect(note(page).getByTestId("old-shortcut-hint")).toHaveText("下载完点地址栏旁的下载箭头，再点刚下载的那一个。");
     expect(await page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toMatch(/^\d{4}-\d\d-\d\dT/);
     // The way to Today is still there.
     await expect(page.getByRole("link", { name: "去今天" })).toBeVisible();

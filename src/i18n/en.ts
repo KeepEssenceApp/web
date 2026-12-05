@@ -561,7 +561,7 @@ export const en: Record<keyof typeof zh, string> = {
   "install.button_android": "Install on this phone",
   "install.help": "Can't install it?",
   "install.ios_download": "Download the install file",
-  "install.ios_download_hint": "After the download, open the file and choose Add Shortcut.",
+  "install.ios_download_hint": "After the download, tap the download arrow next to the address bar and open the file you just downloaded.",
   "install.help_tap_title": "Tapped “{button}” and nothing happened",
   "install.help_tap": "Tap it once more. Still nothing? Tap “{download}” below, then tap the download arrow next to the address bar and open the file you just downloaded.",
   "install.help_tap_only": "Tap it once more. Then tap the download arrow next to the address bar and open the file you just downloaded.",
