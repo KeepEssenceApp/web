@@ -115,6 +115,8 @@ function Decide({ code, shortcut }: { code: string; shortcut: string | null }) {
             ))}
           </fieldset>
           {fail && <p class="bad small" role="alert">{fail}</p>}
+          {/* Our own shortcut, sent here by a share: what "Allow" does, said before it is pressed. */}
+          {back && <p data-testid="approve-note">{t("install.approve_note")}</p>}
           <div class="row">
             <button class="btn" type="button" disabled={busy} onClick={() => run(allow())}>
               {t("approve.allow")}

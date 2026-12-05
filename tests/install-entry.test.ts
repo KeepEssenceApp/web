@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, hasShortcut, icloudOf, lastUsed, newestSince, platformOf, shortcutSince, showsCard } from "../src/install-entry";
+import { GATE_PARAM, IPHONE_ENTRY_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, lastUsed, newestSince, platformOf, shortcutSince, showsCard } from "../src/install-entry";
 import { zh } from "../src/i18n/zh";
 import { en } from "../src/i18n/en";
 import type { Device } from "../src/types";
@@ -177,11 +177,65 @@ describe("install entry: the words", () => {
     }
   });
 
-  it("the card is one sentence and one button: the sentence and the button's words are short", () => {
-    expect(zh["install.pitch"].length).toBeLessThanOrEqual(40);
-    expect(zh["install.button"].length).toBeLessThanOrEqual(8);
-    // What an older version's owner is told does not name a version.
-    expect(zh["install.ios_step3"]).toBe("以前装过旧版的，装好后把旧的那条删掉。");
-    expect(zh["install.ready_last"]).toBe("已经装好，最近一次存入是{when}。");
+  it("the card is a heading, one sentence and one button, in the words that were settled", () => {
+    expect(zh["install.card_title"]).toBe("在任何 App 里，点一下就存进来");
+    expect(zh["install.pitch"]).toBe("装到分享菜单里，以后看到想留的，点一下就好。");
+    expect(zh["install.button"]).toBe("安装到 iPhone");
+    expect(zh["install.button_android"]).toBe("安装到这部手机");
+    expect(zh["install.close"]).toBe("以后再说");
+    expect(en["install.card_title"]).toBe("Save from any app, in one tap");
+    expect(en["install.button"]).toBe("Install on iPhone");
+    expect(en["install.button_android"]).toBe("Install on this phone");
+    expect(en["install.close"]).toBe("Not now");
+  });
+
+  it("nobody is sent looking for a Replace button, told to share a second time, or told to delete an older one", () => {
+    for (const d of [zh, en] as Record<string, string>[]) {
+      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install."))) {
+        expect(v, k).not.toMatch(/替换|再分享一次|旧版|旧的那条|\breplace\b|share once more|older version/i);
+      }
+    }
+    // The numbered steps are gone from the iPhone's fold.
+    expect(Object.keys(zh).filter((k) => k.startsWith("install.ios_step"))).toEqual([]);
+  });
+
+  it("what is installed is said of this phone, never of the account", () => {
+    expect(zh["install.ready_here"]).toBe("这部手机已经装好。");
+    expect(zh["install.ready_here_last"]).toBe("这部手机已经装好，最近一次存入是{when}。");
+    expect(zh["install.update"]).toBe("重新安装");
+  });
+
+  it("the approval page's sentence is among the install words, in both languages", () => {
+    expect(zh["install.approve_note"]).toBe("点「允许」，刚才分享的那条就会存进你的 KeepEssence；以后在任何 App 里点分享都能直接存，不用再来这一页。");
+    expect(read("src/pages/Approve.tsx")).toContain('{back && <p data-testid="approve-note">{t("install.approve_note")}</p>}');
+    // The shortcut's own words and the way back are left as they were.
+    expect(read("src/i18n/shortcut.ts")).not.toContain("approve_note");
+  });
+});
+
+describe("install entry: the iPhone's entry is not out until it is let out", () => {
+  it("is off for a device that was told nothing", () => {
+    expect(IPHONE_ENTRY_DEFAULT).toBe(false);
+    expect(gateOf("", null)).toEqual({ on: false, keep: null });
+    expect(gateOf("?code=ABC", null)).toEqual({ on: false, keep: null });
+  });
+  it("the address turns it on, and the device keeps that", () => {
+    expect(GATE_PARAM).toBe("install-entry");
+    expect(gateOf("?install-entry=on", null)).toEqual({ on: true, keep: "1" });
+    expect(gateOf("", "1")).toEqual({ on: true, keep: null });
+  });
+  it("the address turns it off again, whatever was kept", () => {
+    expect(gateOf("?install-entry=off", "1")).toEqual({ on: false, keep: "0" });
+    expect(gateOf("", "0")).toEqual({ on: false, keep: null });
+    expect(gateOf("?install-entry=on", "0")).toEqual({ on: true, keep: "1" });
+  });
+  it("any other value says nothing; once it is out by default, only a device told off is without it", () => {
+    expect(gateOf("?install-entry=yes", null)).toEqual({ on: false, keep: null });
+    expect(gateOf("?install-entry=", "1")).toEqual({ on: true, keep: null });
+    expect(gateOf("", null, true)).toEqual({ on: true, keep: null });
+    expect(gateOf("", "0", true)).toEqual({ on: false, keep: null });
+  });
+  it("has no word of its own in the interface", () => {
+    for (const d of [zh, en] as Record<string, string>[]) for (const v of Object.values(d)) expect(v).not.toContain("install-entry");
   });
 });

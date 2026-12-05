@@ -115,6 +115,57 @@ export function showsCard(o: { platform: Platform; dismissed: boolean; saved: bo
   return o.platform === "iphone" || !o.installed;
 }
 
+// ---------------------------------------------------------------- whether the iPhone's entry is out yet
+/**
+ * Whether the iPhone's entry (the card on Today and the part in Account) shows on a device that
+ * was never told either way. False until the shortcut is seen to install and save from here on the
+ * newest system; making it true is the whole of letting it out.
+ */
+export const IPHONE_ENTRY_DEFAULT = false;
+/** The address parameter that turns it on or off for this device: `?install-entry=on`, `?install-entry=off`. */
+export const GATE_PARAM = "install-entry";
+const GATE = "ke.install.iphone";
+
+/**
+ * What the device is told by the address it was opened with ("1" on, "0" off, null nothing), and
+ * whether the entry shows given that, what was kept before, and the default.
+ */
+export function gateOf(search: string, keptBefore: string | null, byDefault = IPHONE_ENTRY_DEFAULT): { on: boolean; keep: "1" | "0" | null } {
+  let asked: string | null = null;
+  try {
+    asked = new URLSearchParams(search).get(GATE_PARAM);
+  } catch {
+    /* not a query string: nothing asked */
+  }
+  const keep = asked === "on" ? "1" : asked === "off" ? "0" : null;
+  const known = keep ?? keptBefore;
+  return { on: known === "1" ? true : known === "0" ? false : byDefault, keep };
+}
+
+let gate: boolean | null = null;
+/** True when the iPhone's entry shows on this device. Read once per visit, from the address and what the device kept. */
+export function iphoneEntryOn(): boolean {
+  if (gate !== null) return gate;
+  if (typeof location === "undefined") return IPHONE_ENTRY_DEFAULT;
+  let before: string | null = null;
+  try {
+    before = localStorage.getItem(GATE);
+  } catch {
+    /* storage unavailable: the address alone decides, for this visit */
+  }
+  const { on, keep } = gateOf(location.search, before);
+  if (keep) {
+    try {
+      localStorage.setItem(GATE, keep);
+    } catch {
+      /* known for this visit only */
+    }
+  }
+  return (gate = on);
+}
+// Read when the app starts, so that the address counts whichever page it leads to.
+if (typeof window !== "undefined") iphoneEntryOn();
+
 // ---------------------------------------------------------------- closed on this device
 const KEY = "ke.install.closed";
 function kept(): boolean {

@@ -9,10 +9,10 @@ import {
   cardClosed,
   closeCard,
   dayOf,
-  hasShortcut,
   icloudLink,
   installPrompt,
   installedNow,
+  iphoneEntryOn,
   lastUsed,
   newestSince,
   notePressed,
@@ -116,10 +116,10 @@ function when(iso: string): string {
   return t(day === "today" ? "install.today_at" : "install.yesterday_at", { time });
 }
 
-/** One sentence: it is installed, and when it last saved. */
-const readyText = (devices: Device[]) => {
-  const last = lastUsed(devices);
-  return last ? t("install.ready_last", { when: when(last) }) : t("install.ready_never");
+/** One sentence: this phone has it, and when the account's shortcut last saved, where that is known. */
+const readyText = (devices: Device[] | null | false) => {
+  const last = devices ? lastUsed(devices) : null;
+  return last ? t("install.ready_here_last", { when: when(last) }) : t("install.ready_here");
 };
 
 // ---------------------------------------------------------------- the pieces
@@ -138,17 +138,17 @@ function useIcloud(on: boolean): string | null | undefined {
   return link;
 }
 
-/** The folded part under the button: closed until asked for; `stuck` opens it (a button that could do nothing). */
-function Help({ stuck = false, close, children }: { stuck?: boolean; close?: ComponentChildren; children: ComponentChildren }) {
+/** The folded part under the button: closed until asked for; `open` opens it (the button was pressed and what comes next is in here). */
+function Help({ open = false, close, children }: { open?: boolean; close?: ComponentChildren; children: ComponentChildren }) {
   const box = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
-    if (!stuck || !box.current) return;
+    if (!open || !box.current) return;
     box.current.open = true;
     box.current.scrollIntoView?.({ block: "nearest" });
-  }, [stuck]);
+  }, [open]);
   return (
     <div class="install-more">
-      {/* The close sits on the fold's own line, at its other end. */}
+      {/* "Not now" sits on the fold's own line, at its other end. */}
       {close}
       <details class="install-help" ref={box} data-testid="install-help">
         <summary class="quiet small">{t("install.help")}</summary>
@@ -164,41 +164,41 @@ function Download({ cls, id, label, onPress }: { cls: string; id: string; label:
 }
 
 /**
- * The iPhone's part. Not installed: one sentence and one large button. Installed (`ready`, in
- * Account): the sentence that says so, and the way to install again. The button is Apple's share
- * link when the site has one (`link`); otherwise it downloads the file, and one line under it says
- * what to do with it. Everything else is in the fold.
+ * The iPhone's part. Not installed: one sentence and one large button. Seen to work on this phone
+ * (`ready`, in Account): the sentence that says so, and the way to install again. The button is
+ * Apple's share link when the site has one (`link`); otherwise it downloads the file. Under it
+ * there is only the fold: the other way to install where there is one, what to do with a
+ * downloaded file, and that the first use asks for one "Allow". Pressing a button that downloads
+ * leaves the owner on this page, so the fold then opens by itself: the line about the file is said
+ * when it is needed, not before.
  */
 function IPhone({ link, ready, close }: { link: string | null; ready?: string; close?: ComponentChildren }) {
   const label = ready ? t("install.update") : t("install.button");
   const cls = ready ? "btn quiet small" : "btn install-button";
+  const [downloaded, setDownloaded] = useState(false);
   // When the button was pressed is kept on this device: what comes in after it is the first save.
   const press = () => notePressed();
+  const download = () => {
+    press();
+    setDownloaded(true);
+  };
   const main = link ? (
     <a class={cls} href={link} data-testid="install-main" data-way="icloud" onClick={press}>{label}</a>
   ) : (
-    <Download cls={cls} id="install-main" label={label} onPress={press} />
+    <Download cls={cls} id="install-main" label={label} onPress={download} />
   );
-  const hint = <p class="quiet small" data-testid="install-hint">{t("install.ios_download_hint")}</p>;
   return (
     <>
       {ready ? <p class="small install-ready" data-testid="install-ready">{ready}</p> : <p class="install-pitch">{t("install.pitch")}</p>}
       <div class="row wrap">{main}</div>
-      {!link && hint}
-      <Help close={close}>
+      <Help open={downloaded} close={close}>
         {link && (
-          <>
-            <div class="row wrap">
-              <Download cls="btn quiet small" id="install-alt" label={t("install.ios_download")} onPress={press} />
-            </div>
-            {hint}
-          </>
+          <div class="row wrap">
+            <Download cls="btn quiet small" id="install-alt" label={t("install.ios_download")} onPress={download} />
+          </div>
         )}
-        <ol class="install-steps quiet small">
-          <li>{t(link ? "install.ios_step1_link" : "install.ios_step1_download")}</li>
-          <li>{t("install.ios_step2")}</li>
-          <li>{t("install.ios_step3")}</li>
-        </ol>
+        <p class="small" data-testid="install-hint">{t("install.ios_download_hint")}</p>
+        <p class="quiet small" data-testid="install-allow-note">{t("install.ios_allow_note")}</p>
       </Help>
     </>
   );
@@ -222,10 +222,10 @@ function Android({ close }: { close?: ComponentChildren }) {
     <>
       <p class="install-pitch">{t("install.pitch")}</p>
       {/* A browser that has not offered its own prompt cannot be made to: the button then opens the other way. */}
-      <button class="btn install-button" type="button" data-testid="install-android" onClick={() => (prompt ? void askInstall() : setStuck(true))}>
-        {t("install.button")}
+      <button class="btn install-button" type="button" data-testid="install-android" data-prompt={prompt ? "offered" : "none"} onClick={() => (prompt ? void askInstall() : setStuck(true))}>
+        {t("install.button_android")}
       </button>
-      <Help stuck={stuck} close={close}>
+      <Help open={stuck} close={close}>
         {stuck && <p class="small" role="status" data-testid="install-stuck">{t("install.android_stuck")}</p>}
         <ol class="install-steps quiet small">
           <li>{t("install.android_step1")}</li>
@@ -268,18 +268,25 @@ function Done({ moment, onOk }: { moment: Moment; onOk: () => void }) {
   );
 }
 
+/** The card's heading: what it is for, in view. */
+const Title = () => <h2 class="install-title">{t("install.card_title")}</h2>;
+
 /**
- * The entry at the top of Today, on a phone: a card with one sentence and one button. It goes once
- * it was closed on this device, once this device has seen the first item come in after the button
+ * The entry at the top of Today, on a phone: a card with a heading, one sentence and one button,
+ * drawn in full whenever it cannot be told that this phone already has it. It goes once "not now"
+ * was pressed on this device, once this device has seen the first item come in after the button
  * was pressed (it says so, once), and on Android when the page already runs as the installed app.
- * What the account has among its devices does not decide whether it shows. Nothing on a computer.
+ * What the account has among its devices does not decide whether it shows, nor what it says: that
+ * list is the whole account's, not this phone's. Nothing on a computer; nothing on an iPhone while
+ * the iPhone's entry is not out (`iphoneEntryOn`).
  */
 export function InstallCard() {
   const closed = useStore(cardClosed);
   const where = platform();
   // Whether it had already been seen to work when this page was loaded: then there is nothing to show at all.
   const [saved] = useState(savedOnce);
-  const shows = showsCard({ platform: where, dismissed: closed, saved, installed: where === "android" && runsInstalled() });
+  const out = where !== "iphone" || iphoneEntryOn();
+  const shows = out && showsCard({ platform: where, dismissed: closed, saved, installed: where === "android" && runsInstalled() });
   // Only a device with the manage tier is shown the account's devices; another one cannot be told that it worked.
   const { moment, clear } = useShortcut(shows && where === "iphone" && canManage(), true);
   const link = useIcloud(shows && where === "iphone");
@@ -287,35 +294,40 @@ export function InstallCard() {
   if (moment) return <Done moment={moment} onOk={clear} />;
   // Said once: after that, this device has nothing more to show here.
   if (savedOnce()) return null;
-  // Which button it is waits for the site's answer, so that it does not show and then change.
+  // Which button it is waits for the site's answer (not for the account's devices), so that it does not show and then change.
   if (link === undefined) return null;
   return (
-    <section class="card install-card stack tight" data-testid="install-card" data-platform={where} aria-label={t("install.title")}>
+    <section class="card install-card stack tight" data-testid="install-card" data-platform={where}>
+      <Title />
       {where === "iphone" ? <IPhone link={link} close={<Close />} /> : <Android close={<Close />} />}
     </section>
   );
 }
 
-/** The same entry as a standing part of Account: always there, whatever was closed. */
+/**
+ * The same entry as a standing part of Account: always there, whatever was closed. On an iPhone it
+ * is a button, unless this phone itself has seen an item come in through the Share menu: then it
+ * says so, with the way to install again. Not there on an iPhone while the iPhone's entry is not out.
+ */
 export function InstallSection({ heading = "h2" }: { heading?: "h2" | "h3" }) {
   const where = platform();
   const H = heading;
-  const { devices } = useShortcut(canManage());
-  const link = useIcloud(where === "iphone");
-  const ready = devices && hasShortcut(devices) ? readyText(devices) : undefined;
+  const out = where !== "iphone" || iphoneEntryOn();
+  const here = where === "iphone" && out && savedOnce();
+  // The time of the last save is the account's shortcut's; it is only said on a phone that has seen it work.
+  const { devices } = useShortcut(here && canManage());
+  const link = useIcloud(where === "iphone" && out);
+  if (!out) return null;
   return (
     <section class="stack tight install-section" data-part="install" data-testid="install-section" data-platform={where}>
       <H class="label">{t("install.title")}</H>
       {where === "iphone" ? (
-        // While the list and the link are on their way nothing is drawn, so the button does not show and then change.
-        devices !== null && link !== undefined && <IPhone link={link} ready={ready} />
+        // While the link is on its way nothing is drawn, so the button does not show and then change.
+        link !== undefined && <IPhone link={link} ready={here ? readyText(devices) : undefined} />
       ) : where === "android" ? (
         <Android />
       ) : (
-        <>
-          {ready && <p class="small" data-testid="install-ready">{ready}</p>}
-          <p class="small" data-testid="install-desktop">{t("install.desktop", { host: location.host })}</p>
-        </>
+        <p class="small" data-testid="install-desktop">{t("install.desktop", { host: location.host })}</p>
       )}
     </section>
   );
