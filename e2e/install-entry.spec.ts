@@ -1004,8 +1004,8 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
   }
 
   for (const [lang, said] of [
-    ["zh", ["这张图片没存进去", "空间满了。删掉几条带图片或文件的，再回到刚才的地方重新存一次。", "去「今天」看看"]],
-    ["en", ["This image wasn’t saved", "Your storage is full. Delete a few items with images or files, then go back to where you were and save it again.", "Go to Today"]],
+    ["zh", ["这张图片没存进去", "空间满了。删掉一些带图片或文件的条目，再回到刚才的地方重新存一次。", "去「今天」看看"]],
+    ["en", ["This image wasn’t saved", "Your storage is full. Delete some items with images or files, then go back to where you were and save again.", "Go to Today"]],
   ] as const) {
     test(`a picture that came in without its bytes (the account had no room for it): the page does not say "saved" and does not name the entry; it says the picture was not saved and what to do, with one button to Today, and nothing about the empty entry (${lang})`, async ({ page, request }) => {
       await reset(request, { over_quota: true, account_lang: lang });

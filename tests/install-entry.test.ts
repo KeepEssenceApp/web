@@ -271,12 +271,14 @@ describe("install entry: the words", () => {
 
   it("what came in on the approval page is a picture without its bytes (no room): not \"saved\" and not the entry's name, but what happened, what to do, and the way to Today; nothing about the empty entry", () => {
     // User experience, 2026-12-05; the English is KE Market's (web#119, comment 7433686853). The small line about the
-    // empty entry in Today was taken out again the same day (user experience, by way of KE 排期中枢).
+    // empty entry in Today was taken out again the same day (user experience, by way of KE 排期中枢). The sentence was
+    // then set again, also that day and by the same way: 「一些…的条目」 where it said 「几条…的」, "some" where it said
+    // "a few", and "save again" where it said "save it again".
     expect(zh["install.no_room_title"]).toBe("这张图片没存进去");
-    expect(zh["install.no_room"]).toBe("空间满了。删掉几条带图片或文件的，再回到刚才的地方重新存一次。");
+    expect(zh["install.no_room"]).toBe("空间满了。删掉一些带图片或文件的条目，再回到刚才的地方重新存一次。");
     expect(zh["install.no_room_see"]).toBe("去「今天」看看");
     expect(en["install.no_room_title"]).toBe("This image wasn’t saved");
-    expect(en["install.no_room"]).toBe("Your storage is full. Delete a few items with images or files, then go back to where you were and save it again.");
+    expect(en["install.no_room"]).toBe("Your storage is full. Delete some items with images or files, then go back to where you were and save again.");
     expect(en["install.no_room_see"]).toBe("Go to Today");
     // Three keys and no more: the page says nothing of the empty entry, by its name or otherwise.
     const named = /^\s*content_unavailable: \{ zh: "([^"]+)", en: "([^"]+)" \}/m.exec(read("contract/openapi.yaml"))!;
