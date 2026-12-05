@@ -73,7 +73,7 @@ export const en: Record<keyof typeof zh, string> = {
   "inbox.save": "Save",
   "inbox.saving": "Saving…",
   "inbox.dont_save": "Don't save",
-  "inbox.too_large": "The file is larger than {mib} MiB",
+  "inbox.too_large": "The file is larger than {mib} MB",
   "inbox.bad_type": "This kind of file cannot be saved",
   "inbox.upload_failed": "The file could not be uploaded",
   "inbox.unsure": "Not sure whether this was saved. Saving it again will not add it twice.",

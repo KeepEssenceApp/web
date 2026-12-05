@@ -3,7 +3,7 @@ import { mib } from "../src/size";
 import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
 
-describe("QA #87: the size limit is written in the unit it is in", () => {
+describe("QA #87: the size limit is counted in MiB, and the sentence a person reads says MB", () => {
   it("3,145,728 bytes is 3 MiB; other limits keep one decimal, rounded down so that 'larger than N' is true of every refused file", () => {
     expect(mib(3145728)).toBe("3");
     expect(mib(5 * 1048576)).toBe("5");
@@ -13,10 +13,14 @@ describe("QA #87: the size limit is written in the unit it is in", () => {
     expect(mib(1)).toBe("0");
   });
 
-  it("the sentences say MiB in both languages, and never MB", () => {
+  // internal-qa#87, 2026-12-05: what a person reads says MB; the contract and the code keep MiB. Only the letters of
+  // the unit changed, so the number is still the one mib() gives.
+  it("the sentences say MB in both languages, and never MiB", () => {
     for (const text of [en["inbox.too_large"], zh["inbox.too_large"]]) {
-      expect(text).toContain("{mib} MiB");
-      expect(text).not.toMatch(/\bMB\b/);
+      expect(text).toContain("{mib} MB");
+      expect(text).not.toContain("MiB");
     }
+    expect(zh["inbox.too_large"].replace("{mib}", mib(3145728))).toBe("文件超过 3 MB");
+    expect(en["inbox.too_large"].replace("{mib}", mib(3145728))).toBe("The file is larger than 3 MB");
   });
 });

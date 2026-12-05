@@ -71,7 +71,7 @@ export const zh = {
   "inbox.save": "存入",
   "inbox.saving": "正在存入…",
   "inbox.dont_save": "不存入",
-  "inbox.too_large": "文件超过 {mib} MiB",
+  "inbox.too_large": "文件超过 {mib} MB",
   "inbox.bad_type": "这种文件存不了",
   "inbox.upload_failed": "文件没传上去",
   "inbox.unsure": "不确定有没有存入，再存一次不会重复。",
