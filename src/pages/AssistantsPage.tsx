@@ -3,6 +3,7 @@ import { api } from "../api";
 import { InstallSection } from "../components/InstallEntry";
 import { PageHead } from "../components/Shell";
 import { Split, opens } from "../components/Split";
+import { StorageUsed } from "../components/StorageUsed";
 import { Loading, State, Switch } from "../components/ui";
 import { ago, lang, setLang, t, type Key } from "../i18n";
 import { exportFileName, localDate, notesFileName, notesMarkdown } from "../export";
@@ -968,7 +969,7 @@ function Account() {
             <p class="quiet small">{t("account.sign_out_hint")}</p>
             {fail && <p class="bad small" role="alert">{fail}</p>}
           </section>
-          <YourData timeZone={s.timezone} />
+          <YourData timeZone={s.timezone} storage={s.storage} />
         </div>
       </div>
       <DeleteAccount email={s.email} />
@@ -977,7 +978,7 @@ function Account() {
 }
 
 /** The account's data as files: everything as JSON, and all notes as one Markdown file (QA #25). */
-function YourData({ timeZone }: { timeZone: string }) {
+function YourData({ timeZone, storage }: { timeZone: string; storage: Settings["storage"] }) {
   const [busy, run] = useBusy();
   const [done, setDone] = useState<string | null>(null);
   const saved = (name: string) => {
@@ -1011,6 +1012,7 @@ function YourData({ timeZone }: { timeZone: string }) {
   return (
     <section class="stack tight" data-part="data" data-testid="your-data">
       <h3 class="label">{t("account.data")}</h3>
+      <StorageUsed storage={storage} />
       <p class="small" data-testid="data-in">{t("account.data_in")}</p>
       <p class="quiet small" data-testid="data-out">{t("account.data_out")}</p>
       <div class="row wrap">

@@ -211,6 +211,8 @@ export interface Settings {
   email?: string;
   roles: Partial<Record<Role, string | null>>;
   calendar_image: { enabled: boolean; url?: string | null };
+  /** Bytes of files the account's storage counts, and how many it may hold (core#97). A core older than the field sends none. */
+  storage?: { used_bytes: number; quota_bytes: number };
 }
 export interface SettingsChange {
   rules?: string;
