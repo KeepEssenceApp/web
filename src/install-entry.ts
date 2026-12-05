@@ -136,6 +136,13 @@ export function showsCard(o: { platform: Platform; dismissed: boolean; saved: bo
  * newest system; making it true is the whole of letting it out.
  */
 export const IPHONE_ENTRY_DEFAULT = false;
+
+/**
+ * Whether "can't install it?" has its third part: installed, and the shortcut is not in the Share
+ * menu. Off until someone has seen what the menu's "Edit Actions" is called, and where it is, on
+ * the newest system.
+ */
+export const HELP_SHARE_MENU = false;
 /** The address parameter that turns it on or off for this device: `?install-entry=on`, `?install-entry=off`. */
 export const GATE_PARAM = "install-entry";
 const GATE = "ke.install.iphone";
