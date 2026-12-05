@@ -345,14 +345,19 @@ describe("install entry: the words", () => {
     expect("install.late" in en).toBe(false);
     for (const d of [zh, en] as Record<string, string>[]) {
       // Nor is anyone told to press the install button once more: each press is one more copy (web#136). What says to
-      // press again is about the file that is already downloaded.
+      // press again is about the file that is already downloaded. Where the Shortcuts app has several copies, the
+      // English says "once more" of the one install that comes after "Delete them all" (KE Market's words, web#143):
+      // that one phrase is let through, nothing else of the sentence.
       for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && k !== ALLOWED_LATE && k !== SAME_FILE)) {
-        expect(v, k).not.toMatch(/还没看到|不会丢|做错|再点一次|nothing is lost|nothing you did|once more/i);
+        expect(k === "install.several" ? v.replace("Delete them all, then install it once more", "") : v, k).not.toMatch(/还没看到|不会丢|做错|再点一次|nothing is lost|nothing you did|once more/i);
       }
     }
-    // The late card has no large button, and installing again is not in view on it: it is inside the fold.
+    // The late card has no large button, and installing again is not in view on it: it is inside the fold. (A phone
+    // that has it was dealt with before: it never gets the late card.)
     const card = read("src/components/InstallEntry.tsx");
-    expect(card).toMatch(/if \(late && !ready\) \{/);
+    expect(card).toMatch(/if \(late\) \{/);
+    expect(card.indexOf("if (ready) {")).toBeGreaterThan(-1);
+    expect(card.indexOf("if (ready) {")).toBeLessThan(card.indexOf("if (late) {"));
     expect(card).not.toMatch(/install\.late"/);
     expect(card).not.toContain("install-late-foot");
   });
@@ -375,26 +380,28 @@ describe("install entry: the words", () => {
   it("someone who has it already is told, small and under the button, not to install it: until the button was pressed, in the standing part until this phone has seen it work, and on the late card where installing again was", () => {
     const HAVE_IT = "install.have_it" as const;
     expect(zh[HAVE_IT]).toBe("已经装过？不用再装。分享菜单里选「存入 KeepEssence」就行。");
-    expect(en[HAVE_IT]).toBe("Already installed? No need to install it again. Just choose “存入 KeepEssence” in the Share menu.");
+    expect(en[HAVE_IT]).toBe("Already installed? No need to install it again. Just choose “存入 KeepEssence” in the share menu.");
     expect(zh[HAVE_IT]).toContain(`「${SHORTCUT_NAME}」`);
     expect(en[HAVE_IT]).toContain(`“${SHORTCUT_NAME}”`);
     expect(entry()).toContain('const HaveIt = () => <p class="small" data-testid="install-have-it">{t("install.have_it")}</p>;');
-    // Under the button: not once it was pressed (the card then says what comes next), and not once this phone has it.
-    expect(stretch(...IPHONE_PART)).toMatch(/<div class="row wrap">\{main\}<\/div>\s*\{!ready && !waits && <HaveIt \/>\}/);
+    // Under the button: not once it was pressed (the card then says what comes next). A phone that has it has no button and no such line.
+    expect(stretch(...IPHONE_PART)).toMatch(/<div class="row wrap">\{main\}<\/div>\s*\{!waits && <HaveIt \/>\}/);
     expect(entry().match(/<HaveIt \/>/g)).toHaveLength(2);
     // The standing part is never told that the button was pressed, so it has the line until this phone has seen it work.
     expect(stretch(...SECTION_PART)).not.toContain("waits");
   });
 
-  // The next three were set word for word by user experience (web#136); the English of all of these is a first draft, for KE Market to go over.
+  // The next three were set word for word by user experience (web#136); the English of these, and of the line for someone
+  // who has it, is KE Market's (web#136 comment 7438875965, web#143).
   const FIRST_ASKS = "install.first_asks" as const;
   const CARRY_ON = "install.carry_on" as const;
   const SEVERAL = "install.several" as const;
 
   it("an iPhone that has not seen it work is told what the phone asks the first time, and which answer to give: the one that agrees, and of two the one with \"Always\"", () => {
     expect(zh[FIRST_ASKS]).toBe("这是新做好的。第一次用，iPhone 会问你几次，每次都点同意的那个；有两个同意可选时，点带「始终」（Always）的那个。");
-    expect(en[FIRST_ASKS]).toBe("This is new. The first time, your iPhone will ask a few times. Tap the button that agrees each time; if there are two, pick the one that says “Always”.");
-    // Not "tap Allow": the first box's button reads OK, and of the second box's two, "Allow Once" has the phone ask again each time.
+    expect(en[FIRST_ASKS]).toBe("This is new. The first time you use it, your iPhone will ask a few times. Say yes each time. If there are two ways to say yes, pick the one with “Always”.");
+    // Not "tap Allow": the first box's button reads OK, and of the second box's two, "Allow Once" has the phone ask again each
+    // time. The English names no button at all ("say yes"): OK, Allow and Always Allow are each a yes.
     expect(zh[FIRST_ASKS]).not.toMatch(/允许/);
     expect(en[FIRST_ASKS]).not.toMatch(/\ballow/i);
     // On the page the marks are 「」; 『』 is only for a quotation inside another.
@@ -404,7 +411,7 @@ describe("install entry: the words", () => {
   it("that line is small, under the button of the standing part in Account and nowhere else: not once this phone has it, not in the card on Today, not on an Android phone", () => {
     expect(entry()).toContain('const Asks = () => <p class="small" data-testid="install-asks">{t("install.first_asks")}</p>;');
     // Under the button and the line for someone who has it, above "can't install it?".
-    expect(stretch(...IPHONE_PART)).toMatch(/\{!ready && !waits && <HaveIt \/>\}\s*\{asks && !ready && <Asks \/>\}\s*<Help open=\{downloaded\} close=\{close\}>/);
+    expect(stretch(...IPHONE_PART)).toMatch(/\{!waits && <HaveIt \/>\}\s*\{asks && <Asks \/>\}\s*<Help open=\{downloaded\} close=\{close\}>/);
     expect(entry().match(/<Asks \/>/g)).toHaveLength(1);
     // The standing part asks for it; the card on Today draws the same piece without, in each of its looks.
     expect(stretch(...SECTION_PART)).toContain("link !== undefined && <IPhone link={link} ready={here ? readyText(devices) : undefined} asks />");
@@ -417,10 +424,10 @@ describe("install entry: the words", () => {
 
   it("shared and nothing came in: under the sentence, small, that running the shortcut from the Shortcuts app carries on with the save, and then what to do when that app has several copies; on the late card and on the approval page, and nowhere else", () => {
     expect(zh[CARRY_ON]).toBe("没存进去？打开「快捷指令」，点一下「存入 KeepEssence」，它会接着存。");
-    expect(en[CARRY_ON]).toBe("Not saved? Open the Shortcuts app and tap “存入 KeepEssence”. It will carry on and save it.");
+    expect(en[CARRY_ON]).toBe("Not saved? Open the Shortcuts app and tap “存入 KeepEssence”. It will pick up where it left off and finish saving.");
     // The one place that says to delete: all the copies, so that the one installed after is the only one.
     expect(zh[SEVERAL]).toBe("快捷指令里有好几条「存入 KeepEssence」？把它们都删掉，再装一次，只留一条就好。");
-    expect(en[SEVERAL]).toBe("Several “存入 KeepEssence” in the Shortcuts app? Delete them all, install it again, and keep just the one.");
+    expect(en[SEVERAL]).toBe("More than one “存入 KeepEssence” in the Shortcuts app? Delete them all, then install it once more so there’s just one.");
     // The shortcut is under its one name in the Shortcuts app, in either language.
     for (const k of [CARRY_ON, SEVERAL] as const) {
       expect(zh[k], k).toContain(`「${SHORTCUT_NAME}」`);
@@ -439,9 +446,12 @@ describe("install entry: the words", () => {
     expect(HELP_SHARE_MENU).toBe(false);
   });
 
-  it("nobody is sent looking for a Replace button, told to share a second time, or told to delete an older one", () => {
+  // The one line that says to delete the old one: inside the fold of a phone that has it, for someone who needs to
+  // install it again. Set word for word by user experience (web#142).
+  const READY_AGAIN = "install.ready_again" as const;
+  it("nobody is sent looking for a Replace button, told to share a second time, or told to delete an older one; but for the one line for installing again on a phone that has it", () => {
     for (const d of [zh, en] as Record<string, string>[]) {
-      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && k !== ALLOWED_LATE)) {
+      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && k !== ALLOWED_LATE && k !== READY_AGAIN)) {
         expect(v, k).not.toMatch(/替换|再分享一次|旧版|旧的那条|\breplace\b|share once more|older version/i);
       }
     }
@@ -452,7 +462,41 @@ describe("install entry: the words", () => {
   it("what is installed is said of this phone, never of the account", () => {
     expect(zh["install.ready_here"]).toBe("这部手机已经装好。");
     expect(zh["install.ready_here_last"]).toBe("这部手机已经装好，最近一次存入是{when}。");
-    expect(zh["install.update"]).toBe("重新安装");
+  });
+
+  // ------------------------------------------------------------ web#142: a phone that has it is not shown a button that installs once more
+  it("this phone has it: no button; the fold asks \"having trouble?\" and holds one line for installing again, which says to delete the old one first", () => {
+    expect(zh["install.ready_help"]).toBe("遇到问题？");
+    expect(zh[READY_AGAIN]).toBe("需要重装？先在「快捷指令」里把旧的那条删掉，再装一次。");
+    // KE Market's English (web#142 comment 7439616618).
+    expect(en["install.ready_help"]).toBe("Having trouble?");
+    expect(en[READY_AGAIN]).toBe("Need to reinstall? First delete the old one in the Shortcuts app, then install it again.");
+    // The button's words went with the button.
+    expect("install.update" in zh).toBe(false);
+    expect("install.update" in en).toBe(false);
+    for (const d of [zh, en] as Record<string, string>[]) for (const v of Object.values(d)) expect(v).not.toMatch(/^(重新安装|Install again)$/);
+    // Decided before anything else is drawn: the sentence and the fold, and nothing that is a button.
+    const part = stretch(...IPHONE_PART);
+    const from = part.indexOf("if (ready) {");
+    const to = part.indexOf("const main = ");
+    expect(from).toBeGreaterThan(-1);
+    expect(to).toBeGreaterThan(from);
+    const ready = part.slice(from, to);
+    expect(ready).not.toMatch(/install-main|class="btn|<Download |install\.button|<HaveIt|<Asks/);
+    expect(ready).toMatch(/<p class="small install-ready" data-testid="install-ready">\{ready\}<\/p>\s*<Help title=\{t\("install\.ready_help"\)\} open=\{downloaded\} close=\{close\}>/);
+    // Only a press of the line installs: by Apple's link where the site has one, by the file otherwise. The press is
+    // heard after the browser has acted on the tap, and the line has a key of its own, as the late card's line has.
+    expect(ready).toContain('const reinstall = { key: "reinstall", class: "link small install-again", "data-testid": "install-reinstall", children: t("install.ready_again") };');
+    expect(ready).toMatch(/\{link \? \(\s*<a \{\.\.\.reinstall\} href=\{link\} data-way="icloud" onClick=\{after\(press\)\} \/>\s*\) : \(\s*<a \{\.\.\.reinstall\} href=\{SHORTCUT_PATH\} download=\{SHORTCUT_FILE\} data-way="download" onClick=\{after\(download\)\} \/>\s*\)\}/);
+    expect(entry().match(/\{\.\.\.reinstall\}/g)).toHaveLength(2);
+    // Where the downloaded file is, is said once it was downloaded and not before; it is the sentence that sends nobody to a second download.
+    expect(ready).toMatch(/\{downloaded && \(\s*<>\s*<p class="small" data-testid="install-reinstall-file">\{t\("install\.help_tap_only"\)\}<\/p>/);
+    expect(ready).not.toMatch(/install\.help_tap"|install\.help_tap_title|install-alt/);
+    // Every other look of the fold asks "can't install it?", as it did.
+    expect(entry().match(/<Help title=/g)).toHaveLength(1);
+    expect(entry()).toContain('<summary class="quiet small">{title ?? t("install.help")}</summary>');
+    expect(zh["install.help"]).toBe("装不上？");
+    expect(en["install.help"]).toBe("Can’t install it?");
   });
 
   it("the approval page's sentence is among the install words, in both languages", () => {
@@ -549,11 +593,11 @@ describe("install entry: what is inside \"can't install it?\" on an iPhone", () 
     expect(fill(en["install.help_tap_title"], e)).toBe("Tapped “Install on iPhone” and nothing happened");
     expect(fill(en["install.help_tap"], e)).toBe("Nothing happened? Tap “Download the install file” below, then tap the download arrow next to the address bar and open the file you just downloaded.");
     expect(en["install.help_empty_title"]).toBe("It opened to an empty Shortcuts list");
-    expect(en["install.help_empty"]).toBe("It didn’t install, and you did nothing wrong. Go back to Safari, tap the download arrow next to the address bar, and tap that same file again. There’s no need for a second download.");
+    expect(en["install.help_empty"]).toBe("It didn’t install, and it’s nothing you did. Go back to Safari, tap the download arrow next to the address bar, and tap that same file again. There’s no need for a second download.");
     // The Share menu shows the shortcut under its one name, in either language.
     expect(fill(en["install.help_share_title"], e)).toBe("Installed, but “存入 KeepEssence” isn’t in the share menu");
     expect(fill(en["install.help_share"], e)).toBe("Scroll to the bottom of the share menu, tap “Edit Actions”, and add “存入 KeepEssence”.");
-    // The button's name is whatever the button says where the fold is drawn ("install again" in Account), not a word of its own.
+    // The button's name is what the button says, not a word of its own.
     expect(card).toContain('t("install.help_tap_title", { button: label })');
     expect(card).toContain('<HelpPart id="empty" title={t("install.help_empty_title")}>{t("install.help_empty")}</HelpPart>');
     for (const d of [zh, en] as Record<string, string>[]) expect(d["install.help_empty"]).not.toContain("{");

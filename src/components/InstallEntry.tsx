@@ -225,8 +225,11 @@ function useIcloud(on: boolean): string | null | undefined {
   return link;
 }
 
-/** The folded part under the button: closed until asked for; `open` opens it (the button was pressed and what comes next is in here). */
-function Help({ open = false, close, children }: { open?: boolean; close?: ComponentChildren; children: ComponentChildren }) {
+/**
+ * The folded part under the button: closed until asked for; `open` opens it (the button was pressed and what comes
+ * next is in here). Its line asks "can't install it?", or what it is given (`title`) where that is not the question.
+ */
+function Help({ open = false, close, title, children }: { open?: boolean; close?: ComponentChildren; title?: string; children: ComponentChildren }) {
   const box = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (!open || !box.current) return;
@@ -238,7 +241,7 @@ function Help({ open = false, close, children }: { open?: boolean; close?: Compo
       {/* "Not now" sits on the fold's own line, at its other end. */}
       {close}
       <details class="install-help" ref={box} data-testid="install-help">
-        <summary class="quiet small">{t("install.help")}</summary>
+        <summary class="quiet small">{title ?? t("install.help")}</summary>
         <div class="stack tight">{children}</div>
       </details>
     </div>
@@ -278,7 +281,10 @@ function Download({ cls, id, label, onPress }: { cls: string; id: string; label:
 
 /**
  * The iPhone's part. Not installed: one sentence and one large button. Seen to work on this phone
- * (`ready`, in Account): the sentence that says so, and the way to install again. The button is
+ * (`ready`, in Account): the sentence that says so and no button (web#142): someone who has it is
+ * not shown a button that downloads one more copy. The fold there asks "having trouble?" and holds
+ * one line, for someone who needs to install it again: delete the old one first; only a press of
+ * that line downloads, and then the fold says where the downloaded file is. The button is
  * Apple's share link when the site has one (`link`); otherwise it downloads the file. Under it
  * there is only the fold: what to do when the button did nothing (with the other way to install
  * where there is one), what an empty Shortcuts list means, and a way to tell us. Pressing a button
@@ -297,8 +303,7 @@ function Download({ cls, id, label, onPress }: { cls: string; id: string; label:
  * the fold, said to be for someone whose Shortcuts app does not have it.
  */
 function IPhone({ link, ready, waits, late, close, asks }: { link: string | null; ready?: string; waits?: boolean; late?: boolean; close?: ComponentChildren; asks?: boolean }) {
-  const label = ready ? t("install.update") : t("install.button");
-  const cls = ready ? "btn quiet small" : "btn install-button";
+  const label = t("install.button");
   const [downloaded, setDownloaded] = useState(false);
   // When the button was pressed is kept on this device: what comes in after it is the first save.
   const press = () => notePressed();
@@ -306,19 +311,44 @@ function IPhone({ link, ready, waits, late, close, asks }: { link: string | null
     press();
     setDownloaded(true);
   };
+  // For a line inside the fold that installs. A press is heard just after the browser has acted on the tap, not
+  // before: what is drawn changes as soon as one is heard (the late card is drawn anew without its line; the fold of
+  // a phone that has it gets more lines), so the browser would find the line gone, or another link in its place,
+  // when it came to follow the link or begin the download. (Where the link leads away and the page is gone first,
+  // the press that brought the card here is still the one kept on the device.)
+  const after = (act: () => void) => () => void window.setTimeout(act);
+  if (ready) {
+    // Its own key, as the late card's line below: it is not made over into another link of the fold.
+    const reinstall = { key: "reinstall", class: "link small install-again", "data-testid": "install-reinstall", children: t("install.ready_again") };
+    return (
+      <>
+        <p class="small install-ready" data-testid="install-ready">{ready}</p>
+        <Help title={t("install.ready_help")} open={downloaded} close={close}>
+          {link ? (
+            <a {...reinstall} href={link} data-way="icloud" onClick={after(press)} />
+          ) : (
+            <a {...reinstall} href={SHORTCUT_PATH} download={SHORTCUT_FILE} data-way="download" onClick={after(download)} />
+          )}
+          {/* The file was downloaded and the owner is still here: where it is, what an empty Shortcuts list means, and a way to tell us, as under the button elsewhere. */}
+          {downloaded && (
+            <>
+              <p class="small" data-testid="install-reinstall-file">{t("install.help_tap_only")}</p>
+              <HelpPart id="empty" title={t("install.help_empty_title")}>{t("install.help_empty")}</HelpPart>
+              <a class="link small install-help-more" href="/feedback" data-testid="install-help-more">{t("install.help_more")}</a>
+            </>
+          )}
+        </Help>
+      </>
+    );
+  }
   const main = link ? (
-    <a class={cls} href={link} data-testid="install-main" data-way="icloud" onClick={press}>{label}</a>
+    <a class="btn install-button" href={link} data-testid="install-main" data-way="icloud" onClick={press}>{label}</a>
   ) : (
-    <Download cls={cls} id="install-main" label={label} onPress={download} />
+    <Download cls="btn install-button" id="install-main" label={label} onPress={download} />
   );
-  if (late && !ready) {
+  if (late) {
     // Its own key: when the card is drawn anew this line goes, and is not made over into another link of the fold.
     const again = { key: "again", class: "link small install-again", "data-testid": "install-again", children: t("install.again") };
-    // A press is heard just after the browser has acted on the tap, not before: the card is drawn anew as soon as one
-    // is heard, and this line is not in what it becomes, so the browser would find it gone, or another link in its
-    // place, when it came to follow the link or begin the download. (Where the link leads away and the page is gone
-    // first, the press that brought the card here is still the one kept on the device.)
-    const after = (act: () => void) => () => void window.setTimeout(act);
     return (
       <>
         <p class="install-pitch" role="status" data-testid="install-late">{t("install.next")}</p>
@@ -337,16 +367,14 @@ function IPhone({ link, ready, waits, late, close, asks }: { link: string | null
   }
   return (
     <>
-      {ready ? (
-        <p class="small install-ready" data-testid="install-ready">{ready}</p>
-      ) : waits ? (
+      {waits ? (
         <p class="install-pitch" data-testid="install-next">{t("install.next")}</p>
       ) : (
         <p class="install-pitch">{t("install.pitch")}</p>
       )}
       <div class="row wrap">{main}</div>
-      {!ready && !waits && <HaveIt />}
-      {asks && !ready && <Asks />}
+      {!waits && <HaveIt />}
+      {asks && <Asks />}
       <Help open={downloaded} close={close}>
         {/* The button did nothing. Where the button is Apple's link, the other way is the file, right under this part; where the button is the file itself, there is no other way to name. */}
         <HelpPart id="tap" title={t("install.help_tap_title", { button: label })}>
@@ -605,7 +633,7 @@ export function InstallCard() {
  * The same entry as a standing part of Account: always there, whatever was closed. On an iPhone it
  * is a button, with small lines under it for someone who has it already and about what the phone
  * asks the first time, unless this phone itself has seen an item come in through the Share menu:
- * then it says so, with the way to install again. It is there on an iPhone that was told nothing,
+ * then it says so and has no button; installing again is a line in its fold. It is there on an iPhone that was told nothing,
  * unlike the card; only a device told off by the address is without it (`iphoneSectionOn`).
  */
 export function InstallSection({ heading = "h2" }: { heading?: "h2" | "h3" }) {
