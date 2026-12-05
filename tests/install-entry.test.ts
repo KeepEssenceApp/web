@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { PRIMARY_WAY, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, hasShortcut, importHref, otherWay, platformOf, showsCard } from "../src/install-entry";
+import { LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, hasShortcut, icloudOf, lastUsed, newestSince, platformOf, shortcutSince, showsCard } from "../src/install-entry";
 import { zh } from "../src/i18n/zh";
 import { en } from "../src/i18n/en";
 import type { Device } from "../src/types";
@@ -37,34 +37,38 @@ describe("install entry: the two links", () => {
     expect(read("src/i18n/shortcut.ts")).toContain(`export const SHORTCUT_NAME = "${SHORTCUT_NAME}";`);
   });
 
-  it("the import address carries the file's absolute address on the page's own origin, and the name, both escaped", () => {
-    const href = importHref("https://keepessence.app");
-    expect(href.startsWith("shortcuts://import-shortcut?")).toBe(true);
-    const q = new URLSearchParams(href.slice(href.indexOf("?") + 1));
-    expect([...q.keys()]).toEqual(["url", "name"]);
-    expect(q.get("name")).toBe("存入 KeepEssence");
-    // What Shortcuts is handed is itself a well-formed address: no bare space, no bare Chinese character.
-    const file = q.get("url")!;
-    expect(file).toBe("https://keepessence.app/ios/%E5%AD%98%E5%85%A5%20KeepEssence.shortcut");
-    expect(decodeURIComponent(new URL(file).pathname)).toBe(SHORTCUT_PATH);
-    // Nothing in the outer address is left unescaped.
-    expect(href).toMatch(/^shortcuts:\/\/import-shortcut\?url=[A-Za-z0-9%._~-]+&name=[A-Za-z0-9%._~-]+$/);
+  it("Apple's share link is taken from what the site published only when it is one: https, www.icloud.com, under /shortcuts/", () => {
+    const real = "https://www.icloud.com/shortcuts/0123456789abcdef0123456789abcdef";
+    expect(icloudOf({ schema: 1, icloud: real })).toBe(real);
+    // The field is optional: without it, or with the file unreadable, there is none.
+    expect(icloudOf(JSON.parse(read("public/ios/latest.json")))).toBeNull();
+    expect(icloudOf({ schema: 1 })).toBeNull();
+    expect(icloudOf(null)).toBeNull();
+    expect(icloudOf("https://www.icloud.com/shortcuts/abc")).toBeNull();
+    for (const bad of [
+      "", 7, null, {}, "not an address",
+      "http://www.icloud.com/shortcuts/abc",
+      "https://icloud.com.example.org/shortcuts/abc",
+      "https://www.icloud.com.example.org/shortcuts/abc",
+      "https://example.org/?https://www.icloud.com/shortcuts/abc",
+      "https://www.icloud.com/shortcuts/",
+      "https://www.icloud.com/notes/abc",
+      "https://www.icloud.com/shortcuts/abc/../../notes",
+      "https://user@www.icloud.com/shortcuts/abc",
+      "https://www.icloud.com:8443/shortcuts/abc",
+      "javascript:alert(1)//https://www.icloud.com/shortcuts/abc",
+      "shortcuts://import-shortcut?url=x",
+    ]) expect(icloudOf({ icloud: bad }), String(bad)).toBeNull();
   });
 
-  it("follows the origin it is given: another host, a port, a trailing slash", () => {
-    const file = (origin: string) => new URLSearchParams(importHref(origin).split("?")[1]).get("url")!;
-    expect(file("https://staging.example.org:8443")).toBe("https://staging.example.org:8443/ios/%E5%AD%98%E5%85%A5%20KeepEssence.shortcut");
-    expect(file("http://127.0.0.1:8803/")).toBe("http://127.0.0.1:8803/ios/%E5%AD%98%E5%85%A5%20KeepEssence.shortcut");
-    expect(read("src/install-entry.ts")).not.toMatch(/keepessence\.app/);
-    expect(read("src/components/InstallEntry.tsx")).not.toMatch(/keepessence\.app/);
-  });
-
-  it("the main way is one of the two, and the other one is the small link", () => {
-    expect(["import", "download"]).toContain(PRIMARY_WAY);
-    expect(otherWay("import")).toBe("download");
-    expect(otherWay("download")).toBe("import");
-    // One line to swap them.
-    expect(read("src/install-entry.ts").match(/^export const PRIMARY_WAY: Way = "(import|download)";$/gm)).toHaveLength(1);
+  it("reads the site's own latest.json, writes no host, and no longer knows the address that opens the Shortcuts app", () => {
+    expect(LATEST_PATH).toBe("/ios/latest.json");
+    for (const file of ["src/install-entry.ts", "src/components/InstallEntry.tsx"]) {
+      expect(read(file), file).not.toMatch(/keepessence\.app/);
+      expect(read(file), file).not.toMatch(/shortcuts:\/\/|import-shortcut/);
+    }
+    // The share link is not written here: it comes with what the site published.
+    expect(read("src/components/InstallEntry.tsx")).not.toMatch(/icloud\.com/);
   });
 });
 
@@ -78,21 +82,78 @@ describe("install entry: when Today shows the card", () => {
     expect(hasShortcut([device({ category: "assistant" })])).toBe(false);
   });
 
-  const base = { dismissed: false, shortcut: false as boolean | null, installed: false };
+  const base = { dismissed: false, saved: false, installed: false };
   it("never on a computer", () => {
     expect(showsCard({ ...base, platform: "desktop" })).toBe(false);
   });
-  it("iPhone: shown; gone once closed, gone once the account has a shortcut, and not shown while that is not known yet", () => {
+  it("iPhone: shown; gone once closed on this device, and once this device has seen the first item come in", () => {
     expect(showsCard({ ...base, platform: "iphone" })).toBe(true);
     expect(showsCard({ ...base, platform: "iphone", dismissed: true })).toBe(false);
-    expect(showsCard({ ...base, platform: "iphone", shortcut: true })).toBe(false);
-    expect(showsCard({ ...base, platform: "iphone", shortcut: null })).toBe(false);
+    expect(showsCard({ ...base, platform: "iphone", saved: true })).toBe(false);
   });
-  it("Android: shown; gone once closed or when the page runs as the installed app; a shortcut on the account does not hide it", () => {
+  it("Android: shown; gone once closed, once seen to work, or when the page runs as the installed app", () => {
     expect(showsCard({ ...base, platform: "android" })).toBe(true);
     expect(showsCard({ ...base, platform: "android", dismissed: true })).toBe(false);
+    expect(showsCard({ ...base, platform: "android", saved: true })).toBe(false);
     expect(showsCard({ ...base, platform: "android", installed: true })).toBe(false);
-    expect(showsCard({ ...base, platform: "android", shortcut: true })).toBe(true);
+  });
+  it("what the account has among its devices is not asked: it is not one of the things the card goes by", () => {
+    expect(read("src/install-entry.ts")).toMatch(/export function showsCard\(o: \{ platform: Platform; dismissed: boolean; saved: boolean; installed: boolean \}\)/);
+  });
+});
+
+describe("install entry: what it says once installed", () => {
+  it("takes the newest use among the account's shortcuts, and only theirs", () => {
+    expect(lastUsed([])).toBeNull();
+    expect(lastUsed([device({ client: "shortcut" })])).toBeNull();
+    expect(lastUsed([device({ client: "web", last_used_at: "2026-12-05T09:00:00Z" })])).toBeNull();
+    expect(
+      lastUsed([
+        device({ id: "a", client: "shortcut", last_used_at: "2026-12-03T01:00:00Z" }),
+        device({ id: "b", client: "shortcut", last_used_at: "2026-12-05T02:32:00Z" }),
+        device({ id: "c", client: "web", last_used_at: "2026-12-05T08:00:00Z" }),
+      ]),
+    ).toBe("2026-12-05T02:32:00Z");
+  });
+
+  it("names the day by the calendar of the account's time zone, not by hours passed", () => {
+    const now = new Date("2026-12-05T02:00:00Z"); // 10:00 on the 5th in Shanghai
+    expect(dayOf("2026-12-04T16:30:00Z", now, "Asia/Shanghai")).toBe("today"); // 00:30 on the 5th
+    expect(dayOf("2026-12-04T15:30:00Z", now, "Asia/Shanghai")).toBe("yesterday"); // 23:30 on the 4th
+    expect(dayOf("2026-12-03T15:30:00Z", now, "Asia/Shanghai")).toBe("earlier");
+    // The same moments in another zone fall on other days.
+    expect(dayOf("2026-12-04T16:30:00Z", now, "UTC")).toBe("yesterday");
+    // A zone the browser does not know does not break the sentence.
+    expect(["today", "yesterday", "earlier"]).toContain(dayOf("2026-12-05T01:00:00Z", now, "Not/AZone"));
+  });
+});
+
+describe("install entry: what happened since the button was pressed", () => {
+  const web = device({ id: "w", client: "web", created_at: "2026-12-05T02:00:30Z", last_used_at: "2026-12-05T02:00:40Z" });
+  const sc = (over: Partial<Device> = {}) => device({ id: "s", client: "shortcut", created_at: "2026-12-01T00:00:00Z", last_used_at: null, ...over });
+  const pressed = "2026-12-05T02:00:00.000Z";
+  it("a shortcut used since then is used, whether it is new or was there before (an update)", () => {
+    expect(shortcutSince([sc({ created_at: "2026-12-05T02:01:00.000Z", last_used_at: "2026-12-05T02:02:00.000Z" })], pressed)).toBe("used");
+    expect(shortcutSince([sc({ last_used_at: "2026-12-05T02:02:00.000Z" })], pressed)).toBe("used");
+  });
+  it("one added since then that has not been used is new", () => {
+    expect(shortcutSince([sc({ created_at: "2026-12-05T02:01:00.000Z" })], pressed)).toBe("new");
+  });
+  it("nothing: no shortcut, one from before that was last used before, or another kind of device added and used since", () => {
+    expect(shortcutSince([], pressed)).toBeNull();
+    expect(shortcutSince([sc({ last_used_at: "2026-12-05T01:59:00.000Z" })], pressed)).toBeNull();
+    expect(shortcutSince([web], pressed)).toBeNull();
+  });
+  it("the item shown is the newest that came in since the last look, or none", () => {
+    const items = [
+      { id: "old", created_at: "2026-12-05T01:00:00.000Z" },
+      { id: "a", created_at: "2026-12-05T02:00:05.000Z" },
+      { id: "b", created_at: "2026-12-05T02:00:09.000Z" },
+    ];
+    expect(newestSince(items, "2026-12-05T02:00:00.000Z")?.id).toBe("b");
+    expect(newestSince(items, "2026-12-05T02:00:06.000Z")?.id).toBe("b");
+    expect(newestSince(items, "2026-12-05T02:01:00.000Z")).toBeNull();
+    expect(newestSince([], "2026-12-05T02:00:00.000Z")).toBeNull();
   });
 });
 
@@ -107,5 +168,20 @@ describe("install entry: the words", () => {
     }
     expect(zh["install.desktop"]).toContain("{host}");
     expect(en["install.desktop"]).toContain("{host}");
+  });
+  it("says nothing technical: no revision, no file ending, no signing, no PR or repository", () => {
+    for (const d of [zh, en] as Record<string, string>[]) {
+      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install."))) {
+        expect(v, k).not.toMatch(/\br\d+(\.\d+)*\b|\.shortcut|shortcuts:\/\/|签名|\bsign(ed|ing|ature)?\b|\bPR\b|#\d+|KeepEssenceApp|github|\bURL\b|\bscheme\b|PWA/i);
+      }
+    }
+  });
+
+  it("the card is one sentence and one button: the sentence and the button's words are short", () => {
+    expect(zh["install.pitch"].length).toBeLessThanOrEqual(40);
+    expect(zh["install.button"].length).toBeLessThanOrEqual(8);
+    // What an older version's owner is told does not name a version.
+    expect(zh["install.ios_step3"]).toBe("以前装过旧版的，装好后把旧的那条删掉。");
+    expect(zh["install.ready_last"]).toBe("已经装好，最近一次存入是{when}。");
   });
 });
