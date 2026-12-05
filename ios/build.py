@@ -38,7 +38,15 @@ r7.4 (KE Project, internal-qa#132 c7352397634): the date in the last-result reco
 (action 16) takes the current date as a one-attachment text token string, as the Shortcuts
 editor writes it; the bare token attachment of r7–r7.3 formatted to an empty string (simulator,
 internal-qa#132 c7352320042). It refers
-to the same Date output. Nothing else changes apart from the revision number."""
+to the same Date output. Nothing else changes apart from the revision number.
+r7.5 (KE v2 cto, 2026-12-05): r5–r7.4 kept their files in the Shortcuts folder, which exists only
+in iCloud Drive; on an iPhone with no iCloud account or with iCloud Drive off, the first file
+action (and every later one, reading or saving) ended the run with "The file doesn't exist"
+before anything was sent (first real run of r7.4, iOS 26.0 simulator, action 57). The files now
+live on the phone itself, in On My iPhone › KeepEssence, which every iPhone has; iOS asks once
+whether the shortcut may use that folder. Files written by r5–r7.4 are not read, so a phone that
+approved an earlier revision approves once more. The import question is gone: a fresh import
+always starts with 画面."""
 import argparse
 from contextlib import contextmanager
 import hashlib
@@ -87,12 +95,10 @@ KEY_FAILED = "系统未能生成这次存入的编号。请再运行一次。"
 REFUSED = "未保存：KeepEssence 拒绝了这次存入。"
 DEBUG_NAME = "存入 KeepEssence 调试"
 # What a run without a URL from iOS saves: the first Text action of either shortcut (the
-# preset). Edited in the Shortcuts app; a fresh import takes what is typed in the import
-# question, or 画面 if it is skipped. Anything other than 剪贴板 or 询问 means 画面.
+# preset). Edited in the Shortcuts app; a fresh import starts with 画面 (r7.5: no import
+# question). Anything other than 剪贴板 or 询问 means 画面.
 NO_URL_DEFAULT = "画面"
 PRESETS = ("画面", "剪贴板", "询问")
-# Import question (KE Project c7346154721): a convenience only. If iOS skips it, the preset stays 画面.
-NO_URL_QUESTION = "没收到链接时（比如轻点背面）存什么？只填一个词：画面（默认，存当前画面）、剪贴板（存剪贴板里的链接）或询问（每次让你选）。"
 NO_CLIP_LINK = "剪贴板里没有链接，没有存入。"
 # Preset 剪贴板 only: a duplicate is said in both shortcuts, or an old clipboard link would be
 # "saved" again and again without a word.
@@ -108,12 +114,43 @@ AUTH = "第一次使用或原授权已失效。请在浏览器登录并允许「
 # r7.3: the reminder's second half follows the preset in effect (无网址时, already normalised, so
 # an invalid preset reads as 画面) and lists only the other two.
 AUTH_PRESET = {
-    "画面": "以后没收到链接时（比如轻点背面），会存当前画面。要改成剪贴板或每次询问，在『快捷指令』App 里打开这条指令，改第一行的字。",
-    "剪贴板": "以后没收到链接时（比如轻点背面），会存剪贴板里的链接。要改成画面或每次询问，在『快捷指令』App 里打开这条指令，改第一行的字。",
-    "询问": "以后没收到链接时（比如轻点背面），会每次让你选存什么。要改成画面或剪贴板，在『快捷指令』App 里打开这条指令，改第一行的字。",
+    "画面": "以后没收到链接时（比如轻点背面），会存当前画面。要改成剪贴板或每次询问，在「快捷指令」App 里打开这条指令，改第一行的字。",
+    "剪贴板": "以后没收到链接时（比如轻点背面），会存剪贴板里的链接。要改成画面或每次询问，在「快捷指令」App 里打开这条指令，改第一行的字。",
+    "询问": "以后没收到链接时（比如轻点背面），会每次让你选存什么。要改成画面或剪贴板，在「快捷指令」App 里打开这条指令，改第一行的字。",
 }
 # The second action's last sentence (both shortcuts).
-REIMPORT = "只改本指令；重新导入时，导入问题里填的字就是新预设，跳过就是画面。"
+REIMPORT = "只改本指令；重新下载导入后，这个字回到画面。"
+# r7.5: where the shortcut keeps its own files. Files' local storage ("On My iPhone") is on every
+# iPhone; the Shortcuts folder (the default of the file actions, used by r5–r7.4) is an iCloud
+# Drive container and does not exist without iCloud. Written as the Shortcuts editor writes a
+# folder parameter; the subfolder is made by the first save.
+LOCAL_FILES = {"fileLocation": {"WFFileLocationType": "LocalStorage",
+                                "fileProviderDomainID": "com.apple.FileProvider.LocalStorage",
+                                "relativeSubpath": ""},
+               "filename": "File Provider Storage", "displayName": "On My iPhone"}
+FOLDER = "KeepEssence"
+# r7.5: every text file is saved by ONE Save File action. iOS asks "Allow … to save … to a file?"
+# for each Save File action on its own (the answer is kept per action), so the 49 save sites of
+# r7.4 would each ask once, and again for every app shared from. A save site now runs this same
+# shortcut with the text below as its input; the run that receives it saves the file and stops.
+# The run-back has to be an address for iOS to hand it over (the shortcut takes URLs only), so
+# the order is percent-encoded behind this scheme.
+WRITE = r"\Akeepessence-write:([\s\S]+)\z"
+# The key keeps anything else from using that entrance (a web page can run a shortcut by name
+# with a text of its choosing): it is made on this phone at the first run, kept in key.txt, and
+# an order is carried out only if it starts with it.
+WRITE_KEY = r"[0-9]{9,40}"
+KEY = rf"\A[^\n]*\nKE5K\n({WRITE_KEY})\z"
+# The first line of key.txt. iOS shows the text in its own question about this one save ("Allow …
+# to save 1 text item to a file?"), so it says what the number is.
+KEY_NOTE = "「存入 KeepEssence」在这部 iPhone 上自用的编号，请不要改动。"
+# An order: the key, the file's name (one of the five the shortcut keeps, nothing else), the text
+# to put in it. The text is at most 4,000 characters: the longest the shortcut writes is a
+# pending save with a 2,000-character address.
+ORDER = rf"\A({WRITE_KEY})\n((?:pending|last|approval|device|screen)\.(?:txt|jpg))\n([\s\S]{{0,4000}})\z"
+# "Run Shortcut" with isSelf runs the shortcut it is in, whatever it is called in the library
+# (a second import is named 「… 2」); the identifier is not looked at then.
+SELF = "00000000-0000-0000-0000-000000000000"
 PAIR_RETRY = "授权还未完成。在浏览器允许后，回到「快捷指令」再运行一次「{name}」即可接着存入。"
 MENU_LINK = "存剪贴板链接"
 MENU_SCREEN = "存当前画面"
@@ -187,11 +224,23 @@ class Shortcut:
         # so every other action keeps the UUID it had before.
         self.adding = None
         self.added_count = 0
+        # How many actions each tag has added so far: a tag's actions are numbered on their own,
+        # so a later revision's additions leave the earlier ones' UUIDs alone.
+        self.added_by_tag = {}
+        # Positions an earlier revision's actions held and a later one leaves out (see skip()).
+        self.skipped = 0
 
     def uid(self, key):
         if self.adding:
-            return str(uuid.uuid5(uuid.NAMESPACE_URL, f"keepessence/capture-{self.revision}/{self.adding}/{self.added_count}/{key}")).upper()
-        return str(uuid.uuid5(uuid.NAMESPACE_URL, f"keepessence/capture-{self.revision}/{len(self.actions) - self.added_count}/{key}")).upper()
+            number = self.added_by_tag.get(self.adding, 0)
+            return str(uuid.uuid5(uuid.NAMESPACE_URL, f"keepessence/capture-{self.revision}/{self.adding}/{number}/{key}")).upper()
+        position = len(self.actions) - self.added_count + self.skipped
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, f"keepessence/capture-{self.revision}/{position}/{key}")).upper()
+
+    def skip(self, count):
+        """`count` actions of the earlier revision are not built here; the actions after them keep their UUIDs."""
+        assert self.adding is None
+        self.skipped += count
 
     @contextmanager
     def added(self, tag):
@@ -209,6 +258,7 @@ class Shortcut:
                              "WFWorkflowActionParameters": {"UUID": uid, **parameters}})
         if self.adding:
             self.added_count += 1
+            self.added_by_tag[self.adding] = self.added_by_tag.get(self.adding, 0) + 1
         return {"Type": "ActionOutput", "OutputUUID": uid, "OutputName": output}
 
     def val(self, value):
@@ -276,8 +326,8 @@ def compose(*parts):
     return text(template, *refs)
 
 
-REVISION = "r7.4"
-# The revision whose action UUIDs every later revision keeps (r7.3, r7.4: web ee716870).
+REVISION = "r7.5"
+# The revision whose action UUIDs every later revision keeps (r7.3–r7.5: web ee716870).
 UUID_REVISION = "r7.2"
 
 
@@ -293,12 +343,44 @@ def build(simulator=False, revision=REVISION, origin=PRODUCTION, variant="releas
     # The preset: the very first action (the first line in the editor), the same in both
     # shortcuts; the comment explaining it comes right after. Normalised once into
     # 无网址时, which is only ever 画面, 剪贴板 or 询问; anything else is 画面.
-    setting_index = len(b.actions)
     setting = b.val(NO_URL_DEFAULT)
     if debug:
         b.add("comment", WFCommentActionText=f"KeepEssence iPhone {revision} 调试版（internal-qa#132）。和「{RELEASE_NAME}」同一套取材和存入逻辑、同一份授权；每次运行结束弹出各阶段和结果，不含网址、截图、剪贴板、授权码或凭据。第一行的字是没收到链接时（比如轻点背面）存什么：画面（默认，只截屏、不读剪贴板）、剪贴板或询问，填别的按画面。" + REIMPORT)
     else:
         b.add("comment", WFCommentActionText=f"KeepEssence iPhone {revision}（internal-qa#132）。授权后静默：成功不提示，留在原 App，只有失败或部分存入才发通知。第一行的字是没收到链接时（比如轻点背面）存什么：画面（默认，只截屏、不读剪贴板）、剪贴板或询问，填别的按画面。" + REIMPORT)
+    if not simulator:
+        with b.added("r7.5-write"):
+            # The key of this phone (see WRITE_KEY), read first and made at the first run, before
+            # anything looks at what was shared. iOS asks once about this save (it shows the text);
+            # with "Always Allow" there, the saves through the entrance below are not asked about
+            # (iOS 26.0 and 27.0 simulators).
+            kept = b.val(text("￼", b.add("documentpicker.open", "File", WFFile=LOCAL_FILES, WFGetFilePath=f"{FOLDER}/key.txt",
+                                         WFShowFilePicker=False, WFFileErrorIfNotFound=False)))
+            b.assign("写钥", "—")
+            with b.when(b.match(kept, KEY)) as no_key:
+                b.extract("写钥", kept, KEY)
+                no_key()
+                digits = [b.add("number.random", "Random Number", WFRandomNumberMinimum=100000000, WFRandomNumberMaximum=999999999)
+                          for _ in range(3)]
+                made = b.replace(b.val(text("￼￼￼", *digits)), r"[^0-9]", "")
+                b.set("写钥", made)
+                named = b.add("setitemname", "Renamed Item", WFInput=attachment(b.val(text(f"{KEY_NOTE}\nKE5K\n￼", made))), WFName="key.txt")
+                b.add("documentpicker.save", WFInput=attachment(named), WFAskWhereToSave=False, WFFolder=LOCAL_FILES,
+                      WFFileDestinationPath=f"{FOLDER}/key.txt", WFSaveFileOverwrite=True)
+            # The entrance of the save sites (see WRITE): an order that carries this phone's key is
+            # carried out by the one Save File action, and the run stops. Anything else that starts
+            # like an order stops here too, with nothing saved.
+            asked = b.val(text("￼", INPUT))
+            with b.when(b.match(asked, WRITE)):
+                order = b.val(text("￼", b.add("urlencode", "URL Encoded Text", WFInput=text("￼", b.replace(asked, WRITE, "$1")),
+                                              WFEncodeMode="Decode")))
+                with b.when(b.match(order, ORDER)):
+                    with b.when(b.replace(order, ORDER, "$1"), 4, text("￼", variable("写钥"))):
+                        named = b.add("setitemname", "Renamed Item", WFInput=attachment(b.val(text("￼", b.replace(order, ORDER, "$3")))),
+                                      WFName=text("￼", b.replace(order, ORDER, "$2")))
+                        b.add("documentpicker.save", WFInput=attachment(named), WFAskWhereToSave=False, WFFolder=LOCAL_FILES,
+                              WFFileDestinationPath=text(f"{FOLDER}/￼", b.replace(order, ORDER, "$2")), WFSaveFileOverwrite=True)
+                b.add("exit")
     b.set("预设", b.replace(setting, r"\A\s+|\s+\z", ""))
     b.assign("无网址时", "画面")
     for preset in PRESETS[1:]:
@@ -319,14 +401,16 @@ def build(simulator=False, revision=REVISION, origin=PRODUCTION, variant="releas
     b.set("预设显示", variable("无网址时"))
     with b.when(variable("预设"), 5, text("￼", variable("无网址时"))):
         b.assign("预设显示", "预设无效，按画面")
-    # Simulator mode uses an ephemeral local state fixture because CoreSimulator
-    # does not have the iPhone's iCloud Shortcuts folder. Never build it for a user.
+    # Simulator mode keeps its state in a loopback fixture instead of files (r4–r7.4: CoreSimulator
+    # has no iCloud Shortcuts folder; kept for the fixture-driven cases). Never build it for a user.
     if simulator:
         prefix = b.val(f"ke-{STATE}-simulator")
     else:
-        device = b.add("getdevicedetails", "Device Details", WFDeviceDetail="Device Name")
-        safe_name = b.replace(device, r"[^\p{L}\p{N}._-]", "_")
-        prefix = b.val(text(f"ke-{STATE}-￼", safe_name))
+        # r5–r7.4 put the device name into the file names, because the Shortcuts folder is shared
+        # by every device of one iCloud account. The files are on the phone itself now, so the
+        # names are fixed (and iOS has no "Settings" content to ask about in a save).
+        prefix = None
+        b.skip(3)
 
     def request(url, method="GET", headers=None, body=None, file=None):
         params = {"WFURL": url, "WFHTTPMethod": method}
@@ -339,11 +423,12 @@ def build(simulator=False, revision=REVISION, origin=PRODUCTION, variant="releas
         return b.add("downloadurl", "Contents of URL", **params)
 
     def load(label):
-        path = text(f"￼-{label}.txt", prefix)
         if simulator:
             payload = request(text(f"{base}/_fixture/￼-{label}.txt", prefix))
             return b.val(text("￼", payload))
-        file = b.add("documentpicker.open", "File", WFGetFilePath=path, WFShowFilePicker=False, WFFileErrorIfNotFound=False)
+        # A file that is not there yet (first run) gives nothing; the run goes on.
+        file = b.add("documentpicker.open", "File", WFFile=LOCAL_FILES, WFGetFilePath=f"{FOLDER}/{label}.txt",
+                     WFShowFilePicker=False, WFFileErrorIfNotFound=False)
         name = f"file:{label}"
         b.assign(name, "—")
         with b.when(file):
@@ -351,20 +436,29 @@ def build(simulator=False, revision=REVISION, origin=PRODUCTION, variant="releas
         return variable(name)
 
     def persist(label, value, ext="txt", raw=False):
-        path = text(f"￼-{label}.{ext}", prefix)
         body = value if raw else b.val(value)
         if simulator:
             b.add("downloadurl", WFURL=text(f"{base}/_fixture/￼-{label}.{ext}", prefix),
                   WFHTTPMethod="POST", WFHTTPBodyType="File", WFRequestVariable=attachment(body))
             return
-        named = b.add("setitemname", "Renamed Item", WFInput=attachment(body), WFName=path)
-        b.add("documentpicker.save", WFInput=attachment(named), WFAskWhereToSave=False,
-              WFFileDestinationPath=path, WFSaveFileOverwrite=True)
+        if raw:
+            # The picture itself (one site): saved here, it cannot travel as text.
+            named = b.add("setitemname", "Renamed Item", WFInput=attachment(body), WFName=f"{label}.{ext}")
+            b.add("documentpicker.save", WFInput=attachment(named), WFAskWhereToSave=False, WFFolder=LOCAL_FILES,
+                  WFFileDestinationPath=f"{FOLDER}/{label}.{ext}", WFSaveFileOverwrite=True)
+            return
+        # Text: handed to this shortcut's own entrance, where the one Save File action is (see
+        # WRITE). r7.4's Set Name and Save File stood here.
+        b.skip(2)
+        with b.added("r7.5-write"):
+            order = b.add("urlencode", "URL Encoded Text", WFInput=text(f"￼\n{label}.{ext}\n￼", variable("写钥"), body), WFEncodeMode="Encode")
+            b.add("runworkflow", WFWorkflow={"isSelf": True, "workflowIdentifier": SELF, "workflowName": name}, WFWorkflowName=name,
+                  WFInput=attachment(b.val(text("keepessence-write:￼", order))))
 
     def load_screen():
         if simulator:
             return request(text(f"{base}/_fixture/￼-screen.jpg", prefix))
-        return b.add("documentpicker.open", "File", WFGetFilePath=text("￼-screen.jpg", prefix),
+        return b.add("documentpicker.open", "File", WFFile=LOCAL_FILES, WFGetFilePath=f"{FOLDER}/screen.jpg",
                      WFShowFilePicker=False, WFFileErrorIfNotFound=False)
 
     def stage(*parts):
@@ -820,10 +914,9 @@ def build(simulator=False, revision=REVISION, origin=PRODUCTION, variant="releas
         "WFWorkflowMinimumClientVersion": 900,
         "WFWorkflowMinimumClientVersionString": "900",
         "WFWorkflowIcon": {"WFWorkflowIconStartColor": icon, "WFWorkflowIconGlyphNumber": 59511},
-        "WFWorkflowImportQuestions": [{
-            "ActionIndex": setting_index, "Category": "Parameter", "ParameterKey": "WFTextActionText",
-            "DefaultValue": NO_URL_DEFAULT, "Text": NO_URL_QUESTION,
-        }],
+        # r7.5: nothing is asked on import (on iOS 27.0 the question page's Add Shortcut did not
+        # respond); the preset is the first line and starts as 画面.
+        "WFWorkflowImportQuestions": [],
         "WFWorkflowTypes": ["ActionExtension", "ReceivesOnScreenContent"],
         "WFWorkflowInputContentItemClasses": ["WFURLContentItem", "WFSafariWebPageContentItem"],
         "WFWorkflowHasShortcutInputVariables": True,
@@ -839,8 +932,8 @@ def build(simulator=False, revision=REVISION, origin=PRODUCTION, variant="releas
 LATEST_SCHEMA = 1
 RELEASED = "2026-12-05"
 NOTES = {
-    "zh": ["「上次结果」记录里的时间不再是空的。"],
-    "en": ["The time in the last-result record is no longer empty."],
+    "zh": ["没开 iCloud 云盘的手机上也能用了。"],
+    "en": ["Works on phones without iCloud Drive too."],
 }
 
 

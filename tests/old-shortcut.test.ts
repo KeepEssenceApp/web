@@ -28,7 +28,7 @@ describe("/share: a share from the old shortcut", () => {
 
   it("says it in words a reader knows (not \"the old one\"), sends nobody to delete or replace anything, and goes by the iPhone entry's switch", () => {
     expect(zh["install.old_shortcut"]).toBe("有更省事的存法了。装上它，以后点分享就直接存好，不用再打开这个网页。");
-    expect(en["install.old_shortcut"]).toBe("There's a quicker way to save now. Install it, and sharing saves right away. No need to open this page.");
+    expect(en["install.old_shortcut"]).toBe("There’s a quicker way to save now. Install it, and sharing saves right away. No need to open this page.");
     for (const v of [zh["install.old_shortcut"], en["install.old_shortcut"]]) expect(v).not.toMatch(/替换|删|旧|那一条|replace|delete|remove|\bold\b/i);
     const note = read("src/components/OldShortcut.tsx");
     expect(note).toContain("iphoneEntryOn()");

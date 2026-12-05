@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { TRIAL_URL, FIRST_SAVE_WAY, firstSaveUrl, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, lastUsed, newestSince, platformOf, shortcutSince, showsCard } from "../src/install-entry";
+import { HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, firstSaveUrl, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, lastUsed, newestSince, platformOf, shortcutSince, showsCard } from "../src/install-entry";
 import { zh } from "../src/i18n/zh";
 import { en } from "../src/i18n/en";
 import type { Device } from "../src/types";
@@ -237,11 +237,12 @@ describe("install entry: the words", () => {
   // The one sentence that does say to share again: on the approval page, when "Allow" was pressed
   // and what was shared did not come in. Set word for word by the UX review (batch fifteen, B2).
   const ALLOWED_LATE = "install.allowed_late";
+  const HELP_TAP = ["install.help_tap", "install.help_tap_only"];
   it("allowed, and nothing came in: the one place where sharing again is what to do, in the words that were set; and the words of batches fourteen and fifteen", () => {
     expect(zh[ALLOWED_LATE]).toBe("已经允许了。回到刚才的 App 再点一次分享就好。");
-    expect(en[ALLOWED_LATE]).toBe("It's allowed now. Go back to the app you were in and tap Share again.");
+    expect(en[ALLOWED_LATE]).toBe("It’s allowed now. Go back to the app you were in and tap Share again.");
     expect(zh["install.wait_title"]).toBe("装好后，去存第一条");
-    expect(en["install.wait_title"]).toBe("Once it's installed, save your first one");
+    expect(en["install.wait_title"]).toBe("Once it’s installed, save your first one");
     expect(zh["install.late_close"]).toBe("知道了");
     expect(en["install.late_close"]).toBe("Got it");
     expect(zh["install.trial_away"]).toBe("好，记下了。以后在哪儿看到想留的，点分享就行。");
@@ -279,7 +280,8 @@ describe("install entry: the words", () => {
     expect("install.late" in zh).toBe(false);
     expect("install.late" in en).toBe(false);
     for (const d of [zh, en] as Record<string, string>[]) {
-      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && k !== ALLOWED_LATE)) {
+      // The fold's first part is about a button that did nothing, not about a save that was not seen: it says to press once more, by decision (batch seventeen).
+      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && k !== ALLOWED_LATE && !HELP_TAP.includes(k))) {
         expect(v, k).not.toMatch(/还没看到|不会丢|做错|再点一次|nothing is lost|nothing you did|once more/i);
       }
     }
@@ -337,6 +339,63 @@ describe("install entry: the iPhone's entry is not out until it is let out", () 
   });
   it("has no word of its own in the interface", () => {
     for (const d of [zh, en] as Record<string, string>[]) for (const v of Object.values(d)) expect(v).not.toContain("install-entry");
+  });
+});
+
+describe("install entry: what is inside \"can't install it?\" on an iPhone", () => {
+  const fill = (s: string, values: Record<string, string>) => s.replace(/\{(\w+)\}/g, (_, k: string) => values[k]);
+  const card = read("src/components/InstallEntry.tsx");
+  const HELP = Object.keys(zh).filter((k) => k.startsWith("install.help_"));
+
+  it("three parts, each a small heading and a sentence or two, in the words that were settled; the names of the buttons are the ones on the page", () => {
+    const z = { button: zh["install.button"], download: zh["install.ios_download"], name: SHORTCUT_NAME };
+    const e = { button: en["install.button"], download: en["install.ios_download"], name: SHORTCUT_NAME };
+    expect(z.download).toBe("下载安装文件");
+    expect(e.download).toBe("Download the install file");
+    expect(fill(zh["install.help_tap_title"], z)).toBe("点了「安装到 iPhone」没反应");
+    expect(fill(zh["install.help_tap"], z)).toBe("再点一次。还是不行，就点下面的「下载安装文件」，下载完点地址栏旁的下载箭头，再点刚下载的那一个。");
+    expect(zh["install.help_empty_title"]).toBe("打开后只看到空的「快捷指令」列表");
+    expect(fill(zh["install.help_empty"], z)).toBe("没装上，不是你点错了。回到这一页，点上面的「安装到 iPhone」就好。");
+    expect(fill(zh["install.help_share_title"], z)).toBe("装好了，分享时却找不到「存入 KeepEssence」");
+    expect(fill(zh["install.help_share"], z)).toBe("在分享菜单里滑到最底，点「编辑操作」，把「存入 KeepEssence」加上。");
+    expect(fill(en["install.help_tap_title"], e)).toBe("Tapped “Install on iPhone” and nothing happened");
+    expect(fill(en["install.help_tap"], e)).toBe("Tap it once more. Still nothing? Tap “Download the install file” below, then tap the download arrow next to the address bar and open the file you just downloaded.");
+    expect(en["install.help_empty_title"]).toBe("It opened to an empty Shortcuts list");
+    expect(fill(en["install.help_empty"], e)).toBe("It didn’t install, and you did nothing wrong. Come back to this page and tap “Install on iPhone” above.");
+    // The Share menu shows the shortcut under its one name, in either language.
+    expect(fill(en["install.help_share_title"], e)).toBe("Installed, but “存入 KeepEssence” isn’t in the share menu");
+    expect(fill(en["install.help_share"], e)).toBe("Scroll to the bottom of the share menu, tap “Edit Actions”, and add “存入 KeepEssence”.");
+    // The button's name is whatever the button says where the fold is drawn ("install again" in Account), not a word of its own.
+    expect(card).toContain('t("install.help_tap_title", { button: label })');
+    expect(card).toContain('t("install.help_empty", { button: label })');
+    expect(card).toContain('download: t("install.ios_download")');
+  });
+
+  it("where the large button is itself the download, the first part does not send anyone to a second download", () => {
+    expect(zh["install.help_tap_only"]).toBe("再点一次。下载完点地址栏旁的下载箭头，再点刚下载的那一个。");
+    expect(en["install.help_tap_only"]).toBe("Tap it once more. Then tap the download arrow next to the address bar and open the file you just downloaded.");
+    expect(card).toContain('{link ? t("install.help_tap", { button: label, download: t("install.ios_download") }) : t("install.help_tap_only")}');
+  });
+
+  it("the part about the Share menu is not shown until it is switched on", () => {
+    expect(HELP_SHARE_MENU).toBe(false);
+    expect(card).toMatch(/\{HELP_SHARE_MENU && \(\s*<HelpPart id="share"/);
+  });
+
+  it("under the parts, one small line leads to the feedback page", () => {
+    expect(zh["install.help_more"]).toBe("还是装不上？告诉我们");
+    expect(en["install.help_more"]).toBe("Still stuck? Tell us.");
+    expect(card).toContain('href="/feedback" data-testid="install-help-more"');
+  });
+
+  it("what was in the fold before is gone, and it names no iCloud link, no file ending, no Files app, and no second download", () => {
+    for (const d of [zh, en] as Record<string, string>[]) {
+      expect("install.ios_first_open" in d).toBe(false);
+      expect("install.ios_allow_note" in d).toBe(false);
+      for (const k of [...HELP, "install.ios_download"]) expect(d[k], k).not.toMatch(/icloud|\.shortcut|文件\s*App|Files app|「文件」|再下载|download (it )?again|添加快捷指令|Add Shortcut|允许|Allow|继续|Continue/i);
+    }
+    expect(HELP.sort()).toEqual(["install.help_empty", "install.help_empty_title", "install.help_more", "install.help_share", "install.help_share_title", "install.help_tap", "install.help_tap_only", "install.help_tap_title"]);
+    for (const gone of ["install.ios_download_hint", "install.ios_first_open", "install.ios_allow_note"]) expect(card, gone).not.toContain(gone);
   });
 });
 
