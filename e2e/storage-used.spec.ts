@@ -15,7 +15,7 @@ async function asReadDevice(page: Page, request: APIRequestContext) {
 }
 
 const NEAR = "快满了。满了以后，新的图片和文件存不进来。";
-const FULL = "空间满了，新的图片和文件存不进来。删掉一些带图片或文件的条目，腾出空间就能再存。文字和链接照常能存。";
+const FULL = "空间满了，新的图片和文件存不进来。文字和链接照常能存。删掉一些带图片或文件的条目，腾出空间就能再存。";
 
 test("manage tier: the line is under 'your data', in its forms, with the small line from nine tenths on", async ({ page, request }) => {
   await signIn(page);
@@ -91,7 +91,7 @@ test("English: '320 MB of 1 GB used', 'Less than 1 MB of 1 GB used', a comma in 
   await storage(request, { used_bytes: GB + 200 * MB });
   await page.reload();
   await expect(line).toHaveText("1.1 GB of 1 GB used");
-  await expect(page.getByTestId("storage-hint")).toHaveText("Your storage is full, so new images and files can’t be saved. Delete some items with images or files to make room, and you can save again. Text and links can still be saved.");
+  await expect(page.getByTestId("storage-hint")).toHaveText("Your storage is full, so new images and files can’t be saved. Text and links can still be saved. Delete some items with images or files to make room for new ones.");
 });
 
 test("a core that sends no storage numbers: no line, nothing said to have failed", async ({ page, request }) => {

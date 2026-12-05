@@ -63,9 +63,9 @@ describe("core#97: how much storage is used, as one line", () => {
 
   it("the small line, word for word (用户体验 and Market, web#124, third version; the last sentence of the full line is true by core#101, confirmed by the cto)", () => {
     expect(zh["account.storage_near"]).toBe("快满了。满了以后，新的图片和文件存不进来。");
-    expect(zh["account.storage_full"]).toBe("空间满了，新的图片和文件存不进来。删掉一些带图片或文件的条目，腾出空间就能再存。文字和链接照常能存。");
+    expect(zh["account.storage_full"]).toBe("空间满了，新的图片和文件存不进来。文字和链接照常能存。删掉一些带图片或文件的条目，腾出空间就能再存。");
     expect(en["account.storage_near"]).toBe("Your storage is almost full. Once it’s full, new images and files can’t be saved.");
-    expect(en["account.storage_full"]).toBe("Your storage is full, so new images and files can’t be saved. Delete some items with images or files to make room, and you can save again. Text and links can still be saved.");
+    expect(en["account.storage_full"]).toBe("Your storage is full, so new images and files can’t be saved. Text and links can still be saved. Delete some items with images or files to make room for new ones.");
   });
 
   it("what is used is not capped at the total", () => {
