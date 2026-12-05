@@ -30,6 +30,8 @@
 | 看精读 | See the deep read |
 | 等精读 / 精读中 / 精读好了 | Waiting for a deep read / Being read / Deep read ready |
 | 把结果贴回来 | Paste the result back |
+| 问内置助手 | Ask the built-in assistant |
+| 存成笔记 | Save as a note |
 | 移出队列 | Remove from the queue |
 | 不感兴趣 | Not interested |
 | 看过了 | Seen |

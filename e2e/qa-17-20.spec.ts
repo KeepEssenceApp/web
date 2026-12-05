@@ -66,7 +66,7 @@ test.describe("QA #17 at 1440 × 900", () => {
     const waiting = list(page).locator('.waiting[data-item="it_triaged"]');
     await waiting.click({ position: { x: 300, y: 30 } });
     await expect(page).toHaveURL(/\/item\/it_triaged$/);
-    await expect(panel(page).locator("section", { hasText: "解读" }).last()).toContainText("还没解读");
+    await expect(panel(page).locator("section.read")).toContainText("还没解读");
     await expect(waiting).toHaveAttribute("aria-current", "true");
     expect(await colour(waiting, "background-color")).not.toBe("rgba(0, 0, 0, 0)");
     await expect(card).not.toHaveAttribute("aria-current", "true");

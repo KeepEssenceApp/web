@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
+import { Ask } from "../components/Ask";
 import { Actions, AnalysisFields, itemActions } from "../components/Cards";
 import { DeepDive } from "../components/DeepDive";
 import { SavedFile } from "../components/SavedFile";
@@ -212,6 +213,10 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
           {/* A video that was not read is said once, beside the reading (#103). */}
           {videoLine && <p class="quiet small" data-testid="video-state">{videoLine}</p>}
         </section>
+
+        {/* Ask about this item, under its reading. Only when the core says there is something to read and somebody to ask
+            (no button that does nothing). Another item starts another conversation: nothing is carried over. */}
+        {it.can_ask && <Ask key={id} item={it} />}
 
         {/* The original, on request: shut when there is a reading to start from, open when there is nothing else to read yet. */}
         <details class="original" open={original.current.open} aria-label={t("action.original")}>

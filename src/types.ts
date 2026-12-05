@@ -91,6 +91,20 @@ export interface ItemDetail extends Item {
   expires_at?: string | null;
   retention_set_by?: "user" | "triage" | "default";
   assistant_set_by?: "user" | "triage" | "default";
+  /** Whether the built-in assistant can be asked about the item now. Absent on an older core: no. */
+  can_ask?: boolean;
+}
+/** One earlier turn of a conversation about an item, as the client keeps it and sends it back. */
+export interface AskTurn {
+  role: "user" | "assistant";
+  text: string;
+}
+export interface AskAnswer {
+  answer: string;
+  assistant: { id: string; name: string };
+  /** What the assistant was given besides the item's own text. All of it is the asking user's. */
+  read: { analysis: boolean; deep_read: boolean; rules: boolean; preference: boolean; notes: { id: string; title: string }[] };
+  left_today: number;
 }
 export interface SaveResult {
   status: "saved" | "duplicate";

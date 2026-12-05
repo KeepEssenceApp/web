@@ -30,7 +30,7 @@ test("QA #103: while the video is read the row and the item page say so, the aut
   const row = page.locator(`[data-item="${id}"]`);
   await expect(row).toContainText(READING);
   await open(page, id);
-  const analysis = page.locator("section", { hasText: "解读" }).last();
+  const analysis = page.locator("section.read");
   await expect(page.getByTestId("video-reading")).toHaveText(READING);
   await expect(analysis).not.toContainText("还没解读");
   await expect(page.locator(".original-body")).toHaveText(AUTHOR);
@@ -68,7 +68,7 @@ test("QA #103: a video that was not read is said once beside the author's words;
     await expect(page.getByTestId("video-state")).toHaveText(sentence);
     await expect(page.getByTestId("recognized-text")).toHaveCount(0);
     await expect(page.getByTestId("video-reading")).toHaveCount(0);
-    await expect(page.locator("section", { hasText: "解读" }).last()).not.toContainText("还没解读");
+    await expect(page.locator("section.read")).not.toContainText("还没解读");
   }
 });
 
@@ -94,7 +94,7 @@ test("QA #103: the page that is open when the words are ready follows: the text 
   await video(request, { item_id: id, stage: "analysed" });
   await page.clock.fastForward(15500);
   await expect(page.getByTestId("video-reading")).toHaveCount(0);
-  await expect(page.locator("section", { hasText: "解读" }).last()).not.toContainText("还没解读");
+  await expect(page.locator("section.read")).not.toContainText("还没解读");
 });
 
 test("QA #103: in English the same sentences, the limit from the core, and no Chinese on the page", async ({ page, request }) => {

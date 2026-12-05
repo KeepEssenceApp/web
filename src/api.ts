@@ -141,6 +141,9 @@ export const api = {
   today: (): Promise<T.Item[]> =>
     allItems((cursor) => json<ItemsPage>(`/v1/items${q({ state: "today", limit: ITEM_PAGE, cursor })}`)),
   item: (id: string) => json<T.ItemDetail>(`/v1/items/${e(id)}`),
+  /** One question about an item, and the wait for its answer. The earlier turns go along: the core keeps none. */
+  ask: (id: string, question: string, history: T.AskTurn[]) =>
+    json<T.AskAnswer>(`/v1/items/${e(id)}/ask`, { method: "POST", body: history.length > 0 ? { question, history } : { question } }),
   updateItem: (id: string, body: { expiry_days?: number; dispatch_to?: string }) =>
     json<T.ItemDetail>(`/v1/items/${e(id)}`, { method: "PATCH", body }),
   deleteItem: (id: string) => json<void>(`/v1/items/${e(id)}`, { method: "DELETE" }),
