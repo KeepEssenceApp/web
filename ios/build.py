@@ -144,8 +144,10 @@ KEY = rf"\A[^\n]*\nKE5K\n({WRITE_KEY})\z"
 # The first line of key.txt. iOS shows the text in its own question about this one save ("Allow …
 # to save 1 text item to a file?"), so it says what the number is.
 KEY_NOTE = "「存入 KeepEssence」在这部 iPhone 上自用的编号，请不要改动。"
-# An order: the key, the file's name, the text to put in it.
-ORDER = rf"\A({WRITE_KEY})\n((?:pending|last|approval|device|screen)\.(?:txt|jpg))\n([\s\S]*)\z"
+# An order: the key, the file's name (one of the five the shortcut keeps, nothing else), the text
+# to put in it. The text is at most 4,000 characters: the longest the shortcut writes is a
+# pending save with a 2,000-character address.
+ORDER = rf"\A({WRITE_KEY})\n((?:pending|last|approval|device|screen)\.(?:txt|jpg))\n([\s\S]{{0,4000}})\z"
 # "Run Shortcut" with isSelf runs the shortcut it is in, whatever it is called in the library
 # (a second import is named 「… 2」); the identifier is not looked at then.
 SELF = "00000000-0000-0000-0000-000000000000"
