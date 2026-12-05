@@ -1,4 +1,4 @@
-# iPhone 快捷指令（internal-qa#132，r7.3）
+# iPhone 快捷指令（internal-qa#132，r7.4）
 
 两条指令可以同时装，共用一份授权和待存记录。取材规则完全相同（见下面「内容从哪来」），调试版只是多几行调试信息：
 
@@ -12,6 +12,7 @@
 
 上线后的下载地址：`https://keepessence.app/ios/%E5%AD%98%E5%85%A5%20KeepEssence.shortcut`、
 `https://keepessence.app/ios/%E5%AD%98%E5%85%A5%20KeepEssence%20%E8%B0%83%E8%AF%95.shortcut`。
+现在放出的是哪一版、两个文件多大、SHA-256 是什么，写在 `https://keepessence.app/ios/latest.json`（见下面「latest.json」）。
 
 ## 构建与签名
 
@@ -21,6 +22,7 @@ python3.11 ios/build.py --variant debug  /tmp/ke-debug.unsigned.shortcut
 # 签名件的名字就是导入后的指令名，所以先改成发布名再签
 shortcuts sign --mode anyone --input "存入 KeepEssence.unsigned.shortcut" --output "public/ios/存入 KeepEssence.shortcut"
 shortcuts sign --mode anyone --input "存入 KeepEssence 调试.unsigned.shortcut" --output "public/ios/存入 KeepEssence 调试.shortcut"
+python3.11 ios/build.py --latest public/ios/latest.json  # 签完名以后，按两个签名件重写 latest.json
 ```
 
 签名件里没有任何账户信息。`--simulator-fixture` 只用于隔离模拟器测试（回环地址、临时状态），不能发给用户。
@@ -29,8 +31,34 @@ r7 拆成正式版和调试版（同一套存入逻辑），去掉正式版的�
 r7.1 按 KE Project 的来源规则统一两版取材（预设「画面／剪贴板／询问」），调试版叫回自己的名字，每个可能被系统中断的请求前先记下本次进行到哪；
 r7.2 让待存记录带上来源（`KE3Q` / `KE3J`），回执丢了重跑、首次授权回跳时按原来源给同样的提示，r5–r7.1 的 `KE3P` / `KE3I` 记录照样接着存；有待存记录时不再截屏（接着存、调试版只读查看后取消都不截），只有新存入才截当前画面。
 r7.3 只改说明、不改逻辑：首次授权前的说明框按实际生效的预设写，第 2 个动作和本文写清重新导入时预设怎么定；除修订号以外，其余动作与 r7.2 逐字节相同。
+r7.4 只改「上次结果」里的时间：r7–r7.3 记下的时间是空的，现在照「快捷指令」编辑器的写法把当前日期交给「格式化日期」，时间能记下；其余不变。
 两版共用待存记录，要一起换成 r7.2 或更新的版本（r7.3）：r7.1 读不懂 `KE3Q` / `KE3J`。
 授权、凭据和待存记录沿用 r5 的文件名，从 r5–r6.2 换成 r7 不用重新授权。
+
+## latest.json（现在放出的是哪一版）
+
+`public/ios/latest.json` 上线后在 `https://keepessence.app/ios/latest.json`。安装页读它，r8 起指令自己的更新检查也读它。
+
+| 字段 | 含义 |
+| --- | --- |
+| `schema` | 这份文件的格式号，现在是 1 |
+| `revision` | 修订号，就是 `ios/build.py` 的 `REVISION` |
+| `seq` | 只增不减的整数，主 × 100 + 次（r7.4 是 704，r8 是 800）。比新旧只用它，不比 `revision` 的字 |
+| `released` | 放出日期（`ios/build.py` 的 `RELEASED`，手写） |
+| `release`、`debug` | 正式版、调试版签名件的站内路径（`path`，不转义）、字节数（`bytes`）、SHA-256（`sha256`，小写十六进制） |
+| `notes.zh`、`notes.en` | 这一版改了什么，一行一条，两种语言条数相同（`ios/build.py` 的 `NOTES`，手写） |
+
+字节数和 SHA-256 由脚本从 `public/ios` 里的两个签名件算，不手填。换了签名件，或改了修订号、日期、说明，都要重写一次：
+
+```sh
+python3.11 ios/build.py --latest public/ios/latest.json          # 写
+python3.11 ios/build.py --latest --check public/ios/latest.json  # 只核对、不写；对不上就失败
+```
+
+`npm test` 里的 `tests/ios-latest.test.ts` 不用 Python 再核对一遍：`latest.json` 和签名件对不上、修订号和 `REVISION` 对不上、字段多了少了，测试都不过。
+
+出新一版的顺序：改 `REVISION`、`RELEASED`、`NOTES` → 构建 → 签名 → 写 `latest.json`。
+脚本和测试都认不出签名件里装的是哪一版：只改 `REVISION`、不重新签名就重写，`latest.json` 会写着新修订号、指着旧文件。
 
 ## 内容从哪来（两版相同，从上往下，命中一条就停）
 
