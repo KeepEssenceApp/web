@@ -5,10 +5,12 @@ import { lang } from "./index";
 
 /** The name the shortcut is published under; the approval page runs it back by this name. */
 export const SHORTCUT_NAME = "存入 KeepEssence";
-/** The debug build's own name (r7): its approval runs back the debug build, not the daily one. */
-export const SHORTCUT_DEBUG_NAME = "存入 KeepEssence 调试";
-/** Our shortcut's names: the published one, the numbered test builds, and the debug build by its exact name. */
-export const SHORTCUT_NAMES = /^(?:存入 KeepEssence(?: r\d{1,2})?|存入 KeepEssence 调试)$/;
+/** The debug build's own name from r7.5 on: its approval runs back the debug build, not the daily one. */
+export const SHORTCUT_DEBUG_NAME = "存入 KeepEssence（显示每一步）";
+/** The debug build's name in r7–r7.4. A phone that still holds that build is run back by this name. */
+export const SHORTCUT_DEBUG_NAME_BEFORE = "存入 KeepEssence 调试";
+/** Our shortcut's names: the published one, the numbered test builds, and the debug build by either of its two exact names. */
+export const SHORTCUT_NAMES = /^(?:存入 KeepEssence(?: r\d{1,2})?|存入 KeepEssence（显示每一步）|存入 KeepEssence 调试)$/;
 
 const TEXT = {
   zh: {
