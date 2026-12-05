@@ -19,6 +19,20 @@ export function platformOf(userAgent: string, maxTouchPoints = 0): Platform {
 }
 
 /**
+ * Whether a share that landed on /share came from the shortcut of November: that one saves by
+ * opening this page with the address in `url`. An iPhone has no other way to this page with one
+ * (it cannot share to an installed web app), so on an iPhone the parameter alone tells it.
+ */
+export function fromOldShortcut(search: string, platform: Platform): boolean {
+  if (platform !== "iphone") return false;
+  try {
+    return !!new URLSearchParams(search).get("url")?.trim();
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The name the shortcut is published under: the same as `SHORTCUT_NAME` in i18n/shortcut.ts (a test
  * holds the two together). Written by code point, since Chinese text is kept to the i18n files.
  */
