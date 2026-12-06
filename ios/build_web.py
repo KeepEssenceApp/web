@@ -73,7 +73,7 @@ LAST_ACTIONS = {
 # The page takes the first 2000 characters of `x` and says so when there were more. One more than that is
 # sent, so the page can still tell a text that was cut from one that fits.
 TEXT_CUT = 2001
-ADDRESS = "{origin}/save#u=￼&t=￼&x=￼&s=sc"
+ADDRESS = "{origin}/save#u=\ufffc&t=\ufffc&x=\ufffc&s=sc"
 # What a shortcut that shows nothing of its own and touches nothing is made of.
 ALLOWED = ("comment", "text.replace", "detect.link", "urlencode") + tuple(LAST_ACTIONS)
 TYPES = ["ActionExtension", "ReceivesOnScreenContent"]
@@ -94,7 +94,7 @@ CUT = rf"\A([\s\S]{{0,{TEXT_CUT}}})[\s\S]*\z"
 
 def text(template, *refs):
     """A text with references in it, as the Shortcuts editor writes one."""
-    positions = [len(template[:i].encode("utf-16-le")) // 2 for i, c in enumerate(template) if c == "￼"]
+    positions = [len(template[:i].encode("utf-16-le")) // 2 for i, c in enumerate(template) if c == "\ufffc"]
     return {"Value": {"string": template, "attachmentsByRange": {
         f"{{{p}, 1}}": ref for p, ref in zip(positions, refs, strict=True)
     }}, "WFSerializationType": "WFTextTokenString"}
@@ -118,16 +118,16 @@ def build(origin=PRODUCTION, last=LAST):
                    WFReplaceTextReplace=replacement, WFReplaceTextRegularExpression=True, WFReplaceTextCaseSensitive=True)
 
     def encode(ref):
-        return add("urlencode", "URL Encoded Text", WFInput=text("￼", ref), WFEncodeMode="Encode")
+        return add("urlencode", "URL Encoded Text", WFInput=text("\ufffc", ref), WFEncodeMode="Encode")
 
     add("comment", WFCommentActionText=f"KeepEssence {MARK} {REVISION}\n"
         "把交来的网址或文字放进 KeepEssence 网页的地址里，由网页存入。这条指令自己不读写文件、不联网、不提示。")
-    came = replace(text("￼", INPUT), TRIM, "")
+    came = replace(text("\ufffc", INPUT), TRIM, "")
     # The input is given as a text: handed over as a bare reference, Get URLs from Input finds nothing in a page.
-    links = add("detect.link", "URLs", WFInput=text("￼", INPUT))
-    first = replace(text("￼", links), FIRST, "$1")
-    title = replace(text("￼\n￼\n￼", first, came, INPUT_NAME), TITLE, "")
-    cut = replace(text("￼", came), CUT, "$1")
+    links = add("detect.link", "URLs", WFInput=text("\ufffc", INPUT))
+    first = replace(text("\ufffc", links), FIRST, "$1")
+    title = replace(text("\ufffc\n\ufffc\n\ufffc", first, came, INPUT_NAME), TITLE, "")
+    cut = replace(text("\ufffc", came), CUT, "$1")
     u, t, x = encode(first), encode(title), encode(cut)
     add(last, **LAST_ACTIONS[last](text(ADDRESS.format(origin=origin), u, t, x)))
     return {
@@ -222,7 +222,7 @@ def run(workflow, came="", name=""):
         if isinstance(parameter, str):
             return parameter
         inner = parameter["Value"]
-        parts, refs = inner["string"].split("￼"), list(inner["attachmentsByRange"].values())
+        parts, refs = inner["string"].split("\ufffc"), list(inner["attachmentsByRange"].values())
         out = parts[0]
         for ref, part in zip(refs, parts[1:], strict=True):
             if ref["Type"] == "ExtensionInput":
@@ -290,7 +290,7 @@ def self_test():
         ("a second way out", lambda w: w["WFWorkflowActions"].insert(1, dict(w["WFWorkflowActions"][-1]))),
         ("an import question", lambda w: w["WFWorkflowImportQuestions"].append({})),
         ("another address", lambda w: w["WFWorkflowActions"][-1]["WFWorkflowActionParameters"]["WFInput"]["Value"]
-            .__setitem__("string", "https://example.com/save#u=￼&t=￼&x=￼&s=sc")),
+            .__setitem__("string", "https://example.com/save#u=\ufffc&t=\ufffc&x=\ufffc&s=sc")),
         ("a value that is not encoded", lambda w: (lambda refs: refs.__setitem__(next(iter(refs)), INPUT))(
             w["WFWorkflowActions"][-1]["WFWorkflowActionParameters"]["WFInput"]["Value"]["attachmentsByRange"])),
     ]:
