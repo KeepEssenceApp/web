@@ -66,6 +66,9 @@ DEBUG_NAME = "存入 KeepEssence（显示每一步）"
 # 询问 means 画面.
 NO_URL_DEFAULT = "画面"
 PRESETS = ("画面", "剪贴板", "询问")
+# The first line may also be written in English, in any letter case (c7447155134). What is
+# recorded and shown is always one of the three fixed Chinese words.
+PRESET_WORDS = {"画面": "screen", "剪贴板": "clipboard", "询问": "ask"}
 # The top of the editor (internal-qa#155 c7435500645): how to change the preset, the preset,
 # what the shortcut does.
 HOW_TO_CHANGE = "改下面这一行的字：画面 / 剪贴板 / 询问"
@@ -167,14 +170,27 @@ SOURCE = "(" + "|".join(SOURCES) + ")"
 # A record: the operation key (also the Idempotency-Key), where it came from, the mark "waits
 # for a nod" (- or n + the permission's generation, see GENERATION), failed before (0 or 1; such
 # records go after the others), when it was first kept (to the minute, or - for one r7.5 left),
-# days used since, days a counted failure fell on (not counted yet in this revision: 0 and -),
-# and the address or the picture's file.
+# days used since (USED), the days a failure of it counted (COUNTED_DAYS), and the address or the
+# picture's file.
 RECORD = rf"\A({OPERATION}) {SOURCE} (-|na*) ([01]) (\S+) ([0-9]+) (\S+) (\S+)\z"
 QUEUE = r"\AKE6Q\n([^\n]*)(?:\n([\s\S]*))?\z"
-# The line about the queue as a whole: the day of the last run, days used since something was
-# said, saves not told about yet, "what a save without a link does" was said. Kept for the
-# sentences this revision does not say yet; written as it was read.
+# The line about the queue as a whole. Its first word is the day of the last run that dealt with
+# the queue (DAY, or - before any); the other three are places the first candidate of r7.6 left
+# and nothing reads: they are written as they were read.
 QUEUE_HEAD = "- - 0 0"
+# A day, as the phone's own date in digits: the only thing ever done with one is to see whether
+# two are the same text (c7435498263). Anything of another shape (another calendar's year, other
+# digits) is not a day: nothing is counted on it and a record kept then carries no date.
+DAY = r"20[0-9]{2}-[0-9]{2}-[0-9]{2}"
+# "Days used since": on how many different days AFTER the one a record was kept the shortcut
+# dealt with the queue. 0, then one more 1 a day: 01, 011, 0111, and no further (c7436005350).
+USED = ("0", "01", "011", "0111")
+# The days on which a failure of the record counted: - or the days, a comma between them. A
+# failure counts only when the answer is Core's own error, its code is not one of the two that
+# say "our side, try later", and a record of the same kind was saved earlier in the same run;
+# once a day; on the third such day the record is over (c7435344353, c7435470457, c7435498263).
+END_DAYS = 3
+COUNTED = r'\A\s*\{\s*"error"\s*:\s*\{[\s\S]*?(?<!\\)"code"\s*:\s*"(?!server_error"|rate_limited")[a-z_]+"'
 # More records than this, or a queue longer than one order can carry, and the queue is full.
 QUEUE_RECORDS = 30
 # How many times the loop that makes the requests may turn: each request is one turn, a record
@@ -462,6 +478,15 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
             tens = b.replace(tens, "<" + "x" * (10 * n) + ">", str(n))
         return b.val(text("￼￼", tens, ones))
 
+    def new_day(head, records):
+        """The first dealing with the queue on a day that is not the day of the last one: every
+        record the queue holds has been there one more day of use, and the queue's line takes
+        today. Changes the two variables; the write that follows puts them on the phone."""
+        with b.when(variable("今天"), 5, "-"):
+            with b.when(b.replace(variable(head), r"\A(\S+)[\s\S]*\z", "$1"), 5, text("￼", variable("今天"))):
+                b.set(records, b.replace(variable(records), rf"(?m)^({OPERATION} \S+ \S+ [01] \S+ )({'|'.join(USED[:-1])})( )", "$1$21$3"))
+                b.set(head, b.replace(variable(head), r"\A\S+", text("￼", variable("今天"))))
+
     def write_queue(body_ref, code, head="队头"):
         """queue.txt as it is to be from now on. Not written (the receipt did not come, or the
         text is longer than one order carries): the run stops before anything is sent."""
@@ -520,9 +545,11 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
     # ------------------------------------------------------------------ 2. what this run is
     b.set("预设", b.replace(setting, r"\A\s+|\s+\z", ""))
     b.assign("无网址时", "画面")
-    for preset in PRESETS[1:]:
-        with b.when(variable("预设"), 4, preset):
+    b.assign("预设有效", "0")
+    for preset in PRESETS:
+        with b.when(b.match(variable("预设"), rf"(?i)\A(?:{preset}|{PRESET_WORDS[preset]})\z")):
             b.assign("无网址时", preset)
+            b.assign("预设有效", "1")
     now = b.add("date", "Date", WFDateActionMode="Current Date")
     b.set("时间", b.add("format.date", "Formatted Date", WFDate=text("￼", now), WFDateFormatStyle="Custom",
                         WFDateFormat="yyyy-MM-dd HH:mm:ss"))
@@ -533,10 +560,13 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
     b.assign("设备名", DEVICE_NAME["en"])
     with b.when(b.match(variable("探针"), "星期")):
         b.assign("设备名", DEVICE_NAME["zh"])
-    # When a record is first kept, to the minute, in a fixed writing that has no blank in it.
+    # Today, and when a record is first kept (to the minute, no blank in it): only when the
+    # phone wrote the date in the digits 0–9 and a year 20xx. Otherwise both are "-".
     b.assign("记时", "-")
-    with b.when(b.match(variable("时间"), r"\A\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\z")):
-        b.set("记时", b.replace(variable("时间"), r"\A(\S+) (\d\d:\d\d):\d\d\z", "$1T$2"))
+    b.assign("今天", "-")
+    with b.when(b.match(variable("时间"), rf"\A{DAY} [0-9]{{2}}:[0-9]{{2}}:[0-9]{{2}}\z")):
+        b.set("记时", b.replace(variable("时间"), r"\A(\S+) ([0-9]{2}:[0-9]{2}):[0-9]{2}\z", "$1T$2"))
+        b.set("今天", b.replace(variable("时间"), r"\A(\S+) [\s\S]*\z", "$1"))
     b.assign("入口", "无网址")
     b.assign("来源", "—")
     b.assign("来源码", "—")
@@ -546,7 +576,7 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
     b.assign("旧条话", "—")
     # Shown and recorded as fixed words only, never the typed text itself.
     b.set("预设显示", variable("无网址时"))
-    with b.when(variable("预设"), 5, text("￼", variable("无网址时"))):
+    with b.when(variable("预设有效"), 4, "0"):
         b.assign("预设显示", "预设无效，按画面")
     b.assign("上次", "没有记录")
     b.assign("授权回跳", "0")
@@ -731,9 +761,15 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
                     b.assign("新体", "—")
                     with b.when(b.match(free, r"\A[1-9]")):
                         b.set("新体", b.replace(free, r"\A([1-9])[\s\S]*\z", "screen$1.jpg"))
+                # A new day counts for the records already there, not for the one kept now. In
+                # variables of their own: this is under a look at what the run was handed, and
+                # 队头 is read again where the requests are prepared.
+                b.set("新头", variable("队头"))
+                b.set("新队", variable("队"))
+                new_day("新头", "新队")
                 # Before the records that failed before, after every other one.
-                ahead = b.replace(variable("队"), rf"\A((?:{OPERATION} \S+ \S+ 0 [^\n]*\n)*)([\s\S]*)\z", "$1")
-                behind = b.replace(variable("队"), rf"\A((?:{OPERATION} \S+ \S+ 0 [^\n]*\n)*)([\s\S]*)\z", "$2")
+                ahead = b.replace(variable("新队"), rf"\A((?:{OPERATION} \S+ \S+ 0 [^\n]*\n)*)([\s\S]*)\z", "$1")
+                behind = b.replace(variable("新队"), rf"\A((?:{OPERATION} \S+ \S+ 0 [^\n]*\n)*)([\s\S]*)\z", "$2")
                 longer = b.val(compose(ahead, key, " ", variable("来源码"), " - 0 ", variable("记时"), " 0 - ", variable("新体"), "\n", behind))
                 # Full: no file left for a picture, too many records, or more than one order carries.
                 b.assign("满", "0")
@@ -741,7 +777,7 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
                     b.assign("满", "1")
                 with b.when(b.match(variable("队"), rf"\A(?:[^\n]*\n){{{QUEUE_RECORDS}}}")):
                     b.assign("满", "1")
-                with b.when(b.match(b.val(compose("KE6Q\n", variable("队头"), "\n", longer)), rf"\A[\s\S]{{1,{QUEUE_TEXT}}}\z"), 101):
+                with b.when(b.match(b.val(compose("KE6Q\n", variable("新头"), "\n", longer)), rf"\A[\s\S]{{1,{QUEUE_TEXT}}}\z"), 101):
                     b.assign("满", "1")
                 with b.when(variable("满"), 4, "1") as room:
                     say("over", FALLBACK)
@@ -757,7 +793,7 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
                         with b.when(saved, 101):
                             stop_unwritten("picture_not_written")
                     # This run's record is on the phone before the first request.
-                    write_queue(longer, "queue_not_written")
+                    write_queue(longer, "queue_not_written", "新头")
                     b.set("本条键", key)
                     stage("已排进队里")
                     with b.when(variable("待迁"), 4, "1"):
@@ -943,6 +979,7 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
             # showed that box). This step is reached by looks at the phone's own files only, so
             # the records read here come from the file alone.
             held_queue()
+            new_day("队头", "列")
             b.assign("队", text("￼", variable("列")))
             b.assign("待办", text("￼", variable("列")))
             # The keys of the records this pass deals with, as the alternatives of a pattern.
@@ -955,6 +992,11 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
             b.assign("存成过", "0")
             b.assign("本条结", "—")
             b.assign("旧拒链", "0")
+            # What a failure is compared with: a link saved, a picture really uploaded and saved,
+            # earlier in this pass. And the records that are over today, for the box at the end.
+            b.assign("链存成", "0")
+            b.assign("图传成", "0")
+            b.assign("到头列", "")
             b.assign("阶段", "next")
         with step("next"):
             b.assign("阶段", "wrap")
@@ -973,6 +1015,7 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
                     with b.when(variable("条键"), 4, text("￼", variable("本条键"))):
                         b.assign("是本条", "1")
                     b.assign("资产", "—")
+                    b.assign("本图传了", "0")
                     b.assign("阶段", "settle")
                     with b.when(b.match(variable("条体"), rf"\A{PICTURE}\z")) as a_link:
                         # A screen goes through Core's asset upload first: announce size and
@@ -1140,8 +1183,11 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
         with step("completed"):
             b.set("资产", variable("待定资产"))
             b.assign("阶段", "item")
+            # The picture went up in this run and Core checked it.
+            b.assign("本图传了", "1")
             with b.when(answered(r"\S")):
                 b.assign("资产", "—")
+                b.assign("本图传了", "0")
                 b.assign("阶段", "settle")
                 with b.when(answered(error("too_large"))):
                     b.assign("结", "over")
@@ -1179,16 +1225,47 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
                 b.assign("留", compose(variable("留"), variable("条行"), "\n"))
             with b.when(variable("结"), 4, "kept"):
                 # Kept, and from now on behind the records that have not failed.
-                b.assign("败", compose(variable("败"), b.replace(variable("条行"), rf"\A({OPERATION} \S+ \S+) [01] ", "$1 1 "), "\n"))
-                with b.when(variable("是本条"), 4, "1"):
-                    say("kept", KEPT)
-                    b.assign("本次结果", "kept")
+                b.set("新行", b.replace(variable("条行"), rf"\A({OPERATION} \S+ \S+) [01] ", "$1 1 "))
+                # Does this failure count today? Core's own no, and a record of the same kind
+                # went in before it in this pass. Not sure: not counted.
+                b.assign("同类成", text("￼", variable("链存成")))
+                with b.when(b.match(variable("条体"), rf"\A{PICTURE}\z")):
+                    b.assign("同类成", text("￼", variable("图传成")))
+                b.assign("到头", "0")
+                with b.when(variable("同类成"), 4, "1"):
+                    with b.when(variable("今天"), 5, "-"):
+                        with b.when(answered(COUNTED)):
+                            b.set("旧日", b.replace(variable("新行"), RECORD, "$7"))
+                            with b.when(variable("旧日"), 99, text("￼", variable("今天"))) as not_today_yet:
+                                not_today_yet()
+                                b.assign("新日", compose(variable("旧日"), ",", variable("今天")))
+                                with b.when(variable("旧日"), 4, "-"):
+                                    b.assign("新日", text("￼", variable("今天")))
+                                b.set("新行", b.replace(variable("新行"), rf"\A({OPERATION} \S+ \S+ [01] \S+ [0-9]+) \S+ ", compose("$1 ", variable("新日"), " ")))
+                                with b.when(b.match(variable("新日"), rf"\A(?:{DAY},){{{END_DAYS - 1}}}{DAY}\z")):
+                                    b.assign("到头", "1")
+                with b.when(variable("到头"), 4, "1") as stays:
+                    # The third day: out of the queue, its picture too, and said at the end.
+                    stage("这一条到头了")
+                    b.assign("到头列", compose(variable("到头列"), variable("新行"), "\n"))
+                    with b.when(b.match(variable("条体"), rf"\A{PICTURE}\z")):
+                        b.assign("盖图", compose(variable("盖图"), variable("条体"), "\n"))
+                    stays()
+                    b.assign("败", compose(variable("败"), variable("新行"), "\n"))
+                    with b.when(variable("是本条"), 4, "1"):
+                        say("kept", KEPT)
+                        b.assign("本次结果", "kept")
             for outcome in ("done", "over"):
                 with b.when(variable("结"), 4, outcome):
                     with b.when(b.match(variable("条体"), rf"\A{PICTURE}\z")):
                         b.assign("盖图", compose(variable("盖图"), variable("条体"), "\n"))
             with b.when(variable("结"), 4, "done"):
                 b.assign("存成过", "1")
+                with b.when(b.match(variable("条体"), rf"\A{PICTURE}\z")) as a_link:
+                    with b.when(variable("本图传了"), 4, "1"):
+                        b.assign("图传成", "1")
+                    a_link()
+                    b.assign("链存成", "1")
                 with b.when(variable("是本条"), 4, "1"):
                     b.assign("本条结", "saved")
                     b.set("本次结果", variable("因"))
@@ -1214,6 +1291,8 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
                 # run of the shortcut put it there meanwhile) stays as it is, behind what is kept
                 # and before what failed.
                 held_queue()
+                with b.when(variable("今天"), 5, "-"):
+                    b.set("队头", b.replace(variable("队头"), r"\A\S+", text("￼", variable("今天"))))
                 others = b.replace(variable("列"), compose("(?m)^(?:x", variable("经手"), r") [^\n]*\n?"), "")
                 write_queue(b.val(compose(variable("留"), others, variable("败"))), "queue_not_written")
             with b.repeat(10):

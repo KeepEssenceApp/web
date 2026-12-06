@@ -987,6 +987,30 @@ def first_use_key_not_saved(core, variant):
         assert said(run, variant) == [ke.FALLBACK]
 
 
+@case
+def first_line_in_english_or_chinese(core, variant):
+    """The first line: Screen / Clipboard / Ask in any letter case mean 画面 / 剪贴板 / 询问; blanks around it are dropped;
+    anything else, and nothing, mean 画面 (c7447155134, nine words)."""
+    def taken(word):
+        """What a run with nothing handed over does with this first line, on a phone that holds a permission."""
+        phone = allowed_phone(Core(), variant)
+        phone.workflow["WFWorkflowActions"][1]["WFWorkflowActionParameters"]["WFTextActionText"] = word
+        phone.clipboard = "https://example.org/in-the-clipboard"
+        run = phone.tap(menu=[ke.MENU_CANCEL])
+        shown = re.search(r"^预设：(.*)$", phone.read("last.txt") or "", re.M)
+        if run.menus:
+            return "询问", None
+        if phone.shots:
+            return "画面", shown[1]
+        assert phone.core.urls() == sorted([FIRST, phone.clipboard]), phone.core.urls()
+        return "剪贴板", shown[1]
+
+    for word, means, shown in (("Clipboard", "剪贴板", "剪贴板"), ("clipboard ", "剪贴板", "剪贴板"), ("ASK", "询问", None),
+                               ("Screen", "画面", "画面"), ("剪贴板", "剪贴板", "剪贴板"), ("询问", "询问", None),
+                               ("画面", "画面", "画面"), ("", "画面", "预设无效，按画面"), ("xyz", "画面", "预设无效，按画面")):
+        assert taken(word) == (means, shown), (word, taken(word))
+
+
 # A record another run of the shortcut put into queue.txt while this run was between its first read
 # and one of its writes: every write reads the file again right before it and changes only the lines
 # this run dealt with, so that record is still there afterwards (internal-qa#155 c7447009201).
@@ -1036,6 +1060,104 @@ def put_in_meanwhile_survives_the_mark_of_the_second_round(core, variant):
     core.allow(code_of(run))
     phone.run_back(code_of(run))
     assert core.urls() == sorted([FIRST, L, X]) and phone.queued() == []
+
+
+# ---- the days of a record (c7435344353, c7435470457, c7435498263, c7436005350)
+BAD = "https://example.org/bad"
+DAYS = [f"https://example.org/day{n}" for n in range(1, 9)]
+
+
+def refuses(core, code, where=lambda method, path, body: method == "POST" and path == "/v1/items" and body.get("url") == BAD):
+    core.script.append((where, Core.error(code)))
+
+
+def record_of(phone, body):
+    """The record whose address (or picture file) is `body`: (failed before, kept when, days used, days counted)."""
+    for line in phone.records():
+        words = line.split(" ")
+        if words[-1] == body:
+            return words[3], words[4], words[5], words[6]
+    return None
+
+
+def next_day(phone):
+    phone.now += datetime.timedelta(days=1)
+
+
+@case
+def over_on_the_third_day_a_failure_counted(core, variant):
+    """Core says no to one link every time (`conflict`). A failure counts on a day only when another link went in
+    before it in the same run; once a day; on the third such day the record is taken out."""
+    phone = allowed_phone(core, variant)
+    refuses(core, "conflict")
+    phone.share(BAD)
+    # Alone in its run: nothing to compare with, not counted. Kept, and marked as failed.
+    assert record_of(phone, BAD) == ("1", "2026-12-06T09:32", "0", "-"), phone.records()
+    phone.share(DAYS[0])
+    assert record_of(phone, BAD)[3] == "2026-12-06" and DAYS[0] in core.urls()
+    # More runs on the same day: still one day.
+    phone.share(DAYS[1])
+    assert record_of(phone, BAD)[2:] == ("0", "2026-12-06")
+    next_day(phone)
+    phone.share(DAYS[2])
+    assert record_of(phone, BAD)[2:] == ("01", "2026-12-06,2026-12-07"), phone.records()
+    # A day on which nothing else is saved does not count, but is a day of use.
+    next_day(phone)
+    phone.share(BAD)
+    assert record_of(phone, BAD)[2:] == ("011", "2026-12-06,2026-12-07"), phone.records()
+    next_day(phone)
+    over = phone.share(DAYS[3])
+    assert phone.queued() == [] and BAD not in core.urls() and DAYS[3] in core.urls(), phone.records()
+    after = phone.share(DAYS[4])
+    assert phone.queued() == [] and said(after, variant) in ([], None), after.boxes
+
+
+@case
+def our_side_failing_never_counts(core, variant):
+    """`server_error` and `rate_limited` are our side: four days beside links that go in, and the record is still kept, no day on it."""
+    for code in ("server_error", "rate_limited"):
+        inner = Core()
+        phone = allowed_phone(inner, variant)
+        refuses(inner, code)
+        phone.share(BAD)
+        for day in range(4):
+            next_day(phone)
+            run = phone.share(DAYS[day])
+            assert said(run, variant) in ([], None), run.boxes
+        assert record_of(phone, BAD) == ("1", "2026-12-06T09:32", "0111", "-"), (code, phone.records())
+        # Put right: it goes in with the next run.
+        inner.script.clear()
+        phone.share(DAYS[5])
+        assert BAD in inner.urls() and phone.queued() == []
+
+
+@case
+def a_screen_is_not_compared_with_a_link(core, variant):
+    """Every picture's check answers `conflict`, links go in: across four days no picture is over; put right, both go in."""
+    phone = allowed_phone(core, variant)
+    refuses(core, "conflict", lambda method, path, body: method == "POST" and path.endswith("/complete"))
+    phone.tap()
+    next_day(phone)
+    phone.tap()
+    for day in range(4):
+        next_day(phone)
+        phone.share(DAYS[day])
+    assert phone.queued() == ["screen", "screen"] and all(line.split(" ")[6] == "-" for line in phone.records()), phone.records()
+    core.script.clear()
+    phone.share(DAYS[5])
+    assert phone.queued() == [] and core.urls().count("image") == 2, core.urls()
+
+
+@case
+def alone_in_the_queue_never_counts(core, variant):
+    """Only the refused link is there and nothing else is saved on those days: four days, no day counted, never over."""
+    phone = allowed_phone(core, variant)
+    refuses(core, "conflict")
+    phone.share(BAD)
+    for _ in range(4):
+        next_day(phone)
+        phone.share(BAD)
+    assert record_of(phone, BAD) == ("1", "2026-12-06T09:32", "0111", "-"), phone.records()
 
 
 def main():
