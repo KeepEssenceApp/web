@@ -752,3 +752,296 @@ for (const scheme of ["light", "dark"] as const) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
+
+/** Every save the page sends. */
+function savesOf(page: Page) {
+  const sent: { kind?: string; url?: string; text?: string; entry?: string }[] = [];
+  page.on("request", (r) => r.method() === "POST" && new URL(r.url()).pathname === "/v1/items" && sent.push(r.postDataJSON()));
+  return sent;
+}
+
+test("a page of this site itself is not saved: its own /save address, /today, a port and capitals; one sentence, Today, and nothing is sent", async ({ page, request, baseURL }) => {
+  await signIn(page);
+  const before = (await state(request)).counts.items;
+  const sent = savesOf(page);
+  const own = `${baseURL}/save#u=&t=&x=&s=sc`;
+  for (const address of [
+    link(own, "KeepEssence", own),
+    link(`${baseURL}/today`, "今天"),
+    link("https://KeepEssence.app:8443/Today"),
+    link("HTTPS://WWW.KEEPESSENCE.APP/save#u=&t=&x=&s=sc"),
+    // The shortcut puts all it was handed into `x`: a text that is nothing but the address is the page too.
+    `/save#u=&t=&x=${e(own)}&s=sc`,
+    `${link(own)}&c=1`,
+  ]) {
+    await page.goto("/");
+    await page.goto(address);
+    await expect(result(page), address).toHaveAttribute("data-state", "own");
+    await expect(result(page)).toHaveText("这是 KeepEssence 自己的页面，不用存。回到你要存的网页，再按一次。");
+    // The only thing to press is Today.
+    expect(await page.locator(".save-link-acts > *").evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")))).toEqual(["save-link-today"]);
+    await expect(page.locator(".standalone-box button")).toHaveCount(0);
+    await expect(page.getByTestId("save-link-name")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/save$/);
+  }
+  expect(sent).toEqual([]);
+  expect((await state(request)).counts.items).toBe(before);
+});
+
+test("nothing came, then the button is pressed again with this page in front (the same tab, only what follows # changes): it is not saved, signed in or not", async ({ page, request }) => {
+  const before = (await state(request)).counts.items;
+  const sent = savesOf(page);
+  // Not signed in: the page does not ask to sign in for something it will not save.
+  await page.goto("/save#u=&t=&x=&s=sc");
+  await expect(result(page)).toHaveAttribute("data-state", "nothing");
+  await give(page, link(page.url(), "KeepEssence", page.url()));
+  await expect(result(page)).toHaveAttribute("data-state", "own");
+  await expect(page.getByTestId("save-link-signin")).toHaveCount(0);
+  await expect(page.getByTestId("save-link-today")).toBeVisible();
+
+  await signIn(page);
+  await page.goto("/save#u=&t=&x=&s=sc");
+  await expect(result(page)).toHaveAttribute("data-state", "nothing");
+  await give(page, link(page.url(), "KeepEssence", page.url()));
+  await expect(result(page)).toHaveAttribute("data-state", "own");
+  // A real page shared after it is saved as ever.
+  await give(page, link("https://example.com/save-by-link/after-own", "After"));
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ kind: "link", url: "https://example.com/save-by-link/after-own" });
+  expect((await state(request)).counts.items).toBe(before + 1);
+});
+
+declare global {
+  interface Window {
+    /** What the stub clipboard answers with; null: it refuses. */
+    __clip: string | null;
+    __clipReads: number;
+  }
+}
+
+/** The browser's clipboard is replaced by one that answers `readText()` with `text`, or refuses when it is null, and counts the reads. */
+async function clipboard(page: Page, text: string | null) {
+  await page.addInitScript((clip) => {
+    window.__clip = clip;
+    window.__clipReads = 0;
+    const stub = {
+      readText: () => {
+        window.__clipReads++;
+        return window.__clip === null ? Promise.reject(new DOMException("Read permission denied.", "NotAllowedError")) : Promise.resolve(window.__clip);
+      },
+    };
+    Object.defineProperty(navigator, "clipboard", { value: stub, configurable: true });
+  }, text);
+}
+const copy = (page: Page, text: string | null) => page.evaluate((clip) => void (window.__clip = clip), text);
+const reads = (page: Page) => page.evaluate(() => window.__clipReads);
+const pasteButton = (page: Page) => page.getByTestId("save-link-paste");
+
+test("nothing came: Paste and save is the main button; pressed, the address on the clipboard is saved as a link, once, and can be undone and saved back", async ({ page, request }) => {
+  await signIn(page);
+  await clipboard(page, " https://example.com/save-by-link/pasted?a=1#part\n");
+  const before = (await state(request)).counts.items;
+  const sent = savesOf(page);
+  await page.goto("/save#u=&t=&x=&s=sc");
+  await expect(result(page)).toHaveAttribute("data-state", "nothing");
+  await expect(result(page)).toHaveText("没收到要存的东西。");
+  // The main button first, Today after it; the clipboard is not read until the press.
+  expect(await page.locator(".save-link-acts > *").evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")))).toEqual(["save-link-paste", "save-link-today"]);
+  await expect(pasteButton(page)).toHaveText("粘贴并存");
+  await expect(pasteButton(page)).not.toHaveClass(/quiet/);
+  expect(await reads(page)).toBe(0);
+  expect(sent).toEqual([]);
+
+  await pasteButton(page).click();
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  await expect(result(page)).toHaveText("拷的链接存好了");
+  await expect(page.getByTestId("save-link-name")).toHaveText("example.com/save-by-link/pasted?a=1#part");
+  await expect(host(page)).toHaveText("example.com");
+  await expect(page).toHaveURL(/\/save$/);
+  expect(await reads(page)).toBe(1);
+  expect(sent).toEqual([{ kind: "link", url: "https://example.com/save-by-link/pasted?a=1#part", entry: "save-link-sc" }]);
+  expect((await state(request)).counts.items).toBe(before + 1);
+
+  // One save: a reload shows it and neither reads the clipboard nor sends anything.
+  await page.reload();
+  await expect(result(page)).toHaveText("拷的链接存好了");
+  expect(await reads(page)).toBe(0);
+  expect(sent).toHaveLength(1);
+
+  await page.getByTestId("save-link-undo").click();
+  await expect(result(page)).toHaveAttribute("data-state", "undone");
+  expect((await state(request)).counts.items).toBe(before);
+  await page.getByTestId("save-link-save-back").click();
+  await expect(result(page)).toHaveText("拷的链接存好了");
+  expect(sent).toHaveLength(2);
+  expect((await state(request)).counts.items).toBe(before + 1);
+});
+
+test("Paste and save: the first address in a piece of text is the link and the text goes with it; other text is saved as text, cut at 2000 characters", async ({ page, request }) => {
+  await signIn(page);
+  const words = "3.89 复制打开看看 https://v.example.com/aBc/，还有 https://second.example/ 这一条";
+  await clipboard(page, words);
+  const sent = savesOf(page);
+  await page.goto("/save#u=&t=&x=&s=sc");
+  await pasteButton(page).click();
+  await expect(result(page)).toHaveText("拷的链接存好了");
+  expect(sent).toEqual([{ kind: "link", url: "https://v.example.com/aBc/", text: words, entry: "save-link-sc" }]);
+
+  // No `s`: counted under the page's plain entry.
+  const second = await page.context().newPage();
+  await clipboard(second, `第一行\n${"字".repeat(2500)}`);
+  await second.goto("/save");
+  await pasteButton(second).click();
+  await expect(result(second)).toHaveAttribute("data-state", "saved");
+  await expect(result(second)).toHaveText("拷的文字存好了");
+  await expect(second.getByTestId("save-link-name")).toHaveText("第一行");
+  await expect(second.getByTestId("save-link-cut")).toHaveText("文字比较长，只存了前 2000 字。");
+  await expect(second.getByTestId("save-link-back")).toHaveCount(0);
+  const s = await state(request);
+  expect(s.last_saved).toMatchObject({ kind: "text", url: null, entry: "save-link" });
+  expect(s.last_saved.text).toHaveLength(2000);
+});
+
+test("Paste and save with nothing to take: refused, empty, or no clipboard to read: one sentence, the button stays, nothing is sent; then it saves", async ({ page, request }) => {
+  await signIn(page);
+  await clipboard(page, null);
+  const before = (await state(request)).counts.items;
+  const sent = savesOf(page);
+  const empty = page.getByTestId("save-link-paste-empty");
+  await page.goto("/save#u=&t=&x=&s=sc");
+  await expect(empty).toHaveCount(0);
+  for (const clip of [null, "", " \n "]) {
+    await copy(page, clip);
+    await pasteButton(page).click();
+    await expect(empty).toHaveText("剪贴板里没有可以存的东西。");
+    await expect(result(page)).toHaveAttribute("data-state", "nothing");
+    await expect(pasteButton(page)).toBeEnabled();
+    // Said in the ordinary colour, as every sentence of this page is.
+    await expect(empty).not.toHaveClass(/bad/);
+  }
+  // A browser that gives pages no clipboard at all.
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true }));
+  await pasteButton(page).click();
+  await expect(empty).toBeVisible();
+  expect(sent).toEqual([]);
+  expect((await state(request)).counts.items).toBe(before);
+
+  // This site's own page on the clipboard is not saved either.
+  await page.reload();
+  await copy(page, page.url());
+  await pasteButton(page).click();
+  await expect(result(page)).toHaveAttribute("data-state", "own");
+  expect(sent).toEqual([]);
+
+  await page.goto("/save#u=&t=&x=&s=sc");
+  await copy(page, null);
+  await pasteButton(page).click();
+  await expect(empty).toBeVisible();
+  await copy(page, "https://example.com/save-by-link/pasted-second-press");
+  await pasteButton(page).click();
+  await expect(result(page)).toHaveText("拷的链接存好了");
+  await expect(empty).toHaveCount(0);
+  expect(sent).toHaveLength(1);
+  expect((await state(request)).counts.items).toBe(before + 1);
+});
+
+test("Paste and save, not signed in: what was pasted is named and waits through a reload; signing in saves it. A text that looks like a password is asked about first", async ({ page, request }) => {
+  await clipboard(page, "https://example.com/save-by-link/pasted-signed-out");
+  const before = (await state(request)).counts.items;
+  await page.goto("/save#u=&t=&x=&s=sc");
+  await pasteButton(page).click();
+  await expect(result(page)).toHaveAttribute("data-state", "signin");
+  await expect(page.getByTestId("save-link-name")).toHaveText("example.com/save-by-link/pasted-signed-out");
+  await page.reload();
+  await expect(result(page)).toHaveAttribute("data-state", "signin");
+  await expect(page.getByTestId("save-link-name")).toHaveText("example.com/save-by-link/pasted-signed-out");
+  expect(await reads(page)).toBe(0);
+  await signInHere(page);
+  await expect(result(page)).toHaveText("拷的链接存好了");
+  expect((await state(request)).counts.items).toBe(before + 1);
+  expect((await state(request)).last_saved).toMatchObject({ url: "https://example.com/save-by-link/pasted-signed-out", entry: "save-link-sc" });
+
+  const second = await page.context().newPage();
+  await clipboard(second, "password = hunter2-hunter2");
+  await second.goto("/save#u=&t=&x=&s=sc");
+  await pasteButton(second).click();
+  await expect(second.getByRole("alertdialog")).toContainText("看起来像密码");
+  expect((await state(request)).counts.items).toBe(before + 1);
+  await second.getByRole("button", { name: "不存入" }).click();
+  await expect(result(second)).toHaveAttribute("data-state", "declined");
+  expect((await state(request)).counts.items).toBe(before + 1);
+});
+
+test("c=1 in the address: saved is said as copied, for a link and for a text; saved before, and without c, not a word changes", async ({ page, context, request }) => {
+  await signIn(page);
+  const sent = savesOf(page);
+  await page.goto(`${link("https://example.com/save-by-link/copied", "Copied")}&c=1`);
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  await expect(result(page)).toHaveText("拷的链接存好了");
+  await expect(page.getByTestId("save-link-name")).toHaveText("Copied");
+  // `c` is no part of what is saved.
+  expect(sent).toEqual([{ kind: "link", url: "https://example.com/save-by-link/copied", title: "Copied", entry: "save-link-sc" }]);
+  await page.reload();
+  await expect(result(page)).toHaveText("拷的链接存好了");
+  await page.getByTestId("save-link-undo").click();
+  await page.getByTestId("save-link-save-back").click();
+  await expect(result(page)).toHaveText("拷的链接存好了");
+
+  const text = await context.newPage();
+  await text.goto(`/save#u=&t=&x=${e("拷下来的一句话")}&s=sc&c=1`);
+  await expect(result(text)).toHaveText("拷的文字存好了");
+  expect((await state(request)).last_saved).toMatchObject({ kind: "text", text: "拷下来的一句话", entry: "save-link-sc" });
+
+  const again = await context.newPage();
+  await again.goto(`${link("https://example.com/save-by-link/copied", "Copied")}&c=1`);
+  await expect(result(again)).toHaveAttribute("data-state", "duplicate");
+  await expect(result(again)).toHaveText("这个之前已经存过了。");
+
+  for (const [address, said] of [
+    [link("https://example.com/save-by-link/not-copied"), "链接存好了"],
+    [`${link("https://example.com/save-by-link/not-copied-0")}&c=0`, "链接存好了"],
+    [`/save#x=${e("不是拷的一句话")}&s=sc`, "文字存好了"],
+  ]) {
+    const plain = await context.newPage();
+    await plain.goto(address);
+    await expect(result(plain), address).toHaveText(said);
+  }
+});
+
+for (const lang of ["zh", "en"] as const) {
+  test(`the three screens about the clipboard and this site's own page fit a 375px screen in ${lang}, each button 44 high`, async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 375, height: 700 });
+    await signIn(page);
+    await page.evaluate((l) => localStorage.setItem("ke.lang", l), lang);
+    await page.route("**/v1/devices/me", async (route) => {
+      const res = await route.fetch();
+      const me = await res.json();
+      await route.fulfill({ response: res, json: { ...me, user: { ...me.user, lang } } });
+    });
+    await clipboard(page, "");
+    const zh = lang === "zh";
+    const seen = async (name: string, ids: string[]) => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), name).toBe(true);
+      for (const id of ids) expect((await page.getByTestId(id).boundingBox())!.height, `${name} ${id}`).toBeGreaterThanOrEqual(44);
+      if (process.env.SHOTS && test.info().project.name === "phone") await page.screenshot({ path: `${process.env.SHOTS}/375-${lang}-${name}.png` });
+    };
+    await page.goto(link(`${baseURL}/save#u=&t=&x=&s=sc`, "KeepEssence"));
+    await expect(result(page)).toHaveText(zh ? "这是 KeepEssence 自己的页面，不用存。回到你要存的网页，再按一次。" : "This is a KeepEssence page, so there’s nothing to save. Go back to the page you want and press again.");
+    await expect(page.getByTestId("save-link-today")).toHaveText(zh ? "去今天" : /Today/);
+    await seen("13-own-page", ["save-link-today"]);
+
+    await page.goto("/");
+    await page.goto("/save#u=&t=&x=&s=sc");
+    await expect(pasteButton(page)).toHaveText(zh ? "粘贴并存" : "Paste and save");
+    await seen("14-nothing-paste-and-save", ["save-link-paste", "save-link-today"]);
+    await pasteButton(page).click();
+    await expect(page.getByTestId("save-link-paste-empty")).toHaveText(zh ? "剪贴板里没有可以存的东西。" : "There’s nothing in the clipboard to save.");
+    await seen("15-nothing-in-the-clipboard", ["save-link-paste", "save-link-today"]);
+
+    await page.goto("/");
+    await page.goto(`${link("https://mp.weixin.qq.com/s/kE2sample", "一篇在微信里拷了链接的文章")}&c=1`);
+    await expect(result(page)).toHaveText(zh ? "拷的链接存好了" : "Copied link saved");
+    await seen("16-copied-link-saved", ["save-link-back", "save-link-undo", "save-link-today"]);
+  });
+}

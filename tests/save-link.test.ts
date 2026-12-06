@@ -1,7 +1,7 @@
 // The page at `/save` (`src/save-link/`): what the address asks for, and the record that keeps one opening to one save.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveLinkEn, saveLinkZh } from "../src/i18n/save-link";
-import { answered, entryOf, HOLD_AFTER, hostOf, lastSent, LEAVE_AFTER, leaveByItself, markOf, markSent, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, SENT_KEY, sentOrHeld, shownAddress, TEXT_MAX, textCut, TOUCHES, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
+import { answered, copiedOf, entryOf, fromClipboard, HOLD_AFTER, hostOf, lastSent, LEAVE_AFTER, leaveByItself, markOf, markSent, nameOf, OWN_HOSTS, ownAddress, ownPage, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, SENT_KEY, sentOrHeld, shownAddress, TEXT_MAX, textCut, TOUCHES, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
 import { read } from "./helpers";
 
 const e = encodeURIComponent;
@@ -406,6 +406,116 @@ describe("save by link: the saved screen leaves by itself", () => {
   });
 });
 
+describe("save by link: a page of this site itself is not saved", () => {
+  const here = "keepessence.app";
+
+  it("the address the page is on, and the site's names, whatever the path, the port and the capitals", () => {
+    expect(OWN_HOSTS).toEqual(["keepessence.app", "www.keepessence.app"]);
+    for (const u of [
+      "https://keepessence.app/save#u=&t=&x=&s=sc",
+      "https://keepessence.app/today",
+      "https://keepessence.app",
+      "http://keepessence.app/",
+      "https://www.keepessence.app/account",
+      "https://keepessence.app:443/today",
+      "https://keepessence.app:8443/today",
+      "HTTPS://KeepEssence.APP/Save#u=&s=sc",
+      "https://WWW.KEEPESSENCE.APP:8443/",
+      "https://keepessence.app./today",
+      "https://someone@keepessence.app/today",
+      " https://keepessence.app/today ",
+    ])
+      expect(ownAddress(u, here), u).toBe(true);
+  });
+
+  it("the host the page is on counts with its port: a self-hosted site, the machine it is built on", () => {
+    expect(ownAddress("http://127.0.0.1:8803/save#u=&s=sc", "127.0.0.1:8803")).toBe(true);
+    expect(ownAddress("http://127.0.0.1:8804/save", "127.0.0.1:8803")).toBe(false);
+    expect(ownAddress("https://KE.example.org/today", "ke.example.org")).toBe(true);
+    expect(ownAddress("https://ke.example.org:443/today", "ke.example.org")).toBe(true);
+    expect(ownAddress("http://ke.example.org:80/today", "KE.example.org:80")).toBe(true);
+    expect(ownAddress("https://ke.example.org:8443/today", "ke.example.org")).toBe(false);
+    expect(ownAddress("https://example.com/", "")).toBe(false);
+  });
+
+  it("any other site is not this one, however it is written", () => {
+    for (const u of [
+      "https://example.com/save#u=&s=sc",
+      "https://keepessence.app.evil.example/save",
+      "https://evil.example/keepessence.app/save",
+      "https://keepessence.app@evil.example/save",
+      "https://notkeepessence.app/",
+      "https://blog.keepessence.app/",
+      "https://example.com/?to=https://keepessence.app/save",
+      "shortcuts://keepessence.app/save",
+      "keepessence.app/save",
+      "",
+    ])
+      expect(ownAddress(u, here), u).toBe(false);
+  });
+
+  it("a link to it, or a text that is nothing but its address, is this site's page; a text that only names it is not", () => {
+    const own = "https://keepessence.app/save#u=&t=&x=&s=sc";
+    expect(ownPage(readLink(`#u=${e(own)}&t=KeepEssence&x=${e(own)}&s=sc`), here)).toBe(true);
+    expect(ownPage(readLink(`#u=${e("https://KEEPESSENCE.APP:8443/today")}`), here)).toBe(true);
+    expect(ownPage(readLink(`#x=${e(own)}&s=sc`), here)).toBe(true);
+    expect(ownPage(readLink(`#x=${e(`see ${own}`)}&s=sc`), here)).toBe(false);
+    expect(ownPage(readLink(`#u=${e("https://example.com/")}&x=${e(own)}`), here)).toBe(false);
+    expect(ownPage(readLink("#u=&t=&x=&s=sc"), here)).toBe(false);
+    expect(ownPage(null, here)).toBe(false);
+  });
+});
+
+describe("save by link: what the clipboard holds", () => {
+  it("an address is a link, without text of its own", () => {
+    expect(fromClipboard(" https://mp.weixin.qq.com/s/AbC_123?x=1#rd\n", "save-link-sc")).toEqual({ body: { kind: "link", url: "https://mp.weixin.qq.com/s/AbC_123?x=1#rd", title: undefined, text: undefined, entry: "save-link-sc" }, cut: false });
+  });
+
+  it("the first address in a piece of text is the link, and the text goes with it", () => {
+    const clip = "3.89 复制打开看看 https://v.example.com/aBc/，还有 https://second.example/ 这一条";
+    expect(fromClipboard(clip, "save-link")).toEqual({ body: { kind: "link", url: "https://v.example.com/aBc/", title: undefined, text: clip, entry: "save-link" }, cut: false });
+    // What ends a sentence after the address is not part of it; what is not an address is passed over.
+    expect(fromClipboard("Read this (https://example.com/a?b=1).", "save-link")!.body.url).toBe("https://example.com/a?b=1");
+    expect(fromClipboard("http:// nothing, then https://example.com/x", "save-link")!.body.url).toBe("https://example.com/x");
+    expect(fromClipboard(`${"字".repeat(2500)} https://example.com/x`, "save-link")!.body.text).toHaveLength(TEXT_MAX);
+  });
+
+  it("anything else is a piece of text, cut at 2000 characters", () => {
+    expect(fromClipboard("  一段拷下来的字\n第二行 ", "save-link-sc")).toEqual({ body: { kind: "text", text: "一段拷下来的字\n第二行", title: undefined, entry: "save-link-sc" }, cut: false });
+    const long = fromClipboard("字".repeat(2500), "save-link")!;
+    expect(long.cut).toBe(true);
+    expect(long.body.text).toHaveLength(TEXT_MAX);
+    for (const other of ["ftp://example.com/a", "javascript:alert(1)", "example.com/a"]) expect(fromClipboard(other, "save-link")!.body, other).toMatchObject({ kind: "text", text: other });
+  });
+
+  it("an empty clipboard, or one with only spaces, holds nothing", () => {
+    for (const clip of ["", " ", "\n\t "]) expect(fromClipboard(clip, "save-link")).toBeNull();
+  });
+});
+
+describe("save by link: what was read from the clipboard is said to be copied", () => {
+  const key = () => "k";
+
+  it("c=1 says so; anything else, or no c, does not", () => {
+    expect(copiedOf(`#u=${e("https://example.com/")}&s=sc&c=1`)).toBe(true);
+    for (const hash of ["", "#s=sc", "#c=", "#c=0", "#c=true", "#c=11", "#x=c%3D1", "#c=0&c=1"]) expect(copiedOf(hash), hash).toBe(false);
+    // It is no part of what is saved, and the same thing with and without it is the same save.
+    expect(readLink(`#u=${e("https://example.com/")}&s=sc&c=1`)).toEqual(readLink(`#u=${e("https://example.com/")}&s=sc`));
+  });
+
+  it("the record keeps it through the answer, the undo and the save back; without it nothing is added to the record", () => {
+    const asked = readLink(`#u=${e("https://example.com/")}&s=sc`)!;
+    expect(recordFor(asked, null, key)).toEqual({ v: 1, mark: markOf(asked), key: "k", body: asked });
+    const r = recordFor(asked, null, key, false, true)!;
+    expect(r.copied).toBe(true);
+    const undone = answered(r, { status: "saved", kind: "link", copied: true, item_id: "it_1", message: "已存入。", name: "example.com", undone: true }, asked);
+    expect(readRecord({ getItem: () => JSON.stringify(undone), setItem: () => undefined, removeItem: () => undefined })!.result!.copied).toBe(true);
+    expect(savedBack(undone, key)!.copied).toBe(true);
+    const plain = answered(r, { status: "saved", kind: "link", item_id: "it_1", message: "已存入。", name: "example.com", undone: true }, asked);
+    expect(savedBack(plain, key)).not.toHaveProperty("copied");
+  });
+});
+
 describe("save by link: the page and its words", () => {
   it("has both languages for every sentence, none empty", () => {
     expect(Object.keys(saveLinkEn).sort()).toEqual(Object.keys(saveLinkZh).sort());
@@ -417,6 +527,11 @@ describe("save by link: the page and its words", () => {
       saving: "正在存…",
       saved_link: "链接存好了",
       saved_text: "文字存好了",
+      saved_link_copied: "拷的链接存好了",
+      saved_text_copied: "拷的文字存好了",
+      paste: "粘贴并存",
+      paste_empty: "剪贴板里没有可以存的东西。",
+      own: "这是 KeepEssence 自己的页面，不用存。回到你要存的网页，再按一次。",
       undo: "撤销",
       undone: "已撤销，这一条没有存。",
       save_back: "存回来",
@@ -441,6 +556,11 @@ describe("save by link: the page and its words", () => {
       back: "Go back",
       saved_link: "Link saved",
       saved_text: "Text saved",
+      saved_link_copied: "Copied link saved",
+      saved_text_copied: "Copied text saved",
+      paste: "Paste and save",
+      paste_empty: "There’s nothing in the clipboard to save.",
+      own: "This is a KeepEssence page, so there’s nothing to save. Go back to the page you want and press again.",
       signin: "Sign in and we’ll save this right away.",
       unsure: "We didn’t hear back, so we can’t tell if it saved. Try again — it won’t save twice.",
       unsupported: "Nothing came through to save.",
