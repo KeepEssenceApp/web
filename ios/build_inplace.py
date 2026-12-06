@@ -68,7 +68,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build import WEB_LINK, Shortcut, attachment, compose, error, field, json_string, result, text, variable  # noqa: E402
 
 PRODUCTION = "https://keepessence.app"
-NAME = "存入 KeepEssence"
+NAME = "KeepEssence"
 # Every build that does not call PRODUCTION. It can sit beside another piece without being taken for it.
 TEST_NAME = "KE 原地存（测试）"
 MARK = "in-place"
