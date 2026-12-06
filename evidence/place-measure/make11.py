@@ -12,9 +12,14 @@ request, with the same actions in the same order (web ios/build_inplace.py). Wha
 whether taking the screen, making it smaller, and reading its size and hash run to the end while the person stays
 in the app they were in, and which of iPhone's boxes show on the way.
 
-The notification: 「到了：」 and the first 30 characters of what the request gave back, the time at the first
-action, the time after the size and the hash were read, the time before the notification (HH:mm:ss), the size
-in bytes and the first 8 characters of the hash.
+The notification was made SHORT on 2026-12-07 02:30 AEDT (KE v2 cto: a banner on iOS 27.0 shows two lines, and
+the measuring may not open the banner or Notification Centre). The reading that matters comes first, in the one
+pair of square brackets at the very front; what the request gave back is cut to 12 characters and comes last; no
+explaining words:
+    [<the size in bytes> <the first 8 characters of the hash>] 起 HH:mm:ss 量完 HH:mm:ss 到 HH:mm:ss 回 <12 characters>
+「起」 is the time at the first action, 「量完」 the time after the size and the hash were read (before the request),
+「到」 the time before the notification. Brackets with only the blank in them: neither was read. Nothing after
+「回」: the request gave nothing back. Its name and its actions are as before.
 
 usage: make11.py <out folder>"""
 import plistlib
@@ -70,10 +75,10 @@ def build():
     mark = replace(add("gettext", "Text", WFTextActionText=text("￼", digest)), r"\A([\s\S]{0,8})[\s\S]*\z", "$1")
     measured = clock()
     got = add("downloadurl", "Contents of URL", WFURL=text(REQUEST, size), WFHTTPMethod="GET")
-    back = replace(add("gettext", "Text", WFTextActionText=text("￼", got)), r"\A([\s\S]{0,30})[\s\S]*\z", "$1")
+    back = replace(add("gettext", "Text", WFTextActionText=text("￼", got)), r"\A([\s\S]{0,12})[\s\S]*\z", "$1")
     add("notification", WFNotificationActionTitle=f"KE 量 {NUMBER}", WFNotificationActionSound=False,
-        WFNotificationActionBody=text("到了：[￼]（空括号＝没读到）｜起 ￼ 量完 ￼ 到 ￼｜截屏 [￼] 字节，指纹前 8 位 [￼]（空括号＝没取到）",
-                                      back, started, measured, clock(), size, mark))
+        WFNotificationActionBody=text("[￼ ￼] 起 ￼ 量完 ￼ 到 ￼ 回 ￼",
+                                      size, mark, started, measured, clock(), back))
     names = [a["WFWorkflowActionIdentifier"].removeprefix("is.workflow.actions.") for a in actions]
     # One path: the screen once, one request, one notification at the end; no file, no clipboard, no run of itself.
     assert names == ["date", "format.date", "takescreenshot", "image.resize", "image.convert", "properties.files",

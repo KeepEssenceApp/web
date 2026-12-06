@@ -12,8 +12,13 @@ piece's "a link copied, one press" path with everything else left out. What it m
 iPhone's boxes that path shows, with which words, over which app, and whether the notification comes while the
 person stays where they were. KE 量 6 (workspace-96, web 5001d3d2) is the same for "a page on the screen".
 
-The notification: 「到了：」 and the first 30 characters of what the request gave back, the time at the first
-action and the time before the notification (HH:mm:ss), and the 20 characters that were sent.
+The notification was made SHORT on 2026-12-07 02:30 AEDT (KE v2 cto: a banner on iOS 27.0 shows two lines, and
+the measuring may not open the banner or Notification Centre). The reading that matters comes first, in the one
+pair of square brackets at the very front; what the request gave back is cut to 12 characters and comes last; no
+explaining words:
+    [<the 20 characters that were sent>] 起 HH:mm:ss 到 HH:mm:ss 回 <12 characters>
+「起」 is the time at the first action, 「到」 the time before the notification. Empty brackets: the clipboard was not
+read, or was empty. Nothing after 「回」: the request gave nothing back. Its name and its actions are as before.
 
 usage: make10.py <out folder>"""
 import plistlib
@@ -56,10 +61,9 @@ def build():
     copied = first(add("getclipboard", "Clipboard"), 20)
     sent = add("urlencode", "URL Encoded Text", WFInput=text("￼", copied), WFEncodeMode="Encode")
     got = add("downloadurl", "Contents of URL", WFURL=text(REQUEST, sent), WFHTTPMethod="GET")
-    back = first(add("gettext", "Text", WFTextActionText=text("￼", got)), 30)
+    back = first(add("gettext", "Text", WFTextActionText=text("￼", got)), 12)
     add("notification", WFNotificationActionTitle=f"KE 量 {NUMBER}", WFNotificationActionSound=False,
-        WFNotificationActionBody=text("到了：[￼]（空括号＝没读到）｜起 ￼ 到 ￼｜剪贴板前 20 个字：[￼]（空括号＝没读到或是空的）",
-                                      back, started, clock(), copied))
+        WFNotificationActionBody=text("[￼] 起 ￼ 到 ￼ 回 ￼", copied, started, clock(), back))
     names = [a["WFWorkflowActionIdentifier"].removeprefix("is.workflow.actions.") for a in actions]
     # One path; the clipboard is read once, one request, one notification at the end; no file, no run of itself.
     assert names == ["date", "format.date", "getclipboard", "text.replace", "urlencode", "downloadurl", "gettext",

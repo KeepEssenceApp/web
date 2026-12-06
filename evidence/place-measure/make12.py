@@ -16,8 +16,14 @@ person stays in the app they were in (a file read does not: internal-qa#132 c745
 It takes nothing from the share sheet or the screen, reads no clipboard, reads and writes no file and does not run
 itself. What goes to the site: two GETs of the public /v1/meta, with `p=12a` and `p=12b`.
 
-The notification: 「到了：」 and the first 30 characters of what the second request gave back, and three times
-(HH:mm:ss): at the first action, after the first pulse and its request, after the second pulse and its request.
+The notification was made SHORT on 2026-12-07 02:30 AEDT (KE v2 cto: a banner on iOS 27.0 shows two lines, and
+the measuring may not open the banner or Notification Centre). The reading that matters, the three times, comes
+first, in the one pair of square brackets at the very front; what the second request gave back is cut to 12
+characters and comes last; no explaining words:
+    [起 HH:mm:ss 第一下后 HH:mm:ss 第二下后 HH:mm:ss] 回 <12 characters>
+「起」 is the time at the first action, 「第一下后」 the time after the first pulse and its request, 「第二下后」 the
+time after the second pulse and its request (before the notification). Nothing after 「回」: the second request
+gave nothing back. Its name and its actions are as before.
 
 usage: make12.py <out folder>"""
 import plistlib
@@ -62,10 +68,10 @@ def build():
     between = clock()
     add("vibrate")
     got = add("downloadurl", "Contents of URL", WFURL=REQUEST + "b", WFHTTPMethod="GET")
-    back = first(add("gettext", "Text", WFTextActionText=text("\ufffc", got)), 30)
+    back = first(add("gettext", "Text", WFTextActionText=text("\ufffc", got)), 12)
     add("notification", WFNotificationActionTitle=f"KE 量 {NUMBER}", WFNotificationActionSound=False,
-        WFNotificationActionBody=text("到了：[\ufffc]（空括号＝没读到）｜起 \ufffc 第一下后 \ufffc 第二下后 \ufffc｜这一趟该振两下，都在这条通知之前",
-                                      back, started, between, clock()))
+        WFNotificationActionBody=text("[起 \ufffc 第一下后 \ufffc 第二下后 \ufffc] 回 \ufffc",
+                                      started, between, clock(), back))
     names = [a["WFWorkflowActionIdentifier"].removeprefix("is.workflow.actions.") for a in actions]
     # One path: a pulse, a request, a pulse, a request, one notification at the end; no clipboard, no file, no run of itself.
     assert names == ["date", "format.date", "vibrate", "downloadurl", "date", "format.date", "vibrate", "downloadurl", "gettext",

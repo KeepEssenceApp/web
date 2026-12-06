@@ -15,11 +15,18 @@ Show Notification. They differ in ONE step:
             feat/shortcut-r76 b7d58834 ios/build.py `persist` and "the entrance"), everything else left out
             (no key, no file is read).
 
-The notification: 「到了：」 and the first 30 characters of what the request gave back; the time at the first
-action and the time before the notification (HH:mm:ss; KE 量 7: one more, after the run of itself), as KE 量 8
-and 9 have them, so that a run that only went on after Shortcuts came to the front shows it; the first 30
-characters of the address that was taken, so that a run that was handed nothing is not read as a pass; KE 量 7:
-what the inner run answered (KE7W when Save File gave the saved file back).
+The notification of KE 量 7: 「到了：」 and the first 30 characters of what the request gave back; the time at
+the first action, after the run of itself and before the notification (HH:mm:ss); the first 30 characters of the
+address that was taken; what the inner run answered (KE7W when Save File gave the saved file back).
+
+The notification of KE 量 6 was made SHORT on 2026-12-07 02:30 AEDT (KE v2 cto: a banner on iOS 27.0 shows two
+lines, and the measuring may not open the banner or Notification Centre). The reading that matters comes first, in
+the one pair of square brackets at the very front; what the request gave back is cut to 12 characters and comes
+last; no explaining words:
+    [<the first 30 characters of the address that was taken>] 起 HH:mm:ss 到 HH:mm:ss 回 <12 characters>
+「起」 is the time at the first action, 「到」 the time before the notification. Empty brackets: nothing was handed
+over. Nothing after 「回」: the request gave nothing back. Its name and its actions are as before; KE 量 7 is not
+touched (it is not measured any more) and this script still builds it byte for byte as it was.
 
 usage: make67.py <out folder>"""
 import plistlib
@@ -166,11 +173,11 @@ def build(number):
         receipt = p.write_through_itself(encoded)
         wrote = p.clock()
     got = p.add("downloadurl", "Contents of URL", WFURL=text(REQUEST, encoded), WFHTTPMethod="GET")
-    answer = p.first(p.val(text("￼", got)), 30)
+    answer = p.first(p.val(text("￼", got)), 12 if number == 6 else 30)
     ended = p.clock()
     shown = p.first(address, 30)
     if number == 6:
-        body = text("到了：[￼]｜起 ￼ 到 ￼｜取到的网址：[￼]（空括号＝没有）", answer, started, ended, shown)
+        body = text("[￼] 起 ￼ 到 ￼ 回 ￼", shown, started, ended, answer)
     else:
         body = text("到了：[￼]｜起 ￼ 写后 ￼ 到 ￼｜取到的网址：[￼]｜写文件回执：[￼]（KE7W＝写成了；空括号＝没有）",
                     answer, started, wrote, ended, shown, receipt)
