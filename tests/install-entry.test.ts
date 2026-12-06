@@ -271,6 +271,20 @@ describe("install entry: the words", () => {
     expect(read("src/pages/Approve.tsx")).toContain("{!after && title}");
   });
 
+  it("saved on the approval page: one sentence says that from now on saving stays where it was done and that what is saved is in Today, above the way out, whether the item is new or was there before", () => {
+    // The words are user experience's (internal-qa#155, web#146); they take the place of the shortcut's own sentence.
+    // The English is KE Market's (web#146 c7441005231); Today has no quotation marks, as elsewhere in en.ts.
+    expect(zh["install.saved_stay"]).toBe("以后在哪儿存，就留在哪儿，不打断你。存好的都在「今天」里。");
+    expect(en["install.saved_stay"]).toBe("From now on, when you save, you’ll stay right where you are and we won’t interrupt you. Everything you save is in Today.");
+    const card = read("src/components/InstallEntry.tsx");
+    const line = '<p class="sentence" data-testid="approve-saved-stay">{t("install.saved_stay")}</p>';
+    expect(card.split(line).length).toBe(2);
+    // Under the item's name and the line about the screen, above the button; not on the page that says a picture was left out.
+    expect(card.indexOf(line)).toBeGreaterThan(card.indexOf('data-testid="approve-saved-screen"'));
+    expect(card.indexOf(line)).toBeLessThan(card.indexOf('data-testid="approve-see"'));
+    expect(card.indexOf(line)).toBeGreaterThan(card.indexOf('data-testid="approve-no-room-see"'));
+  });
+
   it("saved on the approval page, and what came in is a picture: one small line says the screen was saved, by the item's own kind, in the words that were set", () => {
     // UX review, 2026-12-05 (internal-qa#132, #155); the English is KE Market's (web#116).
     expect(zh["install.saved_screen"]).toBe("这次没收到链接，存的是当前画面。");
