@@ -306,7 +306,9 @@ function Download({ cls, id, label, onPress }: { cls: string; id: string; label:
  * (`ready`, in Account): the sentence that says so and no button (web#142): someone who has it is
  * not shown a button that downloads one more copy. The fold there asks "having trouble?" and holds
  * one line, for someone who needs to install it again: delete the old one first; only a press of
- * that line downloads, and then the fold says where the downloaded file is. The button is
+ * that line downloads, and then the fold says where the downloaded file is. Its last line, before
+ * a press and after it, is the way to tell us, in words that do not ask about installing (the
+ * phone has it). The button is
  * Apple's share link when the site has one (`link`); otherwise it downloads the file. Under it
  * there is only the fold: what to do when the button did nothing (with the other way to install
  * where there is one), what an empty Shortcuts list means, and a way to tell us. Pressing a button
@@ -351,14 +353,15 @@ function IPhone({ link, ready, waits, late, close, asks }: { link: string | null
           ) : (
             <a {...reinstall} href={SHORTCUT_PATH} download={SHORTCUT_FILE} data-way="download" onClick={after(download)} />
           )}
-          {/* The file was downloaded and the owner is still here: where it is, what an empty Shortcuts list means, and a way to tell us, as under the button elsewhere. */}
+          {/* The file was downloaded and the owner is still here: where it is and what an empty Shortcuts list means, as under the button elsewhere. */}
           {downloaded && (
             <>
               <p class="small" data-testid="install-reinstall-file">{t("install.help_tap_only")}</p>
               <HelpPart id="empty" title={t("install.help_empty_title")}>{t("install.help_empty")}</HelpPart>
-              <a class="link small install-help-more" href="/feedback" data-testid="install-help-more">{t("install.help_more")}</a>
             </>
           )}
+          {/* The fold's last line, before a press and after it: the way to tell us, for a trouble that installing again does not mend. Its own words: this phone has it, so it does not ask "still can't install it?". Its own key, as the line above. */}
+          <a key="more" class="link small install-help-more" href="/feedback" data-testid="install-ready-more">{t("install.ready_more")}</a>
         </Help>
       </>
     );
@@ -767,6 +770,8 @@ export function SavedAfterAllow({ since, title, unseen, children }: { since: str
       {found.kind === "saved" && <p class="install-item" data-testid="approve-saved-item">{nameOf(found.item)}</p>}
       {/* The shortcut was handed no link and saved the screen instead: said by the kind of the item that came in. */}
       {found.kind === "saved" && savedScreen(found.item) && <p class="quiet small" data-testid="approve-saved-screen">{t("install.saved_screen")}</p>}
+      {/* Said here once, on the page, and no longer by the shortcut: from now on saving stays in the app it was done in (web#146). */}
+      <p class="sentence" data-testid="approve-saved-stay">{t("install.saved_stay")}</p>
       <a class="btn install-button" href="/" data-testid="approve-see">{t("install.see")}</a>
     </div>
   );
