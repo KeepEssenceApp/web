@@ -30,6 +30,20 @@ describe("save by link: what the address asks for", () => {
     expect(readLink(`#u=${e("https://example.com/")}`)).toEqual({ kind: "link", url: "https://example.com/", title: undefined, text: undefined, entry: "save-link" });
   });
 
+  it("an x that is the address in u over again goes without text; one that differs by a character is kept", () => {
+    const u = "https://example.com/a?b=1&c=2#part";
+    const link = { kind: "link", url: u, title: undefined, text: undefined, entry: "save-link-sc" };
+    expect(readLink(`#u=${e(u)}&x=${e(u)}&s=sc`)).toEqual(link);
+    // the spaces around either are not part of them
+    expect(readLink(`#u=${e(` ${u}`)}&x=${e(`${u}\n`)}&s=sc`)).toEqual(link);
+    expect(readLink(`#u=${e(u)}&t=T&x=${e(u)}`)).toEqual({ ...link, title: "T", entry: "save-link" });
+    for (const x of [`${u}/`, u.toUpperCase(), `see ${u}`, u.slice(0, -1)]) expect(readLink(`#u=${e(u)}&x=${e(x)}&s=sc`), x).toEqual({ ...link, text: x });
+    // the same thing sent with and without the repeated x is one save, not two
+    expect(markOf(readLink(`#u=${e(u)}&x=${e(u)}`)!)).toBe(markOf(readLink(`#u=${e(u)}`)!));
+    // an x alone that is an address is still a piece of text
+    expect(readLink(`#x=${e(u)}`)).toEqual({ kind: "text", text: u, title: undefined, entry: "save-link" });
+  });
+
   it("x without u is a piece of text", () => {
     expect(readLink(`#x=${e("一段话\n第二行")}&s=sc`)).toEqual({ kind: "text", text: "一段话\n第二行", title: undefined, entry: "save-link-sc" });
   });

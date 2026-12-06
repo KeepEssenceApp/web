@@ -58,7 +58,8 @@ export function webAddress(u: string): string {
 /**
  * What the address asks for, or null when it brings nothing to save. With an address in `u` it is a link, and `x` goes
  * with it as the text the sender already has. With `x` alone it is a piece of text. A `u` that is not an `http` or
- * `https` address is as good as none.
+ * `https` address is as good as none. An `x` that is the address in `u` over again, character for character, is not
+ * a text of its own (the shortcut puts all it was handed into `x`): the link goes without `text`.
  */
 export function readLink(hash: string): LinkBody | null {
   const p = params(hash);
@@ -66,7 +67,7 @@ export function readLink(hash: string): LinkBody | null {
   const title = (p.get("t") ?? "").trim().slice(0, TITLE_MAX) || undefined;
   const text = (p.get("x") ?? "").trim().slice(0, TEXT_MAX);
   const entry = entryOf(p.get("s") ?? "");
-  if (url) return { kind: "link", url, title, text: text || undefined, entry };
+  if (url) return { kind: "link", url, title, text: (text !== url && text) || undefined, entry };
   if (text) return { kind: "text", text, title, entry };
   return null;
 }
