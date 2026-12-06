@@ -533,6 +533,26 @@ a.cal-day:hover { border-color: var(--ke-text); }
 .fields.facts { gap: 12px; }
 .fields.facts > div { grid-template-columns: 1fr; gap: 2px; }
 @media (min-width: 560px) { .fields.facts > div { grid-template-columns: 112px minmax(0, 1fr); gap: 12px; } }
+/* The choices of the connect page (core#43): on a narrow screen they stay on one line and move sideways. A fifth choice
+   on a line of its own would push the address off the first screen, which it has to stay on (internal-qa #118). */
+@media (max-width: 559px) {
+  .connect .segments { display: flex; flex-wrap: nowrap; align-self: stretch; max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .connect .segments::-webkit-scrollbar { display: none; }
+  .connect .segments button { flex: 0 0 auto; max-width: 100%; }
+  /* The address comes straight after the choices, and the page is set closer: a phone's browser leaves less of the
+     screen than its size says (Safari on a 390 x 844 phone shows 390 x 699), and the address with its Copy has to be
+     above the tab bar there too. What stood between the choices and the address follows it instead: which products
+     are not listed, the kind of assistant, and why the first choice is first. Only where they are drawn changes. */
+  .connect.stack.loose { gap: 18px; }
+  .connect .not-listed { order: 1; }
+  .connect .guide > .address-block { order: -1; }
+}
+/* What is shown once and may have to be copied by hand: one press selects all of it. */
+.address.whole { user-select: all; -webkit-user-select: all; }
+/* A step of the connect credential form: what the step reads and changes sits under its name, beside the box. */
+.option.can { flex-wrap: nowrap; align-items: flex-start; }
+.option.can input { align-self: flex-start; margin-top: 5px; flex: 0 0 auto; }
+.option.can > .stack { min-width: 0; }
 .mycal-preview { align-self: flex-start; min-height: 80px; border: 1px solid var(--ke-line); border-radius: var(--ke-radius); }
 .mycal-preview.theme-dark { background: var(--ke-black); }
 .mycal-preview.theme-light { background: var(--ke-white); }
