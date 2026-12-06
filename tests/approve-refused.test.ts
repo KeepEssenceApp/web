@@ -40,13 +40,35 @@ describe("the short approval page: refusing", () => {
     expect(simple.slice(simple.indexOf("export const simpleApproval"), simple.indexOf("export const SIMPLE_TIER"))).not.toMatch(/keep|build/);
   });
 
-  it("the sentence once Refuse was pressed, in the words that were set, one for each of the three", () => {
-    expect(zh["approve.shortcut_refused_before"]).toBe("已拒绝，这部手机还不能往你的 KeepEssence 里存东西。刚才那条没有存进去，还替你留在这部手机上。还想存的话，把刚才那条照样再存一次，到这一页时点「允许」。");
-    expect(en["approve.shortcut_refused_before"]).toBe("Refused. This phone can’t save anything to your KeepEssence yet. What you were saving didn’t go in. It’s still kept for you on this phone. If you still want it saved, save it again the same way, then tap “Allow” when you reach this page.");
-    expect(zh["approve.shortcut_refused"]).toBe("打开这一页时，这部手机上等着的内容都没有存。还想存哪一条，回去再存一次，然后点「允许」。");
-    expect(en["approve.shortcut_refused"]).toBe("Nothing that was waiting on this phone when you opened this page was saved. If there’s one you still want saved, just go back, save it again, then tap “Allow”.");
-    expect(zh["approve.shortcut_refused_keep"]).toBe("这部手机上等着的内容，一部分没有存。另一部分还在，下次点「允许」时一起存进去。没存的那些，还想存哪一条，回去再存一次，然后点「允许」。");
-    expect(en["approve.shortcut_refused_keep"]).toBe("Some of what was waiting on this phone wasn’t saved. The rest is still here and will go in next time you tap “Allow”. If you still want one that wasn’t saved, just go back, save it again, then tap “Allow”.");
+  it("the sentence once Refuse was pressed, in the words that were set, one for each of the three; each is two paragraphs, and the break changes no word", () => {
+    // The words as they were set, and the words the second paragraph starts with (user experience, web#148 c7450255889).
+    const SET = {
+      "approve.shortcut_refused_before": {
+        zh: ["已拒绝，这部手机还不能往你的 KeepEssence 里存东西。刚才那条没有存进去，还替你留在这部手机上。还想存的话，把刚才那条照样再存一次，到这一页时点「允许」。", "还想存的话"],
+        en: ["Refused. This phone can’t save anything to your KeepEssence yet. What you were saving didn’t go in. It’s still kept for you on this phone. If you still want it saved, save it again the same way, then tap “Allow” when you reach this page.", "If you still want it saved"],
+      },
+      "approve.shortcut_refused": {
+        zh: ["打开这一页时，这部手机上等着的内容都没有存。还想存哪一条，回去再存一次，然后点「允许」。", "还想存哪一条"],
+        en: ["Nothing that was waiting on this phone when you opened this page was saved. If there’s one you still want saved, just go back, save it again, then tap “Allow”.", "If there’s one you still want saved"],
+      },
+      "approve.shortcut_refused_keep": {
+        zh: ["这部手机上等着的内容，一部分没有存。另一部分还在，下次点「允许」时一起存进去。没存的那些，还想存哪一条，回去再存一次，然后点「允许」。", "没存的那些"],
+        en: ["Some of what was waiting on this phone wasn’t saved. The rest is still here and will go in next time you tap “Allow”. If you still want one that wasn’t saved, just go back, save it again, then tap “Allow”.", "If you still want one that wasn’t saved"],
+      },
+    } as const;
+    for (const [key, set] of Object.entries(SET) as [keyof typeof SET, (typeof SET)[keyof typeof SET]][]) {
+      // One line break, and nothing else, was put into the words: taken out again (in English a space stood there), they
+      // are the words that were set, character for character.
+      for (const [words, [whole, second], joint] of [[zh[key], set.zh, ""], [en[key], set.en, " "]] as const) {
+        const parts = words.split("\n");
+        expect(parts.length, key).toBe(2);
+        expect(parts.join(joint), key).toBe(whole);
+        expect(parts[1].startsWith(second), key).toBe(true);
+        // Each paragraph is whole sentences, with nothing left hanging at either end of the break.
+        expect(parts[0], key).toMatch(/[。.]$/);
+        for (const part of parts) expect(part, key).toBe(part.trim());
+      }
+    }
     // Both sentences of r7.6 end the same way, in both languages; "tap Allow again" is not said (it read as a second tap).
     for (const key of ["approve.shortcut_refused", "approve.shortcut_refused_keep"] as const) {
       expect(zh[key].endsWith("回去再存一次，然后点「允许」。"), key).toBe(true);
@@ -79,11 +101,12 @@ describe("the short approval page: refusing", () => {
     expect(read("src/App.tsx")).not.toContain('query.get("k")');
   });
 
-  it("the small lines are drawn on the short page only, for a build from 706 on only, each under its own button and named as that button's description", () => {
+  it("the small lines are drawn on the short page only, for a build from 706 on only, each under its own button and named as that button's description; on the short page each button is as wide as its half, whatever the build", () => {
     const src = page();
     expect(src).toContain('const notes = simple && refusal !== "before";');
     const buttons = src.slice(src.indexOf("const buttons = ("), src.indexOf("const after = "));
-    expect(buttons).toContain('<div class={notes ? "approve-choices" : "row"}>');
+    // Two equal columns on the short page, whatever the build; the full page keeps its row.
+    expect(buttons).toContain('<div class={simple ? "approve-choices" : "row"}>');
     expect(buttons).toContain('{notes && <span class="quiet small" id="approve-allow-note" data-testid="approve-allow-note">{t("approve.shortcut_allow_note")}</span>}');
     expect(buttons).toContain('{notes && <span class="quiet small" id="approve-refuse-note" data-testid="approve-refuse-note">{t(refusal === "some" ? "approve.shortcut_refuse_note_keep" : "approve.shortcut_refuse_note")}</span>}');
     expect(buttons).toContain('aria-describedby={notes ? "approve-allow-note" : undefined}');
@@ -91,7 +114,19 @@ describe("the short approval page: refusing", () => {
     // Four things in two columns, in this order: the two buttons, then the two lines, so each line is under its button.
     const order = ['t("approve.allow")', 't("approve.refuse")', 'id="approve-allow-note"', 'id="approve-refuse-note"'].map((x) => buttons.indexOf(x));
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(read("src/styles/app.css")).toContain(".approve-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));");
+    const css = read("src/styles/app.css");
+    // Each button fills its column; between the columns, half the height of a button.
+    expect(css).toContain(".approve-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px calc(var(--ke-control-height) / 2); align-items: start; }");
+    expect(css).toContain(".approve-choices > .btn { width: 100%; }");
+    // On a phone 320 wide the pages on the route from the shortcut, and no other in the same box, give up half their side
+    // margin (the pass line of four lines for the longer small line; measured in e2e/web-148.spec.ts).
+    expect(css).toContain("@media (max-width: 340px) { .standalone.snug { padding-inline: 8px; } }");
+    expect(src).toContain("<Standalone snug={fromShortcut}>");
+    expect(src).toContain('<main class={snug ? "standalone snug" : "standalone"}>');
+    for (const other of ["src/pages/Authorize.tsx", "src/pages/SharePage.tsx"]) expect(read(other), other).not.toContain("snug");
+    // The line that was under the buttons before stands apart from the two new ones, and only where they are drawn.
+    expect(src).toContain('{back && <p class={notes ? "quiet small approve-apart" : "quiet small"} data-testid="approve-after">{t("install.approve_after")}</p>}');
+    expect(css).toContain(".approve-apart { margin-top: 16px; }");
     // Nowhere else on the page.
     for (const key of ["approve.shortcut_allow_note", "approve.shortcut_refuse_note_keep"]) expect(src.split(key).length - 1, key).toBe(1);
   });
@@ -106,7 +141,10 @@ describe("the short approval page: refusing", () => {
     expect(to).toBeGreaterThan(from);
     const refused = src.slice(from, to);
     expect(refused).toContain('<div class="stack" role="status" data-testid="approve-refused" data-words={refusal}>');
-    expect(refused).toContain('<p class="sentence">{t(REFUSED[refusal])}</p>');
+    // One paragraph for each line of the words.
+    expect(refused).toContain('<div class="sentence parts">');
+    expect(refused).toMatch(/\{t\(REFUSED\[refusal\]\)\.split\("\\n"\)\.map\(\(part\) => \(\s+<p key=\{part\}>\{part\}<\/p>\s+\)\)\}/);
+    expect(read("src/styles/app.css")).toContain(".sentence.parts { display: flex; flex-direction: column; gap: 14px; }");
     expect(refused).toContain('<a class="btn install-button" href="/" data-testid="approve-refused-see">');
     expect(refused).toContain('{t("approve.shortcut_today")}');
     expect(refused).not.toMatch(/class="[^"]*bad|role="alert"|set\.devices|assistants\/devices|approve\.refused"/);

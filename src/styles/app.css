@@ -604,9 +604,19 @@ a.cal-day:hover { border-color: var(--ke-text); }
 .standalone { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 32px 16px; }
 .standalone-box { width: min(460px, 100%); padding: 24px; }
 .standalone-box .sentence { padding: 4px 0; }
-/* The short approval page, for a shortcut from r7.6 on: two columns, a button on top of each and under it, in small
-   print, what pressing that button does. Each line stays under its own button however long the other one runs. */
-.approve-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; align-items: start; justify-items: start; }
+/* The short approval page: two equal columns, a button on top of each, as wide as its column. For a shortcut from r7.6
+   on, under each button, in small print, what pressing it does: each line stays under its own button however long the
+   other one runs, and the space between the two columns is half a button's height, so that the two lines are not
+   read across as one. */
+.approve-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px calc(var(--ke-control-height) / 2); align-items: start; }
+.approve-choices > .btn { width: 100%; }
+/* On the narrowest phones (320 wide) the pages on the route from the shortcut give up half of their side margin, so
+   that the longer small line stays within four lines. Only that route: the other pages in this box keep theirs. */
+@media (max-width: 340px) { .standalone.snug { padding-inline: 8px; } }
+/* The small line that is of neither button stands apart from the two that are. */
+.approve-apart { margin-top: 16px; }
+/* A sentence block in more than one paragraph. */
+.sentence.parts { display: flex; flex-direction: column; gap: 14px; }
 .who { font-size: var(--ke-size-subtitle); font-weight: 600; overflow-wrap: anywhere; }
 .sent-to { padding-left: 12px; border-left: 2px solid var(--ke-text); overflow-wrap: anywhere; }
 .short-code { font-size: var(--ke-size-title); font-weight: 600; letter-spacing: 0.12em; }

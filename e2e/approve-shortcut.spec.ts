@@ -21,7 +21,8 @@ const QUEUED = "这一页用不上了。你要存的东西没丢：已经存好�
 const EXPIRED = "这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，回到刚才的 App，刚才怎么存的，就把它照样再存一次。";
 const SEE = "去「今天」看看";
 // Refused on the short page, for a shortcut that says no build of r7.6: every phone today (web#148).
-const REFUSED = "已拒绝，这部手机还不能往你的 KeepEssence 里存东西。刚才那条没有存进去，还替你留在这部手机上。还想存的话，把刚才那条照样再存一次，到这一页时点「允许」。";
+// Two paragraphs (web#148).
+const REFUSED = ["已拒绝，这部手机还不能往你的 KeepEssence 里存东西。刚才那条没有存进去，还替你留在这部手机上。", "还想存的话，把刚才那条照样再存一次，到这一页时点「允许」。"];
 const NOTE = "刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。";
 const AFTER = "以后在任何 App 里点分享就能存，不用再来这一页。";
 // What the one asking typed as its own name: anything at all.
@@ -348,7 +349,7 @@ test("in English", async ({ page, request }) => {
   for (const absent of [made.code, "short code", "Short code", GIVEN]) await expect(box(page)).not.toContainText(absent);
   await expect(page.getByRole("button", { name: "Allow" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Refuse" })).toBeVisible();
-  await expect(page.getByTestId("approve-note")).toHaveText("What you were about to save is being kept for you. It isn’t saved yet. Tap Allow, and it’s saved to your KeepEssence.");
+  await expect(page.getByTestId("approve-note")).toHaveText("What you were about to save is being kept for you. It isn’t saved yet. Tap “Allow”, and it’s saved to your KeepEssence.");
   await expect(page.getByTestId("approve-after")).toHaveText("From then on, you can save from any app by tapping Share, and you won’t need this page again.");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await shot(page, "approve-short-en");

@@ -99,7 +99,7 @@ describe("the approval page: when it is the short one", () => {
     expect(part).toContain('<h1 data-testid="approve-ask">{t("approve.shortcut_ask")}</h1>');
     // What Allow does, above the buttons; what is different from then on, under them. Together they stand where one sentence stood.
     expect(zh["install.approve_note"]).toBe("刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。");
-    expect(en["install.approve_note"]).toBe("What you were about to save is being kept for you. It isn’t saved yet. Tap Allow, and it’s saved to your KeepEssence.");
+    expect(en["install.approve_note"]).toBe("What you were about to save is being kept for you. It isn’t saved yet. Tap “Allow”, and it’s saved to your KeepEssence.");
     expect(zh["install.approve_after"]).toBe("以后在任何 App 里点分享就能存，不用再来这一页。");
     expect(en["install.approve_after"]).toBe("From then on, you can save from any app by tapping Share, and you won’t need this page again.");
     expect(part.split("install.approve_note").length - 1).toBe(1);

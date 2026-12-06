@@ -128,8 +128,10 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
   const notes = simple && refusal !== "before";
   // A page that has just taken a newer address does not carry the press out: the words under the buttons may have
   // changed with it, and the press was for the old ones.
+  // On the short page the two buttons are two equal columns, each as wide as its half, whatever the build; the full
+  // page keeps its row of two buttons at their own width.
   const buttons = (
-    <div class={notes ? "approve-choices" : "row"}>
+    <div class={simple ? "approve-choices" : "row"}>
       <button class="btn" type="button" disabled={busy} aria-describedby={notes ? "approve-allow-note" : undefined} onClick={() => turned() || run(allow())}>
         {t("approve.allow")}
       </button>
@@ -156,7 +158,8 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
   );
   const after = !!(done && returning && back);
   return (
-    <Standalone>
+    // The route from the shortcut is read on a phone: on the narrowest ones every page of it keeps the same, smaller margin.
+    <Standalone snug={fromShortcut}>
       {!after && title}
       {expired ? (
         // A plain sentence, not an error: nothing was done wrong and nothing is lost. The one way on from here is Today.
@@ -178,7 +181,13 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
         // Refused on the short page. A plain sentence, not an error: what became of what was waiting, and how to save
         // it after all. The reader came from a share and holds no list of devices to look at: the way on is Today.
         <div class="stack" role="status" data-testid="approve-refused" data-words={refusal}>
-          <p class="sentence">{t(REFUSED[refusal])}</p>
+          {/* Two paragraphs: what became of what was waiting, then how to save it after all. The words are one sentence
+              block in the dictionary; the line break in it is where the second paragraph starts. */}
+          <div class="sentence parts">
+            {t(REFUSED[refusal]).split("\n").map((part) => (
+              <p key={part}>{part}</p>
+            ))}
+          </div>
           <a class="btn install-button" href="/" data-testid="approve-refused-see">
             {t("approve.shortcut_today")}
           </a>
@@ -224,8 +233,9 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
           {/* What "Allow" does, said before it is pressed: the share is saved because the page then runs the shortcut back. */}
           {back && <p data-testid="approve-note">{t("install.approve_note")}</p>}
           {buttons}
-          {/* What is different from then on, in small print under the buttons. */}
-          {back && <p class="quiet small" data-testid="approve-after">{t("install.approve_after")}</p>}
+          {/* What is different from then on, in small print under the buttons. Where each button has its own small line,
+              this one stands apart from them: it is of neither button. */}
+          {back && <p class={notes ? "quiet small approve-apart" : "quiet small"} data-testid="approve-after">{t("install.approve_after")}</p>}
         </div>
       ) : (
         <div class="stack">
@@ -255,9 +265,9 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
   );
 }
 
-export function Standalone({ children }: { children: preact.ComponentChildren }) {
+export function Standalone({ children, snug = false }: { children: preact.ComponentChildren; snug?: boolean }) {
   return (
-    <main class="standalone">
+    <main class={snug ? "standalone snug" : "standalone"}>
       <a class="standalone-logo" href="/" aria-label="KeepEssence">
         <Logo size={48} />
       </a>

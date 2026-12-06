@@ -33,10 +33,21 @@ const EN = {
   some: "Some of what was waiting on this phone wasn’t saved. The rest is still here and will go in next time you tap “Allow”. If you still want one that wasn’t saved, just go back, save it again, then tap “Allow”.",
 };
 type Words = "before" | "all" | "some";
+// The sentence after "Refuse" is two paragraphs; these are the words the second one starts with (zh, en).
+const SECOND: Record<Words, readonly string[]> = {
+  before: ["还想存的话", "If you still want it saved"],
+  all: ["还想存哪一条", "If there’s one you still want saved"],
+  some: ["没存的那些", "If you still want one that wasn’t saved"],
+};
+/** The two paragraphs of a sentence as it was set: the same words, broken where the second one starts. */
+const paragraphs = (sentence: string, words: Words) => {
+  const at = sentence.indexOf(SECOND[words].find((start) => sentence.includes(start))!);
+  return [sentence.slice(0, at).trimEnd(), sentence.slice(at)];
+};
 
 const box = (page: Page) => page.locator(".standalone-box");
 const shot = async (page: Page, name: string) => {
-  if (process.env.SHOTS && test.info().project.name === "phone") await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+  if (process.env.SHOTS && test.info().project.name === "phone") await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true });
 };
 async function ask(request: APIRequestContext, client = "shortcut", tier = "save") {
   return (await request.post("/__test/device-code", { data: { device_name: "iPhone 的分享菜单", client, requested_tier: tier } })).json() as Promise<{ code: string; poll_secret: string }>;
@@ -48,13 +59,24 @@ const comeBack = (page: Page) => page.evaluate(() => void document.dispatchEvent
 const allowNote = (page: Page) => page.getByTestId("approve-allow-note");
 const refuseNote = (page: Page) => page.getByTestId("approve-refuse-note");
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+const rect = async (l: import("@playwright/test").Locator) => (await l.boundingBox())!;
+/** How many lines of text an element's words take. */
+const lines = (l: import("@playwright/test").Locator) => l.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
 
-/** The short page once "Refuse" was pressed: that one sentence and one button, to Today, and nothing of an error. */
+/** The short page once "Refuse" was pressed: that one sentence, in two paragraphs, and one button, to Today, and nothing of an error. */
 async function isRefused(page: Page, sentence: string, words: Words, see = SEE) {
   const refused = page.getByTestId("approve-refused");
   await expect(refused).toHaveAttribute("data-words", words);
-  await expect(refused.locator("p")).toHaveText([sentence]);
-  await expect(box(page)).toHaveText(sentence + see);
+  // The words as they were set, broken once: what became of what was waiting, then how to save it after all.
+  const parts = paragraphs(sentence, words);
+  expect(parts.join(/[a-z]/i.test(parts[1][0]) ? " " : "")).toBe(sentence);
+  await expect(refused.locator("p")).toHaveText(parts);
+  await expect(box(page)).toHaveText(parts.join("") + see);
+  const [one, two] = [await rect(refused.locator("p").first()), await rect(refused.locator("p").last())];
+  // The second paragraph starts on a line of its own, clear of the first, at the same left edge and in the same print.
+  expect(two.y - (one.y + one.height)).toBeGreaterThanOrEqual(10);
+  expect(Math.abs(two.x - one.x)).toBeLessThan(1);
+  expect(await refused.locator("p").evaluateAll((all) => new Set(all.map((el) => getComputedStyle(el).fontSize + getComputedStyle(el).color)).size)).toBe(1);
   // No title and no heading, no link to Devices or anywhere else (the logo aside), no buttons of the question left.
   await expect(page.locator("h1")).toHaveCount(0);
   await expect(box(page).locator("a, button, input")).toHaveCount(1);
@@ -63,27 +85,52 @@ async function isRefused(page: Page, sentence: string, words: Words, see = SEE) 
   const go = page.getByTestId("approve-refused-see");
   await expect(go).toHaveText(see);
   await expect(go).toHaveAttribute("href", "/");
-  expect((await go.boundingBox())!.y).toBeGreaterThan((await refused.locator("p").boundingBox())!.y);
+  expect((await go.boundingBox())!.y).toBeGreaterThanOrEqual(two.y + two.height);
   expect((await go.boundingBox())!.height).toBeGreaterThanOrEqual(48);
   // Not in red, and not announced as an alert.
   await expect(page.locator('[role="alert"]')).toHaveCount(0);
   await expect(page.locator(".standalone-box .bad")).toHaveCount(0);
-  expect(await refused.locator("p").evaluate((el) => getComputedStyle(el).color === getComputedStyle(el.closest(".standalone-box")!).color)).toBe(true);
+  expect(await refused.locator("p").first().evaluate((el) => getComputedStyle(el).color === getComputedStyle(el.closest(".standalone-box")!).color)).toBe(true);
   expect(await fits(page)).toBe(true);
 }
 
-/** Each small line sits under its own button, starts where that button starts, and the two do not run into each other. */
-async function linesUnderButtons(page: Page, allow: string, refuse: string) {
-  const [a, r, an, rn] = await Promise.all([page.getByRole("button", { name: allow }), page.getByRole("button", { name: refuse }), allowNote(page), refuseNote(page)].map(async (l) => (await l.boundingBox())!));
-  // The two buttons are side by side, as before.
+/** The two buttons of the short page: side by side, each as wide as its half of the box, with more than half a button's height between them. */
+async function buttonsFillHalves(page: Page, allow: string, refuse: string) {
+  const [a, r] = [await rect(page.getByRole("button", { name: allow })), await rect(page.getByRole("button", { name: refuse }))];
   expect(Math.abs(a.y - r.y)).toBeLessThan(1);
-  expect(r.x).toBeGreaterThan(a.x + a.width);
+  expect(Math.abs(a.width - r.width)).toBeLessThan(1);
+  const between = r.x - (a.x + a.width);
+  expect(between).toBeGreaterThanOrEqual(a.height / 2);
+  // Together with the space between them they take the whole width there is inside the box.
+  const inside = await box(page).evaluate((el) => {
+    const s = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    return { left: r.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft), right: r.right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight) };
+  });
+  expect(Math.abs(a.x - inside.left)).toBeLessThan(1);
+  expect(Math.abs(r.x + r.width - inside.right)).toBeLessThan(1);
+  // Neither button's word is cut.
+  for (const name of [allow, refuse]) expect(await page.getByRole("button", { name }).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  return { a, r, between };
+}
+
+/** Each small line sits under its own button, is as wide as that button, and the two do not run into each other. */
+async function linesUnderButtons(page: Page, allow: string, refuse: string) {
+  const { a, r, between } = await buttonsFillHalves(page, allow, refuse);
+  const [an, rn] = [await rect(allowNote(page)), await rect(refuseNote(page))];
   for (const [button, note] of [[a, an], [r, rn]] as const) {
     expect(note.y).toBeGreaterThanOrEqual(button.y + button.height);
     expect(Math.abs(note.x - button.x)).toBeLessThan(1);
+    // No wider than its button: the words of one line never reach under the other button.
+    expect(note.width).toBeLessThanOrEqual(button.width + 1);
   }
-  expect(an.x + an.width).toBeLessThanOrEqual(rn.x);
+  // Between the two lines, as between the two buttons: more than half a button's height, so they are not read across.
+  expect(rn.x - (an.x + an.width)).toBeGreaterThanOrEqual(between - 1);
+  expect(rn.x - (an.x + an.width)).toBeGreaterThanOrEqual(a.height / 2);
+  // No word of either line is cut.
+  for (const note of [allowNote(page), refuseNote(page)]) expect(await note.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   expect(await fits(page)).toBe(true);
+  return { a, r, an, rn };
 }
 
 test("refused, by a shortcut that says no build of r7.6 (every phone today): what was being saved stays on the phone, said in a plain sentence with a button to Today; no small lines under the buttons", async ({ page, request }) => {
@@ -94,10 +141,15 @@ test("refused, by a shortcut that says no build of r7.6 (every phone today): wha
     else await page.goto(fromShortcut(made.code, v));
     first = false;
     await expect(page.getByTestId("approve-ask")).toHaveText(ASK);
-    // As the page was: the two buttons in a row, and under them the one small line there was.
+    // The words as the page had them: the two buttons, and under them the one small line there was. Only the buttons'
+    // width is new: each as wide as its half, by the same rule as from build 706 on.
     await expect(allowNote(page), v).toHaveCount(0);
     await expect(refuseNote(page), v).toHaveCount(0);
     await expect(page.getByTestId("approve-after")).toHaveText(AFTER);
+    const { a } = await buttonsFillHalves(page, "允许", "拒绝");
+    // That one line is where it was: at the distance under the buttons that everything in the box keeps.
+    expect((await rect(page.getByTestId("approve-after"))).y - (a.y + a.height)).toBeLessThan(20);
+    if (v === "") await shot(page, "choices-before-zh");
     await page.getByRole("button", { name: "拒绝" }).click();
     await isRefused(page, ZH.before, "before");
     expect((await poll(request, made)).status).toBe("denied");
@@ -118,11 +170,14 @@ test("a shortcut that says build 706 or later: under each button a small line sa
     first = false;
     await expect(allowNote(page), v).toHaveText(ZH.allow);
     await expect(refuseNote(page), v).toHaveText(ZH.refuse);
-    await linesUnderButtons(page, "允许", "拒绝");
-    // The line that was under the buttons is still there, under the two new ones.
+    const { a, an, rn } = await linesUnderButtons(page, "允许", "拒绝");
+    // The line that was under the buttons is still there, under the two new ones, and stands apart from them: farther
+    // from the lower of the two than three times what is between a button and its own line.
     const after = page.getByTestId("approve-after");
     await expect(after).toHaveText(AFTER);
-    for (const note of [allowNote(page), refuseNote(page)]) expect((await after.boundingBox())!.y).toBeGreaterThanOrEqual((await note.boundingBox())!.y + (await note.boundingBox())!.height);
+    const under = Math.max(an.y + an.height, rn.y + rn.height);
+    expect((await rect(after)).y - under).toBeGreaterThanOrEqual(3 * (an.y - (a.y + a.height)));
+    expect((await rect(after)).y - under).toBeGreaterThanOrEqual(28);
     // Each button is described by its own line, for one who cannot see where it stands.
     await expect(page.getByRole("button", { name: "允许" })).toHaveAccessibleDescription(ZH.allow);
     await expect(page.getByRole("button", { name: "拒绝" })).toHaveAccessibleDescription(ZH.refuse);
@@ -169,6 +224,11 @@ test("the small lines and keep=1 change nothing else: Allow gives save-only and 
     await expect(page.getByTestId("short-code")).toHaveText(full.code);
     await expect(allowNote(page)).toHaveCount(0);
     await expect(refuseNote(page)).toHaveCount(0);
+    // The full page's two buttons are a row at their own width, as they were.
+    await expect(page.locator(".approve-choices")).toHaveCount(0);
+    const [allow, refuse] = [await rect(page.getByRole("button", { name: "允许" })), await rect(page.getByRole("button", { name: "拒绝" }))];
+    expect(refuse.x - (allow.x + allow.width)).toBeLessThan(12);
+    expect(allow.width).toBeLessThan(120);
     await page.getByRole("button", { name: "拒绝" }).click();
     await expect(page.getByTestId("approve-result")).toHaveText("已拒绝。");
     await expect(box(page).getByRole("link", { name: "设备" })).toHaveAttribute("href", "/assistants/devices");
@@ -305,6 +365,8 @@ test("in English", async ({ page, request }) => {
   const before = await ask(request);
   await signIn(page, fromShortcut(before.code));
   await expect(allowNote(page)).toHaveCount(0);
+  await buttonsFillHalves(page, "Allow", "Refuse");
+  await shot(page, "choices-before-en");
   await page.getByRole("button", { name: "Refuse" }).click();
   await isRefused(page, EN.before, "before", "Go to Today");
   await shot(page, "refused-before-en");
@@ -327,3 +389,36 @@ test("in English", async ({ page, request }) => {
   await isRefused(page, EN.some, "some", "Go to Today");
   await shot(page, "refused-v706-keep-en");
 });
+
+// User experience's pass line for the narrowest phones (web#148 c7450255889): at 375 and at 320 wide nothing runs out of
+// the page, no word is cut, and the line under "Refuse" (the longer one, on the right) takes four lines at most.
+for (const [lang, width, allow, refuse, words] of [
+  ["zh", 375, "允许", "拒绝", ZH],
+  ["en", 375, "Allow", "Refuse", EN],
+  ["en", 320, "Allow", "Refuse", EN],
+] as const) {
+  test(`a narrow phone, ${width} wide, ${lang}, build 706: nothing runs out of the page, no word is cut, the line under "Refuse" takes four lines at most`, async ({ page, request }) => {
+    if (lang === "en") await reset(request, { account_lang: "en" });
+    await page.setViewportSize({ width, height: 667 });
+    const made = await ask(request);
+    await signIn(page, fromShortcut(made.code, "&v=706"));
+    await expect(allowNote(page)).toHaveText(words.allow);
+    await expect(refuseNote(page)).toHaveText(words.refuse);
+    await linesUnderButtons(page, allow, refuse);
+    expect(await lines(refuseNote(page))).toBeLessThanOrEqual(4);
+    expect(await lines(allowNote(page))).toBeLessThanOrEqual(4);
+    // What is left on each side of the box: 16 as everywhere, and half of that at 320, where the four lines need the width.
+    expect((await rect(box(page))).x).toBe(width === 320 ? 8 : 16);
+    // Nothing in the box is wider than the box, and nothing in it is cut off.
+    expect(await box(page).evaluate((el) => [...el.querySelectorAll("*")].filter((x) => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).display !== "inline").map((x) => x.outerHTML.slice(0, 80)))).toEqual([]);
+    expect(await box(page).evaluate((el) => { const r = el.getBoundingClientRect(); return [...el.querySelectorAll("*")].filter((x) => x.getBoundingClientRect().right > r.right + 0.5 || x.getBoundingClientRect().left < r.left - 0.5).length; })).toBe(0);
+    expect(await fits(page)).toBe(true);
+    await shot(page, `choices-v706-${lang}-${width}`);
+    // Refused at this width: the two paragraphs, nothing out of the page.
+    await page.getByRole("button", { name: refuse }).click();
+    await isRefused(page, words.all, "all", lang === "en" ? "Go to Today" : SEE);
+    // The same margin as on the page before it.
+    expect((await rect(box(page))).x).toBe(width === 320 ? 8 : 16);
+    await shot(page, `refused-v706-${lang}-${width}`);
+  });
+}
