@@ -187,9 +187,10 @@ describe("the approval page: when it is the short one", () => {
     expect(way.shortcutBuild("0706")).toBe(706);
     expect(way.shortcutBuild("10706")).toBe(10706);
     for (const no of [undefined, null, "", "70", "100706", "7.6", "706.0", "abc", "706a", " 706", "706 ", "-706", "+706", "7e2", "７０６"]) expect(way.shortcutBuild(no), String(no)).toBe(null);
-    // The build that is live today is below the threshold: r7.5 is 705 and says no build at all.
-    const live = JSON.parse(read("public/ios/latest.json")) as { seq: number };
-    expect(live.seq).toBeLessThan(way.QUEUES_FROM_BUILD);
+    // The build this repository serves is the first that queues: r7.6 is 706, the threshold itself, and says so in the
+    // address (`v=706`). r7.5 was 705 and said no build at all; a phone that still runs it gets the other sentence.
+    const served = JSON.parse(read("public/ios/latest.json")) as { seq: number };
+    expect(served.seq).toBeGreaterThanOrEqual(way.QUEUES_FROM_BUILD);
     // Read where `from` and `name` are read, and handed to the page as a number or nothing.
     expect(read("src/App.tsx")).toContain('shortcut={query.get("from") === "shortcut" ? shortcutName(query.get("name")) : null} build={shortcutBuild(query.get("v"))} />;');
     // It picks the sentence and nothing else: no part of the three conditions, of the tier, or of the way back.
