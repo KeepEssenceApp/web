@@ -108,19 +108,31 @@ describe("public/ios/latest.json", () => {
 // What the shortcut itself may hold is checked by the build script before it signs (`check` in ios/build_web.py,
 // tried by `--self-test`). Here only that the script still says so, since the signed file cannot be read.
 describe("ios/build_web.py", () => {
-  it("allows only actions that show nothing and touch nothing, and one action that leaves the shortcut", () => {
-    expect(build).toContain('ALLOWED = ("comment", "text.replace", "detect.link", "urlencode") + tuple(LAST_ACTIONS)');
+  it("allows only actions that show nothing and touch nothing, one read of the clipboard, and one action that leaves the shortcut", () => {
+    expect(build).toContain('ALLOWED = ("comment", "text.replace", "detect.link", "urlencode", IF, CLIPBOARD) + tuple(LAST_ACTIONS)');
     expect(build).toMatch(/^LAST = "(openurl|showwebpage)"$/m);
+    // The If and the clipboard (r7.9) are named between quotes once each, where their two constants are set: every
+    // place that builds or checks them goes through those.
+    expect(build).toContain('IF, CLIPBOARD = "conditional", "getclipboard"');
+    for (const once of ['"conditional"', '"getclipboard"']) expect(build.split(once)).toHaveLength(2);
     // Named between quotes only where the self-test builds a piece that must be refused.
-    for (const never of ["notification", "ask", "choosefrommenu", "runworkflow", "downloadurl", "documentpicker", "conditional", "getclipboard", "takescreenshot"]) {
+    for (const never of ["notification", "ask", "choosefrommenu", "runworkflow", "downloadurl", "documentpicker", "takescreenshot", "setvariable"]) {
       expect(build).not.toContain(`"${never}`);
       expect(build).not.toContain(`.${never}`);
     }
     expect(build.match(/is\.workflow\.actions\.alert/g)).toHaveLength(1);
   });
 
-  it("opens the page at /save with u, t and x, each percent-encoded, and s=sc", () => {
-    expect(build).toContain('ADDRESS = "{origin}/save#u=\\ufffc&t=\\ufffc&x=\\ufffc&s=sc"');
+  it("reads the clipboard only when nothing was handed over, and marks the address when it did", () => {
+    // What `check` refuses, in the script's own words: the read anywhere but alone in the Otherwise of the one If
+    // on the input, and anything but the fixed mark at the end of the address.
+    expect(build).toContain("the clipboard must be read once, alone in the Otherwise of one If that asks whether anything was handed over");
+    expect(build).toContain('COPIED_MARK = "&c=1"');
+    expect(build).toContain("the address must end with the clipboard's mark");
+  });
+
+  it("opens the page at /save with u, t and x, each percent-encoded, and s=sc; the last place holds the clipboard's mark or nothing", () => {
+    expect(build).toContain('ADDRESS = "{origin}/save#u=\\ufffc&t=\\ufffc&x=\\ufffc&s=sc\\ufffc"');
     expect(constant("PRODUCTION")).toBe("https://keepessence.app");
     expect(constant("MARK")).toBe("web-save");
   });
