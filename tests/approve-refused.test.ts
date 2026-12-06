@@ -177,13 +177,15 @@ describe("the short approval page: refusing", () => {
     const src = page();
     // Said only for a press that was dropped, taken away by the next press, and never on a page that is answered.
     // What is kept of that press: which button, and which words of a refusal the page had at that moment (cto, web#155 c7450656405).
-    expect(src).toContain('const [updated, setUpdated] = useState<{ button: "allow" | "refuse"; refusal: RefusedWords } | null>(null);');
+    expect(src).toContain('const [updated, setUpdated] = useState<{ button: "allow" | "refuse"; refusal: RefusedWords; waits: boolean } | null>(null);');
     expect(src).toMatch(/const said = updated && !done && \(\s+<p class="approve-updated" role="status" data-testid="approve-updated" data-words=\{saidWords\}>\s+\{t\(UPDATED\[saidWords\]\)\}\s+<\/p>\s+\);/);
-    expect(src.split("setUpdated(").length - 1).toBe(1);
+    // Set at a press, and once more when the core has said that the code still waits: before that the page says the
+    // plain sentence, whatever was pressed.
+    expect(src.split("setUpdated(").length - 1).toBe(2);
     // One place draws it, in one of three sentences: which one is `updatedWords`' to say, from the button that was
     // pressed, the words of a refusal at that press, the ones the page has now, and whether it is the short page.
     expect(src).toContain('const UPDATED = { plain: "approve.shortcut_updated", refuse: "approve.shortcut_updated_refuse", both: "approve.shortcut_updated_both" } as const satisfies Record<UpdatedWords, string>;');
-    expect(src).toContain('const saidWords = updated ? updatedWords(updated.button, updated.refusal, refusal, simple) : "plain";');
+    expect(src).toContain('const saidWords = updated?.waits ? updatedWords(updated.button, updated.refusal, refusal, simple) : "plain";');
     expect(src.split("approve.shortcut_updated").length - 1).toBe(3);
     // Not an error: no red, no alert.
     expect(src.slice(src.indexOf("const said = "), src.indexOf("const buttons = ("))).not.toMatch(/bad|alert/);

@@ -603,6 +603,38 @@ for (const [lang, allow, refuse, said, note] of [
   }
 }
 
+test("Refuse was dropped and its line changed: until the core has said that the code still waits the page says the plain sentence, then the one of its own; the buttons stay where they were through both", async ({ page, request }) => {
+  const made = await ask(request);
+  await signIn(page, fromShortcut(made.code, "&v=706"));
+  await expect(refuseNote(page)).toHaveText(ZH.refuse);
+  const later = await page.context().newPage();
+  await later.goto(fromShortcut(made.code, "&v=706&keep=1"));
+  await expect(refuseNote(later)).toHaveText(ZH.refuseKeep);
+  // The core's answer is held back long enough to look at the page in between.
+  await page.route(`**/v1/device-codes/${made.code}/request`, async (route) => {
+    await new Promise((done) => setTimeout(done, 2000));
+    await route.continue();
+  });
+  const before = await tops(page, "允许", "拒绝");
+  await page.getByRole("button", { name: "拒绝" }).click();
+  await expect(updated(page)).toHaveAttribute("data-words", "plain");
+  await expect(updated(page)).toHaveText(UPDATED.zh);
+  await expect(refuseNote(page)).toHaveText(ZH.refuseKeep);
+  expect(await tops(page, "允许", "拒绝")).toEqual(before);
+  await shot(page, "first-the-plain-sentence-zh");
+  // The core says the code still waits: what was waiting is still there, and the page says so and where to look.
+  await expect(updated(page)).toHaveText(UPDATED_REFUSE.zh);
+  await expect(updated(page)).toHaveAttribute("data-words", "refuse");
+  expect(await tops(page, "允许", "拒绝")).toEqual(before);
+  await linesUnderButtons(page, "允许", "拒绝");
+  await shot(page, "then-the-sentence-of-its-own-zh");
+  expect((await poll(request, made)).status).toBe("pending");
+  // The quiet second is counted from the press, not from the answer: by now it is over, and the next press is carried out.
+  await page.getByRole("button", { name: "拒绝" }).click();
+  await isRefused(page, ZH.some, "some");
+  await later.close();
+});
+
 // A dropped press asks the core once whether the code is still there to be answered (cto, web#155 c7451393751 (h)).
 /** What the page sends about short codes from now on, as "METHOD path". */
 const codeAsks = (page: Page) => {
@@ -668,13 +700,17 @@ test("the code still waits and a press is dropped: the page asks the core once, 
     const sent = codeAsks(page);
     const before = await tops(page, "允许", "拒绝");
     await page.getByRole("button", { name: "拒绝" }).click();
-    await expect(updated(page)).toHaveText(UPDATED_REFUSE.zh);
+    // Only when the core has said that the code still waits does the page say the sentence that is this press's own
+    // ("what was waiting is still there"); with any other answer, and with none, it stays with the plain one.
+    const said = answer === "waits" ? UPDATED_REFUSE.zh : UPDATED.zh;
+    await expect(updated(page)).toHaveText(said);
     // Never answered: the page has stopped waiting after three seconds, and is still the one with the sentence.
     if (answer === "no answer") await page.waitForTimeout(DROPPED_READ_MS + 300);
     else await pastQuiet(page);
     // One ask, the reading; the page is the one with the sentence and the two buttons, where they were; no error shown.
     expect(sent, answer).toEqual([`GET /v1/device-codes/${made.code}/request`]);
-    await expect(updated(page)).toHaveText(UPDATED_REFUSE.zh);
+    await expect(updated(page)).toHaveText(said);
+    await expect(updated(page)).toHaveAttribute("data-words", answer === "waits" ? "refuse" : "plain");
     await expect(page.getByTestId("approve-expired")).toHaveCount(0);
     await expect(page.locator('[role="alert"], .standalone-box .bad')).toHaveCount(0);
     expect(await tops(page, "允许", "拒绝")).toEqual(before);
@@ -811,7 +847,8 @@ test("the moment a dropped press turns into the page that cannot be used: when e
     await heldBack(still.code, 1500);
     await shot(page, "moment-1-before-the-press");
     await page.getByRole("button", { name: "拒绝" }).click();
-    await expect(updated(page)).toHaveText(UPDATED_REFUSE.zh);
+    // Until the core has answered, the plain sentence: nothing in it would be untrue of a code refused elsewhere.
+    await expect(updated(page)).toHaveText(UPDATED.zh);
     await shot(page, "moment-2-at-the-press");
     await expect(expired).toBeVisible();
     await expect(updated(page)).toHaveCount(0);
@@ -827,7 +864,7 @@ test("the moment a dropped press turns into the page that cannot be used: when e
     const sent = codeAsks(page);
     await page.waitForTimeout(700);
     await page.getByRole("button", { name: "拒绝" }).click();
-    await expect(updated(page)).toBeVisible();
+    await expect(updated(page)).toHaveText(UPDATED.zh);
     await expect(expired).toBeVisible();
     await expect(updated(page)).toHaveCount(0);
     const half = await seen();

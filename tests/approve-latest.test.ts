@@ -149,7 +149,7 @@ describe("the approval page's newest address, per short code", () => {
     expect(page).toContain('press("refuse", () =>');
     const press = page.slice(page.indexOf("const press = ("), page.indexOf("const saidWords = "));
     expect(press).toMatch(/const press = \(button: "allow" \| "refuse", act: \(\) => Promise<string>\) => \{\s+if \(tooSoonAfterDrop\(performance\.now\(\), dropped\.current\)\) return;/);
-    expect(press).toMatch(/const newer = turned\(\);\s+dropped\.current = newer \? performance\.now\(\) : null;\s+setUpdated\(newer \? \{ button, refusal \} : null\);\s+if \(!newer\) return run\(act\(\)\);\s+setHeld\(start\);/);
+    expect(press).toMatch(/const newer = turned\(\);\s+dropped\.current = newer \? performance\.now\(\) : null;\s+setUpdated\(newer \? \{ button, refusal, waits: false \} : null\);\s+if \(!newer\) return run\(act\(\)\);\s+setHeld\(start\);/);
     // The quiet moment is looked at before anything else: such a press neither asks for a newer address nor says anything.
     expect(press.indexOf("tooSoonAfterDrop(")).toBeLessThan(press.indexOf("turned()"));
     expect(page).toMatch(/press\("refuse", \(\) =>\s+api\.denyCode\(code\)/);
@@ -159,7 +159,10 @@ describe("the approval page's newest address, per short code", () => {
     // gone (404, 410) turns the page into the one that says it cannot be used; every other answer, and a failure of
     // any other kind, changes nothing; so does an answer that comes back after a press was carried out.
     // So does one that comes back later than the page waits for it (three seconds; cto, web#155 c7451699543).
-    expect(press).toMatch(/const \[then, asked\] = \[carried\.current, performance\.now\(\)\];\s+api\.codeRequest\(code\)\.then\(\s+\(\) => \{\},\s+\(err\) => \{\s+if \(carried\.current === then && !tooLateToHear\(performance\.now\(\), asked\) && err instanceof ApiError && gone\(err\.status\)\) setLapsed\(true\);\s+\},\s+\);\s+\};/);
+    // Nor one that belongs to an earlier dropped press. An answer that is listened to and says the code still waits
+    // lets the page say the sentence that is this press's own; until then it says the plain one (user experience,
+    // 2026-12-06: what shows before the answer is back must be true whatever the answer is).
+    expect(press).toMatch(/const \[then, mine, asked\] = \[carried\.current, \+\+drops\.current, performance\.now\(\)\];\s+const heard = \(\) => carried\.current === then && drops\.current === mine && !tooLateToHear\(performance\.now\(\), asked\);\s+api\.codeRequest\(code\)\.then\(\s+\(\) => \{\s+if \(heard\(\)\) setUpdated\(\(was\) => was && \{ \.\.\.was, waits: true \}\);\s+\},\s+\(err\) => \{\s+if \(heard\(\) && err instanceof ApiError && gone\(err\.status\)\) setLapsed\(true\);\s+\},\s+\);\s+\};/);
     expect(DROPPED_READ_MS).toBe(3000);
     for (const now of [1000, 1000.5, 2000, 3999, 3999.9]) expect(tooLateToHear(now, 1000), String(now)).toBe(false);
     for (const now of [4000, 4001, 9000, 1e9]) expect(tooLateToHear(now, 1000), String(now)).toBe(true);

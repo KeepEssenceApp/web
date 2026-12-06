@@ -80,8 +80,13 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
   const [refused, setRefused] = useState(false);
   // The last press was not carried out, because the page took a newer address at that moment: which button it was, and
   // which words of a refusal the page had then. A "Refuse" whose words changed with the address has a sentence of its
-  // own; every other such press is asked for once more in one sentence.
-  const [updated, setUpdated] = useState<{ button: "allow" | "refuse"; refusal: RefusedWords } | null>(null);
+  // own; every other such press is asked for once more in one sentence. `waits`: the core has said since that the code
+  // is still there to be answered. Until it has, the page says only the plain sentence: the one of its own says that
+  // what was waiting is still there, which is not true of a code that was refused on another page (user experience,
+  // 2026-12-06: what is shown before the answer is back must be true whatever the answer is).
+  const [updated, setUpdated] = useState<{ button: "allow" | "refuse"; refusal: RefusedWords; waits: boolean } | null>(null);
+  // How many presses were dropped: an answer of the core is for the press it was asked at.
+  const drops = useRef(0);
   // When that press was, by the page's own clock: for a moment after it neither button takes a press.
   const dropped = useRef<number | null>(null);
   // How many presses have been carried out: what the core says of the code after a dropped press is listened to only
@@ -164,26 +169,31 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
     const start = held ?? startOf(frame.current);
     const newer = turned();
     dropped.current = newer ? performance.now() : null;
-    setUpdated(newer ? { button, refusal } : null);
+    setUpdated(newer ? { button, refusal, waits: false } : null);
     if (!newer) return run(act());
     setHeld(start);
-    // The page whose address this one has just taken may be where the code was answered. The core is asked once: a
-    // code that is not there to be answered any more makes this the page that says so, at once, instead of one that
-    // asks for a press which can only fail. Any other answer (it still waits, too many asks, no connection) changes
-    // nothing, and neither does an answer that comes after a press was carried out, or later than the page waits for
-    // one. Asked only here, never when the page comes back to the front: reading, allowing and refusing share one
-    // allowance of asks per account.
-    const [then, asked] = [carried.current, performance.now()];
+    // The page whose address this one has just taken may be where the code was answered. The core is asked once.
+    // - The code is not there to be answered any more: this is the page that says so, at once, instead of one that
+    //   asks for a press which can only fail.
+    // - It still waits: from now on the page may say the sentence that is this press's own.
+    // - Anything else (too many asks, no connection, no answer) changes nothing: the plain sentence stays.
+    // An answer that comes after a press was carried out or after another was dropped, or later than the page waits
+    // for one, is not listened to. Asked only here, never when the page comes back to the front: reading, allowing
+    // and refusing share one allowance of asks per account.
+    const [then, mine, asked] = [carried.current, ++drops.current, performance.now()];
+    const heard = () => carried.current === then && drops.current === mine && !tooLateToHear(performance.now(), asked);
     api.codeRequest(code).then(
-      () => {},
+      () => {
+        if (heard()) setUpdated((was) => was && { ...was, waits: true });
+      },
       (err) => {
-        if (carried.current === then && !tooLateToHear(performance.now(), asked) && err instanceof ApiError && gone(err.status)) setLapsed(true);
+        if (heard() && err instanceof ApiError && gone(err.status)) setLapsed(true);
       },
     );
   };
   // Which sentence: when "Refuse" was pressed and what a refusal does is no longer what the page said then, the
   // sentence says so and sends the reader to the small print that changed; otherwise it only asks for the press again.
-  const saidWords = updated ? updatedWords(updated.button, updated.refusal, refusal, simple) : "plain";
+  const saidWords = updated?.waits ? updatedWords(updated.button, updated.refusal, refusal, simple) : "plain";
   const said = updated && !done && (
     <p class="approve-updated" role="status" data-testid="approve-updated" data-words={saidWords}>
       {t(UPDATED[saidWords])}
