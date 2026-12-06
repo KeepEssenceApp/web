@@ -50,6 +50,8 @@ import type { Device, Item } from "../types";
 const platform = () => platformOf(navigator.userAgent, navigator.maxTouchPoints);
 
 // ---------------------------------------------------------------- what came in since the button was pressed
+/** An item that was seen to come in. Nothing else is "saved" on a page: that the shortcut ran and left nothing new is not. */
+type Saved = Extract<Found<Item>, { kind: "saved" }>;
 /** While the page is in front, how often it looks for the first save, and for how long. */
 const LOOK_EVERY_MS = 2500;
 const LOOK_FOR_MS = 60000;
@@ -58,8 +60,7 @@ const LOOK_FOR_MS = 60000;
  * Looks for the first save after a button was pressed on this device (the press is kept on the
  * device, so a page loaded anew, or another tab, knows it): when the page is loaded, each time it
  * comes back to the front, and every few seconds for a minute while it is in front after any of
- * those or after a press. `found`: an item came in (any tier sees that), or the account's shortcut
- * ran and nothing new came of it (it was already there; manage tier only). It is then kept on the
+ * those or after a press. `found`: an item came in (any tier sees that). It is then kept on the
  * device that this phone has it, and, when the item is the one "save your first one" put there,
  * which item that is. `came`: the owner came (back) to the page with a press waited on, and has not
  * pressed the install button since. `late`: they came back, a minute passed in front, and nothing
@@ -70,19 +71,31 @@ const LOOK_FOR_MS = 60000;
  * device that has seen a first save before (the approval page: each approval is followed by a save).
  * `lateMs`: how long in front with nothing seen makes it `late`, where that is sooner than the
  * minute it goes on looking for.
+ *
+ * Only an item that came in is `found`. That the account's shortcut was used and nothing new came
+ * of it ends nothing: the core notes a use at the first request it accepts, so a save that broke
+ * off after it looks the same as one that found the item already there, and a picture is announced
+ * (a use) some seconds before it is saved (web#118). It goes on looking, and says `reached` once
+ * two looks in a row saw the use and nothing new; an item that comes after all is still `found`.
+ * `usedSince`: the moment from which a use counts for that (null: none does). Without it, `since`.
  */
-function useFirstSave(on: boolean, since: () => string | null = waitingSince, again = false, lateMs = LOOK_FOR_MS) {
-  const [found, setFound] = useState<Found<Item> | null>(null);
+function useFirstSave(on: boolean, since: () => string | null = waitingSince, again = false, lateMs = LOOK_FOR_MS, usedSince: () => string | null = since) {
+  const [found, setFound] = useState<Saved | null>(null);
   const [late, setLate] = useState(false);
   const [came, setCame] = useState(false);
+  const [reached, setReached] = useState(false);
   const sinceOf = useRef(since);
   sinceOf.current = since;
+  const usedOf = useRef(usedSince);
+  usedOf.current = usedSince;
   useEffect(() => {
     if (!on) return;
     let alive = true;
     let busy = false;
     let done = false;
     let timer = 0;
+    // How many looks in a row saw the shortcut used and nothing new.
+    let usedOnly = 0;
     // Whether the look that is going on began with the owner coming (back) to the page, not with a press of the install button on it.
     let arrived = true;
     const waits = () => (again || !savedOnce() ? sinceOf.current() : null);
@@ -92,18 +105,27 @@ function useFirstSave(on: boolean, since: () => string | null = waitingSince, ag
       busy = true;
       try {
         const items = await api.today();
+        let devices: Device[] | null = null;
         let what = foundSince(items, null, at, ownSaves());
-        if (!what && canManage()) what = foundSince(items, (await api.devices()).devices, at, ownSaves());
+        if (!what && canManage()) what = foundSince(items, (devices = (await api.devices()).devices), at, ownSaves());
         if (!alive || !what) return;
+        if (what.kind === "known") {
+          // Used since the moment that counts for it (the card: since "save your first one" was pressed, not since the install button was).
+          const from = usedOf.current();
+          if (from && foundSince([], devices, from)) {
+            if (++usedOnly >= 2) setReached(true);
+          } else usedOnly = 0;
+          return;
+        }
         done = true;
         window.clearInterval(timer);
         // Put there by "save your first one" on this device: the card asks whether to keep it, until answered.
-        if (what.kind === "saved" && isTrial(what.item, triedAt())) keepTrial(what.item.id);
+        if (isTrial(what.item, triedAt())) keepTrial(what.item.id);
         noteSaved();
         setLate(false);
         setFound(what);
         // The lists on the page are asked again, so the new item is in them too.
-        if (what.kind === "saved") refresh.set((n) => n + 1);
+        refresh.set((n) => n + 1);
       } catch {
         /* a reading that failed says nothing; the next one may */
       } finally {
@@ -150,7 +172,7 @@ function useFirstSave(on: boolean, since: () => string | null = waitingSince, ag
       window.removeEventListener("pageshow", front);
     };
   }, [on, again]);
-  return { found, late, came, clear: () => setFound(null) };
+  return { found, late, came, reached, clear: () => setFound(null) };
 }
 
 // ---------------------------------------------------------------- what is known of the account's shortcuts
@@ -435,20 +457,18 @@ const Close = ({ late = false }: { late?: boolean }) => (
   <button class="link small install-close" type="button" data-testid="install-close" onClick={closeCard}>{t(late ? "install.late_close" : "install.close")}</button>
 );
 
-/** What the page found since the button was pressed: "saved", with the item and the way to it; or that it was already there. */
-function Done({ found, onOk }: { found: Found<Item>; onOk: () => void }) {
+/** What the page found since the button was pressed: "saved", with the item and the way to it. */
+function Done({ found, onOk }: { found: Saved; onOk: () => void }) {
   return (
     <section class="card install-card install-moment stack tight" role="status" data-testid="install-moment" data-kind={found.kind}>
       <p class="install-saved">
         <span aria-hidden="true">✓ </span>
-        {t(found.kind === "saved" ? "install.saved" : "install.saved_known")}
+        {t("install.saved")}
       </p>
-      {found.kind === "saved" && <p class="install-item" data-testid="install-moment-item">{nameOf(found.item)}</p>}
+      <p class="install-item" data-testid="install-moment-item">{nameOf(found.item)}</p>
       <p class="quiet small">{t("install.saved_more")}</p>
       <div class="row install-done">
-        {found.kind === "saved" && (
-          <a class="btn" href={`/item/${found.item.id}`} data-testid="install-see" onClick={onOk}>{t("install.see")}</a>
-        )}
+        <a class="btn" href={`/item/${found.item.id}`} data-testid="install-see" onClick={onOk}>{t("install.see")}</a>
         <button class="link small" type="button" data-testid="install-ok" onClick={onOk}>{t("install.ok")}</button>
       </div>
     </section>
@@ -582,6 +602,36 @@ function TrialEnded({ how, onOk }: { how: Ended; onOk: () => void }) {
 }
 
 /**
+ * "Save your first one" was pressed, the account's shortcut was seen to run since, and nothing new
+ * came in. The page cannot tell an item that was there already from a save that broke off
+ * (web#118), so the card does not say "saved": one sentence that holds for both, and the same
+ * button once more. It gives way to the trial item if that comes in after all. Someone for whom it
+ * was there already has nothing left to do here, and can put the card away.
+ */
+function Unseen() {
+  const share = () => {
+    noteTried();
+    // The system's own sheet; closing it without choosing is not a failure.
+    void (navigator as Navigator & { share?: (d: { url: string }) => Promise<void> }).share?.({ url: TRIAL_URL })?.catch(() => undefined);
+  };
+  return (
+    <section class="card install-card stack tight" role="status" data-testid="install-unseen">
+      <p class="install-pitch">{t("install.trial_unseen")}</p>
+      <div class="row wrap">
+        {FIRST_SAVE_WAY === "run" ? (
+          <a class="btn install-button" href={firstSaveUrl()} data-testid="install-try" data-way="run" onClick={() => noteTried()}>{t("install.try")}</a>
+        ) : (
+          <button class="btn install-button" type="button" data-testid="install-try" data-way="share" onClick={share}>{t("install.try")}</button>
+        )}
+      </div>
+      <div class="row">
+        <Close late />
+      </div>
+    </section>
+  );
+}
+
+/**
  * The entry at the top of Today, on a phone: a card with a heading, one sentence and one button,
  * drawn in full whenever it cannot be told that this phone already has it. It goes once "not now"
  * was pressed on this device, once this device has seen the first item come in after the button
@@ -602,7 +652,7 @@ export function InstallCard() {
   // The trial item still to be answered about: shown whatever was closed, and whether or not the card itself shows.
   const asked = useStore(trial);
   const [ended, setEnded] = useState<Ended | null>(null);
-  const { found, late, came, clear } = useFirstSave(shows && iphone);
+  const { found, late, came, reached, clear } = useFirstSave(shows && iphone, waitingSince, false, LOOK_FOR_MS, triedAt);
   const link = useIcloud(shows && iphone);
   // "Not installed yet?" was pressed: the first step again, until the install button is pressed anew.
   const [first, setFirst] = useState(false);
@@ -619,6 +669,8 @@ export function InstallCard() {
   if (savedOnce()) return null;
   // Which button it is waits for the site's answer (not for the account's devices), so that it does not show and then change.
   if (link === undefined) return null;
+  // "Save your first one" was pressed and the shortcut ran, with nothing new to see: said so, however long ago, with the button again.
+  if (iphone && reached) return <Unseen />;
   // Pressed the install button and came back: the second step.
   if (iphone && came && !late && !first && waitingSince()) return <TryFirst onBack={() => setFirst(true)} />;
   const isLate = iphone && late && !first;
@@ -676,9 +728,15 @@ const ALLOWED_LATE_MS = 20000;
  * that sharing once more does it; under that, small, that running the shortcut from the Shortcuts
  * app carries on with the save, and what to do when that app has several copies; then the way to
  * Today. It goes on looking, and says "saved" if the item comes after all.
+ *
+ * Only an item seen to come in is "saved" here. When the account's shortcut was seen to reach the
+ * core since "Allow" and nothing new came in, the page cannot tell an item that was there already
+ * from a save that broke off (web#118): it then shows `unseen`, the caller's words that hold for
+ * both, in place of what it had, and goes on looking.
  */
-export function SavedAfterAllow({ since, title, children }: { since: string; title: ComponentChildren; children: ComponentChildren }) {
-  const { found, late } = useFirstSave(true, () => since, true, ALLOWED_LATE_MS);
+export function SavedAfterAllow({ since, title, unseen, children }: { since: string; title: ComponentChildren; unseen: ComponentChildren; children: ComponentChildren }) {
+  const { found, late, reached } = useFirstSave(true, () => since, true, ALLOWED_LATE_MS);
+  if (!found && reached) return <div class="stack" role="status" data-testid="approve-unseen">{unseen}</div>;
   if (!found && late) {
     return (
       // Without the page's title: it asks to allow a device, and that is done.
@@ -707,7 +765,7 @@ export function SavedAfterAllow({ since, title, children }: { since: string; tit
     <div class="stack" role="status" data-testid="approve-saved" data-kind={found.kind}>
       <h1 class="install-saved">
         <span aria-hidden="true">✓ </span>
-        {t(found.kind === "saved" ? "install.saved" : "install.saved_known")}
+        {t("install.saved")}
       </h1>
       {found.kind === "saved" && <p class="install-item" data-testid="approve-saved-item">{nameOf(found.item)}</p>}
       {/* The shortcut was handed no link and saved the screen instead: said by the kind of the item that came in. */}

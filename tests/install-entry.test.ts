@@ -271,7 +271,7 @@ describe("install entry: the words", () => {
     expect(read("src/pages/Approve.tsx")).toContain("{!after && title}");
   });
 
-  it("saved on the approval page: one sentence says that from now on saving stays where it was done and that what is saved is in Today, above the way out, whether the item is new or was there before", () => {
+  it("saved on the approval page: one sentence says that from now on saving stays where it was done and that what is saved is in Today, above the way out; only on the page that saw the item come in (web#118)", () => {
     // The words are user experience's (internal-qa#155, web#146); they take the place of the shortcut's own sentence.
     // The English is KE Market's (web#146 c7441005231); Today has no quotation marks, as elsewhere in en.ts.
     expect(zh["install.saved_stay"]).toBe("以后在哪儿存，就留在哪儿，不打断你。存好的都在「今天」里。");
@@ -283,6 +283,8 @@ describe("install entry: the words", () => {
     expect(card.indexOf(line)).toBeGreaterThan(card.indexOf('data-testid="approve-saved-screen"'));
     expect(card.indexOf(line)).toBeLessThan(card.indexOf('data-testid="approve-see"'));
     expect(card.indexOf(line)).toBeGreaterThan(card.indexOf('data-testid="approve-no-room-see"'));
+    // "Used, nothing new seen" is another page, built in Approve.tsx: it has no tick and not this line (user experience, 2026-12-06).
+    expect(read("src/pages/Approve.tsx")).not.toContain("install.saved_stay");
   });
 
   it("saved on the approval page, and what came in is a picture: one small line says the screen was saved, by the item's own kind, in the words that were set", () => {
@@ -362,7 +364,8 @@ describe("install entry: the words", () => {
       // press again is about the file that is already downloaded. Where the Shortcuts app has several copies, the
       // English says "once more" of the one install that comes after "Delete them all" (KE Market's words, web#143):
       // that one phrase is let through, nothing else of the sentence.
-      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && k !== ALLOWED_LATE && k !== SAME_FILE)) {
+      // `install.trial_unseen` is not said to someone who merely came back: "save your first one" was pressed and the shortcut was seen to run, with nothing new. User experience set "press once more" for it (web#118, 2026-12-05).
+      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && k !== ALLOWED_LATE && k !== "install.trial_unseen" && k !== SAME_FILE)) {
         expect(k === "install.several" ? v.replace("Delete them all, then install it once more", "") : v, k).not.toMatch(/还没看到|不会丢|做错|再点一次|nothing is lost|nothing you did|once more/i);
       }
     }

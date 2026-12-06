@@ -424,6 +424,9 @@ export const en: Record<keyof typeof zh, string> = {
   "approve.shortcut_expired": "This page can’t be used anymore. What you were saving isn’t lost: anything already saved is in Today, and anything not saved yet will go in with the next thing you save.",
   "approve.shortcut_expired_before": "This page can’t be used anymore. What you were saving isn’t lost: anything already saved is in Today; for anything not saved yet, go back to the app you were in and save it again the same way you did before.",
   "approve.shortcut_today": "Go to Today",
+  "approve.shortcut_unseen_title": "It’s allowed now",
+  "approve.shortcut_unseen": "This one didn’t show up as newly saved. If you saved it before, it’s already in your KeepEssence; if not, please save it again.",
+  "approve.shortcut_unseen_again": "If you’re not sure, go back to where you were and save it again the same way.",
 
   "authorize.title": "Allow an assistant",
   "authorize.wants": "{name} wants to connect",
@@ -614,6 +617,7 @@ export const en: Record<keyof typeof zh, string> = {
   "install.try_share_hint": "In the menu, tap 存入 KeepEssence.",
   "install.trial_saved": "Saved. This was a test save — delete it if you don’t want it.",
   "install.trial_saved_read": "Saved. This was a test save.",
+  "install.trial_unseen": "Your test save didn’t show up as newly saved. If you saved it before, it’s already in your KeepEssence; if not, try tapping again.",
   "install.trial_delete": "Delete",
   "install.trial_keep": "Keep it",
   "install.trial_deleted": "Deleted. From now on, wherever you find something worth keeping, just share it.",
