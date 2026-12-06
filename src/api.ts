@@ -16,6 +16,9 @@ export class ApiError extends Error {
   }
 }
 
+/** The core's `conflict` on a save: a request under the same key is still being carried out (an earlier try of this save). */
+export const stillCarriedOut = (err: unknown) => err instanceof ApiError && err.status === 409 && err.code === "conflict";
+
 interface Opts {
   method?: string;
   body?: unknown;

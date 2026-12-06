@@ -907,6 +907,8 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
 function serveStatic(pathname, res) {
   let file = path.normalize(path.join(DIST, decodeURIComponent(pathname)));
   if (!file.startsWith(DIST)) file = DIST;
+  // As the core's server does: `/save` is answered with `save.html` when the package has one.
+  if (!path.extname(pathname) && pathname !== "/" && fs.existsSync(`${file}.html`)) file = `${file}.html`;
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     if (path.extname(pathname)) return send(res, 404, "Not found", "text/plain; charset=utf-8");
     file = path.join(DIST, "index.html");
