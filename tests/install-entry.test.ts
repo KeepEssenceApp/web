@@ -271,6 +271,20 @@ describe("install entry: the words", () => {
     expect(read("src/pages/Approve.tsx")).toContain("{!after && title}");
   });
 
+  it("saved on the approval page: one sentence says that from now on saving stays where it was done and that what is saved is in Today, above the way out, whether the item is new or was there before", () => {
+    // The words are user experience's (internal-qa#155, web#146); they take the place of the shortcut's own sentence.
+    // The English is KE Market's (web#146 c7441005231); Today has no quotation marks, as elsewhere in en.ts.
+    expect(zh["install.saved_stay"]).toBe("以后在哪儿存，就留在哪儿，不打断你。存好的都在「今天」里。");
+    expect(en["install.saved_stay"]).toBe("From now on, when you save, you’ll stay right where you are and we won’t interrupt you. Everything you save is in Today.");
+    const card = read("src/components/InstallEntry.tsx");
+    const line = '<p class="sentence" data-testid="approve-saved-stay">{t("install.saved_stay")}</p>';
+    expect(card.split(line).length).toBe(2);
+    // Under the item's name and the line about the screen, above the button; not on the page that says a picture was left out.
+    expect(card.indexOf(line)).toBeGreaterThan(card.indexOf('data-testid="approve-saved-screen"'));
+    expect(card.indexOf(line)).toBeLessThan(card.indexOf('data-testid="approve-see"'));
+    expect(card.indexOf(line)).toBeGreaterThan(card.indexOf('data-testid="approve-no-room-see"'));
+  });
+
   it("saved on the approval page, and what came in is a picture: one small line says the screen was saved, by the item's own kind, in the words that were set", () => {
     // UX review, 2026-12-05 (internal-qa#132, #155); the English is KE Market's (web#116).
     expect(zh["install.saved_screen"]).toBe("这次没收到链接，存的是当前画面。");
@@ -512,7 +526,10 @@ describe("install entry: the words", () => {
   });
 
   it("the approval page's sentence is among the install words, in both languages", () => {
-    expect(zh["install.approve_note"]).toBe("点「允许」，刚才分享的那条就会存进你的 KeepEssence；以后在任何 App 里点分享都能直接存，不用再来这一页。");
+    expect(zh["install.approve_note"]).toBe("刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。");
+    // What is different from then on is said apart, in small print under the buttons.
+    expect(zh["install.approve_after"]).toBe("以后在任何 App 里点分享就能存，不用再来这一页。");
+    expect(read("src/pages/Approve.tsx")).toContain('{back && <p class="quiet small" data-testid="approve-after">{t("install.approve_after")}</p>}');
     expect(read("src/pages/Approve.tsx")).toContain('{back && <p data-testid="approve-note">{t("install.approve_note")}</p>}');
     // The shortcut's own words and the way back are left as they were.
     expect(read("src/i18n/shortcut.ts")).not.toContain("approve_note");

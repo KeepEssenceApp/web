@@ -33,6 +33,8 @@ const ASKS = "这是新做好的。第一次用，iPhone 会问你几次，每�
 const CARRY_ON = "没存进去？打开「快捷指令」，点一下「存入 KeepEssence」，它会接着存。";
 /** After it: the Shortcuts app has several copies. */
 const SEVERAL = "快捷指令里有好几条「存入 KeepEssence」？把它们都删掉，再装一次，只留一条就好。";
+// Said on the approval page once the item is in, in place of the shortcut's own sentence (web#146).
+const STAY = "以后在哪儿存，就留在哪儿，不打断你。存好的都在「今天」里。";
 /** Installing again, inside "can't install it?" on the late card: for someone whose Shortcuts app does not have it. */
 const AGAIN = "快捷指令里确实没有它，再装一次。";
 /** On a phone that has it (web#142): no button; installing again is this one line, inside the fold, which there asks "having trouble?". */
@@ -1162,18 +1164,23 @@ test.describe("on an iPhone that was told nothing", () => {
 test.describe("the approval page, reached from the shortcut", () => {
   test.use({ userAgent: IPHONE });
   test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's screen"));
-  const NOTE = "点「允许」，刚才分享的那条就会存进你的 KeepEssence；以后在任何 App 里点分享都能直接存，不用再来这一页。";
+  const NOTE = "刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。";
+  const AFTER = "以后在任何 App 里点分享就能存，不用再来这一页。";
   const code = async (request: APIRequestContext, client = "shortcut", tier = "save") =>
     (await (await request.post("/__test/device-code", { data: { device_name: "KeepEssence iPhone", client, requested_tier: tier } })).json()).code as string;
 
-  test("says, above the Allow button, what pressing it does; the rest of the page is as it was", async ({ page, request }) => {
+  test("says, above the Allow button, what pressing it does; no short code to compare and no tier to pick, and a way to say no", async ({ page, request }) => {
     await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
     const note = page.getByTestId("approve-note");
     await expect(note).toHaveText(NOTE);
     const allow = page.getByRole("button", { name: "允许" });
     expect((await note.boundingBox())!.y).toBeLessThan((await allow.boundingBox())!.y);
-    await expect(page.getByTestId("short-code")).toBeVisible();
-    await expect(page.locator('input[name="tier"]')).toHaveCount(1);
+    // Under the buttons, in small print: what is different from then on.
+    const after = page.getByTestId("approve-after");
+    await expect(after).toHaveText(AFTER);
+    expect((await after.boundingBox())!.y).toBeGreaterThan((await allow.boundingBox())!.y);
+    await expect(page.getByTestId("short-code")).toHaveCount(0);
+    await expect(page.locator('input[name="tier"]')).toHaveCount(0);
     await expect(page.getByRole("button", { name: "拒绝" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-note.png` });
@@ -1182,16 +1189,19 @@ test.describe("the approval page, reached from the shortcut", () => {
   test("in English", async ({ page, request }) => {
     await reset(request, { account_lang: "en" });
     await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
-    await expect(page.getByTestId("approve-note")).toHaveText("Tap Allow, and what you just shared is saved to your KeepEssence. From then on, sharing from any app saves it straight away, and you won’t need this page again.");
+    await expect(page.getByTestId("approve-note")).toHaveText("What you were about to save is being kept for you. It isn’t saved yet. Tap Allow, and it’s saved to your KeepEssence.");
+    await expect(page.getByTestId("approve-after")).toHaveText("From then on, you can save from any app by tapping Share, and you won’t need this page again.");
   });
 
   test("a request that is not the shortcut's own share (typed by hand, or another client) has no such sentence", async ({ page, request }) => {
     await signIn(page, `/approve?code=${await code(request)}`);
     await expect(page.getByTestId("short-code")).toBeVisible();
     await expect(page.getByTestId("approve-note")).toHaveCount(0);
+    await expect(page.getByTestId("approve-after")).toHaveCount(0);
     await page.goto(`/approve?code=${await code(request, "extension", "read")}&from=shortcut&name=${encodeURIComponent(NAME)}`);
     await expect(page.getByTestId("short-code")).toBeVisible();
     await expect(page.getByTestId("approve-note")).toHaveCount(0);
+    await expect(page.getByTestId("approve-after")).toHaveCount(0);
   });
 });
 
@@ -1236,7 +1246,9 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await comeBack(page);
     await expect(page.getByTestId("shortcut-return")).toBeVisible();
     await expect(saved(page)).toHaveCount(0);
-    await expect(page.locator("h1")).toHaveText(["允许一台设备"]);
+    // On the route from the shortcut the title about allowing a device is not drawn, before "saved" or after it.
+    await expect(page.locator("h1")).toHaveCount(0);
+    await expect(page.locator(".standalone-box")).not.toContainText("允许一台设备");
 
     const id = await save(page, request, "https://example.org/shared-and-then-allowed");
     await comeBack(page);
@@ -1249,6 +1261,11 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await expect(saved(page).getByTestId("approve-saved-item")).toHaveText("example.org");
     // What came in is a link: nothing is said about the screen.
     await expect(saved(page).getByTestId("approve-saved-screen")).toHaveCount(0);
+    // From now on saving stays where it was done, and what is saved is in Today: one sentence, between the item and the button.
+    const stay = saved(page).getByTestId("approve-saved-stay");
+    await expect(stay).toHaveText(STAY);
+    expect((await stay.boundingBox())!.y).toBeGreaterThan((await saved(page).getByTestId("approve-saved-item").boundingBox())!.y);
+    expect((await stay.boundingBox())!.y + (await stay.boundingBox())!.height).toBeLessThanOrEqual((await saved(page).getByTestId("approve-see").boundingBox())!.y);
     await expect(saved(page).getByTestId("approve-see")).toHaveText("去看看");
     expect((await saved(page).getByTestId("approve-see").boundingBox())!.height).toBeGreaterThanOrEqual(48);
     await expect(page.getByTestId("shortcut-return")).toHaveCount(0);
@@ -1328,6 +1345,7 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await save(page, request, "https://example.org/shared-and-then-allowed");
     await comeBack(page);
     await expect(page.locator("h1")).toHaveText([/^✓ Saved$/]);
+    await expect(saved(page).getByTestId("approve-saved-stay")).toHaveText("From now on, when you save, you’ll stay right where you are and we won’t interrupt you. Everything you save is in Today.");
     await expect(saved(page).getByTestId("approve-see")).toHaveText("Take a look");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-saved-en.png` });
@@ -1378,8 +1396,8 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
       await expect(page.locator("h1")).toHaveText([heading]);
       const said = saved(page).getByTestId("approve-saved-screen");
       await expect(said).toHaveText(line);
-      // Heading, the item, the small line, then the button.
-      const tops = await Promise.all([page.locator("h1"), saved(page).getByTestId("approve-saved-item"), said, saved(page).getByTestId("approve-see")].map(async (l) => (await l.boundingBox())!.y));
+      // Heading, the item, the small line, the sentence about saving from now on, then the button.
+      const tops = await Promise.all([page.locator("h1"), saved(page).getByTestId("approve-saved-item"), said, saved(page).getByTestId("approve-saved-stay"), saved(page).getByTestId("approve-see")].map(async (l) => (await l.boundingBox())!.y));
       expect(tops).toEqual([...tops].sort((a, b) => a - b));
       // A picture's name does not change later: no room is kept under it (web#150).
       expect(await saved(page).getByTestId("approve-saved-item").evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(40);
@@ -1418,6 +1436,7 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
       await expect(saved(page)).toHaveCount(0);
       await expect(page.getByTestId("approve-saved-item")).toHaveCount(0);
       await expect(page.getByTestId("approve-saved-screen")).toHaveCount(0);
+      await expect(page.getByTestId("approve-saved-stay")).toHaveCount(0);
       for (const absent of ["✓", "存好了", "Saved", "这次没收到链接", "No link came through", "没取到内容", "Content could not be fetched"]) await expect(page.locator(".standalone-box")).not.toContainText(absent);
       // The core still leaves the empty entry in Today, under the name it gives such an entry.
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -1473,6 +1492,7 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await comeBack(page);
     await expect(saved(page)).toHaveAttribute("data-kind", "known");
     await expect(saved(page)).toContainText("存好了，这条之前就在。");
+    await expect(saved(page).getByTestId("approve-saved-stay")).toHaveText(STAY);
     await expect(saved(page).getByTestId("approve-see")).toBeVisible();
   });
 
