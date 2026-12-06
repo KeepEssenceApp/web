@@ -733,61 +733,114 @@ test("the code was refused elsewhere, and what the core says of it after a dropp
   await later.close();
 });
 
-// For user experience to see the moment itself (cto, web#155 c7451699543 point 3): the code was refused on the page opened
-// last, "Refuse" is pressed on the page opened first. First what the page says at the press, then, once the core has
-// answered, the page that cannot be used. Measured by the page's own clock from the press; and three pictures, for
-// which the core's answer is held back long enough to take the middle one.
-test("the moment a dropped press turns into the page that cannot be used: when each of the two is drawn, counted from the press", async ({ page, request }) => {
-  const watch = () =>
-    page.evaluate(() => {
-      const w = window as unknown as { __seen: Record<string, number>; __pressed: number };
-      w.__seen = {};
-      w.__pressed = 0;
-      document.addEventListener("click", () => (w.__pressed ||= performance.now()), true);
-      new MutationObserver(() => {
-        for (const id of ["approve-updated", "approve-expired"]) if (!(id in w.__seen) && document.querySelector(`[data-testid="${id}"]`)) w.__seen[id] = performance.now() - w.__pressed;
-      }).observe(document.body, { childList: true, subtree: true });
+// For user experience to see the moment itself (cto, web#155 c7451699543 point 3, c7451851957 point 1): the code was
+// refused on the page opened last, "Refuse" is pressed on the page opened first. What the page says at the press is
+// there at once; once the core has answered, the page is the one that cannot be used. Three times:
+// as it is (the core on this machine answers at once; only when each was drawn is measured, nothing is asked of the
+// first one, which may be gone before anything looks); with the answer held back a second and a half, for three still
+// pictures; and with it held back about half a second, which is the part of the recording to look at, with a small
+// clock in the corner that counts from the press.
+test("the moment a dropped press turns into the page that cannot be used: when each of the two is drawn, counted from the press; pictures and a recording of it", async ({ browser, request }) => {
+  {
+    // A browser of its own for this case, as the project's is, that records what it shows.
+    const use = test.info().project.use;
+    const context = await browser.newContext({
+      baseURL: use.baseURL,
+      viewport: use.viewport,
+      userAgent: use.userAgent,
+      deviceScaleFactor: use.deviceScaleFactor,
+      isMobile: use.isMobile,
+      hasTouch: use.hasTouch,
+      locale: use.locale,
+      timezoneId: use.timezoneId,
+      recordVideo: { dir: test.info().outputPath("recording") },
     });
-  const seen = () => page.evaluate(() => (window as unknown as { __seen: Record<string, number> }).__seen);
-  const refusedElsewhere = async (first: boolean) => {
-    const made = await ask(request);
-    if (first) await signIn(page, fromShortcut(made.code, "&v=706"));
-    else await page.goto(fromShortcut(made.code, "&v=706"));
-    await expect(refuseNote(page)).toHaveText(ZH.refuse);
-    const later = await page.context().newPage();
-    await later.goto(fromShortcut(made.code, "&v=706&keep=1"));
-    await later.getByRole("button", { name: "拒绝" }).click();
-    await isRefused(later, ZH.some, "some");
-    await later.close();
-    await watch();
-    return made;
-  };
-  // As it is: the core on this machine answers at once.
-  await refusedElsewhere(true);
-  await page.getByRole("button", { name: "拒绝" }).click();
-  await expect(page.getByTestId("approve-expired")).toBeVisible();
-  const quick = await seen();
-  // The sentence at the press came first, the page that cannot be used after it, well within the second.
-  expect(quick["approve-updated"]).toBeGreaterThanOrEqual(0);
-  expect(quick["approve-expired"]).toBeGreaterThanOrEqual(quick["approve-updated"]);
-  expect(quick["approve-expired"]).toBeLessThan(1000);
-  // For the pictures: the same, with the core's answer held back for a second and a half.
-  const made = await refusedElsewhere(false);
-  await page.route(`**/v1/device-codes/${made.code}/request`, async (route) => {
-    await new Promise((done) => setTimeout(done, 1500));
-    await route.continue();
-  });
-  await shot(page, "moment-1-before-the-press");
-  await page.getByRole("button", { name: "拒绝" }).click();
-  await expect(updated(page)).toHaveText(UPDATED_REFUSE.zh);
-  await shot(page, "moment-2-at-the-press");
-  await expect(page.getByTestId("approve-expired")).toBeVisible();
-  await shot(page, "moment-3-after-the-answer");
-  const held = await seen();
-  expect(held["approve-expired"]).toBeGreaterThanOrEqual(1500);
-  expect(held["approve-expired"]).toBeLessThan(DROPPED_READ_MS);
-  test.info().annotations.push({ type: "moment", description: JSON.stringify({ quick, held }) });
-  console.log(`MOMENT ${test.info().project.name} ${JSON.stringify({ quick, held })}`);
+    const page = await context.newPage();
+    const watch = (clock = false) =>
+      page.evaluate((withClock) => {
+        const w = window as unknown as { __seen: Record<string, number>; __pressed: number };
+        w.__seen = {};
+        w.__pressed = 0;
+        document.addEventListener("click", () => (w.__pressed ||= performance.now()), true);
+        new MutationObserver(() => {
+          for (const id of ["approve-updated", "approve-expired"]) if (!(id in w.__seen) && document.querySelector(`[data-testid="${id}"]`)) w.__seen[id] = performance.now() - w.__pressed;
+        }).observe(document.body, { childList: true, subtree: true });
+        if (!withClock) return;
+        // Not of the page: a clock for the recording, in a corner, over everything.
+        const tag = document.createElement("div");
+        tag.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:99999;font:600 15px ui-monospace,Menlo,monospace;background:#fff;color:#000;border:1px solid #888;padding:3px 8px;border-radius:4px;";
+        tag.textContent = "按下之前";
+        document.body.appendChild(tag);
+        const tick = () => {
+          if (w.__pressed) tag.textContent = `按下后 ${((performance.now() - w.__pressed) / 1000).toFixed(2)} 秒`;
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }, clock);
+    const seen = () => page.evaluate(() => (window as unknown as { __seen: Record<string, number> }).__seen);
+    const refusedElsewhere = async (first: boolean, clock = false) => {
+      const made = await ask(request);
+      if (first) await signIn(page, fromShortcut(made.code, "&v=706"));
+      else await page.goto(fromShortcut(made.code, "&v=706"));
+      await expect(refuseNote(page)).toHaveText(ZH.refuse);
+      const later = await page.context().newPage();
+      await later.goto(fromShortcut(made.code, "&v=706&keep=1"));
+      await later.getByRole("button", { name: "拒绝" }).click();
+      await isRefused(later, ZH.some, "some");
+      await later.close();
+      await watch(clock);
+      return made;
+    };
+    const heldBack = (code: string, ms: number) =>
+      page.route(`**/v1/device-codes/${code}/request`, async (route) => {
+        await new Promise((done) => setTimeout(done, ms));
+        await route.continue();
+      });
+    const expired = page.getByTestId("approve-expired");
+
+    // As it is. Once the page that cannot be used is there, the sentence of the press is not; within the second.
+    await refusedElsewhere(true);
+    await page.getByRole("button", { name: "拒绝" }).click();
+    await expect(expired).toBeVisible();
+    await expect(updated(page)).toHaveCount(0);
+    const quick = await seen();
+    expect(quick["approve-expired"]).toBeLessThan(1000);
+
+    // Held back a second and a half: three still pictures.
+    const still = await refusedElsewhere(false);
+    await heldBack(still.code, 1500);
+    await shot(page, "moment-1-before-the-press");
+    await page.getByRole("button", { name: "拒绝" }).click();
+    await expect(updated(page)).toHaveText(UPDATED_REFUSE.zh);
+    await shot(page, "moment-2-at-the-press");
+    await expect(expired).toBeVisible();
+    await expect(updated(page)).toHaveCount(0);
+    await shot(page, "moment-3-after-the-answer");
+    const held = await seen();
+    expect(held["approve-expired"]).toBeGreaterThanOrEqual(1500);
+    expect(held["approve-expired"]).toBeLessThan(DROPPED_READ_MS);
+
+    // Held back about half a second, with the clock: first the sentence of the press, then the page that cannot be
+    // used and the sentence gone. One reading was sent and nothing was answered: the code is as the other page left it.
+    const made = await refusedElsewhere(false, true);
+    await heldBack(made.code, 500);
+    const sent = codeAsks(page);
+    await page.waitForTimeout(700);
+    await page.getByRole("button", { name: "拒绝" }).click();
+    await expect(updated(page)).toBeVisible();
+    await expect(expired).toBeVisible();
+    await expect(updated(page)).toHaveCount(0);
+    const half = await seen();
+    expect(half["approve-updated"]).toBeLessThan(half["approve-expired"]);
+    expect(half["approve-expired"]).toBeGreaterThanOrEqual(500);
+    expect(half["approve-expired"]).toBeLessThan(DROPPED_READ_MS);
+    expect(sent).toEqual([`GET /v1/device-codes/${made.code}/request`]);
+    expect((await poll(request, made)).status).toBe("denied");
+    await page.waitForTimeout(1500);
+    const recording = await page.video()?.path();
+    await context.close();
+    console.log(`MOMENT ${test.info().project.name} ${JSON.stringify({ quick, held, half })} VIDEO ${recording}`);
+  }
 });
 
 test("what the core says of the code after a dropped press comes back only after the next press was carried out: it is not listened to, and the page says what that press did", async ({ page, request }) => {
