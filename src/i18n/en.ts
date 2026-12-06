@@ -424,6 +424,7 @@ export const en: Record<keyof typeof zh, string> = {
   "approve.shortcut_expired": "This page can’t be used anymore. What you were saving isn’t lost: anything already saved is in Today, and anything not saved yet will go in with the next thing you save.",
   "approve.shortcut_expired_before": "This page can’t be used anymore. What you were saving isn’t lost: anything already saved is in Today; for anything not saved yet, go back to the app you were in and save it again the same way you did before.",
   "approve.shortcut_today": "Go to Today",
+  "approve.shortcut_updated": "This page has just been updated. Please tap the button again.",
   "approve.shortcut_allow_note": "Everything waiting on this phone will go in",
   "approve.shortcut_refuse_note": "Nothing waiting on this phone when you opened this page will be saved",
   "approve.shortcut_refuse_note_keep": "Some won’t be saved; the rest stays for now",

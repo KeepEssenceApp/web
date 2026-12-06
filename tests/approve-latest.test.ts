@@ -137,8 +137,13 @@ describe("the approval page's newest address, per short code", () => {
     expect(page).toContain("if (newer) go(newer, true);");
     expect(page).toContain("const shared = fromShortcut ? browserShared() : null;\n    if (shared) noteOpened(code, here, shared);\n    turned();");
     expect(page).toContain("useFront(undecided, turned);");
-    expect(page).toContain("onClick={() => turned() || run(allow())}");
-    expect(page).toMatch(/turned\(\) \|\|\s+run\(\s+api\.denyCode\(code\)/);
+    // A press goes through `press`, which asks first whether the page takes a newer address, and carries the press out only when it does not.
+    expect(page).toContain('onClick={() => press("allow", allow)}');
+    expect(page).toContain('press("refuse", () =>');
+    expect(page).toMatch(/const press = \(button: "allow" \| "refuse", act: \(\) => Promise<string>\) => \{\s+const newer = turned\(\);\s+setUpdated\(newer \? \{ button, refusal \} : null\);\s+if \(!newer\) run\(act\(\)\);\s+\};/);
+    expect(page).toMatch(/press\("refuse", \(\) =>\s+api\.denyCode\(code\)/);
+    // Nothing answers a press without going through it.
+    expect(page.split("run(").length - 1).toBe(1);
     // The address is the one the router holds, path and query: the page is told when it changes.
     expect(page).toContain("const here = route.path + route.search;");
     // Nothing is kept for one tab alone: a tab loaded again is known by what the browser says of the document.

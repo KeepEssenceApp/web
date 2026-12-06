@@ -57,6 +57,9 @@ const poll = async (request: APIRequestContext, made: { code: string; poll_secre
   (await request.get(`/v1/device-codes/${made.code}`, { headers: { Authorization: `Bearer ${made.poll_secret}` } })).json();
 const comeBack = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
 const allowNote = (page: Page) => page.getByTestId("approve-allow-note");
+// What the page says when a press was not carried out because it took a newer address at that moment.
+const updated = (page: Page) => page.getByTestId("approve-updated");
+const UPDATED = { zh: "这一页刚更新了，请再点一次按钮。", en: "This page has just been updated. Please tap the button again." };
 const refuseNote = (page: Page) => page.getByTestId("approve-refuse-note");
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 const rect = async (l: import("@playwright/test").Locator) => (await l.boundingBox())!;
@@ -249,6 +252,8 @@ test("the same code open in two tabs, first with keep=1 and then without: back o
   await comeBack(page);
   await expect(refuseNote(page)).toHaveText(ZH.refuse);
   await expect(page).toHaveURL(new RegExp(`/approve\\?code=${made.code}&from=shortcut&name=[^&]+&v=706$`));
+  // No press was dropped here, so the page does not ask for one more.
+  await expect(updated(page)).toHaveCount(0);
   // The tab opened last stays as it is when it comes to the front itself.
   await comeBack(later);
   await expect(refuseNote(later)).toHaveText(ZH.refuse);
@@ -269,20 +274,73 @@ test("the first tab was not told it came to the front: a press on it first bring
     const later = await page.context().newPage();
     await later.goto(fromShortcut(made.code, "&v=706&keep=1"));
     await expect(refuseNote(later)).toHaveText(ZH.refuseKeep);
+    await expect(updated(page)).toHaveCount(0);
+    const where = await rect(page.getByRole("button", { name: press }));
     await page.getByRole("button", { name: press }).click();
     await expect(refuseNote(page)).toHaveText(ZH.refuseKeep);
     await expect(page).toHaveURL(/&v=706&keep=1$/);
+    // The press looked as if it did nothing: the page says it has changed and asks for the press once more. As a
+    // status and not an error, right under the two buttons and above the small lines. The box stands in the middle
+    // of the screen, so it moves a little when what is in it grows; the spot that was pressed is still on the button.
+    await expect(updated(page)).toHaveText(UPDATED.zh);
+    await expect(updated(page)).toHaveAttribute("role", "status");
+    await expect(page.locator('[role="alert"], .standalone-box .bad')).toHaveCount(0);
+    const [said, button, note] = [await rect(updated(page)), await rect(page.getByRole("button", { name: press })), await rect(refuseNote(page))];
+    expect(button.x).toBe(where.x);
+    expect(Math.abs(button.y - where.y)).toBeLessThan(where.height / 2);
+    expect(said.y).toBeGreaterThanOrEqual(button.y + button.height);
+    expect(said.y - (button.y + button.height)).toBeLessThan(12);
+    expect(note.y).toBeGreaterThanOrEqual(said.y + said.height);
+    await linesUnderButtons(page, "允许", "拒绝");
+    expect(await updated(page).evaluate((el) => getComputedStyle(el).color === getComputedStyle(el.closest(".standalone-box")!).color)).toBe(true);
+    if (press === "拒绝") await shot(page, "updated-v706-keep-zh");
     // Nothing was answered by that press, and both buttons are still there.
     expect((await poll(request, made)).status).toBe("pending");
     await expect(page.getByRole("button", { name: "允许" })).toBeEnabled();
     await expect(page.getByTestId("approve-refused")).toHaveCount(0);
     await expect(page.getByTestId("shortcut-return")).toHaveCount(0);
     await page.getByRole("button", { name: press }).click();
+    // The next press is carried out, and the sentence is gone with it.
+    await expect(updated(page)).toHaveCount(0);
     if (press === "拒绝") await isRefused(page, ZH.some, "some");
     else await expect(page.getByTestId("shortcut-return")).toBeVisible();
     expect((await poll(request, made)).status).toBe(press === "拒绝" ? "denied" : "approved");
     await later.close();
   }
+});
+
+test("two pages of one code that differ in the shortcut's name only, neither saying a build (two copies of the shortcut on a phone of today): back on the first, Allow is not carried out and the page asks for the press once more; the next press is carried out", async ({ page, request }) => {
+  // The other name is one the page takes for ours too (the copy that shows every step), so it is the one that is run back.
+  const OTHER = "存入 KeepEssence 调试";
+  const made = await ask(request);
+  await signIn(page, fromShortcut(made.code));
+  await expect(page.getByTestId("approve-ask")).toHaveText(ASK);
+  const later = await page.context().newPage();
+  await later.goto(`/approve?code=${made.code}&from=shortcut&name=${encodeURIComponent(OTHER)}`);
+  await expect(later.getByTestId("approve-ask")).toHaveText(ASK);
+  // No small lines on either page: nothing a reader can see differs. The whole address is compared, not the build.
+  await expect(refuseNote(page)).toHaveCount(0);
+  const where = await rect(page.getByRole("button", { name: "允许" }));
+  await page.getByRole("button", { name: "允许" }).click();
+  await expect(updated(page)).toHaveText(UPDATED.zh);
+  expect(new URL(page.url()).searchParams.get("name")).toBe(OTHER);
+  expect((await poll(request, made)).status).toBe("pending");
+  await expect(page.getByTestId("shortcut-return")).toHaveCount(0);
+  // Right under the two buttons, above the one small line this page has; the spot that was pressed is still on the button.
+  const [said, button, after] = [await rect(updated(page)), await rect(page.getByRole("button", { name: "允许" })), await rect(page.getByTestId("approve-after"))];
+  expect(button.x).toBe(where.x);
+  expect(Math.abs(button.y - where.y)).toBeLessThan(where.height / 2);
+  expect(said.y - (button.y + button.height)).toBeLessThan(12);
+  expect(said.y).toBeGreaterThanOrEqual(button.y + button.height);
+  expect(after.y).toBeGreaterThanOrEqual(said.y + said.height);
+  await buttonsFillHalves(page, "允许", "拒绝");
+  await shot(page, "updated-before-zh");
+  // The next press is carried out: save-only is given, and the shortcut that is run back is the one of the newest page.
+  await page.getByRole("button", { name: "允许" }).click();
+  await expect(updated(page)).toHaveCount(0);
+  expect(await page.getByTestId("shortcut-return").getAttribute("href")).toContain(`run-shortcut?name=${encodeURIComponent(OTHER)}&`);
+  expect((await poll(request, made)).status).toBe("approved");
+  await later.close();
 });
 
 test("the first tab is loaded again, which the phone does to a tab it had put away: it is not taken for the newest, and takes the newest address", async ({ page, request }) => {
@@ -388,6 +446,20 @@ test("in English", async ({ page, request }) => {
   await page.getByRole("button", { name: "Refuse" }).click();
   await isRefused(page, EN.some, "some", "Go to Today");
   await shot(page, "refused-v706-keep-en");
+  // A press on a page that takes a newer address at that moment: the page asks for the press once more.
+  const two = await ask(request);
+  await page.goto(fromShortcut(two.code, "&v=706"));
+  const later = await page.context().newPage();
+  await later.goto(fromShortcut(two.code, "&v=706&keep=1"));
+  await expect(refuseNote(later)).toHaveText(EN.refuseKeep);
+  await page.getByRole("button", { name: "Refuse" }).click();
+  await expect(updated(page)).toHaveText(UPDATED.en);
+  await expect(refuseNote(page)).toHaveText(EN.refuseKeep);
+  await linesUnderButtons(page, "Allow", "Refuse");
+  await shot(page, "updated-v706-keep-en");
+  await page.getByRole("button", { name: "Refuse" }).click();
+  await isRefused(page, EN.some, "some", "Go to Today");
+  await later.close();
 });
 
 // User experience's pass line for the narrowest phones (web#148 c7450255889): at 375 and at 320 wide nothing runs out of

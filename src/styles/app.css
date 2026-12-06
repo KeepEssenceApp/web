@@ -613,6 +613,8 @@ a.cal-day:hover { border-color: var(--ke-text); }
 /* On the narrowest phones (320 wide) the pages on the route from the shortcut give up half of their side margin, so
    that the longer small line stays within four lines. Only that route: the other pages in this box keep theirs. */
 @media (max-width: 340px) { .standalone.snug { padding-inline: 8px; } }
+/* "This page has just been updated": across both columns, between the buttons and what is under them. */
+.approve-choices > .approve-updated { grid-column: 1 / -1; }
 /* The small line that is of neither button stands apart from the two that are. */
 .approve-apart { margin-top: 16px; }
 /* A sentence block in more than one paragraph. */

@@ -157,4 +157,28 @@ describe("the short approval page: refusing", () => {
     expect(zh["approve.refused"]).toBe("已拒绝。");
     expect(en["approve.refused"]).toBe("Refused.");
   });
+
+  it("a press that was not carried out because the page took a newer address: the page says it has changed and asks for the press once more, right at the buttons, as a status; the next press takes it away", () => {
+    // User experience's words (web#148 c7450521357) and KE Market's (c7450527866): no place is named, no button is picked.
+    expect(zh["approve.shortcut_updated"]).toBe("这一页刚更新了，请再点一次按钮。");
+    expect(en["approve.shortcut_updated"]).toBe("This page has just been updated. Please tap the button again.");
+    expect(zh["approve.shortcut_updated"]).not.toMatch(/上面|下面|看一下|允许|拒绝|抱歉|出错|失效/);
+    expect(en["approve.shortcut_updated"]).not.toMatch(/above|below|under|check|look|Allow|Refuse|sorry|wrong|expired|!/i);
+    const src = page();
+    // Said only for a press that was dropped, taken away by the next press, and never on a page that is answered.
+    // What is kept of that press: which button, and which words of a refusal the page had at that moment (cto, web#155 c7450656405).
+    expect(src).toContain('const [updated, setUpdated] = useState<{ button: "allow" | "refuse"; refusal: RefusedWords } | null>(null);');
+    expect(src).toMatch(/const said = updated && !done && \(\s+<p class="approve-updated" role="status" data-testid="approve-updated">\s+\{t\("approve\.shortcut_updated"\)\}\s+<\/p>\s+\);/);
+    expect(src.split("setUpdated(").length - 1).toBe(1);
+    expect(src.split('t("approve.shortcut_updated")').length - 1).toBe(1);
+    // Not an error: no red, no alert.
+    expect(src.slice(src.indexOf("const said = "), src.indexOf("const buttons = ("))).not.toMatch(/bad|alert/);
+    // On the short page it is in the grid of the two buttons, after them and before the small lines, across both
+    // columns; on the full page it follows the row.
+    const buttons = src.slice(src.indexOf("const buttons = ("), src.indexOf("const after = "));
+    const order = ['t("approve.refuse")', "{simple && said}", 'id="approve-allow-note"', "{!simple && said}"].map((x) => buttons.indexOf(x));
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(read("src/styles/app.css")).toContain(".approve-choices > .approve-updated { grid-column: 1 / -1; }");
+  });
 });

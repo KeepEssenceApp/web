@@ -69,6 +69,10 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
   const [lapsed, setLapsed] = useState(false);
   // "Refuse" was pressed on the short page and the core took it.
   const [refused, setRefused] = useState(false);
+  // The last press was not carried out, because the page took a newer address at that moment: which button it was, and
+  // which words of a refusal the page had then. (Kept for a sentence of its own, should one be set for a "Refuse" whose
+  // words changed with the address; today one sentence is said for every such press.)
+  const [updated, setUpdated] = useState<{ button: "allow" | "refuse"; refusal: RefusedWords } | null>(null);
   // What a refusal does differs with the shortcut's build and with what the phone says it holds, and the words with it.
   const refusal = refusedWords(build, keep);
 
@@ -127,34 +131,50 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
   // From r7.6 on the short page says under each button what pressing it does to what waits on the phone.
   const notes = simple && refusal !== "before";
   // A page that has just taken a newer address does not carry the press out: the words under the buttons may have
-  // changed with it, and the press was for the old ones.
+  // changed with it, and the press was for the old ones. To the one who pressed it looks as if nothing happened, so the
+  // page says, right at the buttons, that it has changed and asks for the press once more. The next press takes that
+  // sentence away again; a page that is answered does not draw it.
+  const press = (button: "allow" | "refuse", act: () => Promise<string>) => {
+    const newer = turned();
+    setUpdated(newer ? { button, refusal } : null);
+    if (!newer) run(act());
+  };
+  const said = updated && !done && (
+    <p class="approve-updated" role="status" data-testid="approve-updated">
+      {t("approve.shortcut_updated")}
+    </p>
+  );
   // On the short page the two buttons are two equal columns, each as wide as its half, whatever the build; the full
   // page keeps its row of two buttons at their own width.
   const buttons = (
-    <div class={simple ? "approve-choices" : "row"}>
-      <button class="btn" type="button" disabled={busy} aria-describedby={notes ? "approve-allow-note" : undefined} onClick={() => turned() || run(allow())}>
-        {t("approve.allow")}
-      </button>
-      <button
-        class="btn quiet"
-        type="button"
-        disabled={busy}
-        aria-describedby={notes ? "approve-refuse-note" : undefined}
-        onClick={() =>
-          turned() ||
-          run(
-            api.denyCode(code).then(() => {
-              setRefused(simple);
-              return t("approve.refused");
-            }),
-          )
-        }
-      >
-        {t("approve.refuse")}
-      </button>
-      {notes && <span class="quiet small" id="approve-allow-note" data-testid="approve-allow-note">{t("approve.shortcut_allow_note")}</span>}
-      {notes && <span class="quiet small" id="approve-refuse-note" data-testid="approve-refuse-note">{t(refusal === "some" ? "approve.shortcut_refuse_note_keep" : "approve.shortcut_refuse_note")}</span>}
-    </div>
+    <>
+      <div class={simple ? "approve-choices" : "row"}>
+        <button class="btn" type="button" disabled={busy} aria-describedby={notes ? "approve-allow-note" : undefined} onClick={() => press("allow", allow)}>
+          {t("approve.allow")}
+        </button>
+        <button
+          class="btn quiet"
+          type="button"
+          disabled={busy}
+          aria-describedby={notes ? "approve-refuse-note" : undefined}
+          onClick={() =>
+            press("refuse", () =>
+              api.denyCode(code).then(() => {
+                setRefused(simple);
+                return t("approve.refused");
+              }),
+            )
+          }
+        >
+          {t("approve.refuse")}
+        </button>
+        {/* Right under the two buttons and across both columns, above what is under them. */}
+        {simple && said}
+        {notes && <span class="quiet small" id="approve-allow-note" data-testid="approve-allow-note">{t("approve.shortcut_allow_note")}</span>}
+        {notes && <span class="quiet small" id="approve-refuse-note" data-testid="approve-refuse-note">{t(refusal === "some" ? "approve.shortcut_refuse_note_keep" : "approve.shortcut_refuse_note")}</span>}
+      </div>
+      {!simple && said}
+    </>
   );
   const after = !!(done && returning && back);
   return (
