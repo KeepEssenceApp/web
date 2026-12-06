@@ -295,6 +295,20 @@ describe("install entry: the words", () => {
     expect(read("src/pages/Approve.tsx")).toContain("{!after && title}");
   });
 
+  it("saved on the approval page: one sentence says that from now on saving stays where it was done and that what is saved is in Today, above the way out, whether the item is new or was there before", () => {
+    // The words are user experience's (internal-qa#155, web#146); they take the place of the shortcut's own sentence.
+    // The English is KE Market's (web#146 c7441005231); Today has no quotation marks, as elsewhere in en.ts.
+    expect(zh["install.saved_stay"]).toBe("以后在哪儿存，就留在哪儿，不打断你。存好的都在「今天」里。");
+    expect(en["install.saved_stay"]).toBe("From now on, when you save, you’ll stay right where you are and we won’t interrupt you. Everything you save is in Today.");
+    const card = read("src/components/InstallEntry.tsx");
+    const line = '<p class="sentence" data-testid="approve-saved-stay">{t("install.saved_stay")}</p>';
+    expect(card.split(line).length).toBe(2);
+    // Under the item's name and the line about the screen, above the button; not on the page that says a picture was left out.
+    expect(card.indexOf(line)).toBeGreaterThan(card.indexOf('data-testid="approve-saved-screen"'));
+    expect(card.indexOf(line)).toBeLessThan(card.indexOf('data-testid="approve-see"'));
+    expect(card.indexOf(line)).toBeGreaterThan(card.indexOf('data-testid="approve-no-room-see"'));
+  });
+
   it("saved on the approval page, and what came in is a picture: one small line says the screen was saved, by the item's own kind, in the words that were set", () => {
     // UX review, 2026-12-05 (internal-qa#132, #155); the English is KE Market's (web#116).
     expect(zh["install.saved_screen"]).toBe("这次没收到链接，存的是当前画面。");
@@ -491,7 +505,7 @@ describe("install entry: the words", () => {
   });
 
   // ------------------------------------------------------------ web#142: a phone that has it is not shown a button that installs once more
-  it("this phone has it: no button; the fold asks \"having trouble?\" and holds one line for installing again, which says to delete the old one first", () => {
+  it("this phone has it: no button; the fold asks \"having trouble?\" and holds one line for installing again, which says to delete the old one first, and at its end the way to tell us", () => {
     expect(zh["install.ready_help"]).toBe("遇到问题？");
     expect(zh[READY_AGAIN]).toBe("需要重装？先在「快捷指令」里把旧的那条删掉，再装一次。");
     // KE Market's English (web#142 comment 7439616618).
@@ -518,6 +532,18 @@ describe("install entry: the words", () => {
     // Where the downloaded file is, is said once it was downloaded and not before; it is the sentence that sends nobody to a second download.
     expect(ready).toMatch(/\{downloaded && \(\s*<>\s*<p class="small" data-testid="install-reinstall-file">\{t\("install\.help_tap_only"\)\}<\/p>/);
     expect(ready).not.toMatch(/install\.help_tap"|install\.help_tap_title|install-alt/);
+    // The fold's last line is the way to tell us, the same before a press and after it (user experience, web#142
+    // comment 7440314852; English KE Market, comment 7440341368). Its own words: a phone that has it is not asked
+    // "still can't install it?". It is drawn after what a download adds, not inside it, and has a key of its own.
+    expect(zh["install.ready_more"]).toBe("没解决？告诉我们");
+    expect(en["install.ready_more"]).toBe("Still stuck? Tell us.");
+    expect(ready).toMatch(/<HelpPart id="empty" title=\{t\("install\.help_empty_title"\)\}>\{t\("install\.help_empty"\)\}<\/HelpPart>\s*<\/>\s*\)\}\s*\{\/\*.*?\*\/\}\s*<a key="more" class="link small install-help-more" href="\/feedback" data-testid="install-ready-more">\{t\("install\.ready_more"\)\}<\/a>\s*<\/Help>/);
+    expect(entry().match(/t\("install\.ready_more"\)/g)).toHaveLength(1);
+    // The other looks' line ("still can't install it?") is not drawn on a phone that has it, and is where it was elsewhere.
+    expect(ready).not.toMatch(/install\.help_more|data-testid="install-help-more"/);
+    expect(entry().match(/t\("install\.help_more"\)/g)).toHaveLength(1);
+    expect(zh["install.help_more"]).toBe("还是装不上？告诉我们");
+    expect(en["install.help_more"]).toBe(en["install.ready_more"]);
     // Every other look of the fold asks "can't install it?", as it did.
     expect(entry().match(/<Help title=/g)).toHaveLength(1);
     expect(entry()).toContain('<summary class="quiet small">{title ?? t("install.help")}</summary>');
@@ -526,7 +552,10 @@ describe("install entry: the words", () => {
   });
 
   it("the approval page's sentence is among the install words, in both languages", () => {
-    expect(zh["install.approve_note"]).toBe("点「允许」，刚才分享的那条就会存进你的 KeepEssence；以后在任何 App 里点分享都能直接存，不用再来这一页。");
+    expect(zh["install.approve_note"]).toBe("刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。");
+    // What is different from then on is said apart, in small print under the buttons.
+    expect(zh["install.approve_after"]).toBe("以后在任何 App 里点分享就能存，不用再来这一页。");
+    expect(read("src/pages/Approve.tsx")).toContain('{back && <p class="quiet small" data-testid="approve-after">{t("install.approve_after")}</p>}');
     expect(read("src/pages/Approve.tsx")).toContain('{back && <p data-testid="approve-note">{t("install.approve_note")}</p>}');
     // The shortcut's own words and the way back are left as they were.
     expect(read("src/i18n/shortcut.ts")).not.toContain("approve_note");

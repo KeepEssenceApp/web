@@ -28,8 +28,10 @@ test("#132: signed out, sign in, allow: the page runs the shortcut back with the
   const made = await shortcutCode(request);
   const left = recordLeaving(page);
   await signIn(page, `/approve?code=${made.code}&from=shortcut&name=${encodeURIComponent(NAME)}`);
-  await expect(page.getByTestId("short-code")).toHaveText(made.code);
-  await expect(page.locator('input[name="tier"]')).toHaveCount(1);
+  // The short page: someone sent here by a share saw no short code, so there is none to compare and no tier to pick.
+  await expect(page.getByTestId("approve-ask")).toBeVisible();
+  await expect(page.getByTestId("short-code")).toHaveCount(0);
+  await expect(page.locator('input[name="tier"]')).toHaveCount(0);
   await page.getByRole("button", { name: "允许" }).click();
   await expect(page.getByTestId("approve-result")).toHaveText(
     `已允许。正在回到「快捷指令」存入刚才的内容。没有自动回去，就点下面的按钮，或在「快捷指令」里运行一次「${NAME}」。`,
