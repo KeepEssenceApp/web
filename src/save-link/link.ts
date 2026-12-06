@@ -102,6 +102,98 @@ export function readLink(hash: string): LinkBody | null {
   return null;
 }
 
+/** The names the address is read by. */
+const NAMES = ["u", "t", "x", "s", "c"];
+
+/**
+ * True when the address says it was sent and brings nothing to save: there is something after `#`, at least one of the
+ * names this page reads is in it (`#u=&t=&x=&s=sc`, the shortcut with empty hands), and `readLink` finds nothing. An
+ * address with no `#` at all, or with only something else after it, says nothing of the kind: that is a reload or the
+ * way back.
+ */
+export function cameEmpty(hash: string): boolean {
+  const p = params(hash);
+  return NAMES.some((name) => p.has(name)) && !readLink(hash);
+}
+
+/**
+ * The names this site is reached by, beside the one the page is on now. An address of any of them is a page of
+ * KeepEssence's own, whatever the port.
+ */
+export const OWN_HOSTS = ["keepessence.app", "www.keepessence.app"];
+
+/**
+ * True when the address goes to this site itself: to the host the page is on (`here`, the page's own host as it is handed in, the port
+ * counted), or to one of `OWN_HOSTS`. The host is taken as the browser reads it, so capitals, a port that is the
+ * scheme's own, a dot after the name and a name before `@` change nothing. Anything that is not an `http` or `https`
+ * address is not one.
+ */
+export function ownAddress(u: string, here: string): boolean {
+  const address = webAddress(u);
+  if (!address) return false;
+  const url = new URL(address);
+  const bare = (name: string) => name.toLowerCase().replace(/\.$/, "");
+  if (OWN_HOSTS.includes(bare(url.hostname))) return true;
+  try {
+    // `here` read the same way, so that `LOCALHOST:80` and `localhost` are one host.
+    const at = new URL(`${url.protocol}//${here}`);
+    return !!here && bare(url.hostname) === bare(at.hostname) && url.port === at.port;
+  } catch {
+    return false;
+  }
+}
+
+/** What ends an address inside a sentence and is not part of it. */
+const AFTER_ADDRESS = /[.,;:!?'"`)\]}>]+$/;
+
+/**
+ * The first web address in a piece of text, as the browser reads it, and the characters it was found as; null when
+ * there is none. An address ends at the first character that is not plain ASCII: "https://a.example/b，看看" is the
+ * address and words after it.
+ */
+function firstAddress(text: string): { url: string; found: string } | null {
+  for (const found of text.matchAll(/https?:\/\/[!-~]+/gi)) {
+    const url = webAddress(found[0].replace(AFTER_ADDRESS, ""));
+    if (url) return { url, found: found[0] };
+  }
+  return null;
+}
+
+/**
+ * True when what was asked to be saved is a page of this site: a link to it, or a text whose first address is one
+ * (the shortcut puts all it was handed into `x`: the address alone, or a few words and the address, as
+ * "KeepEssence https://keepessence.app/save"). Such a thing is not saved: it is this page, or another page of
+ * KeepEssence, shared from the browser by mistake, and the core could fetch nothing from it. It is the same reading
+ * as the clipboard's (`fromClipboard`), where the first address in a text is what is saved.
+ */
+export function ownPage(asked: LinkBody | null, here: string): boolean {
+  if (!asked) return false;
+  if (asked.kind === "link") return ownAddress(asked.url ?? "", here);
+  return ownAddress(firstAddress(asked.text ?? "")?.url ?? "", here);
+}
+
+/** True when the address says, with `c=1`, that what it carries was read from the clipboard: the sentence then says "copied". */
+export function copiedOf(hash: string): boolean {
+  return params(hash).get("c") === "1";
+}
+
+/**
+ * What the clipboard's text asks to be saved, or null when it holds nothing. An address, or the first address in a
+ * piece of text, is a link, and the text around it goes with it as `x` does with `u`; anything else is a piece of
+ * text, cut at `TEXT_MAX` (`cut` says so). `entry` is the one the page was opened under (`entryOf`).
+ */
+export function fromClipboard(clip: string, entry: string): { body: LinkBody; cut: boolean } | null {
+  const all = clip.trim();
+  if (!all) return null;
+  const text = all.slice(0, TEXT_MAX);
+  const first = firstAddress(all);
+  if (first) {
+    const alone = all === first.found || all === first.url;
+    return { body: { kind: "link", url: first.url, title: undefined, text: alone ? undefined : text, entry }, cut: false };
+  }
+  return { body: { kind: "text", text, title: undefined, entry }, cut: all.length > TEXT_MAX };
+}
+
 /** True when the text in `x` was longer than `TEXT_MAX` and only its beginning is taken. */
 export function textCut(hash: string): boolean {
   return (params(hash).get("x") ?? "").trim().length > TEXT_MAX;
@@ -186,6 +278,8 @@ export interface Result {
   kind?: "link" | "text";
   /** Only the beginning of the text was saved (`textCut`). */
   cut?: boolean;
+  /** It was read from the clipboard (`copiedOf`, or "Paste and save"): the sentence says "copied". */
+  copied?: boolean;
   item_id?: string;
   /** The core's sentence, as it came. */
   message: string;
@@ -203,7 +297,7 @@ export interface Result {
  * core and adds nothing twice. Once the core has answered, `result` says what happened: a reload, the way back and
  * coming back from the background show it and send nothing. `body` stays beside it only for a save this opening made,
  * which can be taken back and then saved back; for one that was there before it is let go. `cut`: the text was longer
- * than is taken.
+ * than is taken. `copied`: it came from the clipboard.
  *
  * `open`: a try was sent and no answer of the core's has come back: it is on its way, or it failed with nothing of the
  * core's said. The thing may be saved already, and only the core can say that it is not.
@@ -217,6 +311,8 @@ export interface Record {
   key: string;
   open?: boolean;
   cut?: boolean;
+  /** It was read from the clipboard, by the sender (`copiedOf`) or by "Paste and save". */
+  copied?: boolean;
   /** It waits for "Save this" and is not sent before (`sentOrHeld`). */
   held?: boolean;
   body?: LinkBody;
@@ -258,12 +354,17 @@ export function writeRecord(keep: Keep | null, record: Record): boolean {
  * same tab (the way back to an address that still carries it, a reload before it was cleared) goes on with the record
  * it has, saved or not; something else is a new save under a new key. An address that carries nothing shows what the
  * tab's record says.
+ *
+ * `empty` (`cameEmpty`): the address says it was sent with nothing in it. That is a new coming, not a look back at the
+ * last one, so a save the core has answered is not shown again as if it were this one's: there is no record to go on
+ * with, and the page says nothing came. The tab's record is not touched by that, and an address with no `#` shows it
+ * as before. A save that has no answer yet is another matter: it is still owed, so it goes on as it would have.
  */
-export function recordFor(asked: LinkBody | null, kept: Record | null, newKey: () => string, cut = false): Record | null {
-  if (!asked) return kept;
+export function recordFor(asked: LinkBody | null, kept: Record | null, newKey: () => string, cut = false, copied = false, empty = false): Record | null {
+  if (!asked) return empty && kept?.result ? null : kept;
   const mark = markOf(asked);
   if (kept && kept.mark === mark) return kept.result || kept.body ? kept : { ...kept, body: asked };
-  return { v: 1, mark, key: newKey(), body: asked, ...(cut ? { cut: true } : {}) };
+  return { v: 1, mark, key: newKey(), body: asked, ...(cut ? { cut: true } : {}), ...(copied ? { copied: true } : {}) };
 }
 
 /**
@@ -277,7 +378,7 @@ export function answered(record: Record, result: Result, body?: LinkBody): Recor
 /** A save taken back is saved back as a new save, under a new key: under the old one the core would answer with the item that is gone. */
 export function savedBack(record: Record, newKey: () => string): Record | null {
   if (!record.result?.undone || !record.body) return null;
-  return { v: 1, mark: record.mark, key: newKey(), body: record.body, ...(record.result.cut ? { cut: true } : {}) };
+  return { v: 1, mark: record.mark, key: newKey(), body: record.body, ...(record.result.cut ? { cut: true } : {}), ...(record.result.copied ? { copied: true } : {}) };
 }
 
 /** How long after a save went out of this tab the next one is not sent by itself. */

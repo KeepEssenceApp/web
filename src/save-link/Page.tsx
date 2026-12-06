@@ -12,7 +12,7 @@ import { looksSecret } from "../secret";
 import { dropSession, session } from "../session";
 import { useStore } from "../store";
 import type { Tier } from "../types";
-import { answered, byShortcut, hostOf, lastSent, leaveByItself, markSent, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, sentOrHeld, textCut, webAddress, writeRecord, type Keep, type Record, type Result } from "./link";
+import { answered, byShortcut, cameEmpty, copiedOf, entryOf, fromClipboard, hostOf, lastSent, leaveByItself, markSent, nameOf, ownPage, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, sentOrHeld, textCut, webAddress, writeRecord, type Keep, type Record, type Result } from "./link";
 
 /** A sentence of this page's own dictionary, in the language the interface is in. */
 const w = (key: keyof typeof saveLinkZh) => (lang() === "zh" ? saveLinkZh : saveLinkEn)[key];
@@ -22,6 +22,8 @@ const AGAIN_AFTER = 1500;
 
 type View =
   | { at: "nothing" }
+  /** What came is a page of this site itself (`ownPage`): it is not saved, and nothing is sent. */
+  | { at: "own" }
   | { at: "saving" }
   /** It came too soon after the one before it (`sentOrHeld`): it is named, and saved when "Save this" is pressed. */
   | { at: "held" }
@@ -66,13 +68,28 @@ export function SaveLinkPage() {
   const [undoFailed, setUndoFailed] = useState(false);
   /** "Sign in" was pressed: the sign-in form is up. */
   const [signingIn, setSigningIn] = useState(false);
+  /** "Paste and save" was pressed and nothing was saved: the clipboard was read and is `empty`, or it was not read (`unread`). */
+  const [pasteSaid, setPasteSaid] = useState<"empty" | "unread" | null>(null);
+  const pasting = useRef(false);
+
+  /** A page of this site was asked to be saved: the page says so and holds nothing to save. What the tab keeps stays as it is. */
+  const own = () => {
+    record.current = null;
+    setPasteSaid(null);
+    clearAddress();
+    setView({ at: "own" });
+  };
 
   /** Reads the address and the tab's record, and says what this opening is: nothing, something saved before, or a save to make. */
   const take = () => {
     const asked = readLink(location.hash);
     // A tab whose storage keeps nothing still has what this page holds, for as long as the page is up.
+    setPasteSaid(null);
+    if (ownPage(asked, location.host)) return own();
     const kept = readRecord(keep()) ?? record.current;
-    const made = recordFor(asked, kept, () => crypto.randomUUID(), textCut(location.hash));
+    // Sent with empty hands (`#u=&t=&x=&s=sc`): what this tab saved before is not this coming's, so it is not shown
+    // again; the page says nothing came and offers "Paste and save". The tab keeps its record all the same.
+    const made = recordFor(asked, kept, () => crypto.randomUUID(), textCut(location.hash), copiedOf(location.hash), cameEmpty(location.hash));
     // Saved by itself, as the tab's first was, unless the one before it has no answer yet or went out a moment ago.
     const r = made && sentOrHeld(made, kept, Math.max(sentAt.current, lastSent(keep())), Date.now());
     record.current = r;
@@ -97,6 +114,35 @@ export function SaveLinkPage() {
     record.current = released(r);
     writeRecord(keep(), record.current);
     setTurn((n) => n + 1);
+  };
+
+  /**
+   * "Paste and save", on the screen that says nothing came and on the one about a page of this site: the clipboard is
+   * read only on this press (on an iPhone the system then shows its own "Paste" bubble, and hands the text over once
+   * that is pressed). An address in it is saved as a link, other text as text, by the same save as one the address
+   * brought: one key, the question about a password, "Undo". Read and empty is one sentence; not read (the bubble was
+   * not pressed, refused, or a browser with no clipboard to read) is another. The button stays in both.
+   */
+  const paste = async () => {
+    if (pasting.current) return;
+    pasting.current = true;
+    setPasteSaid(null);
+    try {
+      const clip: unknown = await Promise.resolve(navigator.clipboard?.readText?.()).catch(() => undefined);
+      // The address brought something meanwhile: the page is about that now.
+      if (record.current) return;
+      if (typeof clip !== "string") return setPasteSaid("unread");
+      const got = fromClipboard(clip, entryOf(new URLSearchParams(location.hash.slice(1)).get("s") ?? ""));
+      if (!got) return setPasteSaid("empty");
+      if (ownPage(got.body, location.host)) return own();
+      const r = recordFor(got.body, null, () => crypto.randomUUID(), got.cut, true)!;
+      record.current = r;
+      writeRecord(keep(), r);
+      setView({ at: "saving" });
+      setTurn((n) => n + 1);
+    } finally {
+      pasting.current = false;
+    }
   };
 
   useEffect(() => {
@@ -166,7 +212,7 @@ export function SaveLinkPage() {
       // says so from now on. Whatever the page is about by now, that much is known.
       if (res && byShortcut(body)) noteSavedByPage();
       if (!res || left()) return;
-      const result: Result = { status: res.status, kind: body.kind, ...(r.cut ? { cut: true } : {}), item_id: res.item_id, message: res.message, name: nameOf(body), ...(body.url ? { url: body.url } : {}) };
+      const result: Result = { status: res.status, kind: body.kind, ...(r.cut ? { cut: true } : {}), ...(r.copied ? { copied: true } : {}), item_id: res.item_id, message: res.message, name: nameOf(body), ...(body.url ? { url: body.url } : {}) };
       // What this opening saved can be taken back and saved back, so what it was stays; what was there before is let go.
       const done = answered(r, result, res.status === "saved" ? body : undefined);
       record.current = done;
@@ -301,6 +347,29 @@ export function SaveLinkPage() {
       {t("share.go_today")}
     </a>
   );
+  /**
+   * Why "Paste and save" saved nothing. Once the button was pressed this is what the screen is about, so it is the
+   * first sentence of either screen that has the button, in the size every first sentence has. It already says that
+   * nothing was saved, so the sentence the screen opened with (`before`) is not said a second time under it: only the
+   * other way stays under the button, small.
+   */
+  const pasteSaidLine = pasteSaid && (
+    <p class="sentence" role="alert" data-testid={`save-link-paste-${pasteSaid}`}>
+      {w(pasteSaid === "empty" ? "paste_empty" : "paste_unread")}
+    </p>
+  );
+  /** What a screen with the button says of how it was opened: its first sentence, until a press has its own. */
+  const before = (state: "nothing" | "own", words: string) => (
+    <p class="sentence" role="status" data-testid="save-link-result" data-state={state}>
+      {words}
+    </p>
+  );
+  // The way out for whoever copied something and got here with nothing to save: read only when this is pressed.
+  const pasteButton = (
+    <button class="btn" type="button" data-testid="save-link-paste" onClick={() => void paste()}>
+      {w("paste")}
+    </button>
+  );
   return (
     <main class="standalone" data-testid="save-link">
       <a class="standalone-logo" href="/" aria-label="KeepEssence">
@@ -324,12 +393,32 @@ export function SaveLinkPage() {
           </>
         ) : view.at === "nothing" ? (
           <>
-            <p class="sentence" role="status" data-testid="save-link-result" data-state="nothing">
-              {w("unsupported")}
-            </p>
-            <p data-testid="save-link-way">{w("unsupported_way")}</p>
-            {/* A session that can only save has no Today to go to. */}
-            {(!s.signedIn || reads) && <div class="save-link-acts">{today}</div>}
+            {pasteSaidLine}
+            {!pasteSaid && before("nothing", w("unsupported"))}
+            {!pasteSaid && <p data-testid="save-link-way">{w("unsupported_way")}</p>}
+            <div class="save-link-acts">
+              {pasteButton}
+              {pasteSaid && (
+                <p class="small quiet save-link-or" data-testid="save-link-way">
+                  {w("unsupported_also")}
+                </p>
+              )}
+              {/* A session that can only save has no Today to go to. */}
+              {(!s.signedIn || reads) && today}
+            </div>
+          </>
+        ) : view.at === "own" ? (
+          <>
+            {pasteSaidLine}
+            {!pasteSaid && before("own", w("own"))}
+            {/* The same button as on the screen that says nothing came, the other way under it, Today last. */}
+            <div class="save-link-acts">
+              {pasteButton}
+              <p class="small quiet save-link-or" data-testid="save-link-own-way">
+                {w("own_way")}
+              </p>
+              {(!s.signedIn || reads) && today}
+            </div>
           </>
         ) : view.at === "held" ? (
           <>
@@ -399,7 +488,7 @@ export function SaveLinkPage() {
                 <svg class="save-link-tick" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
                   <path d="M4.5 12.5l5 5L19.5 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
                 </svg>
-                <span>{w(view.result.kind === "text" ? "saved_text" : "saved_link")}</span>
+                <span>{w(view.result.kind === "text" ? (view.result.copied ? "saved_text_copied" : "saved_text") : view.result.copied ? "saved_link_copied" : "saved_link")}</span>
               </p>
             )}
             {view.result.name && name(view.result.name)}

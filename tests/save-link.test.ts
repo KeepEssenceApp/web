@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveLinkEn, saveLinkZh } from "../src/i18n/save-link";
 import { notePressed, pressedBefore, showsCard, stillToSay } from "../src/install-entry";
 import { noteSaved, noteSavedByPage, savedOnce, unsaidSince } from "../src/install-saved";
-import { answered, byShortcut, entryOf, HOLD_AFTER, hostOf, lastSent, LEAVE_AFTER, leaveByItself, markOf, markSent, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, SENT_KEY, sentOrHeld, shownAddress, TEXT_MAX, textCut, TOUCHES, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
+import { answered, byShortcut, cameEmpty, copiedOf, entryOf, fromClipboard, HOLD_AFTER, hostOf, lastSent, LEAVE_AFTER, leaveByItself, markOf, markSent, nameOf, OWN_HOSTS, ownAddress, ownPage, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, SENT_KEY, sentOrHeld, shownAddress, TEXT_MAX, textCut, TOUCHES, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
 import { read } from "./helpers";
 
 const e = encodeURIComponent;
@@ -280,6 +280,46 @@ describe("save by link: one opening saves once", () => {
     });
   });
 
+  it("an address sent with nothing in it says so; one with no `#`, or with something to save, does not", () => {
+    for (const hash of ["#u=&t=&x=&s=sc", "#u=&t=&x=&s=sc&c=1", "#u=", "#x=%20%20", "#s=sc", "#t=Only%20a%20title&s=sc", "#u=javascript%3Aalert(1)", "u=&x="])
+      expect(cameEmpty(hash), hash).toBe(true);
+    for (const hash of ["", "#", "#top", "#other=1", `#u=${e("https://example.com/one")}`, "#u=&x=words", "#&&"])
+      expect(cameEmpty(hash), hash).toBe(false);
+  });
+
+  it("sent with nothing in it after a save the core answered: nothing to go on with, and the tab keeps its record", () => {
+    const keep = tab();
+    const done = answered(recordFor(asked, null, key)!, { status: "saved", item_id: "it_1", message: "已存入。", name: "One" }, asked);
+    writeRecord(keep, done);
+    // A new coming with empty hands is not the last save over again.
+    expect(recordFor(null, readRecord(keep), key, false, false, true)).toBeNull();
+    expect(readRecord(keep)).toEqual(done);
+    // No `#`: a reload or the way back shows it as before.
+    expect(recordFor(null, readRecord(keep), key)).toEqual(done);
+    expect(recordFor(null, readRecord(keep), key, false, false, false)).toEqual(done);
+    // One that was there before, and one that was taken back, are answered too.
+    const dup = answered(done, { status: "duplicate", message: "已经存过。", name: "One" });
+    expect(recordFor(null, dup, key, false, false, true)).toBeNull();
+    expect(recordFor(null, answered(done, { ...done.result!, undone: true }, asked), key, false, false, true)).toBeNull();
+    // Nothing kept is nothing either way.
+    expect(recordFor(null, null, key, false, false, true)).toBeNull();
+  });
+
+  it("sent with nothing in it while a save has no answer yet: that save is still owed and goes on", () => {
+    const first = recordFor(asked, null, key)!;
+    expect(recordFor(null, first, key, false, false, true)).toBe(first);
+    const open = { ...first, open: true };
+    expect(recordFor(null, open, key, false, false, true)).toBe(open);
+    const held = { ...first, held: true };
+    expect(recordFor(null, held, key, false, false, true)).toBe(held);
+  });
+
+  it("the page hands `cameEmpty` of the address to `recordFor`, and leaves the tab's record where it is when nothing came", () => {
+    const code = read("src/save-link/Page.tsx");
+    expect(code).toContain("recordFor(asked, kept, () => crypto.randomUUID(), textCut(location.hash), copiedOf(location.hash), cameEmpty(location.hash))");
+    expect(code).toMatch(/if \(!r\) return setView\(\{ at: "nothing" \}\);\s*(\/\/[^\n]*\s*)*writeRecord\(keep\(\), r\);/);
+  });
+
   it("nothing asked and nothing kept is nothing", () => {
     expect(recordFor(null, readRecord(tab()), key)).toBeNull();
   });
@@ -408,6 +448,122 @@ describe("save by link: the saved screen leaves by itself", () => {
   });
 });
 
+describe("save by link: a page of this site itself is not saved", () => {
+  const here = "keepessence.app";
+
+  it("the address the page is on, and the site's names, whatever the path, the port and the capitals", () => {
+    expect(OWN_HOSTS).toEqual(["keepessence.app", "www.keepessence.app"]);
+    for (const u of [
+      "https://keepessence.app/save#u=&t=&x=&s=sc",
+      "https://keepessence.app/today",
+      "https://keepessence.app",
+      "http://keepessence.app/",
+      "https://www.keepessence.app/account",
+      "https://keepessence.app:443/today",
+      "https://keepessence.app:8443/today",
+      "HTTPS://KeepEssence.APP/Save#u=&s=sc",
+      "https://WWW.KEEPESSENCE.APP:8443/",
+      "https://keepessence.app./today",
+      "https://someone@keepessence.app/today",
+      " https://keepessence.app/today ",
+    ])
+      expect(ownAddress(u, here), u).toBe(true);
+  });
+
+  it("the host the page is on counts with its port: a self-hosted site, the machine it is built on", () => {
+    expect(ownAddress("http://127.0.0.1:8803/save#u=&s=sc", "127.0.0.1:8803")).toBe(true);
+    expect(ownAddress("http://127.0.0.1:8804/save", "127.0.0.1:8803")).toBe(false);
+    expect(ownAddress("https://KE.example.org/today", "ke.example.org")).toBe(true);
+    expect(ownAddress("https://ke.example.org:443/today", "ke.example.org")).toBe(true);
+    expect(ownAddress("http://ke.example.org:80/today", "KE.example.org:80")).toBe(true);
+    expect(ownAddress("https://ke.example.org:8443/today", "ke.example.org")).toBe(false);
+    expect(ownAddress("https://example.com/", "")).toBe(false);
+  });
+
+  it("any other site is not this one, however it is written", () => {
+    for (const u of [
+      "https://example.com/save#u=&s=sc",
+      "https://keepessence.app.evil.example/save",
+      "https://evil.example/keepessence.app/save",
+      "https://keepessence.app@evil.example/save",
+      "https://notkeepessence.app/",
+      "https://blog.keepessence.app/",
+      "https://example.com/?to=https://keepessence.app/save",
+      "shortcuts://keepessence.app/save",
+      "keepessence.app/save",
+      "",
+    ])
+      expect(ownAddress(u, here), u).toBe(false);
+  });
+
+  it("a link to it, or a text whose first address is its own, is this site's page; a text whose first address is another's is not", () => {
+    const own = "https://keepessence.app/save#u=&t=&x=&s=sc";
+    expect(ownPage(readLink(`#u=${e(own)}&t=KeepEssence&x=${e(own)}&s=sc`), here)).toBe(true);
+    expect(ownPage(readLink(`#u=${e("https://KEEPESSENCE.APP:8443/today")}`), here)).toBe(true);
+    expect(ownPage(readLink(`#x=${e(own)}&s=sc`), here)).toBe(true);
+    // A few words and the address, as the shortcut hands over a page's name with it.
+    expect(ownPage(readLink(`#x=${e(`KeepEssence ${own}`)}&s=sc`), here)).toBe(true);
+    expect(ownPage(readLink(`#u=&t=&x=${e(`看这个 https://${here}/today。`)}&s=sc`), here)).toBe(true);
+    // The first address counts, as it does for the clipboard: one of another site before it is what is meant.
+    expect(ownPage(readLink(`#x=${e(`https://example.com/a and ${own}`)}`), here)).toBe(false);
+    expect(ownPage(readLink(`#x=${e("KeepEssence keepessence.app is a good name")}`), here)).toBe(false);
+    expect(ownPage(readLink(`#x=${e("words only")}`), here)).toBe(false);
+    expect(ownPage(readLink(`#u=${e("https://example.com/")}&x=${e(own)}`), here)).toBe(false);
+    expect(ownPage(readLink("#u=&t=&x=&s=sc"), here)).toBe(false);
+    expect(ownPage(null, here)).toBe(false);
+  });
+});
+
+describe("save by link: what the clipboard holds", () => {
+  it("an address is a link, without text of its own", () => {
+    expect(fromClipboard(" https://mp.weixin.qq.com/s/AbC_123?x=1#rd\n", "save-link-sc")).toEqual({ body: { kind: "link", url: "https://mp.weixin.qq.com/s/AbC_123?x=1#rd", title: undefined, text: undefined, entry: "save-link-sc" }, cut: false });
+  });
+
+  it("the first address in a piece of text is the link, and the text goes with it", () => {
+    const clip = "3.89 复制打开看看 https://v.example.com/aBc/，还有 https://second.example/ 这一条";
+    expect(fromClipboard(clip, "save-link")).toEqual({ body: { kind: "link", url: "https://v.example.com/aBc/", title: undefined, text: clip, entry: "save-link" }, cut: false });
+    // What ends a sentence after the address is not part of it; what is not an address is passed over.
+    expect(fromClipboard("Read this (https://example.com/a?b=1).", "save-link")!.body.url).toBe("https://example.com/a?b=1");
+    expect(fromClipboard("http:// nothing, then https://example.com/x", "save-link")!.body.url).toBe("https://example.com/x");
+    expect(fromClipboard(`${"字".repeat(2500)} https://example.com/x`, "save-link")!.body.text).toHaveLength(TEXT_MAX);
+  });
+
+  it("anything else is a piece of text, cut at 2000 characters", () => {
+    expect(fromClipboard("  一段拷下来的字\n第二行 ", "save-link-sc")).toEqual({ body: { kind: "text", text: "一段拷下来的字\n第二行", title: undefined, entry: "save-link-sc" }, cut: false });
+    const long = fromClipboard("字".repeat(2500), "save-link")!;
+    expect(long.cut).toBe(true);
+    expect(long.body.text).toHaveLength(TEXT_MAX);
+    for (const other of ["ftp://example.com/a", "javascript:alert(1)", "example.com/a"]) expect(fromClipboard(other, "save-link")!.body, other).toMatchObject({ kind: "text", text: other });
+  });
+
+  it("an empty clipboard, or one with only spaces, holds nothing", () => {
+    for (const clip of ["", " ", "\n\t "]) expect(fromClipboard(clip, "save-link")).toBeNull();
+  });
+});
+
+describe("save by link: what was read from the clipboard is said to be copied", () => {
+  const key = () => "k";
+
+  it("c=1 says so; anything else, or no c, does not", () => {
+    expect(copiedOf(`#u=${e("https://example.com/")}&s=sc&c=1`)).toBe(true);
+    for (const hash of ["", "#s=sc", "#c=", "#c=0", "#c=true", "#c=11", "#x=c%3D1", "#c=0&c=1"]) expect(copiedOf(hash), hash).toBe(false);
+    // It is no part of what is saved, and the same thing with and without it is the same save.
+    expect(readLink(`#u=${e("https://example.com/")}&s=sc&c=1`)).toEqual(readLink(`#u=${e("https://example.com/")}&s=sc`));
+  });
+
+  it("the record keeps it through the answer, the undo and the save back; without it nothing is added to the record", () => {
+    const asked = readLink(`#u=${e("https://example.com/")}&s=sc`)!;
+    expect(recordFor(asked, null, key)).toEqual({ v: 1, mark: markOf(asked), key: "k", body: asked });
+    const r = recordFor(asked, null, key, false, true)!;
+    expect(r.copied).toBe(true);
+    const undone = answered(r, { status: "saved", kind: "link", copied: true, item_id: "it_1", message: "已存入。", name: "example.com", undone: true }, asked);
+    expect(readRecord({ getItem: () => JSON.stringify(undone), setItem: () => undefined, removeItem: () => undefined })!.result!.copied).toBe(true);
+    expect(savedBack(undone, key)!.copied).toBe(true);
+    const plain = answered(r, { status: "saved", kind: "link", item_id: "it_1", message: "已存入。", name: "example.com", undone: true }, asked);
+    expect(savedBack(plain, key)).not.toHaveProperty("copied");
+  });
+});
+
 // web#170: someone who installs from Account is not shown the card on Today, so the page the shortcut opens is what
 // sees their first save. Once the core has answered it, this browser keeps that this phone has the shortcut.
 describe("save by link: a save the shortcut handed over says this phone has it", () => {
@@ -422,6 +578,20 @@ describe("save by link: a save the shortcut handed over says this phone has it",
     expect(byShortcut(readLink(`#u=${e("https://example.com/a")}&s=sc`)!)).toBe(true);
     expect(byShortcut(readLink(`#x=${e("some text")}&s=sc`)!)).toBe(true);
     for (const s of ["", "&s=", "&s=SC", "&s=web", "&s=sc2", "&s=%20sc"]) expect(byShortcut(readLink(`#u=${e("https://example.com/a")}${s}`)!), s).toBe(false);
+  });
+
+  it("what \"Paste and save\" took from the clipboard on a page the shortcut opened with empty hands counts too: the shortcut is on this phone; on a page opened without `s` it does not", () => {
+    const s = (hash: string) => entryOf(new URLSearchParams(hash.slice(1)).get("s") ?? "");
+    for (const clip of ["https://example.com/a", "some words https://example.com/a", "only words"]) {
+      expect(byShortcut(fromClipboard(clip, s("#u=&t=&x=&s=sc"))!.body), clip).toBe(true);
+      for (const hash of ["", "#u=&t=&x=", "#s=web", "#s=SC"]) expect(byShortcut(fromClipboard(clip, s(hash))!.body), `${clip} ${hash}`).toBe(false);
+    }
+    // Handed over by the shortcut from the clipboard (`c=1`): `c` changes nothing of whose address it is.
+    expect(byShortcut(readLink(`#u=${e("https://example.com/a")}&s=sc&c=1`)!)).toBe(true);
+    expect(byShortcut(readLink(`#u=${e("https://example.com/a")}&c=1`)!)).toBe(false);
+    // The one place the page keeps it is after the core's answer, whichever way the save began: the address, or the press.
+    const page = read("src/save-link/Page.tsx");
+    expect(page).toContain('fromClipboard(clip, entryOf(new URLSearchParams(location.hash.slice(1)).get("s") ?? ""))');
   });
 
   it("the page keeps it under the key the app reads; the first time, Today has not said so yet, and when that was is kept; once Today has, nothing is left to say", () => {
@@ -527,12 +697,20 @@ describe("save by link: the page and its words", () => {
       saving: "正在存…",
       saved_link: "链接存好了",
       saved_text: "文字存好了",
+      saved_link_copied: "剪贴板里的链接已存入",
+      saved_text_copied: "剪贴板里的文字已存入",
+      paste: "粘贴并存",
+      paste_empty: "剪贴板里是空的，这次没有存。先拷好链接或文字，再按一次。",
+      paste_unread: "没读到剪贴板。再点一次「粘贴并存」，看到「粘贴」时点它一下。",
+      own: "这一页是 KeepEssence 自己的，这次没有存。",
+      own_way: "或者回到你要存的内容，再按一次。",
       undo: "撤销",
       undone: "已撤销，这一条没有存。",
       save_back: "存回来",
       back: "回去接着看",
       unsure: "没等到回音，不确定存上没有。再试一次就好，不会存两份。",
       unsupported_way: "去你想存的网页，或选中一段文字，打开分享菜单，往下找「存入 KeepEssence」。",
+      unsupported_also: "也可以：去你想存的网页，或选中一段文字，打开分享菜单，往下找「存入 KeepEssence」。",
       duplicate: "这个之前已经存过了。",
       signin: "先登录一下。登录完会自动帮你存好，内容没丢。",
       signin_go: "登录",
@@ -551,10 +729,18 @@ describe("save by link: the page and its words", () => {
       back: "Go back",
       saved_link: "Link saved",
       saved_text: "Text saved",
+      saved_link_copied: "Link from the clipboard saved",
+      saved_text_copied: "Text from the clipboard saved",
+      paste: "Paste and save",
+      paste_empty: "The clipboard is empty, so nothing was saved this time. Copy a link or some text first, then press again.",
+      paste_unread: "Couldn’t read the clipboard. Tap “Paste and save” again, and tap “Paste” when it shows up.",
+      own: "This is a KeepEssence page. Nothing was saved this time.",
+      own_way: "Or go back to what you want to save and press again.",
       signin: "Sign in and we’ll save this right away.",
       unsure: "We didn’t hear back, so we can’t tell if it saved. Try again — it won’t save twice.",
       unsupported: "Nothing came through to save.",
       unsupported_way: "Go to the page you want to save, or select some text, open the share menu, then scroll down to “存入 KeepEssence”.",
+      unsupported_also: "You can also: go to the page you want to save, or select some text, open the share menu, then scroll down to “存入 KeepEssence”.",
     });
   });
 
