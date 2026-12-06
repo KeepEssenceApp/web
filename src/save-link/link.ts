@@ -22,6 +22,8 @@ export interface LinkBody {
  * iPhone shortcut. Any other value, or none, is not passed on: the address is anyone's to write.
  */
 export const entryOf = (s: string) => (s === "sc" ? "save-link-sc" : "save-link");
+/** Whether it was the iPhone shortcut that made the address: once the core has answered such a save, this phone is known to have the shortcut. */
+export const byShortcut = (body: Pick<LinkBody, "entry">): boolean => body.entry === entryOf("sc");
 
 /** The parameters after `#`, percent-decoded. A `+` is a plus sign, not a space; a part that does not decode is taken as it came. */
 function params(hash: string): Map<string, string> {

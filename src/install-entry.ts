@@ -1,6 +1,7 @@
 // What the "install on your phone" entry decides without drawing anything: which device this is,
 // where its links lead, and what Today shows in its place. The pure parts take what they
 // need as arguments, so they are tested alone.
+import { keep, keptText, noteSaved, savedOnce, unsaidSince } from "./install-saved";
 import { createStore } from "./store";
 import type { Device } from "./types";
 
@@ -268,21 +269,6 @@ export function closeCard() {
 
 // ---------------------------------------------------------------- pressed and saved, on this device
 const PRESSED = "ke.install.pressed";
-const SAVED = "ke.install.saved";
-const keptText = (key: string): string | null => {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
-const keep = (key: string, value: string) => {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    /* storage unavailable: known for this visit only */
-  }
-};
 // ---------------------------------------------------------------- the note on /share, on this device
 const OLD_CLOSED = "ke.install.old.closed";
 const OLD_SHOWN = "ke.install.old.shown";
@@ -445,11 +431,23 @@ export function nameOf(item: { title?: string | null; site?: string | null; url?
   }
 }
 
-/** True once this device has seen the first item come in after the button was pressed. */
-export const savedOnce = (): boolean => keptText(SAVED) === "1";
-export function noteSaved() {
-  keep(SAVED, "1");
+// That this device has seen an item come in through the shortcut is kept in install-saved.ts, which the page at `/save`
+// shares: `savedOnce`, `noteSaved`.
+export { noteSaved, savedOnce };
+/**
+ * Whether a press was already waited on when the page the shortcut opens saw the first item in: the press is not later
+ * than that moment. Both are this device's own clock. A press after it is someone installing again on a phone that has
+ * it: nothing is owed to them.
+ */
+export function pressedBefore(pressed: string | null, lit: string | null): boolean {
+  return !!pressed && !!lit && Date.parse(pressed) <= Date.parse(lit);
 }
+/**
+ * The page the shortcut opens saw the first item in (`noteSavedByPage`) while the card on Today was waiting on a press:
+ * the card promised to say when it is saved, so it still looks for that item and says so, once. A press made after
+ * that moment does not bring the card back.
+ */
+export const stillToSay = (now = Date.now()): boolean => pressedBefore(waitingSince(now), unsaidSince());
 
 // ---------------------------------------------------------------- the browser's own install prompt
 /** Chrome's `beforeinstallprompt` event, which no type library names. */
