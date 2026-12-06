@@ -512,7 +512,10 @@ describe("install entry: the words", () => {
   });
 
   it("the approval page's sentence is among the install words, in both languages", () => {
-    expect(zh["install.approve_note"]).toBe("点「允许」，刚才分享的那条就会存进你的 KeepEssence；以后在任何 App 里点分享都能直接存，不用再来这一页。");
+    expect(zh["install.approve_note"]).toBe("刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。");
+    // What is different from then on is said apart, in small print under the buttons.
+    expect(zh["install.approve_after"]).toBe("以后在任何 App 里点分享就能存，不用再来这一页。");
+    expect(read("src/pages/Approve.tsx")).toContain('{back && <p class="quiet small" data-testid="approve-after">{t("install.approve_after")}</p>}');
     expect(read("src/pages/Approve.tsx")).toContain('{back && <p data-testid="approve-note">{t("install.approve_note")}</p>}');
     // The shortcut's own words and the way back are left as they were.
     expect(read("src/i18n/shortcut.ts")).not.toContain("approve_note");
