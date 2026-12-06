@@ -21,10 +21,14 @@ What a run does, in order (r7.6):
     approval code; the approval page is opened. With nothing to note, no page and no code.
     「拒绝」 on the page is learned at the next run (the code answers `denied`): the records
     noted under that code are taken out, and nothing else.
- 6. At most one box at the end of a run, shown after everything is written. No notification is
-    ever sent.
+ 6. At most one box at the end of a run, shown after everything is written. A run that saved and
+    has no box shows one banner instead (a system notification, silent, one of four fixed
+    sentences that name the kind of thing saved and nothing of it): the last thing the run does.
+    iPhone asks once whether this shortcut may show notifications; after 「不允许」 none is sent
+    again by this version (banner.txt).
 
 The files (On My iPhone › KeepEssence): key.txt, queue.txt, approval.txt, device.txt, last.txt,
+banner.txt, told-once-waiting.txt,
 screen1.jpg … screen9.jpg; pending.txt and screen.jpg are what r7.5 left and are moved into the
 queue at the first run."""
 import argparse
@@ -337,6 +341,15 @@ SAY = {
     # The two lines of the told-once files
     'told_once_line1': ('点最下面的「始终允许」就好。',
         'Tap “Always Allow” at the bottom.'),  # zh c7446767990; en c7446921575
+    # The banner after a run that saved (a system notification; internal-qa#152)
+    'banner_shared': ('分享的链接已存入',
+        'Shared link saved'),  # zh c7450091911 c7450259421; en c7450197963
+    'banner_clipboard': ('剪贴板已存入',
+        'Clipboard saved'),  # zh c7450091911; en c7450197963
+    'banner_screen': ('截屏已存入',
+        'Screenshot saved'),  # zh c7450091911; en c7450197963
+    'banner_before': ('这个之前已经存过了',
+        'This was already saved'),  # zh c7450259421; en c7450197963
     'told_once_line2': ('KeepEssence 用这个小文件记着：有一句提醒已经跟你说过一次了。这里面没有你存的东西。删掉它没关系，最多再说一遍。',
         'KeepEssence uses this small file to remember that it has already shown you a message once. Nothing you saved is in here. It’s fine to delete it: at most, you’d see that message once more.'),  # zh c7446767990; en c7446921575
 }
@@ -350,12 +363,30 @@ NO_LINK = SAY["over_not_a_link"][0]
 NO_CLIP_LINK = SAY["over_clipboard_no_link"][0]
 SAVED_AFTER_ALLOW = SAY["e_saved"][0]
 REFUSED_COUNT = SAY["refusal_count"][0].replace("{N}", "￼")
-# How a kind of sentence reaches the person: "box" (one button, iPhone's own 「好」) or "silent". One
-# switch per kind of sentence; the release shortcut has no other way to say anything (c7445532830).
+# The banner (internal-qa#152 c7450091911, c7450259421): a run that saved and has no box to show
+# ends with ONE system notification, silent, whose words are one of four fixed sentences. With
+# BANNER off the whole set is gone and the four kinds of sentence below that became a banner are
+# boxes again, as they were before it (c7450091911: 「推过一天：这一套整个关掉」).
+BANNER = True
+# The banner's title: a fixed text of the builder's, empty until 用户体验 has seen it on a phone
+# (c7450259421). iPhone draws the shortcut's name above it either way.
+BANNER_TITLE = ""
+# banner.txt: "KE6B <this build's number> tried" before the first banner is sent, "… through" after
+# it was. iPhone stops a run whose notification is not allowed, so "tried" without "through" means
+# 「不允许」: this version sends none again. A later version tries once more.
+BANNER_FILE, BANNER_MARK = "banner", "KE6B"
+BANNER_KINDS = ("shared", "clipboard", "screen", "before")
+# How a kind of sentence reaches the person: "box" (one button, iPhone's own 「好」), "banner" (the
+# sentence itself is not said; the run's banner stands for it) or "silent". One switch per kind of
+# sentence; the release shortcut has no other way to say anything (c7445532830).
 SPEAK = {
-    "kept": "box", "over": "box", "refused_count": "box", "after_allow": "box", "made_up": "box", "still_trying": "box",
-    "first_no_link": "box", "clipboard_duplicate": "box", "end": "box",
+    "kept": "box", "over": "box", "refused_count": "box", "made_up": "box", "still_trying": "box", "end": "box",
+    # What says "it went in" and nothing else: 「存好了。」 after 「允许」, every earlier record made up
+    # with none left, the first save without a link, the clipboard's link saved before.
+    "after_allow": "banner", "made_up_all": "banner", "first_no_link": "banner", "clipboard_duplicate": "banner",
 }
+if not BANNER:
+    SPEAK.update({kind: "box" for kind, way in SPEAK.items() if way == "banner"})
 # Why this run's own record is over → its sentence; why it is kept (the sentence is kept_alone_<why>,
 # or kept_this_<why> when the same box goes on about earlier records).
 OVER = {"refused_link": "over_refused_link", "refused_screen": "over_refused_screen", "no_screen": "over_no_screen",
@@ -430,7 +461,7 @@ WRITE = rf"\Akeepessence-write:([\s\S]{{1,{ORDER_TEXT * 9 + 400}}})\z"
 # makes or replaces the key.
 KEY = rf"\A[^\n]*\nKE5K\n({OPERATION})\z"
 # An order: the key, the file's name (one the shortcut keeps, nothing else), the text to put in it.
-ORDER = (rf"\A({OPERATION})\n((?:queue|last|approval|device|pending|told-once-waiting|told-once-default)\.txt|screen[1-9]?\.jpg)\n"
+ORDER = (rf"\A({OPERATION})\n((?:queue|last|approval|device|pending|told-once-waiting|told-once-default|banner)\.txt|screen[1-9]?\.jpg)\n"
          rf"([\s\S]{{0,{ORDER_TEXT}}})\z")
 # What the run that saved the file hands back to the run that asked. Only when Save File gave
 # the saved file back: the action can end without a file and without an error (iOS 27.0
@@ -629,10 +660,11 @@ def sequence(revision):
 BOTH = "\u241f"
 
 
-def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None):
+def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None, banner_title=None):
     """`pinned` ("zh" or "en"): TEST ONLY. The build does not ask the phone for its language and
     takes this one. Such a build is never signed and never leaves this Mac; `check` refuses it
-    unless told (c7449069713)."""
+    unless told (c7449069713). `banner_title`: TEST ONLY, another title for the banner than
+    BANNER_TITLE, for a picture of how iPhone draws it; `check` refuses it unless told."""
     debug = variant == "debug"
     name = DEBUG_NAME if debug else RELEASE_NAME
     # Percent-encoded once; the Web page only runs back names on its own allowlist.
@@ -711,7 +743,7 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None):
 
     def speaks(kind):
         """THE one place that decides how a kind of sentence reaches the person (SPEAK): in a box,
-        or not at all."""
+        or not in words of its own (the run's banner stands for it, or nothing does)."""
         return SPEAK[kind] == "box"
 
     def words(key, **fill):
@@ -792,9 +824,12 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None):
         keys = MADE_UP[form]
         with b.when(variable(left), 4, "0") as part:
             b.assign("补全", "1")
-            for family in "ab":
-                with b.when(variable("族"), 4, family):
-                    one_or_more(into, got, *keys[family, "all"], N=variable("数" + got))
+            # (Where this run's own record went in and nothing else is to be said, the banner
+            # stands for "all of them went in": the sentence is not made.)
+            if speaks("made_up_all") or form in ("after_kept", "over_tail"):
+                for family in "ab":
+                    with b.when(variable("族"), 4, family):
+                        one_or_more(into, got, *keys[family, "all"], N=variable("数" + got))
             part()
             b.assign("补全", "0")
             with b.when(variable("族"), 4, "a"):
@@ -947,29 +982,8 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None):
                                 b.assign("写记号", "1")
         # ---- this run's own record went in
         with b.when(variable("本态"), 4, "saved"):
-            with b.when(variable("先说"), 5, "none") as no_first:
-                # D or F stands where 「这次的已经存好了。」 would; then A or B without it; then C
-                # (cto's default, c7445684529).
-                for key in ("d_screen", "d_clipboard", "f_clipboard_duplicate"):
-                    with b.when(variable("先说"), 4, key):
-                        b.set("框", words(key))
-                with b.when(variable("先说"), 5, "f_clipboard_duplicate"):
-                    b.assign("写D", "1")
-                if speaks("made_up"):
-                    with b.when(variable("U"), 5, "0") as nothing_went_in:
-                        made_up("补", "plain", "U", "旧留", "总U")
-                        b.assign("框", compose(variable("框"), variable("接"), variable("补")))
-                        b.assign("旧已说", "1")
-                        with b.when(variable("补全"), 4, "0"):
-                            b.assign("写记号", "1")
-                        nothing_went_in()
-                        if speaks("still_trying"):
-                            with b.when(variable("够日"), 4, "1"):
-                                with b.when(variable("记号"), 4, "0"):
-                                    still_trying("尾", "full")
-                                    b.assign("框", compose(variable("框"), variable("接"), variable("尾")))
-                                    b.assign("写记号", "1")
-                no_first()
+            def plain():
+                """This run's own record went in and there is no D or F to say first."""
                 with b.when(variable("到头数"), 5, "0") as none_over:
                     with b.when(variable("U"), 5, "0") as nothing_went_in:
                         # Some went in and some are over: the merged box (c7437128990, c7437307079).
@@ -1010,12 +1024,44 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None):
                                 b.assign("旧已说", "1")
                                 with b.when(variable("补全"), 4, "0"):
                                     b.assign("写记号", "1")
+                                if not speaks("made_up_all"):
+                                    # All of them went in and none is left: the banner of this
+                                    # run stands for it, and it counts as told (#152 c7450385763).
+                                    with b.when(variable("补全"), 4, "1"):
+                                        b.assign("框", "")
                                 nothing_went_in()
                                 if speaks("still_trying"):
                                     with b.when(variable("够日"), 4, "1"):
                                         with b.when(variable("记号"), 4, "0"):
                                             still_trying("框", "lead")
                                             b.assign("写记号", "1")
+            if speaks("first_no_link") or speaks("clipboard_duplicate"):
+                with b.when(variable("先说"), 5, "none") as no_first:
+                    # D or F stands where 「这次的已经存好了。」 would; then A or B without it; then C
+                    # (cto's default, c7445684529).
+                    for key in ("d_screen", "d_clipboard", "f_clipboard_duplicate"):
+                        with b.when(variable("先说"), 4, key):
+                            b.set("框", words(key))
+                    with b.when(variable("先说"), 5, "f_clipboard_duplicate"):
+                        b.assign("写D", "1")
+                    if speaks("made_up"):
+                        with b.when(variable("U"), 5, "0") as nothing_went_in:
+                            made_up("补", "plain", "U", "旧留", "总U")
+                            b.assign("框", compose(variable("框"), variable("接"), variable("补")))
+                            b.assign("旧已说", "1")
+                            with b.when(variable("补全"), 4, "0"):
+                                b.assign("写记号", "1")
+                            nothing_went_in()
+                            if speaks("still_trying"):
+                                with b.when(variable("够日"), 4, "1"):
+                                    with b.when(variable("记号"), 4, "0"):
+                                        still_trying("尾", "full")
+                                        b.assign("框", compose(variable("框"), variable("接"), variable("尾")))
+                                        b.assign("写记号", "1")
+                    no_first()
+                    plain()
+            else:
+                plain()
         # ---- nothing new was handed over: the run the approval page starts (c7446131349)
         if speaks("after_allow"):
             with b.when(variable("本态"), 4, "none"):
@@ -1028,11 +1074,12 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None):
                 b.assign("清记号", "1")
                 b.assign("写记号", "0")
 
-    def finish(code, marks=True):
+    def finish(code, marks=True, banner=False):
         """The end of a run: the record of it, then at most one box, then (only after a box that
         held one of the things said once) the file that says it was said. The file's words are
         picked before the box; after 「好」 there is the write and nothing else (c7446546656).
-        `marks`: whether this end can have such a box at all."""
+        `marks`: whether this end can have such a box at all. `banner`: the end of a pass over the
+        queue, the one place where a run that saved and has no box shows its banner."""
         record(code)
         if marks:
             with b.when(b.match(b.val(compose(variable("写记号"), variable("写D"))), "1")):
@@ -1046,9 +1093,45 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None):
                 box(text("￼", variable("框")))
             if marks:
                 for flag, name in (("写记号", MARK_WAITING), ("写D", MARK_DEFAULT)):
+                    if name == MARK_DEFAULT and not speaks("first_no_link"):
+                        continue
                     with b.when(variable(flag), 4, "1"):
                         persist(f"{name}.txt", text("￼", variable("记号文")))
+            if banner and BANNER:
+                # A run with a box shows no banner (c7450091911): it ends here.
+                b.add("exit")
+        if banner and BANNER:
+            with b.when(b.match(variable("横幅"), r"\S")):
+                show_banner()
         b.add("exit")
+
+    def show_banner():
+        """THE one notification of the shortcut: after everything is written, the last thing a run
+        does. Its words are one of the four fixed sentences, its title a fixed text; nothing the
+        run was handed is in it. iPhone asks once whether this shortcut may show notifications,
+        and stops the run at this action when the answer is no. So: "tried" is written before the
+        first one is sent and "through" after it; a run that finds "tried" alone sends nothing,
+        and so does one that could not write "tried" (c7450091911 硬线 2, c7450259421 第 3 行).
+        After the notification there is that one write and nothing else."""
+        seq = sequence(revision)
+        held = load(BANNER_FILE)
+        b.assign("横幅态", "tried")
+        with b.when(b.match(held, rf"\A{BANNER_MARK} {seq} through\s*\z")):
+            b.assign("横幅态", "through")
+        with b.when(b.match(held, rf"\A{BANNER_MARK} {seq} "), 101):
+            with b.when(written(persist(f"{BANNER_FILE}.txt", f"{BANNER_MARK} {seq} tried"))):
+                b.assign("横幅态", "first")
+        b.assign("横幅句", "")
+        with b.when(variable("横幅态"), 5, "tried"):
+            for kind in BANNER_KINDS:
+                with b.when(variable("横幅"), 4, kind):
+                    b.set("横幅句", words(f"banner_{kind}"))
+        with b.when(b.match(variable("横幅句"), r"\S")):
+            stage("横幅：", variable("横幅"))
+            b.add("notification", WFNotificationActionTitle=BANNER_TITLE if banner_title is None else banner_title,
+                  WFNotificationActionBody=text("￼", variable("横幅句")), WFNotificationActionSound=False)
+            with b.when(variable("横幅态"), 4, "first"):
+                persist(f"{BANNER_FILE}.txt", f"{BANNER_MARK} {seq} through")
 
     def end(code):
         """The end of a run that made no pass over the queue, or whose pass the server stopped
@@ -1191,7 +1274,7 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None):
     # (see `own`). Tallies (0, and one x for each): 未报, earlier records that went in and were not
     # told yet; 旧成, those that went in in this run; 旧留, those still there.
     for each, value in (("本态", "none"), ("本因", "—"), ("本句", ""), ("留句", ""), ("未报", "0"), ("旧成", "0"), ("旧留", "0"),
-                        ("框", ""), ("写记号", "0"), ("写D", "0"), ("存成过", "0")):
+                        ("框", ""), ("写记号", "0"), ("写D", "0"), ("存成过", "0"), ("横幅", ""), ("本类", ""), ("补类", "")):
         b.assign(each, value)
     # Shown and recorded as fixed words only, never the typed text itself.
     b.set("预设显示", variable("无网址时"))
@@ -1642,6 +1725,8 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None):
             b.assign("停", "0")
             b.assign("动", "0")
             b.assign("存成过", "0")
+            b.assign("本类", "")
+            b.assign("补类", "")
             # The earlier records this pass sends in (旧成), those it finds over: by their days
             # (到头列) or refused for good (旧拒列), and the records it keeps: those that had
             # failed before (败旧), in the order they stood, then those that fail now for the
@@ -1933,14 +2018,36 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None):
                         b.assign("图传成", "1")
                     a_link()
                     b.assign("链存成", "1")
+                if BANNER:
+                    # The banner names the kind of what went in: a link that was handed over (or
+                    # one r7.5 left), the clipboard's link, a picture of the screen; or that the
+                    # server had it already.
+                    b.assign("类", "shared")
+                    with b.when(b.match(variable("条行"), rf"\A{OPERATION} (?:clipboard|ask_link) ")):
+                        b.assign("类", "clipboard")
+                    with b.when(b.match(variable("条体"), rf"\A{PICTURE}\z")):
+                        b.assign("类", "screen")
+                    with b.when(variable("因"), 4, "duplicate"):
+                        b.assign("类", "before")
                 with b.when(variable("是本条"), 4, "1") as earlier:
                     own("saved", text("￼", variable("因")))
                     b.set("本次结果", variable("因"))
+                    if BANNER:
+                        b.set("本类", variable("类"))
                     earlier()
                     # An earlier record went in. In the run the approval page starts it is not
-                    # counted: that run says 「存好了。」 and nothing else (listed back).
+                    # counted: that run says no words about it (listed back).
                     with b.when(variable("授权回跳"), 4, "0"):
                         b.assign("旧成", compose(variable("旧成"), "x"))
+                    if BANNER:
+                        # 补类: the kind of the newest earlier record that went in. The pass goes
+                        # from the oldest on and takes those that failed before last, so: the
+                        # last one among those that had not failed; with none of them, the last.
+                        with b.when(b.match(variable("条行"), rf"\A{OPERATION} \S+ \S+ 0 ")) as failed_before:
+                            b.set("补类", variable("类"))
+                            failed_before()
+                            with b.when(b.match(variable("补类"), r"\S"), 101):
+                                b.set("补类", variable("类"))
             with b.when(variable("果"), 4, "over"):
                 with b.when(variable("是本条"), 4, "1") as earlier:
                     b.set("本次结果", variable("因"))
@@ -1972,15 +2079,16 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None):
                         if speaks("first_no_link"):
                             with b.when(b.match(load(MARK_DEFAULT), r"\A\s*—?\s*\z")):
                                 b.assign("先说", key)
-                    with b.when(variable("来源码"), 4, "screen"):
-                        first_no_link("d_screen")
-                    with b.when(variable("来源码"), 4, "clipboard"):
-                        with b.when(variable("本因"), 4, "duplicate") as newly_saved:
-                            # F: the clipboard still holds a link saved before; nothing was saved.
-                            if speaks("clipboard_duplicate"):
-                                b.assign("先说", "f_clipboard_duplicate")
-                            newly_saved()
-                            first_no_link("d_clipboard")
+                    if speaks("first_no_link") or speaks("clipboard_duplicate"):
+                        with b.when(variable("来源码"), 4, "screen"):
+                            first_no_link("d_screen")
+                        with b.when(variable("来源码"), 4, "clipboard"):
+                            with b.when(variable("本因"), 4, "duplicate") as newly_saved:
+                                # F: the clipboard still holds a link saved before; nothing was saved.
+                                if speaks("clipboard_duplicate"):
+                                    b.assign("先说", "f_clipboard_duplicate")
+                                newly_saved()
+                                first_no_link("d_clipboard")
                     with b.when(variable("先说"), 4, "none"):
                         b.assign("可说", "1")
             b.assign("败", compose(variable("败旧"), variable("败新")))
@@ -2018,6 +2126,15 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None):
                 b.assign("够日", "1")
             with b.when(variable("停"), 4, "0"):
                 speak_of_the_pass()
+                if BANNER:
+                    # No box: the banner. Of what this run was handed when that went in; in a run
+                    # that was handed nothing new (the one the approval page starts), of the
+                    # newest earlier record that went in (c7450091911, 十条 1).
+                    with b.when(b.match(variable("框"), r"\S"), 101):
+                        with b.when(variable("本态"), 4, "saved"):
+                            b.set("横幅", variable("本类"))
+                        with b.when(variable("本态"), 4, "none"):
+                            b.set("横幅", variable("补类"))
             # ---- 3. Everything this pass decided goes into one write: the records, today, and
             # how many that went in are still untold (0 once the box says them).
             b.set("新未报", b.replace(variable("U"), rf"\A(0x{{{MOST - QUEUE_RECORDS}}})x+\z", "$1"))
@@ -2064,7 +2181,7 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None):
                 with b.when(variable("存成过"), 4, "1"):
                     with b.when(variable("本次结果"), 4, "nothing"):
                         b.assign("本次结果", "saved_earlier")
-                finish(variable("本次结果"))
+                finish(variable("本次结果"), banner=True)
     kept_end("pair_pending", "waiting")
     b.add("nothing")
     icon = 4282601983 if debug else 4292093695
@@ -2311,7 +2428,7 @@ def box_table(variant="release"):
     return rows
 
 
-def check(workflow, variant, pinned=None):
+def check(workflow, variant, pinned=None, banner_title=None):
     """What must hold for a build to be written. Returns the lines of the report; raises on a failure."""
     actions = workflow["WFWorkflowActions"]
     kinds = {}
@@ -2319,9 +2436,61 @@ def check(workflow, variant, pinned=None):
         kind = action["WFWorkflowActionIdentifier"].removeprefix("is.workflow.actions.")
         kinds[kind] = kinds.get(kind, 0) + 1
     problems = []
-    # No "Show Notification" in either shortcut (internal-qa#155 c7445252979).
-    if kinds.get("notification", 0):
-        problems.append(f"notification = {kinds['notification']}, must be 0")
+    # Exactly one "Show Notification" in either shortcut, the banner (internal-qa#152 c7450091911);
+    # none at all when the banner is switched off.
+    if kinds.get("notification", 0) != (1 if BANNER else 0):
+        problems.append(f"notification = {kinds.get('notification', 0)}, must be {1 if BANNER else 0}")
+    by_uuid = {action["WFWorkflowActionParameters"].get("UUID"): action for action in actions}
+    fixed = {zh + BOTH + en for key, (zh, en) in SAY.items() if key.startswith("banner_")}
+    for index, action in enumerate(actions):
+        if not action["WFWorkflowActionIdentifier"].endswith(".notification"):
+            continue
+        params = action["WFWorkflowActionParameters"]
+        # Silent, and a title that is a fixed text of the builder's.
+        if params.get("WFNotificationActionSound") is not False:
+            problems.append("the banner is not silent")
+        if params.get("WFNotificationActionTitle") != (BANNER_TITLE if banner_title is None else banner_title):
+            problems.append(f"the banner's title is not the builder's fixed text: {params.get('WFNotificationActionTitle')!r}")
+        # Its words are one variable, and everything that variable is ever set to is nothing or one
+        # of the fixed sentences in the phone's language. This asks for more than iPhone does (it
+        # asked nothing even for a shared address shown in a notification, 27.0 simulator,
+        # internal-qa#152 c7450911156): no word of what a run was handed, of a file or of an
+        # answer can be the banner's.
+        if params.get("WFNotificationActionBody") != text("\ufffc", variable("横幅句")):
+            problems.append("the banner's words are not the one variable 横幅句")
+        for setter in actions:
+            inner = setter["WFWorkflowActionParameters"]
+            if not setter["WFWorkflowActionIdentifier"].endswith(".setvariable") or inner.get("WFVariableName") != "横幅句":
+                continue
+            made = by_uuid.get(inner["WFInput"]["Value"].get("OutputUUID"))
+            kind = made["WFWorkflowActionIdentifier"].removeprefix("is.workflow.actions.") if made else None
+            given = made["WFWorkflowActionParameters"] if made else {}
+            if kind == "gettext" and given.get("WFTextActionText") == "":
+                continue
+            source = by_uuid.get((given.get("WFInput") or {}).get("Value", {}).get("attachmentsByRange", {}).get("{0, 1}", {}).get("OutputUUID")) if kind == "text.replace" else None
+            if not (source and source["WFWorkflowActionIdentifier"].endswith(".gettext")
+                    and source["WFWorkflowActionParameters"].get("WFTextActionText") in fixed
+                    and given.get("WFReplaceTextFind") == text("\ufffc", variable("取")) and given.get("WFReplaceTextReplace") == "$1"):
+                problems.append("横幅句 is set to something else than one of the banner's fixed sentences")
+        # After it: the one write that says the first banner went through, and the end of the run.
+        # No read, no request, no box, no write of the queue (c7450091911, 十条 6).
+        after = []
+        for later in actions[index + 1:]:
+            after.append(later)
+            if later["WFWorkflowActionIdentifier"].endswith(".exit"):
+                break
+        kinds_after = {later["WFWorkflowActionIdentifier"].removeprefix("is.workflow.actions.") for later in after}
+        names_after = {word for later in after for word in strings(later["WFWorkflowActionParameters"]) if word.endswith((".txt", ".jpg"))}
+        if not after or not after[-1]["WFWorkflowActionIdentifier"].endswith(".exit"):
+            problems.append("the run does not end after the banner")
+        if kinds_after - {"conditional", "gettext", "urlencode", "runworkflow", "exit"} or names_after - {f"{BANNER_FILE}.txt"}:
+            problems.append(f"after the banner something else than its own mark follows: {sorted(kinds_after)} {sorted(names_after)}")
+        # "tried" is written before the banner and nowhere else, "through" after it and nowhere else.
+        marks = {word: [at for at, other in enumerate(actions) if other["WFWorkflowActionIdentifier"].endswith(".gettext")
+                        and other["WFWorkflowActionParameters"].get("WFTextActionText") == f"{BANNER_MARK} {sequence(REVISION)} {word}"]
+                 for word in ("tried", "through")}
+        if len(marks["tried"]) != 1 or len(marks["through"]) != 1 or not marks["tried"][0] < index < marks["through"][0]:
+            problems.append(f"the banner's mark is not written as tried, banner, through: {marks} around action {index}")
     # One action makes every request: iOS asks about sending once for each action and kind of content.
     if kinds.get("downloadurl", 0) != 1:
         problems.append(f"downloadurl = {kinds.get('downloadurl', 0)}, must be 1")
@@ -2421,6 +2590,8 @@ def check(workflow, variant, pinned=None):
                   f"{len(TOGETHER) - (variant == 'debug')} written with both lines together; in the table and not built: {', '.join(unused) or 'none'}")
     if pinned:
         report.append(f"{variant}: TEST ONLY: this build does not ask the phone for its language, it is told {pinned}. Never signed, never leaves this Mac.")
+    if banner_title is not None:
+        report.append(f"{variant}: TEST ONLY: the banner's title is {banner_title!r}, not the builder's {BANNER_TITLE!r}. For a picture on this Mac's simulator only.")
     if problems:
         raise ValueError(f"{variant}: " + "; ".join(problems))
     return report
@@ -2519,6 +2690,8 @@ if __name__ == "__main__":
                              "every place where this build differs from the one for --origin")
     parser.add_argument("--pin-language", choices=("zh", "en"),
                         help="TEST ONLY, never for a user: the build does not ask the phone for its language and takes this one")
+    parser.add_argument("--banner-title", metavar="TEXT",
+                        help="TEST ONLY, with --test-host: another title for the banner than the builder's fixed one, for a picture")
     parser.add_argument("--box-table", action="store_true",
                         help="Build nothing: print every sentence the build can show, Chinese and English, as a table")
     parser.add_argument("--latest", action="store_true",
@@ -2554,6 +2727,8 @@ if __name__ == "__main__":
         parser.error("--test-host is a stand-in on this Mac only: http://127.0.0.1:<port>")
     if args.pin_language and not args.test_host:
         parser.error("--pin-language goes with --test-host: a build that is told its language is for a stand-in on this Mac only")
+    if args.banner_title is not None and not args.test_host:
+        parser.error("--banner-title goes with --test-host: a build with another banner title is for a stand-in on this Mac only")
     variant = "release" if args.variant == "silent" else args.variant
     if args.box_table:
         print("\n".join(box_table(variant)))
@@ -2565,12 +2740,13 @@ if __name__ == "__main__":
         sys.exit(f"not built: {problem}")
     workflow = formal
     if args.test_host:
-        workflow = build(args.test_host, variant, args.revision, args.pin_language)
-        print("\n".join(check(workflow, variant, args.pin_language)[-2 if args.pin_language else len(formal["WFWorkflowActions"]):]))
+        workflow = build(args.test_host, variant, args.revision, args.pin_language, args.banner_title)
+        special = bool(args.pin_language) + (args.banner_title is not None)
+        print("\n".join(check(workflow, variant, args.pin_language, args.banner_title)[-1 - special if special else len(formal["WFWorkflowActions"]):]))
         print(f"TEST ONLY build for {args.test_host}. Places where it differs from the build for {args.origin}:")
         seen = 0
         # A build that is told its language is compared with the formal build told the same: the host is still the only difference.
-        reference = build(args.origin.rstrip("/"), variant, args.revision, args.pin_language) if args.pin_language else formal
+        reference = build(args.origin.rstrip("/"), variant, args.revision, args.pin_language, args.banner_title) if special else formal
         for place, formal_value, test_value in differences(reference, workflow):
             seen += 1
             print(f"  {place}\n    formal: {formal_value!r}\n    test:   {test_value!r}")

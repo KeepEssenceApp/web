@@ -217,9 +217,12 @@ class Run:
         self.queue_written_after_a_box = False
         self.had_credential = False
         self.sent = 0               # requests this run has made so far
+        self.banners = []           # (title, words) of each notification this run showed
+        self.asked_to_notify = 0    # times iPhone asked whether the shortcut may show notifications
+        self.after_banner = []      # what the run still did after its banner, the write of banner.txt aside
 
     def __repr__(self):
-        return (f"ended: {self.ended}\n  menus: {self.menus}\n  boxes: {self.boxes}\n  opened: {self.opened}\n"
+        return (f"ended: {self.ended}\n  menus: {self.menus}\n  boxes: {self.boxes}\n  banners: {self.banners}\n  opened: {self.opened}\n"
                 f"  writes: {self.writes}\n  requests: {[(m, p, a) for m, p, a, _ in self.requests]}")
 
 
@@ -243,6 +246,13 @@ class Phone:
         self.saves_that_fail = {}   # file name → how many times its Save File still ends without a file and without an error
         self.put_before_request = {}  # n → a record another run of the shortcut puts into queue.txt just before this run's n-th request
         self.moment = None          # a function giving what this phone writes for "now" in ISO 8601, when it is not the usual writing
+        # Notifications of this shortcut: None (never asked), True (allowed), False (not allowed).
+        # iPhone asks at the first one; `notify_answer` is what the person taps then. After
+        # 「不允许」 iPhone stops the run at that action; iOS 27.0 asks again at every later one
+        # (`asks_again`), iOS 26.0 does not and shows an error banner of its own instead.
+        self.notifications = None
+        self.notify_answer = "allow"
+        self.asks_again = True
 
     # --- what a person does
     def share(self, url, **how):
@@ -333,6 +343,8 @@ def execute(phone, nodes, outputs, variables, given, run, nested=False):
 
     def wrote(name):
         run.writes.append(name)
+        if run.banners and not name.startswith(f"{ke.BANNER_FILE}.txt"):
+            run.after_banner.append(f"wrote {name}")
         # After a box only the file that says "this was said once" may be written (c7446546656).
         if run.boxes and not name.startswith("told-once-"):
             run.wrote_after_last_box = True
@@ -345,6 +357,8 @@ def execute(phone, nodes, outputs, variables, given, run, nested=False):
         kind = action["WFWorkflowActionIdentifier"].removeprefix("is.workflow.actions.")
         p = action["WFWorkflowActionParameters"]
         out = None
+        if run.banners and kind in ("documentpicker.open", "downloadurl", "openurl", "alert", "choosefrommenu", "notification"):
+            run.after_banner.append(kind)
         if kind in ("comment", "nothing"):
             pass
         elif kind == "gettext":
@@ -363,6 +377,15 @@ def execute(phone, nodes, outputs, variables, given, run, nested=False):
         elif kind == "alert":
             run.boxes.append((value(p.get("WFAlertActionTitle", "")), value(p["WFAlertActionMessage"])))
             run.wrote_after_last_box = False
+        elif kind == "notification":
+            assert p.get("WFNotificationActionSound") is False, "the banner makes a sound"
+            if phone.notifications is not True:
+                if phone.notifications is None or phone.asks_again:
+                    run.asked_to_notify += 1
+                    phone.notifications = phone.notify_answer == "allow"
+                if not phone.notifications:
+                    raise Ended("iPhone stopped the run: this shortcut may not show notifications")
+            run.banners.append((value(p.get("WFNotificationActionTitle", "")), value(p["WFNotificationActionBody"])))
         elif kind == "exit":
             raise Ended("exit")
         elif kind == "output":
@@ -541,6 +564,18 @@ def check_run(phone, run):
         # Write first, then show: nothing is written after the box a run ends with.
         if run.boxes and run.boxes[-1] not in counts and not phone.input_lost:
             assert not run.wrote_after_last_box, f"written after the box: {run.writes}"
+    # The banner (internal-qa#152 c7450091911): one at most, silent, a fixed title, one of the fixed
+    # sentences in the phone's language, never beside a box that has to be tapped, and after it
+    # nothing but the write that says the first one went through.
+    assert len(run.banners) <= 1, run.banners
+    for title, words in run.banners:
+        assert title == ke.BANNER_TITLE, title
+        assert words in [ke.SAY[f"banner_{kind}"][0 if phone.chinese else 1] for kind in ke.BANNER_KINDS], words
+        assert run.after_banner == [], f"after the banner: {run.after_banner}"
+        if phone.variant == "release" and not phone.input_lost:
+            assert not run.boxes, f"a box and a banner in one run: {run.boxes} {run.banners}"
+        assert phone.read(f"{ke.BANNER_FILE}.txt") == f"{ke.BANNER_MARK} {ke.sequence(ke.REVISION)} through", phone.read(f"{ke.BANNER_FILE}.txt")
+    assert run.asked_to_notify <= 1
     # The record of the run names the shortcut it is in.
     if phone.read("last.txt"):
         assert phone.read("last.txt").split("\n")[1] == f"指令：{ke.DEBUG_NAME if phone.variant == 'debug' else ke.RELEASE_NAME} {ke.REVISION}", phone.read("last.txt")
@@ -582,13 +617,24 @@ def allowed_phone(core, variant):
     core.allow(code_of(opened))
     back = phone.run_back(code_of(opened))
     assert phone.queued() == [] and core.urls() == [FIRST]
-    assert said(back, variant) in ([ke.SAVED_AFTER_ALLOW], None), back.boxes
+    # The run the page started shows the banner (iPhone asks once whether it may) and no box.
+    assert said(back, variant) in ([], None) and banner(back) == the("shared") and back.asked_to_notify == 1, back
     return phone
 
 
 def said(run, variant):
     """The sentences of a run's boxes (显示每一步 shows its own box, so only the daily one is read)."""
     return [message for _, message in run.boxes] if variant == "release" else None
+
+
+def banner(run):
+    """The words of the run's banner, or None."""
+    return run.banners[0][1] if run.banners else None
+
+
+def the(kind, english=False):
+    """One of the banner's four sentences."""
+    return ke.SAY[f"banner_{kind}"][1 if english else 0]
 
 
 @case
@@ -607,14 +653,18 @@ def first_use_to_today(core, variant):
     core.allow(code)
     back = phone.run_back(code)
     assert core.urls() == [L] and phone.queued() == []
-    # The run the page started says it once, to everyone, after everything is written.
-    assert said(back, variant) in ([ke.SAVED_AFTER_ALLOW], None), back.boxes
-    assert back.writes == ["device.txt", "approval.txt", "queue.txt", "last.txt"], back.writes
+    # The run the page started shows the banner after everything is written, and no box. It is
+    # the first banner on this phone: iPhone asks once, "tried" is written before it and
+    # "through" after it.
+    assert said(back, variant) in ([], None) and banner(back) == the("shared") and back.asked_to_notify == 1, back
+    assert back.writes == ["device.txt", "approval.txt", "queue.txt", "last.txt", "banner.txt", "banner.txt"], back.writes
     assert re.match(ke.CREDENTIAL.replace(r"\z", r"\Z"), phone.read("device.txt")) and phone.read("device.txt").endswith("\na")
     assert phone.read("approval.txt") == "—"
-    # From now on: saved without a word, two writes of the queue and the record of the run.
+    # From now on: saved, the banner and no box; iPhone asks nothing; two writes of the queue and
+    # the record of the run, and no write for the banner.
     again = phone.share(M)
     assert core.urls() == [L, M] and phone.queued() == [] and again.menus == [] and said(again, variant) in ([], None)
+    assert banner(again) == the("shared") and again.asked_to_notify == 0, again
     assert again.writes == ["queue.txt", "queue.txt", "last.txt"], again.writes
 
 
@@ -824,13 +874,12 @@ def lapsed_only_unmarked_screen(core, variant):
     marked = phone.records()[1].split(" ")
     assert marked[2] == "na" and phone.read("approval.txt").split("\n")[3] == marked[0]
     assert f"{ke.FOLDER}/screen1.jpg" in phone.files
-    # 「允许」: both go in; the permission was back, said once.
+    # 「允许」: both go in. No box: the banner, of the newest of them, the screen.
     core.allow(code_of(opened))
     back = phone.run_back(code_of(opened))
     assert core.urls() == sorted([K, FIRST, "image"]), core.urls()
     assert phone.queued() == [] and phone.files[f"{ke.FOLDER}/screen1.jpg"] == "—".encode()
-    if variant == "release":
-        assert said(back, variant) == [ke.SAVED_AFTER_ALLOW], back.boxes
+    assert said(back, variant) in ([], None) and banner(back) == the("screen"), back
 
 
 @case
@@ -886,6 +935,32 @@ def not_a_link_and_no_screen_words(core, variant):
 
 
 @case
+def what_is_not_a_link_never_enters_the_queue(core, variant):
+    """What is handed over and is no public web link never becomes a record (c7448305089, 给 KE coder 1).
+    The queue empty: no request at all, queue.txt as it was, the box. Two records waiting: only those two
+    are sent; what was handed over is in no request and not in queue.txt; the box."""
+    handed = "ftp://example.org/never-a-record"
+    phone = allowed_phone(core, variant)
+    before = phone.read("queue.txt")
+    run = phone.share(handed)
+    assert run.requests == [], run
+    assert phone.read("queue.txt") == before, phone.read("queue.txt")
+    if variant == "release":
+        assert said(run, variant) == [ke.NO_LINK], run.boxes
+    a, b = "https://example.org/waits-1", "https://example.org/waits-2"
+    kept_offline(phone, a, b)
+    assert phone.queued() == [a, b]
+    run = phone.share(handed)
+    saves = [body.get("url") for method, path, _, body in run.requests if method == "POST" and path == "/v1/items"]
+    assert saves == [a, b], run
+    assert all("never-a-record" not in json.dumps([method, path, body], ensure_ascii=False) for method, path, _, body in run.requests), run
+    assert "never-a-record" not in (phone.read("queue.txt") or ""), phone.read("queue.txt")
+    assert phone.queued() == [] and core.urls() == [FIRST, a, b], (phone.queued(), core.urls())
+    if variant == "release":
+        assert len(run.boxes) == 1 and said(run, variant)[0].startswith(ke.NO_LINK), run.boxes
+
+
+@case
 def screen_saved_and_picture_overwritten(core, variant):
     """Allowed, nothing handed over: the screen goes through the upload and is saved; the picture on the phone is overwritten."""
     phone = allowed_phone(core, variant)
@@ -893,9 +968,10 @@ def screen_saved_and_picture_overwritten(core, variant):
     assert [item["kind"] for item in core.items] == ["link", "image"] and phone.queued() == []
     assert phone.files[f"{ke.FOLDER}/screen1.jpg"] == "—".encode()
     assert [path.split("/")[2] for _, path, _, _ in run.requests] == ["assets", "uploads", "assets", "items"]
-    # The first save without a link on this phone says what was saved and where to change it, once.
-    assert said(run, variant) in ([ke.SAY["d_screen"][0]], None), run.boxes
-    assert said(phone.tap(), variant) in ([], None)
+    # No box: the banner says a picture of the screen was saved, this time and every time.
+    assert said(run, variant) in ([], None) and banner(run) == the("screen"), run
+    again = phone.tap()
+    assert said(again, variant) in ([], None) and banner(again) == the("screen"), again
 
 
 @case
@@ -1243,65 +1319,65 @@ def mark(phone, name):
 
 
 @case
-def first_save_without_a_link_is_said_once(core, variant):
-    """D: the first run after 「允许」 that saved the screen because no link was handed over says so, once on a phone. The
-    mark is a file written after 「好」; with the file deleted it is said once more, and nothing else is lost (c7446734014)."""
+def a_save_without_a_link_shows_the_banner_every_time(core, variant):
+    """What was said once in a box (D) is the banner now: every run that saved the screen because no link was handed
+    over shows 「截屏已存入」, there is no box and no said-once file (internal-qa#152 c7450091911, c7450385763). A kept
+    one that goes in with it, none left: still no box, the banner of what this run itself saved."""
     phone = allowed_phone(core, variant)
-    assert mark(phone, ke.MARK_DEFAULT) is None
     first = phone.tap()
-    assert said(first, variant) in ([say("d_screen")], None), first.boxes
-    assert first.writes[-1] == "told-once-default.txt", first.writes
-    assert mark(phone, ke.MARK_DEFAULT) == say("told_once_line1") + "\n" + say("told_once_line2")
-    assert said(phone.tap(), variant) in ([], None)
-    del phone.files[f"{ke.FOLDER}/{ke.MARK_DEFAULT}.txt"]
+    assert said(first, variant) in ([], None) and banner(first) == the("screen"), first
+    assert first.writes[-1] == "last.txt" and mark(phone, ke.MARK_DEFAULT) is None, first.writes
+    assert banner(phone.tap()) == the("screen")
     kept_offline(phone, K)
     again = phone.tap()
-    # Said once more, in the place of 「这次的已经存好了。」; the kept one that went in follows without 「也」.
-    assert said(again, variant) in ([say("d_screen") + say("a_all_one")], None), again.boxes
-    assert phone.queued() == [] and K in core.urls() and mark(phone, ke.MARK_DEFAULT) is not None
-    assert said(phone.tap(), variant) in ([], None)
+    assert said(again, variant) in ([], None) and banner(again) == the("screen"), again
+    assert phone.queued() == [] and K in core.urls() and mark(phone, ke.MARK_DEFAULT) is None
 
 
 @case
 def the_clipboard_link_first_and_again(core, variant):
-    """First line 剪贴板: the first save says D for the clipboard; the same link once more says F (nothing was saved
-    again), every time, and F takes no mark."""
+    """First line 剪贴板: the save shows the banner 「剪贴板已存入」; the same link once more shows 「这个之前已经存过了」
+    (nothing was saved again), every time; no box and no mark either time."""
     phone = allowed_phone(core, variant)
     phone.workflow["WFWorkflowActions"][1]["WFWorkflowActionParameters"]["WFTextActionText"] = "剪贴板"
     phone.clipboard = "https://example.org/in-the-clipboard"
-    assert said(phone.tap(), variant) in ([say("d_clipboard")], None)
+    first = phone.tap()
+    assert said(first, variant) in ([], None) and banner(first) == the("clipboard"), first
     for _ in range(2):
         again = phone.tap()
-        assert said(again, variant) in ([say("f_clipboard_duplicate")], None), again.boxes
+        assert said(again, variant) in ([], None) and banner(again) == the("before"), again
         assert again.writes[-1] == "last.txt"
     assert core.urls().count(phone.clipboard) == 1
 
 
 @case
 def kept_ones_go_in_with_the_next_save(core, variant):
-    """A: what was kept goes in with the next save, and that run says so after 「这次的已经存好了。」: one, several, and
-    part of them (which counts as 「还在接着试」 having been said: the family of words changes to B, until none is left)."""
+    """A: what was kept goes in with the next save. All of it, none left: no box, the run's banner stands for it and it
+    counts as told. Part of it: the box says so after 「这次的已经存好了。」 and there is no banner (it counts as
+    「还在接着试」 having been said: the family of words changes to B, until none is left)."""
     phone = allowed_phone(core, variant)
     kept_offline(phone, K)
     run = phone.share(L)
-    assert said(run, variant) in ([say("a_lead_all_one")], None), run.boxes
+    assert said(run, variant) in ([], None) and banner(run) == the("shared"), run
+    assert phone.read("queue.txt").split("\n")[1].split(" ")[2] == "0", phone.read("queue.txt")
     assert said(phone.share(M), variant) in ([], None)
     kept_offline(phone, N, P)
     run = phone.share(DAYS[0])
-    assert said(run, variant) in ([say("a_lead_all_many", N=2)], None), run.boxes
+    assert said(run, variant) in ([], None) and banner(run) == the("shared") and phone.queued() == [], run
     # Part: one of two goes in, the other meets our own failure and stays.
     kept_offline(phone, BAD, X)
     refuses(core, "server_error")
     run = phone.share(DAYS[1])
-    assert said(run, variant) in ([say("a_lead_part_one", N=2)], None), run.boxes
+    assert said(run, variant) in ([say("a_lead_part_one", N=2)], None) and banner(run) is None, run
     assert run.writes[-1] == "told-once-waiting.txt" and mark(phone, ke.MARK_WAITING).startswith(say("told_once_line1"))
-    # From now on the words are B's. The one still there goes in: said, and the mark is emptied before the box.
+    # The one still there goes in: none is left, so no box; the banner, and the mark is emptied before it.
     core.script.clear()
     run = phone.share(DAYS[2])
-    assert said(run, variant) in ([say("b_lead_all_one")], None), run.boxes
+    assert said(run, variant) in ([], None) and banner(run) == the("shared"), run
     assert mark(phone, ke.MARK_WAITING) == "—" and run.writes[-1] == "last.txt", run.writes
     kept_offline(phone, DAYS[3])
-    assert said(phone.share(DAYS[4]), variant) in ([say("a_lead_all_one")], None)
+    run = phone.share(DAYS[4])
+    assert said(run, variant) in ([], None) and banner(run) == the("shared"), run
 
 
 @case
@@ -1347,7 +1423,7 @@ def what_went_in_untold_is_told_later(core, variant):
     core.script.clear()
     core.allow(code_of(stopped))
     back = phone.run_back(code_of(stopped))
-    assert said(back, variant) in ([say("e_saved")], None) and phone.queued() == []
+    assert said(back, variant) in ([], None) and banner(back) == the("shared") and phone.queued() == [], back
     assert phone.read("queue.txt").split("\n")[1].split(" ")[2] == "01"
     late = phone.share("just some words, no link")
     assert said(late, variant) in ([say("first_line_late_one") + "\n" + say("over_not_a_link")], None), late.boxes
@@ -1494,14 +1570,19 @@ def still_being_tried_is_said_once(core, variant):
 
 @case
 def the_boxes_in_english(core, variant):
-    """On a system that is not Chinese every box is the English sentence, numbers and dates the English way."""
+    """On a system that is not Chinese every box and every banner is the English sentence, numbers and dates the
+    English way."""
     phone = allowed_phone(core, variant)
     phone.chinese = False
-    assert said(phone.tap(), variant) in ([say("d_screen", True)], None)
-    assert mark(phone, ke.MARK_DEFAULT) == say("told_once_line1", True) + "\n" + say("told_once_line2", True)
-    kept_offline(phone, K, N)
+    run = phone.tap()
+    assert said(run, variant) in ([], None) and banner(run) == the("screen", True) == "Screenshot saved", run
+    kept_offline(phone, K, N, BAD)
+    refuses(core, "server_error")
     run = phone.share(L)
-    assert said(run, variant) in ([say("a_lead_all_many", True, N=2)], None), run.boxes
+    assert said(run, variant) in ([say("a_lead_part_many", True, N=3, M=2)], None), run.boxes
+    core.script.clear()
+    run = phone.share(L)
+    assert said(run, variant) in ([], None) and banner(run) == the("before", True) == "This was already saved", run
     run = phone.share("just some words, no link")
     assert said(run, variant) in ([say("over_not_a_link", True)], None), run.boxes
     # A picture that is over by its days: the date in English.
@@ -1518,6 +1599,129 @@ def the_boxes_in_english(core, variant):
     refuses(core, "server_error")
     run = phone.share(BAD)
     assert said(run, variant) in ([say("kept_this_not_now", True) + " " + say("a_all_one", True)], None), run.boxes
+
+
+MARK_OF_THE_BANNER = f"{ke.BANNER_MARK} {ke.sequence(ke.REVISION)}"
+
+
+@case
+def the_banner_names_the_kind_and_nothing_else(core, variant):
+    """A run that saved shows one banner: a link handed over, the clipboard's link, a picture of the screen, or that
+    the server had it already. English on an English phone. Never a box beside it; never a banner beside a box
+    (kept, refused); iPhone is asked nothing after the first one (internal-qa#152 c7450091911, c7450259421)."""
+    phone = allowed_phone(core, variant)
+    run = phone.share(L)
+    assert banner(run) == the("shared") == "分享的链接已存入" and said(run, variant) in ([], None) and run.asked_to_notify == 0, run
+    run = phone.share(L)
+    assert banner(run) == the("before") == "这个之前已经存过了" and core.urls().count(L) == 1, run
+    run = phone.tap()
+    assert banner(run) == the("screen") == "截屏已存入", run
+    phone.workflow["WFWorkflowActions"][1]["WFWorkflowActionParameters"]["WFTextActionText"] = "剪贴板"
+    phone.clipboard = "https://example.org/copied"
+    run = phone.tap()
+    assert banner(run) == the("clipboard") == "剪贴板已存入", run
+    phone.chinese = False
+    for address, kind, words in ((M, "shared", "Shared link saved"), (M, "before", "This was already saved")):
+        run = phone.share(address)
+        assert banner(run) == the(kind, True) == words, run
+    phone.clipboard = "https://example.org/copied-2"
+    run = phone.tap()
+    assert banner(run) == the("clipboard", True) == "Clipboard saved", run
+    # A box: no banner. Kept (our side fails), over (the server refuses the link).
+    refuses(core, "server_error")
+    run = phone.share(BAD)
+    assert banner(run) is None and len(run.boxes) == 1, run
+    core.script.clear()
+    refuses(core, "bad_request", lambda method, path, body: method == "POST" and path == "/v1/items" and body.get("url") == X)
+    run = phone.share(X)
+    assert banner(run) is None and len(run.boxes) == 1, run
+
+
+@case
+def notifications_refused_once_are_never_asked_for_again(core, variant):
+    """「不允许」 at the first banner: iPhone stops the run there, after everything was written, so the save is in the
+    account and only the banner is missing. The mark says "tried" and not "through": no later run of this version
+    sends a notification, so iPhone neither asks again (27.0 would, each time) nor shows its own error (26.0), and
+    every save goes in as before (c7450091911 硬线 1, 2; c7450259421 row 3)."""
+    for asks_again in (True, False):
+        inner = Core()
+        phone = Phone(inner, variant)
+        phone.notify_answer, phone.asks_again = "deny", asks_again
+        opened = phone.share(L, menu=[GO])
+        inner.allow(code_of(opened))
+        back = phone.run_back(code_of(opened))
+        assert back.ended.startswith("iPhone stopped the run") and back.asked_to_notify == 1 and back.banners == [], back
+        assert inner.urls() == [L] and phone.queued() == [] and phone.read("approval.txt") == "—"
+        assert back.writes == ["device.txt", "approval.txt", "queue.txt", "last.txt", "banner.txt"], back.writes
+        assert phone.read("banner.txt") == f"{MARK_OF_THE_BANNER} tried"
+        assert phone.read("last.txt").split("\n")[-1] == "结果：saved_earlier", phone.read("last.txt")
+        for n, address in enumerate((M, N, M)):
+            run = phone.share(address)
+            assert run.asked_to_notify == 0 and run.banners == [] and said(run, variant) in ([], None), run
+            assert run.ended == "exit" and run.writes == ["queue.txt", "queue.txt", "last.txt"], run
+        assert inner.urls() == sorted([L, M, N]) and phone.read("banner.txt") == f"{MARK_OF_THE_BANNER} tried"
+        # What has to be tapped is still shown.
+        refuses(inner, "server_error")
+        assert len(phone.share(BAD).boxes) == 1
+
+
+@case
+def a_later_version_tries_the_banner_once_more(core, variant):
+    """The mark goes with the version: "tried" (or "through") written by another build is no mark of this one, which
+    tries once: iPhone asks (it was 「不允许」 before), and with 「允许」 this time the banner is shown from then on.
+    Anything else in the file is no mark either."""
+    for left in (f"{ke.BANNER_MARK} {ke.sequence(ke.REVISION) - 1} tried", f"{ke.BANNER_MARK} {ke.sequence(ke.REVISION) + 1} through", "—", "something else"):
+        inner = Core()
+        phone = allowed_phone(inner, variant)
+        phone.files[f"{ke.FOLDER}/banner.txt"] = left.encode("utf-8")
+        phone.notifications = False
+        run = phone.share(L)
+        assert run.asked_to_notify == 1 and banner(run) == the("shared"), (left, run)
+        assert run.writes == ["queue.txt", "queue.txt", "last.txt", "banner.txt", "banner.txt"], run.writes
+        again = phone.share(M)
+        assert again.asked_to_notify == 0 and banner(again) == the("shared") and again.writes == ["queue.txt", "queue.txt", "last.txt"], again
+
+
+@case
+def no_banner_while_its_mark_cannot_be_written(core, variant):
+    """"Tried" could not be written (Save File ended without a file): no notification is sent in that run, because a
+    「不允许」 would then leave no trace and iPhone would ask at every save. The save itself goes in; the next run,
+    in which the mark can be written, shows the first banner."""
+    phone = Phone(core, variant)
+    opened = phone.share(L, menu=[GO])
+    core.allow(code_of(opened))
+    phone.saves_that_fail["banner.txt"] = 1
+    back = phone.run_back(code_of(opened))
+    assert back.asked_to_notify == 0 and back.banners == [] and back.ended == "exit", back
+    assert back.writes[-1] == "banner.txt (NO RECEIPT)" and phone.read("banner.txt") is None, back.writes
+    assert core.urls() == [L] and phone.queued() == []
+    run = phone.share(M)
+    assert run.asked_to_notify == 1 and banner(run) == the("shared") and phone.read("banner.txt") == f"{MARK_OF_THE_BANNER} through", run
+
+
+@case
+def the_run_the_page_starts_names_the_newest_that_went_in(core, variant):
+    """Only earlier records went in (the run the approval page starts is handed nothing new): the banner names the
+    kind of the newest of them. The pass takes the ones that failed before last, and those are older: a picture of
+    the screen kept now and the clipboard's link that failed before → 「截屏已存入」. Nothing went in: no banner."""
+    phone = allowed_phone(core, variant)
+    phone.workflow["WFWorkflowActions"][1]["WFWorkflowActionParameters"]["WFTextActionText"] = "剪贴板"
+    phone.clipboard = BAD
+    refuses(core, "server_error")
+    assert len(phone.tap().boxes) >= 1 and phone.queued() == [BAD]
+    assert phone.records()[0].split(" ")[1:4:2] == ["clipboard", "1"], phone.records()
+    core.script.clear()
+    phone.workflow["WFWorkflowActions"][1]["WFWorkflowActionParameters"]["WFTextActionText"] = "画面"
+    core.revoke_all()
+    opened = phone.tap()
+    assert phone.queued() == ["screen", BAD] and opened.banners == [], (phone.queued(), opened)
+    core.allow(code_of(opened))
+    back = phone.run_back(code_of(opened))
+    assert phone.queued() == [] and BAD in core.urls() and "image" in core.urls(), core.urls()
+    assert said(back, variant) in ([], None) and banner(back) == the("screen"), back
+    # The page runs the shortcut back once more with the same code (a second tap): nothing to save, no banner, no box.
+    once_more = phone.run_back(code_of(opened))
+    assert once_more.banners == [] and said(once_more, variant) in ([], None), once_more
 
 
 def main():
