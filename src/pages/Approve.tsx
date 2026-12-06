@@ -117,7 +117,7 @@ function Decide({ code, shortcut, build, again }: { code: string; shortcut: stri
         </div>
       ) : done && returning && back ? (
         // Until the item is seen to have come in, what was here; then "saved" in its place, as the page's heading.
-        <SavedAfterAllow since={allowedAt} title={title}>
+        <SavedAfterAllow since={allowedAt} title={title} back={back}>
           <p class="sentence" data-testid="approve-result">{done}</p>
           <a class="btn" href={back} data-testid="shortcut-return">
             {shortcutText("back")}
