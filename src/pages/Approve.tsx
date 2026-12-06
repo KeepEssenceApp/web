@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { ApiError, api } from "../api";
-import { browserKept, newerAddress, noteOpened } from "../approve-latest";
+import { browserShared, newerAddress, noteOpened } from "../approve-latest";
 import { SavedAfterAllow } from "../components/InstallEntry";
 import { Loading, Logo } from "../components/ui";
 import { t } from "../i18n";
@@ -81,14 +81,14 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
   const undecided = fromShortcut && !done && !lapsed && !busy;
   /** Goes to the address the page was last opened with, when that is another one. Says whether it did. */
   const turned = () => {
-    const kept = undecided ? browserKept() : null;
-    const newer = kept && newerAddress(code, here, kept);
+    const shared = undecided ? browserShared() : null;
+    const newer = shared && newerAddress(code, here, shared);
     if (newer) go(newer, true);
     return !!newer;
   };
   useEffect(() => {
-    const kept = fromShortcut ? browserKept() : null;
-    if (kept) noteOpened(code, here, kept);
+    const shared = fromShortcut ? browserShared() : null;
+    if (shared) noteOpened(code, here, shared);
     turned();
   }, [code, here]);
   useFront(undecided, turned);

@@ -245,6 +245,24 @@ test("the first tab is loaded again, which the phone does to a tab it had put aw
   await later.close();
 });
 
+test("one tab sent from one address of the code to another and back: each time it is opened, so it is the newest and stays where it was sent; gone back to, it is brought back and takes the newest", async ({ page, request }) => {
+  const made = await ask(request);
+  await signIn(page, fromShortcut(made.code, "&v=706&keep=1"));
+  await expect(refuseNote(page)).toHaveText(ZH.refuseKeep);
+  await page.goto(fromShortcut(made.code, "&v=706"));
+  await expect(refuseNote(page)).toHaveText(ZH.refuse);
+  await expect(page).toHaveURL(/&v=706$/);
+  // To the address it showed first, as the shortcut would open it once more: an opening, not a page brought back.
+  await page.goto(fromShortcut(made.code, "&v=706&keep=1"));
+  await expect(refuseNote(page)).toHaveText(ZH.refuseKeep);
+  await expect(page).toHaveURL(/&v=706&keep=1$/);
+  // The browser's Back leads to the page without keep. That page is brought back, not opened: it takes the newest.
+  await page.goBack();
+  await expect(refuseNote(page)).toHaveText(ZH.refuseKeep);
+  await expect(page).toHaveURL(/&v=706&keep=1$/);
+  expect((await poll(request, made)).status).toBe("pending");
+});
+
 test("another code's page, a page that is answered, and the full page take no address from elsewhere", async ({ page, request }) => {
   const one = await ask(request);
   const two = await ask(request);

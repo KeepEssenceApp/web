@@ -7,43 +7,44 @@
 // Not covered, and known: a private window, and a page left open in another browser. Neither shares what is kept here,
 // so such a page keeps the words it was opened with.
 
-type Store = Pick<Storage, "getItem" | "setItem">;
+/** What is kept for every tab of this browser. */
+export type Shared = Pick<Storage, "getItem" | "setItem">;
 
-/** `shared`: kept for every tab of this browser. `own`: kept for one tab, and still there when that tab is loaded again. */
-export interface Kept {
-  shared: Store;
-  own: Store;
-}
-
-/** Under this name, for every tab: the newest address per short code, oldest first. */
+/** Under this name: the newest address per short code, oldest first. */
 export const LATEST_KEY = "ke.approve.latest";
-/** Under this name, for one tab: the pages it has shown, as "code address". */
-export const OPENED_KEY = "ke.approve.opened";
 /** A short code lasts ten minutes, so a handful is more than is ever waiting at once. */
 export const LATEST_KEPT = 8;
 
-/** What this browser keeps, or null where it lets a page keep nothing. */
-export const browserKept = (): Kept | null => {
+/** What this browser keeps for every tab, or null where it lets a page keep nothing. */
+export const browserShared = (): Shared | null => {
   try {
-    return { shared: window.localStorage, own: window.sessionStorage };
+    return window.localStorage;
   } catch {
     return null;
   }
 };
 
-const pairs = (store: Store): [string, string][] => {
+/**
+ * Whether this document was opened: someone, or the shortcut, went to its address. The other ways a document comes to
+ * be shown bring back a page that was there before: the tab was loaded again (by its owner, or by a phone that had put
+ * it away), or was gone back or forward to, or was restored. A browser that does not say is taken to have opened it.
+ */
+export const openedAnew = (): boolean => {
   try {
-    const list: unknown = JSON.parse(store.getItem(LATEST_KEY) ?? "[]");
-    return Array.isArray(list) ? list.filter((x): x is [string, string] => Array.isArray(x) && x.length === 2 && typeof x[0] === "string" && typeof x[1] === "string") : [];
+    const how = (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type;
+    return how !== "reload" && how !== "back_forward";
   } catch {
-    return [];
+    return true;
   }
 };
 
-const shown = (store: Store): string[] => {
+// What this document has noted already, as "code address": a page that is drawn again says nothing twice.
+const NOTED = new Set<string>();
+
+const pairs = (shared: Shared): [string, string][] => {
   try {
-    const list: unknown = JSON.parse(store.getItem(OPENED_KEY) ?? "[]");
-    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
+    const list: unknown = JSON.parse(shared.getItem(LATEST_KEY) ?? "[]");
+    return Array.isArray(list) ? list.filter((x): x is [string, string] => Array.isArray(x) && x.length === 2 && typeof x[0] === "string" && typeof x[1] === "string") : [];
   } catch {
     return [];
   }
@@ -60,26 +61,26 @@ export const opensApproval = (address: string, code: string): boolean => {
 };
 
 /**
- * This tab shows the approval page for `code` at `address`. The first time the tab shows it, that address becomes the
- * newest for the code. A tab that shows it once more (it was loaded again, or gone back to) is not newer than what
- * was opened after it, and changes nothing.
+ * This document shows the approval page for `code` at `address`. If the document was opened (`anew`), that address is
+ * now the newest for the code. A document that was only brought back is not newer than what was opened after it, and
+ * changes nothing. `noted` is what the document has said already: it says each address once.
  */
-export function noteOpened(code: string, address: string, kept: Kept): void {
+export function noteOpened(code: string, address: string, shared: Shared, anew = openedAnew(), noted = NOTED): void {
   if (!opensApproval(address, code)) return;
+  const mine = `${code} ${address}`;
+  if (noted.has(mine)) return;
+  noted.add(mine);
+  if (!anew) return;
   try {
-    const mine = `${code} ${address}`;
-    const before = shown(kept.own);
-    if (before.includes(mine)) return;
-    kept.own.setItem(OPENED_KEY, JSON.stringify([...before, mine].slice(-LATEST_KEPT)));
-    const others = pairs(kept.shared).filter(([c]) => c !== code);
-    kept.shared.setItem(LATEST_KEY, JSON.stringify([...others, [code, address]].slice(-LATEST_KEPT)));
+    const others = pairs(shared).filter(([c]) => c !== code);
+    shared.setItem(LATEST_KEY, JSON.stringify([...others, [code, address]].slice(-LATEST_KEPT)));
   } catch {
     // The browser keeps nothing for this page: it stays as it was opened.
   }
 }
 
 /** The address the approval page for `code` was last opened with in this browser, when that is another than `address`. */
-export function newerAddress(code: string, address: string, kept: Pick<Kept, "shared">): string | null {
-  const newest = pairs(kept.shared).find(([c]) => c === code)?.[1];
+export function newerAddress(code: string, address: string, shared: Shared): string | null {
+  const newest = pairs(shared).find(([c]) => c === code)?.[1];
   return newest && newest !== address && opensApproval(newest, code) ? newest : null;
 }
