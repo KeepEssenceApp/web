@@ -203,11 +203,11 @@ export interface Result {
  * which can be taken back and then saved back; for one that was there before it is let go. `cut`: the text was longer
  * than is taken.
  *
- * `open`: a try was sent and no answer of the core's came back, so the thing may be saved already. From then on only
- * the core can say that it is not.
+ * `open`: a try was sent and no answer of the core's has come back: it is on its way, or it failed with nothing of the
+ * core's said. The thing may be saved already, and only the core can say that it is not.
  *
- * `held`: the tab had already saved one thing by itself when this one came, so this one is saved only when the user
- * presses "Save this".
+ * `held`: this one came while the one before it was still `open`, or within `HOLD_AFTER` of the tab's last save going
+ * out, so it is saved only when the user presses "Save this" (`sentOrHeld`).
  */
 export interface Record {
   v: 1;
@@ -215,7 +215,7 @@ export interface Record {
   key: string;
   open?: boolean;
   cut?: boolean;
-  /** Not the tab's first: it waits for "Save this" and is not sent before (`firstOrHeld`). */
+  /** It waits for "Save this" and is not sent before (`sentOrHeld`). */
   held?: boolean;
   body?: LinkBody;
   result?: Result;
@@ -278,35 +278,49 @@ export function savedBack(record: Record, newKey: () => string): Record | null {
   return { v: 1, mark: record.mark, key: newKey(), body: record.body, ...(record.result.cut ? { cut: true } : {}) };
 }
 
-/** Where the tab keeps that it has saved one thing by itself already. It outlives the record ("Don't save" lets the record go). */
-export const AUTO_KEY = "ke.save-link.auto";
+/** How long after a save went out of this tab the next one is not sent by itself. */
+export const HOLD_AFTER = 3000;
 
-export function autoUsed(keep: Keep | null): boolean {
+/** Where the tab keeps when a save last went out of it. It outlives the record ("Don't save" lets the record go). */
+export const SENT_KEY = "ke.save-link.sent";
+
+/** When a save last went out of this tab, in milliseconds; 0 when none did, or when the tab keeps nothing. */
+export function lastSent(keep: Keep | null): number {
   try {
-    return keep?.getItem(AUTO_KEY) === "1";
+    const at = Number(keep?.getItem(SENT_KEY) ?? 0);
+    return Number.isFinite(at) && at > 0 ? at : 0;
   } catch {
-    return false;
+    return 0;
   }
 }
 
-export function markAuto(keep: Keep | null): void {
+export function markSent(keep: Keep | null, at: number): void {
   try {
-    keep?.setItem(AUTO_KEY, "1");
+    keep?.setItem(SENT_KEY, String(at));
   } catch {
     /* nothing is kept: the page remembers it for as long as it is up */
   }
 }
 
 /**
- * One tab saves one thing by itself. The address is anyone's to write, and a site that holds the window can change
- * what follows `#` as often as it likes: without this, every change was one more item. `r` is what `recordFor` gave,
- * `kept` the tab's record before it, `used` whether the tab has saved by itself before (`autoUsed`, or any record
- * kept). The save the tab already has goes on as it is; a new one in a tab that has had its one is held until the
- * user presses "Save this". The shortcut opens a new page for every share, so it does not come here.
+ * Whether what came is saved by itself or waits for "Save this". `r` is what `recordFor` gave, `kept` the tab's record
+ * before it, `sent` when a save last went out of this tab (`lastSent`), `now` the time. The save the tab already has
+ * goes on as it is. A new one is saved by itself, as the first was, except in two cases, where it is held:
+ * the one before it is still `open` (on its way, or sent with no answer of the core's), or the tab's last save went out
+ * less than `HOLD_AFTER` ago.
+ *
+ * The shortcut does come here: in a Safari that still has the `/save` tab of an earlier share, "Open URL" goes back to
+ * that tab and only changes what follows `#` (measured on the iOS 27.0 simulator, web#161), so the second share must
+ * be saved as the first was. The address is also anyone's to write, and a site that holds the window can change what
+ * follows `#` as often as it likes: with this it gets one save every `HOLD_AFTER` at the fastest, each one said on the
+ * screen with "Undo" beside it, and the core's rate limit behind it.
  */
-export function firstOrHeld(r: Record, kept: Record | null, used: boolean): Record {
+export function sentOrHeld(r: Record, kept: Record | null, sent: number, now: number): Record {
   if (kept && kept.key === r.key) return r;
-  return used || kept ? { ...r, held: true } : r;
+  const unanswered = !!kept && !kept.result && !!kept.open;
+  // A clock that went backwards is taken as too soon.
+  const soon = sent > 0 && now - sent < HOLD_AFTER;
+  return unanswered || soon ? { ...r, held: true } : r;
 }
 
 /** "Save this" was pressed: the record is one to send. */

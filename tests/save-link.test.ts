@@ -1,7 +1,7 @@
 // The page at `/save` (`src/save-link/`): what the address asks for, and the record that keeps one opening to one save.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveLinkEn, saveLinkZh } from "../src/i18n/save-link";
-import { answered, AUTO_KEY, autoUsed, entryOf, firstOrHeld, hostOf, LEAVE_AFTER, leaveByItself, markAuto, markOf, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, shownAddress, TEXT_MAX, textCut, TOUCHES, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
+import { answered, entryOf, HOLD_AFTER, hostOf, lastSent, LEAVE_AFTER, leaveByItself, markOf, markSent, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, SENT_KEY, sentOrHeld, shownAddress, TEXT_MAX, textCut, TOUCHES, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
 import { read } from "./helpers";
 
 const e = encodeURIComponent;
@@ -203,36 +203,79 @@ describe("save by link: one opening saves once", () => {
     expect(next.result).toBeUndefined();
   });
 
-  it("one tab saves one thing by itself: what comes after it is held until it is pressed, and the save in hand goes on", () => {
-    const keep = tab();
-    expect(autoUsed(keep)).toBe(false);
-    const first = recordFor(asked, null, key)!;
-    // The tab's first is sent as it is.
-    expect(firstOrHeld(first, null, autoUsed(keep))).toBe(first);
-    markAuto(keep);
-    expect(keep.held.get(AUTO_KEY)).toBe("1");
-    // The same one read again (a reload, the way back) is the save in hand, answered or not.
-    expect(firstOrHeld(recordFor(asked, first, key)!, first, true)).toBe(first);
-    const done = answered(first, { status: "saved", item_id: "it_1", message: "已存入。", name: "One" });
-    expect(firstOrHeld(recordFor(asked, done, key)!, done, true).held).toBeUndefined();
-    // Something else, after the answer or before it: held.
-    for (const kept of [first, done]) {
-      const next = firstOrHeld(recordFor(other, kept, key)!, kept, autoUsed(keep));
-      expect(next).toMatchObject({ held: true, body: other });
-      expect(next.key).not.toBe(first.key);
-      // Held is kept by the tab, so a reload does not send it either.
-      writeRecord(keep, next);
+  describe("what comes after the tab's first save", () => {
+    const T = 1_800_000_000_000;
+    const first = () => recordFor(asked, null, key)!;
+    const saved = () => answered(first(), { status: "saved", item_id: "it_1", message: "已存入。", name: "One" });
+    const next = (kept: Record | null, sent: number, now: number) => sentOrHeld(recordFor(other, kept, key)!, kept, sent, now);
+
+    it("the tab's first is sent as it is, and the tab keeps when it went out", () => {
+      const keep = tab();
+      expect(lastSent(keep)).toBe(0);
+      const r = first();
+      expect(sentOrHeld(r, null, lastSent(keep), T)).toBe(r);
+      markSent(keep, T);
+      expect(keep.held.get(SENT_KEY)).toBe(String(T));
+      expect(lastSent(keep)).toBe(T);
+      // A tab that keeps nothing, or keeps something else there, does not fail on it.
+      expect(() => markSent(tab(true), T)).not.toThrow();
+      expect(lastSent(null)).toBe(0);
+      keep.held.set(SENT_KEY, "soon");
+      expect(lastSent(keep)).toBe(0);
+    });
+
+    it("the first is answered and its going out is 3 seconds back: the next one is saved by itself, as the first was", () => {
+      const made = next(saved(), T, T + HOLD_AFTER);
+      expect(made.held).toBeUndefined();
+      expect(made).toMatchObject({ body: other });
+      expect(made.key).not.toBe(first().key);
+      expect(HOLD_AFTER).toBe(3000);
+      // So is one that comes after one saved before, after an undone one, and after "Don't save" (no record left).
+      expect(next(answered(first(), { status: "duplicate", message: "", name: "One" }), T, T + HOLD_AFTER).held).toBeUndefined();
+      expect(next(answered(first(), { status: "saved", item_id: "it_1", message: "", name: "One", undone: true }, asked), T, T + HOLD_AFTER).held).toBeUndefined();
+      expect(next(null, T, T + HOLD_AFTER).held).toBeUndefined();
+    });
+
+    it("less than 3 seconds after the tab's last save went out: held, whatever became of that save", () => {
+      for (const kept of [saved(), null]) {
+        expect(next(kept, T, T + HOLD_AFTER - 1)).toMatchObject({ held: true, body: other });
+        expect(next(kept, T, T).held).toBe(true);
+        // A clock that went backwards is too soon.
+        expect(next(kept, T, T - 60_000).held).toBe(true);
+      }
+    });
+
+    it("the one before it has no answer of the core's (on its way, or sent and nothing came back): held, however long ago it went out", () => {
+      const open: Record = { ...first(), open: true };
+      expect(next(open, T, T + 75_000)).toMatchObject({ held: true, body: other });
+      // One the core refused, one never sent (not signed in, asked about first) and one that is itself held are not on their way.
+      expect(next(first(), T, T + HOLD_AFTER).held).toBeUndefined();
+      expect(next({ ...first(), held: true }, T, T + HOLD_AFTER).held).toBeUndefined();
+    });
+
+    it("the same one again is the save in hand, answered or not, and is not saved once more; a held one stays held until pressed", () => {
+      const r = first();
+      expect(sentOrHeld(recordFor(asked, r, key)!, r, T, T)).toBe(r);
+      const done = saved();
+      expect(sentOrHeld(recordFor(asked, done, key)!, done, T, T + 60_000)).toBe(done);
+      const keep = tab();
+      const held = next(done, T, T + 1);
+      writeRecord(keep, held);
       const again = readRecord(keep)!;
-      expect(firstOrHeld(recordFor(other, again, key)!, again, true).held).toBe(true);
+      expect(sentOrHeld(recordFor(other, again, key)!, again, T, T + 60_000).held).toBe(true);
       // Pressed: the same record, the same key, and nothing holds it.
-      expect(released(next)).toEqual({ v: 1, mark: next.mark, key: next.key, body: other });
-    }
-    // "Don't save" lets the record go; the tab has still had its one. So has a tab whose record is there and whose mark is not.
-    expect(firstOrHeld(recordFor(other, null, key)!, null, autoUsed(keep)).held).toBe(true);
-    expect(firstOrHeld(recordFor(other, done, key)!, done, false).held).toBe(true);
-    // A tab that keeps nothing does not fail on it.
-    expect(() => markAuto(tab(true))).not.toThrow();
-    expect(autoUsed(null)).toBe(false);
+      expect(released(held)).toEqual({ v: 1, mark: held.mark, key: held.key, body: other });
+    });
+
+    it("the page: a save is marked open and its time kept before it leaves, and the mark goes when the core says no", () => {
+      const code = read("src/save-link/Page.tsx");
+      expect(code).toContain("sentOrHeld(made, kept, Math.max(sentAt.current, lastSent(keep())), Date.now())");
+      expect(code).toMatch(/markSent\(keep\(\), sentAt\.current\);\s*return api\.save\(body, r\.key\);/);
+      expect(code).toMatch(/r\.open = true;\s*writeRecord\(keep\(\), r\);/);
+      expect(code).toMatch(/if \(known\) delete r\.open;/);
+      // The sentence that was not true is gone.
+      expect(read("src/save-link/link.ts")).not.toContain("so it does not come here");
+    });
   });
 
   it("nothing asked and nothing kept is nothing", () => {

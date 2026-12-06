@@ -480,7 +480,7 @@ const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS && test.info().project.name === "phone") await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
 };
 
-test("a second address while the first is still being saved: the first's answer does not take the second's place, and the second is saved when pressed", async ({ page, request }) => {
+test("a second address while the first is still being saved (the one before has no answer yet): it is held, the first's answer does not take its place, and it is saved when pressed", async ({ page, request }) => {
   await signIn(page);
   const before = (await state(request)).counts.items;
   // The first save is slow to come back.
@@ -511,11 +511,68 @@ test("a second address while the first is still being saved: the first's answer 
   expect(s.last_saved.url).toBe("https://example.com/save-by-link/second-of-two");
 });
 
-test("one tab saves one thing by itself: an address changed again and again adds nothing until Save this is pressed", async ({ page, request }) => {
+/** Past the 3 seconds within which what comes after a save waits for a press. */
+const HOLD = 3200;
+const saves = (page: Page) => {
+  const seen = { n: 0 };
+  page.on("request", (r) => r.method() === "POST" && /\/v1\/items$/.test(r.url()) && seen.n++);
+  return seen;
+};
+
+test("the same tab, the first saved, and only what follows # changes (a second share from the same Safari): it is saved by itself, once", async ({ page, request }) => {
   await signIn(page);
   const before = (await state(request)).counts.items;
-  let saves = 0;
-  page.on("request", (r) => r.method() === "POST" && /\/v1\/items$/.test(r.url()) && saves++);
+  const sent = saves(page);
+  await page.goto(link("https://example.com/save-by-link/share-1", "Share 1"));
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  await page.waitForTimeout(HOLD);
+  await give(page, link("https://example.com/save-by-link/share-2", "Share 2"));
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  await expect(page.getByTestId("save-link-name")).toHaveText("Share 2");
+  await expect(page.getByTestId("save-link-save-this")).toHaveCount(0);
+  await expect(page.getByTestId("save-link-undo")).toBeVisible();
+  await expect(page).toHaveURL(/\/save$/);
+  let s = await state(request);
+  expect(s.counts.items).toBe(before + 2);
+  expect(s.last_saved.url).toBe("https://example.com/save-by-link/share-2");
+  // The same one again, by the address and by a reload with it: the save in hand, nothing more.
+  await page.waitForTimeout(HOLD);
+  await give(page, link("https://example.com/save-by-link/share-2", "Share 2"));
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  await page.reload();
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  expect(sent.n).toBe(2);
+  // And a third, as the second.
+  await give(page, link("https://example.com/save-by-link/share-3", "Share 3"));
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  await expect(page.getByTestId("save-link-name")).toHaveText("Share 3");
+  expect(sent.n).toBe(3);
+  s = await state(request);
+  expect(s.counts.items).toBe(before + 3);
+});
+
+test("the page loaded anew in the same tab with another address, the tab still keeping the one before: it is saved by itself", async ({ page, request }) => {
+  await signIn(page);
+  const before = (await state(request)).counts.items;
+  const sent = saves(page);
+  await page.goto(link("https://example.com/save-by-link/load-1", "Load 1"));
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  await page.waitForTimeout(HOLD);
+  await page.goto("/");
+  expect(await page.evaluate(() => sessionStorage.getItem("ke.save-link"))).toContain("Load 1");
+  await page.goto(link("https://example.com/save-by-link/load-2", "Load 2"));
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  await expect(page.getByTestId("save-link-name")).toHaveText("Load 2");
+  expect(sent.n).toBe(2);
+  const s = await state(request);
+  expect(s.counts.items).toBe(before + 2);
+  expect(s.last_saved.url).toBe("https://example.com/save-by-link/load-2");
+});
+
+test("less than 3 seconds after the tab's last save went out: what comes is held, however often it changes, until Save this is pressed", async ({ page, request }) => {
+  await signIn(page);
+  const before = (await state(request)).counts.items;
+  const sent = saves(page);
   await page.goto(link("https://example.com/save-by-link/the-one", "The one"));
   await expect(result(page)).toHaveAttribute("data-state", "saved");
   for (let i = 1; i <= 6; i++) {
@@ -526,23 +583,21 @@ test("one tab saves one thing by itself: an address changed again and again adds
   await expect(page.getByTestId("save-link-save-this")).toHaveText("存这一条");
   await expect(page.getByTestId("save-link-undo")).toHaveCount(0);
   await shot(page, "375-zh-9-held-save-this");
-  // A reload, and a new load of the page in the same tab with yet another address: still held.
+  // A reload: the one that is held stays held, also once the 3 seconds are over.
+  await page.waitForTimeout(HOLD);
   await page.reload();
-  await expect(result(page)).toHaveText("More 6");
-  await page.goto("/");
-  await page.goto(link("https://example.com/save-by-link/more-7", "More 7"));
   await expect(result(page)).toHaveAttribute("data-state", "held");
-  await expect(result(page)).toHaveText("More 7");
-  expect(saves).toBe(1);
+  await expect(result(page)).toHaveText("More 6");
+  expect(sent.n).toBe(1);
   expect((await state(request)).counts.items).toBe(before + 1);
   await page.getByTestId("save-link-save-this").click();
   await expect(result(page)).toHaveAttribute("data-state", "saved");
-  await expect(page.getByTestId("save-link-name")).toHaveText("More 7");
-  expect((await state(request)).last_saved.url).toBe("https://example.com/save-by-link/more-7");
-  // And the next one is held again.
-  await give(page, link("https://example.com/save-by-link/more-8", "More 8"));
+  await expect(page.getByTestId("save-link-name")).toHaveText("More 6");
+  expect((await state(request)).last_saved.url).toBe("https://example.com/save-by-link/more-6");
+  // Right after that one went out, the next is held again.
+  await give(page, link("https://example.com/save-by-link/more-7", "More 7"));
   await expect(result(page)).toHaveAttribute("data-state", "held");
-  expect(saves).toBe(2);
+  expect(sent.n).toBe(2);
   expect((await state(request)).counts.items).toBe(before + 2);
   // In English.
   await page.evaluate(() => localStorage.setItem("ke.lang", "en"));
@@ -554,6 +609,48 @@ test("one tab saves one thing by itself: an address changed again and again adds
   await page.reload();
   await expect(page.getByTestId("save-link-save-this")).toHaveText("Save this");
   await shot(page, "375-en-9-held-save-this");
+});
+
+test("the one before was sent and no answer of the core's came back: what comes is held, long after the 3 seconds too", async ({ page, request }) => {
+  await signIn(page);
+  const before = (await state(request)).counts.items;
+  const sent = saves(page);
+  await page.route("**/v1/items", (route) => route.fulfill({ status: 502, contentType: "text/html", body: "<html>Bad Gateway</html>" }), { times: 1 });
+  await page.goto(link("https://example.com/save-by-link/no-answer", "No answer"));
+  await expect(result(page)).toHaveAttribute("data-state", "unsure");
+  await page.waitForTimeout(HOLD);
+  // Through a new load of the page as well: the tab keeps that the one before is unanswered.
+  await page.goto("/");
+  await page.goto(link("https://example.com/save-by-link/after-no-answer", "After no answer"));
+  await expect(result(page)).toHaveAttribute("data-state", "held");
+  await expect(result(page)).toHaveText("After no answer");
+  expect(sent.n).toBe(1);
+  expect((await state(request)).counts.items).toBe(before);
+  await page.getByTestId("save-link-save-this").click();
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  expect((await state(request)).counts.items).toBe(before + 1);
+});
+
+test("after Don't save, and after a save the core refused, what comes next is saved by itself", async ({ page, request }) => {
+  await signIn(page);
+  const before = (await state(request)).counts.items;
+  await page.goto(`/save#x=${e("password = hunter2-hunter2")}&s=sc`);
+  await page.getByRole("button", { name: "不存入" }).click();
+  await expect(result(page)).toHaveAttribute("data-state", "declined");
+  await give(page, link("https://example.com/save-by-link/after-declined", "After declined"));
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  await expect(page.getByTestId("save-link-name")).toHaveText("After declined");
+  expect((await state(request)).counts.items).toBe(before + 1);
+  // Refused is an answer of the core's: the one after it does not wait for it.
+  await page.waitForTimeout(HOLD);
+  await page.route("**/v1/items", (route) => route.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: { code: "rate_limited", message: "Too many saves." } }) }), { times: 1 });
+  await give(page, link("https://example.com/save-by-link/refused", "Refused"));
+  await expect(result(page)).toHaveAttribute("data-state", "failed");
+  await page.waitForTimeout(HOLD);
+  await give(page, link("https://example.com/save-by-link/after-refused", "After refused"));
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  await expect(page.getByTestId("save-link-name")).toHaveText("After refused");
+  expect((await state(request)).counts.items).toBe(before + 2);
 });
 
 test("a reload in the middle of a save, answered with the core's conflict: the page asks once more by itself and says saved", async ({ page, request }) => {

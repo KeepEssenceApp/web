@@ -11,7 +11,7 @@ import { looksSecret } from "../secret";
 import { dropSession, session } from "../session";
 import { useStore } from "../store";
 import type { Tier } from "../types";
-import { answered, autoUsed, firstOrHeld, hostOf, leaveByItself, markAuto, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, textCut, webAddress, writeRecord, type Keep, type Record, type Result } from "./link";
+import { answered, hostOf, lastSent, leaveByItself, markSent, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, sentOrHeld, textCut, webAddress, writeRecord, type Keep, type Record, type Result } from "./link";
 
 /** A sentence of this page's own dictionary, in the language the interface is in. */
 const w = (key: keyof typeof saveLinkZh) => (lang() === "zh" ? saveLinkZh : saveLinkEn)[key];
@@ -22,7 +22,7 @@ const AGAIN_AFTER = 1500;
 type View =
   | { at: "nothing" }
   | { at: "saving" }
-  /** Not the tab's first: what came is named, and it is saved when "Save this" is pressed. */
+  /** It came too soon after the one before it (`sentOrHeld`): it is named, and saved when "Save this" is pressed. */
   | { at: "held" }
   /** The text looks like a password: saved only when the user says so, as the share page asks. */
   | { at: "ask"; question: string }
@@ -56,8 +56,8 @@ export function SaveLinkPage() {
   /** Bumped for each try: the address was read, or "Try again" was pressed. */
   const [turn, setTurn] = useState(0);
   const sending = useRef(false);
-  /** This page has saved one thing by itself, kept here too for a tab whose storage keeps nothing. */
-  const auto = useRef(false);
+  /** When a save last went out of this page, kept here too for a tab whose storage keeps nothing. */
+  const sentAt = useRef(0);
   /** The user said yes to saving a text that looks like a password. */
   const sure = useRef(false);
   const [tier, setTier] = useState<Tier | null>(s.device?.tier ?? null);
@@ -72,14 +72,12 @@ export function SaveLinkPage() {
     // A tab whose storage keeps nothing still has what this page holds, for as long as the page is up.
     const kept = readRecord(keep()) ?? record.current;
     const made = recordFor(asked, kept, () => crypto.randomUUID(), textCut(location.hash));
-    // One tab saves one thing by itself: what comes after it waits for a press.
-    const r = made && firstOrHeld(made, kept, auto.current || autoUsed(keep()));
+    // Saved by itself, as the tab's first was, unless the one before it has no answer yet or went out a moment ago.
+    const r = made && sentOrHeld(made, kept, Math.max(sentAt.current, lastSent(keep())), Date.now());
     record.current = r;
     sure.current = false;
     setUndoFailed(false);
     if (!r) return setView({ at: "nothing" });
-    auto.current = true;
-    markAuto(keep());
     // The tab keeps the record, so a reload in the middle of a save goes on under the same key and adds nothing twice.
     // The address keeps what it carries until the core has answered: "nothing is lost" holds through a failed try, a
     // sign-in in between and a tab the browser let go of and loads again, whether or not the tab kept the record.
@@ -126,7 +124,16 @@ export function SaveLinkPage() {
       }
       // Read before the request: with no connection at all it does not leave, and "not saved" is then what is known.
       const cut = navigator.onLine === false;
-      const save = () => api.save(body, r.key);
+      // From here until the core answers, this save is on its way: one that comes meanwhile waits for a press, and so
+      // does one that comes within a moment of this going out. The tab keeps both, so a reload does not forget them.
+      const before = !!r.open;
+      const save = () => {
+        sentAt.current = Date.now();
+        markSent(keep(), sentAt.current);
+        return api.save(body, r.key);
+      };
+      r.open = true;
+      writeRecord(keep(), r);
       // `conflict`: an earlier try of this same save is still being carried out (a reload in the middle of it). It is
       // asked once more a moment later, by which time the core has usually answered that try.
       const res = await save().catch(async (err: unknown) => {
@@ -137,16 +144,19 @@ export function SaveLinkPage() {
       }).catch((err: unknown) => {
         if (left()) return null;
         // A credential the core no longer knows: sign in, and the save goes on from there under the same key.
-        if (err instanceof ApiError && err.status === 401) dropSession();
-        else {
+        if (err instanceof ApiError && err.status === 401) {
+          // That is an answer of the core's: nothing of this try is on its way any more.
+          if (!before) delete r.open;
+          writeRecord(keep(), r);
+          dropSession();
+        } else {
           // Refused by the core, or never sent (and no earlier try is unanswered): not saved is what is known. Sent with
           // no answer of the core's: it may be saved already, and the sentence says so; trying again is the same
           // request under the same key and adds nothing twice.
-          const known = err instanceof ApiError && (err.stated || (err.status === 0 && cut && !r.open));
-          if (!known) {
-            r.open = true;
-            writeRecord(keep(), r);
-          }
+          const known = err instanceof ApiError && (err.stated || (err.status === 0 && cut && !before));
+          // The core said no, or nothing left: no try is unanswered. Otherwise it stays open.
+          if (known) delete r.open;
+          writeRecord(keep(), r);
           setView({ at: "failed", unsure: !known });
         }
         return null;
@@ -319,7 +329,7 @@ export function SaveLinkPage() {
           </>
         ) : view.at === "held" ? (
           <>
-            {/* Not the tab's first: it is named, and saved only when this is pressed. */}
+            {/* Too soon after the one before it: it is named, and saved only when this is pressed. */}
             <p class="save-link-name" role="status" data-testid="save-link-result" data-state="held">
               {held}
             </p>
