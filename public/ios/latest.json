@@ -1,24 +1,20 @@
 {
   "schema": 1,
-  "revision": "r7.5",
-  "seq": 705,
-  "released": "2026-12-05",
+  "revision": "r7.8",
+  "seq": 708,
+  "released": "2026-12-06",
   "release": {
     "path": "/ios/存入 KeepEssence.shortcut",
-    "bytes": 82046,
-    "sha256": "44871599ddc6bd6fbf9f1351d5ac8157b3ecf3927a9d700bf3e2f984fc188bf7"
+    "bytes": 23182,
+    "sha256": "74b61ab5bf0c6ba433b8401663200e5fe0d670a37804f7231a5e5b74c49adef3"
   },
-  "debug": {
-    "path": "/ios/存入 KeepEssence 调试.shortcut",
-    "bytes": 86169,
-    "sha256": "ac9da573c0dcf17e00bb6e6783146b682ba91e5f779cfda88e870ec18ef26233"
-  },
+  "way": "web",
   "notes": {
     "zh": [
-      "没开 iCloud 云盘的手机上也能用了。"
+      "每次存完，都会打开一页告诉你存上了没有。"
     ],
     "en": [
-      "Works on phones without iCloud Drive too."
+      "After each save, a page opens to tell you whether it was saved."
     ]
   }
 }
