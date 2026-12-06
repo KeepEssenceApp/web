@@ -2276,7 +2276,42 @@ def handed(actions):
     return names, results
 
 
-def check(workflow, variant):
+# A Chinese character, or a mark only Chinese writing uses. (U+3000, the wide blank after an address,
+# is none: both languages have it there.)
+CHINESE = re.compile("[\u3400-\u4dbf\u4e00-\u9fff「」『』，。：；！？、《》（）]")
+# What a person can read that follows the phone's language: everything in SAY, and these pairs.
+PAIRS = {
+    "menu_title": (MENU_TITLE, MENU_TITLE_EN), "menu_continue": (MENU_GO, MENU_GO_EN), "menu_skip": (MENU_SKIP, MENU_SKIP_EN),
+    "key_note": (KEY_NOTE, KEY_NOTE_EN), "device_name": (DEVICE_NAME["zh"], DEVICE_NAME["en"]),
+    "ask_title": (ASK_TITLE, ASK_TITLE_EN), "ask_clipboard_line": (ASK_CLIP, ASK_CLIP_EN), "ask_option_clipboard_link": (MENU_LINK, MENU_LINK_EN),
+    "ask_option_screen": (MENU_SCREEN, MENU_SCREEN_EN), "ask_option_cancel": (MENU_CANCEL, MENU_CANCEL_EN),
+}
+# What is written into the shortcut and cannot follow the language: both lines together, Chinese first.
+TOGETHER = {"comment_how_to_change": (HOW_TO_CHANGE, HOW_TO_CHANGE_EN), "description": (ABOUT, ABOUT_EN)}
+
+
+def spoken(actions):
+    """The keys of SAY and PAIRS a build can show: found by their Chinese and English standing together as `pick`
+    writes them, or (menus) each in its own menu."""
+    texts = {text for action in actions for text in strings(action["WFWorkflowActionParameters"])}
+    used = [key for key, (zh, en) in SAY.items() if zh + BOTH + en in texts]
+    used += [key for key, (zh, en) in PAIRS.items() if zh + BOTH + en in texts or any(zh in text for text in texts) and any(en in text for text in texts)]
+    return used
+
+
+def box_table(variant="release"):
+    """Every sentence this build can show, in both languages, as a table for the tester to tick (c7446734014)."""
+    used = spoken(build(variant=variant)["WFWorkflowActions"])
+    rows = ["| key | 中文 | English |", "| --- | --- | --- |"]
+    for key in used:
+        zh, en = SAY.get(key) or PAIRS[key]
+        rows.append("| `" + key + "` | " + zh.replace("\n", "<br>") + " | " + en.replace("\n", "<br>") + " |")
+    for key, (zh, en) in TOGETHER.items():
+        rows.append("| `" + key + "` (both lines together) | " + zh + " | " + en + " |")
+    return rows
+
+
+def check(workflow, variant, pinned=None):
     """What must hold for a build to be written. Returns the lines of the report; raises on a failure."""
     actions = workflow["WFWorkflowActions"]
     kinds = {}
@@ -2331,6 +2366,47 @@ def check(workflow, variant):
                 reached[kind] = params["UUID"] in results
                 if reached[kind] and not allowed:
                     problems.append(f"what the run is handed can get to {kind}" + (f" through {', '.join(used)}" if used else " (it stands inside a look at it)"))
+    # Two languages, no exception (c7446734014, c7447155134). Class 甲, what follows the phone's
+    # language: each sentence has its Chinese and its English, and the English holds no Chinese.
+    for key, (zh, en) in {**SAY, **PAIRS}.items():
+        if not zh.strip() or not en.strip():
+            problems.append(f"{key}: a language is missing")
+        if CHINESE.search(en):
+            problems.append(f"{key}: the English holds Chinese: {en}")
+        if not CHINESE.search(zh) and key not in ("end_row_link",):
+            problems.append(f"{key}: the Chinese holds no Chinese: {zh}")
+        if sorted(re.findall(r"\{[A-Za-z]+\}", zh)) != sorted(re.findall(r"\{[A-Za-z]+\}", en)):
+            problems.append(f"{key}: the two languages do not hold the same things to fill in")
+    # Class 乙, written into the shortcut: both lines in one action, Chinese first, no Chinese in the English line.
+    comments = [action["WFWorkflowActionParameters"]["WFCommentActionText"] for action in actions if action["WFWorkflowActionIdentifier"].endswith(".comment")]
+    for key, (zh, en) in TOGETHER.items():
+        if variant == "debug" and key == "description":
+            continue
+        if f"{zh}\n{en}" not in comments or CHINESE.search(en):
+            problems.append(f"{key}: the Chinese line and the English line are not together in one comment")
+    # The language is asked of the phone, once. A build that is told it is for tests only.
+    probes = [action for action in actions if action["WFWorkflowActionIdentifier"].endswith(".format.date")
+              and action["WFWorkflowActionParameters"].get("WFDateFormat") == "EEEE"]
+    if len(probes) != (0 if pinned else 1):
+        problems.append(f"the language is asked {len(probes)} time(s)" + (" in a build that is told its language" if pinned else ", must be once"))
+    # After a box that ends a run only the files that say "this was said once" are written: nothing
+    # is read, queue.txt is not written (c7446546656). The one box that does not end its run is the
+    # count after 「拒绝」, which stands before the new code is asked for.
+    for index, action in enumerate(actions):
+        # (显示每一步 shows its own box of what the run did, also before the approval page opens: not checked.)
+        if variant == "debug" or not action["WFWorkflowActionIdentifier"].endswith(".alert"):
+            continue
+        after = []
+        for later in actions[index + 1:]:
+            after.append(later)
+            if later["WFWorkflowActionIdentifier"].endswith(".exit"):
+                break
+        names = {text for later in after for text in strings(later["WFWorkflowActionParameters"]) if text.endswith((".txt", ".jpg"))}
+        kinds_after = {later["WFWorkflowActionIdentifier"].removeprefix("is.workflow.actions.") for later in after}
+        if any(SAY["refusal_count"][0] + BOTH in text for k in range(1, 14) for text in strings(actions[index - k]["WFWorkflowActionParameters"])):
+            continue
+        if kinds_after & {"documentpicker.open", "downloadurl", "openurl", "alert", "choosefrommenu"} or names - {f"{MARK_WAITING}.txt", f"{MARK_DEFAULT}.txt"}:
+            problems.append(f"after the box at action {index} something else than the said-once files follows: {sorted(kinds_after)} {sorted(names)}")
     report = [f"{variant}: {len(actions)} actions; notification = {kinds.get('notification', 0)}; "
               f"documentpicker.save = {kinds.get('documentpicker.save', 0)}; openurl = {len(opened)}; "
               f"downloadurl = {kinds.get('downloadurl', 0)}; alert = {kinds.get('alert', 0)}; choosefrommenu (menus) = "
@@ -2339,6 +2415,12 @@ def check(workflow, variant):
     report.append(f"{variant}: what the run is handed can get to the request: {'yes' if reached.get('downloadurl') else 'no'}; "
                   f"to the approval page's address: {'yes' if reached.get('openurl') else 'no'}")
     report.append(f"{variant}: WFWorkflowTypes = {workflow['WFWorkflowTypes']}; WFWorkflowInputContentItemClasses = {workflow['WFWorkflowInputContentItemClasses']}")
+    used = spoken(actions)
+    unused = [key for key in SAY if key not in used]
+    report.append(f"{variant}: sentences in two languages: {len(SAY) + len(PAIRS)} checked, {len(used)} can be shown by this build, "
+                  f"{len(TOGETHER) - (variant == 'debug')} written with both lines together; in the table and not built: {', '.join(unused) or 'none'}")
+    if pinned:
+        report.append(f"{variant}: TEST ONLY: this build does not ask the phone for its language, it is told {pinned}. Never signed, never leaves this Mac.")
     if problems:
         raise ValueError(f"{variant}: " + "; ".join(problems))
     return report
@@ -2435,6 +2517,10 @@ if __name__ == "__main__":
     parser.add_argument("--test-host", metavar="ORIGIN",
                         help="TEST ONLY, never for a user: build for a stand-in on this Mac (http://127.0.0.1:<port>) and print "
                              "every place where this build differs from the one for --origin")
+    parser.add_argument("--pin-language", choices=("zh", "en"),
+                        help="TEST ONLY, never for a user: the build does not ask the phone for its language and takes this one")
+    parser.add_argument("--box-table", action="store_true",
+                        help="Build nothing: print every sentence the build can show, Chinese and English, as a table")
     parser.add_argument("--latest", action="store_true",
                         help="Build nothing: write latest.json (the output) for the two signed files in the same folder")
     parser.add_argument("--check", action="store_true",
@@ -2466,7 +2552,12 @@ if __name__ == "__main__":
         parser.error("--origin must be an HTTPS origin with no account information, path, query or fragment")
     if args.test_host and not re.fullmatch(r"http://127\.0\.0\.1:[0-9]{2,5}", args.test_host):
         parser.error("--test-host is a stand-in on this Mac only: http://127.0.0.1:<port>")
+    if args.pin_language and not args.test_host:
+        parser.error("--pin-language goes with --test-host: a build that is told its language is for a stand-in on this Mac only")
     variant = "release" if args.variant == "silent" else args.variant
+    if args.box_table:
+        print("\n".join(box_table(variant)))
+        sys.exit(0)
     formal = build(args.origin.rstrip("/"), variant, args.revision)
     try:
         print("\n".join(check(formal, variant)))
@@ -2474,11 +2565,13 @@ if __name__ == "__main__":
         sys.exit(f"not built: {problem}")
     workflow = formal
     if args.test_host:
-        workflow = build(args.test_host, variant, args.revision)
-        check(workflow, variant)
+        workflow = build(args.test_host, variant, args.revision, args.pin_language)
+        print("\n".join(check(workflow, variant, args.pin_language)[-2 if args.pin_language else len(formal["WFWorkflowActions"]):]))
         print(f"TEST ONLY build for {args.test_host}. Places where it differs from the build for {args.origin}:")
         seen = 0
-        for place, formal_value, test_value in differences(formal, workflow):
+        # A build that is told its language is compared with the formal build told the same: the host is still the only difference.
+        reference = build(args.origin.rstrip("/"), variant, args.revision, args.pin_language) if args.pin_language else formal
+        for place, formal_value, test_value in differences(reference, workflow):
             seen += 1
             print(f"  {place}\n    formal: {formal_value!r}\n    test:   {test_value!r}")
             # The only difference allowed is the origin itself, wherever it is written.
