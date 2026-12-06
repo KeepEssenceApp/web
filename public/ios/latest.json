@@ -1,24 +1,24 @@
 {
   "schema": 1,
-  "revision": "r7.5",
-  "seq": 705,
-  "released": "2026-12-05",
+  "revision": "r7.6",
+  "seq": 706,
+  "released": "2026-12-06",
   "release": {
     "path": "/ios/存入 KeepEssence.shortcut",
-    "bytes": 82046,
-    "sha256": "44871599ddc6bd6fbf9f1351d5ac8157b3ecf3927a9d700bf3e2f984fc188bf7"
+    "bytes": 140913,
+    "sha256": "b8651988f9ebabbf510e0b793f68beb08ba81694a2851816aebe26bbadcf1718"
   },
   "debug": {
-    "path": "/ios/存入 KeepEssence 调试.shortcut",
-    "bytes": 86169,
-    "sha256": "ac9da573c0dcf17e00bb6e6783146b682ba91e5f779cfda88e870ec18ef26233"
+    "path": "/ios/存入 KeepEssence（显示每一步）.shortcut",
+    "bytes": 144727,
+    "sha256": "aea273e946b2c3b7d1244e71d35fc6555d47fe976a2f4e0afb7f3bca2eb830b4"
   },
   "notes": {
     "zh": [
-      "没开 iCloud 云盘的手机上也能用了。"
+      "没存完的会自己补上：下次存东西时一起存进去。"
     ],
     "en": [
-      "Works on phones without iCloud Drive too."
+      "Anything that could not be saved goes in with the next thing you save."
     ]
   }
 }

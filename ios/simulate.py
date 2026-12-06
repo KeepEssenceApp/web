@@ -1,0 +1,1002 @@
+#!/usr/bin/env python3
+"""The builder's simulation: runs the action list `ios/build.py` builds, action by action, against
+a phone and a core that exist only in this script, and checks what each case must leave behind.
+
+It is not an iPhone. It knows the actions the shortcut uses and nothing of iOS's own boxes
+(folder, save to file, connect); what iOS does is measured on a simulator and on a phone. What it
+does show is the shortcut's own logic: what is written and in which order, what is sent while the
+phone holds no permission, what a refusal takes out, which box a run ends with.
+
+    python3.11 ios/simulate.py            # every case, both shortcuts; exit 1 when one fails
+    python3.11 ios/simulate.py -v name    # one case, with what each run did
+"""
+import datetime
+import hashlib
+import importlib.util
+import json
+import random
+import re
+import sys
+from pathlib import Path
+from urllib.parse import parse_qs, quote, unquote, urlsplit
+
+spec = importlib.util.spec_from_file_location("ke_build", Path(__file__).with_name("build.py"))
+ke = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ke)
+
+ORIGIN = ke.PRODUCTION
+
+
+# ------------------------------------------------------------------------------ values
+class File:
+    def __init__(self, name, data):
+        self.name, self.data = name, data if isinstance(data, bytes) else str(data).encode("utf-8")
+
+
+def as_text(value):
+    if value is None:
+        return ""
+    if isinstance(value, File):
+        return value.data.decode("utf-8", "replace")
+    if isinstance(value, list):
+        return "\n".join(as_text(v) for v in value)
+    if isinstance(value, (dict,)):
+        return json.dumps(value, ensure_ascii=False)
+    return str(value)
+
+
+def has_value(value):
+    """What Shortcuts' "has any value" says. A text that is empty still has a value, and so does the
+    empty answer of a request (iOS 26.0 and 27.0 simulators); only nothing at all has none."""
+    return value is not None and value != []
+
+
+def pattern(icu):
+    """An ICU pattern as Python reads it: \\z is \\Z, \\Q…\\E is the text itself."""
+    out, rest = "", icu
+    while r"\Q" in rest:
+        before, _, after = rest.partition(r"\Q")
+        quoted, _, rest = after.partition(r"\E")
+        out += before + re.escape(quoted)
+    out += rest
+    return out.replace(r"\z", r"\Z")
+
+
+def replacement(icu):
+    return re.sub(r"\$([0-9])", r"\\g<\1>", icu.replace("\\", "\\\\"))
+
+
+# ------------------------------------------------------------------------------ the core
+class Core:
+    """As much of core v1.24.1 as the shortcut talks to (src/handlers/devices.ts, items.ts, assets.ts)."""
+    def __init__(self):
+        self.codes, self.credentials, self.items, self.assets, self.answers = {}, {}, [], {}, {}
+        self.requests = []          # every request the phone made: (method, path, authorised, body)
+        self.script = []            # (test(method, path, body) → bool, answer text): forced answers
+        self.rng = random.Random(7)
+        self.over_quota = False
+
+    def token(self, prefix):
+        return prefix + "".join(self.rng.choice("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789_-") for _ in range(43))
+
+    @staticmethod
+    def error(code):
+        return json.dumps({"error": {"code": code, "message": code}})
+
+    # what a person does on the approval page
+    def allow(self, code):
+        assert self.codes[code]["status"] == "pending", f"{code} is {self.codes[code]['status']}, cannot be allowed"
+        self.codes[code]["status"] = "approved"
+
+    def deny(self, code):
+        assert self.codes[code]["status"] == "pending", f"{code} is {self.codes[code]['status']}, cannot be refused"
+        self.codes[code]["status"] = "denied"
+
+    def expire(self, code):
+        if self.codes[code]["status"] == "pending":
+            self.codes[code]["status"] = "expired"
+
+    def revoke_all(self):
+        self.credentials.clear()
+
+    def urls(self):
+        """What is in the account: the addresses of the links, `image` for a picture; in no order."""
+        return sorted(item["url"] if item["kind"] == "link" else "image" for item in self.items)
+
+    def http(self, method, url, headers, body, file):
+        parts = urlsplit(url)
+        assert f"{parts.scheme}://{parts.netloc}" == ORIGIN, f"a request left for {url}"
+        path = parts.path
+        bearer = (headers.get("Authorization") or "").removeprefix("Bearer ")
+        self.requests.append((method, path, bearer in self.credentials, body if body is not None else (len(file.data) if file else None)))
+        for test, answer in self.script:
+            if test(method, path, body):
+                return answer
+        if path == "/v1/device-codes" and method == "POST":
+            code = "-".join("".join(self.rng.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(3)) for _ in range(2))
+            self.codes[code] = {"secret": self.token("kp_"), "status": "pending", "name": body.get("device_name")}
+            return json.dumps({"code": code, "poll_secret": self.codes[code]["secret"], "expires_at": "…", "approve_url": f"{ORIGIN}/approve?code={code}"})
+        found = re.fullmatch(r"/v1/device-codes/([A-Z0-9-]+)", path)
+        if found and method == "GET":
+            row = self.codes.get(found[1])
+            if not row:
+                return self.error("gone")
+            if bearer != row["secret"]:
+                return self.error("unauthorized")
+            if row["status"] == "denied":
+                return json.dumps({"status": "denied"})
+            if row["status"] in ("used", "expired"):
+                return self.error("gone")
+            if row["status"] == "pending":
+                return json.dumps({"status": "pending"})
+            row["status"] = "used"
+            credential = self.token("kd_")
+            self.credentials[credential] = True
+            return json.dumps({"status": "approved", "grant": {"credential": credential, "device": {"id": "dev_1", "tier": "save"}, "user": {"id": "usr_1"}}})
+        found = re.fullmatch(r"/v1/uploads/(fil_[0-9]+)", path)
+        if found and method == "PUT":
+            asset = self.assets.get(found[1])
+            if not asset or parse_qs(parts.query).get("sig") != ["s"]:
+                return self.error("unauthorized")
+            if asset["status"] != "pending":
+                return self.error("conflict")
+            asset["data"] = file.data
+            # The signature is the credential of this one request.
+            self.requests[-1] = (method, path, True, len(file.data))
+            return ""
+        if bearer not in self.credentials:
+            return self.error("unauthorized")
+        if path == "/v1/assets" and method == "POST":
+            if body["bytes"] > 3145728:
+                return self.error("too_large")
+            for asset_id, asset in self.assets.items():
+                if asset["sha"] == body["sha256"] and asset["status"] == "stored":
+                    return json.dumps({"asset_id": asset_id, "status": "stored"})
+            asset_id = f"fil_{len(self.assets) + 1}"
+            if self.over_quota:
+                self.assets[asset_id] = {"sha": body["sha256"], "bytes": body["bytes"], "status": "over_quota"}
+                return json.dumps({"asset_id": asset_id, "status": "over_quota"})
+            self.assets[asset_id] = {"sha": body["sha256"], "bytes": body["bytes"], "status": "pending"}
+            return json.dumps({"asset_id": asset_id, "status": "upload", "upload_url": f"{ORIGIN}/v1/uploads/{asset_id}?u=usr_1&exp=1&sig=s", "expires_at": "…"})
+        found = re.fullmatch(r"/v1/assets/(fil_[0-9]+)/complete", path)
+        if found and method == "POST":
+            asset = self.assets.get(found[1])
+            if not asset:
+                return self.error("not_found")
+            if asset["status"] == "stored":
+                return ""
+            if "data" not in asset:
+                return self.error("conflict")
+            if len(asset["data"]) != asset["bytes"] or hashlib.sha256(asset["data"]).hexdigest() != asset["sha"]:
+                return self.error("conflict")
+            if not asset["data"].startswith(b"\xff\xd8"):
+                return self.error("unsupported_type")
+            asset["status"] = "stored"
+            return ""
+        if path == "/v1/items" and method == "POST":
+            key = headers.get("Idempotency-Key")
+            if not key:
+                return self.error("idempotency_key_required")
+            if key in self.answers:
+                return self.answers[key]
+            if body["kind"] == "link":
+                port = urlsplit(body["url"]).netloc.rpartition(":")[2]
+                if port.isdigit() and int(port) > 65535:
+                    return self.error("bad_request")
+                for item in self.items:
+                    if item["kind"] == "link" and item["url"] == body["url"]:
+                        answer = json.dumps({"status": "duplicate", "item_id": item["id"], "message_key": "duplicate"})
+                        break
+                else:
+                    self.items.append({"id": f"itm_{len(self.items) + 1}", "kind": "link", "url": body["url"]})
+                    answer = json.dumps({"status": "saved", "item_id": self.items[-1]["id"], "message_key": "saved"})
+            else:
+                asset = self.assets.get(body["asset_id"])
+                if not asset or asset["status"] != "stored":
+                    return self.error("bad_request")
+                self.items.append({"id": f"itm_{len(self.items) + 1}", "kind": "image", "sha": asset["sha"]})
+                answer = json.dumps({"status": "saved", "item_id": self.items[-1]["id"], "message_key": "saved", "image_stored": True})
+            self.answers[key] = answer
+            return answer
+        return self.error("not_found")
+
+
+# ------------------------------------------------------------------------------ the phone
+class Ended(Exception):
+    """The run is over: Exit, Stop and Output, iOS stopping it, or a menu that was dismissed."""
+    def __init__(self, why, output=None):
+        super().__init__(why)
+        self.why, self.output = why, output
+
+
+class Run:
+    """What one run did, as a person and the phone's files saw it."""
+    def __init__(self):
+        self.boxes, self.menus, self.opened, self.writes, self.requests, self.ended = [], [], [], [], [], ""
+        self.wrote_after_last_box = False
+        self.queue_written_after_a_box = False
+        self.had_credential = False
+
+    def __repr__(self):
+        return (f"ended: {self.ended}\n  menus: {self.menus}\n  boxes: {self.boxes}\n  opened: {self.opened}\n"
+                f"  writes: {self.writes}\n  requests: {[(m, p, a) for m, p, a, _ in self.requests]}")
+
+
+class Phone:
+    def __init__(self, core, variant="release"):
+        self.core, self.variant = core, variant
+        self.workflow = ke.build(ORIGIN, variant)
+        self.tree = parse(self.workflow["WFWorkflowActions"])
+        self.files = {}
+        self.clipboard = ""
+        self.online = True
+        self.chinese = True
+        self.now = datetime.datetime(2026, 12, 6, 9, 30, 0)
+        self.rng = random.Random(11)
+        self.shots = 0
+        self.menu_answers = []      # for each menu in turn: an item's title, or None (tapped outside / swiped away)
+        self.cut_after_writes = None  # iOS stops the run after this many writes (None: never)
+        self.lose_input = 0         # the next n runs the shortcut starts on itself get no input
+        self.boxes_allowed = 1      # boxes a run may show besides the one after a refusal
+        self.input_lost = False     # the case where a run the shortcut started on itself got no input
+        self.saves_that_fail = {}   # file name → how many times its Save File still ends without a file and without an error
+
+    # --- what a person does
+    def share(self, url, **how):
+        return self.start(url, **how)
+
+    def tap(self, **how):
+        """Back Tap, the Action button, a tap in the Shortcuts app: nothing is handed over."""
+        return self.start(None, **how)
+
+    def run_back(self, code, **how):
+        """What the approval page does after 「允许」."""
+        return self.start(f"keepessence-approve:{code}", **how)
+
+    def start(self, given, menu=(), cut_after_writes=None):
+        self.menu_answers = list(menu)
+        self.cut_after_writes = cut_after_writes
+        self.run = Run()
+        before = len(self.core.requests)
+        had_credential = re.match(ke.CREDENTIAL.replace(r"\z", r"\Z"), self.read("device.txt") or "") is not None
+        try:
+            execute(self, self.tree, {}, {}, given, self.run)
+            self.run.ended = "the last action"
+        except Ended as end:
+            self.run.ended = end.why
+        self.run.requests = self.core.requests[before:]
+        self.run.had_credential = had_credential
+        check_run(self, self.run)
+        self.now += datetime.timedelta(minutes=1)
+        return self.run
+
+    # --- the files
+    def read(self, name):
+        data = self.files.get(f"{ke.FOLDER}/{name}")
+        return None if data is None else data.decode("utf-8", "replace")
+
+    def records(self):
+        queue = self.read("queue.txt")
+        if queue is None:
+            return []
+        return [line for line in queue.split("\n")[2:] if line]
+
+    def queued(self):
+        """What waits on the phone: the address of a link, `screen` for a picture."""
+        return [line.split(" ")[-1] if line.split(" ")[-1].startswith("http") else "screen" for line in self.records()]
+
+
+def parse(actions):
+    """The flat action list as blocks (the builder's own reading of it)."""
+    return ke.blocks(actions)
+
+
+def execute(phone, nodes, outputs, variables, given, run, nested=False):
+    def ref(reference):
+        kind = reference.get("Type")
+        if kind == "ActionOutput":
+            return outputs.get(reference["OutputUUID"])
+        if kind == "Variable":
+            return variables.get(reference["VariableName"])
+        if kind == "ExtensionInput":
+            return given
+        raise AssertionError(f"a reference of an unknown kind: {reference}")
+
+    def value(parameter):
+        """A parameter as the action gets it: a text with its variables filled in, or the thing itself."""
+        if isinstance(parameter, dict) and parameter.get("WFSerializationType") == "WFTextTokenString":
+            string, places = parameter["Value"]["string"], parameter["Value"]["attachmentsByRange"]
+            units = string.encode("utf-16-le")
+            out, last = "", 0
+            for place in sorted(places, key=lambda p: int(p[1:].split(",")[0])):
+                at = int(place[1:].split(",")[0])
+                out += units[last * 2:at * 2].decode("utf-16-le") + as_text(ref(places[place]))
+                last = at + 1
+            return out + units[last * 2:].decode("utf-16-le")
+        if isinstance(parameter, dict) and parameter.get("WFSerializationType") == "WFTextTokenAttachment":
+            return ref(parameter["Value"])
+        if isinstance(parameter, dict) and parameter.get("WFSerializationType") == "WFDictionaryFieldValue":
+            out = {}
+            for item in parameter["Value"]["WFDictionaryFieldValueItems"]:
+                inner = value(item["WFValue"])
+                out[value(item["WFKey"])] = int(inner) if item["WFItemType"] == 3 else inner
+            return out
+        return parameter
+
+    def wrote(name):
+        run.writes.append(name)
+        run.wrote_after_last_box = bool(run.boxes)
+        if run.boxes and name.startswith("queue.txt"):
+            run.queue_written_after_a_box = True
+        if phone.cut_after_writes is not None and len(run.writes) >= phone.cut_after_writes and not nested:
+            raise Ended("iOS stopped the run (cut for the case)")
+
+    def act(action):
+        kind = action["WFWorkflowActionIdentifier"].removeprefix("is.workflow.actions.")
+        p = action["WFWorkflowActionParameters"]
+        out = None
+        if kind in ("comment", "nothing"):
+            pass
+        elif kind == "gettext":
+            out = value(p["WFTextActionText"])
+        elif kind == "setvariable":
+            variables[p["WFVariableName"]] = value(p["WFInput"])
+        elif kind == "text.match":
+            found = [m.group(0) for m in re.finditer(pattern(value(p["WFMatchTextPattern"])), value(p["text"]))]
+            out = found or None
+        elif kind == "text.replace":
+            text = value(p["WFInput"])
+            if p.get("WFReplaceTextRegularExpression"):
+                out = re.sub(pattern(value(p["WFReplaceTextFind"])), replacement(value(p["WFReplaceTextReplace"])), text)
+            else:
+                out = text.replace(value(p["WFReplaceTextFind"]), value(p["WFReplaceTextReplace"]))
+        elif kind == "alert":
+            run.boxes.append((value(p.get("WFAlertActionTitle", "")), value(p["WFAlertActionMessage"])))
+            run.wrote_after_last_box = False
+        elif kind == "exit":
+            raise Ended("exit")
+        elif kind == "output":
+            raise Ended("output", value(p["WFOutput"]))
+        elif kind == "documentpicker.open":
+            name = value(p["WFGetFilePath"])
+            data = phone.files.get(name)
+            out = None if data is None else File(name.rpartition("/")[2], data)
+        elif kind == "setitemname":
+            inner = value(p["WFInput"])
+            out = File(value(p["WFName"]), inner.data if isinstance(inner, File) else as_text(inner))
+        elif kind == "documentpicker.save":
+            inner = value(p["WFInput"])
+            name = value(p["WFFileDestinationPath"])
+            if phone.saves_that_fail.get(name.rpartition("/")[2], 0) > 0:
+                # Seen on the iOS 27.0 simulator: Save File ends without a file and without an error.
+                phone.saves_that_fail[name.rpartition("/")[2]] -= 1
+                out = None
+            else:
+                phone.files[name] = inner.data if isinstance(inner, File) else as_text(inner).encode("utf-8")
+                out = File(name.rpartition("/")[2], phone.files[name])
+            if not nested:
+                wrote(name.rpartition("/")[2] + (" (its own Save File)" if out else " (its own Save File, NOT SAVED)"))
+        elif kind == "urlencode":
+            text = value(p["WFInput"])
+            out = unquote(text) if p["WFEncodeMode"] == "Decode" else quote(text, safe="-._~")
+        elif kind == "runworkflow":
+            assert p["WFWorkflow"]["isSelf"], "the shortcut runs nothing but itself"
+            order = as_text(value(p["WFInput"]))
+            handed = order
+            if phone.lose_input:
+                phone.lose_input -= 1
+                handed = None
+            named = re.match(r"keepessence-write:[0-9]{27}%0A([a-z0-9.]+)%0A", order)
+            inner = Run()
+            try:
+                execute(phone, phone.tree, {}, {}, handed, inner, nested=True)
+            except Ended as end:
+                out = end.output
+            run.boxes += inner.boxes
+            run.menus += inner.menus
+            run.opened += inner.opened
+            wrote((named[1] if named else "?") + ("" if out == ke.RECEIPT else " (NO RECEIPT)"))
+        elif kind == "date":
+            out = phone.now
+        elif kind == "format.date":
+            if p["WFDateFormat"] == "EEEE":
+                out = ("星期" + "一二三四五六日"[phone.now.weekday()]) if phone.chinese else phone.now.strftime("%A")
+            else:
+                assert p["WFDateFormat"] == "yyyy-MM-dd HH:mm:ss"
+                out = phone.now.strftime("%Y-%m-%d %H:%M:%S")
+        elif kind == "number.random":
+            out = phone.rng.randint(p["WFRandomNumberMinimum"], p["WFRandomNumberMaximum"])
+        elif kind == "getclipboard":
+            out = phone.clipboard
+        elif kind == "takescreenshot":
+            phone.shots += 1
+            out = File("Screenshot.png", b"\xff\xd8 screen %d" % phone.shots)
+        elif kind == "image.convert":
+            inner = value(p["WFInput"])
+            out = File("Screenshot.jpeg", inner.data) if isinstance(inner, File) else None
+        elif kind == "properties.files":
+            out = len(value(p["WFInput"]).data)
+        elif kind == "format.filesize":
+            out = str(value(p["WFFileSize"]))
+        elif kind == "hash":
+            out = hashlib.sha256(value(p["WFInput"]).data).hexdigest().upper()
+        elif kind == "detect.dictionary":
+            try:
+                out = json.loads(as_text(value(p["WFInput"])))
+            except ValueError:
+                out = None
+        elif kind == "getvalueforkey":
+            inner = value(p["WFInput"])
+            out = inner.get(p["WFDictionaryKey"]) if isinstance(inner, dict) else None
+        elif kind == "downloadurl":
+            if not phone.online:
+                raise Ended("iOS stopped the run: no connection (iPhone's own words)")
+            # The one request action: the method is a variable, the body is sent as a file, and a
+            # JSON text with its Content-Type is a JSON body to the core. A GET sends no body.
+            method = as_text(value(p.get("WFHTTPMethod", "GET")))
+            headers = value(p.get("WFHTTPHeaders")) or {}
+            payload = value(p["WFRequestVariable"]) if p.get("WFHTTPBodyType") == "File" else None
+            body = file = None
+            if method != "GET" and headers.get("Content-Type") == "application/json" and as_text(payload):
+                body = json.loads(as_text(payload))
+            elif method != "GET" and payload is not None:
+                file = payload if isinstance(payload, File) else File("body", as_text(payload))
+            out = phone.core.http(method, value(p["WFURL"]), headers, body, file)
+        elif kind == "openurl":
+            run.opened.append(value(p["WFInput"]))
+        else:
+            raise AssertionError(f"an action this script does not know: {kind}")
+        outputs[p["UUID"]] = out
+
+    def holds(action):
+        p = action["WFWorkflowActionParameters"]
+        left = ref(p["WFInput"]["Variable"]["Value"])
+        condition = p["WFCondition"]
+        if condition == 100:
+            return has_value(left)
+        if condition == 101:
+            return not has_value(left)
+        right = value(p.get("WFConditionalActionString", ""))
+        if condition == 4:
+            return as_text(left) == right
+        if condition == 5:
+            return as_text(left) != right
+        if condition == 99:
+            return right in as_text(left)
+        raise AssertionError(f"a condition this script does not know: {condition}")
+
+    def walk(nodes):
+        for kind, action, parts in nodes:
+            if kind == "action":
+                act(action)
+            elif kind == "conditional":
+                if holds(action):
+                    walk(parts[0][1])
+                elif len(parts) > 1:
+                    walk(parts[1][1])
+            elif kind == "repeat.count":
+                for _ in range(action["WFWorkflowActionParameters"]["WFRepeatCount"]):
+                    walk(parts[0][1])
+            elif kind == "choosefrommenu":
+                p = action["WFWorkflowActionParameters"]
+                run.menus.append((value(p["WFMenuPrompt"]), list(p["WFMenuItems"])))
+                assert phone.menu_answers, f"a menu the case did not expect: {run.menus[-1]}"
+                answer = phone.menu_answers.pop(0)
+                if answer is None:
+                    raise Ended("the menu was dismissed: iOS stopped the run")
+                assert answer in p["WFMenuItems"], f"{answer!r} is not on the menu {p['WFMenuItems']}"
+                # The blocks follow their openers: parts[i] closes with the case that opens parts[i + 1].
+                titles = [None] + [closer.get("WFMenuItemTitle") for _, _, closer in parts[:-1]]
+                walk(parts[titles.index(answer)][1])
+
+    walk(nodes)
+
+
+APPROVAL_ADDRESS = re.compile(
+    re.escape(ORIGIN) + r"/approve\?code=[A-Z0-9]{3}-[A-Z0-9]{3}&from=shortcut&name=[%0-9A-F.a-zA-Z_-]+&v=706(&k=(link|image))?(&again=1)?(&keep=1)?")
+# What the one request action may be asked to send, and nothing else.
+REQUESTS = re.compile(r"(POST /v1/device-codes|GET /v1/device-codes/[A-Z0-9-]+|POST /v1/assets|PUT /v1/uploads/fil_[0-9]+|"
+                      r"POST /v1/assets/fil_[0-9]+/complete|POST /v1/items)")
+
+
+def check_run(phone, run):
+    """What holds for every run, whatever the case."""
+    # While the phone holds no permission, nothing of the queue is sent: only the two calls about
+    # the code, the first with fixed words (internal-qa#155 c7443969756).
+    for method, path, authorised, body in run.requests:
+        assert REQUESTS.fullmatch(f"{method} {path}"), f"a request nobody asked for: {method} {path}"
+        if authorised:
+            continue
+        if (method, path) == ("POST", "/v1/device-codes"):
+            assert body == {"device_name": ke.DEVICE_NAME["zh" if phone.chinese else "en"], "client": "shortcut", "requested_tier": "save"}, body
+        elif method == "GET" and re.fullmatch(r"/v1/device-codes/[A-Z0-9-]+", path):
+            assert body is None
+        else:
+            # A request with a credential the server no longer takes is the one that finds that out.
+            assert run.had_credential, f"sent without a permission: {method} {path}"
+    for address in run.opened:
+        assert APPROVAL_ADDRESS.fullmatch(address), f"the approval address carries more than flags: {address}"
+    assert len(run.opened) <= 1
+    if phone.variant == "release":
+        counts = [box for box in run.boxes if box[1].startswith(ke.REFUSED_COUNT.split("￼")[0])]
+        assert len(run.boxes) - len(counts) <= phone.boxes_allowed, f"more than one box in a run: {run.boxes}"
+        assert all(title == "" for title, _ in run.boxes)
+        # After a box the person has to tap, queue.txt is not written again.
+        if run.boxes and not phone.input_lost:
+            assert not run.queue_written_after_a_box, f"queue.txt written after a box: {run.writes}"
+        # Write first, then show: nothing is written after the box a run ends with.
+        if run.boxes and run.boxes[-1] not in counts and not phone.input_lost:
+            assert not run.wrote_after_last_box, f"written after the box: {run.writes}"
+    # No record is in the queue twice, and every picture a record names is there.
+    keys = [line.split(" ")[0] for line in phone.records()]
+    assert len(keys) == len(set(keys)), "one record twice in the queue"
+    for line in phone.records():
+        assert re.match(ke.RECORD.replace(r"\z", r"\Z"), line), f"not a record: {line!r}"
+
+
+# ------------------------------------------------------------------------------ the cases
+L, M, N, P, K, X = (f"https://example.org/{name}" for name in "LMNPKX")
+FIRST = "https://example.org/A-first"
+GO, SKIP = ke.MENU_GO, ke.MENU_SKIP
+CASES = {}
+
+
+def case(function):
+    CASES[function.__name__] = function
+    return function
+
+
+def code_of(run):
+    assert run.opened, f"no approval page was opened\n{run}"
+    return parse_qs(urlsplit(run.opened[0]).query)["code"][0]
+
+
+def flags(run):
+    """The flags on the approval address. The kind (k) is there only when the build puts it there."""
+    query = parse_qs(urlsplit(run.opened[0]).query)
+    assert ("k" in query) == ke.ADDRESS_KIND, query
+    return {name: query[name][0] for name in ("again", "keep") if name in query}
+
+
+def allowed_phone(core, variant):
+    """A phone that has been through first use: one link saved, the permission on it."""
+    phone = Phone(core, variant)
+    opened = phone.share(FIRST, menu=[GO])
+    core.allow(code_of(opened))
+    back = phone.run_back(code_of(opened))
+    assert phone.queued() == [] and core.urls() == [FIRST]
+    assert said(back, variant) in ([ke.SAVED_AFTER_ALLOW], None), back.boxes
+    return phone
+
+
+def said(run, variant):
+    """The sentences of a run's boxes (显示每一步 shows its own box, so only the daily one is read)."""
+    return [message for _, message in run.boxes] if variant == "release" else None
+
+
+@case
+def first_use_to_today(core, variant):
+    """Never used: share → menu 「好，继续」 → approval page → 「允许」 → the page runs the shortcut back → in Today."""
+    phone = Phone(core, variant)
+    opened = phone.share(L, menu=[GO])
+    assert [title for title, _ in opened.menus] == [ke.MENU_TITLE] and opened.menus[0][1] == [GO, SKIP]
+    assert flags(opened) == {}, flags(opened)
+    # Five writes before the page opens: the key, the record, its mark, the code with the list, the record of the run.
+    assert opened.writes == ["key.txt (its own Save File)", "queue.txt", "queue.txt", "approval.txt", "last.txt"], opened.writes
+    assert said(opened, variant) in ([], None)
+    assert core.urls() == [] and phone.queued() == [L]
+    code = code_of(opened)
+    assert phone.read("approval.txt").split("\n")[3] == phone.records()[0].split(" ")[0]
+    core.allow(code)
+    back = phone.run_back(code)
+    assert core.urls() == [L] and phone.queued() == []
+    # The run the page started says it once, to everyone, after everything is written.
+    assert said(back, variant) in ([ke.SAVED_AFTER_ALLOW], None), back.boxes
+    assert back.writes == ["device.txt", "approval.txt", "queue.txt", "last.txt"], back.writes
+    assert re.match(ke.CREDENTIAL.replace(r"\z", r"\Z"), phone.read("device.txt")) and phone.read("device.txt").endswith("\na")
+    assert phone.read("approval.txt") == "—"
+    # From now on: saved without a word, two writes of the queue and the record of the run.
+    again = phone.share(M)
+    assert core.urls() == [L, M] and phone.queued() == [] and again.menus == [] and said(again, variant) in ([], None)
+    assert again.writes == ["queue.txt", "queue.txt", "last.txt"], again.writes
+
+
+@case
+def first_use_not_now(core, variant):
+    """The menu answered 「这次先不存」, tapped outside, swiped away: nothing is written, nothing is said; the next share asks again."""
+    phone = Phone(core, variant)
+    for answer in (SKIP, None, None):
+        run = phone.share(L, menu=[answer])
+        assert phone.files == {} and run.boxes == [] and run.writes == [] and run.requests == [] and run.opened == [], run
+    opened = phone.share(L, menu=[GO])
+    core.allow(code_of(opened))
+    phone.run_back(code_of(opened))
+    assert core.urls() == [L]
+
+
+@case
+def page_closed_then_another(core, variant):
+    """「好，继续」, the approval page closed without a tap, another share: no menu, the same code, both under it; 「允许」 saves both."""
+    phone = Phone(core, variant)
+    first = phone.share(L, menu=[GO])
+    second = phone.share(M)
+    assert second.menus == [] and code_of(second) == code_of(first)
+    assert len(phone.read("approval.txt").split("\n")[3].split(" ")) == 2
+    assert "keep" not in flags(second) and "again" not in flags(second)
+    core.allow(code_of(second))
+    phone.run_back(code_of(second))
+    assert core.urls() == [L, M] and phone.queued() == []
+
+
+@case
+def only_the_key(core, variant):
+    """The folder holds key.txt and nothing else: no menu, the approval page, saved after 「允许」."""
+    phone = Phone(core, variant)
+    phone.share(L, menu=[GO], cut_after_writes=1)
+    assert sorted(phone.files) == [f"{ke.FOLDER}/key.txt"]
+    opened = phone.share(L)
+    assert opened.menus == [] and flags(opened) == {}
+    core.allow(code_of(opened))
+    phone.run_back(code_of(opened))
+    assert core.urls() == [L]
+
+
+@case
+def refused_then_another(core, variant):
+    """(r) share L → 「拒绝」 → share M → 「允许」: only M; one record taken out, no box."""
+    phone = Phone(core, variant)
+    first = phone.share(L, menu=[GO])
+    core.deny(code_of(first))
+    second = phone.share(M)
+    assert phone.queued() == [M] and said(second, variant) in ([], None), second.boxes
+    assert code_of(second) != code_of(first) and "keep" not in flags(second)
+    core.allow(code_of(second))
+    phone.run_back(code_of(second))
+    assert core.urls() == [M] and phone.queued() == []
+
+
+@case
+def refused_two_under_one_code(core, variant):
+    """(u) L, page closed; M on the same page, 「拒绝」; share N: the box says 2, then the page; 「允许」: only N."""
+    phone = Phone(core, variant)
+    first = phone.share(L, menu=[GO])
+    second = phone.share(M)
+    core.deny(code_of(second))
+    third = phone.share(N)
+    if variant == "release":
+        assert said(third, variant) == ["上次你点了「拒绝」，等着的 2 条按你的意思都没存。还想存哪一条，回去再存一次就好。"], third.boxes
+    assert phone.queued() == [N] and code_of(third) != code_of(first)
+    core.allow(code_of(third))
+    phone.run_back(code_of(third))
+    assert core.urls() == [N]
+
+
+@case
+def refused_same_address_again(core, variant):
+    """(r′) share L → 「拒绝」 → share the same L → 「允许」: L, one copy."""
+    phone = Phone(core, variant)
+    first = phone.share(L, menu=[GO])
+    core.deny(code_of(first))
+    second = phone.share(L)
+    assert phone.queued() == [L] and said(second, variant) in ([], None)
+    core.allow(code_of(second))
+    phone.run_back(code_of(second))
+    assert core.urls() == [L] and phone.queued() == []
+
+
+@case
+def refused_same_address_offline(core, variant):
+    """(r″) share L → 「拒绝」 → offline, the same L → online, share M (no box) → 「允许」: L and M."""
+    phone = Phone(core, variant)
+    first = phone.share(L, menu=[GO])
+    core.deny(code_of(first))
+    phone.online = False
+    phone.share(L)
+    phone.online = True
+    third = phone.share(M)
+    assert said(third, variant) in ([], None) and phone.queued() == [L, M], (third.boxes, phone.queued())
+    core.allow(code_of(third))
+    phone.run_back(code_of(third))
+    assert core.urls() == [L, M]
+
+
+@case
+def page_open_then_offline(core, variant):
+    """(v) L, page left open → offline P → online, 「拒绝」 on that page → share M: no box, no keep → 「允许」: P and M."""
+    phone = Phone(core, variant)
+    first = phone.share(L, menu=[GO])
+    phone.online = False
+    phone.share(P)
+    phone.online = True
+    core.deny(code_of(first))
+    third = phone.share(M)
+    assert said(third, variant) in ([], None) and "keep" not in flags(third)
+    assert phone.queued() == [P, M]
+    core.allow(code_of(third))
+    phone.run_back(code_of(third))
+    assert core.urls() == [M, P] and phone.queued() == []
+
+
+@case
+def offline_before_and_after_the_page(core, variant):
+    """(v′) offline K → online L, page left open → offline P → 「拒绝」 → share M: box 2 + 「另有一条…」, no keep → 「允许」: P and M."""
+    phone = Phone(core, variant)
+    phone.online = False
+    phone.share(K, menu=[GO])
+    phone.online = True
+    second = phone.share(L)
+    phone.online = False
+    phone.share(P)
+    phone.online = True
+    core.deny(code_of(second))
+    fourth = phone.share(M)
+    if variant == "release":
+        assert said(fourth, variant) == ["上次你点了「拒绝」，等着的 2 条按你的意思都没存。还想存哪一条，回去再存一次就好。另有一条之前存的还在，没动。"], fourth.boxes
+    assert "keep" not in flags(fourth) and phone.queued() == [P, M]
+    core.allow(code_of(fourth))
+    phone.run_back(code_of(fourth))
+    assert core.urls() == [M, P]
+
+
+@case
+def reshared_while_the_page_is_open(core, variant):
+    """Share L, page left open → share L again online (the page opens again) → 「拒绝」 → share M → 「允许」: only M; one taken out, no box."""
+    phone = Phone(core, variant)
+    first = phone.share(L, menu=[GO])
+    second = phone.share(L)
+    assert code_of(second) == code_of(first) and len(phone.records()) == 1
+    core.deny(code_of(first))
+    third = phone.share(M)
+    assert said(third, variant) in ([], None) and phone.queued() == [M]
+    core.allow(code_of(third))
+    phone.run_back(code_of(third))
+    assert core.urls() == [M]
+
+
+@case
+def lapsed_only_unmarked_clipboard(core, variant):
+    """(i) The permission lapsed, the queue holds only unmarked records, first line 「剪贴板」, no link in the clipboard:
+    no page, no code, the queue as it was to the letter; then share X: the page with again=1 and keep=1."""
+    phone = allowed_phone(core, variant)
+    phone.online = False
+    phone.share(K)
+    phone.online = True
+    core.revoke_all()
+    found_out = phone.share(L)          # the run that learns the permission is gone; L is marked, K is not
+    core.deny(code_of(found_out))
+    cleared = phone.share(M)            # takes L out; M is under the new code
+    core.deny(code_of(cleared))
+    phone.workflow["WFWorkflowActions"][1]["WFWorkflowActionParameters"]["WFTextActionText"] = "剪贴板"
+    phone.clipboard = "https://example.org/in-the-clipboard"
+    phone.tap()                         # takes M out (one, no box); the clipboard link is under a third code
+    core.deny(code_of(phone.run))
+    phone.clipboard = "nothing that is a link"
+    before, codes = phone.read("queue.txt"), len(core.codes)
+    # The start of the case: lapsed, only the unmarked K left… after one more run clears the clipboard link.
+    phone.tap()
+    start, codes = phone.read("queue.txt"), len(core.codes)
+    assert phone.queued() == [K] and " - " in phone.records()[0] and phone.read("device.txt").startswith("KE6X")
+    run = phone.tap()
+    assert run.opened == [] and len(core.codes) == codes and phone.read("queue.txt") == start
+    assert [path for _, path, _, _ in run.requests if path == "/v1/device-codes"] == []
+    if variant == "release":
+        assert said(run, variant) == [ke.NO_CLIP_LINK], run.boxes
+    opened = phone.share(X)
+    assert flags(opened) == {"again": "1", "keep": "1"}, flags(opened)
+
+
+@case
+def lapsed_only_unmarked_screen(core, variant):
+    """(ii) The same start, the default 「画面」, a run with nothing handed over: one screen, marked, under the code;
+    the page with again=1 and keep=1."""
+    phone = allowed_phone(core, variant)
+    phone.online = False
+    phone.share(K)
+    phone.online = True
+    core.revoke_all()
+    found_out = phone.share(L)
+    core.deny(code_of(found_out))
+    phone.workflow["WFWorkflowActions"][1]["WFWorkflowActionParameters"]["WFTextActionText"] = "剪贴板"
+    phone.clipboard = "nothing that is a link"
+    phone.tap()                          # takes L out; nothing of this run's: no page
+    assert phone.queued() == [K] and phone.read("device.txt").startswith("KE6X") and phone.run.opened == []
+    phone.workflow["WFWorkflowActions"][1]["WFWorkflowActionParameters"]["WFTextActionText"] = "画面"
+    opened = phone.tap()
+    assert flags(opened) == {"again": "1", "keep": "1"}, flags(opened)
+    assert phone.queued() == [K, "screen"]
+    marked = phone.records()[1].split(" ")
+    assert marked[2] == "na" and phone.read("approval.txt").split("\n")[3] == marked[0]
+    assert f"{ke.FOLDER}/screen1.jpg" in phone.files
+    # 「允许」: both go in; the permission was back, said once.
+    core.allow(code_of(opened))
+    back = phone.run_back(code_of(opened))
+    assert core.urls() == sorted([K, FIRST, "image"]), core.urls()
+    assert phone.queued() == [] and phone.files[f"{ke.FOLDER}/screen1.jpg"] == "—".encode()
+    if variant == "release":
+        assert said(back, variant) == [ke.SAVED_AFTER_ALLOW], back.boxes
+
+
+@case
+def kept_offline_goes_in_next_time(core, variant):
+    """Allowed; offline share L (iOS stops the run, the record is on the phone); online share M: both in Today, L first."""
+    phone = allowed_phone(core, variant)
+    phone.online = False
+    cut = phone.share(L)
+    assert "no connection" in cut.ended and phone.queued() == [L] and cut.boxes == []
+    phone.online = True
+    phone.share(M)
+    assert [item["url"] for item in core.items] == [FIRST, L, M] and phone.queued() == [], "the kept one goes in first"
+
+
+@case
+def server_error_is_kept_behind(core, variant):
+    """Core answers server_error for L: the record is kept and said so; the next share goes in first, L after it."""
+    phone = allowed_phone(core, variant)
+    core.script.append((lambda method, path, body: path == "/v1/items" and body.get("url") == L, core.error("server_error")))
+    run = phone.share(L)
+    assert phone.queued() == [L] and phone.records()[0].split(" ")[3] == "1"
+    if variant == "release":
+        assert said(run, variant) == [ke.KEPT], run.boxes
+    second = phone.share(M)
+    assert phone.queued() == [L] and core.urls() == sorted([FIRST, M]) and said(second, variant) in ([], None)
+    assert [path for _, path, _, _ in second.requests] == ["/v1/items", "/v1/items"]
+    assert second.requests[0][3]["url"] == M, "the record that failed before goes after this run's"
+    core.script.clear()
+    phone.share(N)
+    assert phone.queued() == [] and core.urls() == sorted([FIRST, L, M, N])
+
+
+@case
+def refused_link_is_over(core, variant):
+    """Core refuses the link (bad_request): out of the queue, the box, and the next share goes in."""
+    phone = allowed_phone(core, variant)
+    run = phone.share("https://example.com:99999/a")
+    assert phone.queued() == []
+    if variant == "release":
+        assert said(run, variant) == [ke.REFUSED_LINK], run.boxes
+    phone.share(M)
+    assert core.urls() == sorted([FIRST, M])
+
+
+@case
+def not_a_link_and_no_screen_words(core, variant):
+    """What is not a public web link is said and nothing is kept."""
+    phone = allowed_phone(core, variant)
+    run = phone.share("ftp://example.org/x")
+    assert phone.queued() == [] and len(core.items) == 1
+    if variant == "release":
+        assert said(run, variant) == [ke.NO_LINK]
+
+
+@case
+def screen_saved_and_picture_overwritten(core, variant):
+    """Allowed, nothing handed over: the screen goes through the upload and is saved; the picture on the phone is overwritten."""
+    phone = allowed_phone(core, variant)
+    run = phone.tap()
+    assert [item["kind"] for item in core.items] == ["link", "image"] and phone.queued() == []
+    assert phone.files[f"{ke.FOLDER}/screen1.jpg"] == "—".encode() and said(run, variant) in ([], None)
+    assert [path.split("/")[2] for _, path, _, _ in run.requests] == ["assets", "uploads", "assets", "items"]
+
+
+@case
+def upgrade_from_r75(core, variant):
+    """(x), by its files: r7.5 never allowed, A kept (pending.txt, KE3A code) → r7.6: share B → the page with keep=1 →
+    「拒绝」 → share C (no box) → 「允许」: A and C, not B."""
+    phone = Phone(core, variant)
+    old = core.http("POST", f"{ORIGIN}/v1/device-codes", {}, {"device_name": "KeepEssence iPhone 快捷指令", "client": "shortcut", "requested_tier": "save"}, None)
+    core.requests.clear()
+    old = json.loads(old)
+    phone.files = {
+        f"{ke.FOLDER}/key.txt": f"「存入 KeepEssence」在这部 iPhone 上自用的编号，请不要改动。\nKE5K\n{'1' * 27}".encode(),
+        f"{ke.FOLDER}/pending.txt": f"KE3Q\n{'2' * 27}\nshare\nhttps://example.org/A".encode(),
+        f"{ke.FOLDER}/approval.txt": f"KE3A\n{old['code']}\n{old['poll_secret']}".encode(),
+        f"{ke.FOLDER}/device.txt": "—".encode(),
+        f"{ke.FOLDER}/last.txt": "KE3L\n…".encode(),
+    }
+    opened = phone.share("https://example.org/B")
+    assert opened.menus == [] and code_of(opened) == old["code"] and flags(opened) == {"keep": "1"}, flags(opened)
+    assert phone.queued() == ["https://example.org/A", "https://example.org/B"] and phone.read("pending.txt") == "—"
+    core.deny(old["code"])
+    third = phone.share("https://example.org/C")
+    assert said(third, variant) in ([], None) and phone.queued() == ["https://example.org/A", "https://example.org/C"]
+    assert core.urls() == []
+    core.allow(code_of(third))
+    phone.run_back(code_of(third))
+    assert core.urls() == ["https://example.org/A", "https://example.org/C"]
+
+
+@case
+def kept_then_allowed_then_lapsed_then_refused(core, variant):
+    """(y) K kept without a permission → 「允许」 → cut off after the permission arrived and before K went up →
+    the permission lapses → share X → the page → 「拒绝」: K is still there."""
+    phone = Phone(core, variant)
+    opened = phone.share(K, menu=[GO])
+    core.allow(code_of(opened))
+    phone.run_back(code_of(opened), cut_after_writes=1)       # device.txt is written, then the run is cut
+    assert phone.read("device.txt").startswith("KE3D") and phone.queued() == [K] and core.urls() == []
+    core.revoke_all()
+    again = phone.share(X)
+    assert flags(again) == {"again": "1", "keep": "1"}, flags(again)
+    core.deny(code_of(again))
+    phone.workflow["WFWorkflowActions"][1]["WFWorkflowActionParameters"]["WFTextActionText"] = "剪贴板"
+    phone.clipboard = ""
+    phone.tap()
+    assert phone.queued() == [K], phone.queued()
+
+
+@case
+def a_run_started_to_save_a_file_gets_no_input(core, variant):
+    """The run this shortcut started on itself to save queue.txt got no input. It cannot know what it was started
+    for and takes itself for an ordinary run (with 「剪贴板」 and nothing in the clipboard it says so and keeps
+    nothing); no receipt comes back, the save is tried once more, lands, and the link goes in."""
+    phone = allowed_phone(core, variant)
+    phone.lose_input = 1
+    phone.workflow["WFWorkflowActions"][1]["WFWorkflowActionParameters"]["WFTextActionText"] = "剪贴板"
+    phone.clipboard = ""
+    phone.boxes_allowed = 2
+    phone.input_lost = True
+    run = phone.share(L)
+    assert run.writes[:2] == ["queue.txt (NO RECEIPT)", "queue.txt"], run.writes
+    assert core.urls() == sorted([FIRST, L]) and phone.queued() == []
+
+
+@case
+def a_save_that_ends_without_a_file_stops_the_run(core, variant):
+    """Save File ended without a file and without an error (iOS 27.0 simulator, the privacy box answered minutes
+    later): no receipt, the run stops before anything is sent, and what r7.5 left is not thrown away."""
+    phone = Phone(core, variant)
+    phone.files = {
+        f"{ke.FOLDER}/key.txt": f"{ke.KEY_NOTE}\nKE5K\n{'1' * 27}".encode(),
+        f"{ke.FOLDER}/pending.txt": f"KE3Q\n{'2' * 27}\nshare\nhttps://example.org/A".encode(),
+    }
+    phone.saves_that_fail = {"queue.txt": 9}
+    run = phone.share(L)
+    assert run.writes == ["queue.txt (NO RECEIPT)", "queue.txt (NO RECEIPT)"] and run.requests == [] and run.opened == [], run
+    assert phone.read("pending.txt").startswith("KE3Q") and phone.read("queue.txt") is None
+    if variant == "release":
+        assert said(run, variant) == [ke.FALLBACK]
+    # The next run finds everything as it was and goes through.
+    # The first save of all fails once (the question about it was answered late): the second try lands.
+    phone.saves_that_fail = {"queue.txt": 1}
+    opened = phone.share(L)
+    assert opened.writes[:2] == ["queue.txt (NO RECEIPT)", "queue.txt"], opened.writes
+    assert phone.queued() == ["https://example.org/A", L] and phone.read("pending.txt") == "—"
+    core.allow(code_of(opened))
+    phone.run_back(code_of(opened))
+    assert core.urls() == sorted(["https://example.org/A", L])
+
+
+@case
+def first_use_key_not_saved(core, variant):
+    """First use, 「好，继续」, and the key's Save File ends without a file: the run stops there, nothing else is written."""
+    phone = Phone(core, variant)
+    phone.saves_that_fail = {"key.txt": 1}
+    run = phone.share(L, menu=[GO])
+    assert phone.files == {} and run.requests == [] and run.opened == [], run
+    if variant == "release":
+        assert said(run, variant) == [ke.FALLBACK]
+
+
+def main():
+    wanted = [name for name in sys.argv[1:] if not name.startswith("-")]
+    verbose = "-v" in sys.argv
+    failed = 0
+    for name, function in CASES.items():
+        if wanted and name not in wanted:
+            continue
+        for variant in ("release", "debug"):
+            try:
+                core = Core()
+                function(core, variant)
+                print(f"ok    {variant:7} {name}")
+            except (AssertionError, KeyError, TypeError, IndexError, AttributeError) as problem:
+                failed += 1
+                print(f"FAIL  {variant:7} {name}: {str(problem)[:700]}")
+                if verbose:
+                    raise
+    print(f"{failed} failed" if failed else "all cases hold")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

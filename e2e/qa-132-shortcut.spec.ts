@@ -116,8 +116,8 @@ test("#132: the signed shortcut is served for download under its release name", 
   expect(body.subarray(0, 4).toString("latin1")).toBe("AEA1");
 });
 
-test("#132 r7: the signed debug shortcut is served beside the silent one", async ({ request }) => {
-  const res = await request.get(`/ios/${encodeURIComponent(`${NAME} 调试`)}.shortcut`);
+test("#132 r7: the signed debug shortcut is served beside the silent one (r7.6: under its new name)", async ({ request }) => {
+  const res = await request.get(`/ios/${encodeURIComponent(`${NAME}（显示每一步）`)}.shortcut`);
   expect(res.status()).toBe(200);
   const body = await res.body();
   expect(body.subarray(0, 4).toString("latin1")).toBe("AEA1");
