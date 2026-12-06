@@ -20,7 +20,7 @@ export const saveLinkZh = {
   "again": "再试一次",
   "unsure": "没等到回音，不确定存上没有。再试一次就好，不会存两份。",
   "unsupported": "没收到要存的东西。",
-  "unsupported_way": "去你想存的网页，或选中一段文字，点「分享」，在列表里往下找到「存入 KeepEssence」。",
+  "unsupported_way": "去你想存的网页，或选中一段文字，打开分享菜单，往下找「存入 KeepEssence」。",
   "declined": "没有存。",
 };
 
@@ -42,6 +42,6 @@ export const saveLinkEn: Record<keyof typeof saveLinkZh, string> = {
   "again": "Try again",
   "unsure": "We didn’t hear back, so we can’t tell if it saved. Try again — it won’t save twice.",
   "unsupported": "Nothing came through to save.",
-  "unsupported_way": "Go to the page you want to save, or select some text, tap Share, then look down the list for “存入 KeepEssence”.",
+  "unsupported_way": "Go to the page you want to save, or select some text, open the share menu, then scroll down to “存入 KeepEssence”.",
   "declined": "Not saved.",
 };

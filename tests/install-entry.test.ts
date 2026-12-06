@@ -367,7 +367,8 @@ describe("install entry: the words", () => {
 
   it("after the button was pressed the card says what comes next; someone who came back is not told that nothing was seen, that nothing is lost, or to press again", () => {
     expect(zh["install.late_title"]).toBe("装好了吗？现在去存第一条");
-    expect(zh["install.next"]).toBe("在任何 App 里点分享，选「存入 KeepEssence」。存好了这里会告诉你。");
+    expect(zh["install.next"]).toBe("在任何 App 里打开分享菜单，选「存入 KeepEssence」。存好后，这一页会告诉你。");
+    expect(en["install.next"]).toBe("In any app, open the share menu and choose “存入 KeepEssence”. Once it’s saved, this page will tell you.");
     expect(en["install.late_title"]).toBe("Installed? Now save your first one");
     // The Share menu shows the shortcut under its one name, in either language.
     expect(zh["install.next"]).toContain(`「${SHORTCUT_NAME}」`);
@@ -410,7 +411,7 @@ describe("install entry: the words", () => {
 
   it("someone who has it already is told, small and under the button, not to install it: until the button was pressed, in the standing part until this phone has seen it work, and on the late card where installing again was", () => {
     const HAVE_IT = "install.have_it" as const;
-    expect(zh[HAVE_IT]).toBe("已经装过？不用再装。分享菜单里选「存入 KeepEssence」就行。");
+    expect(zh[HAVE_IT]).toBe("已经装过了？不用再装，在分享菜单里选「存入 KeepEssence」就行。");
     expect(en[HAVE_IT]).toBe("Already installed? No need to install it again. Just choose “存入 KeepEssence” in the share menu.");
     expect(zh[HAVE_IT]).toContain(`「${SHORTCUT_NAME}」`);
     expect(en[HAVE_IT]).toContain(`“${SHORTCUT_NAME}”`);
@@ -473,8 +474,8 @@ describe("install entry: the words", () => {
     expect(zh[CARRY_ON]).toBe("没存进去？打开「快捷指令」，点一下「存入 KeepEssence」，它会接着存。");
     expect(en[CARRY_ON]).toBe("Not saved? Open the Shortcuts app and tap “存入 KeepEssence”. It will pick up where it left off and finish saving.");
     // The one place that says to delete: all the copies, so that the one installed after is the only one.
-    expect(zh[SEVERAL]).toBe("快捷指令里有好几条「存入 KeepEssence」？把它们都删掉，再装一次，只留一条就好。");
-    expect(en[SEVERAL]).toBe("More than one “存入 KeepEssence” in the Shortcuts app? Delete them all, then install it once more so there’s just one.");
+    expect(zh[SEVERAL]).toBe("「快捷指令」里有不止一条「存入 KeepEssence」？全部删掉，再装一次，只留一条。");
+    expect(en[SEVERAL]).toBe("More than one “存入 KeepEssence” in Shortcuts? Delete them all, then install it once more so there’s just one.");
     // The shortcut is under its one name in the Shortcuts app, in either language.
     for (const k of [CARRY_ON, SEVERAL] as const) {
       expect(zh[k], k).toContain(`「${SHORTCUT_NAME}」`);

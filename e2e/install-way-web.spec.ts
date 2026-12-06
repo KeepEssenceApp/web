@@ -12,9 +12,9 @@ test.beforeEach(async ({ request }) => reset(request));
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
 const NAME = "存入 KeepEssence";
 const PITCH = "装到分享菜单里，以后看到想留的，点一下就好。";
-const NEXT = "在任何 App 里点分享，选「存入 KeepEssence」。存好了这里会告诉你。";
-const HAVE_IT = "已经装过？不用再装。分享菜单里选「存入 KeepEssence」就行。";
-const SEVERAL = "快捷指令里有好几条「存入 KeepEssence」？把它们都删掉，再装一次，只留一条就好。";
+const NEXT = "在任何 App 里打开分享菜单，选「存入 KeepEssence」。存好后，这一页会告诉你。";
+const HAVE_IT = "已经装过了？不用再装，在分享菜单里选「存入 KeepEssence」就行。";
+const SEVERAL = "「快捷指令」里有不止一条「存入 KeepEssence」？全部删掉，再装一次，只留一条。";
 // The two sentences as they are without `way`.
 const ASKS = "装好后第一次存东西，iPhone 会问你几次。有「始终允许」就点它；没有，就点「允许」或「好」。";
 const CARRY_ON = "没存进去？打开「快捷指令」，点一下「存入 KeepEssence」，它会接着存。";

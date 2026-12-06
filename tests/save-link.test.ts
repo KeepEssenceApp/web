@@ -422,7 +422,7 @@ describe("save by link: the page and its words", () => {
       save_back: "存回来",
       back: "回去接着看",
       unsure: "没等到回音，不确定存上没有。再试一次就好，不会存两份。",
-      unsupported_way: "去你想存的网页，或选中一段文字，点「分享」，在列表里往下找到「存入 KeepEssence」。",
+      unsupported_way: "去你想存的网页，或选中一段文字，打开分享菜单，往下找「存入 KeepEssence」。",
       duplicate: "这个之前已经存过了。",
       signin: "先登录一下。登录完会自动帮你存好，内容没丢。",
       signin_go: "登录",
@@ -444,7 +444,7 @@ describe("save by link: the page and its words", () => {
       signin: "Sign in and we’ll save this right away.",
       unsure: "We didn’t hear back, so we can’t tell if it saved. Try again — it won’t save twice.",
       unsupported: "Nothing came through to save.",
-      unsupported_way: "Go to the page you want to save, or select some text, tap Share, then look down the list for “存入 KeepEssence”.",
+      unsupported_way: "Go to the page you want to save, or select some text, open the share menu, then scroll down to “存入 KeepEssence”.",
     });
   });
 
