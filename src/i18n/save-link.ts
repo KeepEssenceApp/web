@@ -1,11 +1,13 @@
 // The words of the page at `/save` (`src/save-link/`), which is built apart from the app. Every sentence the page says
-// is here, as the table of web#158 has them; the button that signs in and the question about a text that looks like a
+// is here, as the table of web#158 has them (the ones about the clipboard and about a page of this site came after it); the button that signs in and the question about a text that looks like a
 // password are the app's (`zh.ts`, `en.ts`, the core's shared rules). `tests/save-link.test.ts` holds these to the
 // same word rules.
 export const saveLinkZh = {
   "saving": "正在存…",
   "saved_link": "链接存好了",
   "saved_text": "文字存好了",
+  "saved_link_copied": "剪贴板里的链接已存入",
+  "saved_text_copied": "剪贴板里的文字已存入",
   "cut": "文字比较长，只存了前 2000 字。",
   "save_this": "存这一条",
   "undo": "撤销",
@@ -21,6 +23,12 @@ export const saveLinkZh = {
   "unsure": "没等到回音，不确定存上没有。再试一次就好，不会存两份。",
   "unsupported": "没收到要存的东西。",
   "unsupported_way": "去你想存的网页，或选中一段文字，打开分享菜单，往下找「存入 KeepEssence」。",
+  "unsupported_also": "也可以：去你想存的网页，或选中一段文字，打开分享菜单，往下找「存入 KeepEssence」。",
+  "paste": "粘贴并存",
+  "paste_empty": "剪贴板里是空的，这次没有存。先拷好链接或文字，再按一次。",
+  "paste_unread": "没读到剪贴板。再点一次「粘贴并存」，看到「粘贴」时点它一下。",
+  "own": "这一页是 KeepEssence 自己的，这次没有存。",
+  "own_way": "或者回到你要存的内容，再按一次。",
   "declined": "没有存。",
 };
 
@@ -28,6 +36,8 @@ export const saveLinkEn: Record<keyof typeof saveLinkZh, string> = {
   "saving": "Saving…",
   "saved_link": "Link saved",
   "saved_text": "Text saved",
+  "saved_link_copied": "Link from the clipboard saved",
+  "saved_text_copied": "Text from the clipboard saved",
   "cut": "The text is long. Only the first 2,000 characters were saved.",
   "save_this": "Save this",
   "undo": "Undo",
@@ -43,5 +53,11 @@ export const saveLinkEn: Record<keyof typeof saveLinkZh, string> = {
   "unsure": "We didn’t hear back, so we can’t tell if it saved. Try again — it won’t save twice.",
   "unsupported": "Nothing came through to save.",
   "unsupported_way": "Go to the page you want to save, or select some text, open the share menu, then scroll down to “存入 KeepEssence”.",
+  "unsupported_also": "You can also: go to the page you want to save, or select some text, open the share menu, then scroll down to “存入 KeepEssence”.",
+  "paste": "Paste and save",
+  "paste_empty": "The clipboard is empty, so nothing was saved this time. Copy a link or some text first, then press again.",
+  "paste_unread": "Couldn’t read the clipboard. Tap “Paste and save” again, and tap “Paste” when it shows up.",
+  "own": "This is a KeepEssence page. Nothing was saved this time.",
+  "own_way": "Or go back to what you want to save and press again.",
   "declined": "Not saved.",
 };

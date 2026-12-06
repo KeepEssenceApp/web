@@ -8,6 +8,8 @@
 .save-link-host { overflow-wrap: anywhere; }
 /* What can be pressed, one under the other and as wide as the card: the first is the main one. */
 .save-link-acts { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+/* The other way, said under the main button of the screen about a page of this site. */
+.save-link-or { text-align: center; }
 /* "Go to Today" stays a line of text, with the height a finger needs. */
 .save-link-today { display: flex; align-items: center; justify-content: center; min-height: var(--ke-control-height); }
 /* The sign-in form of this page is in the page's own colours (light or dark with the system), not the dark front. */
