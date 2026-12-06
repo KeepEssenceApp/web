@@ -333,7 +333,9 @@ def execute(phone, nodes, outputs, variables, given, run, nested=False):
 
     def wrote(name):
         run.writes.append(name)
-        run.wrote_after_last_box = bool(run.boxes)
+        # After a box only the file that says "this was said once" may be written (c7446546656).
+        if run.boxes and not name.startswith("told-once-"):
+            run.wrote_after_last_box = True
         if run.boxes and name.startswith("queue.txt"):
             run.queue_written_after_a_box = True
         if phone.cut_after_writes is not None and len(run.writes) >= phone.cut_after_writes and not nested:
@@ -394,7 +396,7 @@ def execute(phone, nodes, outputs, variables, given, run, nested=False):
             if phone.lose_input:
                 phone.lose_input -= 1
                 handed = None
-            named = re.match(r"keepessence-write:[0-9]{27}%0A([a-z0-9.]+)%0A", order)
+            named = re.match(r"keepessence-write:[0-9]{27}%0A([a-z0-9.-]+)%0A", order)
             inner = Run()
             try:
                 execute(phone, phone.tree, {}, {}, handed, inner, nested=True)
@@ -539,6 +541,9 @@ def check_run(phone, run):
         # Write first, then show: nothing is written after the box a run ends with.
         if run.boxes and run.boxes[-1] not in counts and not phone.input_lost:
             assert not run.wrote_after_last_box, f"written after the box: {run.writes}"
+    # The record of the run names the shortcut it is in.
+    if phone.read("last.txt"):
+        assert phone.read("last.txt").split("\n")[1] == f"指令：{ke.DEBUG_NAME if phone.variant == 'debug' else ke.RELEASE_NAME} {ke.REVISION}", phone.read("last.txt")
     # No record is in the queue twice, and every picture a record names is there.
     keys = [line.split(" ")[0] for line in phone.records()]
     assert len(keys) == len(set(keys)), "one record twice in the queue"
@@ -886,8 +891,11 @@ def screen_saved_and_picture_overwritten(core, variant):
     phone = allowed_phone(core, variant)
     run = phone.tap()
     assert [item["kind"] for item in core.items] == ["link", "image"] and phone.queued() == []
-    assert phone.files[f"{ke.FOLDER}/screen1.jpg"] == "—".encode() and said(run, variant) in ([], None)
+    assert phone.files[f"{ke.FOLDER}/screen1.jpg"] == "—".encode()
     assert [path.split("/")[2] for _, path, _, _ in run.requests] == ["assets", "uploads", "assets", "items"]
+    # The first save without a link on this phone says what was saved and where to change it, once.
+    assert said(run, variant) in ([ke.SAY["d_screen"][0]], None), run.boxes
+    assert said(phone.tap(), variant) in ([], None)
 
 
 @case
@@ -1175,7 +1183,8 @@ def our_side_failing_never_counts(core, variant):
         for day in range(4):
             next_day(phone)
             run = phone.share(DAYS[day])
-            assert said(run, variant) in ([], None), run.boxes
+            # On the third day of use since it was kept, and only then, the run says it is still being tried.
+            assert said(run, variant) in ([ke.SAY["c_lead_one"][0]] if day == 2 else [], None), (day, run.boxes)
         assert record_of(phone, BAD) == ("1", "2026-12-06T09:32", "0111", "-"), (code, phone.records())
         # Put right: it goes in with the next run.
         inner.script.clear()
@@ -1210,6 +1219,305 @@ def alone_in_the_queue_never_counts(core, variant):
         next_day(phone)
         phone.share(BAD)
     assert record_of(phone, BAD) == ("1", "2026-12-06T09:32", "0111", "-"), phone.records()
+
+
+# ---- what a run says at its end: one box, built in one place (the second version)
+def say(key, english=False, **fill):
+    """A sentence of the table as a Chinese (or English) phone shows it."""
+    sentence = ke.SAY[key][1 if english else 0]
+    for name, value in fill.items():
+        sentence = sentence.replace("{" + name + "}", str(value))
+    return sentence
+
+
+def kept_offline(phone, *addresses):
+    """Shares made without a connection: iPhone stops each run; the records are in the queue."""
+    phone.online = False
+    for address in addresses:
+        assert phone.share(address).boxes == []
+    phone.online = True
+
+
+def mark(phone, name):
+    return phone.read(f"{name}.txt")
+
+
+@case
+def first_save_without_a_link_is_said_once(core, variant):
+    """D: the first run after 「允许」 that saved the screen because no link was handed over says so, once on a phone. The
+    mark is a file written after 「好」; with the file deleted it is said once more, and nothing else is lost (c7446734014)."""
+    phone = allowed_phone(core, variant)
+    assert mark(phone, ke.MARK_DEFAULT) is None
+    first = phone.tap()
+    assert said(first, variant) in ([say("d_screen")], None), first.boxes
+    assert first.writes[-1] == "told-once-default.txt", first.writes
+    assert mark(phone, ke.MARK_DEFAULT) == say("told_once_line1") + "\n" + say("told_once_line2")
+    assert said(phone.tap(), variant) in ([], None)
+    del phone.files[f"{ke.FOLDER}/{ke.MARK_DEFAULT}.txt"]
+    kept_offline(phone, K)
+    again = phone.tap()
+    # Said once more, in the place of 「这次的已经存好了。」; the kept one that went in follows without 「也」.
+    assert said(again, variant) in ([say("d_screen") + say("a_all_one")], None), again.boxes
+    assert phone.queued() == [] and K in core.urls() and mark(phone, ke.MARK_DEFAULT) is not None
+    assert said(phone.tap(), variant) in ([], None)
+
+
+@case
+def the_clipboard_link_first_and_again(core, variant):
+    """First line 剪贴板: the first save says D for the clipboard; the same link once more says F (nothing was saved
+    again), every time, and F takes no mark."""
+    phone = allowed_phone(core, variant)
+    phone.workflow["WFWorkflowActions"][1]["WFWorkflowActionParameters"]["WFTextActionText"] = "剪贴板"
+    phone.clipboard = "https://example.org/in-the-clipboard"
+    assert said(phone.tap(), variant) in ([say("d_clipboard")], None)
+    for _ in range(2):
+        again = phone.tap()
+        assert said(again, variant) in ([say("f_clipboard_duplicate")], None), again.boxes
+        assert again.writes[-1] == "last.txt"
+    assert core.urls().count(phone.clipboard) == 1
+
+
+@case
+def kept_ones_go_in_with_the_next_save(core, variant):
+    """A: what was kept goes in with the next save, and that run says so after 「这次的已经存好了。」: one, several, and
+    part of them (which counts as 「还在接着试」 having been said: the family of words changes to B, until none is left)."""
+    phone = allowed_phone(core, variant)
+    kept_offline(phone, K)
+    run = phone.share(L)
+    assert said(run, variant) in ([say("a_lead_all_one")], None), run.boxes
+    assert said(phone.share(M), variant) in ([], None)
+    kept_offline(phone, N, P)
+    run = phone.share(DAYS[0])
+    assert said(run, variant) in ([say("a_lead_all_many", N=2)], None), run.boxes
+    # Part: one of two goes in, the other meets our own failure and stays.
+    kept_offline(phone, BAD, X)
+    refuses(core, "server_error")
+    run = phone.share(DAYS[1])
+    assert said(run, variant) in ([say("a_lead_part_one", N=2)], None), run.boxes
+    assert run.writes[-1] == "told-once-waiting.txt" and mark(phone, ke.MARK_WAITING).startswith(say("told_once_line1"))
+    # From now on the words are B's. The one still there goes in: said, and the mark is emptied before the box.
+    core.script.clear()
+    run = phone.share(DAYS[2])
+    assert said(run, variant) in ([say("b_lead_all_one")], None), run.boxes
+    assert mark(phone, ke.MARK_WAITING) == "—" and run.writes[-1] == "last.txt", run.writes
+    kept_offline(phone, DAYS[3])
+    assert said(phone.share(DAYS[4]), variant) in ([say("a_lead_all_one")], None)
+
+
+@case
+def this_one_kept_and_earlier_ones_in(core, variant):
+    """This run's own record meets a failure and is kept while an earlier kept one goes in: its 「这次的…留着」 form, then
+    the earlier one without 「也」. Alone, the sentence is the plain one."""
+    phone = allowed_phone(core, variant)
+    refuses(core, "server_error")
+    alone = phone.share(BAD)
+    assert said(alone, variant) in ([say("kept_alone_not_now")], None), alone.boxes
+    phone = allowed_phone(Core(), variant)
+    kept_offline(phone, K)
+    refuses(phone.core, "server_error")
+    run = phone.share(BAD)
+    assert said(run, variant) in ([say("kept_this_not_now") + say("a_all_one")], None), run.boxes
+    assert phone.queued() == [BAD] and K in phone.core.urls()
+
+
+@case
+def this_one_over_and_earlier_ones_in(core, variant):
+    """What was handed over is not a link: its own sentence first, untouched; an earlier kept one that went in is one
+    more row at the end."""
+    phone = allowed_phone(core, variant)
+    kept_offline(phone, K)
+    run = phone.share("just some words, no link")
+    assert said(run, variant) in ([say("over_not_a_link") + "\n" + say("over_tail_a_all_one")], None), run.boxes
+    assert K in core.urls() and phone.queued() == []
+    alone = phone.share("just some words, no link")
+    assert said(alone, variant) in ([say("over_not_a_link")], None), alone.boxes
+
+
+@case
+def what_went_in_untold_is_told_later(core, variant):
+    """A pass the server stops after an earlier record went in says nothing about it (no permission): the count of
+    the untold is kept in the queue's line and told by a later run, in a first line when that run's own record is over."""
+    phone = allowed_phone(core, variant)
+    kept_offline(phone, K, BAD)
+    refuses(core, "unauthorized")
+    stopped = phone.share(L)
+    assert K in core.urls() and sorted(phone.queued()) == sorted([BAD, L])
+    assert phone.read("queue.txt").split("\n")[1].split(" ")[2] == "01", phone.read("queue.txt")
+    assert said(stopped, variant) in ([], None), stopped.boxes
+    core.script.clear()
+    core.allow(code_of(stopped))
+    back = phone.run_back(code_of(stopped))
+    assert said(back, variant) in ([say("e_saved")], None) and phone.queued() == []
+    assert phone.read("queue.txt").split("\n")[1].split(" ")[2] == "01"
+    late = phone.share("just some words, no link")
+    assert said(late, variant) in ([say("first_line_late_one") + "\n" + say("over_not_a_link")], None), late.boxes
+    assert phone.read("queue.txt").split("\n")[1].split(" ")[2] == "0"
+    assert said(phone.share("just some words, no link"), variant) in ([say("over_not_a_link")], None)
+
+
+@case
+def the_end_is_said_beside_a_save(core, variant):
+    """到头: a record that is over by its days is said in the run that takes it out: one link (its address as a box
+    shows it), then several in rows with the ending that fits them. A run whose own record is kept cannot say it:
+    the record stays, uncounted that day, and ends in a later run."""
+    phone = allowed_phone(core, variant)
+    refuses(core, "conflict")
+    phone.share(BAD)
+    for day in range(2):
+        phone.share(DAYS[day])
+        next_day(phone)
+    # The third counted day would be today (a kept link goes in before it), but this run's own record is kept: the
+    # box cannot say an end, so there is none today and today is not counted.
+    kept_offline(phone, K)
+    refuses(core, "server_error", lambda method, path, body: method == "POST" and path == "/v1/items" and body.get("url") == X)
+    waits = phone.share(X)
+    assert sorted(phone.queued()) == sorted([BAD, X]) and len(record_of(phone, BAD)[3].split(",")) == 2, phone.records()
+    # One of the two earlier ones went in (K), the other is still there: "part", which counts as 「还在接着试」 said.
+    assert said(waits, variant) in ([say("kept_this_not_now") + say("after_kept_a_part_one", N=2)], None), waits.boxes
+    core.script.pop()
+    over = phone.share(DAYS[3])
+    # Now it ends, beside this run's save; X, kept by the run before, goes in: the merged box, in B's words.
+    expected = say("merged_lead_b_one") + "\n" + say("merged_rest_one_link", address="example.org/bad")
+    assert said(over, variant) in ([expected], None), over.boxes
+    assert phone.queued() == [] and X in core.urls()
+    # And alone: nothing else went in.
+    other = allowed_phone(Core(), variant)
+    refuses(other.core, "conflict")
+    other.share(BAD)
+    for day in range(3):
+        last = other.share(DAYS[day])
+        if day < 2:
+            next_day(other)
+    assert said(last, variant) in ([say("end_single_link", address="example.org/bad")], None), last.boxes
+
+
+@case
+def two_ends_and_a_picture(core, variant):
+    """Two links and a picture are over on the same day: the opening with the number, a row for each in the order
+    the queue held them, and the ending for links and pictures together; the picture's file is emptied."""
+    phone = allowed_phone(core, variant)
+    second = "https://example.org/bad-too?q=%E4%BD%A0%E5%A5%BD"
+    core.script.append((lambda method, path, body: method == "POST" and path == "/v1/items" and body.get("url") in (BAD, second), Core.error("conflict")))
+    refuses(core, "conflict", lambda method, path, body: method == "POST" and path.endswith("/complete"))
+    phone.tap()                       # the picture: its check fails, for this first one only (from here on by its bytes)
+    first = hashlib.sha256(b"\xff\xd8 screen 1").hexdigest()
+    core.script[-1] = (lambda method, path, body: method == "POST" and path.endswith("/complete") and core.assets[path.split("/")[3]]["sha"] == first, Core.error("conflict"))
+    phone.share(BAD)
+    phone.share(second)
+    for day in range(3):
+        # A kept link and this run's picture go in before the three: the comparison for both kinds, on three days.
+        kept_offline(phone, DAYS[day])
+        run = phone.tap()
+        if day < 2:
+            next_day(phone)
+    rows = ["· 12月6日存的画面", "· example.org/bad", "· example.org/bad-too?q=你好"]
+    # (B's words: the runs of the days before said "part of them went in", which counts as 「还在接着试」 said.)
+    expected = say("merged_lead_b_one") + "\n" + say("merged_rest_open_many", M=3) + "\n" + "\n".join(rows) + "\n" + say("end_multi_close_both")
+    if variant == "release":
+        assert said(run, variant) == [expected], run.boxes
+    assert phone.queued() == [] and phone.files[f"{ke.FOLDER}/screen1.jpg"] == "—".encode()
+    # Two links alone, nothing else to tell: the plain box with its ending for links.
+    other = allowed_phone(Core(), variant)
+    other.core.script.append((lambda method, path, body: method == "POST" and path == "/v1/items" and body.get("url") in (BAD, second), Core.error("conflict")))
+    other.share(BAD)
+    other.share(second)
+    for day in range(3):
+        last = other.share(DAYS[day])
+        if day < 2:
+            next_day(other)
+    expected = say("end_multi_open", N=2) + "\n· example.org/bad\n· example.org/bad-too?q=你好\n" + say("end_multi_close_links")
+    assert said(last, variant) in ([expected], None), last.boxes
+
+
+@case
+def some_in_and_one_over(core, variant):
+    """The merged box: a kept one goes in and another is over in the same run, beside this run's own save."""
+    phone = allowed_phone(core, variant)
+    refuses(core, "conflict")
+    phone.share(BAD)
+    for day in range(2):
+        phone.share(DAYS[day])
+        next_day(phone)
+    kept_offline(phone, K)
+    run = phone.share(DAYS[2])
+    expected = say("merged_lead_a_one") + "\n" + say("merged_rest_one_link", address="example.org/bad")
+    assert said(run, variant) in ([expected], None), run.boxes
+    assert phone.queued() == [] and K in core.urls()
+
+
+@case
+def an_earlier_link_refused_for_good(core, variant):
+    """An earlier kept link the server will not take whatever is tried: said beside this run's own save, alone or
+    with kept ones that went in (the "new cell"). Beside a run that is itself kept it waits."""
+    refused = "https://example.org:99999/refused"
+    phone = allowed_phone(core, variant)
+    kept_offline(phone, refused)
+    run = phone.share(L)
+    assert said(run, variant) in ([say("over_earlier_link_lead")], None), run.boxes
+    assert phone.queued() == []
+    kept_offline(phone, K, refused)
+    run = phone.share(M)
+    assert said(run, variant) in ([say("over_newcell_a_link_one")], None), run.boxes
+    kept_offline(phone, refused)
+    refuses(core, "server_error")
+    waits = phone.share(BAD)
+    assert said(waits, variant) in ([say("kept_alone_not_now")], None) and refused in phone.queued()
+    core.script.clear()
+    run = phone.share(N)
+    # The one that waited is refused again and said now; BAD, kept by the run before, goes in.
+    assert said(run, variant) in ([say("over_newcell_a_link_one")], None), run.boxes
+    assert phone.queued() == []
+
+
+@case
+def still_being_tried_is_said_once(core, variant):
+    """C: said once, when an earlier record has seen three days of use; as the last paragraph of a box the run shows
+    anyway, without the promise. The mark is a file; deleted, the sentence is said once more (c7446734014)."""
+    phone = allowed_phone(core, variant)
+    refuses(core, "server_error")
+    phone.share(BAD)
+    for day in range(2):
+        next_day(phone)
+        assert said(phone.share(DAYS[day]), variant) in ([], None)
+    next_day(phone)
+    run = phone.share("just some words, no link")
+    assert said(run, variant) in ([say("over_not_a_link") + "\n\n" + say("c_tail_one")], None), run.boxes
+    assert run.writes[-1] == "told-once-waiting.txt"
+    assert said(phone.share(DAYS[2]), variant) in ([], None)
+    del phone.files[f"{ke.FOLDER}/{ke.MARK_WAITING}.txt"]
+    before = phone.read("queue.txt").split("\n")[2:]
+    run = phone.share(DAYS[3])
+    assert said(run, variant) in ([say("c_lead_one")], None), run.boxes
+    assert phone.read("queue.txt").split("\n")[2:] == before and mark(phone, ke.MARK_WAITING) is not None
+    assert said(phone.share(DAYS[4]), variant) in ([], None)
+
+
+@case
+def the_boxes_in_english(core, variant):
+    """On a system that is not Chinese every box is the English sentence, numbers and dates the English way."""
+    phone = allowed_phone(core, variant)
+    phone.chinese = False
+    assert said(phone.tap(), variant) in ([say("d_screen", True)], None)
+    assert mark(phone, ke.MARK_DEFAULT) == say("told_once_line1", True) + "\n" + say("told_once_line2", True)
+    kept_offline(phone, K, N)
+    run = phone.share(L)
+    assert said(run, variant) in ([say("a_lead_all_many", True, N=2)], None), run.boxes
+    run = phone.share("just some words, no link")
+    assert said(run, variant) in ([say("over_not_a_link", True)], None), run.boxes
+    # A picture that is over by its days: the date in English.
+    second = hashlib.sha256(b"\xff\xd8 screen 2").hexdigest()
+    refuses(core, "conflict", lambda method, path, body: method == "POST" and path.endswith("/complete") and core.assets[path.split("/")[3]]["sha"] == second)
+    phone.tap()
+    for day in range(3):
+        run = phone.tap()
+        if day < 2:
+            next_day(phone)
+    assert said(run, variant) in ([say("end_single_screen_dated", True, date="December 6")], None), run.boxes
+    core.script.clear()
+    kept_offline(phone, K + "-2")
+    refuses(core, "server_error")
+    run = phone.share(BAD)
+    assert said(run, variant) in ([say("kept_this_not_now", True) + " " + say("a_all_one", True)], None), run.boxes
 
 
 def main():
