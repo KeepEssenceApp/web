@@ -490,8 +490,11 @@ test("a second address while the first is still being saved (the one before has 
     await route.fulfill({ response: res });
   }, { times: 1 });
   const first = page.waitForResponse((r) => r.request().method() === "POST" && /\/v1\/items$/.test(r.url()));
+  // "Saving…" is on the screen from the page's first frame, before the address is read; the first is on its way only once its POST has left.
+  const sent = page.waitForRequest((r) => r.method() === "POST" && /\/v1\/items$/.test(r.url()));
   await page.goto(link("https://example.com/save-by-link/first-of-two", "First of two"));
   await expect(page.getByTestId("save-link-saving")).toBeVisible();
+  await sent;
   await give(page, link("https://example.com/save-by-link/second-of-two", "Second of two"));
   await expect(result(page)).toHaveAttribute("data-state", "held");
   await first;
