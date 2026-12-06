@@ -47,7 +47,12 @@ const monthCells = (cal: Calendar) => [
   { id: "notes", n: cal.counts.notes, label: t("cal.notes") },
 ];
 
-/** The month in a panel: the dots, and beside them the month's numbers as a grid. It opens the month, from the page the panel is beside. */
+/**
+ * The month in a panel: the dots, and beside them the month's numbers as a grid. It opens the month, from the page the panel is beside.
+ * Under them the card says, in words on the page and not in a hint, what the numbers are (QA #125): the month named at its
+ * top, as the calendar recorded it, which deleting an item later does not change. It is the calendar's own sentence, the one
+ * the opened month shows, so the card and the month cannot say two things.
+ */
 export function MonthPanel({ cal, from }: { cal: Calendar; from: CalendarFrom }) {
   return (
     <a class="card month-card month-wide" href={calendarHref(from)} aria-label={t("calendar.open")} data-testid="month-panel" onClick={openDay(from)}>
@@ -57,6 +62,9 @@ export function MonthPanel({ cal, from }: { cal: Calendar; from: CalendarFrom })
       <span class="month-body">
         <CalendarDots cal={cal} size="card" />
         <Stats cells={monthCells(cal)} testid="month-counts" />
+      </span>
+      <span class="quiet small" data-testid="month-rule">
+        {t("calendar.rule")}
       </span>
     </a>
   );
