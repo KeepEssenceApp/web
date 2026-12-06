@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
 import type { ClientKind, Tier } from "../src/types";
-import { read } from "./helpers";
+import { read, walk } from "./helpers";
 
 let way: typeof import("../src/shortcut-return");
 
@@ -221,8 +221,13 @@ describe("the approval page: when it is the short one", () => {
       '{!cameAgain && back && <p class="quiet small" data-testid="approve-after">{t("install.approve_after")}</p>}',
     ]);
     for (const line of used) expect(shortPart(), line).toContain(line);
-    // So: nothing of the full page, of the page for a code that cannot be answered, of "Try again", or of what follows a button hangs on it.
+    // Outside the short page the page itself decides nothing by it: not the full page, not the page for a code that cannot
+    // be answered, not "Try again", not what a button is answered with. It is handed on twice and no more: to the part of
+    // the page that decides, and to the card drawn once "Allow" was pressed, for one sentence of "saved" (two cases down).
     expect(src.replace(shortPart(), "")).not.toMatch(/cameAgain &&|cameAgain \?|approve\.again|approve-again/);
+    expect(src.match(/cameAgain=\{cameAgain\}/g)).toHaveLength(2);
+    expect(src).toMatch(/<Decide [^>]*\bcameAgain=\{cameAgain\}/);
+    expect(src).toMatch(/<SavedAfterAllow [^>]*\bcameAgain=\{cameAgain\}/);
     // And it gives nothing: what "Allow" sends and where it runs back to are worked out without it.
     expect(src.slice(src.indexOf("const allow = () =>"), src.indexOf("const run = ("))).not.toContain("cameAgain");
     expect(src).toContain("api.approveCode(code, simple ? SIMPLE_TIER : tier ?? r!.requested_tier)");
@@ -267,6 +272,46 @@ describe("the approval page: when it is the short one", () => {
     expect(part.slice(part.indexOf("{buttons}"))).toContain('{!cameAgain && back && <p class="quiet small" data-testid="approve-after">{t("install.approve_after")}</p>}');
     // The heading is the question whatever the address says.
     expect(part).toContain('<h1 data-testid="approve-ask">{t("approve.shortcut_ask")}</h1>');
+  });
+
+  it("one who comes again, once what was being saved is in: the page that says \"saved\" keeps only the second half of its sentence about from now on; for everyone else that sentence is as it was", () => {
+    // User experience, web#134 comment 7449450761: that reader was told the last time that saving would not interrupt
+    // them, and this page has just done so. The English is the second half that was there already (KE Market's, web#146).
+    expect(zh["install.saved_in_today"]).toBe("存好的都在「今天」里。");
+    expect(en["install.saved_in_today"]).toBe("Everything you save is in Today.");
+    // The whole sentence is not touched, and the new key is its second half, character for character.
+    expect(zh["install.saved_stay"]).toBe("以后在哪儿存，就留在哪儿，不打断你。存好的都在「今天」里。");
+    expect(en["install.saved_stay"]).toBe("From now on, when you save, you’ll stay right where you are and we won’t interrupt you. Everything you save is in Today.");
+    expect(zh["install.saved_stay"]).toBe("以后在哪儿存，就留在哪儿，不打断你。" + zh["install.saved_in_today"]);
+    expect(en["install.saved_stay"]).toBe("From now on, when you save, you’ll stay right where you are and we won’t interrupt you. " + en["install.saved_in_today"]);
+    // What it leaves out is the promise.
+    for (const text of [zh["install.saved_in_today"], en["install.saved_in_today"]]) expect(text).not.toMatch(/以后|留在|打断|from now on|\bstay\b|interrupt/i);
+    // One key and no more for it.
+    expect(Object.keys(zh).filter((k) => k.startsWith("install.saved_in"))).toEqual(["install.saved_in_today"]);
+    expect(Object.keys(en).filter((k) => k.startsWith("install.saved_in"))).toEqual(["install.saved_in_today"]);
+    const card = read("src/components/InstallEntry.tsx");
+    const whole = '{!cameAgain && <p class="sentence" data-testid="approve-saved-stay">{t("install.saved_stay")}</p>}';
+    const half = '{cameAgain && <p class="sentence" data-testid="approve-saved-today">{t("install.saved_in_today")}</p>}';
+    // One or the other, never both, in the same place and drawn the same way: under the item and the line about the
+    // screen, right above the way out, whether the item is new or was there before.
+    expect(card.split(whole).length - 1).toBe(1);
+    expect(card.split(half).length - 1).toBe(1);
+    expect(card.split('t("install.saved_stay")').length - 1).toBe(1);
+    expect(card.split('t("install.saved_in_today")').length - 1).toBe(1);
+    expect(card).toMatch(/\{!cameAgain && <p class="sentence" data-testid="approve-saved-stay">\{t\("install\.saved_stay"\)\}<\/p>\}\s*\{\/\*[^]*?\*\/\}\s*\{cameAgain && <p class="sentence" data-testid="approve-saved-today">\{t\("install\.saved_in_today"\)\}<\/p>\}\s*<a class="btn install-button" href="\/" data-testid="approve-see">/);
+    expect(card.indexOf(whole)).toBeGreaterThan(card.indexOf('data-testid="approve-saved-screen"'));
+    expect(card.indexOf(whole)).toBeGreaterThan(card.indexOf('<div class="stack" role="status" data-testid="approve-saved" data-kind={found.kind}>'));
+    // Nothing else of that card hangs on it: not the heading, the item's name, the line about the screen or the way out;
+    // not the page that says a picture was left out; not the one that says nothing came in.
+    const named = card.split("\n").map((l) => l.trim()).filter((l) => /cameAgain/.test(l) && !l.startsWith("*") && !l.startsWith("/") && !l.startsWith("{/*"));
+    expect(named).toHaveLength(3);
+    // Drawn without being told, the card says the whole sentence.
+    expect(named[0]).toMatch(/^export function SavedAfterAllow\(\{[^}]*\bcameAgain = false\b[^}]*\}: \{[^}]*\bcameAgain\?: boolean\b/);
+    expect(named.slice(1)).toEqual([whole, half]);
+    // It gets there with no new way of carrying it: the card is drawn by the page that holds what the address said, in
+    // the same drawing in which "Allow" was pressed, and only there.
+    expect(walk("src", [".ts", ".tsx"]).filter((f) => read(f).includes("<SavedAfterAllow"))).toEqual(["src/pages/Approve.tsx"]);
+    expect(page().split("<SavedAfterAllow ").length - 1).toBe(1);
   });
 
   it("any other failure to open the page, on the route from the shortcut: \"Try again\" in the words already in use, not the way back to the page that asks for a short code", () => {

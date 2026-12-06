@@ -596,6 +596,7 @@ export const zh = {
   "install.saved_known": "存好了，这条之前就在。",
   "install.saved_screen": "这次没收到链接，存的是当前画面。",
   "install.saved_stay": "以后在哪儿存，就留在哪儿，不打断你。存好的都在「今天」里。",
+  "install.saved_in_today": "存好的都在「今天」里。",
   "install.no_room_title": "这张图片没存进去",
   "install.no_room": "空间满了。删掉一些带图片或文件的条目，再回到刚才的地方重新存一次。",
   "install.no_room_see": "去「今天」看看",

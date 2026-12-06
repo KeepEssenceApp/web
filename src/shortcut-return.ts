@@ -54,7 +54,9 @@ export const expiredWords = (build: number | null): ExpiredWords => (build !== n
  * days), and the next save opens this page once more with no box of the shortcut's own before it. The shortcut says it
  * from r7.6 on, in the same way it says `v`. Only the literal `1` is "again": not said, `0`, `true`, `01`, ` 1` and
  * anything else are the first time.
- * It only picks words on the short page: the sentence above the buttons, and whether the small line under them is
- * there. It is no part of `simpleApproval`, makes no page short, and gives nothing.
+ * It only picks words: on the short page the sentence above the buttons, and whether the small line under them is
+ * there; and, once what was being saved is in, which sentence the page that says "saved" has about from now on (only
+ * its second half: that reader was told the first half the last time, and was interrupted all the same). It is no part
+ * of `simpleApproval`, makes no page short, and gives nothing.
  */
 export const comesAgain = (again: string | null | undefined): boolean => again === "1";

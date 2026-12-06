@@ -285,6 +285,8 @@ const AGAIN_EN = "We need you to confirm once more. Tap Allow, and what you were
 const ALLOWED = `已允许。正在回到「快捷指令」存入刚才的内容。没有自动回去，就点下面的按钮，或在「快捷指令」里运行一次「${NAME}」。`;
 const again = (code: string) => `${fromShortcut(code)}&again=1`;
 const runBack = (code: string) => `shortcuts://run-shortcut?name=${encodeURIComponent(NAME)}&input=text&text=${encodeURIComponent(`keepessence-approve:${code}`)}`;
+/** A page's words with the blanks between them taken out. */
+const bare = (text: string) => text.replace(/\s+/g, "");
 /** How a sentence is drawn: its size, weight, colour and class. */
 const look = (l: import("@playwright/test").Locator) => l.evaluate((el) => [getComputedStyle(el).fontSize, getComputedStyle(el).fontWeight, getComputedStyle(el).color, el.className].join(" "));
 /** The short page of one who comes again: the other sentence above the buttons, and nothing under them. */
@@ -297,7 +299,6 @@ async function isAgain(page: Page, sentence = AGAIN, allow = "允许", refuse = 
   await expect(last).toHaveClass("row");
   await expect(last.locator("button")).toHaveText([allow, refuse]);
   expect(await last.evaluate((el) => (el.previousElementSibling as HTMLElement | null)?.dataset.testid)).toBe("approve-again");
-  const bare = (text: string) => text.replace(/\s+/g, "");
   expect(bare(await box(page).innerText()).endsWith(bare(sentence + allow + refuse))).toBe(true);
 }
 
@@ -503,6 +504,90 @@ test("one who comes again, in English", async ({ page, request }) => {
   await expect(page.getByTestId("approve-note")).toHaveText("What you were about to save is being kept for you. It isn’t saved yet. Tap Allow, and it’s saved to your KeepEssence.");
   await expect(page.getByTestId("approve-after")).toHaveText("From then on, you can save from any app by tapping Share, and you won’t need this page again.");
   await expect(page.getByTestId("approve-again")).toHaveCount(0);
+});
+
+// web#134, user experience's ruling of 2026-12-06 (comment 7449450761): once what was being saved is in, the page says
+// "saved", and under the item a sentence that from now on saving stays where it was done and does not interrupt, and
+// that what is saved is in Today (web#146). One who comes again read that the last time and has just been interrupted
+// by this page: with `again=1` only the second half is said. Without it the sentence is whole, as it was.
+const STAY = "以后在哪儿存，就留在哪儿，不打断你。存好的都在「今天」里。";
+const IN_TODAY = "存好的都在「今天」里。";
+const IN_TODAY_EN = "Everything you save is in Today.";
+const savedPage = (page: Page) => page.getByTestId("approve-saved");
+/** "Allow" on the short page, and the page has set off back to Shortcuts. */
+async function allowed(page: Page, allow = "允许") {
+  await page.getByRole("button", { name: allow }).click();
+  await expect(page.getByTestId("shortcut-return")).toBeVisible();
+  await expect(savedPage(page)).toHaveCount(0);
+}
+/** What the shortcut does once it is run back: it saves the link that was shared. Then the owner comes back to the page. */
+async function comesIn(page: Page, request: APIRequestContext) {
+  const res = await request.post("/v1/items", { data: { kind: "link", url: "https://example.org/shared-and-then-allowed" }, headers: { Authorization: `Bearer ${await credentialOf(page)}`, "Idempotency-Key": `e2e-134-${Date.now()}-${Math.random()}` } });
+  expect(res.ok()).toBe(true);
+  await page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await expect(savedPage(page)).toHaveAttribute("data-kind", "saved");
+}
+
+for (const [said, how] of [["", "again is not said"], ["&again=0", "again=0"], ["&again=true", "again=true"]]) {
+  test(`once what was being saved is in, without again=1 (${how}): the page that says "saved" has the whole sentence about from now on, and is word for word what it was`, async ({ page, request }) => {
+    const made = await ask(request);
+    await signIn(page, `${fromShortcut(made.code)}${said}`);
+    await isShort(page, made.code);
+    await allowed(page);
+    await comesIn(page, request);
+    await expect(page.locator("h1")).toHaveText([/^✓ 存好了$/]);
+    await expect(savedPage(page).getByTestId("approve-saved-stay")).toHaveText(STAY);
+    await expect(savedPage(page).getByTestId("approve-saved-today")).toHaveCount(0);
+    // The whole page: "saved", the item, that sentence, the way to Today.
+    expect(bare(await box(page).innerText())).toBe(bare(`✓ 存好了 example.org ${STAY} 去看看`));
+  });
+}
+
+test("one who comes again, once what was being saved is in: the page that says \"saved\" says only that what is saved is in Today, where the whole sentence stands for everyone else; the rest of that page is the same", async ({ page, request }) => {
+  const made = await ask(request);
+  await signIn(page, again(made.code));
+  await isShort(page, made.code);
+  await isAgain(page);
+  await allowed(page);
+  await comesIn(page, request);
+  await expect(page.locator("h1")).toHaveText([/^✓ 存好了$/]);
+  const half = savedPage(page).getByTestId("approve-saved-today");
+  await expect(half).toHaveText(IN_TODAY);
+  await expect(savedPage(page).getByTestId("approve-saved-stay")).toHaveCount(0);
+  for (const absent of ["以后在哪儿存", "留在哪儿", "不打断你", AGAIN]) await expect(box(page)).not.toContainText(absent);
+  // The whole page: what it is for everyone else, with the first half of that sentence left out.
+  expect(bare(await box(page).innerText())).toBe(bare(`✓ 存好了 example.org ${IN_TODAY} 去看看`));
+  expect(STAY.endsWith(IN_TODAY)).toBe(true);
+  // An ordinary sentence of the page, between the item and the one button.
+  await expect(half).toHaveClass("sentence");
+  const item = (await savedPage(page).getByTestId("approve-saved-item").boundingBox())!;
+  const at = (await half.boundingBox())!;
+  const see = savedPage(page).getByTestId("approve-see");
+  expect(at.y).toBeGreaterThanOrEqual(item.y + item.height);
+  expect(at.y + at.height).toBeLessThanOrEqual((await see.boundingBox())!.y);
+  await expect(see).toHaveText("去看看");
+  await expect(see).toHaveAttribute("href", "/");
+  await expect(box(page).locator("a, button")).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await shot(page, "approve-saved-again-zh");
+  // What "Allow" gave is what it gives: save-only.
+  expect((await poll(request, made)).grant.device.tier).toBe("save");
+});
+
+test("one who comes again, once what was being saved is in, in English", async ({ page, request }) => {
+  await reset(request, { account_lang: "en" });
+  const made = await ask(request);
+  await signIn(page, again(made.code));
+  await isAgain(page, AGAIN_EN, "Allow", "Refuse");
+  await allowed(page, "Allow");
+  await comesIn(page, request);
+  await expect(page.locator("h1")).toHaveText([/^✓ Saved$/]);
+  await expect(savedPage(page).getByTestId("approve-saved-today")).toHaveText(IN_TODAY_EN);
+  await expect(savedPage(page).getByTestId("approve-saved-stay")).toHaveCount(0);
+  for (const absent of ["From now on", "stay right where you are", "interrupt"]) await expect(box(page)).not.toContainText(absent);
+  expect(bare(await box(page).innerText())).toBe(bare(`✓ Saved example.org ${IN_TODAY_EN} Take a look`));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await shot(page, "approve-saved-again-en");
 });
 
 test("the short page was left open and its code was answered meanwhile: Allow, or Refuse, then gets the same sentence, gives nothing and runs nothing back", async ({ page, request }) => {

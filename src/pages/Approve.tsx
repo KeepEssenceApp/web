@@ -15,7 +15,8 @@ const ORDER: Tier[] = ["save", "read", "manage"];
  * that opened this page and is to be run back once it is allowed (internal-qa#132). `build`: the build
  * number that shortcut says in the address, if it says one; it picks a sentence and nothing else.
  * `cameAgain`: that shortcut says in the address that it was allowed before and comes again (web#134);
- * it picks the words around the short page's buttons and nothing else. */
+ * it picks the words around the short page's buttons and one sentence of the page that says "saved", and
+ * nothing else. */
 export function Approve({ code, shortcut = null, build = null, cameAgain = false }: { code: string; shortcut?: string | null; build?: number | null; cameAgain?: boolean }) {
   const [typed, setTyped] = useState(code);
   // "Try again" on the route from the shortcut: the page is drawn anew and asks the core again.
@@ -119,7 +120,7 @@ function Decide({ code, shortcut, build, cameAgain, again }: { code: string; sho
         </div>
       ) : done && returning && back ? (
         // Until the item is seen to have come in, what was here; then "saved" in its place, as the page's heading.
-        <SavedAfterAllow since={allowedAt} title={title}>
+        <SavedAfterAllow since={allowedAt} title={title} cameAgain={cameAgain}>
           <p class="sentence" data-testid="approve-result">{done}</p>
           <a class="btn" href={back} data-testid="shortcut-return">
             {shortcutText("back")}
