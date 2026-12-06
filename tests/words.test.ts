@@ -48,7 +48,10 @@ describe("words", () => {
   it("has no banned Chinese word in the Chinese dictionary", () => {
     const hits: string[] = [];
     for (const [key, value] of Object.entries(zh)) {
-      const text = value.replace(/助手设置/g, "");
+      // 决定 is banned as a noun (glossary: 决定（作名词）). In "…再决定点哪个" it is a verb, in user experience's own
+      // words for the approval page (web#148 c7450713418): that phrase, and no other use of the word, is let through.
+      // User experience agreed to exactly that on 2026-12-06: this one phrase, and the word stays banned everywhere else.
+      const text = value.replace(/助手设置/g, "").replace(/再决定点哪个/g, "");
       for (const w of zhWords) if (text.includes(w)) hits.push(`${key}: ${w}`);
       for (const w of enWords) if (!entryOnly.has(w) && new RegExp(`\\b${w}s?\\b`, "i").test(text)) hits.push(`${key}: ${w}`);
     }

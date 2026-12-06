@@ -8,19 +8,25 @@ import { FAKE, credentialOf, reset, signIn, state } from "./helpers";
 // else gets the full page, as before. On that route the title "Allow a device" is not drawn (they only
 // tapped Share): the question is the heading. A code that was answered or is too old gets one plain
 // sentence and a button to Today, and no way to the page that asks for a short code; any other failure
-// gets "Try again". Which sentence goes by the build the shortcut says in the address (`v=706` on: what
-// is not saved yet goes in with the next save; before that, every phone today: save it again the way it was saved).
+// gets "Try again". Which kind of page that is goes by the build the shortcut says in the address (`v=706` on:
+// a shortcut that keeps a queue; before that, every phone today); both say the same sentence (web#148).
 test.skip(!FAKE, "needs the fake's device-code hook");
 test.beforeEach(async ({ request }) => reset(request));
 
 const NAME = "存入 KeepEssence";
-const ASK = "是你刚在这部 iPhone 上点的分享吗？";
+const ASK = "是你刚点的分享吗？";
 const TITLE = "允许一台设备";
-// For a shortcut that says build 706 or later in the address; and for every other, which is every phone today.
-const QUEUED = "这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，下次存东西时会一起存进去。";
-const EXPIRED = "这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，回到刚才的 App，刚才怎么存的，就把它照样再存一次。";
+// For a shortcut that says build 706 or later in the address; and for every other, which is every phone today. The
+// two say one sentence since user experience set it anew (web#148, 2026-12-06); which of the two a page is still shows
+// in `data-words`.
+const QUEUED = "这一页用不上了。你要存的如果已经存好，会在「今天」或「每日摘要」里。两边都没有，再回去存一次。";
+const EXPIRED = QUEUED;
 const SEE = "去「今天」看看";
-const NOTE = "刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。";
+const DIGEST = "看每日摘要";
+// Refused on the short page, for a shortcut that says no build of r7.6: every phone today (web#148).
+// Two paragraphs (web#148).
+const REFUSED = ["已拒绝，还不能往你的 KeepEssence 里存东西。刚才那条没有存进去，还替你留着。", "还想存的话，把刚才那条照样再存一次，到这一页时点「允许」。"];
+const NOTE = "刚才要存的已经替你留着，还没存进去。点「允许」，留着的内容就会存进去。";
 const AFTER = "以后在任何 App 里点分享就能存，不用再来这一页。";
 // What the one asking typed as its own name: anything at all.
 const GIVEN = "官方客服 点允许领红包";
@@ -46,18 +52,28 @@ async function isShort(page: Page, code: string) {
   await expect(page.locator("h1")).toHaveText([ASK]);
 }
 /** The page for a code that was answered or is too old, on the route from the shortcut. */
-async function isExpired(page: Page, sentence = EXPIRED, see = SEE, words = "again") {
+async function isExpired(page: Page, sentence = EXPIRED, see = SEE, words = "again", digest = see === SEE ? DIGEST : "Open the daily digest") {
   const said = page.getByTestId("approve-expired").locator("p");
   await expect(said).toHaveText(sentence);
-  // That sentence and one button, to Today, and nothing else: no title, no other link (the logo aside), nothing in the colour of an error.
-  await expect(box(page)).toHaveText(sentence + see);
+  // That sentence and two buttons, to Today and to the daily digest, and nothing else: no title, no other link (the logo aside), nothing in the colour of an error.
+  await expect(box(page)).toHaveText(sentence + see + digest);
   await expect(page.locator("h1")).toHaveCount(0);
-  await expect(box(page).locator("a, button, input")).toHaveCount(1);
+  await expect(box(page).locator("a, button, input")).toHaveCount(2);
   await expect(page.getByTestId("approve-expired")).toHaveAttribute("data-words", words);
   const go = page.getByTestId("approve-expired-see");
   await expect(go).toHaveText(see);
   await expect(go).toHaveAttribute("href", "/");
   expect((await go.boundingBox())!.y).toBeGreaterThan((await said.boundingBox())!.y);
+  // The second button: under the first, as wide and as tall, and lighter (an outline, where the first is filled).
+  const more = page.getByTestId("approve-expired-digest");
+  await expect(more).toHaveText(digest);
+  await expect(more).toHaveAttribute("href", "/digest");
+  const [first, second] = [(await go.boundingBox())!, (await more.boundingBox())!];
+  expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
+  expect(Math.abs(second.width - first.width)).toBeLessThan(1);
+  expect(second.height).toBeGreaterThanOrEqual(48);
+  expect(await more.evaluate((el) => getComputedStyle(el).backgroundColor)).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+  expect(await go.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
   await expect(page.locator('[role="alert"]')).toHaveCount(0);
   await expect(page.locator(".standalone-box .bad")).toHaveCount(0);
   expect(await said.evaluate((el) => getComputedStyle(el).color === getComputedStyle(el.closest(".standalone-box")!).color)).toBe(true);
@@ -145,8 +161,8 @@ test("the name the one asking gave itself is not on the page before Allow, and n
   for (const part of [GIVEN, "官方客服", "红包"]) await expect(box(page)).not.toContainText(part);
   expect(await page.content()).not.toContain(GIVEN);
   await page.getByRole("button", { name: "允许" }).click();
-  // What it says after Allow carries the shortcut's own name, one of ours.
-  await expect(page.getByTestId("approve-result")).toHaveText(`已允许。正在回到「快捷指令」存入刚才的内容。没有自动回去，就点下面的按钮，或在「快捷指令」里运行一次「${NAME}」。`);
+  // What it says after Allow names no shortcut at all: it points at the button below, and past that at sharing again.
+  await expect(page.getByTestId("approve-result")).toHaveText("已允许。正在回到「快捷指令」存入刚才的内容。没有自动回去，就点下面的按钮；还不行，就回到刚才的 App 再分享一次。");
   expect(await page.content()).not.toContain(GIVEN);
   // After Allow, on this route, the title about allowing a device is not drawn either.
   await expect(box(page)).not.toContainText(TITLE);
@@ -163,7 +179,8 @@ test("the short page has a way to say no: refused, nothing is given and nothing 
   await signIn(page, fromShortcut(made.code));
   await isShort(page, made.code);
   await page.getByRole("button", { name: "拒绝" }).click();
-  await expect(page.getByTestId("approve-result")).toHaveText("已拒绝。");
+  // What the page then says, by the shortcut's build, is in web-148.spec.ts.
+  await expect(page.getByTestId("approve-refused").locator("p")).toHaveText(REFUSED);
   await expect(page.getByTestId("shortcut-return")).toHaveCount(0);
   await expect(box(page)).not.toContainText(TITLE);
   expect(left).toEqual([]);
@@ -186,7 +203,7 @@ test("a short code is answered once: opened again after Allow, or after Refuse, 
   const refused = await ask(request);
   await page.goto(fromShortcut(refused.code));
   await page.getByRole("button", { name: "拒绝" }).click();
-  await expect(page.getByTestId("approve-result")).toHaveText("已拒绝。");
+  await expect(page.getByTestId("approve-refused").locator("p")).toHaveText(REFUSED);
   await page.goto(fromShortcut(refused.code));
   await isExpired(page);
   // One decision each, and no more.
@@ -214,7 +231,7 @@ test("a code past its ten minutes, or one that was never made: the same sentence
   expect((await state(request)).decisions).toEqual([]);
 });
 
-test("which sentence a page that cannot be answered shows goes by the build in the address: none, 705, 7.6 or abc, save it again the way it was saved; 706, it goes in with the next save", async ({ page, request }) => {
+test("which kind a page that cannot be answered is goes by the build in the address: none, 705, 7.6 or abc, the shortcuts of today; 706, the one that keeps a queue; both say the same sentence", async ({ page, request }) => {
   const old = await ask(request, "shortcut", "save", GIVEN, true);
   await signIn(page, fromShortcut(old.code));
   await isExpired(page, EXPIRED, SEE, "again");
@@ -336,8 +353,8 @@ test("in English", async ({ page, request }) => {
   await reset(request, { account_lang: "en" });
   const made = await ask(request);
   await signIn(page, fromShortcut(made.code));
-  await expect(page.getByTestId("approve-ask")).toHaveText("Did you just share something from this iPhone?");
-  await expect(page.locator("h1")).toHaveText(["Did you just share something from this iPhone?"]);
+  await expect(page.getByTestId("approve-ask")).toHaveText("Did you just share something?");
+  await expect(page.locator("h1")).toHaveText(["Did you just share something?"]);
   await expect(box(page)).not.toContainText("Allow a device");
   await expect(page.getByTestId("approve-give")).toHaveText("Permission given this time");
   await expect(page.getByTestId("approve-tier")).toHaveText(/^Save only\s*can only save and sees no content$/);
@@ -345,17 +362,17 @@ test("in English", async ({ page, request }) => {
   for (const absent of [made.code, "short code", "Short code", GIVEN]) await expect(box(page)).not.toContainText(absent);
   await expect(page.getByRole("button", { name: "Allow" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Refuse" })).toBeVisible();
-  await expect(page.getByTestId("approve-note")).toHaveText("What you were about to save is being kept for you. It isn’t saved yet. Tap Allow, and it’s saved to your KeepEssence.");
+  await expect(page.getByTestId("approve-note")).toHaveText("What you were about to save is being kept for you. It isn’t saved yet. Tap “Allow”, and what’s being kept will go in.");
   await expect(page.getByTestId("approve-after")).toHaveText("From then on, you can save from any app by tapping Share, and you won’t need this page again.");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await shot(page, "approve-short-en");
   // A code that is too old, and a page that cannot be opened, in English.
   const old = await ask(request, "shortcut", "save", GIVEN, true);
   await page.goto(fromShortcut(old.code));
-  await isExpired(page, "This page can’t be used anymore. What you were saving isn’t lost: anything already saved is in Today; for anything not saved yet, go back to the app you were in and save it again the same way you did before.", "Go to Today");
+  await isExpired(page, "This page can’t be used anymore. If what you were saving is already saved, it’s in Today or in a daily digest. If it’s in neither, go back and save it again.", "Go to Today");
   await shot(page, "approve-short-expired-en");
   await page.goto(`${fromShortcut(old.code)}&v=706`);
-  await isExpired(page, "This page can’t be used anymore. What you were saving isn’t lost: anything already saved is in Today, and anything not saved yet will go in with the next thing you save.", "Go to Today", "queued");
+  await isExpired(page, "This page can’t be used anymore. If what you were saving is already saved, it’s in Today or in a daily digest. If it’s in neither, go back and save it again.", "Go to Today", "queued");
   await shot(page, "approve-short-expired-v706-en");
   await page.route("**/v1/device-codes/*/request", (route) => route.abort());
   await page.goto(fromShortcut(made.code));
