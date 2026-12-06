@@ -485,7 +485,8 @@ const Title = ({ late = false, waits = false }: { late?: boolean; waits?: boolea
  * The second step, for someone who pressed the install button and came back: one sentence and one
  * large button that saves a first item for them, so that they need not find the Share menu to see
  * it work. Under it, the way back to the first step. After a minute with nothing seen it gives way
- * to the card that says to share something from any app.
+ * to the card that says to share something from any app. Not drawn where the published shortcut
+ * saves through the web page (`way` "web"): the card there stays at its first step.
  */
 function TryFirst({ onBack }: { onBack: () => void }) {
   const [shared, setShared] = useState(false);
@@ -622,6 +623,9 @@ export function InstallCard() {
   const { found, late, came, clear } = useFirstSave(shows && iphone);
   const site = usePublished(shows && iphone);
   const link = site?.icloud;
+  // Where the published shortcut saves through the web page there is no second step: its button runs a shortcut by the
+  // name it was published under, and the one on this phone may be under another (a second download gets a number).
+  const web = site?.way === "web";
   // "Not installed yet?" was pressed: the first step again, until the install button is pressed anew.
   const [first, setFirst] = useState(false);
   useEffect(() => pressed.subscribe(() => setFirst(false)), []);
@@ -638,7 +642,7 @@ export function InstallCard() {
   // Which button it is waits for the site's answer (not for the account's devices), so that it does not show and then change.
   if (link === undefined) return null;
   // Pressed the install button and came back: the second step.
-  if (iphone && came && !late && !first && waitingSince()) return <TryFirst onBack={() => setFirst(true)} />;
+  if (iphone && came && !late && !first && !web && waitingSince()) return <TryFirst onBack={() => setFirst(true)} />;
   const isLate = iphone && late && !first;
   // Pressed the install button and still here: the sentence is what to do next, and the heading says when.
   const waits = iphone && !!pressedAt() && !first;

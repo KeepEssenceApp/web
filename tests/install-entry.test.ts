@@ -712,6 +712,19 @@ describe("install entry: the first save by a button, and the item it puts in", (
     expect(read("src/shortcut-return.ts")).toContain("shortcuts://run-shortcut?name=${encodeURIComponent(name)}&input=text&text=");
   });
 
+  it("where the published shortcut saves through the web page the card has no such step: the button runs a shortcut by the name it was published under, and nothing else on Today or in Account does", () => {
+    // How the shortcut saves is read as the standing part reads it: only the exact word "web" in what the site published.
+    expect(stretch(...CARD_PART)).toContain('const web = site?.way === "web";');
+    expect(stretch(...SECTION_PART)).toContain('const web = site?.way === "web";');
+    // The step is drawn in one place, and not there when it is "web"; with no `way`, or any other, as it was.
+    expect(stretch(...CARD_PART)).toContain("if (iphone && came && !late && !first && !web && waitingSince()) return <TryFirst onBack={() => setFirst(true)} />;");
+    expect(entry().match(/<TryFirst /g)).toHaveLength(1);
+    // The address that runs the shortcut is written into that step alone.
+    expect(entry().match(/firstSaveUrl\(\)/g)).toHaveLength(1);
+    expect(stretch("function TryFirst(", "/** How the question about the trial item ended")).toContain("href={firstSaveUrl()}");
+    expect(entry()).not.toContain("shortcuts:");
+  });
+
   it("two addresses are the same page whatever the slash at the end and the case of the host; another path, query or host is another page", () => {
     expect(sameAddress("https://www.keepessence.app", TRIAL_URL)).toBe(true);
     expect(sameAddress("https://WWW.KeepEssence.app/", TRIAL_URL)).toBe(true);
