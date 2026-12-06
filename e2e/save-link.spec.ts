@@ -1008,14 +1008,15 @@ test("Paste and save with nothing to take: an empty clipboard is one sentence, o
     const [said, other] = clip === null ? [unread, empty] : [empty, unread];
     await expect(said).toHaveText(clip === null ? "没读到剪贴板。再点一次「粘贴并存」，看到「粘贴」时点它一下。" : "剪贴板里是空的，这次没有存。先拷好链接或文字，再按一次。");
     await expect(other).toHaveCount(0);
-    await expect(result(page)).toHaveAttribute("data-state", "nothing");
     await expect(pasteButton(page)).toBeEnabled();
-    // What this press came to is the first sentence, in the size of a first sentence; what the screen said before it
-    // is under the button, small, word for word, and Today is last.
-    expect(await laidOut(page)).toEqual([`save-link-paste-${clip === null ? "unread" : "empty"} sentence`, "save-link-paste", "save-link-result small", "save-link-way small", "save-link-today"]);
-    await expect(result(page)).toHaveText("没收到要存的东西。");
-    await expect(page.getByTestId("save-link-way")).toHaveText("去你想存的网页，或选中一段文字，打开分享菜单，往下找「存入 KeepEssence」。");
-    expect(await said.evaluate((el) => getComputedStyle(el).fontSize)).not.toBe(await result(page).evaluate((el) => getComputedStyle(el).fontSize));
+    // What this press came to is the first sentence, in the size of a first sentence. It says nothing was saved, so
+    // "nothing came" is not said again under it: only the way through the share menu is under the button, small,
+    // as one more thing to do ("也可以："), and Today is last.
+    expect(await laidOut(page)).toEqual([`save-link-paste-${clip === null ? "unread" : "empty"} sentence`, "save-link-paste", "save-link-way small", "save-link-today"]);
+    await expect(result(page)).toHaveCount(0);
+    await expect(page.getByText("没收到要存的东西。")).toHaveCount(0);
+    await expect(page.getByTestId("save-link-way")).toHaveText("也可以：去你想存的网页，或选中一段文字，打开分享菜单，往下找「存入 KeepEssence」。");
+    expect(await said.evaluate((el) => getComputedStyle(el).fontSize)).not.toBe(await page.getByTestId("save-link-way").evaluate((el) => getComputedStyle(el).fontSize));
     // Said in the ordinary colour, as every sentence of this page is.
     await expect(said).not.toHaveClass(/bad/);
   }
@@ -1042,14 +1043,16 @@ test("Paste and save with nothing to take: an empty clipboard is one sentence, o
   await copy(page, "");
   await pasteButton(page).click();
   await expect(empty).toHaveText("剪贴板里是空的，这次没有存。先拷好链接或文字，再按一次。");
-  expect(await laidOut(page)).toEqual(["save-link-paste-empty sentence", "save-link-paste", "save-link-own-way small", "save-link-result small", "save-link-today"]);
+  // After a press the screen's own sentence (it too says nothing was saved) is not said a second time: the other way stays, word for word.
+  expect(await laidOut(page)).toEqual(["save-link-paste-empty sentence", "save-link-paste", "save-link-own-way small", "save-link-today"]);
   await copy(page, null);
   await pasteButton(page).click();
   await expect(unread).toHaveText("没读到剪贴板。再点一次「粘贴并存」，看到「粘贴」时点它一下。");
   await expect(empty).toHaveCount(0);
-  expect(await laidOut(page)).toEqual(["save-link-paste-unread sentence", "save-link-paste", "save-link-own-way small", "save-link-result small", "save-link-today"]);
-  await expect(result(page)).toHaveText("这一页是 KeepEssence 自己的，这次没有存。");
-  await expect(result(page)).toHaveAttribute("data-state", "own");
+  expect(await laidOut(page)).toEqual(["save-link-paste-unread sentence", "save-link-paste", "save-link-own-way small", "save-link-today"]);
+  await expect(result(page)).toHaveCount(0);
+  await expect(page.getByText("这一页是 KeepEssence 自己的，这次没有存。")).toHaveCount(0);
+  await expect(page.getByTestId("save-link-own-way")).toHaveText("或者回到你要存的内容，再按一次。");
   await expect(pasteButton(page)).toBeEnabled();
   expect(sent).toEqual([]);
   await copy(page, "https://example.com/save-by-link/pasted-from-own-page");
@@ -1166,14 +1169,19 @@ for (const lang of ["zh", "en"] as const) {
     await seen("14-nothing-paste-and-save", ["save-link-paste", "save-link-today"]);
     await pasteButton(page).click();
     await expect(page.getByTestId("save-link-paste-empty")).toHaveText(zh ? "剪贴板里是空的，这次没有存。先拷好链接或文字，再按一次。" : "The clipboard is empty, so nothing was saved this time. Copy a link or some text first, then press again.");
+    await expect(page.getByTestId("save-link-way")).toHaveText(zh ? "也可以：去你想存的网页，或选中一段文字，打开分享菜单，往下找「存入 KeepEssence」。" : "You can also: go to the page you want to save, or select some text, open the share menu, then scroll down to “存入 KeepEssence”.");
+    await expect(result(page)).toHaveCount(0);
     await seen("15-clipboard-empty", ["save-link-paste", "save-link-today"]);
-    // With what the screen said before the press now under the button, it still fits the narrowest screen.
+    // With the way through the share menu now under the button, it still fits the narrowest screen.
     await page.setViewportSize({ width: 320, height: 700 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "15 at 320").toBe(true);
+    if (process.env.SHOTS && test.info().project.name === "phone") await page.screenshot({ path: `${process.env.SHOTS}/320-${lang}-15-clipboard-empty.png` });
     await page.setViewportSize({ width: 375, height: 700 });
     await copy(page, null);
     await pasteButton(page).click();
     await expect(page.getByTestId("save-link-paste-unread")).toHaveText(zh ? "没读到剪贴板。再点一次「粘贴并存」，看到「粘贴」时点它一下。" : "Couldn’t read the clipboard. Tap “Paste and save” again, and tap “Paste” when it shows up.");
+    await expect(page.getByTestId("save-link-way")).toHaveText(zh ? "也可以：去你想存的网页，或选中一段文字，打开分享菜单，往下找「存入 KeepEssence」。" : "You can also: go to the page you want to save, or select some text, open the share menu, then scroll down to “存入 KeepEssence”.");
+    await expect(result(page)).toHaveCount(0);
     await seen("16-clipboard-not-read", ["save-link-paste", "save-link-today"]);
 
     await page.goto("/");

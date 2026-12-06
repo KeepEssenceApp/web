@@ -349,17 +349,18 @@ export function SaveLinkPage() {
   );
   /**
    * Why "Paste and save" saved nothing. Once the button was pressed this is what the screen is about, so it is the
-   * first sentence of either screen that has the button, in the size every first sentence has; what the screen said
-   * before the press (`before`) goes under the button, small.
+   * first sentence of either screen that has the button, in the size every first sentence has. It already says that
+   * nothing was saved, so the sentence the screen opened with (`before`) is not said a second time under it: only the
+   * other way stays under the button, small.
    */
   const pasteSaidLine = pasteSaid && (
     <p class="sentence" role="alert" data-testid={`save-link-paste-${pasteSaid}`}>
       {w(pasteSaid === "empty" ? "paste_empty" : "paste_unread")}
     </p>
   );
-  /** What a screen with the button says of how it was opened: its first sentence, or a small line under the button once the press has its own. */
+  /** What a screen with the button says of how it was opened: its first sentence, until a press has its own. */
   const before = (state: "nothing" | "own", words: string) => (
-    <p class={pasteSaid ? "small quiet save-link-or" : "sentence"} role="status" data-testid="save-link-result" data-state={state}>
+    <p class="sentence" role="status" data-testid="save-link-result" data-state={state}>
       {words}
     </p>
   );
@@ -397,10 +398,9 @@ export function SaveLinkPage() {
             {!pasteSaid && <p data-testid="save-link-way">{w("unsupported_way")}</p>}
             <div class="save-link-acts">
               {pasteButton}
-              {pasteSaid && before("nothing", w("unsupported"))}
               {pasteSaid && (
                 <p class="small quiet save-link-or" data-testid="save-link-way">
-                  {w("unsupported_way")}
+                  {w("unsupported_also")}
                 </p>
               )}
               {/* A session that can only save has no Today to go to. */}
@@ -417,7 +417,6 @@ export function SaveLinkPage() {
               <p class="small quiet save-link-or" data-testid="save-link-own-way">
                 {w("own_way")}
               </p>
-              {pasteSaid && before("own", w("own"))}
               {(!s.signedIn || reads) && today}
             </div>
           </>
