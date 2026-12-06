@@ -1,10 +1,13 @@
 // The way to install on a phone: one sentence and one large button at the top of Today, and a standing part of Account.
 import { createHash } from "node:crypto";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, openInbox, reset, signIn } from "./helpers";
+import { FAKE, credentialOf, openInbox, publishedAs, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's seed and its set-tier hook");
 test.beforeEach(async ({ request }) => reset(request));
+// Everything here is about the shortcut that saves by itself: what the site published has no `way`, whatever the
+// committed file says at the time. What changes when it says "web" is in install-way-web.spec.ts.
+test.beforeEach(async ({ page }) => void (await publishedAs(page)));
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
 const NAME = "存入 KeepEssence";
@@ -88,11 +91,7 @@ const withShortcut = (page: Page, last: () => string | null, on: () => boolean =
   });
 const ICLOUD = "https://www.icloud.com/shortcuts/0123456789abcdef0123456789abcdef";
 /** What the site published, with Apple's share link added (or whatever else is given in its place). */
-const withIcloud = (page: Page, icloud: unknown = ICLOUD) =>
-  page.route("**/ios/latest.json", async (route) => {
-    const res = await route.fetch();
-    await route.fulfill({ response: res, json: { ...(await res.json()), icloud } });
-  });
+const withIcloud = (page: Page, icloud: unknown = ICLOUD) => publishedAs(page, { icloud });
 /** The page comes back to the front, as it does when the owner returns from another app. */
 const comeBack = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
 

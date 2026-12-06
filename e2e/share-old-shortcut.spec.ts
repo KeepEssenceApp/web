@@ -1,9 +1,11 @@
 // /share, reached the way the shortcut of November reaches it (the address in `url`), on an iPhone.
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { FAKE, publishedAs, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's seed");
 test.beforeEach(async ({ request }) => reset(request));
+// The published shortcut is the one that saves by itself (no `way`), whatever the committed file says at the time.
+test.beforeEach(async ({ page }) => void (await publishedAs(page)));
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
 const NAME = "存入 KeepEssence";
@@ -45,10 +47,7 @@ test.describe("on an iPhone", () => {
   });
 
   test("the site published Apple's share link: the button is a plain link to it", async ({ page }) => {
-    await page.route("**/ios/latest.json", async (route) => {
-      const res = await route.fetch();
-      await route.fulfill({ response: res, json: { ...(await res.json()), icloud: ICLOUD } });
-    });
+    await publishedAs(page, { icloud: ICLOUD });
     await entryOut(page);
     await signIn(page, SHARE);
     const button = note(page).getByTestId("old-shortcut-install");
@@ -137,6 +136,32 @@ test.describe("on an iPhone", () => {
     await expect(page.getByTestId("share-result")).toHaveText("已存入。");
     await expect(page.getByRole("link", { name: "去今天" })).toBeVisible();
     await expect(note(page)).toHaveCount(0);
+  });
+});
+
+test.describe("on an iPhone, when the published shortcut itself saves by opening a page of this site (`way` is \"web\")", () => {
+  test.use({ userAgent: IPHONE });
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's screen"));
+
+  test("nothing is said under the old shortcut's share: the new one is not a way that does without a web page; the share is saved as ever", async ({ page }) => {
+    await publishedAs(page, { way: "web" });
+    await entryOut(page);
+    const read = page.waitForResponse((r) => new URL(r.url()).pathname === "/ios/latest.json");
+    await signIn(page, SHARE);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await read;
+    await expect(page.getByRole("link", { name: "去今天" })).toBeVisible();
+    await expect(note(page)).toHaveCount(0);
+    await expect(page.locator("body")).not.toContainText("更省事");
+    // Not counted as shown either: it is there again, the full number of times, if the site goes back to the other kind.
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.old.shown"))).toBeNull();
+  });
+
+  test("a `way` that is not the word \"web\" is as none: the note is there, word for word", async ({ page }) => {
+    await publishedAs(page, { way: "Web" });
+    await entryOut(page);
+    await signIn(page, SHARE);
+    await expect(note(page).locator("p").first()).toHaveText(SAID);
   });
 });
 
