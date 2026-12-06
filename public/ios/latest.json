@@ -1,24 +1,20 @@
 {
   "schema": 1,
-  "revision": "r7.5",
-  "seq": 705,
-  "released": "2026-12-05",
+  "revision": "r7.8",
+  "seq": 708,
+  "released": "2026-12-06",
   "release": {
     "path": "/ios/存入 KeepEssence.shortcut",
-    "bytes": 82046,
-    "sha256": "44871599ddc6bd6fbf9f1351d5ac8157b3ecf3927a9d700bf3e2f984fc188bf7"
+    "bytes": 23171,
+    "sha256": "ea00fa34c3f9d53b0e26bf86062f92bb499c754ae01edd5cb18159a1b53453bd"
   },
-  "debug": {
-    "path": "/ios/存入 KeepEssence 调试.shortcut",
-    "bytes": 86169,
-    "sha256": "ac9da573c0dcf17e00bb6e6783146b682ba91e5f779cfda88e870ec18ef26233"
-  },
+  "way": "web",
   "notes": {
     "zh": [
-      "没开 iCloud 云盘的手机上也能用了。"
+      "换了一种存法：分享之后会打开 KeepEssence 的网页，在那里存好。"
     ],
     "en": [
-      "Works on phones without iCloud Drive too."
+      "A different way to save: after you share, a KeepEssence page opens and saves it there."
     ]
   }
 }
