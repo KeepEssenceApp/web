@@ -1,4 +1,41 @@
-# iPhone 快捷指令（internal-qa#132，r7.4）
+# iPhone 快捷指令（internal-qa#132）
+
+## 现在放出的：走网页存的那一条（r7.8，`web-save`）
+
+`public/ios/存入 KeepEssence.shortcut` 从 r7.8 起是 `ios/build_web.py` 造的。它把分享表或屏幕上交来的东西放进
+`https://keepessence.app/save#u=<网址>&t=<标题>&x=<文字>&s=sc`，打开这一页，由网页用浏览器里登着的账户存入。
+`public/ios` 里只有这一份，没有调试版；`latest.json` 里用 `"way": "web"` 说明这一点（安装入口读它）。
+
+| | |
+| --- | --- |
+| 动作 | 10 个，一条直线，没有「如果」：注释 → 去掉首尾空白 → 从输入获取 URL → 取第一条 → 取标题 → 截文字 → 三次 URL 编码 → 打开 |
+| 它自己做不做 | 不读写文件、不联网、不弹提醒、不发通知、不询问、没有菜单、没有导入问题、不叫起自己。脚本签名前按动作白名单自查（`check`） |
+| 接收 | 分享表和屏幕上的内容；只收网址、Safari 网页、文字三类 |
+| `u` | 交来的东西里找到的第一条网址；没有就空着 |
+| `t` | 交来的就是这一条网址、且系统给它的名字不是网址时，带这个名字（Safari 分享来的网页，名字是标题；从屏幕上读来的，名字就是网址，不带） |
+| `x` | 交来的东西的文字，超过 2001 个字先截断（网页只取前 2000 个字，多带 1 个字，网页才知道截过，照样说「只存了前 2000 字」）；和 `u` 一字不差时网页不用它 |
+| 什么都没交来 | 三个值都空着，照样打开，网页上说没收到要存的东西 |
+| 编码 | 每个值都过一遍「URL 编码」，`&`、`=`、`#`、`%`、`+` 不会原样进地址 |
+
+```sh
+python3.11 ios/build_web.py --self-test                               # 各种输入拼出什么地址；自查挡不挡得住
+python3.11 ios/build_web.py --sign public/ios                         # 构建、自查、签名（macOS，`shortcuts sign --mode anyone`）
+python3.11 ios/build_web.py --latest public/ios/latest.json           # 签完以后重写 latest.json
+python3.11 ios/build_web.py --latest --check public/ios/latest.json   # 只核对
+python3.11 ios/build_web.py --sign /tmp/ke-test --origin http://127.0.0.1:8771   # 测试件
+```
+
+- 文件名就是导入后的名字，由脚本按地址定：指向 `https://keepessence.app` 的叫「存入 KeepEssence」，指向别处的一律叫
+  「KE 网页存（测试）」，而且不许写到 `public/` 下面。一个库里不要有两条同名的：按名字叫起时会找不到。
+- 最后一步现在是「打开 URL」。换成「显示网页」只改一个常量（`LAST`），或构建时加 `--last showwebpage`。
+- 签名后脚本会看文件头：必须是 Apple 的三张证书，第一张的名字是一串数字，不是人名；不是就不留文件。
+- 「从输入获取 URL」找哪些网址、「URL 编码」留哪些字符，是系统的事：`--self-test` 里用的是替身（`http(s)://` 到下一个空白；
+  只留字母、数字和 `-._~`），以设备上量到的为准。
+
+下面是先前那条指令（r5–r7.5，`ios/build.py`，自己当一台设备存入）的说明，留作记录；它不再放在 `public/ios` 里，
+`ios/build.py --latest` 也不再用来写 `latest.json`。
+
+## 先前的：自己存入的那一条（r7.5，`ios/build.py`）
 
 两条指令可以同时装，共用一份授权和待存记录。取材规则完全相同（见下面「内容从哪来」），调试版只是多几行调试信息：
 
@@ -40,6 +77,8 @@ r7.5 起这些文件改放在手机上的「我的 iPhone › KeepEssence」，r
 ## latest.json（现在放出的是哪一版）
 
 `public/ios/latest.json` 上线后在 `https://keepessence.app/ios/latest.json`。安装页读它，r8 起指令自己的更新检查也读它。
+
+从 r7.8 起它由 `ios/build_web.py --latest` 写（见最上面一节）：只有 `release`，没有 `debug`，`notes` 前面多一项 `"way": "web"`。下面的表和命令是 r7.5 那一对的写法。
 
 | 字段 | 含义 |
 | --- | --- |

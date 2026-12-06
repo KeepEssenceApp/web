@@ -22,7 +22,9 @@ import {
   cardClosed,
   closeCard,
   dayOf,
-  icloudLink,
+  published,
+  type Published,
+  type SavesBy,
   installPrompt,
   installedNow,
   iphoneEntryOn,
@@ -203,26 +205,30 @@ function when(iso: string): string {
   return t(day === "today" ? "install.today_at" : "install.yesterday_at", { time });
 }
 
-/** One sentence: this phone has it, and when the account's shortcut last saved, where that is known. */
-const readyText = (devices: Device[] | null | false) => {
-  const last = devices ? lastUsed(devices) : null;
+/**
+ * One sentence: this phone has it, and when the account's shortcut last saved, where that is known. Not the time when
+ * the published shortcut saves through the web page (`web`): it is no device of the account, so the newest time among
+ * the account's shortcuts is that of an older one, not of the last save.
+ */
+const readyText = (devices: Device[] | null | false, web = false) => {
+  const last = devices && !web ? lastUsed(devices) : null;
   return last ? t("install.ready_here_last", { when: when(last) }) : t("install.ready_here");
 };
 
 // ---------------------------------------------------------------- the pieces
 /**
- * Apple's share link for the shortcut: undefined while the site is being asked, null when it has
- * none (then the file is downloaded instead).
+ * What the site published (Apple's share link for the shortcut, or none: then the file is downloaded instead; and how
+ * the shortcut saves): undefined while the site is being asked. Both come at once, so nothing shows and then changes.
  */
-function useIcloud(on: boolean): string | null | undefined {
-  const [link, setLink] = useState<string | null | undefined>(on ? undefined : null);
+function usePublished(on: boolean): Published | undefined {
+  const [known, setKnown] = useState<Published | undefined>(on ? undefined : { icloud: null, way: "device" });
   useEffect(() => {
     if (!on) return;
     let alive = true;
-    void icloudLink().then((v) => alive && setLink(v));
+    void published().then((v) => alive && setKnown(v));
     return () => void (alive = false);
   }, [on]);
-  return link;
+  return known;
 }
 
 /**
@@ -269,7 +275,15 @@ const HaveIt = () => <p class="small" data-testid="install-have-it">{t("install.
  * a few times, and which answer to give. Not once this phone has it, not in the card on Today, not on an Android phone.
  */
 const Asks = () => <p class="small" data-testid="install-asks">{t("install.first_asks")}</p>;
-/** Where a save may be waited on in vain: running the shortcut once from the Shortcuts app carries on with it. */
+/**
+ * In its place where the published shortcut saves through the web page: the phone's questions are not what happens
+ * there. What does: each save opens the page, and the page may ask to sign in.
+ */
+const AsksWeb = () => <p class="small" data-testid="install-asks" data-saves="web">{t("install.first_asks_web")}</p>;
+/**
+ * Where a save may be waited on in vain: running the shortcut once from the Shortcuts app carries on with it. Not said
+ * on the card where the published shortcut saves through the web page: that one keeps nothing to carry on with.
+ */
 const CarryOn = ({ id }: { id: string }) => <p class="small" data-testid={id}>{t("install.carry_on")}</p>;
 /** In the same two places, after it: several copies in the Shortcuts app are deleted, and one is installed. */
 const Several = ({ id }: { id: string }) => <p class="small" data-testid={id}>{t("install.several")}</p>;
@@ -296,6 +310,9 @@ function Download({ cls, id, label, onPress }: { cls: string; id: string; label:
  * second download, and the fold says where the downloaded file is. Under the button, until it was
  * pressed, a small line says that someone who has it need not install it; in the standing part
  * (`asks`), until this phone has seen it work, another says what the phone asks the first time.
+ * Two of these lines say what only a shortcut that saves by itself does: where the published one
+ * saves through the web page (`way` "web"), the phone's questions the first time have another
+ * sentence in their place, and running it from the Shortcuts app to carry on with a save is not said.
  *
  * Once the button was pressed (`waits`), the sentence is what to do next: share something, and this
  * page will say when it is in. `late` (came back, a minute in front, nothing seen): most often it is
@@ -304,7 +321,7 @@ function Download({ cls, id, label, onPress }: { cls: string; id: string; label:
  * has several copies; then that someone who has it need not install it. Installing again is inside
  * the fold, said to be for someone whose Shortcuts app does not have it.
  */
-function IPhone({ link, ready, waits, late, close, asks }: { link: string | null; ready?: string; waits?: boolean; late?: boolean; close?: ComponentChildren; asks?: boolean }) {
+function IPhone({ link, way, ready, waits, late, close, asks }: { link: string | null; way: SavesBy; ready?: string; waits?: boolean; late?: boolean; close?: ComponentChildren; asks?: boolean }) {
   const label = t("install.button");
   const [downloaded, setDownloaded] = useState(false);
   // When the button was pressed is kept on this device: what comes in after it is the first save.
@@ -355,7 +372,7 @@ function IPhone({ link, ready, waits, late, close, asks }: { link: string | null
     return (
       <>
         <p class="install-pitch" role="status" data-testid="install-late">{t("install.next")}</p>
-        <CarryOn id="install-late-carry-on" />
+        {way !== "web" && <CarryOn id="install-late-carry-on" />}
         <Several id="install-late-several" />
         <HaveIt />
         <Help close={close}>
@@ -377,7 +394,7 @@ function IPhone({ link, ready, waits, late, close, asks }: { link: string | null
       )}
       <div class="row wrap">{main}</div>
       {!waits && <HaveIt />}
-      {asks && <Asks />}
+      {asks && (way === "web" ? <AsksWeb /> : <Asks />)}
       <Help open={downloaded} close={close}>
         {/* The button did nothing. Where the button is Apple's link, the other way is the file, right under this part; where the button is the file itself, there is no other way to name. */}
         <HelpPart id="tap" title={t("install.help_tap_title", { button: label })}>
@@ -603,7 +620,8 @@ export function InstallCard() {
   const asked = useStore(trial);
   const [ended, setEnded] = useState<Ended | null>(null);
   const { found, late, came, clear } = useFirstSave(shows && iphone);
-  const link = useIcloud(shows && iphone);
+  const site = usePublished(shows && iphone);
+  const link = site?.icloud;
   // "Not installed yet?" was pressed: the first step again, until the install button is pressed anew.
   const [first, setFirst] = useState(false);
   useEffect(() => pressed.subscribe(() => setFirst(false)), []);
@@ -627,7 +645,7 @@ export function InstallCard() {
   return (
     <section class="card install-card stack tight" data-testid="install-card" data-platform={where} data-step="install">
       <Title late={isLate} waits={waits} />
-      {where === "iphone" ? <IPhone link={link} waits={waits} late={isLate} close={<Close late={isLate} />} /> : <Android close={<Close />} />}
+      {where === "iphone" ? <IPhone link={link} way={site!.way} waits={waits} late={isLate} close={<Close late={isLate} />} /> : <Android close={<Close />} />}
     </section>
   );
 }
@@ -645,15 +663,17 @@ export function InstallSection({ heading = "h2" }: { heading?: "h2" | "h3" }) {
   const out = where !== "iphone" || iphoneSectionOn();
   const here = where === "iphone" && out && savedOnce();
   // The time of the last save is the account's shortcut's; it is only said on a phone that has seen it work.
-  const devices = useDevices(here && canManage());
-  const link = useIcloud(where === "iphone" && out);
+  const site = usePublished(where === "iphone" && out);
+  const web = site?.way === "web";
+  // Not asked for while it is not known how the published shortcut saves, nor when it saves through the web page: the time is not said then.
+  const devices = useDevices(here && canManage() && !!site && !web);
   if (!out) return null;
   return (
     <section class="stack tight install-section" data-part="install" data-testid="install-section" data-platform={where}>
       <H class="label">{t("install.title")}</H>
       {where === "iphone" ? (
         // While the link is on its way nothing is drawn, so the button does not show and then change.
-        link !== undefined && <IPhone link={link} ready={here ? readyText(devices) : undefined} asks />
+        site && <IPhone link={site.icloud} way={site.way} ready={here ? readyText(devices, web) : undefined} asks />
       ) : where === "android" ? (
         <Android />
       ) : (

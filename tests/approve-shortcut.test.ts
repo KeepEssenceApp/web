@@ -187,9 +187,12 @@ describe("the approval page: when it is the short one", () => {
     expect(way.shortcutBuild("0706")).toBe(706);
     expect(way.shortcutBuild("10706")).toBe(10706);
     for (const no of [undefined, null, "", "70", "100706", "7.6", "706.0", "abc", "706a", " 706", "706 ", "-706", "+706", "7e2", "７０６"]) expect(way.shortcutBuild(no), String(no)).toBe(null);
-    // The build that is live today is below the threshold: r7.5 is 705 and says no build at all.
-    const live = JSON.parse(read("public/ios/latest.json")) as { seq: number };
-    expect(live.seq).toBeLessThan(way.QUEUES_FROM_BUILD);
+    // The shortcut published today never comes to the approval page: it saves through the page at /save (r7.8,
+    // `"way": "web"`) and is no device of the account, so its number, 708, is never said in `v`. The last one that
+    // does come here is r7.5: 705, below the threshold, and it says no build at all.
+    const live = JSON.parse(read("public/ios/latest.json")) as { seq: number; way?: string };
+    if (live.way !== "web") expect(live.seq).toBeLessThan(way.QUEUES_FROM_BUILD);
+    else expect(way.expiredWords(null)).toBe("again");
     // Read where `from` and `name` are read, and handed to the page as a number or nothing.
     expect(read("src/App.tsx")).toContain('shortcut={query.get("from") === "shortcut" ? shortcutName(query.get("name")) : null} build={shortcutBuild(query.get("v"))} />;');
     // It picks the sentence and nothing else: no part of the three conditions, of the tier, or of the way back.

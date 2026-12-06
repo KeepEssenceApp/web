@@ -118,9 +118,11 @@ test("#132: the signed shortcut is served for download under its release name", 
   expect(body.subarray(0, 4).toString("latin1")).toBe("AEA1");
 });
 
-test("#132 r7: the signed debug shortcut is served beside the silent one", async ({ request }) => {
+test("#132 r7.8: no debug copy is served beside the published shortcut", async ({ request }) => {
+  // The published shortcut saves through the page at /save and has no debug copy. The one that went out with r7.5
+  // saves by itself as a device of the account, so it is not left at its old address: whatever answers there
+  // (the app's own page, for an address that is no file) is not a signed shortcut.
   const res = await request.get(`/ios/${encodeURIComponent(`${NAME} 调试`)}.shortcut`);
-  expect(res.status()).toBe(200);
   const body = await res.body();
-  expect(body.subarray(0, 4).toString("latin1")).toBe("AEA1");
+  expect(body.subarray(0, 4).toString("latin1")).not.toBe("AEA1");
 });

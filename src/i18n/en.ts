@@ -622,6 +622,7 @@ export const en: Record<keyof typeof zh, string> = {
   "install.trial_retry": "Try again",
   "install.allowed_late": "It’s allowed now. Go back to the app you were in and tap Share again.",
   "install.first_asks": "After it’s installed, the first time you save something, your iPhone will ask you a few times. If there’s “Always Allow”, tap it. If not, tap “Allow” or “OK”.",
+  "install.first_asks_web": "Each time you save, it opens the KeepEssence web page and saves there. If it asks you to log in, do that once.",
   "install.carry_on": "Not saved? Open the Shortcuts app and tap “存入 KeepEssence”. It will pick up where it left off and finish saving.",
   "install.have_it": "Already installed? No need to install it again. Just choose “存入 KeepEssence” in the share menu.",
   "install.several": "More than one “存入 KeepEssence” in the Shortcuts app? Delete them all, then install it once more so there’s just one.",

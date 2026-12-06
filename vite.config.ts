@@ -22,6 +22,6 @@ const versionFile: Plugin = {
 export default defineConfig({
   plugins: [preact(), versionFile],
   server: { port: 8792, strictPort: true, host: "127.0.0.1", proxy },
-  build: { target: "es2022", sourcemap: false },
+  build: { target: "es2022", sourcemap: false, rollupOptions: { input: { index: "index.html", save: "save.html" } } },
   test: { include: ["tests/**/*.test.ts"], environment: "node" },
 });
