@@ -15,6 +15,7 @@ import { t } from "../i18n";
 import { useFront, useLoad, useWatch } from "../lib";
 import { useDestinations, useShown } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
+import { titlesRead, withTitlesRead } from "../saved-title";
 import { refresh } from "../session";
 import type { Item } from "../types";
 import { useStore } from "../store";
@@ -44,7 +45,10 @@ export function Today({ selected }: { selected?: string }) {
     if (items.data) items.set(items.data.map((i) => (i.id === id ? { ...i, ...change } : i)));
   });
 
-  const all = items.data ?? [];
+  // A title read for the item under "saved" in the card above is in the list in the same drawing (web#150): the list is
+  // not asked again for it, so its order and where the page is scrolled to stay.
+  const titles = useStore(titlesRead);
+  const all = withTitlesRead(items.data ?? [], titles);
   // Handled ones (not interested, seen, queued) leave Today; they wait in the daily digest's rest.
   const analyses = all
     .filter((i) => i.analysis && !i.signal && !i.in_queue)
