@@ -163,6 +163,25 @@ test("saved, and the screen is touched within the 5 seconds: the page does not l
   await Promise.all([opened.waitForEvent("close"), opened.getByTestId("save-link-back").click()]);
 });
 
+test("a touch that lands the moment the saved screen comes up is counted: the page does not leave by itself", async ({ page }) => {
+  await signIn(page);
+  await page.addInitScript(() => {
+    (window as unknown as { closes: number }).closes = 0;
+    window.close = () => void (window as unknown as { closes: number }).closes++;
+    // Touched as soon as the sentence is in the page, before the browser has drawn it.
+    const seen = new MutationObserver(() => {
+      if (!document.querySelector('[data-testid="save-link-result"][data-state="saved"]')) return;
+      seen.disconnect();
+      document.dispatchEvent(new Event("pointerdown"));
+    });
+    document.addEventListener("DOMContentLoaded", () => seen.observe(document.body, { subtree: true, childList: true, attributes: true }));
+  });
+  await page.goto(link("https://example.com/save-by-link/touched-at-once", "Touched at once"));
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  await page.waitForTimeout(6500);
+  expect(await page.evaluate(() => (window as unknown as { closes: number }).closes)).toBe(0);
+});
+
 test("saved, untouched, and the tab cannot close itself: one try to close, then the screen stays as it is and goes nowhere", async ({ page }) => {
   await signIn(page);
   await page.route("https://example.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>the saved page</title>" }));

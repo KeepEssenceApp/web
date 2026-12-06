@@ -351,6 +351,8 @@ describe("save by link: the saved screen leaves by itself", () => {
   it("the page: only the saved screen starts it, it only closes, and Go back alone goes on to the saved address", () => {
     const code = read("src/save-link/Page.tsx");
     expect(code).toContain("leaveByItself(document, () => window.close())");
+    // From the moment the screen is in the page: a touch before it is drawn counts.
+    expect(code).toMatch(/useLayoutEffect\(\(\) => \{\s*if \(settled\) return leaveByItself\(/);
     expect(code.match(/leaveByItself\(/g)).toHaveLength(1);
     expect(code.match(/location\.replace\(/g)).toHaveLength(1);
     expect(code).toMatch(/const goBack = \(url: string\) => \{\s*window\.close\(\);\s*setTimeout\(\(\) => location\.replace\(url\), 300\);/);

@@ -2,7 +2,7 @@
 // with, and one sentence comes back. It is a page of its own (`save.html`), not a page of the app: nothing of the app's
 // shell or lists is waited for. The only thing this address ever does is save; "Undo" deletes the item just saved and
 // nothing else.
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError, stillCarriedOut } from "../api";
 import { lang, langStore, setLang, shared, t } from "../i18n";
 import { saveLinkEn, saveLinkZh } from "../i18n/save-link";
@@ -237,7 +237,9 @@ export function SaveLinkPage() {
   // the tab, and nothing else. Where the browser does not let a page close itself the screen simply stays; it is never
   // replaced by another page unless "Go back" is pressed. A new save (after "Save it back") starts its own clock.
   const settled = view.at === "done" && !view.result.undone ? `${record.current?.key ?? ""} ${view.result.item_id ?? ""}` : "";
-  useEffect(() => {
+  // Listened for from the moment the screen is in the page, not from after it is drawn: a touch that lands in between
+  // is a touch.
+  useLayoutEffect(() => {
     if (settled) return leaveByItself(document, () => window.close());
   }, [settled]);
 
