@@ -47,3 +47,25 @@ export const QUEUES_FROM_BUILD = 706;
  */
 export type ExpiredWords = "queued" | "again";
 export const expiredWords = (build: number | null): ExpiredWords => (build !== null && build >= QUEUES_FROM_BUILD ? "queued" : "again");
+
+/**
+ * Whether the shortcut says, in the address of the approval page, that the phone also holds things this page does not
+ * decide (`keep=1`, web#148). From r7.6 on a refusal takes off the phone only what waits for this very answer; what the
+ * phone kept while it had its permission, and what an r7.5 left behind, stays there and goes in the next time "Allow"
+ * is pressed. Only the phone knows whether it holds any, and it says so the way it says `v`. Only the literal `1` is
+ * "keeps some": not said, `0`, `true`, `01`, ` 1` and anything else are "keeps none".
+ * It only picks words on the refusing side of the short page. It is no part of `simpleApproval` and gives nothing.
+ */
+export const keepsSome = (keep: string | null | undefined): boolean => keep === "1";
+
+/**
+ * What the short page says of a refusal: in the small line under "Refuse" before it is pressed, and in the sentence
+ * once it was.
+ * - "before": a shortcut before r7.6 (every phone today). It keeps what was being saved and stops other saves until
+ *   that is saved again the same way, which leads back to this page. No small lines.
+ * - "all": r7.6 on, and the address says no `keep`: nothing that waited on the phone when the page was opened is saved.
+ * - "some": r7.6 on, with `keep=1`: some of it is not saved, the rest stays and goes in at the next "Allow".
+ * `keep` from a shortcut that says no build of r7.6 or later is not listened to: those shortcuts do not say it.
+ */
+export type RefusedWords = "before" | "all" | "some";
+export const refusedWords = (build: number | null, keep: boolean): RefusedWords => (build !== null && build >= QUEUES_FROM_BUILD ? (keep ? "some" : "all") : "before");

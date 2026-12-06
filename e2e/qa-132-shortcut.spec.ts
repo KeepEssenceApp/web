@@ -106,7 +106,8 @@ test("#132: refusing never runs the shortcut back", async ({ page, request }) =>
   const made = await shortcutCode(request);
   await signIn(page, `/approve?code=${made.code}&from=shortcut&name=${encodeURIComponent(NAME)}`);
   await page.getByRole("button", { name: "拒绝" }).click();
-  await expect(page.getByTestId("approve-result")).toHaveText("已拒绝。");
+  // The short page's own sentence for a refusal (web#148); the shortcut of this test says no build.
+  await expect(page.getByTestId("approve-refused").locator("p")).toHaveText("已拒绝，这部手机还不能往你的 KeepEssence 里存东西。刚才那条没有存进去，还替你留在这部手机上。还想存的话，把刚才那条照样再存一次，到这一页时点「允许」。");
   await expect(page.getByTestId("shortcut-return")).toHaveCount(0);
 });
 

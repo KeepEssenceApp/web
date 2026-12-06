@@ -21,6 +21,8 @@ afterAll(() => vi.unstubAllGlobals());
 const CLIENTS: ClientKind[] = ["web", "phone", "extension", "shortcut", "share", "menubar", "eink"];
 const TIERS: Tier[] = ["save", "read", "manage"];
 const page = () => read("src/pages/Approve.tsx");
+/** The keys of the short page's refusing side (web#148; their words are in tests/approve-refused.test.ts). */
+const REFUSING_SIDE = ["approve.shortcut_allow_note", "approve.shortcut_refuse_note", "approve.shortcut_refuse_note_keep", "approve.shortcut_refused_before", "approve.shortcut_refused", "approve.shortcut_refused_keep"];
 /** The part of the page drawn when it is the short one. */
 const shortPart = () => {
   const src = page();
@@ -191,10 +193,11 @@ describe("the approval page: when it is the short one", () => {
     const live = JSON.parse(read("public/ios/latest.json")) as { seq: number };
     expect(live.seq).toBeLessThan(way.QUEUES_FROM_BUILD);
     // Read where `from` and `name` are read, and handed to the page as a number or nothing.
-    expect(read("src/App.tsx")).toContain('shortcut={query.get("from") === "shortcut" ? shortcutName(query.get("name")) : null} build={shortcutBuild(query.get("v"))} />;');
-    // It picks the sentence and nothing else: no part of the three conditions, of the tier, or of the way back.
+    expect(read("src/App.tsx")).toContain('shortcut={query.get("from") === "shortcut" ? shortcutName(query.get("name")) : null} build={shortcutBuild(query.get("v"))} keep={keepsSome(query.get("keep"))} />;');
+    // It picks words and nothing else (this sentence, and those of a refusal: web#148, tests/approve-refused.test.ts): no
+    // part of the three conditions, of the tier, or of the way back.
     const src = page();
-    for (const line of src.split("\n").filter((l) => /\bbuild\b/.test(l) && !l.trim().startsWith("*") && !l.trim().startsWith("/"))) expect(line).toMatch(/expiredWords\(build\)|build = null|build=\{build\}|build: number \| null/);
+    for (const line of src.split("\n").filter((l) => /\bbuild\b/.test(l) && !l.trim().startsWith("*") && !l.trim().startsWith("/"))) expect(line).toMatch(/expiredWords\(build\)|refusedWords\(build, keep\)|build = null|build=\{build\}|build: number \| null/);
     expect(way.simpleApproval.length).toBe(2);
     expect(read("src/shortcut-return.ts")).toContain("export const simpleApproval = (fromShortcut: boolean, asked: Pick<DeviceCodeRequest, \"client\" | \"requested_tier\"> | null | undefined): boolean =>\n  fromShortcut && !!asked && asked.client === \"shortcut\" && asked.requested_tier === \"save\";");
   });
@@ -209,11 +212,11 @@ describe("the approval page: when it is the short one", () => {
     expect(part).toContain('<a class="link" href="/approve">');
     expect(zh["today.unknown_retry"]).toBe("再试一次");
     expect(en["today.unknown_retry"]).toBe("Try again");
-    // No key of its own was added for it.
-    expect(Object.keys(zh).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today"]);
-    expect(Object.keys(en).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today"]);
+    // No key of its own was added for it. (The keys after "today" are the refusing side's, web#148.)
+    expect(Object.keys(zh).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today", ...REFUSING_SIDE]);
+    expect(Object.keys(en).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today", ...REFUSING_SIDE]);
     // "Try again" draws the page anew, which asks the core again.
-    expect(src).toContain("<Decide key={`${code}:${attempt}`} code={code} shortcut={shortcut} build={build} again={() => setAttempt((n) => n + 1)} />");
+    expect(src).toContain("<Decide key={`${code}:${attempt}`} code={code} shortcut={shortcut} build={build} keep={keep} again={() => setAttempt((n) => n + 1)} />");
   });
 
   it("the full page is as it was: who asks, the short code to compare, the tier to pick", () => {

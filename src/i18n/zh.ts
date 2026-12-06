@@ -422,6 +422,12 @@ export const zh = {
   "approve.shortcut_expired": "这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，下次存东西时会一起存进去。",
   "approve.shortcut_expired_before": "这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，回到刚才的 App，刚才怎么存的，就把它照样再存一次。",
   "approve.shortcut_today": "去「今天」看看",
+  "approve.shortcut_allow_note": "这部手机上等着的内容，都存进去",
+  "approve.shortcut_refuse_note": "打开这一页时，这部手机上等着的都不存",
+  "approve.shortcut_refuse_note_keep": "一部分不存，另一部分先留着",
+  "approve.shortcut_refused_before": "已拒绝，这部手机还不能往你的 KeepEssence 里存东西。刚才那条没有存进去，还替你留在这部手机上。还想存的话，把刚才那条照样再存一次，到这一页时点「允许」。",
+  "approve.shortcut_refused": "打开这一页时，这部手机上等着的内容都没有存。还想存哪一条，回去再存一次，然后点「允许」。",
+  "approve.shortcut_refused_keep": "这部手机上等着的内容，一部分没有存。另一部分还在，下次点「允许」时一起存进去。没存的那些，还想存哪一条，回去再存一次，然后点「允许」。",
 
   "authorize.title": "允许一个助手",
   "authorize.wants": "{name} 想接入",

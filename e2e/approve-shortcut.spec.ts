@@ -20,6 +20,8 @@ const TITLE = "允许一台设备";
 const QUEUED = "这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，下次存东西时会一起存进去。";
 const EXPIRED = "这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，回到刚才的 App，刚才怎么存的，就把它照样再存一次。";
 const SEE = "去「今天」看看";
+// Refused on the short page, for a shortcut that says no build of r7.6: every phone today (web#148).
+const REFUSED = "已拒绝，这部手机还不能往你的 KeepEssence 里存东西。刚才那条没有存进去，还替你留在这部手机上。还想存的话，把刚才那条照样再存一次，到这一页时点「允许」。";
 const NOTE = "刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。";
 const AFTER = "以后在任何 App 里点分享就能存，不用再来这一页。";
 // What the one asking typed as its own name: anything at all.
@@ -163,7 +165,8 @@ test("the short page has a way to say no: refused, nothing is given and nothing 
   await signIn(page, fromShortcut(made.code));
   await isShort(page, made.code);
   await page.getByRole("button", { name: "拒绝" }).click();
-  await expect(page.getByTestId("approve-result")).toHaveText("已拒绝。");
+  // What the page then says, by the shortcut's build, is in web-148.spec.ts.
+  await expect(page.getByTestId("approve-refused").locator("p")).toHaveText(REFUSED);
   await expect(page.getByTestId("shortcut-return")).toHaveCount(0);
   await expect(box(page)).not.toContainText(TITLE);
   expect(left).toEqual([]);
@@ -186,7 +189,7 @@ test("a short code is answered once: opened again after Allow, or after Refuse, 
   const refused = await ask(request);
   await page.goto(fromShortcut(refused.code));
   await page.getByRole("button", { name: "拒绝" }).click();
-  await expect(page.getByTestId("approve-result")).toHaveText("已拒绝。");
+  await expect(page.getByTestId("approve-refused").locator("p")).toHaveText(REFUSED);
   await page.goto(fromShortcut(refused.code));
   await isExpired(page);
   // One decision each, and no more.

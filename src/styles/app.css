@@ -604,6 +604,9 @@ a.cal-day:hover { border-color: var(--ke-text); }
 .standalone { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 32px 16px; }
 .standalone-box { width: min(460px, 100%); padding: 24px; }
 .standalone-box .sentence { padding: 4px 0; }
+/* The short approval page, for a shortcut from r7.6 on: two columns, a button on top of each and under it, in small
+   print, what pressing that button does. Each line stays under its own button however long the other one runs. */
+.approve-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; align-items: start; justify-items: start; }
 .who { font-size: var(--ke-size-subtitle); font-weight: 600; overflow-wrap: anywhere; }
 .sent-to { padding-left: 12px; border-left: 2px solid var(--ke-text); overflow-wrap: anywhere; }
 .short-code { font-size: var(--ke-size-title); font-weight: 600; letter-spacing: 0.12em; }

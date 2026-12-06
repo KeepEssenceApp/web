@@ -1,20 +1,26 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { ApiError, api } from "../api";
+import { browserKept, newerAddress, noteOpened } from "../approve-latest";
 import { SavedAfterAllow } from "../components/InstallEntry";
 import { Loading, Logo } from "../components/ui";
 import { t } from "../i18n";
-import { errText, useLoad } from "../lib";
-import { go } from "../router";
+import { errText, useFront, useLoad } from "../lib";
+import { go, useRoute } from "../router";
 import { canManage } from "../session";
-import { SIMPLE_TIER, expiredWords, shortcutReturnUrl, shortcutText, simpleApproval } from "../shortcut-return";
+import { SIMPLE_TIER, expiredWords, refusedWords, shortcutReturnUrl, shortcutText, simpleApproval, type RefusedWords } from "../shortcut-return";
 import type { Tier } from "../types";
 
 const ORDER: Tier[] = ["save", "read", "manage"];
 
+/** The sentence of the short page once "Refuse" was pressed, by what the shortcut that asked does with a refusal. */
+const REFUSED = { before: "approve.shortcut_refused_before", all: "approve.shortcut_refused", some: "approve.shortcut_refused_keep" } as const satisfies Record<RefusedWords, string>;
+
 /** A manage device allows one of our own clients by its short code. `shortcut`: the iPhone shortcut
  * that opened this page and is to be run back once it is allowed (internal-qa#132). `build`: the build
- * number that shortcut says in the address, if it says one; it picks a sentence and nothing else. */
-export function Approve({ code, shortcut = null, build = null }: { code: string; shortcut?: string | null; build?: number | null }) {
+ * number that shortcut says in the address, if it says one; it picks words and nothing else.
+ * `keep`: that shortcut says in the address that the phone also holds things this page does not decide
+ * (web#148); it picks the words on the refusing side of the short page and nothing else. */
+export function Approve({ code, shortcut = null, build = null, keep = false }: { code: string; shortcut?: string | null; build?: number | null; keep?: boolean }) {
   const [typed, setTyped] = useState(code);
   // "Try again" on the route from the shortcut: the page is drawn anew and asks the core again.
   const [attempt, setAttempt] = useState(0);
@@ -38,13 +44,13 @@ export function Approve({ code, shortcut = null, build = null }: { code: string;
         </form>
       </Standalone>
     );
-  return <Decide key={`${code}:${attempt}`} code={code} shortcut={shortcut} build={build} again={() => setAttempt((n) => n + 1)} />;
+  return <Decide key={`${code}:${attempt}`} code={code} shortcut={shortcut} build={build} keep={keep} again={() => setAttempt((n) => n + 1)} />;
 }
 
 /** The core's answer for a short code that is not there to be answered: never made, answered already, or past its ten minutes. */
 const gone = (status: number) => status === 404 || status === 410;
 
-function Decide({ code, shortcut, build, again }: { code: string; shortcut: string | null; build: number | null; again: () => void }) {
+function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut: string | null; build: number | null; keep: boolean; again: () => void }) {
   const req = useLoad(() => api.codeRequest(code), [code]);
   const [tier, setTier] = useState<Tier | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -61,6 +67,31 @@ function Decide({ code, shortcut, build, again }: { code: string; shortcut: stri
   const [allowedAt, setAllowedAt] = useState("");
   // The short page's code turned out to be answered already, or too old, when a button was pressed.
   const [lapsed, setLapsed] = useState(false);
+  // "Refuse" was pressed on the short page and the core took it.
+  const [refused, setRefused] = useState(false);
+  // What a refusal does differs with the shortcut's build and with what the phone says it holds, and the words with it.
+  const refusal = refusedWords(build, keep);
+
+  // The same code can be open in more than one tab, each with what the shortcut said when it opened that one. Until it
+  // is answered, this page takes the address the page was last opened with in this browser, so that the words under
+  // the buttons are the newest ones: when it is opened, when it comes back to the front, and when a button is pressed.
+  const route = useRoute();
+  const here = route.path + route.search;
+  // Not while an answer is on its way either: what the page then says is of the words that were under the button.
+  const undecided = fromShortcut && !done && !lapsed && !busy;
+  /** Goes to the address the page was last opened with, when that is another one. Says whether it did. */
+  const turned = () => {
+    const kept = undecided ? browserKept() : null;
+    const newer = kept && newerAddress(code, here, kept);
+    if (newer) go(newer, true);
+    return !!newer;
+  };
+  useEffect(() => {
+    const kept = fromShortcut ? browserKept() : null;
+    if (kept) noteOpened(code, here, kept);
+    turned();
+  }, [code, here]);
+  useFront(undecided, turned);
 
   const allow = () =>
     // The short page has no tier to pick and gives save-only, whatever else this page holds.
@@ -93,14 +124,34 @@ function Decide({ code, shortcut, build, again }: { code: string; shortcut: stri
   const expired = fromShortcut && (lapsed || (!r && gone(req.status)));
   // How what is not saved yet gets in differs with the shortcut's build, and the sentence with it.
   const words = expiredWords(build);
+  // From r7.6 on the short page says under each button what pressing it does to what waits on the phone.
+  const notes = simple && refusal !== "before";
+  // A page that has just taken a newer address does not carry the press out: the words under the buttons may have
+  // changed with it, and the press was for the old ones.
   const buttons = (
-    <div class="row">
-      <button class="btn" type="button" disabled={busy} onClick={() => run(allow())}>
+    <div class={notes ? "approve-choices" : "row"}>
+      <button class="btn" type="button" disabled={busy} aria-describedby={notes ? "approve-allow-note" : undefined} onClick={() => turned() || run(allow())}>
         {t("approve.allow")}
       </button>
-      <button class="btn quiet" type="button" disabled={busy} onClick={() => run(api.denyCode(code).then(() => t("approve.refused")))}>
+      <button
+        class="btn quiet"
+        type="button"
+        disabled={busy}
+        aria-describedby={notes ? "approve-refuse-note" : undefined}
+        onClick={() =>
+          turned() ||
+          run(
+            api.denyCode(code).then(() => {
+              setRefused(simple);
+              return t("approve.refused");
+            }),
+          )
+        }
+      >
         {t("approve.refuse")}
       </button>
+      {notes && <span class="quiet small" id="approve-allow-note" data-testid="approve-allow-note">{t("approve.shortcut_allow_note")}</span>}
+      {notes && <span class="quiet small" id="approve-refuse-note" data-testid="approve-refuse-note">{t(refusal === "some" ? "approve.shortcut_refuse_note_keep" : "approve.shortcut_refuse_note")}</span>}
     </div>
   );
   const after = !!(done && returning && back);
@@ -123,6 +174,15 @@ function Decide({ code, shortcut, build, again }: { code: string; shortcut: stri
             {shortcutText("back")}
           </a>
         </SavedAfterAllow>
+      ) : done && refused ? (
+        // Refused on the short page. A plain sentence, not an error: what became of what was waiting, and how to save
+        // it after all. The reader came from a share and holds no list of devices to look at: the way on is Today.
+        <div class="stack" role="status" data-testid="approve-refused" data-words={refusal}>
+          <p class="sentence">{t(REFUSED[refusal])}</p>
+          <a class="btn install-button" href="/" data-testid="approve-refused-see">
+            {t("approve.shortcut_today")}
+          </a>
+        </div>
       ) : done ? (
         <>
           <p class="sentence" data-testid="approve-result">{done}</p>

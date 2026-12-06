@@ -424,6 +424,12 @@ export const en: Record<keyof typeof zh, string> = {
   "approve.shortcut_expired": "This page can’t be used anymore. What you were saving isn’t lost: anything already saved is in Today, and anything not saved yet will go in with the next thing you save.",
   "approve.shortcut_expired_before": "This page can’t be used anymore. What you were saving isn’t lost: anything already saved is in Today; for anything not saved yet, go back to the app you were in and save it again the same way you did before.",
   "approve.shortcut_today": "Go to Today",
+  "approve.shortcut_allow_note": "Everything waiting on this phone will go in",
+  "approve.shortcut_refuse_note": "Nothing waiting on this phone when you opened this page will be saved",
+  "approve.shortcut_refuse_note_keep": "Some won’t be saved; the rest stays for now",
+  "approve.shortcut_refused_before": "Refused. This phone can’t save anything to your KeepEssence yet. What you were saving didn’t go in. It’s still kept for you on this phone. If you still want it saved, save it again the same way, then tap “Allow” when you reach this page.",
+  "approve.shortcut_refused": "Nothing that was waiting on this phone when you opened this page was saved. If there’s one you still want saved, just go back, save it again, then tap “Allow”.",
+  "approve.shortcut_refused_keep": "Some of what was waiting on this phone wasn’t saved. The rest is still here and will go in next time you tap “Allow”. If you still want one that wasn’t saved, just go back, save it again, then tap “Allow”.",
 
   "authorize.title": "Allow an assistant",
   "authorize.wants": "{name} wants to connect",
