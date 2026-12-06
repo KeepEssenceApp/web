@@ -254,7 +254,7 @@ describe("install entry: the words", () => {
   // The one sentence that says to press again: the same downloaded file, in the Shortcuts list that came up empty (web#136).
   const SAME_FILE = "install.help_empty";
   it("allowed, and nothing came in: the one place where sharing again is what to do, in the words that were set; and the words of batches fourteen and fifteen", () => {
-    expect(zh[ALLOWED_LATE]).toBe("已经允许了。回到刚才的 App 再点一次分享就好。");
+    expect(zh[ALLOWED_LATE]).toBe("已经允许了。回到刚才的 App 再分享一次，留着的内容会一起存进去。");
     expect(en[ALLOWED_LATE]).toBe("It’s allowed now. Go back to the app you were in and tap Share again.");
     expect(zh["install.wait_title"]).toBe("装好后，去存第一条");
     expect(en["install.wait_title"]).toBe("Once it’s installed, save your first one");
@@ -451,10 +451,16 @@ describe("install entry: the words", () => {
     expect(entry()).toContain('const Several = ({ id }: { id: string }) => <p class="small" data-testid={id}>{t("install.several")}</p>;');
     // The late card: right under what comes next, one after the other, and then the line for someone who has it.
     expect(stretch(...IPHONE_PART)).toMatch(/data-testid="install-late">\{t\("install\.next"\)\}<\/p>\s*<CarryOn id="install-late-carry-on" \/>\s*<Several id="install-late-several" \/>\s*<HaveIt \/>/);
-    // The approval page, allowed and nothing came in: under its sentence, above the way to Today.
-    expect(entry()).toMatch(/<p class="sentence">\{t\("install\.allowed_late"\)\}<\/p>\s*<CarryOn id="approve-late-carry-on" \/>\s*<Several id="approve-late-several" \/>\s*<a class="btn install-button" href="\/" data-testid="approve-late-see">/);
-    expect(entry().match(/<CarryOn /g)).toHaveLength(2);
+    // The approval page, allowed and nothing came in: under its sentence, above the way to Today, the line about
+    // several copies and no other. The line that sends the reader to tap the shortcut in the Shortcuts app is not on
+    // this page any more: from r7.6 on, a run with nothing shared saves the screen that is up (cto, web#148
+    // c7452642356; user experience, 2026-12-06). It stays on the late card, which this change does not touch.
+    expect(entry()).toMatch(/<p class="sentence">\{t\("install\.allowed_late"\)\}<\/p>\s*\{\/\*[^*]*\*\/\}\s*<Several id="approve-late-several" \/>\s*<a class="btn install-button" href="\/" data-testid="approve-late-see">/);
+    expect(entry()).not.toContain("approve-late-carry-on");
+    expect(entry().match(/<CarryOn /g)).toHaveLength(1);
     expect(entry().match(/<Several /g)).toHaveLength(2);
+    // The sentence itself says to share once more, and that what was kept goes in with it; it names no tap in Shortcuts.
+    expect(zh[ALLOWED_LATE]).not.toMatch(/点一下|运行/);
     // Sentences, not buttons: nothing new hands over to the Shortcuts app, and the rest is as it was.
     expect(FIRST_SAVE_WAY).toBe("run");
     expect(HELP_SHARE_MENU).toBe(false);
@@ -526,7 +532,7 @@ describe("install entry: the words", () => {
   });
 
   it("the approval page's sentence is among the install words, in both languages", () => {
-    expect(zh["install.approve_note"]).toBe("刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。");
+    expect(zh["install.approve_note"]).toBe("刚才要存的已经替你留着，还没存进去。点「允许」，留着的内容就会存进去。");
     // What is different from then on is said apart, in small print under the buttons.
     expect(zh["install.approve_after"]).toBe("以后在任何 App 里点分享就能存，不用再来这一页。");
     expect(read("src/pages/Approve.tsx")).toContain('{back && <p class={notes ? "quiet small approve-apart" : "quiet small"} data-testid="approve-after">{t("install.approve_after")}</p>}');

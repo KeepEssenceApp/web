@@ -22,16 +22,16 @@ test.skip(!FAKE, "needs the fake's device-code hook");
 test.beforeEach(async ({ request }) => reset(request));
 
 const NAME = "存入 KeepEssence";
-const ASK = "是你刚在这部 iPhone 上点的分享吗？";
+const ASK = "是你刚点的分享吗？";
 const SEE = "去「今天」看看";
 const AFTER = "以后在任何 App 里点分享就能存，不用再来这一页。";
 const ZH = {
-  allow: "这部手机上等着的内容，都存进去",
-  refuse: "打开这一页时，这部手机上等着的都不存",
+  allow: "等着的内容，都存进去",
+  refuse: "打开这一页时，等着的都不存",
   refuseKeep: "一部分不存，另一部分先留着",
-  before: "已拒绝，这部手机还不能往你的 KeepEssence 里存东西。刚才那条没有存进去，还替你留在这部手机上。还想存的话，把刚才那条照样再存一次，到这一页时点「允许」。",
-  all: "打开这一页时，这部手机上等着的内容都没有存。还想存哪一条，回去再存一次，然后点「允许」。",
-  some: "这部手机上等着的内容，一部分没有存。另一部分还在，下次点「允许」时一起存进去。没存的那些，还想存哪一条，回去再存一次，然后点「允许」。",
+  before: "已拒绝，还不能往你的 KeepEssence 里存东西。刚才那条没有存进去，还替你留着。还想存的话，把刚才那条照样再存一次，到这一页时点「允许」。",
+  all: "打开这一页时，等着的内容都没有存。还想存哪一条，回去再存一次，然后点「允许」。",
+  some: "等着的内容，一部分没有存。另一部分还在，下次点「允许」时一起存进去。没存的那些，还想存哪一条，回去再存一次，然后点「允许」。",
 };
 const EN = {
   allow: "Everything waiting on this phone will go in",

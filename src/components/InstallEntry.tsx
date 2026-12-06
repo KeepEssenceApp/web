@@ -673,9 +673,9 @@ const ALLOWED_LATE_MS = 20000;
  * back to Shortcuts) stays until the item is seen to have come in; then "saved" is the page's
  * heading, with the item and one large button to Today. It also counts as this phone having seen
  * it work. When nothing has come in after a while in front, the page says that it is allowed and
- * that sharing once more does it; under that, small, that running the shortcut from the Shortcuts
- * app carries on with the save, and what to do when that app has several copies; then the way to
- * Today. It goes on looking, and says "saved" if the item comes after all.
+ * that sharing once more does it, with what was kept going in along with it; under that, small, what
+ * to do when the Shortcuts app has several copies; then the way to Today. It goes on looking, and
+ * says "saved" if the item comes after all.
  */
 export function SavedAfterAllow({ since, title, children }: { since: string; title: ComponentChildren; children: ComponentChildren }) {
   const { found, late } = useFirstSave(true, () => since, true, ALLOWED_LATE_MS);
@@ -684,7 +684,8 @@ export function SavedAfterAllow({ since, title, children }: { since: string; tit
       // Without the page's title: it asks to allow a device, and that is done.
       <div class="stack" role="status" data-testid="approve-late">
         <p class="sentence">{t("install.allowed_late")}</p>
-        <CarryOn id="approve-late-carry-on" />
+        {/* Nothing here sends the reader to run the shortcut from the Shortcuts app: from r7.6 on, a run without
+            anything shared saves the screen that is up (cto, web#148 c7452642356; user experience, 2026-12-06). */}
         <Several id="approve-late-several" />
         <a class="btn install-button" href="/" data-testid="approve-late-see">{t("install.see")}</a>
       </div>

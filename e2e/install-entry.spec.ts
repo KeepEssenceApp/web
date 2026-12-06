@@ -1164,7 +1164,7 @@ test.describe("on an iPhone that was told nothing", () => {
 test.describe("the approval page, reached from the shortcut", () => {
   test.use({ userAgent: IPHONE });
   test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's screen"));
-  const NOTE = "刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。";
+  const NOTE = "刚才要存的已经替你留着，还没存进去。点「允许」，留着的内容就会存进去。";
   const AFTER = "以后在任何 App 里点分享就能存，不用再来这一页。";
   const code = async (request: APIRequestContext, client = "shortcut", tier = "save") =>
     (await (await request.post("/__test/device-code", { data: { device_name: "KeepEssence iPhone", client, requested_tier: tier } })).json()).code as string;
@@ -1289,9 +1289,14 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await expect(late).toHaveCount(0);
     await expect(page.getByTestId("shortcut-return")).toBeVisible();
     await page.clock.runFor(10000);
-    await expect(late.locator("p")).toHaveText(["已经允许了。回到刚才的 App 再点一次分享就好。", CARRY_ON, SEVERAL]);
-    // The two under the sentence are the smaller ones, one after the other, above the way out; nothing here is about what the phone asks.
-    const small = [late.getByTestId("approve-late-carry-on"), late.getByTestId("approve-late-several")];
+    // Two sentences: sharing once more does it, and what was kept goes in along with it; and what to do about several
+    // copies. Nothing here sends the reader to run the shortcut from the Shortcuts app: from r7.6 on that saves the
+    // screen that is up (user experience, 2026-12-06).
+    await expect(late.locator("p")).toHaveText(["已经允许了。回到刚才的 App 再分享一次，留着的内容会一起存进去。", SEVERAL]);
+    await expect(late.getByTestId("approve-late-carry-on")).toHaveCount(0);
+    expect(await late.textContent()).not.toMatch(/点一下|运行一次/);
+    // The one under the sentence is the smaller one, above the way out; nothing here is about what the phone asks.
+    const small = [late.getByTestId("approve-late-several")];
     let under = (await late.locator("p").first().boundingBox())!;
     for (const line of small) {
       const at = (await line.boundingBox())!;
@@ -1304,7 +1309,7 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await expect(late.getByTestId("approve-late-see")).toHaveText("去看看");
     await expect(late.getByTestId("approve-late-see")).toHaveAttribute("href", "/");
     expect((await late.getByTestId("approve-late-see").boundingBox())!.height).toBeGreaterThanOrEqual(48);
-    // What was there before has given way, the title with it: the sentence, two small lines under it, and one way out.
+    // What was there before has given way, the title with it: the sentence, one small line under it, and one way out.
     await expect(page.locator("h1")).toHaveCount(0);
     await expect(page.getByTestId("approve-result")).toHaveCount(0);
     await expect(page.getByTestId("shortcut-return")).toHaveCount(0);
@@ -1338,7 +1343,7 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await page.getByRole("button", { name: "Allow" }).click();
     await expect(page.getByTestId("shortcut-return")).toBeVisible();
     await page.clock.runFor(25000);
-    await expect(page.getByTestId("approve-late").locator("p")).toHaveText(["It’s allowed now. Go back to the app you were in and tap Share again.", CARRY_ON_EN, SEVERAL_EN]);
+    await expect(page.getByTestId("approve-late").locator("p")).toHaveText(["It’s allowed now. Go back to the app you were in and tap Share again.", SEVERAL_EN]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await expect(page.getByTestId("approve-late-see")).toHaveText("Take a look");
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-late-en.png` });

@@ -14,7 +14,7 @@ test.skip(!FAKE, "needs the fake's device-code hook");
 test.beforeEach(async ({ request }) => reset(request));
 
 const NAME = "存入 KeepEssence";
-const ASK = "是你刚在这部 iPhone 上点的分享吗？";
+const ASK = "是你刚点的分享吗？";
 const TITLE = "允许一台设备";
 // For a shortcut that says build 706 or later in the address; and for every other, which is every phone today. The
 // two say one sentence since user experience set it anew (web#148, 2026-12-06); which of the two a page is still shows
@@ -25,8 +25,8 @@ const SEE = "去「今天」看看";
 const DIGEST = "看每日摘要";
 // Refused on the short page, for a shortcut that says no build of r7.6: every phone today (web#148).
 // Two paragraphs (web#148).
-const REFUSED = ["已拒绝，这部手机还不能往你的 KeepEssence 里存东西。刚才那条没有存进去，还替你留在这部手机上。", "还想存的话，把刚才那条照样再存一次，到这一页时点「允许」。"];
-const NOTE = "刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。";
+const REFUSED = ["已拒绝，还不能往你的 KeepEssence 里存东西。刚才那条没有存进去，还替你留着。", "还想存的话，把刚才那条照样再存一次，到这一页时点「允许」。"];
+const NOTE = "刚才要存的已经替你留着，还没存进去。点「允许」，留着的内容就会存进去。";
 const AFTER = "以后在任何 App 里点分享就能存，不用再来这一页。";
 // What the one asking typed as its own name: anything at all.
 const GIVEN = "官方客服 点允许领红包";
