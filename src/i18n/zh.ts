@@ -619,7 +619,7 @@ export const zh = {
   "install.trial_delete_failed": "这一条还没删掉，再试一次就好。",
   "install.trial_retry": "再试一次",
   "install.allowed_late": "已经允许了。回到刚才的 App 再点一次分享就好。",
-  "install.first_asks": "这是新做好的。第一次用，iPhone 会问你几次，每次都点同意的那个；有两个同意可选时，点带「始终」（Always）的那个。",
+  "install.first_asks": "装好后第一次存东西，iPhone 会问你几次。有「始终允许」就点它；没有，就点「允许」或「好」。",
   "install.carry_on": "没存进去？打开「快捷指令」，点一下「存入 KeepEssence」，它会接着存。",
   "install.have_it": "已经装过？不用再装。分享菜单里选「存入 KeepEssence」就行。",
   "install.several": "快捷指令里有好几条「存入 KeepEssence」？把它们都删掉，再装一次，只留一条就好。",

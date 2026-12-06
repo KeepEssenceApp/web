@@ -406,18 +406,31 @@ describe("install entry: the words", () => {
   });
 
   // The next three were set word for word by user experience (web#136); the English of these, and of the line for someone
-  // who has it, is KE Market's (web#136 comment 7438875965, web#143).
+  // who has it, is KE Market's (web#136 comment 7438875965, web#143). The first of the three was set anew on 2026-12-06.
   const FIRST_ASKS = "install.first_asks" as const;
   const CARRY_ON = "install.carry_on" as const;
   const SEVERAL = "install.several" as const;
 
-  it("an iPhone that has not seen it work is told what the phone asks the first time, and which answer to give: the one that agrees, and of two the one with \"Always\"", () => {
-    expect(zh[FIRST_ASKS]).toBe("这是新做好的。第一次用，iPhone 会问你几次，每次都点同意的那个；有两个同意可选时，点带「始终」（Always）的那个。");
-    expect(en[FIRST_ASKS]).toBe("This is new. The first time you use it, your iPhone will ask a few times. Say yes each time. If there are two ways to say yes, pick the one with “Always”.");
-    // Not "tap Allow": the first box's button reads OK, and of the second box's two, "Allow Once" has the phone ask again each
-    // time. The English names no button at all ("say yes"): OK, Allow and Always Allow are each a yes.
-    expect(zh[FIRST_ASKS]).not.toMatch(/允许/);
-    expect(en[FIRST_ASKS]).not.toMatch(/\ballow/i);
+  it("an iPhone that has not seen it work is told that the phone asks a few times at the first save after installing, and which button to tap: \"Always Allow\" where there is one, else \"Allow\" or \"OK\"", () => {
+    // The words of 2026-12-06, in place of the web#136 sentence: the Chinese is user experience's, the English KE Market's
+    // (web#148 comment 7452420602). They are held to four rules, each checked below.
+    expect(zh[FIRST_ASKS]).toBe("装好后第一次存东西，iPhone 会问你几次。有「始终允许」就点它；没有，就点「允许」或「好」。");
+    expect(en[FIRST_ASKS]).toBe("After it’s installed, the first time you save something, your iPhone will ask you a few times. If there’s “Always Allow”, tap it. If not, tap “Allow” or “OK”.");
+    // 1. It is the first save that asks: not the install, not a first opening.
+    expect(zh[FIRST_ASKS]).toContain("第一次存");
+    expect(en[FIRST_ASKS]).toContain("the first time you save");
+    // 2. How many boxes is not said: no number, "a few times".
+    expect(zh[FIRST_ASKS]).toContain("几次");
+    expect(en[FIRST_ASKS]).toContain("a few times");
+    for (const words of [zh[FIRST_ASKS], en[FIRST_ASKS]]) expect(words).not.toMatch(/\d/);
+    // 3. Nothing says that the phone will not ask again.
+    expect(zh[FIRST_ASKS]).not.toMatch(/不再|以后/);
+    expect(en[FIRST_ASKS]).not.toMatch(/\b(again|anymore|any more|never|from then on)\b/i);
+    // 4. Only how to tap, by the buttons' own names, "Always Allow" first. Not "say yes", and nothing about what is new.
+    expect(zh[FIRST_ASKS]).toMatch(/有「始终允许」就点它；没有，就点「允许」或「好」。$/);
+    expect(en[FIRST_ASKS]).toMatch(/If there’s “Always Allow”, tap it\. If not, tap “Allow” or “OK”\.$/);
+    expect(zh[FIRST_ASKS]).not.toMatch(/新做好|同意/);
+    expect(en[FIRST_ASKS]).not.toMatch(/\bnew\b|say yes/i);
     // On the page the marks are 「」; 『』 is only for a quotation inside another.
     for (const k of [FIRST_ASKS, CARRY_ON, SEVERAL, "install.have_it"] as const) expect(zh[k], k).not.toMatch(/[『』]/);
   });
