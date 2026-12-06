@@ -59,8 +59,13 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): Loaded<T> {
   // error away and said "everything is handled", and the page had nothing left that asked again).
   const started = useRef(0);
   const answered = useRef(0);
-  // The last read started that is certain to answer, whatever the answer is: a load, or a quiet ask that shows its failure
-  // (a silent one that fails says nothing, so it cannot stand in for a load). A load that is not that one any more is dropped
+  // The last read started whose failure is shown too, not only its success: a load, or a quiet ask that shows its failure,
+  // started once the page has shown data or an error (`settled`) (a silent one that fails says nothing, so it cannot stand
+  // in for a load). That is no promise that it answers: a load or such a quiet ask started after it takes its place, and a
+  // read started after it that answers first outdates it, and either way it is dropped when it comes back (`may` and
+  // `latest` are the whole test: a change made by hand outdates it too). Its answer, a success or a failure, is put on the
+  // page only if it still stands when the answer comes back; while it is on its way it puts nothing there, and no time is
+  // set by which it comes back (how long it takes: internal-qa#60). A load that is not that one any more is dropped
   // even before the newer read has answered, so it cannot show what the newer one is on its way to correct, for as long as that
   // takes. Not while the page has shown nothing yet (`settled`): a first load is never dropped for a quiet ask (the page would
   // wait for an answer that is thrown away).
@@ -98,7 +103,10 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): Loaded<T> {
     const at = seq.current;
     const mine = ++asks.current;
     const order = ++started.current;
-    // A quiet ask that shows its failure is certain to answer: a load on its way, from before it, is not the page's last word.
+    // A quiet ask that shows its failure, started once the page has shown data or an error (`settled`), becomes `lastSure`:
+    // a load on its way, from before it, is not the page's last word any more. That is no promise that this ask answers: it
+    // can be replaced or outdated in turn, its answer is put on the page only if it still stands when the answer comes
+    // back, and no time is set by which it comes back (see `lastSure`).
     if (options?.showFailure && settled.current) lastSure.current = order;
     // Only the ask started last may answer, whether its answer is a success or a failure, and in whichever order the answers
     // arrive (QA #116: an older complete answer that landed after a newer failure said "everything is handled" for a list in
