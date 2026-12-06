@@ -177,16 +177,21 @@ describe("the short approval page: refusing", () => {
     const src = page();
     // Said only for a press that was dropped, taken away by the next press, and never on a page that is answered.
     // What is kept of that press: which button, and which words of a refusal the page had at that moment (cto, web#155 c7450656405).
-    expect(src).toContain('const [updated, setUpdated] = useState<{ button: "allow" | "refuse"; refusal: RefusedWords; waits: boolean } | null>(null);');
-    expect(src).toMatch(/const said = updated && !done && \(\s+<p class="approve-updated" role="status" data-testid="approve-updated" data-words=\{saidWords\}>\s+\{t\(UPDATED\[saidWords\]\)\}\s+<\/p>\s+\);/);
-    // Set at a press, and once more when the core has said that the code still waits: before that the page says the
-    // plain sentence, whatever was pressed.
+    // And what the core has said since of whether the code still waits (`read`).
+    expect(src).toContain('const [updated, setUpdated] = useState<{ button: "allow" | "refuse"; refusal: RefusedWords; read: DroppedRead } | null>(null);');
+    expect(src).toMatch(/const said = updated && drop && !done && \(\s+<p class="approve-updated" role="status" data-testid="approve-updated" data-words=\{drop\.words\} data-read=\{updated\.read\}>\s+\{t\(saidKey\)\}\s+<\/p>\s+\);/);
+    // Set at a press, and once more when the core has answered or the page has stopped waiting for it: before that
+    // the page says the plain sentence, whatever was pressed.
     expect(src.split("setUpdated(").length - 1).toBe(2);
-    // One place draws it, in one of three sentences: which one is `updatedWords`' to say, from the button that was
-    // pressed, the words of a refusal at that press, the ones the page has now, and whether it is the short page.
+    // One place draws it. Which sentence is `updatedWords`' to say, from the button that was pressed, the words of a
+    // refusal at that press, the ones the page has now, and whether it is the short page; `afterDrop` says when the
+    // page may say it, and whether with or without "what was waiting is still there".
     expect(src).toContain('const UPDATED = { plain: "approve.shortcut_updated", refuse: "approve.shortcut_updated_refuse", both: "approve.shortcut_updated_both" } as const satisfies Record<UpdatedWords, string>;');
-    expect(src).toContain('const saidWords = updated?.waits ? updatedWords(updated.button, updated.refusal, refusal, simple) : "plain";');
-    expect(src.split("approve.shortcut_updated").length - 1).toBe(3);
+    expect(src).toContain('const UPDATED_UNSURE = { refuse: "approve.shortcut_updated_refuse_unsure", both: "approve.shortcut_updated_both_unsure" } as const satisfies Record<Exclude<UpdatedWords, "plain">, string>;');
+    expect(src).toContain('const own = updated ? updatedWords(updated.button, updated.refusal, refusal, simple) : "plain";');
+    expect(src).toContain("const drop = updated && afterDrop(own, updated.read);");
+    expect(src).toContain('const saidKey = !drop || drop.words === "plain" ? UPDATED.plain : drop.still ? UPDATED[drop.words] : UPDATED_UNSURE[drop.words];');
+    expect(src.split("approve.shortcut_updated").length - 1).toBe(5);
     // Not an error: no red, no alert.
     expect(src.slice(src.indexOf("const said = "), src.indexOf("const buttons = ("))).not.toMatch(/bad|alert/);
     // On the short page it is in the grid of the two buttons, after them and before the small lines, across both
@@ -248,6 +253,53 @@ describe("the short approval page: refusing", () => {
     expect(zh["approve.refuse"]).toBe("拒绝");
   });
 
+  it("the same two sentences for when the core has not said that the code still waits: short of \"everything waiting is still here\", and of nothing else; no word is added", () => {
+    // User experience, 2026-12-06 (after web#148 c7452145640): three seconds without an answer, too many asks or no
+    // connection, and the page says the sentence of the press without that half. In English, without that sentence.
+    const [half, sentence] = ["，等着的内容都还在", "Everything waiting is still here. "];
+    for (const key of ["approve.shortcut_updated_refuse", "approve.shortcut_updated_both"] as const) {
+      // The half is in the whole sentence once, and taking it out gives the other one, to the letter.
+      expect(zh[key].split(half).length - 1, key).toBe(1);
+      expect(en[key].split(sentence).length - 1, key).toBe(1);
+      const unsure = `${key}_unsure` as const;
+      expect(zh[unsure], key).toBe(zh[key].replace(half, ""));
+      expect(en[unsure], key).toBe(en[key].replace(sentence, ""));
+      // Nothing of what was waiting is left in it, in either language: the page does not know.
+      expect(zh[unsure], key).not.toMatch(/等着|还在/);
+      expect(en[unsure], key).not.toMatch(/waiting|still/i);
+      // Three sentences in English where the whole one has four.
+      expect(en[unsure].split(". ").length, key).toBe(3);
+    }
+    expect(zh["approve.shortcut_updated_refuse_unsure"]).toBe("刚才那一下没有执行。「拒绝」之后怎么处理，和你刚才看到的不一样了，请先看「拒绝」下面那行小字，再决定点哪个。");
+    expect(zh["approve.shortcut_updated_both_unsure"]).toBe("刚才那一下没有执行。按钮下面的小字刚刚更新了。请先看两个按钮下面的小字，再决定点哪个。");
+    expect(en["approve.shortcut_updated_refuse_unsure"]).toBe("Your tap just now didn’t go through. What happens after you tap “Refuse” is no longer what you just saw. Check the line under “Refuse” first, then decide which one to tap.");
+    expect(en["approve.shortcut_updated_both_unsure"]).toBe("Your tap just now didn’t go through. The words under the buttons have just been updated. Check the words under the buttons first, then decide which one to tap.");
+  });
+
+  it("what the page does about a dropped press, by the sentence that is its own and what the core has said since: the plain sentence while the core is asked; the buttons held for that long only for a Refuse whose effect changed; \"still here\" only once the core said so", () => {
+    // While the core is being asked: the plain sentence, whatever the press's own is. Only a "Refuse" whose effect
+    // changed (its own sentence is not the plain one) holds both buttons until then.
+    expect(way.afterDrop("plain", "asking")).toEqual({ words: "plain", still: false, holds: false });
+    expect(way.afterDrop("refuse", "asking")).toEqual({ words: "plain", still: false, holds: true });
+    expect(way.afterDrop("both", "asking")).toEqual({ words: "plain", still: false, holds: true });
+    // The core said the code still waits: the press's own sentence, whole, and the buttons are let go.
+    expect(way.afterDrop("plain", "waits")).toEqual({ words: "plain", still: false, holds: false });
+    expect(way.afterDrop("refuse", "waits")).toEqual({ words: "refuse", still: true, holds: false });
+    expect(way.afterDrop("both", "waits")).toEqual({ words: "both", still: true, holds: false });
+    // Not known (too many asks, no connection, no answer in three seconds): the press's own sentence short of
+    // "what was waiting is still there", and the buttons are let go.
+    expect(way.afterDrop("plain", "unknown")).toEqual({ words: "plain", still: false, holds: false });
+    expect(way.afterDrop("refuse", "unknown")).toEqual({ words: "refuse", still: false, holds: false });
+    expect(way.afterDrop("both", "unknown")).toEqual({ words: "both", still: false, holds: false });
+    // Never both at once: while the buttons are held nothing but the plain sentence is on the page.
+    for (const own of ["plain", "refuse", "both"] as const)
+      for (const read of ["asking", "waits", "unknown"] as const) {
+        const now = way.afterDrop(own, read);
+        if (now.holds) expect(now.words, `${own} ${read}`).toBe("plain");
+        if (now.still) expect(now.holds, `${own} ${read}`).toBe(false);
+      }
+  });
+
   it("which of the three sentences: by what there is under the buttons once the page has changed, not by the build", () => {
     const KINDS = ["before", "all", "some"] as const;
     // "Allow" was pressed: always the plain one, whatever changed.
@@ -276,7 +328,7 @@ describe("the short approval page: refusing", () => {
     const src = page();
     // Measured at the press, before the page changes, and kept from the first dropped press on.
     expect(src).toMatch(/const startOf = \(frame: HTMLElement \| null\): number \| null => \{\s+const first = frame\?\.firstElementChild;\s+return frame && first \? first\.getBoundingClientRect\(\)\.top - frame\.getBoundingClientRect\(\)\.top : null;\s+\};/);
-    const press = src.slice(src.indexOf("const press = ("), src.indexOf("const saidWords = "));
+    const press = src.slice(src.indexOf("const press = ("), src.indexOf("const saidKey = "));
     expect(press).toContain("const start = held ?? startOf(frame.current);");
     expect(press.indexOf("startOf(frame.current)")).toBeLessThan(press.indexOf("turned()"));
     expect(src.split("setHeld(").length - 1).toBe(1);

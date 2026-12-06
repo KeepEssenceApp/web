@@ -99,6 +99,9 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 .btn.danger { background: var(--ke-danger); border-color: var(--ke-danger); color: var(--ke-on-solid); }
 .btn.quiet.danger { background: transparent; color: var(--ke-danger); border-color: var(--ke-danger); }
 .btn:disabled { opacity: 0.45; cursor: default; }
+/* Takes no press for a moment (the approval page, after a press it did not carry out): fainter the same way, and
+   nothing else about it changes. No transition: it is as it was the moment it takes a press again. */
+.btn[aria-disabled="true"] { opacity: 0.45; cursor: default; }
 
 input[type="text"], input[type="email"], textarea, select {
   width: 100%;

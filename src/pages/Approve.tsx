@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { ApiError, api } from "../api";
-import { browserShared, newerAddress, noteOpened, tooLateToHear, tooSoonAfterDrop } from "../approve-latest";
+import { DROPPED_READ_MS, browserShared, newerAddress, noteOpened, takesNoPress, takesPressAt, tooLateToHear } from "../approve-latest";
 import { SavedAfterAllow } from "../components/InstallEntry";
 import { Loading, Logo } from "../components/ui";
 import { t } from "../i18n";
 import { errText, useFront, useLoad } from "../lib";
 import { go, useRoute } from "../router";
 import { canManage } from "../session";
-import { SIMPLE_TIER, choiceNotes, expiredWords, refusedWords, shortcutReturnUrl, shortcutText, simpleApproval, updatedWords, type RefusedWords, type UpdatedWords } from "../shortcut-return";
+import { SIMPLE_TIER, afterDrop, choiceNotes, expiredWords, refusedWords, shortcutReturnUrl, shortcutText, simpleApproval, updatedWords, type DroppedRead, type RefusedWords, type UpdatedWords } from "../shortcut-return";
 import type { Tier } from "../types";
 
 const ORDER: Tier[] = ["save", "read", "manage"];
@@ -17,6 +17,8 @@ const REFUSED = { before: "approve.shortcut_refused_before", all: "approve.short
 
 /** The sentence for a press that was not carried out because the page took a newer address at that moment, by what there is to read under the buttons after it. */
 const UPDATED = { plain: "approve.shortcut_updated", refuse: "approve.shortcut_updated_refuse", both: "approve.shortcut_updated_both" } as const satisfies Record<UpdatedWords, string>;
+/** The two that are a "Refuse"'s own, short of "everything waiting is still here": for when the core has not said that the code still waits. */
+const UPDATED_UNSURE = { refuse: "approve.shortcut_updated_refuse_unsure", both: "approve.shortcut_updated_both_unsure" } as const satisfies Record<Exclude<UpdatedWords, "plain">, string>;
 
 /** How far below the top of the page's frame what is in it starts: the frame's own margin, and half of what the screen has left over when the page is shorter than it. */
 const startOf = (frame: HTMLElement | null): number | null => {
@@ -80,18 +82,27 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
   const [refused, setRefused] = useState(false);
   // The last press was not carried out, because the page took a newer address at that moment: which button it was, and
   // which words of a refusal the page had then. A "Refuse" whose words changed with the address has a sentence of its
-  // own; every other such press is asked for once more in one sentence. `waits`: the core has said since that the code
-  // is still there to be answered. Until it has, the page says only the plain sentence: the one of its own says that
-  // what was waiting is still there, which is not true of a code that was refused on another page (user experience,
-  // 2026-12-06: what is shown before the answer is back must be true whatever the answer is).
-  const [updated, setUpdated] = useState<{ button: "allow" | "refuse"; refusal: RefusedWords; waits: boolean } | null>(null);
+  // own; every other such press is asked for once more in one sentence. `read`: what the core has said since of
+  // whether the code is still there to be answered. While it is being asked, the page says only the plain sentence: the
+  // one of its own says that what was waiting is still there, which is not true of a code that was refused on another
+  // page (user experience, 2026-12-06: what is shown before the answer is back must be true whatever the answer is).
+  const [updated, setUpdated] = useState<{ button: "allow" | "refuse"; refusal: RefusedWords; read: DroppedRead } | null>(null);
   // How many presses were dropped: an answer of the core is for the press it was asked at.
   const drops = useRef(0);
-  // When that press was, by the page's own clock: for a moment after it neither button takes a press.
+  // When that press was, by the page's own clock, and when the page put the sentence that is the press's own in the
+  // plain one's place: after each of the two neither button takes a press for a moment.
   const dropped = useRef<number | null>(null);
+  const swapped = useRef<number | null>(null);
   // How many presses have been carried out: what the core says of the code after a dropped press is listened to only
   // if none was carried out in the meantime.
   const carried = useRef(0);
+  // The end of the time the page waits for what the core says after a dropped press; not kept past the page.
+  const waiting = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(waiting.current), []);
+  // The same end, for when the page has been behind something else: there its clock may not ring in time.
+  const overdue = useRef<(() => void) | null>(null);
+  // Drawn again when the time is up after which the buttons take a press, and when the page is back in front.
+  const [looked, look] = useState(0);
   // The page's frame, and where what is in it started when a press was dropped. From then on, until the page is
   // answered, it starts there: what the page says about that press makes the box longer downwards only, and the two
   // buttons stay under the finger that pressed.
@@ -162,41 +173,82 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
   // page says, right at the buttons, that it has changed and asks for the press once more. The next press takes that
   // sentence away again; a page that is answered does not draw it.
   // A tap that follows the dropped one at once is of the same touch, not an answer to the new words: for a moment
-  // neither button takes a press, and the page stays exactly as it is.
+  // neither button takes a press, and nothing on the page moves.
+  // What the page does about the dropped press now: which sentence, and whether the buttons are held for longer than
+  // that moment. They are while the core is being asked about a "Refuse" whose effect has changed: the plain sentence,
+  // which is all the page may say until then, asks for the press once more, and a "Refuse" given on it would be carried
+  // out the changed way before the reader was told that it changed (user experience, 2026-12-06).
+  const own = updated ? updatedWords(updated.button, updated.refusal, refusal, simple) : "plain";
+  const drop = updated && afterDrop(own, updated.read);
+  // When the two buttons take a press again, by the page's own clock (null: not before the core's word is in), and
+  // whether they take none as the page is drawn now. A press goes by what is drawn: while they take none both are
+  // fainter, where and as large as they were and with the same words, and they are as before the moment they take one
+  // (user experience, 2026-12-06). Four seconds at the longest: three for the core, one after the sentence changed.
+  const free = updated && dropped.current !== null ? takesPressAt(dropped.current, own !== "plain", drop?.holds ? null : swapped.current ?? dropped.current) : 0;
+  const quiet = takesNoPress(performance.now(), free);
+  useEffect(() => {
+    if (!quiet || free === null) return;
+    const ring = window.setTimeout(() => look((n) => n + 1), Math.max(0, free - performance.now()));
+    return () => window.clearTimeout(ring);
+  }, [quiet, free, looked]);
+  // A page that was behind something else may not have heard its clocks in time. Back in front it makes up for both,
+  // by the clock that kept going (cto, web#155 c7452641698 pt 2): it stops waiting for the core if that is over, and
+  // is drawn again, which lets the buttons go if their time is up.
+  useFront(updated !== null && !done, () => {
+    overdue.current?.();
+    look((n) => n + 1);
+  });
   const press = (button: "allow" | "refuse", act: () => Promise<string>) => {
-    if (tooSoonAfterDrop(performance.now(), dropped.current)) return;
+    // Not taken at all: nothing is done, the core is not asked again, the sentence stays, and it is no dropped press.
+    if (quiet) return;
     // Measured before the page changes: where it starts now is where it is to stay.
     const start = held ?? startOf(frame.current);
     const newer = turned();
     dropped.current = newer ? performance.now() : null;
-    setUpdated(newer ? { button, refusal, waits: false } : null);
+    swapped.current = null;
+    overdue.current = null;
+    setUpdated(newer ? { button, refusal, read: "asking" } : null);
     if (!newer) return run(act());
     setHeld(start);
     // The page whose address this one has just taken may be where the code was answered. The core is asked once.
     // - The code is not there to be answered any more: this is the page that says so, at once, instead of one that
     //   asks for a press which can only fail.
-    // - It still waits: from now on the page may say the sentence that is this press's own.
-    // - Anything else (too many asks, no connection, no answer) changes nothing: the plain sentence stays.
-    // An answer that comes after a press was carried out or after another was dropped, or later than the page waits
-    // for one, is not listened to. Asked only here, never when the page comes back to the front: reading, allowing
-    // and refusing share one allowance of asks per account.
+    // - It still waits: from now on the page says the sentence that is this press's own, whole.
+    // - Anything else (too many asks, no connection), and no answer in the time the page waits: the sentence that is
+    //   this press's own, short of "what was waiting is still there", which the page does not know.
+    // The first of the two to come settles it, the core's answer or the end of that time; what comes after is not
+    // listened to, a late "it still waits" no more than anything else. Nor is an answer that comes after a press was
+    // carried out or after another press was dropped.
+    // Asked only here, never when the page comes back to the front: reading, allowing and refusing share one
+    // allowance of asks per account.
     const [then, mine, asked] = [carried.current, ++drops.current, performance.now()];
-    const heard = () => carried.current === then && drops.current === mine && !tooLateToHear(performance.now(), asked);
+    let settled = false;
+    const settle = (answer: "waits" | "unknown" | "gone") => {
+      if (settled) return;
+      settled = true;
+      if (carried.current !== then || drops.current !== mine) return;
+      overdue.current = null;
+      if (answer === "gone") return setLapsed(true);
+      swapped.current = performance.now();
+      setUpdated((was) => was && { ...was, read: answer });
+    };
+    const inTime = () => !tooLateToHear(performance.now(), asked);
     api.codeRequest(code).then(
-      () => {
-        if (heard()) setUpdated((was) => was && { ...was, waits: true });
-      },
-      (err) => {
-        if (heard() && err instanceof ApiError && gone(err.status)) setLapsed(true);
-      },
+      () => settle(inTime() ? "waits" : "unknown"),
+      (err) => settle(inTime() && err instanceof ApiError && gone(err.status) ? "gone" : "unknown"),
     );
+    window.clearTimeout(waiting.current);
+    waiting.current = window.setTimeout(() => settle("unknown"), DROPPED_READ_MS);
+    overdue.current = () => {
+      if (!inTime()) settle("unknown");
+    };
   };
   // Which sentence: when "Refuse" was pressed and what a refusal does is no longer what the page said then, the
   // sentence says so and sends the reader to the small print that changed; otherwise it only asks for the press again.
-  const saidWords = updated?.waits ? updatedWords(updated.button, updated.refusal, refusal, simple) : "plain";
-  const said = updated && !done && (
-    <p class="approve-updated" role="status" data-testid="approve-updated" data-words={saidWords}>
-      {t(UPDATED[saidWords])}
+  const saidKey = !drop || drop.words === "plain" ? UPDATED.plain : drop.still ? UPDATED[drop.words] : UPDATED_UNSURE[drop.words];
+  const said = updated && drop && !done && (
+    <p class="approve-updated" role="status" data-testid="approve-updated" data-words={drop.words} data-read={updated.read}>
+      {t(saidKey)}
     </p>
   );
   // On the short page the two buttons are two equal columns, each as wide as its half, whatever the build; the full
@@ -204,13 +256,14 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
   const buttons = (
     <>
       <div class={simple ? "approve-choices" : "row"}>
-        <button class="btn" type="button" disabled={busy} aria-describedby={notes ? "approve-allow-note" : undefined} onClick={() => press("allow", allow)}>
+        <button class="btn" type="button" disabled={busy} aria-disabled={quiet || undefined} aria-describedby={notes ? "approve-allow-note" : undefined} onClick={() => press("allow", allow)}>
           {t("approve.allow")}
         </button>
         <button
           class="btn quiet"
           type="button"
           disabled={busy}
+          aria-disabled={quiet || undefined}
           aria-describedby={notes ? "approve-refuse-note" : undefined}
           onClick={() =>
             press("refuse", () =>

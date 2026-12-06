@@ -425,6 +425,8 @@ export const zh = {
   "approve.shortcut_updated": "这一页刚更新了，请再点一次按钮。",
   "approve.shortcut_updated_refuse": "刚才那一下没有执行，等着的内容都还在。「拒绝」之后怎么处理，和你刚才看到的不一样了，请先看「拒绝」下面那行小字，再决定点哪个。",
   "approve.shortcut_updated_both": "刚才那一下没有执行，等着的内容都还在。按钮下面的小字刚刚更新了。请先看两个按钮下面的小字，再决定点哪个。",
+  "approve.shortcut_updated_refuse_unsure": "刚才那一下没有执行。「拒绝」之后怎么处理，和你刚才看到的不一样了，请先看「拒绝」下面那行小字，再决定点哪个。",
+  "approve.shortcut_updated_both_unsure": "刚才那一下没有执行。按钮下面的小字刚刚更新了。请先看两个按钮下面的小字，再决定点哪个。",
   "approve.shortcut_allow_note": "这部手机上等着的内容，都存进去",
   "approve.shortcut_refuse_note": "打开这一页时，这部手机上等着的都不存",
   "approve.shortcut_refuse_note_keep": "一部分不存，另一部分先留着",

@@ -222,8 +222,8 @@ describe("the approval page: when it is the short one", () => {
     expect(part).toContain('<a class="link" href="/approve">');
     expect(zh["today.unknown_retry"]).toBe("再试一次");
     expect(en["today.unknown_retry"]).toBe("Try again");
-    // No key of its own was added for it. (The keys after "today" are web#148's: the three sentences for a press that was not carried out, then the refusing side's.)
-    const UPDATED = ["approve.shortcut_updated", "approve.shortcut_updated_refuse", "approve.shortcut_updated_both"];
+    // No key of its own was added for it. (The keys after "today" are web#148's: the three sentences for a press that was not carried out, the two of them short of "still here", then the refusing side's.)
+    const UPDATED = ["approve.shortcut_updated", "approve.shortcut_updated_refuse", "approve.shortcut_updated_both", "approve.shortcut_updated_refuse_unsure", "approve.shortcut_updated_both_unsure"];
     expect(Object.keys(zh).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today", ...UPDATED, ...REFUSING_SIDE]);
     expect(Object.keys(en).filter((k) => k.startsWith("approve.shortcut"))).toEqual(["approve.shortcut_ask", "approve.shortcut_give", "approve.shortcut_expired", "approve.shortcut_expired_before", "approve.shortcut_today", ...UPDATED, ...REFUSING_SIDE]);
     // "Try again" draws the page anew, which asks the core again.

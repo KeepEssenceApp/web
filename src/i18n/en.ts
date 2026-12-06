@@ -427,6 +427,8 @@ export const en: Record<keyof typeof zh, string> = {
   "approve.shortcut_updated": "This page has just been updated. Please tap the button again.",
   "approve.shortcut_updated_refuse": "Your tap just now didn’t go through. Everything waiting is still here. What happens after you tap “Refuse” is no longer what you just saw. Check the line under “Refuse” first, then decide which one to tap.",
   "approve.shortcut_updated_both": "Your tap just now didn’t go through. Everything waiting is still here. The words under the buttons have just been updated. Check the words under the buttons first, then decide which one to tap.",
+  "approve.shortcut_updated_refuse_unsure": "Your tap just now didn’t go through. What happens after you tap “Refuse” is no longer what you just saw. Check the line under “Refuse” first, then decide which one to tap.",
+  "approve.shortcut_updated_both_unsure": "Your tap just now didn’t go through. The words under the buttons have just been updated. Check the words under the buttons first, then decide which one to tap.",
   "approve.shortcut_allow_note": "Everything waiting on this phone will go in",
   "approve.shortcut_refuse_note": "Nothing waiting on this phone when you opened this page will be saved",
   "approve.shortcut_refuse_note_keep": "Some won’t be saved; the rest stays for now",

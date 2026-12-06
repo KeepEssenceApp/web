@@ -98,3 +98,29 @@ export const updatedWords = (button: "allow" | "refuse", was: RefusedWords, now:
   const [allow, refuse] = [before?.allow !== after.allow, before?.refuse !== after.refuse];
   return refuse && !allow ? "refuse" : allow || refuse ? "both" : "plain";
 };
+
+/**
+ * What the core has said of the code since a press was dropped. The page asks once (`press` in pages/Approve.tsx):
+ * - "asking": nothing yet; the one reading is on its way.
+ * - "waits": the code is still there to be answered.
+ * - "unknown": nothing the page can go by: too many asks, no connection, or no answer in the time the page waits.
+ * A code that is not there any more is no state of this: the page then is the one that says it cannot be used.
+ */
+export type DroppedRead = "asking" | "waits" | "unknown";
+
+/**
+ * What the short page does about a dropped press, from the sentence that is the press's own (`updatedWords`) and what
+ * the core has said since (user experience, 2026-12-06, after reading web#148 c7452145640):
+ * - `words`: which sentence it says. While the core is being asked, the plain one whatever was pressed: what is shown
+ *   before the answer is back must be true whatever the answer is. After that, the press's own.
+ * - `still`: whether that sentence says that what was waiting is still there. Only when the core has said that the
+ *   code still waits. Without that the page says the press's own sentence short of that half: it cannot know.
+ * - `holds`: whether neither button takes a press. While the core is being asked about a "Refuse" whose effect has
+ *   changed: the plain sentence asks for the press once more, and a "Refuse" given on it would be carried out under
+ *   words the reader has not been sent to yet. Every other dropped press holds the buttons for the quiet second only.
+ */
+export const afterDrop = (own: UpdatedWords, read: DroppedRead): { words: UpdatedWords; still: boolean; holds: boolean } => ({
+  words: read === "asking" ? "plain" : own,
+  still: read === "waits" && own !== "plain",
+  holds: read === "asking" && own !== "plain",
+});

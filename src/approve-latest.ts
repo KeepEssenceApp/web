@@ -81,15 +81,13 @@ export function noteOpened(code: string, address: string, shared: Shared, anew =
 
 /**
  * For this long after a press that was not carried out (the page took a newer address at that moment), neither button
- * takes a press: nothing is done, nothing more is said, and the page looks as it did, with no button greyed and
- * nothing moved. A second tap that follows the first at once would otherwise be carried out on words nobody has had
- * the time to read (cto, web#155 c7450983824: two taps on "Refuse" up to a second apart all ended refused, under the
- * new words). One second is user experience's figure. What the page says about the dropped press is there from the
- * first tap on; it does not wait for this to pass.
+ * takes a press: nothing is done, nothing more is said, and nothing on the page moves. A second tap that follows the
+ * first at once would otherwise be carried out on words nobody has had the time to read (cto, web#155 c7450983824: two
+ * taps on "Refuse" up to a second apart all ended refused, under the new words). One second is user experience's
+ * figure. What the page says about the dropped press is there from the first tap on; it does not wait for this to
+ * pass. How long the buttons take no press after a dropped one is `takesPressAt`'s to say.
  */
 export const DROPPED_QUIET_MS = 1000;
-/** Whether a press at `now` comes too soon after the press that was dropped at `dropped` (null: none was). Both by the page's own clock. */
-export const tooSoonAfterDrop = (now: number, dropped: number | null): boolean => dropped !== null && now >= dropped && now - dropped < DROPPED_QUIET_MS;
 
 /**
  * After a dropped press the page asks the core once whether the code is still there to be answered. It waits this long
@@ -99,6 +97,23 @@ export const tooSoonAfterDrop = (now: number, dropped: number | null): boolean =
 export const DROPPED_READ_MS = 3000;
 /** Whether an answer at `now` to what was asked at `asked` comes too late to be listened to. Both by the page's own clock. */
 export const tooLateToHear = (now: number, asked: number): boolean => !(now >= asked && now - asked < DROPPED_READ_MS);
+
+/**
+ * When, by the page's own clock, the two buttons take a press again after one was dropped at `dropped`.
+ * - A press that is only asked for once more (`own` false): one quiet moment after it.
+ * - A "Refuse" whose effect has changed, which gets a sentence of its own (`own` true): not while the core is being
+ *   asked about the code (`said` null: there is no time yet), and then one more quiet moment from `said`, when the page
+ *   put that sentence in the plain one's place (cto, web#155 c7452641698 pt 1; user experience agreed, 2026-12-06).
+ *   The sentence that sends the reader to the changed small print is new on the page at that moment, and a tap that
+ *   lands with it is no answer to it.
+ * The page waits for the core `DROPPED_READ_MS` at most, so the buttons are held `DROPPED_HELD_MAX_MS` at the longest.
+ */
+export const takesPressAt = (dropped: number, own: boolean, said: number | null): number | null =>
+  !own ? dropped + DROPPED_QUIET_MS : said === null ? null : Math.max(dropped, said) + DROPPED_QUIET_MS;
+/** Whether neither button takes a press at `now`, when they take one again at `at` (null: not before the core's word of the code is in). */
+export const takesNoPress = (now: number, at: number | null): boolean => at === null || now < at;
+/** The longest the two buttons take no press after a dropped one: four seconds (user experience, 2026-12-06). */
+export const DROPPED_HELD_MAX_MS = DROPPED_READ_MS + DROPPED_QUIET_MS;
 
 /** The address the approval page for `code` was last opened with in this browser, when that is another than `address`. */
 export function newerAddress(code: string, address: string, shared: Shared): string | null {

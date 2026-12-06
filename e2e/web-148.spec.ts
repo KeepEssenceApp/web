@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { DROPPED_QUIET_MS, DROPPED_READ_MS } from "../src/approve-latest";
+import { DROPPED_HELD_MAX_MS, DROPPED_QUIET_MS, DROPPED_READ_MS } from "../src/approve-latest";
 import { FAKE, reset, signIn, state } from "./helpers";
 
 // web#148: the short approval page the iPhone shortcut opens (see approve-shortcut.spec.ts), on its refusing side.
@@ -13,6 +13,11 @@ import { FAKE, reset, signIn, state } from "./helpers";
 // - A press on a page that takes a newer address at that moment is not carried out, and the page says so right under
 //   the buttons, in one of three sentences by what there is to read under them after the change. For one second after
 //   it neither button takes a press; the page is not scrolled by the change, and the two buttons do not move.
+// - The page then asks the core once whether the code still waits. Until that is answered it says the plain sentence;
+//   and where "Refuse" was pressed and what it does has changed, neither button takes a press for that long, and for
+//   one more second after the page has changed its sentence: four seconds at the longest.
+// - While the two buttons take no press both are fainter, and nothing else about them changes; the moment they take
+//   one again they are as they were.
 test.skip(!FAKE, "needs the fake's device-code hook");
 test.beforeEach(async ({ request }) => reset(request));
 
@@ -74,6 +79,15 @@ const UPDATED_BOTH = {
   zh: "刚才那一下没有执行，等着的内容都还在。按钮下面的小字刚刚更新了。请先看两个按钮下面的小字，再决定点哪个。",
   en: "Your tap just now didn’t go through. Everything waiting is still here. The words under the buttons have just been updated. Check the words under the buttons first, then decide which one to tap.",
 };
+// The same two when the core has not said that the code still waits: without "everything waiting is still here".
+const UPDATED_REFUSE_UNSURE = {
+  zh: "刚才那一下没有执行。「拒绝」之后怎么处理，和你刚才看到的不一样了，请先看「拒绝」下面那行小字，再决定点哪个。",
+  en: "Your tap just now didn’t go through. What happens after you tap “Refuse” is no longer what you just saw. Check the line under “Refuse” first, then decide which one to tap.",
+};
+const UPDATED_BOTH_UNSURE = {
+  zh: "刚才那一下没有执行。按钮下面的小字刚刚更新了。请先看两个按钮下面的小字，再决定点哪个。",
+  en: "Your tap just now didn’t go through. The words under the buttons have just been updated. Check the words under the buttons first, then decide which one to tap.",
+};
 /** For this long after a press that was dropped neither button takes a press: the page's own figure. */
 const QUIET = DROPPED_QUIET_MS;
 /** Lets that moment pass, as someone does who reads what the page says before pressing again. */
@@ -85,6 +99,70 @@ const fits = (page: Page) => page.evaluate(() => document.documentElement.scroll
 const rect = async (l: import("@playwright/test").Locator) => (await l.boundingBox())!;
 /** How many lines of text an element's words take. */
 const lines = (l: import("@playwright/test").Locator) => l.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
+
+// While the two buttons take no press (after a press the page did not carry out) both are fainter, together, and
+// nothing else about them changes: where they are, how large, their words; no spinner, no new word. The moment they
+// take a press again they are as they were (user experience, 2026-12-06).
+/** As faint as a button that cannot be pressed (`.btn:disabled`). */
+const FAINT = "0.45";
+type Drawn = { x: number; y: number; width: number; height: number; text: string | null; faint: string; held: string | null };
+/** The two buttons as they are drawn: where, how large, with which words, how faint, and whether they say they take no press. */
+const drawn = (page: Page, allow: string, refuse: string): Promise<Drawn[]> =>
+  Promise.all(
+    [allow, refuse].map(async (name) => {
+      const b = page.getByRole("button", { name });
+      return { ...(await rect(b)), text: await b.textContent(), faint: await b.evaluate((el) => getComputedStyle(el).opacity), held: await b.getAttribute("aria-disabled") };
+    }),
+  );
+const place = (b: Drawn) => [b.x, b.y, b.width, b.height, b.text];
+/** Both take no press: fainter, the same way, and otherwise exactly as `was`; nothing turns, and the buttons are not disabled. */
+async function bothHeld(page: Page, allow: string, refuse: string, was: Drawn[]) {
+  const now = await drawn(page, allow, refuse);
+  expect(now.map((b) => [b.faint, b.held])).toEqual([[FAINT, "true"], [FAINT, "true"]]);
+  expect(now.map(place)).toEqual(was.map(place));
+  await expect(box(page).locator('svg, progress, [role="progressbar"], [aria-busy="true"], button:disabled')).toHaveCount(0);
+}
+/** Both take a press again, and are exactly as `was`. */
+async function bothFree(page: Page, allow: string, refuse: string, was: Drawn[]) {
+  for (const name of [allow, refuse]) await expect(page.getByRole("button", { name })).not.toHaveAttribute("aria-disabled", "true");
+  const now = await drawn(page, allow, refuse);
+  expect(now.map((b) => [b.faint, b.held])).toEqual([["1", null], ["1", null]]);
+  expect(now.map(place)).toEqual(was.map(place));
+}
+// What happened on the page, by the page's own clock: every tap as it reaches the page (before the page acts on it), and
+// every change of what the page knows of the code (`read`) or of whether the two buttons take a press (`held`, one
+// for each button).
+type Seen = { at: number; what: "tap" | "change"; read: string | null; held: boolean[] };
+const watch = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { __seen: { at: number; what: string; read: string | null; held: boolean[] }[] };
+    w.__seen = [];
+    const read = () => document.querySelector('[data-testid="approve-updated"]')?.getAttribute("data-read") ?? null;
+    const held = () => [...document.querySelectorAll(".standalone-box button.btn")].map((b) => b.getAttribute("aria-disabled") === "true");
+    let last = JSON.stringify([read(), held()]);
+    document.addEventListener("click", () => w.__seen.push({ at: performance.now(), what: "tap", read: read(), held: held() }), true);
+    new MutationObserver(() => {
+      const now = JSON.stringify([read(), held()]);
+      if (now === last) return;
+      last = now;
+      w.__seen.push({ at: performance.now(), what: "change", read: read(), held: held() });
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-read", "aria-disabled"] });
+  });
+const seen = (page: Page) => page.evaluate(() => (window as unknown as { __seen: unknown }).__seen) as Promise<Seen[]>;
+/** Waits until the page's own clock is `ms` past `from`. */
+const until = (page: Page, from: number, ms: number) => page.evaluate(([t, d]) => new Promise<void>((done) => setTimeout(done, Math.max(0, t + d - performance.now()))), [from, ms]);
+/** The page goes behind something else, and comes back in front. */
+const putAway = (page: Page) =>
+  page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+const bringBack = (page: Page) =>
+  page.evaluate(() => {
+    delete (document as unknown as { visibilityState?: string }).visibilityState;
+    document.dispatchEvent(new Event("visibilitychange"));
+    return performance.now();
+  });
 
 /** The short page once "Refuse" was pressed: that one sentence, in two paragraphs, and one button, to Today, and nothing of an error. */
 async function isRefused(page: Page, sentence: string, words: Words, see = SEE) {
@@ -430,9 +508,7 @@ test("a page with small lines takes an address without any (only a hand-made add
   await later.close();
 });
 
-test("a second tap that follows the dropped one at once, on the same spot or on the other button, is not taken: nothing is answered, the sentence stays as it is, the page looks the same; a tap after that moment is carried out", async ({ page, request }) => {
-  // When each click reached the page, by the page's own clock: the gap is what the rule goes by.
-  const clicks = () => page.evaluate(() => (window as unknown as { __clicks: number[] }).__clicks);
+test("a second tap that follows the dropped one at once, on the same spot or on the other button, is not taken: nothing is answered, the sentence stays as it is, nothing on the page moves, and both buttons are fainter; once they are as they were, the same tap is carried out", async ({ page, request }) => {
   let first = true;
   for (const [gap, second] of [[0, "拒绝"], [300, "拒绝"], [300, "允许"], [700, "拒绝"]] as const) {
     const made = await ask(request);
@@ -440,11 +516,9 @@ test("a second tap that follows the dropped one at once, on the same spot or on 
     else await page.goto(fromShortcut(made.code, "&v=706"));
     first = false;
     await expect(refuseNote(page)).toHaveText(ZH.refuse);
-    await page.evaluate(() => {
-      const w = window as unknown as { __clicks: number[] };
-      w.__clicks = [];
-      document.addEventListener("click", () => w.__clicks.push(performance.now()), true);
-    });
+    // When each tap reached the page, by the page's own clock: the gap is what the rule goes by.
+    await watch(page);
+    const was = await drawn(page, "允许", "拒绝");
     const later = await page.context().newPage();
     await later.goto(fromShortcut(made.code, "&v=706&keep=1"));
     await expect(refuseNote(later)).toHaveText(ZH.refuseKeep);
@@ -455,8 +529,11 @@ test("a second tap that follows the dropped one at once, on the same spot or on 
     await page.mouse.click(...at(refuse));
     if (gap) await page.waitForTimeout(gap);
     await page.mouse.click(...at(other));
-    const times = await clicks();
+    const taps = (await seen(page)).filter((x) => x.what === "tap");
+    const times = taps.map((x) => x.at);
     expect(times.length).toBe(2);
+    // At the first tap the buttons were as ever; at the second both were fainter and took no press.
+    expect(taps.map((x) => x.held)).toEqual([[false, false], [true, true]]);
     // The machine kept the two as close as they were meant to be: otherwise this run says nothing.
     expect(times[1] - times[0], "the two taps came farther apart than the quiet moment: the machine was too slow for this case").toBeLessThan(QUIET - 50);
     expect(times[1] - times[0]).toBeGreaterThanOrEqual(gap);
@@ -466,12 +543,12 @@ test("a second tap that follows the dropped one at once, on the same spot or on 
     await expect(refuseNote(page)).toHaveText(ZH.refuseKeep);
     await expect(page.getByTestId("approve-refused")).toHaveCount(0);
     await expect(page.getByTestId("shortcut-return")).toHaveCount(0);
-    for (const name of ["允许", "拒绝"]) await expect(page.getByRole("button", { name })).toBeEnabled();
     expect(await tops(page, "允许", "拒绝")).toEqual([refuse.y, refuse.y]);
     expect((await poll(request, made)).status).toBe("pending");
     expect((await state(request)).decisions.length).toBe(answered);
-    // Once that moment is over (1.2 s later, for one second) the same tap is carried out, on the words the page has now.
-    await page.waitForTimeout(QUIET + 200);
+    // Once the buttons are as they were (a second after the page has said the sentence of this press) the same tap is
+    // carried out, on the words the page has now.
+    await bothFree(page, "允许", "拒绝", was);
     await page.mouse.click(...at(other));
     await expect(updated(page)).toHaveCount(0);
     if (second === "拒绝") await isRefused(page, ZH.some, "some");
@@ -544,12 +621,17 @@ test("a short screen (320 by 450) scrolled down to the buttons: taking the newes
 // User experience's rule for the sentence (web#155 c7450983824): when it appears the two buttons are where they were on
 // the screen, and the box only grows downwards. Measured at the top edge of each button, before and after, at three
 // widths in both languages; the difference is 0. Once the page is answered it is in the middle of the screen again.
-for (const [lang, allow, refuse, said, note] of [
-  ["zh", "允许", "拒绝", UPDATED_REFUSE.zh, ZH.refuseKeep],
-  ["en", "Allow", "Refuse", UPDATED_REFUSE.en, EN.refuseKeep],
+// Measured twice in each of the six: with the sentence the page says when the core has said that the code still waits,
+// and with the one it says when the core has not (the same sentence short of "everything waiting is still here";
+// cto, web#155 c7452641698 pt 5). In both the plain sentence stands there first, and the buttons are fainter until a
+// second after the page has changed it: through all of that they are where and as large as they were.
+for (const [lang, allow, refuse, whole, unsure, plain, note] of [
+  ["zh", "允许", "拒绝", UPDATED_REFUSE.zh, UPDATED_REFUSE_UNSURE.zh, UPDATED.zh, ZH.refuseKeep],
+  ["en", "Allow", "Refuse", UPDATED_REFUSE.en, UPDATED_REFUSE_UNSURE.en, UPDATED.en, EN.refuseKeep],
 ] as const) {
-  for (const width of [412, 375, 320] as const) {
-    test(`the two buttons do not move when the sentence appears: ${lang}, ${width} wide`, async ({ page, request }) => {
+  for (const width of [412, 375, 320] as const) for (const answer of ["waits", "no connection"] as const) {
+    const said = answer === "waits" ? whole : unsure;
+    test(`the two buttons do not move when the sentence appears, nor when it changes (the core says ${answer === "waits" ? "the code still waits" : "nothing"}), nor while they are fainter: ${lang}, ${width} wide`, async ({ page, request }) => {
       if (lang === "en") await reset(request, { account_lang: "en" });
       const height = 800;
       await page.setViewportSize({ width, height });
@@ -568,9 +650,22 @@ for (const [lang, allow, refuse, said, note] of [
       expect(start.above).toBeGreaterThan(32);
       expect(Math.abs(start.above - start.below)).toBeLessThan(1);
       const before = await tops(page, allow, refuse);
+      const was = await drawn(page, allow, refuse);
       await shot(page, `hold-${lang}-${width}-before`);
+      // The core's answer is held back a little, so that the plain sentence and the fainter buttons are measured too.
+      const reading = `**/v1/device-codes/${made.code}/request`;
+      await page.route(reading, async (route) => {
+        await new Promise((done) => setTimeout(done, 700));
+        if (answer === "waits") await route.continue();
+        else await route.abort();
+      });
       await page.getByRole("button", { name: refuse }).click();
+      await expect(updated(page)).toHaveText(plain);
+      expect(await tops(page, allow, refuse)).toEqual(before);
+      await bothHeld(page, allow, refuse, was);
+      if (answer === "waits") await shot(page, `held-${lang}-${width}`);
       await expect(updated(page)).toHaveText(said);
+      await expect(updated(page)).toHaveAttribute("data-read", answer === "waits" ? "waits" : "unknown");
       await expect(refuseNote(page)).toHaveText(note);
       // The buttons: not a pixel. The box: longer, and its top where it was.
       expect(await tops(page, allow, refuse)).toEqual(before);
@@ -582,10 +677,12 @@ for (const [lang, allow, refuse, said, note] of [
       expect(await fits(page)).toBe(true);
       // Nothing of the sentence is cut, at any of the three widths.
       expect(await updated(page).evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-      await shot(page, `said-refuse-${lang}-${width}`);
+      await shot(page, `said-refuse-${answer === "waits" ? "" : "unsure-"}${lang}-${width}`);
+      // A second after the sentence changed the buttons are as they were, to the pixel.
+      await bothFree(page, allow, refuse, was);
+      await page.unroute(reading);
       // The next press is carried out from the same place too: while the answer is on its way the sentence is gone
       // and the buttons are still where they were.
-      await pastQuiet(page);
       await page.route(`**/v1/device-codes/${made.code}/deny`, async (route) => {
         await new Promise((done) => setTimeout(done, 1500));
         await route.continue();
@@ -616,11 +713,14 @@ test("Refuse was dropped and its line changed: until the core has said that the 
     await route.continue();
   });
   const before = await tops(page, "允许", "拒绝");
+  const was = await drawn(page, "允许", "拒绝");
   await page.getByRole("button", { name: "拒绝" }).click();
   await expect(updated(page)).toHaveAttribute("data-words", "plain");
   await expect(updated(page)).toHaveText(UPDATED.zh);
   await expect(refuseNote(page)).toHaveText(ZH.refuseKeep);
   expect(await tops(page, "允许", "拒绝")).toEqual(before);
+  // Neither button takes a press while the core is asked: both are fainter, and nothing else about them is different.
+  await bothHeld(page, "允许", "拒绝", was);
   await shot(page, "first-the-plain-sentence-zh");
   // The core says the code still waits: what was waiting is still there, and the page says so and where to look.
   await expect(updated(page)).toHaveText(UPDATED_REFUSE.zh);
@@ -629,7 +729,9 @@ test("Refuse was dropped and its line changed: until the core has said that the 
   await linesUnderButtons(page, "允许", "拒绝");
   await shot(page, "then-the-sentence-of-its-own-zh");
   expect((await poll(request, made)).status).toBe("pending");
-  // The quiet second is counted from the press, not from the answer: by now it is over, and the next press is carried out.
+  // One more second from the moment the sentence changed; then the buttons are as they were and the next press is carried out.
+  await bothFree(page, "允许", "拒绝", was);
+  await shot(page, "then-the-buttons-as-they-were-zh");
   await page.getByRole("button", { name: "拒绝" }).click();
   await isRefused(page, ZH.some, "some");
   await later.close();
@@ -645,6 +747,220 @@ const codeAsks = (page: Page) => {
   });
   return sent;
 };
+
+// User experience's case (2026-12-06, after web#148 c7452145640), with cto's times (web#155 c7452641698 pt 1). The plain
+// sentence asks for the press once more; the quiet moment after the press is over after one second; the core may take
+// up to three to answer. A "Refuse" given in between would be carried out the changed way before the page has said
+// that it changed. So while the core is being asked about a dropped "Refuse" whose effect has changed, neither button
+// takes a press; nor does it for one more second from the moment the page has changed its sentence, which is new to
+// the reader then. Here the core's answer is held back 1.5 seconds: taps 1.2 and 1.6 seconds after the first are not
+// taken, the one at 2.6 seconds is.
+test("Refuse was dropped, what it does has changed, and the core's answer is held back a second and a half: taps 1.2 and 1.6 seconds after the first, on Refuse or on Allow, are not taken and the code still waits; all that time both buttons are fainter and nothing else about them changes; a second after the page has changed its sentence they are as they were, and the tap at 2.6 seconds is carried out", async ({ page, request }) => {
+  test.setTimeout(120000);
+  let first = true;
+  for (const [was, now, second, said, words] of [
+    // Only the line under "Refuse" is another one ...
+    ["&v=706", "&v=706&keep=1", "拒绝", UPDATED_REFUSE.zh, "refuse"],
+    ["&v=706", "&v=706&keep=1", "允许", UPDATED_REFUSE.zh, "refuse"],
+    // ... or both lines are new (a page of a shortcut before r7.6 that takes an address of r7.6).
+    ["", "&v=706", "拒绝", UPDATED_BOTH.zh, "both"],
+  ] as const) {
+    const kind = now.includes("keep") ? "some" : "all";
+    const made = await ask(request);
+    if (first) await signIn(page, fromShortcut(made.code, was));
+    else await page.goto(fromShortcut(made.code, was));
+    first = false;
+    await expect(page.getByTestId("approve-ask")).toHaveText(ASK);
+    await watch(page);
+    const later = await page.context().newPage();
+    await later.goto(fromShortcut(made.code, now));
+    await expect(refuseNote(later)).toHaveText(kind === "some" ? ZH.refuseKeep : ZH.refuse);
+    const reading = `**/v1/device-codes/${made.code}/request`;
+    await page.route(reading, async (route) => {
+      await new Promise((done) => setTimeout(done, 1500));
+      await route.continue();
+    });
+    const start = await drawn(page, "允许", "拒绝");
+    const [refuse, other] = [await rect(page.getByRole("button", { name: "拒绝" })), await rect(page.getByRole("button", { name: second }))];
+    const at = (b: typeof refuse) => [b.x + b.width / 2, b.y + b.height / 2] as const;
+    const answered = (await state(request)).decisions.length;
+    const sent = codeAsks(page);
+    // Four taps, by where they land: "Refuse", then the same spot or the other button 1.2, 1.6 and 2.6 seconds later.
+    await page.mouse.click(...at(refuse));
+    const t0 = (await seen(page)).find((x) => x.what === "tap")!.at;
+    // While the core is asked: the plain sentence, and both buttons fainter, where and as they were.
+    await expect(updated(page)).toHaveText(UPDATED.zh);
+    await bothHeld(page, "允许", "拒绝", start);
+    if (second === "拒绝" && words === "refuse") await shot(page, "held-while-the-core-is-asked-zh");
+    await until(page, t0, 1200);
+    await page.mouse.click(...at(other));
+    // The core says the code still waits: the sentence of the press, whole, and the two lines it sends the reader to.
+    await expect(updated(page)).toHaveAttribute("data-read", "waits");
+    await until(page, t0, 1600);
+    await page.mouse.click(...at(other));
+    await expect(updated(page)).toHaveText(said);
+    await expect(updated(page)).toHaveAttribute("data-words", words);
+    await expect(refuseNote(page)).toHaveText(kind === "some" ? ZH.refuseKeep : ZH.refuse);
+    // Neither of the two taps did anything: nothing was answered, one ask went out (the reading), the code still waits,
+    // the page is the one with the two buttons, and they are where they were.
+    await expect(page.getByTestId("approve-refused")).toHaveCount(0);
+    await expect(page.getByTestId("shortcut-return")).toHaveCount(0);
+    await expect(page.getByTestId("approve-expired")).toHaveCount(0);
+    expect(await tops(page, "允许", "拒绝")).toEqual([refuse.y, refuse.y]);
+    expect((await poll(request, made)).status).toBe("pending");
+    expect((await state(request)).decisions.length).toBe(answered);
+    expect(sent).toEqual([`GET /v1/device-codes/${made.code}/request`]);
+    // The buttons are as they were again, and not before a second has passed since the sentence changed.
+    await bothFree(page, "允许", "拒绝", start);
+    const all = await seen(page);
+    const taps = all.filter((x) => x.what === "tap");
+    const changes = all.filter((x) => x.what === "change");
+    expect(taps.length).toBe(3);
+    // The two buttons are fainter together and take a press again together, every time.
+    for (const x of all) expect(x.held[0], JSON.stringify(x)).toBe(x.held[1]);
+    const swapped = changes.find((x) => x.read === "waits")!.at;
+    const freed = changes.find((x) => x.at >= swapped && !x.held[0])!.at;
+    // The second tap came after the quiet second after the press was over, while the core was still being asked ...
+    expect(taps[1].at - t0, "the second tap came within the quiet second").toBeGreaterThanOrEqual(QUIET);
+    expect(taps[1].read, "the second tap came after the core had answered: the machine was too slow for this case").toBe("asking");
+    // ... and the third after the core had answered, within a second of the sentence changing: otherwise this run
+    // says nothing about either rule. At both, the buttons were fainter and took no press.
+    expect(taps[2].read, "the third tap came before the core had answered").toBe("waits");
+    expect(taps[2].at - swapped, "the third tap came more than a second after the sentence changed: the machine was too slow for this case").toBeLessThan(QUIET - 50);
+    expect(taps.map((x) => x.held)).toEqual([[false, false], [true, true], [true, true]]);
+    // From the press to the sentence changing they were fainter all the time, and for a second after it; never
+    // longer than four seconds in all.
+    expect(changes.filter((x) => x.at < freed).every((x) => x.held[0])).toBe(true);
+    expect(freed - swapped).toBeGreaterThanOrEqual(QUIET - 5);
+    expect(freed - swapped).toBeLessThan(QUIET + 800);
+    expect(freed - t0).toBeLessThan(DROPPED_HELD_MAX_MS);
+    // 2.6 seconds after the first tap (and the buttons are as they were): the same tap is carried out, on the words
+    // the page has now.
+    await until(page, t0, 2600);
+    await page.mouse.click(...at(other));
+    await expect(updated(page)).toHaveCount(0);
+    if (second === "拒绝") await isRefused(page, kind === "some" ? ZH.some : ZH.all, kind);
+    else await expect(page.getByTestId("shortcut-return")).toBeVisible();
+    expect((await poll(request, made)).status).toBe(second === "拒绝" ? "denied" : "approved");
+    await page.unroute(reading);
+    await later.close();
+  }
+});
+
+// cto's case (web#155 c7452641698 pt 2). The page ends its wait for the core by a clock of its own, which rings three
+// seconds after the press. A page that is behind something else may not hear that clock in time (a phone stops the
+// clocks of a tab it has put away): back in front it makes up for it by the clock that kept going.
+for (const clock of ["rang in time", "was held back"] as const) {
+  test(`Refuse was dropped, what it does has changed, the core never answers, and the page is behind something else for five seconds (its clock ${clock}): back in front it says the sentence of the press without "everything waiting is still here", and the buttons take a press again; coming back asks the core nothing`, async ({ page, request }) => {
+    test.setTimeout(60000);
+    const made = await ask(request);
+    await signIn(page, fromShortcut(made.code, "&v=706"));
+    await expect(refuseNote(page)).toHaveText(ZH.refuse);
+    const later = await page.context().newPage();
+    await later.goto(fromShortcut(made.code, "&v=706&keep=1"));
+    await expect(refuseNote(later)).toHaveText(ZH.refuseKeep);
+    // Never answered: the ask is left hanging for as long as the page is there.
+    await page.route(`**/v1/device-codes/${made.code}/request`, () => {});
+    // The page's clock for the end of the wait is never set: what a put-away tab's clocks do on a phone.
+    if (clock === "was held back")
+      await page.evaluate((ms) => {
+        const set = window.setTimeout.bind(window);
+        (window as unknown as { setTimeout: unknown }).setTimeout = (run: () => void, after?: number, ...more: unknown[]) => (after === ms ? 0 : set(run, after, ...more));
+      }, DROPPED_READ_MS);
+    const was = await drawn(page, "允许", "拒绝");
+    await watch(page);
+    const sent = codeAsks(page);
+    await page.getByRole("button", { name: "拒绝" }).click();
+    await expect(updated(page)).toHaveText(UPDATED.zh);
+    await putAway(page);
+    await page.waitForTimeout(5000);
+    if (clock === "was held back") {
+      // Nothing has told the page that its wait is over: it is as it was a moment after the press.
+      await expect(updated(page)).toHaveAttribute("data-read", "asking");
+      await expect(updated(page)).toHaveText(UPDATED.zh);
+      await bothHeld(page, "允许", "拒绝", was);
+    }
+    const back = await bringBack(page);
+    // Back in front: the sentence of the press, short of what the page does not know.
+    await expect(updated(page)).toHaveText(UPDATED_REFUSE_UNSURE.zh);
+    await expect(updated(page)).toHaveAttribute("data-words", "refuse");
+    await expect(updated(page)).toHaveAttribute("data-read", "unknown");
+    await expect(refuseNote(page)).toHaveText(ZH.refuseKeep);
+    // And the buttons are let go: at once where the clock rang while the page was away (the second after the sentence
+    // changed is long over); where it did not, the sentence is new to the reader now, and they are let go a second on.
+    await bothFree(page, "允许", "拒绝", was);
+    const all = await seen(page);
+    const t0 = all.find((x) => x.what === "tap")!.at;
+    const changes = all.filter((x) => x.what === "change");
+    const [gaveUp, freed] = [changes.find((x) => x.read === "unknown")!.at, changes.find((x) => x.read === "unknown" && !x.held[0])!.at];
+    if (clock === "rang in time") {
+      expect(gaveUp - t0).toBeGreaterThanOrEqual(DROPPED_READ_MS - 5);
+      expect(gaveUp).toBeLessThan(back);
+      expect(freed).toBeLessThan(back);
+      expect(freed - t0).toBeLessThan(DROPPED_HELD_MAX_MS + 1200);
+    } else {
+      expect(gaveUp).toBeGreaterThanOrEqual(back);
+      expect(gaveUp - back).toBeLessThan(500);
+      expect(freed - gaveUp).toBeGreaterThanOrEqual(QUIET - 5);
+    }
+    expect(freed - gaveUp).toBeGreaterThanOrEqual(QUIET - 5);
+    await shot(page, `back-in-front-after-five-seconds-clock-${clock === "rang in time" ? "rang" : "held-back"}-zh`);
+    // Coming back asked the core nothing: one ask in all, the reading at the press. The code still waits.
+    expect(sent).toEqual([`GET /v1/device-codes/${made.code}/request`]);
+    await expect(page.getByTestId("approve-expired")).toHaveCount(0);
+    await expect(page.locator('[role="alert"], .standalone-box .bad')).toHaveCount(0);
+    expect((await poll(request, made)).status).toBe("pending");
+    // The next press is carried out.
+    await page.getByRole("button", { name: "拒绝" }).click();
+    await isRefused(page, ZH.some, "some");
+    await later.close();
+  });
+}
+
+// A press that is only asked for once more ("Allow", or a "Refuse" that does what it did): the buttons take no press
+// for one second from that press, and are fainter for exactly that long. What is fainter takes no press, and what
+// takes a press is not fainter.
+test("Allow was dropped and is only asked for once more: for one second both buttons are fainter and take no press, where and as large as they were and with the same words; then they are as they were, and the next press is carried out", async ({ page, request }) => {
+  const made = await ask(request);
+  await signIn(page, fromShortcut(made.code, "&v=706"));
+  await expect(refuseNote(page)).toHaveText(ZH.refuse);
+  const later = await page.context().newPage();
+  await later.goto(fromShortcut(made.code, "&v=706&keep=1"));
+  await expect(refuseNote(later)).toHaveText(ZH.refuseKeep);
+  // The core's answer is held back past that second: it changes nothing about a press that is only asked for again.
+  await page.route(`**/v1/device-codes/${made.code}/request`, async (route) => {
+    await new Promise((done) => setTimeout(done, 2000));
+    await route.continue();
+  });
+  const was = await drawn(page, "允许", "拒绝");
+  await watch(page);
+  const spot = await rect(page.getByRole("button", { name: "允许" }));
+  await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+  await expect(updated(page)).toHaveText(UPDATED.zh);
+  await bothHeld(page, "允许", "拒绝", was);
+  await shot(page, "fainter-for-a-second-after-a-dropped-allow-zh");
+  // A tap in that second, on the same spot: not taken.
+  await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+  await bothFree(page, "允许", "拒绝", was);
+  await expect(updated(page)).toHaveText(UPDATED.zh);
+  const all = await seen(page);
+  const taps = all.filter((x) => x.what === "tap");
+  const freed = all.find((x) => x.what === "change" && x.at > taps[0].at && !x.held[0])!.at;
+  expect(taps.map((x) => x.held)).toEqual([[false, false], [true, true]]);
+  expect(taps[1].at - taps[0].at, "the second tap came after that second: the machine was too slow for this case").toBeLessThan(QUIET - 50);
+  for (const x of all) expect(x.held[0], JSON.stringify(x)).toBe(x.held[1]);
+  // One second from the press, and the core had not answered yet: its answer is not what lets them go.
+  expect(freed - taps[0].at).toBeGreaterThanOrEqual(QUIET - 5);
+  expect(freed - taps[0].at).toBeLessThan(QUIET + 800);
+  await expect(updated(page)).toHaveAttribute("data-read", "asking");
+  expect((await poll(request, made)).status).toBe("pending");
+  await expect(page.getByTestId("shortcut-return")).toHaveCount(0);
+  // The next press is carried out.
+  await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+  await expect(page.getByTestId("shortcut-return")).toBeVisible();
+  expect((await poll(request, made)).status).toBe("approved");
+  await later.close();
+});
 
 test("the code was refused on the page opened last; a press on the page opened first is not carried out and that page says at once that it cannot be used, not that it has changed", async ({ page, request }) => {
   const made = await ask(request);
@@ -680,7 +996,8 @@ test("the code was refused on the page opened last; a press on the page opened f
   await later.close();
 });
 
-test("the code still waits and a press is dropped: the page asks the core once, about the code and nothing else, and stays as it is whatever comes back (it waits, too many asks, no connection, no answer at all); coming back to the front asks nothing", async ({ page, request }) => {
+test("the code still waits and a Refuse whose line has changed is dropped: the page asks the core once, about the code and nothing else. It waits: the sentence of the press, whole. Too many asks, no connection, no answer in three seconds: that sentence without \"everything waiting is still here\". While the core is asked the page says the plain sentence and takes no press; coming back to the front asks nothing", async ({ page, request }) => {
+  test.setTimeout(90000);
   let first = true;
   for (const answer of ["waits", "too many", "no connection", "no answer"] as const) {
     const made = await ask(request);
@@ -699,18 +1016,53 @@ test("the code still waits and a press is dropped: the page asks the core once, 
     if (answer === "no answer") await page.route(reading, () => {});
     const sent = codeAsks(page);
     const before = await tops(page, "允许", "拒绝");
+    const was = await drawn(page, "允许", "拒绝");
+    await watch(page);
+    const spot = await rect(page.getByRole("button", { name: "拒绝" }));
     await page.getByRole("button", { name: "拒绝" }).click();
-    // Only when the core has said that the code still waits does the page say the sentence that is this press's own
-    // ("what was waiting is still there"); with any other answer, and with none, it stays with the plain one.
-    const said = answer === "waits" ? UPDATED_REFUSE.zh : UPDATED.zh;
+    if (answer === "no answer") {
+      // Nothing comes back. For as long as the page waits it says the plain sentence, and neither button takes a
+      // press: one given after the quiet second is over does nothing. Both are fainter all that time.
+      await expect(updated(page)).toHaveText(UPDATED.zh);
+      await expect(updated(page)).toHaveAttribute("data-read", "asking");
+      expect(await tops(page, "允许", "拒绝")).toEqual(before);
+      await pastQuiet(page);
+      await bothHeld(page, "允许", "拒绝", was);
+      await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+      await expect(updated(page)).toHaveText(UPDATED.zh);
+      await expect(updated(page)).toHaveAttribute("data-read", "asking");
+      await expect(page.getByTestId("approve-refused")).toHaveCount(0);
+      expect((await poll(request, made)).status).toBe("pending");
+      // After three seconds, and not before, the page's own clock ends the wait (cto, web#155 c7452641698 pt 2): the
+      // sentence of the press without "still here". One more second, and the buttons are as they were: four seconds
+      // after the press, the longest they are ever held.
+      await expect(updated(page)).toHaveAttribute("data-read", "unknown");
+      await bothFree(page, "允许", "拒绝", was);
+      const all = await seen(page);
+      const [t0, t1] = all.filter((x) => x.what === "tap").map((x) => x.at);
+      const changes = all.filter((x) => x.what === "change");
+      const [gaveUp, freed] = [changes.find((x) => x.read === "unknown")!.at, changes.find((x) => x.read === "unknown" && !x.held[0])!.at];
+      expect(t1 - t0).toBeGreaterThanOrEqual(QUIET);
+      expect(gaveUp - t0).toBeGreaterThanOrEqual(DROPPED_READ_MS - 5);
+      expect(gaveUp - t0).toBeLessThan(DROPPED_READ_MS + 800);
+      expect(freed - gaveUp).toBeGreaterThanOrEqual(QUIET - 5);
+      expect(freed - t0).toBeGreaterThanOrEqual(DROPPED_HELD_MAX_MS - 10);
+      expect(freed - t0).toBeLessThan(DROPPED_HELD_MAX_MS + 1200);
+      // Fainter from the press until then, both together, without a break.
+      expect(changes.filter((x) => x.at < freed).every((x) => x.held[0] && x.held[1])).toBe(true);
+    }
+    // Only when the core has said that the code still waits does the page say that what was waiting is still there.
+    // With any other answer, and with none in three seconds, it says the sentence of the press without that half.
+    const said = answer === "waits" ? UPDATED_REFUSE.zh : UPDATED_REFUSE_UNSURE.zh;
     await expect(updated(page)).toHaveText(said);
-    // Never answered: the page has stopped waiting after three seconds, and is still the one with the sentence.
-    if (answer === "no answer") await page.waitForTimeout(DROPPED_READ_MS + 300);
-    else await pastQuiet(page);
+    await expect(updated(page)).toHaveAttribute("data-words", "refuse");
+    await expect(updated(page)).toHaveAttribute("data-read", answer === "waits" ? "waits" : "unknown");
+    if (answer === "no answer") await shot(page, "after-three-seconds-without-an-answer-zh");
+    // Whatever came back: a second after the page has changed its sentence the buttons are as they were.
+    else await bothFree(page, "允许", "拒绝", was);
     // One ask, the reading; the page is the one with the sentence and the two buttons, where they were; no error shown.
     expect(sent, answer).toEqual([`GET /v1/device-codes/${made.code}/request`]);
     await expect(updated(page)).toHaveText(said);
-    await expect(updated(page)).toHaveAttribute("data-words", answer === "waits" ? "refuse" : "plain");
     await expect(page.getByTestId("approve-expired")).toHaveCount(0);
     await expect(page.locator('[role="alert"], .standalone-box .bad')).toHaveCount(0);
     expect(await tops(page, "允许", "拒绝")).toEqual(before);
@@ -907,6 +1259,62 @@ test("what the core says of the code after a dropped press comes back only after
   await expect(page.getByTestId("shortcut-return")).toBeVisible();
   await later.close();
 });
+
+// The two sentences without "everything waiting is still here", in both languages, as they take the plain one's place:
+// the core's answer is held back a little so that the plain sentence is seen first; then it says "too many asks", or
+// the connection fails. The buttons are where they were through both.
+for (const [lang, allow, refuse, plain, refuseSaid, bothSaid, words] of [
+  ["zh", "允许", "拒绝", UPDATED.zh, UPDATED_REFUSE_UNSURE.zh, UPDATED_BOTH_UNSURE.zh, ZH],
+  ["en", "Allow", "Refuse", UPDATED.en, UPDATED_REFUSE_UNSURE.en, UPDATED_BOTH_UNSURE.en, EN],
+] as const) {
+  test(`the core does not say whether the code still waits, ${lang}: first the plain sentence, then the sentence of the dropped Refuse without "everything waiting is still here", where only its line changed and where both lines are new; the buttons do not move`, async ({ page, request }) => {
+    if (lang === "en") await reset(request, { account_lang: "en" });
+    let first = true;
+    for (const [was, now, answer, said, cell] of [
+      ["&v=706", "&v=706&keep=1", "too many", refuseSaid, "refuse"],
+      ["", "&v=706", "no connection", bothSaid, "both"],
+    ] as const) {
+      const kind = now.includes("keep") ? "some" : "all";
+      const made = await ask(request);
+      if (first) await signIn(page, fromShortcut(made.code, was));
+      else await page.goto(fromShortcut(made.code, was));
+      first = false;
+      await expect(page.getByTestId("approve-ask")).toBeVisible();
+      const later = await page.context().newPage();
+      await later.goto(fromShortcut(made.code, now));
+      await expect(refuseNote(later)).toHaveText(kind === "some" ? words.refuseKeep : words.refuse);
+      const reading = `**/v1/device-codes/${made.code}/request`;
+      await page.route(reading, async (route) => {
+        await new Promise((done) => setTimeout(done, 700));
+        if (answer === "too many") await route.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: { code: "rate_limited", message: "x" } }) });
+        else await route.abort();
+      });
+      const before = await tops(page, allow, refuse);
+      await page.getByRole("button", { name: refuse }).click();
+      await expect(updated(page)).toHaveText(plain);
+      await expect(updated(page)).toHaveAttribute("data-read", "asking");
+      expect(await tops(page, allow, refuse)).toEqual(before);
+      // No word from the core that the code still waits: the sentence of the press, short of that half.
+      await expect(updated(page)).toHaveText(said);
+      await expect(updated(page)).toHaveAttribute("data-words", cell);
+      await expect(updated(page)).toHaveAttribute("data-read", "unknown");
+      expect(await updated(page).textContent()).not.toMatch(/等着|还在|waiting|still/i);
+      expect(await tops(page, allow, refuse)).toEqual(before);
+      await expect(refuseNote(page)).toHaveText(kind === "some" ? words.refuseKeep : words.refuse);
+      await linesUnderButtons(page, allow, refuse);
+      await expect(page.getByTestId("approve-expired")).toHaveCount(0);
+      await expect(page.locator('[role="alert"], .standalone-box .bad')).toHaveCount(0);
+      await shot(page, `without-still-here-${cell}-${lang}`);
+      expect((await poll(request, made)).status).toBe("pending");
+      await page.unroute(reading);
+      // Let go once that is said (and the quiet second is over): the next press is carried out.
+      await pastQuiet(page);
+      await page.getByRole("button", { name: refuse }).click();
+      await isRefused(page, kind === "some" ? words.some : words.all, kind, lang === "en" ? "Go to Today" : SEE);
+      await later.close();
+    }
+  });
+}
 
 // The longer of the sentences on the narrowest phone, where both small lines are new as well: nothing runs out of the
 // page, no word is cut, and the buttons are where they were.
