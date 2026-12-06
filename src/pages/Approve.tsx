@@ -1,19 +1,28 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { ApiError, api } from "../api";
-import { browserShared, newerAddress, noteOpened } from "../approve-latest";
+import { browserShared, newerAddress, noteOpened, tooLateToHear, tooSoonAfterDrop } from "../approve-latest";
 import { SavedAfterAllow } from "../components/InstallEntry";
 import { Loading, Logo } from "../components/ui";
 import { t } from "../i18n";
 import { errText, useFront, useLoad } from "../lib";
 import { go, useRoute } from "../router";
 import { canManage } from "../session";
-import { SIMPLE_TIER, expiredWords, refusedWords, shortcutReturnUrl, shortcutText, simpleApproval, type RefusedWords } from "../shortcut-return";
+import { SIMPLE_TIER, choiceNotes, expiredWords, refusedWords, shortcutReturnUrl, shortcutText, simpleApproval, updatedWords, type RefusedWords, type UpdatedWords } from "../shortcut-return";
 import type { Tier } from "../types";
 
 const ORDER: Tier[] = ["save", "read", "manage"];
 
 /** The sentence of the short page once "Refuse" was pressed, by what the shortcut that asked does with a refusal. */
 const REFUSED = { before: "approve.shortcut_refused_before", all: "approve.shortcut_refused", some: "approve.shortcut_refused_keep" } as const satisfies Record<RefusedWords, string>;
+
+/** The sentence for a press that was not carried out because the page took a newer address at that moment, by what there is to read under the buttons after it. */
+const UPDATED = { plain: "approve.shortcut_updated", refuse: "approve.shortcut_updated_refuse", both: "approve.shortcut_updated_both" } as const satisfies Record<UpdatedWords, string>;
+
+/** How far below the top of the page's frame what is in it starts: the frame's own margin, and half of what the screen has left over when the page is shorter than it. */
+const startOf = (frame: HTMLElement | null): number | null => {
+  const first = frame?.firstElementChild;
+  return frame && first ? first.getBoundingClientRect().top - frame.getBoundingClientRect().top : null;
+};
 
 /** A manage device allows one of our own clients by its short code. `shortcut`: the iPhone shortcut
  * that opened this page and is to be run back once it is allowed (internal-qa#132). `build`: the build
@@ -70,9 +79,19 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
   // "Refuse" was pressed on the short page and the core took it.
   const [refused, setRefused] = useState(false);
   // The last press was not carried out, because the page took a newer address at that moment: which button it was, and
-  // which words of a refusal the page had then. (Kept for a sentence of its own, should one be set for a "Refuse" whose
-  // words changed with the address; today one sentence is said for every such press.)
+  // which words of a refusal the page had then. A "Refuse" whose words changed with the address has a sentence of its
+  // own; every other such press is asked for once more in one sentence.
   const [updated, setUpdated] = useState<{ button: "allow" | "refuse"; refusal: RefusedWords } | null>(null);
+  // When that press was, by the page's own clock: for a moment after it neither button takes a press.
+  const dropped = useRef<number | null>(null);
+  // How many presses have been carried out: what the core says of the code after a dropped press is listened to only
+  // if none was carried out in the meantime.
+  const carried = useRef(0);
+  // The page's frame, and where what is in it started when a press was dropped. From then on, until the page is
+  // answered, it starts there: what the page says about that press makes the box longer downwards only, and the two
+  // buttons stay under the finger that pressed.
+  const frame = useRef<HTMLElement>(null);
+  const [held, setHeld] = useState<number | null>(null);
   // What a refusal does differs with the shortcut's build and with what the phone says it holds, and the words with it.
   const refusal = refusedWords(build, keep);
 
@@ -87,7 +106,8 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
   const turned = () => {
     const shared = undecided ? browserShared() : null;
     const newer = shared && newerAddress(code, here, shared);
-    if (newer) go(newer, true);
+    // The reader went nowhere: the page stays scrolled where it is.
+    if (newer) go(newer, true, true);
     return !!newer;
   };
   useEffect(() => {
@@ -112,6 +132,7 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
     });
 
   const run = (p: Promise<string>) => {
+    carried.current += 1;
     setBusy(true);
     setFail(null);
     p.then(setDone, (err) => {
@@ -129,19 +150,43 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
   // How what is not saved yet gets in differs with the shortcut's build, and the sentence with it.
   const words = expiredWords(build);
   // From r7.6 on the short page says under each button what pressing it does to what waits on the phone.
-  const notes = simple && refusal !== "before";
+  const lines = simple ? choiceNotes(refusal) : null;
+  const notes = lines !== null;
   // A page that has just taken a newer address does not carry the press out: the words under the buttons may have
   // changed with it, and the press was for the old ones. To the one who pressed it looks as if nothing happened, so the
   // page says, right at the buttons, that it has changed and asks for the press once more. The next press takes that
   // sentence away again; a page that is answered does not draw it.
+  // A tap that follows the dropped one at once is of the same touch, not an answer to the new words: for a moment
+  // neither button takes a press, and the page stays exactly as it is.
   const press = (button: "allow" | "refuse", act: () => Promise<string>) => {
+    if (tooSoonAfterDrop(performance.now(), dropped.current)) return;
+    // Measured before the page changes: where it starts now is where it is to stay.
+    const start = held ?? startOf(frame.current);
     const newer = turned();
+    dropped.current = newer ? performance.now() : null;
     setUpdated(newer ? { button, refusal } : null);
-    if (!newer) run(act());
+    if (!newer) return run(act());
+    setHeld(start);
+    // The page whose address this one has just taken may be where the code was answered. The core is asked once: a
+    // code that is not there to be answered any more makes this the page that says so, at once, instead of one that
+    // asks for a press which can only fail. Any other answer (it still waits, too many asks, no connection) changes
+    // nothing, and neither does an answer that comes after a press was carried out, or later than the page waits for
+    // one. Asked only here, never when the page comes back to the front: reading, allowing and refusing share one
+    // allowance of asks per account.
+    const [then, asked] = [carried.current, performance.now()];
+    api.codeRequest(code).then(
+      () => {},
+      (err) => {
+        if (carried.current === then && !tooLateToHear(performance.now(), asked) && err instanceof ApiError && gone(err.status)) setLapsed(true);
+      },
+    );
   };
+  // Which sentence: when "Refuse" was pressed and what a refusal does is no longer what the page said then, the
+  // sentence says so and sends the reader to the small print that changed; otherwise it only asks for the press again.
+  const saidWords = updated ? updatedWords(updated.button, updated.refusal, refusal, simple) : "plain";
   const said = updated && !done && (
-    <p class="approve-updated" role="status" data-testid="approve-updated">
-      {t("approve.shortcut_updated")}
+    <p class="approve-updated" role="status" data-testid="approve-updated" data-words={saidWords}>
+      {t(UPDATED[saidWords])}
     </p>
   );
   // On the short page the two buttons are two equal columns, each as wide as its half, whatever the build; the full
@@ -170,8 +215,8 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
         </button>
         {/* Right under the two buttons and across both columns, above what is under them. */}
         {simple && said}
-        {notes && <span class="quiet small" id="approve-allow-note" data-testid="approve-allow-note">{t("approve.shortcut_allow_note")}</span>}
-        {notes && <span class="quiet small" id="approve-refuse-note" data-testid="approve-refuse-note">{t(refusal === "some" ? "approve.shortcut_refuse_note_keep" : "approve.shortcut_refuse_note")}</span>}
+        {lines && <span class="quiet small" id="approve-allow-note" data-testid="approve-allow-note">{t(lines.allow)}</span>}
+        {lines && <span class="quiet small" id="approve-refuse-note" data-testid="approve-refuse-note">{t(lines.refuse)}</span>}
       </div>
       {!simple && said}
     </>
@@ -179,7 +224,9 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
   const after = !!(done && returning && back);
   return (
     // The route from the shortcut is read on a phone: on the narrowest ones every page of it keeps the same, smaller margin.
-    <Standalone snug={fromShortcut}>
+    // Held where it started once a press was dropped, while the two buttons are there; a page that is answered is in
+    // the middle of the screen again.
+    <Standalone snug={fromShortcut} frame={frame} start={done || expired ? null : held}>
       {!after && title}
       {expired ? (
         // A plain sentence, not an error: nothing was done wrong and nothing is lost. The one way on from here is Today.
@@ -285,9 +332,13 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
   );
 }
 
-export function Standalone({ children, snug = false }: { children: preact.ComponentChildren; snug?: boolean }) {
+/**
+ * A page outside the shell: the logo and one box, in the middle of the screen when they are shorter than it.
+ * `start`: what is in the frame starts this far below its top instead, so that it only grows downwards.
+ */
+export function Standalone({ children, snug = false, frame, start = null }: { children: preact.ComponentChildren; snug?: boolean; frame?: preact.RefObject<HTMLElement>; start?: number | null }) {
   return (
-    <main class={snug ? "standalone snug" : "standalone"}>
+    <main class={snug ? "standalone snug" : "standalone"} ref={frame} style={start === null ? undefined : { justifyContent: "flex-start", paddingTop: `${start}px` }}>
       <a class="standalone-logo" href="/" aria-label="KeepEssence">
         <Logo size={48} />
       </a>

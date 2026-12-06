@@ -79,6 +79,27 @@ export function noteOpened(code: string, address: string, shared: Shared, anew =
   }
 }
 
+/**
+ * For this long after a press that was not carried out (the page took a newer address at that moment), neither button
+ * takes a press: nothing is done, nothing more is said, and the page looks as it did, with no button greyed and
+ * nothing moved. A second tap that follows the first at once would otherwise be carried out on words nobody has had
+ * the time to read (cto, web#155 c7450983824: two taps on "Refuse" up to a second apart all ended refused, under the
+ * new words). One second is user experience's figure. What the page says about the dropped press is there from the
+ * first tap on; it does not wait for this to pass.
+ */
+export const DROPPED_QUIET_MS = 1000;
+/** Whether a press at `now` comes too soon after the press that was dropped at `dropped` (null: none was). Both by the page's own clock. */
+export const tooSoonAfterDrop = (now: number, dropped: number | null): boolean => dropped !== null && now >= dropped && now - dropped < DROPPED_QUIET_MS;
+
+/**
+ * After a dropped press the page asks the core once whether the code is still there to be answered. It waits this long
+ * for the answer and no longer: one that comes later is not listened to, as if there had been no connection (cto,
+ * web#155 c7451699543). The page is never turned into "this page cannot be used" by an answer nobody waited for.
+ */
+export const DROPPED_READ_MS = 3000;
+/** Whether an answer at `now` to what was asked at `asked` comes too late to be listened to. Both by the page's own clock. */
+export const tooLateToHear = (now: number, asked: number): boolean => !(now >= asked && now - asked < DROPPED_READ_MS);
+
 /** The address the approval page for `code` was last opened with in this browser, when that is another than `address`. */
 export function newerAddress(code: string, address: string, shared: Shared): string | null {
   const newest = pairs(shared).find(([c]) => c === code)?.[1];

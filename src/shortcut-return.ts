@@ -69,3 +69,31 @@ export const keepsSome = (keep: string | null | undefined): boolean => keep === 
  */
 export type RefusedWords = "before" | "all" | "some";
 export const refusedWords = (build: number | null, keep: boolean): RefusedWords => (build !== null && build >= QUEUES_FROM_BUILD ? (keep ? "some" : "all") : "before");
+
+/**
+ * The small line under each of the short page's two buttons, by the words of a refusal: what pressing that button does
+ * to what waits on the phone. None for a shortcut before r7.6. The line under "Allow" is the same for "all" and "some".
+ */
+export const choiceNotes = (refusal: RefusedWords) =>
+  refusal === "before" ? null : ({ allow: "approve.shortcut_allow_note", refuse: refusal === "some" ? "approve.shortcut_refuse_note_keep" : "approve.shortcut_refuse_note" } as const);
+
+/**
+ * Which sentence the short page says for a press it did not carry out, because it took a newer address at that moment
+ * (user experience, web#148 c7450971087; cto, web#155 c7450983824). It goes by what is under the two buttons once the
+ * page has changed, not by the build:
+ * - "refuse": "Refuse" was pressed, the words of a refusal changed with the address, and of the two small lines only the
+ *   one under "Refuse" is another one. The sentence sends the reader to that line.
+ * - "both": "Refuse" was pressed, those words changed, and more than that one line is new (both lines appeared, or the
+ *   one under "Allow" changed too). The sentence sends the reader to what is under both buttons.
+ * - "plain": everything else, which is "Allow" pressed, the words of a refusal unchanged, a page that has no small
+ *   lines after the change (there is nothing to send the reader to), and the full page. It asks for the press once more.
+ * `was`: the words of a refusal the page had when the button was pressed; `now`: the ones it has after the change.
+ */
+export type UpdatedWords = "plain" | "refuse" | "both";
+export const updatedWords = (button: "allow" | "refuse", was: RefusedWords, now: RefusedWords, short = true): UpdatedWords => {
+  if (button !== "refuse" || was === now || !short) return "plain";
+  const [before, after] = [choiceNotes(was), choiceNotes(now)];
+  if (!after) return "plain";
+  const [allow, refuse] = [before?.allow !== after.allow, before?.refuse !== after.refuse];
+  return refuse && !allow ? "refuse" : allow || refuse ? "both" : "plain";
+};

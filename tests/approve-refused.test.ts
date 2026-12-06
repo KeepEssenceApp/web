@@ -103,12 +103,18 @@ describe("the short approval page: refusing", () => {
 
   it("the small lines are drawn on the short page only, for a build from 706 on only, each under its own button and named as that button's description; on the short page each button is as wide as its half, whatever the build", () => {
     const src = page();
-    expect(src).toContain('const notes = simple && refusal !== "before";');
+    expect(src).toContain("const lines = simple ? choiceNotes(refusal) : null;");
+    expect(src).toContain("const notes = lines !== null;");
+    // Which line stands under which button is one table, by the words of a refusal: none before 706, and the line
+    // under "Allow" the same whether or not the phone keeps some.
+    expect(way.choiceNotes("before")).toBeNull();
+    expect(way.choiceNotes("all")).toEqual({ allow: "approve.shortcut_allow_note", refuse: "approve.shortcut_refuse_note" });
+    expect(way.choiceNotes("some")).toEqual({ allow: "approve.shortcut_allow_note", refuse: "approve.shortcut_refuse_note_keep" });
     const buttons = src.slice(src.indexOf("const buttons = ("), src.indexOf("const after = "));
     // Two equal columns on the short page, whatever the build; the full page keeps its row.
     expect(buttons).toContain('<div class={simple ? "approve-choices" : "row"}>');
-    expect(buttons).toContain('{notes && <span class="quiet small" id="approve-allow-note" data-testid="approve-allow-note">{t("approve.shortcut_allow_note")}</span>}');
-    expect(buttons).toContain('{notes && <span class="quiet small" id="approve-refuse-note" data-testid="approve-refuse-note">{t(refusal === "some" ? "approve.shortcut_refuse_note_keep" : "approve.shortcut_refuse_note")}</span>}');
+    expect(buttons).toContain('{lines && <span class="quiet small" id="approve-allow-note" data-testid="approve-allow-note">{t(lines.allow)}</span>}');
+    expect(buttons).toContain('{lines && <span class="quiet small" id="approve-refuse-note" data-testid="approve-refuse-note">{t(lines.refuse)}</span>}');
     expect(buttons).toContain('aria-describedby={notes ? "approve-allow-note" : undefined}');
     expect(buttons).toContain('aria-describedby={notes ? "approve-refuse-note" : undefined}');
     // Four things in two columns, in this order: the two buttons, then the two lines, so each line is under its button.
@@ -121,14 +127,18 @@ describe("the short approval page: refusing", () => {
     // On a phone 320 wide the pages on the route from the shortcut, and no other in the same box, give up half their side
     // margin (the pass line of four lines for the longer small line; measured in e2e/web-148.spec.ts).
     expect(css).toContain("@media (max-width: 340px) { .standalone.snug { padding-inline: 8px; } }");
-    expect(src).toContain("<Standalone snug={fromShortcut}>");
-    expect(src).toContain('<main class={snug ? "standalone snug" : "standalone"}>');
+    expect(src).toContain("<Standalone snug={fromShortcut} frame={frame} start={done || expired ? null : held}>");
+    expect(src).toContain('<main class={snug ? "standalone snug" : "standalone"} ref={frame} style={start === null ? undefined : { justifyContent: "flex-start", paddingTop: `${start}px` }}>');
     for (const other of ["src/pages/Authorize.tsx", "src/pages/SharePage.tsx"]) expect(read(other), other).not.toContain("snug");
     // The line that was under the buttons before stands apart from the two new ones, and only where they are drawn.
     expect(src).toContain('{back && <p class={notes ? "quiet small approve-apart" : "quiet small"} data-testid="approve-after">{t("install.approve_after")}</p>}');
     expect(css).toContain(".approve-apart { margin-top: 16px; }");
-    // Nowhere else on the page.
-    for (const key of ["approve.shortcut_allow_note", "approve.shortcut_refuse_note_keep"]) expect(src.split(key).length - 1, key).toBe(1);
+    // Nowhere else: the page names none of the three keys itself, and the table names each once.
+    const table = read("src/shortcut-return.ts");
+    for (const key of ['"approve.shortcut_allow_note"', '"approve.shortcut_refuse_note"', '"approve.shortcut_refuse_note_keep"']) {
+      expect(src.split(key).length - 1, key).toBe(0);
+      expect(table.split(key).length - 1, key).toBe(1);
+    }
   });
 
   it("refused on the short page: the sentence by the shortcut's build and a button to Today, as a status and not an error; the full page still says \"Refused.\" with the link to Devices", () => {
@@ -168,9 +178,13 @@ describe("the short approval page: refusing", () => {
     // Said only for a press that was dropped, taken away by the next press, and never on a page that is answered.
     // What is kept of that press: which button, and which words of a refusal the page had at that moment (cto, web#155 c7450656405).
     expect(src).toContain('const [updated, setUpdated] = useState<{ button: "allow" | "refuse"; refusal: RefusedWords } | null>(null);');
-    expect(src).toMatch(/const said = updated && !done && \(\s+<p class="approve-updated" role="status" data-testid="approve-updated">\s+\{t\("approve\.shortcut_updated"\)\}\s+<\/p>\s+\);/);
+    expect(src).toMatch(/const said = updated && !done && \(\s+<p class="approve-updated" role="status" data-testid="approve-updated" data-words=\{saidWords\}>\s+\{t\(UPDATED\[saidWords\]\)\}\s+<\/p>\s+\);/);
     expect(src.split("setUpdated(").length - 1).toBe(1);
-    expect(src.split('t("approve.shortcut_updated")').length - 1).toBe(1);
+    // One place draws it, in one of three sentences: which one is `updatedWords`' to say, from the button that was
+    // pressed, the words of a refusal at that press, the ones the page has now, and whether it is the short page.
+    expect(src).toContain('const UPDATED = { plain: "approve.shortcut_updated", refuse: "approve.shortcut_updated_refuse", both: "approve.shortcut_updated_both" } as const satisfies Record<UpdatedWords, string>;');
+    expect(src).toContain('const saidWords = updated ? updatedWords(updated.button, updated.refusal, refusal, simple) : "plain";');
+    expect(src.split("approve.shortcut_updated").length - 1).toBe(3);
     // Not an error: no red, no alert.
     expect(src.slice(src.indexOf("const said = "), src.indexOf("const buttons = ("))).not.toMatch(/bad|alert/);
     // On the short page it is in the grid of the two buttons, after them and before the small lines, across both
@@ -180,5 +194,94 @@ describe("the short approval page: refusing", () => {
     expect(order.every((at) => at > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(read("src/styles/app.css")).toContain(".approve-choices > .approve-updated { grid-column: 1 / -1; }");
+  });
+
+  it("the sentence for a dropped press on Refuse whose words changed, in the words that were set: one that names the line under Refuse, one that names what is under both buttons", () => {
+    // User experience's final words (web#148 c7450713418) and its second version (c7450971087, with the third sentence
+    // it set afterwards, in c7451173245); the English is KE Market's: c7450697112 with the button named, and c7451245287.
+    const SET = {
+      "approve.shortcut_updated_refuse": {
+        zh: "刚才那一下没有执行，等着的内容都还在。「拒绝」之后怎么处理，和你刚才看到的不一样了，请先看「拒绝」下面那行小字，再决定点哪个。",
+        en: "Your tap just now didn’t go through. Everything waiting is still here. What happens after you tap “Refuse” is no longer what you just saw. Check the line under “Refuse” first, then decide which one to tap.",
+      },
+      "approve.shortcut_updated_both": {
+        zh: "刚才那一下没有执行，等着的内容都还在。按钮下面的小字刚刚更新了。请先看两个按钮下面的小字，再决定点哪个。",
+        en: "Your tap just now didn’t go through. Everything waiting is still here. The words under the buttons have just been updated. Check the words under the buttons first, then decide which one to tap.",
+      },
+    } as const;
+    for (const [key, set] of Object.entries(SET) as [keyof typeof SET, (typeof SET)[keyof typeof SET]][]) {
+      expect(zh[key], key).toBe(set.zh);
+      expect(en[key], key).toBe(set.en);
+      // Four sentences in English, each with its full stop; no "Please" beside the plain sentence's, nothing shouted,
+      // nothing that reads as a fault, and the button by its name on the page, in the page's own quotation marks.
+      expect(en[key].split(". ").length, key).toBe(4);
+      expect(en[key], key).toMatch(/\.$/);
+      expect(en[key], key).not.toMatch(/please|!|sorry|wrong|failed|expired|reject|"|'/i);
+      expect(zh[key], key).not.toMatch(/抱歉|出错|失败|失效|！|"|“/);
+      // It picks no button for the reader, and promises nothing about what was waiting beyond that it is still there.
+      expect(zh[key], key).not.toMatch(/删|清掉|清除|清空|丢|点「允许」|点「拒绝」/);
+      expect(en[key], key).not.toMatch(/delet|clear|remov|eras|discard|wipe|lost|safe|saved/i);
+    }
+    // The first names the button twice, as the page does, in the page's own quotation marks; the second, where both
+    // lines are new, does not name it at all: its third sentence says that the small print under the buttons has just
+    // changed, in the words the plain sentence uses for the page.
+    expect(zh["approve.shortcut_updated_refuse"].split(`「${zh["approve.refuse"]}」`).length - 1).toBe(2);
+    expect(en["approve.shortcut_updated_refuse"].split(`“${en["approve.refuse"]}”`).length - 1).toBe(2);
+    expect(en["approve.shortcut_updated_refuse"]).toContain(`after you tap “${en["approve.refuse"]}”`);
+    expect(zh["approve.shortcut_updated_both"]).not.toContain(zh["approve.refuse"]);
+    expect(en["approve.shortcut_updated_both"]).not.toMatch(/refuse|allow/i);
+    expect(en["approve.shortcut_updated_both"]).toContain("have just been updated");
+    expect(en["approve.shortcut_updated"]).toContain("has just been updated");
+    // Both start and end the same way in Chinese; in between, the one sentence that differs.
+    const [head, tail] = ["刚才那一下没有执行，等着的内容都还在。", "，再决定点哪个。"];
+    for (const key of ["approve.shortcut_updated_refuse", "approve.shortcut_updated_both"] as const) expect(zh[key].startsWith(head) && zh[key].endsWith(tail), key).toBe(true);
+    expect(zh["approve.shortcut_updated_refuse"].slice(head.length, -tail.length)).toBe("「拒绝」之后怎么处理，和你刚才看到的不一样了，请先看「拒绝」下面那行小字");
+    expect(zh["approve.shortcut_updated_both"].slice(head.length, -tail.length)).toBe("按钮下面的小字刚刚更新了。请先看两个按钮下面的小字");
+    // In English too: the first two sentences and the end of the last are the same, the third is the one that differs.
+    const [start, end] = ["Your tap just now didn’t go through. Everything waiting is still here. ", " first, then decide which one to tap."];
+    for (const key of ["approve.shortcut_updated_refuse", "approve.shortcut_updated_both"] as const) expect(en[key].startsWith(start) && en[key].endsWith(end), key).toBe(true);
+    expect(en["approve.shortcut_updated_refuse"].slice(start.length, -end.length)).toBe("What happens after you tap “Refuse” is no longer what you just saw. Check the line under “Refuse”");
+    expect(en["approve.shortcut_updated_both"].slice(start.length, -end.length)).toBe("The words under the buttons have just been updated. Check the words under the buttons");
+    expect(en["approve.refuse"]).toBe("Refuse");
+    expect(zh["approve.refuse"]).toBe("拒绝");
+  });
+
+  it("which of the three sentences: by what there is under the buttons once the page has changed, not by the build", () => {
+    const KINDS = ["before", "all", "some"] as const;
+    // "Allow" was pressed: always the plain one, whatever changed.
+    for (const was of KINDS) for (const now of KINDS) expect(way.updatedWords("allow", was, now), `allow ${was} ${now}`).toBe("plain");
+    // "Refuse" was pressed. Rows: the words of a refusal at the press; columns: the ones the page has now.
+    const REFUSE = {
+      // Nothing was under the buttons, now two lines are (a shortcut before r7.6, then r7.6, with the same code): both are new.
+      before: { before: "plain", all: "both", some: "both" },
+      // Both pages have the two lines and the one under "Allow" is the same: only the one under "Refuse" changed.
+      all: { before: "plain", all: "plain", some: "refuse" },
+      some: { before: "plain", all: "refuse", some: "plain" },
+    } as const;
+    for (const was of KINDS) for (const now of KINDS) expect(way.updatedWords("refuse", was, now), `refuse ${was} ${now}`).toBe(REFUSE[was][now]);
+    // No small lines after the change: there is nothing to send the reader to, so the plain one (the column "before").
+    // The same words of a refusal before and after (the address differs elsewhere, as in the name): the plain one.
+    // The full page draws no small lines whatever the address says: always the plain one.
+    for (const button of ["allow", "refuse"] as const) for (const was of KINDS) for (const now of KINDS) expect(way.updatedWords(button, was, now, false), `full ${button} ${was} ${now}`).toBe("plain");
+    // It reads the same table the page draws the lines from, and names no build.
+    const src = read("src/shortcut-return.ts");
+    const rule = src.slice(src.indexOf("export const updatedWords"), src.indexOf("\n};", src.indexOf("export const updatedWords")));
+    expect(rule).toContain("[choiceNotes(was), choiceNotes(now)]");
+    expect(rule).not.toMatch(/build|QUEUES_FROM_BUILD|706|"all"|"some"|"before"/);
+  });
+
+  it("once a press was dropped the page starts where it started then, so the box only grows downwards and the buttons stay where they were pressed; a page that is answered is in the middle again", () => {
+    const src = page();
+    // Measured at the press, before the page changes, and kept from the first dropped press on.
+    expect(src).toMatch(/const startOf = \(frame: HTMLElement \| null\): number \| null => \{\s+const first = frame\?\.firstElementChild;\s+return frame && first \? first\.getBoundingClientRect\(\)\.top - frame\.getBoundingClientRect\(\)\.top : null;\s+\};/);
+    const press = src.slice(src.indexOf("const press = ("), src.indexOf("const saidWords = "));
+    expect(press).toContain("const start = held ?? startOf(frame.current);");
+    expect(press.indexOf("startOf(frame.current)")).toBeLessThan(press.indexOf("turned()"));
+    expect(src.split("setHeld(").length - 1).toBe(1);
+    // Only while the two buttons are there.
+    expect(src).toContain("start={done || expired ? null : held}");
+    // The frame's own rule stays as it was: in the middle of the screen, for every page in it.
+    expect(read("src/styles/app.css")).toContain(".standalone { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 32px 16px; }");
+    for (const other of ["src/pages/Authorize.tsx", "src/pages/SharePage.tsx"]) expect(read(other), other).not.toMatch(/start=|frame=/);
   });
 });
