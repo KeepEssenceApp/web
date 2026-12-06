@@ -67,13 +67,14 @@ export function SaveLinkPage() {
   const [undoFailed, setUndoFailed] = useState(false);
   /** "Sign in" was pressed: the sign-in form is up. */
   const [signingIn, setSigningIn] = useState(false);
-  /** "Paste and save" was pressed and the clipboard gave nothing that can be saved. */
-  const [pasteEmpty, setPasteEmpty] = useState(false);
+  /** "Paste and save" was pressed and nothing was saved: the clipboard was read and is `empty`, or it was not read (`unread`). */
+  const [pasteSaid, setPasteSaid] = useState<"empty" | "unread" | null>(null);
   const pasting = useRef(false);
 
   /** A page of this site was asked to be saved: the page says so and holds nothing to save. What the tab keeps stays as it is. */
   const own = () => {
     record.current = null;
+    setPasteSaid(null);
     clearAddress();
     setView({ at: "own" });
   };
@@ -82,7 +83,7 @@ export function SaveLinkPage() {
   const take = () => {
     const asked = readLink(location.hash);
     // A tab whose storage keeps nothing still has what this page holds, for as long as the page is up.
-    setPasteEmpty(false);
+    setPasteSaid(null);
     if (ownPage(asked, location.host)) return own();
     const kept = readRecord(keep()) ?? record.current;
     const made = recordFor(asked, kept, () => crypto.randomUUID(), textCut(location.hash), copiedOf(location.hash));
@@ -113,21 +114,23 @@ export function SaveLinkPage() {
   };
 
   /**
-   * "Paste and save", on the screen that says nothing came: the clipboard is read only on this press (on an iPhone the
-   * system then shows its own "Paste" bubble, and hands the text over once that is pressed). An address in it is saved
-   * as a link, other text as text, by the same save as one the address brought: one key, the question about a
-   * password, "Undo". Nothing there, refused, or no clipboard to read: one sentence, and the button stays.
+   * "Paste and save", on the screen that says nothing came and on the one about a page of this site: the clipboard is
+   * read only on this press (on an iPhone the system then shows its own "Paste" bubble, and hands the text over once
+   * that is pressed). An address in it is saved as a link, other text as text, by the same save as one the address
+   * brought: one key, the question about a password, "Undo". Read and empty is one sentence; not read (the bubble was
+   * not pressed, refused, or a browser with no clipboard to read) is another. The button stays in both.
    */
   const paste = async () => {
     if (pasting.current) return;
     pasting.current = true;
-    setPasteEmpty(false);
+    setPasteSaid(null);
     try {
-      const clip = await Promise.resolve(navigator.clipboard?.readText?.()).catch(() => "");
+      const clip: unknown = await Promise.resolve(navigator.clipboard?.readText?.()).catch(() => undefined);
       // The address brought something meanwhile: the page is about that now.
       if (record.current) return;
-      const got = fromClipboard(typeof clip === "string" ? clip : "", entryOf(new URLSearchParams(location.hash.slice(1)).get("s") ?? ""));
-      if (!got) return setPasteEmpty(true);
+      if (typeof clip !== "string") return setPasteSaid("unread");
+      const got = fromClipboard(clip, entryOf(new URLSearchParams(location.hash.slice(1)).get("s") ?? ""));
+      if (!got) return setPasteSaid("empty");
       if (ownPage(got.body, location.host)) return own();
       const r = recordFor(got.body, null, () => crypto.randomUUID(), got.cut, true)!;
       record.current = r;
@@ -338,6 +341,18 @@ export function SaveLinkPage() {
       {t("share.go_today")}
     </a>
   );
+  /** Why "Paste and save" saved nothing, said above the button on either screen that has it. */
+  const pasteSaidLine = pasteSaid && (
+    <p class="small" role="alert" data-testid={`save-link-paste-${pasteSaid}`}>
+      {w(pasteSaid === "empty" ? "paste_empty" : "paste_unread")}
+    </p>
+  );
+  // The way out for whoever copied something and got here with nothing to save: read only when this is pressed.
+  const pasteButton = (
+    <button class="btn" type="button" data-testid="save-link-paste" onClick={() => void paste()}>
+      {w("paste")}
+    </button>
+  );
   return (
     <main class="standalone" data-testid="save-link">
       <a class="standalone-logo" href="/" aria-label="KeepEssence">
@@ -365,16 +380,9 @@ export function SaveLinkPage() {
               {w("unsupported")}
             </p>
             <p data-testid="save-link-way">{w("unsupported_way")}</p>
-            {pasteEmpty && (
-              <p class="small" role="alert" data-testid="save-link-paste-empty">
-                {w("paste_empty")}
-              </p>
-            )}
+            {pasteSaidLine}
             <div class="save-link-acts">
-              {/* The way out for whoever copied something and got here with nothing: read only when this is pressed. */}
-              <button class="btn" type="button" data-testid="save-link-paste" onClick={() => void paste()}>
-                {w("paste")}
-              </button>
+              {pasteButton}
               {/* A session that can only save has no Today to go to. */}
               {(!s.signedIn || reads) && today}
             </div>
@@ -384,7 +392,15 @@ export function SaveLinkPage() {
             <p class="sentence" role="status" data-testid="save-link-result" data-state="own">
               {w("own")}
             </p>
-            {(!s.signedIn || reads) && <div class="save-link-acts">{today}</div>}
+            {pasteSaidLine}
+            {/* The same button as on the screen that says nothing came, the other way under it, Today last. */}
+            <div class="save-link-acts">
+              {pasteButton}
+              <p class="small quiet save-link-or" data-testid="save-link-own-way">
+                {w("own_way")}
+              </p>
+              {(!s.signedIn || reads) && today}
+            </div>
           </>
         ) : view.at === "held" ? (
           <>

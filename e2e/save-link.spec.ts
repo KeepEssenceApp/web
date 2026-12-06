@@ -760,7 +760,7 @@ function savesOf(page: Page) {
   return sent;
 }
 
-test("a page of this site itself is not saved: its own /save address, /today, a port and capitals; one sentence, Today, and nothing is sent", async ({ page, request, baseURL }) => {
+test("a page of this site itself is not saved: its own /save address, /today, a port and capitals; one sentence, Paste and save, the other way, Today last, and nothing is sent", async ({ page, request, baseURL }) => {
   await signIn(page);
   const before = (await state(request)).counts.items;
   const sent = savesOf(page);
@@ -777,10 +777,13 @@ test("a page of this site itself is not saved: its own /save address, /today, a 
     await page.goto("/");
     await page.goto(address);
     await expect(result(page), address).toHaveAttribute("data-state", "own");
-    await expect(result(page)).toHaveText("这是 KeepEssence 自己的页面，不用存。回到你要存的网页，再按一次。");
-    // The only thing to press is Today.
-    expect(await page.locator(".save-link-acts > *").evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")))).toEqual(["save-link-today"]);
-    await expect(page.locator(".standalone-box button")).toHaveCount(0);
+    await expect(result(page)).toHaveText("这一页是 KeepEssence 自己的，这次没有存。");
+    // The same main button as on the screen that says nothing came, the other way under it, Today last.
+    expect(await page.locator(".save-link-acts > *").evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")))).toEqual(["save-link-paste", "save-link-own-way", "save-link-today"]);
+    await expect(pasteButton(page)).toHaveText("粘贴并存");
+    await expect(pasteButton(page)).not.toHaveClass(/quiet/);
+    await expect(page.getByTestId("save-link-own-way")).toHaveText("或者回到你要存的内容，再按一次。");
+    await expect(page.locator(".standalone-box button")).toHaveCount(1);
     await expect(page.getByTestId("save-link-name")).toHaveCount(0);
     await expect(page).toHaveURL(/\/save$/);
   }
@@ -855,7 +858,7 @@ test("nothing came: Paste and save is the main button; pressed, the address on t
 
   await pasteButton(page).click();
   await expect(result(page)).toHaveAttribute("data-state", "saved");
-  await expect(result(page)).toHaveText("拷的链接存好了");
+  await expect(result(page)).toHaveText("剪贴板里的链接已存入");
   await expect(page.getByTestId("save-link-name")).toHaveText("example.com/save-by-link/pasted?a=1#part");
   await expect(host(page)).toHaveText("example.com");
   await expect(page).toHaveURL(/\/save$/);
@@ -865,7 +868,7 @@ test("nothing came: Paste and save is the main button; pressed, the address on t
 
   // One save: a reload shows it and neither reads the clipboard nor sends anything.
   await page.reload();
-  await expect(result(page)).toHaveText("拷的链接存好了");
+  await expect(result(page)).toHaveText("剪贴板里的链接已存入");
   expect(await reads(page)).toBe(0);
   expect(sent).toHaveLength(1);
 
@@ -873,7 +876,7 @@ test("nothing came: Paste and save is the main button; pressed, the address on t
   await expect(result(page)).toHaveAttribute("data-state", "undone");
   expect((await state(request)).counts.items).toBe(before);
   await page.getByTestId("save-link-save-back").click();
-  await expect(result(page)).toHaveText("拷的链接存好了");
+  await expect(result(page)).toHaveText("剪贴板里的链接已存入");
   expect(sent).toHaveLength(2);
   expect((await state(request)).counts.items).toBe(before + 1);
 });
@@ -885,7 +888,7 @@ test("Paste and save: the first address in a piece of text is the link and the t
   const sent = savesOf(page);
   await page.goto("/save#u=&t=&x=&s=sc");
   await pasteButton(page).click();
-  await expect(result(page)).toHaveText("拷的链接存好了");
+  await expect(result(page)).toHaveText("剪贴板里的链接已存入");
   expect(sent).toEqual([{ kind: "link", url: "https://v.example.com/aBc/", text: words, entry: "save-link-sc" }]);
 
   // No `s`: counted under the page's plain entry.
@@ -894,7 +897,7 @@ test("Paste and save: the first address in a piece of text is the link and the t
   await second.goto("/save");
   await pasteButton(second).click();
   await expect(result(second)).toHaveAttribute("data-state", "saved");
-  await expect(result(second)).toHaveText("拷的文字存好了");
+  await expect(result(second)).toHaveText("剪贴板里的文字已存入");
   await expect(second.getByTestId("save-link-name")).toHaveText("第一行");
   await expect(second.getByTestId("save-link-cut")).toHaveText("文字比较长，只存了前 2000 字。");
   await expect(second.getByTestId("save-link-back")).toHaveCount(0);
@@ -903,27 +906,33 @@ test("Paste and save: the first address in a piece of text is the link and the t
   expect(s.last_saved.text).toHaveLength(2000);
 });
 
-test("Paste and save with nothing to take: refused, empty, or no clipboard to read: one sentence, the button stays, nothing is sent; then it saves", async ({ page, request }) => {
+test("Paste and save with nothing to take: an empty clipboard is one sentence, one that was not read (refused, or no clipboard to read) is another; the button stays, nothing is sent; then it saves", async ({ page, request }) => {
   await signIn(page);
   await clipboard(page, null);
   const before = (await state(request)).counts.items;
   const sent = savesOf(page);
   const empty = page.getByTestId("save-link-paste-empty");
+  const unread = page.getByTestId("save-link-paste-unread");
   await page.goto("/save#u=&t=&x=&s=sc");
   await expect(empty).toHaveCount(0);
-  for (const clip of [null, "", " \n "]) {
+  await expect(unread).toHaveCount(0);
+  for (const clip of [null, "", " \n ", null]) {
     await copy(page, clip);
     await pasteButton(page).click();
-    await expect(empty).toHaveText("剪贴板里没有可以存的东西。");
+    // Read and empty, or not read: each has its own sentence, and only one of the two is up.
+    const [said, other] = clip === null ? [unread, empty] : [empty, unread];
+    await expect(said).toHaveText(clip === null ? "没读到剪贴板。再点一次「粘贴并存」，看到「粘贴」时点它一下。" : "剪贴板里是空的，这次没有存。先拷好链接或文字，再按一次。");
+    await expect(other).toHaveCount(0);
     await expect(result(page)).toHaveAttribute("data-state", "nothing");
     await expect(pasteButton(page)).toBeEnabled();
     // Said in the ordinary colour, as every sentence of this page is.
-    await expect(empty).not.toHaveClass(/bad/);
+    await expect(said).not.toHaveClass(/bad/);
   }
-  // A browser that gives pages no clipboard at all.
+  // A browser that gives pages no clipboard at all: not read.
   await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true }));
   await pasteButton(page).click();
-  await expect(empty).toBeVisible();
+  await expect(unread).toBeVisible();
+  await expect(empty).toHaveCount(0);
   expect(sent).toEqual([]);
   expect((await state(request)).counts.items).toBe(before);
 
@@ -934,16 +943,38 @@ test("Paste and save with nothing to take: refused, empty, or no clipboard to re
   await expect(result(page)).toHaveAttribute("data-state", "own");
   expect(sent).toEqual([]);
 
+  // The screen about this site's own page has the same button, with the same two sentences, and it saves.
+  await expect(empty).toHaveCount(0);
+  await expect(unread).toHaveCount(0);
+  await copy(page, "");
+  await pasteButton(page).click();
+  await expect(empty).toHaveText("剪贴板里是空的，这次没有存。先拷好链接或文字，再按一次。");
+  await copy(page, null);
+  await pasteButton(page).click();
+  await expect(unread).toHaveText("没读到剪贴板。再点一次「粘贴并存」，看到「粘贴」时点它一下。");
+  await expect(empty).toHaveCount(0);
+  await expect(result(page)).toHaveAttribute("data-state", "own");
+  await expect(pasteButton(page)).toBeEnabled();
+  expect(sent).toEqual([]);
+  await copy(page, "https://example.com/save-by-link/pasted-from-own-page");
+  await pasteButton(page).click();
+  await expect(result(page)).toHaveText("剪贴板里的链接已存入");
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ kind: "link", url: "https://example.com/save-by-link/pasted-from-own-page", entry: "save-link" });
+
+  // A tab that has saved nothing yet (this one keeps the save above, and would show it).
+  await page.evaluate(() => sessionStorage.clear());
+  await page.goto("/");
   await page.goto("/save#u=&t=&x=&s=sc");
   await copy(page, null);
   await pasteButton(page).click();
-  await expect(empty).toBeVisible();
+  await expect(unread).toBeVisible();
   await copy(page, "https://example.com/save-by-link/pasted-second-press");
   await pasteButton(page).click();
-  await expect(result(page)).toHaveText("拷的链接存好了");
-  await expect(empty).toHaveCount(0);
-  expect(sent).toHaveLength(1);
-  expect((await state(request)).counts.items).toBe(before + 1);
+  await expect(result(page)).toHaveText("剪贴板里的链接已存入");
+  await expect(unread).toHaveCount(0);
+  expect(sent).toHaveLength(2);
+  expect((await state(request)).counts.items).toBe(before + 2);
 });
 
 test("Paste and save, not signed in: what was pasted is named and waits through a reload; signing in saves it. A text that looks like a password is asked about first", async ({ page, request }) => {
@@ -958,7 +989,7 @@ test("Paste and save, not signed in: what was pasted is named and waits through 
   await expect(page.getByTestId("save-link-name")).toHaveText("example.com/save-by-link/pasted-signed-out");
   expect(await reads(page)).toBe(0);
   await signInHere(page);
-  await expect(result(page)).toHaveText("拷的链接存好了");
+  await expect(result(page)).toHaveText("剪贴板里的链接已存入");
   expect((await state(request)).counts.items).toBe(before + 1);
   expect((await state(request)).last_saved).toMatchObject({ url: "https://example.com/save-by-link/pasted-signed-out", entry: "save-link-sc" });
 
@@ -978,19 +1009,19 @@ test("c=1 in the address: saved is said as copied, for a link and for a text; sa
   const sent = savesOf(page);
   await page.goto(`${link("https://example.com/save-by-link/copied", "Copied")}&c=1`);
   await expect(result(page)).toHaveAttribute("data-state", "saved");
-  await expect(result(page)).toHaveText("拷的链接存好了");
+  await expect(result(page)).toHaveText("剪贴板里的链接已存入");
   await expect(page.getByTestId("save-link-name")).toHaveText("Copied");
   // `c` is no part of what is saved.
   expect(sent).toEqual([{ kind: "link", url: "https://example.com/save-by-link/copied", title: "Copied", entry: "save-link-sc" }]);
   await page.reload();
-  await expect(result(page)).toHaveText("拷的链接存好了");
+  await expect(result(page)).toHaveText("剪贴板里的链接已存入");
   await page.getByTestId("save-link-undo").click();
   await page.getByTestId("save-link-save-back").click();
-  await expect(result(page)).toHaveText("拷的链接存好了");
+  await expect(result(page)).toHaveText("剪贴板里的链接已存入");
 
   const text = await context.newPage();
   await text.goto(`/save#u=&t=&x=${e("拷下来的一句话")}&s=sc&c=1`);
-  await expect(result(text)).toHaveText("拷的文字存好了");
+  await expect(result(text)).toHaveText("剪贴板里的文字已存入");
   expect((await state(request)).last_saved).toMatchObject({ kind: "text", text: "拷下来的一句话", entry: "save-link-sc" });
 
   const again = await context.newPage();
@@ -1010,7 +1041,7 @@ test("c=1 in the address: saved is said as copied, for a link and for a text; sa
 });
 
 for (const lang of ["zh", "en"] as const) {
-  test(`the three screens about the clipboard and this site's own page fit a 375px screen in ${lang}, each button 44 high`, async ({ page, baseURL }) => {
+  test(`the screens about the clipboard and this site's own page fit a 375px screen in ${lang}, each button 44 high`, async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 375, height: 700 });
     await signIn(page);
     await page.evaluate((l) => localStorage.setItem("ke.lang", l), lang);
@@ -1027,21 +1058,27 @@ for (const lang of ["zh", "en"] as const) {
       if (process.env.SHOTS && test.info().project.name === "phone") await page.screenshot({ path: `${process.env.SHOTS}/375-${lang}-${name}.png` });
     };
     await page.goto(link(`${baseURL}/save#u=&t=&x=&s=sc`, "KeepEssence"));
-    await expect(result(page)).toHaveText(zh ? "这是 KeepEssence 自己的页面，不用存。回到你要存的网页，再按一次。" : "This is a KeepEssence page, so there’s nothing to save. Go back to the page you want and press again.");
+    await expect(result(page)).toHaveText(zh ? "这一页是 KeepEssence 自己的，这次没有存。" : "This is a KeepEssence page. Nothing was saved this time.");
+    await expect(pasteButton(page)).toHaveText(zh ? "粘贴并存" : "Paste and save");
+    await expect(page.getByTestId("save-link-own-way")).toHaveText(zh ? "或者回到你要存的内容，再按一次。" : "Or go back to what you want to save and press again.");
     await expect(page.getByTestId("save-link-today")).toHaveText(zh ? "去今天" : /Today/);
-    await seen("13-own-page", ["save-link-today"]);
+    await seen("13-own-page", ["save-link-paste", "save-link-today"]);
 
     await page.goto("/");
     await page.goto("/save#u=&t=&x=&s=sc");
     await expect(pasteButton(page)).toHaveText(zh ? "粘贴并存" : "Paste and save");
     await seen("14-nothing-paste-and-save", ["save-link-paste", "save-link-today"]);
     await pasteButton(page).click();
-    await expect(page.getByTestId("save-link-paste-empty")).toHaveText(zh ? "剪贴板里没有可以存的东西。" : "There’s nothing in the clipboard to save.");
-    await seen("15-nothing-in-the-clipboard", ["save-link-paste", "save-link-today"]);
+    await expect(page.getByTestId("save-link-paste-empty")).toHaveText(zh ? "剪贴板里是空的，这次没有存。先拷好链接或文字，再按一次。" : "The clipboard is empty, so nothing was saved this time. Copy a link or some text first, then press again.");
+    await seen("15-clipboard-empty", ["save-link-paste", "save-link-today"]);
+    await copy(page, null);
+    await pasteButton(page).click();
+    await expect(page.getByTestId("save-link-paste-unread")).toHaveText(zh ? "没读到剪贴板。再点一次「粘贴并存」，看到「粘贴」时点它一下。" : "Couldn’t read the clipboard. Tap “Paste and save” again, and tap “Paste” when it shows up.");
+    await seen("16-clipboard-not-read", ["save-link-paste", "save-link-today"]);
 
     await page.goto("/");
     await page.goto(`${link("https://mp.weixin.qq.com/s/kE2sample", "一篇在微信里拷了链接的文章")}&c=1`);
-    await expect(result(page)).toHaveText(zh ? "拷的链接存好了" : "Copied link saved");
-    await seen("16-copied-link-saved", ["save-link-back", "save-link-undo", "save-link-today"]);
+    await expect(result(page)).toHaveText(zh ? "剪贴板里的链接已存入" : "Link from the clipboard saved");
+    await seen("17-clipboard-link-saved", ["save-link-back", "save-link-undo", "save-link-today"]);
   });
 }
