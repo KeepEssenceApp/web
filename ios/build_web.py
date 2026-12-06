@@ -57,10 +57,10 @@ TEST_NAME = "KE 网页存（测试）"
 MARK = "web-save"
 REVISION = "r7.8"
 RELEASED = "2026-12-06"
-# A placeholder until the wording is settled.
+# Settled by KE v2 用户体验 (2026-12-06). True as long as every run ends by opening the page.
 NOTES = {
-    "zh": ["换了一种存法：分享之后会打开 KeepEssence 的网页，在那里存好。"],
-    "en": ["A different way to save: after you share, a KeepEssence page opens and saves it there."],
+    "zh": ["每次存完，都会打开一页告诉你存上了没有。"],
+    "en": ["After each save, a page opens to tell you whether it was saved."],
 }
 # How latest.json says that the published shortcut saves through the page (read by src/install-entry.ts).
 WAY = "web"

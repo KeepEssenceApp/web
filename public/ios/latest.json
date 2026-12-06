@@ -11,10 +11,10 @@
   "way": "web",
   "notes": {
     "zh": [
-      "换了一种存法：分享之后会打开 KeepEssence 的网页，在那里存好。"
+      "每次存完，都会打开一页告诉你存上了没有。"
     ],
     "en": [
-      "A different way to save: after you share, a KeepEssence page opens and saves it there."
+      "After each save, a page opens to tell you whether it was saved."
     ]
   }
 }
