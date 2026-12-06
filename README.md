@@ -16,6 +16,7 @@ The KeepEssence web app: read analyses, daily digests and notes, save from the w
 | `/approve` | 允许一台设备：填或核对短码，可以调低权限 |
 | `/authorize` | 允许一个助手：核心把浏览器转到这里 |
 | `/share` | 系统分享菜单的落点：直接存入，回一句话 |
+| `/save` | 一个地址带着要存的东西：`/save#u=<网址>&t=<标题>&x=<文字>&s=sc`（值都用百分号编码，放在 `#` 后面，不到服务器）。登录着就直接存入，回一句话和「撤销」；没登录先登录，登录完接着存。它是单独的一页（`save.html`、`src/save-link/`），不带应用的壳；服务器把 `/save` 答成 `save.html` |
 
 网页只经接口契约和核心说话（`contract/openapi.yaml`）。应用和接口同一个域名，所以请求都是相对路径 `/v1/...`。
 

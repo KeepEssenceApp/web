@@ -1,0 +1,3 @@
+/* The page at /save (src/save-link/). Everything else it shows is styled by app.css. */
+/* What was saved, as plain text: a long title or address wraps anywhere and stops after three lines. */
+.save-link-name { font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }

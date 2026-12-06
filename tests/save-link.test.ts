@@ -1,0 +1,189 @@
+// The page at `/save` (`src/save-link/`): what the address asks for, and the record that keeps one opening to one save.
+import { describe, expect, it } from "vitest";
+import { saveLinkEn, saveLinkZh } from "../src/i18n/save-link";
+import { answered, entryOf, markOf, nameOf, readLink, readRecord, recordFor, RECORD_KEY, TEXT_MAX, writeRecord, type Keep, type Record } from "../src/save-link/link";
+import { read } from "./helpers";
+
+const e = encodeURIComponent;
+
+/** A tab's storage, in memory. */
+function tab(refuses = false): Keep & { held: Map<string, string> } {
+  const held = new Map<string, string>();
+  return {
+    held,
+    getItem: (k) => held.get(k) ?? null,
+    setItem: (k, v) => {
+      if (refuses) throw new Error("refused");
+      held.set(k, v);
+    },
+    removeItem: (k) => void held.delete(k),
+  };
+}
+
+describe("save by link: what the address asks for", () => {
+  it("an address in u is a link, with the title and the text that came with it, counted as the shortcut's when s=sc", () => {
+    const hash = `#u=${e("https://example.com/a?b=1&c=2#part")}&t=${e("标题 & more")}&x=${e("选中的一段")}&s=sc`;
+    expect(readLink(hash)).toEqual({ kind: "link", url: "https://example.com/a?b=1&c=2#part", title: "标题 & more", text: "选中的一段", entry: "save-link-sc" });
+  });
+
+  it("the title and the text may be missing", () => {
+    expect(readLink(`#u=${e("https://example.com/")}`)).toEqual({ kind: "link", url: "https://example.com/", title: undefined, text: undefined, entry: "save-link" });
+  });
+
+  it("x without u is a piece of text", () => {
+    expect(readLink(`#x=${e("一段话\n第二行")}&s=sc`)).toEqual({ kind: "text", text: "一段话\n第二行", title: undefined, entry: "save-link-sc" });
+  });
+
+  it("neither u nor x is nothing to save, whatever else is there", () => {
+    for (const hash of ["", "#", "#s=sc", `#t=${e("only a title")}`, "#u=&x=", "#u=%20&x=%20"]) expect(readLink(hash), hash).toBeNull();
+  });
+
+  it("u is taken only when it is an http or https address", () => {
+    for (const u of ["javascript:alert(1)", "data:text/html,<script>1</script>", "file:///etc/passwd", "shortcuts://run-shortcut?name=x", "ftp://example.com/a", "//example.com/a", "example.com/a", "https://", "https://exa mple.com/"]) {
+      expect(readLink(`#u=${e(u)}`), u).toBeNull();
+      // with a text beside it, the text is what is saved, and the address is not passed on
+      expect(readLink(`#u=${e(u)}&x=hello`), u).toEqual({ kind: "text", text: "hello", title: undefined, entry: "save-link" });
+    }
+    expect(readLink(`#u=${e("HTTPS://Example.com/A")}`)?.url).toBe("HTTPS://Example.com/A");
+    expect(readLink(`#u=${e("http://example.com/a")}`)?.kind).toBe("link");
+  });
+
+  it("the text is cut at 2000 characters, counted after decoding; the title at the contract's 300", () => {
+    const long = "字".repeat(TEXT_MAX + 500);
+    const got = readLink(`#x=${e(long)}&t=${e("t".repeat(400))}`)!;
+    expect(got.text).toBe("字".repeat(TEXT_MAX));
+    expect(got.title).toHaveLength(300);
+    expect(readLink(`#u=${e("https://example.com/")}&x=${e(long)}`)!.text).toHaveLength(TEXT_MAX);
+    // an address longer than the contract takes is not an address to save
+    expect(readLink(`#u=${e(`https://example.com/${"a".repeat(2000)}`)}`)).toBeNull();
+  });
+
+  it("a plus sign is a plus sign, a part that does not decode is taken as it came, and the first of a name counts", () => {
+    expect(readLink("#x=1+1%3D2")!.text).toBe("1+1=2");
+    expect(readLink("#x=100%25%20sure%")!.text).toBe("100%25%20sure%");
+    expect(readLink(`#u=${e("https://one.example/")}&u=${e("https://two.example/")}`)!.url).toBe("https://one.example/");
+  });
+
+  it("only sc is passed on from s: any other value is counted as the plain entry", () => {
+    expect(entryOf("sc")).toBe("save-link-sc");
+    for (const s of ["", "SC", "share", "inbox", "x".repeat(60), "../admin"]) expect(entryOf(s), s).toBe("save-link");
+    // what the core keeps of an entry: letters, digits, `_`, `.`, `-`, at most 40
+    for (const entry of [entryOf("sc"), entryOf("")]) expect(entry).toMatch(/^[\w.-]{1,40}$/);
+  });
+
+  it("the line under the sentence: the title, else the address without its scheme, else the first line of the text", () => {
+    expect(nameOf({ kind: "link", url: "https://example.com/a/", title: "A page", entry: "save-link" })).toBe("A page");
+    expect(nameOf({ kind: "link", url: "https://example.com/a/", entry: "save-link" })).toBe("example.com/a");
+    expect(nameOf({ kind: "text", text: "\n  first line  \nsecond", entry: "save-link" })).toBe("first line");
+    expect(nameOf({ kind: "text", text: "长".repeat(200), entry: "save-link" })).toBe(`${"长".repeat(80)}…`);
+  });
+});
+
+describe("save by link: one opening saves once", () => {
+  const asked = readLink(`#u=${e("https://example.com/one")}&t=One&s=sc`)!;
+  const other = readLink(`#u=${e("https://example.com/two")}&s=sc`)!;
+  let n = 0;
+  const key = () => `key-${++n}`;
+
+  it("a first opening is a new save under a new key, and the tab keeps it", () => {
+    const keep = tab();
+    const r = recordFor(asked, readRecord(keep), key)!;
+    expect(r).toEqual({ v: 1, mark: markOf(asked), key: r.key, body: asked });
+    expect(writeRecord(keep, r)).toBe(true);
+    expect(readRecord(keep)).toEqual(r);
+  });
+
+  it("a reload before the answer, with or without the address still carrying it, goes on under the same key", () => {
+    const keep = tab();
+    const first = recordFor(asked, null, key)!;
+    writeRecord(keep, first);
+    expect(recordFor(null, readRecord(keep), key)).toEqual(first);
+    expect(recordFor(asked, readRecord(keep), key)).toEqual(first);
+  });
+
+  it("once the core has answered, what was to be saved is let go and a reload or the way back only shows what happened", () => {
+    const keep = tab();
+    const first = recordFor(asked, null, key)!;
+    const done = answered(first, { status: "saved", item_id: "it_1", message: "已存入。", name: "One" });
+    writeRecord(keep, done);
+    expect(keep.held.get(RECORD_KEY)).not.toContain("example.com");
+    for (const again of [null, asked]) {
+      const r = recordFor(again, readRecord(keep), key)!;
+      expect(r.body).toBeUndefined();
+      expect(r.result).toEqual({ status: "saved", item_id: "it_1", message: "已存入。", name: "One" });
+      expect(r.key).toBe(first.key);
+    }
+  });
+
+  it("an undone save stays undone: opening the same address again in the tab does not save it back", () => {
+    const first = recordFor(asked, null, key)!;
+    const undone = answered(first, { status: "saved", item_id: "it_1", message: "已存入。", name: "One", undone: true });
+    expect(recordFor(asked, undone, key)!.result!.undone).toBe(true);
+  });
+
+  it("something else asked in the same tab is another save, under another key", () => {
+    const first = recordFor(asked, null, key)!;
+    const next = recordFor(other, answered(first, { status: "saved", item_id: "it_1", message: "已存入。", name: "One" }), key)!;
+    expect(next.key).not.toBe(first.key);
+    expect(next.body).toEqual(other);
+    expect(next.result).toBeUndefined();
+  });
+
+  it("nothing asked and nothing kept is nothing", () => {
+    expect(recordFor(null, readRecord(tab()), key)).toBeNull();
+  });
+
+  it("a tab that keeps nothing says so, and what it holds that is not a record is not read as one", () => {
+    const r = recordFor(asked, null, key)!;
+    expect(writeRecord(tab(true), r)).toBe(false);
+    expect(writeRecord(null, r)).toBe(false);
+    expect(readRecord(null)).toBeNull();
+    for (const junk of ["{ not json", "null", "[]", '{"v":2}', '{"v":1,"mark":"m","key":"k"}', '{"v":1,"mark":"m","key":"k","result":{"status":"deleted","message":"x"}}', '{"v":1,"mark":"m","key":"k","body":{"kind":"file"}}']) {
+      const keep = tab();
+      keep.held.set(RECORD_KEY, junk);
+      expect(readRecord(keep), junk).toBeNull();
+    }
+  });
+
+  it("the mark tells two things asked apart, and is the same for the same thing", () => {
+    expect(markOf(asked)).toBe(markOf({ ...asked }));
+    const marks = [asked, other, { ...asked, title: "Two" }, { ...asked, entry: "save-link" }, { ...asked, text: "x" }, { kind: "text", text: "https://example.com/one", entry: "save-link-sc" } as Record["body"] & object].map(markOf);
+    expect(new Set(marks).size).toBe(marks.length);
+  });
+});
+
+describe("save by link: the page and its words", () => {
+  it("has both languages for every sentence, none empty", () => {
+    expect(Object.keys(saveLinkEn).sort()).toEqual(Object.keys(saveLinkZh).sort());
+    for (const [k, v] of [...Object.entries(saveLinkZh), ...Object.entries(saveLinkEn)]) expect(v.trim(), k).not.toBe("");
+  });
+
+  // W9, for this page's own dictionary: the words the term table says are not used.
+  it("uses none of the words that are not used", () => {
+    const line = read("design/terms.md").split("\n").find((l) => l.startsWith("不用的词"))!;
+    const words = line.replace(/^不用的词（[^）]*）：/, "").replace(/，以及任何比喻。?$/, "").split("、").flatMap((part) => part.replace(/（[^）]*）/g, "").split(/\s*\/\s*|\s+(?=[A-Za-z])/)).map((x) => x.trim().toLowerCase()).filter(Boolean);
+    expect(words).toContain("书签");
+    expect(words).toContain("bookmark");
+    const hits: string[] = [];
+    for (const [k, v] of [...Object.entries(saveLinkZh), ...Object.entries(saveLinkEn)]) for (const word of words) if (v.toLowerCase().includes(word)) hits.push(`${k}: ${word}`);
+    expect(hits).toEqual([]);
+  });
+
+  it("the page is built apart from the app: its own entry, no manifest, and the server is asked not to pass the address on", () => {
+    const page = read("save.html");
+    expect(page).toContain('src="/src/save-link/main.tsx"');
+    expect(page).not.toContain("/src/main.tsx");
+    expect(page).not.toContain("manifest.webmanifest");
+    expect(page).toContain('<meta name="referrer" content="no-referrer" />');
+    expect(read("vite.config.ts")).toContain('save: "save.html"');
+  });
+
+  it("the page does nothing but save and take its own save back: these are its only calls to the core", () => {
+    const code = read("src/save-link/Page.tsx");
+    const calls = [...code.matchAll(/\bapi\.(\w+)\(/g)].map((m) => m[1]).sort();
+    expect([...new Set(calls)]).toEqual(["deleteItem", "me", "meta", "save"]);
+    // what the address carried is never set as markup and never becomes a link
+    expect(code).not.toMatch(/dangerouslySetInnerHTML|innerHTML|href=\{/);
+    expect(read("src/save-link/link.ts")).not.toMatch(/\b(document|window|location|fetch)\b\s*[.(]/);
+  });
+});

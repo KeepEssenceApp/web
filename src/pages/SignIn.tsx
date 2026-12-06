@@ -14,8 +14,9 @@ function deviceName(): string {
 
 /** Email, then a 6-digit code. The front of the brand is dark.
     The two steps carry different keys so each gets its own form and field: without them the
-    code field (6 digits, numeric pattern) was reused as the email field and refused typing. */
-export function SignIn({ returning }: { returning?: boolean }) {
+    code field (6 digits, numeric pattern) was reused as the email field and refused typing.
+    `line` is said in place of the usual sentence by a page that goes on with something after sign-in (`/save`). */
+export function SignIn({ returning, line }: { returning?: boolean; line?: string }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
@@ -80,7 +81,7 @@ export function SignIn({ returning }: { returning?: boolean }) {
             {t("signin.deleted")}
           </p>
         )}
-        <p class="front-tagline">{returning ? t("signin.first") : t("signin.tagline")}</p>
+        <p class="front-tagline">{line ?? (returning ? t("signin.first") : t("signin.tagline"))}</p>
         {!sent ? (
           <form class="stack" key="email-step" onSubmit={send}>
             <label>
