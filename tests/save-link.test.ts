@@ -251,13 +251,13 @@ describe("save by link: the page and its words", () => {
       save_back: "存回来",
       back: "回到刚才的网页",
       unsure: "没等到回音，不确定存上没有。再存一次就好，不会存两份。",
-      unsupported_way: "回到要存的网页，再按一次。",
+      unsupported_way: "去你想存的网页，或选中一段文字，点「分享」，在列表里往下找到「存入 KeepEssence」。",
       duplicate: "这个之前已经存过了。",
       signin: "先登录一下。登录完会自动帮你存好，内容没丢。",
       signin_go: "登录",
       failed: "这次没存上，内容还在。",
       again: "再试一次",
-      unsupported: "现在只能存链接和文字，这个还存不了。",
+      unsupported: "没收到要存的东西。",
       cut: "文字比较长，只存了前 2000 字。",
     });
   });
@@ -271,6 +271,7 @@ describe("save by link: the page and its words", () => {
       signin: "Sign in and we’ll save this right away.",
       unsure: "We didn’t hear back, so we can’t tell if it saved. Try again — it won’t save twice.",
       unsupported: "Nothing came through to save.",
+      unsupported_way: "Go to the page you want to save, or select some text, tap Share, then look down the list for “存入 KeepEssence”.",
     });
   });
 

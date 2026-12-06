@@ -262,8 +262,8 @@ test("nothing to save, or an address that is not http or https: what can be save
     await page.goto("/");
     await page.goto(address);
     await expect(result(page), address).toHaveAttribute("data-state", "nothing");
-    await expect(result(page)).toHaveText("现在只能存链接和文字，这个还存不了。");
-    await expect(page.getByTestId("save-link-way")).toHaveText("回到要存的网页，再按一次。");
+    await expect(result(page)).toHaveText("没收到要存的东西。");
+    await expect(page.getByTestId("save-link-way")).toHaveText("去你想存的网页，或选中一段文字，点「分享」，在列表里往下找到「存入 KeepEssence」。");
     await expect(page.getByTestId("save-link-today")).toBeVisible();
   }
   expect(saves).toBe(0);
