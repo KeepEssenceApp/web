@@ -88,7 +88,9 @@ FIRST = r"\A\s*(\S*)[\s\S]*\z"
 # Three lines are given: the first address, what came, and its name. When what came is that address and
 # nothing else, and the name is not an address, the first two lines are taken away and the name is left.
 # Anything else (no address, more than the address, a name that is an address, no name) leaves nothing.
-TITLE = r"(?i)\A(?:([^\n]+)\n\1\n(?!\s*https?://)|[\s\S]*\z)"
+# The name must be all that is left, on one line: with the address on the first line of what came and more
+# text under it, the rest of the text would otherwise be taken for the name.
+TITLE = r"(?i)\A(?:([^\n]+)\n\1\n(?!\s*https?://)(?=[^\n]*\z)|[\s\S]*\z)"
 CUT = rf"\A([\s\S]{{0,{TEXT_CUT}}})[\s\S]*\z"
 
 
@@ -274,6 +276,17 @@ def self_test():
         ("a long text is cut", long_text, "", f"u=&t=&x={quote('长' * TEXT_CUT, safe='')}&s=sc"),
         ("white space around what came", "  https://example.com/a \n", "Title",
          "u=https%3A%2F%2Fexample.com%2Fa&t=Title&x=https%3A%2F%2Fexample.com%2Fa&s=sc"),
+        # The address on the first line and more text under it: the text is no title, whatever the name is.
+        ("an address, then text under it; named by the address", "https://example.com/a\n好文章 推荐", "https://example.com/a",
+         "u=https%3A%2F%2Fexample.com%2Fa&t=&x=https%3A%2F%2Fexample.com%2Fa%0A%E5%A5%BD%E6%96%87%E7%AB%A0%20%E6%8E%A8%E8%8D%90&s=sc"),
+        ("an address, then text under it; named by the text", "https://example.com/a\n好文章 推荐", "好文章",
+         "u=https%3A%2F%2Fexample.com%2Fa&t=&x=https%3A%2F%2Fexample.com%2Fa%0A%E5%A5%BD%E6%96%87%E7%AB%A0%20%E6%8E%A8%E8%8D%90&s=sc"),
+        ("an address, then text under it; no name", "https://example.com/a\n好文章 推荐", "",
+         "u=https%3A%2F%2Fexample.com%2Fa&t=&x=https%3A%2F%2Fexample.com%2Fa%0A%E5%A5%BD%E6%96%87%E7%AB%A0%20%E6%8E%A8%E8%8D%90&s=sc"),
+        ("the address twice, on two lines", "https://example.com/a\nhttps://example.com/a", "Title",
+         "u=https%3A%2F%2Fexample.com%2Fa&t=&x=https%3A%2F%2Fexample.com%2Fa%0Ahttps%3A%2F%2Fexample.com%2Fa&s=sc"),
+        ("a title of two lines is no title", "https://example.com/a", "One\nTwo",
+         "u=https%3A%2F%2Fexample.com%2Fa&t=&x=https%3A%2F%2Fexample.com%2Fa&s=sc"),
     ]
     failed = 0
     for label, came, name, wanted in cases:
