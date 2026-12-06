@@ -9,11 +9,12 @@ const STEPS: { title: Key; body: Key }[] = [
   { title: "start.digest", body: "start.digest_body" },
   { title: "start.notes", body: "start.notes_body" },
 ];
-const WAYS: { title: Key; body: Key; href?: string; link?: Key }[] = [
+// How to save from this page is told here. How to install the app, the extension and the shortcuts, and which of them can be used
+// today, is told once, on the website's install page; this page links to it and keeps no list of its own (the address is a string
+// per language because the website has one page per language).
+const WAYS: { title: Key; body: Key; href?: Key; link?: Key }[] = [
   { title: "start.way_web", body: "start.way_web_body" },
-  { title: "start.way_android", body: "start.way_android_body" },
-  { title: "start.way_iphone", body: "start.way_iphone_body" },
-  { title: "start.way_extension", body: "start.way_extension_body", href: "https://github.com/KeepEssenceApp/extension/releases/latest", link: "start.way_extension_link" },
+  { title: "start.way_install", body: "start.way_install_body", href: "start.way_install_href", link: "start.way_install_link" },
 ];
 
 /**
@@ -45,7 +46,7 @@ export function Start({ inline = false }: { inline?: boolean }) {
               <dd class="quiet">
                 {t(w.body)}{" "}
                 {w.href && w.link && (
-                  <a class="link" href={w.href} target="_blank" rel="noopener noreferrer">
+                  <a class="link" href={t(w.href)} target="_blank" rel="noopener noreferrer" data-testid="start-install-link">
                     {t(w.link)}
                   </a>
                 )}
