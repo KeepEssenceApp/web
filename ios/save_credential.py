@@ -3,6 +3,7 @@
 account's owner touching the account.
 
     python3.11 ios/save_credential.py <file outside the repository>
+    python3.11 ios/save_credential.py --disconnect <that file>
     python3.11 ios/save_credential.py --self-test
 
 What it does: asks the core for a short code (POST /v1/device-codes, client `shortcut`, tier `save`; such a
@@ -21,7 +22,12 @@ written, the owner said no, or the core says the code is gone (run out, or colle
 before that, delete the note, and remove the device in the account's device list if Allow was tapped.
 
 The file is what `build_inplace.py --credential-file` takes. The credential stops working when the device is
-removed in the device list, or when it has not been used for 90 days."""
+removed in the device list, or when it has not been used for 90 days.
+
+`--disconnect` is the way out when the device cannot be removed in the device list: the device takes itself
+away with its own credential (DELETE /v1/devices/me; the save tier is enough), and the same credential is
+then tried once more. Only 204 and then 401 count as disconnected. The credential is read from the file: it
+is never an argument and never printed. The file is left where it is."""
 import argparse
 import fcntl
 import http.client
@@ -117,19 +123,40 @@ def noted(handle):
     return asked if whole else False
 
 
+def disconnect(origin, file):
+    """The device takes itself away with the credential in `file`, and the credential is tried once more."""
+    try:
+        credential = file.read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
+        sys.exit(f"not started: {file} cannot be read")
+    if not re.fullmatch(CREDENTIAL, credential):
+        sys.exit(f"not started: {file} does not hold a device credential")
+    first, _ = call(f"{origin}/v1/devices/me", "DELETE", bearer=credential)
+    print(f"DELETE /v1/devices/me：{first or '没有回答'}", flush=True)
+    second, _ = call(f"{origin}/v1/devices/me", bearer=credential)
+    print(f"GET /v1/devices/me（同一把凭据）：{second or '没有回答'}")
+    if (first, second) != (204, 401):
+        sys.exit("不是 204 和 401 这两个数：当作没有断开。")
+    print("断开了：这把凭据不能再用了。设备列表里那一行，请再读回一次。")
+
+
 def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("output", type=Path, nargs="?", help="the file the credential is written to (not inside this repository)")
     parser.add_argument("--origin", default=PRODUCTION, help="the core that is asked")
     parser.add_argument("--name", default=DEVICE_NAME, help="how the device is named in the account's device list")
     parser.add_argument("--wait", type=float, default=60, metavar="MINUTES", help="how long this run waits for the nod (the code itself lasts 60)")
-    parser.add_argument("--self-test", action="store_true", help="run the asking and the waiting against a stand-in core")
+    parser.add_argument("--disconnect", action="store_true",
+                        help="the device takes itself away with the credential in the file: 204, then 401 with the same credential")
+    parser.add_argument("--self-test", action="store_true", help="run the asking, the waiting and the disconnecting against a stand-in core")
     args = parser.parse_args(arguments)
     if args.self_test:
         sys.exit(1 if self_test() else 0)
     if args.output is None:
         parser.error("say which file the credential is written to")
     file = args.output
+    if args.disconnect:
+        return disconnect(args.origin.rstrip("/"), file)
     note = file.with_name(file.name + NOTE)
     if inside_repository(file):
         sys.exit("not started: the credential is not written inside the repository")
@@ -228,8 +255,8 @@ def wait(origin, name, minutes, file, note, handle):
 
 # --------------------------------------------------------------------------------------------- self-test
 def self_test():
-    """The asking and the waiting against a stand-in core in this process. One line per case; returns how
-    many failed."""
+    """The asking, the waiting and the disconnecting against a stand-in core in this process. One line per
+    case; returns how many failed."""
     import contextlib
     import http.server
     import io
@@ -264,7 +291,18 @@ def self_test():
             self.answer(201, {"code": "ABC-234", "poll_secret": "ps_secret", "expires_at": "2026-12-07T05:00:00Z",
                               "approve_url": f"http://{self.headers['Host']}/approve?code=ABC-234"})
 
+        def mine(self):
+            return self.path == "/v1/devices/me" and self.headers.get("Authorization") == f"Bearer {credential}" and core["device"]
+
+        def do_DELETE(self):
+            if not self.mine():
+                return self.answer(401, {"error": {"code": "unauthorized"}})
+            core["device"] = core["mood"] == "stays"  # a core that says 204 and still knows the device
+            self.answer(204)
+
         def do_GET(self):
+            if self.path == "/v1/devices/me":
+                return self.answer(200, {"device": {}, "user": {}}) if self.mine() else self.answer(401, {"error": {"code": "unauthorized"}})
             core["polled"] += 1
             if self.headers.get("Authorization") != "Bearer ps_secret" or self.path != "/v1/device-codes/ABC-234":
                 return self.answer(401, {"error": {"code": "unauthorized"}})
@@ -311,7 +349,7 @@ def self_test():
     failures = 0
 
     def fresh(mood="allow", after=3, trouble=(), hands=credential):
-        core.update(mood=mood, after=after, trouble=list(trouble), hands=hands, asked=0, polled=0, given=False)
+        core.update(mood=mood, after=after, trouble=list(trouble), hands=hands, asked=0, polled=0, given=False, device=True)
 
     def run(folder, *more, origin=here, name="a test piece"):
         """One run of the command in `folder`: what it printed, and what it ended with (`None`: it returned)."""
@@ -445,6 +483,34 @@ def self_test():
         assert ending and ending.startswith("not started") and core["asked"] == 0, (printed, ending)
         assert file.read_text() == "something\n" and not note.exists(), "the file was touched, or a note was made"
 
+    def disconnected(folder, file, note):
+        fresh()
+        file.write_text(credential + "\n")
+        printed, ending = run(folder, "--disconnect")
+        assert ending is None and "DELETE /v1/devices/me：204" in printed and "（同一把凭据）：401" in printed and "断开了" in printed, (printed, ending)
+        assert credential not in printed and file.read_text() == credential + "\n" and not note.exists(), "the credential was printed, or the file touched"
+        assert (core["asked"], core["polled"], core["device"]) == (0, 0, False)
+
+    def not_disconnected(folder, file, note):
+        fresh(mood="stays")  # 204, and the credential still works
+        file.write_text(credential + "\n")
+        printed, ending = run(folder, "--disconnect")
+        assert ending and "当作没有断开" in ending and "：204" in printed and "：200" in printed, (printed, ending)
+        fresh()
+        core["device"] = False  # a credential the core does not know (any more): 401 and 401 are not the two numbers
+        printed, ending = run(folder, "--disconnect")
+        assert ending and "当作没有断开" in ending and printed.count("：401") == 2, (printed, ending)
+        printed, ending = run(folder, "--disconnect", origin="http://127.0.0.1:1")
+        assert ending and "当作没有断开" in ending and printed.count("没有回答") == 2 and credential not in printed + ending, (printed, ending)
+
+    def nothing_to_disconnect(folder, file, note):
+        fresh()
+        printed, ending = run(folder, "--disconnect")
+        assert ending and ending.startswith("not started") and core["device"], (printed, ending)
+        file.write_text("not a credential\n")
+        printed, ending = run(folder, "--disconnect")
+        assert ending and ending.startswith("not started") and core["device"] and "not a credential" not in printed + ending, (printed, ending)
+
     try:
         case("asked, allowed, written; nothing secret printed", allowed)
         case("stopped while waiting, allowed, the same command again: collected, no second request", stopped)
@@ -458,6 +524,9 @@ def self_test():
         case("another name or another core while a request is out: not started, nothing sent, the note untouched", another_command)
         case("a note that is not this script's is left alone; an empty one means nothing went out", strange_note)
         case("the credential file is there already: not started, nothing sent", file_there)
+        case("disconnect: 204, then 401 with the same credential; the credential is not printed, the file is left", disconnected)
+        case("disconnect that did not take (204 then 200; 401 and 401; no answer): says the numbers, ends with 1", not_disconnected)
+        case("disconnect with no file, or a file without a credential: not started, nothing sent", nothing_to_disconnect)
     finally:
         EVERY, PATIENCE = every, patience
         server.shutdown()

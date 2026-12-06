@@ -73,7 +73,8 @@ python3.11 ios/build_web.py --sign /tmp/ke-test --origin http://127.0.0.1:8771  
 python3.11 ios/build_inplace.py --self-test                    # 件自己的逻辑，对着脚本里的手机和 core 跑；有一例不过就退出 1
 python3.11 ios/build_inplace.py --template /tmp/ke-look        # 没签名、凭据处是占位字，只供看
 python3.11 ios/save_credential.py ~/ke-private/credential.txt  # 申请一个只存入的短码，只打印批准页地址；主人点「允许」后把凭据直接写进文件，不上屏
-python3.11 ios/save_credential.py --self-test                  # 申请和等待这两步，对着脚本里的 core 跑；有一例不过就退出 1
+python3.11 ios/save_credential.py --disconnect ~/ke-private/credential.txt   # 退路：这台设备用自己的凭据把自己断开，再用同一把凭据问一次；204 和 401 才算断开
+python3.11 ios/save_credential.py --self-test                  # 申请、等待、断开这三步，对着脚本里的 core 跑；有一例不过就退出 1
 python3.11 ios/build_inplace.py --credential-file ~/ke-private/credential.txt --sign ~/ke-private/piece   # 出件：构建、自查、签名
 python3.11 ios/build_inplace.py --credential-file … --sign … --no-screen                                  # 不带截屏那一支的件
 python3.11 ios/build_inplace.py --origin http://127.0.0.1:8795 --credential-file … --sign /tmp/ke-test    # 测试件，叫「KE 原地存（测试）」，只能连本机
@@ -87,6 +88,9 @@ python3.11 ios/build_inplace.py --origin http://127.0.0.1:8795 --credential-file
   （过期，或已经被领走），这份记录就删掉。记录在的时候换一个名字或换一个 core 跑，不开工；同一条命令已经有一个在等，第二个也不开工。
   想放弃一个申请：删掉这份记录；要是已经点过「允许」，再到设备列表里移除那台设备。记录里的短码和口令合起来就能领走凭据，
   所以它和凭据文件放在同一个只有自己读得到的目录里。
+- 设备列表里一时移除不了那一行时的退路：`save_credential.py --disconnect <凭据文件>`。它用文件里的凭据发 `DELETE /v1/devices/me`（只存入档就能做），
+  再用同一把凭据发一次 `GET /v1/devices/me`，打印这两个数。**是 204 和 401 才算断开**；不是这两个数（包括没有回答）就当作没有断开，退出 1。
+  凭据从文件读，不进命令行，也不打印；凭据文件它不删。还没领到凭据的申请（设备列表里有那一行、手上没有凭据）它断不开，只能在设备列表里移除。
 - 通知被关掉（或在 iPhone 问的时候点了 `Don’t Allow`）时照样存，但这份件没有别的办法说话，也读不出通知是不是关着。这一版就这样交（只给 Cheney）；
   给第二个人之前，振动那条路（「KE 量 12」）必须在真机上量过。
 
