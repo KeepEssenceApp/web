@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import { ApiError } from "./api";
+import { api, ApiError } from "./api";
+import { sameComingBack, type FrontReport } from "./front";
 import { createStore } from "./store";
 import { t } from "./i18n";
+import { createTodayReading, useReading } from "./today-reading";
 
 // ---------------------------------------------------------------- loading
 export interface Loaded<T> {
@@ -153,6 +155,52 @@ export function useWatch(on: boolean, ask: () => void) {
   }, [on]);
 }
 
+/**
+ * Calls `ask` once each time the page comes back to the front, if `on` at that moment. That is when the browser tab, or
+ * the app the page is in, is shown again after something else was (`visibilitychange` to visible), and when a page that
+ * was left is brought back as it was left, not loaded again (`pageshow` of a kept page). A page that is loaded has just
+ * asked: its first showing is not a coming back. No timer: nothing is asked while the page stays where it is.
+ *
+ * It listens whether `on` or not, and also hears the page go behind something else (`visibilitychange` to hidden) and be
+ * left (`pagehide`). Every report is a coming back of its own, however soon after the last, except the second of the
+ * two reports a browser gives for one coming back of a kept page (`sameComingBack`). A coming back while not `on` is
+ * used up: whatever made it not `on` asks at a coming back itself, and `on` a moment later does not ask a second time
+ * for the same one.
+ */
+export function useFront(on: boolean, ask: () => void) {
+  const latest = useRef(ask);
+  latest.current = ask;
+  const wanted = useRef(on);
+  wanted.current = on;
+  useEffect(() => {
+    // Whether the page was behind something else, or left, since the last report that counted.
+    let away = document.visibilityState !== "visible";
+    // The last report that counted, until the other report of the same coming back has been found.
+    let last: FrontReport | null = null;
+    const front = (by: FrontReport["by"]) => {
+      if (document.visibilityState !== "visible") return void (away = true);
+      const report = { at: Date.now(), by };
+      if (sameComingBack(report, last, away)) return void (last = null);
+      away = false;
+      last = report;
+      if (wanted.current) latest.current();
+    };
+    const visible = () => front("visible");
+    const kept = (ev: PageTransitionEvent) => {
+      if (ev.persisted) front("shown");
+    };
+    const left = () => void (away = true);
+    document.addEventListener("visibilitychange", visible);
+    window.addEventListener("pageshow", kept);
+    window.addEventListener("pagehide", left);
+    return () => {
+      document.removeEventListener("visibilitychange", visible);
+      window.removeEventListener("pageshow", kept);
+      window.removeEventListener("pagehide", left);
+    };
+  }, []);
+}
+
 // One unbroken word: `server_error`, `save_messages.failed`, `ECONNRESET`, `Error`.
 const A_CODE = /^[A-Za-z_][A-Za-z0-9_]*(?:[.:/-]+[A-Za-z0-9_]+)*$/;
 // The phrases an error's status has: the ones registered for 4xx and 5xx, and the older spellings servers still send.
@@ -251,6 +299,14 @@ export function errText(err: unknown): string {
 }
 
 /**
+ * The status and this month's calendar as Today's page shows them on a wide screen: one reading for the status line, the
+ * numbers in the column beside the list and the month in that column, so that they change together (internal-qa#49,
+ * `today-reading.ts`). A read that failed is said the way every failed call is (`errText`).
+ */
+export const todaysReading = createTodayReading({ status: () => api.status(), calendar: () => api.calendar() }, errText);
+export const useTodayReading = (tick: number) => useReading(todaysReading, tick);
+
+/**
  * For a control that waits on the core: `busy` names what is waiting from the press until the
  * answer, so the control can show it at once. A refusal is said in one sentence.
  */
@@ -294,13 +350,18 @@ export interface Said {
   id: number;
   text: string;
   action?: { label: string; run: () => void };
+  /**
+   * The group the sentence says the thing is in now (internal-qa#145). Its name stands in `text` from `at` on and can be
+   * pressed there: `show` opens the group and brings the thing's row into view.
+   */
+  place?: { label: string; at: number; show: () => void };
   bad?: boolean;
 }
 export const said = createStore<Said | null>(null);
 let sayTimer = 0;
-export function say(text: string, action?: Said["action"], bad = false): number {
+export function say(text: string, action?: Said["action"], bad = false, place?: Said["place"]): number {
   const id = Date.now();
-  said.set({ id, text, action, bad });
+  said.set({ id, text, action, place, bad });
   clearTimeout(sayTimer);
   sayTimer = window.setTimeout(() => said.get()?.id === id && said.set(null), action ? 8000 : 5000);
   return id;

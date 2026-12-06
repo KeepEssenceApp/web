@@ -4,6 +4,7 @@
   "plugins": [
     ["@semantic-release/commit-analyzer", { "preset": "conventionalcommits" }],
     ["@semantic-release/release-notes-generator", { "preset": "conventionalcommits" }],
-    "@semantic-release/github"
+    "./dev/release-tarball.mjs",
+    ["@semantic-release/github", { "assets": ["keepessence-web-v*.tar.gz", "keepessence-web-v*.tar.gz.sha256"] }]
   ]
 }

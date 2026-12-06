@@ -5,6 +5,7 @@ import { shared, t } from "./i18n";
 import { imageFrames } from "./frames";
 import { mib } from "./size";
 import { errText, sha256Hex, toWebp } from "./lib";
+import { noteOwnSave } from "./install-entry";
 
 const ASSET_TYPES = ["image/webp", "image/png", "image/jpeg", "image/gif", "application/pdf", "text/plain", "text/markdown"];
 /**
@@ -30,6 +31,67 @@ function failed(reason: string): Outcome {
   return { ok: false, sentence: template ? shared(template, { reason }) : reason };
 }
 
+/**
+ * What is said when a save was sent and it is not known whether it went through: neither "saved" nor "not saved". It
+ * also says that saving again will not save it twice, which holds where the same thing can be sent again from the page
+ * that is open, under the key it has there: the inbox's box, which keeps what is not confirmed, and the share page's
+ * "Try again".
+ */
+function unsure(): Outcome {
+  return { ok: false, sentence: t("inbox.unsure") };
+}
+
+/** Raised and caught in this file only: the save was sent, and what came back, if anything, was not the core's answer. */
+class Unsure extends Error {}
+
+/**
+ * One Idempotency-Key for each thing being saved. It is kept from the first try until the core has answered that the
+ * save went through, so every further try of the same thing is the same request to the core: one that already went
+ * through gives its first answer again and adds nothing, one that did not is carried out. Once the core has said so the
+ * key is let go, and saving the same thing again is a new save. Kept for as long as the page is open, and nowhere else
+ * (web#49).
+ *
+ * What "the same thing" is: a text or an address is the same by what is sent for it (the words or the address, the
+ * title, the entry). A file is the same only as the part the user picked, the `File` the page keeps while it waits to
+ * be tried again: two files of one press are two saves even when their bytes are equal, and their names too.
+ *
+ * `open`: a try under this key was sent and no answer of the core's came back, so the thing may be saved already. From
+ * then until the core answers, only the core can say that it is not.
+ */
+interface Attempt {
+  key: string;
+  open: boolean;
+}
+type Thing = string | File;
+const texts = new Map<string, Attempt>();
+const files = new WeakMap<File, Attempt>();
+const attemptOf = (thing: Thing) => (typeof thing === "string" ? texts.get(thing) : files.get(thing));
+const mayBeSaved = (thing: Thing) => attemptOf(thing)?.open === true;
+
+type Save = Parameters<typeof api.save>[0];
+
+async function send(thing: Thing, body: Save) {
+  const mine = attemptOf(thing) ?? { key: crypto.randomUUID(), open: false };
+  if (typeof thing === "string") texts.set(thing, mine);
+  else files.set(thing, mine);
+  // Read before the request: with no connection at all it does not leave, and "not saved" is then what is known of this try.
+  const cut = typeof navigator !== "undefined" && navigator.onLine === false;
+  try {
+    const res = await api.save(body, mine.key);
+    // Saved by this page, not through the Share menu: the install card does not take it for its first save.
+    if (res.status === "saved") noteOwnSave(res.item_id);
+    if (typeof thing === "string") texts.delete(thing);
+    else files.delete(thing);
+    return res;
+  } catch (err) {
+    // "Not saved" is said for two failures only: the one the core stated itself, and a request that never left, as
+    // long as no earlier try of this thing may have gone through.
+    if (err instanceof ApiError && (err.stated || (err.status === 0 && cut && !mine.open))) throw err;
+    mine.open = true;
+    throw new Unsure();
+  }
+}
+
 const URL_ONLY = /^https?:\/\/\S+$/i;
 
 export async function saveText(raw: string, entry: string, title?: string): Promise<Outcome> {
@@ -38,10 +100,11 @@ export async function saveText(raw: string, entry: string, title?: string): Prom
     const body = URL_ONLY.test(text)
       ? { kind: "link" as const, url: text, title: title || undefined, entry }
       : { kind: "text" as const, text, title: title || undefined, entry };
-    const res = await api.save(body);
+    const res = await send(JSON.stringify(body), body);
     refresh.set((n) => n + 1);
     return { ok: true, sentence: res.message };
   } catch (err) {
+    if (err instanceof Unsure) return unsure();
     // The reason is the one every page gives for a failed call (`errText`): the core's sentence, or one of the interface's.
     return failed(errText(err));
   }
@@ -77,11 +140,11 @@ export async function saveFile(file: File, entry: string): Promise<Outcome> {
         // No answer at all: the same as any other request that did not get through.
         throw new ApiError(0, "offline", "");
       }
-      if (!put.ok) return failed(t("inbox.upload_failed"));
+      if (!put.ok) return mayBeSaved(file) ? unsure() : failed(t("inbox.upload_failed"));
       await api.completeUpload(asset.asset_id);
     }
     // `over_quota`: nothing is uploaded; the core still records the item and says so.
-    const res = await api.save({
+    const res = await send(file, {
       kind: isImage ? "image" : "file",
       asset_id: asset.asset_id,
       title: file.name && !/^image\.\w+$/.test(file.name) ? file.name.slice(0, 300) : undefined,
@@ -91,6 +154,9 @@ export async function saveFile(file: File, entry: string): Promise<Outcome> {
     // Only when the picture was stored: a save whose picture was not (the quota answer) has no frame to speak of.
     return { ok: true, sentence: animation && res.message_key === "saved" ? `${res.message} ${t("inbox.gif_one_frame")}` : res.message };
   } catch (err) {
+    // A step before the save itself that fails on a later try (the upload address, the bytes) does not make an earlier
+    // try, which may have gone through, not saved.
+    if (err instanceof Unsure || (mayBeSaved(file) && !(err instanceof ApiError && err.stated))) return unsure();
     return failed(err instanceof Error && err.message === "webp" ? t("inbox.bad_type") : errText(err));
   }
 }

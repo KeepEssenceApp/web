@@ -69,6 +69,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 .stack { display: flex; flex-direction: column; gap: 14px; }
 .stack.tight { gap: 6px; }
 .stack.loose { gap: 30px; }
+/* The account page's usage line (core#97): where the section goes on to other text, it stands apart from it. */
+.storage-used.apart { margin-bottom: 12px; }
 .row { display: flex; align-items: center; gap: 10px; }
 .row.wrap { flex-wrap: wrap; }
 .row.spread { justify-content: space-between; }
@@ -179,6 +181,36 @@ label > .label { margin-bottom: 6px; }
 .segments button[aria-selected="true"], .segments button[aria-pressed="true"] { background: var(--ke-solid); color: var(--ke-on-solid); font-weight: 600; }
 
 .card { background: var(--ke-card); border: 1px solid var(--ke-line); border-radius: var(--ke-radius-card); padding: 20px 22px; }
+/* The way to install on a phone: at the top of Today and as a standing part of Account. One sentence, one large
+   button; the rest is folded under "can't install it?". */
+.install-card { border-color: var(--ke-text); }
+.install-title { font-size: var(--ke-size-item); font-weight: 600; margin: 0; }
+.install-pitch { margin: 0; }
+.install-button { display: flex; width: 100%; justify-content: center; text-align: center; white-space: normal; min-height: 52px; font-size: var(--ke-size-item); }
+.install-section .btn, .install-help .btn { white-space: normal; }
+.install-help > summary { cursor: pointer; padding: 8px 0; min-height: var(--ke-control-height); display: flex; align-items: center; list-style: none; }
+.install-help > summary::-webkit-details-marker { display: none; }
+.install-help > summary::after { content: "›"; margin-left: 6px; color: var(--ke-text-3); }
+.install-help[open] > summary::after { transform: rotate(90deg); }
+.install-help-part > * { margin: 0; }
+.install-help-title { font-weight: 600; }
+/* The other way to install belongs to the part above it: some air before the next part's heading. */
+.install-alt-row { margin-bottom: 12px; }
+.install-help-more { display: inline-flex; align-items: center; min-height: var(--ke-control-height); font-size: var(--ke-size-secondary); }
+.install-steps { margin: 0; padding-left: 1.4em; list-style: decimal; }
+.install-steps li + li { margin-top: 4px; }
+.install-more > .install-close { float: right; min-height: var(--ke-control-height); }
+.install-close { flex: none; }
+.old-shortcut-close { flex: none; min-height: var(--ke-control-height); }
+.install-foot { justify-content: flex-end; }
+.install-ready { margin: 0; }
+.install-saved { font-size: var(--ke-size-item); font-weight: 600; margin: 0; }
+h1.install-saved { font-size: var(--ke-size-title); }
+.install-item { font-weight: 500; overflow-wrap: anywhere; margin: 0; }
+.install-done { justify-content: space-between; align-items: center; }
+/* Came back and nothing was seen yet: no large button; installing again is one small line, with "not now" at the other end. */
+.install-late-foot { justify-content: space-between; align-items: center; }
+.install-again { display: inline-flex; align-items: center; min-height: var(--ke-control-height); font-size: var(--ke-size-secondary); }
 
 /* A few numbers, each over its name: a grid that fills the width it is given. */
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 14px 24px; }
@@ -429,6 +461,9 @@ label > .label { margin-bottom: 6px; }
 .rest ul { display: flex; flex-direction: column; }
 .rest-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--ke-line); color: var(--ke-text-2); font-size: var(--ke-size-secondary); }
 .rest-title { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+/* The line the sentence about a mark led to (internal-qa#145): the calm fill of the open row, at any width, for as long as
+   the line has the keyboard. Nothing moves. */
+.rest-line[data-found] { background: var(--ke-quiet); box-shadow: -10px 0 0 var(--ke-quiet), 10px 0 0 var(--ke-quiet); color: var(--ke-text); }
 .pager { padding-top: 16px; border-top: 1px solid var(--ke-line); font-size: var(--ke-size-secondary); }
 
 /* ---------------------------------------------------------------- notes */
@@ -669,6 +704,29 @@ button.btn[aria-busy="true"]::after, button.link[aria-busy="true"]::after { cont
 /* The opened month: paging with the month's name between, and one line that names a day. */
 .month-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .month-nav h1 { margin: 0; text-align: center; flex: 1 1 auto; }
+/* An English month name stays one whole word (web#70). The page sets overflow-wrap: anywhere (.main), which the
+   heading inherits; that let the row squeeze it to a letter's width, and at 412 px "November 2026" came out as
+   "Novem / ber / 2026". Now the name is never split, and the year may take a second line. The two English paging
+   labels are long, though: with "September" between them the row needs 427 px, and a phone does not have that
+   (328 at 360 px), nor does the narrowest list column of a wide screen. So where the row is narrower than 460 px
+   the heading takes a line of its own above the two controls. Should the three still not fit on one line (a wider
+   typeface), a control goes to the next line: nothing is split and nothing reaches past the edge.
+   Chinese is as it was: its labels are short, and every rule here is for English only. */
+.month-nav:lang(en) { container-type: inline-size; flex-wrap: wrap; }
+.month-nav:lang(en) h1 { overflow-wrap: normal; flex-basis: 0; }
+@container (width < 460px) {
+  .month-nav:lang(en) h1 { order: -1; flex-basis: 100%; }
+}
+/* A Chinese month name goes to a second line only between the year and the month (web#72). It is written without
+   spaces, "2026年11月", and a line may end between any two of its characters: at 360 px ten of the twelve months came
+   out as "2026年11 / 月". The page writes the name in two pieces, "2026年" and "11月" (`monthPieces`), and a piece is
+   never split. The heading still gets what the two controls leave it: at 412 px the name is one line, at 360 px it is
+   "2026年 / 11月". Its flex-basis is 0 for the same reason as in English: whether the row fits is asked of the wider
+   piece, not of the whole name. Should even that not fit beside the two controls (a wider typeface on a 320 px
+   screen), a control goes to the next line: nothing is split and nothing reaches past the edge. */
+.month-nav:lang(zh) { flex-wrap: wrap; }
+.month-nav:lang(zh) h1 { flex-basis: 0; }
+.month-nav .month-piece { white-space: nowrap; }
 .month-nav .btn[aria-disabled="true"] { opacity: 0.45; cursor: default; pointer-events: none; }
 .cal-large .cal-day:focus-visible { outline: none; border-color: var(--ke-text); }
 .cal-large span.cal-day:not(.mark-future):hover { border-color: var(--ke-line); }
@@ -716,8 +774,6 @@ button.btn[aria-busy="true"]::after, button.link[aria-busy="true"]::after { cont
   .month-body { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px 36px; width: 100%; }
   .month-body .stats { flex: 1 1 200px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rest-rows a { color: inherit; }
-  .rest-rows a.row:hover .title-clip { text-decoration: underline; text-underline-offset: 3px; }
-  .rest-rows .row { gap: 16px; }
   /* A queue entry in the panel: the whole row is its link. */
   .rest-rows > .queue-line { padding: 0; }
   .rest-rows > .queue-line > a { display: flex; padding: 14px 0; text-decoration: none; }

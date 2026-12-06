@@ -1,15 +1,20 @@
+import { useRef } from "preact/hooks";
 import { api } from "../api";
 import { AnalysisCard, WaitingRow, itemActions } from "../components/Cards";
 import { calendarHref } from "../calendar-link";
 import { CalendarDots } from "../components/CalendarDots";
 import { Inbox } from "../components/Inbox";
+import { InstallCard } from "../components/InstallEntry";
 import { AccountLink, HelpLinks, PageHead } from "../components/Shell";
 import { Start } from "./StartPage";
 import { opens } from "../components/Split";
 import { Loading } from "../components/ui";
+import { inToday } from "../destination";
+import { listReadFor } from "../front";
 import { t } from "../i18n";
-import { useLoad, useWatch } from "../lib";
-import { emptyToday, type CalendarState } from "../today-empty";
+import { useFront, useLoad, useWatch } from "../lib";
+import { useDestinations, useShown } from "../shown";
+import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
 import { refresh } from "../session";
 import type { Item } from "../types";
 import { useStore } from "../store";
@@ -19,12 +24,21 @@ const newest = (a: { created_at: string }, b: { created_at: string }) => (a.crea
 /** `selected` is the item open in the panel beside the list (wide screens). */
 export function Today({ selected }: { selected?: string }) {
   const tick = useStore(refresh);
-  const items = useLoad(api.today, [tick]);
+  // How many refreshes of the page this list raised itself for a list it had just read at a coming back (`told`, below).
+  // The list is not read again for those: the read that raised it is the list, and a second read that failed took it away
+  // again and showed an error for it (QA on web#140). Every other refresh reads the list, and shows a failure, as before.
+  const own = useRef(0);
+  const items = useLoad(api.today, [tick - own.current]);
   // The calendar answers for the load it was asked in (`tick`): what an older load found is shown, but it does not
   // decide what the empty list means (QA #44).
   const calLoad = useLoad(async () => ({ tick, calendar: await api.calendar() }), [tick]);
   const cal = { data: calLoad.data?.calendar, reload: calLoad.reload };
   const calendar: CalendarState = calLoad.data?.tick === tick ? "ready" : calLoad.error ? "failed" : "pending";
+  // How many were saved today: the number the totals line shows (`saved_today` of the status), asked in the same load as the
+  // list and the calendar and held to the calendar's rule, so an answer to an older load does not decide either (web#66).
+  const savedLoad = useLoad(async () => ({ tick, status: await api.status() }), [tick]);
+  const saved: LoadState = savedLoad.data?.tick === tick ? "ready" : savedLoad.error ? "failed" : "pending";
+  const savedToday = saved === "ready" ? savedLoad.data!.status.saved_today : 0;
   // An action shows at once: the card leaves the list before the core has answered.
   const act = itemActions(items.reload, (id, change) => {
     if (items.data) items.set(items.data.map((i) => (i.id === id ? { ...i, ...change } : i)));
@@ -38,11 +52,23 @@ export function Today({ selected }: { selected?: string }) {
   const waiting = all.filter((i) => !i.analysis).sort(newest);
   // What was handled is still here, one line each, until the daily digest takes it into its rest.
   const handled = all.filter((i) => i.analysis && (i.signal || i.in_queue));
+  // An item of this list that is marked, here or in the panel beside it, is found in that group from then on: the list says
+  // so to whoever marks it, and when the group's name is pressed in the sentence about the mark, the group opens here and
+  // the item's row is brought into view (internal-qa#145). On a wide screen too this is the one place the group is listed
+  // (internal-qa#146): the column beside Today only counts it.
+  useDestinations((id) => inToday(items.data, id));
+  const handledBox = useRef<HTMLDetailsElement>(null);
+  useShown("handled", (id) => handled.some((i) => i.id === id), handledBox, (id) => `[data-handled="${CSS.escape(id)}"]`);
   // Once today's daily digest is written, what was saved today is in it and no longer listed
   // here. Say so instead of "nothing saved" (QA #44), and say nothing about it until the calendar has answered.
   const inDigest = calendar === "ready" && !!cal.data?.days.find((d) => d.day === cal.data!.today)?.has_digest;
   const fresh = !!items.data && calendar === "ready" && !!cal.data && all.length === 0 && !inDigest && cal.data.counts.saved === 0 && !cal.data.previous_month;
-  const empty = emptyToday({ analyses: analyses.length, waiting: waiting.length, all: all.length, calendar, inDigest, fresh });
+  const empty = emptyToday({ analyses: analyses.length, waiting: waiting.length, all: all.length, calendar, inDigest, fresh, saved, savedToday });
+  // "Could not be read" is said for the calendar or for the day's count: trying again asks whichever did not answer.
+  const retry = () => {
+    if (calendar === "failed") cal.reload();
+    if (saved === "failed") savedLoad.reload();
+  };
   const count = (n: number) => ` · ${t("today.n", { n })}`;
   // While items wait, the list asks again quietly; an analysis that lands moves its item up
   // into the analyses without a reload (QA #26). The panel and the status bar are told.
@@ -61,6 +87,23 @@ export function Today({ selected }: { selected?: string }) {
   // brings the list back, clears the error and tells the column beside Today (`landed`: an answer after none).
   // Never on together with the one above: a failed read has no list.
   useWatch(!!items.error, askAgain);
+  // With a list on the page and nothing in it waiting, neither ask above is on: what was saved from another app while this
+  // page was behind it was not on the list until the page was loaded again (web#137). So each time the page comes back to
+  // the front it asks for the list once, quietly: nothing says "loading", and what is typed or open stays as it is.
+  // This ask IS silent when it fails (coming back with no network): the list from before stays and no error is shown. Until
+  // now nothing asked about that list at all, so nothing is kept on the page that would have been taken away before.
+  // A list that differs from the one shown is news for the whole page: the status line, the calendar and the column beside
+  // Today ask again with it (`refresh`), as they do after a save made here. The list is the one thing not asked for again
+  // at that refresh: this page keeps the one it has just read (`own`), and the column beside it is handed the same one
+  // (`listReadFor`). One coming back is one read of the list, whatever it finds.
+  // Never on together with the two above: each of them asks at a coming back itself, and shows a failure (QA #116).
+  const told = (next: Item[]) => {
+    const at = refresh.get() + 1;
+    own.current++;
+    listReadFor(at, next);
+    refresh.set(at);
+  };
+  useFront(!!items.data && waiting.length === 0, () => items.poll(told));
 
   return (
     <div class="page today">
@@ -71,6 +114,8 @@ export function Today({ selected }: { selected?: string }) {
           </a>
         )}
       </PageHead>
+      {/* On a phone: the way to put saving into its Share menu, until it is closed or done. */}
+      <InstallCard />
       {!items.data ? (
         <Loading error={items.error} />
       ) : (
@@ -86,18 +131,18 @@ export function Today({ selected }: { selected?: string }) {
           {empty === "unknown" && (
             <p class="sentence" role="status" data-testid="today-empty-unknown">
               {t("today.unknown")}{" "}
-              <button class="link" type="button" onClick={cal.reload}>
+              <button class="link" type="button" onClick={retry}>
                 {t("today.unknown_retry")}
               </button>
             </p>
           )}
-          {(empty === "all_done" || empty === "in_digest" || empty === "nothing") && (
+          {(empty === "all_done" || empty === "in_digest" || empty === "nothing" || empty === "none_left") && (
             <p class="sentence" data-testid="today-empty">
               {empty === "all_done" ? t("today.all_done") : empty === "in_digest" ? (
                 <>
                   {t("today.in_digest")} <a href="/digest">{t("today.open_digest")}</a>
                 </>
-              ) : t("today.nothing")}
+              ) : empty === "none_left" ? t("today.none_left") : t("today.nothing")}
             </p>
           )}
           {analyses.length > 0 && (
@@ -128,7 +173,7 @@ export function Today({ selected }: { selected?: string }) {
           )}
           {handled.length > 0 && (
             <section data-part="handled">
-              <details class="rest handled">
+              <details class="rest handled" ref={handledBox}>
                 <summary class="label">{t("today.handled_n", { n: handled.length })}</summary>
                 <ul>
                   {handled.map((i) => (

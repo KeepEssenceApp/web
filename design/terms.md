@@ -34,6 +34,7 @@
 | 不感兴趣 | Not interested |
 | 看过了 | Seen |
 | 挽回 | Restore |
+| 今天处理过的 | Handled today |
 | 收藏 | Keep |
 | 读了，晚安 | Read. Good night |
 | 总结 | Summary |
@@ -49,6 +50,9 @@
 | 内置助手 | Built-in assistant |
 | 接入一个助手 | Connect an assistant |
 | 接入地址 | Connect address |
+| 接入凭据 | Connect credential |
+| 创建接入凭据 | Create a connect credential |
+| 只显示这一次 | Shown only this once |
 | 定时型 / 对话型 | Scheduled / Chat |
 | 规则 | Rules |
 | 设备 | Devices |

@@ -92,10 +92,40 @@ node dev/shots.mjs
 
 ```
 npm run build        # 产物在 dist/
-npx wrangler deploy  # 只有静态文件的 Worker：keepessence-web，带单页回退
 ```
 
-这个 Worker 没有路由。核心独占域名，把不是接口的请求经 service binding 转过来（决定 D4）。部署要 Cloudflare 的凭据，放在环境变量里，不进仓库。用令牌（不是 `wrangler login`）部署时要两个变量：`CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID`，原因见 `docs/pitfalls.md` 的「部署」。
+`dist/version.json` 写着这份产物是哪个版本、哪个提交：`{"name":"keepessence-web","version":"<版本>","commit":"<提交号>"}`。发版时两样由发版的那一步经环境变量 `KE_VERSION`、`KE_COMMIT` 给；本地构建没有这两个变量，版本是 `0.0.0-development`，提交是空的。里面不写时间。
+
+线上的网页由 core 的服务器从一个目录直接发，不再部署到 Cloudflare 的 Worker。
+
+发版时 CI 构建产物并挂到 GitHub Release：`main` 上的检查通过之后，版本号算出来、tag 还没打的时候，`dev/release-tarball.mjs` 按这个版本号构建、打包、检查，检查不过就不发。每个 Release 带两个附件：
+
+| 附件 | 内容 |
+|---|---|
+| `keepessence-web-v<版本>.tar.gz` | `dist/` 里的全部文件。解开就是 `index.html`、`version.json`、`assets/` 这些，外面不套目录 |
+| `keepessence-web-v<版本>.tar.gz.sha256` | 上面那个文件的 sha256，一行，`sha256sum` 的格式 |
+
+下载之后校验 sha256（两个文件放在同一个目录里）：
+
+```
+sha256sum -c keepessence-web-v<版本>.tar.gz.sha256     # 没有 sha256sum 的 macOS：shasum -a 256 -c keepessence-web-v<版本>.tar.gz.sha256
+```
+
+要连包里的内容一起核对（`version.json` 的版本和提交、`index.html` 引用的文件都在包里）：
+
+```
+node dev/release-tarball.mjs --check keepessence-web-v<版本>.tar.gz <版本> [<提交号>]
+```
+
+上线是服务器按 tag 下载这两个文件、校验后切换，由后端这边安排。**合并和发 tag 不等于上线。** 线上是哪个版本，读 `/version.json`。
+
+改了构建或打包之后先在本地演练一遍，只构建、打包、检查，不打 tag、不发布：
+
+```
+node dev/release-tarball.mjs 1.2.3     # 在仓库根目录留下 keepessence-web-v1.2.3.tar.gz 和它的 .sha256
+```
+
+同一个提交打两次，两个文件每个字节都一样（文件按路径排序，时间是 0，属主是 0:0，gzip 头里不写文件名和时间）。
 
 ## 先读
 

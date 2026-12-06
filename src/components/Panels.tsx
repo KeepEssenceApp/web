@@ -3,8 +3,9 @@
 import { useEffect, useRef } from "preact/hooks";
 import { api } from "../api";
 import { markedDay, needsReread, type DigestHistory } from "../digest-days";
+import { listOf } from "../front";
 import { dayName, monthName, t } from "../i18n";
-import { useLoad } from "../lib";
+import { useLoad, useTodayReading } from "../lib";
 import { go } from "../router";
 import { openDigest, refresh } from "../session";
 import { useStore } from "../store";
@@ -61,13 +62,22 @@ export function MonthPanel({ cal, from }: { cal: Calendar; from: CalendarFrom })
   );
 }
 
-/** Today with nothing open: today's numbers, the month, and what was handled today. */
+/**
+ * Today with nothing open: today's numbers and the month. What was handled today is counted here and listed once, in the
+ * list's own group beside this column: listed here too, every handled item stood on the screen twice (internal-qa#146).
+ *
+ * How many were saved today, how many wait, and the month are the page's one reading of them, the one the status line
+ * shows as well: after a save the line, these numbers and the month change in the same drawing (internal-qa#49).
+ */
 export function TodayRest() {
   const tick = useStore(refresh);
-  const status = useLoad(api.status, [tick]);
-  const cal = useLoad(() => api.calendar(), [tick]);
-  const items = useLoad(api.today, [tick]);
-  if (!status.data || !cal.data || !items.data) return <div class="page"><Loading error={status.error ?? cal.error ?? items.error} /></div>;
+  const { status, calendar: cal } = useTodayReading(tick);
+  // The list is read here at every refresh but one: the refresh Today raises for a list it has just read at a coming back
+  // (web#137) comes with that list, and a second read of it that failed put an error in this column's place (QA on
+  // web#140). Only a refresh that comes while this column is on the page: the read it starts with is always its own.
+  const opened = useRef(tick);
+  const items = useLoad(async () => (tick === opened.current ? undefined : listOf(tick)) ?? api.today(), [tick]);
+  if (!status?.data || !cal?.data || !items.data) return <div class="page"><Loading error={status?.error ?? cal?.error ?? items.error} /></div>;
   const s = status.data;
   const analysed = items.data.filter((i) => i.analysis);
   const handled = analysed.filter((i) => i.signal || i.in_queue);
@@ -86,21 +96,6 @@ export function TodayRest() {
         />
       </section>
       <MonthPanel cal={cal.data} from="today" />
-      {handled.length > 0 && (
-        <section aria-label={t("rest.handled")} data-testid="rest-handled">
-          <h2 class="label">{t("today.handled_n", { n: handled.length })}</h2>
-          <ul class="rows rest-rows">
-            {handled.map((i) => (
-              <li key={i.id}>
-                <a class="row spread" href={`/item/${i.id}`} data-handled={i.id}>
-                  <span class="title-clip" title={i.title}>{i.title}</span>
-                  <span class="quiet small nowrap">{i.in_queue ? t("digest.in_queue") : i.signal === "not_interested" ? t("action.not_interested") : t("action.seen")}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
     </div>
   );
 }
