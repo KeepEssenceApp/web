@@ -712,6 +712,8 @@ export function SavedAfterAllow({ since, title, children }: { since: string; tit
       {found.kind === "saved" && <p class="install-item" data-testid="approve-saved-item">{nameOf(found.item)}</p>}
       {/* The shortcut was handed no link and saved the screen instead: said by the kind of the item that came in. */}
       {found.kind === "saved" && savedScreen(found.item) && <p class="quiet small" data-testid="approve-saved-screen">{t("install.saved_screen")}</p>}
+      {/* Said here once, on the page, and no longer by the shortcut: from now on saving stays in the app it was done in (web#146). */}
+      <p class="sentence" data-testid="approve-saved-stay">{t("install.saved_stay")}</p>
       <a class="btn install-button" href="/" data-testid="approve-see">{t("install.see")}</a>
     </div>
   );
