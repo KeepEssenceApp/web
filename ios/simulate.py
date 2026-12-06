@@ -216,6 +216,7 @@ class Run:
         self.wrote_after_last_box = False
         self.queue_written_after_a_box = False
         self.had_credential = False
+        self.sent = 0               # requests this run has made so far
 
     def __repr__(self):
         return (f"ended: {self.ended}\n  menus: {self.menus}\n  boxes: {self.boxes}\n  opened: {self.opened}\n"
@@ -240,6 +241,7 @@ class Phone:
         self.boxes_allowed = 1      # boxes a run may show besides the one after a refusal
         self.input_lost = False     # the case where a run the shortcut started on itself got no input
         self.saves_that_fail = {}   # file name → how many times its Save File still ends without a file and without an error
+        self.put_before_request = {}  # n → a record another run of the shortcut puts into queue.txt just before this run's n-th request
 
     # --- what a person does
     def share(self, url, **how):
@@ -271,6 +273,11 @@ class Phone:
         return self.run
 
     # --- the files
+    def put(self, line):
+        """Another run of the shortcut, alive at the same time, adds a record to queue.txt."""
+        held = self.read("queue.txt") or f"KE6Q\n{ke.QUEUE_HEAD}\n"
+        self.files[f"{ke.FOLDER}/queue.txt"] = (held.rstrip("\n") + "\n" + line + "\n").encode("utf-8")
+
     def read(self, name):
         data = self.files.get(f"{ke.FOLDER}/{name}")
         return None if data is None else data.decode("utf-8", "replace")
@@ -429,6 +436,9 @@ def execute(phone, nodes, outputs, variables, given, run, nested=False):
             inner = value(p["WFInput"])
             out = inner.get(p["WFDictionaryKey"]) if isinstance(inner, dict) else None
         elif kind == "downloadurl":
+            run.sent += 1
+            if run.sent in phone.put_before_request:
+                phone.put(phone.put_before_request.pop(run.sent))
             if not phone.online:
                 raise Ended("iOS stopped the run: no connection (iPhone's own words)")
             # The one request action: the method is a variable, the body is sent as a file, and a
@@ -975,6 +985,57 @@ def first_use_key_not_saved(core, variant):
     assert phone.files == {} and run.requests == [] and run.opened == [], run
     if variant == "release":
         assert said(run, variant) == [ke.FALLBACK]
+
+
+# A record another run of the shortcut put into queue.txt while this run was between its first read
+# and one of its writes: every write reads the file again right before it and changes only the lines
+# this run dealt with, so that record is still there afterwards (internal-qa#155 c7447009201).
+PUT = f"555000111222333444555666777 share - 0 2026-12-06T09:00 0 - {X}"
+
+
+@case
+def put_in_meanwhile_survives_the_write_after_the_pass(core, variant):
+    """With a permission: X is put in just before this run's save request; the write at the end of the pass keeps it."""
+    phone = allowed_phone(core, variant)
+    phone.put_before_request = {1: PUT}
+    run = phone.share(L)
+    assert core.urls() == sorted([FIRST, L]) and phone.queued() == [X], (core.urls(), phone.records())
+    assert said(run, variant) in ([], None), run.boxes
+    # X goes in with the next thing saved.
+    phone.share(M)
+    assert core.urls() == sorted([FIRST, L, M, X]) and phone.queued() == []
+
+
+@case
+def put_in_meanwhile_survives_the_write_after_a_refusal(core, variant):
+    """「拒绝」 learned at the next run: X is put in just before that run asks the code; taking L out keeps X."""
+    phone = Phone(core, variant)
+    first = phone.share(L, menu=[GO])
+    core.deny(code_of(first))
+    phone.put_before_request = {1: PUT}
+    second = phone.share(M)
+    assert sorted(phone.queued()) == sorted([M, X]), phone.records()
+    # X is under no code: it does not wait for this nod, and the page is told so.
+    assert flags(second).get("keep") == "1", flags(second)
+    core.allow(code_of(second))
+    phone.run_back(code_of(second))
+    assert core.urls() == sorted([M, X]) and phone.queued() == []
+
+
+@case
+def put_in_meanwhile_survives_the_mark_of_the_second_round(core, variant):
+    """The credential is turned back in this run: X is put in just before the request that finds out; the pass's write and the mark's write keep it."""
+    phone = allowed_phone(core, variant)
+    core.revoke_all()
+    phone.put_before_request = {1: PUT}
+    run = phone.share(L)
+    assert sorted(phone.queued()) == sorted([L, X]), phone.records()
+    marks = {line.split(" ")[-1]: line.split(" ")[2] for line in phone.records()}
+    assert marks[L].startswith("n") and marks[X] == "-", marks
+    assert flags(run) == {"again": "1", "keep": "1"}, flags(run)
+    core.allow(code_of(run))
+    phone.run_back(code_of(run))
+    assert core.urls() == sorted([FIRST, L, X]) and phone.queued() == []
 
 
 def main():

@@ -344,9 +344,11 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
         return b.add("documentpicker.open", "File", WFFile=LOCAL_FILES, WFGetFilePath=file_name,
                      WFShowFilePicker=False, WFFileErrorIfNotFound=False)
 
-    def load(label):
+    def load(label, into=None):
+        """A text file of ours as a variable: its text, or — when it is not there. `into` names
+        the variable where the usual one must not be used (see held_queue)."""
         file = open_file(f"{FOLDER}/{label}.txt")
-        held = f"file:{label}"
+        held = into or f"file:{label}"
         b.assign(held, "—")
         with b.when(file):
             b.assign(held, text("￼", file))
@@ -460,10 +462,10 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
             tens = b.replace(tens, "<" + "x" * (10 * n) + ">", str(n))
         return b.val(text("￼￼", tens, ones))
 
-    def write_queue(body_ref, code):
+    def write_queue(body_ref, code, head="队头"):
         """queue.txt as it is to be from now on. Not written (the receipt did not come, or the
         text is longer than one order carries): the run stops before anything is sent."""
-        whole = b.val(compose("KE6Q\n", variable("队头"), "\n", body_ref))
+        whole = b.val(compose("KE6Q\n", variable(head), "\n", body_ref))
         with b.when(b.match(whole, rf"\A[\s\S]{{1,{QUEUE_TEXT}}}\z"), 101):
             stop_unwritten(code)
         # Once more when no receipt came: the first save of all can end without a file when the
@@ -783,16 +785,23 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
         b.assign("以前允许过", "1")
         stage("许可：以前有过，已失效")
 
-    def held_queue():
-        """列: the records queue.txt holds now, read on the spot. What reaches a request or the
-        approval page's address is taken from here, never from what the run has in hand (see the
-        step "save")."""
-        held = load("queue")
-        b.assign("列", "")
+    def held_queue(into="列", head="队头"):
+        """列: the records queue.txt holds now, read on the spot (and 队头, its first line). What
+        reaches a request or the approval page's address is taken from here, never from what the
+        run has in hand (see the step "save"). It is also read right before every write of the
+        queue that comes after a request: the write changes the lines this run dealt with and
+        leaves every other line as the file has it then (c7447009201).
+
+        Read under a look at what this run was handed (the mark of this run's own record), it goes
+        into variables of its own: for iOS everything made inside such a look comes from the app
+        that shared, and 列 is what the requests are made from."""
+        held = load("queue", None if into == "列" else f"file:queue:{into}")
+        b.assign(into, "")
         with b.when(b.match(held, QUEUE)):
+            b.extract(head, held, QUEUE)
             records = b.replace(b.replace(held, QUEUE, "$2"), r"\s+\z", "")
             with b.when(b.match(records, OPERATION)):
-                b.assign("列", compose(records, "\n"))
+                b.assign(into, compose(records, "\n"))
 
     def waiting():
         """The operation keys of the records that wait for a nod now, one blank between them."""
@@ -853,8 +862,10 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
             with b.when(variable("本条键"), 5, "—"):
                 with b.when(b.match(variable("队"), compose("(?m)^", variable("本条键"), " "))):
                     with b.when(b.match(variable("队"), compose("(?m)^", variable("本条键"), r" \S+ n", variable("代"), " ")), 101):
-                        write_queue(b.replace(variable("队"), compose("(?m)^(", variable("本条键"), r" \S+) \S+ "),
-                                              compose("$1 n", variable("代"), " ")), "mark_not_written")
+                        b.assign("标头", QUEUE_HEAD)
+                        held_queue("标列", "标头")
+                        write_queue(b.replace(variable("标列"), compose("(?m)^(", variable("本条键"), r" \S+) \S+ "),
+                                              compose("$1 n", variable("代"), " ")), "mark_not_written", "标头")
                         stage("这一条记上：等点头")
             pair = load("approval")
             with b.when(variable("授权回跳"), 4, "1"):
@@ -934,6 +945,8 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
             held_queue()
             b.assign("队", text("￼", variable("列")))
             b.assign("待办", text("￼", variable("列")))
+            # The keys of the records this pass deals with, as the alternatives of a pattern.
+            b.set("经手", b.replace(variable("列"), rf"(?m)^({OPERATION}) [^\n]*\n?", "|$1"))
             b.assign("留", "")
             b.assign("败", "")
             b.assign("盖图", "")
@@ -1033,7 +1046,8 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
                         # noted under this code (a screen: its picture too), nothing else. A
                         # marked record that is not under this code stays.
                         stage("许可：这个码被拒绝了")
-                        b.assign("筛", text("￼", variable("队")))
+                        held_queue()
+                        b.assign("筛", text("￼", variable("列")))
                         b.assign("留", "")
                         b.assign("清", "")
                         b.assign("剩", "")
@@ -1196,7 +1210,12 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
         with step("wrap"):
             # Everything this pass decided goes into one write, then the pictures that are done with.
             with b.when(variable("动"), 4, "1"):
-                write_queue(b.val(compose(variable("留"), variable("败"))), "queue_not_written")
+                # Read again right before the write. A line this pass did not deal with (another
+                # run of the shortcut put it there meanwhile) stays as it is, behind what is kept
+                # and before what failed.
+                held_queue()
+                others = b.replace(variable("列"), compose("(?m)^(?:x", variable("经手"), r") [^\n]*\n?"), "")
+                write_queue(b.val(compose(variable("留"), others, variable("败"))), "queue_not_written")
             with b.repeat(10):
                 picture = pop("盖图")
                 with b.when(b.match(picture, rf"\A{PICTURE}\z")):
