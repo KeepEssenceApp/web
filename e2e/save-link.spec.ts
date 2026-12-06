@@ -9,6 +9,9 @@ test.skip(!FAKE, "needs the fake core's hooks");
 const e = encodeURIComponent;
 const link = (u: string, t?: string, x?: string) => `/save#u=${e(u)}${t ? `&t=${e(t)}` : ""}${x ? `&x=${e(x)}` : ""}&s=sc`;
 const result = (page: Page) => page.getByTestId("save-link-result");
+/** The sentence that stands where "Go back" is not offered. */
+const stay = (page: Page) => page.getByTestId("save-link-stay");
+const STAY = "这一页可以关掉了。";
 
 test.beforeEach(async ({ request }) => reset(request));
 
@@ -74,6 +77,9 @@ test("Undo deletes the item this opening saved, and a reload does not save it ba
   await page.getByTestId("save-link-save-back").click();
   await expect(result(page)).toHaveAttribute("data-state", "saved");
   await expect(page.getByTestId("save-link-name")).toHaveText("To be undone");
+  // It came with a title, and still has it after "Save it back": the way back is offered again.
+  await expect(page.getByTestId("save-link-back")).toBeVisible();
+  await expect(stay(page)).toHaveCount(0);
   const s = await state(request);
   expect(s.counts.items).toBe(before + 1);
   expect(s.last_saved).toMatchObject({ url: "https://example.com/save-by-link/undo", title: "To be undone", entry: "save-link-sc" });
@@ -113,6 +119,88 @@ test("Go back: a tab that was opened for this page closes; a saved text has no s
   await expect(result(page)).toHaveAttribute("data-state", "saved");
   await expect(page.getByTestId("save-link-undo")).toBeVisible();
   await expect(page.getByTestId("save-link-back")).toHaveCount(0);
+  await expect(stay(page)).toHaveText(STAY);
+});
+
+test("Go back is offered only for a link that came with a title; without one there is no such button, and one sentence under the name and the host says the page can be closed", async ({ page, context }) => {
+  await signIn(page);
+  await page.addInitScript(() => (window.close = () => undefined));
+  const ids = (of: Page) => of.locator(".save-link-acts > *").evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
+  // With `t=`: the button, and not the sentence. Saved now, after a reload, and saved before in another tab.
+  await page.goto(link("https://example.com/save-by-link/titled", "With a title"));
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  expect(await ids(page)).toEqual(["save-link-back", "save-link-undo", "save-link-today"]);
+  await expect(stay(page)).toHaveCount(0);
+  await page.reload();
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  await expect(page.getByTestId("save-link-back")).toBeVisible();
+  await expect(stay(page)).toHaveCount(0);
+  const titledAgain = await context.newPage();
+  await titledAgain.goto(link("https://example.com/save-by-link/titled", "With a title"));
+  await expect(result(titledAgain)).toHaveAttribute("data-state", "duplicate");
+  expect(await ids(titledAgain)).toEqual(["save-link-back", "save-link-today"]);
+  await expect(stay(titledAgain)).toHaveCount(0);
+
+  // Without `t=`, and with an empty one: no button, the sentence, under the name and the host and above what can be pressed.
+  for (const to of [link("https://example.com/save-by-link/untitled"), `/save#u=${e("https://example.com/save-by-link/untitled-empty")}&t=&x=&s=sc`]) {
+    const plain = await context.newPage();
+    await plain.addInitScript(() => (window.close = () => undefined));
+    await plain.goto(to);
+    await expect(result(plain), to).toHaveAttribute("data-state", "saved");
+    expect(await ids(plain), to).toEqual(["save-link-undo", "save-link-today"]);
+    await expect(stay(plain), to).toHaveText(STAY);
+    await expect(stay(plain)).toHaveClass(/small/);
+    expect(await stay(plain).locator("*").count()).toBe(0);
+    const order = await plain.evaluate(() => {
+      const y = (id: string) => document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect().top;
+      return [y("save-link-name"), y("save-link-host"), y("save-link-stay"), y("save-link-undo")];
+    });
+    expect([...order].sort((a, b) => a - b), to).toEqual(order);
+    expect(new Set(order).size).toBe(4);
+    // It is there after a reload too, and the way to Today and "Undo" are as they were.
+    await plain.reload();
+    await expect(stay(plain), to).toHaveText(STAY);
+    await expect(plain.getByTestId("save-link-back")).toHaveCount(0);
+    await plain.close();
+  }
+  // Saved before, without a title: the same.
+  const plainAgain = await context.newPage();
+  await plainAgain.goto(link("https://example.com/save-by-link/untitled"));
+  await expect(result(plainAgain)).toHaveAttribute("data-state", "duplicate");
+  expect(await ids(plainAgain)).toEqual(["save-link-today"]);
+  await expect(stay(plainAgain)).toHaveText(STAY);
+  await expect(plainAgain.getByTestId("save-link-host")).toHaveText("example.com");
+
+  // Taken back, the screen is about that: neither the button nor the sentence. Saved back, the sentence again.
+  const undone = await context.newPage();
+  await undone.addInitScript(() => (window.close = () => undefined));
+  await undone.goto(link("https://example.com/save-by-link/untitled-undo"));
+  await expect(stay(undone)).toHaveText(STAY);
+  await undone.getByTestId("save-link-undo").click();
+  await expect(result(undone)).toHaveAttribute("data-state", "undone");
+  await expect(stay(undone)).toHaveCount(0);
+  await undone.getByTestId("save-link-save-back").click();
+  await expect(result(undone)).toHaveAttribute("data-state", "saved");
+  await expect(stay(undone)).toHaveText(STAY);
+  await expect(undone.getByTestId("save-link-back")).toHaveCount(0);
+});
+
+test("a tab that kept a saved link from before the page knew of titles: no Go back, and the sentence", async ({ page }) => {
+  await signIn(page);
+  await page.addInitScript(() => (window.close = () => undefined));
+  await page.goto(link("https://example.com/save-by-link/kept-before", "Kept before"));
+  await expect(page.getByTestId("save-link-back")).toBeVisible();
+  // The record as an older page wrote it: the same, without the field.
+  await page.evaluate(() => {
+    const r = JSON.parse(sessionStorage.getItem("ke.save-link")!);
+    delete r.result.titled;
+    sessionStorage.setItem("ke.save-link", JSON.stringify(r));
+  });
+  await page.reload();
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  await expect(page.getByTestId("save-link-name")).toHaveText("Kept before");
+  await expect(page.getByTestId("save-link-back")).toHaveCount(0);
+  await expect(stay(page)).toHaveText(STAY);
 });
 
 /** Opens the address in a tab of its own, as the shortcut does: a tab the browser lets the page close. */
@@ -704,7 +792,8 @@ for (const width of [320, 375]) {
       await page.setViewportSize({ width, height: 700 });
       await signIn(page);
       await page.evaluate((l) => localStorage.setItem("ke.lang", l), lang);
-      await page.route("**/v1/devices/me", async (route) => {
+      // For every tab of this test: the ones opened further down are in the account's language too.
+      await page.context().route("**/v1/devices/me", async (route) => {
         const res = await route.fetch();
         const me = await res.json();
         await route.fulfill({ response: res, json: { ...me, user: { ...me.user, lang } } });
@@ -730,7 +819,20 @@ for (const width of [320, 375]) {
       await other.setViewportSize({ width, height: 700 });
       await other.goto(link(`https://example.com/${"averylongpathsegmentwithoutanybreak".repeat(6)}`));
       await expect(result(other)).toHaveAttribute("data-state", "duplicate");
+      // It came without a title: no "Go back", and the sentence in its place, which fits too.
+      await expect(other.getByTestId("save-link-back")).toHaveCount(0);
+      await expect(stay(other)).toHaveText(lang === "zh" ? STAY : "You can close this page.");
       expect(await other.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      // Saved now without a title: the sentence with "Undo" and Today under it.
+      const plain = await page.context().newPage();
+      await plain.addInitScript(() => (window.close = () => undefined));
+      await plain.setViewportSize({ width, height: 700 });
+      await plain.goto(link(`https://example.com/untitled/${"averylongpathsegmentwithoutanybreak".repeat(6)}`));
+      await expect(result(plain)).toHaveAttribute("data-state", "saved");
+      await expect(plain.getByTestId("save-link-back")).toHaveCount(0);
+      await expect(stay(plain)).toHaveText(lang === "zh" ? STAY : "You can close this page.");
+      expect(await plain.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      if (process.env.SHOTS && test.info().project.name === "phone") await plain.screenshot({ path: `${process.env.SHOTS}/${width}-${lang}-18-saved-no-title.png` });
     });
   }
 }
@@ -944,6 +1046,9 @@ test("nothing came: Paste and save is the main button; pressed, the address on t
   await expect(result(page)).toHaveText("剪贴板里的链接已存入");
   await expect(page.getByTestId("save-link-name")).toHaveText("example.com/save-by-link/pasted?a=1#part");
   await expect(host(page)).toHaveText("example.com");
+  // Pasted here: there is no page that was being read to go back to, so no "Go back", and the sentence instead.
+  await expect(page.getByTestId("save-link-back")).toHaveCount(0);
+  await expect(stay(page)).toHaveText(STAY);
   await expect(page).toHaveURL(/\/save$/);
   expect(await reads(page)).toBe(1);
   expect(sent).toEqual([{ kind: "link", url: "https://example.com/save-by-link/pasted?a=1#part", entry: "save-link-sc" }]);
@@ -952,6 +1057,8 @@ test("nothing came: Paste and save is the main button; pressed, the address on t
   // One save: a reload shows it and neither reads the clipboard nor sends anything.
   await page.reload();
   await expect(result(page)).toHaveText("剪贴板里的链接已存入");
+  await expect(page.getByTestId("save-link-back")).toHaveCount(0);
+  await expect(stay(page)).toHaveText(STAY);
   expect(await reads(page)).toBe(0);
   expect(sent).toHaveLength(1);
 
@@ -960,6 +1067,8 @@ test("nothing came: Paste and save is the main button; pressed, the address on t
   expect((await state(request)).counts.items).toBe(before);
   await page.getByTestId("save-link-save-back").click();
   await expect(result(page)).toHaveText("剪贴板里的链接已存入");
+  await expect(page.getByTestId("save-link-back")).toHaveCount(0);
+  await expect(stay(page)).toHaveText(STAY);
   expect(sent).toHaveLength(2);
   expect((await state(request)).counts.items).toBe(before + 1);
 });
@@ -984,6 +1093,7 @@ test("Paste and save: the first address in a piece of text is the link and the t
   await expect(second.getByTestId("save-link-name")).toHaveText("第一行");
   await expect(second.getByTestId("save-link-cut")).toHaveText("文字比较长，只存了前 2000 字。");
   await expect(second.getByTestId("save-link-back")).toHaveCount(0);
+  await expect(stay(second)).toHaveText(STAY);
   const s = await state(request);
   expect(s.last_saved).toMatchObject({ kind: "text", url: null, entry: "save-link" });
   expect(s.last_saved.text).toHaveLength(2000);
