@@ -41,8 +41,8 @@ const STAY = "以后在哪儿存，就留在哪儿，不打断你。存好的都
 /** Installing again, inside "can't install it?" on the late card: for someone whose Shortcuts app does not have it. */
 const AGAIN = "快捷指令里确实没有它，再装一次。";
 /** On a phone that has it (web#142): no button; installing again is this one line, inside the fold, which there asks "having trouble?". */
-const REINSTALL = "需要重装？先在「快捷指令」里把旧的那条删掉，再装一次。";
-const REINSTALL_EN = "Need to reinstall? First delete the old one in the Shortcuts app, then install it again.";
+const REINSTALL = "需要重装？先打开「快捷指令」，把名字以「存入 KeepEssence」开头的都删掉（带数字的也删），再装一次。";
+const REINSTALL_EN = "Need to reinstall? First open the Shortcuts app and delete every shortcut whose name starts with “存入 KeepEssence” (the numbered ones too), then install it again.";
 /** The last line of that fold, before a press and after it: the way to tell us. Not "still can't install it?": the phone has it. */
 const READY_MORE = "没解决？告诉我们";
 const READY_MORE_EN = "Still stuck? Tell us.";
@@ -75,8 +75,8 @@ const standingPart = async (page: Page, haveIt = HAVE_IT, asks = ASKS) => {
 const TAP_TITLE = "点了「安装到 iPhone」没反应";
 const TAP = "没反应？点下面的「下载安装文件」，然后点地址栏旁的下载箭头，再点刚下载的那一个。";
 const TAP_ONLY = "点地址栏旁的下载箭头，再点刚下载的那一个。";
-const EMPTY_TITLE = "打开后只看到空的「快捷指令」列表";
-const EMPTY = "没装上，不是你点错了。回到 Safari，点地址栏旁的下载箭头，再点一次刚才那个文件就好，不用重新下载。";
+const EMPTY_TITLE = "打开了「快捷指令」，却没问你要不要添加";
+const EMPTY = "先在列表里找一下「存入 KeepEssence」。有，就是已经装好了，不用再装，在任何 App 里点分享、选它就行。";
 const MORE = "还是装不上？告诉我们";
 const tapPart = (page: Page) => page.getByTestId("install-card").getByTestId("install-help-tap");
 /** This device was told to have the iPhone's card on Today (a device that was told nothing has none). */
@@ -271,14 +271,14 @@ test.describe("on an iPhone", () => {
     await expect(card(page).getByTestId("install-main")).toHaveText("安装到 iPhone");
     expect(asked).toBe(0);
     await expect(page.getByTestId("install-moment")).toHaveCount(0);
-    await expect(page.locator(".page.today")).not.toContainText("已经装好");
+    await expect(page.locator(".page.today")).not.toContainText("这部手机已经装好");
 
     await page.goto("/account");
     const part = page.getByTestId("install-section");
     await expect(part.getByTestId("install-main")).toHaveText("安装到 iPhone");
     await expect(part.locator(".install-pitch")).toHaveText(PITCH);
     await expect(part.getByTestId("install-ready")).toHaveCount(0);
-    await expect(part).not.toContainText("已经装好");
+    await expect(part).not.toContainText("这部手机已经装好");
   });
 
   test("this phone has seen an item come in through the Share menu: Today has no card, and Account says this phone has it and when the shortcut last saved, with no button; installing again is one line inside \"having trouble?\", and only a press of it downloads; the fold's last line, before the press and after it, is the way to tell us; no list of devices", async ({ page }) => {
@@ -288,7 +288,7 @@ test.describe("on an iPhone", () => {
     const last = used.toISOString();
     const shanghai = (d: Date, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Shanghai", hourCycle: "h23", ...o }).format(d);
     const sameDay = shanghai(used, { dateStyle: "short" }) === shanghai(new Date(), { dateStyle: "short" });
-    const said = `这部手机已经装好，最近一次存入是${sameDay ? "今天" : "昨天"} ${shanghai(used, { hour: "2-digit", minute: "2-digit" })}。`;
+    const said = `这部手机已经装好，不用再装。最近一次存入是${sameDay ? "今天" : "昨天"} ${shanghai(used, { hour: "2-digit", minute: "2-digit" })}。`;
     await withShortcut(page, () => last);
     await page.addInitScript(() => localStorage.setItem("ke.install.saved", "1"));
     await signIn(page);
@@ -450,7 +450,7 @@ test.describe("on an iPhone", () => {
     const res = await request.post("/__test/set-tier", { data: { tier: "read" }, headers: { Authorization: `Bearer ${await credentialOf(page)}` } });
     expect(res.ok()).toBe(true);
     await page.goto("/account");
-    await expect(page.getByTestId("install-section").getByTestId("install-ready")).toHaveText("这部手机已经装好。");
+    await expect(page.getByTestId("install-section").getByTestId("install-ready")).toHaveText("这部手机已经装好，不用再装。");
   });
 
   /** Presses the card's button, which keeps on the device when it was pressed. */
@@ -924,8 +924,8 @@ test.describe("on an iPhone", () => {
     await expect(card(page).locator(".install-title")).toHaveText("Once it’s installed, save your first one");
     await expect(tapPart(page).locator("h3")).toHaveText("Tapped “Install on iPhone” and nothing happened");
     await expect(tapPart(page).locator("p")).toHaveText("Tap the download arrow next to the address bar, then open the file you just downloaded.");
-    await expect(card(page).getByTestId("install-help-empty").locator("h3")).toHaveText("It opened to an empty Shortcuts list");
-    await expect(card(page).getByTestId("install-help-empty").locator("p")).toHaveText("It didn’t install, and it’s nothing you did. Go back to Safari, tap the download arrow next to the address bar, and tap that same file again. There’s no need for a second download.");
+    await expect(card(page).getByTestId("install-help-empty").locator("h3")).toHaveText("Shortcuts opened, but didn’t ask to add anything");
+    await expect(card(page).getByTestId("install-help-empty").locator("p")).toHaveText("First look for “存入 KeepEssence” in the list. If it’s there, it’s already installed, and there’s nothing more to do here. In any app, tap Share and choose it.");
     await expect(card(page).getByTestId("install-help-share")).toHaveCount(0);
     await expect(card(page).getByTestId("install-help-more")).toHaveText("Still stuck? Tell us.");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -1054,7 +1054,7 @@ test.describe("on an iPhone that was told nothing", () => {
     await expect(part.getByTestId("install-alt")).toHaveCount(0);
     await expect(part.locator("a[download]")).toHaveCount(1);
     await expect(part.getByTestId("install-help-tap").locator("p")).toHaveText(TAP_ONLY);
-    // An empty Shortcuts list: the same file once more, from Safari's list, and no new download.
+    // Shortcuts opened and did not ask to add anything: first look for it in the list (words of web#170).
     await expect(part.getByTestId("install-help-empty").locator("p")).toHaveText(EMPTY);
     expect(await part.getByTestId("install-help").evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""))).toBe(`装不上？${TAP_TITLE}${TAP_ONLY}${EMPTY_TITLE}${EMPTY}${MORE}`.replace(/\s+/g, ""));
     for (const gone of ["再点一次。", "再装一次", "还没装上", "下载安装文件", "回到这一页"]) await expect(part).not.toContainText(gone);

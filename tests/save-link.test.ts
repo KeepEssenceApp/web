@@ -1,7 +1,8 @@
 // The page at `/save` (`src/save-link/`): what the address asks for, and the record that keeps one opening to one save.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveLinkEn, saveLinkZh } from "../src/i18n/save-link";
-import { answered, entryOf, HOLD_AFTER, hostOf, lastSent, LEAVE_AFTER, leaveByItself, markOf, markSent, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, SENT_KEY, sentOrHeld, shownAddress, TEXT_MAX, textCut, TOUCHES, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
+import { noteSaved, noteSavedByPage, savedOnce, unsaid } from "../src/install-saved";
+import { answered, byShortcut, entryOf, HOLD_AFTER, hostOf, lastSent, LEAVE_AFTER, leaveByItself, markOf, markSent, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, SENT_KEY, sentOrHeld, shownAddress, TEXT_MAX, textCut, TOUCHES, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
 import { read } from "./helpers";
 
 const e = encodeURIComponent;
@@ -403,6 +404,60 @@ describe("save by link: the saved screen leaves by itself", () => {
 
   it("an Undo that failed is said in the ordinary colour", () => {
     expect(read("src/save-link/Page.tsx")).toContain('<p class="small" role="alert" data-testid="save-link-undo-failed">');
+  });
+});
+
+// web#170: someone who installs from Account is not shown the card on Today, so the page the shortcut opens is what
+// sees their first save. Once the core has answered it, this browser keeps that this phone has the shortcut.
+describe("save by link: a save the shortcut handed over says this phone has it", () => {
+  const held = new Map<string, string>();
+  beforeEach(() => {
+    held.clear();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => held.get(k) ?? null, setItem: (k: string, v: string) => void held.set(k, v) });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("only an address the shortcut made counts: `s=sc`, and nothing that merely looks like it", () => {
+    expect(byShortcut(readLink(`#u=${e("https://example.com/a")}&s=sc`)!)).toBe(true);
+    expect(byShortcut(readLink(`#x=${e("some text")}&s=sc`)!)).toBe(true);
+    for (const s of ["", "&s=", "&s=SC", "&s=web", "&s=sc2", "&s=%20sc"]) expect(byShortcut(readLink(`#u=${e("https://example.com/a")}${s}`)!), s).toBe(false);
+  });
+
+  it("the page keeps it under the key the app reads; the first time, Today has not said so yet; once Today has, nothing is left to say", () => {
+    expect([savedOnce(), unsaid()]).toEqual([false, false]);
+    noteSavedByPage();
+    expect(held.get("ke.install.saved")).toBe("1");
+    expect([savedOnce(), unsaid()]).toEqual([true, true]);
+    // Today saw it and said so.
+    noteSaved();
+    expect([savedOnce(), unsaid()]).toEqual([true, false]);
+    // A later save through the page says nothing new: Today does not say "saved" a second time.
+    noteSavedByPage();
+    expect([savedOnce(), unsaid()]).toEqual([true, false]);
+  });
+
+  it("a phone Today already saw working: the page leaves it as it is", () => {
+    held.set("ke.install.saved", "1");
+    noteSavedByPage();
+    expect(unsaid()).toBe(false);
+  });
+
+  it("a browser that keeps nothing: nothing is thrown, and nothing is known", () => {
+    vi.stubGlobal("localStorage", { getItem: () => { throw new Error("refused"); }, setItem: () => { throw new Error("refused"); } });
+    expect(() => noteSavedByPage()).not.toThrow();
+    expect(savedOnce()).toBe(false);
+  });
+
+  it("it is kept once the core has answered, saved or there already, and not before; the page does not bring the app's install entry along for it", () => {
+    const page = read("src/save-link/Page.tsx");
+    const answer = page.indexOf("if (res && byShortcut(body)) noteSavedByPage();");
+    expect(answer).toBeGreaterThan(page.indexOf("const res = await save()"));
+    expect(answer).toBeLessThan(page.indexOf("if (!res || left()) return;"));
+    // The one place.
+    expect(page.split("noteSavedByPage(").length).toBe(2);
+    // What is shared is a file with nothing imported; the page takes it from there and not from the app's entry.
+    expect(read("src/install-saved.ts")).not.toMatch(/^import |\bfrom "/m);
+    for (const f of ["src/save-link/Page.tsx", "src/save-link/link.ts", "src/save-link/main.tsx"]) expect(read(f), f).not.toMatch(/install-entry|components\/InstallEntry/);
   });
 });
 

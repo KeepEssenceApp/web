@@ -40,6 +40,7 @@ import {
   pressedAt,
   runsInstalled,
   savedOnce,
+  stillToSay,
   savedScreen,
   pictureLeftOut,
   showsCard,
@@ -87,7 +88,7 @@ function useFirstSave(on: boolean, since: () => string | null = waitingSince, ag
     let timer = 0;
     // Whether the look that is going on began with the owner coming (back) to the page, not with a press of the install button on it.
     let arrived = true;
-    const waits = () => (again || !savedOnce() ? sinceOf.current() : null);
+    const waits = () => (again || !savedOnce() || stillToSay() ? sinceOf.current() : null);
     const look = async () => {
       const at = waits();
       if (busy || done || !at) return;
@@ -297,7 +298,8 @@ function Download({ cls, id, label, onPress }: { cls: string; id: string; label:
  * The iPhone's part. Not installed: one sentence and one large button. Seen to work on this phone
  * (`ready`, in Account): the sentence that says so and no button (web#142): someone who has it is
  * not shown a button that downloads one more copy. The fold there asks "having trouble?" and holds
- * one line, for someone who needs to install it again: delete the old one first; only a press of
+ * one line, for someone who needs to install it again: first delete every one whose name begins
+ * with the shortcut's (a second download gets a number to its name); only a press of
  * that line downloads, and then the fold says where the downloaded file is. Its last line, before
  * a press and after it, is the way to tell us, in words that do not ask about installing (the
  * phone has it). The button is
@@ -338,7 +340,7 @@ function IPhone({ link, way, ready, waits, late, close, asks }: { link: string |
   const after = (act: () => void) => () => void window.setTimeout(act);
   if (ready) {
     // Its own key, as the late card's line below: it is not made over into another link of the fold.
-    const reinstall = { key: "reinstall", class: "link small install-again", "data-testid": "install-reinstall", children: t("install.ready_again") };
+    const reinstall = { key: "reinstall", class: "link small install-again", "data-testid": "install-reinstall", children: t("install.ready_again", { name: SHORTCUT_NAME }) };
     return (
       <>
         <p class="small install-ready" data-testid="install-ready">{ready}</p>
@@ -348,11 +350,11 @@ function IPhone({ link, way, ready, waits, late, close, asks }: { link: string |
           ) : (
             <a {...reinstall} href={SHORTCUT_PATH} download={SHORTCUT_FILE} data-way="download" onClick={after(download)} />
           )}
-          {/* The file was downloaded and the owner is still here: where it is and what an empty Shortcuts list means, as under the button elsewhere. */}
+          {/* The file was downloaded and the owner is still here: where it is, and what to do when Shortcuts opened and did not ask to add anything, as under the button elsewhere. */}
           {downloaded && (
             <>
               <p class="small" data-testid="install-reinstall-file">{t("install.help_tap_only")}</p>
-              <HelpPart id="empty" title={t("install.help_empty_title")}>{t("install.help_empty")}</HelpPart>
+              <HelpPart id="empty" title={t("install.help_empty_title")}>{t("install.help_empty", { name: SHORTCUT_NAME })}</HelpPart>
             </>
           )}
           {/* The fold's last line, before a press and after it: the way to tell us, for a trouble that installing again does not mend. Its own words: this phone has it, so it does not ask "still can't install it?". Its own key, as the line above. */}
@@ -405,7 +407,7 @@ function IPhone({ link, way, ready, waits, late, close, asks }: { link: string |
             <Download cls="btn quiet small" id="install-alt" label={t("install.ios_download")} onPress={download} />
           </div>
         )}
-        <HelpPart id="empty" title={t("install.help_empty_title")}>{t("install.help_empty")}</HelpPart>
+        <HelpPart id="empty" title={t("install.help_empty_title")}>{t("install.help_empty", { name: SHORTCUT_NAME })}</HelpPart>
         {HELP_SHARE_MENU && (
           <HelpPart id="share" title={t("install.help_share_title", { name: SHORTCUT_NAME })}>{t("install.help_share", { name: SHORTCUT_NAME })}</HelpPart>
         )}
@@ -607,13 +609,15 @@ function TrialEnded({ how, onOk }: { how: Ended; onOk: () => void }) {
  * What the account has among its devices does not decide whether it shows, nor what it says: that
  * list is the whole account's, not this phone's. Nothing on a computer; and on an iPhone only on a
  * device that was told to have it (`iphoneEntryOn`): the page cannot know whether a phone has the
- * shortcut already, so the card is not put in front of everyone.
+ * shortcut already, so the card is not put in front of everyone. Where the page the shortcut opens
+ * saw the first item in, the card is gone as well, but for someone it is still waiting with after a
+ * press: it said it would tell them, and does, once (`stillToSay`).
  */
 export function InstallCard() {
   const closed = useStore(cardClosed);
   const where = platform();
   // Whether it had already been seen to work when this page was loaded: then there is nothing to show at all.
-  const [saved] = useState(savedOnce);
+  const [saved] = useState(() => savedOnce() && !stillToSay());
   const out = where !== "iphone" || iphoneEntryOn();
   const shows = out && showsCard({ platform: where, dismissed: closed, saved, installed: where === "android" && runsInstalled() });
   const iphone = where === "iphone" && out;
@@ -638,7 +642,7 @@ export function InstallCard() {
   if (!shows) return null;
   if (found) return <Done found={found} onOk={clear} />;
   // Said once: after that, this device has nothing more to show here.
-  if (savedOnce()) return null;
+  if (savedOnce() && !stillToSay()) return null;
   // Which button it is waits for the site's answer (not for the account's devices), so that it does not show and then change.
   if (link === undefined) return null;
   // Pressed the install button and came back: the second step.
@@ -657,7 +661,8 @@ export function InstallCard() {
 /**
  * The same entry as a standing part of Account: always there, whatever was closed. On an iPhone it
  * is a button, with small lines under it for someone who has it already and about what the phone
- * asks the first time, unless this phone itself has seen an item come in through the Share menu:
+ * asks the first time, unless this phone itself has seen an item come in through the Share menu
+ * (on Today, or on the page the shortcut opens, web#170):
  * then it says so and has no button; installing again is a line in its fold. It is there on an iPhone that was told nothing,
  * unlike the card; only a device told off by the address is without it (`iphoneSectionOn`).
  */

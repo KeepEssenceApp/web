@@ -6,12 +6,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError, stillCarriedOut } from "../api";
 import { lang, langStore, setLang, shared, t } from "../i18n";
 import { saveLinkEn, saveLinkZh } from "../i18n/save-link";
+import { noteSavedByPage } from "../install-saved";
 import { SignIn } from "../pages/SignIn";
 import { looksSecret } from "../secret";
 import { dropSession, session } from "../session";
 import { useStore } from "../store";
 import type { Tier } from "../types";
-import { answered, hostOf, lastSent, leaveByItself, markSent, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, sentOrHeld, textCut, webAddress, writeRecord, type Keep, type Record, type Result } from "./link";
+import { answered, byShortcut, hostOf, lastSent, leaveByItself, markSent, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, sentOrHeld, textCut, webAddress, writeRecord, type Keep, type Record, type Result } from "./link";
 
 /** A sentence of this page's own dictionary, in the language the interface is in. */
 const w = (key: keyof typeof saveLinkZh) => (lang() === "zh" ? saveLinkZh : saveLinkEn)[key];
@@ -161,6 +162,9 @@ export function SaveLinkPage() {
         }
         return null;
       });
+      // The core answered "saved" or "there already" to what the shortcut handed over: this phone has it, and the app
+      // says so from now on. Whatever the page is about by now, that much is known.
+      if (res && byShortcut(body)) noteSavedByPage();
       if (!res || left()) return;
       const result: Result = { status: res.status, kind: body.kind, ...(r.cut ? { cut: true } : {}), item_id: res.item_id, message: res.message, name: nameOf(body), ...(body.url ? { url: body.url } : {}) };
       // What this opening saved can be taken back and saved back, so what it was stays; what was there before is let go.
