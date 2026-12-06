@@ -76,7 +76,7 @@ test("QA #92: an analysis the panel learns of first also moves the item in the l
   const row = page.locator(".waiting").first();
   await expect(row).toBeVisible();
   const id = await row.getAttribute("data-item");
-  await row.locator("a").click();
+  await page.locator(`.waiting[data-item="${id}"] a`).click(); // the row that was read: the item just saved may be listed first by now
   await expect(page).toHaveURL(new RegExp(`/item/${id}$`));
   await expect(page.getByRole("complementary")).toContainText("还没解读");
   // The analysis is handed in. The list's next answer is an old one (it was on its way already);
