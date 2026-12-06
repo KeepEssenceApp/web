@@ -1724,6 +1724,80 @@ def the_run_the_page_starts_names_the_newest_that_went_in(core, variant):
     assert once_more.banners == [] and said(once_more, variant) in ([], None), once_more
 
 
+def approval_page(code="ABC-DEF"):
+    """The address of our own approval page as the shortcut opens it (and as Safari hands it back)."""
+    return f"{ORIGIN}/approve?code={code}&from=shortcut&name={quote(ke.RELEASE_NAME, safe='')}&v={ke.sequence(ke.REVISION)}"
+
+
+@case
+def our_own_approval_page_is_no_link_to_save(core, variant):
+    """What is handed over is the address of our own approval page (shared again while it is open, or the back of
+    the phone tapped on it): the run keeps no record of its own and goes on with what waits (cto 15:40, web#154
+    c7451699810). A picture of the screen waits for the nod, then the page's address is handed over: nothing is
+    added; after 「允许」 only that picture goes in."""
+    phone = Phone(core, variant)
+    opened = phone.tap(menu=[GO])
+    code = code_of(opened)
+    assert phone.queued() == ["screen"] and core.urls() == []
+    again = phone.share(approval_page(code))
+    assert phone.queued() == ["screen"] and len(phone.records()) == 1, phone.records()
+    assert said(again, variant) in ([], None) and again.banners == [] and again.menus == [], again
+    assert all("approve" not in json.dumps(body, ensure_ascii=False) for _, _, _, body in again.requests), again
+    for code_now in {code, code_of(again) if again.opened else code}:
+        core.allow(code_now)
+    back = phone.run_back(code_of(again) if again.opened else code)
+    assert core.urls() == ["image"] and phone.queued() == [], (core.urls(), phone.queued())
+    assert said(back, variant) in ([], None) and banner(back) == the("screen"), back
+
+
+@case
+def our_own_approval_page_with_nothing_waiting_ends_at_once(core, variant):
+    """The page's address handed over and nothing waits: nothing is written, nothing is sent, nothing is said. On a
+    phone that never used the shortcut (no menu, no key), on one that holds its permission, and on one whose
+    permission was taken back (no page, no code). Other addresses of ours are links like any other."""
+    fresh = Phone(Core(), variant)
+    run = fresh.share(approval_page())
+    assert run.menus == [] and run.writes == [] and run.requests == [] and run.boxes == [] and run.banners == [] and run.ended == "exit", run
+    assert fresh.files == {}, fresh.files
+    phone = allowed_phone(core, variant)
+    before = dict(phone.files)
+    for address in (approval_page(), f"{ORIGIN}/approve", f"{ORIGIN}/approve#x", f"  {ORIGIN}/approve/?code=ABC-DEF  "):
+        run = phone.share(address)
+        assert run.writes == [] and run.requests == [] and run.boxes == [] and run.banners == [] and run.opened == [], (address, run)
+    assert phone.files == before and core.urls() == [FIRST]
+    core.revoke_all()
+    found_out = phone.share(L)
+    core.deny(code_of(found_out))
+    phone.share(M)
+    core.deny(code_of(phone.run))
+    phone.workflow["WFWorkflowActions"][1]["WFWorkflowActionParameters"]["WFTextActionText"] = "剪贴板"
+    phone.clipboard = "no link here"
+    phone.tap()
+    assert phone.queued() == [] and phone.read("device.txt").startswith("KE6X"), (phone.queued(), phone.read("device.txt"))
+    before = dict(phone.files)
+    run = phone.share(approval_page())
+    assert run.writes == [] and run.requests == [] and run.opened == [] and run.boxes == [], run
+    assert phone.files == before
+    # Not our approval page: saved as the link it is.
+    other = allowed_phone(Core(), variant)
+    for address in (f"{ORIGIN}/approved", f"{ORIGIN}/", "https://www.keepessence.app/", "https://example.org/approve?code=ABC-DEF"):
+        run = other.share(address)
+        assert banner(run) == the("shared") and address in other.core.urls(), (address, run)
+
+
+@case
+def our_own_approval_page_and_a_kept_link(core, variant):
+    """The phone holds its permission and one link waits: the page's address is handed over, the link that waited
+    goes in and nothing else does; the banner names it (this run was handed nothing new to save)."""
+    phone = allowed_phone(core, variant)
+    kept_offline(phone, K)
+    run = phone.share(approval_page())
+    assert core.urls() == sorted([FIRST, K]) and phone.queued() == [], (core.urls(), phone.queued())
+    assert [body.get("url") for method, path, _, body in run.requests if method == "POST" and path == "/v1/items"] == [K], run
+    assert said(run, variant) in ([], None) and banner(run) == the("shared"), run
+    assert phone.read("last.txt").split("\n")[3] == "入口：交来的是批准页", phone.read("last.txt")
+
+
 def main():
     wanted = [name for name in sys.argv[1:] if not name.startswith("-")]
     verbose = "-v" in sys.argv

@@ -673,6 +673,9 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None, 
     base = origin
     # The Web approval page runs the shortcut back with this text.
     resume = rf"\Akeepessence-approve:({CODE})\z"
+    # Our own approval page. The sign-in page before it and the page of a code that has run out
+    # stand at the same address (web src/App.tsx shows them in its place).
+    own_page = rf"(?i)\A\s*{re.escape(base)}/approve(?:[?#/]\S*)?\s*\z"
     # Core signs the upload address from the origin it was asked on; anything else is not ours.
     upload_url = rf"\A{re.escape(base)}/[^\s\"\\]+\z"
     max_link = WEB_LINK.replace(r"\A", r"\A(?=[\s\S]{1,2000}\z)", 1)
@@ -1288,6 +1291,26 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None, 
             b.assign("授权回跳", "1")
             b.assign("入口", "授权回跳")
             b.extract("回跳短码", asked, resume)
+    # What was handed over is the address of our own approval page (someone shares again while it
+    # is open, or taps the back of the phone on it): no link to save. This run keeps no record of
+    # its own and goes on with what waits in the queue: no permission, the approval page; a
+    # permission, what waits is sent. With nothing waiting it ends here: nothing is written,
+    # nothing is sent, nothing is said, also on a phone that never used the shortcut
+    # (cto 15:40, web#154 c7451699810).
+    b.assign("自页", "0")
+    with b.when(INPUT):
+        with b.when(b.match(asked, own_page)):
+            b.assign("自页", "1")
+            b.assign("入口", "交来的是批准页")
+            b.assign("有等", "0")
+            with b.when(b.match(load("queue", "file:queue:自页"), rf"(?m)^{OPERATION} ")):
+                b.assign("有等", "1")
+            left = load("pending", "file:pending:自页")
+            for pattern in (PENDING_SOURCED, PENDING_IMAGE_SOURCED, PENDING, PENDING_IMAGE):
+                with b.when(b.match(left, pattern)):
+                    b.assign("有等", "1")
+            with b.when(variable("有等"), 4, "0"):
+                b.add("exit")
     # The screen, taken now: nothing was handed over and the first line is not 剪贴板. Only file
     # reads come before it, so nothing of ours (a menu, a box, the approval page) is on the
     # picture, whatever the queue holds. The run the approval page starts takes nothing new.
@@ -1390,7 +1413,14 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None, 
 
     b.assign("网页链接", "—")
     b.assign("本次结果", "nothing")
-    with b.when(variable("授权回跳"), 4, "0"):
+    # 取新: this run takes something new. Not the run the approval page starts, and not a run that
+    # was handed our own approval page.
+    b.assign("取新", "1")
+    with b.when(variable("授权回跳"), 4, "1"):
+        b.assign("取新", "0")
+    with b.when(variable("自页"), 4, "1"):
+        b.assign("取新", "0")
+    with b.when(variable("取新"), 4, "1"):
         with b.when(INPUT) as nothing_shared:
             # iOS handed over a URL or Safari's page: saved as a link, without asking.
             link = b.replace(INPUT, r"\A\s+|\s+\z", "")
@@ -2535,6 +2565,28 @@ def check(workflow, variant, pinned=None, banner_title=None):
                 reached[kind] = params["UUID"] in results
                 if reached[kind] and not allowed:
                     problems.append(f"what the run is handed can get to {kind}" + (f" through {', '.join(used)}" if used else " (it stands inside a look at it)"))
+    # What a run takes as its own (种类 becomes link or image) it takes only where 取新 is 1, and
+    # 取新 is put to 0 where the run was handed our own approval page: such a run keeps no record
+    # of its own (web#154 c7451699810).
+    def kind_set(nodes, inside):
+        for kind, action, parts in nodes:
+            params = action["WFWorkflowActionParameters"]
+            if kind == "action":
+                made = by_uuid.get(params.get("WFInput", {}).get("Value", {}).get("OutputUUID")) if isinstance(params.get("WFInput"), dict) else None
+                if (action["WFWorkflowActionIdentifier"].endswith(".setvariable") and params.get("WFVariableName") == "种类" and made
+                        and made["WFWorkflowActionParameters"].get("WFTextActionText") in ("link", "image") and not inside):
+                    problems.append("种类 is set to link or image outside the look at 取新")
+                continue
+            taking = (kind == "conditional" and params.get("WFCondition") == 4 and params.get("WFConditionalActionString") == "1"
+                      and params.get("WFInput", {}).get("Variable", {}).get("Value") == variable("取新"))
+            for at, (_, inner, _) in enumerate(parts):
+                kind_set(inner, inside or (taking and at == 0))
+    kind_set(blocks(actions), False)
+    stops = [at for at, action in enumerate(actions) if action["WFWorkflowActionIdentifier"].endswith(".setvariable")
+             and action["WFWorkflowActionParameters"].get("WFVariableName") == "取新"
+             and (by_uuid.get(action["WFWorkflowActionParameters"]["WFInput"]["Value"].get("OutputUUID")) or {}).get("WFWorkflowActionParameters", {}).get("WFTextActionText") == "0"]
+    if len(stops) != 2:
+        problems.append(f"取新 is put to 0 in {len(stops)} place(s), must be 2 (the run the page starts, our own approval page)")
     # Two languages, no exception (c7446734014, c7447155134). Class 甲, what follows the phone's
     # language: each sentence has its Chinese and its English, and the English holds no Chinese.
     for key, (zh, en) in {**SAY, **PAIRS}.items():
