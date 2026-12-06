@@ -58,12 +58,59 @@ test("Undo deletes the item this opening saved, and a reload does not save it ba
   await expect(result(page)).toHaveAttribute("data-state", "saved");
   await page.getByTestId("save-link-undo").click();
   await expect(result(page)).toHaveAttribute("data-state", "undone");
-  await expect(result(page)).toHaveText("已撤销，这条没有存。");
+  await expect(result(page)).toHaveText("已撤销，这一条没有存。");
+  // The same title as under "saved".
+  await expect(page.getByTestId("save-link-name")).toHaveText("To be undone");
   await expect(page.getByTestId("save-link-undo")).toHaveCount(0);
+  await expect(page.getByTestId("save-link-back")).toHaveCount(0);
   expect((await state(request)).counts.items).toBe(before);
   await page.reload();
   await expect(result(page)).toHaveAttribute("data-state", "undone");
   expect((await state(request)).counts.items).toBe(before);
+  // "Save it back", also after the reload: the same thing is saved again, once, and can be undone again.
+  await expect(page.getByTestId("save-link-save-back")).toHaveText("存回来");
+  await page.getByTestId("save-link-save-back").click();
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  await expect(page.getByTestId("save-link-name")).toHaveText("To be undone");
+  const s = await state(request);
+  expect(s.counts.items).toBe(before + 1);
+  expect(s.last_saved).toMatchObject({ url: "https://example.com/save-by-link/undo", title: "To be undone", entry: "save-link-sc" });
+  await page.reload();
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  expect((await state(request)).counts.items).toBe(before + 1);
+  await page.getByTestId("save-link-undo").click();
+  await expect(result(page)).toHaveAttribute("data-state", "undone");
+  expect((await state(request)).counts.items).toBe(before);
+});
+
+test("Back to the page: where the tab cannot close itself, the page is replaced by the page that was saved", async ({ page }) => {
+  await signIn(page);
+  await page.route("https://example.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>the saved page</title>" }));
+  await page.addInitScript(() => (window.close = () => undefined));
+  await page.goto(link("https://example.com/save-by-link/back?a=1#part", "Back"));
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  // The order: the way back first and solid, "Undo" second and outlined, Today last.
+  const acts = await page.locator(".save-link-acts > *").evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
+  expect(acts).toEqual(["save-link-back", "save-link-undo", "save-link-today"]);
+  await expect(page.getByTestId("save-link-back")).toHaveText("回到刚才的网页");
+  await expect(page.getByTestId("save-link-back")).not.toHaveClass(/quiet/);
+  await expect(page.getByTestId("save-link-undo")).toHaveClass(/quiet/);
+  const before = await page.evaluate(() => history.length);
+  await page.getByTestId("save-link-back").click();
+  await expect(page).toHaveURL("https://example.com/save-by-link/back?a=1#part");
+  // Replaced, not added: the way back from there does not lead to this page again.
+  expect(await page.evaluate(() => history.length)).toBe(before);
+});
+
+test("Back to the page: a tab that was opened for this page closes; a saved text has no such button", async ({ page, context }) => {
+  await signIn(page);
+  const [opened] = await Promise.all([context.waitForEvent("page"), page.evaluate((to) => void window.open(to), link("https://example.com/save-by-link/close", "Close"))]);
+  await expect(result(opened)).toHaveAttribute("data-state", "saved");
+  await Promise.all([opened.waitForEvent("close"), opened.getByTestId("save-link-back").click()]);
+  await page.goto(`/save#x=${e("only a line of text")}&s=sc`);
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  await expect(page.getByTestId("save-link-undo")).toBeVisible();
+  await expect(page.getByTestId("save-link-back")).toHaveCount(0);
 });
 
 test("an address saved before: the sentence for it, and no Undo, since the item was not saved by this opening", async ({ page, context, request }) => {
@@ -76,6 +123,8 @@ test("an address saved before: the sentence for it, and no Undo, since the item 
   await second.goto(link("https://example.com/save-by-link/twice", "Twice"));
   await expect(result(second)).toHaveAttribute("data-state", "duplicate");
   await expect(result(second)).toHaveText("这个之前已经存过了。");
+  await expect(second.getByTestId("save-link-name")).toHaveText("Twice");
+  await expect(second.getByTestId("save-link-back")).toBeVisible();
   await expect(second.getByTestId("save-link-today")).toBeVisible();
   await expect(second.getByTestId("save-link-undo")).toHaveCount(0);
   expect((await state(request)).counts.items).toBe(after);
@@ -99,6 +148,7 @@ test("not signed in: the sentence and Sign in; signed in on the same page, the s
   await page.goto(link("https://example.com/save-by-link/after-sign-in", "After signing in"));
   await expect(result(page)).toHaveAttribute("data-state", "signin");
   await expect(result(page)).toHaveText(SIGN_IN_FIRST);
+  await expect(page.getByTestId("save-link-name")).toHaveText("After signing in");
   await expect(page.getByTestId("save-link-signin")).toHaveText("登录");
   // The address still carries it, and a reload asks the same.
   await expect(page).toHaveURL(/\/save#u=/);
@@ -146,6 +196,10 @@ test("a save the core refuses: one sentence and Try again, which saves it; what 
   await page.goto(link("https://example.com/save-by-link/failed", "Failed first"));
   await expect(result(page)).toHaveAttribute("data-state", "failed");
   await expect(result(page)).toHaveText("这次没存上，内容还在。");
+  // Which one it is stays in sight, and the sentence is in the ordinary colour, the same as the title's.
+  await expect(page.getByTestId("save-link-name")).toHaveText("Failed first");
+  expect(await result(page).evaluate((el) => getComputedStyle(el).color)).toBe(await page.getByTestId("save-link-name").evaluate((el) => getComputedStyle(el).color));
+  await expect(page.locator(".standalone-box")).not.toContainText(/核心|出了问题/);
   await expect(page.getByTestId("save-link-again")).toHaveText("再试一次");
   await expect(page).toHaveURL(/\/save#u=/);
   // Nothing is lost even when the tab is loaded again with nothing kept: the address is read again.
@@ -168,9 +222,11 @@ test("no connection: not saved is said, never saved; Try again saves once the co
   const before = (await state(request)).counts.items;
   await context.setOffline(true);
   // The page is open and is given an address to save while there is no connection.
-  await page.evaluate((hash) => (location.hash = hash), link("https://example.com/save-by-link/offline", "Offline").slice("/save".length));
+  await page.evaluate((hash) => (location.hash = hash), link("https://example.com/save-by-link/offline").slice("/save".length));
   await expect(result(page)).toHaveAttribute("data-state", "failed");
   await expect(result(page)).toHaveText("这次没存上，内容还在。");
+  // No title came with it: the address says which one it is.
+  await expect(page.getByTestId("save-link-name")).toHaveText("example.com/save-by-link/offline");
   await context.setOffline(false);
   expect((await state(request)).counts.items).toBe(before);
   await page.getByTestId("save-link-again").click();
@@ -178,7 +234,7 @@ test("no connection: not saved is said, never saved; Try again saves once the co
   expect((await state(request)).counts.items).toBe(before + 1);
 });
 
-test("an answer that is not the core's: the same sentence, and trying again adds it once", async ({ page, request }) => {
+test("an answer that is not the core's: it may be saved, which is said in its own sentence, and trying again adds it once", async ({ page, request }) => {
   await signIn(page);
   const before = (await state(request)).counts.items;
   // The save reaches the core; what comes back to the page is a gateway's page.
@@ -187,14 +243,17 @@ test("an answer that is not the core's: the same sentence, and trying again adds
     await route.fulfill({ status: 502, contentType: "text/html", body: "<html>Bad Gateway</html>" });
   }, { times: 1 });
   await page.goto(link("https://example.com/save-by-link/unsure", "Unsure"));
-  await expect(result(page)).toHaveAttribute("data-state", "failed");
-  await expect(result(page)).toHaveText("这次没存上，内容还在。");
+  await expect(result(page)).toHaveAttribute("data-state", "unsure");
+  await expect(result(page)).toHaveText("没等到回音，不确定存上没有。再存一次就好，不会存两份。");
+  await expect(page.getByTestId("save-link-name")).toHaveText("Unsure");
+  expect(await result(page).evaluate((el) => getComputedStyle(el).color)).toBe(await page.getByTestId("save-link-name").evaluate((el) => getComputedStyle(el).color));
+  await expect(page.getByTestId("save-link-again")).toHaveText("再试一次");
   await page.getByTestId("save-link-again").click();
   await expect(result(page)).toHaveAttribute("data-state", "saved");
   expect((await state(request)).counts.items).toBe(before + 1);
 });
 
-test("nothing to save, or an address that is not http or https: one sentence, and nothing is sent", async ({ page, request }) => {
+test("nothing to save, or an address that is not http or https: what can be saved, the way out, Today; nothing is sent", async ({ page, request }) => {
   await signIn(page);
   const before = (await state(request)).counts.items;
   let saves = 0;
@@ -204,6 +263,8 @@ test("nothing to save, or an address that is not http or https: one sentence, an
     await page.goto(address);
     await expect(result(page), address).toHaveAttribute("data-state", "nothing");
     await expect(result(page)).toHaveText("现在只能存链接和文字，这个还存不了。");
+    await expect(page.getByTestId("save-link-way")).toHaveText("回到要存的网页，再按一次。");
+    await expect(page.getByTestId("save-link-today")).toBeVisible();
   }
   expect(saves).toBe(0);
   expect((await state(request)).counts.items).toBe(before);
@@ -272,7 +333,18 @@ for (const width of [320, 375]) {
       await expect(result(page)).toHaveAttribute("data-state", "saved");
       await expect(result(page)).toHaveText(lang === "zh" ? "存好了 · 链接已存入" : "Saved · The link is saved");
       await expect(page.getByTestId("save-link-undo")).toHaveText(lang === "zh" ? "撤销" : "Undo");
+      await expect(page.getByTestId("save-link-back")).toHaveText(lang === "zh" ? "回到刚才的网页" : "Back to the page");
       await fits();
+      // "Saved" is the largest and heaviest line and has the tick; the title stops after two lines; everything that
+      // can be pressed is at least 44 high.
+      const box = (id: string) => page.getByTestId(id).evaluate((el) => ({ size: parseFloat(getComputedStyle(el).fontSize), weight: Number(getComputedStyle(el).fontWeight), height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) }));
+      const [said, title] = [await box("save-link-result"), await box("save-link-name")];
+      expect(said.size).toBeGreaterThan(title.size);
+      expect(said.weight).toBeGreaterThan(title.weight);
+      await expect(result(page).locator("svg")).toBeVisible();
+      expect(title.height).toBeLessThanOrEqual(title.line * 2 + 1);
+      expect(title.height).toBeGreaterThan(title.line * 1.5);
+      for (const id of ["save-link-back", "save-link-undo", "save-link-today"]) expect((await box(id)).height, id).toBeGreaterThanOrEqual(44);
       const other = await page.context().newPage();
       await other.setViewportSize({ width, height: 700 });
       await other.goto(link(`https://example.com/${"averylongpathsegmentwithoutanybreak".repeat(6)}`));
@@ -280,4 +352,22 @@ for (const width of [320, 375]) {
       expect(await other.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
   }
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`the sign-in form of this page is in the page's own colours (${scheme}), and "ask to join" is not broken in the middle at 375 wide`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width: 375, height: 700 });
+    await page.goto(link("https://example.com/save-by-link/colours", "Colours"));
+    await expect(result(page)).toHaveAttribute("data-state", "signin");
+    const ground = () => page.evaluate(() => getComputedStyle(document.querySelector("main")!).backgroundColor === "rgba(0, 0, 0, 0)" ? getComputedStyle(document.body).backgroundColor : getComputedStyle(document.querySelector("main")!).backgroundColor);
+    const before = await ground();
+    await page.getByTestId("save-link-signin").click();
+    await expect(page.locator('input[type="email"]')).toBeVisible();
+    expect(await ground()).toBe(before);
+    expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBeUndefined();
+    const apply = page.locator(".front-foot a");
+    expect(await apply.evaluate((el) => el.getClientRects().length)).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
 }

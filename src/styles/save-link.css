@@ -1,3 +1,16 @@
 /* The page at /save (src/save-link/). Everything else it shows is styled by app.css. */
-/* What was saved, as plain text: a long title or address wraps anywhere and stops after three lines. */
-.save-link-name { font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+/* "Saved": the largest and heaviest line of the page, a tick before it. */
+.save-link-done { display: flex; align-items: flex-start; gap: 8px; font-size: var(--ke-size-subtitle); font-weight: 700; line-height: 1.3; }
+.save-link-tick { flex: none; margin-top: 1px; }
+/* What was saved, as plain text: a long title or address wraps anywhere and stops after two lines, the cut marked. */
+.save-link-name { font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; text-overflow: ellipsis; }
+/* What can be pressed, one under the other and as wide as the card: the first is the main one. */
+.save-link-acts { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+/* "Go to Today" stays a line of text, with the height a finger needs. */
+.save-link-today { display: flex; align-items: center; justify-content: center; min-height: var(--ke-control-height); }
+/* The sign-in form of this page is in the page's own colours (light or dark with the system), not the dark front. */
+.front.plain { background: var(--ke-bg); color: var(--ke-text); }
+.front.plain .front-name { color: var(--ke-text); }
+.front.plain .front-said { border-left-color: var(--ke-text); color: var(--ke-text); }
+/* "Not invited yet? Ask to join" is not broken in the middle: where it does not fit beside the sentence, it is a line of its own. */
+.front.plain .front-foot a { white-space: nowrap; }

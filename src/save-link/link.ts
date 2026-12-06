@@ -43,8 +43,8 @@ function params(hash: string): Map<string, string> {
   return out;
 }
 
-/** Only `http` and `https` addresses are taken, whatever else `u` holds. */
-function webAddress(u: string): string {
+/** Only `http` and `https` addresses are taken, whatever else `u` holds. The same is asked before the page goes back to one. */
+export function webAddress(u: string): string {
   const text = u.trim();
   if (!text || text.length > URL_MAX || /\s/.test(text)) return "";
   try {
@@ -109,6 +109,8 @@ export interface Result {
   message: string;
   /** The line under it (`nameOf`). */
   name: string;
+  /** The address that was saved, when it is a link: "Back to the page" goes there. */
+  url?: string;
   /** The save was taken back: the item was deleted from this page. */
   undone?: boolean;
 }
@@ -116,8 +118,10 @@ export interface Result {
 /**
  * One opening of the address, kept for as long as the tab lives. `key` is the save's Idempotency-Key, the same for
  * every try, so a reload in the middle of a save, a second press or a sign-in in between is the same request to the
- * core and adds nothing twice. Once the core has answered, `body` is let go and only `result` stays: a reload, the way
- * back and coming back from the background show what happened and send nothing. `cut`: the text was longer than is taken.
+ * core and adds nothing twice. Once the core has answered, `result` says what happened: a reload, the way back and
+ * coming back from the background show it and send nothing. `body` stays beside it only for a save this opening made,
+ * which can be taken back and then saved back; for one that was there before it is let go. `cut`: the text was longer
+ * than is taken.
  *
  * `open`: a try was sent and no answer of the core's came back, so the thing may be saved already. From then on only
  * the core can say that it is not.
@@ -175,7 +179,16 @@ export function recordFor(asked: LinkBody | null, kept: Record | null, newKey: (
   return { v: 1, mark, key: newKey(), body: asked, ...(cut ? { cut: true } : {}) };
 }
 
-/** The record once the core has answered: what was to be saved is let go, what happened stays. */
-export function answered(record: Record, result: Result): Record {
-  return { v: 1, mark: record.mark, key: record.key, result };
+/**
+ * The record once the core has answered: what happened stays. `body` is handed in for a save this opening made, so
+ * that "Save it back" after "Undo" has what to save; without it, what was to be saved is let go.
+ */
+export function answered(record: Record, result: Result, body?: LinkBody): Record {
+  return { v: 1, mark: record.mark, key: record.key, result, ...(body ? { body } : {}) };
+}
+
+/** A save taken back is saved back as a new save, under a new key: under the old one the core would answer with the item that is gone. */
+export function savedBack(record: Record, newKey: () => string): Record | null {
+  if (!record.result?.undone || !record.body) return null;
+  return { v: 1, mark: record.mark, key: newKey(), body: record.body, ...(record.result.cut ? { cut: true } : {}) };
 }

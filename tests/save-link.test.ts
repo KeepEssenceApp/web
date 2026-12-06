@@ -1,7 +1,7 @@
 // The page at `/save` (`src/save-link/`): what the address asks for, and the record that keeps one opening to one save.
 import { describe, expect, it } from "vitest";
 import { saveLinkEn, saveLinkZh } from "../src/i18n/save-link";
-import { answered, entryOf, markOf, nameOf, readLink, readRecord, recordFor, RECORD_KEY, TEXT_MAX, textCut, writeRecord, type Keep, type Record } from "../src/save-link/link";
+import { answered, entryOf, markOf, nameOf, readLink, readRecord, recordFor, RECORD_KEY, savedBack, TEXT_MAX, textCut, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
 import { read } from "./helpers";
 
 const e = encodeURIComponent;
@@ -123,6 +123,35 @@ describe("save by link: one opening saves once", () => {
     }
   });
 
+  it("a save this opening made keeps what it was beside what happened, so that it can be saved back; a reload still sends nothing", () => {
+    const keep = tab();
+    const first = recordFor(asked, null, key)!;
+    const done = answered(first, { status: "saved", item_id: "it_1", message: "已存入。", name: "One", url: asked.url }, asked);
+    writeRecord(keep, done);
+    for (const again of [null, asked]) {
+      const r = recordFor(again, readRecord(keep), key)!;
+      expect(r.result!.status).toBe("saved");
+      expect(r.body).toEqual(asked);
+      expect(r.key).toBe(first.key);
+    }
+    // not undone: there is nothing to save back
+    expect(savedBack(done, key)).toBeNull();
+  });
+
+  it("saved back after Undo is a new save of the same thing under a new key; without what it was, there is nothing to save back", () => {
+    const first = recordFor(asked, null, key)!;
+    const undone = answered(first, { status: "saved", item_id: "it_1", message: "已存入。", name: "One", cut: true, undone: true }, asked);
+    const back = savedBack(undone, key)!;
+    expect(back).toEqual({ v: 1, mark: first.mark, key: back.key, body: asked, cut: true });
+    expect(back.key).not.toBe(first.key);
+    expect(savedBack(answered(first, { status: "saved", item_id: "it_1", message: "已存入。", name: "One", undone: true }), key)).toBeNull();
+  });
+
+  it("the way back goes only to an http or https address", () => {
+    expect(webAddress("https://example.com/a")).toBe("https://example.com/a");
+    for (const u of ["", "javascript:alert(1)", "data:text/html,x", "shortcuts://x", "/save", "example.com"]) expect(webAddress(u), u).toBe("");
+  });
+
   it("an undone save stays undone: opening the same address again in the tab does not save it back", () => {
     const first = recordFor(asked, null, key)!;
     const undone = answered(first, { status: "saved", item_id: "it_1", message: "已存入。", name: "One", undone: true });
@@ -172,7 +201,11 @@ describe("save by link: the page and its words", () => {
       saved_link: "存好了 · 链接已存入",
       saved_text: "存好了 · 文字已存入",
       undo: "撤销",
-      undone: "已撤销，这条没有存。",
+      undone: "已撤销，这一条没有存。",
+      save_back: "存回来",
+      back: "回到刚才的网页",
+      unsure: "没等到回音，不确定存上没有。再存一次就好，不会存两份。",
+      unsupported_way: "回到要存的网页，再按一次。",
       duplicate: "这个之前已经存过了。",
       signin: "先登录一下。登录完会自动帮你存好，内容没丢。",
       signin_go: "登录",
@@ -181,6 +214,25 @@ describe("save by link: the page and its words", () => {
       unsupported: "现在只能存链接和文字，这个还存不了。",
       cut: "文字比较长，只存了前 2000 字。",
     });
+  });
+
+  it("says the English that was settled", () => {
+    expect(saveLinkEn).toMatchObject({
+      undo: "Undo",
+      undone: "Undone. This wasn’t saved.",
+      again: "Try again",
+      back: "Back to the page",
+      signin: "Sign in and we’ll save this right away.",
+      unsure: "We didn’t hear back, so we can’t tell if it saved. Try again — it won’t save twice.",
+      unsupported: "Nothing came through to save.",
+    });
+  });
+
+  // No sentence of a failure is in the colour of danger, and none is the core's own sentence about what went wrong.
+  it("a save that failed is said in the page's own words and in the ordinary colour", () => {
+    const code = read("src/save-link/Page.tsx");
+    expect(code).not.toContain("errText");
+    expect(code).not.toMatch(/class="sentence bad"/);
   });
 
   it("what was to be saved stays in the address until the core has answered: only then is it taken out", () => {
