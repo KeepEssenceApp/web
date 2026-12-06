@@ -151,7 +151,7 @@ WRITE = rf"\Akeepessence-write:([\s\S]{{1,{ORDER_TEXT * 9 + 400}}})\z"
 # makes or replaces the key.
 KEY = rf"\A[^\n]*\nKE5K\n({OPERATION})\z"
 # An order: the key, the file's name (one the shortcut keeps, nothing else), the text to put in it.
-ORDER = (rf"\A({OPERATION})\n((?:queue|last|approval|device|pending)\.txt|screen[1-9]?\.jpg)\n"
+ORDER = (rf"\A({OPERATION})\n((?:queue|last|approval|device|pending|told-once-waiting|told-once-default)\.txt|screen[1-9]?\.jpg)\n"
          rf"([\s\S]{{0,{ORDER_TEXT}}})\z")
 # What the run that saved the file hands back to the run that asked. Only when Save File gave
 # the saved file back: the action can end without a file and without an error (iOS 27.0
@@ -288,6 +288,11 @@ class Shortcut:
                         WFReplaceTextFind=pattern, WFReplaceTextReplace=replacement,
                         WFReplaceTextRegularExpression=True, WFReplaceTextCaseSensitive=True)
 
+    def swap(self, ref, find, value):
+        """Replace Text without patterns: `find` as it is written, by `value` as it is (an address may hold $ or \\)."""
+        return self.add("text.replace", "Updated Text", WFInput=text("\ufffc", ref), WFReplaceTextFind=find,
+                        WFReplaceTextReplace=value, WFReplaceTextRegularExpression=False, WFReplaceTextCaseSensitive=True)
+
     def extract(self, name, ref, pattern, group=1):
         self.set(name, self.replace(ref, pattern, f"${group}"))
 
@@ -341,7 +346,14 @@ def sequence(revision):
     return int(parts[1]) * 100 + int(parts[2] or 0)
 
 
-def build(origin=PRODUCTION, variant="release", revision=REVISION):
+# Between the Chinese and the English of one sentence where both are held in one text (see `pick`).
+BOTH = "\u241f"
+
+
+def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None):
+    """`pinned` ("zh" or "en"): TEST ONLY. The build does not ask the phone for its language and
+    takes this one. Such a build is never signed and never leaves this Mac; `check` refuses it
+    unless told (c7449069713)."""
     debug = variant == "debug"
     name = DEBUG_NAME if debug else RELEASE_NAME
     # Percent-encoded once; the Web page only runs back names on its own allowlist.
@@ -551,15 +563,30 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION):
             b.assign("无网址时", preset)
             b.assign("预设有效", "1")
     now = b.add("date", "Date", WFDateActionMode="Current Date")
-    b.set("时间", b.add("format.date", "Formatted Date", WFDate=text("￼", now), WFDateFormatStyle="Custom",
-                        WFDateFormat="yyyy-MM-dd HH:mm:ss"))
+    # The moment, asked for in ISO 8601 (2026-12-06T13:03:29+11:00): a writing that is not meant to
+    # follow the phone's calendar, digits or language, where a custom format does (c7448305089).
+    # Measured on the iOS 26.0 simulator for the shape only; the check below is what is relied on.
+    moment = b.add("format.date", "Formatted Date", WFDate=text("￼", now), WFDateFormatStyle="ISO 8601", WFISO8601IncludeTime=True)
+    b.set("时间", b.replace(moment, r"\A(\S{10})T(\S{8})\S*\z", "$1 $2"))
     # The system language, asked once, here: the name of the weekday as this phone writes it
-    # (「星期…」 on a Chinese system). Kept as it came, for last.txt and 显示每一步.
-    b.set("探针", b.add("format.date", "Formatted Date", WFDate=text("￼", now), WFDateFormatStyle="Custom", WFDateFormat="EEEE"))
-    # The device's name in the account's list follows the system language.
-    b.assign("设备名", DEVICE_NAME["en"])
+    # (「星期…」 on a Chinese system). Kept as it came, for last.txt and 显示每一步. Everything the
+    # shortcut says is picked by it: Chinese on a Chinese system, English on every other.
+    if pinned:
+        b.assign("探针", {"zh": "星期日", "en": "Sunday"}[pinned])
+    else:
+        b.set("探针", b.add("format.date", "Formatted Date", WFDate=text("￼", now), WFDateFormatStyle="Custom", WFDateFormat="EEEE"))
+    b.assign("语", "en")
+    b.assign("取", rf"\A[\s\S]*?{BOTH}([\s\S]*)\z")
     with b.when(b.match(variable("探针"), "星期")):
-        b.assign("设备名", DEVICE_NAME["zh"])
+        b.assign("语", "zh")
+        b.assign("取", rf"\A([\s\S]*?){BOTH}[\s\S]*\z")
+
+    def pick(zh, en):
+        """One sentence in the phone's language."""
+        return b.replace(b.val(zh + BOTH + en), text("￼", variable("取")), "$1")
+
+    # The device's name in the account's list follows the system language.
+    b.set("设备名", pick(DEVICE_NAME["zh"], DEVICE_NAME["en"]))
     # Today, and when a record is first kept (to the minute, no blank in it): only when the
     # phone wrote the date in the digits 0–9 and a year 20xx. Otherwise both are "-".
     b.assign("记时", "-")

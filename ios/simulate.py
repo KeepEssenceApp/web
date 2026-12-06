@@ -242,6 +242,7 @@ class Phone:
         self.input_lost = False     # the case where a run the shortcut started on itself got no input
         self.saves_that_fail = {}   # file name → how many times its Save File still ends without a file and without an error
         self.put_before_request = {}  # n → a record another run of the shortcut puts into queue.txt just before this run's n-th request
+        self.moment = None          # a function giving what this phone writes for "now" in ISO 8601, when it is not the usual writing
 
     # --- what a person does
     def share(self, url, **how):
@@ -406,11 +407,12 @@ def execute(phone, nodes, outputs, variables, given, run, nested=False):
         elif kind == "date":
             out = phone.now
         elif kind == "format.date":
-            if p["WFDateFormat"] == "EEEE":
-                out = ("星期" + "一二三四五六日"[phone.now.weekday()]) if phone.chinese else phone.now.strftime("%A")
+            if p.get("WFDateFormatStyle") == "ISO 8601":
+                assert p.get("WFISO8601IncludeTime") is True
+                out = phone.moment() if phone.moment else phone.now.strftime("%Y-%m-%dT%H:%M:%S+11:00")
             else:
-                assert p["WFDateFormat"] == "yyyy-MM-dd HH:mm:ss"
-                out = phone.now.strftime("%Y-%m-%d %H:%M:%S")
+                assert p["WFDateFormat"] == "EEEE"
+                out = ("星期" + "一二三四五六日"[phone.now.weekday()]) if phone.chinese else phone.now.strftime("%A")
         elif kind == "number.random":
             out = phone.rng.randint(p["WFRandomNumberMinimum"], p["WFRandomNumberMaximum"])
         elif kind == "getclipboard":
@@ -1082,6 +1084,22 @@ def record_of(phone, body):
 
 def next_day(phone):
     phone.now += datetime.timedelta(days=1)
+
+
+@case
+def a_date_of_another_shape_is_no_date(core, variant):
+    """What the phone writes for the day goes into a record only in the digits 0–9 with a year 20xx (c7448305089):
+    2026-12-06T10:15 is kept; a Buddhist year, a year 0008 and other digits leave the record without a date."""
+    for written, kept in (("2026-12-06T10:15:00+11:00", "2026-12-06T10:15"), ("2569-12-06T10:15:00+07:00", "-"),
+                          ("0008-12-06T10:15:00+09:00", "-"), ("٢٠٢٦-١٢-٠٦T١٠:١٥:٠٠+٠٣:٠٠", "-")):
+        inner = Core()
+        phone = allowed_phone(inner, variant)
+        phone.moment = lambda written=written: written
+        phone.online = False
+        phone.share(L)
+        assert record_of(phone, L)[1] == kept, (written, phone.records())
+        # A day that is not a day is never counted as a day of use either: the queue's line keeps the day it had.
+        assert phone.read("queue.txt").split("\n")[1].split(" ")[0] == "2026-12-06", phone.read("queue.txt")
 
 
 @case
