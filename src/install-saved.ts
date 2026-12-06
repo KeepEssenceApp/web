@@ -30,12 +30,20 @@ export function noteSaved() {
 }
 /**
  * The page the shortcut opens was answered by the core that the item is saved, or was there already: this phone has
- * it. The first time, Today has not said so yet (`unsaid`); it says it once, to someone it is still waiting with.
+ * it. The first time, Today has not said so yet: when that was is kept (`unsaid`), and Today says it once, to someone
+ * who was waiting with it by then.
  */
-export function noteSavedByPage() {
+export function noteSavedByPage(now = new Date()) {
   if (savedOnce()) return;
-  keep(UNSAID, "1");
+  keep(UNSAID, now.toISOString());
   keep(SAVED, "1");
 }
-/** This phone was seen to have it by the page the shortcut opens, and Today has not said "saved" since. */
-export const unsaid = (): boolean => keptText(UNSAID) === "1";
+/**
+ * When this phone was seen to have it by the page the shortcut opens, as an ISO time, where Today has not said "saved"
+ * since; null when there is nothing left to say.
+ */
+export const unsaidSince = (): string | null => {
+  const at = keptText(UNSAID);
+  // A time as `toISOString` writes it; anything else kept there is as nothing.
+  return at && /^\d{4}-\d\d-\d\dT/.test(at) && Number.isFinite(Date.parse(at)) ? at : null;
+};

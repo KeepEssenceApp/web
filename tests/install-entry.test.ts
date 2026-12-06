@@ -240,7 +240,7 @@ describe("install entry: the first save after the button was pressed", () => {
     expect(entry).toMatch(/const PRESSED = "ke\.install\.pressed";/);
     // Kept in a file of its own, which the page at `/save` shares (web#170).
     expect(read("src/install-saved.ts")).toMatch(/const SAVED = "ke\.install\.saved";/);
-    expect(entry).toContain('import { keep, keptText, noteSaved, savedOnce, unsaid } from "./install-saved";');
+    expect(entry).toContain('import { keep, keptText, noteSaved, savedOnce, unsaidSince } from "./install-saved";');
     const card = read("src/components/InstallEntry.tsx");
     expect(card).toContain('document.addEventListener("visibilitychange", front)');
     expect(card).toContain('window.addEventListener("pageshow", front)');

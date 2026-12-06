@@ -1,7 +1,7 @@
 // What the "install on your phone" entry decides without drawing anything: which device this is,
 // where its links lead, and what Today shows in its place. The pure parts take what they
 // need as arguments, so they are tested alone.
-import { keep, keptText, noteSaved, savedOnce, unsaid } from "./install-saved";
+import { keep, keptText, noteSaved, savedOnce, unsaidSince } from "./install-saved";
 import { createStore } from "./store";
 import type { Device } from "./types";
 
@@ -435,10 +435,19 @@ export function nameOf(item: { title?: string | null; site?: string | null; url?
 // shares: `savedOnce`, `noteSaved`.
 export { noteSaved, savedOnce };
 /**
- * The page the shortcut opens saw the first item in (`noteSavedByPage`) while the card on Today was waiting on a press:
- * the card promised to say when it is saved, so it still looks for that item and says so, once.
+ * Whether a press was already waited on when the page the shortcut opens saw the first item in: the press is not later
+ * than that moment. Both are this device's own clock. A press after it is someone installing again on a phone that has
+ * it: nothing is owed to them.
  */
-export const stillToSay = (now = Date.now()): boolean => unsaid() && !!waitingSince(now);
+export function pressedBefore(pressed: string | null, lit: string | null): boolean {
+  return !!pressed && !!lit && Date.parse(pressed) <= Date.parse(lit);
+}
+/**
+ * The page the shortcut opens saw the first item in (`noteSavedByPage`) while the card on Today was waiting on a press:
+ * the card promised to say when it is saved, so it still looks for that item and says so, once. A press made after
+ * that moment does not bring the card back.
+ */
+export const stillToSay = (now = Date.now()): boolean => pressedBefore(waitingSince(now), unsaidSince());
 
 // ---------------------------------------------------------------- the browser's own install prompt
 /** Chrome's `beforeinstallprompt` event, which no type library names. */
