@@ -1,7 +1,7 @@
 // The page at `/save` (`src/save-link/`): what the address asks for, and the record that keeps one opening to one save.
 import { describe, expect, it } from "vitest";
 import { saveLinkEn, saveLinkZh } from "../src/i18n/save-link";
-import { answered, entryOf, markOf, nameOf, readLink, readRecord, recordFor, RECORD_KEY, TEXT_MAX, writeRecord, type Keep, type Record } from "../src/save-link/link";
+import { answered, entryOf, markOf, nameOf, readLink, readRecord, recordFor, RECORD_KEY, TEXT_MAX, textCut, writeRecord, type Keep, type Record } from "../src/save-link/link";
 import { read } from "./helpers";
 
 const e = encodeURIComponent;
@@ -54,6 +54,14 @@ describe("save by link: what the address asks for", () => {
     expect(got.text).toBe("字".repeat(TEXT_MAX));
     expect(got.title).toHaveLength(300);
     expect(readLink(`#u=${e("https://example.com/")}&x=${e(long)}`)!.text).toHaveLength(TEXT_MAX);
+    // the cut is known, so that the page can say so; a text of exactly the limit is whole
+    expect(textCut(`#x=${e(long)}`)).toBe(true);
+    expect(textCut(`#u=${e("https://example.com/")}&x=${e(long)}`)).toBe(true);
+    expect(textCut(`#x=${e("字".repeat(TEXT_MAX))}`)).toBe(false);
+    expect(textCut(`#u=${e("https://example.com/")}`)).toBe(false);
+    const cut = recordFor(readLink(`#x=${e(long)}`), null, () => "k", true)!;
+    expect(cut.cut).toBe(true);
+    expect(readRecord({ getItem: () => JSON.stringify(cut), setItem: () => undefined, removeItem: () => undefined })!.cut).toBe(true);
     // an address longer than the contract takes is not an address to save
     expect(readLink(`#u=${e(`https://example.com/${"a".repeat(2000)}`)}`)).toBeNull();
   });
@@ -156,6 +164,29 @@ describe("save by link: the page and its words", () => {
   it("has both languages for every sentence, none empty", () => {
     expect(Object.keys(saveLinkEn).sort()).toEqual(Object.keys(saveLinkZh).sort());
     for (const [k, v] of [...Object.entries(saveLinkZh), ...Object.entries(saveLinkEn)]) expect(v.trim(), k).not.toBe("");
+  });
+
+  it("says the sentences of the table, word for word", () => {
+    expect(saveLinkZh).toMatchObject({
+      saving: "正在存…",
+      saved_link: "存好了 · 链接已存入",
+      saved_text: "存好了 · 文字已存入",
+      undo: "撤销",
+      undone: "已撤销，这条没有存。",
+      duplicate: "这个之前已经存过了。",
+      signin: "先登录一下。登录完会自动帮你存好，内容没丢。",
+      signin_go: "登录",
+      failed: "这次没存上，内容还在。",
+      again: "再试一次",
+      unsupported: "现在只能存链接和文字，这个还存不了。",
+      cut: "文字比较长，只存了前 2000 字。",
+    });
+  });
+
+  it("what was to be saved stays in the address until the core has answered: only then is it taken out", () => {
+    const code = read("src/save-link/Page.tsx");
+    expect(code).toContain("if (r.result) clearAddress();");
+    expect(code).not.toMatch(/writeRecord\([^)]*\)\s*(\|\||&&)\s*[^;]*clearAddress/);
   });
 
   // W9, for this page's own dictionary: the words the term table says are not used.

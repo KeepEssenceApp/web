@@ -71,6 +71,11 @@ export function readLink(hash: string): LinkBody | null {
   return null;
 }
 
+/** True when the text in `x` was longer than `TEXT_MAX` and only its beginning is taken. */
+export function textCut(hash: string): boolean {
+  return (params(hash).get("x") ?? "").trim().length > TEXT_MAX;
+}
+
 /** The line shown under "saved": the title that came, else the address without its scheme, else the first line of the text. */
 export function nameOf(body: LinkBody): string {
   if (body.title) return body.title;
@@ -95,6 +100,10 @@ export function markOf(body: LinkBody): string {
 /** What became of a save the core answered. */
 export interface Result {
   status: "saved" | "duplicate";
+  /** What was saved, a link or a piece of text: the sentence names it. */
+  kind?: "link" | "text";
+  /** Only the beginning of the text was saved (`textCut`). */
+  cut?: boolean;
   item_id?: string;
   /** The core's sentence, as it came. */
   message: string;
@@ -108,7 +117,7 @@ export interface Result {
  * One opening of the address, kept for as long as the tab lives. `key` is the save's Idempotency-Key, the same for
  * every try, so a reload in the middle of a save, a second press or a sign-in in between is the same request to the
  * core and adds nothing twice. Once the core has answered, `body` is let go and only `result` stays: a reload, the way
- * back and coming back from the background show what happened and send nothing.
+ * back and coming back from the background show what happened and send nothing. `cut`: the text was longer than is taken.
  *
  * `open`: a try was sent and no answer of the core's came back, so the thing may be saved already. From then on only
  * the core can say that it is not.
@@ -118,6 +127,7 @@ export interface Record {
   mark: string;
   key: string;
   open?: boolean;
+  cut?: boolean;
   body?: LinkBody;
   result?: Result;
 }
@@ -158,11 +168,11 @@ export function writeRecord(keep: Keep | null, record: Record): boolean {
  * it has, saved or not; something else is a new save under a new key. An address that carries nothing shows what the
  * tab's record says.
  */
-export function recordFor(asked: LinkBody | null, kept: Record | null, newKey: () => string): Record | null {
+export function recordFor(asked: LinkBody | null, kept: Record | null, newKey: () => string, cut = false): Record | null {
   if (!asked) return kept;
   const mark = markOf(asked);
   if (kept && kept.mark === mark) return kept.result || kept.body ? kept : { ...kept, body: asked };
-  return { v: 1, mark, key: newKey(), body: asked };
+  return { v: 1, mark, key: newKey(), body: asked, ...(cut ? { cut: true } : {}) };
 }
 
 /** The record once the core has answered: what was to be saved is let go, what happened stays. */

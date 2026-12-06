@@ -1,24 +1,37 @@
-// The words of the page at `/save` (`src/save-link/`), which is built apart from the app. "Saved" and "already saved"
-// are the core's own sentences; the words for signing in, for a save still on its way and for one that may have gone
-// through are the app's (`zh.ts`, `en.ts`). `tests/save-link.test.ts` holds these to the same word rules.
+// The words of the page at `/save` (`src/save-link/`), which is built apart from the app. Every sentence the page says
+// is here, as the table of web#158 has them; the button that signs in and the question about a text that looks like a
+// password are the app's (`zh.ts`, `en.ts`, the core's shared rules). `tests/save-link.test.ts` holds these to the
+// same word rules.
 export const saveLinkZh = {
-  "nothing": "没有收到要存的东西。",
-  "not_saved": "没存进去。",
-  "offline": "现在没有网，没存进去。",
-  "again": "再存一次",
+  "saving": "正在存…",
+  "saved_link": "存好了 · 链接已存入",
+  "saved_text": "存好了 · 文字已存入",
+  "cut": "文字比较长，只存了前 2000 字。",
   "undo": "撤销",
-  "undone": "已撤销，这一条删掉了。",
+  "undone": "已撤销，这条没有存。",
   "undo_failed": "还没撤销，再试一次就好。",
-  "signin": "先登录，登录完就把这一条存进来。",
+  "duplicate": "这个之前已经存过了。",
+  "signin": "先登录一下。登录完会自动帮你存好，内容没丢。",
+  "signin_go": "登录",
+  "failed": "这次没存上，内容还在。",
+  "again": "再试一次",
+  "unsupported": "现在只能存链接和文字，这个还存不了。",
+  "declined": "没有存。",
 };
 
 export const saveLinkEn: Record<keyof typeof saveLinkZh, string> = {
-  "nothing": "Nothing to save was received.",
-  "not_saved": "Not saved.",
-  "offline": "No connection right now. It was not saved.",
-  "again": "Save again",
+  "saving": "Saving…",
+  "saved_link": "Saved · The link is saved",
+  "saved_text": "Saved · The text is saved",
+  "cut": "The text is long. Only the first 2,000 characters were saved.",
   "undo": "Undo",
-  "undone": "Undone. The item is deleted.",
+  "undone": "Undone. This one was not saved.",
   "undo_failed": "Not undone yet. Try again.",
-  "signin": "Sign in first. This is saved as soon as you are in.",
+  "duplicate": "This one was already saved before.",
+  "signin": "Sign in first. Once you’re in, it is saved for you. Nothing is lost.",
+  "signin_go": "Sign in",
+  "failed": "Not saved this time. Nothing is lost.",
+  "again": "Try again",
+  "unsupported": "Only links and text can be saved for now. This can’t be saved yet.",
+  "declined": "Not saved.",
 };
