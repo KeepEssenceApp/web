@@ -11,7 +11,7 @@ import { looksSecret } from "../secret";
 import { dropSession, session } from "../session";
 import { useStore } from "../store";
 import type { Tier } from "../types";
-import { answered, copiedOf, entryOf, fromClipboard, hostOf, lastSent, leaveByItself, markSent, nameOf, ownPage, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, sentOrHeld, textCut, webAddress, writeRecord, type Keep, type Record, type Result } from "./link";
+import { answered, cameEmpty, copiedOf, entryOf, fromClipboard, hostOf, lastSent, leaveByItself, markSent, nameOf, ownPage, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, sentOrHeld, textCut, webAddress, writeRecord, type Keep, type Record, type Result } from "./link";
 
 /** A sentence of this page's own dictionary, in the language the interface is in. */
 const w = (key: keyof typeof saveLinkZh) => (lang() === "zh" ? saveLinkZh : saveLinkEn)[key];
@@ -86,7 +86,9 @@ export function SaveLinkPage() {
     setPasteSaid(null);
     if (ownPage(asked, location.host)) return own();
     const kept = readRecord(keep()) ?? record.current;
-    const made = recordFor(asked, kept, () => crypto.randomUUID(), textCut(location.hash), copiedOf(location.hash));
+    // Sent with empty hands (`#u=&t=&x=&s=sc`): what this tab saved before is not this coming's, so it is not shown
+    // again; the page says nothing came and offers "Paste and save". The tab keeps its record all the same.
+    const made = recordFor(asked, kept, () => crypto.randomUUID(), textCut(location.hash), copiedOf(location.hash), cameEmpty(location.hash));
     // Saved by itself, as the tab's first was, unless the one before it has no answer yet or went out a moment ago.
     const r = made && sentOrHeld(made, kept, Math.max(sentAt.current, lastSent(keep())), Date.now());
     record.current = r;

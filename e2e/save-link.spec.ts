@@ -772,6 +772,8 @@ test("a page of this site itself is not saved: its own /save address, /today, a 
     link("HTTPS://WWW.KEEPESSENCE.APP/save#u=&t=&x=&s=sc"),
     // The shortcut puts all it was handed into `x`: a text that is nothing but the address is the page too.
     `/save#u=&t=&x=${e(own)}&s=sc`,
+    // A few words and the address: the first address in the text is this site's, so it is the page too, not a text.
+    `/save#u=&t=&x=${e(`KeepEssence ${own}`)}&s=sc`,
     `${link(own)}&c=1`,
   ]) {
     await page.goto("/");
@@ -812,6 +814,84 @@ test("nothing came, then the button is pressed again with this page in front (th
   await expect(result(page)).toHaveAttribute("data-state", "saved");
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ kind: "link", url: "https://example.com/save-by-link/after-own" });
+  expect((await state(request)).counts.items).toBe(before + 1);
+});
+
+test("a tab that saved one, then the shortcut comes with empty hands: nothing came is said, with Paste and save, never the last one's saved; with no # the last one shows as before", async ({ page, request }) => {
+  await signIn(page);
+  await clipboard(page, "https://example.com/save-by-link/pasted-after-empty");
+  await page.goto(link("https://example.com/save-by-link/earlier", "The one before"));
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  await expect(page.getByTestId("save-link-name")).toHaveText("The one before");
+  const after = (await state(request)).counts.items;
+  const sent = savesOf(page);
+  const nothing = async (how: string) => {
+    await expect(result(page), how).toHaveAttribute("data-state", "nothing");
+    await expect(result(page), how).toHaveText("没收到要存的东西。");
+    await expect(pasteButton(page), how).toHaveText("粘贴并存");
+    await expect(page.getByTestId("save-link-name"), how).toHaveCount(0);
+    await expect(page.getByTestId("save-link-undo"), how).toHaveCount(0);
+    expect(sent, how).toEqual([]);
+  };
+  const earlier = async (how: string) => {
+    await expect(result(page), how).toHaveAttribute("data-state", "saved");
+    await expect(result(page), how).toHaveText("链接存好了");
+    await expect(page.getByTestId("save-link-name"), how).toHaveText("The one before");
+    await expect(pasteButton(page), how).toHaveCount(0);
+    expect(sent, how).toEqual([]);
+  };
+
+  // Safari goes back to the `/save` tab it has and only changes what follows `#`.
+  await give(page, "/save#u=&t=&x=&s=sc");
+  await nothing("only what follows # changes");
+  // The whole page loaded anew, the address still saying it came with nothing.
+  await page.reload();
+  await nothing("reloaded with the empty address");
+  await page.goto("/");
+  await page.goto("/save#u=&t=&x=&s=sc");
+  await nothing("opened anew with the empty address");
+  // Other ways of saying nothing: only `s`, only a title, a `u` that is no web address.
+  for (const hash of ["#s=sc", "#t=Only%20a%20title&s=sc", "#u=shortcuts%3A%2F%2Frun&s=sc"]) {
+    await give(page, `/save${hash}`);
+    await nothing(hash);
+  }
+
+  // No `#`: a reload or the way back to the address the save left behind shows the last one, as before.
+  await page.goto("/");
+  await page.goto("/save");
+  await earlier("opened with no #");
+  await page.reload();
+  await earlier("reloaded with no #");
+  // Something after `#` that is none of this page's names is not a coming either.
+  await page.goto("/");
+  await page.goto("/save#top");
+  await earlier("#top");
+  expect((await state(request)).counts.items).toBe(after);
+
+  // And from the empty screen the button saves what is on the clipboard, once; that is then what the tab shows.
+  await give(page, "/save#u=&t=&x=&s=sc");
+  await nothing("empty again");
+  await pasteButton(page).click();
+  await expect(result(page)).toHaveText("剪贴板里的链接已存入");
+  expect(sent).toEqual([{ kind: "link", url: "https://example.com/save-by-link/pasted-after-empty", entry: "save-link-sc" }]);
+  await page.reload();
+  await expect(page.getByTestId("save-link-name")).toHaveText("example.com/save-by-link/pasted-after-empty");
+  expect(sent).toHaveLength(1);
+  expect((await state(request)).counts.items).toBe(after + 1);
+});
+
+test("empty hands while the one before is not answered yet (not signed in): that one is still owed, so it stays on the screen and is saved after signing in", async ({ page, request }) => {
+  const before = (await state(request)).counts.items;
+  await page.goto(link("https://example.com/save-by-link/owed", "Still owed"));
+  await expect(page.getByTestId("save-link-signin")).toBeVisible();
+  await give(page, "/save#u=&t=&x=&s=sc");
+  await expect(page.getByTestId("save-link-signin")).toBeVisible();
+  await expect(page.getByTestId("save-link-name")).toHaveText("Still owed");
+  await expect(pasteButton(page)).toHaveCount(0);
+  expect((await state(request)).counts.items).toBe(before);
+  await signInHere(page);
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  await expect(page.getByTestId("save-link-name")).toHaveText("Still owed");
   expect((await state(request)).counts.items).toBe(before + 1);
 });
 

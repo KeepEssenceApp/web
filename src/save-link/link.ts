@@ -100,6 +100,20 @@ export function readLink(hash: string): LinkBody | null {
   return null;
 }
 
+/** The names the address is read by. */
+const NAMES = ["u", "t", "x", "s", "c"];
+
+/**
+ * True when the address says it was sent and brings nothing to save: there is something after `#`, at least one of the
+ * names this page reads is in it (`#u=&t=&x=&s=sc`, the shortcut with empty hands), and `readLink` finds nothing. An
+ * address with no `#` at all, or with only something else after it, says nothing of the kind: that is a reload or the
+ * way back.
+ */
+export function cameEmpty(hash: string): boolean {
+  const p = params(hash);
+  return NAMES.some((name) => p.has(name)) && !readLink(hash);
+}
+
 /**
  * The names this site is reached by, beside the one the page is on now. An address of any of them is a page of
  * KeepEssence's own, whatever the port.
@@ -127,23 +141,39 @@ export function ownAddress(u: string, here: string): boolean {
   }
 }
 
+/** What ends an address inside a sentence and is not part of it. */
+const AFTER_ADDRESS = /[.,;:!?'"`)\]}>]+$/;
+
 /**
- * True when what was asked to be saved is a page of this site: a link to it, or a text that is nothing but such an
- * address (the shortcut puts all it was handed into `x`). Such a thing is not saved: it is this page, or another
- * page of KeepEssence, shared from the browser by mistake, and the core could fetch nothing from it.
+ * The first web address in a piece of text, as the browser reads it, and the characters it was found as; null when
+ * there is none. An address ends at the first character that is not plain ASCII: "https://a.example/b，看看" is the
+ * address and words after it.
+ */
+function firstAddress(text: string): { url: string; found: string } | null {
+  for (const found of text.matchAll(/https?:\/\/[!-~]+/gi)) {
+    const url = webAddress(found[0].replace(AFTER_ADDRESS, ""));
+    if (url) return { url, found: found[0] };
+  }
+  return null;
+}
+
+/**
+ * True when what was asked to be saved is a page of this site: a link to it, or a text whose first address is one
+ * (the shortcut puts all it was handed into `x`: the address alone, or a few words and the address, as
+ * "KeepEssence https://keepessence.app/save"). Such a thing is not saved: it is this page, or another page of
+ * KeepEssence, shared from the browser by mistake, and the core could fetch nothing from it. It is the same reading
+ * as the clipboard's (`fromClipboard`), where the first address in a text is what is saved.
  */
 export function ownPage(asked: LinkBody | null, here: string): boolean {
   if (!asked) return false;
-  return ownAddress(asked.kind === "link" ? (asked.url ?? "") : (asked.text ?? ""), here);
+  if (asked.kind === "link") return ownAddress(asked.url ?? "", here);
+  return ownAddress(firstAddress(asked.text ?? "")?.url ?? "", here);
 }
 
 /** True when the address says, with `c=1`, that what it carries was read from the clipboard: the sentence then says "copied". */
 export function copiedOf(hash: string): boolean {
   return params(hash).get("c") === "1";
 }
-
-/** What ends an address inside a sentence and is not part of it. */
-const AFTER_ADDRESS = /[.,;:!?'"`)\]}>]+$/;
 
 /**
  * What the clipboard's text asks to be saved, or null when it holds nothing. An address, or the first address in a
@@ -154,12 +184,10 @@ export function fromClipboard(clip: string, entry: string): { body: LinkBody; cu
   const all = clip.trim();
   if (!all) return null;
   const text = all.slice(0, TEXT_MAX);
-  // An address ends at the first character that is not plain ASCII: "https://a.example/b，看看" is the address and words after it.
-  for (const found of all.matchAll(/https?:\/\/[!-~]+/gi)) {
-    const url = webAddress(found[0].replace(AFTER_ADDRESS, ""));
-    if (!url) continue;
-    const alone = all === found[0] || all === url;
-    return { body: { kind: "link", url, title: undefined, text: alone ? undefined : text, entry }, cut: false };
+  const first = firstAddress(all);
+  if (first) {
+    const alone = all === first.found || all === first.url;
+    return { body: { kind: "link", url: first.url, title: undefined, text: alone ? undefined : text, entry }, cut: false };
   }
   return { body: { kind: "text", text, title: undefined, entry }, cut: all.length > TEXT_MAX };
 }
@@ -324,9 +352,14 @@ export function writeRecord(keep: Keep | null, record: Record): boolean {
  * same tab (the way back to an address that still carries it, a reload before it was cleared) goes on with the record
  * it has, saved or not; something else is a new save under a new key. An address that carries nothing shows what the
  * tab's record says.
+ *
+ * `empty` (`cameEmpty`): the address says it was sent with nothing in it. That is a new coming, not a look back at the
+ * last one, so a save the core has answered is not shown again as if it were this one's: there is no record to go on
+ * with, and the page says nothing came. The tab's record is not touched by that, and an address with no `#` shows it
+ * as before. A save that has no answer yet is another matter: it is still owed, so it goes on as it would have.
  */
-export function recordFor(asked: LinkBody | null, kept: Record | null, newKey: () => string, cut = false, copied = false): Record | null {
-  if (!asked) return kept;
+export function recordFor(asked: LinkBody | null, kept: Record | null, newKey: () => string, cut = false, copied = false, empty = false): Record | null {
+  if (!asked) return empty && kept?.result ? null : kept;
   const mark = markOf(asked);
   if (kept && kept.mark === mark) return kept.result || kept.body ? kept : { ...kept, body: asked };
   return { v: 1, mark, key: newKey(), body: asked, ...(cut ? { cut: true } : {}), ...(copied ? { copied: true } : {}) };
