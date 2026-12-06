@@ -35,6 +35,40 @@ python3.11 ios/build_web.py --sign /tmp/ke-test --origin http://127.0.0.1:8771  
 下面是先前那条指令（r5–r7.5，`ios/build.py`，自己当一台设备存入）的说明，留作记录；它不再放在 `public/ios` 里，
 `ios/build.py --latest` 也不再用来写 `latest.json`。
 
+## 个人件：在哪儿按就在哪儿存（r8.0，`in-place`，不放出）
+
+`ios/build_inplace.py` 造的是给**一个人**用的件：存入用的凭据在构建时写进件的第一个「文本」动作里，所以它**不进 `public/ios`、不上任何公开地址、
+不进 `latest.json`**，签好的文件也不许写在这个仓库里面。为什么要这样：iPhone 上一条不在「快捷指令」App 前台跑的指令，读手机上的文件会一直等到
+「快捷指令」被带到前台（12 Pro，iOS 27.0，internal-qa#132 c7458356677），r7.5、r7.6 那种把凭据和队列放在文件里的做法在原地走不完。
+
+| | |
+| --- | --- |
+| 它自己做不做 | 不读写文件、不叫起自己、不打开网页、不切 App、没有要点的框和菜单、没有导入问题。说话只用一条通知，是最后一个动作 |
+| 接收 | 分享表和屏幕上的内容；只收网址和 Safari 网页（和 r7.5、r7.6 一样） |
+| 取什么 | 有东西交来（分享，或直接按时屏幕上的网页）：只存这一条链接，别的不看。没有东西交来：剪贴板整段是一条网址就存链接；否则剪贴板有字就存文字；剪贴板空就截屏。取到第一样就停（这是过渡；「能拿的都拿、合成一条」要后端先改） |
+| 不存、通知里说一声 | `keepessence.app` 自己的页面；像密码或验证码的剪贴板（契约 `secret_like` 的那几条，构建时从 `contract/openapi.yaml` 读；另加只在这份件里的一条：整段只有 4–8 位数字，中间至多一个空格或短横） |
+| 怎么存 | `POST /v1/items`（`link`／`text`／`image`），每趟新造一个 `Idempotency-Key`；截屏先 `POST /v1/assets` → `PUT` 到回来的地址 → `…/complete`。全部请求走同一个「获取 URL 内容」动作（iPhone 按动作记许可）。四个操作在契约里都是 `x-tier: save`，只存入档的设备凭据就够 |
+| 截屏 | 发之前先缩：长边 1600、JPEG 0.7（契约的 `image_long_edge_px`），图不落盘；缩了还超过 `asset_max_bytes` 才说太大 |
+| 凭据去哪 | 只进发往本站 `/v1/…` 的请求的 `Authorization` 头；`PUT` 图的那一趟不带。构建器自查逐处核对 |
+| 没有队列 | 发不出去的不留，通知照实说。没网时「获取 URL 内容」当场被 iPhone 停掉，说话的是 iPhone 自己那一句，件的通知出不来 |
+
+通知里的字都在 `SAVED` 和 `SAY` 两处：四句「…已存入」、「这个之前已经存过了。」和各种没存上的说法（KE v2 cto、用户体验 2026-12-07 定的）；
+`not-a-link`、`own-page`、`secret`、`too-long` 四句是构建器自己先写的，等用户体验定。
+
+```sh
+python3.11 ios/build_inplace.py --self-test                    # 件自己的逻辑，对着脚本里的手机和 core 跑；有一例不过就退出 1
+python3.11 ios/build_inplace.py --template /tmp/ke-look        # 没签名、凭据处是占位字，只供看
+python3.11 ios/save_credential.py ~/ke-private/credential.txt  # 申请一个只存入的短码，只打印批准页地址；主人点「允许」后把凭据直接写进文件，不上屏
+python3.11 ios/build_inplace.py --credential-file ~/ke-private/credential.txt --sign ~/ke-private/piece   # 出件：构建、自查、签名
+python3.11 ios/build_inplace.py --credential-file … --sign … --no-screen                                  # 不带截屏那一支的件
+python3.11 ios/build_inplace.py --origin http://127.0.0.1:8795 --credential-file … --sign /tmp/ke-test    # 测试件，叫「KE 原地存（测试）」，只能连本机
+```
+
+- **签好的件就等于凭据**（`--mode anyone` 签的，拿到文件的人读得出里面的字）：只交给它的主人，不要分享出去，包括「拷贝 iCloud 链接」。
+  凭据 90 天不用会失效；想收回，在 KeepEssence 的设备列表里移除「iPhone 快捷指令（只存入）」。
+- 两个脚本都不打印凭据；`save_credential.py` 连 core 的回答也不打印。凭据文件和签好的件写在仓库里面，脚本不干。
+- 通知被关掉（或在 iPhone 问的时候点了「不允许」）时照样存，但这份件没有别的办法说话，也读不出通知是不是关着：见 PR 说明。
+
 ## 先前的：自己存入的那一条（r7.5，`ios/build.py`）
 
 两条指令可以同时装，共用一份授权和待存记录。取材规则完全相同（见下面「内容从哪来」），调试版只是多几行调试信息：
