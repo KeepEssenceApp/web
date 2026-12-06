@@ -26,16 +26,16 @@ const help = (page: Page) => page.getByTestId("install-help");
 const TITLE = "在任何 App 里，点一下就存进来";
 const PITCH = "装到分享菜单里，以后看到想留的，点一下就好。";
 /** After the button was pressed: what to do next. */
-const NEXT = "在任何 App 里点分享，选「存入 KeepEssence」。存好了这里会告诉你。";
+const NEXT = "在任何 App 里打开分享菜单，选「存入 KeepEssence」。存好后，这一页会告诉你。";
 // Four small lines, each set word for word (web#136).
 /** Under the button until it was pressed, in Account until this phone has seen it work, and on the late card: someone who has it need not install it. */
-const HAVE_IT = "已经装过？不用再装。分享菜单里选「存入 KeepEssence」就行。";
+const HAVE_IT = "已经装过了？不用再装，在分享菜单里选「存入 KeepEssence」就行。";
 /** In Account only, until this phone has seen it work: what the phone asks the first time. */
 const ASKS = "装好后第一次存东西，iPhone 会问你几次。有「始终允许」就点它；没有，就点「允许」或「好」。";
 /** Shared and nothing came in: running the shortcut from the Shortcuts app carries on with the save. */
 const CARRY_ON = "没存进去？打开「快捷指令」，点一下「存入 KeepEssence」，它会接着存。";
 /** After it: the Shortcuts app has several copies. */
-const SEVERAL = "快捷指令里有好几条「存入 KeepEssence」？把它们都删掉，再装一次，只留一条就好。";
+const SEVERAL = "「快捷指令」里有不止一条「存入 KeepEssence」？全部删掉，再装一次，只留一条。";
 // Said on the approval page once the item is in, in place of the shortcut's own sentence (web#146).
 const STAY = "以后在哪儿存，就留在哪儿，不打断你。存好的都在「今天」里。";
 /** Installing again, inside "can't install it?" on the late card: for someone whose Shortcuts app does not have it. */
@@ -49,7 +49,7 @@ const READY_MORE_EN = "Still stuck? Tell us.";
 const HAVE_IT_EN = "Already installed? No need to install it again. Just choose “存入 KeepEssence” in the share menu.";
 const ASKS_EN = "After it’s installed, the first time you save something, your iPhone will ask you a few times. If there’s “Always Allow”, tap it. If not, tap “Allow” or “OK”.";
 const CARRY_ON_EN = "Not saved? Open the Shortcuts app and tap “存入 KeepEssence”. It will pick up where it left off and finish saving.";
-const SEVERAL_EN = "More than one “存入 KeepEssence” in the Shortcuts app? Delete them all, then install it once more so there’s just one.";
+const SEVERAL_EN = "More than one “存入 KeepEssence” in Shortcuts? Delete them all, then install it once more so there’s just one.";
 const fontSize = (el: Locator) => el.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
 /**
  * The standing part in Account, on an iPhone that has not seen it work: one part on the page; under its button and
@@ -953,7 +953,7 @@ test.describe("on an iPhone", () => {
     await signIn(page);
     await press(page);
     await expect(card(page).locator(".install-title")).toHaveText("Once it’s installed, save your first one");
-    await expect(card(page).getByTestId("install-next")).toHaveText("In any app, tap Share and choose “存入 KeepEssence”. Once it’s saved, this page will tell you.");
+    await expect(card(page).getByTestId("install-next")).toHaveText("In any app, open the share menu and choose “存入 KeepEssence”. Once it’s saved, this page will tell you.");
     await shot(page, "today-iphone-wait-en");
     await comeBack(page);
     await expect(card(page)).toHaveAttribute("data-step", "try");
