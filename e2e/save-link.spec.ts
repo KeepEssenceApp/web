@@ -15,7 +15,9 @@ test.beforeEach(async ({ request }) => reset(request));
 test("signed in: the address is saved at once, the sentence and the title show, and the address loses what it carried", async ({ page, request }) => {
   await signIn(page);
   const before = (await state(request)).counts.items;
-  // The page is not the app: none of the app's lists is asked for.
+  // The page is not the app: none of the app's lists is asked for. Signing in ends on the app's first page, which goes
+  // on asking for its lists for a moment; it is sent away first, so that `asked` holds only what `/save` asks for.
+  await page.goto("about:blank");
   const asked: string[] = [];
   page.on("request", (r) => /\/v1\//.test(r.url()) && asked.push(`${r.method()} ${new URL(r.url()).pathname}`));
   await page.goto(link("https://example.com/save-by-link/one", "A page worth keeping", "a line picked on the page"));
