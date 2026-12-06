@@ -1445,13 +1445,18 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None, 
                     source("screen")
         with b.when(variable("种类"), 4, "image"):
             # A JPEG keeps a full-screen capture well under Core's 3 MB limit.
-            b.assign("图", "—")
+            # 有图 says whether there is one. The picture itself is never compared with a text: an If
+            # that asks whether a picture "is" some words stops the run on the phone with "Please
+            # choose a value for each parameter in this action." (iOS 27.0 simulator, 2026-12-06;
+            # the first candidate of r7.6 did that, so no run of it could save the screen).
+            b.assign("有图", "0")
             with b.when(variable("画面")):
                 jpeg = b.add("image.convert", "Converted Image", WFInput=attachment(variable("画面")),
                              WFImageFormat="JPEG", WFImageCompressionQuality=0.7, WFImagePreserveMetadata=False)
                 with b.when(jpeg):
                     b.set("图", jpeg)
-            with b.when(variable("图"), 4, "—"):
+                    b.assign("有图", "1")
+            with b.when(variable("有图"), 4, "0"):
                 own("over", "no_screen")
                 b.assign("本次结果", "no_screen")
                 b.assign("种类", "—")
@@ -2065,9 +2070,10 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None, 
                     if BANNER:
                         b.set("本类", variable("类"))
                     earlier()
-                    # An earlier record went in. In the run the approval page starts it is not
-                    # counted: that run says no words about it (listed back).
-                    with b.when(variable("授权回跳"), 4, "0"):
+                    # An earlier record went in. In a run that takes nothing new (the one the
+                    # approval page starts, one that was handed our own approval page) it is not
+                    # counted: that run's banner stands for it, and no later box tells it again.
+                    with b.when(variable("取新"), 4, "1"):
                         b.assign("旧成", compose(variable("旧成"), "x"))
                     if BANNER:
                         # 补类: the kind of the newest earlier record that went in. The pass goes
@@ -2565,6 +2571,30 @@ def check(workflow, variant, pinned=None, banner_title=None):
                 reached[kind] = params["UUID"] in results
                 if reached[kind] and not allowed:
                     problems.append(f"what the run is handed can get to {kind}" + (f" through {', '.join(used)}" if used else " (it stands inside a look at it)"))
+    # An If that compares ("is", "is not", "contains") compares texts. Its input is a variable that
+    # is only ever set to a text, or the result of an action that gives text. A file, a picture,
+    # what was handed over: iPhone stops the run there with "Please choose a value for each
+    # parameter in this action." Whether such a thing is there is asked with "has any value".
+    texts = ("gettext", "text.replace", "urlencode")
+    def gives_text(reference, names):
+        if reference.get("Type") == "ActionOutput":
+            made = by_uuid.get(reference.get("OutputUUID"))
+            return bool(made) and made["WFWorkflowActionIdentifier"].removeprefix("is.workflow.actions.") in texts
+        return reference.get("Type") == "Variable" and reference.get("VariableName") in names
+    setters = [(action["WFWorkflowActionParameters"]["WFVariableName"], action["WFWorkflowActionParameters"]["WFInput"]["Value"])
+               for action in actions if action["WFWorkflowActionIdentifier"].endswith(".setvariable")]
+    text_names = {name for name, _ in setters}
+    while True:
+        not_text = {name for name, reference in setters if not gives_text(reference, text_names)}
+        if not not_text & text_names:
+            break
+        text_names -= not_text
+    for index, action in enumerate(actions):
+        params = action["WFWorkflowActionParameters"]
+        if action["WFWorkflowActionIdentifier"].endswith(".conditional") and params.get("WFControlFlowMode") == 0 and params.get("WFCondition") not in (100, 101):
+            reference = params["WFInput"]["Variable"]["Value"]
+            if not gives_text(reference, text_names):
+                problems.append(f"the If at action {index} compares something that is not always a text: {reference.get('VariableName') or reference.get('OutputName')}")
     # What a run takes as its own (种类 becomes link or image) it takes only where 取新 is 1, and
     # 取新 is put to 0 where the run was handed our own approval page: such a run keeps no record
     # of its own (web#154 c7451699810).

@@ -494,6 +494,11 @@ def execute(phone, nodes, outputs, variables, given, run, nested=False):
         if condition == 101:
             return not has_value(left)
         right = value(p.get("WFConditionalActionString", ""))
+        # iPhone compares texts only. An If that asks whether a file or a picture "is", "is not" or
+        # "contains" some words stops the run: "Please choose a value for each parameter in this
+        # action." (iOS 27.0 simulator, 2026-12-06: the first candidate of r7.6 asked that of the
+        # picture of the screen, so none of its runs could save the screen.)
+        assert not isinstance(left, File), f"an If compares a file or a picture with a text ({condition}, {right!r}): iPhone stops the run here"
         if condition == 4:
             return as_text(left) == right
         if condition == 5:
@@ -1796,6 +1801,107 @@ def our_own_approval_page_and_a_kept_link(core, variant):
     assert [body.get("url") for method, path, _, body in run.requests if method == "POST" and path == "/v1/items"] == [K], run
     assert said(run, variant) in ([], None) and banner(run) == the("shared"), run
     assert phone.read("last.txt").split("\n")[3] == "入口：交来的是批准页", phone.read("last.txt")
+    # What this run made up is not counted as "went in and was not told": the banner stood for it, and no later box
+    # tells it again (the run the approval page starts has always been so).
+    assert phone.read("queue.txt").split("\n")[1].split(" ")[2] == "0", phone.read("queue.txt")
+    late = phone.share("just some words, no link")
+    assert said(late, variant) in ([say("over_not_a_link")], None), late.boxes
+
+
+# ---- the queue is full (result queue_full): r7.6 as it is, pinned. A known gap; r7.7 decides what to say.
+# cto, web#154 c7452424000 and internal-qa#152 c7452396025: the queue holds 30 records and 9 pictures at most. What is
+# handed over when it is full is not kept, and words of ours say so only where a pass over the queue ends with a box.
+FULL = [f"https://example.org/full-{n}" for n in range(1, ke.QUEUE_RECORDS + 3)]
+
+
+def stopped_by_the_phone(run):
+    return run.ended.startswith("iOS stopped the run: no connection") and run.boxes == [] and run.banners == []
+
+
+@case
+def queue_full_without_a_connection(core, variant):
+    """No connection, the 31st link and the 10th picture: iPhone stops the run as it did the thirty (nine) before,
+    no box of ours, the queue still holds 30 records (9 pictures), and the one handed over is not among them."""
+    phone = allowed_phone(core, variant)
+    phone.online = False
+    for address in FULL[:ke.QUEUE_RECORDS]:
+        assert stopped_by_the_phone(phone.share(address))
+    assert phone.queued() == FULL[:ke.QUEUE_RECORDS]
+    run = phone.share(FULL[ke.QUEUE_RECORDS])
+    assert stopped_by_the_phone(run), run
+    assert phone.queued() == FULL[:ke.QUEUE_RECORDS] and phone.read("last.txt").split("\n")[-1] != "结果：queue_full"
+    screens = allowed_phone(Core(), variant)
+    screens.online = False
+    for _ in range(9):
+        assert stopped_by_the_phone(screens.tap())
+    before = dict(screens.files)
+    run = screens.tap()
+    assert stopped_by_the_phone(run), run
+    assert screens.queued() == ["screen"] * 9 and {name: data for name, data in screens.files.items() if name.endswith(".jpg")} == \
+        {name: data for name, data in before.items() if name.endswith(".jpg")}
+
+
+@case
+def queue_full_then_connected(core, variant):
+    """Connected again, the first thing handed over: the thirty that waited go in, the one handed over does not (the
+    queue was full when it came). The box is the fallback sentence and, on the next line, that the 30 kept before
+    went in. Handed over once more it goes in. The same with nine pictures."""
+    phone = allowed_phone(core, variant)
+    phone.online = False
+    for address in FULL[:ke.QUEUE_RECORDS]:
+        phone.share(address)
+    phone.online = True
+    run = phone.share(FULL[ke.QUEUE_RECORDS])
+    assert said(run, variant) in ([say("over_fallback") + "\n" + say("over_tail_a_all_many", N=ke.QUEUE_RECORDS)], None) and run.banners == [], run
+    assert phone.read("last.txt").split("\n")[-1] == "结果：queue_full"
+    assert core.urls() == sorted([FIRST] + FULL[:ke.QUEUE_RECORDS]) and phone.queued() == []
+    again = phone.share(FULL[ke.QUEUE_RECORDS])
+    assert banner(again) == the("shared") and FULL[ke.QUEUE_RECORDS] in core.urls(), again
+    inner = Core()
+    screens = allowed_phone(inner, variant)
+    screens.online = False
+    for _ in range(9):
+        screens.tap()
+    screens.online = True
+    run = screens.tap()
+    assert said(run, variant) in ([say("over_fallback") + "\n" + say("over_tail_a_all_many", N=9)], None) and run.banners == [], run
+    assert [item["kind"] for item in inner.items].count("image") == 9 and screens.queued() == []
+
+
+@case
+def queue_full_before_the_nod(core, variant):
+    """「允许」 was never tapped and thirty wait: the 31st opens the approval page as the others did, no box, and is
+    not in the queue (the page's words that it is kept for you are not true of it). After 「允许」 the account holds
+    the first thirty."""
+    phone = Phone(core, variant)
+    run = phone.share(FULL[0], menu=[GO])
+    for address in FULL[1:ke.QUEUE_RECORDS]:
+        run = phone.share(address)
+        assert len(run.opened) == 1 and said(run, variant) in ([], None)
+    run = phone.share(FULL[ke.QUEUE_RECORDS])
+    assert len(run.opened) == 1 and said(run, variant) in ([], None) and run.banners == [], run
+    assert phone.queued() == FULL[:ke.QUEUE_RECORDS] and core.urls() == []
+    code = code_of(run)
+    core.allow(code)
+    back = phone.run_back(code)
+    assert core.urls() == sorted(FULL[:ke.QUEUE_RECORDS]) and phone.queued() == [], core.urls()
+    assert said(back, variant) in ([], None) and banner(back) == the("shared"), back
+
+
+@case
+def queue_full_while_the_server_says_no(core, variant):
+    """The server answers every save with an error of its own side and thirty wait: the 31st is not kept and the
+    box is the fallback sentence, each time it is handed over again."""
+    phone = allowed_phone(core, variant)
+    core.script.append((lambda method, path, body: method == "POST" and path == "/v1/items", Core.error("server_error")))
+    for address in FULL[:ke.QUEUE_RECORDS]:
+        phone.share(address)
+    assert phone.queued() == FULL[:ke.QUEUE_RECORDS]
+    for _ in range(2):
+        run = phone.share(FULL[ke.QUEUE_RECORDS])
+        assert said(run, variant) in ([say("over_fallback")], None) and run.banners == [], run
+        assert sorted(phone.queued()) == sorted(FULL[:ke.QUEUE_RECORDS]) and core.urls() == [FIRST]
+        assert phone.read("last.txt").split("\n")[-1] == "结果：queue_full"
 
 
 def main():
