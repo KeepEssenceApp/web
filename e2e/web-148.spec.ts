@@ -627,7 +627,7 @@ test("the code was refused on the page opened last; a press on the page opened f
   await expect(page.getByRole("button", { name: "允许" })).toBeEnabled();
   const sent = codeAsks(page);
   await page.getByRole("button", { name: "允许" }).click();
-  // The plain sentence of a page that cannot be used, of the kind the address the page has taken says, and its button.
+  // The plain sentence of a page that cannot be used, of the kind the address the page has taken says, and its two buttons.
   const expired = page.getByTestId("approve-expired");
   await expect(expired).toBeVisible();
   await expect(expired).toHaveAttribute("data-words", "queued");
@@ -635,6 +635,7 @@ test("the code was refused on the page opened last; a press on the page opened f
   await expect(updated(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "允许" })).toHaveCount(0);
   await expect(page.getByTestId("approve-expired-see")).toHaveText(SEE);
+  await expect(page.getByTestId("approve-expired-digest")).toHaveText("看每日摘要");
   await expect(page.locator('[role="alert"], .standalone-box .bad')).toHaveCount(0);
   await shot(page, "expired-after-dropped-press-zh");
   // The press sent one ask, the reading of the code, and no answer: the code is as the other page left it.

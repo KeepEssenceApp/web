@@ -136,24 +136,26 @@ describe("the approval page: when it is the short one", () => {
     expect(en["approve.title"]).toBe("Allow a device");
   });
 
-  it("a code that was answered or is too old, on the route from the shortcut: one plain sentence and a button to Today, no way to the page that asks for a short code", () => {
+  it("a code that was answered or is too old, on the route from the shortcut: one plain sentence, a button to Today and a lighter one to the daily digest, no way to the page that asks for a short code", () => {
     const src = page();
-    expect(zh["approve.shortcut_expired"]).toBe("这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，下次存东西时会一起存进去。");
-    expect(en["approve.shortcut_expired"]).toBe("This page can’t be used anymore. What you were saving isn’t lost: anything already saved is in Today, and anything not saved yet will go in with the next thing you save.");
+    // User experience's sentence of 2026-12-06 (the hub's letters for web#148; the opening is the one the page had) and
+    // KE Market's (web#148 c7451531693). It promises nothing about what is not saved, and says where what is saved is:
+    // Today lists only what no daily digest has taken yet (web#148 c7451480536).
+    expect(zh["approve.shortcut_expired"]).toBe("这一页用不上了。你要存的如果已经存好，会在「今天」或「每日摘要」里。两边都没有，再回去存一次。");
+    expect(en["approve.shortcut_expired"]).toBe("This page can’t be used anymore. If what you were saving is already saved, it’s in Today or in a daily digest. If it’s in neither, go back and save it again.");
+    for (const text of [zh["approve.shortcut_expired"], en["approve.shortcut_expired"]]) expect(text).not.toMatch(/没丢|下次|一起存|照样|lost|next time|will go in|later|the same way/i);
+    expect(zh["approve.shortcut_expired"].startsWith("这一页用不上了。")).toBe(true);
     expect(zh["approve.shortcut_today"]).toBe("去「今天」看看");
     expect(en["approve.shortcut_today"]).toBe("Go to Today");
     // The button's English is the one already in use for going to Today; its Chinese is a key of its own.
     expect(en["approve.shortcut_today"]).toBe(en["share.go_today"]);
     expect(zh["share.go_today"]).toBe("去今天");
-    // For a shortcut that does not queue what is not saved yet (every phone today): the same first half and the same
-    // button; what is not saved yet gets in when it is saved again the way it was saved (shared, or the back of the
-    // phone tapped), so the sentence names neither.
+    // For a shortcut that does not queue what is not saved yet (every phone today): a key of its own, with the same
+    // words and the same buttons. What is not saved gets in when it is saved again the way it was saved (shared, or
+    // the back of the phone tapped), so the sentence names neither.
     for (const text of [zh["approve.shortcut_expired_before"], en["approve.shortcut_expired_before"]]) expect(text).not.toMatch(/分享|share/i);
-    expect(zh["approve.shortcut_expired_before"]).toBe("这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，回到刚才的 App，刚才怎么存的，就把它照样再存一次。");
-    expect(en["approve.shortcut_expired_before"]).toBe("This page can’t be used anymore. What you were saving isn’t lost: anything already saved is in Today; for anything not saved yet, go back to the app you were in and save it again the same way you did before.");
-    const half = (text: string, at: string) => text.slice(0, text.indexOf(at) + at.length);
-    expect(half(zh["approve.shortcut_expired_before"], "；")).toBe(half(zh["approve.shortcut_expired"], "；"));
-    expect(half(en["approve.shortcut_expired_before"], "is in Today")).toBe(half(en["approve.shortcut_expired"], "is in Today"));
+    expect(zh["approve.shortcut_expired_before"]).toBe(zh["approve.shortcut_expired"]);
+    expect(en["approve.shortcut_expired_before"]).toBe(en["approve.shortcut_expired"]);
     expect(src).toContain('<p class="sentence">{t(words === "queued" ? "approve.shortcut_expired" : "approve.shortcut_expired_before")}</p>');
     expect(src).toContain("const words = expiredWords(build);");
     // The core's two answers for a code that is not there to be answered, when the page is opened or when a button is pressed.
@@ -165,7 +167,15 @@ describe("the approval page: when it is the short one", () => {
     expect(part).toContain('<div class="stack" role="status" data-testid="approve-expired" data-words={words}>');
     expect(part).toContain('<a class="btn install-button" href="/" data-testid="approve-expired-see">');
     expect(part).toContain('{t("approve.shortcut_today")}');
-    expect(part.split("href=").length - 1).toBe(1);
+    // The second one is lighter, has the words of the button on Today's empty list, and leads where that one leads:
+    // to the newest daily digest, from which each earlier one is reached.
+    expect(part).toContain('<a class="btn quiet install-button" href="/digest" data-testid="approve-expired-digest">');
+    expect(part).toContain('{t("today.open_digest")}');
+    expect(read("src/pages/Today.tsx")).toContain('<a href="/digest">{t("today.open_digest")}</a>');
+    expect(zh["today.open_digest"]).toBe("看每日摘要");
+    expect(en["today.open_digest"]).toBe("Open the daily digest");
+    expect(part.indexOf("approve-expired-see")).toBeLessThan(part.indexOf("approve-expired-digest"));
+    expect(part.split("href=").length - 1).toBe(2);
     for (const absent of ["bad", "/approve", "common.back", "<button", "approve.title"]) expect(part, absent).not.toContain(absent);
     // The words point to no short code and to no going back.
     for (const text of [zh["approve.shortcut_expired"], en["approve.shortcut_expired"], zh["approve.shortcut_expired_before"], en["approve.shortcut_expired_before"], zh["approve.shortcut_today"], en["approve.shortcut_today"]]) expect(text).not.toMatch(/短码|code|返回|Back\b/);

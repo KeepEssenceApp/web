@@ -229,11 +229,17 @@ function Decide({ code, shortcut, build, keep, again }: { code: string; shortcut
     <Standalone snug={fromShortcut} frame={frame} start={done || expired ? null : held}>
       {!after && title}
       {expired ? (
-        // A plain sentence, not an error: nothing was done wrong and nothing is lost. The one way on from here is Today.
+        // A plain sentence, not an error: nothing was done wrong. It promises nothing about what is not saved: what is
+        // saved is in Today or in a daily digest, what is in neither is saved again. Two ways on, to those two places.
         <div class="stack" role="status" data-testid="approve-expired" data-words={words}>
           <p class="sentence">{t(words === "queued" ? "approve.shortcut_expired" : "approve.shortcut_expired_before")}</p>
           <a class="btn install-button" href="/" data-testid="approve-expired-see">
             {t("approve.shortcut_today")}
+          </a>
+          {/* Today lists only what no daily digest has taken yet, and this page may have stood open for days: the
+              lighter button leads to the newest daily digest, from which each earlier one is reached. */}
+          <a class="btn quiet install-button" href="/digest" data-testid="approve-expired-digest">
+            {t("today.open_digest")}
           </a>
         </div>
       ) : done && returning && back ? (

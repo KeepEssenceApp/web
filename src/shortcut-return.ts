@@ -37,13 +37,14 @@ export const shortcutBuild = (v: string | null | undefined): number | null => (v
 export const QUEUES_FROM_BUILD = 706;
 
 /**
- * What the route from the shortcut says of a code that was answered already or is too old. Nothing is lost either way,
- * what is saved is in Today, and a button leads there; what differs is how what is not saved yet gets in:
- * - "queued": it goes in with the next thing saved. True of a shortcut that keeps it in a queue (`QUEUES_FROM_BUILD` on).
- * - "again": save it again the way it was saved. True of the shortcuts before that (every phone today), which stop
- *   another save while one is unfinished and finish it when the same thing is given again: the same link shared, or for
- *   a kept screen the back of the phone tapped again.
- * The build only picks the sentence. It is no part of `simpleApproval` and gives nothing.
+ * What the route from the shortcut says of a code that was answered already or is too old: what is saved is in Today or
+ * in a daily digest, a button leads to each, and what is in neither is saved again. The two kinds have a key each and,
+ * since 2026-12-06, the same words: from r7.6 on a refusal given on another page takes what waited off the phone, so
+ * "it goes in with the next thing saved" was not true of every such page. What the phone does still differs:
+ * - "queued": a shortcut that keeps what is not saved yet in a queue (`QUEUES_FROM_BUILD` on).
+ * - "again": the shortcuts before that (every phone today), which stop another save while one is unfinished and finish
+ *   it when the same thing is given again: the same link shared, or for a kept screen the back of the phone tapped again.
+ * The build only picks the key. It is no part of `simpleApproval` and gives nothing.
  */
 export type ExpiredWords = "queued" | "again";
 export const expiredWords = (build: number | null): ExpiredWords => (build !== null && build >= QUEUES_FROM_BUILD ? "queued" : "again");
