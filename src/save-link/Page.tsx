@@ -3,7 +3,7 @@
 // shell or lists is waited for. The only thing this address ever does is save; "Undo" deletes the item just saved and
 // nothing else.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, ApiError } from "../api";
+import { api, ApiError, stillCarriedOut } from "../api";
 import { lang, langStore, setLang, shared, t } from "../i18n";
 import { saveLinkEn, saveLinkZh } from "../i18n/save-link";
 import { SignIn } from "../pages/SignIn";
@@ -11,14 +11,19 @@ import { looksSecret } from "../secret";
 import { dropSession, session } from "../session";
 import { useStore } from "../store";
 import type { Tier } from "../types";
-import { answered, nameOf, readLink, readRecord, recordFor, RECORD_KEY, savedBack, textCut, webAddress, writeRecord, type Keep, type Record, type Result } from "./link";
+import { answered, autoUsed, firstOrHeld, markAuto, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, textCut, webAddress, writeRecord, type Keep, type Record, type Result } from "./link";
 
 /** A sentence of this page's own dictionary, in the language the interface is in. */
 const w = (key: keyof typeof saveLinkZh) => (lang() === "zh" ? saveLinkZh : saveLinkEn)[key];
 
+/** How long after the core's `conflict` the same save is asked once more. */
+const AGAIN_AFTER = 1500;
+
 type View =
   | { at: "nothing" }
   | { at: "saving" }
+  /** Not the tab's first: what came is named, and it is saved when "Save this" is pressed. */
+  | { at: "held" }
   /** The text looks like a password: saved only when the user says so, as the share page asks. */
   | { at: "ask"; question: string }
   /**
@@ -51,6 +56,8 @@ export function SaveLinkPage() {
   /** Bumped for each try: the address was read, or "Try again" was pressed. */
   const [turn, setTurn] = useState(0);
   const sending = useRef(false);
+  /** This page has saved one thing by itself, kept here too for a tab whose storage keeps nothing. */
+  const auto = useRef(false);
   /** The user said yes to saving a text that looks like a password. */
   const sure = useRef(false);
   const [tier, setTier] = useState<Tier | null>(s.device?.tier ?? null);
@@ -62,18 +69,34 @@ export function SaveLinkPage() {
   /** Reads the address and the tab's record, and says what this opening is: nothing, something saved before, or a save to make. */
   const take = () => {
     const asked = readLink(location.hash);
-    const r = recordFor(asked, readRecord(keep()), () => crypto.randomUUID(), textCut(location.hash));
+    // A tab whose storage keeps nothing still has what this page holds, for as long as the page is up.
+    const kept = readRecord(keep()) ?? record.current;
+    const made = recordFor(asked, kept, () => crypto.randomUUID(), textCut(location.hash));
+    // One tab saves one thing by itself: what comes after it waits for a press.
+    const r = made && firstOrHeld(made, kept, auto.current || autoUsed(keep()));
     record.current = r;
     sure.current = false;
     setUndoFailed(false);
     if (!r) return setView({ at: "nothing" });
+    auto.current = true;
+    markAuto(keep());
     // The tab keeps the record, so a reload in the middle of a save goes on under the same key and adds nothing twice.
     // The address keeps what it carries until the core has answered: "nothing is lost" holds through a failed try, a
     // sign-in in between and a tab the browser let go of and loads again, whether or not the tab kept the record.
     writeRecord(keep(), r);
     if (r.result) clearAddress();
     if (r.result) return setView({ at: "done", result: r.result });
+    if (r.held) return setView({ at: "held" });
     setView({ at: "saving" });
+    setTurn((n) => n + 1);
+  };
+
+  /** "Save this": the one that was held is saved, as the first one was. */
+  const saveHeld = () => {
+    const r = record.current;
+    if (!r?.held) return;
+    record.current = released(r);
+    writeRecord(keep(), record.current);
     setTurn((n) => n + 1);
   };
 
@@ -87,19 +110,32 @@ export function SaveLinkPage() {
 
   const send = async () => {
     const r = record.current;
-    if (!r || !r.body || r.result || sending.current || !session.get().signedIn) return;
+    if (!r || !r.body || r.result || r.held || sending.current || !session.get().signedIn) return;
     const body = r.body;
     sending.current = true;
     setView({ at: "saving" });
+    // The address was given something else while this save was on its way: the page is about that one now. What comes
+    // back for this one is not written over its record, does not empty the address and is not put on the screen.
+    const left = () => record.current !== r;
     try {
       if (body.kind === "text" && !sure.current) {
         // The shared rule comes from the core. When it cannot be read, the save is tried all the same.
         const rules = await api.meta().then((m) => m.shared_rules, () => undefined);
+        if (left()) return;
         if (rules && looksSecret(body.text ?? "", rules)) return setView({ at: "ask", question: shared(rules.save_messages.secret_like_question) });
       }
       // Read before the request: with no connection at all it does not leave, and "not saved" is then what is known.
       const cut = navigator.onLine === false;
-      const res = await api.save(body, r.key).catch((err: unknown) => {
+      const save = () => api.save(body, r.key);
+      // `conflict`: an earlier try of this same save is still being carried out (a reload in the middle of it). It is
+      // asked once more a moment later, by which time the core has usually answered that try.
+      const res = await save().catch(async (err: unknown) => {
+        if (!stillCarriedOut(err)) throw err;
+        await new Promise((go) => setTimeout(go, AGAIN_AFTER));
+        if (left()) throw err;
+        return save();
+      }).catch((err: unknown) => {
+        if (left()) return null;
         // A credential the core no longer knows: sign in, and the save goes on from there under the same key.
         if (err instanceof ApiError && err.status === 401) dropSession();
         else {
@@ -115,7 +151,7 @@ export function SaveLinkPage() {
         }
         return null;
       });
-      if (!res) return;
+      if (!res || left()) return;
       const result: Result = { status: res.status, kind: body.kind, ...(r.cut ? { cut: true } : {}), item_id: res.item_id, message: res.message, name: nameOf(body), ...(body.url ? { url: body.url } : {}) };
       // What this opening saved can be taken back and saved back, so what it was stays; what was there before is let go.
       const done = answered(r, result, res.status === "saved" ? body : undefined);
@@ -125,6 +161,8 @@ export function SaveLinkPage() {
       setView({ at: "done", result: done.result! });
     } finally {
       sending.current = false;
+      // The one that came meanwhile was read while this one was being sent, and nothing was sent for it: it is read again.
+      if (left()) take();
     }
   };
 
@@ -211,7 +249,8 @@ export function SaveLinkPage() {
   useEffect(() => {
     if (s.signedIn) setSigningIn(false);
   }, [s.signedIn]);
-  const asksSignIn = waiting && !s.signedIn;
+  // One that is held is not sent yet, so it is not signing in that it waits for: "Save this" comes first.
+  const asksSignIn = waiting && !record.current?.held && !s.signedIn;
   if (asksSignIn && signingIn) return <SignIn returning plain line={w("signin")} />;
 
   const reads = tier === "read" || tier === "manage";
@@ -259,6 +298,18 @@ export function SaveLinkPage() {
             <p data-testid="save-link-way">{w("unsupported_way")}</p>
             {/* A session that can only save has no Today to go to. */}
             {(!s.signedIn || reads) && <div class="save-link-acts">{today}</div>}
+          </>
+        ) : view.at === "held" ? (
+          <>
+            {/* Not the tab's first: it is named, and saved only when this is pressed. */}
+            <p class="save-link-name" role="status" data-testid="save-link-result" data-state="held">
+              {held}
+            </p>
+            <div class="save-link-acts">
+              <button class="btn" type="button" data-testid="save-link-save-this" onClick={saveHeld}>
+                {w("save_this")}
+              </button>
+            </div>
           </>
         ) : view.at === "ask" ? (
           <div class="stack" role="alertdialog" aria-label={view.question}>

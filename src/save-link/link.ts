@@ -125,6 +125,9 @@ export interface Result {
  *
  * `open`: a try was sent and no answer of the core's came back, so the thing may be saved already. From then on only
  * the core can say that it is not.
+ *
+ * `held`: the tab had already saved one thing by itself when this one came, so this one is saved only when the user
+ * presses "Save this".
  */
 export interface Record {
   v: 1;
@@ -132,6 +135,8 @@ export interface Record {
   key: string;
   open?: boolean;
   cut?: boolean;
+  /** Not the tab's first: it waits for "Save this" and is not sent before (`firstOrHeld`). */
+  held?: boolean;
   body?: LinkBody;
   result?: Result;
 }
@@ -191,4 +196,41 @@ export function answered(record: Record, result: Result, body?: LinkBody): Recor
 export function savedBack(record: Record, newKey: () => string): Record | null {
   if (!record.result?.undone || !record.body) return null;
   return { v: 1, mark: record.mark, key: newKey(), body: record.body, ...(record.result.cut ? { cut: true } : {}) };
+}
+
+/** Where the tab keeps that it has saved one thing by itself already. It outlives the record ("Don't save" lets the record go). */
+export const AUTO_KEY = "ke.save-link.auto";
+
+export function autoUsed(keep: Keep | null): boolean {
+  try {
+    return keep?.getItem(AUTO_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function markAuto(keep: Keep | null): void {
+  try {
+    keep?.setItem(AUTO_KEY, "1");
+  } catch {
+    /* nothing is kept: the page remembers it for as long as it is up */
+  }
+}
+
+/**
+ * One tab saves one thing by itself. The address is anyone's to write, and a site that holds the window can change
+ * what follows `#` as often as it likes: without this, every change was one more item. `r` is what `recordFor` gave,
+ * `kept` the tab's record before it, `used` whether the tab has saved by itself before (`autoUsed`, or any record
+ * kept). The save the tab already has goes on as it is; a new one in a tab that has had its one is held until the
+ * user presses "Save this". The shortcut opens a new page for every share, so it does not come here.
+ */
+export function firstOrHeld(r: Record, kept: Record | null, used: boolean): Record {
+  if (kept && kept.key === r.key) return r;
+  return used || kept ? { ...r, held: true } : r;
+}
+
+/** "Save this" was pressed: the record is one to send. */
+export function released(record: Record): Record {
+  const { held: _held, ...rest } = record;
+  return rest;
 }

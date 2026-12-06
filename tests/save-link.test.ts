@@ -1,7 +1,7 @@
 // The page at `/save` (`src/save-link/`): what the address asks for, and the record that keeps one opening to one save.
 import { describe, expect, it } from "vitest";
 import { saveLinkEn, saveLinkZh } from "../src/i18n/save-link";
-import { answered, entryOf, markOf, nameOf, readLink, readRecord, recordFor, RECORD_KEY, savedBack, TEXT_MAX, textCut, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
+import { answered, AUTO_KEY, autoUsed, entryOf, firstOrHeld, markAuto, markOf, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, TEXT_MAX, textCut, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
 import { read } from "./helpers";
 
 const e = encodeURIComponent;
@@ -164,6 +164,38 @@ describe("save by link: one opening saves once", () => {
     expect(next.key).not.toBe(first.key);
     expect(next.body).toEqual(other);
     expect(next.result).toBeUndefined();
+  });
+
+  it("one tab saves one thing by itself: what comes after it is held until it is pressed, and the save in hand goes on", () => {
+    const keep = tab();
+    expect(autoUsed(keep)).toBe(false);
+    const first = recordFor(asked, null, key)!;
+    // The tab's first is sent as it is.
+    expect(firstOrHeld(first, null, autoUsed(keep))).toBe(first);
+    markAuto(keep);
+    expect(keep.held.get(AUTO_KEY)).toBe("1");
+    // The same one read again (a reload, the way back) is the save in hand, answered or not.
+    expect(firstOrHeld(recordFor(asked, first, key)!, first, true)).toBe(first);
+    const done = answered(first, { status: "saved", item_id: "it_1", message: "已存入。", name: "One" });
+    expect(firstOrHeld(recordFor(asked, done, key)!, done, true).held).toBeUndefined();
+    // Something else, after the answer or before it: held.
+    for (const kept of [first, done]) {
+      const next = firstOrHeld(recordFor(other, kept, key)!, kept, autoUsed(keep));
+      expect(next).toMatchObject({ held: true, body: other });
+      expect(next.key).not.toBe(first.key);
+      // Held is kept by the tab, so a reload does not send it either.
+      writeRecord(keep, next);
+      const again = readRecord(keep)!;
+      expect(firstOrHeld(recordFor(other, again, key)!, again, true).held).toBe(true);
+      // Pressed: the same record, the same key, and nothing holds it.
+      expect(released(next)).toEqual({ v: 1, mark: next.mark, key: next.key, body: other });
+    }
+    // "Don't save" lets the record go; the tab has still had its one. So has a tab whose record is there and whose mark is not.
+    expect(firstOrHeld(recordFor(other, null, key)!, null, autoUsed(keep)).held).toBe(true);
+    expect(firstOrHeld(recordFor(other, done, key)!, done, false).held).toBe(true);
+    // A tab that keeps nothing does not fail on it.
+    expect(() => markAuto(tab(true))).not.toThrow();
+    expect(autoUsed(null)).toBe(false);
   });
 
   it("nothing asked and nothing kept is nothing", () => {
