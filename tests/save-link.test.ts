@@ -580,6 +580,20 @@ describe("save by link: a save the shortcut handed over says this phone has it",
     for (const s of ["", "&s=", "&s=SC", "&s=web", "&s=sc2", "&s=%20sc"]) expect(byShortcut(readLink(`#u=${e("https://example.com/a")}${s}`)!), s).toBe(false);
   });
 
+  it("what \"Paste and save\" took from the clipboard on a page the shortcut opened with empty hands counts too: the shortcut is on this phone; on a page opened without `s` it does not", () => {
+    const s = (hash: string) => entryOf(new URLSearchParams(hash.slice(1)).get("s") ?? "");
+    for (const clip of ["https://example.com/a", "some words https://example.com/a", "only words"]) {
+      expect(byShortcut(fromClipboard(clip, s("#u=&t=&x=&s=sc"))!.body), clip).toBe(true);
+      for (const hash of ["", "#u=&t=&x=", "#s=web", "#s=SC"]) expect(byShortcut(fromClipboard(clip, s(hash))!.body), `${clip} ${hash}`).toBe(false);
+    }
+    // Handed over by the shortcut from the clipboard (`c=1`): `c` changes nothing of whose address it is.
+    expect(byShortcut(readLink(`#u=${e("https://example.com/a")}&s=sc&c=1`)!)).toBe(true);
+    expect(byShortcut(readLink(`#u=${e("https://example.com/a")}&c=1`)!)).toBe(false);
+    // The one place the page keeps it is after the core's answer, whichever way the save began: the address, or the press.
+    const page = read("src/save-link/Page.tsx");
+    expect(page).toContain('fromClipboard(clip, entryOf(new URLSearchParams(location.hash.slice(1)).get("s") ?? ""))');
+  });
+
   it("the page keeps it under the key the app reads; the first time, Today has not said so yet, and when that was is kept; once Today has, nothing is left to say", () => {
     const lit = new Date("2026-12-06T02:00:00.000Z");
     expect([savedOnce(), unsaidSince()]).toEqual([false, null]);

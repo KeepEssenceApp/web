@@ -189,15 +189,16 @@ test.describe("on an iPhone", () => {
       await page.evaluate(() => Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }));
       // What the shortcut does with what was shared to it: the browser is opened at `/save`, the address after `#`.
       const saver = await context.newPage();
-      await saver.goto(`/save#u=${encodeURIComponent(TRIAL)}&s=sc`);
+      // (Not the address "save your first one" saves: that is a page of this site, which `/save` does not save, web#173.)
+      await saver.goto(`/save#u=${encodeURIComponent(ARTICLE)}&s=sc`);
       const said = saver.getByTestId("save-link-result");
       await expect(said).toHaveAttribute("data-state", "saved");
       // The sentence itself is held by save-link.spec.ts; here, that it is one, and that the page names what it saved.
       await expect(said).not.toHaveText("");
-      await expect(saver.getByTestId("save-link-name")).toHaveText("www.keepessence.app");
+      await expect(saver.getByTestId("save-link-name")).toHaveText("example.com/installed-says-installed/first");
       await expect(saver).toHaveURL(/\/save$/);
       const s = await state(request);
-      expect(s.last_saved).toMatchObject({ kind: "link", url: TRIAL, entry: "save-link-sc" });
+      expect(s.last_saved).toMatchObject({ kind: "link", url: ARTICLE, entry: "save-link-sc" });
       if (process.env.SHOTS) await saver.screenshot({ path: `${process.env.SHOTS}/way-web-save-page.png` });
       // "Today" on that page leads to the card that says it is in.
       await saver.getByTestId("save-link-today").click();
@@ -375,6 +376,83 @@ test.describe("on an iPhone", () => {
         await stillAsks(page);
       });
     }
+
+    // ---------------------------------------------------------- web#173: the clipboard, and this site's own page
+    /** The browser's clipboard answers `readText()` with `text`, or refuses when it is null. */
+    const clipboard = (page: Page, text: string | null) =>
+      page.addInitScript((clip) => {
+        const readText = () => (clip === null ? Promise.reject(new DOMException("Read permission denied.", "NotAllowedError")) : Promise.resolve(clip));
+        Object.defineProperty(navigator, "clipboard", { value: { readText }, configurable: true });
+      }, text);
+    /** Account says this phone has it, with no button. */
+    const saysReady = async (page: Page) => {
+      expect(await page.evaluate(() => localStorage.getItem("ke.install.saved"))).toBe("1");
+      await page.goto("/account");
+      const part = section(page);
+      await expect(part.getByTestId("install-ready")).toHaveText(READY);
+      await expect(part.getByTestId("install-main")).toHaveCount(0);
+      await expect(part.getByTestId("install-have-it")).toHaveCount(0);
+    };
+
+    test("the shortcut read the clipboard and handed that over (`s=sc` with `c=1`), and it is saved: Account says this phone has it", async ({ page, request }) => {
+      await signIn(page);
+      await page.goto(`/save#u=${encodeURIComponent(ARTICLE)}&s=sc&c=1`);
+      await expect(page.getByTestId("save-link-result")).toHaveAttribute("data-state", "saved");
+      await expect(page.getByTestId("save-link-result")).toHaveText("剪贴板里的链接已存入");
+      expect((await state(request)).last_saved).toMatchObject({ url: ARTICLE, entry: "save-link-sc" });
+      await saysReady(page);
+    });
+
+    test("the shortcut opened the page with empty hands (`s=sc`), and \"Paste and save\" there saved what was copied: the shortcut is on this phone all the same, and Account says this phone has it", async ({ page, request }) => {
+      await signIn(page);
+      await clipboard(page, ARTICLE);
+      await page.goto("/save#u=&t=&x=&s=sc");
+      await expect(page.getByTestId("save-link-result")).toHaveAttribute("data-state", "nothing");
+      // Coming with nothing says nothing about this phone yet: only the answer to a save does.
+      expect(await page.evaluate(() => localStorage.getItem("ke.install.saved"))).toBeNull();
+      await page.getByTestId("save-link-paste").click();
+      await expect(page.getByTestId("save-link-result")).toHaveAttribute("data-state", "saved");
+      await expect(page.getByTestId("save-link-result")).toHaveText("剪贴板里的链接已存入");
+      expect((await state(request)).last_saved).toMatchObject({ url: ARTICLE, entry: "save-link-sc" });
+      await saysReady(page);
+    });
+
+    test("the shortcut handed over a page of this site itself, which is not saved: nothing is kept, Account still has the button", async ({ page, request, baseURL }) => {
+      await signIn(page);
+      const before = (await state(request)).counts.items;
+      const own = `${baseURL}/save#u=&t=&x=&s=sc`;
+      for (const address of [`/save#u=${encodeURIComponent(own)}&t=KeepEssence&x=${encodeURIComponent(own)}&s=sc`, `/save#u=${encodeURIComponent(`${baseURL}/today`)}&s=sc&c=1`]) {
+        await page.goto("/");
+        await page.goto(address);
+        await expect(page.getByTestId("save-link-result"), address).toHaveAttribute("data-state", "own");
+        expect(await page.evaluate(() => localStorage.getItem("ke.install.saved")), address).toBeNull();
+      }
+      expect((await state(request)).counts.items).toBe(before);
+      await stillAsks(page);
+    });
+
+    for (const [what, clip] of [["an empty clipboard", ""], ["a clipboard that was not read", null]] as const) {
+      test(`the shortcut opened the page with empty hands, and "Paste and save" met ${what}: nothing was saved, nothing is kept, Account still has the button`, async ({ page, request }) => {
+        await signIn(page);
+        const before = (await state(request)).counts.items;
+        await clipboard(page, clip);
+        await page.goto("/save#u=&t=&x=&s=sc");
+        await page.getByTestId("save-link-paste").click();
+        await expect(page.getByTestId(clip === null ? "save-link-paste-unread" : "save-link-paste-empty")).toBeVisible();
+        expect((await state(request)).counts.items).toBe(before);
+        await stillAsks(page);
+      });
+    }
+
+    test("\"Paste and save\" on the page opened by hand, with no `s` (anyone can open it; no shortcut is known of): what was copied is saved, nothing is kept, Account still has the button", async ({ page, request }) => {
+      await signIn(page);
+      await clipboard(page, ARTICLE);
+      await page.goto("/save");
+      await page.getByTestId("save-link-paste").click();
+      await expect(page.getByTestId("save-link-result")).toHaveAttribute("data-state", "saved");
+      expect((await state(request)).last_saved).toMatchObject({ url: ARTICLE, entry: "save-link" });
+      await stillAsks(page);
+    });
   });
 
   // The same places, with a file that names no `way`, or one that is not the word "web": not one word differs.
