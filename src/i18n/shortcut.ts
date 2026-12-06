@@ -16,7 +16,7 @@ const TEXT = {
     back: "回到快捷指令",
   },
   en: {
-    allowed: "Allowed. Going back to Shortcuts to save it. If it does not go back by itself, tap the button below, or run “{name}” once in Shortcuts.",
+    allowed: "Allowed. Going back to Shortcuts to save what you just shared. If it doesn’t go back by itself, tap the button below. If that doesn’t work, go back to the app you were in and share again.",
     back: "Back to Shortcuts",
   },
 } as const;

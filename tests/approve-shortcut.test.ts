@@ -252,9 +252,10 @@ describe("the approval page: when it is the short one", () => {
     // under it saves no second screen on r7.6 (the button, the page's own going back and "carry on" all hand the
     // shortcut the approval text, and r7.6 takes no screenshot when it sees that), so the button stays and only the
     // sentence changes: the button first, and if that does not work either, share again from the app.
-    // The English of this one sentence is as it was until KE Market has given its words.
+    // The English of this one sentence is KE Market's (web#148 c7454353437): the same two steps in the same order.
     const own = read("src/i18n/shortcut.ts");
     expect(own).toContain('allowed: "已允许。正在回到「快捷指令」存入刚才的内容。没有自动回去，就点下面的按钮；还不行，就回到刚才的 App 再分享一次。",');
+    expect(own).toContain('allowed: "Allowed. Going back to Shortcuts to save what you just shared. If it doesn’t go back by itself, tap the button below. If that doesn’t work, go back to the app you were in and share again.",');
     expect(own.slice(own.indexOf("zh: {"), own.indexOf("en: {"))).not.toMatch(/点一下「|运行一次|\{name\}/);
     expect(own).toContain('back: "回到快捷指令",');
   });
