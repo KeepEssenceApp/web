@@ -63,17 +63,39 @@ export function icloudOf(latest: unknown): string | null {
   return ok ? at.href : null;
 }
 
-let asked: Promise<string | null> | null = null;
 /**
- * The share link, read once per visit; null when there is none or the file could not be read, and
- * then the entry downloads the file instead.
+ * How the published shortcut saves, by the optional `way` of latest.json. "web": it opens this site's `/save` page
+ * with what was shared, and the browser's own session saves it; it is no device of the account, asks for no approval
+ * and keeps nothing on the phone. "device": the shortcut there has always been, which saves by itself as a device of
+ * the account once it was allowed. Only the exact word "web" is the first; no field, or anything else, is the second.
  */
-export function icloudLink(): Promise<string | null> {
+export type SavesBy = "web" | "device";
+export function wayOf(latest: unknown): SavesBy {
+  return (latest as { way?: unknown } | null)?.way === "web" ? "web" : "device";
+}
+
+/** What the entry reads of what the site published: Apple's share link, when there is one, and how the shortcut saves. */
+export interface Published {
+  icloud: string | null;
+  way: SavesBy;
+}
+const UNREAD: Published = { icloud: null, way: "device" };
+let asked: Promise<Published> | null = null;
+/**
+ * What the site published, read once per visit. When the file could not be read it is as a file that says neither:
+ * the entry downloads the file, and says what it has always said.
+ */
+export function published(): Promise<Published> {
   asked ??= fetch(LATEST_PATH, { cache: "no-store" })
     .then((res) => (res.ok ? res.json() : null))
-    .then(icloudOf, () => null);
+    .then(
+      (latest) => ({ icloud: icloudOf(latest), way: wayOf(latest) }),
+      () => UNREAD,
+    );
   return asked;
 }
+/** The share link alone; null when there is none, and then the entry downloads the file instead. */
+export const icloudLink = (): Promise<string | null> => published().then((p) => p.icloud);
 
 const isShortcut = (d: Device) => d.category === "client" && d.client === "shortcut";
 /** True when the account already has a shortcut among its devices. */
@@ -394,6 +416,13 @@ export function isTrial(item: { url?: string | null; created_at: string }, at: s
  * the card asking about it is there on every load until they do. Null when there is none.
  */
 export const trial = createStore<string | null>(typeof localStorage === "undefined" ? null : keptText(TRIAL) || null);
+// Another tab of this browser took the item for the trial, or answered about it (the page at `/save` opens in a tab of
+// its own, and "Today" from there is that tab): this tab's card follows what the device keeps.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key === TRIAL) trial.set(e.newValue || null);
+  });
+}
 export function keepTrial(id: string) {
   keep(TRIAL, id);
   // The press has done its work: a later item with the same address is not taken for another trial.

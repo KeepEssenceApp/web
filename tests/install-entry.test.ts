@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, firstSaveUrl, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, IPHONE_SECTION_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, iphoneEntryOn, iphoneSectionOn, lastUsed, newestSince, platformOf, savedScreen, pictureLeftOut, shortcutSince, showsCard } from "../src/install-entry";
+import { HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, firstSaveUrl, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, IPHONE_SECTION_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, wayOf, iphoneEntryOn, iphoneSectionOn, lastUsed, newestSince, platformOf, savedScreen, pictureLeftOut, shortcutSince, showsCard } from "../src/install-entry";
 import { zh } from "../src/i18n/zh";
 import { en } from "../src/i18n/en";
 import type { Device } from "../src/types";
@@ -49,6 +49,23 @@ describe("install entry: the two links", () => {
     expect(fs.existsSync(path.join(ROOT, "public", SHORTCUT_PATH))).toBe(true);
     // The same name the approval page runs the shortcut back by.
     expect(read("src/i18n/shortcut.ts")).toContain(`export const SHORTCUT_NAME = "${SHORTCUT_NAME}";`);
+  });
+
+  it("how the published shortcut saves is \"web\" only when what the site published says exactly that in `way`; with no `way`, or anything else there, it is the shortcut that saves by itself", () => {
+    expect(wayOf({ schema: 1, way: "web" })).toBe("web");
+    // No field: as it has always been. So is a file that could not be read.
+    expect(wayOf({ schema: 1 })).toBe("device");
+    expect(wayOf(null)).toBe("device");
+    expect(wayOf(undefined)).toBe("device");
+    expect(wayOf("web")).toBe("device");
+    for (const other of ["Web", "WEB", " web", "web ", "", "device", "code", 1, true, null, ["web"], { web: true }]) expect(wayOf({ way: other })).toBe("device");
+    // The sentence about what the phone asks the first time has one for the other kind, in both languages.
+    for (const file of ["src/i18n/zh.ts", "src/i18n/en.ts"]) {
+      expect(read(file)).toContain('"install.first_asks": ');
+      expect(read(file)).toContain('"install.first_asks_web": ');
+      // The other is not said at all for that kind: it has no second sentence.
+      expect(read(file)).not.toContain('"install.carry_on_web"');
+    }
   });
 
   it("Apple's share link is taken from what the site published only when it is one: https, www.icloud.com, under /shortcuts/", () => {
@@ -425,11 +442,14 @@ describe("install entry: the words", () => {
   it("that line is small, under the button of the standing part in Account and nowhere else: not once this phone has it, not in the card on Today, not on an Android phone", () => {
     expect(entry()).toContain('const Asks = () => <p class="small" data-testid="install-asks">{t("install.first_asks")}</p>;');
     // Under the button and the line for someone who has it, above "can't install it?".
-    expect(stretch(...IPHONE_PART)).toMatch(/\{!waits && <HaveIt \/>\}\s*\{asks && <Asks \/>\}\s*<Help open=\{downloaded\} close=\{close\}>/);
+    expect(stretch(...IPHONE_PART)).toMatch(/\{!waits && <HaveIt \/>\}\s*\{asks && \(way === "web" \? <AsksWeb \/> : <Asks \/>\)\}\s*<Help open=\{downloaded\} close=\{close\}>/);
+    // Where the published shortcut saves through the web page, the line in its place is drawn there and nowhere else.
+    expect(entry()).toContain('const AsksWeb = () => <p class="small" data-testid="install-asks" data-saves="web">{t("install.first_asks_web")}</p>;');
+    expect(entry().match(/<AsksWeb \/>/g)).toHaveLength(1);
     expect(entry().match(/<Asks \/>/g)).toHaveLength(1);
     // The standing part asks for it; the card on Today draws the same piece without, in each of its looks.
-    expect(stretch(...SECTION_PART)).toContain("link !== undefined && <IPhone link={link} ready={here ? readyText(devices) : undefined} asks />");
-    expect(stretch(...CARD_PART)).toContain("<IPhone link={link} waits={waits} late={isLate} close={<Close late={isLate} />} />");
+    expect(stretch(...SECTION_PART)).toContain("site && <IPhone link={site.icloud} way={site.way} ready={here ? readyText(devices, web) : undefined} asks />");
+    expect(stretch(...CARD_PART)).toContain("<IPhone link={link} way={site!.way} waits={waits} late={isLate} close={<Close late={isLate} />} />");
     expect(entry().match(/<IPhone /g)).toHaveLength(2);
     for (const [from, to] of [["function Android(", "/** Puts the card away on this device"], ["function TryFirst(", "/** How the question about the trial item ended"], ["export function SavedAfterAllow(", "\n}\n"]] as const) {
       expect(stretch(from, to), from).not.toMatch(/Asks|first_asks/);
@@ -450,7 +470,7 @@ describe("install entry: the words", () => {
     expect(entry()).toContain('const CarryOn = ({ id }: { id: string }) => <p class="small" data-testid={id}>{t("install.carry_on")}</p>;');
     expect(entry()).toContain('const Several = ({ id }: { id: string }) => <p class="small" data-testid={id}>{t("install.several")}</p>;');
     // The late card: right under what comes next, one after the other, and then the line for someone who has it.
-    expect(stretch(...IPHONE_PART)).toMatch(/data-testid="install-late">\{t\("install\.next"\)\}<\/p>\s*<CarryOn id="install-late-carry-on" \/>\s*<Several id="install-late-several" \/>\s*<HaveIt \/>/);
+    expect(stretch(...IPHONE_PART)).toMatch(/data-testid="install-late">\{t\("install\.next"\)\}<\/p>\s*\{way !== "web" && <CarryOn id="install-late-carry-on" \/>\}\s*<Several id="install-late-several" \/>\s*<HaveIt \/>/);
     // The approval page, allowed and nothing came in: under its sentence, above the way to Today.
     expect(entry()).toMatch(/<p class="sentence">\{t\("install\.allowed_late"\)\}<\/p>\s*<CarryOn id="approve-late-carry-on" \/>\s*<Several id="approve-late-several" \/>\s*<a class="btn install-button" href="\/" data-testid="approve-late-see">/);
     expect(entry().match(/<CarryOn /g)).toHaveLength(2);

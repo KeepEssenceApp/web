@@ -14,8 +14,11 @@ function deviceName(): string {
 
 /** Email, then a 6-digit code. The front of the brand is dark.
     The two steps carry different keys so each gets its own form and field: without them the
-    code field (6 digits, numeric pattern) was reused as the email field and refused typing. */
-export function SignIn({ returning }: { returning?: boolean }) {
+    code field (6 digits, numeric pattern) was reused as the email field and refused typing.
+    `line` is said in place of the usual sentence by a page that goes on with something after sign-in (`/save`).
+    `plain`: the form is in the colours of the page it stands in for, not the dark front (`/save`, whose other
+    screens follow the system's light or dark). */
+export function SignIn({ returning, line, plain }: { returning?: boolean; line?: string; plain?: boolean }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
@@ -25,6 +28,7 @@ export function SignIn({ returning }: { returning?: boolean }) {
   const deleted = useStore(accountDeleted);
   // The front of the brand is dark whatever the system says.
   useEffect(() => {
+    if (plain) return;
     document.documentElement.dataset.theme = "dark";
     return () => {
       delete document.documentElement.dataset.theme;
@@ -65,11 +69,18 @@ export function SignIn({ returning }: { returning?: boolean }) {
   }
 
   return (
-    <main class="front">
+    <main class={plain ? "front plain" : "front"}>
       <div class="front-box">
         {/* The mark is an image; the name is set as text beside it. */}
         <div class="front-brand">
-          <img class="front-mark" src="/icons/mark-white.svg" alt="" width="54" height="48" />
+          {plain ? (
+            <span class="logo front-mark">
+              <img class="logo-on-light" src="/icons/mark-black.svg" alt="" width="54" height="48" />
+              <img class="logo-on-dark" src="/icons/mark-white.svg" alt="" width="54" height="48" />
+            </span>
+          ) : (
+            <img class="front-mark" src="/icons/mark-white.svg" alt="" width="54" height="48" />
+          )}
           <div class="front-names">
             <span class="front-name">{t("brand.name")}</span>
             <span class="front-name-zh" lang="zh">{t("brand.name_zh")}</span>
@@ -80,7 +91,7 @@ export function SignIn({ returning }: { returning?: boolean }) {
             {t("signin.deleted")}
           </p>
         )}
-        <p class="front-tagline">{returning ? t("signin.first") : t("signin.tagline")}</p>
+        <p class="front-tagline">{line ?? (returning ? t("signin.first") : t("signin.tagline"))}</p>
         {!sent ? (
           <form class="stack" key="email-step" onSubmit={send}>
             <label>

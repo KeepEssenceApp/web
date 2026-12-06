@@ -67,3 +67,15 @@ export async function openOriginal(page: Page) {
   if ((await d.getAttribute("open")) === null) await d.locator("> summary").click();
   await expect(d).toHaveAttribute("open", "");
 }
+
+/**
+ * What the site published about the iPhone shortcut (`/ios/latest.json`), as a test needs it: the committed file with
+ * `way` taken out, then `change` put in. Without `way` it is the shortcut that saves by itself, which is what every
+ * test that does not say otherwise is about, whichever kind the committed file names at the time.
+ */
+export const publishedAs = (page: Page, change: Record<string, unknown> = {}) =>
+  page.route("**/ios/latest.json", async (route) => {
+    const res = await route.fetch();
+    const { way: _way, ...rest } = (await res.json()) as Record<string, unknown>;
+    await route.fulfill({ response: res, json: { ...rest, ...change } });
+  });
