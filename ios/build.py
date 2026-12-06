@@ -71,22 +71,39 @@ PRESETS = ("画面", "剪贴板", "询问")
 PRESET_WORDS = {"画面": "screen", "剪贴板": "clipboard", "询问": "ask"}
 # The top of the editor (internal-qa#155 c7435500645): how to change the preset, the preset,
 # what the shortcut does.
+# The two comments are written into the shortcut and cannot follow the language: both lines are
+# there, Chinese first (c7447155134; English: KE Market c7446899517).
 HOW_TO_CHANGE = "改下面这一行的字：画面 / 剪贴板 / 询问"
+HOW_TO_CHANGE_EN = "Change the word in the line below: Screen / Clipboard / Ask"
 ABOUT = "把你分享的内容存进 KeepEssence。"
+ABOUT_EN = "Saves what you share to KeepEssence."
 ABOUT_DEBUG = "把你分享的内容存进 KeepEssence，每一趟结束时显示这一趟做了什么。"
+# The menu of the first line 询问: r6.2's words, not one changed; English by KE Market (c7446899517).
+ASK_TITLE = "存入 KeepEssence"
+ASK_TITLE_EN = "Save to KeepEssence"
+ASK_CLIP = "剪贴板链接："
+ASK_CLIP_EN = "Clipboard link: "
 MENU_LINK = "存剪贴板链接"
+MENU_LINK_EN = "Save clipboard link"
 MENU_SCREEN = "存当前画面"
+MENU_SCREEN_EN = "Save a screenshot"
 MENU_CANCEL = "取消"
+MENU_CANCEL_EN = "Cancel"
 
 # ---- What the shortcut says. Every sentence is 用户体验's; the comment gives where it was fixed.
 # First use: the menu (c7441285813; cut off on a phone → the short one of the same comment, never
 # shortened here).
 MENU_TITLE = "第一次用，要先在这部手机上留一个小记号，KeepEssence 才认得是你。接下来 iPhone 会问几次：有「始终允许」就点它，没有就点「允许」。"
+MENU_TITLE_EN = ("The first time, KeepEssence needs to leave a small mark on this phone so it knows it’s you. Next, your iPhone "
+                 "will ask you a few times. If you see “Always Allow”, tap it. If not, tap “Allow”.")
 MENU_GO = "好，继续"
+MENU_GO_EN = "OK, continue"
 MENU_SKIP = "这次先不存"
+MENU_SKIP_EN = "Don’t save this time"
 # The first line of key.txt: iOS shows the text in its own question about this one save
-# (c7435500645). One line.
+# (c7435500645; English c7446899517). One line.
 KEY_NOTE = "请点「始终允许」。这是「存入 KeepEssence」自己用的记号，放着不用管。"
+KEY_NOTE_EN = "Please tap “Always Allow”. This is a marker the shortcut keeps for its own use; you don’t need to do anything with it."
 # The name the device gets in the account's device list, by the system language (c7435500645).
 DEVICE_NAME = {"zh": "iPhone 的分享菜单", "en": "Share menu on iPhone"}
 # Kept on the phone and saved with the next run (c7435151258).
@@ -525,9 +542,9 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None):
             b.assign("队", compose(records, "\n"))
 
     # ------------------------------------------------------------------ the top of the editor
-    b.add("comment", WFCommentActionText=HOW_TO_CHANGE)
+    b.add("comment", WFCommentActionText=f"{HOW_TO_CHANGE}\n{HOW_TO_CHANGE_EN}")
     setting = b.val(NO_URL_DEFAULT)
-    b.add("comment", WFCommentActionText=ABOUT_DEBUG if debug else ABOUT)
+    b.add("comment", WFCommentActionText=ABOUT_DEBUG if debug else f"{ABOUT}\n{ABOUT_EN}")
 
     # ------------------------------------------------------------------ 1. the key, the entrance
     # The key of this phone, read first. iOS asks once whether the shortcut may use the folder.
@@ -628,26 +645,34 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None):
     with b.when(variable("写钥"), 4, "—"):
         with b.when(variable("授权回跳"), 4, "1"):
             b.add("exit")
-        with b.menu(MENU_TITLE, [MENU_GO, MENU_SKIP]) as case:
-            case(MENU_GO)
-            digits = [b.add("number.random", "Random Number", WFRandomNumberMinimum=100000000, WFRandomNumberMaximum=999999999)
-                      for _ in range(3)]
-            made = b.replace(b.val(text("￼￼￼", *digits)), r"[^0-9]", "")
-            # Checked the way the operation key is: anything but 27 digits and nothing goes on.
-            with b.when(b.match(made, rf"\A{OPERATION}\z"), 101):
-                speak("over", FALLBACK)
+        # A menu's title can follow the language; its items are written into the action, so there
+        # is one menu for each language and the two do the same.
+        with b.when(variable("语"), 4, "zh") as other_language:
+            with b.menu(MENU_TITLE, [MENU_GO, MENU_SKIP]) as case:
+                case(MENU_GO)
+                case(MENU_SKIP)
                 b.add("exit")
-            b.set("写钥", made)
-            # iOS asks once about this save and shows the text; with "Always Allow" there, the
-            # saves through the entrance are not asked about.
-            named = b.add("setitemname", "Renamed Item", WFInput=attachment(b.val(text(f"{KEY_NOTE}\nKE5K\n￼", made))), WFName="key.txt")
-            saved = b.add("documentpicker.save", "Saved File", WFInput=attachment(named), WFAskWhereToSave=False, WFFolder=LOCAL_FILES,
-                          WFFileDestinationPath=f"{FOLDER}/key.txt", WFSaveFileOverwrite=True)
-            # No key on the phone, no way to write anything else: the run ends here, said.
-            with b.when(saved, 101):
-                speak("over", FALLBACK)
+            other_language()
+            with b.menu(MENU_TITLE_EN, [MENU_GO_EN, MENU_SKIP_EN]) as case:
+                case(MENU_GO_EN)
+                case(MENU_SKIP_EN)
                 b.add("exit")
-            case(MENU_SKIP)
+        digits = [b.add("number.random", "Random Number", WFRandomNumberMinimum=100000000, WFRandomNumberMaximum=999999999)
+                  for _ in range(3)]
+        made = b.replace(b.val(text("￼￼￼", *digits)), r"[^0-9]", "")
+        # Checked the way the operation key is: anything but 27 digits and nothing goes on.
+        with b.when(b.match(made, rf"\A{OPERATION}\z"), 101):
+            speak("over", FALLBACK)
+            b.add("exit")
+        b.set("写钥", made)
+        # iOS asks once about this save and shows the text; with "Always Allow" there, the
+        # saves through the entrance are not asked about.
+        named = b.add("setitemname", "Renamed Item", WFInput=attachment(b.val(compose(pick(KEY_NOTE, KEY_NOTE_EN), "\nKE5K\n", made))), WFName="key.txt")
+        saved = b.add("documentpicker.save", "Saved File", WFInput=attachment(named), WFAskWhereToSave=False, WFFolder=LOCAL_FILES,
+                      WFFileDestinationPath=f"{FOLDER}/key.txt", WFSaveFileOverwrite=True)
+        # No key on the phone, no way to write anything else: the run ends here, said.
+        with b.when(saved, 101):
+            speak("over", FALLBACK)
             b.add("exit")
     if debug:
         last = load("last")
@@ -677,25 +702,31 @@ def build(origin=PRODUCTION, variant="release", revision=REVISION, pinned=None):
         b.assign("剪贴板链接", "—")
         with b.when(b.match(clip, max_link)):
             b.set("剪贴板链接", clip)
-        with b.when(variable("剪贴板链接"), 4, "—") as has_link:
-            with b.menu("存入 KeepEssence", [MENU_SCREEN, MENU_CANCEL]) as case:
-                case(MENU_SCREEN)
-                b.assign("种类", "image")
-                source("ask_screen")
-                case(MENU_CANCEL)
-                b.add("exit")
-            has_link()
-            with b.menu(text("存入 KeepEssence\n剪贴板链接：\ufffc", variable("剪贴板链接")),
-                        [MENU_LINK, MENU_SCREEN, MENU_CANCEL]) as case:
-                case(MENU_LINK)
-                b.assign("网页链接", text("\ufffc", variable("剪贴板链接")))
-                b.assign("种类", "link")
-                source("ask_link")
-                case(MENU_SCREEN)
-                b.assign("种类", "image")
-                source("ask_screen")
-                case(MENU_CANCEL)
-                b.add("exit")
+        # One menu for each language and for each of the two cases; all four set 询 and nothing else.
+        b.assign("询", "screen")
+        for chinese in (True, False):
+            title, clip = (ASK_TITLE, ASK_CLIP) if chinese else (ASK_TITLE_EN, ASK_CLIP_EN)
+            link, screen, cancel = (MENU_LINK, MENU_SCREEN, MENU_CANCEL) if chinese else (MENU_LINK_EN, MENU_SCREEN_EN, MENU_CANCEL_EN)
+            with b.when(variable("语"), 4 if chinese else 5, "zh"):
+                with b.when(variable("剪贴板链接"), 4, "—") as has_link:
+                    with b.menu(title, [screen, cancel]) as case:
+                        case(screen)
+                        case(cancel)
+                        b.add("exit")
+                    has_link()
+                    with b.menu(text(f"{title}\n{clip}\ufffc", variable("剪贴板链接")), [link, screen, cancel]) as case:
+                        case(link)
+                        b.assign("询", "link")
+                        case(screen)
+                        case(cancel)
+                        b.add("exit")
+        with b.when(variable("询"), 4, "link") as a_screen:
+            b.assign("网页链接", text("\ufffc", variable("剪贴板链接")))
+            b.assign("种类", "link")
+            source("ask_link")
+            a_screen()
+            b.assign("种类", "image")
+            source("ask_screen")
 
     b.assign("网页链接", "—")
     b.assign("本次结果", "nothing")

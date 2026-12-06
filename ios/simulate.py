@@ -1013,6 +1013,40 @@ def first_line_in_english_or_chinese(core, variant):
         assert taken(word) == (means, shown), (word, taken(word))
 
 
+@case
+def on_an_english_system(core, variant):
+    """Any system that is not Chinese: the menus, the first line of key.txt and the device's name are the English ones;
+    the Chinese menus are never shown."""
+    phone = Phone(core, variant)
+    phone.chinese = False
+    skipped = phone.share(L, menu=[ke.MENU_SKIP_EN])
+    assert skipped.menus == [(ke.MENU_TITLE_EN, [ke.MENU_GO_EN, ke.MENU_SKIP_EN])] and phone.files == {} and skipped.boxes == []
+    opened = phone.share(L, menu=[ke.MENU_GO_EN])
+    assert phone.read("key.txt").split("\n")[0] == ke.KEY_NOTE_EN
+    assert core.codes[code_of(opened)]["name"] == ke.DEVICE_NAME["en"]
+    core.allow(code_of(opened))
+    phone.run_back(code_of(opened))
+    assert core.urls() == [L]
+    phone.workflow["WFWorkflowActions"][1]["WFWorkflowActionParameters"]["WFTextActionText"] = "Ask"
+    phone.clipboard = "https://example.org/in-the-clipboard"
+    run = phone.tap(menu=[ke.MENU_LINK_EN])
+    assert run.menus == [(f"{ke.ASK_TITLE_EN}\n{ke.ASK_CLIP_EN}{phone.clipboard}", [ke.MENU_LINK_EN, ke.MENU_SCREEN_EN, ke.MENU_CANCEL_EN])], run.menus
+    assert phone.clipboard in core.urls()
+    phone.clipboard = "not a link"
+    run = phone.tap(menu=[ke.MENU_SCREEN_EN])
+    assert run.menus == [(ke.ASK_TITLE_EN, [ke.MENU_SCREEN_EN, ke.MENU_CANCEL_EN])] and "image" in core.urls(), run.menus
+    before = (list(core.items), phone.read("queue.txt"))
+    run = phone.tap(menu=[ke.MENU_CANCEL_EN])
+    assert (list(core.items), phone.read("queue.txt")) == before and run.boxes == []
+    # The same on a Chinese system, in Chinese.
+    chinese = allowed_phone(Core(), variant)
+    chinese.workflow["WFWorkflowActions"][1]["WFWorkflowActionParameters"]["WFTextActionText"] = "询问"
+    chinese.clipboard = "https://example.org/in-the-clipboard"
+    run = chinese.tap(menu=[ke.MENU_LINK])
+    assert run.menus == [(f"{ke.ASK_TITLE}\n{ke.ASK_CLIP}{chinese.clipboard}", [ke.MENU_LINK, ke.MENU_SCREEN, ke.MENU_CANCEL])], run.menus
+    assert chinese.read("key.txt").split("\n")[0] == ke.KEY_NOTE
+
+
 # A record another run of the shortcut put into queue.txt while this run was between its first read
 # and one of its writes: every write reads the file again right before it and changes only the lines
 # this run dealt with, so that record is still there afterwards (internal-qa#155 c7447009201).
