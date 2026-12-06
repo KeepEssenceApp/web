@@ -92,14 +92,14 @@ describe("the approval page: when it is the short one", () => {
     expect(buttons).toContain('t("approve.refuse")');
     expect(buttons).toContain("api.denyCode(code)");
     expect(zh["approve.shortcut_ask"]).toBe("是你刚点的分享吗？");
-    expect(en["approve.shortcut_ask"]).toBe("Did you just share something from this iPhone?");
+    expect(en["approve.shortcut_ask"]).toBe("Did you just share something?");
     // "Tap Allow" is said once, by the sentence under the question, not by the question too.
     for (const text of [zh["approve.shortcut_ask"], en["approve.shortcut_ask"]]) expect(text).not.toMatch(/允许|Allow/);
     // The question is the page's heading on this route.
     expect(part).toContain('<h1 data-testid="approve-ask">{t("approve.shortcut_ask")}</h1>');
     // What Allow does, above the buttons; what is different from then on, under them. Together they stand where one sentence stood.
     expect(zh["install.approve_note"]).toBe("刚才要存的已经替你留着，还没存进去。点「允许」，留着的内容就会存进去。");
-    expect(en["install.approve_note"]).toBe("What you were about to save is being kept for you. It isn’t saved yet. Tap “Allow”, and it’s saved to your KeepEssence.");
+    expect(en["install.approve_note"]).toBe("What you were about to save is being kept for you. It isn’t saved yet. Tap “Allow”, and what’s being kept will go in.");
     expect(zh["install.approve_after"]).toBe("以后在任何 App 里点分享就能存，不用再来这一页。");
     expect(en["install.approve_after"]).toBe("From then on, you can save from any app by tapping Share, and you won’t need this page again.");
     expect(part.split("install.approve_note").length - 1).toBe(1);
@@ -230,13 +230,19 @@ describe("the approval page: when it is the short one", () => {
     expect(src).toContain("<Decide key={`${code}:${attempt}`} code={code} shortcut={shortcut} build={build} keep={keep} again={() => setAttempt((n) => n + 1)} />");
   });
 
-  it("one set of Chinese words whatever the device: nothing the route from the shortcut says names \"this iPhone\" or \"this phone\"; and no sentence of it sends the reader to tap the shortcut in the Shortcuts app, but for the one that is held back", () => {
+  it("one set of words whatever the device: nothing the route from the shortcut says names \"this iPhone\" or \"this phone\", in Chinese or in English; and no Chinese sentence of it sends the reader to tap the shortcut in the Shortcuts app, but for the one that is held back", () => {
     // User experience, 2026-12-06: the page does not say which device it is on, and has no second set of words for
-    // another kind of device. (The English is KE Market's and comes after; it is not looked at here.)
+    // another kind of device.
     const shown = Object.entries(zh).filter(([k]) => k.startsWith("approve.") || ["install.approve_note", "install.approve_after", "install.allowed_late", "install.several", "install.saved", "install.saved_known", "install.saved_screen", "install.saved_stay", "install.no_room_title", "install.no_room", "install.no_room_see", "install.see"].includes(k));
     expect(shown.length).toBeGreaterThan(30);
     for (const [key, text] of shown) expect(text, key).not.toMatch(/这部\s*(iPhone|手机)/);
     expect(zh["approve.shortcut_ask"]).not.toMatch(/iPhone|手机/);
+    // The English is KE Market's (web#148 c7453404066) and names no device either. Right after "Refuse" on a phone
+    // that may not save yet, where the Chinese has no subject, it says "this way" for how the thing came in, so that
+    // it does not read as if nothing could be saved to this KeepEssence from anywhere (user experience agreed).
+    for (const [key] of shown) expect(en[key as keyof typeof en], key).not.toMatch(/this\s+(iPhone|phone)/i);
+    expect(en["approve.shortcut_ask"]).not.toMatch(/iPhone|phone/i);
+    expect(en["approve.shortcut_refused_before"].startsWith("Refused. You can’t save to your KeepEssence this way yet. ")).toBe(true);
     // The small line under "Refuse" still says of when it speaks: what waited when the page was opened.
     expect(zh["approve.shortcut_refuse_note"].startsWith("打开这一页时，")).toBe(true);
     // From r7.6 on, the shortcut run from the Shortcuts app with nothing shared saves the screen that is up (cto,

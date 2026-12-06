@@ -1189,7 +1189,7 @@ test.describe("the approval page, reached from the shortcut", () => {
   test("in English", async ({ page, request }) => {
     await reset(request, { account_lang: "en" });
     await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
-    await expect(page.getByTestId("approve-note")).toHaveText("What you were about to save is being kept for you. It isn’t saved yet. Tap “Allow”, and it’s saved to your KeepEssence.");
+    await expect(page.getByTestId("approve-note")).toHaveText("What you were about to save is being kept for you. It isn’t saved yet. Tap “Allow”, and what’s being kept will go in.");
     await expect(page.getByTestId("approve-after")).toHaveText("From then on, you can save from any app by tapping Share, and you won’t need this page again.");
   });
 
@@ -1343,7 +1343,7 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await page.getByRole("button", { name: "Allow" }).click();
     await expect(page.getByTestId("shortcut-return")).toBeVisible();
     await page.clock.runFor(25000);
-    await expect(page.getByTestId("approve-late").locator("p")).toHaveText(["It’s allowed now. Go back to the app you were in and tap Share again.", SEVERAL_EN]);
+    await expect(page.getByTestId("approve-late").locator("p")).toHaveText(["It’s allowed now. Go back to the app you were in and share again. What’s being kept will go in too.", SEVERAL_EN]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await expect(page.getByTestId("approve-late-see")).toHaveText("Take a look");
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-late-en.png` });

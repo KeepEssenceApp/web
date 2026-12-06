@@ -255,7 +255,7 @@ describe("install entry: the words", () => {
   const SAME_FILE = "install.help_empty";
   it("allowed, and nothing came in: the one place where sharing again is what to do, in the words that were set; and the words of batches fourteen and fifteen", () => {
     expect(zh[ALLOWED_LATE]).toBe("已经允许了。回到刚才的 App 再分享一次，留着的内容会一起存进去。");
-    expect(en[ALLOWED_LATE]).toBe("It’s allowed now. Go back to the app you were in and tap Share again.");
+    expect(en[ALLOWED_LATE]).toBe("It’s allowed now. Go back to the app you were in and share again. What’s being kept will go in too.");
     expect(zh["install.wait_title"]).toBe("装好后，去存第一条");
     expect(en["install.wait_title"]).toBe("Once it’s installed, save your first one");
     expect(zh["install.late_close"]).toBe("知道了");

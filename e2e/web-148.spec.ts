@@ -34,12 +34,12 @@ const ZH = {
   some: "等着的内容，一部分没有存。另一部分还在，下次点「允许」时一起存进去。没存的那些，还想存哪一条，回去再存一次，然后点「允许」。",
 };
 const EN = {
-  allow: "Everything waiting on this phone will go in",
-  refuse: "Nothing waiting on this phone when you opened this page will be saved",
+  allow: "Everything waiting will go in",
+  refuse: "Nothing waiting when you opened this page will be saved",
   refuseKeep: "Some won’t be saved; the rest stays for now",
-  before: "Refused. This phone can’t save anything to your KeepEssence yet. What you were saving didn’t go in. It’s still kept for you on this phone. If you still want it saved, save it again the same way, then tap “Allow” when you reach this page.",
-  all: "Nothing that was waiting on this phone when you opened this page was saved. If there’s one you still want saved, just go back, save it again, then tap “Allow”.",
-  some: "Some of what was waiting on this phone wasn’t saved. The rest is still here and will go in next time you tap “Allow”. If you still want one that wasn’t saved, just go back, save it again, then tap “Allow”.",
+  before: "Refused. You can’t save to your KeepEssence this way yet. What you were saving didn’t go in. It’s still being kept for you. If you still want it saved, save it again the same way, then tap “Allow” when you reach this page.",
+  all: "Nothing that was waiting when you opened this page was saved. If there’s one you still want saved, just go back, save it again, then tap “Allow”.",
+  some: "Some of what was waiting wasn’t saved. The rest is still here and will go in next time you tap “Allow”. If you still want one that wasn’t saved, just go back, save it again, then tap “Allow”.",
 };
 type Words = "before" | "all" | "some";
 // The sentence after "Refuse" is two paragraphs; these are the words the second one starts with (zh, en).

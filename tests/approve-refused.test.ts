@@ -45,15 +45,15 @@ describe("the short approval page: refusing", () => {
     const SET = {
       "approve.shortcut_refused_before": {
         zh: ["已拒绝，还不能往你的 KeepEssence 里存东西。刚才那条没有存进去，还替你留着。还想存的话，把刚才那条照样再存一次，到这一页时点「允许」。", "还想存的话"],
-        en: ["Refused. This phone can’t save anything to your KeepEssence yet. What you were saving didn’t go in. It’s still kept for you on this phone. If you still want it saved, save it again the same way, then tap “Allow” when you reach this page.", "If you still want it saved"],
+        en: ["Refused. You can’t save to your KeepEssence this way yet. What you were saving didn’t go in. It’s still being kept for you. If you still want it saved, save it again the same way, then tap “Allow” when you reach this page.", "If you still want it saved"],
       },
       "approve.shortcut_refused": {
         zh: ["打开这一页时，等着的内容都没有存。还想存哪一条，回去再存一次，然后点「允许」。", "还想存哪一条"],
-        en: ["Nothing that was waiting on this phone when you opened this page was saved. If there’s one you still want saved, just go back, save it again, then tap “Allow”.", "If there’s one you still want saved"],
+        en: ["Nothing that was waiting when you opened this page was saved. If there’s one you still want saved, just go back, save it again, then tap “Allow”.", "If there’s one you still want saved"],
       },
       "approve.shortcut_refused_keep": {
         zh: ["等着的内容，一部分没有存。另一部分还在，下次点「允许」时一起存进去。没存的那些，还想存哪一条，回去再存一次，然后点「允许」。", "没存的那些"],
-        en: ["Some of what was waiting on this phone wasn’t saved. The rest is still here and will go in next time you tap “Allow”. If you still want one that wasn’t saved, just go back, save it again, then tap “Allow”.", "If you still want one that wasn’t saved"],
+        en: ["Some of what was waiting wasn’t saved. The rest is still here and will go in next time you tap “Allow”. If you still want one that wasn’t saved, just go back, save it again, then tap “Allow”.", "If you still want one that wasn’t saved"],
       },
     } as const;
     for (const [key, set] of Object.entries(SET) as [keyof typeof SET, (typeof SET)[keyof typeof SET]][]) {
@@ -80,9 +80,9 @@ describe("the short approval page: refusing", () => {
 
   it("the small lines under the two buttons, in the words that were set: one for Allow, two for Refuse; none ends in a full stop", () => {
     expect(zh["approve.shortcut_allow_note"]).toBe("等着的内容，都存进去");
-    expect(en["approve.shortcut_allow_note"]).toBe("Everything waiting on this phone will go in");
+    expect(en["approve.shortcut_allow_note"]).toBe("Everything waiting will go in");
     expect(zh["approve.shortcut_refuse_note"]).toBe("打开这一页时，等着的都不存");
-    expect(en["approve.shortcut_refuse_note"]).toBe("Nothing waiting on this phone when you opened this page will be saved");
+    expect(en["approve.shortcut_refuse_note"]).toBe("Nothing waiting when you opened this page will be saved");
     expect(zh["approve.shortcut_refuse_note_keep"]).toBe("一部分不存，另一部分先留着");
     expect(en["approve.shortcut_refuse_note_keep"]).toBe("Some won’t be saved; the rest stays for now");
     for (const key of ["approve.shortcut_allow_note", "approve.shortcut_refuse_note", "approve.shortcut_refuse_note_keep"] as const) for (const text of [zh[key], en[key]]) expect(text, key).not.toMatch(/[。.]$/);

@@ -353,8 +353,8 @@ test("in English", async ({ page, request }) => {
   await reset(request, { account_lang: "en" });
   const made = await ask(request);
   await signIn(page, fromShortcut(made.code));
-  await expect(page.getByTestId("approve-ask")).toHaveText("Did you just share something from this iPhone?");
-  await expect(page.locator("h1")).toHaveText(["Did you just share something from this iPhone?"]);
+  await expect(page.getByTestId("approve-ask")).toHaveText("Did you just share something?");
+  await expect(page.locator("h1")).toHaveText(["Did you just share something?"]);
   await expect(box(page)).not.toContainText("Allow a device");
   await expect(page.getByTestId("approve-give")).toHaveText("Permission given this time");
   await expect(page.getByTestId("approve-tier")).toHaveText(/^Save only\s*can only save and sees no content$/);
@@ -362,7 +362,7 @@ test("in English", async ({ page, request }) => {
   for (const absent of [made.code, "short code", "Short code", GIVEN]) await expect(box(page)).not.toContainText(absent);
   await expect(page.getByRole("button", { name: "Allow" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Refuse" })).toBeVisible();
-  await expect(page.getByTestId("approve-note")).toHaveText("What you were about to save is being kept for you. It isn’t saved yet. Tap “Allow”, and it’s saved to your KeepEssence.");
+  await expect(page.getByTestId("approve-note")).toHaveText("What you were about to save is being kept for you. It isn’t saved yet. Tap “Allow”, and what’s being kept will go in.");
   await expect(page.getByTestId("approve-after")).toHaveText("From then on, you can save from any app by tapping Share, and you won’t need this page again.");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await shot(page, "approve-short-en");
