@@ -13,8 +13,10 @@ const ORDER: Tier[] = ["save", "read", "manage"];
 
 /** A manage device allows one of our own clients by its short code. `shortcut`: the iPhone shortcut
  * that opened this page and is to be run back once it is allowed (internal-qa#132). `build`: the build
- * number that shortcut says in the address, if it says one; it picks a sentence and nothing else. */
-export function Approve({ code, shortcut = null, build = null }: { code: string; shortcut?: string | null; build?: number | null }) {
+ * number that shortcut says in the address, if it says one; it picks a sentence and nothing else.
+ * `cameAgain`: that shortcut says in the address that it was allowed before and comes again (web#134);
+ * it picks the words around the short page's buttons and nothing else. */
+export function Approve({ code, shortcut = null, build = null, cameAgain = false }: { code: string; shortcut?: string | null; build?: number | null; cameAgain?: boolean }) {
   const [typed, setTyped] = useState(code);
   // "Try again" on the route from the shortcut: the page is drawn anew and asks the core again.
   const [attempt, setAttempt] = useState(0);
@@ -38,13 +40,13 @@ export function Approve({ code, shortcut = null, build = null }: { code: string;
         </form>
       </Standalone>
     );
-  return <Decide key={`${code}:${attempt}`} code={code} shortcut={shortcut} build={build} again={() => setAttempt((n) => n + 1)} />;
+  return <Decide key={`${code}:${attempt}`} code={code} shortcut={shortcut} build={build} cameAgain={cameAgain} again={() => setAttempt((n) => n + 1)} />;
 }
 
 /** The core's answer for a short code that is not there to be answered: never made, answered already, or past its ten minutes. */
 const gone = (status: number) => status === 404 || status === 410;
 
-function Decide({ code, shortcut, build, again }: { code: string; shortcut: string | null; build: number | null; again: () => void }) {
+function Decide({ code, shortcut, build, cameAgain, again }: { code: string; shortcut: string | null; build: number | null; cameAgain: boolean; again: () => void }) {
   const req = useLoad(() => api.codeRequest(code), [code]);
   const [tier, setTier] = useState<Tier | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -162,10 +164,16 @@ function Decide({ code, shortcut, build, again }: { code: string; shortcut: stri
           </div>
           {fail && <p class="bad small" role="alert">{fail}</p>}
           {/* What "Allow" does, said before it is pressed: the share is saved because the page then runs the shortcut back. */}
-          {back && <p data-testid="approve-note">{t("install.approve_note")}</p>}
+          {!cameAgain && back && <p data-testid="approve-note">{t("install.approve_note")}</p>}
+          {/* The shortcut says it comes again: this phone was allowed before and is not any more. In place of the sentence
+              above: that a confirmation is needed once more, and that "Allow" carries on with what was being saved, one
+              thing or several. It names no reason: the core gives one answer for a device that was removed, one not used
+              for 90 days, and an account that was suspended. */}
+          {cameAgain && back && <p data-testid="approve-again">{t("approve.again_note")}</p>}
           {buttons}
-          {/* What is different from then on, in small print under the buttons. */}
-          {back && <p class="quiet small" data-testid="approve-after">{t("install.approve_after")}</p>}
+          {/* What is different from then on, in small print under the buttons. Not for one who comes again: that reader
+              was told so the last time, and no other words are given for the place. */}
+          {!cameAgain && back && <p class="quiet small" data-testid="approve-after">{t("install.approve_after")}</p>}
         </div>
       ) : (
         <div class="stack">
