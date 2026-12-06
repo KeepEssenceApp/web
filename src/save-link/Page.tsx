@@ -11,7 +11,7 @@ import { looksSecret } from "../secret";
 import { dropSession, session } from "../session";
 import { useStore } from "../store";
 import type { Tier } from "../types";
-import { answered, autoUsed, firstOrHeld, markAuto, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, textCut, webAddress, writeRecord, type Keep, type Record, type Result } from "./link";
+import { answered, autoUsed, firstOrHeld, leaveByItself, markAuto, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, textCut, webAddress, writeRecord, type Keep, type Record, type Result } from "./link";
 
 /** A sentence of this page's own dictionary, in the language the interface is in. */
 const w = (key: keyof typeof saveLinkZh) => (lang() === "zh" ? saveLinkZh : saveLinkEn)[key];
@@ -225,13 +225,21 @@ export function SaveLinkPage() {
   };
 
   /**
-   * "Back to the page": the tab is closed where the browser lets a page close itself (one that the shortcut opened);
+   * "Go back": the tab is closed where the browser lets a page close itself (one that the shortcut opened);
    * where it does not, this page is replaced by the page that was saved, so that the way back does not lead here.
    */
   const goBack = (url: string) => {
     window.close();
     setTimeout(() => location.replace(url), 300);
   };
+
+  // The screen that says it is saved, or was saved before, leaves by itself when nobody touches it: one try to close
+  // the tab, and nothing else. Where the browser does not let a page close itself the screen simply stays; it is never
+  // replaced by another page unless "Go back" is pressed. A new save (after "Save it back") starts its own clock.
+  const settled = view.at === "done" && !view.result.undone ? `${record.current?.key ?? ""} ${view.result.item_id ?? ""}` : "";
+  useEffect(() => {
+    if (settled) return leaveByItself(document, () => window.close());
+  }, [settled]);
 
   const decline = () => {
     record.current = null;
@@ -254,7 +262,7 @@ export function SaveLinkPage() {
   if (asksSignIn && signingIn) return <SignIn returning plain line={w("signin")} />;
 
   const reads = tier === "read" || tier === "manage";
-  /** Where "Back to the page" goes: the address that was saved, asked once more to be a web address. Text alone has none. */
+  /** Where "Go back" goes: the address that was saved, asked once more to be a web address. Text alone has none. */
   const back = view.at === "done" ? webAddress(view.result.url ?? "") : "";
   /** What is being saved, said under a sentence about a save that has not been answered. */
   const held = record.current?.body ? nameOf(record.current.body) : "";
@@ -376,7 +384,7 @@ export function SaveLinkPage() {
               </p>
             )}
             {undoFailed && (
-              <p class="bad small" role="alert" data-testid="save-link-undo-failed">
+              <p class="small" role="alert" data-testid="save-link-undo-failed">
                 {w("undo_failed")}
               </p>
             )}

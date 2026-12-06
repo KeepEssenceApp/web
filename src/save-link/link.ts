@@ -98,6 +98,57 @@ export function markOf(body: LinkBody): string {
   return `${s.length}.${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}`;
 }
 
+/** How long the screen that says "saved" stays before the page tries to leave by itself. */
+export const LEAVE_AFTER = 5000;
+
+/** What `leaveByItself` needs of the document: its events, and whether the tab is in front. */
+export interface Front {
+  readonly visibilityState: string;
+  addEventListener(type: string, heard: () => void, capture: boolean): void;
+  removeEventListener(type: string, heard: () => void, capture: boolean): void;
+}
+
+/** Whatever counts as the screen being touched: a finger, a mouse, a key, a wheel. */
+export const TOUCHES = ["pointerdown", "touchstart", "mousedown", "keydown", "wheel"];
+
+/**
+ * The screen that says "saved" leaves by itself: `leave` is called once, `after` milliseconds of the tab being in
+ * front, unless the screen was touched anywhere before that; a touch ends it for good. Time in the background is not
+ * counted: the clock stops there and goes on from where it was when the tab is in front again. Returns what stops it.
+ */
+export function leaveByItself(front: Front, leave: () => void, after = LEAVE_AFTER): () => void {
+  let left = after;
+  let since = 0;
+  let clock: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => {
+    if (clock === undefined) return;
+    clearTimeout(clock);
+    clock = undefined;
+    left -= Date.now() - since;
+  };
+  const end = () => {
+    stop();
+    for (const touch of TOUCHES) front.removeEventListener(touch, end, true);
+    front.removeEventListener("visibilitychange", seen, true);
+  };
+  const go = () => {
+    if (clock !== undefined || front.visibilityState !== "visible") return;
+    since = Date.now();
+    clock = setTimeout(() => {
+      end();
+      leave();
+    }, Math.max(left, 0));
+  };
+  function seen() {
+    if (front.visibilityState === "visible") go();
+    else stop();
+  }
+  for (const touch of TOUCHES) front.addEventListener(touch, end, true);
+  front.addEventListener("visibilitychange", seen, true);
+  go();
+  return end;
+}
+
 /** What became of a save the core answered. */
 export interface Result {
   status: "saved" | "duplicate";
@@ -110,7 +161,7 @@ export interface Result {
   message: string;
   /** The line under it (`nameOf`). */
   name: string;
-  /** The address that was saved, when it is a link: "Back to the page" goes there. */
+  /** The address that was saved, when it is a link: "Go back" goes there. */
   url?: string;
   /** The save was taken back: the item was deleted from this page. */
   undone?: boolean;

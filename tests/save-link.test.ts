@@ -1,7 +1,7 @@
 // The page at `/save` (`src/save-link/`): what the address asks for, and the record that keeps one opening to one save.
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveLinkEn, saveLinkZh } from "../src/i18n/save-link";
-import { answered, AUTO_KEY, autoUsed, entryOf, firstOrHeld, markAuto, markOf, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, TEXT_MAX, textCut, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
+import { answered, AUTO_KEY, autoUsed, entryOf, firstOrHeld, LEAVE_AFTER, leaveByItself, markAuto, markOf, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, TEXT_MAX, textCut, TOUCHES, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
 import { read } from "./helpers";
 
 const e = encodeURIComponent;
@@ -235,6 +235,109 @@ describe("save by link: one opening saves once", () => {
   });
 });
 
+/** A document, as far as the clock looks at it: what listens to it, and whether the tab is in front. */
+function screen() {
+  const heard = new Map<string, Set<() => void>>();
+  const front = {
+    visibilityState: "visible",
+    addEventListener: (type: string, f: () => void) => void (heard.get(type) ?? heard.set(type, new Set()).get(type)!).add(f),
+    removeEventListener: (type: string, f: () => void) => void heard.get(type)?.delete(f),
+  };
+  return {
+    front,
+    fire: (type: string) => [...(heard.get(type) ?? [])].forEach((f) => f()),
+    show: (state: "visible" | "hidden") => ((front.visibilityState = state), [...(heard.get("visibilitychange") ?? [])].forEach((f) => f())),
+    listening: () => [...heard.values()].reduce((n, set) => n + set.size, 0),
+  };
+}
+
+describe("save by link: the saved screen leaves by itself", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("is 5 seconds", () => expect(LEAVE_AFTER).toBe(5000));
+
+  it("untouched: leaves once, at 5 seconds and not before, and listens to nothing after", () => {
+    const s = screen();
+    const leave = vi.fn();
+    leaveByItself(s.front, leave);
+    vi.advanceTimersByTime(4999);
+    expect(leave).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(leave).toHaveBeenCalledTimes(1);
+    expect(s.listening()).toBe(0);
+    s.show("hidden");
+    s.show("visible");
+    vi.advanceTimersByTime(60000);
+    expect(leave).toHaveBeenCalledTimes(1);
+  });
+
+  for (const touch of TOUCHES) {
+    it(`touched (${touch}) within the 5 seconds: never leaves, not even after the tab comes to the front again`, () => {
+      const s = screen();
+      const leave = vi.fn();
+      leaveByItself(s.front, leave);
+      vi.advanceTimersByTime(4000);
+      s.fire(touch);
+      expect(s.listening()).toBe(0);
+      s.show("hidden");
+      s.show("visible");
+      vi.advanceTimersByTime(60000);
+      expect(leave).not.toHaveBeenCalled();
+    });
+  }
+
+  it("time in the background is not counted: the clock stops there and goes on from where it was", () => {
+    const s = screen();
+    const leave = vi.fn();
+    leaveByItself(s.front, leave);
+    vi.advanceTimersByTime(3000);
+    s.show("hidden");
+    vi.advanceTimersByTime(600000);
+    expect(leave).not.toHaveBeenCalled();
+    s.show("visible");
+    vi.advanceTimersByTime(1999);
+    expect(leave).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(leave).toHaveBeenCalledTimes(1);
+  });
+
+  it("a tab that is in the background when the screen comes up starts counting only once it is in front", () => {
+    const s = screen();
+    s.front.visibilityState = "hidden";
+    const leave = vi.fn();
+    leaveByItself(s.front, leave);
+    vi.advanceTimersByTime(60000);
+    expect(leave).not.toHaveBeenCalled();
+    s.show("visible");
+    vi.advanceTimersByTime(5000);
+    expect(leave).toHaveBeenCalledTimes(1);
+  });
+
+  it("stopped (the screen went away): nothing leaves and nothing listens", () => {
+    const s = screen();
+    const leave = vi.fn();
+    const stop = leaveByItself(s.front, leave);
+    vi.advanceTimersByTime(2000);
+    stop();
+    vi.advanceTimersByTime(60000);
+    expect(leave).not.toHaveBeenCalled();
+    expect(s.listening()).toBe(0);
+  });
+
+  it("the page: only the saved screen starts it, it only closes, and Go back alone goes on to the saved address", () => {
+    const code = read("src/save-link/Page.tsx");
+    expect(code).toContain("leaveByItself(document, () => window.close())");
+    expect(code.match(/leaveByItself\(/g)).toHaveLength(1);
+    expect(code.match(/location\.replace\(/g)).toHaveLength(1);
+    expect(code).toMatch(/const goBack = \(url: string\) => \{\s*window\.close\(\);\s*setTimeout\(\(\) => location\.replace\(url\), 300\);/);
+  });
+
+  it("an Undo that failed is said in the ordinary colour", () => {
+    expect(read("src/save-link/Page.tsx")).toContain('<p class="small" role="alert" data-testid="save-link-undo-failed">');
+  });
+});
+
 describe("save by link: the page and its words", () => {
   it("has both languages for every sentence, none empty", () => {
     expect(Object.keys(saveLinkEn).sort()).toEqual(Object.keys(saveLinkZh).sort());
@@ -244,13 +347,13 @@ describe("save by link: the page and its words", () => {
   it("says the sentences of the table, word for word", () => {
     expect(saveLinkZh).toMatchObject({
       saving: "正在存…",
-      saved_link: "存好了 · 链接已存入",
-      saved_text: "存好了 · 文字已存入",
+      saved_link: "链接存好了",
+      saved_text: "文字存好了",
       undo: "撤销",
       undone: "已撤销，这一条没有存。",
       save_back: "存回来",
-      back: "回到刚才的网页",
-      unsure: "没等到回音，不确定存上没有。再存一次就好，不会存两份。",
+      back: "回去接着看",
+      unsure: "没等到回音，不确定存上没有。再试一次就好，不会存两份。",
       unsupported_way: "去你想存的网页，或选中一段文字，点「分享」，在列表里往下找到「存入 KeepEssence」。",
       duplicate: "这个之前已经存过了。",
       signin: "先登录一下。登录完会自动帮你存好，内容没丢。",
@@ -267,7 +370,9 @@ describe("save by link: the page and its words", () => {
       undo: "Undo",
       undone: "Undone. This wasn’t saved.",
       again: "Try again",
-      back: "Back to the page",
+      back: "Go back",
+      saved_link: "Link saved",
+      saved_text: "Text saved",
       signin: "Sign in and we’ll save this right away.",
       unsure: "We didn’t hear back, so we can’t tell if it saved. Try again — it won’t save twice.",
       unsupported: "Nothing came through to save.",
