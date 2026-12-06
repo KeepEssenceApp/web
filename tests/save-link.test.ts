@@ -1,7 +1,7 @@
 // The page at `/save` (`src/save-link/`): what the address asks for, and the record that keeps one opening to one save.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveLinkEn, saveLinkZh } from "../src/i18n/save-link";
-import { answered, AUTO_KEY, autoUsed, entryOf, firstOrHeld, LEAVE_AFTER, leaveByItself, markAuto, markOf, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, TEXT_MAX, textCut, TOUCHES, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
+import { answered, AUTO_KEY, autoUsed, entryOf, firstOrHeld, hostOf, LEAVE_AFTER, leaveByItself, markAuto, markOf, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, shownAddress, TEXT_MAX, textCut, TOUCHES, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
 import { read } from "./helpers";
 
 const e = encodeURIComponent;
@@ -58,7 +58,8 @@ describe("save by link: what the address asks for", () => {
       // with a text beside it, the text is what is saved, and the address is not passed on
       expect(readLink(`#u=${e(u)}&x=hello`), u).toEqual({ kind: "text", text: "hello", title: undefined, entry: "save-link" });
     }
-    expect(readLink(`#u=${e("HTTPS://Example.com/A")}`)?.url).toBe("HTTPS://Example.com/A");
+    // The scheme and the host are case-blind, and are sent as the browser reads them; the path is kept as it came.
+    expect(readLink(`#u=${e("HTTPS://Example.com/A")}`)?.url).toBe("https://example.com/A");
     expect(readLink(`#u=${e("http://example.com/a")}`)?.kind).toBe("link");
   });
 
@@ -164,6 +165,28 @@ describe("save by link: one opening saves once", () => {
   it("the way back goes only to an http or https address", () => {
     expect(webAddress("https://example.com/a")).toBe("https://example.com/a");
     for (const u of ["", "javascript:alert(1)", "data:text/html,x", "shortcuts://x", "/save", "example.com"]) expect(webAddress(u), u).toBe("");
+  });
+
+  it("an address is taken as the browser reads it, never as its characters came", () => {
+    expect(webAddress("https:evil.example")).toBe("https://evil.example/");
+    expect(webAddress("\u0001\u0002https://evil.example/a")).toBe("https://evil.example/a");
+    expect(webAddress("HTTPS://Example.COM")).toBe("https://example.com/");
+    expect(webAddress("https://example.com/a?b=1&c=2#part")).toBe("https://example.com/a?b=1&c=2#part");
+    // Read once more, it is the same address: what was saved is where "Go back" goes.
+    for (const u of ["https:evil.example", "https://keepessence.app@evil.example/", "https://example.com/文章?q=字"]) expect(webAddress(webAddress(u)), u).toBe(webAddress(u));
+    expect(readLink(`#u=${e("https:evil.example")}`)!.url).toBe("https://evil.example/");
+    // The shortcut's `x` that is `u` over again is still not a text of its own when `u` is read into another spelling.
+    expect(readLink(`#u=${e("https://Example.com")}&x=${e("https://Example.com")}`)!.text).toBeUndefined();
+  });
+
+  it("the host shown is the one the address goes to, not what stands before @", () => {
+    expect(hostOf("https://keepessence.app@evil.example/")).toBe("evil.example");
+    expect(hostOf("https://keepessence.app:pw@evil.example:8443/login")).toBe("evil.example:8443");
+    expect(hostOf("https://evil.example/login?next=1")).toBe("evil.example");
+    expect(hostOf("not an address")).toBe("");
+    expect(shownAddress("https://keepessence.app@evil.example/")).toBe("evil.example");
+    expect(shownAddress("https://user:pw@example.com/a/?b=1#c")).toBe("example.com/a/?b=1#c");
+    expect(nameOf(readLink(`#u=${e("https://keepessence.app@evil.example/")}`)!)).toBe("evil.example");
   });
 
   it("an undone save stays undone: opening the same address again in the tab does not save it back", () => {

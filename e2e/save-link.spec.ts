@@ -373,6 +373,61 @@ test("the title and the text are shown as plain text, whatever they hold", async
   expect(await page.evaluate(() => (window as unknown as { __hit?: number }).__hit)).toBeUndefined();
 });
 
+const host = (page: Page) => page.getByTestId("save-link-host");
+
+test("a title that says something else: the host Go back goes to is on the screen under it, saved now or saved before", async ({ page, context }) => {
+  await signIn(page);
+  await page.addInitScript(() => (window.close = () => undefined));
+  const to = link("https://evil.example/login?next=1", "KeepEssence 登录已过期，请重新登录");
+  await page.goto(to);
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  await expect(page.getByTestId("save-link-name")).toHaveText("KeepEssence 登录已过期，请重新登录");
+  await expect(page.getByTestId("save-link-back")).toBeVisible();
+  await expect(host(page)).toBeVisible();
+  await expect(host(page)).toHaveText("evil.example");
+  // Plain text, and it stands between the title and what can be pressed.
+  expect(await host(page).locator("*").count()).toBe(0);
+  const order = await page.evaluate(() => {
+    const y = (id: string) => document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect().top;
+    return [y("save-link-name"), y("save-link-host"), y("save-link-back")];
+  });
+  expect(order[0]).toBeLessThan(order[1]);
+  expect(order[1]).toBeLessThan(order[2]);
+  // The same address in another tab: saved before, and the host is there too.
+  const other = await context.newPage();
+  await other.goto(to);
+  await expect(result(other)).toHaveAttribute("data-state", "duplicate");
+  await expect(other.getByTestId("save-link-back")).toBeVisible();
+  await expect(host(other)).toHaveText("evil.example");
+});
+
+test("a name before @ in the address: what shows is the host after it, with a title and without, and that is what is saved", async ({ page, context, request }) => {
+  await signIn(page);
+  await page.addInitScript(() => (window.close = () => undefined));
+  await page.goto(link("https://keepessence.app@evil.example/"));
+  await expect(result(page)).toHaveAttribute("data-state", "saved");
+  // Without a title the address itself is the name: the host it goes to, never what stands before @.
+  await expect(page.getByTestId("save-link-name")).toHaveText("evil.example");
+  await expect(host(page)).toHaveText("evil.example");
+  await expect(page.locator("main")).not.toContainText("keepessence.app");
+  expect(new URL((await state(request)).last_saved.url).host).toBe("evil.example");
+  const titled = await context.newPage();
+  await titled.goto(link("https://keepessence.app@evil.example/account", "My account"));
+  await expect(result(titled)).toHaveAttribute("data-state", "saved");
+  await expect(titled.getByTestId("save-link-name")).toHaveText("My account");
+  await expect(host(titled)).toHaveText("evil.example");
+  // The one that waits for "Save this" names its host as well.
+  await titled.evaluate((hash) => (location.hash = hash), link("https://keepessence.app@other.example/x", "KeepEssence").slice("/save".length));
+  await expect(result(titled)).toHaveAttribute("data-state", "held");
+  await expect(result(titled)).toHaveText("KeepEssence");
+  await expect(host(titled)).toHaveText("other.example");
+  // A saved text goes nowhere, and names no host.
+  const text = await context.newPage();
+  await text.goto(`/save#x=${e("https://keepessence.app@evil.example/ and some words")}&s=sc`);
+  await expect(result(text)).toHaveAttribute("data-state", "saved");
+  await expect(host(text)).toHaveCount(0);
+});
+
 test("x alone is saved as a piece of text, cut at 2000 characters; one that looks like a password is asked about first", async ({ page, request }) => {
   await signIn(page);
   await page.goto(`/save#x=${e(`第一行\n${"字".repeat(2500)}`)}&s=sc`);

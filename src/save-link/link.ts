@@ -43,15 +43,42 @@ function params(hash: string): Map<string, string> {
   return out;
 }
 
-/** Only `http` and `https` addresses are taken, whatever else `u` holds. The same is asked before the page goes back to one. */
+/**
+ * Only `http` and `https` addresses are taken, whatever else `u` holds. The same is asked before the page goes back to
+ * one. What comes back is the address as the browser reads it (`href`), never the characters as they came: what is
+ * saved, what is shown and where "Go back" goes are then one and the same address.
+ */
 export function webAddress(u: string): string {
   const text = u.trim();
   if (!text || text.length > URL_MAX || /\s/.test(text)) return "";
   try {
     const url = new URL(text);
-    return (url.protocol === "http:" || url.protocol === "https:") && url.hostname ? text : "";
+    if ((url.protocol !== "http:" && url.protocol !== "https:") || !url.hostname) return "";
+    return url.href.length > URL_MAX ? "" : url.href;
   } catch {
     return "";
+  }
+}
+
+/**
+ * The host an address really goes to, as the browser reads it: for `https://a@b/` it is `b`. Shown as plain text
+ * wherever the page offers to go to the address or names a link by its title, which is anyone's to write.
+ */
+export function hostOf(u: string): string {
+  try {
+    return new URL(u).host;
+  } catch {
+    return "";
+  }
+}
+
+/** An address as it is shown: the host it really goes to and what follows it, without the scheme and without any name or password before `@`. */
+export function shownAddress(u: string): string {
+  try {
+    const url = new URL(u);
+    return `${url.host}${url.pathname}${url.search}${url.hash}`.replace(/\/$/, "");
+  } catch {
+    return u.replace(/^https?:\/\//i, "").replace(/\/$/, "");
   }
 }
 
@@ -63,11 +90,12 @@ export function webAddress(u: string): string {
  */
 export function readLink(hash: string): LinkBody | null {
   const p = params(hash);
-  const url = webAddress(p.get("u") ?? "");
+  const given = (p.get("u") ?? "").trim();
+  const url = webAddress(given);
   const title = (p.get("t") ?? "").trim().slice(0, TITLE_MAX) || undefined;
   const text = (p.get("x") ?? "").trim().slice(0, TEXT_MAX);
   const entry = entryOf(p.get("s") ?? "");
-  if (url) return { kind: "link", url, title, text: (text !== url && text) || undefined, entry };
+  if (url) return { kind: "link", url, title, text: (text !== given && text !== url && text) || undefined, entry };
   if (text) return { kind: "text", text, title, entry };
   return null;
 }
@@ -77,10 +105,10 @@ export function textCut(hash: string): boolean {
   return (params(hash).get("x") ?? "").trim().length > TEXT_MAX;
 }
 
-/** The line shown under "saved": the title that came, else the address without its scheme, else the first line of the text. */
+/** The line shown under "saved": the title that came, else the address as it is shown (`shownAddress`), else the first line of the text. */
 export function nameOf(body: LinkBody): string {
   if (body.title) return body.title;
-  if (body.url) return body.url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+  if (body.url) return shownAddress(body.url);
   const line = (body.text ?? "").split("\n").find((l) => l.trim())?.trim() ?? "";
   return line.length > 80 ? `${line.slice(0, 80)}…` : line;
 }

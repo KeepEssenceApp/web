@@ -11,7 +11,7 @@ import { looksSecret } from "../secret";
 import { dropSession, session } from "../session";
 import { useStore } from "../store";
 import type { Tier } from "../types";
-import { answered, autoUsed, firstOrHeld, leaveByItself, markAuto, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, textCut, webAddress, writeRecord, type Keep, type Record, type Result } from "./link";
+import { answered, autoUsed, firstOrHeld, hostOf, leaveByItself, markAuto, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, textCut, webAddress, writeRecord, type Keep, type Record, type Result } from "./link";
 
 /** A sentence of this page's own dictionary, in the language the interface is in. */
 const w = (key: keyof typeof saveLinkZh) => (lang() === "zh" ? saveLinkZh : saveLinkEn)[key];
@@ -264,11 +264,19 @@ export function SaveLinkPage() {
   const reads = tier === "read" || tier === "manage";
   /** Where "Go back" goes: the address that was saved, asked once more to be a web address. Text alone has none. */
   const back = view.at === "done" ? webAddress(view.result.url ?? "") : "";
+  /** The host "Go back" really goes to, shown beside the button whatever the title says. */
+  const backHost = back ? hostOf(back) : "";
   /** What is being saved, said under a sentence about a save that has not been answered. */
   const held = record.current?.body ? nameOf(record.current.body) : "";
   const name = (text: string) => (
     // Whatever the address carried is shown as plain text, never as markup or as a link.
     <p class="save-link-name" data-testid="save-link-name">
+      {text}
+    </p>
+  );
+  const host = (text: string) => (
+    // The host the address really goes to, as plain text under the title: the title is anyone's to write.
+    <p class="small quiet save-link-host" data-testid="save-link-host">
       {text}
     </p>
   );
@@ -313,6 +321,7 @@ export function SaveLinkPage() {
             <p class="save-link-name" role="status" data-testid="save-link-result" data-state="held">
               {held}
             </p>
+            {record.current?.body?.url && host(hostOf(record.current.body.url))}
             <div class="save-link-acts">
               <button class="btn" type="button" data-testid="save-link-save-this" onClick={saveHeld}>
                 {w("save_this")}
@@ -378,6 +387,7 @@ export function SaveLinkPage() {
               </p>
             )}
             {view.result.name && name(view.result.name)}
+            {backHost && host(backHost)}
             {view.result.status === "saved" && view.result.cut && (
               <p class="small quiet" data-testid="save-link-cut">
                 {w("cut")}
