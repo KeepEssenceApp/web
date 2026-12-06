@@ -576,7 +576,7 @@ export const en: Record<keyof typeof zh, string> = {
   "install.help_tap": "Nothing happened? Tap “{download}” below, then tap the download arrow next to the address bar and open the file you just downloaded.",
   "install.help_tap_only": "Tap the download arrow next to the address bar, then open the file you just downloaded.",
   "install.help_empty_title": "Shortcuts opened, but didn’t ask to add anything",
-  "install.help_empty": "First look for “{name}” in the list. If it’s there, it’s already installed, and there’s nothing more to do here. In any app, tap Share and choose it.",
+  "install.help_empty": "First look in the list for a shortcut whose name starts with “{name}” (it may end in a number). If it’s there, it’s already installed, and there’s nothing more to do here. In any app, tap Share and choose it.",
   "install.help_share_title": "Installed, but “{name}” isn’t in the share menu",
   "install.help_share": "Scroll to the bottom of the share menu, tap “Edit Actions”, and add “{name}”.",
   "install.help_more": "Still stuck? Tell us.",

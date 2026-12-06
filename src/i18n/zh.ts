@@ -574,7 +574,7 @@ export const zh = {
   "install.help_tap": "没反应？点下面的「{download}」，然后点地址栏旁的下载箭头，再点刚下载的那一个。",
   "install.help_tap_only": "点地址栏旁的下载箭头，再点刚下载的那一个。",
   "install.help_empty_title": "打开了「快捷指令」，却没问你要不要添加",
-  "install.help_empty": "先在列表里找一下「{name}」。有，就是已经装好了，不用再装，在任何 App 里点分享、选它就行。",
+  "install.help_empty": "先在列表里找一下名字以「{name}」开头的（后面可能带个数字）。有，就是已经装好了，不用再装，在任何 App 里点分享、选它就行。",
   "install.help_share_title": "装好了，分享时却找不到「{name}」",
   "install.help_share": "在分享菜单里滑到最底，点「编辑操作」，把「{name}」加上。",
   "install.help_more": "还是装不上？告诉我们",

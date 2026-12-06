@@ -76,7 +76,7 @@ const TAP_TITLE = "点了「安装到 iPhone」没反应";
 const TAP = "没反应？点下面的「下载安装文件」，然后点地址栏旁的下载箭头，再点刚下载的那一个。";
 const TAP_ONLY = "点地址栏旁的下载箭头，再点刚下载的那一个。";
 const EMPTY_TITLE = "打开了「快捷指令」，却没问你要不要添加";
-const EMPTY = "先在列表里找一下「存入 KeepEssence」。有，就是已经装好了，不用再装，在任何 App 里点分享、选它就行。";
+const EMPTY = "先在列表里找一下名字以「存入 KeepEssence」开头的（后面可能带个数字）。有，就是已经装好了，不用再装，在任何 App 里点分享、选它就行。";
 const MORE = "还是装不上？告诉我们";
 const tapPart = (page: Page) => page.getByTestId("install-card").getByTestId("install-help-tap");
 /** This device was told to have the iPhone's card on Today (a device that was told nothing has none). */
@@ -925,7 +925,7 @@ test.describe("on an iPhone", () => {
     await expect(tapPart(page).locator("h3")).toHaveText("Tapped “Install on iPhone” and nothing happened");
     await expect(tapPart(page).locator("p")).toHaveText("Tap the download arrow next to the address bar, then open the file you just downloaded.");
     await expect(card(page).getByTestId("install-help-empty").locator("h3")).toHaveText("Shortcuts opened, but didn’t ask to add anything");
-    await expect(card(page).getByTestId("install-help-empty").locator("p")).toHaveText("First look for “存入 KeepEssence” in the list. If it’s there, it’s already installed, and there’s nothing more to do here. In any app, tap Share and choose it.");
+    await expect(card(page).getByTestId("install-help-empty").locator("p")).toHaveText("First look in the list for a shortcut whose name starts with “存入 KeepEssence” (it may end in a number). If it’s there, it’s already installed, and there’s nothing more to do here. In any app, tap Share and choose it.");
     await expect(card(page).getByTestId("install-help-share")).toHaveCount(0);
     await expect(card(page).getByTestId("install-help-more")).toHaveText("Still stuck? Tell us.");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);

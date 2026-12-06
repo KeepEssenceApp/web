@@ -662,13 +662,13 @@ describe("install entry: what is inside \"can't install it?\" on an iPhone", () 
     expect(fill(zh["install.help_tap"], z)).toBe("没反应？点下面的「下载安装文件」，然后点地址栏旁的下载箭头，再点刚下载的那一个。");
     expect(zh["install.help_empty_title"]).toBe("打开了「快捷指令」，却没问你要不要添加");
     // First look for it in the list: there, it is installed, and sharing is what to do. Nothing yet for someone who does not find it there.
-    expect(fill(zh["install.help_empty"], z)).toBe("先在列表里找一下「存入 KeepEssence」。有，就是已经装好了，不用再装，在任何 App 里点分享、选它就行。");
+    expect(fill(zh["install.help_empty"], z)).toBe("先在列表里找一下名字以「存入 KeepEssence」开头的（后面可能带个数字）。有，就是已经装好了，不用再装，在任何 App 里点分享、选它就行。");
     expect(fill(zh["install.help_share_title"], z)).toBe("装好了，分享时却找不到「存入 KeepEssence」");
     expect(fill(zh["install.help_share"], z)).toBe("在分享菜单里滑到最底，点「编辑操作」，把「存入 KeepEssence」加上。");
     expect(fill(en["install.help_tap_title"], e)).toBe("Tapped “Install on iPhone” and nothing happened");
     expect(fill(en["install.help_tap"], e)).toBe("Nothing happened? Tap “Download the install file” below, then tap the download arrow next to the address bar and open the file you just downloaded.");
     expect(en["install.help_empty_title"]).toBe("Shortcuts opened, but didn’t ask to add anything");
-    expect(fill(en["install.help_empty"], e)).toBe("First look for “存入 KeepEssence” in the list. If it’s there, it’s already installed, and there’s nothing more to do here. In any app, tap Share and choose it.");
+    expect(fill(en["install.help_empty"], e)).toBe("First look in the list for a shortcut whose name starts with “存入 KeepEssence” (it may end in a number). If it’s there, it’s already installed, and there’s nothing more to do here. In any app, tap Share and choose it.");
     // The Share menu shows the shortcut under its one name, in either language.
     expect(fill(en["install.help_share_title"], e)).toBe("Installed, but “存入 KeepEssence” isn’t in the share menu");
     expect(fill(en["install.help_share"], e)).toBe("Scroll to the bottom of the share menu, tap “Edit Actions”, and add “存入 KeepEssence”.");
