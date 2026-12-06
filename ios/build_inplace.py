@@ -12,12 +12,22 @@ page and no other app, and shows no box or menu of its own. What it does, top to
      and it goes to one place only: the Authorization header of the requests to this origin.
   2. What is saved. Something was handed over (the share sheet, or the page on the screen at a direct
      press): that address, and nothing else is looked at. Nothing was handed over: the clipboard, when
-     it is one web address; else the clipboard as text; else, with an empty clipboard, the screen.
-     The first that is there is taken (a stop on the way to "take all of it as one item", which needs
-     the backend first). Not saved, and said so: an address of this site's own pages; a clipboard that
-     looks like a password or a code (the contract's `secret_like` patterns, read from
-     contract/openapi.yaml when the piece is built, and, in this piece only for now, a text that is
-     nothing but 4 to 8 digits with at most one blank or hyphen between them).
+     it is one web address, or one web address with at most BESIDE_MAX characters around it ("a title
+     and its link": the address is saved, the words around it are not sent); else the clipboard as
+     text, whole (two addresses in it, or a note that quotes one: nothing he copied is dropped); else,
+     with an empty clipboard, the screen. The first that is there is taken (a stop on the way to "take
+     all of it as one item", which needs the backend first). An address of this site's own pages is
+     not saved, and the notification says so. A clipboard that looks like a password or a code (the
+     contract's `secret_like` patterns, read from contract/openapi.yaml when the piece is built, with
+     three changes that are this piece's own for now, see secret_patterns(): a text that is nothing
+     but 4 to 6 digits with at most one blank or hyphen between them counts too; "one dense string"
+     is asked of visible ASCII only, and not of a mail address or a web address without https://;
+     密码 / 口令 / 验证码 followed by 是, 为, a colon or = and a run of ASCII, and 验证码 followed by
+     4 to 8 digits, count too) is passed over as if nothing had been copied, when it is what would be
+     saved as text (of a title and its link only the link is sent, so that is not asked): a code the
+     phone filled in
+     stays in the clipboard, and would otherwise stop every later press. The screen is taken instead
+     and the notification says both.
   3. The save: POST /v1/items (`link`, `text` or `image`), with a new Idempotency-Key for each run. The
      screen goes through POST /v1/assets, PUT to the address that came back and POST …/complete first.
      Every request is made by ONE Get Contents of URL action (iPhone keeps its answer to "may this
@@ -25,6 +35,10 @@ page and no other app, and shows no box or menu of its own. What it does, top to
      turns. The picture is never written to a file.
   4. One notification, the last action: which kind was saved, or that nothing was and why. There is no
      queue: what could not be sent is not kept, and the notification says so.
+
+Known, and not this script's to settle: iPhone lists the piece in the share sheet of a file too (Files, a PDF:
+iOS 27.0 simulator) and then hands it nothing, which the piece cannot tell from a direct press: it goes on to
+the clipboard and the screen. A picture in Photos does not list it.
 
 Every operation it calls is `x-tier: save` in the contract, so a device credential of the save tier is
 enough; it can read nothing of the account and change nothing in it.
@@ -62,6 +76,8 @@ REVISION = "r8.0"
 REPOSITORY = Path(__file__).resolve().parent.parent
 CONTRACT = REPOSITORY / "contract" / "openapi.yaml"
 
+# A name on the internet: labels with dots between them, letters last. As in WEB_LINK.
+HOST = r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}"
 # A device credential. The core's are `kd_` and 43 characters; the test core's are shorter.
 CREDENTIAL = r"kd_[A-Za-z0-9_-]{32,64}"
 # What stands where the credential goes in a build that is only looked at. Not a credential by its shape.
@@ -74,9 +90,30 @@ INPUT_CLASSES = ["WFURLContentItem", "WFSafariWebPageContentItem"]
 TRIM = r"\A\s+|\s+\z"
 # One public web address and nothing else, 2000 characters at most (the contract's limit for `url`).
 ONE_LINK = WEB_LINK.replace(r"\A", r"\A(?=[\s\S]{1,2000}\z)", 1)
-# The contract's limit for `text`.
+# The contract's limit for `text` (`x-limits.text_max_chars`). A longer text is not saved and not cut.
 TEXT_MAX = 200000
-FITS = rf"\A[\s\S]{{1,{TEXT_MAX}}}\z"
+# One character more than that. (Asked this way round, the match is nothing to carry: "does it fit" would
+# hand the whole text back as its match.)
+OVER = rf"\A[\s\S]{{{TEXT_MAX + 1}}}"
+# "A title and its link": a copied text is saved as its link when it holds ONE web address and at most
+# this many characters beside it (blanks at both ends not counted). Anything else is saved whole, as text.
+BESIDE_MAX = 200
+# A web address in the middle of a text: `http://` or `https://` and what may stand in an address, up to
+# the first character that may not (a blank, a quote, a Chinese character or mark). The marks a sentence
+# ends with count only when more of the address follows them, and a bracket only with its partner. What
+# is found is then asked the same question as an address that was copied alone (ONE_LINK).
+_LAST = r"[a-z0-9_/#@$&+=%-]"
+_MARK = r"[.,;:!?'*~]"
+_INSIDE = r"[a-z0-9_/#@$&+=%.,;:!?'*~-]"
+ADDRESS = rf"https?://(?>(?:{_LAST}|{_MARK}+(?={_LAST}|[(\[])|\({_INSIDE}*\)|\[{_INSIDE}*\])+)"
+# One that does not run on into a letter or a digit (an address written with Chinese in it would be cut
+# short there: such a text stays a text). Group 2 is the address, groups 1 and 3 what is around it.
+IN_TEXT = rf"(?i){ADDRESS}(?!\w)"
+AROUND = rf"(?i)\A([\s\S]*?)({ADDRESS})(?!\w)([\s\S]*)\z"
+# Only a text this short can be an address (2000 at most) and BESIDE_MAX characters: a longer one is not searched.
+NEAR = rf"\A[\s\S]{{1,{2000 + BESIDE_MAX}}}\z"
+# Beside the address: another address, or more than BESIDE_MAX characters.
+MORE = rf"(?i)https?://|\A[\s\S]{{{BESIDE_MAX + 1}}}"
 ENTRY = "ios-shortcut"
 # Ids as the core writes them (`itm_…`, `fil_…`) and as the test core does (`it_…`, `as_…`).
 ITEM = r"[a-z]{2,4}_[A-Za-z0-9_-]+"
@@ -94,7 +131,9 @@ TURNS = 4
 # sentences, and the table of the ones for a save that did not go through. An answer that is none of the
 # cases named here falls to "failed": the piece does not guess.
 SAVED = {"page": "网页链接已存入", "copied-link": "剪贴板里的链接已存入", "copied-text": "剪贴板里的文字已存入",
-         "screen": "截屏已存入"}
+         "screen": "截屏已存入",
+         # The screen, taken because what was copied looks like a password or a code: one notification says both.
+         "screen-not-secret": "剪贴板里的像是密码或验证码，没有存它。截屏已存入"}
 SAY = {
     "duplicate": "这个之前已经存过了。",
     # The credential no longer works: the device was removed, or it was not used for 90 days.
@@ -109,11 +148,14 @@ SAY = {
     "failed": "这次没存上，再按一次试试。",
     # Nothing on the screen, nothing copied, in a piece built without the screen (--no-screen).
     "nothing": "这次没找到可以存的东西。先拷贝一个链接，再按一次。",
-    # The four below are this builder's own until 用户体验 settles them.
-    "not-a-link": "没拿到可存的网页链接，这次没有存。",
-    "own-page": "这是 KeepEssence 自己的页面，没有存。",
-    "secret": "剪贴板里的像是密码或验证码，没有存。",
-    "too-long": "剪贴板里的文字太长，没有存。",
+    # 用户体验's words (KE v2 cto, 2026-12-07 01:43 AEDT).
+    # What was handed over is not one public web address.
+    "not-a-link": "分享来的不是网页链接，这次没有存。",
+    "own-page": "这是 KeepEssence 自己的页面，这次没有存。",
+    # A piece built without the screen only (--no-screen): with the screen, see SAVED["screen-not-secret"].
+    "secret": "剪贴板里的像是密码或验证码，这次没有存。拷贝你想存的内容，再按一次。",
+    # More than TEXT_MAX characters. Not cut: a text is saved whole or not at all.
+    "too-long": "剪贴板里的文字太长，这次没有存。",
 }
 SENTENCES = tuple(SAVED.values()) + tuple(SAY.values())
 
@@ -169,13 +211,32 @@ def secret_patterns(contract=CONTRACT):
         # The contract writes `^` and `$` for the whole text (no multi-line flag); here that is \A and \z.
         body = re.sub(r"\A\^", r"\\A", rule["regex"])
         body = re.sub(r"\$\Z", r"\\z", body)
+        if rule["name"] == "single_dense_string":
+            # In this piece only (KE v2 cto and 用户体验, 2026-12-07), the second place where it leaves the
+            # shared rule. It is asked of a text of visible ASCII characters only: as the contract writes
+            # it, a Chinese character counts as the "symbol", and a Chinese sentence without blanks that
+            # names a product (「我买了iPhone17很好用啊真的」) would be passed over as a password. And not
+            # of what looks like a mail address (one @, then a name with a dot) or like a web address
+            # without its `https://` (a name with a dot first, a path after it or not: youtu.be/dQw4w9WgXcQ).
+            if not body.startswith(r"\A"):
+                raise ValueError("the contract's single_dense_string no longer starts at the text's start: read it again before building")
+            body = rf"\A(?=[\x21-\x7e]+\z)(?!(?i:[^@]+@{HOST})\z)(?!(?i:{HOST}(?::[0-9]{{1,5}})?(?:[/?#].*)?)\z)" + body[2:]
         return f"(?i:{body})" if rule["i"] else f"(?:{body})"
 
     anywhere = "|".join(icu(rule) for rule in rules if rule["any_length"])
-    short = "|".join(icu(rule) for rule in rules if not rule["any_length"])
-    # In this piece only, for now (KE v2 cto, 2026-12-07): nothing but 4 to 8 digits, one blank or hyphen
-    # at most between them. Beside the contract's patterns, not among them.
-    digits = r"\A(?=(?:[ -]?[0-9]){4,8}\z)[0-9]+[ -]?[0-9]+\z"
+    # In this piece only, the third place where it leaves the shared rule (KE v2 cto, 2026-12-07, final):
+    # a Chinese label in two shapes and no other. One: the label, a word that gives a value (是, 为, a
+    # colon of either width, =) and four or more visible ASCII characters: 「密码：hunter2!abc」,
+    # 「我的WiFi密码是Abc12345」, 「您的验证码为 1234」; not 「密码学很有趣」, 「输入密码后按 Enter」.
+    # Two, as a text message writes it: 验证码 and 4 to 8 digits: 「【某某银行】验证码482913，5分钟内有效」.
+    # Asked, as the contract's own, of a text of at most `max_length_checked` characters.
+    labelled = r"(?:(?:密码|口令|验证码)\s*(?:是|为|：|:|=)\s*[\x21-\x7e]{4,}|验证码\s*[0-9]{4,8})"
+    short = "|".join([icu(rule) for rule in rules if not rule["any_length"]] + [labelled])
+    # In this piece only, for now (KE v2 cto and 用户体验, 2026-12-07), the first place where it leaves the
+    # shared rule: nothing but 4 to 6 digits, one blank or hyphen at most between them (482913, 482 913,
+    # 482-913). Seven and more are saved: a date, a telephone number, an order number. Beside the
+    # contract's patterns, not among them.
+    digits = r"\A(?=(?:[ -]?[0-9]){4,6}\z)[0-9]+[ -]?[0-9]+\z"
     return anywhere, rf"(?s)\A(?=.{{1,{limit}}}\z)(?:.*?(?:{short}))|{digits}", [rule["name"] for rule in rules]
 
 
@@ -218,7 +279,11 @@ def build(origin=PRODUCTION, credential=PLACEHOLDER, screen=True, limit=None):
             say("not-a-link")
         nothing_handed()
         copied = b.replace(b.add("getclipboard", "Clipboard"), TRIM, "")
+        # "1": nothing was copied that this run may save. The screen is next.
+        b.assign("无物", "1")
+        b.assign("像密码", "0")
         with b.when(b.match(copied, ONE_LINK)) as not_an_address:
+            b.assign("无物", "0")
             with b.when(b.match(copied, own_pages())) as not_ours:
                 say("own-page")
                 not_ours()
@@ -227,63 +292,88 @@ def build(origin=PRODUCTION, credential=PLACEHOLDER, screen=True, limit=None):
                 b.assign("来源", "copied-link")
             not_an_address()
             # Whether anything was copied is asked of a match: for an If an empty text is still "a value"
-            # (iOS 27.0 simulator: with nothing copied the first build took this branch).
-            with b.when(b.match(copied, r"[\s\S]")) as empty:
-                b.assign("像密码", "0")
-                with b.when(b.match(copied, anywhere)):
-                    b.assign("像密码", "1")
-                with b.when(b.match(copied, short)):
-                    b.assign("像密码", "1")
-                with b.when(variable("像密码"), 4, "1") as plain:
-                    say("secret")
-                    plain()
-                    with b.when(b.match(copied, FITS)) as too_long:
-                        # As a JSON string: the backslash first, then the quote and the line ends; any
-                        # other control character becomes a blank.
-                        escaped = copied
-                        for find, put in ((r"\\", r"\\\\"), ('"', r'\\"'), (r"\r", r"\\r"), (r"\n", r"\\n"), (r"\t", r"\\t"),
-                                          (r"[\x00-\x1f\x7f\u2028\u2029]", " ")):
-                            escaped = b.replace(escaped, find, put)
-                        b.set("文字", escaped)
-                        b.assign("种类", "text")
-                        b.assign("来源", "copied-text")
-                        too_long()
-                        say("too-long")
-                empty()
-                if screen:
-                    # Nothing on the screen to hand over and nothing copied: the screen itself.
-                    shot = b.add("takescreenshot", "Screenshot")
+            # (iOS 27.0 simulator: with nothing copied the first build took this branch). Of the text's
+            # start only: Match Text gives every match, and one for each of an article's 20,000 characters
+            # ends in "Could not run Match Text. The operation took too long to complete." (the same simulator).
+            with b.when(b.match(copied, r"\A[\s\S]")):
+                # A title and its link: one address, little beside it. Only the address is sent.
+                b.assign("夹链接", "0")
+                with b.when(b.match(copied, NEAR)):
+                    with b.when(b.match(copied, IN_TEXT)):
+                        b.extract("候选", copied, AROUND, group=2)
+                        beside = b.replace(b.replace(copied, AROUND, "$1$3"), TRIM, "")
+                        with b.when(b.match(variable("候选"), ONE_LINK)):
+                            with b.when(b.match(beside, MORE)) as alone:
+                                alone()
+                                b.assign("夹链接", "1")
+                with b.when(variable("夹链接"), 4, "1") as whole:
+                    b.assign("无物", "0")
+                    with b.when(b.match(variable("候选"), own_pages())) as not_ours:
+                        say("own-page")
+                        not_ours()
+                        b.set("链接", variable("候选"))
+                        b.assign("种类", "link")
+                        b.assign("来源", "copied-link")
+                    whole()
+                    # All of it would be saved, as text: does it look like a password or a code?
+                    with b.when(b.match(copied, anywhere)):
+                        b.assign("像密码", "1")
+                    with b.when(b.match(copied, short)):
+                        b.assign("像密码", "1")
+                    # What does is passed over: 无物 stays "1".
+                    with b.when(variable("像密码"), 5, "1"):
+                        b.assign("无物", "0")
+                        with b.when(b.match(copied, OVER)) as fits:
+                            say("too-long")
+                            fits()
+                            # As a JSON string: the backslash first, then the quote and the line ends; any
+                            # other control character becomes a blank.
+                            escaped = copied
+                            for find, put in ((r"\\", r"\\\\"), ('"', r'\\"'), (r"\r", r"\\r"), (r"\n", r"\\n"), (r"\t", r"\\t"),
+                                              (r"[\x00-\x1f\x7f\u2028\u2029]", " ")):
+                                escaped = b.replace(escaped, find, put)
+                            b.set("文字", escaped)
+                            b.assign("种类", "text")
+                            b.assign("来源", "copied-text")
+        with b.when(variable("无物"), 4, "1"):
+            if screen:
+                # Nothing on the screen to hand over and nothing copied that may be saved: the screen itself.
+                shot = b.add("takescreenshot", "Screenshot")
 
-                    # The person cannot make the screen smaller: the piece does, before anything is sent.
-                    smaller = b.add("image.resize", "Resized Image", WFImage=attachment(shot), WFImageResizeKey="Longest Edge",
-                                    WFImageResizeLength=LONG_EDGE)
-                    jpeg = b.add("image.convert", "Converted Image", WFInput=attachment(smaller), WFImageFormat="JPEG",
-                                 WFImageCompressionQuality=QUALITY, WFImagePreserveMetadata=False)
-                    # No picture, or one that cannot be measured: nothing is sent.
-                    say("failed")
-                    with b.when(jpeg):
-                        b.set("图", jpeg)
-                        details = b.add("properties.files", "File Size", WFInput=attachment(variable("图")),
-                                        WFContentItemPropertyName="File Size")
-                        size_text = b.add("format.filesize", "Formatted File Size", WFFileSize=attachment(details),
-                                          WFFileSizeFormat="Bytes", WFFileSizeIncludeUnits=False)
-                        b.set("字节", b.replace(size_text, r"[^0-9]", ""))
-                        digest = b.add("hash", "Hash", WFInput=attachment(variable("图")), WFHashType="SHA256")
-                        # The core wants lower-case hex. Plain replacements: no case-change action is involved.
-                        sha = b.val(text("\ufffc", digest))
-                        for upper in "ABCDEF":
-                            sha = b.replace(sha, upper, upper.lower())
-                        b.set("指纹", sha)
-                        with b.when(b.match(variable("字节"), r"\A[1-9][0-9]{0,9}\z")):
-                            with b.when(b.match(variable("指纹"), SHA256)):
-                                with b.when(b.match(variable("字节"), too_many)) as fits:
-                                    say("too-large")
-                                    fits()
-                                    b.assign("话", "—")
-                                    b.assign("种类", "image")
-                                    b.assign("来源", "screen")
-                else:
-                    say("nothing")
+                # The person cannot make the screen smaller: the piece does, before anything is sent.
+                smaller = b.add("image.resize", "Resized Image", WFImage=attachment(shot), WFImageResizeKey="Longest Edge",
+                                WFImageResizeLength=LONG_EDGE)
+                jpeg = b.add("image.convert", "Converted Image", WFInput=attachment(smaller), WFImageFormat="JPEG",
+                             WFImageCompressionQuality=QUALITY, WFImagePreserveMetadata=False)
+                # No picture, or one that cannot be measured: nothing is sent.
+                say("failed")
+                with b.when(jpeg):
+                    b.set("图", jpeg)
+                    details = b.add("properties.files", "File Size", WFInput=attachment(variable("图")),
+                                    WFContentItemPropertyName="File Size")
+                    size_text = b.add("format.filesize", "Formatted File Size", WFFileSize=attachment(details),
+                                      WFFileSizeFormat="Bytes", WFFileSizeIncludeUnits=False)
+                    b.set("字节", b.replace(size_text, r"[^0-9]", ""))
+                    digest = b.add("hash", "Hash", WFInput=attachment(variable("图")), WFHashType="SHA256")
+                    # The core wants lower-case hex. Plain replacements: no case-change action is involved.
+                    sha = b.val(text("\ufffc", digest))
+                    for upper in "ABCDEF":
+                        sha = b.replace(sha, upper, upper.lower())
+                    b.set("指纹", sha)
+                    with b.when(b.match(variable("字节"), r"\A[1-9][0-9]{0,9}\z")):
+                        with b.when(b.match(variable("指纹"), SHA256)):
+                            with b.when(b.match(variable("字节"), too_many)) as fits:
+                                say("too-large")
+                                fits()
+                                b.assign("话", "—")
+                                b.assign("种类", "image")
+                                b.assign("来源", "screen")
+                                with b.when(variable("像密码"), 4, "1"):
+                                    b.assign("来源", "screen-not-secret")
+            else:
+                say("nothing")
+                with b.when(variable("像密码"), 4, "1"):
+                    say("secret")
 
     # 3. The save: at most TURNS requests, all through the one Get Contents of URL below.
     def send(then, url, body, method="POST", authorized=True, kind="application/json"):
@@ -383,7 +473,8 @@ def build(origin=PRODUCTION, credential=PLACEHOLDER, screen=True, limit=None):
             # Putting the picture and completing it answer with nothing at all when they went through.
             for name, then in (("put-answered", "complete"), ("completed", "item")):
                 with step(name):
-                    with b.when(answered(r"\S")) as went_through:
+                    # (Asked once, at the start: what answered may be a long page of somebody else's.)
+                    with b.when(answered(r"\A\s*\S")) as went_through:
                         refusal()
                         went_through()
                         b.assign("阶段", then)
@@ -744,8 +835,14 @@ def self_test():
     check(tight, origin, credential)
     check(bare, origin, credential, screen=False)
     DUPLICATE, FAILED = SAY["duplicate"], SAY["failed"]
+    # The screen, taken because what was copied was passed over; and the same in a piece without the screen.
+    PASSED, PASSED_BARE = SAVED["screen-not-secret"], SAY["secret"]
+    SCREEN = {"kind": "image", "asset_id": "fil_a1"}
     link = "https://example.com/a?b=1&c=%E4%B8%AD#d"
     odd = 'He said "hi"\\ there\n第二行\t尾 😀'
+    article = ("这是一篇两万字的长文。" * 2000)[:20000]
+    one_link = "https://example.com/a"
+    beside = f"好文章 {one_link}\n"
     # name, what is handed over, the clipboard, the core's mood → the sentence, what was touched, and what was saved.
     cases = [
         ("a page handed over", link, "https://other.example/x", "ok", SAVED["page"], [], {"kind": "link", "url": link}),
@@ -757,21 +854,98 @@ def self_test():
         ("a link copied", "", f"  {link}\n", "ok", SAVED["copied-link"], ["clipboard"], {"kind": "link", "url": link}),
         ("this site's own page copied", "", "https://keepessence.app/approve?code=ABC-DEF", "ok", SAY["own-page"], ["clipboard"], "nothing sent"),
         ("text copied", "", odd, "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": odd}),
-        ("a title and a link copied: saved as text", "", "好文章 https://example.com/a", "ok", SAVED["copied-text"], ["clipboard"],
-         {"kind": "text", "text": "好文章 https://example.com/a"}),
-        ("six digits copied", "", "482913", "ok", SAY["secret"], ["clipboard"], "nothing sent"),
-        ("digits with a blank copied", "", "482 913", "ok", SAY["secret"], ["clipboard"], "nothing sent"),
-        ("digits with a hyphen copied", "", "4829-1377", "ok", SAY["secret"], ["clipboard"], "nothing sent"),
+        # One address and little beside it: the address.
+        ("a title and its link copied: the link", "", beside, "ok", SAVED["copied-link"], ["clipboard"], {"kind": "link", "url": one_link}),
+        ("a link and words after it copied: the link", "", "https://v.example.com/iJx9Qa/ 复制此链接，打开App直接观看", "ok", SAVED["copied-link"], ["clipboard"],
+         {"kind": "link", "url": "https://v.example.com/iJx9Qa/"}),
+        ("a link with a Chinese comma right after it: the link", "", "一双好鞋 http://xhs.example.com/a/Bc1，复制本条信息，打开App查看", "ok", SAVED["copied-link"], ["clipboard"],
+         {"kind": "link", "url": "http://xhs.example.com/a/Bc1"}),
+        ("a link in brackets, a full stop after it: the link without them", "", "(see https://example.com/wiki/A_(b)?x=1,2.)", "ok", SAVED["copied-link"], ["clipboard"],
+         {"kind": "link", "url": "https://example.com/wiki/A_(b)?x=1,2"}),
+        ("a title and a link saved before", "", beside, "duplicate", DUPLICATE, ["clipboard"], None),
+        (f"a link and {BESIDE_MAX} characters beside it: the link", "", "字" * BESIDE_MAX + one_link, "ok", SAVED["copied-link"], ["clipboard"], {"kind": "link", "url": one_link}),
+        (f"a link and {BESIDE_MAX + 1} characters beside it: the text", "", "字" * (BESIDE_MAX + 1) + " " + one_link, "ok", SAVED["copied-text"], ["clipboard"],
+         {"kind": "text", "text": "字" * (BESIDE_MAX + 1) + " " + one_link}),
+        ("two links copied: the text, whole", "", f"对比一下 {one_link} 和 https://example.org/b", "ok", SAVED["copied-text"], ["clipboard"],
+         {"kind": "text", "text": f"对比一下 {one_link} 和 https://example.org/b"}),
+        ("the same link twice: the text, whole", "", f"{one_link}\n{one_link}", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": f"{one_link}\n{one_link}"}),
+        ("three hundred characters with one link in them: the text, whole", "", "记" * 150 + f" {one_link} " + "录" * 150, "ok", SAVED["copied-text"], ["clipboard"],
+         {"kind": "text", "text": "记" * 150 + f" {one_link} " + "录" * 150}),
+        ("an address with Chinese in it and a word after: the text, whole", "", "https://zh.example.org/wiki/快捷指令 详情", "ok", SAVED["copied-text"], ["clipboard"],
+         {"kind": "text", "text": "https://zh.example.org/wiki/快捷指令 详情"}),
+        ("a title and an address on a home network: the text, whole", "", "路由器 http://192.168.1.1/admin", "ok", SAVED["copied-text"], ["clipboard"],
+         {"kind": "text", "text": "路由器 http://192.168.1.1/admin"}),
+        ("a title and this site's own page copied", "", "KeepEssence https://keepessence.app/today", "ok", SAY["own-page"], ["clipboard"], "nothing sent"),
+        # What looks like a password or a code is passed over: the screen.
+        ("six digits copied", "", "482913", "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        ("digits with a blank copied", "", "482 913", "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        ("digits with a hyphen copied", "", "482-913", "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        ("four digits copied", "", "4829", "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        ("seven digits copied: a text", "", "4829137", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "4829137"}),
+        ("eight digits copied, a date: a text", "", "20261207", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "20261207"}),
+        ("eight digits with a blank copied, a telephone number: a text", "", "9123 4567", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "9123 4567"}),
+        ("six digits with two blanks copied: a text", "", "48 29 13", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "48 29 13"}),
         ("nine digits copied: a text", "", "482913771", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "482913771"}),
         ("three digits copied: a text", "", "482", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "482"}),
-        ("a credential copied", "", "ghp_" + "a1B2" * 9, "ok", SAY["secret"], ["clipboard"], "nothing sent"),
-        ("password: … copied", "", "我的 password: hunter2!", "ok", SAY["secret"], ["clipboard"], "nothing sent"),
-        ("one dense string copied", "", "aB3$efGh1jKl", "ok", SAY["secret"], ["clipboard"], "nothing sent"),
-        ("a private key copied, long", "", "-----BEGIN OPENSSH PRIVATE KEY-----\n" + "x" * 400, "ok", SAY["secret"], ["clipboard"], "nothing sent"),
+        ("a credential copied", "", "ghp_" + "a1B2" * 9, "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        ("password: … copied", "", "我的 password: hunter2!", "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        # The password question is asked of what would be saved as text. Of a title and its link only the link is sent.
+        ("password: … and a link copied: the link, nothing else is sent", "", f"password: hunter2! {one_link}", "ok", SAVED["copied-link"], ["clipboard"],
+         {"kind": "link", "url": one_link}),
+        ("a title that ends in 密码 and its link: the link", "", f"忘记了 Apple 账户的密码 {one_link}", "ok", SAVED["copied-link"], ["clipboard"], {"kind": "link", "url": one_link}),
+        ("重置密码 and a link: the link", "", "重置密码 https://example.com/reset", "ok", SAVED["copied-link"], ["clipboard"], {"kind": "link", "url": "https://example.com/reset"}),
+        ("password: … and two links copied: passed over", "", f"password: hunter2! {one_link} https://example.org/b", "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        ("one dense string copied", "", "aB3$efGh1jKl", "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        ("another dense string copied", "", "Xk9#mP2$vL8q", "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        ("a Chinese sentence without blanks that names a product: a text", "", "我买了iPhone17很好用啊真的", "ok", SAVED["copied-text"], ["clipboard"],
+         {"kind": "text", "text": "我买了iPhone17很好用啊真的"}),
+        ("a short link copied: the link", "", "https://youtu.be/dQw4w9WgXcQ", "ok", SAVED["copied-link"], ["clipboard"], {"kind": "link", "url": "https://youtu.be/dQw4w9WgXcQ"}),
+        ("a short link with http copied: the link", "", "http://youtu.be/dQw4w9WgXcQ", "ok", SAVED["copied-link"], ["clipboard"], {"kind": "link", "url": "http://youtu.be/dQw4w9WgXcQ"}),
+        ("a short link without https:// copied: a text", "", "youtu.be/dQw4w9WgXcQ", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "youtu.be/dQw4w9WgXcQ"}),
+        ("a web address without https://, capitals in it: a text", "", "www.Example.com/Page1", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "www.Example.com/Page1"}),
+        ("a mail address copied: a text", "", "Zhang.Wei2026@gmail.com", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "Zhang.Wei2026@gmail.com"}),
+        # Known, and left as it is: a file's name with capitals, digits and a mark in it.
+        ("a file's name copied: passed over (known)", "", "Report_2026Q4.pdf", "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        # A Chinese label, in the two shapes KE v2 cto fixed (2026-12-07). These must be passed over:
+        ("密码：hunter2!abc: passed over", "", "密码：hunter2!abc", "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        ("密码：Hunter2!abcdef: passed over", "", "密码：Hunter2!abcdef", "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        ("我的WiFi密码是Abc12345: passed over", "", "我的WiFi密码是Abc12345", "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        ("验证码 482913: passed over", "", "验证码 482913", "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        ("【某某银行】验证码482913，5分钟内有效: passed over", "", "【某某银行】验证码482913，5分钟内有效", "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        ("您的验证码为 1234: passed over", "", "您的验证码为 1234", "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        ("【某某】您的验证码：482913，请勿告诉他人: passed over", "", "【某某】您的验证码：482913，请勿告诉他人", "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        ("我的口令=Hunter2abc: passed over", "", "我的口令=Hunter2abc", "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        ("密码：Hunter2!abc😀: passed over", "", "密码：Hunter2!abc😀", "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        ("密码：****: passed over", "", "密码：****", "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        # and these must be saved:
+        ("密码学很有趣: a text", "", "密码学很有趣", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "密码学很有趣"}),
+        ("这篇讲密码管理器怎么选: a text", "", "这篇讲密码管理器怎么选", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "这篇讲密码管理器怎么选"}),
+        ("密码管理器1Password很好用: a text", "", "密码管理器1Password很好用", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "密码管理器1Password很好用"}),
+        ("密码学 RSA2048 很有趣: a text", "", "密码学 RSA2048 很有趣", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "密码学 RSA2048 很有趣"}),
+        ("输入密码后按 Enter: a text", "", "输入密码后按 Enter", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "输入密码后按 Enter"}),
+        ("口令红包 2026: a text", "", "口令红包 2026", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "口令红包 2026"}),
+        ("密码错误 1000 次: a text", "", "密码错误 1000 次", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "密码错误 1000 次"}),
+        ("动态口令 OTP2026: a text", "", "动态口令 OTP2026", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "动态口令 OTP2026"}),
+        ("修改密码 - iPhone使用手册: a text", "", "修改密码 - iPhone使用手册", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "修改密码 - iPhone使用手册"}),
+        ("密码：请联系管理员重置您的账户: a text", "", "密码：请联系管理员重置您的账户", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "密码：请联系管理员重置您的账户"}),
+        ("a dense string and a face after it: a text", "", "Xk9#mP2$vL8q😀", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "Xk9#mP2$vL8q😀"}),
+        # Known, and nothing is added for them: an English label with a full-width colon, traditional characters,
+        # full-width digits, a code of three digits, a label without a word that gives a value.
+        ("password：hunter2: a text (known)", "", "password：hunter2", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "password：hunter2"}),
+        ("密碼：hunter2!abc: a text (known)", "", "密碼：hunter2!abc", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "密碼：hunter2!abc"}),
+        ("密码：１２３４５６: a text (known)", "", "密码：１２３４５６", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "密码：１２３４５６"}),
+        ("验证码：123: a text (known)", "", "验证码：123", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "验证码：123"}),
+        ("WiFi密码 Abc12345: a text (known)", "", "WiFi密码 Abc12345", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": "WiFi密码 Abc12345"}),
+        ("a private key copied, long", "", "-----BEGIN OPENSSH PRIVATE KEY-----\n" + "x" * 400, "ok", PASSED, ["clipboard", "screen"], SCREEN),
+        ("a code copied, the screen saved before as the same bytes", "", "482913", "stored", PASSED, ["clipboard", "screen"], SCREEN),
+        ("a code copied, not the core that answers", "", "482913", "down", FAILED, ["clipboard", "screen"], None),
+        ("a code copied, the credential turned off", "", "482913", "unauthorized", SAY["unauthorized"], ["clipboard", "screen"], None),
         ("a long text with password: far in it", "", "很长的一段。" * 60 + " password: hunter2!", "ok", SAVED["copied-text"], ["clipboard"], "a text"),
+        ("an article of twenty thousand characters copied: all of it", "", article, "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": article}),
+        ("the longest text the core takes", "", "长" * TEXT_MAX, "ok", SAVED["copied-text"], ["clipboard"], "a text"),
         ("too long a text copied", "", "长" * (TEXT_MAX + 1), "ok", SAY["too-long"], ["clipboard"], "nothing sent"),
-        ("nothing copied: the screen", "", " \n", "ok", SAVED["screen"], ["clipboard", "screen"], {"kind": "image", "asset_id": "fil_a1"}),
-        ("the screen, the same bytes there already", "", "", "stored", SAVED["screen"], ["clipboard", "screen"], {"kind": "image", "asset_id": "fil_a1"}),
+        ("nothing copied: the screen", "", " \n", "ok", SAVED["screen"], ["clipboard", "screen"], SCREEN),
+        ("the screen, the same bytes there already", "", "", "stored", SAVED["screen"], ["clipboard", "screen"], SCREEN),
         ("the screen, too large", "", "", "too-large", SAY["too-large"], ["clipboard", "screen"], None),
         ("the screen, no room left", "", "", "over-quota", SAY["no-room"], ["clipboard", "screen"], None),
         ("no screen to be had", "", "", "ok", FAILED, ["clipboard", "screen"], "nothing sent"),
@@ -780,7 +954,11 @@ def self_test():
         ("text copied, the core's final no", "", "一段文字", "refused", SAY["refused"], ["clipboard"], None),
         ("built without the screen: nothing handed over, nothing copied", "", "", "ok", SAY["nothing"], ["clipboard"], "nothing sent"),
         ("built without the screen: a link copied", "", link, "ok", SAVED["copied-link"], ["clipboard"], {"kind": "link", "url": link}),
+        ("built without the screen: a title and its link copied", "", beside, "ok", SAVED["copied-link"], ["clipboard"], {"kind": "link", "url": one_link}),
+        ("built without the screen: six digits copied", "", "482913", "ok", PASSED_BARE, ["clipboard"], "nothing sent"),
+        ("built without the screen: a credential copied", "", "ghp_" + "a1B2" * 9, "ok", PASSED_BARE, ["clipboard"], "nothing sent"),
         ("a link copied, the core's final no", "", link, "refused", SAY["refused"], ["clipboard"], None),
+        ("a title and its link copied, the core's final no", "", beside, "refused", SAY["refused"], ["clipboard"], None),
         ("a link copied, the credential turned off", "", link, "unauthorized", SAY["unauthorized"], ["clipboard"], None),
         ("a link copied, not the core that answers", "", link, "down", FAILED, ["clipboard"], None),
         ("the screen, not the core that answers", "", "", "down", FAILED, ["clipboard", "screen"], None),
@@ -812,6 +990,10 @@ def self_test():
                 problems.append(f"Authorization on {request['method']} {request['url']} is not what it must be")
             if credential in request["url"] or (isinstance(request["body"], str) and credential in request["body"]):
                 problems.append("the credential in an address or a body")
+            # What was passed over as a password or a code goes nowhere.
+            if sentence in (PASSED, PASSED_BARE) or name.startswith("a code copied"):
+                if clipboard in request["url"] or (isinstance(request["body"], str) and clipboard in request["body"]):
+                    problems.append("what looks like a password was sent")
         if handed and any(what in touched for what in ("clipboard", "screen")):
             problems.append("a run that was handed something read the clipboard or took the screen")
         failed += bool(problems)
