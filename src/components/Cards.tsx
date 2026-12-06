@@ -5,6 +5,7 @@ import { markWords } from "../destination";
 import { shared, t } from "../i18n";
 import { waitingLifeOf } from "../item-life";
 import { isTouch, say, sayError } from "../lib";
+import { namedBySite } from "../saved-title";
 import { destinationOf, forget, show, type Destination } from "../shown";
 import { meta, refresh } from "../session";
 import { createStore, useStore } from "../store";
@@ -298,13 +299,15 @@ export function WaitingRow({ item, selected = false }: { item: Item; selected?: 
   // Kept, the days left, its last day, or held by the deep-dive queue with no days left (web#82).
   const life = waitingLifeOf(item);
   if (life) facts.push(t(life.key, life.vars));
+  // A link still called by its site (web#150): the site is not said a second time under it.
+  const bySite = namedBySite(item);
   return (
     <li class="waiting" data-item={item.id} {...opens(`/item/${item.id}`, selected)}>
       <KindIcon kind={item.kind} />
       <div>
         <a class="title-clip" href={`/item/${item.id}`} title={item.title}>{item.title}</a>
         <p class="quiet small">
-          {[item.site, item.content_unavailable ? shared(rules?.content_unavailable) : null, reading, ...facts].filter(Boolean).join(" · ")}
+          {[bySite ? null : item.site, item.content_unavailable ? shared(rules?.content_unavailable) : null, reading, ...facts].filter(Boolean).join(" · ")}
         </p>
       </div>
     </li>
