@@ -6,7 +6,7 @@
 // to its name). Everything else of the entry is as in install-entry.spec.ts, where the file has no `way`. Synthetic
 // data only.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, credentialOf, publishedAs, reset, signIn, state } from "./helpers";
+import { EMAIL, FAKE, credentialOf, loginCode, publishedAs, reset, signIn, state } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's seed");
 test.beforeEach(async ({ request }) => reset(request));
@@ -28,10 +28,18 @@ const TRIAL = "https://www.keepessence.app/";
 const WAIT_TITLE = "装好后，去存第一条";
 const SAVED = "✓ 存好了";
 const TRIAL_SAVED = "这是试存的一条";
+// web#170: what Account says on a phone that has it, and the one line for installing again inside its fold.
+const READY = "这部手机已经装好，不用再装。";
+const READY_EN = "This phone has it installed. No need to install it again.";
+const REINSTALL = "需要重装？先打开「快捷指令」，把名字以「存入 KeepEssence」开头的都删掉（带数字的也删），再装一次。";
+const REINSTALL_EN = "Need to reinstall? First open the Shortcuts app and delete every shortcut whose name starts with “存入 KeepEssence” (the numbered ones too), then install it again.";
+/** Something the shortcut is handed in the Share menu. */
+const ARTICLE = "https://example.com/installed-says-installed/first";
 
 const card = (page: Page) => page.getByTestId("install-card");
 const section = (page: Page) => page.getByTestId("install-section");
 const entryOut = (page: Page) => page.addInitScript(() => localStorage.setItem("ke.install.entry", "1"));
+const todayUp = (page: Page) => expect(page.locator(".page.today")).toBeVisible();
 const comeBack = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
 /** Nothing on the page hands over to the Shortcuts app: no "save your first one", and no link with that app's scheme. */
 const runsNoShortcut = async (page: Page) => {
@@ -81,8 +89,9 @@ test.describe("on an iPhone", () => {
       await expect(part.getByTestId("install-asks")).toHaveText(ASKS_WEB);
       await expect(part.getByTestId("install-asks")).toHaveAttribute("data-saves", "web");
       await expect(part.locator("summary")).toHaveText("装不上？");
-      // Nothing about questions, allowing or approving.
-      for (const word of ["问你", "同意", "始终", "Always", "允许", "批准"]) await expect(part).not.toContainText(word);
+      // Nothing about the phone's questions, allowing or approving. ("会问你", not "问你": the fold's part on Shortcuts that
+      // "didn't ask to add anything" is about installing, and is there under either way.)
+      for (const word of ["会问你", "同意", "始终", "Always", "允许", "批准"]) await expect(part).not.toContainText(word);
       expect(await part.evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""))).toBe(`安装到手机${PITCH}安装到 iPhone${HAVE_IT}${ASKS_WEB}装不上？`.replace(/\s+/g, ""));
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
       await shot(page, "way-web-account");
@@ -103,11 +112,11 @@ test.describe("on an iPhone", () => {
       asked.n = 0;
       await page.goto("/account");
       const part = section(page);
-      await expect(part.getByTestId("install-ready")).toHaveText("这部手机已经装好。");
+      await expect(part.getByTestId("install-ready")).toHaveText(READY);
       await expect(part.getByTestId("install-asks")).toHaveCount(0);
       await expect(part.locator("summary")).toHaveText("遇到问题？");
       await page.waitForTimeout(500);
-      await expect(part.getByTestId("install-ready")).toHaveText("这部手机已经装好。");
+      await expect(part.getByTestId("install-ready")).toHaveText(READY);
       await expect(part).not.toContainText("最近一次");
       expect(asked.n).toBe(0);
       await shot(page, "way-web-account-ready");
@@ -199,7 +208,173 @@ test.describe("on an iPhone", () => {
       await expect(saver.locator("body")).not.toContainText(TRIAL_SAVED);
       await runsNoShortcut(saver);
       expect(await saver.evaluate(() => [localStorage.getItem("ke.install.saved"), localStorage.getItem("ke.install.trial")])).toEqual(["1", null]);
+      // Said once: after "OK" this device has no card, on this page and on one loaded anew.
+      await moment.getByTestId("install-ok").click();
+      await expect(card(saver)).toHaveCount(0);
+      await saver.reload();
+      await todayUp(saver);
+      await expect(card(saver)).toHaveCount(0);
+      await expect(saver.getByTestId("install-moment")).toHaveCount(0);
     });
+
+    // ---------------------------------------------------------- web#170: installed is said once the shortcut has saved here
+    // Someone who installs from Account is never shown the card on Today (it is not put in front of an iPhone that was
+    // told nothing), so nothing there sees their first save. The page the shortcut opens does: once the core has
+    // answered it "saved" or "saved before", this browser keeps that this phone has it.
+    for (const [what, twice] of [["saved", false], ["there already", true]] as const) {
+      test(`installed from Account, and the shortcut's page is answered "${what}": Account says this phone has it, with no button and no question, and Today has no card`, async ({ page, context, request }) => {
+        await signIn(page, "/account");
+        await expect(section(page).getByTestId("install-main")).toBeVisible();
+        await expect(section(page).getByTestId("install-ready")).toHaveCount(0);
+        if (twice) await savedByThePage(page, request, ARTICLE);
+        const saver = await context.newPage();
+        await saver.goto(`/save#u=${encodeURIComponent(ARTICLE)}&s=sc`);
+        await expect(saver.getByTestId("save-link-result")).toHaveAttribute("data-state", twice ? "duplicate" : "saved");
+        expect(await saver.evaluate(() => localStorage.getItem("ke.install.saved"))).toBe("1");
+        await saver.close();
+        await page.goto("/account");
+        const part = section(page);
+        await expect(part.getByTestId("install-ready")).toHaveText(READY);
+        await expect(part.getByTestId("install-main")).toHaveCount(0);
+        await expect(part.getByTestId("install-have-it")).toHaveCount(0);
+        await expect(part.getByTestId("install-asks")).toHaveCount(0);
+        await expect(part).not.toContainText("安装到 iPhone");
+        await expect(part).not.toContainText("最近一次");
+        await expect(part.locator("summary")).toHaveText("遇到问题？");
+        await part.locator("summary").click();
+        await expect(part.getByTestId("install-reinstall")).toHaveText(REINSTALL);
+        await shot(page, `way-web-account-ready-after-${twice ? "duplicate" : "saved"}`);
+        // Today: no card, on a phone that was told nothing and on one that was told to have the entry.
+        await page.goto("/");
+        await todayUp(page);
+        await expect(card(page)).toHaveCount(0);
+        await page.evaluate(() => localStorage.setItem("ke.install.entry", "1"));
+        await page.reload();
+        await todayUp(page);
+        await expect(card(page)).toHaveCount(0);
+        await expect(page.getByTestId("install-moment")).toHaveCount(0);
+      });
+    }
+
+    // Pressed at once, the item is within the few seconds the two clocks may differ by, and the card would take it for the
+    // press's first save; pressed days later, the card would be back with its install step and the large button.
+    for (const [when, days] of [["at once", 0], ["ten days later", 10]] as const) {
+      test(`never pressed the install button, and the shortcut's page is answered "saved"; then, ${when}, "install it again" is pressed inside the fold in Account: Today has no card and says nothing, on a phone that was told to have the entry, then and on a page loaded anew (web#142)`, async ({ page, context }) => {
+        await entryOut(page);
+        await signIn(page);
+        // Told to have the entry and nothing pressed: the card is there, and no press is kept.
+        await expect(card(page)).toHaveAttribute("data-step", "install");
+        expect(await page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toBeNull();
+        const saver = await context.newPage();
+        await saver.goto(`/save#u=${encodeURIComponent(ARTICLE)}&s=sc`);
+        await expect(saver.getByTestId("save-link-result")).toHaveAttribute("data-state", "saved");
+        expect(await saver.evaluate(() => localStorage.getItem("ke.install.saved"))).toBe("1");
+        await saver.close();
+        // The page's clock from here on: the days that went by before installing again.
+        if (days) await page.clock.install({ time: Date.now() + days * 24 * 60 * 60 * 1000 });
+        await page.goto("/account");
+        const part = section(page);
+        await expect(part.getByTestId("install-ready")).toHaveText(READY);
+        await part.locator("summary").click();
+        const again = part.getByTestId("install-reinstall");
+        await expect(again).toHaveText(REINSTALL);
+        await Promise.all([page.waitForEvent("download"), again.click()]);
+        // The press is kept, as every press is, and it is after the moment the page saw the item in.
+        await expect.poll(() => page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toMatch(/^\d{4}-\d\d-\d\dT/);
+        await page.goto("/");
+        await todayUp(page);
+        // What it saved is there (days later it is no longer among today's).
+        if (!days) await expect(page.locator(".page.today")).toContainText("example.com");
+        await expect(card(page)).toHaveCount(0);
+        await expect(page.getByTestId("install-main")).toHaveCount(0);
+        await expect(page.getByTestId("install-moment")).toHaveCount(0);
+        await comeBack(page);
+        await page.reload();
+        await todayUp(page);
+        await expect(card(page)).toHaveCount(0);
+        await expect(page.getByTestId("install-moment")).toHaveCount(0);
+        // Account still says this phone has it.
+        await page.goto("/account");
+        await expect(section(page).getByTestId("install-ready")).toHaveText(READY);
+        await expect(section(page).getByTestId("install-main")).toHaveCount(0);
+      });
+    }
+
+    test("installed from Account, in English: the same one sentence", async ({ page, context, request }) => {
+      await reset(request, { account_lang: "en" });
+      await signIn(page, "/account");
+      const saver = await context.newPage();
+      await saver.goto(`/save#u=${encodeURIComponent(ARTICLE)}&s=sc`);
+      await expect(saver.getByTestId("save-link-result")).toHaveAttribute("data-state", "saved");
+      await saver.close();
+      await page.goto("/account");
+      const part = section(page);
+      await expect(part.getByTestId("install-ready")).toHaveText(READY_EN);
+      await expect(part.getByTestId("install-main")).toHaveCount(0);
+      await expect(part).not.toContainText("Install on iPhone");
+      await part.locator("summary").click();
+      await expect(part.getByTestId("install-reinstall")).toHaveText(REINSTALL_EN);
+    });
+
+    test("not signed in when the shortcut's page opens, then signed in on that page and saved: Account says this phone has it", async ({ page, request }) => {
+      await page.goto(`/save#u=${encodeURIComponent(ARTICLE)}&s=sc`);
+      await expect(page.getByTestId("save-link-result")).toHaveAttribute("data-state", "signin");
+      expect(await page.evaluate(() => localStorage.getItem("ke.install.saved"))).toBeNull();
+      await page.getByTestId("save-link-signin").click();
+      await page.locator('input[type="email"]').fill(EMAIL);
+      await page.locator('button[type="submit"]').click();
+      await expect(page.locator('input[name="code"]')).toBeVisible();
+      await page.locator('input[name="code"]').fill(await loginCode(request));
+      await page.locator('button[type="submit"]').click();
+      await expect(page.getByTestId("save-link-result")).toHaveAttribute("data-state", "saved");
+      await page.goto("/account");
+      await expect(section(page).getByTestId("install-ready")).toHaveText(READY);
+      await expect(section(page).getByTestId("install-main")).toHaveCount(0);
+    });
+
+    /** Account still has the button and the question, and this browser keeps nothing about this phone having it. */
+    const stillAsks = async (page: Page) => {
+      expect(await page.evaluate(() => localStorage.getItem("ke.install.saved"))).toBeNull();
+      await page.goto("/account");
+      const part = section(page);
+      await expect(part.getByTestId("install-main")).toHaveText("安装到 iPhone");
+      await expect(part.getByTestId("install-have-it")).toHaveText(HAVE_IT);
+      await expect(part.getByTestId("install-ready")).toHaveCount(0);
+    };
+
+    test("the shortcut's page came up and the core refused the save: nothing is kept, Account still has the button", async ({ page, request }) => {
+      await signIn(page);
+      await request.post("/__test/fail-next", { data: { method: "POST", path: "^/v1/items$" } });
+      await page.goto(`/save#u=${encodeURIComponent(ARTICLE)}&s=sc`);
+      await expect(page.getByTestId("save-link-result")).toHaveAttribute("data-state", "failed");
+      await stillAsks(page);
+    });
+
+    test("the shortcut's page came up and no answer of the core's came back: nothing is kept, Account still has the button", async ({ page }) => {
+      await signIn(page);
+      await page.route("**/v1/items", (route) => route.fulfill({ status: 502, contentType: "text/html", body: "<html>Bad Gateway</html>" }), { times: 1 });
+      await page.goto(`/save#u=${encodeURIComponent(ARTICLE)}&s=sc`);
+      await expect(page.getByTestId("save-link-result")).toHaveAttribute("data-state", "unsure");
+      await stillAsks(page);
+    });
+
+    test("the shortcut's page came up with nobody signed in, and nothing is saved yet: nothing is kept, and once signed in Account still has the button", async ({ page }) => {
+      await page.goto(`/save#u=${encodeURIComponent(ARTICLE)}&s=sc`);
+      await expect(page.getByTestId("save-link-result")).toHaveAttribute("data-state", "signin");
+      expect(await page.evaluate(() => localStorage.getItem("ke.install.saved"))).toBeNull();
+      await signIn(page, "/account");
+      await stillAsks(page);
+    });
+
+    for (const [what, tail] of [["no `s`", ""], ["an `s` that is not `sc`", "&s=web"], ["an `s` that only looks like it", "&s=SC"]] as const) {
+      test(`the page saved an address with ${what} (it is anyone's to write, not the shortcut's): nothing is kept, Account still has the button`, async ({ page, request }) => {
+        await signIn(page);
+        await page.goto(`/save#u=${encodeURIComponent(ARTICLE)}${tail}`);
+        await expect(page.getByTestId("save-link-result")).toHaveAttribute("data-state", "saved");
+        expect((await state(request)).last_saved).toMatchObject({ url: ARTICLE, entry: "save-link" });
+        await stillAsks(page);
+      });
+    }
   });
 
   // The same places, with a file that names no `way`, or one that is not the word "web": not one word differs.

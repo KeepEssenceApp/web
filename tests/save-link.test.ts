@@ -1,7 +1,9 @@
 // The page at `/save` (`src/save-link/`): what the address asks for, and the record that keeps one opening to one save.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveLinkEn, saveLinkZh } from "../src/i18n/save-link";
-import { answered, entryOf, HOLD_AFTER, hostOf, lastSent, LEAVE_AFTER, leaveByItself, markOf, markSent, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, SENT_KEY, sentOrHeld, shownAddress, TEXT_MAX, textCut, TOUCHES, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
+import { notePressed, pressedBefore, showsCard, stillToSay } from "../src/install-entry";
+import { noteSaved, noteSavedByPage, savedOnce, unsaidSince } from "../src/install-saved";
+import { answered, byShortcut, entryOf, HOLD_AFTER, hostOf, lastSent, LEAVE_AFTER, leaveByItself, markOf, markSent, nameOf, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, SENT_KEY, sentOrHeld, shownAddress, TEXT_MAX, textCut, TOUCHES, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
 import { read } from "./helpers";
 
 const e = encodeURIComponent;
@@ -403,6 +405,114 @@ describe("save by link: the saved screen leaves by itself", () => {
 
   it("an Undo that failed is said in the ordinary colour", () => {
     expect(read("src/save-link/Page.tsx")).toContain('<p class="small" role="alert" data-testid="save-link-undo-failed">');
+  });
+});
+
+// web#170: someone who installs from Account is not shown the card on Today, so the page the shortcut opens is what
+// sees their first save. Once the core has answered it, this browser keeps that this phone has the shortcut.
+describe("save by link: a save the shortcut handed over says this phone has it", () => {
+  const held = new Map<string, string>();
+  beforeEach(() => {
+    held.clear();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => held.get(k) ?? null, setItem: (k: string, v: string) => void held.set(k, v) });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("only an address the shortcut made counts: `s=sc`, and nothing that merely looks like it", () => {
+    expect(byShortcut(readLink(`#u=${e("https://example.com/a")}&s=sc`)!)).toBe(true);
+    expect(byShortcut(readLink(`#x=${e("some text")}&s=sc`)!)).toBe(true);
+    for (const s of ["", "&s=", "&s=SC", "&s=web", "&s=sc2", "&s=%20sc"]) expect(byShortcut(readLink(`#u=${e("https://example.com/a")}${s}`)!), s).toBe(false);
+  });
+
+  it("the page keeps it under the key the app reads; the first time, Today has not said so yet, and when that was is kept; once Today has, nothing is left to say", () => {
+    const lit = new Date("2026-12-06T02:00:00.000Z");
+    expect([savedOnce(), unsaidSince()]).toEqual([false, null]);
+    noteSavedByPage(lit);
+    expect(held.get("ke.install.saved")).toBe("1");
+    expect([savedOnce(), unsaidSince()]).toEqual([true, lit.toISOString()]);
+    // Today saw it and said so.
+    noteSaved();
+    expect([savedOnce(), unsaidSince()]).toEqual([true, null]);
+    // A later save through the page says nothing new: Today does not say "saved" a second time.
+    noteSavedByPage();
+    expect([savedOnce(), unsaidSince()]).toEqual([true, null]);
+  });
+
+  it("a phone Today already saw working: the page leaves it as it is", () => {
+    held.set("ke.install.saved", "1");
+    noteSavedByPage();
+    expect(unsaidSince()).toBeNull();
+  });
+
+  it("what is kept there is a time or nothing: anything else is as nothing left to say", () => {
+    for (const kept of ["1", "soon", ""]) {
+      held.set("ke.install.unsaid", kept);
+      expect(unsaidSince(), kept).toBeNull();
+    }
+  });
+
+  // The card on Today, as InstallCard decides it on an iPhone that was told to have it and where nothing was closed.
+  const cardAt = (now: number) => showsCard({ platform: "iphone", dismissed: false, saved: savedOnce() && !stillToSay(now), installed: false });
+  const MIN = 60 * 1000;
+  const DAY = 24 * 60 * MIN;
+
+  it("nobody was waiting when the page saw the first item in; installing again later, from the fold in Account, does not bring the card on Today back (web#142)", () => {
+    const lit = Date.parse("2026-12-06T02:00:00.000Z");
+    noteSavedByPage(new Date(lit));
+    expect([stillToSay(lit), cardAt(lit)]).toEqual([false, false]);
+    // Ten days on, and one minute on: "install it again" is pressed. The press is kept, as every press is.
+    for (const later of [lit + 10 * DAY, lit + 10 * DAY + 20 * MIN, lit + MIN]) {
+      held.set("ke.install.pressed", "");
+      notePressed(new Date(later));
+      expect(held.get("ke.install.pressed"), String(later)).toBe(new Date(later).toISOString());
+      expect([stillToSay(later + 1000), cardAt(later + 1000)], String(later)).toEqual([false, false]);
+    }
+  });
+
+  it("someone who pressed, and whom the card is still waiting with when the page sees the first item in, is told once; a press after that moment is not waited on", () => {
+    const pressed = Date.parse("2026-12-06T02:00:00.000Z");
+    notePressed(new Date(pressed));
+    const lit = pressed + 3 * MIN;
+    noteSavedByPage(new Date(lit));
+    expect([stillToSay(lit + MIN), cardAt(lit + MIN)]).toEqual([true, true]);
+    // Pressing again while that one is waited on keeps the first press: still told.
+    notePressed(new Date(lit + 2 * MIN));
+    expect(stillToSay(lit + 3 * MIN)).toBe(true);
+    // Never came to Today while the press counted: nothing is said, and a new press, after the moment, brings nothing back.
+    expect([stillToSay(pressed + 31 * MIN), cardAt(pressed + 31 * MIN)]).toEqual([false, false]);
+    notePressed(new Date(pressed + 40 * MIN));
+    expect([stillToSay(pressed + 41 * MIN), cardAt(pressed + 41 * MIN)]).toEqual([false, false]);
+    // Today said it: nothing is left, whatever is pressed.
+    held.set("ke.install.pressed", new Date(pressed).toISOString());
+    noteSaved();
+    expect(stillToSay(lit + MIN)).toBe(false);
+  });
+
+  it("before or after is told by the two times alone; the same moment counts as before", () => {
+    const at = "2026-12-06T02:00:00.000Z";
+    expect(pressedBefore(at, at)).toBe(true);
+    expect(pressedBefore(at, "2026-12-06T02:00:00.001Z")).toBe(true);
+    expect(pressedBefore("2026-12-06T02:00:00.001Z", at)).toBe(false);
+    expect(pressedBefore(null, at)).toBe(false);
+    expect(pressedBefore(at, null)).toBe(false);
+  });
+
+  it("a browser that keeps nothing: nothing is thrown, and nothing is known", () => {
+    vi.stubGlobal("localStorage", { getItem: () => { throw new Error("refused"); }, setItem: () => { throw new Error("refused"); } });
+    expect(() => noteSavedByPage()).not.toThrow();
+    expect(savedOnce()).toBe(false);
+  });
+
+  it("it is kept once the core has answered, saved or there already, and not before; the page does not bring the app's install entry along for it", () => {
+    const page = read("src/save-link/Page.tsx");
+    const answer = page.indexOf("if (res && byShortcut(body)) noteSavedByPage();");
+    expect(answer).toBeGreaterThan(page.indexOf("const res = await save()"));
+    expect(answer).toBeLessThan(page.indexOf("if (!res || left()) return;"));
+    // The one place.
+    expect(page.split("noteSavedByPage(").length).toBe(2);
+    // What is shared is a file with nothing imported; the page takes it from there and not from the app's entry.
+    expect(read("src/install-saved.ts")).not.toMatch(/^import |\bfrom "/m);
+    for (const f of ["src/save-link/Page.tsx", "src/save-link/link.ts", "src/save-link/main.tsx"]) expect(read(f), f).not.toMatch(/install-entry|components\/InstallEntry/);
   });
 });
 
