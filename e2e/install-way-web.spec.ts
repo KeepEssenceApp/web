@@ -256,42 +256,49 @@ test.describe("on an iPhone", () => {
       });
     }
 
-    test("never pressed the install button, and the shortcut's page is answered \"saved\"; then \"install it again\" is pressed inside the fold in Account: Today has no card, on a phone that was told to have the entry, then and on a page loaded anew (web#142)", async ({ page, context }) => {
-      await entryOut(page);
-      await signIn(page);
-      // Told to have the entry and nothing pressed: the card is there, and no press is kept.
-      await expect(card(page)).toHaveAttribute("data-step", "install");
-      expect(await page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toBeNull();
-      const saver = await context.newPage();
-      await saver.goto(`/save#u=${encodeURIComponent(ARTICLE)}&s=sc`);
-      await expect(saver.getByTestId("save-link-result")).toHaveAttribute("data-state", "saved");
-      expect(await saver.evaluate(() => localStorage.getItem("ke.install.saved"))).toBe("1");
-      await saver.close();
-      await page.goto("/account");
-      const part = section(page);
-      await expect(part.getByTestId("install-ready")).toHaveText(READY);
-      await part.locator("summary").click();
-      const again = part.getByTestId("install-reinstall");
-      await expect(again).toHaveText(REINSTALL);
-      await Promise.all([page.waitForEvent("download"), again.click()]);
-      // The press is kept, as every press is, and it is after the moment the page saw the item in.
-      await expect.poll(() => page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toMatch(/^\d{4}-\d\d-\d\dT/);
-      await page.goto("/");
-      await todayUp(page);
-      await expect(page.locator(".page.today")).toContainText("example.com");
-      await expect(card(page)).toHaveCount(0);
-      await expect(page.getByTestId("install-main")).toHaveCount(0);
-      await expect(page.getByTestId("install-moment")).toHaveCount(0);
-      await comeBack(page);
-      await page.reload();
-      await todayUp(page);
-      await expect(card(page)).toHaveCount(0);
-      await expect(page.getByTestId("install-moment")).toHaveCount(0);
-      // Account still says this phone has it.
-      await page.goto("/account");
-      await expect(section(page).getByTestId("install-ready")).toHaveText(READY);
-      await expect(section(page).getByTestId("install-main")).toHaveCount(0);
-    });
+    // Pressed at once, the item is within the few seconds the two clocks may differ by, and the card would take it for the
+    // press's first save; pressed days later, the card would be back with its install step and the large button.
+    for (const [when, days] of [["at once", 0], ["ten days later", 10]] as const) {
+      test(`never pressed the install button, and the shortcut's page is answered "saved"; then, ${when}, "install it again" is pressed inside the fold in Account: Today has no card and says nothing, on a phone that was told to have the entry, then and on a page loaded anew (web#142)`, async ({ page, context }) => {
+        await entryOut(page);
+        await signIn(page);
+        // Told to have the entry and nothing pressed: the card is there, and no press is kept.
+        await expect(card(page)).toHaveAttribute("data-step", "install");
+        expect(await page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toBeNull();
+        const saver = await context.newPage();
+        await saver.goto(`/save#u=${encodeURIComponent(ARTICLE)}&s=sc`);
+        await expect(saver.getByTestId("save-link-result")).toHaveAttribute("data-state", "saved");
+        expect(await saver.evaluate(() => localStorage.getItem("ke.install.saved"))).toBe("1");
+        await saver.close();
+        // The page's clock from here on: the days that went by before installing again.
+        if (days) await page.clock.install({ time: Date.now() + days * 24 * 60 * 60 * 1000 });
+        await page.goto("/account");
+        const part = section(page);
+        await expect(part.getByTestId("install-ready")).toHaveText(READY);
+        await part.locator("summary").click();
+        const again = part.getByTestId("install-reinstall");
+        await expect(again).toHaveText(REINSTALL);
+        await Promise.all([page.waitForEvent("download"), again.click()]);
+        // The press is kept, as every press is, and it is after the moment the page saw the item in.
+        await expect.poll(() => page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toMatch(/^\d{4}-\d\d-\d\dT/);
+        await page.goto("/");
+        await todayUp(page);
+        // What it saved is there (days later it is no longer among today's).
+        if (!days) await expect(page.locator(".page.today")).toContainText("example.com");
+        await expect(card(page)).toHaveCount(0);
+        await expect(page.getByTestId("install-main")).toHaveCount(0);
+        await expect(page.getByTestId("install-moment")).toHaveCount(0);
+        await comeBack(page);
+        await page.reload();
+        await todayUp(page);
+        await expect(card(page)).toHaveCount(0);
+        await expect(page.getByTestId("install-moment")).toHaveCount(0);
+        // Account still says this phone has it.
+        await page.goto("/account");
+        await expect(section(page).getByTestId("install-ready")).toHaveText(READY);
+        await expect(section(page).getByTestId("install-main")).toHaveCount(0);
+      });
+    }
 
     test("installed from Account, in English: the same one sentence", async ({ page, context, request }) => {
       await reset(request, { account_lang: "en" });
