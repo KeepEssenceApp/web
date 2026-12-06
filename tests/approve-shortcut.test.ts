@@ -248,10 +248,15 @@ describe("the approval page: when it is the short one", () => {
     // From r7.6 on, the shortcut run from the Shortcuts app with nothing shared saves the screen that is up (cto,
     // web#148 c7452642356). So no sentence of this route says to tap it or run it there ...
     for (const [key, text] of shown) expect(text, key).not.toMatch(/点一下「|运行一次/);
-    // ... but for one, right after "Allow", which is the shortcut's own words: user experience has new words for it,
-    // held back until cto has said whether the button under it saves a second screen on r7.6. Until then it is as it was.
+    // ... and the one right after "Allow", which is the shortcut's own words, does not either. cto found that the button
+    // under it saves no second screen on r7.6 (the button, the page's own going back and "carry on" all hand the
+    // shortcut the approval text, and r7.6 takes no screenshot when it sees that), so the button stays and only the
+    // sentence changes: the button first, and if that does not work either, share again from the app.
+    // The English of this one sentence is as it was until KE Market has given its words.
     const own = read("src/i18n/shortcut.ts");
-    expect(own).toContain('allowed: "已允许。正在回到「快捷指令」存入刚才的内容。没有自动回去，就点下面的按钮，或在「快捷指令」里运行一次「{name}」。",');
+    expect(own).toContain('allowed: "已允许。正在回到「快捷指令」存入刚才的内容。没有自动回去，就点下面的按钮；还不行，就回到刚才的 App 再分享一次。",');
+    expect(own.slice(own.indexOf("zh: {"), own.indexOf("en: {"))).not.toMatch(/点一下「|运行一次|\{name\}/);
+    expect(own).toContain('back: "回到快捷指令",');
   });
 
   it("the full page is as it was: who asks, the short code to compare, the tier to pick", () => {

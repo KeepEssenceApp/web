@@ -161,8 +161,8 @@ test("the name the one asking gave itself is not on the page before Allow, and n
   for (const part of [GIVEN, "官方客服", "红包"]) await expect(box(page)).not.toContainText(part);
   expect(await page.content()).not.toContain(GIVEN);
   await page.getByRole("button", { name: "允许" }).click();
-  // What it says after Allow carries the shortcut's own name, one of ours.
-  await expect(page.getByTestId("approve-result")).toHaveText(`已允许。正在回到「快捷指令」存入刚才的内容。没有自动回去，就点下面的按钮，或在「快捷指令」里运行一次「${NAME}」。`);
+  // What it says after Allow names no shortcut at all: it points at the button below, and past that at sharing again.
+  await expect(page.getByTestId("approve-result")).toHaveText("已允许。正在回到「快捷指令」存入刚才的内容。没有自动回去，就点下面的按钮；还不行，就回到刚才的 App 再分享一次。");
   expect(await page.content()).not.toContain(GIVEN);
   // After Allow, on this route, the title about allowing a device is not drawn either.
   await expect(box(page)).not.toContainText(TITLE);

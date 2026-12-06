@@ -33,9 +33,7 @@ test("#132: signed out, sign in, allow: the page runs the shortcut back with the
   await expect(page.getByTestId("short-code")).toHaveCount(0);
   await expect(page.locator('input[name="tier"]')).toHaveCount(0);
   await page.getByRole("button", { name: "允许" }).click();
-  await expect(page.getByTestId("approve-result")).toHaveText(
-    `已允许。正在回到「快捷指令」存入刚才的内容。没有自动回去，就点下面的按钮，或在「快捷指令」里运行一次「${NAME}」。`,
-  );
+  await expect(page.getByTestId("approve-result")).toHaveText("已允许。正在回到「快捷指令」存入刚才的内容。没有自动回去，就点下面的按钮；还不行，就回到刚才的 App 再分享一次。");
   await expect(page.getByTestId("shortcut-return")).toHaveAttribute("href", back(NAME, made.code));
   await expect(page.getByTestId("shortcut-return")).toHaveText("回到快捷指令");
   // Asked to go there once, by itself; the page stays where it is when the system does not follow.
