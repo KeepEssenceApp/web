@@ -341,10 +341,20 @@ export function SaveLinkPage() {
       {t("share.go_today")}
     </a>
   );
-  /** Why "Paste and save" saved nothing, said above the button on either screen that has it. */
+  /**
+   * Why "Paste and save" saved nothing. Once the button was pressed this is what the screen is about, so it is the
+   * first sentence of either screen that has the button, in the size every first sentence has; what the screen said
+   * before the press (`before`) goes under the button, small.
+   */
   const pasteSaidLine = pasteSaid && (
-    <p class="small" role="alert" data-testid={`save-link-paste-${pasteSaid}`}>
+    <p class="sentence" role="alert" data-testid={`save-link-paste-${pasteSaid}`}>
       {w(pasteSaid === "empty" ? "paste_empty" : "paste_unread")}
+    </p>
+  );
+  /** What a screen with the button says of how it was opened: its first sentence, or a small line under the button once the press has its own. */
+  const before = (state: "nothing" | "own", words: string) => (
+    <p class={pasteSaid ? "small quiet save-link-or" : "sentence"} role="status" data-testid="save-link-result" data-state={state}>
+      {words}
     </p>
   );
   // The way out for whoever copied something and got here with nothing to save: read only when this is pressed.
@@ -376,29 +386,32 @@ export function SaveLinkPage() {
           </>
         ) : view.at === "nothing" ? (
           <>
-            <p class="sentence" role="status" data-testid="save-link-result" data-state="nothing">
-              {w("unsupported")}
-            </p>
-            <p data-testid="save-link-way">{w("unsupported_way")}</p>
             {pasteSaidLine}
+            {!pasteSaid && before("nothing", w("unsupported"))}
+            {!pasteSaid && <p data-testid="save-link-way">{w("unsupported_way")}</p>}
             <div class="save-link-acts">
               {pasteButton}
+              {pasteSaid && before("nothing", w("unsupported"))}
+              {pasteSaid && (
+                <p class="small quiet save-link-or" data-testid="save-link-way">
+                  {w("unsupported_way")}
+                </p>
+              )}
               {/* A session that can only save has no Today to go to. */}
               {(!s.signedIn || reads) && today}
             </div>
           </>
         ) : view.at === "own" ? (
           <>
-            <p class="sentence" role="status" data-testid="save-link-result" data-state="own">
-              {w("own")}
-            </p>
             {pasteSaidLine}
+            {!pasteSaid && before("own", w("own"))}
             {/* The same button as on the screen that says nothing came, the other way under it, Today last. */}
             <div class="save-link-acts">
               {pasteButton}
               <p class="small quiet save-link-or" data-testid="save-link-own-way">
                 {w("own_way")}
               </p>
+              {pasteSaid && before("own", w("own"))}
               {(!s.signedIn || reads) && today}
             </div>
           </>

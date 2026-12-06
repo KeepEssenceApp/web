@@ -840,6 +840,9 @@ async function clipboard(page: Page, text: string | null) {
 const copy = (page: Page, text: string | null) => page.evaluate((clip) => void (window.__clip = clip), text);
 const reads = (page: Page) => page.evaluate(() => window.__clipReads);
 const pasteButton = (page: Page) => page.getByTestId("save-link-paste");
+/** The sentences and controls of the card from top to bottom, each with whether it is said small. */
+const laidOut = (page: Page) =>
+  page.locator(".standalone-box [data-testid]").evaluateAll((els) => els.map((el) => `${el.getAttribute("data-testid")}${el.classList.contains("small") ? " small" : ""}${el.classList.contains("sentence") ? " sentence" : ""}`));
 
 test("nothing came: Paste and save is the main button; pressed, the address on the clipboard is saved as a link, once, and can be undone and saved back", async ({ page, request }) => {
   await signIn(page);
@@ -916,6 +919,8 @@ test("Paste and save with nothing to take: an empty clipboard is one sentence, o
   await page.goto("/save#u=&t=&x=&s=sc");
   await expect(empty).toHaveCount(0);
   await expect(unread).toHaveCount(0);
+  // Before the press: how the page was opened is the first sentence, the way through the share menu under it.
+  expect(await laidOut(page)).toEqual(["save-link-result sentence", "save-link-way", "save-link-paste", "save-link-today"]);
   for (const clip of [null, "", " \n ", null]) {
     await copy(page, clip);
     await pasteButton(page).click();
@@ -925,6 +930,12 @@ test("Paste and save with nothing to take: an empty clipboard is one sentence, o
     await expect(other).toHaveCount(0);
     await expect(result(page)).toHaveAttribute("data-state", "nothing");
     await expect(pasteButton(page)).toBeEnabled();
+    // What this press came to is the first sentence, in the size of a first sentence; what the screen said before it
+    // is under the button, small, word for word, and Today is last.
+    expect(await laidOut(page)).toEqual([`save-link-paste-${clip === null ? "unread" : "empty"} sentence`, "save-link-paste", "save-link-result small", "save-link-way small", "save-link-today"]);
+    await expect(result(page)).toHaveText("没收到要存的东西。");
+    await expect(page.getByTestId("save-link-way")).toHaveText("去你想存的网页，或选中一段文字，打开分享菜单，往下找「存入 KeepEssence」。");
+    expect(await said.evaluate((el) => getComputedStyle(el).fontSize)).not.toBe(await result(page).evaluate((el) => getComputedStyle(el).fontSize));
     // Said in the ordinary colour, as every sentence of this page is.
     await expect(said).not.toHaveClass(/bad/);
   }
@@ -946,13 +957,18 @@ test("Paste and save with nothing to take: an empty clipboard is one sentence, o
   // The screen about this site's own page has the same button, with the same two sentences, and it saves.
   await expect(empty).toHaveCount(0);
   await expect(unread).toHaveCount(0);
+  // It is a screen of its own: its sentence is first again, as before any press.
+  expect(await laidOut(page)).toEqual(["save-link-result sentence", "save-link-paste", "save-link-own-way small", "save-link-today"]);
   await copy(page, "");
   await pasteButton(page).click();
   await expect(empty).toHaveText("剪贴板里是空的，这次没有存。先拷好链接或文字，再按一次。");
+  expect(await laidOut(page)).toEqual(["save-link-paste-empty sentence", "save-link-paste", "save-link-own-way small", "save-link-result small", "save-link-today"]);
   await copy(page, null);
   await pasteButton(page).click();
   await expect(unread).toHaveText("没读到剪贴板。再点一次「粘贴并存」，看到「粘贴」时点它一下。");
   await expect(empty).toHaveCount(0);
+  expect(await laidOut(page)).toEqual(["save-link-paste-unread sentence", "save-link-paste", "save-link-own-way small", "save-link-result small", "save-link-today"]);
+  await expect(result(page)).toHaveText("这一页是 KeepEssence 自己的，这次没有存。");
   await expect(result(page)).toHaveAttribute("data-state", "own");
   await expect(pasteButton(page)).toBeEnabled();
   expect(sent).toEqual([]);
@@ -1071,6 +1087,10 @@ for (const lang of ["zh", "en"] as const) {
     await pasteButton(page).click();
     await expect(page.getByTestId("save-link-paste-empty")).toHaveText(zh ? "剪贴板里是空的，这次没有存。先拷好链接或文字，再按一次。" : "The clipboard is empty, so nothing was saved this time. Copy a link or some text first, then press again.");
     await seen("15-clipboard-empty", ["save-link-paste", "save-link-today"]);
+    // With what the screen said before the press now under the button, it still fits the narrowest screen.
+    await page.setViewportSize({ width: 320, height: 700 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "15 at 320").toBe(true);
+    await page.setViewportSize({ width: 375, height: 700 });
     await copy(page, null);
     await pasteButton(page).click();
     await expect(page.getByTestId("save-link-paste-unread")).toHaveText(zh ? "没读到剪贴板。再点一次「粘贴并存」，看到「粘贴」时点它一下。" : "Couldn’t read the clipboard. Tap “Paste and save” again, and tap “Paste” when it shows up.");
