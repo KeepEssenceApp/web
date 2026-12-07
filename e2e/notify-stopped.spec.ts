@@ -314,9 +314,13 @@ test("3. had them on, the browser now says not allowed: the core is told to stop
   expect(await did(page)).toEqual(NONE);
   const offBox = await stripBox(page);
   console.log(`strip ${info.project.name} 3-off: ${JSON.stringify(offBox)}`);
+  // At phone width "Got it" is short enough to stand beside the sentence, at the right end of the line, while the
+  // sentence takes its lines: as before the strip was changed for a computer.
   if (info.project.name === "phone") {
-    expect(offBox.buttons[0].top).toBeGreaterThanOrEqual(offBox.wordsBottom - 2);
-    expect(offBox.buttons[0].left).toBe(offBox.textLeft);
+    expect(offBox.lines).toBeGreaterThan(1);
+    expect(offBox.buttons[0].right).toBe(offBox.right);
+    expect(offBox.buttons[0].left).toBeGreaterThanOrEqual(offBox.wordsRight);
+    expect(offBox.buttons[0].top).toBeLessThan(offBox.wordsBottom);
   }
   await shot(page, info, "3-off");
 
