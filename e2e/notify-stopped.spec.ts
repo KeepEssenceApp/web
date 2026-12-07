@@ -1472,6 +1472,42 @@ test("48b. the same from the start cto pinned: the browser allows them, the load
   expect(await rows(page)).toEqual([]);
 });
 
+test("48c. the other way round: the browser's question is still open, No thanks, and then allow in the browser's box: that answer is the user's own word and comes after; subscribed and handed in once each, back on said once, and the next opening finds it on", async ({ page, context }) => {
+  const { calls } = await before(page, context, stopped("default"));
+  await openQuietly(page, "/");
+  await expect(stripText(page)).toHaveText(STOPPED);
+  // Told to stop once, at the opening (the browser said "not asked").
+  expect(count(calls, `DELETE ${PUSH}`)).toBe(1);
+  // The box is up and not answered.
+  await flag(page, "hold", true);
+  await stripButton(page, "重新打开通知").click();
+  await expect.poll(async () => (await did(page)).ask).toBe(1);
+  await stripButton(page, "不用了").click();
+  await expect(strip(page)).toHaveCount(0);
+  await settled(page);
+  expect(JSON.parse((await written(page))!)).toMatchObject({ declined: true });
+  expect(await did(page)).toMatchObject({ subscribe: 0 });
+
+  // Allow, in the box that was still up.
+  await answers(page, "granted");
+  await flag(page, "hold", false);
+  await backOnShell(page);
+  await settled(page);
+  expect(await did(page)).toMatchObject({ ask: 1, subscribe: 1 });
+  expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+  // What was handed in stays: the core is not told to stop a second time, and nothing of the refusal is left.
+  expect(count(calls, `DELETE ${PUSH}`)).toBe(1);
+  expect(await rows(page)).toEqual([(await heldBy(page))!.endpoint]);
+  expect(await written(page)).toBeNull();
+
+  const sofar = { did: await did(page), puts: count(calls, `PUT ${PUSH}`) };
+  await open(page, "/assistants/notify");
+  await expect(strip(page)).toHaveCount(0);
+  await expect(sentence(page)).toHaveText(CAN);
+  expect(await did(page)).toMatchObject({ ask: sofar.did.ask, subscribe: sofar.did.subscribe });
+  expect(count(calls, `PUT ${PUSH}`)).toBe(sofar.puts);
+});
+
 // ---- A browser that does not answer its question (cto, 2026-12-07 17:53; user experience, 18:40): the page is not
 // left waiting, and a first press that got no answer for three seconds says so by itself.
 
@@ -1577,7 +1613,7 @@ for (const which of BUTTONS) {
     });
   }
 
-  test(`51. three seconds without an answer, not on yet is said, and the browser then answers allow; ${which}: the sentence goes at that moment, while the subscription is still being handed in, and what comes of it is said as before`, async ({ page, context }) => {
+  test(`51. three seconds without an answer, not on yet is said, and the browser then answers allow; ${which}: the sentence goes at that moment, while the subscription is still being handed in, and back on is said once where the button is, for a device that never had them on too`, async ({ page, context }) => {
     const { calls, never, onStrip, press, said, waits } = await atButton(page, context, which);
     // A hand-in is on its way for a while.
     await context.route(`**${PUSH}`, async (route) => {
@@ -1596,12 +1632,78 @@ for (const which of BUTTONS) {
     expect(await page.getByText(NOT_ON_YET).count()).toBe(0);
     if (onStrip) await expect(stripText(page)).toHaveText(BACK);
     else await expect(sentence(page)).toHaveText(CAN);
-    if (!onStrip && !never) await expect(device(page).getByTestId("notify-back")).toHaveText(BACK);
+    // Having been told "not on yet", the user is told that it came on, whether the device ever had them on or not.
+    if (!onStrip) await expect(device(page).getByTestId("notify-back")).toHaveText(BACK);
+    void never;
     await expect(waits).toHaveCount(0);
     expect(await page.getByText(NOT_ON_YET).count()).toBe(0);
     expect(await did(page)).toMatchObject({ ask: 1, subscribe: 1 });
     expect(count(calls, `PUT ${PUSH}`)).toBe(1);
   });
+}
+
+// ---- "Not on yet" is on the Notifications page, which has no "No thanks" beside it; the user turns notifications on
+// in the browser's own settings and comes back to this page (user experience's condition, cto 2026-12-07 20:00 and
+// 20:14): the sentence goes by itself, with no reload and no reopening, the device is connected, and "back on" is
+// said once, in the column, whether the device ever had notifications on or not. Only the coming back to the front
+// is used here: the browser does not say that its permission changed.
+for (const who of ["had them on", "never had them on"] as const) {
+  for (const how of ["one press and no answer for three seconds, the question still open", "two presses, the box closed both times"] as const) {
+    test(`52. not on yet in Notifications (${who}; ${how}), then allowed in the browser's settings and back at the front: the sentence is gone without a reload, subscribed and handed in once each, back on said once in the column; back at the front again, not one call and it is not said again`, async ({ page, context }, info) => {
+      const never = who === "never had them on";
+      const { calls } = await before(page, context, never ? { permission: "default", row: false, sub: false } : stopped("default"));
+      await openQuietly(page, "/assistants/notify");
+      await sameLoad(page);
+      const press = never ? notifyMe(page) : device(page).getByRole("button", { name: "重新打开通知" });
+      const said = device(page).getByTestId("notify-not-yet");
+      const stillOpen = how.startsWith("one press");
+      if (stillOpen) {
+        await flag(page, "hold", true);
+        await press.click();
+      } else {
+        await answers(page, "default");
+        await press.click();
+        await expect.poll(async () => (await did(page)).ask).toBe(1);
+        await press.click();
+      }
+      await expect(said).toHaveText(NOT_ON_YET);
+      await expect(device(page).getByRole("button")).toHaveCount(1);
+      if (!never && stillOpen) await shot(page, info, "52-notify-page-not-on-yet-before");
+      const before52 = { did: await did(page), puts: count(calls, `PUT ${PUSH}`) };
+      expect(before52).toMatchObject({ did: { subscribe: 0 }, puts: 0 });
+
+      // In the browser's own settings; nothing tells the page but its coming back to the front.
+      await permit(page, "granted");
+      await watch(page, NOT_ON_YET);
+      await awayAndBack(page);
+      await expect(said).toHaveCount(0);
+      await expect(page.getByText(NOT_ON_YET)).toHaveCount(0);
+      await expect(device(page).getByTestId("notify-back")).toHaveText(BACK);
+      await expect(sentence(page)).toHaveText(CAN);
+      await expect(device(page).getByRole("button")).toHaveCount(0);
+      await expect(strip(page)).toHaveCount(0);
+      expect(await stillSameLoad(page)).toBe(true);
+      if (never && !stillOpen) await shot(page, info, "52-notify-page-back-on-never-on");
+      expect(await did(page)).toMatchObject({ ask: before52.did.ask, subscribe: 1 });
+      expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+      expect(await rows(page)).toEqual([(await heldBy(page))!.endpoint]);
+
+      // Back on goes by itself after its few seconds; away and back once more: nothing is done and it is not said again.
+      await expect(device(page).getByTestId("notify-back")).toHaveCount(0, { timeout: BACK_MS + 2000 });
+      const sofar = { did: await did(page), calls: calls.length };
+      await watch(page, BACK);
+      await awayAndBack(page);
+      // A question that was still open gives back now: its answer has been acted on already.
+      if (stillOpen) await flag(page, "hold", false);
+      await page.waitForTimeout(400);
+      await settled(page);
+      expect((await saw(page)).text).toBe(0);
+      expect(await did(page)).toEqual(sofar.did);
+      expect(calls.length).toBe(sofar.calls);
+      await expect(sentence(page)).toHaveText(CAN);
+      expect(await stillSameLoad(page)).toBe(true);
+    });
+  }
 }
 
 test.describe("a browser whose language is neither Chinese nor English", () => {

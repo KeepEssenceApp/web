@@ -34,7 +34,11 @@ describe("a look at the front", () => {
   /** The browser's question: how often it was put, and the way to answer the ones that wait. */
   let asks: number;
   let answer: (() => void) | null;
+  /** Answers the question that has waited longest, and leaves the others open. */
+  let answerOne: () => void;
   let kept: Map<string, string>;
+  /** The browser's subscription cannot be read (the service worker's push layer fails). */
+  let unreadable: boolean;
   const note = () => JSON.parse(kept.get("ke.notify.broken") ?? "null") as Record<string, unknown> | null;
   const since = () => calls.splice(0);
 
@@ -46,6 +50,7 @@ describe("a look at the front", () => {
     handIn = async () => undefined;
     asks = 0;
     answer = null;
+    unreadable = false;
     let held: { endpoint: string; options: { applicationServerKey: ArrayBuffer }; toJSON: () => unknown; unsubscribe: () => Promise<boolean> } | null = null;
     const waiting: (() => void)[] = [];
     const notification = {
@@ -59,6 +64,7 @@ describe("a look at the front", () => {
       },
     };
     answer = () => waiting.splice(0).forEach((give) => give());
+    answerOne = () => waiting.splice(0, 1).forEach((give) => give());
     // One lock, taken in turn, as `navigator.locks` gives it.
     let queue: Promise<unknown> = Promise.resolve();
     const locks = {
@@ -72,6 +78,7 @@ describe("a look at the front", () => {
       pushManager: {
         getSubscription: async () => {
           calls.push("read");
+          if (unreadable) throw new Error("the subscription cannot be read");
           return held;
         },
         subscribe: async (options: { applicationServerKey: ArrayBuffer }) => {
@@ -382,5 +389,237 @@ describe("a look at the front", () => {
     expect(push.pressed.get()).toBeNull();
     expect(push.turnedOn.get()).toBe(false);
     expect(note()).toMatchObject({ declined: true, told: true });
+  });
+
+  // ---- A refusal said BEFORE the browser's answer is taken back by that answer (cto, 2026-12-07 19:45, the fourth
+  // guard of "the last word counts"): the box's "allow" is the user's own word and comes after "No thanks".
+  it("the question still open, No thanks, and then allow in the browser's box: on, and back on said once; the refusal said before the answer does not undo it", async () => {
+    permission = "default";
+    await push.settleOnLoad(HAD);
+    since();
+    const pressing = push.askAndSubscribe(HAD, "strip");
+    await push.decline(HAD);
+    expect(note()).toMatchObject({ declined: true });
+    permission = "granted";
+    answer!();
+    await pressing;
+    await turn();
+    // Not "…, stop": what was handed in stays, and nothing of the refusal is left written down.
+    expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+    expect(push.pressed.get()).toEqual({ place: "strip", said: "back" });
+    expect(push.turnedOn.get()).toBe(true);
+    expect(push.broken.get()).toBeNull();
+    expect(note()).toBeNull();
+  });
+
+  it("two questions open; the first answer is being acted on, No thanks, and then the second answer comes: it is not a new word of the user's, and the refusal said while handing in stands", async () => {
+    permission = "default";
+    await push.settleOnLoad(HAD);
+    const pressing = [push.askAndSubscribe(HAD, "strip"), push.askAndSubscribe(HAD, "strip")];
+    since();
+    let through: () => void = () => undefined;
+    handIn = () => new Promise<void>((done) => (through = done));
+    permission = "granted";
+    answerOne();
+    await turn();
+    expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+    expect(push.settling.get()).toBe(true);
+    const refusing = push.decline(HAD);
+    // The second question gives back while the first answer is still being handed in.
+    answerOne();
+    await turn();
+    expect(note()).toMatchObject({ declined: true });
+    through();
+    await Promise.all(pressing);
+    await refusing;
+    await turn();
+    expect(since()).toEqual(["stop"]);
+    expect(push.pressed.get()).toBeNull();
+    expect(push.turnedOn.get()).toBe(false);
+    expect(note()).toMatchObject({ declined: true, told: true });
+  });
+
+  // ---- The core's row was removed in this opening, and the button is pressed (cto, the same comment): the device is
+  // still as the load read it, "the core has a row", and the subscription is the one handed in before.
+  it("allowed, the subscription cannot be read at the load, so the core is told to stop; pressed with it readable again, the same one as before: it is handed in again, not taken for handed in", async () => {
+    // An earlier opening: on, subscribed and handed in for this device.
+    permission = "granted";
+    await push.settleOnLoad(HAD);
+    expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+    // This opening (the app is loaded anew; what the browser and this browser's storage hold stays).
+    vi.resetModules();
+    push = await import("../src/push");
+    unreadable = true;
+    await push.settleOnLoad(HAD);
+    expect(since()).toEqual(["key", "read", "stop"]);
+    expect(push.broken.get()).toEqual({ permission: "granted", hushed: false });
+    expect(note()).toMatchObject({ told: true });
+
+    unreadable = false;
+    await push.askAndSubscribe(HAD, "strip");
+    // Without "hand in" the page would say "back on" while the core holds no row for this device.
+    expect(since()).toEqual(["key", "read", "hand in"]);
+    expect(push.pressed.get()).toEqual({ place: "strip", said: "back" });
+    expect(push.turnedOn.get()).toBe(true);
+    expect(note()).toBeNull();
+  });
+
+  // ---- "Not on yet" was said, and the browser then has an answer (cto, 2026-12-07 20:00 and 20:14, on web#183).
+  // The start of every case below: "not asked" at the load, a press, and "not on yet" on the screen, either because
+  // the one question is still open after three seconds, or because the box was closed twice (both questions gave
+  // back). A device that had notifications on presses on the strip, one that never had them on in Notifications.
+  const WHO = [
+    ["had them on", HAD, "strip"],
+    ["never had them on", NEVER, "settings"],
+  ] as const;
+  const HOW = ["the question still open", "the box closed twice"] as const;
+  async function notOnYet(device: Device, place: "strip" | "settings", how: (typeof HOW)[number]) {
+    permission = "default";
+    await push.settleOnLoad(device);
+    const pressing = [push.askAndSubscribe(device, place)];
+    if (how === "the question still open") vi.advanceTimersByTime(push.NOT_YET_MS);
+    else {
+      answer!();
+      await pressing[0];
+      pressing.push(push.askAndSubscribe(device, place));
+      answer!();
+      await pressing[1];
+    }
+    await turn();
+    expect(push.pressed.get()).toEqual({ place, said: "not_yet" });
+    since();
+    return pressing;
+  }
+
+  for (const [who, device, place] of WHO) {
+    for (const how of HOW) {
+      it(`not on yet (${who}, ${how}), and the browser allows them when the page is back at the front: subscribed and handed in once each, and back on said once, where the button was; back at the front again, not one call and it is not said again`, async () => {
+        const pressing = await notOnYet(device, place, how);
+        permission = "granted";
+        await push.settleAtFront(device);
+        expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+        const said = push.pressed.get();
+        expect(said).toEqual({ place, said: "back" });
+        expect(push.turnedOn.get()).toBe(true);
+        expect(push.broken.get()).toBeNull();
+        expect(note()).toBeNull();
+        // Within its few seconds: the same sentence, and its clock is not started again.
+        vi.advanceTimersByTime(push.BACK_MS - 1000);
+        await push.settleAtFront(device);
+        expect(since()).toEqual([]);
+        expect(push.pressed.get()).toBe(said);
+        vi.advanceTimersByTime(1000);
+        expect(push.pressed.get()).toBeNull();
+        // A question that was still open gives back afterwards: its answer has been acted on.
+        answer!();
+        await Promise.all(pressing);
+        await turn();
+        await push.settleAtFront(device);
+        expect(since()).toEqual([]);
+        expect(push.pressed.get()).toBeNull();
+      });
+
+      it(`not on yet (${who}, ${how}), and the browser still says not asked when the page is back at the front: the sentence stays, and not one call is made`, async () => {
+        await notOnYet(device, place, how);
+        const said = push.pressed.get();
+        const pressed = push.presses.get();
+        for (let n = 0; n < 3; n++) await push.settleAtFront(device);
+        expect(since()).toEqual([]);
+        expect(push.pressed.get()).toBe(said);
+        expect(push.presses.get()).toBe(pressed);
+        expect(push.settling.get()).toBe(false);
+        expect(push.browserSays.get()).toBe("default");
+        expect(push.turnedOn.get()).toBe(false);
+      });
+
+      it(`not on yet (${who}, ${how}), and the browser does not allow them when the page is back at the front: ${device === HAD ? "the sentence for a user who said no themselves, where the button was" : "nothing is said, and the page is drawn by what the browser says now"}; not one call`, async () => {
+        await notOnYet(device, place, how);
+        permission = "denied";
+        await push.settleAtFront(device);
+        expect(since()).toEqual([]);
+        expect(push.browserSays.get()).toBe("denied");
+        expect(push.turnedOn.get()).toBe(false);
+        if (device === HAD) {
+          expect(push.pressed.get()).toEqual({ place, said: "stays_off" });
+          expect(note()).toMatchObject({ hushed: true, off: true });
+        } else {
+          expect(push.pressed.get()).toBeNull();
+          expect(push.broken.get()).toBeNull();
+          expect(note()).toBeNull();
+        }
+      });
+    }
+
+    it(`not on yet (${who}, the question still open), the page staying at the front, and allow chosen in the browser's own box: back on is said once, where the button was`, async () => {
+      const pressing = await notOnYet(device, place, "the question still open");
+      permission = "granted";
+      answer!();
+      await Promise.all(pressing);
+      expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+      expect(push.pressed.get()).toEqual({ place, said: "back" });
+      expect(push.turnedOn.get()).toBe(true);
+      vi.advanceTimersByTime(push.BACK_MS);
+      expect(push.pressed.get()).toBeNull();
+    });
+  }
+
+  it("never had them on, and allow chosen in the browser's box before not on yet was ever said: on, and nothing is said (the page shows it)", async () => {
+    permission = "default";
+    await push.settleOnLoad(NEVER);
+    const pressing = push.askAndSubscribe(NEVER, "settings");
+    vi.advanceTimersByTime(push.NOT_YET_MS - 1);
+    permission = "granted";
+    answer!();
+    await pressing;
+    expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+    expect(push.pressed.get()).toBeNull();
+    expect(push.turnedOn.get()).toBe(true);
+    vi.advanceTimersByTime(push.NOT_YET_MS);
+    expect(push.pressed.get()).toBeNull();
+  });
+
+  it("not on yet (had them on, the question still open), then No thanks, and the browser allows them when the page is back at the front: the page cannot tell the box from the browser's settings, and the answer comes after the refusal: on, and said once", async () => {
+    const pressing = await notOnYet(HAD, "strip", "the question still open");
+    await push.decline(HAD);
+    expect(push.pressed.get()).toBeNull();
+    expect(note()).toMatchObject({ declined: true });
+    since();
+    permission = "granted";
+    await push.settleAtFront(HAD);
+    expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+    expect(push.pressed.get()).toEqual({ place: "strip", said: "back" });
+    expect(push.turnedOn.get()).toBe(true);
+    expect(note()).toBeNull();
+    answer!();
+    await Promise.all(pressing);
+    await turn();
+    expect(since()).toEqual([]);
+  });
+
+  it("not on yet (had them on, the box closed twice), No thanks said meanwhile on another page of this browser, and the browser allows them when this page is back at the front: the refusal stands here too", async () => {
+    await notOnYet(HAD, "strip", "the box closed twice");
+    // The other page wrote the refusal down where both read it; this page still has its sentence on the screen.
+    kept.set("ke.notify.broken", JSON.stringify({ ...note(), declined: true }));
+    expect(push.pressed.get()).toEqual({ place: "strip", said: "not_yet" });
+    permission = "granted";
+    await push.settleAtFront(HAD);
+    expect(since()).toEqual([]);
+    expect(push.pressed.get()).toBeNull();
+    expect(push.turnedOn.get()).toBe(false);
+    expect(push.broken.get()).toBeNull();
+    expect(note()).toMatchObject({ declined: true });
+  });
+
+  it("not on yet (had them on, the box closed twice), then No thanks, and the browser allows them when the page is back at the front: the refusal stands: not one call, and nothing is said", async () => {
+    await notOnYet(HAD, "strip", "the box closed twice");
+    await push.decline(HAD);
+    since();
+    permission = "granted";
+    await push.settleAtFront(HAD);
+    expect(since()).toEqual([]);
+    expect(push.pressed.get()).toBeNull();
+    expect(push.turnedOn.get()).toBe(false);
+    expect(push.broken.get()).toBeNull();
+    expect(note()).toMatchObject({ declined: true });
   });
 });
