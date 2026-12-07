@@ -451,9 +451,9 @@ export const zh = {
 
   "notify.hint": "只有一种通知：解读好了，或精读好了。连着好的合成一条。",
   "notify.switch": "通知",
-  // 账户的开关管所有设备；这个浏览器允不允许，是这台设备自己的事（QA #111）。
+  // 账户的开关管所有设备；这个浏览器允不允许，是这台设备自己的事（QA #111）。开关关着时这一行不说话：
+  // 底下那一句「通知关着，所有设备都不发。」说一次就够了（用户体验，2026-12-07）。
   "notify.all": "账户里开着，对你所有设备生效。",
-  "notify.all_off": "账户里关着，对你所有设备生效。",
   "notify.can": "这台设备收得到通知。",
   "notify.not_yet": "这台设备还没开通知。",
   "notify.unsupported": "这台设备收不到通知：这个浏览器不支持。",
@@ -470,6 +470,14 @@ export const zh = {
   "notify.not_on_yet": "还没开成。浏览器要是问你，点允许才算开。",
   "notify.add_first": "在 iPhone 上，要先把 KeepEssence 加到主屏幕才能收到通知。",
   "notify.add_first_ipad": "在 iPad 上，要先把 KeepEssence 加到主屏幕才能收到通知。",
+  // Safari 的标签页里（用户体验，2026-12-07）：主句、带序号的三步、最后一行（和系统太旧那一屏同一句）。
+  "notify.from_icon": "在 iPhone 上，通知要从主屏幕上的 KeepEssence 图标打开才收得到。",
+  "notify.from_icon_ipad": "在 iPad 上，通知要从主屏幕上的 KeepEssence 图标打开才收得到。",
+  "notify.add_step1": "点浏览器的「分享」，选「添加到主屏幕」。",
+  "notify.add_step2": "回到主屏幕，点 KeepEssence 图标打开。",
+  "notify.add_step3": "再来这一页，点「通知我」，然后点「允许」。",
+  // 在别的 App 里打开的页面（微信之类）。
+  "notify.in_app": "这里开不了通知。请先用 Safari 打开 KeepEssence，再来这一页。",
   "notify.too_old": "这部 iPhone 的系统太旧，收不到通知。把系统更新到 16.4 或更新的版本，再回到这里。",
   "notify.too_old_today": "解读好了的都在「今天」里。",
   "notify.off": "通知关着，所有设备都不发。",

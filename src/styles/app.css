@@ -198,6 +198,8 @@ label > .label { margin-bottom: 6px; }
 .install-alt-row { margin-bottom: 12px; }
 .install-help-more { display: inline-flex; align-items: center; min-height: var(--ke-control-height); font-size: var(--ke-size-secondary); }
 .install-steps { margin: 0; padding-left: 1.4em; list-style: decimal; }
+/* The steps under a sentence of Notifications: numbered by the list, one under the other. */
+.notify-steps { margin: 0; padding-left: 1.6em; list-style: decimal; display: flex; flex-direction: column; gap: 2px; }
 .install-steps li + li { margin-top: 4px; }
 .install-more > .install-close { float: right; min-height: var(--ke-control-height); }
 .install-close { flex: none; }

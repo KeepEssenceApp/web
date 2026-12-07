@@ -454,8 +454,9 @@ export const en: Record<keyof typeof zh, string> = {
   "notify.hint": "There is one kind of notification: an analysis is ready, or a deep read is ready. Several in a row arrive as one.",
   "notify.switch": "Notifications",
   // Two separate things (QA #111): the switch is the account's (all devices); what this browser allows is the device's.
+  // With the switch off the row says nothing: the line under it ("Notifications are off; nothing is sent to any
+  // device.") says it once (user experience, 2026-12-07).
   "notify.all": "On for your account (all your devices).",
-  "notify.all_off": "Off for your account (all your devices).",
   "notify.can": "This device can receive notifications.",
   "notify.not_yet": "Notifications are not turned on for this device yet.",
   "notify.unsupported": "This device cannot receive notifications: this browser does not support them.",
@@ -472,6 +473,15 @@ export const en: Record<keyof typeof zh, string> = {
   "notify.not_on_yet": "Not on yet. If your browser asks, choose Allow to finish.",
   "notify.add_first": "On iPhone, add KeepEssence to your Home Screen first to get notifications.",
   "notify.add_first_ipad": "On iPad, add KeepEssence to your Home Screen first to get notifications.",
+  // In a tab of Safari (user experience, 2026-12-07): the main sentence, three numbered steps, and the last line,
+  // which is the one the screen for a system that is too old ends with.
+  "notify.from_icon": "On iPhone, notifications only arrive when you open KeepEssence from its Home Screen icon.",
+  "notify.from_icon_ipad": "On iPad, notifications only arrive when you open KeepEssence from its Home Screen icon.",
+  "notify.add_step1": "Tap Share in your browser, then \"Add to Home Screen\".",
+  "notify.add_step2": "Go to your Home Screen and open KeepEssence from its icon.",
+  "notify.add_step3": "Come back to this page, tap \"Notify me\", then \"Allow\".",
+  // A page opened inside another app (WeChat and the like).
+  "notify.in_app": "Notifications can't be turned on here. Open KeepEssence in Safari first, then come back to this page.",
   "notify.too_old": "This iPhone's software is too old for notifications. Update to iOS 16.4 or later, then come back here.",
   "notify.too_old_today": "Your finished analyses are in Today.",
   "notify.off": "Notifications are off; nothing is sent to any device.",

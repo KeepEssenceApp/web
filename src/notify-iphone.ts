@@ -19,3 +19,23 @@ export function iphoneTooOld(userAgent: string): boolean {
   const v = iphoneSystem(userAgent);
   return !!v && (v[0] < 16 || (v[0] === 16 && v[1] < 4));
 }
+
+/**
+ * Which browser a tab on an iPhone or iPad is, from its name alone: for what Notifications says there while the app
+ * is not on the main screen (cto, 2026-12-07).
+ * - "in-app": a page opened inside another app. Its name carries `MicroMessenger` (WeChat), or has no `Safari/` part
+ *   at all (the web view apps open their links in). Nothing is added to the main screen from there: it is told to
+ *   open the app in Safari first;
+ * - "safari": Safari's own name and nothing more. The three steps name Safari's own menu, so only Safari is told them;
+ * - "other": everything else, which is every browser that puts a mark of its own into Safari's name (Chrome, Edge,
+ *   Firefox, and whatever is not known here). It is not guessed at, and is told what it was told before.
+ * A browser that gives Safari's name unchanged cannot be told from Safari and is taken for it. The caller asks this
+ * only for a browser without notifications, in a tab, on an iPhone or iPad; an iPad that gives a Mac's name gives
+ * Safari's, without `Mobile/`.
+ */
+export type TabBrowser = "safari" | "in-app" | "other";
+const SAFARI_AND_NOTHING_MORE = /^Mozilla\/5\.0 \([^)]*\) AppleWebKit\/[\d.]+ \(KHTML, like Gecko\) Version\/[\d.]+ (Mobile\/\w+ )?Safari\/[\d.]+$/;
+export function tabBrowserOf(userAgent: string): TabBrowser {
+  if (/MicroMessenger/.test(userAgent) || !/Safari\//.test(userAgent)) return "in-app";
+  return SAFARI_AND_NOTHING_MORE.test(userAgent.trim()) ? "safari" : "other";
+}

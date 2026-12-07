@@ -64,6 +64,11 @@ const handInAndStopFail = (context: BrowserContext, times: number) => {
     return method === "PUT" || (method === "DELETE" && left-- > 0) ? route.fulfill(FAILS) : route.continue();
   });
 };
+/**
+ * The strip's button while a press is subscribing and handing in. It is not looked for by its name: a waiting button's
+ * name gains "…" from the stylesheet (`button.btn[aria-busy="true"]::after`), so an exact name no longer finds it.
+ */
+const waiting = (page: Page) => strip(page).locator('button[aria-busy="true"]');
 /** Right now, with no waiting for it: nothing on the shell and "back on" nowhere (a check that waits would pass once it had gone). */
 async function silentNow(page: Page) {
   await page.waitForTimeout(200);
@@ -1383,9 +1388,8 @@ test("48. Turn notifications back on is pressed and, while the subscription is b
   await openQuietly(page, "/");
   await answers(page, "granted");
   await watch(page, BACK);
-  const press = stripButton(page, "重新打开通知");
-  await press.click();
-  await expect(press).toHaveAttribute("aria-busy", "true");
+  await stripButton(page, "重新打开通知").click();
+  await expect(waiting(page)).toHaveCount(1);
   await expect.poll(() => count(calls, `PUT ${PUSH}`)).toBe(1);
   await stripButton(page, "不用了").click();
   await expect(strip(page)).toHaveCount(0);
@@ -1411,6 +1415,61 @@ test("48. Turn notifications back on is pressed and, while the subscription is b
   await expect(notifyMe(page)).toBeVisible();
   expect(await did(page)).toEqual(sofar.did);
   expect(calls.length).toBe(sofar.calls);
+});
+
+test("48b. the same from the start cto pinned: the browser allows them, the load's hand-in fails and the strip says that notifications stopped; with the hand-in slow, Turn notifications back on and then No thanks: the refusal stands; nothing says back on, the core holds no row, and the next openings do not connect by themselves", async ({ page, context }) => {
+  // Case 24's start without a row: this browser wrote down that it handed in, the core holds nothing, the browser allows.
+  const { calls } = await before(page, context, { row: false, sub: false, kept: true });
+  await handInFails(context);
+  await open(page, "/");
+  await expect(stripText(page)).toHaveText(STOPPED);
+  expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+  expect(count(calls, `DELETE ${PUSH}`)).toBe(0);
+  expect(await rows(page)).toEqual([]);
+
+  // The core is back, and slow: a hand-in is on its way for a while.
+  await context.unroute(`**${PUSH}`);
+  await context.route(`**${PUSH}`, async (route) => {
+    if (route.request().method() === "PUT") await new Promise((done) => setTimeout(done, 1500));
+    await route.continue();
+  });
+  await watch(page, BACK);
+  await stripButton(page, "重新打开通知").click();
+  await expect(waiting(page)).toHaveCount(1);
+  await expect.poll(() => count(calls, `PUT ${PUSH}`)).toBe(2);
+  await stripButton(page, "不用了").click();
+  await expect(strip(page)).toHaveCount(0);
+
+  // The hand-in gets through; what was handed in is removed again, under the same lock.
+  await page.waitForTimeout(1800);
+  await settled(page);
+  expect(count(calls, `PUT ${PUSH}`)).toBe(2);
+  // The core has no registration for this device. It was told to stop once in all: for the row the press had just
+  // handed in (at the opening it held none, so it was told nothing then; the number was read off the first run).
+  expect(await rows(page)).toEqual([]);
+  expect(count(calls, `DELETE ${PUSH}`)).toBe(1);
+  // Nothing said "back on", on the strip or anywhere, not for a moment; the browser was not asked (it allows them).
+  expect(await strip(page).count()).toBe(0);
+  expect((await saw(page)).text).toBe(0);
+  await expect(page.locator(".said")).toHaveCount(0);
+  expect(JSON.parse((await written(page))!)).toMatchObject({ declined: true, told: true });
+  expect(await did(page)).toMatchObject({ ask: 0 });
+
+  // The browser still allows them: the next openings neither subscribe nor hand in, so nothing connects by itself.
+  await context.unroute(`**${PUSH}`);
+  const sofar = { did: await did(page), calls: calls.length };
+  for (let again = 0; again < 2; again++) {
+    await openQuietly(page, "/");
+    await expect(strip(page)).toHaveCount(0);
+  }
+  await openQuietly(page, "/assistants/notify");
+  await expect(strip(page)).toHaveCount(0);
+  await expect(sentence(page)).toHaveText(NOT_YET);
+  await expect(notifyMe(page)).toBeVisible();
+  await expect(page.getByText(BACK)).toHaveCount(0);
+  expect(await did(page)).toEqual(sofar.did);
+  expect(calls.length).toBe(sofar.calls);
+  expect(await rows(page)).toEqual([]);
 });
 
 // ---- A browser that does not answer its question (cto, 2026-12-07 17:53; user experience, 18:40): the page is not
@@ -1584,24 +1643,6 @@ test("15. in English: the sentences stand apart, and the buttons are the ones us
   await expect(stripText(page)).toHaveText("OK, notifications stay off on this device. To turn them on later, you'll need to do it in your browser settings.");
 });
 
-test.describe("an iPhone, in a browser tab", () => {
-  test.use({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1" });
-  test("16. no notifications until the app is on the main screen: one sentence says so, and nothing says not supported", async ({ page, context }, info) => {
-    await standIn(context, "default");
-    await context.addInitScript(() => {
-      delete (window as unknown as { PushManager?: unknown }).PushManager;
-    });
-    await signIn(page, "/assistants/notify");
-    await expect(sentence(page)).toHaveText("在 iPhone 上，要先把 KeepEssence 加到主屏幕才能收到通知。");
-    await expect(page.getByTestId("notify-here")).toHaveCount(0);
-    await expect(page.getByText("不支持")).toHaveCount(0);
-    await expect(page.getByText("iPhone 上要先把网页加到主屏幕。")).toHaveCount(0);
-    await expect(device(page).getByRole("button")).toHaveCount(0);
-    await expect(strip(page)).toHaveCount(0);
-    await shot(page, info, "16-iphone-tab");
-  });
-});
-
 const TOO_OLD = "这部 iPhone 的系统太旧，收不到通知。把系统更新到 16.4 或更新的版本，再回到这里。";
 const TOO_OLD_TODAY = "解读好了的都在「今天」里。";
 const ADD_FIRST = "在 iPhone 上，要先把 KeepEssence 加到主屏幕才能收到通知。";
@@ -1618,6 +1659,143 @@ async function iphoneWithout(context: BrowserContext, mainScreen: boolean, touch
     { installed: mainScreen, touch: touchPoints },
   );
 }
+
+// An iPhone or iPad in a browser tab, the app not on its main screen (user experience and cto, 2026-12-07 evening):
+// Safari is told that notifications arrive only in the app opened from its icon on the main screen, in three numbered
+// steps how to get there, and where what is ready can be read; a page opened inside another app is told to open the
+// app in Safari first; every other browser is told the one sentence from before. Which is which goes by the browser's
+// name alone (`tabBrowserOf`). The names below have the shape these browsers give; none was read off a real phone.
+const FROM_ICON = "在 iPhone 上，通知要从主屏幕上的 KeepEssence 图标打开才收得到。";
+const STEPS = ["点浏览器的「分享」，选「添加到主屏幕」。", "回到主屏幕，点 KeepEssence 图标打开。", "再来这一页，点「通知我」，然后点「允许」。"];
+const STEPS_EN = ['Tap Share in your browser, then "Add to Home Screen".', "Go to your Home Screen and open KeepEssence from its icon.", 'Come back to this page, tap "Notify me", then "Allow".'];
+const IN_APP = "这里开不了通知。请先用 Safari 打开 KeepEssence，再来这一页。";
+const steps = (page: Page) => page.getByTestId("notify-steps");
+/** The three steps are a numbered list, one under the other, under the sentence and above the last line. */
+async function numbered(page: Page) {
+  expect(await steps(page).evaluate((ol) => ({ tag: ol.tagName, numbers: getComputedStyle(ol).listStyleType, items: ol.children.length }))).toEqual({ tag: "OL", numbers: "decimal", items: 3 });
+  const tops = await page.evaluate(() => {
+    const top = (el: Element) => Math.round(el.getBoundingClientRect().top);
+    const list = document.querySelector('[data-testid="notify-steps"]')!;
+    return { sentence: top(document.querySelector('[data-testid="notify-state"]')!), steps: [...list.children].map(top), last: top(document.querySelector('[data-testid="notify-more"]')!), left: Math.round(list.getBoundingClientRect().left), screen: window.innerHeight, ends: Math.round(document.querySelector('[data-testid="notify-more"]')!.getBoundingClientRect().bottom) };
+  });
+  expect([tops.sentence, ...tops.steps, tops.last]).toEqual([tops.sentence, ...tops.steps, tops.last].slice().sort((a, b) => a - b));
+  expect(new Set([tops.sentence, ...tops.steps, tops.last]).size).toBe(5);
+  // The numbers are drawn inside the page, not cut off at its left edge.
+  expect(tops.left).toBeGreaterThanOrEqual(0);
+  return tops;
+}
+const inIphone = (rest: string) => `Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ${rest}`;
+
+test.describe("an iPhone, in a tab of Safari", () => {
+  test.use({ userAgent: inIphone("Version/18.5 Mobile/15E148 Safari/604.1") });
+  test("16. no notifications until the app is opened from its icon on the main screen: one sentence says so, three numbered steps say how, and the last line where what is ready can be read; nothing says not supported", async ({ page, context }, info) => {
+    await standIn(context, "default");
+    await context.addInitScript(() => {
+      delete (window as unknown as { PushManager?: unknown }).PushManager;
+    });
+    await signIn(page, "/assistants/notify");
+    await expect(sentence(page)).toHaveText(FROM_ICON);
+    await expect(steps(page).locator("li")).toHaveText(STEPS);
+    await expect(more(page)).toHaveText([TOO_OLD_TODAY]);
+    const tops = await numbered(page);
+    console.log(`16 ${info.project.name}: ${JSON.stringify(tops)}`);
+    // All of it is on the screen the page opens with.
+    expect(tops.ends).toBeLessThanOrEqual(tops.screen);
+    await expect(page.getByText(ADD_FIRST)).toHaveCount(0);
+    await expect(page.getByTestId("notify-here")).toHaveCount(0);
+    await expect(page.getByText("不支持")).toHaveCount(0);
+    await expect(page.getByText("iPhone 上要先把网页加到主屏幕。")).toHaveCount(0);
+    await expect(device(page).getByRole("button")).toHaveCount(0);
+    await expect(strip(page)).toHaveCount(0);
+    await shot(page, info, "16-iphone-tab");
+  });
+});
+
+for (const [name, rest] of [
+  ["Chrome", "CriOS/126.0.6478.153 Mobile/15E148 Safari/604.1"],
+  ["Edge", "Version/17.0 EdgiOS/126.2592.86 Mobile/15E148 Safari/605.1.15"],
+  ["Firefox", "FxiOS/127.0 Mobile/15E148 Safari/605.1.15"],
+  ["a browser not known here, which puts its own mark into Safari's name", "Version/18.5 Mobile/15E148 DuckDuckGo/7 Safari/605.1.15"],
+] as const) {
+  test.describe(`an iPhone, in a tab of ${name}`, () => {
+    test.use({ userAgent: inIphone(rest) });
+    test("16b. the one sentence from before, to add it to the main screen first: no steps, which are Safari's, no last line, and nothing about Safari", async ({ page, context }, info) => {
+      await iphoneWithout(context, false);
+      await signIn(page, "/assistants/notify");
+      await expect(sentence(page)).toHaveText(ADD_FIRST);
+      await expect(steps(page)).toHaveCount(0);
+      await expect(more(page)).toHaveCount(0);
+      await expect(page.getByText(FROM_ICON)).toHaveCount(0);
+      await expect(page.getByText("Safari")).toHaveCount(0);
+      await expect(page.getByText(TOO_OLD_TODAY)).toHaveCount(0);
+      await expect(page.getByText("不支持")).toHaveCount(0);
+      await expect(device(page).getByRole("button")).toHaveCount(0);
+      await expect(strip(page)).toHaveCount(0);
+      if (name === "Chrome") await shot(page, info, "16b-iphone-tab-chrome");
+    });
+  });
+}
+
+const WECHAT = "Mobile/15E148 MicroMessenger/8.0.50(0x1800323a) NetType/WIFI Language/zh_CN";
+for (const [name, userAgent] of [
+  ["WeChat's name on an iPhone", inIphone(WECHAT)],
+  ["WeChat's name on an iPad", `Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ${WECHAT}`],
+  ["a name that carries Safari's part and WeChat's mark", inIphone(`Version/18.5 Mobile/15E148 Safari/604.1 MicroMessenger/8.0.50(0x1800323a)`)],
+  ["a name without Safari's part (the web view an app opens its links in)", inIphone("Mobile/15E148")],
+] as const) {
+  test.describe(`a page opened inside another app: ${name}`, () => {
+    test.use({ userAgent });
+    test("16c. it is told to open the app in Safari first, and where what is ready can be read: nothing about the main screen, no steps, and nothing says not supported", async ({ page, context }, info) => {
+      await iphoneWithout(context, false, name.includes("iPad") ? 5 : undefined);
+      await signIn(page, "/assistants/notify");
+      await expect(sentence(page)).toHaveText(IN_APP);
+      await expect(more(page)).toHaveText([TOO_OLD_TODAY]);
+      await expect(steps(page)).toHaveCount(0);
+      await expect(page.getByText("主屏幕")).toHaveCount(0);
+      await expect(page.getByText("不支持")).toHaveCount(0);
+      await expect(page.getByTestId("notify-here")).toHaveCount(0);
+      await expect(device(page).getByRole("button")).toHaveCount(0);
+      await expect(strip(page)).toHaveCount(0);
+      if (name === "WeChat's name on an iPhone") await shot(page, info, "16c-iphone-in-app");
+    });
+  });
+}
+
+test.describe("a page opened inside another app, in English", () => {
+  test.use({ userAgent: inIphone(WECHAT) });
+  test("16d. the two sentences are the ones user experience gave", async ({ page, context }) => {
+    await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
+    await iphoneWithout(context, false);
+    await signIn(page, "/assistants/notify");
+    await expect(sentence(page)).toHaveText("Notifications can't be turned on here. Open KeepEssence in Safari first, then come back to this page.");
+    await expect(more(page)).toHaveText(["Your finished analyses are in Today."]);
+    await expect(steps(page)).toHaveCount(0);
+  });
+});
+
+test.describe("the app opened from the main screen, whose name has no Safari's part either", () => {
+  test.use({ userAgent: inIphone("Mobile/15E148") });
+  test("16e. it is not taken for a page inside another app: the sentences are the ones from before", async ({ page, context }) => {
+    await iphoneWithout(context, true);
+    await signIn(page, "/assistants/notify");
+    await expect(sentence(page)).toHaveText("这台设备收不到通知：这个浏览器不支持。");
+    await expect(page.getByText(IN_APP)).toHaveCount(0);
+    await expect(page.getByText("主屏幕")).toHaveCount(0);
+    await expect(steps(page)).toHaveCount(0);
+    await expect(more(page)).toHaveCount(0);
+  });
+});
+
+test.describe("WeChat's name on an iPhone with iPhone OS 16_3", () => {
+  test.use({ userAgent: `Mozilla/5.0 (iPhone; CPU iPhone OS 16_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ${WECHAT}` });
+  test("16f. too old comes first: opening it in Safari would not help it", async ({ page, context }) => {
+    await iphoneWithout(context, false);
+    await signIn(page, "/assistants/notify");
+    await expect(sentence(page)).toHaveText(TOO_OLD);
+    await expect(more(page)).toHaveText([TOO_OLD_TODAY]);
+    await expect(page.getByText(IN_APP)).toHaveCount(0);
+  });
+});
 
 // An iPhone whose system is older than 16.4: the same in a browser tab and opened from the main screen.
 for (const [system, mainScreen] of [
@@ -1660,13 +1838,13 @@ for (const system of ["16_4", "18_6"]) {
 
   test.describe(`an iPhone with iPhone OS ${system}, in a browser tab`, () => {
     test.use({ userAgent: iphoneWith(system) });
-    test("18b. no notifications: the system is not too old, so the one sentence is still to add it to the main screen first", async ({ page, context }) => {
+    test("18b. no notifications: the system is not too old, so it is told to open the app from the main screen, with the three steps (the name is Safari's)", async ({ page, context }) => {
       await iphoneWithout(context, false);
       await signIn(page, "/assistants/notify");
-      await expect(sentence(page)).toHaveText(ADD_FIRST);
-      await expect(more(page)).toHaveCount(0);
+      await expect(sentence(page)).toHaveText(FROM_ICON);
+      await expect(steps(page).locator("li")).toHaveText(STEPS);
+      await expect(more(page)).toHaveText([TOO_OLD_TODAY]);
       await expect(page.getByText(TOO_OLD)).toHaveCount(0);
-      await expect(page.getByText(TOO_OLD_TODAY)).toHaveCount(0);
       await expect(page.getByTestId("notify-here")).toHaveCount(0);
       await expect(page.getByText("不支持")).toHaveCount(0);
       await expect(device(page).getByRole("button")).toHaveCount(0);
@@ -1689,10 +1867,13 @@ test.describe("an iPhone with iPhone OS 16_3, in a browser tab, in English", () 
 const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15";
 test.describe("a browser that gives a Mac's name, without notifications, in a browser tab", () => {
   test.use({ userAgent: MAC });
-  test("19. five touch points, so an iPad: one sentence that names the iPad, and nothing says not supported", async ({ page, context }, info) => {
+  test("19. five touch points, so an iPad: the sentence names the iPad, the three steps and the last line are the iPhone's, and nothing says not supported", async ({ page, context }, info) => {
     await iphoneWithout(context, false, 5);
     await signIn(page, "/assistants/notify");
-    await expect(sentence(page)).toHaveText("在 iPad 上，要先把 KeepEssence 加到主屏幕才能收到通知。");
+    await expect(sentence(page)).toHaveText(FROM_ICON.replace("iPhone", "iPad"));
+    await expect(steps(page).locator("li")).toHaveText(STEPS);
+    await expect(more(page)).toHaveText([TOO_OLD_TODAY]);
+    await numbered(page);
     await expect(page.getByTestId("notify-here")).toHaveCount(0);
     await expect(page.getByText("不支持")).toHaveCount(0);
     await expect(page.getByText("iPhone")).toHaveCount(0);
@@ -1710,20 +1891,25 @@ test.describe("a browser that gives a Mac's name, without notifications, in a br
     await expect(page.getByText("主屏幕")).toHaveCount(0);
   });
 
-  test("19c. in English, the iPad's sentence is the one user experience gave", async ({ page, context }) => {
+  test("19c. in English, the iPad's sentence, the steps and the last line are the ones user experience gave", async ({ page, context }) => {
     await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
     await iphoneWithout(context, false, 5);
     await signIn(page, "/assistants/notify");
-    await expect(sentence(page)).toHaveText("On iPad, add KeepEssence to your Home Screen first to get notifications.");
+    await expect(sentence(page)).toHaveText("On iPad, notifications only arrive when you open KeepEssence from its Home Screen icon.");
+    await expect(steps(page).locator("li")).toHaveText(STEPS_EN);
+    await expect(more(page)).toHaveText(["Your finished analyses are in Today."]);
   });
 });
 
 test.describe("an iPhone, in a browser tab, in English", () => {
   test.use({ userAgent: iphoneWith("18_6") });
-  test("19d. the iPhone's sentence is the one user experience gave", async ({ page, context }) => {
+  test("19d. the iPhone's sentence, the steps and the last line are the ones user experience gave", async ({ page, context }) => {
     await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
     await iphoneWithout(context, false);
     await signIn(page, "/assistants/notify");
-    await expect(sentence(page)).toHaveText("On iPhone, add KeepEssence to your Home Screen first to get notifications.");
+    await expect(sentence(page)).toHaveText("On iPhone, notifications only arrive when you open KeepEssence from its Home Screen icon.");
+    await expect(steps(page).locator("li")).toHaveText(STEPS_EN);
+    await expect(more(page)).toHaveText(["Your finished analyses are in Today."]);
+    await numbered(page);
   });
 });

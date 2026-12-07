@@ -119,10 +119,15 @@ test("QA #111: the other switches (Account, My calendar) keep their word whole t
   expect(found).toEqual([]);
 });
 
-const SCOPE = {
-  en: { on: "On for your account (all your devices).", off: "Off for your account (all your devices)." },
-  zh: { on: "账户里开着，对你所有设备生效。", off: "账户里关着，对你所有设备生效。" },
-};
+/** What the switch's row says beside the switch's name while the switch is on. Off, the row says nothing more (below). */
+const SCOPE = { en: "On for your account (all your devices).", zh: "账户里开着，对你所有设备生效。" };
+/**
+ * With the switch off the row used to say "Off for your account (all your devices)." and the line under the switch said
+ * that nothing is sent to any device: the account's being off twice. Since 2026-12-07 (user experience) the row says
+ * nothing then, and the line under the switch says it once.
+ */
+const SCOPE_OFF_GONE = { en: "Off for your account", zh: "账户里关着" };
+const ACCOUNT_OFF = { en: "Notifications are off; nothing is sent to any device.", zh: "通知关着，所有设备都不发。" };
 /** What "This device" says for a browser without notifications. */
 const NONE = { en: "This device cannot receive notifications: this browser does not support them.", zh: "这台设备收不到通知：这个浏览器不支持。" };
 const THIS = { en: "This device", zh: "这台设备" };
@@ -142,7 +147,11 @@ const nextToSwitch = (page: Page) =>
     }
     const a = sw.getBoundingClientRect();
     const b = sentence.getBoundingClientRect();
-    return { scrolled: Math.round(window.scrollY), screen: window.innerHeight, switchEnds: Math.round(a.bottom), sentenceEnds: Math.round(b.bottom), below: Math.round(b.top - a.bottom), beside: b.left >= a.right - 1 || b.top < a.bottom, between };
+    // The switch's row (its name, what the row says beside it, the switch) and the heading of the device's part: how
+    // high the row is and where the heading begins, so that turning the switch can be seen to move things or not.
+    const row = sw.closest(".row")!.getBoundingClientRect();
+    const heading = sentence.closest("section")!.querySelector("h3")!.getBoundingClientRect();
+    return { scrolled: Math.round(window.scrollY), screen: window.innerHeight, switchEnds: Math.round(a.bottom), sentenceEnds: Math.round(b.bottom), below: Math.round(b.top - a.bottom), beside: b.left >= a.right - 1 || b.top < a.bottom, between, rowHeight: Math.round(row.height * 10) / 10, rowTop: Math.round(row.top), switchTop: Math.round(a.top), headingTop: Math.round(heading.top) };
   });
 /** What "This device" says when the browser does not allow notifications, for a device that never had them on: where they are turned on, and what to do then. */
 const OFF = {
@@ -168,7 +177,7 @@ for (const lang of ["en", "zh"] as const) {
     // The browser said no, and the account's switch is still on: it is not turned off or disabled for it.
     await expect(sw).toHaveAttribute("aria-checked", "true");
     await expect(sw).toBeEnabled();
-    await expect(scope).toHaveText(SCOPE[lang].on);
+    await expect(scope).toHaveText(SCOPE[lang]);
     expect((await state(request)).settings.notify).toBe(true);
     // That this device gets none is said under "This device", once on the page: the line that said it right after
     // the switch as well is not there.
@@ -189,17 +198,32 @@ for (const lang of ["en", "zh"] as const) {
     // Turning the account's switch off is the account's doing; this device's sentence is as true as before.
     await sw.click();
     await expect(sw).toHaveAttribute("aria-checked", "false");
-    await expect(scope).toHaveText(SCOPE[lang].off);
+    // Off: the switch's row says its name and nothing more; that the account's notifications are off is said once on
+    // the page, by the line under the switch.
+    await expect(scope).toHaveCount(0);
+    await expect(page.getByText(SCOPE_OFF_GONE[lang])).toHaveCount(0);
+    await expect(page.getByText(ACCOUNT_OFF[lang])).toHaveCount(1);
     await expect(here).toHaveText(off);
     await expect(then).toHaveText([after]);
     await expect(page.getByTestId("notify-here")).toHaveCount(0);
     expect((await state(request)).settings.notify).toBe(false);
     // With the account's switch off, the line that says so is the account's and comes first; the device's follows.
-    expect((await nextToSwitch(page)).between).toEqual([lang === "en" ? "Notifications are off; nothing is sent to any device." : "通知关着，所有设备都不发。", THIS[lang]]);
-    // And on again: still nothing about the browser touched the account.
+    // The sentence about "turned off" that came up at the press has gone before the picture is taken.
+    await expect(page.locator(".said")).toHaveCount(0, { timeout: 8000 });
+    const offPlace = await nextToSwitch(page);
+    console.log(`QA #111 ${info.project.name} ${lang} not allowed, switch off: ${JSON.stringify(offPlace)}`);
+    expect(offPlace.between).toEqual([ACCOUNT_OFF[lang], THIS[lang]]);
+    expect(offPlace.scrolled).toBe(0);
+    expect(offPlace.sentenceEnds).toBeLessThanOrEqual(offPlace.screen);
+    // What turning the switch moves: how high its row is, where the switch itself is, and where the device's part
+    // begins. Logged for user experience, who looks at the two pictures; not held to a number here.
+    console.log(`QA #111 ${info.project.name} ${lang} switch on → off: row ${place.rowHeight} → ${offPlace.rowHeight} px high, the switch's top ${place.switchTop} → ${offPlace.switchTop} px, the heading of the device's part begins at ${place.headingTop} → ${offPlace.headingTop} px`);
+    await shot(page, info, `qa-111-not-allowed-switch-off-${lang}`);
+    // And on again: still nothing about the browser touched the account, and the row says whose switch it is again.
     await sw.click();
     await expect(sw).toHaveAttribute("aria-checked", "true");
-    await expect(scope).toHaveText(SCOPE[lang].on);
+    await expect(scope).toHaveText(SCOPE[lang]);
+    await expect(page.getByText(ACCOUNT_OFF[lang])).toHaveCount(0);
     expect((await state(request)).settings.notify).toBe(true);
     // Nothing asked the browser.
     expect(await page.evaluate(() => (window as unknown as { asks: number }).asks)).toBe(0);
@@ -239,7 +263,7 @@ test("QA #111: a browser that has not been asked, or allows them, has no line of
     await simulate(fresh, permission);
     await fresh.goto("/assistants/notify");
     await expect(fresh.getByTestId("notify-state")).toBeVisible();
-    await expect(fresh.getByTestId("notify-scope")).toHaveText(SCOPE.en.on);
+    await expect(fresh.getByTestId("notify-scope")).toHaveText(SCOPE.en);
     await expect(fresh.getByTestId("notify-here")).toHaveCount(0);
     await fresh.close();
   }

@@ -13,7 +13,7 @@ import { go } from "../router";
 import { accountDeleted, dropSession, refresh, session } from "../session";
 import type { Assistant, AssistantUsage, Device, ExportDoc, Lang, Role, Settings, Step, Tier } from "../types";
 import { isIpad, platformOf, runsInstalled } from "../install-entry";
-import { iphoneTooOld } from "../notify-iphone";
+import { iphoneTooOld, tabBrowserOf } from "../notify-iphone";
 import { backSaidInSettings, broken, browserSays, pressed, presses, receivesHere, saidAt, settleOnLoad, turnedOn, type Pressed } from "../push";
 import { useStore } from "../store";
 
@@ -808,6 +808,12 @@ function Notify() {
   // everywhere: `platformOf`.
   const apple = platformOf(navigator.userAgent, navigator.maxTouchPoints) === "iphone";
   const addFirst = support === "unsupported" && apple && !tooOld && !runsInstalled();
+  // Which browser that tab is (`tabBrowserOf`). Safari: that notifications arrive only in the app opened from its
+  // icon on the main screen, the three steps to get there, which are Safari's own, and where what is ready can be
+  // read meanwhile. A page opened inside another app: to open the app in Safari first, and the same last line. Any
+  // other browser: the one sentence from before, and nothing under it.
+  const tab = addFirst ? tabBrowserOf(navigator.userAgent) : null;
+  const ipad = isIpad(navigator.userAgent, navigator.maxTouchPoints);
   // What is said about this device, and which button goes with it:
   // - it had notifications on and they stopped: the sentence and the button of the shell's strip; when the browser
   //   does not allow them, where they are turned on and that they then connect by themselves, with no button, also
@@ -823,9 +829,13 @@ function Notify() {
   const again = !!stopped && !off && !registered && support !== "unsupported";
   const sentence = tooOld
     ? t("notify.too_old")
-    : addFirst
-      ? t(isIpad(navigator.userAgent, navigator.maxTouchPoints) ? "notify.add_first_ipad" : "notify.add_first")
-      : support === "unsupported"
+    : tab === "in-app"
+      ? t("notify.in_app")
+      : tab === "safari"
+        ? t(ipad ? "notify.from_icon_ipad" : "notify.from_icon")
+        : addFirst
+          ? t(ipad ? "notify.add_first_ipad" : "notify.add_first")
+          : support === "unsupported"
       ? t("notify.unsupported")
       : registered
         ? t("notify.can")
@@ -836,7 +846,9 @@ function Notify() {
             : again
               ? t("notify.stopped")
               : t("notify.not_yet");
-  const more = tooOld ? [t("notify.too_old_today")] : off && !staysOff && !registered ? offSentences(stopped ? "reconnects" : "press").slice(1) : [];
+  const steps = tab === "safari" ? [t("notify.add_step1"), t("notify.add_step2"), t("notify.add_step3")] : [];
+  const more =
+    tooOld || tab === "safari" || tab === "in-app" ? [t("notify.too_old_today")] : off && !staysOff && !registered ? offSentences(stopped ? "reconnects" : "press").slice(1) : [];
   return (
     <div class="stack loose">
       <div class="stack tight">
@@ -847,7 +859,17 @@ function Notify() {
       <section class="stack tight">
         <div class="row spread">
           <span>
-            {t("notify.switch")} <span class="quiet small" data-testid="notify-scope">{t(s.notify ? "notify.all" : "notify.all_off")}</span>
+            {t("notify.switch")}
+            {/* Off: the line under the switch says it, once ("off; nothing is sent to any device"), and the row does
+                not say it as well (user experience, 2026-12-07). On: the row says whose switch it is. */}
+            {s.notify && (
+              <>
+                {" "}
+                <span class="quiet small" data-testid="notify-scope">
+                  {t("notify.all")}
+                </span>
+              </>
+            )}
           </span>
           <Switch
             on={s.notify}
@@ -871,9 +893,10 @@ function Notify() {
           />
         </div>
         {/* The switch is the account's and stays as the user set it; what this browser allows, or can do, is this
-            device's own, and is said once: under "This device", which comes next (below the switch on a phone, beside
-            it on a wide screen). The line that said it here as well, for a browser that does not allow notifications
-            and for one that has none, is gone (QA #111; cto and user experience, 2026-12-07). */}
+            device's own, and is said once: under "This device", which comes next, below the switch (on a phone, and
+            on a computer too: the column settings are drawn in is too narrow for the two parts side by side). The
+            line that said it here as well, for a browser that does not allow notifications and for one that has
+            none, is gone (QA #111; cto and user experience, 2026-12-07). */}
         {!s.notify && <p class="quiet small">{t("notify.off")}</p>}
       </section>
       <section class="stack tight">
@@ -881,6 +904,14 @@ function Notify() {
         <State dot={registered ? "solid" : "ring"}>
           <span data-testid="notify-state">{sentence}</span>
         </State>
+        {/* The steps are numbered by the list itself: the words carry no number, and a screen reader counts them. */}
+        {steps.length > 0 && (
+          <ol class="notify-steps quiet small" data-testid="notify-steps">
+            {steps.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ol>
+        )}
         {more.map((text) => (
           <p key={text} class="quiet small" data-testid="notify-more">
             {text}
