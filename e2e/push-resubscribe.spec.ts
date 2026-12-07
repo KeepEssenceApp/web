@@ -109,7 +109,11 @@ test("3. the browser refuses to subscribe: the core's row goes and the page says
   if (process.env.KE_SHOTS) await page.screenshot({ path: `${process.env.KE_SHOTS}/3-after-one-press-${info.project.name}.png`, fullPage: true });
 });
 
-/** The core answers 500 to a hand-in, and to nothing else: telling it to stop, were that done, would get through. */
+/**
+ * The core answers 500 to a hand-in, and to nothing else: telling it to stop, were that done, would get through. The
+ * answer is what the real core gives, sentence and all; the page says its own sentence for a 500 and does not show
+ * the one that came (web#212).
+ */
 const handInFails = (context: BrowserContext) =>
   context.route(`**${PUSH}`, (route) =>
     route.request().method() === "PUT" ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "核心出了问题。" } }) }) : route.continue(),
@@ -182,7 +186,7 @@ test("4c. Turn notifications back on, and the hand-in fails: the press says what
 
   const press = page.locator("section").getByRole("button", { name: "重新打开通知" });
   await press.click();
-  await expect(page.locator(".said.bad")).toHaveText("核心出了问题。");
+  await expect(page.locator(".said.bad")).toHaveText("出错了，请稍后再试。");
   expect(count(calls, `PUT ${PUSH}`)).toBe(2);
   expect(count(calls, `DELETE ${PUSH}`)).toBe(0);
   expect(await rows(page)).toEqual([BEFORE.endpoint]);
@@ -273,7 +277,8 @@ test("8. the core's key cannot be read: a load touches nothing, and the page say
   expect(count(calls, `PUT ${PUSH}`)).toBe(0);
   expect(count(calls, `DELETE ${PUSH}`)).toBe(0);
   expect(await rows(page)).toEqual([BEFORE.endpoint]);
-  await expect(page.getByRole("alert")).toHaveText("核心出了问题。");
+  // The page's own sentence for a 500, not the one in the answer (web#212).
+  await expect(page.getByRole("alert")).toHaveText("出错了，请稍后再试。");
   await expect(sentence(page)).toHaveCount(0);
   await expect(page.getByText(CAN)).toHaveCount(0);
 

@@ -288,10 +288,16 @@ function machinery(message: string, code: string): boolean {
  * request got no answer; otherwise one plain sentence of the interface's. Never a code, a status or an exception's own
  * words: an answer that is not the core's (a gateway's page), one that cannot be read, the core's without a sentence,
  * or one whose "sentence" is only such text again has nothing in it that a reader can use (web#46).
+ *
+ * An answer with a status of 500 or more is said with the interface's sentence whatever came in it (web#212): it is
+ * nothing the user did and there is nothing in it to act on, and the core's sentence for it names the core, a word of
+ * ours. The status decides and no list of words does, so a new sentence of the core's or a gateway in between changes
+ * nothing here. A 4xx sentence is still shown as it came.
  */
 export function errText(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.status === 0) return t("common.offline");
+    if (err.status >= 500) return t("common.failed");
     const said = err.message.trim();
     if (said && !machinery(said, err.code)) return err.message;
   }

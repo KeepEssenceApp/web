@@ -151,7 +151,8 @@ test.describe("QA #31: the control of a saved file does something visible at onc
     await expect(control).toBeVisible();
     await request.post("/__test/fail-next", { data: { method: "GET", path: "^/v1/assets/" } });
     const [tab] = await Promise.all([context.waitForEvent("page"), control.click()]);
-    await expect(page.locator(".said.bad")).toHaveText("核心出了问题。");
+    // The fake core fails with its own sentence, as the real one does (500); the page says the interface's sentence for it (web#212).
+    await expect(page.locator(".said.bad")).toHaveText("出错了，请稍后再试。");
     await expect.poll(() => tab.isClosed()).toBe(true);
     await expect(control).toBeEnabled();
 
@@ -164,7 +165,7 @@ test.describe("QA #31: the control of a saved file does something visible at onc
     page.on("download", () => downloads++);
     await request.post("/__test/fail-next", { data: { method: "GET", path: "^/v1/assets/" } });
     await download.click();
-    await expect(page.locator(".said.bad")).toHaveText("核心出了问题。");
+    await expect(page.locator(".said.bad")).toHaveText("出错了，请稍后再试。");
     expect(downloads).toBe(0);
   });
 
