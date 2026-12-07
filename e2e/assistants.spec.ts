@@ -174,7 +174,7 @@ test("W5: my calendar: off by default, on, copy, look, rotate", async ({ page, c
   await expect(page.getByTestId("calendar-address")).toHaveCount(0);
 });
 
-test("W5: notifications: one switch; the browser is asked only after Notify me, once", async ({ page, request }) => {
+test("W5: notifications: one switch; the browser is asked only after Notify me, and a browser that said no is not asked again", async ({ page, request }) => {
   await page.addInitScript(() => {
     // A browser that has not been asked yet, and whose user then says no.
     const w = window as unknown as { asks: number; perm: NotificationPermission };
@@ -197,12 +197,14 @@ test("W5: notifications: one switch; the browser is asked only after Notify me, 
   await expect(page.getByTestId("notify-state")).toHaveText("这台设备还没开通知。");
 
   await page.getByRole("button", { name: "通知我" }).click();
-  await expect(page.getByTestId("notify-state")).toHaveText("这台设备收不到通知：浏览器没有允许。");
+  // The user told the browser no: the page says where notifications are turned on (it cannot do that itself).
+  const off = "这台设备的通知被关掉了。要在浏览器的设置里打开，这里替你开不了。";
+  await expect(page.getByTestId("notify-state")).toHaveText(off);
   expect(await page.evaluate(() => (window as unknown as { asks: number }).asks)).toBe(1);
-  // Not allowed: it is not asked again, here or after a reload.
+  // Not allowed: there is no button that could do nothing, here or after a reload.
   await expect(page.getByRole("button", { name: "通知我" })).toHaveCount(0);
   await page.reload();
-  await expect(page.getByTestId("notify-state")).toHaveText("这台设备收不到通知：浏览器没有允许。");
+  await expect(page.getByTestId("notify-state")).toHaveText(off);
   await expect(page.getByRole("button", { name: "通知我" })).toHaveCount(0);
 
   await sw.click();

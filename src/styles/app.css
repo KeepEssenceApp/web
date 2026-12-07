@@ -312,7 +312,26 @@ h1.install-saved { font-size: var(--ke-size-title); }
 .page { max-width: 860px; padding: 28px 36px 80px; display: flex; flex-direction: column; gap: 22px; }
 .page.reading { max-width: 720px; }
 /* Today is at least as tall as the screen, so that the two ways to save sit at its foot even when there is little to read. */
-.page.today { min-height: 100vh; min-height: 100dvh; }
+.page.today { min-height: calc(100vh - var(--strip-h, 0px)); min-height: calc(100dvh - var(--strip-h, 0px)); }
+
+/* Notifications stopped on this device: one thin strip at the top of the main column, above the page, on every page that
+   has the shell. It lies in the flow: it covers nothing and does not hold the page still. `--strip-h` is its height, set by
+   the strip itself, for the pages that fill the screen exactly. */
+.notify-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 10px 36px;
+  border-bottom: 1px solid var(--ke-line);
+  background: var(--ke-quiet);
+  color: var(--ke-text);
+  font-size: var(--ke-size-secondary);
+}
+.notify-strip-text { flex: 1 1 260px; min-width: 0; margin: 0; }
+.notify-strip-more { flex: 1 0 100%; margin: 0; color: var(--ke-text-2); }
+.notify-strip .btn, .notify-strip-close { flex: none; }
+.notify-strip-close { color: var(--ke-text-2); }
 
 .page-head { position: relative; display: flex; flex-direction: column; gap: 16px; }
 .page-title { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; }
@@ -653,6 +672,7 @@ a.cal-day:hover { border-color: var(--ke-text); }
   .nav-entry[aria-current="page"]::before { left: 50%; top: 0; width: 18px; height: 3px; margin: 0 0 0 -9px; }
   .nav-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
   .page { padding: 18px 16px calc(96px + env(safe-area-inset-bottom)); gap: 18px; }
+  .notify-strip { padding: 10px 16px; }
   .page-head-today .page-title { min-height: 52px; }
   .page-head-today .status-narrow { text-align: left; }
   .fields > div { grid-template-columns: 64px minmax(0, 1fr); gap: 8px; }
@@ -743,7 +763,7 @@ button.btn[aria-busy="true"]::after, button.link[aria-busy="true"]::after { cont
    Below 1100 px none of this applies: one column, and an item opens as its own page. */
 @media (min-width: 1100px) {
   .shell { max-width: 1440px; margin-inline: auto; }
-  .split { display: grid; grid-template-columns: clamp(440px, 52%, 560px) minmax(0, 1fr); height: 100vh; height: 100dvh; }
+  .split { display: grid; grid-template-columns: clamp(440px, 52%, 560px) minmax(0, 1fr); height: calc(100vh - var(--strip-h, 0px)); height: calc(100dvh - var(--strip-h, 0px)); }
   .split-list, .split-panel { min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
   .split-list { border-right: 1px solid var(--ke-line); }
   .split-list > .page { max-width: none; padding: 28px 28px 80px 36px; }

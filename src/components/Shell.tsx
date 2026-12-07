@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { t, type Key } from "../i18n";
 import { accountEmail, canManage, digestUnread, session } from "../session";
 import { useStore } from "../store";
+import { NotifyStrip } from "./NotifyStrip";
 import { StatusBar } from "./StatusBar";
 import { Logo } from "./ui";
 import todayIcon from "../icons/tabbar/today.svg?raw";
@@ -59,6 +60,7 @@ export function HelpLinks({ place }: { place: "rail" | "today" }) {
 /**
  * Four entries in a fixed order: a left rail on wide screens, a bottom bar on phones.
  * `current` is null on a page that belongs to none of them; `account` marks the Account page.
+ * The strip that says notifications stopped on this device hangs here, above whatever page is shown.
  */
 export function Shell({ current, account = false, children }: { current: Entry | null; account?: boolean; children: ComponentChildren }) {
   const unread = useStore(digestUnread);
@@ -82,7 +84,10 @@ export function Shell({ current, account = false, children }: { current: Entry |
         <AccountLink place="rail" current={account} />
         <HelpLinks place="rail" />
       </nav>
-      <main class="main">{children}</main>
+      <main class="main">
+        <NotifyStrip />
+        {children}
+      </main>
     </div>
   );
 }
