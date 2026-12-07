@@ -100,17 +100,32 @@ describe("which files a run takes", () => {
 });
 
 /**
- * What in a file's text reaches for the clipboard: the permission, the browser's own clipboard, or a press on
- * "Copy", "Share" or the big "Save from clipboard" button. A press through a name the locator was given first
+ * What in a file's text reaches for the clipboard: the permission, the browser's own clipboard, the keys that copy,
+ * cut and paste, `execCommand`, or a press on "Copy", "Share", the big "Save from clipboard" button or /save's
+ * "Paste and save". A press through a name the locator was given first
  * (`const big = (page) => page.getByTestId("inbox-paste")` ... `big(page).click()`) counts too.
+ * Not followed: a button found by the words on it (see the last case of the check itself).
  */
 function reaches(text: string): string[] {
   const why: string[] = [];
   if (/["'`]clipboard-(?:read|write)["'`]/i.test(text)) why.push("asks for the clipboard permission");
   if (/navigator\s*\.\s*clipboard\b/.test(text)) why.push("uses navigator.clipboard");
+  // The keys that copy, cut and paste (web#207): Control, Meta or Playwright's ControlOrMeta with C, X or V, as a
+  // chord written in a string, wherever it is pressed: "Control+C", "Meta+v", "ControlOrMeta+KeyX", "Control+Shift+V".
+  if (/["'`](?:(?:Shift|Alt)\+)*(?:ControlOrMeta|Control|Meta)\+(?:(?:Shift|Alt)\+)*(?:Key)?[cxv]["'`]/i.test(text)) why.push("presses the keys that copy, cut or paste");
+  // document.execCommand (web#207): "copy", "cut" and "paste" reach the clipboard. A command that cannot be read
+  // here (a name, a template) counts as one of them; another command written out ("insertText") does not.
+  for (const call of text.matchAll(/\bexecCommand\s*\(\s*([^,)]*)/g)) {
+    const written = /^(["'`])([^"'`$]*)\1$/.exec(call[1].trim());
+    if (written && !/^(?:copy|cut|paste)$/i.test(written[2])) continue;
+    why.push(written ? `calls execCommand("${written[2].toLowerCase()}")` : "calls execCommand with a command that is not written out");
+    break;
+  }
   const LOCATORS: [string, string][] = [
     ["a button named Copy or Share", String.raw`getByRole\(\s*["'\`]button["'\`]\s*,\s*\{[^{}]*\bname\s*:\s*["'\`/][^"'\`\n]*(?:复制|分享|Copy|Share)[^{}]*\}\s*\)`],
     ["the Save-from-clipboard button", String.raw`getByTestId\(\s*["'\`]inbox-paste["'\`]\s*\)`],
+    // /save's "Paste and save": it reads the clipboard itself (src/save-link/Page.tsx).
+    ["the Paste-and-save button", String.raw`getByTestId\(\s*["'\`]save-link-paste["'\`]\s*\)`],
   ];
   const PRESS = String.raw`(?:\s*\.\s*(?:first|last|nth|filter|locator)\([^()]*\))*\s*\.\s*(?:click|tap|press|dblclick|dispatchEvent)\s*\(`;
   for (const [what, locator] of LOCATORS) {
@@ -134,6 +149,22 @@ describe("what reaches for the clipboard is found (the check itself)", () => {
     ['await page.getByTestId("inbox-paste").click();', true],
     ['const big = (page: Page) => page.getByTestId("inbox-paste");\nawait big(page).click();', true],
     ['const copy = page.getByRole("button", { name: "复制" });\nawait copy.click();', true],
+    // web#207: "Paste and save", the keys, execCommand.
+    ['await page.getByTestId("save-link-paste").click();', true],
+    ['const paste = (page: Page) => page.getByTestId("save-link-paste");\nawait paste(page).click();', true],
+    ['await page.keyboard.press("Control+C");', true],
+    ['await page.keyboard.press("Meta+v");', true],
+    ['await box.press("ControlOrMeta+KeyX");', true],
+    ['await page.keyboard.press("Control+Shift+V");', true],
+    ["const PASTE = 'Meta+V';\nawait page.keyboard.press(PASTE);", true],
+    ['await page.evaluate(() => document.execCommand("copy"));', true],
+    ["await page.evaluate(() => document.execCommand('Paste'));", true],
+    ['await page.evaluate((what) => document.execCommand(what), "cut");', true],
+    ['await expect(page.getByTestId("save-link-paste")).toBeEnabled();', false],
+    ['await box.press("ControlOrMeta+Enter");', false],
+    ['await page.keyboard.press("Control+A");', false],
+    ['await page.keyboard.press("Shift+V");', false],
+    ['await page.evaluate(() => document.execCommand("insertText", false, "x"));', false],
     // Looked at, not pressed; and words that only have "share" in them.
     ['await expect(list(page).getByTestId("inbox-paste")).toBeVisible();', false],
     ['for (const id of ["inbox-paste", "inbox-open"]) expect((await page.getByTestId(id).boundingBox())!.height).toBeGreaterThanOrEqual(44);', false],
@@ -143,6 +174,14 @@ describe("what reaches for the clipboard is found (the check itself)", () => {
     ['await page.getByRole("button", { name: "开始深挖" }).click();', false],
   ];
   for (const [text, yes] of CASES) it(`${yes ? "found" : "not found"}: ${text.split("\n").join(" / ")}`, () => expect(reaches(text).length > 0).toBe(yes));
+
+  // KE v2 cto, web#207: a button found by the words on it is NOT followed here. Following it would also count the
+  // cases that only look whether a button is there. This check is the second line; the first is the word in the
+  // file: a case that touches the clipboard says "clipboard" in its file, in a comment if nowhere else.
+  it("known and left so: a button found by its words and then pressed is not found by this check", () => {
+    expect(reaches('await page.getByText("复制").click();')).toEqual([]);
+    expect(reaches('await page.locator("button", { hasText: "复制" }).click();')).toEqual([]);
+  });
 });
 
 describe("the cases in e2e/", () => {
@@ -183,5 +222,19 @@ describe("the cases in e2e/", () => {
     const config = readFileSync(fileURLToPath(new URL("../playwright.config.ts", import.meta.url)), "utf8");
     expect(config).toMatch(/clipboardGuard\(.*, process\.platform, process\.env\.KE_E2E_CLIPBOARD\)/);
     expect(config).toMatch(/testIgnore: clipboard\.ignore/);
+  });
+
+  // web#207: with another folder here the guard finds none of these files, nothing is left out on a Mac, and every
+  // other case in this file stays green - they read e2e/ themselves.
+  it("the configuration reads the folder the cases are in: the guard is given e2e beside the configuration, once, and e2e is the only folder Playwright runs", () => {
+    const config = readFileSync(fileURLToPath(new URL("../playwright.config.ts", import.meta.url)), "utf8");
+    expect(config.match(/\bclipboardGuard\(/g)).toHaveLength(1);
+    const given = /\bclipboardGuard\(\s*fileURLToPath\(\s*new URL\(\s*(["'`])([^"'`]*)\1\s*,\s*import\.meta\.url\s*\)\s*\)\s*,/.exec(config);
+    expect(given?.[2]).toBe("e2e");
+    // A project with a folder of its own would run files the guard never read.
+    const run = [...config.matchAll(/\btestDir\s*:\s*([^,\n}]*)/g)].map((found) => found[1].trim());
+    expect(run).toEqual(['"e2e"']);
+    // And it is the folder the cases above read: the name is taken from where the configuration is.
+    expect(fileURLToPath(new URL(given![2], new URL("../playwright.config.ts", import.meta.url)))).toBe(E2E);
   });
 });
