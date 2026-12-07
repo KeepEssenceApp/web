@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { InstallSection } from "../components/InstallEntry";
-import { NotOnYet, offSentences, useLive, useTurnOn } from "../components/NotifyStrip";
+import { NotOnYet, offSentences, useTurnOn } from "../components/NotifyStrip";
 import { PageHead } from "../components/Shell";
 import { Split, opens } from "../components/Split";
 import { StorageUsed } from "../components/StorageUsed";
@@ -764,14 +764,14 @@ function Notify() {
   // Whether notifications that were on stopped reaching this device, as a load of the page left it or a press
   // changed it; and what a press came to. A press on the shell's strip (on another page) counts here too: the device
   // is read again.
-  const stopped = useLive(broken);
-  const said = useLive(pressed);
-  const on = useLive(turnedOn);
+  const stopped = useStore(broken);
+  const said = useStore(pressed);
+  const on = useStore(turnedOn);
   // What the browser said at the last look (the load, a press once it was answered, the page back at the front): the
   // same reading the shell's strip is drawn from, so the two never differ, and this column is drawn anew when a look
   // finds the browser saying something else.
-  const support = useLive(browserSays);
-  const pressedTimes = useLive(presses);
+  const support = useStore(browserSays);
+  const pressedTimes = useStore(presses);
   const read = useRef(pressedTimes);
   useEffect(() => {
     if (pressedTimes === read.current) return;

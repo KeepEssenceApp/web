@@ -69,7 +69,7 @@ describe("the browser's question at a press", () => {
     expect(hook).toContain("askAndSubscribe(device, place)");
     expect(hook).not.toMatch(/\bawait\b|\.then\(|setBusy|useState/);
     // The buttons wait only while a press is subscribing and handing in.
-    expect(hook).toContain("useLive(settling)");
+    expect(hook).toContain("useStore(settling)");
   });
 
   it("what an earlier version wrote after its one question is not in the code any more", () => {

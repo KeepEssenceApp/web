@@ -1,31 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import { lang, t } from "../i18n";
 import { sayError } from "../lib";
 import { howToHere } from "../notify-how";
 import { askAndSubscribe, broken, decline, hush, pressed, saidAt, settling, type Place } from "../push";
 import { session } from "../session";
-import type { Store } from "../store";
+import { useStore } from "../store";
 import type { Device } from "../types";
-
-/**
- * A store's value for a component, and a new drawing whenever it is written. The store is read once more when the
- * component starts to listen: what a load of the page finds out about notifications can be written between a
- * component's first drawing and that moment, and the strip would then never come up. `useStore` on main does not do
- * this yet (web#92; web#93 puts it right there): once it does, this is `useStore`.
- */
-export function useLive<T>(store: Store<T>): T {
-  const [, tick] = useState(0);
-  const value = store.get();
-  const drawn = useRef(value);
-  drawn.current = value;
-  useEffect(() => {
-    const again = () => tick((n) => n + 1);
-    const stop = store.subscribe(again);
-    if (!Object.is(store.get(), drawn.current)) again();
-    return stop;
-  }, [store]);
-  return value;
-}
 
 /** Sentences that follow one another on one line: English sets a space between two, Chinese nothing. */
 export function Sentences({ parts }: { parts: string[] }) {
@@ -52,7 +32,7 @@ export function offSentences(then: "reconnects" | "press"): string[] {
  * user is on this page, which has no strip.)
  */
 export function NotOnYet() {
-  if (saidAt("settings", useLive(pressed)) !== "not_yet") return null;
+  if (saidAt("settings", useStore(pressed)) !== "not_yet") return null;
   return (
     <p class="quiet small" data-testid="notify-not-yet" aria-live="polite">
       {t("notify.not_on_yet")}
@@ -68,7 +48,7 @@ export function NotOnYet() {
  * handed in is said the way every failed call is.
  */
 export function useTurnOn(device: Device | null, place: Place): [boolean, () => void] {
-  const busy = useLive(settling);
+  const busy = useStore(settling);
   const press = () => {
     if (device) askAndSubscribe(device, place).catch(sayError);
   };
@@ -95,9 +75,9 @@ type Says = "stopped" | "off" | "stays_off" | "back";
  *   "not allowed" the time before: the user went and allowed them, as the strip told them to.
  */
 export function NotifyStrip() {
-  const stopped = useLive(broken);
-  const said = useLive(pressed);
-  const device = useLive(session).device ?? null;
+  const stopped = useStore(broken);
+  const said = useStore(pressed);
+  const device = useStore(session).device ?? null;
   const [busy, reopen] = useTurnOn(device, "strip");
   const box = useRef<HTMLDivElement>(null);
   const mine = saidAt("strip", said);

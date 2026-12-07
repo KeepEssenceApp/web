@@ -75,7 +75,7 @@ describe("where the strip is drawn, and who reads what a press came to", () => {
     const strip = code("src/components/NotifyStrip.tsx");
     const column = code("src/pages/AssistantsPage.tsx");
     expect(strip).toContain('const mine = saidAt("strip", said);');
-    expect(strip).toContain('saidAt("settings", useLive(pressed)) !== "not_yet"');
+    expect(strip).toContain('saidAt("settings", useStore(pressed)) !== "not_yet"');
     expect(column).toContain('const mine = saidAt("settings", said);');
     expect(strip + column).not.toMatch(/\.place\s*[!=]==/);
   });
