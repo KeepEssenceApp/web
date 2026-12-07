@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef } from "preact/hooks";
 import { lang, t } from "../i18n";
-import { sayError } from "../lib";
+import { say, sayError } from "../lib";
 import { howToHere } from "../notify-how";
-import { askAndSubscribe, broken, decline, hush, pressed, saidAt, settling, type Place } from "../push";
+import { StillOnItsWay, askAndSubscribe, broken, decline, hush, pressed, saidAt, settling, type Place } from "../push";
 import { session } from "../session";
 import { useStore } from "../store";
 import type { Device } from "../types";
@@ -41,21 +41,43 @@ export function NotOnYet() {
 }
 
 /**
- * The press of "Notify me" and of "Turn notifications back on". The browser's question is the first thing this
- * very press does: nothing is waited for before `askAndSubscribe`, and it waits for nothing before the question.
- * The button does not wait for the browser's answer, which may come much later or never: it can be pressed again
- * at once, and waits only while a press is subscribing and handing in (`settling`). What cannot be subscribed or
- * handed in is said the way every failed call is.
+ * What a press that did not work is told. What could not be subscribed or handed in is said the way every failed call
+ * is. A press whose button waited its whole time (`WAIT_MS`) while that was still on its way got no answer in time:
+ * it is told the sentence for no connection, which is there already (cto, web#187: a press is never left without a
+ * word; no new words for it).
+ */
+export const sayFailedPress = (err: unknown) => (err instanceof StillOnItsWay ? say(t("common.offline"), undefined, true) : sayError(err));
+
+/**
+ * The press of "Notify me", of "Turn notifications back on" and of "Connect notifications". The browser's question is
+ * the first thing this very press does: nothing is waited for before `askAndSubscribe`, and it waits for nothing
+ * before the question. The button does not wait for the browser's answer, which may come much later or never: it can
+ * be pressed again at once, and waits only while a press is subscribing and handing in (`settling`), for `WAIT_MS` at
+ * most. A press that did not work is told so (`sayFailedPress`).
  */
 export function useTurnOn(device: Device | null, place: Place): [boolean, () => void] {
   const busy = useStore(settling);
   const press = () => {
-    if (device) askAndSubscribe(device, place).catch(sayError);
+    if (device) askAndSubscribe(device, place).catch(sayFailedPress);
   };
   return [busy, press];
 }
 
-type Says = "stopped" | "off" | "stays_off" | "back";
+/**
+ * The button of "one more step" (`one_more`): "Connect notifications", and "Connecting…" while it waits, for the page
+ * connecting by itself and for a press alike. A waiting button that only turned grey would not say that anything is
+ * being done (user experience). Its own words say that it waits, so the "…" every other waiting button is given by
+ * the style sheet is left off this one (`waits-in-words`).
+ */
+export function ConnectButton({ busy, press, small }: { busy: boolean; press: () => void; small?: boolean }) {
+  return (
+    <button class={`btn${small ? " small" : ""} waits-in-words`} type="button" data-testid="notify-connect" disabled={busy} aria-busy={busy} onClick={press}>
+      {t(busy ? "notify.connecting" : "notify.connect")}
+    </button>
+  );
+}
+
+type Says = "stopped" | "off" | "stays_off" | "back" | "one_more";
 
 /**
  * Notifications stopped on this device: one thin strip at the top of the main column, on every page that has the
@@ -71,6 +93,9 @@ type Says = "stopped" | "off" | "stays_off" | "back";
  *   the strip away while the browser goes on saying so (`hush`);
  * - after a press here: "back on" for a few seconds; or, the user having told the browser no, one sentence that
  *   stays until it is closed. What a press in Notifications came to is said there, not here;
+ * - that sentence still there when the user is back from the browser's settings, having allowed them: "one more
+ *   step", with "Connect notifications" (waiting, "Connecting…", while the page connects by itself) and "No thanks",
+ *   as under "stopped". "No thanks" is the same refusal; the cell is then the Notifications page's (`decline`);
  * - "back on" for a few seconds, once, after the load that connected by itself a device whose browser had said
  *   "not allowed" the time before: the user went and allowed them, as the strip told them to.
  */
@@ -83,7 +108,7 @@ export function NotifyStrip() {
   const mine = saidAt("strip", said);
   const says: Says | null = !device
     ? null
-    : mine === "back" || mine === "stays_off"
+    : mine === "back" || mine === "stays_off" || mine === "one_more"
       ? mine
       : stopped && !stopped.hushed
         ? stopped.permission === "denied"
@@ -111,7 +136,7 @@ export function NotifyStrip() {
       ? [t(mine === "not_yet" ? "notify.not_on_yet" : "notify.stopped")]
       : says === "off"
         ? offSentences("reconnects")
-        : [t(says === "back" ? "notify.back_on" : "notify.stays_off")];
+        : [t(says === "back" ? "notify.back_on" : says === "one_more" ? "notify.one_more" : "notify.stays_off")];
   return (
     <div class="notify-strip" ref={box} role="region" aria-label={t("set.notify")} data-testid="notify-strip" data-says={says}>
       <p class="notify-strip-text" data-testid="notify-strip-text" aria-live="polite">
@@ -122,13 +147,14 @@ export function NotifyStrip() {
           {t("notify.reopen")}
         </button>
       )}
+      {says === "one_more" && <ConnectButton busy={busy} press={reopen} small />}
       {says !== "back" && (
         <button
           class="link notify-strip-close"
           type="button"
-          onClick={() => (says === "stays_off" ? pressed.set(null) : says === "stopped" ? void decline(device) : hush(device))}
+          onClick={() => (says === "stays_off" ? pressed.set(null) : says === "stopped" || says === "one_more" ? void decline(device) : hush(device))}
         >
-          {t(says === "stopped" ? "notify.no_thanks" : "notify.got_it")}
+          {t(says === "stopped" || says === "one_more" ? "notify.no_thanks" : "notify.got_it")}
         </button>
       )}
     </div>

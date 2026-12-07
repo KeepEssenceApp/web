@@ -105,6 +105,30 @@ describe("the words that go with it", () => {
     expect(Object.keys(en)).not.toContain("notify.not_on_yet_reopen");
   });
 
+  it("one more step: the line, its button and what the button reads while it waits are user experience's words (web#187); the waiting button changes its words, and a press that got no result in ten seconds is told the sentence for no connection", () => {
+    expect([zh["notify.one_more"], zh["notify.connect"], zh["notify.connecting"]]).toEqual(["设置里已经打开了，还差最后一下。", "接上通知", "正在接上…"]);
+    expect([en["notify.one_more"], en["notify.connect"], en["notify.connecting"]]).toEqual(["It's on in settings — one more step.", "Connect notifications", "Connecting…"]);
+    // The two buttons that were there before read as they did, waiting or not.
+    expect([zh["notify.me"], zh["notify.reopen"], en["notify.me"], en["notify.reopen"]]).toEqual(["通知我", "重新打开通知", "Notify me", "Turn notifications back on"]);
+    const strip = read("src/components/NotifyStrip.tsx");
+    // One button for both places: it does not only turn grey while it waits.
+    const button = strip.match(/export function ConnectButton\([\s\S]*?\n}\n/)?.[0] ?? "";
+    expect(button).toContain('{t(busy ? "notify.connecting" : "notify.connect")}');
+    expect(button).toContain("disabled={busy}");
+    expect(button).toContain("waits-in-words");
+    expect(strip.match(/<ConnectButton /g)).toHaveLength(1);
+    expect(read("src/pages/AssistantsPage.tsx").match(/<ConnectButton /g)).toHaveLength(1);
+    // "Connecting…" has its own "…": the style sheet gives it no second one.
+    expect(read("src/styles/app.css")).toContain('button.waits-in-words[aria-busy="true"]::after { content: none; }');
+    // The press that waited its whole time: the sentence that is there already, no new words; everything else as every failed call.
+    expect(strip).toContain('export const sayFailedPress = (err: unknown) => (err instanceof StillOnItsWay ? say(t("common.offline"), undefined, true) : sayError(err));');
+    expect(strip.match(/export function useTurnOn\([\s\S]*?\n}\n/)?.[0]).toContain("askAndSubscribe(device, place).catch(sayFailedPress)");
+    expect([zh["common.offline"], en["common.offline"]]).toEqual(["连不上，请稍后再试。", "No connection. Try again later."]);
+    // The cell takes the place of the sentence and of the button, on the strip and in Notifications: nothing is written
+    // down for it and the core is told nothing more.
+    expect(read("src/push.ts").match(/localStorage\.(setItem|getItem|removeItem)\((\w+)/g)?.map((x) => x.split("(")[1]).sort()).toEqual(["BROKEN", "BROKEN", "BROKEN", "KEPT", "KEPT"]);
+  });
+
   it("the sentence for a device nothing connects by itself names the button by the name the button has", () => {
     expect(zh["notify.off_then_press"]).toBe(`打开之后回到这里，点「${zh["notify.me"]}」。`);
     expect(en["notify.off_then_press"]).toBe(`Once it's on, come back here and choose ${en["notify.me"]}.`);

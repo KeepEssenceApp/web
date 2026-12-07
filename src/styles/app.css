@@ -728,6 +728,8 @@ a.cal-day:hover { border-color: var(--ke-text); }
    and three dots after a button's words. */
 [aria-busy="true"]:is(button, select, input, .switch) { opacity: 0.55; cursor: progress; }
 button.btn[aria-busy="true"]::after, button.link[aria-busy="true"]::after { content: "…"; }
+/* A button whose own words change while it waits ("Connecting…") says so itself: it is not given a second "…". */
+button.waits-in-words[aria-busy="true"]::after { content: none; }
 .switch[aria-busy="true"] .switch-knob { animation: ke-wait 0.9s ease-in-out infinite alternate; }
 @keyframes ke-wait { from { opacity: 1; } to { opacity: 0.35; } }
 .link:disabled { cursor: default; opacity: 0.45; }

@@ -41,8 +41,19 @@ const { zhWords, enWords } = banned();
 // notifications again say 浏览器的设置 / browser settings (user experience's words, 2026-12-07), and only that is let through.
 // So is the system's own name for the phone's main screen, written as the system writes it, "Home Screen" (the same day:
 // "add KeepEssence to your Home Screen", as in the system's "Add to Home Screen"); "home" in any other writing is not.
+// Nor is the line that takes the place of such a sentence once the user is back from there with notifications allowed
+// (`notify.one_more`, user experience's words, 2026-12-07, web#187): 设置里已经打开了 / It's on in settings. It speaks of
+// those same settings and names nobody's on purpose. Only these very words are let through: the word list bans
+// 设置 / settings "as the name of an entry" (作入口名), and any other use of the bare word is still caught here.
 const entryOnly = new Set(["设置", "settings"]);
-const notOurs = (text: string) => text.replace(/助手设置/g, "").replace(/浏览器的设置/g, "").replace(/\bbrowser settings\b/gi, "").replace(/\bHome Screen\b/g, "");
+const notOurs = (text: string) =>
+  text
+    .replace(/助手设置/g, "")
+    .replace(/浏览器的设置/g, "")
+    .replace(/设置里已经打开了/g, "")
+    .replace(/\bbrowser settings\b/gi, "")
+    .replace(/\bIt's on in settings\b/g, "")
+    .replace(/\bHome Screen\b/g, "");
 
 describe("words", () => {
   it("reads a real list of banned words", () => {

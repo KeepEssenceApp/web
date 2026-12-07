@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { InstallSection } from "../components/InstallEntry";
-import { NotOnYet, offSentences, useTurnOn } from "../components/NotifyStrip";
+import { ConnectButton, NotOnYet, offSentences, useTurnOn } from "../components/NotifyStrip";
 import { PageHead } from "../components/Shell";
 import { Split, opens } from "../components/Split";
 import { StorageUsed } from "../components/StorageUsed";
@@ -823,6 +823,9 @@ function Notify() {
   // - the user told the browser no at a press, here or on the strip of the page they came from: one sentence,
   //   until it is closed, for a device that never had them on too (one pressed here also ends when this page is
   //   left);
+  // - that sentence was still there when the user came back from the browser's settings, having allowed them: "one
+  //   more step" takes the place of "not turned on yet" (of "notifications stopped", for a device that had them on),
+  //   and "Connect notifications" the place of the button; nothing else is added (web#187);
   // - they were never on here, or the user said "No thanks" on the strip (`stopped` is null for both): not turned
   //   on yet, with "Notify me"; when the browser does not allow them, that they are not on (not that they were
   //   "turned off": they never were on) and where they are turned on, and then to press "Notify me" (nothing puts
@@ -831,6 +834,7 @@ function Notify() {
   const off = support === "denied";
   const staysOff = mine === "stays_off" && off;
   const again = !!stopped && !off && !registered && support !== "unsupported";
+  const oneMore = mine === "one_more" && !off && !registered && support !== "unsupported";
   const sentence = tooOld
     ? t("notify.too_old")
     : tab === "in-app"
@@ -847,9 +851,11 @@ function Notify() {
                 ? t("notify.stays_off")
                 : off
                   ? t(stopped ? "notify.off_here" : "notify.off_here_never")
-                  : again
-                    ? t("notify.stopped")
-                    : t("notify.not_yet");
+                  : oneMore
+                    ? t("notify.one_more")
+                    : again
+                      ? t("notify.stopped")
+                      : t("notify.not_yet");
   const steps = tab === "safari" ? [t("notify.add_step1"), t("notify.add_step2"), t("notify.add_step3")] : [];
   const more =
     tooOld || tab === "safari" || tab === "in-app" ? [t("notify.too_old_today")] : off && !staysOff && !registered ? offSentences(stopped ? "reconnects" : "press").slice(1) : [];
@@ -937,9 +943,13 @@ function Notify() {
         {/* The browser's question comes only from this press, never from the page itself. */}
         {!registered && (support === "default" || support === "granted") && (
           <div class="row">
-            <button class="btn" type="button" disabled={busy} aria-busy={busy} onClick={turnOn}>
-              {t(again ? "notify.reopen" : "notify.me")}
-            </button>
+            {oneMore ? (
+              <ConnectButton busy={busy} press={turnOn} />
+            ) : (
+              <button class="btn" type="button" disabled={busy} aria-busy={busy} onClick={turnOn}>
+                {t(again ? "notify.reopen" : "notify.me")}
+              </button>
+            )}
           </div>
         )}
         <NotOnYet />
