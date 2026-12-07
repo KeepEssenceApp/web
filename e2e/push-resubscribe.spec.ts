@@ -5,8 +5,10 @@
 // receive notifications" (it looked only at the core's row and the browser's permission). Now:
 //   A. that sentence is said only when the browser allows notifications, the subscription it holds was made with
 //      the key the core has now, and that subscription is the one the core was given for this device;
-//   B. after one load of the page, either A holds or the core's row is gone (the page says "not turned on" and
-//      offers "Notify me"); what a broken connection leaves undone, the next load goes on with;
+//   B. after one load of the page, one of three: A holds; or the core's row is gone (this browser holds no
+//      subscription made with the present key; the page says "not turned on" and offers "Notify me"); or the
+//      subscription held is a good one that could not be handed in (the page does not say "can receive", and the
+//      next load hands it in);
 //   C. the load asks the browser nothing and says nothing;
 //   D. when everything is right, nothing is touched.
 //
@@ -236,48 +238,90 @@ test("3. the browser refuses to subscribe: the core's row goes, the page says no
   if (process.env.KE_SHOTS) await page.screenshot({ path: `${process.env.KE_SHOTS}/3-after-one-press-${info.project.name}.png`, fullPage: true });
 });
 
-test("4. subscribed, but the core cannot be told (it answers 500): the page does not say it can receive; the next load, with the core back, finishes", async ({ page, context }) => {
+/** The core answers 500 to a hand-in, and to nothing else: telling it to stop, were that done, would get through. */
+const handInFails = (context: BrowserContext) =>
+  context.route(`**${PUSH}`, (route) =>
+    route.request().method() === "PUT" ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "核心出了问题。" } }) }) : route.continue(),
+  );
+
+test("4. subscribed, but the hand-in fails (the core answers 500): the core is not told to stop, and the page does not say it can receive; the next load, with the core back, hands in the subscription made the first time", async ({ page, context }) => {
   const { calls, present } = await before(page, context);
-  // The core's address for this is down: the hand-in fails, and so does telling it to stop.
-  await context.route(`**${PUSH}`, (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "核心出了问题。" } }) }));
+  await handInFails(context);
   await open(page, "/assistants/notify");
 
   expect(await did(page)).toMatchObject({ ask: 0, unsubscribe: 1, subscribe: 1 });
   expect(count(calls, `PUT ${PUSH}`)).toBe(1);
-  expect(count(calls, `DELETE ${PUSH}`)).toBe(1);
+  expect(count(calls, `DELETE ${PUSH}`)).toBe(0);
   // The core still has the row from before, and the browser allows notifications: it is still not said.
   expect(await rows(page)).toEqual([BEFORE.endpoint]);
   await expect(sentence(page)).toHaveText(NOT_YET);
+  await expect(notifyMe(page)).toBeVisible();
+  await expect(page.locator(".said")).toHaveCount(0);
+  const made = (await heldBy(page))!;
+  expect(made.endpoint).not.toBe(BEFORE.endpoint);
+  expect(made.key).toBe(present);
+
+  await context.unroute(`**${PUSH}`);
+  await open(page, "/assistants/notify");
+  await expect(sentence(page)).toHaveText(CAN);
+  await expect(notifyMe(page)).toHaveCount(0);
+  // The subscription made on the first load is the one handed in: this time none was ended and none was made.
+  expect(await did(page)).toMatchObject({ ask: 0, unsubscribe: 1, subscribe: 1 });
+  expect(count(calls, `PUT ${PUSH}`)).toBe(2);
+  expect(count(calls, `DELETE ${PUSH}`)).toBe(0);
+  expect((await heldBy(page))!.endpoint).toBe(made.endpoint);
+  expect(await rows(page)).toEqual([made.endpoint]);
+});
+
+test("4b. everything right, nothing written down in this browser, and the hand-in fails: nothing is ended, made or taken away, and the page does not say it can receive; the next load hands it in", async ({ page, context }) => {
+  const { calls } = await before(page, context, { key: "present" });
+  await handInFails(context);
+  await open(page, "/assistants/notify");
+
+  expect(await did(page)).toMatchObject({ ask: 0, unsubscribe: 0, subscribe: 0 });
+  expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+  expect(count(calls, `DELETE ${PUSH}`)).toBe(0);
+  expect(await rows(page)).toEqual([BEFORE.endpoint]);
+  await expect(sentence(page)).toBeVisible();
+  await expect(sentence(page)).not.toHaveText(CAN);
   await expect(page.locator(".said")).toHaveCount(0);
 
   await context.unroute(`**${PUSH}`);
   await open(page, "/assistants/notify");
   await expect(sentence(page)).toHaveText(CAN);
-  // The subscription made on the first load is the one handed in: it was not made a second time.
-  expect(await did(page)).toMatchObject({ ask: 0, unsubscribe: 1, subscribe: 1 });
+  // One hand-in on this load, and that is all: the subscription and the core's row are the ones from before.
   expect(count(calls, `PUT ${PUSH}`)).toBe(2);
-  const held = (await heldBy(page))!;
-  expect(held.key).toBe(present);
-  expect(await rows(page)).toEqual([held.endpoint]);
+  expect(count(calls, `DELETE ${PUSH}`)).toBe(0);
+  expect(await did(page)).toMatchObject({ ask: 0, unsubscribe: 0, subscribe: 0 });
+  expect((await heldBy(page))!.endpoint).toBe(BEFORE.endpoint);
+  expect(await rows(page)).toEqual([BEFORE.endpoint]);
 });
 
-test("4b. subscribed, the hand-in fails, and the core can be told to stop: its row goes, and the page offers Notify me", async ({ page, context }) => {
-  const { calls } = await before(page, context);
-  await context.route(`**${PUSH}`, (route) => (route.request().method() === "PUT" ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "核心出了问题。" } }) }) : route.continue()));
+test("4c. Notify me, and the hand-in fails: the press says what went wrong and the core is not told to stop; a second press, with the core back, finishes", async ({ page, context }) => {
+  // As 4b was left by its first load: a good subscription that is not handed in, and the core's row still there.
+  const { calls } = await before(page, context, { key: "present" });
+  await handInFails(context);
   await open(page, "/assistants/notify");
-
-  expect(count(calls, `PUT ${PUSH}`)).toBe(1);
-  expect(count(calls, `DELETE ${PUSH}`)).toBe(1);
-  expect(await rows(page)).toEqual([]);
-  await expect(sentence(page)).toHaveText(NOT_YET);
-  await expect(notifyMe(page)).toBeVisible();
+  await expect(sentence(page)).toBeVisible();
+  await expect(sentence(page)).not.toHaveText(CAN);
   await expect(page.locator(".said")).toHaveCount(0);
 
-  // It is as if notifications had never been turned on here: another load does nothing about it.
+  await notifyMe(page).click();
+  await expect(page.locator(".said.bad")).toHaveText("核心出了问题。");
+  expect(count(calls, `PUT ${PUSH}`)).toBe(2);
+  expect(count(calls, `DELETE ${PUSH}`)).toBe(0);
+  expect(await rows(page)).toEqual([BEFORE.endpoint]);
+  await expect(sentence(page)).not.toHaveText(CAN);
+  await expect(notifyMe(page)).toBeVisible();
+
   await context.unroute(`**${PUSH}`);
-  await openQuietly(page, "/");
-  expect(count(calls, `PUT ${PUSH}`)).toBe(1);
-  expect(count(calls, `GET ${KEY}`)).toBe(1);
+  await notifyMe(page).click();
+  await expect(sentence(page)).toHaveText(CAN);
+  await expect(notifyMe(page)).toHaveCount(0);
+  expect(count(calls, `PUT ${PUSH}`)).toBe(3);
+  expect(count(calls, `DELETE ${PUSH}`)).toBe(0);
+  expect(await did(page)).toMatchObject({ ask: 0, unsubscribe: 0, subscribe: 0 });
+  expect(await rows(page)).toEqual([BEFORE.endpoint]);
 });
 
 for (const [name, start] of [
