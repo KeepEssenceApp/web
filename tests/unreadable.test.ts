@@ -1,0 +1,80 @@
+// Which rows say "Couldn't read" (`src/unreadable.ts`). An item without a title is named by its kind whether it was read or
+// not (core#120), so a row that has a title and no analysis says in words when its item could not be read. Today's lists
+// carry the item, so the two fields decide; a deep-read queue entry and a line of a daily digest carry the core's
+// `unreadable` (spec#42), and a core older than the field leaves the row as it was.
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { en } from "../src/i18n/en";
+import { zh } from "../src/i18n/zh";
+import { itemUnreadable, rowUnreadable } from "../src/unreadable";
+import type { Analysis } from "../src/types";
+
+const who = { id: "as_builtin", name: "内置助手" };
+/** An analysis that says something, and one that says only that the content could not be read (the built-in assistant after three tries). */
+const read: Analysis = { unavailable: false, summary: "一句编的摘要。", verdict: "good_to_know", assistant: who };
+const notRead: Analysis = { unavailable: true, summary: "没取到内容", assistant: who };
+
+describe("an item of Today's lists: the two fields the list already carries", () => {
+  it("nothing of it was fetched: marked, with the built-in assistant's analysis and before anyone analysed it", () => {
+    expect(itemUnreadable({ content_unavailable: true, analysis: notRead })).toBe(true);
+    expect(itemUnreadable({ content_unavailable: true, analysis: null })).toBe(true);
+    expect(itemUnreadable({ content_unavailable: true })).toBe(true);
+  });
+
+  it("it was fetched and the analysis was not written in three tries: marked by the analysis alone", () => {
+    expect(itemUnreadable({ content_unavailable: false, analysis: notRead })).toBe(true);
+    expect(itemUnreadable({ analysis: notRead })).toBe(true);
+  });
+
+  it("nothing was fetched and an assistant analysed it all the same: marked, as the core's definition has it", () => {
+    expect(itemUnreadable({ content_unavailable: true, analysis: read })).toBe(true);
+  });
+
+  it("it was read, or nobody has analysed it yet: not marked", () => {
+    expect(itemUnreadable({ content_unavailable: false, analysis: read })).toBe(false);
+    expect(itemUnreadable({ analysis: read })).toBe(false);
+    expect(itemUnreadable({ content_unavailable: false, analysis: null })).toBe(false);
+    expect(itemUnreadable({})).toBe(false);
+  });
+});
+
+describe("a row the core marks: a deep-read queue entry, a line of a daily digest", () => {
+  it("only `true` marks it", () => {
+    expect(rowUnreadable({ unreadable: true })).toBe(true);
+    expect(rowUnreadable({ unreadable: false })).toBe(false);
+  });
+
+  it("a core older than the field, and a digest line whose item is gone, send nothing: no mark", () => {
+    expect(rowUnreadable({})).toBe(false);
+    expect(rowUnreadable({ unreadable: undefined })).toBe(false);
+  });
+
+  it("anything that is not the boolean is not a mark", () => {
+    for (const odd of [1, "true", "false", null, {}, []]) expect(rowUnreadable({ unreadable: odd as unknown as boolean })).toBe(false);
+  });
+});
+
+describe("the words, and where they are asked for", () => {
+  it("the key of the row of an item not analysed yet, with the words that are settled", () => {
+    expect(zh["today.unreadable"]).toBe("没读出来");
+    expect(en["today.unreadable"]).toBe("Couldn't read");
+  });
+
+  it("the mark is one element, with one key and no colour of its own", () => {
+    const ui = readFileSync("src/components/ui.tsx", "utf8");
+    const mark = /export function Unreadable\(\) \{\n\s*return (<span [^\n]+<\/span>);\n\}/.exec(ui)?.[1];
+    expect(mark).toBe('<span class="quiet small" data-testid="unreadable-mark">{t("today.unreadable")}</span>');
+  });
+
+  it("each of the five rows asks for it, from the field that row has", () => {
+    const uses = (file: string, by: string) => readFileSync(file, "utf8").split(by).length - 1;
+    // "Handled today": the item itself.
+    expect(uses("src/pages/Today.tsx", "{itemUnreadable(i) && <Unreadable />}")).toBe(1);
+    // A row of the deep-read queue in Notes, and the queue in short beside Notes.
+    expect(uses("src/pages/NotesPage.tsx", "{rowUnreadable(e) && <Unreadable />}")).toBe(1);
+    expect(uses("src/components/Panels.tsx", '{rowUnreadable(e) && <>{" · "}<Unreadable /></>}')).toBe(1);
+    // A daily digest: a line worth a deep dive, and a line of everything else.
+    expect(uses("src/pages/DigestPage.tsx", '{rowUnreadable(w) && <>{" · "}<Unreadable /></>}')).toBe(1);
+    expect(uses("src/pages/DigestPage.tsx", "{rowUnreadable(r) && <Unreadable />}")).toBe(1);
+  });
+});

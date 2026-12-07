@@ -103,6 +103,7 @@
   - 闲置天数只在 `queueIdleDays` 一处读（`meta.limits.queue_idle_days`，核心没给时用 7），入队对话框和这一行都从这里拿；测试会查这两个文件里没有自己去读这个上限。
   - 列表里的行（`Cards.tsx` 的 `WaitingRow`，今天里还没解读的那些）对在队且 0 天的条目原来是「还剩 0 天」，现在是「在深挖队列里」（web#82）：直接用 `digest.in_queue` 这个键，所以和摘要里的状态逐字相同；不带天数，也不写到期。说什么在 `src/item-life.ts` 的 `waitingLifeOf` 里定，入队对话框选哪一句在同一个文件的 `queueHintOf` 里定，两处都由 `tests/queue-wording.test.ts` 不开浏览器走一遍（收藏、刚存入、未入队 0 天、还剩几天这四组对照也在里面），浏览器里的对应用例是 `e2e/web-81-82.spec.ts`。
   - 假核心的 `daysLeft` 按 24 小时整段算，不是核心的日历天。`POST /__test/item-age`（`item_id`、`days`）把一条的存入时间往前拨，让它到 0。假核心没有可拨的钟，「同一天的两个时刻」那两例在 `e2e/qa-143.spec.ts` 里是改条目的应答摆出来的（核心在那一刻会给的 `days_left` 和 `expires_at`），浏览器的钟用 `page.clock.setFixedTime`。
+- **只带标题、不带解读的行，要自己说「没读出来」（2026-12-07）。** 没标题的条目，核心一律按种类起名（「你存的网页」，core#120），读没读出来名字都一样，所以这几种行光看名字分不出来：「今天处理过的」那一行、深挖队列的行（「笔记」里的 `QueueRow` 和宽屏右栏 `Panels.tsx` 的短列表）、每日摘要的两种行（`WorthCard`、`RestLine`）。记号只有一个：`ui.tsx` 的 `Unreadable`，字是 `today.unreadable`（和还没解读的那一行同一个键），小字、不上色、不加样式。认什么在 `src/unreadable.ts`：「今天」的列表带着条目本身，看 `content_unavailable` 和 `analysis.unavailable`（和核心的定义同一句：什么也没取到，或者解读只说没读出来；后一种是内置助手试了三回交上来的），不等后端；队列的行和摘要的行认核心给的 `unreadable`（spec#42），只认 `true`——旧核心不带这一栏、摘要里条目已删的那一行也不带，都不出记号，行和原来一样。「没取到、可助手自己读了」的那种（`content_unavailable` 为真、解读正常）照核心的定义也算没读出来；假核心里摘要「值得深挖」的行要出记号，用的就是这一种（它按判定分「值得深挖」，没读出来的解读没有判定）。假核心：`POST /__test/unreadable`（`how`: `fetch`／`tries`／`read`，`title`，`worth`）造一条，`POST /__test/unreadable-field`（`none: true`）装成不带这一栏的旧核心；用例在 `e2e/unreadable-mark.spec.ts`。契约拷贝没在这一张里同步（spec#42 发版后跑 `npm run sync:spec`）。
 
 ## 弹层、底栏和页面宽度
 

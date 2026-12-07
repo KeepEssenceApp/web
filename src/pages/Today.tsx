@@ -8,7 +8,7 @@ import { InstallCard } from "../components/InstallEntry";
 import { AccountLink, HelpLinks, PageHead } from "../components/Shell";
 import { Start } from "./StartPage";
 import { opens } from "../components/Split";
-import { Loading } from "../components/ui";
+import { Loading, Unreadable } from "../components/ui";
 import { inToday } from "../destination";
 import { listReadFor } from "../front";
 import { t } from "../i18n";
@@ -18,6 +18,7 @@ import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
 import { refresh } from "../session";
 import type { Item } from "../types";
 import { useStore } from "../store";
+import { itemUnreadable } from "../unreadable";
 
 const newest = (a: { created_at: string }, b: { created_at: string }) => (a.created_at < b.created_at ? 1 : -1);
 
@@ -181,6 +182,8 @@ export function Today({ selected }: { selected?: string }) {
                       <span class="rest-title">
                         <a class="title-clip" href={`/item/${i.id}`} title={i.title}>{i.title}</a>
                       </span>
+                      {/* The line has the title and no analysis: that the item could not be read is said here, in words. */}
+                      {itemUnreadable(i) && <Unreadable />}
                       <span class="quiet small">{i.in_queue ? t("digest.in_queue") : t("action.you_marked", { what: i.signal === "not_interested" ? t("action.not_interested") : t("action.seen") })}</span>
                       <button class="link" type="button" onClick={() => act.restore(i.id, { signal: i.signal, in_queue: i.in_queue })} title={i.in_queue ? undefined : t("action.restore_hint", { what: i.signal === "not_interested" ? t("action.not_interested") : t("action.seen") })}>
                         {i.in_queue ? t("queue.remove") : t("action.restore")}
