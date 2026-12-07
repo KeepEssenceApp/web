@@ -6,7 +6,7 @@
 // was put away is answered much later or never, and "pressed again" is told at the press, not by the answer.
 // `e2e/notify-stopped.spec.ts` (12 to 12f) has the same on a page, with a stand-in for the browser; the browser cases
 // do not run in CI, these do.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
 import type { Device } from "../src/types";
@@ -18,7 +18,11 @@ describe("the browser's question at a press", () => {
   let asks = 0;
   let push: typeof import("../src/push");
 
+  // A first press starts a clock (`NOT_YET_MS`, see `tests/push-front.test.ts`): it is not left running past a case.
+  afterEach(() => vi.useRealTimers());
+
   beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const kept = new Map<string, string>();
     asks = 0;
     // A browser that says "not asked" and never answers its question.
@@ -65,7 +69,7 @@ describe("the browser's question at a press", () => {
     expect(hook).toContain("askAndSubscribe(device, place)");
     expect(hook).not.toMatch(/\bawait\b|\.then\(|setBusy|useState/);
     // The buttons wait only while a press is subscribing and handing in.
-    expect(hook).toContain("useLive(settling)");
+    expect(hook).toContain("useStore(settling)");
   });
 
   it("what an earlier version wrote after its one question is not in the code any more", () => {
@@ -75,8 +79,28 @@ describe("the browser's question at a press", () => {
 
 describe("the words that go with it", () => {
   it("not on yet is one sentence pair, with nothing about closing the page", () => {
-    expect(zh["notify.not_on_yet"]).toBe("还没开成。浏览器会弹出一个框问你，点允许才算开。");
-    expect(en["notify.not_on_yet"]).toBe("Not on yet. Your browser should ask for permission. Choose Allow to finish.");
+    expect(zh["notify.not_on_yet"]).toBe("还没开成。浏览器要是问你，点允许才算开。");
+    expect(en["notify.not_on_yet"]).toBe("Not on yet. If your browser asks, choose Allow to finish.");
+    // "Back on" is said to a device that never had them on too: the English does not say "back" (user experience,
+    // 2026-12-07); the Chinese is the one sentence it was.
+    expect(en["notify.back_on"]).toBe("Notifications are on.");
+    expect(zh["notify.back_on"]).toBe("通知接上了。");
+    expect(Object.values(en).filter((words) => /\bback on\b/i.test(words))).toEqual([en["notify.reopen"]]);
+    // A device that never had them on is not told they were "turned off" when the browser does not allow them.
+    expect(zh["notify.off_here_never"]).toBe("这台设备没开通知。想开，要去浏览器的设置里打开，这里替你开不了。");
+    expect(en["notify.off_here_never"]).toBe("Notifications aren't on for this device. To turn them on, you'll need to do it in your browser settings — we can't do it from here.");
+    expect(zh["notify.off_here"]).toBe("这台设备的通知被关掉了。要在浏览器的设置里打开，这里替你开不了。");
+    const page = read("src/pages/AssistantsPage.tsx");
+    expect(page).toContain('? t(stopped ? "notify.off_here" : "notify.off_here_never")');
+    // The strip is only for a device that had them on: its first sentence is the one from before.
+    expect(read("src/components/NotifyStrip.tsx")).toContain('return [t("notify.off_here"), ');
+    expect(read("src/components/NotifyStrip.tsx")).not.toContain("off_here_never");
+    // On a computer the strip's sentence is as wide as its words, so that the button follows it; at phone width it
+    // keeps the first line, as it did.
+    const css = read("src/styles/app.css");
+    expect(css).toContain(".notify-strip-text { flex: 1 1 260px; min-width: 0; margin: 0; }");
+    expect(css).toMatch(/@media \(min-width: 761px\) \{\n  \.notify-strip-text \{ flex: 0 1 auto; \}\n\}/);
+    expect(css).toMatch(/@media \(max-width: 760px\) \{[\s\S]*?\.notify-strip \{ padding: 10px 16px; \}/);
     expect(Object.keys(zh)).not.toContain("notify.not_on_yet_reopen");
     expect(Object.keys(en)).not.toContain("notify.not_on_yet_reopen");
   });
