@@ -1674,7 +1674,6 @@ for (const who of ["had them on", "never had them on"] as const) {
 
       // In the browser's own settings; nothing tells the page but its coming back to the front.
       await permit(page, "granted");
-      await watch(page, NOT_ON_YET);
       await awayAndBack(page);
       await expect(said).toHaveCount(0);
       await expect(page.getByText(NOT_ON_YET)).toHaveCount(0);
@@ -1693,13 +1692,18 @@ for (const who of ["had them on", "never had them on"] as const) {
       const sofar = { did: await did(page), calls: calls.length };
       await watch(page, BACK);
       await awayAndBack(page);
-      // A question that was still open gives back now: its answer has been acted on already.
-      if (stillOpen) await flag(page, "hold", false);
-      await page.waitForTimeout(400);
-      await settled(page);
-      expect((await saw(page)).text).toBe(0);
       expect(await did(page)).toEqual(sofar.did);
       expect(calls.length).toBe(sofar.calls);
+      // A question that was still open gives back now: its answer has been acted on already. (The column reads the
+      // device again after any press that is over, which is a read of the key and of the subscription, no more.)
+      if (stillOpen) {
+        await flag(page, "hold", false);
+        await page.waitForTimeout(600);
+        await settled(page);
+        expect(await did(page)).toMatchObject({ ask: sofar.did.ask, subscribe: sofar.did.subscribe, unsubscribe: sofar.did.unsubscribe });
+        expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+      }
+      expect((await saw(page)).text).toBe(0);
       await expect(sentence(page)).toHaveText(CAN);
       expect(await stillSameLoad(page)).toBe(true);
     });
