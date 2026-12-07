@@ -1,0 +1,291 @@
+{
+  "source": {
+    "commit": "9b34a322dcd83c5b362da044a67e50fc72f4cab4",
+    "file": "evidence/211-measurements.json",
+    "record": "en-account"
+  },
+  "observedAt": "2026-12-07T18:30:08.677Z",
+  "testedCommit": "2966f99caca07f52e1ec5b919026abd1c5edb438",
+  "browserVersion": "Chrome/158.0.8127.108",
+  "coordinateUnit": "CSS px",
+  "renderedFonts": {
+    "method": "CDP CSS.getPlatformFontsForNode (Rendered Fonts)",
+    "tabs": [
+      {
+        "tab": "Assistants",
+        "fonts": [
+          {
+            "familyName": "Roboto",
+            "postScriptName": "Roboto-Regular",
+            "isCustomFont": false,
+            "glyphCount": 20
+          }
+        ]
+      },
+      {
+        "tab": "Rules",
+        "fonts": [
+          {
+            "familyName": "Roboto",
+            "postScriptName": "Roboto-Regular",
+            "isCustomFont": false,
+            "glyphCount": 10
+          }
+        ]
+      },
+      {
+        "tab": "Devices",
+        "fonts": [
+          {
+            "familyName": "Roboto",
+            "postScriptName": "Roboto-Regular",
+            "isCustomFont": false,
+            "glyphCount": 14
+          }
+        ]
+      },
+      {
+        "tab": "My calendar",
+        "fonts": [
+          {
+            "familyName": "Roboto",
+            "postScriptName": "Roboto-Regular",
+            "isCustomFont": false,
+            "glyphCount": 22
+          }
+        ]
+      },
+      {
+        "tab": "Notifications",
+        "fonts": [
+          {
+            "familyName": "Roboto",
+            "postScriptName": "Roboto-Regular",
+            "isCustomFont": false,
+            "glyphCount": 24
+          }
+        ]
+      },
+      {
+        "tab": "Account",
+        "fonts": [
+          {
+            "familyName": "Roboto",
+            "postScriptName": "Roboto-Regular",
+            "isCustomFont": false,
+            "glyphCount": 14
+          }
+        ]
+      }
+    ]
+  },
+  "horizontalSwipe": {
+    "tabOrder": [
+      "Assistants",
+      "Rules",
+      "Devices",
+      "My calendar",
+      "Notifications",
+      "Account"
+    ],
+    "before": {
+      "tabBarScrollLeft": 0,
+      "pageScrollX": 0,
+      "tabsLeft": [
+        16,
+        110.02604675292969,
+        168.11459350585938,
+        242.39584350585938,
+        16,
+        126.15104675292969
+      ]
+    },
+    "after": {
+      "tabBarScrollLeft": 0,
+      "pageScrollX": 0,
+      "tabsLeft": [
+        16,
+        110.02604675292969,
+        168.11459350585938,
+        242.39584350585938,
+        16,
+        126.15104675292969
+      ]
+    }
+  },
+  "englishTabTaps": {
+    "accountBaseline": [
+      {
+        "text": "Assistants",
+        "left": 16,
+        "top": 76
+      },
+      {
+        "text": "Rules",
+        "left": 110.02604675292969,
+        "top": 76
+      },
+      {
+        "text": "Devices",
+        "left": 168.11459350585938,
+        "top": 76
+      },
+      {
+        "text": "My calendar",
+        "left": 242.39584350585938,
+        "top": 76
+      },
+      {
+        "text": "Notifications",
+        "left": 16,
+        "top": 118.59896087646484
+      },
+      {
+        "text": "Account",
+        "left": 126.15104675292969,
+        "top": 118.59896087646484
+      }
+    ],
+    "routeReadbacks": [
+      {
+        "path": "/assistants",
+        "rows": [
+          {
+            "top": 76,
+            "tabs": [
+              "Assistants",
+              "Rules",
+              "Devices",
+              "My calendar"
+            ]
+          },
+          {
+            "top": 118.59896087646484,
+            "tabs": [
+              "Notifications",
+              "Account"
+            ]
+          }
+        ],
+        "firstRowSpare": 13.682281494140625,
+        "positionsMatch": true
+      },
+      {
+        "path": "/assistants/rules",
+        "rows": [
+          {
+            "top": 76,
+            "tabs": [
+              "Assistants",
+              "Rules",
+              "Devices",
+              "My calendar"
+            ]
+          },
+          {
+            "top": 118.59896087646484,
+            "tabs": [
+              "Notifications",
+              "Account"
+            ]
+          }
+        ],
+        "firstRowSpare": 13.682281494140625,
+        "positionsMatch": true
+      },
+      {
+        "path": "/assistants/devices",
+        "rows": [
+          {
+            "top": 76,
+            "tabs": [
+              "Assistants",
+              "Rules",
+              "Devices",
+              "My calendar"
+            ]
+          },
+          {
+            "top": 118.59896087646484,
+            "tabs": [
+              "Notifications",
+              "Account"
+            ]
+          }
+        ],
+        "firstRowSpare": 13.682281494140625,
+        "positionsMatch": true
+      },
+      {
+        "path": "/assistants/calendar",
+        "rows": [
+          {
+            "top": 76,
+            "tabs": [
+              "Assistants",
+              "Rules",
+              "Devices",
+              "My calendar"
+            ]
+          },
+          {
+            "top": 118.59896087646484,
+            "tabs": [
+              "Notifications",
+              "Account"
+            ]
+          }
+        ],
+        "firstRowSpare": 13.682281494140625,
+        "positionsMatch": true
+      },
+      {
+        "path": "/assistants/notify",
+        "rows": [
+          {
+            "top": 76,
+            "tabs": [
+              "Assistants",
+              "Rules",
+              "Devices",
+              "My calendar"
+            ]
+          },
+          {
+            "top": 118.59896087646484,
+            "tabs": [
+              "Notifications",
+              "Account"
+            ]
+          }
+        ],
+        "firstRowSpare": 13.682281494140625,
+        "positionsMatch": true
+      },
+      {
+        "path": "/assistants/account",
+        "rows": [
+          {
+            "top": 76,
+            "tabs": [
+              "Assistants",
+              "Rules",
+              "Devices",
+              "My calendar"
+            ]
+          },
+          {
+            "top": 118.59896087646484,
+            "tabs": [
+              "Notifications",
+              "Account"
+            ]
+          }
+        ],
+        "firstRowSpare": 13.682281494140625,
+        "positionsMatch": true
+      }
+    ],
+    "perRouteTabCoordinatesSaved": false
+  }
+}

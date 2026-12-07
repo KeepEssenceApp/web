@@ -10,13 +10,13 @@ Galaxy S23 真机（SM-S911B，Android 17），Chrome 普通标签页，竖屏�
 | [中文点按「账户」](211-zh-account.png) | 助手 30.4010、规则 30.4010、设备 30.4010、我的月历 60.8021、通知 30.4010、账户 30.4010 | 6 | 25.1927 | 360 | 328 / 328 | `2966f99caca07f52e1ec5b919026abd1c5edb438` | 通过 |
 | [英文「账户」](211-en-account.png) | Assistants 76.0260、Rules 40.0885、Devices 56.2812、My calendar 87.9219、Notifications 92.1510、Account 59.6667 | 4+2 | 13.6823 | 360 | 328 / 328 | `2966f99caca07f52e1ec5b919026abd1c5edb438` | 通过 |
 
-首行余量为标签栏内容区右边界减去首行最右标签右边界。[逐标签 DOMRect、滑动和切页读数](211-measurements.json)
+首行余量为标签栏内容区右边界减去首行最右标签右边界。[三张截图对应的逐标签 DOMRect](211-measurements.json)
 
-Chrome DevTools Rendered Fonts 读回英文六标签的实际字体为 `Roboto-Regular`。
+Chrome DevTools Rendered Fonts 读回英文六标签的实际字体为 `Roboto-Regular`。[六个标签的字体原始读数](211-english-readbacks.json)
 
-在英文标签栏横划后，标签栏 `scrollLeft` 和页面 `scrollX` 均为 0，六个标签的横坐标一致。
+英文标签栏横划前后，标签栏 `scrollLeft` 和页面 `scrollX` 均为 0，六个标签的横坐标一致。[横划前后的滚动读数和各标签横坐标](211-english-readbacks.json)
 
-英文依次点六个标签，六次读回都保持四加二，所有标签的 `left`、`top` 与首张英文截图一致。
+英文依次点六个标签，六次均记录了四加二的行布局和坐标比对结果 `positionsMatch: true`。每次点按后各标签独立的 `left`、`top` 原始读数没留。中文留有直达设置和点按「账户」两次记录。[英文账户基准坐标和六次点按记录](211-english-readbacks.json)
 
 英文截图后，用设置 › 账户 › 语言切回中文。页面 `zh-Hans`、语言控件 `zh`、测试账户持久设置 `zh` 均已读回。
 
