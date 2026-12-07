@@ -86,7 +86,7 @@ function payload(event) {
 function card(data) {
   const body = data.message || data.body || "";
   const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : data.item_id ? `/item/${encodeURIComponent(data.item_id)}` : "/";
-  // The title line is the item's own title when the core sends one. For several items it sends none; a core from before never does.
+  // The title line is the heading line the core sends, when it sends one. For several items it sends none; a core from before never does.
   const title = typeof data.title === "string" && data.title.trim() ? data.title : "KeepEssence";
   return [title, { body, icon: "/icons/icon-512.png", tag: "ke-ready", data: { url: body ? url : "/" } }];
 }
