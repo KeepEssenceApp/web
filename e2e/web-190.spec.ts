@@ -2,7 +2,7 @@
 // Before: the six tabs were one row that scrolled sideways with its scrollbar hidden. In English on a phone the row
 // ended in the middle of "Notifications", "Account" was off the screen, and nothing said there was more to the right.
 // Now what does not fit on one line goes on to the next. These cases measure boxes; none of them looks at a picture.
-//   1. Chinese and English, at a Pixel 7's width and at 320 px, on each of the six pages, opened by its address and
+//   1. Chinese and English, at a Pixel 7's width, at 360 px and at 320 px, on each of the six pages, opened by its address and
 //      reached by pressing its tab: every tab's box is whole inside the bar's box and inside the screen, a press at its
 //      middle lands on it, and neither the bar nor the page can be moved sideways. Nothing between a tab and the body
 //      scrolls on its own, so e2e/overflow.spec.ts (W14) measures the tabs like everything else.
@@ -18,8 +18,21 @@
 //   6. The current page's tab: weight, colour and the line under its word are computed as they were. On the bar's
 //      last line that line is cut as it was: the bar's lower edge takes its lower pixel, so the bar's own line shows
 //      under the current page's tab too. (While the bar scrolled, its edge cut everything that reached past it.)
+//   7. Chinese at 360 px, a common Android phone's width: all six tabs stand on one line, on each of the six pages,
+//      opened by its address and reached by pressing its tab (web#202). With the tabs 22 px apart the six words need
+//      334 px where a character is 16 px wide, and the bar there is 328 px, so the last tab stood on a line of its
+//      own; from 346 to 365 px the tabs stand 18 px apart (314 px). Below 346 px and from 366 px they stand 22 px
+//      apart as they were: that is measured as the distance between two tabs on one line, on both sides of both ends
+//      of that range, which holds in any typeface.
+//   8. Every pixel from 300 to 370 px, on each of the six pages, set against the same bar with its tabs put 22 px
+//      apart for a moment, in the same browser (web#202). Outside 346–365 px the two are the same, box for box. From
+//      346 to 365 px: no tab stands a line lower than at 22 px, every tab stands on the same line on all six pages,
+//      nothing moves sideways and no tab is outside the bar; in Chinese all six stand on one line from 347 px (at
+//      346 px they fit with nothing to spare where a character is 16 px wide, so that one width is not held to it).
+//      How the English words split between 346 and 365 px is not said by any case: it goes by the typeface (four
+//      and two in Roboto, an Android phone's, and in a Mac's own; three and three in Liberation Sans).
 // "As it was" is measured, not remembered. How wide a word is depends on the typeface, so numbers read on one machine
-// hold only there. WAS below is the rules the bar had before this change (src/styles/app.css on main 9147917), written
+// hold only there. WAS below is the rules the bar had before this change (src/styles/app.css on main 6732be59), written
 // out; a copy of the bar made from them stands in the bar's place for a moment and is measured in the same browser.
 // The numbers read on the machine this was written on are in the pull request.
 // Synthetic data only (the fake core's seed).
@@ -37,8 +50,17 @@ const PAGES = [
   { path: "/assistants/notify", zh: "通知", en: "Notifications" },
   { path: "/assistants/account", zh: "账户", en: "Account" },
 ];
-/** A Pixel 7 (the phone project's own width) and the narrowest phone. */
-const PHONE_WIDTHS = [412, 320];
+/** A Pixel 7 (the phone project's own width), a common narrower phone, and the narrowest phone. */
+const PHONE_WIDTHS = [412, 360, 320];
+/** From NARROW_FROM to NARROW_UP_TO px the tabs stand NARROW px apart; below and above, APART px, as they always did (web#202). */
+const NARROW_FROM = 346;
+const NARROW_UP_TO = 365;
+const NARROW = 18;
+const APART = 22;
+const narrow = (width: number) => width >= NARROW_FROM && width <= NARROW_UP_TO;
+/** The widths looked at one pixel at a time (guard 8): from well below that range to a little above it. */
+const SWEEP_FROM = 300;
+const SWEEP_TO = 370;
 
 /** The rules before this change: `row` below 1100 px, `list` from 1100 px (inside the list column of a wide screen). */
 const WAS = {
@@ -91,6 +113,9 @@ interface Look {
 }
 /** The bar's size and each tab's place in it, counted from the bar's top left corner. */
 interface Shape { width: number; height: number; tabs: Box[]; }
+/** Guard 8: the bar as it stands, and as it stands with its tabs put APART px apart. */
+interface Stand extends Shape { scrollWidth: number; clientWidth: number; lines: number[]; }
+interface Both { window: number; docWidth: number; now: Stand; apart: Stand; }
 
 async function look(page: Page): Promise<Look> {
   return page.evaluate(async () => {
@@ -216,6 +241,35 @@ async function sameShape(page: Page, kind: Kind, where: string) {
   });
 }
 
+/** Reads the bar as it stands, then with its tabs put APART px apart (on the bar itself, for the length of this
+    reading), and puts it back. Reading a box makes the browser lay the page out again, so no wait is needed between. */
+async function both(page: Page): Promise<Both> {
+  return page.evaluate(async (apart) => {
+    await document.fonts.ready;
+    await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+    const bar = document.querySelector<HTMLElement>("nav.tabs")!;
+    const stand = () => {
+      const at = bar.getBoundingClientRect();
+      const links = [...bar.querySelectorAll("a")];
+      const tops = [...new Set(links.map((a) => Math.round(a.getBoundingClientRect().top)))].sort((a, b) => a - b);
+      const boxes = links.map((a) => a.getBoundingClientRect());
+      return {
+        width: at.width,
+        height: at.height,
+        scrollWidth: bar.scrollWidth,
+        clientWidth: bar.clientWidth,
+        tabs: boxes.map((r) => ({ left: r.left - at.left, right: r.right - at.left, top: r.top - at.top, bottom: r.bottom - at.top })),
+        lines: boxes.map((r) => tops.indexOf(Math.round(r.top))),
+      };
+    };
+    const now = stand();
+    bar.style.columnGap = `${apart}px`;
+    const then = stand();
+    bar.style.columnGap = "";
+    return { window: window.innerWidth, docWidth: document.documentElement.scrollWidth, now, apart: then };
+  }, APART);
+}
+
 /** Guard 1, and the line under the bar: it is under the last line of tabs and nowhere else. */
 function whole(l: Look, where: string) {
   expect(l.tabs.length, where).toBe(6);
@@ -264,6 +318,8 @@ function marked(l: Look, label: string, where: string) {
 
 const linesOf = (l: Look) => l.tabs.map((t) => t.line);
 const widthsOf = (l: Look) => l.tabs.map((t) => t.right - t.left);
+/** How far apart two tabs stand: from the right edge of each tab to the left edge of the next one on its line. */
+const gapsOf = (l: Look) => l.tabs.slice(1).flatMap((t, i) => (t.line === l.tabs[i].line ? [t.left - l.tabs[i].right] : []));
 
 /** Guard 2: every tab stands on the line, and is as wide, as on the page looked at first. */
 function unmoved(l: Look, first: Look, where: string) {
@@ -284,7 +340,13 @@ for (const lang of ["zh", "en"] as Lang[]) {
     test.beforeEach(async ({ request }) => reset(request, lang === "en" ? { account_lang: "en" } : {}));
 
     for (const width of PHONE_WIDTHS) {
-      test(`web#190: ${name} at ${width} px, each page opened by its address — all six tabs are whole inside the bar and the screen, nothing moves sideways, and every tab is on the same line and as wide on all six pages`, async ({ page }, info) => {
+      // Guard 7: Chinese at 360 px is one line.
+      const oneLine = lang === "zh" && width === 360;
+      const onOneLine = (l: Look, where: string) => {
+        if (oneLine) expect(linesOf(l), `${where}: all six on one line`).toEqual([0, 0, 0, 0, 0, 0]);
+      };
+
+      test(`web#190: ${name} at ${width} px, each page opened by its address — all six tabs are whole inside the bar and the screen, nothing moves sideways, and every tab is on the same line and as wide on all six pages${oneLine ? "; all six stand on one line" : ""}`, async ({ page }, info) => {
         test.skip(info.project.name !== "phone", "the phone");
         await phone(page, width);
         await signIn(page, "/assistants");
@@ -298,12 +360,13 @@ for (const lang of ["zh", "en"] as Lang[]) {
           expect(l.tabs.map((t) => t.text)).toEqual(PAGES.map((x) => x[lang]));
           whole(l, where);
           marked(l, p[lang], where);
+          onOneLine(l, where);
           first ??= l;
           unmoved(l, first, where);
         }
       });
 
-      test(`web#190: ${name} at ${width} px, each page reached by pressing its tab — the press leads to the page, the tabs stay where they were, and the keyboard reaches each of the six`, async ({ page }, info) => {
+      test(`web#190: ${name} at ${width} px, each page reached by pressing its tab — the press leads to the page, the tabs stay where they were, and the keyboard reaches each of the six${oneLine ? "; all six stand on one line" : ""}`, async ({ page }, info) => {
         test.skip(info.project.name !== "phone", "the phone");
         await phone(page, width);
         await signIn(page, "/assistants");
@@ -318,6 +381,7 @@ for (const lang of ["zh", "en"] as Lang[]) {
           const where = `${p.path} after a press, at ${width} px`;
           whole(l, where);
           marked(l, p[lang], where);
+          onOneLine(l, where);
           unmoved(l, first, where);
         }
         // The keyboard: from the first tab, Tab goes to each of the others in turn, and Enter opens the one in focus.
@@ -332,6 +396,81 @@ for (const lang of ["zh", "en"] as Lang[]) {
         }
       });
     }
+
+    test(`web#190: ${name}, how far apart the tabs stand — ${NARROW} px from ${NARROW_FROM} to ${NARROW_UP_TO} px, and ${APART} px, as they were, below ${NARROW_FROM} px and from ${NARROW_UP_TO + 1} px`, async ({ page }, info) => {
+      test.skip(info.project.name !== "phone", "the phone");
+      await signIn(page, "/assistants");
+      await expect(current(page)).toHaveText(PAGES[0][lang]);
+      // Both sides of both widths where it changes, then the widths the other cases stand on.
+      for (const width of [NARROW_FROM - 1, NARROW_FROM, NARROW_UP_TO, NARROW_UP_TO + 1, ...PHONE_WIDTHS]) {
+        await phone(page, width);
+        const l = await look(page);
+        const where = `${PAGES[0].path} at ${width} px`;
+        expect(l.window.width, where).toBe(width);
+        const gaps = gapsOf(l);
+        // At least the first two tabs share a line at every one of these widths.
+        expect(gaps.length, `${where}: tabs that stand beside each other`).toBeGreaterThan(0);
+        for (const gap of gaps) expect(gap, `${where}: from one tab to the next`).toBeCloseTo(narrow(width) ? NARROW : APART, 2);
+      }
+    });
+
+    test(`web#190: ${name}, every pixel from ${SWEEP_FROM} to ${NARROW_FROM - 1} px and from ${NARROW_UP_TO + 1} to ${SWEEP_TO} px, on each of the six pages — the bar and every tab stand, box for box, where they stand with the tabs ${APART} px apart`, async ({ page }, info) => {
+      test.skip(info.project.name !== "phone", "the phone");
+      test.setTimeout(180_000);
+      await signIn(page, "/assistants");
+      for (const p of PAGES) {
+        await page.goto(p.path);
+        await expect(current(page)).toHaveText(p[lang]);
+        for (let width = SWEEP_FROM; width <= SWEEP_TO; width++) {
+          if (narrow(width)) continue;
+          await phone(page, width);
+          const b = await both(page);
+          const where = `${p.path} at ${width} px`;
+          expect(b.window, where).toBe(width);
+          expect(b.now.tabs.length, where).toBe(6);
+          expect(b.now.width, `${where}: the bar's width`).toBeCloseTo(b.apart.width, 2);
+          expect(b.now.height, `${where}: the bar's height`).toBeCloseTo(b.apart.height, 2);
+          b.now.tabs.forEach((t, i) => {
+            for (const side of ["left", "right", "top", "bottom"] as const) expect(t[side], `${where}: tab ${i + 1}'s ${side} edge`).toBeCloseTo(b.apart.tabs[i][side], 2);
+          });
+        }
+      }
+    });
+
+    test(`web#190: ${name}, every pixel from ${NARROW_FROM} to ${NARROW_UP_TO} px, on each of the six pages — no tab stands a line lower than with the tabs ${APART} px apart, every tab is on the same line on all six pages, nothing moves sideways and no tab is outside the bar${lang === "zh" ? `; from ${NARROW_FROM + 1} px all six stand on one line` : ""}`, async ({ page }, info) => {
+      test.skip(info.project.name !== "phone", "the phone");
+      test.setTimeout(180_000);
+      await signIn(page, "/assistants");
+      /** The line each tab stands on, on the page looked at first, by width. */
+      const first = new Map<number, number[]>();
+      for (const p of PAGES) {
+        await page.goto(p.path);
+        await expect(current(page)).toHaveText(p[lang]);
+        for (let width = NARROW_FROM; width <= NARROW_UP_TO; width++) {
+          await phone(page, width);
+          const b = await both(page);
+          const where = `${p.path} at ${width} px`;
+          expect(b.window, where).toBe(width);
+          const lines = b.now.lines;
+          expect(lines.length, where).toBe(6);
+          // Not more lines than with the tabs APART px apart, and no tab lower than it stands then.
+          expect(Math.max(...lines), `${where}: the bar has no more lines than with the tabs ${APART} px apart`).toBeLessThanOrEqual(Math.max(...b.apart.lines));
+          lines.forEach((line, i) => expect(line, `${where}: tab ${i + 1} stands no lower than with the tabs ${APART} px apart`).toBeLessThanOrEqual(b.apart.lines[i]));
+          // The same line on every page. Which line that is, is not said: in English it goes by the typeface.
+          if (!first.has(width)) first.set(width, lines);
+          expect(lines, `${where}: the line each tab stands on, as on ${PAGES[0].path}`).toEqual(first.get(width));
+          // Nothing moves sideways, and no tab is outside the bar.
+          expect(b.now.scrollWidth, `${where}: the bar is no wider inside than it shows`).toBeLessThanOrEqual(b.now.clientWidth);
+          expect(b.docWidth, `${where}: the page is no wider than the screen`).toBeLessThanOrEqual(width);
+          b.now.tabs.forEach((t, i) => {
+            expect(t.left, `${where}: tab ${i + 1} starts inside the bar`).toBeGreaterThanOrEqual(-0.01);
+            expect(t.right, `${where}: tab ${i + 1} ends inside the bar`).toBeLessThanOrEqual(b.now.width + 0.01);
+          });
+          // Chinese: one line. Not at NARROW_FROM itself, where the six fit with nothing to spare.
+          if (lang === "zh" && width > NARROW_FROM) expect(lines, `${where}: all six on one line`).toEqual([0, 0, 0, 0, 0, 0]);
+        }
+      }
+    });
 
     test(`web#190: ${name} on a computer is as it was — at 1280 px the sections are a list, one under the other, at 800 px a row, and each has the shape the rules before gave it`, async ({ page }, info) => {
       test.skip(info.project.name !== "desktop", "the computer");

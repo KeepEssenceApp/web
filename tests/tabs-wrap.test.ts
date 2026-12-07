@@ -13,6 +13,34 @@ describe("the settings' tab bar", () => {
     expect(css).toMatch(/^\.tabs \{ display: flex; flex-wrap: wrap; gap: 0 22px; border-bottom: 1px solid var\(--ke-line\); overflow-y: clip; \}$/m);
   });
 
+  it("stands the tabs 18 px apart from 346 to 365 px, and changes nothing else there, nothing below 346 px and nothing from 366 px (web#202)", () => {
+    // Chinese at 360 px: six words of 224 px and five gaps. At 22 px that is 334 px in a bar of 328 px, and the last
+    // tab stood on a line of its own; at 18 px it is 314 px, with 14 px to spare. 314 px is the bar of a window 346 px
+    // wide: narrower than that the closer gap does not buy one line, so the rule does not reach there.
+    const block = "\n@media (min-width: 346px) and (max-width: 365.98px) {\n  .tabs { column-gap: 18px; }\n}\n";
+    expect(css.split(block).length, "written once, in a block of its own").toBe(2);
+    // It stands after the bar's own rule: the same selector, so the later one is the one that holds.
+    expect(css.indexOf(block)).toBeGreaterThan(css.indexOf("\n.tabs { display: flex; flex-wrap: wrap; gap: 0 22px;"));
+    // That block holds this one rule, and no other rule says how far apart the tabs stand: the bar's own, this one,
+    // and the list of a wide screen.
+    expect(rules.filter((rule) => /gap\s*:/.test(rule)).map((rule) => rule.trim())).toEqual([
+      ".tabs { display: flex; flex-wrap: wrap; gap: 0 22px; border-bottom: 1px solid var(--ke-line); overflow-y: clip; }",
+      ".tabs { column-gap: 18px; }",
+      ".split-list .tabs { flex-direction: column; gap: 0; border-bottom: 0; overflow: visible; }",
+    ]);
+    // Of the blocks that hold only for some widths, two say a gap for the tabs: this one, with both of its ends
+    // said, and the wide screen's list. So nothing reaches the tabs' gap below 346 px, or from 366 px to 1099 px.
+    // (A block written on one line ends with that line; one whose first line ends in "{" ends at the next "}" in column 1.)
+    const blocks = css.split("\n@media ").slice(1).map((text) => {
+      const line = text.slice(0, text.indexOf("\n"));
+      return line.endsWith("{") ? text.slice(0, text.indexOf("\n}\n")) : line;
+    });
+    expect(blocks.filter((text) => /(^|\s)\.tabs\b[^{]*\{[^}]*gap\s*:/.test(text)).map((text) => text.split(" {")[0])).toEqual([
+      "(min-width: 346px) and (max-width: 365.98px)",
+      "(min-width: 1100px)",
+    ]);
+  });
+
   it("keeps room, on a phone, for each tab's word in the weight the current page's tab has: a tab is as wide on every page", () => {
     // The phone's rules are the one block that starts at "@media (max-width: 760px) {" and ends at the next "}" in column 1.
     const from = css.indexOf("\n@media (max-width: 760px) {\n");
@@ -49,7 +77,7 @@ describe("the settings' tab bar", () => {
   });
 
   it("has no other rule, and none for one language", () => {
-    expect(rules.length).toBe(7);
+    expect(rules.length).toBe(8);
     expect(rules.some((rule) => /:lang\(/.test(rule))).toBe(false);
   });
 

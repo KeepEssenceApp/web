@@ -549,6 +549,17 @@ a.cal-day:hover { border-color: var(--ke-text); }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 22px; border-bottom: 1px solid var(--ke-line); overflow-y: clip; }
 .tabs a { padding: 8px 0; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--ke-text-2); white-space: nowrap; }
 .tabs a[aria-current="page"] { color: var(--ke-text); font-weight: 600; border-bottom-color: var(--ke-text); }
+/* On phones from 346 to 365 px wide the tabs stand 18 px apart and not 22: the six Chinese words (224 px where a
+   character is 16 px wide) with five gaps then need 314 px, so at 360 px, a common Android phone's width, the last tab
+   no longer drops to a line of its own, and there are 14 px to spare for a typeface whose characters are a little
+   wider (web#202).
+   Below 346 px and from 366 px nothing is changed. 346 px is where the six Chinese words begin to fit one line at
+   18 px: narrower than that a closer gap does not buy a line, so the tabs stand as they did (at 320 px too).
+   Not by language: between 346 and 365 px the English words stand 4 px closer too, which can only keep a tab on its
+   line or bring it up a line. How the English words split there goes by the phone's typeface; no rule here says. */
+@media (min-width: 346px) and (max-width: 365.98px) {
+  .tabs { column-gap: 18px; }
+}
 .rows > li, .rows > label { padding: 14px 0; border-top: 1px solid var(--ke-line); }
 /* An assistant's row opens in place: a small mark at its left turns when it is open. */
 .about-row > summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style: none; }
