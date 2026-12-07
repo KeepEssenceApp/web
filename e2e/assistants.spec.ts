@@ -176,15 +176,17 @@ test("W5: my calendar: off by default, on, copy, look, rotate", async ({ page, c
 
 test("W5: notifications: one switch; the browser is asked only after Notify me, and a browser that said no is not asked again", async ({ page, request }) => {
   await page.addInitScript(() => {
-    // A browser that has not been asked yet, and whose user then says no.
+    // A browser that has not been asked yet, and whose user then says no. What it was told it keeps over a reload, as a
+    // browser does (the page no longer remembers on its own that it asked: it goes by what the browser says).
     const w = window as unknown as { asks: number; perm: NotificationPermission };
     w.asks = 0;
-    w.perm = "default";
+    w.perm = (localStorage.getItem("__w5.perm") as NotificationPermission | null) ?? "default";
     if ("Notification" in window) {
       Object.defineProperty(Notification, "permission", { get: () => w.perm });
       Notification.requestPermission = async () => {
         w.asks++;
         w.perm = "denied";
+        localStorage.setItem("__w5.perm", "denied");
         return "denied";
       };
     }
