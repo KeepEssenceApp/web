@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { InstallSection } from "../components/InstallEntry";
-import { ConnectButton, NotOnYet, offSentences, useTurnOn } from "../components/NotifyStrip";
+import { ConnectButton, NotOnYet, offSentences, settingsSentence, useTurnOn } from "../components/NotifyStrip";
 import { PageHead } from "../components/Shell";
 import { Split, opens } from "../components/Split";
 import { StorageUsed } from "../components/StorageUsed";
@@ -848,9 +848,9 @@ function Notify() {
             : registered
               ? t("notify.can")
               : staysOff
-                ? t("notify.stays_off")
+                ? settingsSentence("notify.stays_off")
                 : off
-                  ? t(stopped ? "notify.off_here" : "notify.off_here_never")
+                  ? settingsSentence(stopped ? "notify.off_here" : "notify.off_here_never")
                   : oneMore
                     ? t("notify.one_more")
                     : again

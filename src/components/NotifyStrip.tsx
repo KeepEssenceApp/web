@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 import { lang, t } from "../i18n";
 import { say, sayError } from "../lib";
 import { howToHere } from "../notify-how";
+import { settingsKeyHere, type SettingsSentence } from "../notify-settings";
 import { StillOnItsWay, askAndSubscribe, broken, decline, hush, pressed, saidAt, settling, type Place } from "../push";
 import { session } from "../session";
 import { useStore } from "../store";
@@ -14,7 +15,15 @@ export function Sentences({ parts }: { parts: string[] }) {
 }
 
 /**
- * What is said when the browser does not allow notifications: that they are off and where they are turned on;
+ * One of the three sentences that send the user to "the settings", in the wording for this page as it runs now: the
+ * browser's settings, or, in the installed copy on a phone or a tablet, nobody's by name (`notify-settings.ts`, the
+ * one place that chooses). The strip and Notifications say these three through here and in no other way.
+ */
+export const settingsSentence = (key: SettingsSentence): string => t(settingsKeyHere(key));
+
+/**
+ * What is said when the browser does not allow notifications: that they are off and where they are turned on (in
+ * whose settings, `settingsSentence` chooses: the installed copy on a phone does not name the browser's);
  * how to get there, for a browser that is known for sure (`notify-how.ts`); and what comes after:
  * - `reconnects`, for a device that had them on: they come back by themselves once they are allowed;
  * - `press`, for a device that never had them on, or whose user said "No thanks": nothing connects by itself for
@@ -22,7 +31,7 @@ export function Sentences({ parts }: { parts: string[] }) {
  */
 export function offSentences(then: "reconnects" | "press"): string[] {
   const how = howToHere(lang());
-  return [t("notify.off_here"), ...(how ? [how] : []), t(then === "reconnects" ? "notify.off_after" : "notify.off_then_press")];
+  return [settingsSentence("notify.off_here"), ...(how ? [how] : []), t(then === "reconnects" ? "notify.off_after" : "notify.off_then_press")];
 }
 
 /**
@@ -136,7 +145,7 @@ export function NotifyStrip() {
       ? [t(mine === "not_yet" ? "notify.not_on_yet" : "notify.stopped")]
       : says === "off"
         ? offSentences("reconnects")
-        : [t(says === "back" ? "notify.back_on" : says === "one_more" ? "notify.one_more" : "notify.stays_off")];
+        : [says === "back" ? t("notify.back_on") : says === "one_more" ? t("notify.one_more") : settingsSentence("notify.stays_off")];
   return (
     <div class="notify-strip" ref={box} role="region" aria-label={t("set.notify")} data-testid="notify-strip" data-says={says}>
       <p class="notify-strip-text" data-testid="notify-strip-text" aria-live="polite">

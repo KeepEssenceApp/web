@@ -13,6 +13,8 @@
 // Someone who told the browser no at a press and then turned notifications on in its settings is connected when the
 // page is back at the front, without another press, and told once (60 to 66, web#187). A press answered with allow in
 // the browser's box is told what came of it whichever the page reads first, the browser's word or the question (67).
+// The installed copy on a phone or a tablet does not say whose settings the three sentences send the user to (70 to
+// 74, web#188).
 //   - the browser says "not asked": the core is told to stop, once; the sentence and "Turn notifications back on". The
 //     press puts the browser's question, however often it was asked before;
 //   - the browser says "not allowed": the core is told to stop, once; where it has to be turned on, and no button. Once
@@ -2970,5 +2972,182 @@ test.describe("an iPhone, in a browser tab, in English", () => {
     await expect(steps(page).locator("li")).toHaveText(STEPS_EN);
     await expect(more(page)).toHaveText(["Your finished analyses are in Today."]);
     await numbered(page);
+  });
+});
+
+// ---- The installed copy on a phone or a tablet (the app opened from its icon) does not say whose settings they are
+// (web#188; user experience, 2026-12-07): the three sentences that say "browser settings" everywhere else say "this
+// device's settings" there, and that it is KeepEssence's notifications that are to be turned on. A browser tab on the
+// same device, and the installed window on a computer, read the sentences from before. Which it is goes by how the
+// page runs (`notify-settings.ts`): nothing is written down for it and not one call is made for it.
+// Installed is made as above (`iphoneWithout`): the browser says the page stands alone. The names have the shape these
+// browsers give; none was read off a real device, and what a real phone's settings list is not shown by this file.
+const INSTALLED = {
+  zh: {
+    off: "这台设备的通知被关掉了。要去这台设备的设置里，把 KeepEssence 的通知打开，这里替你开不了。",
+    offNever: "这台设备没开通知。想开，要去这台设备的设置里，把 KeepEssence 的通知打开，这里替你开不了。",
+    staysOff: "好，这台设备先不开通知。以后想开，去这台设备的设置里，把 KeepEssence 的通知打开。",
+    offAfter: OFF_AFTER,
+    offThenPress: OFF_THEN_PRESS,
+    tab: { off: OFF, offNever: OFF_NEVER, staysOff: STAYS_OFF },
+    me: "通知我",
+    gotIt: "知道了",
+  },
+  en: {
+    off: "Notifications are turned off on this device. You'll need to go to this device's settings and turn on notifications for KeepEssence — we can't do it from here.",
+    offNever: "Notifications aren't on for this device. To turn them on, you'll need to go to this device's settings and turn on notifications for KeepEssence — we can't do it from here.",
+    staysOff: "OK, notifications stay off on this device. To turn them on later, go to this device's settings and turn on notifications for KeepEssence.",
+    offAfter: "Once it's on, come back here and notifications will reconnect on their own.",
+    offThenPress: "Once it's on, come back here and choose Notify me.",
+    tab: {
+      off: "Notifications are turned off on this device. You'll need to turn them on in your browser settings — we can't do it from here.",
+      offNever: "Notifications aren't on for this device. To turn them on, you'll need to do it in your browser settings — we can't do it from here.",
+      staysOff: "OK, notifications stay off on this device. To turn them on later, you'll need to do it in your browser settings.",
+    },
+    me: "Notify me",
+    gotIt: "Got it",
+  },
+};
+const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+const IPHONE = inIphone("Version/18.5 Mobile/15E148 Safari/604.1");
+const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+/** The page says it runs as the installed app; `touchPoints` when the device's name alone does not tell what it is (an iPad that says it is a Mac). */
+const opensFromIcon = (context: BrowserContext, touchPoints?: number) =>
+  context.addInitScript((touch) => {
+    Object.defineProperty(Navigator.prototype, "standalone", { get: () => true });
+    if (touch !== undefined) Object.defineProperty(Navigator.prototype, "maxTouchPoints", { get: () => touch });
+  }, touchPoints);
+const inEnglish = (page: Page, lang: "zh" | "en") => (lang === "en" ? page.addInitScript(() => localStorage.setItem("ke.lang", "en")) : Promise.resolve());
+
+for (const lang of ["zh", "en"] as const) {
+  const w = INSTALLED[lang];
+  const o = WORDS_187[lang];
+
+  test.describe(`the installed copy on an Android phone (${lang})`, () => {
+    test.use({ userAgent: ANDROID });
+    test(`70 (${lang}). had them on, the browser not allowing them: the strip and the Notifications page say to turn KeepEssence's notifications on in this device's settings, not the browser's; what follows is as it was; not one call more than before`, async ({ page, context }, info) => {
+      await inEnglish(page, lang);
+      await opensFromIcon(context);
+      const { calls } = await before(page, context, stopped("denied"));
+      await openQuietly(page, "/");
+      await expect(stripText(page)).toHaveText(`${w.off}${lang === "en" ? " " : ""}${w.offAfter}`);
+      await expect(strip(page).getByRole("button")).toHaveText([w.gotIt]);
+      await expect(page.getByText(w.tab.off)).toHaveCount(0);
+      await shot(page, info, `70-installed-android-strip-off-${lang}`);
+      // Told to stop once, as in a tab; the wording asks nothing of the core and writes nothing of its own.
+      expect(count(calls, `DELETE ${PUSH}`)).toBe(1);
+      expect(count(calls, `PUT ${PUSH}`)).toBe(0);
+      expect(Object.keys(JSON.parse((await written(page))!)).sort()).toEqual(["device", "off", "told"]);
+      await toNotify(page);
+      await expect(sentence(page)).toHaveText(w.off);
+      await expect(more(page)).toHaveText([w.offAfter]);
+      await expect(device(page).getByRole("button")).toHaveCount(0);
+      await expect(strip(page)).toHaveCount(0);
+      await shot(page, info, `70-installed-android-settings-off-${lang}`);
+      expect(calls.filter((c) => c.endsWith(PUSH))).toEqual([`DELETE ${PUSH}`]);
+      expect(await did(page)).toEqual(NONE);
+    });
+  });
+
+  test.describe(`the installed copy on an iPhone (${lang})`, () => {
+    test.use({ userAgent: IPHONE });
+    test(`71 (${lang}). never had them on, the browser not allowing them: Notifications says that they are not on and to turn KeepEssence's notifications on in this device's settings, then to press Notify me; no strip, not one call`, async ({ page, context }, info) => {
+      await inEnglish(page, lang);
+      await opensFromIcon(context);
+      const { calls } = await before(page, context, { permission: "denied", row: false, sub: false });
+      await openQuietly(page, "/assistants/notify");
+      await expect(sentence(page)).toHaveText(w.offNever);
+      await expect(more(page)).toHaveText([w.offThenPress]);
+      await expect(page.getByText(w.tab.offNever)).toHaveCount(0);
+      await expect(device(page).getByRole("button")).toHaveCount(0);
+      await expect(strip(page)).toHaveCount(0);
+      await shot(page, info, `71-installed-iphone-settings-off-never-${lang}`);
+      expect(calls).toEqual([]);
+      expect(await written(page)).toBeNull();
+    });
+  });
+
+  test.describe(`the installed copy on an iPad that says it is a Mac and has touch points (${lang})`, () => {
+    test.use({ userAgent: MAC });
+    test(`72 (${lang}). never had them on, Notify me, do not allow in the box: the sentence for a user who said no names this device's settings; turned on there and back at the front: connected with no further press and told once (web#187 goes by what the press came to, not by the sentence)`, async ({ page, context }, info) => {
+      await inEnglish(page, lang);
+      await opensFromIcon(context, 5);
+      const { calls } = await before(page, context, { permission: "default", row: false, sub: false });
+      await openQuietly(page, "/assistants/notify");
+      await sameLoad(page);
+      await answers(page, "denied");
+      await device(page).getByRole("button", { name: w.me, exact: true }).click();
+      await expect(sentence(page)).toHaveText(w.staysOff);
+      await expect(page.getByText(w.tab.staysOff)).toHaveCount(0);
+      await expect(more(page)).toHaveCount(0);
+      await expect(device(page).getByRole("button")).toHaveText([w.gotIt]);
+      await shot(page, info, `72-installed-ipad-settings-stays-off-${lang}`);
+      expect(calls).toEqual([]);
+
+      await reads(page);
+      await permit(page, "granted");
+      await awayAndBack(page);
+      await expect(device(page).getByTestId("notify-back")).toHaveText(o.back);
+      await expect(sentence(page)).toHaveText(o.can);
+      const read = await readSoFar(page);
+      expect(read.lines).toEqual([w.staysOff, o.oneMore, o.can]);
+      expect(read.buttons).toEqual([w.gotIt, o.connecting]);
+      expect(await stillSameLoad(page)).toBe(true);
+      await settled(page);
+      expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+      expect(await rows(page)).toEqual([(await heldBy(page))!.endpoint]);
+    });
+  });
+
+  test.describe(`the installed copy on an iPad that says so (${lang})`, () => {
+    test.use({ userAgent: "Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1" });
+    test(`72b (${lang}). had them on, the strip's button, do not allow in the box: the sentence on the strip names this device's settings; closed with Got it, the strip is gone and Notifications says the same of where they are turned on`, async ({ page, context }, info) => {
+      await inEnglish(page, lang);
+      await opensFromIcon(context);
+      await before(page, context, stopped("default"));
+      await openQuietly(page, "/");
+      await answers(page, "denied");
+      await stripButton(page, o.reopen).click();
+      await expect(stripText(page)).toHaveText(w.staysOff);
+      await expect(strip(page).getByRole("button")).toHaveText([w.gotIt]);
+      await shot(page, info, `72b-installed-ipad-strip-stays-off-${lang}`);
+      await stripButton(page, w.gotIt).click();
+      await expect(strip(page)).toHaveCount(0);
+      await toNotify(page);
+      await expect(sentence(page)).toHaveText(w.off);
+      await expect(more(page)).toHaveText([w.offAfter]);
+    });
+  });
+}
+
+test.describe("a browser tab on an Android phone, not the installed copy", () => {
+  test.use({ userAgent: ANDROID });
+  test("73. the three sentences are the ones from before: the settings are the browser's", async ({ page, context }) => {
+    const { calls } = await before(page, context, { permission: "default", row: false, sub: false });
+    await openQuietly(page, "/assistants/notify");
+    await answers(page, "denied");
+    await notifyMe(page).click();
+    await expect(sentence(page)).toHaveText(STAYS_OFF);
+    await device(page).getByRole("button", { name: "知道了" }).click();
+    await expect(sentence(page)).toHaveText(OFF_NEVER);
+    await expect(more(page)).toHaveText([OFF_THEN_PRESS]);
+    await expect(page.getByText("这台设备的设置")).toHaveCount(0);
+    expect(calls).toEqual([]);
+  });
+});
+
+test.describe("the installed window on a computer", () => {
+  test.use({ userAgent: WINDOWS });
+  test("74. the three sentences are the ones from before: a computer's installed window is not in this", async ({ page, context }) => {
+    await opensFromIcon(context);
+    await before(page, context, stopped("denied"));
+    await openQuietly(page, "/");
+    await expect(stripText(page)).toHaveText(`${OFF}${OFF_AFTER}`);
+    await permit(page, "default");
+    await openQuietly(page, "/");
+    await answers(page, "denied");
+    await stripButton(page, "重新打开通知").click();
+    await expect(stripText(page)).toHaveText(STAYS_OFF);
+    await expect(page.getByText("这台设备的设置")).toHaveCount(0);
   });
 });
