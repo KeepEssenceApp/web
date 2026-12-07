@@ -105,10 +105,12 @@ test.describe("on an iPhone", () => {
     await signIn(page);
     await expect(card(page)).toBeVisible();
     await expect(card(page)).toHaveAttribute("data-platform", "iphone");
-    // On top: above the first list.
+    // On top: above the first list. What was just saved and nobody has analysed yet is not one of the lists it is above:
+    // that group is the first thing on the page, above this card (web#139).
     const top = (await card(page).boundingBox())!.y;
     await todayShown(page);
-    expect(top).toBeLessThan((await page.locator(".page.today section:not(.install-card)").first().boundingBox())!.y);
+    expect(top).toBeLessThan((await page.locator('.page.today section:not(.install-card):not([data-part="waiting"])').first().boundingBox())!.y);
+    expect((await page.locator('.page.today section[data-part="waiting"]').boundingBox())!.y).toBeLessThan(top);
 
     // What is in view: the heading, the sentence, the button, a small line for someone who has it already, "not now" and "can't install it?". Nothing else.
     await expect(card(page).locator(".install-title")).toHaveText(TITLE);
