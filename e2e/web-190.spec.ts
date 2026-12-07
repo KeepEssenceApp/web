@@ -63,6 +63,8 @@ interface Tab extends Box {
   line: number;
   /** A press at its middle lands on it. */
   hit: boolean;
+  /** How wide its word is as it is drawn (the letters alone). */
+  word: number;
   weight: string;
   color: string;
   /** The line under its word: its bottom border's width, style and colour. */
@@ -101,9 +103,11 @@ async function look(page: Page): Promise<Look> {
     };
     const links = [...bar.querySelectorAll("a")];
     const tops = [...new Set(links.map((a) => Math.round(a.getBoundingClientRect().top)))].sort((a, b) => a - b);
+    const range = document.createRange();
     const tabs = links.map((a) => {
       const b = box(a);
       const cs = getComputedStyle(a);
+      range.selectNodeContents(a);
       const at = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
       return {
         ...b,
@@ -111,6 +115,7 @@ async function look(page: Page): Promise<Look> {
         current: a.getAttribute("aria-current") === "page",
         line: tops.indexOf(Math.round(b.top)),
         hit: at === a,
+        word: range.getBoundingClientRect().width,
         weight: cs.fontWeight,
         color: cs.color,
         under: `${cs.borderBottomWidth} ${cs.borderBottomStyle} ${cs.borderBottomColor}`,
@@ -249,6 +254,9 @@ function marked(l: Look, label: string, where: string) {
     expect(t.weight, `${what}: weight`).toBe(t.current ? "600" : "400");
     expect(t.color, `${what}: colour`).toBe(t.current ? l.ink.text : l.ink.text2);
     expect(t.under, `${what}: the line under the word`).toBe(t.current ? `2px solid ${l.ink.text}` : "2px solid rgba(0, 0, 0, 0)");
+    // The current page's tab, and so its line, is as wide as its word and no wider: the room a tab keeps on a phone
+    // is the room of its word in this weight, not more.
+    if (t.current) expect(t.right - t.left, `${what} is as wide as its word`).toBeCloseTo(t.word, 1);
   }
   // The lowest pixel inside the bar belongs to the bar's own line all the way across, under the current page's tab too.
   expect(l.bar.lowest, `${where}: what is at the bar's lower edge under the current page's tab`).toBe("bar");
