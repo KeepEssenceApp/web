@@ -1,0 +1,69 @@
+{
+  "name": "215-devices-en-b",
+  "project": "phone",
+  "top": [],
+  "red": [],
+  "headings": [
+    "Devices",
+    "Allow a new device"
+  ],
+  "unread": [],
+  "line": null,
+  "back": [],
+  "buttons": [
+    {
+      "word": "Assistant status",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "Rename",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "Revoke",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "Rename",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "Revoke",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "Rename",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "Revoke",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "Rename",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "Revoke",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "Continue",
+      "disabled": true,
+      "waiting": false
+    }
+  ],
+  "devices": 4,
+  "reasons": [
+    "No connection. Try again later."
+  ]
+}

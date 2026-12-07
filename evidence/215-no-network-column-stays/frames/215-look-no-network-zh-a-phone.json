@@ -1,0 +1,31 @@
+{
+  "name": "215-look-no-network-zh-a",
+  "project": "phone",
+  "top": [],
+  "red": [],
+  "headings": [
+    "通知"
+  ],
+  "unread": [],
+  "line": "设置里已经打开了，还差最后一下。",
+  "back": [],
+  "buttons": [
+    {
+      "word": "助手的状态",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "通知",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "接上通知",
+      "disabled": false,
+      "waiting": false
+    }
+  ],
+  "devices": 0,
+  "reasons": []
+}

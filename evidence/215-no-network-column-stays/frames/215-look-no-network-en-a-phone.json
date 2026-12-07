@@ -1,0 +1,31 @@
+{
+  "name": "215-look-no-network-en-a",
+  "project": "phone",
+  "top": [],
+  "red": [],
+  "headings": [
+    "Notifications"
+  ],
+  "unread": [],
+  "line": "It's on in settings — one more step.",
+  "back": [],
+  "buttons": [
+    {
+      "word": "Assistant status",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "Notifications",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "Connect notifications",
+      "disabled": false,
+      "waiting": false
+    }
+  ],
+  "devices": 0,
+  "reasons": []
+}

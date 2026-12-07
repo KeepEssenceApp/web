@@ -1,0 +1,26 @@
+{
+  "name": "215-no-network-zh-c",
+  "project": "phone",
+  "top": [],
+  "red": [],
+  "headings": [
+    "通知"
+  ],
+  "unread": [],
+  "line": "这台设备收得到通知。",
+  "back": [],
+  "buttons": [
+    {
+      "word": "助手的状态",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "通知",
+      "disabled": false,
+      "waiting": false
+    }
+  ],
+  "devices": 0,
+  "reasons": []
+}

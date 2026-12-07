@@ -1,0 +1,31 @@
+{
+  "name": "215-no-network-en-b",
+  "project": "phone",
+  "top": [],
+  "red": [],
+  "headings": [
+    "Notifications"
+  ],
+  "unread": [],
+  "line": "Notifications are not turned on for this device yet.",
+  "back": [],
+  "buttons": [
+    {
+      "word": "Assistant status",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "Notifications",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "Notify me",
+      "disabled": false,
+      "waiting": false
+    }
+  ],
+  "devices": 0,
+  "reasons": []
+}

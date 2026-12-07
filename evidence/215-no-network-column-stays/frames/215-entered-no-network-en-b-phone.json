@@ -1,0 +1,21 @@
+{
+  "name": "215-entered-no-network-en-b",
+  "project": "phone",
+  "top": [],
+  "red": [],
+  "headings": [],
+  "unread": [
+    "Couldn't connect just now. Everything you saved is still here."
+  ],
+  "line": null,
+  "back": [],
+  "buttons": [
+    {
+      "word": "Trying again…",
+      "disabled": true,
+      "waiting": true
+    }
+  ],
+  "devices": 0,
+  "reasons": []
+}

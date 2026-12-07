@@ -1,0 +1,69 @@
+{
+  "name": "215-devices-zh-a",
+  "project": "phone",
+  "top": [],
+  "red": [],
+  "headings": [
+    "设备",
+    "允许一台新设备"
+  ],
+  "unread": [],
+  "line": null,
+  "back": [],
+  "buttons": [
+    {
+      "word": "助手的状态",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "改名",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "撤销",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "改名",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "撤销",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "改名",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "撤销",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "改名",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "撤销",
+      "disabled": false,
+      "waiting": false
+    },
+    {
+      "word": "继续",
+      "disabled": true,
+      "waiting": false
+    }
+  ],
+  "devices": 4,
+  "reasons": [
+    "这是最后一台管理档的设备，不能降档或撤销。"
+  ]
+}

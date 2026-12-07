@@ -1,0 +1,21 @@
+{
+  "name": "215-entered-no-network-zh-a",
+  "project": "phone",
+  "top": [],
+  "red": [],
+  "headings": [],
+  "unread": [
+    "暂时没连上。你存的东西都还在。"
+  ],
+  "line": null,
+  "back": [],
+  "buttons": [
+    {
+      "word": "再试一次",
+      "disabled": false,
+      "waiting": false
+    }
+  ],
+  "devices": 0,
+  "reasons": []
+}
