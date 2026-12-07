@@ -472,6 +472,11 @@ export const zh = {
   "notify.got_it": "知道了",
   "notify.stays_off": "好，这台设备先不开通知。以后想开，要去浏览器的设置里打开。",
   "notify.not_on_yet": "还没开成。浏览器要是问你，点允许才算开。",
+  // 在这次打开里按了钮、在浏览器的框里点了不允许，那一句还在屏上；他去设置里打开、切回来：页面自己接，这一行和这个钮
+  // 顶替那一句，钮在等的那一会儿读「正在接上…」，没接上就能按（用户体验给的字，2026-12-07；web#187）。
+  "notify.one_more": "设置里已经打开了，还差最后一下。",
+  "notify.connect": "接上通知",
+  "notify.connecting": "正在接上…",
   "notify.add_first": "在 iPhone 上，要先把 KeepEssence 加到主屏幕才能收到通知。",
   "notify.add_first_ipad": "在 iPad 上，要先把 KeepEssence 加到主屏幕才能收到通知。",
   // Safari 的标签页里（用户体验，2026-12-07）：主句、带序号的三步、最后一行（和系统太旧那一屏同一句）。

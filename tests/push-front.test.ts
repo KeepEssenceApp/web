@@ -39,6 +39,8 @@ describe("a look at the front", () => {
   let kept: Map<string, string>;
   /** The browser's subscription cannot be read (the service worker's push layer fails). */
   let unreadable: boolean;
+  /** The browser cannot make a subscription. */
+  let unsubscribable: boolean;
   const note = () => JSON.parse(kept.get("ke.notify.broken") ?? "null") as Record<string, unknown> | null;
   const since = () => calls.splice(0);
 
@@ -51,6 +53,7 @@ describe("a look at the front", () => {
     asks = 0;
     answer = null;
     unreadable = false;
+    unsubscribable = false;
     let held: { endpoint: string; options: { applicationServerKey: ArrayBuffer }; toJSON: () => unknown; unsubscribe: () => Promise<boolean> } | null = null;
     const waiting: (() => void)[] = [];
     const notification = {
@@ -83,6 +86,7 @@ describe("a look at the front", () => {
         },
         subscribe: async (options: { applicationServerKey: ArrayBuffer }) => {
           calls.push("subscribe");
+          if (unsubscribable) throw new Error("the browser cannot subscribe");
           held = { endpoint: "https://push.example/1", options, toJSON: () => ({ endpoint: "https://push.example/1", keys: { p256dh: "p", auth: "a" } }), unsubscribe: async () => true };
           return held;
         },
@@ -740,5 +744,666 @@ describe("a look at the front", () => {
     expect(push.turnedOn.get()).toBe(false);
     expect(push.broken.get()).toBeNull();
     expect(note()).toMatchObject({ declined: true });
+  });
+
+  // ---- Told the browser no at a press, turned notifications on in its settings, and back at the front with that
+  // sentence still on the screen (web#187): connected without another press and told once; when that does not work,
+  // "one more step" with its button, and no error; the button waits `WAIT_MS` at most.
+  // What a press's caller is told (the page says it: `sayFailedPress`), in order. A look at the front has no caller.
+  let said: unknown[];
+  const press = (device: Device, place: "strip" | "settings") => push.askAndSubscribe(device, place).catch((err) => void said.push(err));
+  /** Every value `pressed` took from here on. */
+  const watched = () => {
+    const seen: ({ place: string; said: string } | null)[] = [];
+    push.pressed.subscribe(() => seen.push(push.pressed.get()));
+    return seen;
+  };
+  /** A hand-in that does not come back until the test says how. */
+  const held = () => {
+    const hand = { through: () => undefined as void, fails: () => undefined as void };
+    handIn = () => new Promise<void>((done, fail) => ((hand.through = done), (hand.fails = () => fail(new Error("the core answers 500")))));
+    return hand;
+  };
+  /** The start: "not asked" at the load, one press where this device can press, "do not allow" in the browser's box. */
+  async function saidNo(device: Device, place: "strip" | "settings") {
+    said = [];
+    permission = "default";
+    await push.settleOnLoad(device);
+    const pressing = press(device, place);
+    permission = "denied";
+    answer!();
+    await pressing;
+    expect(push.pressed.get()).toEqual({ place, said: "stays_off" });
+    since();
+  }
+  const ONE_MORE = { place: "settings", said: "one_more" };
+
+  it("the ten seconds are one named number, and the browser cases read it as a literal", () => {
+    expect(push.WAIT_MS).toBe(10000);
+  });
+
+  it("a. never had them on, told the browser no in Notifications, allowed in its settings and back at the front: one more step with its button waiting until the hand-in is through, then back on once, there, for a few seconds; back at the front again, not one call", async () => {
+    await saidNo(NEVER, "settings");
+    const seen = watched();
+    const hand = held();
+    permission = "granted";
+    const looking = push.settleAtFront(NEVER);
+    await turn();
+    expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+    // The moment the browser allows them: the cell, and its button waits (it reads "Connecting…" and cannot be pressed).
+    expect(push.pressed.get()).toEqual(ONE_MORE);
+    expect(push.settling.get()).toBe(true);
+    expect(push.browserSays.get()).toBe("granted");
+    expect(push.turnedOn.get()).toBe(false);
+    hand.through();
+    await looking;
+    expect(push.pressed.get()).toEqual({ place: "settings", said: "back" });
+    expect(push.settling.get()).toBe(false);
+    expect(push.turnedOn.get()).toBe(true);
+    expect(note()).toBeNull();
+    // d. From coming back to the result there was not a moment without a sentence: never "not turned on yet" with "Notify me".
+    expect(seen).toEqual([ONE_MORE, { place: "settings", said: "back" }]);
+    expect(said).toEqual([]);
+
+    await push.settleAtFront(NEVER);
+    expect(since()).toEqual([]);
+    vi.advanceTimersByTime(push.BACK_MS - 1);
+    expect(push.pressed.get()).toEqual({ place: "settings", said: "back" });
+    vi.advanceTimersByTime(1);
+    expect(push.pressed.get()).toBeNull();
+    await push.settleAtFront(NEVER);
+    expect(since()).toEqual([]);
+  });
+
+  for (const [letter, what, breakIt, mend, tried, retried] of [
+    ["b", "the hand-in fails", () => (handIn = () => Promise.reject(new Error("the core answers 500"))), () => (handIn = async () => undefined), ["key", "read", "subscribe", "hand in"], ["key", "read", "hand in"]],
+    ["c", "the browser cannot subscribe", () => (unsubscribable = true), () => (unsubscribable = false), ["key", "read", "subscribe"], ["key", "read", "subscribe"]],
+  ] as const) {
+    it(`${letter}. the same, and ${what}: no error is said; one more step stays, and its button can be pressed, not "not turned on yet" with "Notify me"; pressed while it still fails, the error is said once and the cell stays; pressed when it works, back on once`, async () => {
+      await saidNo(NEVER, "settings");
+      const seen = watched();
+      breakIt();
+      permission = "granted";
+      await push.settleAtFront(NEVER);
+      expect(since()).toEqual([...tried]);
+      expect(said).toEqual([]);
+      const cell = push.pressed.get();
+      expect(cell).toEqual(ONE_MORE);
+      expect(push.settling.get()).toBe(false);
+      expect(push.turnedOn.get()).toBe(false);
+      expect(push.broken.get()).toBeNull();
+      expect(note()).toBeNull();
+
+      // Still failing, and pressed: said the way every failed call is, once; nothing on the screen changes.
+      await press(NEVER, "settings");
+      expect(since()).toEqual([...retried]);
+      expect(said).toHaveLength(1);
+      expect(said[0]).not.toBeInstanceOf(push.StillOnItsWay);
+      expect(push.pressed.get()).toBe(cell);
+      expect(push.settling.get()).toBe(false);
+
+      mend();
+      await press(NEVER, "settings");
+      expect(since()).toEqual(letter === "b" ? ["key", "read", "hand in"] : ["key", "read", "subscribe", "hand in"]);
+      expect(said).toHaveLength(1);
+      expect(push.pressed.get()).toEqual({ place: "settings", said: "back" });
+      expect(push.turnedOn.get()).toBe(true);
+      // d. Not a moment without a sentence from coming back to "back on".
+      expect(seen).toEqual([ONE_MORE, { place: "settings", said: "back" }]);
+    });
+  }
+
+  it("e. had them on, told the browser no on the strip, allowed in its settings and back at the front: connected, and back on once, on the strip; with the hand-in failing, one more step on the strip and no error; pressed there when it works, back on on the strip", async () => {
+    await saidNo(HAD, "strip");
+    expect(note()).toMatchObject({ hushed: true, off: true, told: true });
+    const seen = watched();
+    permission = "granted";
+    await push.settleAtFront(HAD);
+    expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+    expect(push.pressed.get()).toEqual({ place: "strip", said: "back" });
+    expect(push.turnedOn.get()).toBe(true);
+    expect(push.broken.get()).toBeNull();
+    expect(note()).toBeNull();
+    expect(seen).toEqual([{ place: "strip", said: "one_more" }, { place: "strip", said: "back" }]);
+    expect(said).toEqual([]);
+  });
+
+  it("e. the same, and the hand-in fails: one more step is on the strip, and no error is said; pressed there when it works, back on is said on the strip", async () => {
+    await saidNo(HAD, "strip");
+    handIn = () => Promise.reject(new Error("the core answers 500"));
+    permission = "granted";
+    await push.settleAtFront(HAD);
+    expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+    expect(said).toEqual([]);
+    expect(push.pressed.get()).toEqual({ place: "strip", said: "one_more" });
+    expect(push.saidAt("strip", push.pressed.get())).toBe("one_more");
+    // Under it, notifications that were on do not reach the device: that is what the strip says once the cell is over.
+    expect(push.broken.get()).toEqual({ permission: "granted", hushed: false });
+    expect(push.settling.get()).toBe(false);
+
+    handIn = async () => undefined;
+    await press(HAD, "strip");
+    expect(since()).toEqual(["key", "read", "hand in"]);
+    expect(said).toEqual([]);
+    expect(push.pressed.get()).toEqual({ place: "strip", said: "back" });
+    expect(push.broken.get()).toBeNull();
+    expect(note()).toBeNull();
+  });
+
+  it("f. that sentence closed with Got it before coming back: this is not done. Never had them on: not one call, and nothing is said; had them on: the rules of a look, as before (connected, and back on once on the strip), and one more step is never on the screen", async () => {
+    await saidNo(NEVER, "settings");
+    push.pressed.set(null);
+    let seen = watched();
+    permission = "granted";
+    await push.settleAtFront(NEVER);
+    expect(since()).toEqual([]);
+    expect(push.pressed.get()).toBeNull();
+    expect(push.browserSays.get()).toBe("granted");
+    expect(push.settling.get()).toBe(false);
+    expect(seen.filter((v) => v !== null)).toEqual([]);
+
+    vi.resetModules();
+    push = await import("../src/push");
+    kept.clear();
+    await saidNo(HAD, "strip");
+    push.pressed.set(null);
+    seen = watched();
+    permission = "granted";
+    await push.settleAtFront(HAD);
+    expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+    expect(push.pressed.get()).toEqual({ place: "strip", said: "back" });
+    expect(seen.filter((v) => v?.said === "one_more")).toEqual([]);
+  });
+
+  it("f. No thanks said on another page of this browser while that sentence is on the screen: this is not done; not one call, the sentence goes and nothing takes its place", async () => {
+    await saidNo(HAD, "strip");
+    kept.set("ke.notify.broken", JSON.stringify({ ...note(), declined: true }));
+    const seen = watched();
+    permission = "granted";
+    await push.settleAtFront(HAD);
+    expect(since()).toEqual([]);
+    expect(seen).toEqual([null]);
+    expect(push.broken.get()).toBeNull();
+    expect(push.turnedOn.get()).toBe(false);
+    expect(note()).toMatchObject({ declined: true });
+  });
+
+  // ---- "Not on yet" on the screen, allowed in the browser's settings, back at the front, and the page cannot connect
+  // (cto on web#187, 2026-12-08 02:21, from what the review saw on web#183): the same cell as after "stays off". Before,
+  // the sentence went and the page read "not turned on yet" with "Notify me" again, and nothing was said.
+  for (const [who, device, place] of WHO) {
+    for (const how of HOW) {
+      it(`not on yet (${who}, ${how}), the browser allows them when the page is back at the front, and the hand-in fails: one more step stands where not on yet stood, with no moment between them; nothing is said as an error; pressed there while it still fails, the error is said; pressed when it works, back on once`, async () => {
+        const pressing = await notOnYet(device, place, how);
+        said = [];
+        const seen = watched();
+        handIn = () => Promise.reject(new Error("the core answers 500"));
+        permission = "granted";
+        await push.settleAtFront(device);
+        expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+        const cell = push.pressed.get();
+        expect(cell).toEqual({ place, said: "one_more" });
+        expect(seen).toEqual([{ place, said: "one_more" }]);
+        expect(said).toEqual([]);
+        expect(push.settling.get()).toBe(false);
+        expect(push.turnedOn.get()).toBe(false);
+        // A question that was still open gives back afterwards: its answer has been acted on, and the cell stays.
+        answer!();
+        await Promise.all(pressing);
+        await turn();
+        expect(since()).toEqual([]);
+        expect(push.pressed.get()).toBe(cell);
+
+        await press(device, place);
+        expect(since()).toEqual(["key", "read", "hand in"]);
+        expect(said).toHaveLength(1);
+        expect(said[0]).not.toBeInstanceOf(push.StillOnItsWay);
+        expect(push.pressed.get()).toBe(cell);
+
+        handIn = async () => undefined;
+        await press(device, place);
+        expect(said).toHaveLength(1);
+        expect(push.pressed.get()).toEqual({ place, said: "back" });
+        expect(push.turnedOn.get()).toBe(true);
+        expect(seen).toEqual([{ place, said: "one_more" }, { place, said: "back" }]);
+        expect(note()).toBeNull();
+      });
+    }
+
+    it(`not on yet (${who}, the question still open), and the browser allows them when the page is back at the front, the hand-in slow: while it is on its way the cell is there, its button waiting; then back on once, where the button was`, async () => {
+      await notOnYet(device, place, "the question still open");
+      const seen = watched();
+      const hand = held();
+      permission = "granted";
+      const looking = push.settleAtFront(device);
+      await turn();
+      expect(push.pressed.get()).toEqual({ place, said: "one_more" });
+      expect(push.settling.get()).toBe(true);
+      hand.through();
+      await looking;
+      expect(seen).toEqual([{ place, said: "one_more" }, { place, said: "back" }]);
+    });
+  }
+
+  it("not on yet, and the question itself is answered with allow in the browser's box (no look at the front): as before, the sentence goes at that moment and a failure is said, for it is the answer to the user's own press", async () => {
+    const pressing = await notOnYet(NEVER, "settings", "the question still open");
+    said = [];
+    handIn = () => Promise.reject(new Error("the core answers 500"));
+    permission = "granted";
+    answer!();
+    await Promise.all(pressing.map((p) => p.catch((err) => void said.push(err))));
+    expect(push.pressed.get()).toBeNull();
+    expect(said).toHaveLength(1);
+  });
+
+  it("one more step is on the screen and the browser stops allowing them: it goes, as everything a press left does when the browser says something else", async () => {
+    await saidNo(NEVER, "settings");
+    handIn = () => Promise.reject(new Error("the core answers 500"));
+    permission = "granted";
+    await push.settleAtFront(NEVER);
+    expect(push.pressed.get()).toEqual(ONE_MORE);
+    since();
+    permission = "default";
+    await push.settleAtFront(NEVER);
+    expect(push.pressed.get()).toBeNull();
+    expect(since()).toEqual([]);
+  });
+
+  for (const later of ["gets through", "fails"] as const) {
+    it(`h. the limit, connecting by itself, and the hand-in does not come back: until ${"`WAIT_MS`"} is up the button waits; then it can be pressed, nothing is said and the cell is as it was; what was on its way ${later} afterwards: ${later === "fails" ? "still nothing is said, and the cell is as it was" : "back on once, where the button was"}`, async () => {
+      await saidNo(NEVER, "settings");
+      const hand = held();
+      permission = "granted";
+      void push.settleAtFront(NEVER);
+      await turn();
+      const cell = push.pressed.get();
+      expect(cell).toEqual(ONE_MORE);
+      expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+      vi.advanceTimersByTime(push.WAIT_MS - 1);
+      await turn();
+      expect(push.settling.get()).toBe(true);
+      vi.advanceTimersByTime(1);
+      await turn();
+      expect(push.settling.get()).toBe(false);
+      expect(said).toEqual([]);
+      expect(push.pressed.get()).toBe(cell);
+
+      if (later === "fails") hand.fails();
+      else hand.through();
+      await turn();
+      expect(said).toEqual([]);
+      expect(since()).toEqual([]);
+      expect(push.settling.get()).toBe(false);
+      if (later === "fails") {
+        expect(push.pressed.get()).toBe(cell);
+        expect(push.turnedOn.get()).toBe(false);
+      } else {
+        expect(push.pressed.get()).toEqual({ place: "settings", said: "back" });
+        expect(push.turnedOn.get()).toBe(true);
+        vi.advanceTimersByTime(push.BACK_MS);
+        expect(push.pressed.get()).toBeNull();
+      }
+    });
+
+    it(`i. the limit, a press of the user's own in that cell, and the hand-in does not come back: when ${"`WAIT_MS`"} is up the button can be pressed and the press is told once that it did not connect; what was on its way ${later} afterwards: ${later === "fails" ? "nothing more is said" : "back on once"}`, async () => {
+      await saidNo(NEVER, "settings");
+      handIn = () => Promise.reject(new Error("the core answers 500"));
+      permission = "granted";
+      await push.settleAtFront(NEVER);
+      const cell = push.pressed.get();
+      expect(cell).toEqual(ONE_MORE);
+      since();
+
+      const hand = held();
+      void press(NEVER, "settings");
+      await turn();
+      expect(push.settling.get()).toBe(true);
+      vi.advanceTimersByTime(push.WAIT_MS - 1);
+      await turn();
+      expect(push.settling.get()).toBe(true);
+      expect(said).toEqual([]);
+      vi.advanceTimersByTime(1);
+      await turn();
+      expect(push.settling.get()).toBe(false);
+      expect(said).toHaveLength(1);
+      expect(said[0]).toBeInstanceOf(push.StillOnItsWay);
+      expect(push.pressed.get()).toBe(cell);
+
+      if (later === "fails") hand.fails();
+      else hand.through();
+      await turn();
+      expect(said).toHaveLength(1);
+      if (later === "fails") expect(push.pressed.get()).toBe(cell);
+      else expect(push.pressed.get()).toEqual({ place: "settings", said: "back" });
+      expect(push.turnedOn.get()).toBe(later !== "fails");
+    });
+
+    it(`j. joining: connecting by itself is still on its way after its limit, and the button is pressed: nothing is subscribed or handed in a second time, and the button waits again; it ${later}: ${later === "fails" ? "the error is said once, to this press" : "back on once"}`, async () => {
+      await saidNo(NEVER, "settings");
+      const hand = held();
+      permission = "granted";
+      void push.settleAtFront(NEVER);
+      await turn();
+      vi.advanceTimersByTime(push.WAIT_MS);
+      await turn();
+      expect(push.settling.get()).toBe(false);
+      expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+
+      const pressing = press(NEVER, "settings");
+      await turn();
+      expect(since()).toEqual([]);
+      expect(push.settling.get()).toBe(true);
+      expect(push.pressed.get()).toEqual(ONE_MORE);
+      if (later === "fails") hand.fails();
+      else hand.through();
+      await pressing;
+      await turn();
+      expect(since()).toEqual([]);
+      expect(push.settling.get()).toBe(false);
+      if (later === "fails") {
+        expect(said).toHaveLength(1);
+        expect(said[0]).not.toBeInstanceOf(push.StillOnItsWay);
+        expect(push.pressed.get()).toEqual(ONE_MORE);
+      } else {
+        expect(said).toEqual([]);
+        expect(push.pressed.get()).toEqual({ place: "settings", said: "back" });
+        expect(push.turnedOn.get()).toBe(true);
+      }
+    });
+  }
+
+  it("j. joining waits ten seconds anew: still on its way when they are up, this press too is told that it did not connect", async () => {
+    await saidNo(NEVER, "settings");
+    held();
+    permission = "granted";
+    void push.settleAtFront(NEVER);
+    await turn();
+    vi.advanceTimersByTime(push.WAIT_MS);
+    await turn();
+    void press(NEVER, "settings");
+    await turn();
+    vi.advanceTimersByTime(push.WAIT_MS - 1);
+    await turn();
+    expect(push.settling.get()).toBe(true);
+    expect(said).toEqual([]);
+    vi.advanceTimersByTime(1);
+    await turn();
+    expect(push.settling.get()).toBe(false);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toBeInstanceOf(push.StillOnItsWay);
+    expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+  });
+
+  it("k. No thanks on the strip under one more step, its button not waiting: the strip is gone; the refusal is written down, and the core, told to stop once at the load, is not told again; the cell is the Notifications page's; pressed there, connected, back on once, there, and the refusal is taken back", async () => {
+    await saidNo(HAD, "strip");
+    handIn = () => Promise.reject(new Error("the core answers 500"));
+    permission = "granted";
+    await push.settleAtFront(HAD);
+    expect(push.pressed.get()).toEqual({ place: "strip", said: "one_more" });
+    since();
+
+    await push.decline(HAD);
+    await turn();
+    // The strip draws neither the cell nor the sentence that notifications stopped.
+    expect(push.saidAt("strip", push.pressed.get())).toBeNull();
+    expect(push.broken.get()).toBeNull();
+    expect(note()).toMatchObject({ declined: true, told: true });
+    expect(since()).toEqual([]);
+    // Notifications reads the line with its button.
+    expect(push.pressed.get()).toEqual(ONE_MORE);
+    expect(push.saidAt("settings", push.pressed.get())).toBe("one_more");
+    expect(push.settling.get()).toBe(false);
+
+    handIn = async () => undefined;
+    await press(HAD, "settings");
+    expect(since()).toEqual(["key", "read", "hand in"]);
+    expect(push.pressed.get()).toEqual({ place: "settings", said: "back" });
+    expect(push.turnedOn.get()).toBe(true);
+    expect(note()).toBeNull();
+    expect(said).toEqual([]);
+  });
+
+  it("k. the same, not pressed, and the Notifications page is left: the cell is over, and what is left is a device whose user said No thanks (not turned on yet, with Notify me); the same cell from a press on the strip, not refused, stays when that page is left", async () => {
+    await saidNo(HAD, "strip");
+    handIn = () => Promise.reject(new Error("the core answers 500"));
+    permission = "granted";
+    await push.settleAtFront(HAD);
+    // Not refused: it is the strip's, and leaving the Notifications page ends nothing.
+    expect(push.endsWithSettings(push.pressed.get(), null)).toBe(false);
+    await push.decline(HAD);
+    expect(push.endsWithSettings(push.pressed.get(), null)).toBe(true);
+    push.pressed.set(null);
+    expect(push.broken.get()).toBeNull();
+    expect(note()).toMatchObject({ declined: true });
+    // From a press in Notifications it ends with that page as well.
+    expect(push.endsWithSettings({ place: "settings", said: "one_more" }, null)).toBe(true);
+  });
+
+  it("l. No thanks on the strip while that button waits: what was handed in is removed again, back on is not said; the strip is gone, and the cell is the Notifications page's, its button not waiting", async () => {
+    await saidNo(HAD, "strip");
+    const seen = watched();
+    const hand = held();
+    permission = "granted";
+    const looking = push.settleAtFront(HAD);
+    await turn();
+    expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+    expect(push.settling.get()).toBe(true);
+    const refusing = push.decline(HAD);
+    hand.through();
+    await looking;
+    await refusing;
+    await turn();
+    expect(since()).toEqual(["stop"]);
+    expect(seen.filter((v) => v?.said === "back")).toEqual([]);
+    expect(push.saidAt("strip", push.pressed.get())).toBeNull();
+    expect(push.broken.get()).toBeNull();
+    expect(push.pressed.get()).toEqual(ONE_MORE);
+    expect(push.settling.get()).toBe(false);
+    expect(push.turnedOn.get()).toBe(false);
+    expect(note()).toMatchObject({ declined: true, told: true });
+    expect(said).toEqual([]);
+  });
+
+  it("m. Notify me has the limit too: the browser's box answered with allow and the hand-in does not come back; when the ten seconds are up the button can be pressed again and the press is told once that it did not connect; getting through afterwards, back on is said once (it was told that it did not connect)", async () => {
+    said = [];
+    permission = "default";
+    await push.settleOnLoad(NEVER);
+    const hand = held();
+    void press(NEVER, "settings");
+    permission = "granted";
+    answer!();
+    await turn();
+    expect(push.settling.get()).toBe(true);
+    expect(push.pressed.get()).toBeNull();
+    vi.advanceTimersByTime(push.WAIT_MS - 1);
+    await turn();
+    expect(push.settling.get()).toBe(true);
+    vi.advanceTimersByTime(1);
+    await turn();
+    expect(push.settling.get()).toBe(false);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toBeInstanceOf(push.StillOnItsWay);
+    hand.through();
+    await turn();
+    expect(said).toHaveLength(1);
+    expect(push.pressed.get()).toEqual({ place: "settings", said: "back" });
+    expect(push.turnedOn.get()).toBe(true);
+  });
+
+  // ---- n. The browser's box answered with allow on the spot, and the page, back at the front, reads that before the
+  // question gives back (user experience on web#187, PR comment 7490287619, point 6). Nothing of the press is on the
+  // screen yet (it was pressed less than three seconds ago), so there is no sentence for "one more step" to take the
+  // place of. It is the answer to the user's own press, come by another way, and what it comes to is that press's, as
+  // it is when the question gives back first. Before, a hand-in that failed left the page at "not turned on yet" with
+  // "Notify me" again and not a word: the look says nothing, and the press was told that the look had taken its answer.
+  /** The start: "not asked" at the load, one press where this device can press, and nothing on the screen yet. */
+  async function justPressed(device: Device, place: "strip" | "settings") {
+    said = [];
+    permission = "default";
+    await push.settleOnLoad(device);
+    since();
+    const pressing = { over: false };
+    void press(device, place).then(() => (pressing.over = true));
+    vi.advanceTimersByTime(push.NOT_YET_MS - 1);
+    expect(push.pressed.get()).toBeNull();
+    return pressing;
+  }
+  const CANNOT = [
+    ["the hand-in fails", () => (handIn = () => Promise.reject(new Error("the core answers 500"))), ["key", "read", "subscribe", "hand in"]],
+    ["the browser cannot subscribe", () => (unsubscribable = true), ["key", "read", "subscribe"]],
+  ] as const;
+  for (const [who, device, place] of WHO) {
+    for (const [what, breakIt, tried] of CANNOT) {
+      for (const question of ["gives back afterwards", "never gives back"] as const) {
+        it(`n. ${who}, pressed and nothing on the screen yet; allow in the browser's box, read by the page back at the front before the question gives back, and ${what}; the question ${question}: the press is told once, as when the question gives back first, and is over; nothing is said a second time`, async () => {
+          const pressing = await justPressed(device, place);
+          const seen = watched();
+          breakIt();
+          permission = "granted";
+          await push.settleAtFront(device);
+          await turn();
+          expect(since()).toEqual(tried);
+          // The press is told, once, what went wrong: not that it is still on its way.
+          expect(said).toHaveLength(1);
+          expect(said[0]).toBeInstanceOf(Error);
+          expect(said[0]).not.toBeInstanceOf(push.StillOnItsWay);
+          expect(pressing.over).toBe(true);
+          // No cell: there was no sentence for it to take the place of. A device that had them on reads "stopped".
+          expect(seen).toEqual([]);
+          expect(push.pressed.get()).toBeNull();
+          expect(push.broken.get()).toEqual(device === HAD ? { permission: "granted", hushed: false } : null);
+          expect(push.settling.get()).toBe(false);
+          expect(push.turnedOn.get()).toBe(false);
+
+          if (question === "gives back afterwards") answer!();
+          await turn();
+          // The clock of that press says nothing either: its question has its answer.
+          vi.advanceTimersByTime(push.NOT_YET_MS);
+          await turn();
+          expect(said).toHaveLength(1);
+          expect(seen).toEqual([]);
+          expect(since()).toEqual([]);
+        });
+      }
+    }
+  }
+
+  for (const later of ["gets through", "fails"] as const) {
+    it(`n. the same (never had them on), and the hand-in does not come back: the button waits; when ${"`WAIT_MS`"} is up it can be pressed again and the press is told once that it did not connect; the question gives back, nothing more; what was on its way ${later} afterwards: ${later === "fails" ? "nothing more is said" : "back on once, where the button was"}`, async () => {
+      const pressing = await justPressed(NEVER, "settings");
+      const hand = held();
+      permission = "granted";
+      void push.settleAtFront(NEVER);
+      await turn();
+      expect(push.settling.get()).toBe(true);
+      expect(push.pressed.get()).toBeNull();
+      vi.advanceTimersByTime(push.WAIT_MS - 1);
+      await turn();
+      expect(push.settling.get()).toBe(true);
+      expect(said).toEqual([]);
+      expect(pressing.over).toBe(false);
+      vi.advanceTimersByTime(1);
+      await turn();
+      expect(push.settling.get()).toBe(false);
+      expect(said).toHaveLength(1);
+      expect(said[0]).toBeInstanceOf(push.StillOnItsWay);
+      expect(pressing.over).toBe(true);
+      expect(push.pressed.get()).toBeNull();
+
+      answer!();
+      await turn();
+      expect(said).toHaveLength(1);
+      if (later === "fails") hand.fails();
+      else hand.through();
+      await turn();
+      expect(said).toHaveLength(1);
+      expect(push.pressed.get()).toEqual(later === "fails" ? null : { place: "settings", said: "back" });
+      expect(push.turnedOn.get()).toBe(later !== "fails");
+      expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+    });
+  }
+
+  for (const [who, device, place] of WHO) {
+    it(`n. the same (${who}), and it connects: no error is said, and the press is over when the hand-in is, not before; ${device === HAD ? "back on once, where the button was" : "nothing is said (the page shows that they are on)"}`, async () => {
+      const pressing = await justPressed(device, place);
+      const hand = held();
+      permission = "granted";
+      const looking = push.settleAtFront(device);
+      await turn();
+      expect(push.settling.get()).toBe(true);
+      expect(pressing.over).toBe(false);
+      answer!();
+      await turn();
+      expect(pressing.over).toBe(false);
+      hand.through();
+      await looking;
+      await turn();
+      expect(pressing.over).toBe(true);
+      expect(said).toEqual([]);
+      expect(push.turnedOn.get()).toBe(true);
+      expect(push.pressed.get()).toEqual(device === HAD ? { place, said: "back" } : null);
+      expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+    });
+  }
+
+  it("n. the same (never had them on), the question gives back while the hand-in is still on its way, and then the hand-in fails: the press is not over when its question gives back; it is told once, when the hand-in fails", async () => {
+    const pressing = await justPressed(NEVER, "settings");
+    const hand = held();
+    permission = "granted";
+    void push.settleAtFront(NEVER);
+    await turn();
+    answer!();
+    await turn();
+    expect(pressing.over).toBe(false);
+    expect(said).toEqual([]);
+    expect(push.settling.get()).toBe(true);
+    hand.fails();
+    await turn();
+    expect(pressing.over).toBe(true);
+    expect(said).toHaveLength(1);
+    expect(said[0]).not.toBeInstanceOf(push.StillOnItsWay);
+    expect(push.pressed.get()).toBeNull();
+    expect(push.settling.get()).toBe(false);
+    expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+  });
+
+  it("n. two questions open and nothing on the screen (had them on: pressed twice on the strip, then No thanks), allow, read by the page back at the front first, and the hand-in fails: told once, to the last press; the earlier press is over without a word when its question gives back", async () => {
+    said = [];
+    permission = "default";
+    await push.settleOnLoad(HAD);
+    const over = [false, false];
+    void press(HAD, "strip").then(() => (over[0] = true));
+    void press(HAD, "strip").then(() => (over[1] = true));
+    expect(push.pressed.get()).toEqual({ place: "strip", said: "not_yet" });
+    await push.decline(HAD);
+    expect(push.pressed.get()).toBeNull();
+    since();
+    handIn = () => Promise.reject(new Error("the core answers 500"));
+    permission = "granted";
+    await push.settleAtFront(HAD);
+    await turn();
+    expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+    expect(said).toHaveLength(1);
+    expect(over).toEqual([false, true]);
+    // The answer came after the refusal and took it back: this is a device whose notifications stopped.
+    expect(push.broken.get()).toEqual({ permission: "granted", hushed: false });
+    answer!();
+    await turn();
+    expect(over).toEqual([true, true]);
+    expect(said).toHaveLength(1);
+    expect(since()).toEqual([]);
+  });
+
+  it("n. nothing on the screen yet, and the page back at the front reads not allowed before the question gives back: the sentence for a user who said no, where it pressed; the press is over, and no error is said", async () => {
+    const pressing = await justPressed(NEVER, "settings");
+    permission = "denied";
+    await push.settleAtFront(NEVER);
+    await turn();
+    expect(push.pressed.get()).toEqual({ place: "settings", said: "stays_off" });
+    expect(pressing.over).toBe(true);
+    answer!();
+    await turn();
+    expect(said).toEqual([]);
+    expect(since()).toEqual([]);
   });
 });

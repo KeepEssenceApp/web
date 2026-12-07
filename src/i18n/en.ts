@@ -480,6 +480,13 @@ export const en: Record<keyof typeof zh, string> = {
   "notify.got_it": "Got it",
   "notify.stays_off": "OK, notifications stay off on this device. To turn them on later, you'll need to do it in your browser settings.",
   "notify.not_on_yet": "Not on yet. If your browser asks, choose Allow to finish.",
+  // The user pressed in this opening, told the browser no, and that sentence is still on the screen; they turn
+  // notifications on in the settings and come back: the page connects by itself, and this line and this button stand
+  // where that sentence stood. The button reads "Connecting…" while it waits and can be pressed when that did not work
+  // (user experience's words, 2026-12-07; web#187).
+  "notify.one_more": "It's on in settings — one more step.",
+  "notify.connect": "Connect notifications",
+  "notify.connecting": "Connecting…",
   "notify.add_first": "On iPhone, add KeepEssence to your Home Screen first to get notifications.",
   "notify.add_first_ipad": "On iPad, add KeepEssence to your Home Screen first to get notifications.",
   // In a tab of Safari (user experience, 2026-12-07): the main sentence, three numbered steps, and the last line,
