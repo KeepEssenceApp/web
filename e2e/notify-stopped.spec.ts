@@ -11,7 +11,8 @@
 // What the user said last counts (48): "No thanks" while a hand-in is on its way is not wiped by it. Someone who never had notifications on sees nothing and nothing is done for them; the page never brings up
 // the browser's question by itself.
 // Someone who told the browser no at a press and then turned notifications on in its settings is connected when the
-// page is back at the front, without another press, and told once (60 to 66, web#187).
+// page is back at the front, without another press, and told once (60 to 66, web#187). A press answered with allow in
+// the browser's box is told what came of it whichever the page reads first, the browser's word or the question (67).
 // The installed copy on a phone or a tablet does not say whose settings the three sentences send the user to (70 to
 // 74, web#188).
 //   - the browser says "not asked": the core is told to stop, once; the sentence and "Turn notifications back on". The
@@ -1280,6 +1281,117 @@ for (const lang of ["zh", "en"] as const) {
     expect(await followed(page)).toEqual([`${w.notOnYet} | ${w.reopen} | ${w.noThanks}`, `${w.oneMore} | ${w.connecting} | ${w.noThanks}`, `${w.oneMore} | ${w.connect} | ${w.noThanks}`]);
     expect(count(calls, `PUT ${PUSH}`)).toBe(1);
     await shot(page, info, `66b-strip-one-more-after-not-on-yet-${lang}`);
+    expect(await stillSameLoad(page)).toBe(true);
+  });
+
+  // 67: the browser's box answered with allow on the spot, and the page reads that before the question gives back (user
+  // experience on web#187, PR comment 7490287619, point 6). Nothing of the press is on the screen yet, so there is no
+  // sentence for "one more step" to take the place of: what the answer comes to is the press's own, as when the question
+  // gives back first. Before, a hand-in that failed left "not turned on yet" with "Notify me" again and not a word.
+  /** The user chooses allow in the box: the browser allows them and says so; the question gives back only when the test lets it. */
+  async function allowsBeforeGivingBack(page: Page) {
+    await permit(page, "granted");
+    await tells(page);
+  }
+  /** Never had them on, in Notifications: "Notify me", and the browser's box is open; nothing is on the screen yet. */
+  async function neverOnBoxOpen(page: Page, context: BrowserContext) {
+    await inLang(page);
+    const { calls } = await before(page, context, { permission: "default", row: false, sub: false });
+    await openQuietly(page, "/assistants/notify");
+    await sameLoad(page);
+    await flag(page, "hold", true);
+    await device(page).getByRole("button", { name: w.me, exact: true }).click();
+    await expect.poll(async () => (await did(page)).ask).toBe(1);
+    return calls;
+  }
+  /** The sentence about what just happened is fully there (it comes in over a fifth of a second). */
+  const saidInFull = (page: Page) => expect.poll(() => page.locator(".said").evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+
+  test(`67 (${lang}). never had them on, Notify me, and nothing on the screen yet; allow in the browser's box, read by the page before the question gives back, and the hand-in fails: the error is said once, as every failed call is; the page reads not turned on yet with Notify me, which can be pressed, and the cell never comes up; the question gives back: nothing more is said, not on yet is never said, and nothing is handed in again`, async ({ page, context }, info) => {
+    const calls = await neverOnBoxOpen(page, context);
+    await handInFails(context);
+    await follows(page);
+    await allowsBeforeGivingBack(page);
+    await expect(page.locator(".said.bad")).toHaveText("核心出了问题。");
+    await expect(sentence(page)).toHaveText(w.notYet);
+    await expect(device(page).getByRole("button", { name: w.me, exact: true })).toBeEnabled();
+    await expect(connect(page)).toHaveCount(0);
+    expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+    await saidInFull(page);
+    await shot(page, info, `67-settings-allowed-read-first-press-told-${lang}`);
+
+    // Said once: it goes after its few seconds, and the question giving back brings nothing.
+    await expect(page.locator(".said")).toHaveCount(0, { timeout: 8000 });
+    await flag(page, "hold", false);
+    await page.waitForTimeout(500);
+    await settled(page);
+    expect(await page.locator(".said").count()).toBe(0);
+    expect(await page.getByText(w.notOnYet).count()).toBe(0);
+    expect(await followed(page)).toEqual([`${w.notYet} | ${w.me}`]);
+    expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+    expect(await did(page)).toMatchObject({ ask: 1, subscribe: 1, unsubscribe: 0 });
+    expect(await stillSameLoad(page)).toBe(true);
+  });
+
+  test(`67b (${lang}). the same, and the hand-in does not come back: Notify me waits; ten seconds on, the press is told once that it did not connect, and the button can be pressed again; the question gives back and the hand-in gets through afterwards: back on once, and can receive`, async ({ page, context }, info) => {
+    await page.clock.install();
+    const calls = await neverOnBoxOpen(page, context);
+    const release = await handInHeld(context);
+    await allowsBeforeGivingBack(page);
+    // A waiting button is not looked for by its name (the style sheet adds "…" to it).
+    const waits = device(page).locator('button[aria-busy="true"]');
+    await expect(waits).toHaveCount(1);
+    await expect.poll(() => count(calls, `PUT ${PUSH}`)).toBe(1);
+    await page.clock.fastForward(WAIT_MS / 2);
+    expect(await waits.count()).toBe(1);
+    expect(await page.locator(".said").count()).toBe(0);
+    await page.clock.fastForward(WAIT_MS / 2 + 100);
+    await expect(page.locator(".said.bad")).toHaveText(w.offline);
+    await expect(device(page).getByRole("button", { name: w.me, exact: true })).toBeEnabled();
+    await expect(sentence(page)).toHaveText(w.notYet);
+    expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+    await saidInFull(page);
+    await shot(page, info, `67b-settings-allowed-read-first-limit-${lang}`);
+
+    await flag(page, "hold", false);
+    release();
+    await expect(device(page).getByTestId("notify-back")).toHaveText(w.back);
+    await expect(sentence(page)).toHaveText(w.can);
+    await expect(page.getByText(w.back, { exact: true })).toHaveCount(1);
+    await expect(device(page).getByRole("button")).toHaveCount(0);
+    expect(await stillSameLoad(page)).toBe(true);
+    await settled(page);
+    expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+    expect(await did(page)).toMatchObject({ ask: 1, subscribe: 1, unsubscribe: 0 });
+    expect(await rows(page)).toEqual([(await heldBy(page))!.endpoint]);
+  });
+
+  test(`67c (${lang}). had them on, the strip's button, and nothing new on the strip yet; allow in the browser's box, read by the page before the question gives back, and the hand-in fails: the error is said once, and the strip says that notifications stopped, with its two buttons, which can be pressed`, async ({ page, context }, info) => {
+    await inLang(page);
+    const { calls } = await before(page, context, stopped("default"));
+    await openQuietly(page, "/");
+    await sameLoad(page);
+    await flag(page, "hold", true);
+    await stripButton(page, w.reopen).click();
+    await expect.poll(async () => (await did(page)).ask).toBe(1);
+    await handInFails(context);
+    await allowsBeforeGivingBack(page);
+    await expect(page.locator(".said.bad")).toHaveText("核心出了问题。");
+    await expect(strip(page)).toHaveAttribute("data-says", "stopped");
+    await expect(stripText(page)).toHaveText(w.stopped);
+    await expect(strip(page).getByRole("button")).toHaveText([w.reopen, w.noThanks]);
+    await expect(stripButton(page, w.reopen)).toBeEnabled();
+    expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+    await saidInFull(page);
+    await shot(page, info, `67c-strip-allowed-read-first-press-told-${lang}`);
+
+    await expect(page.locator(".said")).toHaveCount(0, { timeout: 8000 });
+    await flag(page, "hold", false);
+    await page.waitForTimeout(500);
+    await settled(page);
+    expect(await page.locator(".said").count()).toBe(0);
+    await expect(stripText(page)).toHaveText(w.stopped);
+    expect(count(calls, `PUT ${PUSH}`)).toBe(1);
     expect(await stillSameLoad(page)).toBe(true);
   });
 }
