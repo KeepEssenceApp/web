@@ -1,0 +1,323 @@
+// web#215: a read that fails after the page is up does not take the page's content away.
+//
+// Notifications in settings read this device again after every press of "Notify me", whatever the press came to, and
+// after every look at the front that found the browser saying something else. With no network that read failed, and the
+// whole column turned into the error sentence in red: the heading, the switch, the line about this device and the
+// button were gone, the sentence the press had already said at the top was on the screen twice, and it stayed so when
+// the network was back, until the page was left and entered again.
+// Now that read is a quiet one: when it fails nothing is said and the column stays as it is (1), the button can be
+// pressed again once the network is back (2), the page back at the front asks once more for what it did not get, and
+// asks nothing when it missed nothing (2b), and a look at the front with no network leaves the column there (3, 3b).
+// Only a column that could not be read when the page was entered is the error sentence, and it has a button under it
+// that reads the column again (4); back at the front it reads by itself (4b).
+// Devices in settings did the same after a change that failed (5): the list and the reason said in the device's row
+// stay.
+//
+// "No network" is the whole network gone for the page (the browser is offline): the read of this device
+// (`GET /v1/devices/me`) does not get out either, and each case checks that it was among what was lost. A stand-in that
+// cut only the subscription or the hand-in would not be this.
+// The push layer is a stand-in (`push-stand-in.ts`): nothing asks the real browser, reaches a push service, or shows a
+// notification. A real phone in flight mode is not shown by this file.
+import { expect, test, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
+import { FAKE, reset } from "./helpers";
+import { answers, awayAndBack, before, heldBy, openQuietly, permit, rows, sentence } from "./push-stand-in";
+
+test.skip(!FAKE, "these rely on the fake's push row and hooks");
+test.beforeEach(async ({ request }) => reset(request));
+
+const WORDS = {
+  zh: {
+    heading: "通知",
+    account: "账户里开着，对你所有设备生效。",
+    me: "通知我",
+    notYet: "这台设备还没开通知。",
+    can: "这台设备收得到通知。",
+    staysOff: "好，这台设备先不开通知。以后想开，要去浏览器的设置里打开。",
+    oneMore: "设置里已经打开了，还差最后一下。",
+    connect: "接上通知",
+    back: "通知接上了。",
+    offline: "连不上，请稍后再试。",
+    // A placeholder until user experience gives the words: Today's button, as it is.
+    again: "再试一次",
+  },
+  en: {
+    heading: "Notifications",
+    account: "On for your account (all your devices).",
+    me: "Notify me",
+    notYet: "Notifications are not turned on for this device yet.",
+    can: "This device can receive notifications.",
+    staysOff: "OK, notifications stay off on this device. To turn them on later, you'll need to do it in your browser settings.",
+    oneMore: "It's on in settings — one more step.",
+    connect: "Connect notifications",
+    back: "Notifications are on.",
+    offline: "No connection. Try again later.",
+    again: "Try again",
+  },
+} as const;
+type Words = (typeof WORDS)["zh" | "en"];
+
+const ME = "GET /v1/devices/me";
+/** The part of the column that is about this device: its line and the buttons beside it. */
+const device = (page: Page) => page.locator("section").filter({ has: page.getByTestId("notify-state") });
+/** The column as an error sentence: what Notifications is when it was entered and could not be read. */
+const unread = (page: Page) => page.getByTestId("notify-unread");
+const readAgain = (page: Page) => page.getByTestId("notify-read-again");
+const said = (page: Page) => page.locator(".said");
+/**
+ * With `KE_SHOTS` set (a folder), a picture of the page as it is now, and beside it what the page reads at that moment
+ * (`<name>-<project>.json`): the pictures' captions are checked against that record.
+ */
+const shot = async (page: Page, info: TestInfo, name: string) => {
+  const out = process.env.KE_SHOTS;
+  if (!out) return;
+  await page.screenshot({ path: `${out}/${name}-${info.project.name}.png` });
+  const reads = await page.evaluate(() => {
+    const texts = (selector: string) => [...document.querySelectorAll(selector)].map((el) => el.textContent ?? "");
+    return {
+      top: texts(".said"),
+      red: texts("main p.sentence.bad"),
+      headings: texts("main h2"),
+      line: document.querySelector('[data-testid="notify-state"]')?.textContent ?? null,
+      back: texts('[data-testid="notify-back"]'),
+      buttons: [...document.querySelectorAll<HTMLButtonElement>("main button")].map((b) => ({ word: b.getAttribute("aria-label") ?? b.textContent ?? "", disabled: b.disabled, waiting: b.getAttribute("aria-busy") === "true" })),
+      devices: document.querySelectorAll("main [data-device]").length,
+      reasons: texts('main [data-device] [role="alert"]'),
+    };
+  });
+  const { writeFileSync } = await import("node:fs");
+  writeFileSync(`${out}/${name}-${info.project.name}.json`, JSON.stringify({ name, project: info.project.name, ...reads }, null, 2));
+};
+/** The sentence at the top is fully there (it comes in over a fifth of a second). */
+const saidInFull = (page: Page) => expect.poll(() => said(page).evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+/** Marks this load of the app, and says whether the page is still that one: nothing below loads the app again. */
+const sameLoad = (page: Page) => page.evaluate(() => void ((window as unknown as { __load?: number }).__load = 1));
+const stillSameLoad = (page: Page) => page.evaluate(() => (window as unknown as { __load?: number }).__load === 1);
+/** From now on: every call to the core that did not get out, as `METHOD path`. */
+function lostFrom(context: BrowserContext) {
+  const lost: string[] = [];
+  context.on("requestfailed", (r) => lost.push(`${r.method()} ${new URL(r.url()).pathname}`));
+  return lost;
+}
+/** From now on: every call the pages make to the core, as `METHOD path`. */
+function askedFrom(context: BrowserContext) {
+  const asked: string[] = [];
+  context.on("request", (r) => {
+    const path = new URL(r.url()).pathname;
+    if (path.startsWith("/v1/")) asked.push(`${r.method()} ${path}`);
+  });
+  return asked;
+}
+const times = (all: string[], what: string) => all.filter((x) => x === what).length;
+
+/**
+ * The column is there, all of it: the heading, the account's switch and the line under it, and `line` about this
+ * device. It is not the error sentence, and no error sentence is in the page's main part.
+ */
+async function whole(page: Page, w: Words, line: string) {
+  await expect(unread(page)).toHaveCount(0);
+  await expect(page.locator("main p.sentence.bad")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name: w.heading, exact: true })).toBeVisible();
+  await expect(page.getByRole("switch", { name: w.heading, exact: true })).toBeEnabled();
+  await expect(page.getByTestId("notify-scope")).toHaveText(w.account);
+  await expect(sentence(page)).toHaveText(line);
+}
+
+for (const lang of ["zh", "en"] as const) {
+  const w = WORDS[lang];
+  const inLang = async (page: Page) => {
+    if (lang === "en") await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
+  };
+  const me = (page: Page) => device(page).getByRole("button", { name: w.me, exact: true });
+  const connect = (page: Page) => page.getByTestId("notify-connect");
+
+  /** A device that never had notifications on, the browser not asked yet, Notifications open: "not turned on yet" and "Notify me". */
+  async function neverOn(page: Page, context: BrowserContext) {
+    await inLang(page);
+    await before(page, context, { permission: "default", row: false, sub: false });
+    await openQuietly(page, "/assistants/notify");
+    await sameLoad(page);
+    await whole(page, w, w.notYet);
+    await expect(me(page)).toBeEnabled();
+  }
+  /** The same, the network gone, "Notify me" pressed and allow chosen in the browser's box: told once, at the top. */
+  async function pressedWithNoNetwork(page: Page, context: BrowserContext) {
+    await neverOn(page, context);
+    const lost = lostFrom(context);
+    await answers(page, "granted");
+    await context.setOffline(true);
+    await me(page).click();
+    await expect(page.locator(".said.bad")).toHaveText(w.offline);
+    // The read of this device after the press did not get out either.
+    await expect.poll(() => times(lost, ME)).toBeGreaterThan(0);
+    await page.waitForTimeout(300);
+    return lost;
+  }
+  /** Signed in, on Today, and then the network gone: Notifications is entered by the app's own links and cannot be read. */
+  async function enteredWithNoNetwork(page: Page, context: BrowserContext) {
+    await inLang(page);
+    await before(page, context, { permission: "default", row: false, sub: false });
+    await openQuietly(page, "/");
+    await sameLoad(page);
+    const lost = lostFrom(context);
+    await context.setOffline(true);
+    await page.locator('.nav-entry[data-entry="assistants"]').click();
+    await page.locator('nav.tabs a[href="/assistants/notify"]').click();
+    await expect(page).toHaveURL(/\/assistants\/notify$/);
+    await expect(unread(page).locator("p.sentence.bad")).toHaveText(w.offline);
+    await expect.poll(() => times(lost, ME)).toBeGreaterThan(0);
+    return lost;
+  }
+
+  test(`1 (${lang}). no network, Notify me, allow in the browser's box: said once, at the top; the column keeps its heading, its switch, the line about this device and Notify me, which can be pressed; the sentence is not in the column, and nowhere once its few seconds are over`, async ({ page, context }, info) => {
+    await pressedWithNoNetwork(page, context);
+    await whole(page, w, w.notYet);
+    await expect(me(page)).toBeEnabled();
+    await expect(device(page).getByRole("button")).toHaveCount(1);
+    await expect(page.getByText(w.offline, { exact: true })).toHaveCount(1);
+    await saidInFull(page);
+    await shot(page, info, `215-no-network-${lang}-a`);
+
+    await expect(said(page)).toHaveCount(0, { timeout: 8000 });
+    await expect(page.getByText(w.offline, { exact: true })).toHaveCount(0);
+    await whole(page, w, w.notYet);
+    await expect(me(page)).toBeEnabled();
+    await shot(page, info, `215-no-network-${lang}-b`);
+    expect(await stillSameLoad(page)).toBe(true);
+  });
+
+  test(`2 (${lang}). after that the network is back and Notify me is pressed again, the page not left: connected, can receive, and the core holds the browser's subscription`, async ({ page, context }, info) => {
+    await pressedWithNoNetwork(page, context);
+    await expect(said(page)).toHaveCount(0, { timeout: 8000 });
+    await context.setOffline(false);
+    await me(page).click();
+    await expect(sentence(page)).toHaveText(w.can);
+    await expect(device(page).getByRole("button")).toHaveCount(0);
+    await expect(page.locator(".said.bad")).toHaveCount(0);
+    await whole(page, w, w.can);
+    expect(await rows(page)).toEqual([(await heldBy(page))!.endpoint]);
+    await shot(page, info, `215-no-network-${lang}-c`);
+    expect(await stillSameLoad(page)).toBe(true);
+  });
+
+  test(`2b (${lang}). after that the network is back and the page is away and back at the front, nothing pressed: this device is read once more than a coming back reads it otherwise, nothing is said, the column is as it was; away and back again: not read again`, async ({ page, context }) => {
+    await neverOn(page, context);
+    // What a coming back asks of the core when the column missed nothing.
+    const asked = askedFrom(context);
+    await awayAndBack(page);
+    await page.waitForTimeout(400);
+    const usual = times(asked, ME);
+    asked.length = 0;
+
+    await answers(page, "granted");
+    await context.setOffline(true);
+    await me(page).click();
+    await expect(page.locator(".said.bad")).toHaveText(w.offline);
+    await expect(said(page)).toHaveCount(0, { timeout: 8000 });
+    await context.setOffline(false);
+    asked.length = 0;
+    await awayAndBack(page);
+    await expect.poll(() => times(asked, ME)).toBe(usual + 1);
+    await page.waitForTimeout(400);
+    expect(times(asked, ME)).toBe(usual + 1);
+    await expect(said(page)).toHaveCount(0);
+    await whole(page, w, w.notYet);
+    await expect(me(page)).toBeEnabled();
+
+    asked.length = 0;
+    await awayAndBack(page);
+    await page.waitForTimeout(400);
+    expect(times(asked, ME)).toBe(usual);
+    await whole(page, w, w.notYet);
+    expect(await stillSameLoad(page)).toBe(true);
+  });
+
+  test(`3 (${lang}). never had them on; allowed in the browser's settings while the page was behind, and no network when it is back at the front: the column is as it was, with Notify me to be pressed, and nothing is said; the network back, Notify me: connected`, async ({ page, context }) => {
+    await neverOn(page, context);
+    const lost = lostFrom(context);
+    await context.setOffline(true);
+    await permit(page, "granted");
+    await awayAndBack(page);
+    // The look found the browser saying something else, and the read of this device that follows did not get out.
+    await expect.poll(() => times(lost, ME)).toBeGreaterThan(0);
+    await page.waitForTimeout(300);
+    await whole(page, w, w.notYet);
+    await expect(me(page)).toBeEnabled();
+    await expect(said(page)).toHaveCount(0);
+    expect(await page.getByText(w.offline, { exact: true }).count()).toBe(0);
+
+    await context.setOffline(false);
+    await me(page).click();
+    await expect(sentence(page)).toHaveText(w.can);
+    await whole(page, w, w.can);
+    expect(await rows(page)).toEqual([(await heldBy(page))!.endpoint]);
+    expect(await stillSameLoad(page)).toBe(true);
+  });
+
+  test(`3b (${lang}). Notify me, do not allow in the browser's box; allowed in its settings, and no network when the page is back at the front: one more step stands in the column with Connect notifications, which can be pressed, and nothing is said; the network back, Connect notifications: connected, back on said once`, async ({ page, context }, info) => {
+    await neverOn(page, context);
+    await answers(page, "denied");
+    await me(page).click();
+    await expect(sentence(page)).toHaveText(w.staysOff);
+    const lost = lostFrom(context);
+    await context.setOffline(true);
+    await permit(page, "granted");
+    await awayAndBack(page);
+    await expect.poll(() => times(lost, ME)).toBeGreaterThan(0);
+    await page.waitForTimeout(300);
+    await whole(page, w, w.oneMore);
+    await expect(connect(page)).toHaveText(w.connect);
+    await expect(connect(page)).toBeEnabled();
+    await expect(device(page).getByRole("button")).toHaveCount(1);
+    await expect(said(page)).toHaveCount(0);
+    expect(await page.getByText(w.offline, { exact: true }).count()).toBe(0);
+    await shot(page, info, `215-look-no-network-${lang}-a`);
+
+    await context.setOffline(false);
+    await connect(page).click();
+    await expect(device(page).getByTestId("notify-back")).toHaveText(w.back);
+    await expect(sentence(page)).toHaveText(w.can);
+    await expect(page.getByText(w.back, { exact: true })).toHaveCount(1);
+    expect(await rows(page)).toEqual([(await heldBy(page))!.endpoint]);
+    expect(await stillSameLoad(page)).toBe(true);
+  });
+
+  test(`4 (${lang}). Notifications entered with no network: the error sentence, once, and one button under it; pressed with still no network: the sentence stays and the button can be pressed again; the network back, pressed: the column is read, with Notify me`, async ({ page, context }, info) => {
+    await enteredWithNoNetwork(page, context);
+    await expect(readAgain(page)).toHaveText(w.again);
+    await expect(readAgain(page)).toBeEnabled();
+    await expect(unread(page).getByRole("button")).toHaveCount(1);
+    await expect(page.getByText(w.offline, { exact: true })).toHaveCount(1);
+    await expect(sentence(page)).toHaveCount(0);
+    // The button is under the sentence, not beside it.
+    const line = (await unread(page).locator("p.sentence.bad").boundingBox())!;
+    const button = (await readAgain(page).boundingBox())!;
+    expect(button.y).toBeGreaterThanOrEqual(line.y + line.height - 1);
+    await shot(page, info, `215-entered-no-network-${lang}-a`);
+
+    const lost = lostFrom(context);
+    await readAgain(page).click();
+    await expect.poll(() => times(lost, "GET /v1/settings") + times(lost, ME)).toBeGreaterThan(0);
+    await expect(readAgain(page)).toBeEnabled();
+    await expect(unread(page).locator("p.sentence.bad")).toHaveText(w.offline);
+    await expect(page.getByText(w.offline, { exact: true })).toHaveCount(1);
+    await expect(said(page)).toHaveCount(0);
+
+    await context.setOffline(false);
+    await readAgain(page).click();
+    await whole(page, w, w.notYet);
+    await expect(me(page)).toBeEnabled();
+    await shot(page, info, `215-entered-no-network-${lang}-b`);
+    expect(await stillSameLoad(page)).toBe(true);
+  });
+
+  test(`4b (${lang}). Notifications entered with no network; the network back, the page away and back at the front, nothing pressed: the column is read by itself`, async ({ page, context }) => {
+    await enteredWithNoNetwork(page, context);
+    await expect(readAgain(page)).toBeEnabled();
+    await context.setOffline(false);
+    await awayAndBack(page);
+    await whole(page, w, w.notYet);
+    await expect(me(page)).toBeEnabled();
+    await expect(said(page)).toHaveCount(0);
+    expect(await stillSameLoad(page)).toBe(true);
+  });
+}
