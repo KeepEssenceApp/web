@@ -423,6 +423,112 @@ describe("a look at the front", () => {
     expect(note()).toMatchObject({ declined: true, told: true });
   });
 
+  // ---- "No thanks", and then a button pressed again while what the press before it started is still on its way
+  // (web#219). A button stops waiting after `WAIT_MS`, so both can be said before that work is over. The later press
+  // joins it and takes the refusal back: it is the user's last word. The refusal's own step, the one that tells the
+  // core to stop, has been waiting at the lock behind that work. When its turn comes the refusal is gone, and it removes
+  // nothing. Before, it went by `told` alone, which the work, connected, had just wiped with the rest of what was
+  // written down: the row handed in a moment earlier was removed ("…, stop"), `{ told: true }` was left written down,
+  // and the page said "back on" and "can receive notifications" over a device the core had no row for.
+  for (const later of ["gets through", "fails"] as const) {
+    it(`No thanks, and then Notify me in Notifications while the press before it is still handing in (its ten seconds were up), which ${later}: the later press is the user's last word; ${later === "fails" ? "it is told that it failed, the device reads notifications stopped again, and the core is told nothing, as after any press whose hand-in failed" : "back on is said once, there, the row handed in is not removed afterwards, and nothing is left written down"}`, async () => {
+      permission = "granted";
+      handIn = () => Promise.reject(new Error("the core answers 500"));
+      await push.settleOnLoad(HAD);
+      expect(push.broken.get()).toEqual({ permission: "granted", hushed: false });
+      since();
+
+      // "Turn notifications back on" on the strip, and the hand-in does not come back: when the ten seconds are up the
+      // button can be pressed again, and the press is told that it did not connect.
+      let hand = { through: () => undefined as void, fails: () => undefined as void };
+      handIn = () => new Promise<void>((done, fail) => (hand = { through: done, fails: () => fail(new Error("the core answers 500")) }));
+      const told: unknown[] = [];
+      void push.askAndSubscribe(HAD, "strip").catch((err) => void told.push(err));
+      await turn();
+      expect(since()).toEqual(["key", "read", "hand in"]);
+      vi.advanceTimersByTime(push.WAIT_MS);
+      await turn();
+      expect(push.settling.get()).toBe(false);
+      expect(told).toHaveLength(1);
+      expect(told[0]).toBeInstanceOf(push.StillOnItsWay);
+
+      // "No thanks" on the strip: written down, and its step waits at the lock behind the hand-in.
+      const refusing = push.decline(HAD);
+      expect(push.broken.get()).toBeNull();
+      expect(note()).toMatchObject({ declined: true });
+
+      // "Notify me" in Notifications: nothing is handed in a second time, the button waits again, and the refusal is
+      // taken back.
+      const pressing = push.askAndSubscribe(HAD, "settings").catch((err) => void told.push(err));
+      await turn();
+      expect(since()).toEqual([]);
+      expect(push.settling.get()).toBe(true);
+      expect(note()).toEqual({ device: "device-1" });
+
+      if (later === "fails") hand.fails();
+      else hand.through();
+      await pressing;
+      await refusing;
+      await turn();
+      // Not "stop": the core is not told to remove what this press asked for.
+      expect(since()).toEqual([]);
+      expect(push.settling.get()).toBe(false);
+      if (later === "fails") {
+        expect(told).toHaveLength(2);
+        expect(told[1]).not.toBeInstanceOf(push.StillOnItsWay);
+        expect(push.pressed.get()).toBeNull();
+        expect(push.turnedOn.get()).toBe(false);
+        expect(push.broken.get()).toEqual({ permission: "granted", hushed: false });
+        expect(note()).toEqual({ device: "device-1" });
+      } else {
+        expect(told).toHaveLength(1);
+        expect(push.pressed.get()).toEqual({ place: "settings", said: "back" });
+        expect(push.turnedOn.get()).toBe(true);
+        expect(push.broken.get()).toBeNull();
+        expect(note()).toBeNull();
+      }
+    });
+  }
+
+  // The other half: a refusal that still stands when its turn at the lock comes removes the row, as before.
+  it("No thanks with nothing on its way, the core still holding this device's row: the core is told to stop once, there and then", async () => {
+    permission = "granted";
+    handIn = () => Promise.reject(new Error("the core answers 500"));
+    await push.settleOnLoad(HAD);
+    expect(note()).toEqual({ device: "device-1" });
+    since();
+    await push.decline(HAD);
+    expect(since()).toEqual(["stop"]);
+    expect(push.broken.get()).toBeNull();
+    expect(note()).toMatchObject({ declined: true, told: true });
+  });
+
+  it("No thanks while a press is still handing in (its ten seconds were up), not pressed again, and the hand-in fails: the refusal stands, and its own turn at the lock tells the core to stop, once", async () => {
+    permission = "granted";
+    handIn = () => Promise.reject(new Error("the core answers 500"));
+    await push.settleOnLoad(HAD);
+    since();
+    let fails: () => void = () => undefined;
+    handIn = () => new Promise<void>((_, fail) => (fails = () => fail(new Error("the core answers 500"))));
+    const told: unknown[] = [];
+    void push.askAndSubscribe(HAD, "strip").catch((err) => void told.push(err));
+    await turn();
+    vi.advanceTimersByTime(push.WAIT_MS);
+    await turn();
+    expect(since()).toEqual(["key", "read", "hand in"]);
+    const refusing = push.decline(HAD);
+    fails();
+    await refusing;
+    await turn();
+    expect(since()).toEqual(["stop"]);
+    // Told once that it did not connect, when the ten seconds were up; the failure that came later is not said.
+    expect(told).toHaveLength(1);
+    expect(push.pressed.get()).toBeNull();
+    expect(push.turnedOn.get()).toBe(false);
+    expect(push.broken.get()).toBeNull();
+    expect(note()).toMatchObject({ declined: true, told: true });
+  });
+
   // ---- A refusal said BEFORE the browser's answer is taken back by that answer (cto, 2026-12-07 19:45, the fourth
   // guard of "the last word counts"): the box's "allow" is the user's own word and comes after "No thanks".
   it("the question still open, No thanks, and then allow in the browser's box: on, and back on said once; the refusal said before the answer does not undo it", async () => {
@@ -1202,6 +1308,40 @@ describe("a look at the front", () => {
     expect(push.turnedOn.get()).toBe(false);
     expect(note()).toMatchObject({ declined: true, told: true });
     expect(said).toEqual([]);
+  });
+
+  it("l. No thanks on the strip after that button stopped waiting (the ten seconds were up), and then Connect notifications in the cell on the Notifications page, joining what is still on its way, which gets through: back on once, there; the row handed in is not removed afterwards, and nothing is left written down (web#219)", async () => {
+    await saidNo(HAD, "strip");
+    const hand = held();
+    permission = "granted";
+    void push.settleAtFront(HAD);
+    await turn();
+    expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+    expect(push.pressed.get()).toEqual({ place: "strip", said: "one_more" });
+    vi.advanceTimersByTime(push.WAIT_MS);
+    await turn();
+    expect(push.settling.get()).toBe(false);
+
+    const refusing = push.decline(HAD);
+    expect(push.pressed.get()).toEqual(ONE_MORE);
+    expect(note()).toMatchObject({ declined: true });
+    const pressing = press(HAD, "settings");
+    await turn();
+    expect(since()).toEqual([]);
+    expect(push.settling.get()).toBe(true);
+    expect(note()?.declined).toBeUndefined();
+    hand.through();
+    await pressing;
+    await refusing;
+    await turn();
+    // Not "stop": the refusal was taken back by the press, so its turn at the lock removes nothing.
+    expect(since()).toEqual([]);
+    expect(said).toEqual([]);
+    expect(push.pressed.get()).toEqual({ place: "settings", said: "back" });
+    expect(push.settling.get()).toBe(false);
+    expect(push.turnedOn.get()).toBe(true);
+    expect(push.broken.get()).toBeNull();
+    expect(note()).toBeNull();
   });
 
   it("m. Notify me has the limit too: the browser's box answered with allow and the hand-in does not come back; when the ten seconds are up the button can be pressed again and the press is told once that it did not connect; getting through afterwards, back on is said once (it was told that it did not connect)", async () => {
