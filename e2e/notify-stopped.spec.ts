@@ -1821,6 +1821,16 @@ test("53b. the same for where they are turned on, which has only Got it; on a na
 
   await page.setViewportSize({ width: 800, height: 860 });
   await expect.poll(async () => (await stripBox(page)).lines).toBeGreaterThan(1);
+  // The page is told the strip's new height by the strip's ResizeObserver, which answers with the next frame and not
+  // within the resize: read at once, `--strip-h` can still be the height before (42px, as on the wide screen; web#206).
+  // So the told height is waited for, in one look with the strip's own. It still has to come: with the telling taken
+  // out of `NotifyStrip` this stays red.
+  await expect
+    .poll(async () => {
+      const now = await stripBox(page);
+      return now.told === `${Math.round(now.height)}px` || `the page was told ${now.told || "nothing"}, the strip is ${now.height}px high`;
+    })
+    .toBe(true);
   const narrow = await stripBox(page);
   console.log(`strip desktop 53b off, 800: ${JSON.stringify(narrow)}`);
   // Under the sentence, at the left where the sentence begins.
