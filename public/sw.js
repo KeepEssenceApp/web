@@ -56,6 +56,13 @@ async function takeShare(request) {
 // One sentence, written by the core. Pressing it opens the item, or Today.
 self.addEventListener("push", (event) => event.waitUntil(onPush(event)));
 
+// A read the browser has not answered after two seconds is a read that failed: no push waits longer for one.
+function soon(read) {
+  let timer;
+  const late = new Promise((_, fail) => (timer = setTimeout(fail, 2000)));
+  return Promise.race([read, late]).finally(() => clearTimeout(timer));
+}
+
 // Chrome's family and Firefox let a push pass without a notification. Apple's push service takes the subscription
 // back when a push shows nothing, so every other browser shows one for each push: one that does not name itself
 // as one of the two, or whose subscription is with Apple.
@@ -67,7 +74,7 @@ async function mustShow() {
     return true;
   }
   try {
-    const sub = await self.registration.pushManager.getSubscription();
+    const sub = await soon(self.registration.pushManager.getSubscription());
     return new URL(sub.endpoint).hostname.endsWith("push.apple.com");
   } catch {
     return false;
@@ -82,13 +89,45 @@ function payload(event) {
   }
 }
 
+// The kinds the core sends. Of each, one notification at most stays where the system keeps them.
+const KINDS = ["analysis", "unreadable", "deep_read"];
+
+// Puts away the notifications of this kind that are still there and says how many there were: the new one stands
+// for them. They are told by the kind this worker wrote into each, not by `tag` (Safari does not go by `tag`).
+// A list that cannot be read, or a notification that will not close, changes nothing: the push is shown all the same.
+async function putAway(kind) {
+  let kept = 0;
+  try {
+    if (!KINDS.includes(kind)) return 0;
+    for (const n of await soon(self.registration.getNotifications())) {
+      if (!n.data || n.data.kind !== kind) continue;
+      kept++;
+      try {
+        n.close();
+      } catch {
+        /* it stays */
+      }
+    }
+  } catch {
+    /* as if none were there */
+  }
+  return kept;
+}
+
 // What a push shows. Without a sentence: the title alone, and a press opens Today.
-function card(data) {
-  const body = data.message || data.body || "";
-  const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : data.item_id ? `/item/${encodeURIComponent(data.item_id)}` : "/";
+// `kept`: how many of its kind were still there. Then the sentence the push carries for all of them (`all`), when it
+// carries one, is shown in place of its own: under no heading line, and a press opens Today.
+function card(data, kept) {
+  const kind = KINDS.includes(data.kind) ? data.kind : undefined;
+  // Today. For what could not be read, the page brings that part of its list into view.
+  const today = kind === "unreadable" ? "/?part=unreadable" : "/";
+  const all = kept && data.all && typeof data.all.body === "string" && data.all.body.trim() ? data.all.body : "";
+  const body = all || data.message || data.body || "";
+  const own = typeof data.url === "string" && data.url.startsWith("/") ? data.url : data.item_id ? `/item/${encodeURIComponent(data.item_id)}` : today;
   // The title line is the heading line the core sends, when it sends one. For several items it sends none; a core from before never does.
-  const title = typeof data.title === "string" && data.title.trim() ? data.title : "KeepEssence";
-  return [title, { body, icon: "/icons/icon-512.png", tag: "ke-ready", data: { url: body ? url : "/" } }];
+  const title = !all && typeof data.title === "string" && data.title.trim() ? data.title : "KeepEssence";
+  const url = !body ? "/" : all ? today : own;
+  return [title, { body, icon: "/icons/icon-512.png", tag: kind ? `ke-${kind}` : "ke-ready", renotify: true, data: { url, kind } }];
 }
 
 // "Open in front" means visible and focused. A tab of a browser that is itself in the
@@ -103,9 +142,10 @@ async function refreshFront() {
 async function onPush(event) {
   if (await mustShow()) {
     // The notification first: nothing in the push, and nothing that fails after it, leaves it out.
-    let shown = card({});
+    let shown = card({}, 0);
     try {
-      shown = card(payload(event));
+      const data = payload(event);
+      shown = card(data, await putAway(data.kind));
     } catch {
       /* the title alone */
     }
@@ -116,11 +156,12 @@ async function onPush(event) {
     }
     return;
   }
-  const shown = card(payload(event));
+  const data = payload(event);
+  const own = card(data, 0);
   // The reading interface is open: nothing pops up, the analysis just appears in Today.
   if (await refreshFront()) return;
-  if (!shown[1].body) return;
-  await self.registration.showNotification(...shown);
+  if (!own[1].body) return;
+  await self.registration.showNotification(...card(data, await putAway(data.kind)));
 }
 
 self.addEventListener("notificationclick", (event) => {

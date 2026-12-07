@@ -172,16 +172,17 @@ test("QA #11: every action gives one sentence, and counts follow at once; cumula
   const status = page.locator(".page-head .status");
   await expect(status).toContainText("2 条在等");
   await expect(page.locator("section", { hasText: "还没解读的条目" }).locator("h2")).toContainText("现有 2 条");
+  // Three of the seed's analyses say something; the one that could not be read is counted in the part of its own.
   const analyses = page.locator("section", { hasText: "新的在前" }).first().locator("h2");
-  await expect(analyses).toContainText("现有 4 条");
+  await expect(analyses).toContainText("现有 3 条");
 
   // Seen, and its restore, each say one sentence; the count next to the list follows.
   await page.locator('[data-item="it_know"] .actions button', { hasText: "看过了" }).click();
   await expect(page.locator(".said")).toContainText("标了看过了，已移到「今天处理过的」。");
-  await expect(analyses).toContainText("现有 3 条");
+  await expect(analyses).toContainText("现有 2 条");
   await page.locator(".said button", { hasText: "挽回" }).click();
   await expect(page.locator(".said")).toHaveText("已挽回。");
-  await expect(analyses).toContainText("现有 4 条");
+  await expect(analyses).toContainText("现有 3 条");
 
   // Delete: one sentence; "waiting" and the list count drop at once. "Saved today" counts saves,
   // so it stays, and says so.

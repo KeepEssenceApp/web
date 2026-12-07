@@ -1409,7 +1409,8 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-no-room-${lang}.png` });
       await see.click();
       await expect(page.locator(".page.today")).toBeVisible();
-      await expect(page.locator(".page.today")).toContainText(lang === "zh" ? "没取到内容" : "Content could not be fetched");
+      // Its row says so in the short word a waiting row carries for content that could not be read (not the whole sentence).
+      await expect(page.locator(".page.today .waiting").filter({ hasText: lang === "zh" ? "没读出来" : "Couldn't read" })).toHaveCount(1);
     });
   }
 

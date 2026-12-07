@@ -24,8 +24,8 @@ test("W10: a web app manifest with the name, black background, icons and a share
 });
 
 test("W10: the service worker is small, handles push and the share, and caches no API response", async ({ page, request }) => {
+  // How small is counted in tests/sw-push.test.ts, of the code alone (cto, 2026-12-07).
   const sw = await (await request.get("/sw.js")).text();
-  expect(sw.length).toBeLessThan(6000);
   for (const word of ['"push"', '"notificationclick"', '"/share"', "showNotification"]) expect(sw).toContain(word);
   expect(sw).not.toMatch(/\/v1\//);
   await signIn(page);

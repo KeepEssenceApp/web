@@ -87,6 +87,7 @@ export const zh = {
   "today.analyses": "解读 · 新的在前",
   "today.waiting": "还没解读的条目",
   "today.handled_n": "今天处理过的 · {n} 条",
+  "today.unreadable_n": "没读出来 · {n} 条",
   "today.unreadable": "没读出来",
   "today.n": "现有 {n} 条",
   "today.all_done": "今天的都处理完了。",

@@ -1,4 +1,4 @@
-import { useRef } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import { api } from "../api";
 import { AnalysisCard, WaitingRow, itemActions } from "../components/Cards";
 import { calendarHref } from "../calendar-link";
@@ -13,14 +13,14 @@ import { inToday } from "../destination";
 import { listReadFor } from "../front";
 import { t } from "../i18n";
 import { useFront, useLoad, useWatch } from "../lib";
-import { useDestinations, useShown } from "../shown";
+import { go, useRoute } from "../router";
+import { partOf, useDestinations, usePart, useShown, wantedPart } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
+import { todayGroups } from "../today-groups";
 import { refresh } from "../session";
 import type { Item } from "../types";
 import { useStore } from "../store";
 import { itemUnreadable } from "../unreadable";
-
-const newest = (a: { created_at: string }, b: { created_at: string }) => (a.created_at < b.created_at ? 1 : -1);
 
 /** `selected` is the item open in the panel beside the list (wide screens). */
 export function Today({ selected }: { selected?: string }) {
@@ -46,13 +46,10 @@ export function Today({ selected }: { selected?: string }) {
   });
 
   const all = items.data ?? [];
-  // Handled ones (not interested, seen, queued) leave Today; they wait in the daily digest's rest.
-  const analyses = all
-    .filter((i) => i.analysis && !i.signal && !i.in_queue)
-    .sort((a, b) => newest({ created_at: a.analysis!.created_at ?? a.created_at }, { created_at: b.analysis!.created_at ?? b.created_at }));
-  const waiting = all.filter((i) => !i.analysis).sort(newest);
-  // What was handled is still here, one line each, until the daily digest takes it into its rest.
-  const handled = all.filter((i) => i.analysis && (i.signal || i.in_queue));
+  // The list in its groups (`today-groups.ts`): the analyses; below them what could not be read, which is not counted
+  // among the analyses; what nobody has analysed yet. Handled ones (not interested, seen, queued) leave those three: they
+  // are still here, one line each, until the daily digest takes them into its rest.
+  const { analyses, unreadable, waiting, handled } = todayGroups(all);
   // An item of this list that is marked, here or in the panel beside it, is found in that group from then on: the list says
   // so to whoever marks it, and when the group's name is pressed in the sentence about the mark, the group opens here and
   // the item's row is brought into view (internal-qa#145). On a wide screen too this is the one place the group is listed
@@ -60,11 +57,23 @@ export function Today({ selected }: { selected?: string }) {
   useDestinations((id) => inToday(items.data, id));
   const handledBox = useRef<HTMLDetailsElement>(null);
   useShown("handled", (id) => handled.some((i) => i.id === id), handledBox, (id) => `[data-handled="${CSS.escape(id)}"]`);
+  // The notification about what could not be read was pressed, and it names no one item (or stands for several): it opens
+  // Today with that part named in the address (`public/sw.js`). The asking is taken from the address, which goes back to
+  // plain Today, so that a reload, or the same notification pressed again, starts from the same place.
+  const route = useRoute();
+  const asked = partOf(route.search);
+  useEffect(() => {
+    if (!asked) return;
+    wantedPart.set({ part: asked, list: items.data });
+    go(route.path, true);
+  }, [asked]);
+  const unreadableHead = useRef<HTMLHeadingElement>(null);
+  usePart("unreadable", items.data, unreadable.length > 0, unreadableHead);
   // Once today's daily digest is written, what was saved today is in it and no longer listed
   // here. Say so instead of "nothing saved" (QA #44), and say nothing about it until the calendar has answered.
   const inDigest = calendar === "ready" && !!cal.data?.days.find((d) => d.day === cal.data!.today)?.has_digest;
   const fresh = !!items.data && calendar === "ready" && !!cal.data && all.length === 0 && !inDigest && cal.data.counts.saved === 0 && !cal.data.previous_month;
-  const empty = emptyToday({ analyses: analyses.length, waiting: waiting.length, all: all.length, calendar, inDigest, fresh, saved, savedToday });
+  const empty = emptyToday({ analyses: analyses.length, unreadable: unreadable.length, waiting: waiting.length, all: all.length, calendar, inDigest, fresh, saved, savedToday });
   // "Could not be read" is said for the calendar or for the day's count: trying again asks whichever did not answer.
   const retry = () => {
     if (calendar === "failed") cal.reload();
@@ -154,6 +163,19 @@ export function Today({ selected }: { selected?: string }) {
               </h2>
               <div class="cards">
                 {analyses.map((i) => (
+                  <AnalysisCard key={i.id} item={i} act={act} selected={i.id === selected} />
+                ))}
+              </div>
+            </section>
+          )}
+          {/* What could not be read: a part of its own below the analyses, the same cards. The number is the one a notification about them carries. */}
+          {unreadable.length > 0 && (
+            <section aria-label={t("today.unreadable")} data-part="unreadable">
+              <h2 class="label" ref={unreadableHead}>
+                {t("today.unreadable_n", { n: unreadable.length })}
+              </h2>
+              <div class="cards">
+                {unreadable.map((i) => (
                   <AnalysisCard key={i.id} item={i} act={act} selected={i.id === selected} />
                 ))}
               </div>
