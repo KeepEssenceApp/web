@@ -1,6 +1,7 @@
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { InstallSection } from "../components/InstallEntry";
+import { NotOnYet, offSentences, useLive, useTurnOn } from "../components/NotifyStrip";
 import { PageHead } from "../components/Shell";
 import { Split, opens } from "../components/Split";
 import { StorageUsed } from "../components/StorageUsed";
@@ -11,7 +12,9 @@ import { copyText, downloadText, errText, say, sayError, unsayError, useBusy, us
 import { go } from "../router";
 import { accountDeleted, dropSession, refresh, session } from "../session";
 import type { Assistant, AssistantUsage, Device, ExportDoc, Lang, Role, Settings, Step, Tier } from "../types";
-import { askAndSubscribe, pushSupport, receivesHere, settleOnLoad } from "../push";
+import { isIpad, platformOf, runsInstalled } from "../install-entry";
+import { iphoneTooOld } from "../notify-iphone";
+import { broken, pressed, presses, pushSupport, receivesHere, settleOnLoad, turnedOn } from "../push";
 import { useStore } from "../store";
 
 export type Section = "assistants" | "connect" | "rules" | "devices" | "calendar" | "notify" | "account";
@@ -758,26 +761,65 @@ function Notify() {
     const { device } = await api.me();
     return { device, receives: await receivesHere(device) };
   }, []);
-  const [support, setSupport] = useState(pushSupport());
-  const [busy, setBusy] = useState(false);
+  // Whether notifications that were on stopped reaching this device, as a load of the page left it or a press
+  // changed it; and what a press came to. A press on the shell's strip counts here too: the device is read again.
+  const stopped = useLive(broken);
+  const said = useLive(pressed);
+  const on = useLive(turnedOn);
+  const pressedTimes = useLive(presses);
+  const read = useRef(pressedTimes);
+  useEffect(() => {
+    if (pressedTimes === read.current) return;
+    read.current = pressedTimes;
+    here.reload();
+  }, [pressedTimes]);
+  const [busy, turnOn] = useTurnOn(here.data?.device ?? null, "settings");
   const s = settings.data;
   if (!s || !here.data) return <Loading error={settings.error ?? here.error} />;
-  const device = here.data.device;
-  const registered = here.data.receives && support === "granted";
-  const ios = /iPhone|iPad/.test(navigator.userAgent);
-  const sentence =
-    support === "unsupported" ? t("notify.unsupported") : support === "denied" ? t("notify.denied") : registered ? t("notify.can") : t("notify.not_yet");
-  async function notifyMe() {
-    setBusy(true);
-    try {
-      await askAndSubscribe(device);
-    } catch (err) {
-      sayError(err);
-    }
-    setSupport(pushSupport());
-    here.reload();
-    setBusy(false);
-  }
+  const support = pushSupport();
+  // A press that has just put notifications on is taken at its word until the device has been read again.
+  const registered = (here.data.receives || on) && support === "granted";
+  const mine = said?.place === "settings" ? said.said : null;
+  // An iPhone whose system is older than 16.4 has no notifications at all, in a browser tab or opened from the main
+  // screen: one sentence says to update it, and one more where what is ready can be read meanwhile, in place of the
+  // sentences about a browser that does not support them.
+  const tooOld = support === "unsupported" && iphoneTooOld(navigator.userAgent);
+  // Any other iPhone, and an iPad, in a browser tab has none until the app is on its main screen: one sentence says
+  // that, naming the device, in place of the same sentences. Opened from the main screen, and every other browser
+  // (a Mac is not an iPad), are told what they were told before. Which device this is, is told in one way
+  // everywhere: `platformOf`.
+  const apple = platformOf(navigator.userAgent, navigator.maxTouchPoints) === "iphone";
+  const addFirst = support === "unsupported" && apple && !tooOld && !runsInstalled();
+  // Either of the two is the only thing said about a browser without notifications.
+  const alone = tooOld || addFirst;
+  // What is said about this device, and which button goes with it:
+  // - it had notifications on and they stopped: the sentence and the button of the shell's strip; when the browser
+  //   does not allow them, where they are turned on and that they then connect by themselves, with no button, also
+  //   after "Got it" on the strip;
+  // - the user told the browser no at a press here: one sentence, until it is closed;
+  // - they were never on here, or the user said "No thanks" on the strip (`stopped` is null for both): not turned
+  //   on yet, with "Notify me"; when the browser does not allow them, where they are turned on, and then to press
+  //   "Notify me" (nothing puts them on by itself for such a device);
+  // - otherwise as before: can receive.
+  const off = support === "denied";
+  const staysOff = mine === "stays_off" && off;
+  const again = !!stopped && !off && !registered && support !== "unsupported";
+  const sentence = tooOld
+    ? t("notify.too_old")
+    : addFirst
+      ? t(isIpad(navigator.userAgent, navigator.maxTouchPoints) ? "notify.add_first_ipad" : "notify.add_first")
+      : support === "unsupported"
+      ? t("notify.unsupported")
+      : registered
+        ? t("notify.can")
+        : staysOff
+          ? t("notify.stays_off")
+          : off
+            ? t("notify.off_here")
+            : again
+              ? t("notify.stopped")
+              : t("notify.not_yet");
+  const more = tooOld ? [t("notify.too_old_today")] : off && !staysOff && !registered ? offSentences(stopped ? "reconnects" : "press").slice(1) : [];
   return (
     <div class="stack loose">
       <div class="stack tight">
@@ -813,9 +855,9 @@ function Notify() {
         </div>
         {/* The switch is the account's and stays as the user set it; what this browser allows is this
             device's own. When it does not allow them, the sentence right after says so (QA #111). */}
-        {(support === "denied" || support === "unsupported") && (
+        {(off || support === "unsupported") && !alone && (
           <p class="quiet small" data-testid="notify-here">
-            {t(support === "denied" ? "notify.here_denied" : "notify.here_unsupported")}
+            {t(off ? "notify.here_denied" : "notify.here_unsupported")}
           </p>
         )}
         {!s.notify && <p class="quiet small">{t("notify.off")}</p>}
@@ -825,15 +867,33 @@ function Notify() {
         <State dot={registered ? "solid" : "ring"}>
           <span data-testid="notify-state">{sentence}</span>
         </State>
-        {support === "unsupported" && ios && <p class="quiet small">{t("notify.ios")}</p>}
-        {/* The browser's question comes only after this press, and only once. */}
-        {!registered && (support === "default" || support === "granted") && (
+        {more.map((text) => (
+          <p key={text} class="quiet small" data-testid="notify-more">
+            {text}
+          </p>
+        ))}
+        {/* Said only after a press here that put notifications back on, and gone after a few seconds. */}
+        {mine === "back" && registered && (
+          <p class="quiet small" data-testid="notify-back" aria-live="polite">
+            {t("notify.back_on")}
+          </p>
+        )}
+        {staysOff && (
           <div class="row">
-            <button class="btn" type="button" disabled={busy} aria-busy={busy} onClick={notifyMe}>
-              {t("notify.me")}
+            <button class="link" type="button" onClick={() => pressed.set(null)}>
+              {t("notify.got_it")}
             </button>
           </div>
         )}
+        {/* The browser's question comes only from this press, never from the page itself. */}
+        {!registered && (support === "default" || support === "granted") && (
+          <div class="row">
+            <button class="btn" type="button" disabled={busy} aria-busy={busy} onClick={turnOn}>
+              {t(again ? "notify.reopen" : "notify.me")}
+            </button>
+          </div>
+        )}
+        <NotOnYet />
       </section>
       </div>
     </div>

@@ -6,160 +6,23 @@
 //   A. that sentence is said only when the browser allows notifications, the subscription it holds was made with
 //      the key the core has now, and that subscription is the one the core was given for this device;
 //   B. after one load of the page, one of three: A holds; or the core's row is gone (this browser holds no
-//      subscription made with the present key; the page says "not turned on" and offers "Notify me"); or the
-//      subscription held is a good one that could not be handed in (the page does not say "can receive", and the
-//      next load hands it in);
+//      subscription made with the present key); or the subscription held is a good one that could not be handed in
+//      (the next load hands it in). In the last two the page does not say "can receive": see E;
 //   C. the load asks the browser nothing and says nothing;
 //   D. when everything is right, nothing is touched.
 //
-// The push layer is a stand-in (`standIn`): the page's PushManager and Notification are replaced before it loads,
-// and the subscription "the browser holds" is kept where a browser keeps it, outside any one page (here: in the
-// origin's storage, which both pages of a test share). Nothing asks the real browser, reaches a push service, or
-// shows a notification. What a real browser and a real push service do is not shown by this file.
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, state } from "./helpers";
+// E. (work order of 2026-12-07) a device that had notifications on and whose subscription a load could not put right is
+//    told that they stopped, and the next load tries again: cases 3, 4 and 4c say the new sentence and press the new
+//    button. What a browser that was not asked, or said no, comes to is in `notify-stopped.spec.ts`.
+//
+// The push layer is a stand-in (`push-stand-in.ts`): nothing asks the real browser, reaches a push service, or shows a
+// notification. What a real browser and a real push service do is not shown by this file.
+import { expect, test, type BrowserContext } from "@playwright/test";
+import { FAKE, reset } from "./helpers";
+import { BEFORE, CAN, KEY, NOT_YET, PUSH, STOPPED, before, count, did, flag, heldBy, notifyMe, open, openQuietly, reopen, rows, sentence, strip, type Start } from "./push-stand-in";
 
 test.skip(!FAKE, "these rely on the fake's push row and hooks");
 test.beforeEach(async ({ request }) => reset(request));
-
-type Permission = "default" | "granted" | "denied";
-
-/** The subscription a browser had from before: its endpoint, and a key that is not the core's. */
-const BEFORE = { endpoint: "https://push.example/stand-in/before", key: btoa(String.fromCharCode(4, ...Array(64).fill(7))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") };
-const CAN = "这台设备收得到通知。";
-const NOT_YET = "这台设备还没开通知。";
-const PUSH = "/v1/devices/me/push";
-const KEY = "/v1/push/key";
-
-/**
- * The browser's side of Web Push, for every page of the context. As browsers do it:
- * - one subscription for the site, kept by the browser and seen by every page;
- * - `subscribe` gives back the one there is when it was made with the same key, and refuses another key;
- * - `unsubscribe` ends whichever subscription the browser holds at that moment, not only the one the object was
- *   read from (that is what lets two pages take each other's away).
- * Each call takes a moment, not the same one each time, so that two pages interleave, and differently from run to
- * run. `__push.refuse` makes `subscribe` fail, `__push.blind` makes the browser not say which key a subscription
- * was made with.
- */
-async function standIn(context: BrowserContext, permission: Permission) {
-  await context.addInitScript((perm) => {
-    const note = (what: string) => localStorage.setItem(`__push.did.${performance.timeOrigin + performance.now()}.${Math.random()}`, what);
-    const held = () => JSON.parse(localStorage.getItem("__push.sub") ?? "null") as { endpoint: string; key: string; n: number } | null;
-    const moment = () => new Promise((done) => setTimeout(done, 10 + Math.random() * 70));
-    const text = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-    const bytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)).buffer;
-    const subscription = (s: { endpoint: string; key: string; n: number }) => ({
-      endpoint: s.endpoint,
-      options: localStorage.getItem("__push.blind") ? {} : { userVisibleOnly: true, applicationServerKey: bytes(s.key) },
-      toJSON: () => ({ endpoint: s.endpoint, keys: { p256dh: `p256dh-${s.n}`, auth: `auth-${s.n}` } }),
-      unsubscribe: async () => {
-        await moment();
-        note("unsubscribe");
-        const had = held() !== null;
-        localStorage.removeItem("__push.sub");
-        return had;
-      },
-    });
-    Object.defineProperty(Notification, "permission", { get: () => perm });
-    Notification.requestPermission = async () => {
-      note("ask");
-      return perm;
-    };
-    const manager = PushManager.prototype as unknown as Record<string, unknown>;
-    manager.getSubscription = async () => {
-      await moment();
-      note("read");
-      const s = held();
-      return s ? subscription(s) : null;
-    };
-    manager.subscribe = async (options: { applicationServerKey: ArrayBuffer }) => {
-      await moment();
-      note("subscribe");
-      if (localStorage.getItem("__push.refuse")) throw new DOMException("the stand-in refuses", "NotAllowedError");
-      const key = text(options.applicationServerKey);
-      const s = held();
-      if (s) {
-        if (s.key !== key) throw new DOMException("a subscription with another key exists", "InvalidStateError");
-        return subscription(s);
-      }
-      const n = Number(localStorage.getItem("__push.n") ?? 0) + 1;
-      localStorage.setItem("__push.n", String(n));
-      const made = { endpoint: `https://push.example/stand-in/${n}`, key, n };
-      localStorage.setItem("__push.sub", JSON.stringify(made));
-      return subscription(made);
-    };
-  }, permission);
-}
-
-/** How often the page did each thing to the browser's push layer, on any page, since the test began. */
-async function did(page: Page) {
-  const all = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("__push.did.")).map((k) => localStorage.getItem(k)));
-  const count = (what: string) => all.filter((x) => x === what).length;
-  return { ask: count("ask"), read: count("read"), subscribe: count("subscribe"), unsubscribe: count("unsubscribe") };
-}
-
-/** The subscription the browser holds now. */
-const heldBy = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("__push.sub") ?? "null") as { endpoint: string; key: string } | null);
-
-/** The endpoints the core holds (one device in these tests, so none or one). */
-const rows = async (page: Page) => ((await state(page.request)).pushes as { endpoint: string }[]).map((p) => p.endpoint);
-
-const flag = (page: Page, name: string, on: boolean) => page.evaluate(({ k, on }) => (on ? localStorage.setItem(k, "1") : localStorage.removeItem(k)), { k: `__push.${name}`, on });
-
-interface Start {
-  permission?: Permission;
-  /** The key the browser's subscription was made with: one from before (the default), or the core's present one. */
-  key?: "before" | "present";
-  /** Whether the core has a row for this device (the default: it has, with the browser's endpoint). */
-  row?: boolean;
-  tier?: "save";
-}
-
-/**
- * A signed-in browser as it was left by an earlier visit: a subscription, and the core's row for it. Gives back the
- * calls the pages make about push from here on (`METHOD path`), and the core's present key.
- */
-async function before(page: Page, context: BrowserContext, { permission = "granted", key = "before", row = true, tier }: Start = {}) {
-  await standIn(context, permission);
-  await signIn(page);
-  const headers = { Authorization: `Bearer ${await credentialOf(page)}` };
-  const present = ((await (await page.request.get(KEY, { headers })).json()) as { public_key: string }).public_key;
-  await page.evaluate((s) => localStorage.setItem("__push.sub", JSON.stringify(s)), { endpoint: BEFORE.endpoint, key: key === "present" ? present : BEFORE.key, n: 0 });
-  if (row) expect((await page.request.put(PUSH, { headers, data: { kind: "webpush", endpoint: BEFORE.endpoint, keys: { p256dh: "p256dh-0", auth: "auth-0" } } })).status()).toBe(204);
-  if (tier) expect((await page.request.post("/__test/set-tier", { headers, data: { tier } })).ok()).toBe(true);
-  const calls: string[] = [];
-  context.on("request", (r) => {
-    const path = new URL(r.url()).pathname;
-    if (path === KEY || path === PUSH) calls.push(`${r.method()} ${path}`);
-  });
-  return { calls, present };
-}
-
-const count = (calls: string[], what: string) => calls.filter((c) => c === what).length;
-
-/**
- * A load of the page, up to the end of what it does about notifications by itself. That work asks for the core's key
- * first and holds one lock from before that until it is over, so: the key was asked for, then the lock is free again.
- */
-async function open(page: Page, path: string) {
-  const asked = page.waitForRequest((r) => new URL(r.url()).pathname === KEY, { timeout: 5000 });
-  await page.goto(path);
-  await asked;
-  await page.evaluate(() => navigator.locks.request("ke-push", () => undefined));
-}
-
-const sentence = (page: Page) => page.getByTestId("notify-state");
-const notifyMe = (page: Page) => page.getByRole("button", { name: "通知我" });
-
-/**
- * A load of the page that is to do nothing about notifications: the page is up (Today's and the save-only page's round
- * button, or the sentence of Notifications), so the device is known, and then a while passes.
- */
-async function openQuietly(page: Page, path: string) {
-  await page.goto(path);
-  await expect(path === "/" ? page.getByTestId("inbox-open") : sentence(page)).toBeVisible();
-  await page.waitForTimeout(700);
-}
 
 test("1. a subscription made with an earlier key is replaced by opening Today: no press, no question, not a word", async ({ page, context }) => {
   const { calls, present } = await before(page, context);
@@ -175,6 +38,7 @@ test("1. a subscription made with an earlier key is replaced by opening Today: n
   expect(await rows(page)).toEqual([held.endpoint]);
   // Nothing was said, and nothing stands in the way of the page.
   await expect(page.locator(".said")).toHaveCount(0);
+  await expect(strip(page)).toHaveCount(0);
   await expect(page.locator('[role="dialog"]:visible, [role="alert"]:visible')).toHaveCount(0);
 
   // Notifications says so, and looking does not change anything again.
@@ -205,7 +69,7 @@ test("2. when everything is right, three loads touch nothing: the first may hand
   expect(count(calls, `PUT ${PUSH}`)).toBe(first);
 });
 
-test("3. the browser refuses to subscribe: the core's row goes, the page says not turned on and offers Notify me, and one press puts it right", async ({ page, context }, info) => {
+test("3. the browser refuses to subscribe: the core's row goes and the page says notifications stopped; the next load tries again without a word more; one press puts it right", async ({ page, context }, info) => {
   const { calls, present } = await before(page, context);
   await flag(page, "refuse", true);
   await open(page, "/");
@@ -215,21 +79,26 @@ test("3. the browser refuses to subscribe: the core's row goes, the page says no
   expect(count(calls, `PUT ${PUSH}`)).toBe(0);
   expect(await rows(page)).toEqual([]);
   await expect(page.locator(".said")).toHaveCount(0);
+  // The device had notifications on and has none now: the shell says so, with the button.
+  await expect(strip(page)).toContainText(STOPPED);
 
-  // The device has no notifications at the core now: a load leaves it alone (not one call), and the page says how it is.
-  await openQuietly(page, "/assistants/notify");
-  await expect(sentence(page)).toHaveText(NOT_YET);
-  await expect(notifyMe(page)).toBeVisible();
+  // The next load tries again (the key, and one more try to subscribe); the core, which holds nothing, is not told again.
+  await open(page, "/assistants/notify");
+  await expect(sentence(page)).toHaveText(STOPPED);
+  await expect(reopen(page)).toHaveCount(2);
+  await expect(notifyMe(page)).toHaveCount(0);
+  await expect(page.getByText(NOT_YET)).toHaveCount(0);
   expect(count(calls, `DELETE ${PUSH}`)).toBe(1);
-  expect(count(calls, `GET ${KEY}`)).toBe(1);
-  expect(await did(page)).toMatchObject({ ask: 0, unsubscribe: 1, subscribe: 1 });
-  if (process.env.KE_SHOTS) await page.screenshot({ path: `${process.env.KE_SHOTS}/3-not-turned-on-${info.project.name}.png`, fullPage: true });
+  expect(count(calls, `GET ${KEY}`)).toBe(2);
+  expect(await did(page)).toMatchObject({ ask: 0, unsubscribe: 1, subscribe: 2 });
+  if (process.env.KE_SHOTS) await page.screenshot({ path: `${process.env.KE_SHOTS}/3-stopped-${info.project.name}.png`, fullPage: true });
 
   // The browser subscribes again when asked from a press.
   await flag(page, "refuse", false);
-  await notifyMe(page).click();
+  await page.locator("section").getByRole("button", { name: "重新打开通知" }).click();
   await expect(sentence(page)).toHaveText(CAN);
-  await expect(notifyMe(page)).toHaveCount(0);
+  await expect(reopen(page)).toHaveCount(0);
+  await expect(strip(page)).toHaveCount(0);
   const held = (await heldBy(page))!;
   expect(held.key).toBe(present);
   expect(await rows(page)).toEqual([held.endpoint]);
@@ -244,7 +113,7 @@ const handInFails = (context: BrowserContext) =>
     route.request().method() === "PUT" ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "核心出了问题。" } }) }) : route.continue(),
   );
 
-test("4. subscribed, but the hand-in fails (the core answers 500): the core is not told to stop, and the page does not say it can receive; the next load, with the core back, hands in the subscription made the first time", async ({ page, context }) => {
+test("4. subscribed, but the hand-in fails (the core answers 500): the core is not told to stop, and the page says notifications stopped, not that it can receive; the next load, with the core back, hands in the subscription made the first time, and nothing is said", async ({ page, context }) => {
   const { calls, present } = await before(page, context);
   await handInFails(context);
   await open(page, "/assistants/notify");
@@ -254,8 +123,9 @@ test("4. subscribed, but the hand-in fails (the core answers 500): the core is n
   expect(count(calls, `DELETE ${PUSH}`)).toBe(0);
   // The core still has the row from before, and the browser allows notifications: it is still not said.
   expect(await rows(page)).toEqual([BEFORE.endpoint]);
-  await expect(sentence(page)).toHaveText(NOT_YET);
-  await expect(notifyMe(page)).toBeVisible();
+  await expect(sentence(page)).toHaveText(STOPPED);
+  await expect(strip(page)).toContainText(STOPPED);
+  await expect(reopen(page)).toHaveCount(2);
   await expect(page.locator(".said")).toHaveCount(0);
   const made = (await heldBy(page))!;
   expect(made.endpoint).not.toBe(BEFORE.endpoint);
@@ -264,7 +134,9 @@ test("4. subscribed, but the hand-in fails (the core answers 500): the core is n
   await context.unroute(`**${PUSH}`);
   await open(page, "/assistants/notify");
   await expect(sentence(page)).toHaveText(CAN);
-  await expect(notifyMe(page)).toHaveCount(0);
+  await expect(reopen(page)).toHaveCount(0);
+  await expect(strip(page)).toHaveCount(0);
+  await expect(page.getByText("通知接上了。")).toHaveCount(0);
   // The subscription made on the first load is the one handed in: this time none was ended and none was made.
   expect(await did(page)).toMatchObject({ ask: 0, unsubscribe: 1, subscribe: 1 });
   expect(count(calls, `PUT ${PUSH}`)).toBe(2);
@@ -297,7 +169,7 @@ test("4b. everything right, nothing written down in this browser, and the hand-i
   expect(await rows(page)).toEqual([BEFORE.endpoint]);
 });
 
-test("4c. Notify me, and the hand-in fails: the press says what went wrong and the core is not told to stop; a second press, with the core back, finishes", async ({ page, context }) => {
+test("4c. Turn notifications back on, and the hand-in fails: the press says what went wrong and the core is not told to stop; a second press, with the core back, finishes", async ({ page, context }) => {
   // As 4b was left by its first load: a good subscription that is not handed in, and the core's row still there.
   const { calls } = await before(page, context, { key: "present" });
   await handInFails(context);
@@ -306,18 +178,19 @@ test("4c. Notify me, and the hand-in fails: the press says what went wrong and t
   await expect(sentence(page)).not.toHaveText(CAN);
   await expect(page.locator(".said")).toHaveCount(0);
 
-  await notifyMe(page).click();
+  const press = page.locator("section").getByRole("button", { name: "重新打开通知" });
+  await press.click();
   await expect(page.locator(".said.bad")).toHaveText("核心出了问题。");
   expect(count(calls, `PUT ${PUSH}`)).toBe(2);
   expect(count(calls, `DELETE ${PUSH}`)).toBe(0);
   expect(await rows(page)).toEqual([BEFORE.endpoint]);
-  await expect(sentence(page)).not.toHaveText(CAN);
-  await expect(notifyMe(page)).toBeVisible();
+  await expect(sentence(page)).toHaveText(STOPPED);
+  await expect(press).toBeVisible();
 
   await context.unroute(`**${PUSH}`);
-  await notifyMe(page).click();
+  await press.click();
   await expect(sentence(page)).toHaveText(CAN);
-  await expect(notifyMe(page)).toHaveCount(0);
+  await expect(reopen(page)).toHaveCount(0);
   expect(count(calls, `PUT ${PUSH}`)).toBe(3);
   expect(count(calls, `DELETE ${PUSH}`)).toBe(0);
   expect(await did(page)).toMatchObject({ ask: 0, unsubscribe: 0, subscribe: 0 });
@@ -325,14 +198,15 @@ test("4c. Notify me, and the hand-in fails: the press says what went wrong and t
 });
 
 for (const [name, start] of [
-  ["the browser was not asked", { permission: "default" }],
-  ["the browser said no", { permission: "denied" }],
-  ["the device has no notifications at the core", { row: false }],
+  ["the device never had notifications on, and the browser allows them", { row: false }],
+  ["the device never had notifications on, and the browser was not asked", { row: false, permission: "default" }],
+  ["the device never had notifications on, and the browser said no", { row: false, permission: "denied" }],
   ["the device is of the save tier", { tier: "save" }],
 ] as [string, Start][]) {
-  test(`5. ${name}: a load does nothing about notifications, and does not take the key`, async ({ page, context }) => {
+  test(`5. ${name}: a load does nothing about notifications, does not take the key, and says nothing`, async ({ page, context }) => {
     const { calls } = await before(page, context, start);
     await openQuietly(page, "/");
+    await expect(strip(page)).toHaveCount(0);
     // The page that says how it is does not need the key either, when the answer does not hang on it.
     if (!start.tier) {
       await openQuietly(page, "/assistants/notify");
