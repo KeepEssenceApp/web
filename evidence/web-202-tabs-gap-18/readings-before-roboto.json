@@ -1,0 +1,1077 @@
+{
+ "name": "before-roboto",
+ "baseURL": "http://127.0.0.1:8891",
+ "browser": "159.0.8154.6",
+ "roboto": "Roboto-wdth-wght.ttf",
+ "at": "2026-12-07T18:00:30.089Z",
+ "runs": [
+  {
+   "lang": "en",
+   "width": 360,
+   "page": "assistants",
+   "window": 360,
+   "doc": 360,
+   "bar": {
+    "left": 16,
+    "right": 344,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 328,
+    "height": 86.19,
+    "scrollWidth": 328,
+    "clientWidth": 328,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": true,
+     "line": 0,
+     "left": 16,
+     "right": 92.05,
+     "width": 76.05
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 114.05,
+     "right": 154.14,
+     "width": 40.09
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 176.14,
+     "right": 232.44,
+     "width": 56.3
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 0,
+     "left": 254.44,
+     "right": 342.38,
+     "width": 87.94
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 108.16,
+     "width": 92.16
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 1,
+     "left": 130.16,
+     "right": 189.83,
+     "width": 59.67
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 4,
+     "end": 342.38,
+     "spare": 1.62
+    },
+    {
+     "tabs": 2,
+     "end": 189.83,
+     "spare": 154.17
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "Roboto",
+      "glyphs": 104
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 360,
+   "page": "rules",
+   "window": 360,
+   "doc": 360,
+   "bar": {
+    "left": 16,
+    "right": 344,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 328,
+    "height": 86.19,
+    "scrollWidth": 328,
+    "clientWidth": 328,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 92.05,
+     "width": 76.05
+    },
+    {
+     "text": "Rules",
+     "current": true,
+     "line": 0,
+     "left": 114.05,
+     "right": 154.14,
+     "width": 40.09
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 176.14,
+     "right": 232.44,
+     "width": 56.3
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 0,
+     "left": 254.44,
+     "right": 342.38,
+     "width": 87.94
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 108.16,
+     "width": 92.16
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 1,
+     "left": 130.16,
+     "right": 189.83,
+     "width": 59.67
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 4,
+     "end": 342.38,
+     "spare": 1.62
+    },
+    {
+     "tabs": 2,
+     "end": 189.83,
+     "spare": 154.17
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "Roboto",
+      "glyphs": 104
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 360,
+   "page": "devices",
+   "window": 360,
+   "doc": 360,
+   "bar": {
+    "left": 16,
+    "right": 344,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 328,
+    "height": 86.19,
+    "scrollWidth": 328,
+    "clientWidth": 328,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 92.05,
+     "width": 76.05
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 114.05,
+     "right": 154.14,
+     "width": 40.09
+    },
+    {
+     "text": "Devices",
+     "current": true,
+     "line": 0,
+     "left": 176.14,
+     "right": 232.44,
+     "width": 56.3
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 0,
+     "left": 254.44,
+     "right": 342.38,
+     "width": 87.94
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 108.16,
+     "width": 92.16
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 1,
+     "left": 130.16,
+     "right": 189.83,
+     "width": 59.67
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 4,
+     "end": 342.38,
+     "spare": 1.62
+    },
+    {
+     "tabs": 2,
+     "end": 189.83,
+     "spare": 154.17
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "Roboto",
+      "glyphs": 104
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 360,
+   "page": "calendar",
+   "window": 360,
+   "doc": 360,
+   "bar": {
+    "left": 16,
+    "right": 344,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 328,
+    "height": 86.19,
+    "scrollWidth": 328,
+    "clientWidth": 328,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 92.05,
+     "width": 76.05
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 114.05,
+     "right": 154.14,
+     "width": 40.09
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 176.14,
+     "right": 232.44,
+     "width": 56.3
+    },
+    {
+     "text": "My calendar",
+     "current": true,
+     "line": 0,
+     "left": 254.44,
+     "right": 342.38,
+     "width": 87.94
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 108.16,
+     "width": 92.16
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 1,
+     "left": 130.16,
+     "right": 189.83,
+     "width": 59.67
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 4,
+     "end": 342.38,
+     "spare": 1.62
+    },
+    {
+     "tabs": 2,
+     "end": 189.83,
+     "spare": 154.17
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "Roboto",
+      "glyphs": 104
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 360,
+   "page": "notify",
+   "window": 360,
+   "doc": 360,
+   "bar": {
+    "left": 16,
+    "right": 344,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 328,
+    "height": 86.19,
+    "scrollWidth": 328,
+    "clientWidth": 328,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 92.05,
+     "width": 76.05
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 114.05,
+     "right": 154.14,
+     "width": 40.09
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 176.14,
+     "right": 232.44,
+     "width": 56.3
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 0,
+     "left": 254.44,
+     "right": 342.38,
+     "width": 87.94
+    },
+    {
+     "text": "Notifications",
+     "current": true,
+     "line": 1,
+     "left": 16,
+     "right": 108.16,
+     "width": 92.16
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 1,
+     "left": 130.16,
+     "right": 189.83,
+     "width": 59.67
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 4,
+     "end": 342.38,
+     "spare": 1.62
+    },
+    {
+     "tabs": 2,
+     "end": 189.83,
+     "spare": 154.17
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "Roboto",
+      "glyphs": 104
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 360,
+   "page": "account",
+   "window": 360,
+   "doc": 360,
+   "bar": {
+    "left": 16,
+    "right": 344,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 328,
+    "height": 86.19,
+    "scrollWidth": 328,
+    "clientWidth": 328,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 92.05,
+     "width": 76.05
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 114.05,
+     "right": 154.14,
+     "width": 40.09
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 176.14,
+     "right": 232.44,
+     "width": 56.3
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 0,
+     "left": 254.44,
+     "right": 342.38,
+     "width": 87.94
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 108.16,
+     "width": 92.16
+    },
+    {
+     "text": "Account",
+     "current": true,
+     "line": 1,
+     "left": 130.16,
+     "right": 189.83,
+     "width": 59.67
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 4,
+     "end": 342.38,
+     "spare": 1.62
+    },
+    {
+     "tabs": 2,
+     "end": 189.83,
+     "spare": 154.17
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "Roboto",
+      "glyphs": 104
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 320,
+   "page": "assistants",
+   "window": 320,
+   "doc": 320,
+   "bar": {
+    "left": 16,
+    "right": 304,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 288,
+    "height": 86.19,
+    "scrollWidth": 288,
+    "clientWidth": 288,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": true,
+     "line": 0,
+     "left": 16,
+     "right": 92.05,
+     "width": 76.05
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 114.05,
+     "right": 154.14,
+     "width": 40.09
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 176.14,
+     "right": 232.44,
+     "width": 56.3
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 103.94,
+     "width": 87.94
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 125.94,
+     "right": 218.09,
+     "width": 92.16
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 1,
+     "left": 240.09,
+     "right": 299.77,
+     "width": 59.67
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 3,
+     "end": 232.44,
+     "spare": 71.56
+    },
+    {
+     "tabs": 3,
+     "end": 299.77,
+     "spare": 4.23
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "Roboto",
+      "glyphs": 104
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 320,
+   "page": "rules",
+   "window": 320,
+   "doc": 320,
+   "bar": {
+    "left": 16,
+    "right": 304,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 288,
+    "height": 86.19,
+    "scrollWidth": 288,
+    "clientWidth": 288,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 92.05,
+     "width": 76.05
+    },
+    {
+     "text": "Rules",
+     "current": true,
+     "line": 0,
+     "left": 114.05,
+     "right": 154.14,
+     "width": 40.09
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 176.14,
+     "right": 232.44,
+     "width": 56.3
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 103.94,
+     "width": 87.94
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 125.94,
+     "right": 218.09,
+     "width": 92.16
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 1,
+     "left": 240.09,
+     "right": 299.77,
+     "width": 59.67
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 3,
+     "end": 232.44,
+     "spare": 71.56
+    },
+    {
+     "tabs": 3,
+     "end": 299.77,
+     "spare": 4.23
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "Roboto",
+      "glyphs": 104
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 320,
+   "page": "devices",
+   "window": 320,
+   "doc": 320,
+   "bar": {
+    "left": 16,
+    "right": 304,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 288,
+    "height": 86.19,
+    "scrollWidth": 288,
+    "clientWidth": 288,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 92.05,
+     "width": 76.05
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 114.05,
+     "right": 154.14,
+     "width": 40.09
+    },
+    {
+     "text": "Devices",
+     "current": true,
+     "line": 0,
+     "left": 176.14,
+     "right": 232.44,
+     "width": 56.3
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 103.94,
+     "width": 87.94
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 125.94,
+     "right": 218.09,
+     "width": 92.16
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 1,
+     "left": 240.09,
+     "right": 299.77,
+     "width": 59.67
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 3,
+     "end": 232.44,
+     "spare": 71.56
+    },
+    {
+     "tabs": 3,
+     "end": 299.77,
+     "spare": 4.23
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "Roboto",
+      "glyphs": 104
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 320,
+   "page": "calendar",
+   "window": 320,
+   "doc": 320,
+   "bar": {
+    "left": 16,
+    "right": 304,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 288,
+    "height": 86.19,
+    "scrollWidth": 288,
+    "clientWidth": 288,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 92.05,
+     "width": 76.05
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 114.05,
+     "right": 154.14,
+     "width": 40.09
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 176.14,
+     "right": 232.44,
+     "width": 56.3
+    },
+    {
+     "text": "My calendar",
+     "current": true,
+     "line": 1,
+     "left": 16,
+     "right": 103.94,
+     "width": 87.94
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 125.94,
+     "right": 218.09,
+     "width": 92.16
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 1,
+     "left": 240.09,
+     "right": 299.77,
+     "width": 59.67
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 3,
+     "end": 232.44,
+     "spare": 71.56
+    },
+    {
+     "tabs": 3,
+     "end": 299.77,
+     "spare": 4.23
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "Roboto",
+      "glyphs": 104
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 320,
+   "page": "notify",
+   "window": 320,
+   "doc": 320,
+   "bar": {
+    "left": 16,
+    "right": 304,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 288,
+    "height": 86.19,
+    "scrollWidth": 288,
+    "clientWidth": 288,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 92.05,
+     "width": 76.05
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 114.05,
+     "right": 154.14,
+     "width": 40.09
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 176.14,
+     "right": 232.44,
+     "width": 56.3
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 103.94,
+     "width": 87.94
+    },
+    {
+     "text": "Notifications",
+     "current": true,
+     "line": 1,
+     "left": 125.94,
+     "right": 218.09,
+     "width": 92.16
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 1,
+     "left": 240.09,
+     "right": 299.77,
+     "width": 59.67
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 3,
+     "end": 232.44,
+     "spare": 71.56
+    },
+    {
+     "tabs": 3,
+     "end": 299.77,
+     "spare": 4.23
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "Roboto",
+      "glyphs": 104
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 320,
+   "page": "account",
+   "window": 320,
+   "doc": 320,
+   "bar": {
+    "left": 16,
+    "right": 304,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 288,
+    "height": 86.19,
+    "scrollWidth": 288,
+    "clientWidth": 288,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 92.05,
+     "width": 76.05
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 114.05,
+     "right": 154.14,
+     "width": 40.09
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 176.14,
+     "right": 232.44,
+     "width": 56.3
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 103.94,
+     "width": 87.94
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 125.94,
+     "right": 218.09,
+     "width": 92.16
+    },
+    {
+     "text": "Account",
+     "current": true,
+     "line": 1,
+     "left": 240.09,
+     "right": 299.77,
+     "width": 59.67
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 3,
+     "end": 232.44,
+     "spare": 71.56
+    },
+    {
+     "tabs": 3,
+     "end": 299.77,
+     "spare": 4.23
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "Roboto",
+      "glyphs": 104
+     }
+    ],
+    "page": []
+   }
+  }
+ ]
+}

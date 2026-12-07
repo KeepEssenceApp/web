@@ -1,0 +1,2175 @@
+{
+ "name": "before",
+ "baseURL": "http://127.0.0.1:8891",
+ "browser": "159.0.8154.6",
+ "roboto": null,
+ "at": "2026-12-07T18:00:05.950Z",
+ "runs": [
+  {
+   "lang": "zh",
+   "width": 360,
+   "page": "assistants",
+   "window": 360,
+   "doc": 360,
+   "bar": {
+    "left": 16,
+    "right": 344,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 328,
+    "height": 86.19,
+    "scrollWidth": 328,
+    "clientWidth": 328,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "助手",
+     "current": true,
+     "line": 0,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    },
+    {
+     "text": "规则",
+     "current": false,
+     "line": 0,
+     "left": 70,
+     "right": 102,
+     "width": 32
+    },
+    {
+     "text": "设备",
+     "current": false,
+     "line": 0,
+     "left": 124,
+     "right": 156,
+     "width": 32
+    },
+    {
+     "text": "我的月历",
+     "current": false,
+     "line": 0,
+     "left": 178,
+     "right": 242,
+     "width": 64
+    },
+    {
+     "text": "通知",
+     "current": false,
+     "line": 0,
+     "left": 264,
+     "right": 296,
+     "width": 32
+    },
+    {
+     "text": "账户",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 5,
+     "end": 296,
+     "spare": 48
+    },
+    {
+     "tabs": 1,
+     "end": 48,
+     "spare": 296
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "PingFang SC",
+      "glyphs": 28
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "zh",
+   "width": 360,
+   "page": "rules",
+   "window": 360,
+   "doc": 360,
+   "bar": {
+    "left": 16,
+    "right": 344,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 328,
+    "height": 86.19,
+    "scrollWidth": 328,
+    "clientWidth": 328,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "助手",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    },
+    {
+     "text": "规则",
+     "current": true,
+     "line": 0,
+     "left": 70,
+     "right": 102,
+     "width": 32
+    },
+    {
+     "text": "设备",
+     "current": false,
+     "line": 0,
+     "left": 124,
+     "right": 156,
+     "width": 32
+    },
+    {
+     "text": "我的月历",
+     "current": false,
+     "line": 0,
+     "left": 178,
+     "right": 242,
+     "width": 64
+    },
+    {
+     "text": "通知",
+     "current": false,
+     "line": 0,
+     "left": 264,
+     "right": 296,
+     "width": 32
+    },
+    {
+     "text": "账户",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 5,
+     "end": 296,
+     "spare": 48
+    },
+    {
+     "tabs": 1,
+     "end": 48,
+     "spare": 296
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "PingFang SC",
+      "glyphs": 28
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "zh",
+   "width": 360,
+   "page": "devices",
+   "window": 360,
+   "doc": 360,
+   "bar": {
+    "left": 16,
+    "right": 344,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 328,
+    "height": 86.19,
+    "scrollWidth": 328,
+    "clientWidth": 328,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "助手",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    },
+    {
+     "text": "规则",
+     "current": false,
+     "line": 0,
+     "left": 70,
+     "right": 102,
+     "width": 32
+    },
+    {
+     "text": "设备",
+     "current": true,
+     "line": 0,
+     "left": 124,
+     "right": 156,
+     "width": 32
+    },
+    {
+     "text": "我的月历",
+     "current": false,
+     "line": 0,
+     "left": 178,
+     "right": 242,
+     "width": 64
+    },
+    {
+     "text": "通知",
+     "current": false,
+     "line": 0,
+     "left": 264,
+     "right": 296,
+     "width": 32
+    },
+    {
+     "text": "账户",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 5,
+     "end": 296,
+     "spare": 48
+    },
+    {
+     "tabs": 1,
+     "end": 48,
+     "spare": 296
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "PingFang SC",
+      "glyphs": 28
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "zh",
+   "width": 360,
+   "page": "calendar",
+   "window": 360,
+   "doc": 360,
+   "bar": {
+    "left": 16,
+    "right": 344,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 328,
+    "height": 86.19,
+    "scrollWidth": 328,
+    "clientWidth": 328,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "助手",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    },
+    {
+     "text": "规则",
+     "current": false,
+     "line": 0,
+     "left": 70,
+     "right": 102,
+     "width": 32
+    },
+    {
+     "text": "设备",
+     "current": false,
+     "line": 0,
+     "left": 124,
+     "right": 156,
+     "width": 32
+    },
+    {
+     "text": "我的月历",
+     "current": true,
+     "line": 0,
+     "left": 178,
+     "right": 242,
+     "width": 64
+    },
+    {
+     "text": "通知",
+     "current": false,
+     "line": 0,
+     "left": 264,
+     "right": 296,
+     "width": 32
+    },
+    {
+     "text": "账户",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 5,
+     "end": 296,
+     "spare": 48
+    },
+    {
+     "tabs": 1,
+     "end": 48,
+     "spare": 296
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "PingFang SC",
+      "glyphs": 28
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "zh",
+   "width": 360,
+   "page": "notify",
+   "window": 360,
+   "doc": 360,
+   "bar": {
+    "left": 16,
+    "right": 344,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 328,
+    "height": 86.19,
+    "scrollWidth": 328,
+    "clientWidth": 328,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "助手",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    },
+    {
+     "text": "规则",
+     "current": false,
+     "line": 0,
+     "left": 70,
+     "right": 102,
+     "width": 32
+    },
+    {
+     "text": "设备",
+     "current": false,
+     "line": 0,
+     "left": 124,
+     "right": 156,
+     "width": 32
+    },
+    {
+     "text": "我的月历",
+     "current": false,
+     "line": 0,
+     "left": 178,
+     "right": 242,
+     "width": 64
+    },
+    {
+     "text": "通知",
+     "current": true,
+     "line": 0,
+     "left": 264,
+     "right": 296,
+     "width": 32
+    },
+    {
+     "text": "账户",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 5,
+     "end": 296,
+     "spare": 48
+    },
+    {
+     "tabs": 1,
+     "end": 48,
+     "spare": 296
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "PingFang SC",
+      "glyphs": 28
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "zh",
+   "width": 360,
+   "page": "account",
+   "window": 360,
+   "doc": 360,
+   "bar": {
+    "left": 16,
+    "right": 344,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 328,
+    "height": 86.19,
+    "scrollWidth": 328,
+    "clientWidth": 328,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "助手",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    },
+    {
+     "text": "规则",
+     "current": false,
+     "line": 0,
+     "left": 70,
+     "right": 102,
+     "width": 32
+    },
+    {
+     "text": "设备",
+     "current": false,
+     "line": 0,
+     "left": 124,
+     "right": 156,
+     "width": 32
+    },
+    {
+     "text": "我的月历",
+     "current": false,
+     "line": 0,
+     "left": 178,
+     "right": 242,
+     "width": 64
+    },
+    {
+     "text": "通知",
+     "current": false,
+     "line": 0,
+     "left": 264,
+     "right": 296,
+     "width": 32
+    },
+    {
+     "text": "账户",
+     "current": true,
+     "line": 1,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 5,
+     "end": 296,
+     "spare": 48
+    },
+    {
+     "tabs": 1,
+     "end": 48,
+     "spare": 296
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "PingFang SC",
+      "glyphs": 28
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "zh",
+   "width": 320,
+   "page": "assistants",
+   "window": 320,
+   "doc": 320,
+   "bar": {
+    "left": 16,
+    "right": 304,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 288,
+    "height": 86.19,
+    "scrollWidth": 288,
+    "clientWidth": 288,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "助手",
+     "current": true,
+     "line": 0,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    },
+    {
+     "text": "规则",
+     "current": false,
+     "line": 0,
+     "left": 70,
+     "right": 102,
+     "width": 32
+    },
+    {
+     "text": "设备",
+     "current": false,
+     "line": 0,
+     "left": 124,
+     "right": 156,
+     "width": 32
+    },
+    {
+     "text": "我的月历",
+     "current": false,
+     "line": 0,
+     "left": 178,
+     "right": 242,
+     "width": 64
+    },
+    {
+     "text": "通知",
+     "current": false,
+     "line": 0,
+     "left": 264,
+     "right": 296,
+     "width": 32
+    },
+    {
+     "text": "账户",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 5,
+     "end": 296,
+     "spare": 8
+    },
+    {
+     "tabs": 1,
+     "end": 48,
+     "spare": 256
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "PingFang SC",
+      "glyphs": 28
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "zh",
+   "width": 320,
+   "page": "rules",
+   "window": 320,
+   "doc": 320,
+   "bar": {
+    "left": 16,
+    "right": 304,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 288,
+    "height": 86.19,
+    "scrollWidth": 288,
+    "clientWidth": 288,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "助手",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    },
+    {
+     "text": "规则",
+     "current": true,
+     "line": 0,
+     "left": 70,
+     "right": 102,
+     "width": 32
+    },
+    {
+     "text": "设备",
+     "current": false,
+     "line": 0,
+     "left": 124,
+     "right": 156,
+     "width": 32
+    },
+    {
+     "text": "我的月历",
+     "current": false,
+     "line": 0,
+     "left": 178,
+     "right": 242,
+     "width": 64
+    },
+    {
+     "text": "通知",
+     "current": false,
+     "line": 0,
+     "left": 264,
+     "right": 296,
+     "width": 32
+    },
+    {
+     "text": "账户",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 5,
+     "end": 296,
+     "spare": 8
+    },
+    {
+     "tabs": 1,
+     "end": 48,
+     "spare": 256
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "PingFang SC",
+      "glyphs": 28
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "zh",
+   "width": 320,
+   "page": "devices",
+   "window": 320,
+   "doc": 320,
+   "bar": {
+    "left": 16,
+    "right": 304,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 288,
+    "height": 86.19,
+    "scrollWidth": 288,
+    "clientWidth": 288,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "助手",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    },
+    {
+     "text": "规则",
+     "current": false,
+     "line": 0,
+     "left": 70,
+     "right": 102,
+     "width": 32
+    },
+    {
+     "text": "设备",
+     "current": true,
+     "line": 0,
+     "left": 124,
+     "right": 156,
+     "width": 32
+    },
+    {
+     "text": "我的月历",
+     "current": false,
+     "line": 0,
+     "left": 178,
+     "right": 242,
+     "width": 64
+    },
+    {
+     "text": "通知",
+     "current": false,
+     "line": 0,
+     "left": 264,
+     "right": 296,
+     "width": 32
+    },
+    {
+     "text": "账户",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 5,
+     "end": 296,
+     "spare": 8
+    },
+    {
+     "tabs": 1,
+     "end": 48,
+     "spare": 256
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "PingFang SC",
+      "glyphs": 28
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "zh",
+   "width": 320,
+   "page": "calendar",
+   "window": 320,
+   "doc": 320,
+   "bar": {
+    "left": 16,
+    "right": 304,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 288,
+    "height": 86.19,
+    "scrollWidth": 288,
+    "clientWidth": 288,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "助手",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    },
+    {
+     "text": "规则",
+     "current": false,
+     "line": 0,
+     "left": 70,
+     "right": 102,
+     "width": 32
+    },
+    {
+     "text": "设备",
+     "current": false,
+     "line": 0,
+     "left": 124,
+     "right": 156,
+     "width": 32
+    },
+    {
+     "text": "我的月历",
+     "current": true,
+     "line": 0,
+     "left": 178,
+     "right": 242,
+     "width": 64
+    },
+    {
+     "text": "通知",
+     "current": false,
+     "line": 0,
+     "left": 264,
+     "right": 296,
+     "width": 32
+    },
+    {
+     "text": "账户",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 5,
+     "end": 296,
+     "spare": 8
+    },
+    {
+     "tabs": 1,
+     "end": 48,
+     "spare": 256
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "PingFang SC",
+      "glyphs": 28
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "zh",
+   "width": 320,
+   "page": "notify",
+   "window": 320,
+   "doc": 320,
+   "bar": {
+    "left": 16,
+    "right": 304,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 288,
+    "height": 86.19,
+    "scrollWidth": 288,
+    "clientWidth": 288,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "助手",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    },
+    {
+     "text": "规则",
+     "current": false,
+     "line": 0,
+     "left": 70,
+     "right": 102,
+     "width": 32
+    },
+    {
+     "text": "设备",
+     "current": false,
+     "line": 0,
+     "left": 124,
+     "right": 156,
+     "width": 32
+    },
+    {
+     "text": "我的月历",
+     "current": false,
+     "line": 0,
+     "left": 178,
+     "right": 242,
+     "width": 64
+    },
+    {
+     "text": "通知",
+     "current": true,
+     "line": 0,
+     "left": 264,
+     "right": 296,
+     "width": 32
+    },
+    {
+     "text": "账户",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 5,
+     "end": 296,
+     "spare": 8
+    },
+    {
+     "tabs": 1,
+     "end": 48,
+     "spare": 256
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "PingFang SC",
+      "glyphs": 28
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "zh",
+   "width": 320,
+   "page": "account",
+   "window": 320,
+   "doc": 320,
+   "bar": {
+    "left": 16,
+    "right": 304,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 288,
+    "height": 86.19,
+    "scrollWidth": 288,
+    "clientWidth": 288,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "助手",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    },
+    {
+     "text": "规则",
+     "current": false,
+     "line": 0,
+     "left": 70,
+     "right": 102,
+     "width": 32
+    },
+    {
+     "text": "设备",
+     "current": false,
+     "line": 0,
+     "left": 124,
+     "right": 156,
+     "width": 32
+    },
+    {
+     "text": "我的月历",
+     "current": false,
+     "line": 0,
+     "left": 178,
+     "right": 242,
+     "width": 64
+    },
+    {
+     "text": "通知",
+     "current": false,
+     "line": 0,
+     "left": 264,
+     "right": 296,
+     "width": 32
+    },
+    {
+     "text": "账户",
+     "current": true,
+     "line": 1,
+     "left": 16,
+     "right": 48,
+     "width": 32
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 5,
+     "end": 296,
+     "spare": 8
+    },
+    {
+     "tabs": 1,
+     "end": 48,
+     "spare": 256
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": "PingFang SC",
+      "glyphs": 28
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 360,
+   "page": "assistants",
+   "window": 360,
+   "doc": 360,
+   "bar": {
+    "left": 16,
+    "right": 344,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 328,
+    "height": 86.19,
+    "scrollWidth": 328,
+    "clientWidth": 328,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": true,
+     "line": 0,
+     "left": 16,
+     "right": 95.2,
+     "width": 79.2
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 117.2,
+     "right": 159.13,
+     "width": 41.92
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 181.13,
+     "right": 241.06,
+     "width": 59.94
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 108.78,
+     "width": 92.78
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 130.78,
+     "right": 227.61,
+     "width": 96.83
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 1,
+     "left": 249.61,
+     "right": 312.56,
+     "width": 62.95
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 3,
+     "end": 241.06,
+     "spare": 102.94
+    },
+    {
+     "tabs": 3,
+     "end": 312.56,
+     "spare": 31.44
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": ".SF NS",
+      "glyphs": 106
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 360,
+   "page": "rules",
+   "window": 360,
+   "doc": 360,
+   "bar": {
+    "left": 16,
+    "right": 344,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 328,
+    "height": 86.19,
+    "scrollWidth": 328,
+    "clientWidth": 328,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 95.2,
+     "width": 79.2
+    },
+    {
+     "text": "Rules",
+     "current": true,
+     "line": 0,
+     "left": 117.2,
+     "right": 159.13,
+     "width": 41.92
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 181.13,
+     "right": 241.06,
+     "width": 59.94
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 108.78,
+     "width": 92.78
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 130.78,
+     "right": 227.61,
+     "width": 96.83
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 1,
+     "left": 249.61,
+     "right": 312.56,
+     "width": 62.95
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 3,
+     "end": 241.06,
+     "spare": 102.94
+    },
+    {
+     "tabs": 3,
+     "end": 312.56,
+     "spare": 31.44
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": ".SF NS",
+      "glyphs": 106
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 360,
+   "page": "devices",
+   "window": 360,
+   "doc": 360,
+   "bar": {
+    "left": 16,
+    "right": 344,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 328,
+    "height": 86.19,
+    "scrollWidth": 328,
+    "clientWidth": 328,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 95.2,
+     "width": 79.2
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 117.2,
+     "right": 159.13,
+     "width": 41.92
+    },
+    {
+     "text": "Devices",
+     "current": true,
+     "line": 0,
+     "left": 181.13,
+     "right": 241.06,
+     "width": 59.94
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 108.78,
+     "width": 92.78
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 130.78,
+     "right": 227.61,
+     "width": 96.83
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 1,
+     "left": 249.61,
+     "right": 312.56,
+     "width": 62.95
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 3,
+     "end": 241.06,
+     "spare": 102.94
+    },
+    {
+     "tabs": 3,
+     "end": 312.56,
+     "spare": 31.44
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": ".SF NS",
+      "glyphs": 106
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 360,
+   "page": "calendar",
+   "window": 360,
+   "doc": 360,
+   "bar": {
+    "left": 16,
+    "right": 344,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 328,
+    "height": 86.19,
+    "scrollWidth": 328,
+    "clientWidth": 328,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 95.2,
+     "width": 79.2
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 117.2,
+     "right": 159.13,
+     "width": 41.92
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 181.13,
+     "right": 241.06,
+     "width": 59.94
+    },
+    {
+     "text": "My calendar",
+     "current": true,
+     "line": 1,
+     "left": 16,
+     "right": 108.78,
+     "width": 92.78
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 130.78,
+     "right": 227.61,
+     "width": 96.83
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 1,
+     "left": 249.61,
+     "right": 312.56,
+     "width": 62.95
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 3,
+     "end": 241.06,
+     "spare": 102.94
+    },
+    {
+     "tabs": 3,
+     "end": 312.56,
+     "spare": 31.44
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": ".SF NS",
+      "glyphs": 106
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 360,
+   "page": "notify",
+   "window": 360,
+   "doc": 360,
+   "bar": {
+    "left": 16,
+    "right": 344,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 328,
+    "height": 86.19,
+    "scrollWidth": 328,
+    "clientWidth": 328,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 95.2,
+     "width": 79.2
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 117.2,
+     "right": 159.13,
+     "width": 41.92
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 181.13,
+     "right": 241.06,
+     "width": 59.94
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 108.78,
+     "width": 92.78
+    },
+    {
+     "text": "Notifications",
+     "current": true,
+     "line": 1,
+     "left": 130.78,
+     "right": 227.61,
+     "width": 96.83
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 1,
+     "left": 249.61,
+     "right": 312.56,
+     "width": 62.95
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 3,
+     "end": 241.06,
+     "spare": 102.94
+    },
+    {
+     "tabs": 3,
+     "end": 312.56,
+     "spare": 31.44
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": ".SF NS",
+      "glyphs": 106
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 360,
+   "page": "account",
+   "window": 360,
+   "doc": 360,
+   "bar": {
+    "left": 16,
+    "right": 344,
+    "top": 76,
+    "bottom": 162.19,
+    "width": 328,
+    "height": 86.19,
+    "scrollWidth": 328,
+    "clientWidth": 328,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 95.2,
+     "width": 79.2
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 117.2,
+     "right": 159.13,
+     "width": 41.92
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 181.13,
+     "right": 241.06,
+     "width": 59.94
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 108.78,
+     "width": 92.78
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 130.78,
+     "right": 227.61,
+     "width": 96.83
+    },
+    {
+     "text": "Account",
+     "current": true,
+     "line": 1,
+     "left": 249.61,
+     "right": 312.56,
+     "width": 62.95
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 3,
+     "end": 241.06,
+     "spare": 102.94
+    },
+    {
+     "tabs": 3,
+     "end": 312.56,
+     "spare": 31.44
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": ".SF NS",
+      "glyphs": 106
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 320,
+   "page": "assistants",
+   "window": 320,
+   "doc": 320,
+   "bar": {
+    "left": 16,
+    "right": 304,
+    "top": 76,
+    "bottom": 204.78,
+    "width": 288,
+    "height": 128.78,
+    "scrollWidth": 288,
+    "clientWidth": 288,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": true,
+     "line": 0,
+     "left": 16,
+     "right": 95.2,
+     "width": 79.2
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 117.2,
+     "right": 159.13,
+     "width": 41.92
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 181.13,
+     "right": 241.06,
+     "width": 59.94
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 108.78,
+     "width": 92.78
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 130.78,
+     "right": 227.61,
+     "width": 96.83
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 2,
+     "left": 16,
+     "right": 78.95,
+     "width": 62.95
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 3,
+     "end": 241.06,
+     "spare": 62.94
+    },
+    {
+     "tabs": 2,
+     "end": 227.61,
+     "spare": 76.39
+    },
+    {
+     "tabs": 1,
+     "end": 78.95,
+     "spare": 225.05
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": ".SF NS",
+      "glyphs": 106
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 320,
+   "page": "rules",
+   "window": 320,
+   "doc": 320,
+   "bar": {
+    "left": 16,
+    "right": 304,
+    "top": 76,
+    "bottom": 204.78,
+    "width": 288,
+    "height": 128.78,
+    "scrollWidth": 288,
+    "clientWidth": 288,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 95.2,
+     "width": 79.2
+    },
+    {
+     "text": "Rules",
+     "current": true,
+     "line": 0,
+     "left": 117.2,
+     "right": 159.13,
+     "width": 41.92
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 181.13,
+     "right": 241.06,
+     "width": 59.94
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 108.78,
+     "width": 92.78
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 130.78,
+     "right": 227.61,
+     "width": 96.83
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 2,
+     "left": 16,
+     "right": 78.95,
+     "width": 62.95
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 3,
+     "end": 241.06,
+     "spare": 62.94
+    },
+    {
+     "tabs": 2,
+     "end": 227.61,
+     "spare": 76.39
+    },
+    {
+     "tabs": 1,
+     "end": 78.95,
+     "spare": 225.05
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": ".SF NS",
+      "glyphs": 106
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 320,
+   "page": "devices",
+   "window": 320,
+   "doc": 320,
+   "bar": {
+    "left": 16,
+    "right": 304,
+    "top": 76,
+    "bottom": 204.78,
+    "width": 288,
+    "height": 128.78,
+    "scrollWidth": 288,
+    "clientWidth": 288,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 95.2,
+     "width": 79.2
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 117.2,
+     "right": 159.13,
+     "width": 41.92
+    },
+    {
+     "text": "Devices",
+     "current": true,
+     "line": 0,
+     "left": 181.13,
+     "right": 241.06,
+     "width": 59.94
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 108.78,
+     "width": 92.78
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 130.78,
+     "right": 227.61,
+     "width": 96.83
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 2,
+     "left": 16,
+     "right": 78.95,
+     "width": 62.95
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 3,
+     "end": 241.06,
+     "spare": 62.94
+    },
+    {
+     "tabs": 2,
+     "end": 227.61,
+     "spare": 76.39
+    },
+    {
+     "tabs": 1,
+     "end": 78.95,
+     "spare": 225.05
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": ".SF NS",
+      "glyphs": 106
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 320,
+   "page": "calendar",
+   "window": 320,
+   "doc": 320,
+   "bar": {
+    "left": 16,
+    "right": 304,
+    "top": 76,
+    "bottom": 204.78,
+    "width": 288,
+    "height": 128.78,
+    "scrollWidth": 288,
+    "clientWidth": 288,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 95.2,
+     "width": 79.2
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 117.2,
+     "right": 159.13,
+     "width": 41.92
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 181.13,
+     "right": 241.06,
+     "width": 59.94
+    },
+    {
+     "text": "My calendar",
+     "current": true,
+     "line": 1,
+     "left": 16,
+     "right": 108.78,
+     "width": 92.78
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 130.78,
+     "right": 227.61,
+     "width": 96.83
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 2,
+     "left": 16,
+     "right": 78.95,
+     "width": 62.95
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 3,
+     "end": 241.06,
+     "spare": 62.94
+    },
+    {
+     "tabs": 2,
+     "end": 227.61,
+     "spare": 76.39
+    },
+    {
+     "tabs": 1,
+     "end": 78.95,
+     "spare": 225.05
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": ".SF NS",
+      "glyphs": 106
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 320,
+   "page": "notify",
+   "window": 320,
+   "doc": 320,
+   "bar": {
+    "left": 16,
+    "right": 304,
+    "top": 76,
+    "bottom": 204.78,
+    "width": 288,
+    "height": 128.78,
+    "scrollWidth": 288,
+    "clientWidth": 288,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 95.2,
+     "width": 79.2
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 117.2,
+     "right": 159.13,
+     "width": 41.92
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 181.13,
+     "right": 241.06,
+     "width": 59.94
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 108.78,
+     "width": 92.78
+    },
+    {
+     "text": "Notifications",
+     "current": true,
+     "line": 1,
+     "left": 130.78,
+     "right": 227.61,
+     "width": 96.83
+    },
+    {
+     "text": "Account",
+     "current": false,
+     "line": 2,
+     "left": 16,
+     "right": 78.95,
+     "width": 62.95
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 3,
+     "end": 241.06,
+     "spare": 62.94
+    },
+    {
+     "tabs": 2,
+     "end": 227.61,
+     "spare": 76.39
+    },
+    {
+     "tabs": 1,
+     "end": 78.95,
+     "spare": 225.05
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": ".SF NS",
+      "glyphs": 106
+     }
+    ],
+    "page": []
+   }
+  },
+  {
+   "lang": "en",
+   "width": 320,
+   "page": "account",
+   "window": 320,
+   "doc": 320,
+   "bar": {
+    "left": 16,
+    "right": 304,
+    "top": 76,
+    "bottom": 204.78,
+    "width": 288,
+    "height": 128.78,
+    "scrollWidth": 288,
+    "clientWidth": 288,
+    "gap": "22px"
+   },
+   "tabs": [
+    {
+     "text": "Assistants",
+     "current": false,
+     "line": 0,
+     "left": 16,
+     "right": 95.2,
+     "width": 79.2
+    },
+    {
+     "text": "Rules",
+     "current": false,
+     "line": 0,
+     "left": 117.2,
+     "right": 159.13,
+     "width": 41.92
+    },
+    {
+     "text": "Devices",
+     "current": false,
+     "line": 0,
+     "left": 181.13,
+     "right": 241.06,
+     "width": 59.94
+    },
+    {
+     "text": "My calendar",
+     "current": false,
+     "line": 1,
+     "left": 16,
+     "right": 108.78,
+     "width": 92.78
+    },
+    {
+     "text": "Notifications",
+     "current": false,
+     "line": 1,
+     "left": 130.78,
+     "right": 227.61,
+     "width": 96.83
+    },
+    {
+     "text": "Account",
+     "current": true,
+     "line": 2,
+     "left": 16,
+     "right": 78.95,
+     "width": 62.95
+    }
+   ],
+   "lines": [
+    {
+     "tabs": 3,
+     "end": 241.06,
+     "spare": 62.94
+    },
+    {
+     "tabs": 2,
+     "end": 227.61,
+     "spare": 76.39
+    },
+    {
+     "tabs": 1,
+     "end": 78.95,
+     "spare": 225.05
+    }
+   ],
+   "faces": {
+    "tabs": [
+     {
+      "family": ".SF NS",
+      "glyphs": 106
+     }
+    ],
+    "page": []
+   }
+  }
+ ]
+}
