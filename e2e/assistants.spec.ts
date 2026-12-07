@@ -199,14 +199,18 @@ test("W5: notifications: one switch; the browser is asked only after Notify me, 
   await expect(page.getByTestId("notify-state")).toHaveText("这台设备还没开通知。");
 
   await page.getByRole("button", { name: "通知我" }).click();
-  // The user told the browser no: the page says where notifications are turned on (it cannot do that itself).
-  const off = "这台设备的通知被关掉了。要在浏览器的设置里打开，这里替你开不了。";
-  await expect(page.getByTestId("notify-state")).toHaveText(off);
+  // The user told the browser no: said softly first, with "Got it" (cto's point ten, 2026-12-07; `notify-stopped.spec.ts` 13).
+  await expect(page.getByTestId("notify-state")).toHaveText("好，这台设备先不开通知。以后想开，要去浏览器的设置里打开。");
+  await expect(page.getByRole("button", { name: "知道了" })).toHaveCount(1);
   expect(await page.evaluate(() => (window as unknown as { asks: number }).asks)).toBe(1);
   // Not allowed: there is no button that could do nothing, here or after a reload.
   await expect(page.getByRole("button", { name: "通知我" })).toHaveCount(0);
   await page.reload();
+  // Opened anew: how the device is, and where notifications are turned on (the page cannot do that itself). It never
+  // had them on, so nothing was "turned off".
+  const off = "这台设备没开通知。想开，要去浏览器的设置里打开，这里替你开不了。";
   await expect(page.getByTestId("notify-state")).toHaveText(off);
+  await expect(page.getByRole("button", { name: "知道了" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "通知我" })).toHaveCount(0);
 
   await sw.click();

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { InstallSection } from "../components/InstallEntry";
-import { NotOnYet, offSentences, useLive, useTurnOn } from "../components/NotifyStrip";
+import { NotOnYet, offSentences, useTurnOn } from "../components/NotifyStrip";
 import { PageHead } from "../components/Shell";
 import { Split, opens } from "../components/Split";
 import { StorageUsed } from "../components/StorageUsed";
@@ -13,8 +13,8 @@ import { go } from "../router";
 import { accountDeleted, dropSession, refresh, session } from "../session";
 import type { Assistant, AssistantUsage, Device, ExportDoc, Lang, Role, Settings, Step, Tier } from "../types";
 import { isIpad, platformOf, runsInstalled } from "../install-entry";
-import { iphoneTooOld } from "../notify-iphone";
-import { broken, pressed, presses, pushSupport, receivesHere, settleOnLoad, turnedOn } from "../push";
+import { iphoneTooOld, tabBrowserOf } from "../notify-iphone";
+import { backSaidInSettings, broken, browserSays, endsWithSettings, pressed, presses, receivesHere, saidAt, settleOnLoad, turnedOn, type Pressed } from "../push";
 import { useStore } from "../store";
 
 export type Section = "assistants" | "connect" | "rules" | "devices" | "calendar" | "notify" | "account";
@@ -762,11 +762,16 @@ function Notify() {
     return { device, receives: await receivesHere(device) };
   }, []);
   // Whether notifications that were on stopped reaching this device, as a load of the page left it or a press
-  // changed it; and what a press came to. A press on the shell's strip counts here too: the device is read again.
-  const stopped = useLive(broken);
-  const said = useLive(pressed);
-  const on = useLive(turnedOn);
-  const pressedTimes = useLive(presses);
+  // changed it; and what a press came to. A press on the shell's strip (on another page) counts here too: the device
+  // is read again.
+  const stopped = useStore(broken);
+  const said = useStore(pressed);
+  const on = useStore(turnedOn);
+  // What the browser said at the last look (the load, a press once it was answered, the page back at the front): the
+  // same reading the shell's strip is drawn from, so the two never differ, and this column is drawn anew when a look
+  // finds the browser saying something else.
+  const support = useStore(browserSays);
+  const pressedTimes = useStore(presses);
   const read = useRef(pressedTimes);
   useEffect(() => {
     if (pressedTimes === read.current) return;
@@ -774,12 +779,27 @@ function Notify() {
     here.reload();
   }, [pressedTimes]);
   const [busy, turnOn] = useTurnOn(here.data?.device ?? null, "settings");
+  // "Back on" is said once, in one place. Drawn here, it is this page's own (`backSaidInSettings`, below) and is over
+  // when this page is left, whatever is left of its few seconds: it does not go on to the strip of the page gone to
+  // next, and is not said again on coming back. The sentence that the user told the browser no, from a press on this
+  // page, is this page's own too: not closed, it ends when the page is left, and coming back the page says how the
+  // device is (`endsWithSettings`). Nothing else is touched by leaving, and nothing at all by entering.
+  const saidBack = useRef<Pressed | null>(null);
+  useEffect(
+    () => () => {
+      if (endsWithSettings(pressed.get(), saidBack.current)) pressed.set(null);
+    },
+    [],
+  );
   const s = settings.data;
   if (!s || !here.data) return <Loading error={settings.error ?? here.error} />;
-  const support = pushSupport();
   // A press that has just put notifications on is taken at its word until the device has been read again.
   const registered = (here.data.receives || on) && support === "granted";
-  const mine = said?.place === "settings" ? said.said : null;
+  // What a press came to is said here wherever the button was, and so is "back on" after the load that connected by
+  // itself: the shell's strip is not drawn on this page, so nothing else would say it.
+  const mine = saidAt("settings", said);
+  const back = mine === "back" && registered;
+  if (back && said) saidBack.current = backSaidInSettings(said);
   // An iPhone whose system is older than 16.4 has no notifications at all, in a browser tab or opened from the main
   // screen: one sentence says to update it, and one more where what is ready can be read meanwhile, in place of the
   // sentences about a browser that does not support them.
@@ -790,36 +810,49 @@ function Notify() {
   // everywhere: `platformOf`.
   const apple = platformOf(navigator.userAgent, navigator.maxTouchPoints) === "iphone";
   const addFirst = support === "unsupported" && apple && !tooOld && !runsInstalled();
-  // Either of the two is the only thing said about a browser without notifications.
-  const alone = tooOld || addFirst;
+  // Which browser that tab is (`tabBrowserOf`). Safari: that notifications arrive only in the app opened from its
+  // icon on the main screen, the three steps to get there, which are Safari's own, and where what is ready can be
+  // read meanwhile. A page opened inside another app: to open the app in Safari first, and the same last line. Any
+  // other browser: the one sentence from before, and nothing under it.
+  const tab = addFirst ? tabBrowserOf(navigator.userAgent) : null;
+  const ipad = isIpad(navigator.userAgent, navigator.maxTouchPoints);
   // What is said about this device, and which button goes with it:
   // - it had notifications on and they stopped: the sentence and the button of the shell's strip; when the browser
   //   does not allow them, where they are turned on and that they then connect by themselves, with no button, also
   //   after "Got it" on the strip;
-  // - the user told the browser no at a press here: one sentence, until it is closed;
+  // - the user told the browser no at a press, here or on the strip of the page they came from: one sentence,
+  //   until it is closed, for a device that never had them on too (one pressed here also ends when this page is
+  //   left);
   // - they were never on here, or the user said "No thanks" on the strip (`stopped` is null for both): not turned
-  //   on yet, with "Notify me"; when the browser does not allow them, where they are turned on, and then to press
-  //   "Notify me" (nothing puts them on by itself for such a device);
+  //   on yet, with "Notify me"; when the browser does not allow them, that they are not on (not that they were
+  //   "turned off": they never were on) and where they are turned on, and then to press "Notify me" (nothing puts
+  //   them on by itself for such a device);
   // - otherwise as before: can receive.
   const off = support === "denied";
   const staysOff = mine === "stays_off" && off;
   const again = !!stopped && !off && !registered && support !== "unsupported";
   const sentence = tooOld
     ? t("notify.too_old")
-    : addFirst
-      ? t(isIpad(navigator.userAgent, navigator.maxTouchPoints) ? "notify.add_first_ipad" : "notify.add_first")
-      : support === "unsupported"
-      ? t("notify.unsupported")
-      : registered
-        ? t("notify.can")
-        : staysOff
-          ? t("notify.stays_off")
-          : off
-            ? t("notify.off_here")
-            : again
-              ? t("notify.stopped")
-              : t("notify.not_yet");
-  const more = tooOld ? [t("notify.too_old_today")] : off && !staysOff && !registered ? offSentences(stopped ? "reconnects" : "press").slice(1) : [];
+    : tab === "in-app"
+      ? t("notify.in_app")
+      : tab === "safari"
+        ? t(ipad ? "notify.from_icon_ipad" : "notify.from_icon")
+        : addFirst
+          ? t(ipad ? "notify.add_first_ipad" : "notify.add_first")
+          : support === "unsupported"
+            ? t("notify.unsupported")
+            : registered
+              ? t("notify.can")
+              : staysOff
+                ? t("notify.stays_off")
+                : off
+                  ? t(stopped ? "notify.off_here" : "notify.off_here_never")
+                  : again
+                    ? t("notify.stopped")
+                    : t("notify.not_yet");
+  const steps = tab === "safari" ? [t("notify.add_step1"), t("notify.add_step2"), t("notify.add_step3")] : [];
+  const more =
+    tooOld || tab === "safari" || tab === "in-app" ? [t("notify.too_old_today")] : off && !staysOff && !registered ? offSentences(stopped ? "reconnects" : "press").slice(1) : [];
   return (
     <div class="stack loose">
       <div class="stack tight">
@@ -828,10 +861,12 @@ function Notify() {
       </div>
       <div class="cols">
       <section class="stack tight">
+        {/* The row is the switch's name and the switch, and nothing else: whatever the switch says, the row is as high
+            and the switch is where it was (the sentence about the account used to follow the name here while the switch
+            was on, and in English on a phone it took a second line: turning the switch off moved the switch itself up
+            by 13 px under the finger; user experience, 2026-12-07). */}
         <div class="row spread">
-          <span>
-            {t("notify.switch")} <span class="quiet small" data-testid="notify-scope">{t(s.notify ? "notify.all" : "notify.all_off")}</span>
-          </span>
+          <span>{t("notify.switch")}</span>
           <Switch
             on={s.notify}
             label={t("notify.switch")}
@@ -853,27 +888,41 @@ function Notify() {
             }}
           />
         </div>
-        {/* The switch is the account's and stays as the user set it; what this browser allows is this
-            device's own. When it does not allow them, the sentence right after says so (QA #111). */}
-        {(off || support === "unsupported") && !alone && (
-          <p class="quiet small" data-testid="notify-here">
-            {t(off ? "notify.here_denied" : "notify.here_unsupported")}
-          </p>
-        )}
-        {!s.notify && <p class="quiet small">{t("notify.off")}</p>}
+        {/* The switch is the account's and stays as the user set it; what this browser allows, or can do, is this
+            device's own, and is said once: under "This device", which comes next, below the switch (on a phone, and
+            on a computer too: the column settings are drawn in is too narrow for the two parts side by side). The
+            line that said it here as well, for a browser that does not allow notifications and for one that has
+            none, is gone (QA #111; cto and user experience, 2026-12-07). */}
+        {/* One line under the row says what the account's switch does, on or off, in one place: on, whose switch it
+            is; off, that it is off for the account. The line is as high as the taller of the two sentences at this
+            width, whichever is shown (the other one is laid under it unseen, from `data-other`, by the style sheet: it
+            is not in the page's text and a screen reader does not get it), so turning the switch moves nothing under
+            it either: "This device" stays where it is. */}
+        <p class="quiet small notify-account" data-other={t(s.notify ? "notify.off" : "notify.all")}>
+          {s.notify ? <span data-testid="notify-scope">{t("notify.all")}</span> : <span>{t("notify.off")}</span>}
+        </p>
       </section>
       <section class="stack tight">
         <h3 class="label">{t("devices.this")}</h3>
         <State dot={registered ? "solid" : "ring"}>
           <span data-testid="notify-state">{sentence}</span>
         </State>
+        {/* The steps are numbered by the list itself: the words carry no number, and a screen reader counts them. */}
+        {steps.length > 0 && (
+          <ol class="notify-steps quiet small" data-testid="notify-steps">
+            {steps.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ol>
+        )}
         {more.map((text) => (
           <p key={text} class="quiet small" data-testid="notify-more">
             {text}
           </p>
         ))}
-        {/* Said only after a press here that put notifications back on, and gone after a few seconds. */}
-        {mine === "back" && registered && (
+        {/* Said after a press that put notifications back on, or after the load that connected them by itself (the
+            browser said "not allowed" the time before), and gone after a few seconds. */}
+        {back && (
           <p class="quiet small" data-testid="notify-back" aria-live="polite">
             {t("notify.back_on")}
           </p>

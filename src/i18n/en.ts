@@ -456,10 +456,10 @@ export const en: Record<keyof typeof zh, string> = {
   "notify.hint": "There is one kind of notification: an analysis is ready, or a deep read is ready. Several in a row arrive as one.",
   "notify.switch": "Notifications",
   // Two separate things (QA #111): the switch is the account's (all devices); what this browser allows is the device's.
+  // The switch's row says nothing about the account, on or off: the line under it says it once, in one place, with
+  // "On" or "Off" as the one word that differs (`notify.all`, `notify.off`), so the two are one line or two together
+  // at any width and turning the switch moves nothing (user experience, 2026-12-07).
   "notify.all": "On for your account (all your devices).",
-  "notify.all_off": "Off for your account (all your devices).",
-  "notify.here_denied": "This device: the browser did not allow notifications, so nothing shows here.",
-  "notify.here_unsupported": "This device: this browser does not support notifications, so nothing shows here.",
   "notify.can": "This device can receive notifications.",
   "notify.not_yet": "Notifications are not turned on for this device yet.",
   "notify.unsupported": "This device cannot receive notifications: this browser does not support them.",
@@ -467,18 +467,33 @@ export const en: Record<keyof typeof zh, string> = {
   "notify.stopped": "Notifications stopped on this device.",
   "notify.reopen": "Turn notifications back on",
   "notify.no_thanks": "No thanks",
-  "notify.back_on": "Notifications are back on.",
+  // Said to a device that never had them on as well (after "not on yet"), so it does not say "back" (user
+  // experience, 2026-12-07). The Chinese is one sentence for both. `notify.turned_on` below has the same words: that
+  // one is said when the account's switch is turned on.
+  "notify.back_on": "Notifications are on.",
   "notify.off_here": "Notifications are turned off on this device. You'll need to turn them on in your browser settings — we can't do it from here.",
+  // The first sentence, when the browser does not allow them, for a device that never had them on (or whose user said
+  // "No thanks"): nothing was "turned off" there (cto, 2026-12-07; the English is cto's, user experience may change it).
+  "notify.off_here_never": "Notifications aren't on for this device. To turn them on, you'll need to do it in your browser settings — we can't do it from here.",
   "notify.off_after": "Once it's on, come back here and notifications will reconnect on their own.",
   "notify.off_then_press": "Once it's on, come back here and choose Notify me.",
   "notify.got_it": "Got it",
   "notify.stays_off": "OK, notifications stay off on this device. To turn them on later, you'll need to do it in your browser settings.",
-  "notify.not_on_yet": "Not on yet. Your browser should ask for permission. Choose Allow to finish.",
+  "notify.not_on_yet": "Not on yet. If your browser asks, choose Allow to finish.",
   "notify.add_first": "On iPhone, add KeepEssence to your Home Screen first to get notifications.",
   "notify.add_first_ipad": "On iPad, add KeepEssence to your Home Screen first to get notifications.",
+  // In a tab of Safari (user experience, 2026-12-07): the main sentence, three numbered steps, and the last line,
+  // which is the one the screen for a system that is too old ends with.
+  "notify.from_icon": "On iPhone, notifications only arrive when you open KeepEssence from its Home Screen icon.",
+  "notify.from_icon_ipad": "On iPad, notifications only arrive when you open KeepEssence from its Home Screen icon.",
+  "notify.add_step1": "Tap Share in your browser, then \"Add to Home Screen\".",
+  "notify.add_step2": "Go to your Home Screen and open KeepEssence from its icon.",
+  "notify.add_step3": "Come back to this page, tap \"Notify me\", then \"Allow\".",
+  // A page opened inside another app (WeChat and the like).
+  "notify.in_app": "Notifications can't be turned on here. Open KeepEssence in Safari first, then come back to this page.",
   "notify.too_old": "This iPhone's software is too old for notifications. Update to iOS 16.4 or later, then come back here.",
   "notify.too_old_today": "Your finished analyses are in Today.",
-  "notify.off": "Notifications are off; nothing is sent to any device.",
+  "notify.off": "Off for your account (all your devices).",
   "notify.turned_on": "Notifications are on.",
   "notify.turned_off": "Notifications are off.",
   "rules.unchanged": "Nothing changed. Your rules are saved as they are.",
