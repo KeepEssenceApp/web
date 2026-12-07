@@ -222,6 +222,11 @@
   - **端到端（`e2e/web-137.spec.ts`）。** 切走、切回是在页面里改 `document.visibilityState` 再发 `visibilitychange`。断网用 `context.setOffline(true)`，等到 `requestfailed` 再看页面。这份用例对着修前的构建，除了「有条目在等」那一条，其余都失败。
     - QA 退回的两例在文件末尾（标题带 `QA on web#140`），对着 `f5054f61` 的构建两种屏幕都失败。第 1 例用 `page.route` 只放行切回之后的第一次列表读取，其余一律答 503，再看卡片数、有没有错误、16 秒里有没有自己再问。第 2 例要两次回来正好隔 650 毫秒：`page.clock.setFixedTime` 定住页面的 `Date.now()`（计时器照走），不要用 `fastForward` 加真实流逝的时间去凑，机器慢的时候就超过一秒了（对着旧的按时间去重的构建，这一例就不再失败）。
   - iPhone 的安装卡片在等第一次存入的时候（`useFirstSave`），回到前台它自己也读一次列表：那种时候一次回来是两次读取。
+- **组件是在 effect 里才开始听 store 的，画出来和开始听之间写进去的值会丢（web#92，QA #147）。** `useStore` 原来只在 effect 里订阅，订阅之后不再读一次。effect 要等这一帧画完才跑，中间有十几毫秒：这段时间里 `set` 进去的值，store 里有了，组件永远不知道。宽屏侧栏底部的账户那一行就是这样偶尔停在「账户」的：整页加载 `/notes` 时，页面先收下 `/v1/devices/me` 的答案、`App` 画了一次（还在读取），问 settings 的那个 effect 就挂着没跑；紧接着收下 `/v1/meta`，`App` 再画，Preact 在重画一个组件之前会先把它挂着的 effect 跑掉，于是 settings 在侧栏第一次画出来**之前**就问出去了，本机 1–2 ms 就答回来，而侧栏那一行要再等十几毫秒才开始听。先收下 `meta` 时，问 settings 和开始听在同一批 effect 里，答案一定晚于订阅，所以 60 次里只有 3 次撞上。同一个缝也会漏掉每日摘要入口上的未读圆点（`digestUnread` 是同一个 effect 时机写的）。
+  - 现在 `useStore` 开始听的时候再读一次 store，和画出来的那个值不一样（`Object.is`）就重画一次；一样就什么都不做，不多画。所有用 `useStore` 的地方都跟着改了，平时看不出区别。
+  - 自己写「effect 里订阅」的钩子时照这个做：订阅之后补读一次。`useMedia` 本来就在订阅后调了一次 `fn()`，宽屏「今天」的 `useReading` 也补读（上面 internal-qa#49 那一条）。读的是 store 就直接用 `useStore`，不另抄一份。
+  - **单元测试怎么卡这个时机（`tests/use-store.test.ts`）。** `preact/test-utils` 的 `act` 会把 effect 压到回调返回之后才跑，所以在同一个 `act` 里先 `render` 再 `store.set`，就是「画出来之后、开始听之前写入」，不靠运气。组件只记下读到的值、返回 `null`，一个 DOM 节点都不建，`render` 的目标给个空对象就行；`render` 里有一句和 `document` 比较，node 环境没有，用 `vi.stubGlobal("document", {})` 垫一下。
+  - 对着真页面卡这个时机的那一例（`e2e/web-92.spec.ts`，在页面里按住应答交回的先后）和「从 trace 里怎么认这种失败」写在 web#93 里，没有随这一条进来。
 
 ## 图片的告知
 
