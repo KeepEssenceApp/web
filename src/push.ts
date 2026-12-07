@@ -510,6 +510,9 @@ let looking: Promise<void> = Promise.resolve();
  * - It says something else, and a question put in this opening is still without an answer: this is its answer, come
  *   by another way than the question itself (the box was put away and answered later, or the user went to the
  *   browser's settings). It is acted on as an answer is (`act`), and not a second time when the question gives back.
+ *   When nothing of that press is on the screen yet (the box was answered on the spot, and the page read it here
+ *   before the question gave back), what it comes to is that press's own, as when the question gives back first: a
+ *   failure is said to it, and so is a wait that reached `WAIT_MS` (`unanswered`).
  * - It says allowed or not allowed, and "not on yet" from a press of this opening is still on the screen (its question
  *   gave back when the box was closed; the user has since been to the browser's settings): that press is answered,
  *   and acted on as an answer is, whether the device ever had notifications on or not. "No thanks" said since stands:
@@ -553,16 +556,27 @@ async function lookAgain(device: Device): Promise<void> {
     // be subscribed or handed in is not said as an error (nobody pressed) and does not fall back to "Notify me": that
     // cell stays, and its button can be pressed. One rule for both sentences (cto, web#187).
     const left = pressed.get();
-    const cell = () => {
-      if (now !== "granted" || !left || (left.said !== "not_yet" && left.said !== "stays_off")) return;
+    /** Puts "one more step" where that sentence stood, and says whether it did. */
+    const cell = (): boolean => {
+      if (now !== "granted" || !left || (left.said !== "not_yet" && left.said !== "stays_off")) return false;
       last = left.place;
       pressed.set({ place: left.place, said: "one_more" });
+      return true;
     };
     if ((now === "granted" || now === "denied") && put > Math.max(answered, taken)) {
       taken = put;
-      cell();
-      // What cannot be subscribed or handed in is said by the sentence that notifications stopped, not as a failed call.
-      await act(device, false).catch(() => undefined);
+      const stands = cell();
+      const result = act(device, false);
+      // Nothing of that press is on the screen yet (it was pressed less than `NOT_YET_MS` ago), so there is no sentence
+      // for "one more step" to take the place of: this is the browser's box answered on the spot, read here before the
+      // question gave back. What it comes to is that press's own, as it is when the question gives back first: a
+      // failure is said to it, and so is a wait that reached its limit (`unanswered`). Under "one more step" nothing is
+      // said as an error: that cell says that the device is not connected, and its button can be pressed.
+      if (!stands && unanswered?.question === put) unanswered.found(result);
+      unanswered = null;
+      // For a device that had them on, what cannot be subscribed or handed in is also said by the sentence that
+      // notifications stopped.
+      await result.catch(() => undefined);
       return;
     }
     // "Not on yet" from a press of this opening is still on the screen, its question having given back (the box was
@@ -668,6 +682,15 @@ let turning: Run | null = null;
 let put = 0;
 let answered = 0;
 let taken = 0;
+/**
+ * The press that put the last question, for as long as that question is open. When a look at the front finds the
+ * browser's answer before the question gives back, and nothing of that press is on the screen for "one more step" to
+ * take the place of, `found` gives the press what the look made of the answer: it is the answer to the user's own
+ * press, come by another way, so how it ends is that press's own result, whichever of the two the browser reported
+ * first. Without this a press answered with allow in the browser's box, whose hand-in then failed, was told nothing and
+ * read "Notify me" again (web#187, user experience). Several questions open: only the last press is told, once.
+ */
+let unanswered: { question: number; found: (result: Promise<void>) => void } | null = null;
 
 /**
  * "Notify me" and "Turn notifications back on": the browser's question when it says "not asked", then the same
@@ -685,7 +708,9 @@ let taken = 0;
  * - allowed and settled: for a device that had notifications on, "back on" for a few seconds; for one that never
  *   had them on, the same when "not on yet" had been said to it (it pressed, saw that sentence, and would otherwise
  *   only see it go), and nothing when the box was answered at once: the page shows that they are on;
- * - allowed, and it cannot subscribe or hand in: fails with what went wrong, for the caller to say;
+ * - allowed, and it cannot subscribe or hand in: fails with what went wrong, for the caller to say. The same when a
+ *   look at the front read the browser's answer before the question gave back and nothing of this press was on the
+ *   screen: which of the two the browser reports first changes nothing in what the press is told (`unanswered`);
  * - allowed, and after `WAIT_MS` it is still subscribing or handing in: fails with `StillOnItsWay`, for the caller to
  *   say that it did not connect; the button can be pressed again. Pressed again while that is still on its way, the
  *   press joins it (nothing is subscribed or handed in twice), waits anew, and its result is this press's: said when
@@ -704,18 +729,27 @@ export function askAndSubscribe(device: Device, place: Place): Promise<void> {
   wants(device);
   last = place;
   const mine = open ? ++put : 0;
+  // What a look at the front makes of this question's answer, when it finds the answer first and hands it to this
+  // press (`unanswered`). It ends as that ends, whether the question ever gives back or not.
+  let handed = false;
+  const byLook = new Promise<void>((found) => {
+    if (mine) unanswered = { question: mine, found: (result) => ((handed = true), found(result)) };
+  });
   if (open) {
     if (asked) pressed.set({ place, said: "not_yet" });
     else setTimeout(() => stillNotAnswered(device, mine), NOT_YET_MS);
     asked = true;
   }
-  return answer
-    .then(() => {
-      if (mine > answered) answered = mine;
-      // A look at the front found the browser's answer before the question gave back, and acted on it.
-      return mine && mine <= taken ? undefined : act(device);
-    })
-    .finally(() => presses.set((n) => n + 1));
+  const byQuestion = answer.then(() => {
+    if (mine > answered) answered = mine;
+    if (unanswered?.question === mine) unanswered = null;
+    // A look at the front found the browser's answer before the question gave back, and acted on it: not a second
+    // time. What that came to is this press's when the look handed it over; otherwise the press is over without a word
+    // ("one more step" is on the screen, or a later press was the one told).
+    if (mine && mine <= taken) return handed ? byLook : undefined;
+    return act(device);
+  });
+  return Promise.race([byQuestion, byLook]).finally(() => presses.set((n) => n + 1));
 }
 
 /**
