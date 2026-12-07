@@ -12,7 +12,9 @@ const baseURL = process.env.BASE_URL ?? "http://127.0.0.1:8803";
 // The case files that name the clipboard are worked out now (e2e/clipboard-files.ts; no list is kept). On a Mac
 // they are left out, so that a run cannot put its words on the clipboard of the person at that Mac;
 // KE_E2E_CLIPBOARD=1 takes them, =0 leaves them out on any machine. Everywhere else they are taken as before.
-// A file that is left out and is named on the command line has no cases: Playwright says so and fails.
+// Named on the command line, a file that is left out has no cases. When every named file is left out, Playwright
+// says so and fails; named beside files that are taken, it is passed over without a word (the line said at the
+// start still lists it).
 // A configuration of your own (another port) carries this only if it spreads this one whole.
 const clipboard = clipboardGuard(fileURLToPath(new URL("e2e", import.meta.url)), process.platform, process.env.KE_E2E_CLIPBOARD);
 // Said once, by the process that starts the run: the workers load this file too.
