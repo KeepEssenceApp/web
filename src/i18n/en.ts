@@ -464,6 +464,13 @@ export const en: Record<keyof typeof zh, string> = {
   "notify.not_yet": "Notifications are not turned on for this device yet.",
   "notify.unsupported": "This device cannot receive notifications: this browser does not support them.",
   "notify.me": "Notify me",
+  // Notifications entered and its column never read (no connection when it was opened): the sentence, the button, and
+  // the button's words while it waits. In this one place only: a column that has been read keeps what it shows when a
+  // later read fails, and has neither. Not in red (not connecting is nothing the user did), and without "error",
+  // "failed" or "server" (user experience's words, web#215 comment 7493014909, 2026-12-08).
+  "notify.unread": "Couldn't connect just now. Everything you saved is still here.",
+  "notify.read_again": "Try again",
+  "notify.reading_again": "Trying again…",
   "notify.stopped": "Notifications stopped on this device.",
   "notify.reopen": "Turn notifications back on",
   "notify.no_thanks": "No thanks",

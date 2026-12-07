@@ -809,10 +809,10 @@ function Notify() {
     if (!settings.data) settings.poll();
     if (missed.current) here.poll();
   });
-  // Entered and not read (the one time the column is an error sentence): one button under the sentence reads the
-  // column's two reads again, waits while it does, and the sentence is the one of the read that failed last. The
-  // button's words are a PLACEHOLDER: "Try again" in the words already in use (Today's, the approval page's), no key
-  // of its own; user experience gives the words for this place, in both languages (web#215).
+  // Entered and not read (the one time the column has nothing from before to keep): one sentence and one button
+  // under it, which reads the column's two reads again, says that it is trying while it does, and leaves the
+  // sentence of the read that failed last. The words are user experience's for this one place (web#215, comment
+  // 7493014909).
   const [retry, setRetry] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const readAgain = () => {
     setRetry((was) => ({ ...was, busy: true }));
@@ -842,12 +842,25 @@ function Notify() {
   if (!s || !here.data) {
     const error = retry.error ?? settings.error ?? here.error;
     if (!error) return <Loading />;
+    // The read got no answer at all (what `errText` says with the page-wide sentence for no connection): here that
+    // is said in this place's own words and in the quiet colour, not as an error in red; nothing the user did went
+    // wrong, and what they saved is where it was. An answer that did come and was a failure is said as every page
+    // says it (`Loading`), with the same button under it. Pressed and still not read: the same sentence and the
+    // same button again, nothing added to them.
+    const noAnswer = error === t("common.offline");
     return (
       <div data-testid="notify-unread">
-        <Loading error={error} />
+        {noAnswer ? (
+          <p class="sentence quiet" role="status" data-testid="notify-unread-sentence">
+            {t("notify.unread")}
+          </p>
+        ) : (
+          <Loading error={error} />
+        )}
         <div class="row">
-          <button class="btn" type="button" data-testid="notify-read-again" disabled={retry.busy} aria-busy={retry.busy} onClick={readAgain}>
-            {t("today.unknown_retry")}
+          {/* Its own words say that it waits: the "…" the style sheet gives a waiting button is left off. */}
+          <button class="btn waits-in-words" type="button" data-testid="notify-read-again" disabled={retry.busy} aria-busy={retry.busy} onClick={readAgain}>
+            {t(retry.busy ? "notify.reading_again" : "notify.read_again")}
           </button>
         </div>
       </div>

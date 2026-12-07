@@ -10,7 +10,7 @@
 import { describe, expect, it } from "vitest";
 import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
-import { read } from "./helpers";
+import { read, walk } from "./helpers";
 
 /** The file without its comments, and without the lines that held nothing else. */
 const code = (file: string) =>
@@ -47,21 +47,42 @@ describe("Notifications in settings: this device is read again quietly", () => {
     expect(count(src, "if (mine === reads.current) missed.current = true;")).toBe(1);
   });
 
-  it("entered and not read: the error sentence with one button under it, which reads the column's two reads again and waits while it does", () => {
+  it("entered and not read: one sentence and one button under it, which reads the column's two reads again and says that it is trying while it does", () => {
     expect(src).toContain("Promise.all([api.settings(), readHere()]).then(");
-    expect(src).toContain('<button class="btn" type="button" data-testid="notify-read-again" disabled={retry.busy} aria-busy={retry.busy} onClick={readAgain}>');
-    // The page-wide sentence for a read that failed is the one used, as it is.
-    expect(src).toContain("<Loading error={error} />");
+    expect(src).toContain(
+      '<button class="btn waits-in-words" type="button" data-testid="notify-read-again" disabled={retry.busy} aria-busy={retry.busy} onClick={readAgain}>\n            {t(retry.busy ? "notify.reading_again" : "notify.read_again")}',
+    );
+    // Its words say that it waits, so the style sheet's "…" for a waiting button is left off, as on "Connecting…".
+    expect(read("src/styles/app.css")).toContain('button.waits-in-words[aria-busy="true"]::after { content: none; }');
+  });
+
+  it("no answer at all: this place's own sentence, in the quiet colour and not as an error; an answer that failed: the page-wide sentence, as it is", () => {
+    expect(src).toContain('const noAnswer = error === t("common.offline");');
+    expect(src).toContain(
+      '{noAnswer ? (\n          <p class="sentence quiet" role="status" data-testid="notify-unread-sentence">\n            {t("notify.unread")}\n          </p>\n        ) : (\n          <Loading error={error} />\n        )}',
+    );
+    // What `errText` says for a request that got no answer is that sentence, so the comparison holds.
+    expect(read("src/lib.ts")).toContain('    if (err.status === 0) return t("common.offline");');
     expect(code("src/components/ui.tsx")).toContain(
       'export function Loading({ error }: { error?: string | null }) {\n  return error ? <p class="sentence bad" role="alert">{error}</p> : <p class="sentence quiet" aria-busy="true">{t("common.loading")}</p>;\n}',
     );
   });
 
-  it("the button's words are a placeholder: the ones already in use for \"try again\", and no key was added for it", () => {
-    expect(src).toContain('{t("today.unknown_retry")}');
-    expect(zh["today.unknown_retry"]).toBe("再试一次");
-    expect(en["today.unknown_retry"]).toBe("Try again");
-    for (const words of [zh, en]) expect(Object.keys(words).filter((k) => /^notify\..*(again|retry)/.test(k))).toEqual([]);
+  it("the words are user experience's (web#215, comment 7493014909), letter for letter, and are used nowhere else", () => {
+    expect([zh["notify.unread"], zh["notify.read_again"], zh["notify.reading_again"]]).toEqual(["暂时没连上。你存的东西都还在。", "再试一次", "正在重试…"]);
+    expect([en["notify.unread"], en["notify.read_again"], en["notify.reading_again"]]).toEqual(["Couldn't connect just now. Everything you saved is still here.", "Try again", "Trying again…"]);
+    // Not the words of an error: none of the three names a network error, a failed request, a server or a code.
+    for (const key of ["notify.unread", "notify.read_again", "notify.reading_again"] as const) {
+      expect(zh[key]).not.toMatch(/错误|失败|服务器|[A-Za-z0-9_]/);
+      expect(en[key]).not.toMatch(/error|fail|server|\d/i);
+    }
+    // In this one place: a column that has been read keeps what it shows, and has neither the sentence nor the button.
+    const all = walk("src", [".ts", ".tsx"]).filter((f) => !f.startsWith("src/i18n/"));
+    for (const key of ["notify.unread", "notify.read_again", "notify.reading_again"]) {
+      const uses = all.flatMap((f) => (read(f).includes(`"${key}"`) ? [f] : []));
+      expect(uses, key).toEqual(["src/pages/AssistantsPage.tsx"]);
+      expect(count(code("src/pages/AssistantsPage.tsx"), `"${key}"`), key).toBe(1);
+    }
   });
 });
 

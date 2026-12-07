@@ -8,8 +8,11 @@
 // Now that read is a quiet one: when it fails nothing is said and the column stays as it is (1), the button can be
 // pressed again once the network is back (2), the page back at the front asks once more for what it did not get, and
 // asks nothing when it missed nothing (2b), and a look at the front with no network leaves the column there (3, 3b).
-// Only a column that could not be read when the page was entered is the error sentence, and it has a button under it
-// that reads the column again (4); back at the front it reads by itself (4b).
+// Only a column that could not be read when the page was entered has nothing to keep: with no network it is one
+// sentence in the quiet colour, not an error in red, with one button under it that reads the column again and says
+// that it is trying while it does (4, user experience's words); back at the front it reads by itself (4b). When the
+// core did answer that first read and the answer was a failure, the sentence is the one every page has for it, with
+// the same button (4c).
 // Devices in settings did the same after a change that failed (5): the list and the reason said in the device's row
 // stay.
 //
@@ -37,8 +40,11 @@ const WORDS = {
     connect: "接上通知",
     back: "通知接上了。",
     offline: "连不上，请稍后再试。",
-    // A placeholder until user experience gives the words: Today's button, as it is.
+    failed: "出错了，请稍后再试。",
+    // User experience's words for the column that was never read (web#215, comment 7493014909).
+    unread: "暂时没连上。你存的东西都还在。",
     again: "再试一次",
+    retrying: "正在重试…",
     devices: "设备",
     thisDevice: "这台设备",
     lastManager: "这是最后一台管理档的设备，不能降档或撤销。",
@@ -54,7 +60,10 @@ const WORDS = {
     connect: "Connect notifications",
     back: "Notifications are on.",
     offline: "No connection. Try again later.",
+    failed: "Something went wrong. Try again later.",
+    unread: "Couldn't connect just now. Everything you saved is still here.",
     again: "Try again",
+    retrying: "Trying again…",
     devices: "Devices",
     thisDevice: "This device",
     lastManager: "This is the last device with the manage tier. It cannot be lowered or revoked.",
@@ -65,8 +74,10 @@ type Words = (typeof WORDS)["zh" | "en"];
 const ME = "GET /v1/devices/me";
 /** The part of the column that is about this device: its line and the buttons beside it. */
 const device = (page: Page) => page.locator("section").filter({ has: page.getByTestId("notify-state") });
-/** The column as an error sentence: what Notifications is when it was entered and could not be read. */
+/** What Notifications is when it was entered and could not be read: one sentence and one button. */
 const unread = (page: Page) => page.getByTestId("notify-unread");
+/** Its sentence when the read got no answer at all: this place's own, in the quiet colour. */
+const unreadSentence = (page: Page) => page.getByTestId("notify-unread-sentence");
 const readAgain = (page: Page) => page.getByTestId("notify-read-again");
 const said = (page: Page) => page.locator(".said");
 /**
@@ -83,6 +94,7 @@ const shot = async (page: Page, info: TestInfo, name: string) => {
       top: texts(".said"),
       red: texts("main p.sentence.bad"),
       headings: texts("main h2"),
+      unread: texts('[data-testid="notify-unread-sentence"]'),
       line: document.querySelector('[data-testid="notify-state"]')?.textContent ?? null,
       back: texts('[data-testid="notify-back"]'),
       buttons: [...document.querySelectorAll<HTMLButtonElement>("main button")].map((b) => ({ word: b.getAttribute("aria-label") ?? b.textContent ?? "", disabled: b.disabled, waiting: b.getAttribute("aria-busy") === "true" })),
@@ -169,9 +181,25 @@ for (const lang of ["zh", "en"] as const) {
     await page.locator('.nav-entry[data-entry="assistants"]').click();
     await page.locator('nav.tabs a[href="/assistants/notify"]').click();
     await expect(page).toHaveURL(/\/assistants\/notify$/);
-    await expect(unread(page).locator("p.sentence.bad")).toHaveText(w.offline);
+    await expect(unreadSentence(page)).toHaveText(w.unread);
     await expect.poll(() => times(lost, ME)).toBeGreaterThan(0);
     return lost;
+  }
+  /** The column that was never read, as it must be with no network: that one sentence, not in red, and that one button, which can be pressed. */
+  async function neverRead(page: Page) {
+    await expect(unread(page).locator("p")).toHaveCount(1);
+    await expect(unreadSentence(page)).toHaveText(w.unread);
+    await expect(unreadSentence(page)).toHaveClass(/\bquiet\b/);
+    await expect(unreadSentence(page)).not.toHaveClass(/\bbad\b/);
+    await expect(page.locator("main p.sentence.bad")).toHaveCount(0);
+    await expect(page.locator('main [role="alert"]')).toHaveCount(0);
+    // The page-wide sentence for no connection is not on the screen, here or at the top.
+    await expect(page.getByText(w.offline, { exact: true })).toHaveCount(0);
+    await expect(said(page)).toHaveCount(0);
+    await expect(unread(page).getByRole("button")).toHaveCount(1);
+    await expect(readAgain(page)).toHaveText(w.again);
+    await expect(readAgain(page)).toBeEnabled();
+    await expect(sentence(page)).toHaveCount(0);
   }
 
   test(`1 (${lang}). no network, Notify me, allow in the browser's box: said once, at the top; the column keeps its heading, its switch, the line about this device and Notify me, which can be pressed; the sentence is not in the column, and nowhere once its few seconds are over`, async ({ page, context }, info) => {
@@ -287,15 +315,11 @@ for (const lang of ["zh", "en"] as const) {
     expect(await stillSameLoad(page)).toBe(true);
   });
 
-  test(`4 (${lang}). Notifications entered with no network: the error sentence, once, and one button under it; pressed with still no network: the sentence stays and the button can be pressed again; the network back, pressed: the column is read, with Notify me`, async ({ page, context }, info) => {
+  test(`4 (${lang}). Notifications entered with no network: one sentence in the quiet colour, not an error in red, and one button under it; pressed with still no network: the same sentence and the same button, nothing added; the network back, pressed: the button says that it is trying while it reads, and then the column is there, with Notify me`, async ({ page, context }, info) => {
     await enteredWithNoNetwork(page, context);
-    await expect(readAgain(page)).toHaveText(w.again);
-    await expect(readAgain(page)).toBeEnabled();
-    await expect(unread(page).getByRole("button")).toHaveCount(1);
-    await expect(page.getByText(w.offline, { exact: true })).toHaveCount(1);
-    await expect(sentence(page)).toHaveCount(0);
+    await neverRead(page);
     // The button is under the sentence, not beside it.
-    const line = (await unread(page).locator("p.sentence.bad").boundingBox())!;
+    const line = (await unreadSentence(page).boundingBox())!;
     const button = (await readAgain(page).boundingBox())!;
     expect(button.y).toBeGreaterThanOrEqual(line.y + line.height - 1);
     await shot(page, info, `215-entered-no-network-${lang}-a`);
@@ -303,27 +327,66 @@ for (const lang of ["zh", "en"] as const) {
     const lost = lostFrom(context);
     await readAgain(page).click();
     await expect.poll(() => times(lost, "GET /v1/settings") + times(lost, ME)).toBeGreaterThan(0);
-    await expect(readAgain(page)).toBeEnabled();
-    await expect(unread(page).locator("p.sentence.bad")).toHaveText(w.offline);
-    await expect(page.getByText(w.offline, { exact: true })).toHaveCount(1);
-    await expect(said(page)).toHaveCount(0);
+    await neverRead(page);
 
+    // The network is back, and the core takes a moment over the account's settings: the button waits, in its own words.
     await context.setOffline(false);
+    await context.route("**/v1/settings", async (route) => {
+      await new Promise((done) => setTimeout(done, 1200));
+      await route.continue().catch(() => undefined);
+    });
     await readAgain(page).click();
+    await expect(readAgain(page)).toHaveText(w.retrying);
+    await expect(readAgain(page)).toBeDisabled();
+    expect(await readAgain(page).evaluate((b) => getComputedStyle(b, "::after").content)).toBe("none");
+    await expect(unreadSentence(page)).toHaveText(w.unread);
+    await shot(page, info, `215-entered-no-network-${lang}-b`);
     await whole(page, w, w.notYet);
     await expect(me(page)).toBeEnabled();
-    await shot(page, info, `215-entered-no-network-${lang}-b`);
+    await expect(page.getByText(w.unread, { exact: true })).toHaveCount(0);
+    await shot(page, info, `215-entered-no-network-${lang}-c`);
     expect(await stillSameLoad(page)).toBe(true);
   });
 
   test(`4b (${lang}). Notifications entered with no network; the network back, the page away and back at the front, nothing pressed: the column is read by itself`, async ({ page, context }) => {
     await enteredWithNoNetwork(page, context);
-    await expect(readAgain(page)).toBeEnabled();
+    await neverRead(page);
     await context.setOffline(false);
     await awayAndBack(page);
     await whole(page, w, w.notYet);
     await expect(me(page)).toBeEnabled();
     await expect(said(page)).toHaveCount(0);
+    expect(await stillSameLoad(page)).toBe(true);
+  });
+
+  test(`4c (${lang}). Notifications entered, and the core answers the read of the account's settings with a failure of its own: the sentence every page has for that, as an error, and the same button under it; not the sentence for no connection; pressed with the core answering: the column`, async ({ page, context }) => {
+    await inLang(page);
+    await before(page, context, { permission: "default", row: false, sub: false });
+    await openQuietly(page, "/");
+    await sameLoad(page);
+    // What the real core answers when it fails itself, sentence and all (web#212: the sentence is not shown).
+    await context.route("**/v1/settings", (route) =>
+      route.request().method() === "GET" ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "核心出了问题。" } }) }) : route.continue(),
+    );
+    await page.locator('.nav-entry[data-entry="assistants"]').click();
+    await page.locator('nav.tabs a[href="/assistants/notify"]').click();
+    await expect(page).toHaveURL(/\/assistants\/notify$/);
+    await expect(unread(page).locator('p.sentence.bad[role="alert"]')).toHaveText(w.failed);
+    await expect(unread(page).locator("p")).toHaveCount(1);
+    await expect(unreadSentence(page)).toHaveCount(0);
+    await expect(page.getByText(w.unread, { exact: true })).toHaveCount(0);
+    await expect(unread(page).getByRole("button")).toHaveCount(1);
+    await expect(readAgain(page)).toHaveText(w.again);
+    await expect(readAgain(page)).toBeEnabled();
+
+    await readAgain(page).click();
+    await expect(unread(page).locator('p.sentence.bad[role="alert"]')).toHaveText(w.failed);
+    await expect(readAgain(page)).toBeEnabled();
+
+    await context.unroute("**/v1/settings");
+    await readAgain(page).click();
+    await whole(page, w, w.notYet);
+    await expect(me(page)).toBeEnabled();
     expect(await stillSameLoad(page)).toBe(true);
   });
 
