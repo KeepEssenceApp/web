@@ -165,9 +165,9 @@ export type Place = "strip" | "settings";
  * - `not_yet`: the browser still says "not asked" and the press got nowhere: the button was pressed again in this
  *   opening (its box was closed, never came up, or is waiting somewhere the user did not look), or it was pressed
  *   once and the browser has not answered its question for `NOT_YET_MS`.
- * - `one_more`: `stays_off` was still on the screen when the page, back at the front, found the browser allowing
- *   notifications: the user went and turned them on in the browser's settings, as that sentence told them to. The
- *   page connects by itself, and this stands where `stays_off` stood, from that moment: one line ("it's on in
+ * - `one_more`: `stays_off` or `not_yet` was still on the screen when the page, back at the front, found the browser
+ *   allowing notifications: the user went and turned them on in the browser's settings. The page connects by itself,
+ *   and this stands where that sentence stood, from that moment: one line ("it's on in
  *   settings, one more step") and one button, which waits while the page connects ("Connecting…") and can be pressed
  *   when that did not work ("Connect notifications"). Connecting by itself and the step back when that fails are this
  *   one cell, so there is no moment between the two at which the page reads "not turned on yet" with "Notify me". It
@@ -516,10 +516,12 @@ let looking: Promise<void> = Promise.resolve();
  *   then this is not done.
  * - It says allowed, and "OK, notifications stay off" from a press of this opening is still on the screen (the user
  *   told the browser no at that press, did not close the sentence with "Got it", and has since turned notifications on
- *   in the browser's settings): the same, whether the device ever had notifications on or not. From this moment the
- *   place of that sentence is taken by "one more step" (`one_more`), its button waiting; connected, "back on" is said
- *   once, there; not connected, nothing is said as an error and the button can be pressed. "No thanks" or "Got it" said
- *   since, and a page loaded anew, are not this: they go by the rules below.
+ *   in the browser's settings): the same, whether the device ever had notifications on or not. "No thanks" or "Got it"
+ *   said since, and a page loaded anew, are not this: they go by the rules below.
+ * - In the three cases above, when it says allowed and one of those two sentences is on the screen: from this moment
+ *   its place is taken by "one more step" (`one_more`), its button waiting; connected, "back on" is said once, there;
+ *   not connected, nothing is said as an error, the page does not fall back to "Notify me", and the button can be
+ *   pressed.
  * - It says something else, for a device that had notifications on and whose user did not say "No thanks": the
  *   rules of a load, by what it says now. Allowed: its subscription is put right; when that works and the browser
  *   said "not allowed" the time before, "back on" is said once; when it does not work, notifications stopped. Not
@@ -544,8 +546,21 @@ async function lookAgain(device: Device): Promise<void> {
   const now = pushSupport();
   if (now === browserSays.get()) return;
   try {
+    // What a press of this opening left on the screen, "not on yet" or "OK, notifications stay off", when the browser
+    // is found allowing notifications: the user went and turned them on in its settings, and is back. The page connects
+    // without another press, whether the device ever had notifications on or not, and from this moment "one more step"
+    // stands where that sentence stood, with nothing between the two. Connected, "back on" is said there. What cannot
+    // be subscribed or handed in is not said as an error (nobody pressed) and does not fall back to "Notify me": that
+    // cell stays, and its button can be pressed. One rule for both sentences (cto, web#187).
+    const left = pressed.get();
+    const cell = () => {
+      if (now !== "granted" || !left || (left.said !== "not_yet" && left.said !== "stays_off")) return;
+      last = left.place;
+      pressed.set({ place: left.place, said: "one_more" });
+    };
     if ((now === "granted" || now === "denied") && put > Math.max(answered, taken)) {
       taken = put;
+      cell();
       // What cannot be subscribed or handed in is said by the sentence that notifications stopped, not as a failed call.
       await act(device, false).catch(() => undefined);
       return;
@@ -553,19 +568,15 @@ async function lookAgain(device: Device): Promise<void> {
     // "Not on yet" from a press of this opening is still on the screen, its question having given back (the box was
     // closed), and the browser has an answer now: the user went and gave it in the browser's settings. That press is
     // answered, for a device that never had notifications on too: it is their press that asked for them.
-    if ((now === "granted" || now === "denied") && pressed.get()?.said === "not_yet" && !note(device)?.declined) {
+    if ((now === "granted" || now === "denied") && left?.said === "not_yet" && !note(device)?.declined) {
+      cell();
       await act(device, false).catch(() => undefined);
       return;
     }
-    // "OK, notifications stay off" from a press of this opening is still on the screen, and the browser allows them
-    // now: the user went and turned them on in its settings, and is back. They are connected without another press,
-    // whether the device ever had notifications on or not. The sentence gives way to "one more step" at once, in the
-    // same place, with nothing between the two; what cannot be subscribed or handed in is not said as an error here
-    // (nobody pressed): that cell stays, and its button can be pressed.
-    const left = pressed.get();
+    // "OK, notifications stay off" from a press of this opening is still on the screen (not closed with "Got it"), and
+    // the browser allows them now.
     if (now === "granted" && left?.said === "stays_off" && !note(device)?.declined) {
-      last = left.place;
-      pressed.set({ place: left.place, said: "one_more" });
+      cell();
       await act(device, false).catch(() => undefined);
       return;
     }

@@ -870,6 +870,74 @@ describe("a look at the front", () => {
     expect(note()).toMatchObject({ declined: true });
   });
 
+  // ---- "Not on yet" on the screen, allowed in the browser's settings, back at the front, and the page cannot connect
+  // (cto on web#187, 2026-12-08 02:21, from what the review saw on web#183): the same cell as after "stays off". Before,
+  // the sentence went and the page read "not turned on yet" with "Notify me" again, and nothing was said.
+  for (const [who, device, place] of WHO) {
+    for (const how of HOW) {
+      it(`not on yet (${who}, ${how}), the browser allows them when the page is back at the front, and the hand-in fails: one more step stands where not on yet stood, with no moment between them; nothing is said as an error; pressed there while it still fails, the error is said; pressed when it works, back on once`, async () => {
+        const pressing = await notOnYet(device, place, how);
+        said = [];
+        const seen = watched();
+        handIn = () => Promise.reject(new Error("the core answers 500"));
+        permission = "granted";
+        await push.settleAtFront(device);
+        expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+        const cell = push.pressed.get();
+        expect(cell).toEqual({ place, said: "one_more" });
+        expect(seen).toEqual([{ place, said: "one_more" }]);
+        expect(said).toEqual([]);
+        expect(push.settling.get()).toBe(false);
+        expect(push.turnedOn.get()).toBe(false);
+        // A question that was still open gives back afterwards: its answer has been acted on, and the cell stays.
+        answer!();
+        await Promise.all(pressing);
+        await turn();
+        expect(since()).toEqual([]);
+        expect(push.pressed.get()).toBe(cell);
+
+        await press(device, place);
+        expect(since()).toEqual(["key", "read", "hand in"]);
+        expect(said).toHaveLength(1);
+        expect(said[0]).not.toBeInstanceOf(push.StillOnItsWay);
+        expect(push.pressed.get()).toBe(cell);
+
+        handIn = async () => undefined;
+        await press(device, place);
+        expect(said).toHaveLength(1);
+        expect(push.pressed.get()).toEqual({ place, said: "back" });
+        expect(push.turnedOn.get()).toBe(true);
+        expect(seen).toEqual([{ place, said: "one_more" }, { place, said: "back" }]);
+        expect(note()).toBeNull();
+      });
+    }
+
+    it(`not on yet (${who}, the question still open), and the browser allows them when the page is back at the front, the hand-in slow: while it is on its way the cell is there, its button waiting; then back on once, where the button was`, async () => {
+      await notOnYet(device, place, "the question still open");
+      const seen = watched();
+      const hand = held();
+      permission = "granted";
+      const looking = push.settleAtFront(device);
+      await turn();
+      expect(push.pressed.get()).toEqual({ place, said: "one_more" });
+      expect(push.settling.get()).toBe(true);
+      hand.through();
+      await looking;
+      expect(seen).toEqual([{ place, said: "one_more" }, { place, said: "back" }]);
+    });
+  }
+
+  it("not on yet, and the question itself is answered with allow in the browser's box (no look at the front): as before, the sentence goes at that moment and a failure is said, for it is the answer to the user's own press", async () => {
+    const pressing = await notOnYet(NEVER, "settings", "the question still open");
+    said = [];
+    handIn = () => Promise.reject(new Error("the core answers 500"));
+    permission = "granted";
+    answer!();
+    await Promise.all(pressing.map((p) => p.catch((err) => void said.push(err))));
+    expect(push.pressed.get()).toBeNull();
+    expect(said).toHaveLength(1);
+  });
+
   it("one more step is on the screen and the browser stops allowing them: it goes, as everything a press left does when the browser says something else", async () => {
     await saidNo(NEVER, "settings");
     handIn = () => Promise.reject(new Error("the core answers 500"));

@@ -11,7 +11,7 @@
 // What the user said last counts (48): "No thanks" while a hand-in is on its way is not wiped by it. Someone who never had notifications on sees nothing and nothing is done for them; the page never brings up
 // the browser's question by itself.
 // Someone who told the browser no at a press and then turned notifications on in its settings is connected when the
-// page is back at the front, without another press, and told once (60 to 65, web#187).
+// page is back at the front, without another press, and told once (60 to 66, web#187).
 // The installed copy on a phone or a tablet does not say whose settings the three sentences send the user to (70 to
 // 74, web#188).
 //   - the browser says "not asked": the core is told to stop, once; the sentence and "Turn notifications back on". The
@@ -826,7 +826,8 @@ test("13f. never had them on and never pressed Notify me; the browser found not 
 // the sentence stood: "it's on in settings, one more step" with the button "Connect notifications", which reads
 // "Connecting…" while it waits and waits ten seconds at most (`WAIT_MS` in `src/push.ts`; `tests/push-front.test.ts`
 // holds it to that number). There is no moment between the two at which the page reads "not turned on yet" with
-// "Notify me". In both languages: the words are user experience's.
+// "Notify me". The same when it is "not on yet" that was on the screen (66). In both languages: the words are user
+// experience's.
 const WAIT_MS = 10000;
 const WORDS_187 = {
   zh: {
@@ -841,6 +842,8 @@ const WORDS_187 = {
     back: BACK,
     can: CAN,
     notYet: NOT_YET,
+    notOnYet: NOT_ON_YET,
+    stopped: STOPPED,
     offline: "连不上，请稍后再试。",
   },
   en: {
@@ -855,6 +858,8 @@ const WORDS_187 = {
     back: "Notifications are on.",
     can: "This device can receive notifications.",
     notYet: "Notifications are not turned on for this device yet.",
+    notOnYet: "Not on yet. If your browser asks, choose Allow to finish.",
+    stopped: "Notifications stopped on this device.",
     offline: "No connection. Try again later.",
   },
 };
@@ -903,6 +908,27 @@ const reads = (page: Page) =>
     new MutationObserver(look).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
   });
 const readSoFar = (page: Page) => page.evaluate(() => (window as unknown as { __read: { lines: string[]; buttons: string[] } }).__read);
+/**
+ * From now on, on this load: what the device's line and the buttons beside it (or the strip's sentence and its buttons,
+ * where the page has the strip) read after each change of the page, one entry for each time it differed from the one
+ * before. `reads` keeps what was read at all; this keeps the order, so that something coming back is seen.
+ */
+const follows = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { __followed: string[] };
+    w.__followed = [];
+    const look = () => {
+      const line = document.querySelector('[data-testid="notify-state"]');
+      const strip = document.querySelector('[data-testid="notify-strip"]');
+      const text = line?.textContent ?? strip?.querySelector('[data-testid="notify-strip-text"]')?.textContent ?? "";
+      const buttons = [...((line ? line.closest("section") : strip)?.querySelectorAll("button") ?? [])].map((b) => b.textContent ?? "");
+      const now = [text, ...buttons].join(" | ");
+      if (w.__followed[w.__followed.length - 1] !== now) w.__followed.push(now);
+    };
+    look();
+    new MutationObserver(look).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
+  });
+const followed = (page: Page) => page.evaluate(() => (window as unknown as { __followed: string[] }).__followed);
 
 for (const lang of ["zh", "en"] as const) {
   const w = WORDS_187[lang];
@@ -1182,6 +1208,78 @@ for (const lang of ["zh", "en"] as const) {
     await expect(connect(page)).toHaveText(w.connect);
     await expect(connect(page)).toBeEnabled();
     await expect(strip(page)).toHaveCount(0);
+    expect(await stillSameLoad(page)).toBe(true);
+  });
+
+  // "Not on yet" on the screen, allowed in the browser's settings, back at the front, and the page cannot connect: the
+  // same cell (cto, 2026-12-08 02:21). Before, the sentence went, the page read "not turned on yet" with "Notify me"
+  // again and nothing was said; a second press brought the error.
+  test(`66 (${lang}). never had them on, Notify me twice with the box closed, so not on yet is said; allowed in the browser's settings and back at the front, and the hand-in fails: the cell takes the place of the line and of Notify me, and nothing comes back between them; no error; pressed while it fails, the error; pressed when it works, back on once`, async ({ page, context }, info) => {
+    await inLang(page);
+    const { calls } = await before(page, context, { permission: "default", row: false, sub: false });
+    await openQuietly(page, "/assistants/notify");
+    await sameLoad(page);
+    await answers(page, "default");
+    const me = device(page).getByRole("button", { name: w.me, exact: true });
+    await me.click();
+    await expect(me).toBeEnabled();
+    await me.click();
+    await expect(device(page).getByTestId("notify-not-yet")).toHaveText(w.notOnYet);
+    await expect(sentence(page)).toHaveText(w.notYet);
+    await handInFails(context);
+    await follows(page);
+    await permit(page, "granted");
+    await awayAndBack(page);
+    await expect(sentence(page)).toHaveText(w.oneMore);
+    await expect(connect(page)).toHaveText(w.connect);
+    await expect(connect(page)).toBeEnabled();
+    await expect(device(page).getByRole("button")).toHaveCount(1);
+    await expect(page.getByText(w.notOnYet, { exact: true })).toHaveCount(0);
+    await expect(page.locator(".said")).toHaveCount(0);
+    // What the line and its button read, change by change: "not turned on yet" with "Notify me" before; then the cell,
+    // waiting; then the cell, its button to be pressed. "Notify me" does not come back.
+    expect(await followed(page)).toEqual([`${w.notYet} | ${w.me}`, `${w.oneMore} | ${w.connecting}`, `${w.oneMore} | ${w.connect}`]);
+    expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+    expect(await written(page)).toBeNull();
+    await shot(page, info, `66-settings-one-more-after-not-on-yet-${lang}`);
+
+    await connect(page).click();
+    await expect(page.locator(".said")).toHaveText("核心出了问题。");
+    await expect(sentence(page)).toHaveText(w.oneMore);
+    await expect(connect(page)).toBeEnabled();
+    await context.unroute(`**${PUSH}`);
+    await connect(page).click();
+    await expect(device(page).getByTestId("notify-back")).toHaveText(w.back);
+    await expect(sentence(page)).toHaveText(w.can);
+    expect(await stillSameLoad(page)).toBe(true);
+    await settled(page);
+    expect(await did(page)).toMatchObject({ ask: 2, subscribe: 1, unsubscribe: 0 });
+    expect(await rows(page)).toEqual([(await heldBy(page))!.endpoint]);
+  });
+
+  test(`66b (${lang}). had them on, the strip's button twice with the box closed, so not on yet is on the strip; allowed in the browser's settings and back at the front, and the hand-in fails: the cell is on the strip, with Connect notifications and No thanks; the strip's own sentence that notifications stopped does not come up between them; no error`, async ({ page, context }, info) => {
+    await inLang(page);
+    const { calls } = await before(page, context, stopped("default"));
+    await openQuietly(page, "/");
+    await sameLoad(page);
+    await answers(page, "default");
+    const again = stripButton(page, w.reopen);
+    await again.click();
+    await expect(again).toBeEnabled();
+    await again.click();
+    await expect(stripText(page)).toHaveText(w.notOnYet);
+    await handInFails(context);
+    await follows(page);
+    await permit(page, "granted");
+    await awayAndBack(page);
+    await expect(strip(page)).toHaveAttribute("data-says", "one_more");
+    await expect(stripText(page)).toHaveText(w.oneMore);
+    await expect(strip(page).getByRole("button")).toHaveText([w.connect, w.noThanks]);
+    await expect(connect(page)).toBeEnabled();
+    await expect(page.locator(".said")).toHaveCount(0);
+    expect(await followed(page)).toEqual([`${w.notOnYet} | ${w.reopen} | ${w.noThanks}`, `${w.oneMore} | ${w.connecting} | ${w.noThanks}`, `${w.oneMore} | ${w.connect} | ${w.noThanks}`]);
+    expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+    await shot(page, info, `66b-strip-one-more-after-not-on-yet-${lang}`);
     expect(await stillSameLoad(page)).toBe(true);
   });
 }
