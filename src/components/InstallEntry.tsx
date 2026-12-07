@@ -46,9 +46,11 @@ import {
   showsCard,
   type Found,
 } from "../install-entry";
+import { namedBySite } from "../saved-title";
 import { canManage, refresh, session } from "../session";
 import { useStore } from "../store";
 import type { Device, Item } from "../types";
+import { useSavedTitle } from "../use-saved-title";
 
 const platform = () => platformOf(navigator.userAgent, navigator.maxTouchPoints);
 
@@ -454,15 +456,25 @@ const Close = ({ late = false }: { late?: boolean }) => (
   <button class="link small install-close" type="button" data-testid="install-close" onClick={closeCard}>{t(late ? "install.late_close" : "install.close")}</button>
 );
 
+/**
+ * A link's name may yet change from its site to the page's title, so its block keeps two lines' height (web#150); a
+ * picture's or a text's name does not change, and keeps its own height. While a link is called by its site and is being
+ * read for its title (`reading`), its name is a shade lighter: it is where the item is from, not yet what it is called.
+ * Once nothing is read for it any more, the site's name is its name, in the usual colour.
+ */
+const nameClass = (item: Item, reading: boolean): string => (item.kind !== "link" ? "install-item" : reading && namedBySite(item) ? "install-item may-change by-site" : "install-item may-change");
+
 /** What the page found since the button was pressed: "saved", with the item and the way to it; or that it was already there. */
 function Done({ found, onOk }: { found: Found<Item>; onOk: () => void }) {
+  // The item with the page's title, once the core has read the page (web#150).
+  const [item, reading] = useSavedTitle(found.kind === "saved" ? found.item : null);
   return (
     <section class="card install-card install-moment stack tight" role="status" data-testid="install-moment" data-kind={found.kind}>
       <p class="install-saved">
         <span aria-hidden="true">✓ </span>
         {t(found.kind === "saved" ? "install.saved" : "install.saved_known")}
       </p>
-      {found.kind === "saved" && <p class="install-item" data-testid="install-moment-item">{nameOf(found.item)}</p>}
+      {item && <p class={nameClass(item, reading)} data-testid="install-moment-item">{nameOf(item)}</p>}
       <p class="quiet small">{t("install.saved_more")}</p>
       <div class="row install-done">
         {found.kind === "saved" && (
@@ -527,7 +539,9 @@ type Ended = "deleted" | "away";
  * whatever else was closed; if the item is no longer there, it goes.
  */
 function Trial({ id, known, onEnd }: { id: string; known?: Item; onEnd: (how: Ended | null) => void }) {
-  const [item, setItem] = useState<{ title?: string | null; site?: string | null; url?: string | null } | null>(known ?? null);
+  const [item, setItem] = useState<Item | null>(known ?? null);
+  // The item with the page's title, once the core has read the page (web#150): the trial's address comes without one.
+  const [named, reading] = useSavedTitle(item);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const manage = canManage();
@@ -547,7 +561,7 @@ function Trial({ id, known, onEnd }: { id: string; known?: Item; onEnd: (how: En
     );
     return () => void (alive = false);
   }, [id]);
-  if (!item) return null;
+  if (!named) return null;
   const end = (how: Ended | null) => {
     endTrial();
     onEnd(how);
@@ -577,7 +591,7 @@ function Trial({ id, known, onEnd }: { id: string; known?: Item; onEnd: (how: En
         <span aria-hidden="true">✓ </span>
         {t(manage ? "install.trial_saved" : "install.trial_saved_read")}
       </p>
-      <a class="install-item" href={`/item/${id}`} data-testid="install-trial-item">{nameOf(item)}</a>
+      <a class={nameClass(named, reading)} href={`/item/${id}`} data-testid="install-trial-item">{nameOf(named)}</a>
       {failed && <p class="small" role="alert" data-testid="install-trial-failed">{t("install.trial_delete_failed")}</p>}
       <div class="row install-done">
         <button class="btn quiet" type="button" disabled={busy} data-testid="install-trial-remove" data-way={manage ? "delete" : "signal"} onClick={() => void act()}>
@@ -708,6 +722,8 @@ const ALLOWED_LATE_MS = 20000;
  */
 export function SavedAfterAllow({ since, title, children }: { since: string; title: ComponentChildren; children: ComponentChildren }) {
   const { found, late } = useFirstSave(true, () => since, true, ALLOWED_LATE_MS);
+  // The item with the page's title, once the core has read the page (web#150).
+  const [item, reading] = useSavedTitle(found?.kind === "saved" ? found.item : null);
   if (!found && late) {
     return (
       // Without the page's title: it asks to allow a device, and that is done.
@@ -738,7 +754,7 @@ export function SavedAfterAllow({ since, title, children }: { since: string; tit
         <span aria-hidden="true">✓ </span>
         {t(found.kind === "saved" ? "install.saved" : "install.saved_known")}
       </h1>
-      {found.kind === "saved" && <p class="install-item" data-testid="approve-saved-item">{nameOf(found.item)}</p>}
+      {item && <p class={nameClass(item, reading)} data-testid="approve-saved-item">{nameOf(item)}</p>}
       {/* The shortcut was handed no link and saved the screen instead: said by the kind of the item that came in. */}
       {found.kind === "saved" && savedScreen(found.item) && <p class="quiet small" data-testid="approve-saved-screen">{t("install.saved_screen")}</p>}
       {/* Said here once, on the page, and no longer by the shortcut: from now on saving stays in the app it was done in (web#146). */}

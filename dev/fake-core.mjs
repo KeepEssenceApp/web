@@ -144,7 +144,7 @@ function seed(opts = {}) {
     saved: new Map(), noteDays: new Set(), idem: new Map(), codes: new Map(), oauth: new Map(),
     storage: { used_bytes: 320 * 1048576 + 4096, quota_bytes: 1073741824 },
     pushes: [], decisions: [], lastSaved: null, noDigestReason: opts.no_digest_reason, overQuota: !!opts.over_quota,
-    delay: 0, failNext: null, digestListRequests: [], itemListRequests: [],
+    delay: 0, failNext: null, digestListRequests: [], itemListRequests: [], itemRequests: {}, linkTitle: null,
     pushKey: (() => { const e = crypto.createECDH("prime256v1"); e.generateKeys(); return e.getPublicKey().toString("base64url"); })(),
   };
   // An account that exists already, in this language: signing in does not change it.
@@ -258,7 +258,17 @@ function daysLeft(it) {
   if (it.pinned) return null;
   return Math.max(0, it.expiry_days - Math.floor((Date.now() - termStart(it)) / DAY));
 }
+// What the core's reading of a link's page came to, once its time has come (`/__test/link-title`): the page's title in
+// place of the site's name, or "could not be read" with the name as it was.
+function pageRead(it) {
+  const to = it.page_read;
+  if (!to || Date.now() < to.at) return;
+  delete it.page_read;
+  if (to.ending === "title") { it.title = to.title; if (to.site) it.site = to.site; }
+  else it.content_unavailable = true;
+}
 function itemOut(it, detail = false) {
+  pageRead(it);
   const o = { id: it.id, kind: it.kind, title: it.title, site: it.site, url: it.url, created_at: it.created_at, stage: it.stage, content_unavailable: it.content_unavailable, video_state: it.video_state ?? null,
     dispatch_to: it.stage === "saved" && !it.user_assistant ? null : it.dispatch_to, days_left: daysLeft(it), pinned: it.pinned, signal: it.signal, in_queue: inQueue(it.id), analysis: it.analysis };
   if (!detail) return o;
@@ -485,6 +495,7 @@ on("POST", "/v1/items", "save", (c) => {
     const it = { id: rid("it", 6), kind: b.kind, title, site: b.url ? hostOf(b.url) : null, url: b.url ?? null, created_at: ago(0), stage: "saved", content_unavailable: unreadable, dispatch_to: null, expiry_days: 30, pinned: false, signal: null, analysis: null,
       // The core reads a text file itself: its text is the item's body.
       body: b.text ?? (asset && !skipped && /^text\/(plain|markdown)$/.test(asset.content_type) ? asset.data.toString("utf8") : null), asset_id: asset && !skipped ? b.asset_id : null, digest_day: null, source: c.device.client };
+    if (b.kind === "link" && !b.title && S.linkTitle) it.page_read = { ...S.linkTitle, at: Date.now() + S.linkTitle.after_ms };
     S.items.set(it.id, it); S.saved.set(today(), (S.saved.get(today()) ?? 0) + 1);
     // As the core does: over quota, an image has its sentence and any other file (a PDF, a text file) has its own.
     const key = skipped ? (b.kind === "image" ? "saved_image_skipped_quota" : "saved_file_skipped_quota") : "saved";
@@ -522,7 +533,7 @@ on("GET", "/v1/items/search", "read", (c) => {
   const hits = [...S.items.values()].filter((i) => `${i.title}\n${i.body ?? ""}`.toLowerCase().includes(q));
   return [200, { items: page(hits, c.q).slice.map((i) => itemOut(i)) }];
 });
-on("GET", "/v1/items/:id", "read", (c) => [200, itemOut(getItem(c.p.id), true)]);
+on("GET", "/v1/items/:id", "read", (c) => { S.itemRequests[c.p.id] = (S.itemRequests[c.p.id] ?? 0) + 1; return [200, itemOut(getItem(c.p.id), true)]; });
 on("PATCH", "/v1/items/:id", "manage", (c) => {
   const it = getItem(c.p.id); onlyKeys(c.body, ["expiry_days", "dispatch_to"]);
   if (c.body.expiry_days !== undefined) {
@@ -874,6 +885,19 @@ on("POST", "/__test/triage", null, (c) => {
   }
   return [200, itemOut(it, true)];
 });
+// What becomes of a link saved without a title from now on (web#150). The core calls such a link by its site and reads
+// its page after it has answered the save; this fake calls it by its site too, and by itself leaves it so for good.
+// `ending: "title"`: `after_ms` after the save it is called `title` (and its site is `site`, when given), as when the
+// page was read. `ending: "unavailable"`: `after_ms` after the save it is `content_unavailable`, its name unchanged, as
+// when the page could not be read. `ending: "stays"`: nothing changes, ever (what the fake does without this hook).
+// A reset ends it. `GET /__test/state` has `item_requests`: how many times each item was read by itself.
+on("POST", "/__test/link-title", null, (c) => {
+  const b = c.body ?? {};
+  need(["title", "unavailable", "stays"].includes(b.ending));
+  if (b.ending === "title") need(typeof b.title === "string" && b.title.length > 0);
+  S.linkTitle = b.ending === "stays" ? null : { ending: b.ending, after_ms: Math.max(0, Number(b.after_ms) || 0), title: b.title, site: b.site };
+  return [200, { ok: true }];
+});
 // Time passes for one item (web#79): it was saved `days` days ago and its term counts from then, so `days_left` can
 // reach 0 the way it does when an item's time runs out. In the queue or not is left as it is.
 on("POST", "/__test/item-age", null, (c) => {
@@ -898,7 +922,7 @@ on("POST", "/__test/set-tier", "save", (c) => { need(TIERS.includes(c.body.tier)
 on("GET", "/__test/state", null, () => [200, {
   counts: { items: S.items.size, today: [...S.items.values()].filter((i) => !i.digest_day).length, notes: S.notes.length, queue: S.queue.size, devices: S.devices.size, assistants: S.assistants.length, digests: S.digests.size, assets: [...S.assets.values()].filter((a) => a.stored).length },
   feedback: S.feedback ?? [], last_saved: S.lastSaved, pushes: S.pushes, decisions: S.decisions, settings: { ...S.settings, calendar_secret: undefined }, user: S.user, email: S.email,
-  deleted_account: DELETED, digest_list_requests: S.digestListRequests, item_list_requests: S.itemListRequests, item_list_drifts: S.todayDrift?.done ?? 0,
+  deleted_account: DELETED, digest_list_requests: S.digestListRequests, item_list_requests: S.itemListRequests, item_requests: S.itemRequests, item_list_drifts: S.todayDrift?.done ?? 0,
 }]);
 on("GET", "/__test/oauth-done", null, (c) => [200, `<!doctype html><meta charset="utf-8"><title>oauth-done</title><p id="done">oauth-done allowed=${c.q.get("allowed") === "1" ? 1 : 0}</p>`, "text/html; charset=utf-8"]);
 on("POST", "/share", null, () => [303, null, null, { location: "/share" }]);
