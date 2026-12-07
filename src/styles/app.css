@@ -166,6 +166,12 @@ label > .label { margin-bottom: 6px; }
 .switch { position: relative; }
 .switch.on::before { background: var(--ke-solid); border-color: var(--ke-solid); }
 .switch.on .switch-knob { background: var(--ke-on-solid); transform: translateX(18px); }
+/* The switch's word, "On" or "Off": its cell is as wide as the wider of the two words, whichever is shown, and the word
+   stands at the track's side of the cell. The other word (`data-other`) lies under it with no height, unseen and not
+   read out, and only lends its width: no width is written down. The switch is therefore one width on and off, and in a
+   row that pushes it to the right its track stays where it is when the switch is turned (web#191). */
+.switch-word { display: inline-grid; justify-items: start; }
+.switch-word::after { content: attr(data-other); height: 0; overflow: hidden; visibility: hidden; }
 
 .segments { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--ke-line); border-radius: var(--ke-radius-control); overflow: hidden; align-self: flex-start; }
 .segments button {

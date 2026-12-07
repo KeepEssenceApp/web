@@ -17,6 +17,12 @@
 //    turning the switch off moved the switch itself up by 13 px under the finger. Since 2026-12-07 (user experience)
 //    the row is the name and the switch, and one line under it says the account's sentence, on or off, in one place
 //    that is as high either way. Held to the pixel at the phone's width, on a computer and at 320 px, in both languages.
+// 4. Turning a switch does not move the switch itself sideways (web#191). Its word is part of it, the row pushes it to
+//    the right, and in English "On" and "Off" are not one width: the track moved by the difference, under the finger.
+//    The word's cell is now as wide as the wider of the two words, whichever is shown, so the switch's left edge and
+//    width are the same on, off and on again. Held, not rounded, for the notification switch and for the two other
+//    switches (the one component serves all three), at the phone's width and on a computer; Chinese, whose two words
+//    are one width, is the control.
 //
 // Only simulated permission (the page's Notification.permission and requestPermission are replaced
 // before it loads): nothing asks the browser, registers a push, or sends a notification.
@@ -124,6 +130,123 @@ test("QA #111: the other switches (Account, My calendar) keep their word whole t
   expect(found).toEqual([]);
 });
 
+/**
+ * web#191. One switch, read as the browser laid it out (nothing rounded): where it begins on the left and how wide it
+ * is; the cell its word stands in and the word's own letters (left, width, and the cell's height); what the switch
+ * says to a script (`textContent`, `innerText`); and what the style sheet lays under the word (the other word: its
+ * text, whether it is seen, how high it is). The word is found as `squeezed` finds it, so the same reading can be
+ * taken of a switch that has no cell for its word (the one before web#191).
+ */
+const switchAt = (page: Page, label: string) =>
+  page.evaluate(async (name) => {
+    await document.fonts.ready;
+    await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+    const sw = [...document.querySelectorAll<HTMLElement>('[role="switch"]')].find((el) => el.getAttribute("aria-label") === name)!;
+    const word = [...sw.children].find((c) => !c.classList.contains("switch-knob")) as HTMLElement;
+    const letters = document.createRange();
+    letters.selectNodeContents(word);
+    const a = sw.getBoundingClientRect();
+    const cell = word.getBoundingClientRect();
+    const text = letters.getBoundingClientRect();
+    const under = getComputedStyle(word, "::after");
+    const track = getComputedStyle(sw, "::before");
+    return {
+      left: a.left,
+      width: a.width,
+      height: a.height,
+      cell: [cell.left, cell.width],
+      letters: [text.left, text.width],
+      // The track with its two borders: the switch is as high as it, and no higher for the word under the word.
+      track: parseFloat(track.height) + (track.boxSizing === "border-box" ? 0 : parseFloat(track.borderTopWidth) + parseFloat(track.borderBottomWidth)),
+      says: sw.textContent,
+      reads: sw.innerText,
+      nodes: word.childNodes.length,
+      under: { content: under.content, visibility: under.visibility, height: under.height },
+      checked: sw.getAttribute("aria-checked"),
+    };
+  }, label);
+type SwitchAt = Awaited<ReturnType<typeof switchAt>>;
+/** The switch has turned and the core has answered: it is not waiting. */
+async function turned(page: Page, label: string, on: boolean) {
+  const sw = page.getByRole("switch", { name: label, exact: true });
+  await expect(sw).toHaveAttribute("aria-checked", String(on));
+  await expect(sw).toHaveAttribute("aria-busy", "false");
+  return sw;
+}
+const WORD = { en: { on: "On", off: "Off" }, zh: { on: "开", off: "关" } };
+/** The three switches of the pages: where each is, and its name (which is also what a screen reader calls it). */
+const SWITCHES = [
+  { where: "notify", path: "/assistants/notify", name: { en: "Notifications", zh: "通知" } },
+  { where: "calendar", path: "/assistants/calendar", name: { en: "Image address", zh: "图片地址" } },
+  { where: "account", path: "/assistants/account", name: { en: "Always use my language", zh: "总用我的语言" } },
+];
+
+/** The switch read three times: on, turned off, turned on again (each time once the core has answered). */
+async function onOffOn(page: Page, lang: Lang, path: string, label: string) {
+  await pickLang(page, lang);
+  await simulate(page, "denied");
+  await signIn(page, path);
+  const sw = page.getByRole("switch", { name: label, exact: true });
+  // Whichever way the seed has it, the readings start from "on".
+  if ((await sw.getAttribute("aria-checked")) !== "true") await sw.click();
+  await turned(page, label, true);
+  const on = await switchAt(page, label);
+  await sw.click();
+  await turned(page, label, false);
+  const off = await switchAt(page, label);
+  await sw.click();
+  await turned(page, label, true);
+  const again = await switchAt(page, label);
+  return { sw, on, off, again };
+}
+
+// web#191. On, off, on again: the switch begins at the same place and is as wide each time, so its track does not move
+// under the finger. English is the case ("On" and "Off" are not one width; before the change the switch was as wide as
+// the word it showed, and its left edge moved by the difference); Chinese, once, is the control (开 and 关 are one
+// width: it held before the change too). The notification switch is held in the cases below as well, by
+// `nextToSwitch` and `where`; here the same reading is taken of all three switches, at the phone's width and at 1280 px.
+for (const { where: place, path, name } of SWITCHES) {
+  for (const lang of place === "notify" ? (["en", "zh"] as const) : (["en"] as const)) {
+    test(`web#191: turned off and on again, the switch is where it was and as wide, and says the one word (${place}, ${lang})`, async ({ page }, info) => {
+      const label = name[lang];
+      const { sw, on, off, again } = await onOffOn(page, lang, path, label);
+      const line = (r: SwitchAt) => `left ${r.left} width ${r.width}, word's cell ${r.cell[1]} wide, letters ${r.letters[1]} wide`;
+      console.log(`web#191 ${info.project.name} ${lang} ${place}: on: ${line(on)}; off: ${line(off)}; on again: ${line(again)}`);
+
+      // What the switch says is the one word that is on the screen, to a script and to a reader alike.
+      expect([on.says, off.says, again.says]).toEqual([WORD[lang].on, WORD[lang].off, WORD[lang].on]);
+      expect([on.reads, off.reads, again.reads]).toEqual([WORD[lang].on, WORD[lang].off, WORD[lang].on]);
+      expect([on.nodes, off.nodes, again.nodes], "the word is one piece of text and nothing else").toEqual([1, 1, 1]);
+      await expect(sw).toHaveRole("switch");
+      await expect(sw).toHaveAccessibleName(label);
+      // The tree a screen reader is given: the switch by its name, and the other word nowhere in it.
+      const tree = await sw.ariaSnapshot();
+      console.log(`web#191 ${info.project.name} ${lang} ${place}: the tree for a screen reader: ${tree.trim()}`);
+      expect(tree).toContain(label);
+      expect(tree).not.toContain(WORD[lang].off);
+
+      // It does not move sideways: the same left edge and the same width, on, off and on again.
+      expect([off.left, off.width], "turned off, the switch does not begin where it began, or is not as wide (left, width)").toEqual([on.left, on.width]);
+      expect([again.left, again.width], "turned on again, the switch does not begin where it began, or is not as wide (left, width)").toEqual([on.left, on.width]);
+    });
+
+    // How it is kept: by the words themselves. (Nothing of this was there before web#191.)
+    test(`web#191: the switch's word stands in a cell as wide as the wider of the two words, at the track's side, with the other word under it unseen and without height (${place}, ${lang})`, async ({ page }) => {
+      const { on, off, again } = await onOffOn(page, lang, path, name[lang]);
+      // The cell is one width whichever word is shown: the wider word's own, measured here, written down nowhere.
+      const wider = Math.max(on.letters[1], off.letters[1]);
+      expect(off.cell[1], "the word's cell is not as wide for the one word as for the other").toBe(on.cell[1]);
+      expect(Math.abs(on.cell[1] - wider), `the word's cell (${on.cell[1]} px) is not as wide as the wider of the two words (${on.letters[1]} and ${off.letters[1]} px)`).toBeLessThan(0.02);
+      // The word begins where its cell begins, next to the track.
+      for (const r of [on, off, again]) expect(Math.abs(r.letters[0] - r.cell[0]), "the word does not begin where its cell begins").toBeLessThan(0.02);
+      // Under it lies the other word: unseen, and without height, so the switch is as high as its track and no higher.
+      expect(on.under).toEqual({ content: JSON.stringify(WORD[lang].off), visibility: "hidden", height: "0px" });
+      expect(off.under).toEqual({ content: JSON.stringify(WORD[lang].on), visibility: "hidden", height: "0px" });
+      for (const r of [on, off, again]) expect(r.height, "the switch is not as high as its track").toBe(r.track);
+    });
+  }
+}
+
 /** What the line under the switch says while the switch is on: whose switch it is. (It followed the switch's name in the row until 2026-12-07.) */
 const SCOPE = { en: "On for your account (all your devices).", zh: "账户里开着，对你所有设备生效。" };
 /**
@@ -170,16 +293,19 @@ const nextToSwitch = (page: Page) =>
     // high the row is and where the heading begins, so that turning the switch can be seen to move things or not.
     const row = sw.closest(".row")!.getBoundingClientRect();
     const heading = sentence.closest("section")!.querySelector("h3")!.getBoundingClientRect();
-    return { scrolled: Math.round(window.scrollY), screen: window.innerHeight, switchEnds: Math.round(a.bottom), sentenceEnds: Math.round(b.bottom), below: Math.round(b.top - a.bottom), beside: b.left >= a.right - 1 || b.top < a.bottom, between, rowHeight: Math.round(row.height * 10) / 10, rowTop: Math.round(row.top), switchTop: Math.round(a.top), headingTop: Math.round(heading.top) };
+    return { scrolled: Math.round(window.scrollY), screen: window.innerHeight, switchEnds: Math.round(a.bottom), sentenceEnds: Math.round(b.bottom), below: Math.round(b.top - a.bottom), beside: b.left >= a.right - 1 || b.top < a.bottom, between, rowHeight: Math.round(row.height * 10) / 10, rowTop: Math.round(row.top), switchTop: Math.round(a.top), headingTop: Math.round(heading.top), switchLeft: a.left, switchWidth: a.width };
   });
+/** web#191: where the switch begins on the left and how wide it is, as the browser laid it out (not rounded), for one reading of `nextToSwitch`. */
+const sideways = (place: { switchLeft: number; switchWidth: number }) => [place.switchLeft, place.switchWidth];
 /**
  * Where everything that must not move is, as the browser laid it out (not rounded): the switch's row (left, top, width,
  * height), the switch (its top, height and right edge), the line under the row, the device's part with its heading
  * and its sentence, and how long the page is. Compared only with another reading of the same page in the same run:
  * the numbers themselves differ from one machine's fonts to another's.
+ * Since web#191 the switch's left edge and its width are among them: its word, "On" or "Off", is part of it, the two
+ * words are not one width in English, and the word's cell keeps the room of the wider one.
  * Told, not compared: how many lines the sentence that is shown takes (`lines`) and how many the line under the row has
- * room for (`slot`), and where the switch begins on the left (its word, "On" or "Off", is part of it, and the two
- * words are not one width).
+ * room for (`slot`).
  */
 const where = (page: Page) =>
   page.evaluate(async () => {
@@ -196,7 +322,7 @@ const where = (page: Page) =>
     const a = sw.getBoundingClientRect();
     const shown = document.createRange();
     shown.selectNodeContents(line.querySelector("span")!);
-    const still = { row: box(sw.closest(".row")!), switchTop: a.top, switchHeight: a.height, switchRight: a.right, line: box(line), part: box(part), heading: box(part.querySelector("h3")!), sentence: box(sentence), page: document.documentElement.scrollHeight, scrolled: window.scrollY };
+    const still = { row: box(sw.closest(".row")!), switchTop: a.top, switchHeight: a.height, switchRight: a.right, switchLeft: a.left, switchWidth: a.width, line: box(line), part: box(part), heading: box(part.querySelector("h3")!), sentence: box(sentence), page: document.documentElement.scrollHeight, scrolled: window.scrollY };
     const slot = Math.round(line.getBoundingClientRect().height / parseFloat(getComputedStyle(line).lineHeight));
     return { still, lines: new Set([...shown.getClientRects()].map((r) => Math.round(r.top))).size, slot, switchLeft: a.left, width: window.innerWidth };
   });
@@ -284,6 +410,8 @@ for (const lang of ["en", "zh"] as const) {
     // What turning the switch moves: nothing. Held above, not rounded; and here by the four readings that were only
     // logged before: where the row begins and how high it is, where the switch begins, where the device's part begins.
     expect([offPlace.rowTop, offPlace.rowHeight, offPlace.switchTop, offPlace.headingTop]).toEqual([place.rowTop, place.rowHeight, place.switchTop, place.headingTop]);
+    // web#191: nor sideways. The switch begins where it began and is as wide, though its word is another one now.
+    expect(sideways(offPlace), "turned off, the switch does not begin where it began with the switch on, or is not as wide (left, width)").toEqual(sideways(place));
     console.log(`QA #111 ${info.project.name} ${lang} ${whenOn.width} px wide, switch on: ${told(whenOn)}; off: ${told(whenOff)}`);
     await shot(page, info, `qa-111-not-allowed-switch-off-${lang}`);
     // And on again: still nothing about the browser touched the account, the line says whose switch it is again, and
@@ -295,6 +423,8 @@ for (const lang of ["en", "zh"] as const) {
     expect((await where(page)).still, "turning the switch on again moved something").toEqual(whenOn.still);
     const again = await nextToSwitch(page);
     expect([again.rowTop, again.rowHeight, again.switchTop, again.headingTop]).toEqual([place.rowTop, place.rowHeight, place.switchTop, place.headingTop]);
+    expect(sideways(again), "turned on again, the switch does not begin where it began, or is not as wide (left, width)").toEqual(sideways(place));
+    console.log(`web#191 ${info.project.name} ${lang} notification switch, left and width: on ${sideways(place)}, off ${sideways(offPlace)}, on again ${sideways(again)}`);
     expect((await state(request)).settings.notify).toBe(true);
     // Nothing asked the browser.
     expect(await page.evaluate(() => (window as unknown as { asks: number }).asks)).toBe(0);
@@ -338,6 +468,7 @@ for (const lang of ["en", "zh"] as const) {
     expect([whenOn.slot, whenOff.slot]).toEqual([Math.max(whenOn.lines, whenOff.lines), Math.max(whenOn.lines, whenOff.lines)]);
     const offPlace = await nextToSwitch(page);
     expect([offPlace.rowTop, offPlace.rowHeight, offPlace.switchTop, offPlace.headingTop]).toEqual([place.rowTop, place.rowHeight, place.switchTop, place.headingTop]);
+    expect(sideways(offPlace), "turned off, the switch does not begin where it began with the switch on, or is not as wide (left, width)").toEqual(sideways(place));
     console.log(`QA #111 ${info.project.name} ${lang} ${whenOn.width} px wide, switch on: ${told(whenOn)}; off: ${told(whenOff)}`);
     await shot(page, info, `qa-111-not-allowed-switch-off-${lang}-320`);
 
@@ -348,6 +479,7 @@ for (const lang of ["en", "zh"] as const) {
     expect((await where(page)).still, "turning the switch on again moved something").toEqual(whenOn.still);
     const again = await nextToSwitch(page);
     expect([again.rowTop, again.rowHeight, again.switchTop, again.headingTop]).toEqual([place.rowTop, place.rowHeight, place.switchTop, place.headingTop]);
+    expect(sideways(again), "turned on again, the switch does not begin where it began, or is not as wide (left, width)").toEqual(sideways(place));
     // Nothing ran off the side.
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   });
