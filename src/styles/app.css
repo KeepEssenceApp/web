@@ -528,8 +528,11 @@ a.cal-day:hover { border-color: var(--ke-text); }
 .cal-counts { font-size: var(--ke-size-secondary); }
 
 /* ---------------------------------------------------------------- assistants */
-.tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--ke-line); overflow-x: auto; scrollbar-width: none; }
-.tabs::-webkit-scrollbar { display: none; }
+/* The sections' tabs: what does not fit on one line goes on to the next, so every tab is on the screen and the bar never
+   scrolls sideways (web#190). The line under the bar is the bar's own, so it is under the last line only. The bar's
+   lower edge cuts what it cut while the bar scrolled: the lower pixel of the current tab's line, so that line is drawn
+   as it was, 1 px above the bar's. */
+.tabs { display: flex; flex-wrap: wrap; gap: 0 22px; border-bottom: 1px solid var(--ke-line); overflow-y: clip; }
 .tabs a { padding: 8px 0; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--ke-text-2); white-space: nowrap; }
 .tabs a[aria-current="page"] { color: var(--ke-text); font-weight: 600; border-bottom-color: var(--ke-text); }
 .rows > li, .rows > label { padding: 14px 0; border-top: 1px solid var(--ke-line); }
@@ -671,6 +674,10 @@ a.cal-day:hover { border-color: var(--ke-text); }
   .nav-entry[aria-current="page"]::before { left: 50%; top: 0; width: 18px; height: 3px; margin: 0 0 0 -9px; }
   .nav-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
   .page { padding: 18px 16px calc(96px + env(safe-area-inset-bottom)); gap: 18px; }
+  /* The settings' tabs on a phone: each keeps room for its word in the weight the current page's tab has, so a tab is
+     as wide on every page and none changes line when another page is opened (web#190). The copy of the word takes no
+     height, is not drawn and is not read out. */
+  .tabs a::after { content: attr(data-label); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
   .notify-strip { padding: 10px 16px; }
   .page-head-today .page-title { min-height: 52px; }
   .page-head-today .status-narrow { text-align: left; }

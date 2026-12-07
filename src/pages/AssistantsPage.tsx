@@ -40,7 +40,7 @@ export function AssistantsPage({ section, wide = false }: { section: Section; wi
         {TABS.map((x) => {
           const href = x.id === "assistants" ? "/assistants" : `/assistants/${x.id}`;
           return (
-            <a key={x.id} href={href} {...opens(wide ? href : null, false)} aria-current={x.id === tab ? "page" : undefined}>
+            <a key={x.id} href={href} data-label={t(x.label)} {...opens(wide ? href : null, false)} aria-current={x.id === tab ? "page" : undefined}>
               {t(x.label)}
             </a>
           );
