@@ -8,7 +8,7 @@ import { StorageUsed } from "../components/StorageUsed";
 import { Loading, State, Switch } from "../components/ui";
 import { ago, lang, setLang, t, type Key } from "../i18n";
 import { exportFileName, localDate, notesFileName, notesMarkdown } from "../export";
-import { copyText, downloadText, errText, say, sayError, unsayError, useBusy, useLoad } from "../lib";
+import { copyText, downloadText, errText, say, sayError, unsayError, useBusy, useFront, useLoad } from "../lib";
 import { go } from "../router";
 import { accountDeleted, dropSession, refresh, session } from "../session";
 import type { Assistant, AssistantUsage, Device, ExportDoc, Lang, Role, Settings, Step, Tier } from "../types";
@@ -581,7 +581,10 @@ function Devices() {
       (err) => {
         setWaiting(null);
         setFail({ id, text: errText(err) });
-        list.reload();
+        // The change failed, and the list is asked for again to show what the core has. Quietly (`poll`): when that
+        // read fails too, the list stays and so does the reason just said in the device's row (web#215: the column
+        // turned into the error sentence, and the reason went with the row).
+        list.poll();
       },
     );
   };
@@ -755,12 +758,30 @@ function Notify() {
   // This device as the core has it, and whether the subscription this browser holds is the one the core was given
   // for it (`receivesHere`). Read once what a load of the page puts right by itself is over, so the sentence is
   // about how things were left. A key that cannot be read is a read that failed, like any other here.
-  const here = useLoad(async () => {
-    const known = session.get().device;
-    if (known) await settleOnLoad(known);
-    const { device } = await api.me();
-    return { device, receives: await receivesHere(device) };
-  }, []);
+  //
+  // The page reads it when it is entered. Read again afterwards, it is asked for quietly (`poll`): a read that fails
+  // then says nothing and what the column shows stays, a read that gives something else replaces it (web#215: the
+  // press itself has said what went wrong, once, at the top; the column turned into that same sentence in red, its
+  // switch, its line about this device and its button gone, and stayed so when the network was back). `missed` is
+  // whether the read started last failed: a quiet one tells nobody, and the page back at the front asks again only
+  // for what it did not get.
+  const reads = useRef(0);
+  const missed = useRef(false);
+  const readHere = async () => {
+    const mine = ++reads.current;
+    try {
+      const known = session.get().device;
+      if (known) await settleOnLoad(known);
+      const { device } = await api.me();
+      const now = { device, receives: await receivesHere(device) };
+      if (mine === reads.current) missed.current = false;
+      return now;
+    } catch (err) {
+      if (mine === reads.current) missed.current = true;
+      throw err;
+    }
+  };
+  const here = useLoad(readHere, []);
   // Whether notifications that were on stopped reaching this device, as a load of the page left it or a press
   // changed it; and what a press came to. A press on the shell's strip (on another page) counts here too: the device
   // is read again.
@@ -773,11 +794,37 @@ function Notify() {
   const support = useStore(browserSays);
   const pressedTimes = useStore(presses);
   const read = useRef(pressedTimes);
+  // After a press, whatever it came to, and after a look at the front that found the browser saying something else:
+  // quietly. A press with no network is told at the top, once; a look is told nothing; and in both the column stays
+  // as it is, its button there to be pressed again once the network is back.
   useEffect(() => {
     if (pressedTimes === read.current) return;
     read.current = pressedTimes;
-    here.reload();
+    here.poll();
   }, [pressedTimes]);
+  // Back at the front, the column asks again, quietly, for what its last read did not get: this device, when the
+  // read started last failed; the account's settings, when they were never read. A column whose reads all came
+  // through asks nothing here (a look that finds what the last one found makes not one call, `push.ts`).
+  useFront(true, () => {
+    if (!settings.data) settings.poll();
+    if (missed.current) here.poll();
+  });
+  // Entered and not read (the one time the column has nothing from before to keep): one sentence and one button
+  // under it, which reads the column's two reads again, says that it is trying while it does, and leaves the
+  // sentence of the read that failed last. The words are user experience's for this one place (web#215, comment
+  // 7493014909).
+  const [retry, setRetry] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const readAgain = () => {
+    setRetry((was) => ({ ...was, busy: true }));
+    Promise.all([api.settings(), readHere()]).then(
+      ([account, device]) => {
+        settings.set(account);
+        here.set(device);
+        setRetry({ busy: false, error: null });
+      },
+      (err) => setRetry({ busy: false, error: errText(err) }),
+    );
+  };
   const [busy, turnOn] = useTurnOn(here.data?.device ?? null, "settings");
   // "Back on" is said once, in one place. Drawn here, it is this page's own (`backSaidInSettings`, below) and is over
   // when this page is left, whatever is left of its few seconds: it does not go on to the strip of the page gone to
@@ -792,7 +839,33 @@ function Notify() {
     [],
   );
   const s = settings.data;
-  if (!s || !here.data) return <Loading error={settings.error ?? here.error} />;
+  if (!s || !here.data) {
+    const error = retry.error ?? settings.error ?? here.error;
+    if (!error) return <Loading />;
+    // The read got no answer at all (what `errText` says with the page-wide sentence for no connection): here that
+    // is said in this place's own words and in the quiet colour, not as an error in red; nothing the user did went
+    // wrong, and what they saved is where it was. An answer that did come and was a failure is said as every page
+    // says it (`Loading`), with the same button under it. Pressed and still not read: the same sentence and the
+    // same button again, nothing added to them.
+    const noAnswer = error === t("common.offline");
+    return (
+      <div data-testid="notify-unread">
+        {noAnswer ? (
+          <p class="sentence quiet" role="status" data-testid="notify-unread-sentence">
+            {t("notify.unread")}
+          </p>
+        ) : (
+          <Loading error={error} />
+        )}
+        <div class="row">
+          {/* Its own words say that it waits: the "…" the style sheet gives a waiting button is left off. */}
+          <button class="btn waits-in-words" type="button" data-testid="notify-read-again" disabled={retry.busy} aria-busy={retry.busy} onClick={readAgain}>
+            {t(retry.busy ? "notify.reading_again" : "notify.read_again")}
+          </button>
+        </div>
+      </div>
+    );
+  }
   // A press that has just put notifications on is taken at its word until the device has been read again.
   const registered = (here.data.receives || on) && support === "granted";
   // What a press came to is said here wherever the button was, and so is "back on" after the load that connected by
