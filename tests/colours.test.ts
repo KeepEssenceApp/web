@@ -29,8 +29,9 @@ describe("colours", () => {
 
   it("only refers to tokens that exist", () => {
     const names = tokenNames();
-    // Layout variables of the app itself (a cell of the calendar, the phone bar, where a popover or a sheet sits), not design tokens.
-    const local = new Set(["--cell", "--gap", "--dot", "--tiny", "--nav-h", "--pop-left", "--pop-bottom", "--pop-origin", "--vv-left", "--vv-bottom", "--vv-width", "--vv-height"]);
+    // Layout variables of the app itself (a cell of the calendar, the phone bar, where a popover or a sheet sits, how tall the
+    // strip on the shell is), not design tokens.
+    const local = new Set(["--cell", "--gap", "--dot", "--tiny", "--nav-h", "--pop-left", "--pop-bottom", "--pop-origin", "--vv-left", "--vv-bottom", "--vv-width", "--vv-height", "--strip-h"]);
     const missing: string[] = [];
     for (const file of sources) for (const m of read(file).matchAll(/var\((--[a-z0-9-]+)/g)) if (!names.has(m[1]) && !local.has(m[1])) missing.push(`${file}: ${m[1]}`);
     expect(missing).toEqual([]);

@@ -1,0 +1,88 @@
+// The press of "Notify me" and of "Turn notifications back on" (work order of 2026-12-07, the guards cto set at 16:46).
+//
+// Firefox and Safari bring their permission box up only within the press itself: a page that waits for anything first
+// gets no box, and has then made its own "the box never came up". So the browser's question is the first thing a press
+// does, and it is put by the time `askAndSubscribe` gives back. And the button does not wait for the answer: a box that
+// was put away is answered much later or never, and "pressed again" is told at the press, not by the answer.
+// `e2e/notify-stopped.spec.ts` (12 to 12f) has the same on a page, with a stand-in for the browser; the browser cases
+// do not run in CI, these do.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { en } from "../src/i18n/en";
+import { zh } from "../src/i18n/zh";
+import type { Device } from "../src/types";
+import { read } from "./helpers";
+
+const DEVICE = { id: "device-1", tier: "manage", notifications: false } as unknown as Device;
+
+describe("the browser's question at a press", () => {
+  let asks = 0;
+  let push: typeof import("../src/push");
+
+  beforeEach(async () => {
+    const kept = new Map<string, string>();
+    asks = 0;
+    // A browser that says "not asked" and never answers its question.
+    const notification = {
+      permission: "default",
+      requestPermission: () => {
+        asks++;
+        return new Promise(() => undefined);
+      },
+    };
+    vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+    vi.stubGlobal("document", { documentElement: { lang: "" } });
+    vi.stubGlobal("Notification", notification);
+    vi.stubGlobal("navigator", { serviceWorker: {}, language: "en" });
+    vi.stubGlobal("window", { PushManager: class {}, Notification: notification });
+    vi.resetModules();
+    push = await import("../src/push");
+  });
+
+  it("is put before the press gives back: nothing is waited for first", () => {
+    expect(push.pushSupport()).toBe("default");
+    void push.askAndSubscribe(DEVICE, "settings");
+    expect(asks).toBe(1);
+  });
+
+  it("is put again at every press, and the button waits for no answer: the second press in an opening says not on yet at once", () => {
+    void push.askAndSubscribe(DEVICE, "strip");
+    expect(push.pressed.get()).toBeNull();
+    expect(push.settling.get()).toBe(false);
+
+    void push.askAndSubscribe(DEVICE, "strip");
+    expect(asks).toBe(2);
+    expect(push.pressed.get()).toEqual({ place: "strip", said: "not_yet" });
+    expect(push.settling.get()).toBe(false);
+
+    // Said where the button is that was pressed.
+    void push.askAndSubscribe(DEVICE, "settings");
+    expect(asks).toBe(3);
+    expect(push.pressed.get()).toEqual({ place: "settings", said: "not_yet" });
+  });
+
+  it("the button's own handler waits for nothing before it either, and is not held by the answer", () => {
+    const hook = read("src/components/NotifyStrip.tsx").match(/export function useTurnOn\([\s\S]*?\n}\n/)?.[0] ?? "";
+    expect(hook).toContain("askAndSubscribe(device, place)");
+    expect(hook).not.toMatch(/\bawait\b|\.then\(|setBusy|useState/);
+    // The buttons wait only while a press is subscribing and handing in.
+    expect(hook).toContain("useLive(settling)");
+  });
+
+  it("what an earlier version wrote after its one question is not in the code any more", () => {
+    expect(read("src/push.ts").replace(/^\s*(\/\/|\*|\/\*).*$/gm, "")).not.toContain("ke.notify.asked");
+  });
+});
+
+describe("the words that go with it", () => {
+  it("not on yet is one sentence pair, with nothing about closing the page", () => {
+    expect(zh["notify.not_on_yet"]).toBe("还没开成。浏览器会弹出一个框问你，点允许才算开。");
+    expect(en["notify.not_on_yet"]).toBe("Not on yet. Your browser should ask for permission. Choose Allow to finish.");
+    expect(Object.keys(zh)).not.toContain("notify.not_on_yet_reopen");
+    expect(Object.keys(en)).not.toContain("notify.not_on_yet_reopen");
+  });
+
+  it("the sentence for a device nothing connects by itself names the button by the name the button has", () => {
+    expect(zh["notify.off_then_press"]).toBe(`打开之后回到这里，点「${zh["notify.me"]}」。`);
+    expect(en["notify.off_then_press"]).toBe(`Once it's on, come back here and choose ${en["notify.me"]}.`);
+  });
+});
