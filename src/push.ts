@@ -31,7 +31,8 @@
 // does for a device that never had them on, until the user presses "Notify me" there.
 // What the user said last counts. "Notify me" after "No thanks" takes the refusal back; "No thanks" while a
 // subscription is still being made and handed in stands: when that is done, the row just handed in is removed again,
-// nothing says "back on", and the refusal is not wiped (`refusedMeanwhile`).
+// nothing says "back on", and the refusal is not wiped (`refusedMeanwhile`). And a button pressed after that "No
+// thanks", while the same work is still on its way, takes it back again: the row that work hands in stays (`decline`).
 import { api } from "./api";
 import { createStore } from "./store";
 import type { Device } from "./types";
@@ -296,6 +297,12 @@ export function hush(device: Device) {
  * Notifications in settings then reads as it does for a device that never had them on.
  * Said while a press, or a look at the front, is still subscribing and handing in, it is the user's last word: what
  * that work hands in is removed again when it is done (`refusedMeanwhile`).
+ * Unless a button is pressed after it (web#219): a button stops waiting after `WAIT_MS`, so the user can say "No
+ * thanks" and then press again while that work is still on its way. The press takes the refusal back (`wants`) and is
+ * their last word. Telling the core waits its turn at the lock behind that work, and looks again when its turn comes:
+ * with the refusal taken back, nothing is removed. (Before, it went by `told` alone, which the work, connected, had
+ * just wiped with everything else that was written down: the row handed in a moment earlier was removed, while the page
+ * said "back on" and "can receive notifications" until the next load.)
  * It is the one "No thanks" there is, also under "one more step" on the strip (`one_more`): one word on one strip
  * does not mean two things, and a device that had notifications on and whose browser allows them would otherwise be
  * connected by the next load and told "back on" just after its user said no.
@@ -309,7 +316,10 @@ export function decline(device: Device): Promise<void> {
   // page's from here on. It is drawn there for what is left of this opening, with its button, and ends when that page
   // is left (`endsWithSettings`); pressing that button is a press of the user's own and takes this refusal back.
   else if (said?.said === "one_more") pressed.set({ place: "settings", said: "one_more" });
-  return alone(() => stop(device)).catch(() => undefined);
+  return alone(async () => {
+    // Its turn at the lock: only a refusal that still stands removes the row.
+    if (note(device)?.declined) await stop(device);
+  }).catch(() => undefined);
 }
 
 /** A press of the user's own takes "No thanks" back: from here on this is a device that had notifications on. */
