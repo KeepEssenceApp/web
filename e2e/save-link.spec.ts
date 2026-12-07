@@ -22,12 +22,14 @@ const GONE = "Target page, context or browser has been closed";
  * has answered the click, and the click then says that its page was closed. Which of the two comes first is not the
  * page's to decide, and a closed tab is what the press is for: that one saying is not a failure (web#192). Anything
  * else the click says is thrown as it is. That the tab did close is held by `waitForEvent("close")` alone, and that
- * the button was there to be pressed is looked at first: a click left waiting for a button that never comes would say
- * the same thing once the tab leaves by itself.
+ * the button can be pressed is tried first, without pressing it (`trial`): a click left waiting for a button that never
+ * comes, is disabled, cannot be seen or does not take the click would say the same thing once the tab leaves by itself
+ * (web#196). The trial sends none of the events the page counts as a touch (`TOUCHES`, `src/save-link/link.ts`), so
+ * the tab still leaves by itself when nothing else touches it.
  */
 async function backCloses(opened: Page) {
   const back = opened.getByTestId("save-link-back");
-  await expect(back).toBeEnabled();
+  await back.click({ trial: true });
   const closed = opened.waitForEvent("close");
   const pressed = back.click().catch((said: unknown) => {
     if (!(said instanceof Error && said.message.includes(GONE))) throw said;
