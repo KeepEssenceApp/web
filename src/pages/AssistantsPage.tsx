@@ -791,12 +791,14 @@ function Notify() {
   // Either of the two is the only thing said about a browser without notifications.
   const alone = tooOld || addFirst;
   // What is said about this device, and which button goes with it:
-  // - it had notifications on and they stopped: the sentence and the button of the shell's strip, also after the
-  //   strip was closed; when the browser does not allow them, where they are turned on, and no button;
+  // - it had notifications on and they stopped: the sentence and the button of the shell's strip; when the browser
+  //   does not allow them, where they are turned on and that they then connect by themselves, with no button, also
+  //   after "Got it" on the strip;
   // - the user told the browser no at a press here: one sentence, until it is closed;
-  // - the browser does not allow them and they were never on here: where they are turned on. Nothing puts them on
-  //   by itself for such a device, so the sentence that says so is left out;
-  // - otherwise as before: can receive, or not turned on yet with "Notify me".
+  // - they were never on here, or the user said "No thanks" on the strip (`stopped` is null for both): not turned
+  //   on yet, with "Notify me"; when the browser does not allow them, where they are turned on, and then to press
+  //   "Notify me" (nothing puts them on by itself for such a device);
+  // - otherwise as before: can receive.
   const off = support === "denied";
   const staysOff = mine === "stays_off" && off;
   const again = !!stopped && !off && !registered && support !== "unsupported";
@@ -811,11 +813,11 @@ function Notify() {
         : staysOff
           ? t("notify.stays_off")
           : off
-            ? offSentences(false)[0]
+            ? t("notify.off_here")
             : again
               ? t("notify.stopped")
               : t("notify.not_yet");
-  const more = off && !staysOff && !registered ? offSentences(!!stopped).slice(1) : [];
+  const more = off && !staysOff && !registered ? offSentences(stopped ? "reconnects" : "press").slice(1) : [];
   return (
     <div class="stack loose">
       <div class="stack tight">
@@ -890,7 +892,7 @@ function Notify() {
             </button>
           </div>
         )}
-        <NotOnYet place="settings" />
+        <NotOnYet />
       </section>
       </div>
     </div>

@@ -28,6 +28,12 @@ export const KEY = "/v1/push/key";
  * What the browser allows is `permission` until `__push.perm` says otherwise (the user changed it in the browser's own
  * settings: `permit`). The browser's question answers with what it allows; when `__push.answer` is set (`answers`), the
  * user answers the box with that, and the browser allows that from then on.
+ * While `__push.hold` is set the question is not answered at all (the box was put away, or waits in the address bar);
+ * it is answered once the flag is gone. `__push.gives` is what the question gives back while the browser goes on
+ * allowing what it allowed (a private window of Chrome: "denied", and still "not asked").
+ * Each question notes when it was put (`askedIn`): "press" when a click's own listener was running at that moment, so
+ * the question was put within the press itself; "later" when anything was waited for first, be it one step of a promise
+ * (`window.event` still says "click" then, which is why it is not what is looked at).
  */
 export async function standIn(context: BrowserContext, permission: Permission) {
   await context.addInitScript((perm) => {
@@ -37,6 +43,30 @@ export async function standIn(context: BrowserContext, permission: Permission) {
     const text = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     const bytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)).buffer;
     const allows = () => (localStorage.getItem("__push.perm") ?? perm) as NotificationPermission;
+    // How many click listeners are running right now. The app's listeners are added after this script, so all are wrapped.
+    let pressing = 0;
+    const wrapped = new WeakMap<object, EventListener>();
+    const add = EventTarget.prototype.addEventListener;
+    const remove = EventTarget.prototype.removeEventListener;
+    EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions) {
+      if (type !== "click" || typeof listener !== "function") return add.call(this, type, listener, options);
+      let inside = wrapped.get(listener);
+      if (!inside) {
+        inside = function (this: unknown, event: Event) {
+          pressing++;
+          try {
+            return listener.call(this, event);
+          } finally {
+            pressing--;
+          }
+        };
+        wrapped.set(listener, inside);
+      }
+      return add.call(this, type, inside, options);
+    };
+    EventTarget.prototype.removeEventListener = function (this: EventTarget, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions) {
+      return remove.call(this, type, (type === "click" && typeof listener === "function" && wrapped.get(listener)) || listener, options);
+    };
     const subscription = (s: { endpoint: string; key: string; n: number }) => ({
       endpoint: s.endpoint,
       options: localStorage.getItem("__push.blind") ? {} : { userVisibleOnly: true, applicationServerKey: bytes(s.key) },
@@ -52,6 +82,10 @@ export async function standIn(context: BrowserContext, permission: Permission) {
     Object.defineProperty(Notification, "permission", { get: allows });
     Notification.requestPermission = async () => {
       note("ask");
+      note(`asked-in:${pressing > 0 ? "press" : "later"}`);
+      while (localStorage.getItem("__push.hold")) await new Promise((done) => setTimeout(done, 40));
+      const gives = localStorage.getItem("__push.gives");
+      if (gives) return gives as NotificationPermission;
       const answer = localStorage.getItem("__push.answer");
       if (answer) localStorage.setItem("__push.perm", answer);
       return allows();
@@ -89,6 +123,16 @@ export async function did(page: Page) {
   return { ask: count("ask"), read: count("read"), subscribe: count("subscribe"), unsubscribe: count("unsubscribe") };
 }
 
+/** When each of the browser's questions was put, in no fixed order: "press" for one put within the press itself, "later" otherwise. */
+export const askedIn = (page: Page) =>
+  page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith("__push.did."))
+      .map((k) => localStorage.getItem(k) ?? "")
+      .filter((x) => x.startsWith("asked-in:"))
+      .map((x) => x.slice("asked-in:".length)),
+  );
+
 /** The subscription the browser holds now. */
 export const heldBy = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("__push.sub") ?? "null") as { endpoint: string; key: string } | null);
 
@@ -102,6 +146,9 @@ export const permit = (page: Page, permission: Permission) => page.evaluate((p) 
 
 /** What the user will answer to the browser's box from now on ("default": the box is closed, or never comes up). */
 export const answers = (page: Page, answer: Permission) => page.evaluate((a) => localStorage.setItem("__push.answer", a), answer);
+
+/** What the browser's question gives back from now on, the browser going on allowing what it allowed. */
+export const gives = (page: Page, answer: Permission) => page.evaluate((a) => localStorage.setItem("__push.gives", a), answer);
 
 export interface Start {
   permission?: Permission;
