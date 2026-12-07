@@ -6,7 +6,7 @@
 // was put away is answered much later or never, and "pressed again" is told at the press, not by the answer.
 // `e2e/notify-stopped.spec.ts` (12 to 12f) has the same on a page, with a stand-in for the browser; the browser cases
 // do not run in CI, these do.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
 import type { Device } from "../src/types";
@@ -18,7 +18,11 @@ describe("the browser's question at a press", () => {
   let asks = 0;
   let push: typeof import("../src/push");
 
+  // A first press starts a clock (`NOT_YET_MS`, see `tests/push-front.test.ts`): it is not left running past a case.
+  afterEach(() => vi.useRealTimers());
+
   beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const kept = new Map<string, string>();
     asks = 0;
     // A browser that says "not asked" and never answers its question.
@@ -75,8 +79,8 @@ describe("the browser's question at a press", () => {
 
 describe("the words that go with it", () => {
   it("not on yet is one sentence pair, with nothing about closing the page", () => {
-    expect(zh["notify.not_on_yet"]).toBe("还没开成。浏览器会弹出一个框问你，点允许才算开。");
-    expect(en["notify.not_on_yet"]).toBe("Not on yet. Your browser should ask for permission. Choose Allow to finish.");
+    expect(zh["notify.not_on_yet"]).toBe("还没开成。浏览器要是问你，点允许才算开。");
+    expect(en["notify.not_on_yet"]).toBe("Not on yet. If your browser asks, choose Allow to finish.");
     expect(Object.keys(zh)).not.toContain("notify.not_on_yet_reopen");
     expect(Object.keys(en)).not.toContain("notify.not_on_yet_reopen");
   });

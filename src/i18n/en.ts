@@ -456,8 +456,6 @@ export const en: Record<keyof typeof zh, string> = {
   // Two separate things (QA #111): the switch is the account's (all devices); what this browser allows is the device's.
   "notify.all": "On for your account (all your devices).",
   "notify.all_off": "Off for your account (all your devices).",
-  "notify.here_denied": "This device: the browser did not allow notifications, so nothing shows here.",
-  "notify.here_unsupported": "This device: this browser does not support notifications, so nothing shows here.",
   "notify.can": "This device can receive notifications.",
   "notify.not_yet": "Notifications are not turned on for this device yet.",
   "notify.unsupported": "This device cannot receive notifications: this browser does not support them.",
@@ -471,7 +469,7 @@ export const en: Record<keyof typeof zh, string> = {
   "notify.off_then_press": "Once it's on, come back here and choose Notify me.",
   "notify.got_it": "Got it",
   "notify.stays_off": "OK, notifications stay off on this device. To turn them on later, you'll need to do it in your browser settings.",
-  "notify.not_on_yet": "Not on yet. Your browser should ask for permission. Choose Allow to finish.",
+  "notify.not_on_yet": "Not on yet. If your browser asks, choose Allow to finish.",
   "notify.add_first": "On iPhone, add KeepEssence to your Home Screen first to get notifications.",
   "notify.add_first_ipad": "On iPad, add KeepEssence to your Home Screen first to get notifications.",
   "notify.too_old": "This iPhone's software is too old for notifications. Update to iOS 16.4 or later, then come back here.",

@@ -1,8 +1,14 @@
 // Notifications that were on for this device and stopped (work order of 2026-12-07).
 //
 // A device that had notifications on and does not get them any more is told so on whatever page the app opens: one thin
-// strip on the shell, and the same sentence with the same button in Notifications. The page never says "can receive"
-// for it. Someone who never had notifications on sees nothing and nothing is done for them; the page never brings up
+// strip on the shell, and the same sentence with the same button in Notifications. The Notifications page has no strip
+// (30 to 36): it says all of it itself, so a screen has the sentence once and the button once; the strip is not in
+// that page, nothing is written down or closed by going there, and on the next page the strip is what it would have
+// been. The page never says "can receive" for it.
+// What the browser says is looked at again each time the page is back at the front, and when the browser says its
+// permission changed (40 to 47): the sentences send the user to the browser's settings and tell them to come back here,
+// and the page they come back to is this one, still open. A look that finds what the last one found makes not one call.
+// What the user said last counts (48): "No thanks" while a hand-in is on its way is not wiped by it. Someone who never had notifications on sees nothing and nothing is done for them; the page never brings up
 // the browser's question by itself.
 //   - the browser says "not asked": the core is told to stop, once; the sentence and "Turn notifications back on". The
 //     press puts the browser's question, however often it was asked before;
@@ -12,7 +18,8 @@
 //     fails, the sentence and the button.
 // After a press: allowed and settled, "back on" for a few seconds; the user said no, one sentence that stays until it
 // is closed, and the shell does not bring it up again; the box closed (or never there), nothing the first time and one
-// sentence at the button from the second press on. The button never waits for the browser's answer.
+// sentence at the button from the second press on, or by itself once a first press has had no answer for three
+// seconds (49 to 51). The button never waits for the browser's answer.
 // The two words that close the strip: "Got it" puts it away while the browser goes on saying "not allowed"; "No
 // thanks" is a refusal: nothing is connected by itself any more, the core's row goes, and Notifications reads as for a
 // device that never had notifications on, until "Notify me" is pressed there.
@@ -22,7 +29,7 @@
 // Not here yet: the core saying that its last notification was refused (waits for the core and the contract).
 import { expect, test, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
 import { FAKE, reset, signIn } from "./helpers";
-import { BEFORE, CAN, KEY, NOT_YET, PUSH, STOPPED, answers, askedIn, before, count, did, flag, gives, heldBy, notifyMe, open, openQuietly, permit, rows, sentence, standIn, strip } from "./push-stand-in";
+import { BEFORE, CAN, KEY, NOT_YET, PUSH, STOPPED, answers, askedIn, awayAndBack, before, behind, count, did, flag, gives, heldBy, notifyMe, open, openQuietly, permit, reopen, rows, sentence, standIn, strip, tells } from "./push-stand-in";
 
 test.skip(!FAKE, "these rely on the fake's push row and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -32,8 +39,11 @@ const OFF = "这台设备的通知被关掉了。要在浏览器的设置里打�
 const OFF_AFTER = "打开之后回到这里，通知会自己接上。";
 const OFF_THEN_PRESS = "打开之后回到这里，点「通知我」。";
 const STAYS_OFF = "好，这台设备先不开通知。以后想开，要去浏览器的设置里打开。";
-const NOT_ON_YET = "还没开成。浏览器会弹出一个框问你，点允许才算开。";
+const NOT_ON_YET = "还没开成。浏览器要是问你，点允许才算开。";
 const NONE = { ask: 0, read: 0, subscribe: 0, unsubscribe: 0 };
+/** How long "back on" stays, and how long a first press waits for the browser's answer before "not on yet" is said by itself (`src/push.ts`; `tests/push-front.test.ts` holds the two to these numbers). */
+const BACK_MS = 4000;
+const NOT_YET_MS = 3000;
 
 const stripText = (page: Page) => page.getByTestId("notify-strip-text");
 const stripButton = (page: Page, name: string) => strip(page).getByRole("button", { name, exact: true });
@@ -69,6 +79,50 @@ async function backOnShell(page: Page) {
   await expect(strip(page).getByRole("button")).toHaveCount(0);
   await expect(strip(page)).toHaveCount(0);
 }
+/**
+ * From page to page by the app's own links, as a user goes: the app is not loaded again, so nothing of what a load does
+ * about notifications is done. `sameLoad` marks the load, `stillSameLoad` says whether the page is still that one.
+ */
+const sameLoad = (page: Page) => page.evaluate(() => void ((window as unknown as { __load?: number }).__load = 1));
+const stillSameLoad = (page: Page) => page.evaluate(() => (window as unknown as { __load?: number }).__load === 1);
+async function toSection(page: Page, section: "notify" | "rules") {
+  if (!new URL(page.url()).pathname.startsWith("/assistants")) await page.locator('.nav-entry[data-entry="assistants"]').click();
+  const tab = page.locator(`nav.tabs a[href="/assistants/${section}"]`);
+  await tab.click();
+  await expect(page).toHaveURL(new RegExp(`/assistants/${section}$`));
+  await expect(tab).toHaveAttribute("aria-current", /page|true/);
+  if (section === "notify") await expect(sentence(page)).toBeVisible();
+}
+/** To the Notifications page, which has no strip. */
+const toNotify = (page: Page) => toSection(page, "notify");
+/** To another section of the same settings (Rules), which has the strip like every other page. */
+const toRules = (page: Page) => toSection(page, "rules");
+/** To an address of the app without a load and without a link, as the browser's back and forward do. */
+const hop = (page: Page, to: string) =>
+  page.evaluate((address) => {
+    history.pushState(null, "", address);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, to);
+/**
+ * From now on, on this load: how often the page had a strip in it, and how often it had `text` on it, however briefly
+ * (a check made afterwards would not see what came and went between two looks).
+ */
+const watch = (page: Page, text: string) =>
+  page.evaluate((t) => {
+    const w = window as unknown as { __saw: { strip: number; text: number } };
+    w.__saw = { strip: 0, text: 0 };
+    const look = () => {
+      if (document.querySelector('[data-testid="notify-strip"]')) w.__saw.strip++;
+      if (document.body.innerText.includes(t)) w.__saw.text++;
+    };
+    look();
+    new MutationObserver(look).observe(document.body, { childList: true, subtree: true, characterData: true });
+  }, text);
+const saw = (page: Page) => page.evaluate(() => (window as unknown as { __saw: { strip: number; text: number } }).__saw);
+/** The height the strip tells the pages that fill the screen exactly; empty when no strip is drawn. */
+const stripHeight = (page: Page) => page.evaluate(() => document.documentElement.style.getPropertyValue("--strip-h"));
+/** What this browser wrote down about notifications that stopped. */
+const written = (page: Page) => page.evaluate(() => localStorage.getItem("ke.notify.broken"));
 /** A browser that had notifications on for this device, lost its subscription with its permission, and whose core still holds the row. */
 const stopped = (permission: "default" | "denied") => ({ permission, sub: false }) as const;
 
@@ -146,11 +200,12 @@ test("2. the same, and the user tells the browser no: the strip turns into one s
   expect(await did(page)).toEqual({ ...NONE, ask: 1 });
 });
 
-test("2b. the button pressed in Notifications, and the user tells the browser no: the sentence is said there, the strip goes at once; after Got it, where to turn them on, which has no word to close it", async ({ page, context }, info) => {
+test("2b. the button pressed in Notifications, which has no strip, and the user tells the browser no: the sentence is said there; after Got it, where to turn them on, which has no word to close it; the page gone to next has no strip either", async ({ page, context }, info) => {
   await before(page, context, stopped("default"));
   await openQuietly(page, "/assistants/notify");
   await expect(sentence(page)).toHaveText(STOPPED);
-  await expect(strip(page)).toHaveAttribute("data-says", "stopped");
+  await expect(strip(page)).toHaveCount(0);
+  await expect(reopen(page)).toHaveCount(1);
   await shot(page, info, "2b-settings-stopped");
   await answers(page, "denied");
   await device(page).getByRole("button", { name: "重新打开通知" }).click();
@@ -164,6 +219,8 @@ test("2b. the button pressed in Notifications, and the user tells the browser no
   await expect(sentence(page)).toHaveText(OFF);
   await expect(more(page)).toHaveText([OFF_AFTER]);
   await expect(device(page).getByRole("button")).toHaveCount(0);
+  // The user said no at a press: the shell does not bring it up, on a page that has the strip.
+  await toRules(page);
   await expect(strip(page)).toHaveCount(0);
 });
 
@@ -329,20 +386,23 @@ test("10. the strip hangs on the shell: it is the same strip from page to page; 
   expect(await did(page)).toEqual(NONE);
 });
 
-test("10b. the button pressed in Notifications, the strip still on the shell, and the browser's box answered with allow: on again, said there for a few seconds, and the strip goes", async ({ page, context }, info) => {
+test("10b. the button pressed in Notifications, which has no strip, and the browser's box answered with allow: on again, said there once for a few seconds; the page gone to next has no strip and says nothing", async ({ page, context }, info) => {
   await before(page, context, stopped("default"));
   await openQuietly(page, "/assistants/notify");
   await expect(sentence(page)).toHaveText(STOPPED);
-  await expect(stripText(page)).toHaveText(STOPPED);
+  await expect(strip(page)).toHaveCount(0);
   await answers(page, "granted");
   await device(page).getByRole("button", { name: "重新打开通知" }).click();
   await expect(sentence(page)).toHaveText(CAN);
   await expect(page.getByTestId("notify-back")).toHaveText(BACK);
-  await expect(strip(page)).toHaveCount(0);
+  await expect(page.getByText(BACK)).toHaveCount(1);
+  expect(await strip(page).count()).toBe(0);
   await shot(page, info, "10-settings-back-on");
   await expect(page.getByTestId("notify-back")).toHaveCount(0);
   await expect(sentence(page)).toHaveText(CAN);
   expect((await did(page)).ask).toBe(1);
+  await toRules(page);
+  await silentNow(page);
 });
 
 test("12. the browser's box is closed, or never comes up: nothing is said and the button stays; pressed again, the browser is asked again and one sentence takes the place of the strip's own, the two buttons staying; a third press, the same; the next opening says that notifications stopped, as before", async ({ page, context }, info) => {
@@ -385,7 +445,7 @@ test("12. the browser's box is closed, or never comes up: nothing is said and th
   expect((await did(page)).ask).toBe(4);
 });
 
-test("12b. the same in Notifications: the sentence is said there, at the button, and the strip on the shell stays as it was", async ({ page, context }, info) => {
+test("12b. the same in Notifications, which has no strip: the sentence is said there, at the button; on the page gone to next the strip is as it was, with its own sentence", async ({ page, context }, info) => {
   await before(page, context, stopped("default"));
   await openQuietly(page, "/assistants/notify");
   await answers(page, "default");
@@ -397,10 +457,14 @@ test("12b. the same in Notifications: the sentence is said there, at the button,
   await expect(device(page).getByTestId("notify-not-yet")).toHaveText(NOT_ON_YET);
   await expect(press).toBeEnabled();
   await expect(sentence(page)).toHaveText(STOPPED);
-  await expect(stripText(page)).toHaveText(STOPPED);
-  await expect(strip(page).getByRole("button")).toHaveCount(2);
+  await expect(strip(page)).toHaveCount(0);
+  await expect(reopen(page)).toHaveCount(1);
+  await expect(page.getByText(NOT_ON_YET)).toHaveCount(1);
   expect((await did(page)).ask).toBe(2);
   await shot(page, info, "12b-settings-not-on-yet");
+  await toRules(page);
+  await expect(stripText(page)).toHaveText(STOPPED);
+  await expect(strip(page).getByRole("button")).toHaveCount(2);
 });
 
 test("12c. the browser never answers its question (the box was put away, or waits in the address bar): the button can be pressed again at once; pressed again, the sentence; answered with allow much later, subscribed and handed in once each, back on, and the sentence is gone", async ({ page, context }) => {
@@ -447,17 +511,23 @@ test("12d. the question gives back not allowed and the browser goes on saying no
   await press.click();
   await expect(stripText(page)).toHaveText(NOT_ON_YET);
   await expect(page.getByText(STAYS_OFF)).toHaveCount(0);
-  // The next opening goes by what the browser says: not asked, so the strip is the one from before.
+  // The next opening goes by what the browser says: not asked, so the sentence is the one from before, in Notifications
+  // and on the strip of the page gone to next.
   await openQuietly(page, "/assistants/notify");
-  await expect(stripText(page)).toHaveText(STOPPED);
   await expect(sentence(page)).toHaveText(STOPPED);
+  await expect(strip(page)).toHaveCount(0);
+  await toRules(page);
+  await expect(stripText(page)).toHaveText(STOPPED);
 });
 
 test("12e. the browser's question is put within the press itself, on the strip and in Notifications alike: nothing is waited for before it", async ({ page, context }) => {
   await before(page, context, stopped("default"));
-  await openQuietly(page, "/assistants/notify");
+  await openQuietly(page, "/");
   await answers(page, "default");
   await stripButton(page, "重新打开通知").click();
+  await expect.poll(async () => (await did(page)).ask).toBe(1);
+  // The strip is not on the Notifications page: its button is pressed on the page before, the other one there.
+  await toNotify(page);
   await device(page).getByRole("button", { name: "重新打开通知" }).click();
   await expect.poll(async () => (await did(page)).ask).toBe(2);
   expect(await askedIn(page)).toEqual(["press", "press"]);
@@ -765,6 +835,716 @@ test("28. No thanks, then Notify me pressed and the browser's box closed: nothin
   await expect(stripText(page)).toHaveText(STOPPED);
 });
 
+// ---- No strip on the Notifications page (cto, 2026-12-07 17:44): that page says all of it itself.
+
+test("30. notifications stopped, and from a page that has the strip to the Notifications page: the strip is not in the page and takes no height, the column has the sentence once and the one button; nothing is written down, closed or told to the core; on the page gone to next the strip is back, the same", async ({ page, context }, info) => {
+  const { calls } = await before(page, context, stopped("default"));
+  await openQuietly(page, "/");
+  await sameLoad(page);
+  await expect(stripText(page)).toHaveText(STOPPED);
+  expect(await stripHeight(page)).toMatch(/^[1-9]\d*px$/);
+  const note = await written(page);
+  expect(note).not.toBeNull();
+
+  await toNotify(page);
+  await expect(strip(page)).toHaveCount(0);
+  expect(await page.locator(".notify-strip, [data-testid='notify-strip-text']").count()).toBe(0);
+  expect(await stripHeight(page)).toBe("");
+  await expect(sentence(page)).toHaveText(STOPPED);
+  await expect(page.getByText(STOPPED)).toHaveCount(1);
+  await expect(reopen(page)).toHaveCount(1);
+  await expect(device(page).getByRole("button")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "不用了" })).toHaveCount(0);
+  expect(await written(page)).toBe(note);
+  await shot(page, info, "30-notify-page-stopped");
+
+  await toRules(page);
+  await expect(strip(page)).toHaveAttribute("data-says", "stopped");
+  await expect(stripText(page)).toHaveText(STOPPED);
+  await expect(stripButton(page, "重新打开通知")).toBeVisible();
+  await expect(stripButton(page, "不用了")).toBeVisible();
+  expect(await stripHeight(page)).toMatch(/^[1-9]\d*px$/);
+  expect(await written(page)).toBe(note);
+  await shot(page, info, "30-rules-strip-back");
+  // One load all along: the core was told once, at the opening; the browser was asked nothing.
+  expect(await stillSameLoad(page)).toBe(true);
+  expect(calls).toEqual([`DELETE ${PUSH}`]);
+  expect(await did(page)).toEqual(NONE);
+});
+
+test("31. not allowed, and Got it not pressed: the Notifications page has no strip and says where to turn them on and what comes after, with no button; Got it was not pressed by going there: on the page gone to next the strip is still there, with Got it", async ({ page, context }, info) => {
+  const { calls } = await before(page, context, stopped("denied"));
+  await openQuietly(page, "/");
+  await sameLoad(page);
+  await expect(strip(page)).toHaveAttribute("data-says", "off");
+  const note = await written(page);
+
+  await toNotify(page);
+  await expect(strip(page)).toHaveCount(0);
+  expect(await stripHeight(page)).toBe("");
+  await expect(sentence(page)).toHaveText(OFF);
+  await expect(more(page)).toHaveText([OFF_AFTER]);
+  await expect(page.getByText(OFF_AFTER)).toHaveCount(1);
+  await expect(device(page).getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "知道了" })).toHaveCount(0);
+  await shot(page, info, "31-notify-page-off");
+
+  await toRules(page);
+  await expect(strip(page)).toHaveAttribute("data-says", "off");
+  await expect(stripText(page)).toHaveText(OFF + OFF_AFTER);
+  await expect(stripButton(page, "知道了")).toBeVisible();
+  expect(await written(page)).toBe(note);
+  expect((JSON.parse(note!) as { hushed?: boolean; declined?: boolean }).hushed).toBeUndefined();
+  expect(await stillSameLoad(page)).toBe(true);
+  expect(calls).toEqual([`DELETE ${PUSH}`]);
+  expect(await did(page)).toEqual(NONE);
+});
+
+test("32. the button pressed on the strip, the browser told no, and that sentence not closed: on the Notifications page it is said in the column, with Got it; going there closed nothing, so the page gone to next still has it on the strip; closed in the column, the page gone to next has no strip", async ({ page, context }, info) => {
+  await before(page, context, stopped("default"));
+  await openQuietly(page, "/");
+  await sameLoad(page);
+  await answers(page, "denied");
+  await stripButton(page, "重新打开通知").click();
+  await expect(stripText(page)).toHaveText(STAYS_OFF);
+
+  await toNotify(page);
+  await expect(strip(page)).toHaveCount(0);
+  await expect(sentence(page)).toHaveText(STAYS_OFF);
+  await expect(page.getByText(STAYS_OFF)).toHaveCount(1);
+  await expect(more(page)).toHaveCount(0);
+  await expect(device(page).getByRole("button")).toHaveCount(1);
+  await expect(device(page).getByRole("button", { name: "知道了" })).toBeVisible();
+  await shot(page, info, "32-notify-page-stays-off");
+
+  await toRules(page);
+  await expect(strip(page)).toHaveAttribute("data-says", "stays_off");
+  await expect(stripText(page)).toHaveText(STAYS_OFF);
+  await expect(stripButton(page, "知道了")).toBeVisible();
+
+  await toNotify(page);
+  await expect(sentence(page)).toHaveText(STAYS_OFF);
+  await device(page).getByRole("button", { name: "知道了" }).click();
+  await expect(sentence(page)).toHaveText(OFF);
+  await expect(more(page)).toHaveText([OFF_AFTER]);
+  await expect(device(page).getByRole("button")).toHaveCount(0);
+  await toRules(page);
+  await expect(strip(page)).toHaveCount(0);
+  expect(await page.getByText(STAYS_OFF).count()).toBe(0);
+  await shot(page, info, "32-rules-no-strip-after-got-it");
+  expect(await stillSameLoad(page)).toBe(true);
+  expect((await did(page)).ask).toBe(1);
+});
+
+test("33. the Notifications page is the one opened, the browser having said not allowed the time before and allowing now: connected by itself, and back on is said in the column, once, for a few seconds; no strip, then or after", async ({ page, context }, info) => {
+  const { calls, present } = await before(page, context, stopped("denied"));
+  await openQuietly(page, "/");
+  await expect(strip(page)).toHaveAttribute("data-says", "off");
+
+  // The user went and allowed them, as the second sentence said, and comes back to this very page.
+  await permit(page, "granted");
+  await open(page, "/assistants/notify");
+  const back = page.getByTestId("notify-back");
+  await expect(back).toHaveText(BACK);
+  await expect(device(page).getByTestId("notify-back")).toHaveCount(1);
+  await expect(page.getByText(BACK)).toHaveCount(1);
+  await expect(sentence(page)).toHaveText(CAN);
+  expect(await strip(page).count()).toBe(0);
+  expect(await stripHeight(page)).toBe("");
+  await expect(page.locator(".said")).toHaveCount(0);
+  await expect(device(page).getByRole("button")).toHaveCount(0);
+  await shot(page, info, "33-notify-page-back-on-by-itself");
+  expect(await did(page)).toMatchObject({ ask: 0, subscribe: 1 });
+  const held = (await heldBy(page))!;
+  expect(held.key).toBe(present);
+  expect(await rows(page)).toEqual([held.endpoint]);
+  expect(count(calls, `DELETE ${PUSH}`)).toBe(1);
+  // It stays a few seconds, then goes by itself; nothing comes up on the shell in its place.
+  await page.waitForTimeout(2000);
+  await expect(back).toHaveText(BACK);
+  await expect(back).toHaveCount(0);
+  expect(await strip(page).count()).toBe(0);
+  await expect(sentence(page)).toHaveText(CAN);
+  await toRules(page);
+  await silentNow(page);
+  // Said once: the next opening of the same page has nothing to say.
+  await open(page, "/assistants/notify");
+  await expect(sentence(page)).toHaveText(CAN);
+  await silentNow(page);
+});
+
+test("33b. the same, and the page is left within those few seconds: back on is over; it is not on the strip of the page gone to next, not for a moment, and it is not said again on coming back", async ({ page, context }) => {
+  await before(page, context, stopped("denied"));
+  await openQuietly(page, "/");
+  await permit(page, "granted");
+  await open(page, "/assistants/notify");
+  await sameLoad(page);
+  await expect(device(page).getByTestId("notify-back")).toHaveText(BACK);
+
+  await watch(page, BACK);
+  await toRules(page);
+  await silentNow(page);
+  expect((await saw(page)).strip).toBe(0);
+  await toNotify(page);
+  await expect(sentence(page)).toHaveText(CAN);
+  expect(await page.getByText(BACK).count()).toBe(0);
+  await page.waitForTimeout(300);
+  expect(await page.getByText(BACK).count()).toBe(0);
+  expect(await stillSameLoad(page)).toBe(true);
+});
+
+test("34. on a screen wide enough for the list and what is open beside it, the Notifications page ends where the screen ends: no height is kept back for a strip that is not there", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "desktop", "the two columns side by side are for a wide screen");
+  await before(page, context, stopped("default"));
+  await openQuietly(page, "/assistants/notify");
+  const box = () =>
+    page.locator(".split").evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const part = (name: string) => Math.round(el.querySelector(name)!.getBoundingClientRect().bottom);
+      // `top`: how far below the top of the main column the two begin (0 with nothing above them).
+      return { top: Math.round(r.top - el.closest("main")!.getBoundingClientRect().top), bottom: Math.round(r.bottom), list: part(".split-list"), panel: part(".split-panel"), screen: window.innerHeight, over: document.documentElement.scrollHeight - window.innerHeight };
+    });
+  await expect(strip(page)).toHaveCount(0);
+  expect(await stripHeight(page)).toBe("");
+  const here = await box();
+  expect(here).toEqual({ top: 0, bottom: here.screen, list: here.screen, panel: here.screen, screen: here.screen, over: 0 });
+  await shot(page, info, "34-notify-page-wide");
+
+  // A page with the strip: the two columns begin under it and still end where the screen ends.
+  await toRules(page);
+  await expect(stripText(page)).toHaveText(STOPPED);
+  const tall = await strip(page).evaluate((el) => Math.round(el.getBoundingClientRect().height));
+  expect(tall).toBeGreaterThan(0);
+  expect(await box()).toEqual({ ...here, top: tall });
+  // And back to Notifications: the whole screen again.
+  await toNotify(page);
+  await expect(strip(page)).toHaveCount(0);
+  expect(await box()).toEqual(here);
+});
+
+test("35. the strip's button pressed twice and the browser's box closed both times: on the Notifications page not on yet is said in the column, at its one button; the page gone to next still has it on the strip", async ({ page, context }, info) => {
+  await before(page, context, stopped("default"));
+  await openQuietly(page, "/");
+  await sameLoad(page);
+  await answers(page, "default");
+  const press = stripButton(page, "重新打开通知");
+  await press.click();
+  await press.click();
+  await expect(stripText(page)).toHaveText(NOT_ON_YET);
+
+  await toNotify(page);
+  await expect(strip(page)).toHaveCount(0);
+  await expect(sentence(page)).toHaveText(STOPPED);
+  await expect(device(page).getByTestId("notify-not-yet")).toHaveText(NOT_ON_YET);
+  await expect(page.getByText(NOT_ON_YET)).toHaveCount(1);
+  await expect(reopen(page)).toHaveCount(1);
+  await expect(device(page).getByRole("button")).toHaveCount(1);
+  await shot(page, info, "35-notify-page-not-on-yet");
+
+  await toRules(page);
+  await expect(stripText(page)).toHaveText(NOT_ON_YET);
+  await expect(strip(page).getByRole("button")).toHaveCount(2);
+  expect(await stillSameLoad(page)).toBe(true);
+  expect((await did(page)).ask).toBe(2);
+});
+
+test("36. the strip's button pressed and the browser's box answered with allow, then to the Notifications page within those few seconds: back on is said in the column, in one place; the page left again within them, it is on no strip and is not said again on coming back", async ({ page, context }) => {
+  await before(page, context, stopped("default"));
+  await openQuietly(page, "/");
+  await sameLoad(page);
+  await answers(page, "granted");
+  await stripButton(page, "重新打开通知").click();
+  await expect(stripText(page)).toHaveText(BACK);
+
+  await hop(page, "/assistants/notify");
+  await expect(device(page).getByTestId("notify-back")).toHaveText(BACK);
+  await expect(page.getByText(BACK)).toHaveCount(1);
+  expect(await strip(page).count()).toBe(0);
+  await expect(sentence(page)).toHaveText(CAN);
+  // Said here, it is over when the page is left: not on the strip of the page gone to next, and not again on coming back.
+  await watch(page, BACK);
+  await toRules(page);
+  await silentNow(page);
+  expect((await saw(page)).strip).toBe(0);
+  await toNotify(page);
+  await expect(sentence(page)).toHaveText(CAN);
+  expect(await page.getByText(BACK).count()).toBe(0);
+  expect(await stillSameLoad(page)).toBe(true);
+  expect((await did(page)).ask).toBe(1);
+});
+
+test("37. the sentence about having told the browser no, not closed, is taken to the Notifications page; the user then allows them in the browser's settings and is back at the front: connected by itself, and only back on is said; the old sentence and its Got it are gone", async ({ page, context }, info) => {
+  const { calls } = await before(page, context, stopped("default"));
+  await openQuietly(page, "/");
+  await sameLoad(page);
+  await answers(page, "denied");
+  await stripButton(page, "重新打开通知").click();
+  await expect(stripText(page)).toHaveText(STAYS_OFF);
+  await toNotify(page);
+  await expect(sentence(page)).toHaveText(STAYS_OFF);
+  await expect(device(page).getByRole("button", { name: "知道了" })).toBeVisible();
+
+  await permit(page, "granted");
+  await awayAndBack(page);
+  await expect(device(page).getByTestId("notify-back")).toHaveText(BACK);
+  await expect(sentence(page)).toHaveText(CAN);
+  expect(await page.getByText(STAYS_OFF).count()).toBe(0);
+  await expect(page.getByText(BACK)).toHaveCount(1);
+  await expect(device(page).getByRole("button")).toHaveCount(0);
+  await expect(more(page)).toHaveCount(0);
+  expect(await strip(page).count()).toBe(0);
+  await shot(page, info, "37-notify-page-only-back-on");
+  expect(await did(page)).toMatchObject({ ask: 1, subscribe: 1, unsubscribe: 0 });
+  expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+  expect(await rows(page)).toEqual([(await heldBy(page))!.endpoint]);
+  await expect(page.getByTestId("notify-back")).toHaveCount(0);
+  await expect(sentence(page)).toHaveText(CAN);
+  await toRules(page);
+  await silentNow(page);
+  expect(await stillSameLoad(page)).toBe(true);
+});
+
+test("38. that sentence closed with Got it on the strip: on the Notifications page it is not said again; the column says where to turn them on, which has no word to close it", async ({ page, context }) => {
+  await before(page, context, stopped("default"));
+  await openQuietly(page, "/");
+  await sameLoad(page);
+  await answers(page, "denied");
+  await stripButton(page, "重新打开通知").click();
+  await expect(stripText(page)).toHaveText(STAYS_OFF);
+  await stripButton(page, "知道了").click();
+  await expect(strip(page)).toHaveCount(0);
+
+  await toNotify(page);
+  await expect(sentence(page)).toHaveText(OFF);
+  await expect(more(page)).toHaveText([OFF_AFTER]);
+  expect(await page.getByText(STAYS_OFF).count()).toBe(0);
+  await expect(device(page).getByRole("button")).toHaveCount(0);
+  await toRules(page);
+  await expect(strip(page)).toHaveCount(0);
+  expect(await stillSameLoad(page)).toBe(true);
+});
+
+// ---- What the browser says is looked at again when the page is back at the front (cto, 2026-12-07 17:48).
+
+for (const who of ["never had them on", "said No thanks"] as const) {
+  test(`40. a device that ${who}, the browser not allowing them, on the Notifications page; allowed in the browser's settings and back at the front: not turned on yet, with Notify me, and not one call`, async ({ page, context }) => {
+    const { calls } = await before(page, context, who === "never had them on" ? { permission: "denied", row: false, sub: false } : stopped("default"));
+    if (who === "said No thanks") {
+      await openQuietly(page, "/");
+      await stripButton(page, "不用了").click();
+      await expect(strip(page)).toHaveCount(0);
+      await settled(page);
+      await permit(page, "denied");
+    }
+    await openQuietly(page, "/assistants/notify");
+    await sameLoad(page);
+    await expect(sentence(page)).toHaveText(OFF);
+    await expect(more(page)).toHaveText([OFF_THEN_PRESS]);
+    await expect(device(page).getByRole("button")).toHaveCount(0);
+    const sofar = { did: await did(page), calls: calls.length };
+
+    await permit(page, "granted");
+    await awayAndBack(page);
+    await expect(sentence(page)).toHaveText(NOT_YET);
+    await expect(notifyMe(page)).toBeVisible();
+    await expect(device(page).getByRole("button")).toHaveCount(1);
+    await expect(more(page)).toHaveCount(0);
+    expect(await page.getByText(BACK).count()).toBe(0);
+    expect(await did(page)).toEqual(sofar.did);
+    expect(calls.length).toBe(sofar.calls);
+    // And not allowed again: the two sentences from before, still without a call.
+    await permit(page, "denied");
+    await awayAndBack(page);
+    await expect(sentence(page)).toHaveText(OFF);
+    await expect(more(page)).toHaveText([OFF_THEN_PRESS]);
+    expect(await did(page)).toEqual(sofar.did);
+    expect(calls.length).toBe(sofar.calls);
+    await toRules(page);
+    await expect(strip(page)).toHaveCount(0);
+    expect(await stillSameLoad(page)).toBe(true);
+  });
+}
+
+test("41. had them on, the browser not allowing them, on a page with the strip; allowed in the browser's settings and back at the front: subscribed and handed in once each, and back on for a few seconds; away and back once more: not one call, and it is not said again", async ({ page, context }, info) => {
+  const { calls, present } = await before(page, context, stopped("denied"));
+  await openQuietly(page, "/");
+  await sameLoad(page);
+  await expect(strip(page)).toHaveAttribute("data-says", "off");
+  await expect(stripText(page)).toHaveText(OFF + OFF_AFTER);
+
+  await permit(page, "granted");
+  await awayAndBack(page);
+  await expect(strip(page)).toHaveAttribute("data-says", "back");
+  await expect(stripText(page)).toHaveText(BACK);
+  await expect(strip(page).getByRole("button")).toHaveCount(0);
+  await shot(page, info, "41-back-on-at-the-front");
+  expect(await did(page)).toMatchObject({ ask: 0, subscribe: 1, unsubscribe: 0 });
+  expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+  expect(count(calls, `DELETE ${PUSH}`)).toBe(1);
+  const held = (await heldBy(page))!;
+  expect(held.key).toBe(present);
+  expect(await rows(page)).toEqual([held.endpoint]);
+  await expect(strip(page)).toHaveCount(0);
+
+  const sofar = { did: await did(page), calls: calls.length };
+  await awayAndBack(page);
+  await silentNow(page);
+  expect(await did(page)).toEqual(sofar.did);
+  expect(calls.length).toBe(sofar.calls);
+  expect(await stillSameLoad(page)).toBe(true);
+  // The page that says how the device is agrees.
+  await toNotify(page);
+  await expect(sentence(page)).toHaveText(CAN);
+  expect(await page.getByText(BACK).count()).toBe(0);
+});
+
+test("42. the same on the Notifications page: back on is said in the column, with can receive, and there is no strip", async ({ page, context }, info) => {
+  const { calls } = await before(page, context, stopped("denied"));
+  await openQuietly(page, "/assistants/notify");
+  await sameLoad(page);
+  await expect(sentence(page)).toHaveText(OFF);
+  await expect(more(page)).toHaveText([OFF_AFTER]);
+
+  await permit(page, "granted");
+  await awayAndBack(page);
+  await expect(device(page).getByTestId("notify-back")).toHaveText(BACK);
+  await expect(sentence(page)).toHaveText(CAN);
+  await expect(page.getByText(BACK)).toHaveCount(1);
+  await expect(more(page)).toHaveCount(0);
+  await expect(device(page).getByRole("button")).toHaveCount(0);
+  expect(await strip(page).count()).toBe(0);
+  expect(await stripHeight(page)).toBe("");
+  await shot(page, info, "42-notify-page-back-on-at-the-front");
+  expect(await did(page)).toMatchObject({ ask: 0, subscribe: 1, unsubscribe: 0 });
+  expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+  expect(await rows(page)).toEqual([(await heldBy(page))!.endpoint]);
+  await expect(page.getByTestId("notify-back")).toHaveCount(0);
+  await expect(sentence(page)).toHaveText(CAN);
+  expect(await stillSameLoad(page)).toBe(true);
+});
+
+test("43. the same, and the hand-in fails: the strip says that notifications stopped, with the button, and nothing says back on", async ({ page, context }) => {
+  const { calls } = await before(page, context, stopped("denied"));
+  await openQuietly(page, "/");
+  await sameLoad(page);
+  await expect(strip(page)).toHaveAttribute("data-says", "off");
+  await handInFails(context);
+  await watch(page, BACK);
+
+  await permit(page, "granted");
+  await awayAndBack(page);
+  await expect(strip(page)).toHaveAttribute("data-says", "stopped");
+  await expect(stripText(page)).toHaveText(STOPPED);
+  await expect(stripButton(page, "重新打开通知")).toBeVisible();
+  await expect(stripButton(page, "不用了")).toBeVisible();
+  await expect(page.locator(".said")).toHaveCount(0);
+  expect((await saw(page)).text).toBe(0);
+  expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+  expect(await rows(page)).toEqual([]);
+  // The press, with the core back, puts it right.
+  await context.unroute(`**${PUSH}`);
+  await stripButton(page, "重新打开通知").click();
+  await expect(stripText(page)).toHaveText(BACK);
+  expect(await rows(page)).toEqual([(await heldBy(page))!.endpoint]);
+  expect((await did(page)).ask).toBe(0);
+  expect(await stillSameLoad(page)).toBe(true);
+});
+
+test("44. not allowed, and Got it on the strip; the browser then says not asked, and the page is back at the front: the strip says that notifications stopped, with the button; the core is not told again", async ({ page, context }) => {
+  const { calls } = await before(page, context, stopped("denied"));
+  await openQuietly(page, "/");
+  await sameLoad(page);
+  await stripButton(page, "知道了").click();
+  await expect(strip(page)).toHaveCount(0);
+
+  await permit(page, "default");
+  await awayAndBack(page);
+  await expect(strip(page)).toHaveAttribute("data-says", "stopped");
+  await expect(stripText(page)).toHaveText(STOPPED);
+  await expect(stripButton(page, "重新打开通知")).toBeVisible();
+  await expect(stripButton(page, "不用了")).toBeVisible();
+  expect(calls).toEqual([`DELETE ${PUSH}`]);
+  expect(await did(page)).toEqual(NONE);
+  expect(await stillSameLoad(page)).toBe(true);
+});
+
+for (const [what, start] of [
+  ["notifications on and working", {}],
+  ["notifications stopped and the browser not allowing them", stopped("denied")],
+] as const) {
+  test(`45. ${what}, and what the browser says does not change: away and back five times makes not one call, and nothing on the screen moves`, async ({ page, context }) => {
+    const { calls } = await before(page, context, start);
+    await (what.startsWith("notifications on") ? open(page, "/") : openQuietly(page, "/"));
+    await expect(page.getByTestId("inbox-open")).toBeVisible();
+    await sameLoad(page);
+    const had = await strip(page).count();
+    if (had) await strip(page).evaluate((el) => el.setAttribute("data-seen", "1"));
+    await watch(page, BACK);
+    const sofar = { did: await did(page), calls: calls.length };
+    for (let n = 0; n < 5; n++) await awayAndBack(page);
+    // The browser says so itself as well, with nothing changed: still nothing.
+    await tells(page);
+    await page.waitForTimeout(300);
+    await settled(page);
+    expect(await did(page)).toEqual(sofar.did);
+    expect(calls.length).toBe(sofar.calls);
+    expect(await strip(page).count()).toBe(had);
+    if (had) await expect(strip(page)).toHaveAttribute("data-seen", "1");
+    expect((await saw(page)).text).toBe(0);
+    expect(await stillSameLoad(page)).toBe(true);
+  });
+}
+
+for (const first of ["the browser's own word of the change", "the question's answer"] as const) {
+  test(`46. the question put twice and left unanswered (the box was put away), then answered with allow, and the browser says its permission changed as well, ${first} coming first: subscribed and handed in once each, back on said once`, async ({ page, context }) => {
+    const { calls } = await before(page, context, stopped("default"));
+    await openQuietly(page, "/");
+    await flag(page, "hold", true);
+    const press = stripButton(page, "重新打开通知");
+    await press.click();
+    await press.click();
+    await expect(stripText(page)).toHaveText(NOT_ON_YET);
+    expect(count(calls, `PUT ${PUSH}`)).toBe(0);
+
+    if (first === "the question's answer") {
+      await answers(page, "granted");
+      await flag(page, "hold", false);
+      await expect(stripText(page)).toHaveText(BACK);
+      await tells(page);
+    } else {
+      // The browser allows them now and says so; the questions give back only afterwards.
+      await permit(page, "granted");
+      await tells(page);
+      await expect(stripText(page)).toHaveText(BACK);
+      await flag(page, "hold", false);
+    }
+    await expect(page.getByText(NOT_ON_YET)).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await settled(page);
+    expect(await did(page)).toMatchObject({ ask: 2, subscribe: 1, unsubscribe: 0 });
+    expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+    expect(await rows(page)).toEqual([(await heldBy(page))!.endpoint]);
+    await expect(strip(page)).toHaveCount(0);
+    await expect(page.locator(".said")).toHaveCount(0);
+  });
+}
+
+test("46b. the question left unanswered, the browser then says not allowed and says so itself, and that sentence is closed with Got it; the question gives back afterwards: the sentence does not come back", async ({ page, context }) => {
+  await before(page, context, stopped("default"));
+  await openQuietly(page, "/");
+  await flag(page, "hold", true);
+  await stripButton(page, "重新打开通知").click();
+  await expect.poll(async () => (await did(page)).ask).toBe(1);
+
+  await permit(page, "denied");
+  await tells(page);
+  await expect(stripText(page)).toHaveText(STAYS_OFF);
+  await stripButton(page, "知道了").click();
+  await expect(strip(page)).toHaveCount(0);
+  await watch(page, STAYS_OFF);
+  await flag(page, "hold", false);
+  await page.waitForTimeout(500);
+  expect(await strip(page).count()).toBe(0);
+  expect((await saw(page)).text).toBe(0);
+});
+
+test("47. the browser says its permission changed while the page is behind something else: nothing is done until the page is back at the front, then once", async ({ page, context }) => {
+  const { calls } = await before(page, context, stopped("denied"));
+  await openQuietly(page, "/");
+  await expect(strip(page)).toHaveAttribute("data-says", "off");
+  const sofar = { did: await did(page), calls: calls.length };
+
+  await behind(page, true);
+  await permit(page, "granted");
+  await tells(page);
+  await page.waitForTimeout(400);
+  await settled(page);
+  expect(await did(page)).toEqual(sofar.did);
+  expect(calls.length).toBe(sofar.calls);
+  await expect(strip(page)).toHaveAttribute("data-says", "off");
+
+  await behind(page, false);
+  await expect(stripText(page)).toHaveText(BACK);
+  await page.waitForTimeout(300);
+  await settled(page);
+  expect(await did(page)).toMatchObject({ ask: 0, subscribe: 1 });
+  expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+});
+
+// ---- What the user said last counts (cto, 2026-12-07 18:26).
+
+test("48. Turn notifications back on is pressed and, while the subscription is being handed in, No thanks: the refusal stands; the row just handed in is removed again, nothing says back on, and the next openings neither subscribe nor hand in", async ({ page, context }) => {
+  const { calls } = await before(page, context, stopped("default"));
+  // A hand-in is on its way for a while.
+  await context.route(`**${PUSH}`, async (route) => {
+    if (route.request().method() === "PUT") await new Promise((done) => setTimeout(done, 1500));
+    await route.continue();
+  });
+  await openQuietly(page, "/");
+  await answers(page, "granted");
+  await watch(page, BACK);
+  const press = stripButton(page, "重新打开通知");
+  await press.click();
+  await expect(press).toHaveAttribute("aria-busy", "true");
+  await expect.poll(() => count(calls, `PUT ${PUSH}`)).toBe(1);
+  await stripButton(page, "不用了").click();
+  await expect(strip(page)).toHaveCount(0);
+
+  // The hand-in gets through; what was handed in is removed again, under the same lock.
+  await page.waitForTimeout(1800);
+  await settled(page);
+  expect(await rows(page)).toEqual([]);
+  expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+  // Told to stop twice in all: at the opening (the browser said "not asked"), and for the refusal.
+  expect(count(calls, `DELETE ${PUSH}`)).toBe(2);
+  expect(await strip(page).count()).toBe(0);
+  expect((await saw(page)).text).toBe(0);
+  await expect(page.locator(".said")).toHaveCount(0);
+  expect(JSON.parse((await written(page))!)).toMatchObject({ declined: true, told: true });
+
+  await context.unroute(`**${PUSH}`);
+  const sofar = { did: await did(page), calls: calls.length };
+  await openQuietly(page, "/");
+  await expect(strip(page)).toHaveCount(0);
+  await openQuietly(page, "/assistants/notify");
+  await expect(sentence(page)).toHaveText(NOT_YET);
+  await expect(notifyMe(page)).toBeVisible();
+  expect(await did(page)).toEqual(sofar.did);
+  expect(calls.length).toBe(sofar.calls);
+});
+
+// ---- A browser that does not answer its question (cto, 2026-12-07 17:53; user experience, 18:40): the page is not
+// left waiting, and a first press that got no answer for three seconds says so by itself.
+
+const BUTTONS = ["Turn notifications back on, on the strip", "Turn notifications back on, in Notifications", "Notify me, in Notifications, for a device that never had them on"] as const;
+/** One of the three buttons that put the browser's question, on the page it is on: the button, and where "not on yet" is said for it. */
+async function atButton(page: Page, context: BrowserContext, which: (typeof BUTTONS)[number]) {
+  const never = which.startsWith("Notify me");
+  const onStrip = which.endsWith("on the strip");
+  const { calls } = await before(page, context, never ? { permission: "default", row: false, sub: false } : stopped("default"));
+  await openQuietly(page, onStrip ? "/" : "/assistants/notify");
+  await sameLoad(page);
+  const press = onStrip ? stripButton(page, "重新打开通知") : never ? notifyMe(page) : device(page).getByRole("button", { name: "重新打开通知" });
+  const said = onStrip ? stripText(page) : device(page).getByTestId("notify-not-yet");
+  return { calls, never, onStrip, press, said, waits: page.locator('[aria-busy="true"]') };
+}
+
+for (const which of BUTTONS) {
+  test(`49. the browser never answers its question; ${which}: after the press the button can be pressed and nothing on the page waits; three seconds on, not on yet is said where the button is, and stays: over a second press, past the few seconds of back on, over a walk to another page and back, and over a third press; nothing is subscribed or handed in`, async ({ page, context }) => {
+    const { calls, onStrip, press, said, waits } = await atButton(page, context, which);
+    await flag(page, "hold", true);
+    const sofar = { did: await did(page), calls: calls.length };
+
+    const pressed = Date.now();
+    await press.click();
+    await expect.poll(async () => (await did(page)).ask).toBe(1);
+    await expect(press).toBeEnabled();
+    await expect(waits).toHaveCount(0);
+    expect(await page.getByText(NOT_ON_YET).count()).toBe(0);
+    // Not before the three seconds are over: nothing is said two seconds after the press.
+    await page.waitForTimeout(Math.max(0, pressed + NOT_YET_MS - 1000 - Date.now()));
+    expect(await page.getByText(NOT_ON_YET).count()).toBe(0);
+    // Then, by itself, where the button is.
+    await expect(said).toHaveText(NOT_ON_YET);
+    expect(Date.now() - pressed).toBeGreaterThanOrEqual(NOT_YET_MS - 100);
+    await expect(page.getByText(NOT_ON_YET)).toHaveCount(1);
+    await expect(press).toBeEnabled();
+    await expect(waits).toHaveCount(0);
+
+    await press.click();
+    await expect.poll(async () => (await did(page)).ask).toBe(2);
+    await expect(said).toHaveText(NOT_ON_YET);
+    await expect(page.getByText(NOT_ON_YET)).toHaveCount(1);
+    await expect(press).toBeEnabled();
+    await expect(waits).toHaveCount(0);
+    if (onStrip) {
+      await expect(strip(page).getByRole("button")).toHaveCount(2);
+      await expect(stripButton(page, "不用了")).toBeEnabled();
+    } else await expect(device(page).getByRole("button")).toHaveCount(1);
+
+    // It has no clock of its own: a second longer than "back on" would stay, it is still there.
+    await page.waitForTimeout(BACK_MS + 1000);
+    await expect(said).toHaveText(NOT_ON_YET);
+    await expect(press).toBeEnabled();
+
+    // To another page and back, without a load.
+    if (onStrip) {
+      await page.locator('.nav-entry[data-entry="digest"]').click();
+      await expect(page).toHaveURL(/\/digest/);
+      await expect(said).toHaveText(NOT_ON_YET);
+      await page.locator('.nav-entry[data-entry="today"]').click();
+      await expect(page.getByTestId("inbox-open")).toBeVisible();
+    } else {
+      await toRules(page);
+      await toNotify(page);
+    }
+    await expect(said).toHaveText(NOT_ON_YET);
+    await expect(press).toBeEnabled();
+    await expect(waits).toHaveCount(0);
+
+    await press.click();
+    await expect.poll(async () => (await did(page)).ask).toBe(3);
+    await expect(said).toHaveText(NOT_ON_YET);
+    await expect(press).toBeEnabled();
+    await expect(waits).toHaveCount(0);
+
+    expect(await did(page)).toEqual({ ...sofar.did, ask: 3 });
+    expect(count(calls, `PUT ${PUSH}`)).toBe(0);
+    expect(calls.length).toBe(sofar.calls);
+    expect(await stillSameLoad(page)).toBe(true);
+  });
+
+  for (const answer of ["granted", "denied"] as const) {
+    test(`50. the browser answers ${answer === "granted" ? "allow" : "not allowed"} within the three seconds; ${which}: not on yet is never said, and what the answer comes to is said as before`, async ({ page, context }) => {
+      const { never, onStrip, press } = await atButton(page, context, which);
+      await flag(page, "hold", true);
+      await watch(page, NOT_ON_YET);
+      await press.click();
+      await expect.poll(async () => (await did(page)).ask).toBe(1);
+      await page.waitForTimeout(1000);
+      await answers(page, answer);
+      await flag(page, "hold", false);
+
+      if (answer === "granted") {
+        if (onStrip) await expect(stripText(page)).toHaveText(BACK);
+        else await expect(sentence(page)).toHaveText(CAN);
+        if (!onStrip && !never) await expect(device(page).getByTestId("notify-back")).toHaveText(BACK);
+      } else if (onStrip) await expect(stripText(page)).toHaveText(STAYS_OFF);
+      else await expect(sentence(page)).toHaveText(never ? OFF : STAYS_OFF);
+      // Past the three seconds, and a while more: it was never said.
+      await page.waitForTimeout(NOT_YET_MS);
+      expect((await saw(page)).text).toBe(0);
+      expect((await did(page)).ask).toBe(1);
+    });
+  }
+
+  test(`51. three seconds without an answer, not on yet is said, and the browser then answers allow; ${which}: the sentence goes at that moment, while the subscription is still being handed in, and what comes of it is said as before`, async ({ page, context }) => {
+    const { calls, never, onStrip, press, said, waits } = await atButton(page, context, which);
+    // A hand-in is on its way for a while.
+    await context.route(`**${PUSH}`, async (route) => {
+      if (route.request().method() === "PUT") await new Promise((done) => setTimeout(done, 1500));
+      await route.continue();
+    });
+    await flag(page, "hold", true);
+    await press.click();
+    await expect(said).toHaveText(NOT_ON_YET);
+
+    await answers(page, "granted");
+    await flag(page, "hold", false);
+    await expect(waits).toHaveCount(1);
+    expect(await page.getByText(NOT_ON_YET).count()).toBe(0);
+    await expect.poll(() => count(calls, `PUT ${PUSH}`)).toBe(1);
+    expect(await page.getByText(NOT_ON_YET).count()).toBe(0);
+    if (onStrip) await expect(stripText(page)).toHaveText(BACK);
+    else await expect(sentence(page)).toHaveText(CAN);
+    if (!onStrip && !never) await expect(device(page).getByTestId("notify-back")).toHaveText(BACK);
+    await expect(waits).toHaveCount(0);
+    expect(await page.getByText(NOT_ON_YET).count()).toBe(0);
+    expect(await did(page)).toMatchObject({ ask: 1, subscribe: 1 });
+    expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+  });
+}
+
 test.describe("a browser whose language is neither Chinese nor English", () => {
   test.use({ locale: "ja-JP" });
   test("14. not allowed: the first and the last sentence, nothing between", async ({ page, context }) => {
@@ -798,7 +1578,7 @@ test("15. in English: the sentences stand apart, and the buttons are the ones us
   await press.click();
   await expect(press).toBeEnabled();
   await press.click();
-  await expect(stripText(page)).toHaveText("Not on yet. Your browser should ask for permission. Choose Allow to finish.");
+  await expect(stripText(page)).toHaveText("Not on yet. If your browser asks, choose Allow to finish.");
   await answers(page, "denied");
   await press.click();
   await expect(stripText(page)).toHaveText("OK, notifications stay off on this device. To turn them on later, you'll need to do it in your browser settings.");
@@ -870,7 +1650,8 @@ for (const system of ["16_4", "18_6"]) {
       await iphoneWithout(context, true);
       await signIn(page, "/assistants/notify");
       await expect(sentence(page)).toHaveText("这台设备收不到通知：这个浏览器不支持。");
-      await expect(page.getByTestId("notify-here")).toHaveText("本设备：这个浏览器不支持通知，这里收不到。");
+      await expect(page.getByTestId("notify-here")).toHaveCount(0);
+      await expect(page.getByText("这个浏览器不支持")).toHaveCount(1);
       await expect(page.getByText(TOO_OLD)).toHaveCount(0);
       await expect(page.getByText(TOO_OLD_TODAY)).toHaveCount(0);
       await expect(page.getByText("主屏幕")).toHaveCount(0);
@@ -924,7 +1705,8 @@ test.describe("a browser that gives a Mac's name, without notifications, in a br
     await iphoneWithout(context, false, 0);
     await signIn(page, "/assistants/notify");
     await expect(sentence(page)).toHaveText("这台设备收不到通知：这个浏览器不支持。");
-    await expect(page.getByTestId("notify-here")).toHaveText("本设备：这个浏览器不支持通知，这里收不到。");
+    await expect(page.getByTestId("notify-here")).toHaveCount(0);
+    await expect(page.getByText("这个浏览器不支持")).toHaveCount(1);
     await expect(page.getByText("主屏幕")).toHaveCount(0);
   });
 

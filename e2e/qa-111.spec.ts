@@ -5,12 +5,17 @@
 //    "On" came out as "O" over "n" at 1440 and 360 px (not at 1280), "Off" lost its "f" at 360 px.
 //    A test of the phone widths alone misses the desktop failure, and one at 1280 alone misses both.
 // 2. The switch is the account's (all devices) and the browser's permission is this device's: a
-//    browser that did not allow notifications does not turn the switch off, and the page says so in
-//    a sentence of its own right after the one about the account.
+//    browser that did not allow notifications does not turn the switch off, and the page says that
+//    this device gets none. It said so in a sentence of its own right after the one about the
+//    account, and again under "This device"; since 2026-12-07 (cto 17:48, user experience) it
+//    says it once, under "This device", which also says where to turn them on. The same for a
+//    browser without notifications. What the ticket asked for must not be lost: that sentence and
+//    the switch are on one screen as the page opens, and nothing stands between the two but the
+//    heading of the part it is in.
 //
 // Only simulated permission (the page's Notification.permission and requestPermission are replaced
 // before it loads): nothing asks the browser, registers a push, or sends a notification.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { FAKE, reset, signIn, state } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed");
@@ -118,35 +123,79 @@ const SCOPE = {
   en: { on: "On for your account (all your devices).", off: "Off for your account (all your devices)." },
   zh: { on: "账户里开着，对你所有设备生效。", off: "账户里关着，对你所有设备生效。" },
 };
-const HERE = {
-  en: { denied: "This device: the browser did not allow notifications, so nothing shows here.", unsupported: "This device: this browser does not support notifications, so nothing shows here." },
-  zh: { denied: "本设备：浏览器没允许通知，这里收不到。", unsupported: "本设备：这个浏览器不支持通知，这里收不到。" },
+/** What "This device" says for a browser without notifications. */
+const NONE = { en: "This device cannot receive notifications: this browser does not support them.", zh: "这台设备收不到通知：这个浏览器不支持。" };
+const THIS = { en: "This device", zh: "这台设备" };
+/**
+ * The switch and the sentence about this device, as the page opens (nothing scrolled): where each ends on the screen,
+ * how far below the switch the sentence begins, and what the page has between the two, in the order it is read.
+ */
+const nextToSwitch = (page: Page) =>
+  page.evaluate(() => {
+    const sw = document.querySelector<HTMLElement>('[role="switch"]')!;
+    const sentence = document.querySelector<HTMLElement>('[data-testid="notify-state"]')!;
+    const between: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>("main h1, main h2, main h3, main p, main button, main a")) {
+      const after = sw.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING;
+      const before = sentence.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING;
+      if (after && before && !sw.contains(el) && !el.contains(sentence) && el.offsetParent !== null) between.push((el.textContent ?? "").trim());
+    }
+    const a = sw.getBoundingClientRect();
+    const b = sentence.getBoundingClientRect();
+    return { scrolled: Math.round(window.scrollY), screen: window.innerHeight, switchEnds: Math.round(a.bottom), sentenceEnds: Math.round(b.bottom), below: Math.round(b.top - a.bottom), beside: b.left >= a.right - 1 || b.top < a.bottom, between };
+  });
+/** What "This device" says when the browser does not allow notifications, for a device that never had them on: where they are turned on, and what to do then. */
+const OFF = {
+  en: ["Notifications are turned off on this device. You'll need to turn them on in your browser settings — we can't do it from here.", "Once it's on, come back here and choose Notify me."],
+  zh: ["这台设备的通知被关掉了。要在浏览器的设置里打开，这里替你开不了。", "打开之后回到这里，点「通知我」。"],
+};
+const shot = async (page: Page, info: TestInfo, name: string) => {
+  if (process.env.KE_SHOTS) await page.screenshot({ path: `${process.env.KE_SHOTS}/${name}-${info.project.name}.png` });
 };
 
 for (const lang of ["en", "zh"] as const) {
-  test(`QA #111: the account's switch and this device's permission are told apart, and stay apart (${lang})`, async ({ page, request }) => {
+  test(`QA #111: the account's switch and this device's permission are told apart, and stay apart; that the browser does not allow them is said once, under This device (${lang})`, async ({ page, request }, info) => {
     await pickLang(page, lang);
     await simulate(page, "denied");
     await signIn(page, "/assistants/notify");
     const sw = page.getByRole("switch", { name: lang === "en" ? "Notifications" : "通知" });
     const scope = page.getByTestId("notify-scope");
-    const here = page.getByTestId("notify-here");
+    // What is said about this device: its state, and the lines under it.
+    const here = page.getByTestId("notify-state");
+    const then = page.getByTestId("notify-more");
+    const [off, after] = OFF[lang];
 
     // The browser said no, and the account's switch is still on: it is not turned off or disabled for it.
     await expect(sw).toHaveAttribute("aria-checked", "true");
     await expect(sw).toBeEnabled();
     await expect(scope).toHaveText(SCOPE[lang].on);
-    await expect(here).toHaveText(HERE[lang].denied);
     expect((await state(request)).settings.notify).toBe(true);
-    // The sentence about this device comes right after the one about the account, before anything else.
-    expect(await here.evaluate((el) => el.previousElementSibling?.querySelector('[data-testid="notify-scope"]') !== null)).toBe(true);
+    // That this device gets none is said under "This device", once on the page: the line that said it right after
+    // the switch as well is not there.
+    await expect(here).toHaveText(off);
+    await expect(then).toHaveText([after]);
+    await expect(page.getByTestId("notify-here")).toHaveCount(0);
+    await expect(page.getByText(off)).toHaveCount(1);
+    // What the ticket asked for is still there: the sentence and the switch are on one screen as the page opens, and
+    // between the two the page has only the heading of the part the sentence is in.
+    const place = await nextToSwitch(page);
+    console.log(`QA #111 ${info.project.name} ${lang} not allowed: ${JSON.stringify(place)}`);
+    expect(place.scrolled).toBe(0);
+    expect(place.switchEnds).toBeLessThanOrEqual(place.screen);
+    expect(place.sentenceEnds).toBeLessThanOrEqual(place.screen);
+    expect(place.between).toEqual([THIS[lang]]);
+    await shot(page, info, `qa-111-not-allowed-${lang}`);
 
     // Turning the account's switch off is the account's doing; this device's sentence is as true as before.
     await sw.click();
     await expect(sw).toHaveAttribute("aria-checked", "false");
     await expect(scope).toHaveText(SCOPE[lang].off);
-    await expect(here).toHaveText(HERE[lang].denied);
+    await expect(here).toHaveText(off);
+    await expect(then).toHaveText([after]);
+    await expect(page.getByTestId("notify-here")).toHaveCount(0);
     expect((await state(request)).settings.notify).toBe(false);
+    // With the account's switch off, the line that says so is the account's and comes first; the device's follows.
+    expect((await nextToSwitch(page)).between).toEqual([lang === "en" ? "Notifications are off; nothing is sent to any device." : "通知关着，所有设备都不发。", THIS[lang]]);
     // And on again: still nothing about the browser touched the account.
     await sw.click();
     await expect(sw).toHaveAttribute("aria-checked", "true");
@@ -157,13 +206,31 @@ for (const lang of ["en", "zh"] as const) {
   });
 }
 
-test("QA #111: a browser without notifications says so in a sentence of its own; one that has not been asked, or allows them, says nothing extra", async ({ page, request }) => {
+for (const lang of ["en", "zh"] as const) {
+  test(`QA #111: a browser without notifications is told so once, under This device, on one screen with the switch (${lang})`, async ({ page, request }, info) => {
+    await pickLang(page, lang);
+    await simulate(page, "unsupported");
+    await signIn(page, "/assistants/notify");
+    await expect(page.getByTestId("notify-state")).toHaveText(NONE[lang]);
+    await expect(page.getByText(NONE[lang])).toHaveCount(1);
+    await expect(page.getByTestId("notify-here")).toHaveCount(0);
+    await expect(page.getByTestId("notify-more")).toHaveCount(0);
+    await expect(page.getByRole("switch", { name: lang === "en" ? "Notifications" : "通知" })).toHaveAttribute("aria-checked", "true");
+    expect((await state(request)).settings.notify).toBe(true);
+    const place = await nextToSwitch(page);
+    console.log(`QA #111 ${info.project.name} ${lang} not supported: ${JSON.stringify(place)}`);
+    expect(place.scrolled).toBe(0);
+    expect(place.switchEnds).toBeLessThanOrEqual(place.screen);
+    expect(place.sentenceEnds).toBeLessThanOrEqual(place.screen);
+    expect(place.between).toEqual([THIS[lang]]);
+    await shot(page, info, `qa-111-not-supported-${lang}`);
+  });
+}
+
+test("QA #111: a browser that has not been asked, or allows them, has no line of its own under the switch either", async ({ page }) => {
   await pickLang(page, "en");
-  await simulate(page, "unsupported");
+  await simulate(page, "default");
   await signIn(page, "/assistants/notify");
-  await expect(page.getByTestId("notify-here")).toHaveText(HERE.en.unsupported);
-  await expect(page.getByRole("switch", { name: "Notifications" })).toHaveAttribute("aria-checked", "true");
-  expect((await state(request)).settings.notify).toBe(true);
 
   // Not asked yet / allowed: the device sentence under the switch is not there (the device's own part below still speaks).
   for (const permission of ["default", "granted"] as const) {

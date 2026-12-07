@@ -34,6 +34,9 @@ export const KEY = "/v1/push/key";
  * Each question notes when it was put (`askedIn`): "press" when a click's own listener was running at that moment, so
  * the question was put within the press itself; "later" when anything was waited for first, be it one step of a promise
  * (`window.event` still says "click" then, which is why it is not what is looked at).
+ * `navigator.permissions` says the same as `Notification.permission` to whoever asks it about notifications, and tells
+ * its listeners of a change only when a test has it do so (`tells`): changing what the browser allows (`permit`) tells
+ * nobody by itself, as on a browser that has no such event.
  */
 export async function standIn(context: BrowserContext, permission: Permission) {
   await context.addInitScript((perm) => {
@@ -80,6 +83,11 @@ export async function standIn(context: BrowserContext, permission: Permission) {
       },
     });
     Object.defineProperty(Notification, "permission", { get: allows });
+    const status = new EventTarget();
+    Object.defineProperty(status, "state", { get: () => (allows() === "default" ? "prompt" : allows()) });
+    const others = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = ((what: PermissionDescriptor) => (what.name === "notifications" ? Promise.resolve(status as PermissionStatus) : others(what))) as typeof navigator.permissions.query;
+    (window as unknown as { __pushTells: () => void }).__pushTells = () => void status.dispatchEvent(new Event("change"));
     Notification.requestPermission = async () => {
       note("ask");
       note(`asked-in:${pressing > 0 ? "press" : "later"}`);
@@ -143,6 +151,28 @@ export const flag = (page: Page, name: string, on: boolean) => page.evaluate(({ 
 
 /** The user changes, in the browser's own settings, what it allows this site. */
 export const permit = (page: Page, permission: Permission) => page.evaluate((p) => localStorage.setItem("__push.perm", p), permission);
+
+/** The browser tells whoever listens that what it allows for notifications changed (after `permit`); the page stays where it is. */
+export const tells = (page: Page) => page.evaluate(() => (window as unknown as { __pushTells: () => void }).__pushTells());
+
+/** The page goes behind another app or tab (`hidden`), or comes back to the front, as the browser tells it. It is not loaded again. */
+export const behind = (page: Page, hidden: boolean) =>
+  page.evaluate((h) => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (h ? "hidden" : "visible") });
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+
+/**
+ * Away and back at the front, as after a visit to the browser's settings; then whatever the page does about notifications
+ * at that moment is over (a while passes, and its lock is free).
+ */
+export async function awayAndBack(page: Page) {
+  await behind(page, true);
+  await behind(page, false);
+  await page.waitForTimeout(300);
+  await page.evaluate(() => navigator.locks.request("ke-push", () => undefined));
+}
 
 /** What the user will answer to the browser's box from now on ("default": the box is closed, or never comes up). */
 export const answers = (page: Page, answer: Permission) => page.evaluate((a) => localStorage.setItem("__push.answer", a), answer);

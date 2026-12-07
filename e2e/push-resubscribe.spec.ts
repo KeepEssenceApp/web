@@ -83,9 +83,11 @@ test("3. the browser refuses to subscribe: the core's row goes and the page says
   await expect(strip(page)).toContainText(STOPPED);
 
   // The next load tries again (the key, and one more try to subscribe); the core, which holds nothing, is not told again.
+  // Notifications says it itself, with the one button: the strip is not drawn on that page.
   await open(page, "/assistants/notify");
   await expect(sentence(page)).toHaveText(STOPPED);
-  await expect(reopen(page)).toHaveCount(2);
+  await expect(strip(page)).toHaveCount(0);
+  await expect(reopen(page)).toHaveCount(1);
   await expect(notifyMe(page)).toHaveCount(0);
   await expect(page.getByText(NOT_YET)).toHaveCount(0);
   expect(count(calls, `DELETE ${PUSH}`)).toBe(1);
@@ -124,8 +126,8 @@ test("4. subscribed, but the hand-in fails (the core answers 500): the core is n
   // The core still has the row from before, and the browser allows notifications: it is still not said.
   expect(await rows(page)).toEqual([BEFORE.endpoint]);
   await expect(sentence(page)).toHaveText(STOPPED);
-  await expect(strip(page)).toContainText(STOPPED);
-  await expect(reopen(page)).toHaveCount(2);
+  await expect(strip(page)).toHaveCount(0);
+  await expect(reopen(page)).toHaveCount(1);
   await expect(page.locator(".said")).toHaveCount(0);
   const made = (await heldBy(page))!;
   expect(made.endpoint).not.toBe(BEFORE.endpoint);

@@ -454,8 +454,6 @@ export const zh = {
   // 账户的开关管所有设备；这个浏览器允不允许，是这台设备自己的事（QA #111）。
   "notify.all": "账户里开着，对你所有设备生效。",
   "notify.all_off": "账户里关着，对你所有设备生效。",
-  "notify.here_denied": "本设备：浏览器没允许通知，这里收不到。",
-  "notify.here_unsupported": "本设备：这个浏览器不支持通知，这里收不到。",
   "notify.can": "这台设备收得到通知。",
   "notify.not_yet": "这台设备还没开通知。",
   "notify.unsupported": "这台设备收不到通知：这个浏览器不支持。",
@@ -469,7 +467,7 @@ export const zh = {
   "notify.off_then_press": "打开之后回到这里，点「通知我」。",
   "notify.got_it": "知道了",
   "notify.stays_off": "好，这台设备先不开通知。以后想开，要去浏览器的设置里打开。",
-  "notify.not_on_yet": "还没开成。浏览器会弹出一个框问你，点允许才算开。",
+  "notify.not_on_yet": "还没开成。浏览器要是问你，点允许才算开。",
   "notify.add_first": "在 iPhone 上，要先把 KeepEssence 加到主屏幕才能收到通知。",
   "notify.add_first_ipad": "在 iPad 上，要先把 KeepEssence 加到主屏幕才能收到通知。",
   "notify.too_old": "这部 iPhone 的系统太旧，收不到通知。把系统更新到 16.4 或更新的版本，再回到这里。",

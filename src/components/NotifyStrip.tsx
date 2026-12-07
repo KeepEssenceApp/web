@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { lang, t } from "../i18n";
 import { sayError } from "../lib";
 import { howToHere } from "../notify-how";
-import { askAndSubscribe, broken, decline, hush, pressed, settling, type Place } from "../push";
+import { askAndSubscribe, broken, decline, hush, pressed, saidAt, settling, type Place } from "../push";
 import { session } from "../session";
 import type { Store } from "../store";
 import type { Device } from "../types";
@@ -46,13 +46,13 @@ export function offSentences(then: "reconnects" | "press"): string[] {
 }
 
 /**
- * Said in Notifications, at the button, when it was pressed again in the same opening of the page and the browser
- * still says "not asked": its box was closed, never came up, or waits where the user did not look. (On the shell's
- * strip the same sentence takes the place of the strip's own.)
+ * Said in Notifications, at the button, when a button was pressed again in the same opening of the page and the
+ * browser still says "not asked": its box was closed, never came up, or waits where the user did not look. (On the
+ * shell's strip the same sentence takes the place of the strip's own; pressed there, it is said here as well once the
+ * user is on this page, which has no strip.)
  */
 export function NotOnYet() {
-  const said = useLive(pressed);
-  if (said?.place !== "settings" || said.said !== "not_yet") return null;
+  if (saidAt("settings", useLive(pressed)) !== "not_yet") return null;
   return (
     <p class="quiet small" data-testid="notify-not-yet" aria-live="polite">
       {t("notify.not_on_yet")}
@@ -79,10 +79,10 @@ type Says = "stopped" | "off" | "stays_off" | "back";
 
 /**
  * Notifications stopped on this device: one thin strip at the top of the main column, on every page that has the
- * shell. A sentence, at most one button, one word that closes it. It is not a dialog: it lies in the flow, covers
- * nothing, takes no focus and does not hold the page still. It hangs on the shell, so it stays while the pages
- * under it change, until notifications are on again or it is closed. Someone who never had notifications on never
- * sees it; `/save` has no shell.
+ * shell but Notifications in settings, which says the same itself (`Shell`). A sentence, at most one button, one
+ * word that closes it. It is not a dialog: it lies in the flow, covers nothing, takes no focus and does not hold the
+ * page still. It hangs on the shell, so it stays while the pages under it change, until notifications are on again
+ * or it is closed. Someone who never had notifications on never sees it; `/save` has no shell.
  * - not asked, or allowed and not put right: the sentence, "Turn notifications back on", "No thanks". "No thanks"
  *   is a refusal (`decline`): the strip does not come back, and nothing is connected by itself any more. Pressed
  *   again in the same opening with the browser still at "not asked", the sentence gives way to one that says so;
@@ -100,7 +100,7 @@ export function NotifyStrip() {
   const device = useLive(session).device ?? null;
   const [busy, reopen] = useTurnOn(device, "strip");
   const box = useRef<HTMLDivElement>(null);
-  const mine = said?.place === "strip" ? said.said : null;
+  const mine = saidAt("strip", said);
   const says: Says | null = !device
     ? null
     : mine === "back" || mine === "stays_off"
