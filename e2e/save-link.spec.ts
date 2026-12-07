@@ -13,6 +13,30 @@ const result = (page: Page) => page.getByTestId("save-link-result");
 const stay = (page: Page) => page.getByTestId("save-link-stay");
 const STAY = "这一页可以关掉了。";
 
+/** What a click says when its page is gone before the browser has answered it. */
+const GONE = "Target page, context or browser has been closed";
+/**
+ * Presses "Go back" in a tab that was opened for this page, and holds that the tab closes.
+ *
+ * The press closes the tab on the spot (`window.close()` inside the click), so the tab can be gone before the browser
+ * has answered the click, and the click then says that its page was closed. Which of the two comes first is not the
+ * page's to decide, and a closed tab is what the press is for: that one saying is not a failure (web#192). Anything
+ * else the click says is thrown as it is. That the tab did close is held by `waitForEvent("close")` alone, and that
+ * the button can be pressed is tried first, without pressing it (`trial`): a click left waiting for a button that never
+ * comes, is disabled, cannot be seen or does not take the click would say the same thing once the tab leaves by itself
+ * (web#196). The trial sends none of the events the page counts as a touch (`TOUCHES`, `src/save-link/link.ts`), so
+ * the tab still leaves by itself when nothing else touches it.
+ */
+async function backCloses(opened: Page) {
+  const back = opened.getByTestId("save-link-back");
+  await back.click({ trial: true });
+  const closed = opened.waitForEvent("close");
+  const pressed = back.click().catch((said: unknown) => {
+    if (!(said instanceof Error && said.message.includes(GONE))) throw said;
+  });
+  await Promise.all([closed, pressed]);
+}
+
 test.beforeEach(async ({ request }) => reset(request));
 
 test("signed in: the address is saved at once, the sentence and the title show, and the address loses what it carried", async ({ page, request }) => {
@@ -114,7 +138,7 @@ test("Go back: a tab that was opened for this page closes; a saved text has no s
   await signIn(page);
   const [opened] = await Promise.all([context.waitForEvent("page"), page.evaluate((to) => void window.open(to), link("https://example.com/save-by-link/close", "Close"))]);
   await expect(result(opened)).toHaveAttribute("data-state", "saved");
-  await Promise.all([opened.waitForEvent("close"), opened.getByTestId("save-link-back").click()]);
+  await backCloses(opened);
   await page.goto(`/save#x=${e("only a line of text")}&s=sc`);
   await expect(result(page)).toHaveAttribute("data-state", "saved");
   await expect(page.getByTestId("save-link-undo")).toBeVisible();
@@ -250,7 +274,7 @@ test("saved, and the screen is touched within the 5 seconds: the page does not l
   await page.waitForTimeout(6500);
   expect(opened.isClosed()).toBe(false);
   await expect(result(opened)).toHaveAttribute("data-state", "saved");
-  await Promise.all([opened.waitForEvent("close"), opened.getByTestId("save-link-back").click()]);
+  await backCloses(opened);
 });
 
 test("a touch that lands the moment the saved screen comes up is counted: the page does not leave by itself", async ({ page }) => {

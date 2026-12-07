@@ -2017,6 +2017,34 @@ test("41. had them on, the browser not allowing them, on a page with the strip; 
   expect(await page.getByText(BACK).count()).toBe(0);
 });
 
+test("41b. the same, and the browser still holds the subscription it handed in (made with the core's present key, and written down as handed in for this device): the row the load removed is handed in again, once, with no new subscription, and back on is said (web#195)", async ({ page, context }) => {
+  const { calls, present } = await before(page, context, { permission: "denied", key: "present", kept: true });
+  await openQuietly(page, "/");
+  await sameLoad(page);
+  await expect(stripText(page)).toHaveText(OFF + OFF_AFTER);
+  // The load told the core to stop: it holds nothing for this device now. The browser still has its subscription.
+  expect(count(calls, `DELETE ${PUSH}`)).toBe(1);
+  expect(await rows(page)).toEqual([]);
+  expect(await heldBy(page)).toMatchObject({ endpoint: BEFORE.endpoint, key: present });
+
+  await permit(page, "granted");
+  await awayAndBack(page);
+  await expect(strip(page)).toHaveAttribute("data-says", "back");
+  await expect(stripText(page)).toHaveText(BACK);
+  // The device as the load read it says the core has a row, and the subscription is the one handed in before: it is
+  // handed in all the same, because this opening removed that row.
+  expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+  expect(count(calls, `DELETE ${PUSH}`)).toBe(1);
+  expect(await did(page)).toMatchObject({ ask: 0, subscribe: 0, unsubscribe: 0 });
+  expect(await rows(page)).toEqual([BEFORE.endpoint]);
+  expect(await heldBy(page)).toMatchObject({ endpoint: BEFORE.endpoint, key: present });
+  expect(await stillSameLoad(page)).toBe(true);
+  await expect(strip(page)).toHaveCount(0);
+  // The page that says how the device is agrees.
+  await toNotify(page);
+  await expect(sentence(page)).toHaveText(CAN);
+});
+
 test("42. the same on the Notifications page: back on is said in the column, with can receive, and there is no strip", async ({ page, context }, info) => {
   const { calls } = await before(page, context, stopped("denied"));
   await openQuietly(page, "/assistants/notify");
@@ -2480,6 +2508,28 @@ for (const which of BUTTONS) {
 
     expect(await did(page)).toEqual({ ...sofar.did, ask: 3 });
     expect(count(calls, `PUT ${PUSH}`)).toBe(0);
+    expect(calls.length).toBe(sofar.calls);
+    expect(await stillSameLoad(page)).toBe(true);
+  });
+
+  test(`49b. the browser's box is closed at the first press (the question gives back, the browser still saying not asked); ${which}: that is its answer, so not on yet is not said by itself, at three seconds or after; the button can be pressed, and nothing is subscribed or handed in (web#195)`, async ({ page, context }) => {
+    const { calls, press, waits } = await atButton(page, context, which);
+    await answers(page, "default");
+    await watch(page, NOT_ON_YET);
+    const sofar = { did: await did(page), calls: calls.length };
+
+    const pressed = Date.now();
+    await press.click();
+    await expect.poll(async () => (await did(page)).ask).toBe(1);
+    await expect(press).toBeEnabled();
+    await expect(waits).toHaveCount(0);
+    // Past the three seconds, and a while more: it was never on the page, however briefly.
+    await page.waitForTimeout(Math.max(0, pressed + NOT_YET_MS + 1500 - Date.now()));
+    expect((await saw(page)).text).toBe(0);
+    expect(await page.getByText(NOT_ON_YET).count()).toBe(0);
+    await expect(press).toBeEnabled();
+    await expect(waits).toHaveCount(0);
+    expect(await did(page)).toEqual({ ...sofar.did, ask: 1 });
     expect(calls.length).toBe(sofar.calls);
     expect(await stillSameLoad(page)).toBe(true);
   });
