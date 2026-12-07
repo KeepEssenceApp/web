@@ -258,7 +258,8 @@ describe("Chrome's family and Firefox: as before", () => {
 
 describe("every other browser shows a notification for each push", () => {
   it.each(ALWAYS)("%s, the page in front: the sentence is shown, and the page is told to refresh", async (_, ua) => {
-    const w = worker([BEHIND, IN_FRONT], { ua, endpoint: AT_APPLE });
+    // The subscription is at Google's: here the name alone must say "show". At Apple's the host would say it for any name.
+    const w = worker([BEHIND, IN_FRONT], { ua, endpoint: AT_GOOGLE });
     await w.push(ONE);
     expect(w.shown).toEqual([{ title: "KeepEssence", options: REST }]);
     expect(w.did).toEqual(["post 1 refresh"]);
