@@ -817,18 +817,26 @@ on("POST", "/__test/digest-history", null, (c) => {
 });
 // A long Today (#116): what is in Today is replaced by `analysed` items with an analysis and `waiting` items without one. With
 // `handled: true` the analysed ones are all marked seen (they leave the analyses and wait in "handled"); otherwise none is.
+// `unreadable`: that many more whose analysis says only that the content could not be read, each analysed half a second after
+// the analysed item of the same number, so that the two kinds alternate at the head of the list and share its first pages.
 // Synthetic, no content. The core serves them analysed first (see `GET /v1/items`), so the waiting ones are the last. The
 // `GET /v1/items?state=today` requests are counted in `/__test/state` (`item_list_requests`: the `cursor` each one carried);
 // this hook and a reset clear the count.
 on("POST", "/__test/today-list", null, (c) => {
-  const analysed = Number(c.body.analysed ?? 0), waiting = Number(c.body.waiting ?? 0), handled = !!c.body.handled, a = S.assistants[0];
-  need(Number.isInteger(analysed) && Number.isInteger(waiting) && analysed >= 0 && waiting >= 0 && analysed + waiting <= 5000);
+  const analysed = Number(c.body.analysed ?? 0), waiting = Number(c.body.waiting ?? 0), unreadable = Number(c.body.unreadable ?? 0), handled = !!c.body.handled, a = S.assistants[0];
+  need(Number.isInteger(analysed) && Number.isInteger(waiting) && Number.isInteger(unreadable) && analysed >= 0 && waiting >= 0 && unreadable >= 0 && analysed + waiting + unreadable <= 5000);
   for (const [id, it] of S.items) if (!it.digest_day) S.items.delete(id);
   const pad = (n) => String(n).padStart(4, "0"), H = 3600e3;
   for (let n = 1; n <= analysed; n++) {
     const created = ago(2 * H + n * 1000);
     S.items.set(`it_a${pad(n)}`, { id: `it_a${pad(n)}`, kind: "link", title: `已解读的第 ${n} 条`, site: "synthetic.example", url: `https://synthetic.example/a${n}`, created_at: created, stage: "analysed", content_unavailable: false,
       dispatch_to: { id: a.id, name: a.name }, expiry_days: 30, pinned: false, signal: handled ? "seen" : null, analysis: analysis(a, `编的第 ${n} 条解读。`, "文章 · 约 1000 字", [], "good_to_know", null, 60e3 + n * 1000), body: null, asset_id: null, digest_day: null, source: "web" });
+  }
+  for (let n = 1; n <= unreadable; n++) {
+    const id = `it_u${pad(n)}`;
+    S.items.set(id, { id, kind: "link", title: `没读出来的第 ${n} 条`, site: "synthetic.example", url: `https://synthetic.example/u${n}`, created_at: ago(2 * H + n * 1000 + 500), stage: "analysed", content_unavailable: true,
+      dispatch_to: { id: a.id, name: a.name }, expiry_days: 30, pinned: false, signal: handled ? "seen" : null,
+      analysis: { unavailable: true, summary: SHARED_RULES.content_unavailable[S.user.lang] ?? SHARED_RULES.content_unavailable.zh, assistant: { id: a.id, name: a.name }, created_at: ago(60e3 + n * 1000 + 500) }, body: null, asset_id: null, digest_day: null, source: "web" });
   }
   for (let n = 1; n <= waiting; n++) {
     const id = `it_w${pad(n)}`;
@@ -838,7 +846,7 @@ on("POST", "/__test/today-list", null, (c) => {
   S.queue.clear();
   S.itemListRequests = [];
   S.todayDrift = null;
-  return [200, { ok: true, analysed, waiting }];
+  return [200, { ok: true, analysed, waiting, unreadable }];
 });
 // Arms a shift of Today's list (#116): the next `times` requests for `state=today` that carry `cursor` (`"first"` for the first
 // page, else the cursor value, e.g. "500" for the sixth page) are each preceded by the analysis of the first item still waiting
@@ -895,7 +903,17 @@ on("POST", "/__test/device-code", null, (c) => {
 });
 on("POST", "/__test/storage", null, (c) => { S.storage = c.body.none ? null : { used_bytes: Number(c.body.used_bytes), quota_bytes: Number(c.body.quota_bytes ?? 1073741824) }; return [200, { ok: true }]; });
 on("POST", "/__test/set-tier", "save", (c) => { need(TIERS.includes(c.body.tier)); c.device.tier = c.body.tier; return [200, deviceOut(c.device, c.device)]; });
+// The number a notification sent now would carry for each of the two kinds that have a group on Today: `count` of a push for
+// several items, `all.count` beside a push for one. Counted the way the core counts it, in one pass over everything that is
+// kept, with the contract's definition, and never over a page of a list: in Today (in no daily digest yet), analysed, not
+// marked, not in the deep-dive queue; `analysis`: the analysis says something; `unreadable`: it says only that the content
+// could not be read. Whether the item was opened is not looked at.
+function pushCounts() {
+  const open = [...S.items.values()].filter((i) => !i.digest_day && i.analysis && !i.signal && !inQueue(i.id));
+  return { analysis: open.filter((i) => !i.analysis.unavailable).length, unreadable: open.filter((i) => i.analysis.unavailable).length };
+}
 on("GET", "/__test/state", null, () => [200, {
+  push_counts: pushCounts(),
   counts: { items: S.items.size, today: [...S.items.values()].filter((i) => !i.digest_day).length, notes: S.notes.length, queue: S.queue.size, devices: S.devices.size, assistants: S.assistants.length, digests: S.digests.size, assets: [...S.assets.values()].filter((a) => a.stored).length },
   feedback: S.feedback ?? [], last_saved: S.lastSaved, pushes: S.pushes, decisions: S.decisions, settings: { ...S.settings, calendar_secret: undefined }, user: S.user, email: S.email,
   deleted_account: DELETED, digest_list_requests: S.digestListRequests, item_list_requests: S.itemListRequests, item_list_drifts: S.todayDrift?.done ?? 0,

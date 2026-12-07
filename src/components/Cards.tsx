@@ -304,7 +304,8 @@ export function WaitingRow({ item, selected = false }: { item: Item; selected?: 
       <div>
         <a class="title-clip" href={`/item/${item.id}`} title={item.title}>{item.title}</a>
         <p class="quiet small">
-          {[item.site, item.content_unavailable ? shared(rules?.content_unavailable) : null, reading, ...facts].filter(Boolean).join(" · ")}
+          {/* A short word among the row's facts: the whole sentence is the item page's. */}
+          {[item.site, item.content_unavailable ? t("today.unreadable") : null, reading, ...facts].filter(Boolean).join(" · ")}
         </p>
       </div>
     </li>

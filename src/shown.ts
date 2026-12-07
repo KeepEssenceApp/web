@@ -83,6 +83,34 @@ export function useShown(group: Group, has: (id: string) => boolean, box: RefObj
 }
 
 /**
+ * A part of Today's list that was asked for from outside the page: the notification about what could not be read was
+ * pressed, and the address it opens names the part (`public/sw.js`: `/?part=unreadable`). `list` is the list that was
+ * on the page when it was asked for, or undefined when none was yet.
+ */
+export type Part = "unreadable";
+export const wantedPart = createStore<{ part: Part; list: unknown } | null>(null);
+
+/** The part an address asks for, or null. */
+export const partOf = (search: string): Part | null => (new URLSearchParams(search).get("part") === "unreadable" ? "unreadable" : null);
+
+/**
+ * The list's side. Once the part that was asked for is on the page (`there`), its heading is brought into view and takes
+ * the keyboard. A page that was behind when the push came may still show the list from before it: for that list the
+ * asking waits, and the next list read decides. A list read after the asking that has no such part ends it, so that
+ * nothing moves by itself later.
+ */
+export function usePart(part: Part, list: unknown, there: boolean, head: RefObject<HTMLElement>) {
+  const want = useStore(wantedPart);
+  useEffect(() => {
+    if (!want || want.part !== part || list === undefined) return;
+    if (there) {
+      wantedPart.set(null);
+      reveal(head.current);
+    } else if (list !== want.list) wantedPart.set(null);
+  }, [want, list, there]);
+}
+
+/**
  * Brings a row into view and gives it the keyboard. Nothing moves by itself: the list is put where the row is, and the
  * row is marked (`data-found`) until the keyboard leaves it, since a focus the page sets after a click shows no ring.
  */

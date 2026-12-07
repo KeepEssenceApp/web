@@ -80,7 +80,8 @@ for (const [width, height] of [
       await expectFrame(page, width);
       // Today's counts: four numbers in one row across the panel.
       await expect(rest.getByTestId("today-counts").locator(".stat-label")).toHaveText(["今天存入", "在等解读", "解读待看", "今天处理过的"]);
-      await expect(rest.getByTestId("today-counts").locator(".stat-n")).toHaveText(["7", "2", "4", "1"]);
+      // Analyses to read: the three that say something. The one that could not be read is not among them.
+      await expect(rest.getByTestId("today-counts").locator(".stat-n")).toHaveText(["7", "2", "3", "1"]);
       await expectInARow(rest.getByTestId("today-counts").locator("> div"), 4);
       await expectFilled(page, '[data-testid="today-counts"] > div', 0.8);
       // The month: the dots, and beside them its four numbers; the card is as wide as the panel's content.
