@@ -99,7 +99,13 @@ const more = (page: Page) => page.getByTestId("notify-more");
 const shot = async (page: Page, info: TestInfo, name: string) => {
   if (process.env.KE_SHOTS) await page.screenshot({ path: `${process.env.KE_SHOTS}/${name}-${info.project.name}.png` });
 };
+/**
+ * What the real core answers when it fails itself, sentence and all (core `src/errors.ts`). The stand-in keeps the
+ * sentence: what the cases hold is that it came and is not shown (web#212).
+ */
 const FAILS = { status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "核心出了问题。" } }) };
+/** What every page says for an answer of 500 or more, whatever sentence came in it (`common.failed`). */
+const FAILED = "出错了，请稍后再试。";
 /** The core answers 500 to a hand-in, and to nothing else. */
 const handInFails = (context: BrowserContext) => context.route(`**${PUSH}`, (route) => (route.request().method() === "PUT" ? route.fulfill(FAILS) : route.continue()));
 /** The core answers 500 to a hand-in and, the first `times` times, to being told to stop. */
@@ -386,7 +392,7 @@ test("5. the same, and the hand-in fails: the sentence and the button; pressed w
 
   // Pressed while the core still refuses: said the way every failed call is, and the button is still there.
   await stripButton(page, "重新打开通知").click();
-  await expect(page.locator(".said.bad")).toHaveText("核心出了问题。");
+  await expect(page.locator(".said.bad")).toHaveText(FAILED);
   await expect(stripButton(page, "重新打开通知")).toBeEnabled();
 
   await context.unroute(`**${PUSH}`);
@@ -846,6 +852,7 @@ const WORDS_187 = {
     notOnYet: NOT_ON_YET,
     stopped: STOPPED,
     offline: "连不上，请稍后再试。",
+    failed: FAILED,
   },
   en: {
     me: "Notify me",
@@ -862,6 +869,7 @@ const WORDS_187 = {
     notOnYet: "Not on yet. If your browser asks, choose Allow to finish.",
     stopped: "Notifications stopped on this device.",
     offline: "No connection. Try again later.",
+    failed: "Something went wrong. Try again later.",
   },
 };
 /** The button of "one more step", on the strip or in Notifications (a page has one of the two). */
@@ -1030,7 +1038,7 @@ for (const lang of ["zh", "en"] as const) {
     await shot(page, info, `61-settings-one-more-${lang}`);
 
     await connect(page).click();
-    await expect(page.locator(".said")).toHaveText("核心出了问题。");
+    await expect(page.locator(".said")).toHaveText(w.failed);
     await expect(sentence(page)).toHaveText(w.oneMore);
     await expect(connect(page)).toHaveText(w.connect);
     await expect(connect(page)).toBeEnabled();
@@ -1245,7 +1253,7 @@ for (const lang of ["zh", "en"] as const) {
     await shot(page, info, `66-settings-one-more-after-not-on-yet-${lang}`);
 
     await connect(page).click();
-    await expect(page.locator(".said")).toHaveText("核心出了问题。");
+    await expect(page.locator(".said")).toHaveText(w.failed);
     await expect(sentence(page)).toHaveText(w.oneMore);
     await expect(connect(page)).toBeEnabled();
     await context.unroute(`**${PUSH}`);
@@ -1312,7 +1320,7 @@ for (const lang of ["zh", "en"] as const) {
     await handInFails(context);
     await follows(page);
     await allowsBeforeGivingBack(page);
-    await expect(page.locator(".said.bad")).toHaveText("核心出了问题。");
+    await expect(page.locator(".said.bad")).toHaveText(w.failed);
     await expect(sentence(page)).toHaveText(w.notYet);
     await expect(device(page).getByRole("button", { name: w.me, exact: true })).toBeEnabled();
     await expect(connect(page)).toHaveCount(0);
@@ -1376,7 +1384,7 @@ for (const lang of ["zh", "en"] as const) {
     await expect.poll(async () => (await did(page)).ask).toBe(1);
     await handInFails(context);
     await allowsBeforeGivingBack(page);
-    await expect(page.locator(".said.bad")).toHaveText("核心出了问题。");
+    await expect(page.locator(".said.bad")).toHaveText(w.failed);
     await expect(strip(page)).toHaveAttribute("data-says", "stopped");
     await expect(stripText(page)).toHaveText(w.stopped);
     await expect(strip(page).getByRole("button")).toHaveText([w.reopen, w.noThanks]);

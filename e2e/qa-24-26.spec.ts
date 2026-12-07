@@ -488,7 +488,8 @@ test.describe("QA #25: the account's data and deleting the account", () => {
     await request.post("/__test/fail-next", { data: { method: "DELETE", path: "^/v1/account$" } });
     await page.locator('input[name="confirm_email"]').fill(EMAIL);
     await page.getByTestId("delete-confirm").click();
-    await expect(page.getByTestId("delete-account").getByRole("alert")).toHaveText("核心出了问题。");
+    // The fake core fails with its own sentence, as the real one does (500); the page says the interface's sentence for it (web#212).
+    await expect(page.getByTestId("delete-account").getByRole("alert")).toHaveText("出错了，请稍后再试。");
     await expect(page.getByTestId("account-deleted")).toHaveCount(0);
     expect((await credentialOf(page)).length).toBeGreaterThan(10);
     expect((await state(request)).deleted_account).toBeNull();

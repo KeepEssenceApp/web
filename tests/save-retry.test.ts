@@ -37,14 +37,17 @@ const WORDS = {
     duplicate: "之前存过了，没有重复存。",
     unsure: "不确定有没有存入，再存一次不会重复。",
     offline: "没存入：连不上，请稍后再试。",
-    refused: "没存入：核心出了问题。",
+    failed: "没存入：出错了，请稍后再试。",
+    /** What the fake core, like the real one, gives as its sentence with a 500. The page does not show it (web#212). */
+    cores: "核心出了问题。",
   },
   en: {
     saved: "Saved.",
     duplicate: "Already saved. Nothing was added.",
     unsure: "Not sure whether this was saved. Saving it again will not add it twice.",
     offline: "Not saved: No connection. Try again later.",
-    refused: "Not saved: Something went wrong in the core.",
+    failed: "Not saved: Something went wrong. Try again later.",
+    cores: "Something went wrong in the core.",
   },
 } as const;
 
@@ -83,6 +86,8 @@ interface Seen {
   upstream: number | null;
   /** The item the fake core named in its answer. */
   item: string | null;
+  /** The sentence the fake core gave with an answer that is not a save (`error.message`). */
+  reason: string | null;
 }
 /** Every `POST /v1/items` the page made, in order. */
 let seen: Seen[];
@@ -136,7 +141,7 @@ async function standIn(input: RequestInfo | URL, init: RequestInit = {}): Promis
   const key = headers.get("idempotency-key") ?? "";
   const kind = (JSON.parse(String(init.body)) as { kind: string }).kind;
   if (fault && "before" in fault) {
-    seen.push({ kind, key, upstream: null, item: null });
+    seen.push({ kind, key, upstream: null, item: null, reason: null });
     if (fault.before === "drop") throw new TypeError("Failed to fetch");
     return answer(fault.before);
   }
@@ -144,8 +149,8 @@ async function standIn(input: RequestInfo | URL, init: RequestInit = {}): Promis
   const said = (await res
     .clone()
     .json()
-    .catch(() => null)) as { item_id?: string } | null;
-  seen.push({ kind, key, upstream: res.status, item: said?.item_id ?? null });
+    .catch(() => null)) as { item_id?: string; error?: { message?: string } } | null;
+  seen.push({ kind, key, upstream: res.status, item: said?.item_id ?? null, reason: said?.error?.message ?? null });
   if (!fault) return res;
   if (fault.after === "drop") throw new TypeError("Failed to fetch");
   return answer(fault.after);
@@ -306,12 +311,16 @@ describe.each(["zh", "en"] as const)("web#49 in %s", (lang) => {
       }
     });
 
-    it("the core refuses it in its own words: not saved with the reason, nothing written, and the next try saves it once", async () => {
+    it("the core fails on it and says so itself (500, with its sentence): not saved, with the interface's reason and not the core's, nothing written, and the next try saves it once", async () => {
       const before = (await state()).counts.items;
       expect((await hook("POST", "/__test/fail-next", { method: "POST", path: "^/v1/items$" })).status).toBe(200);
       const first = await press();
-      expect(first).toEqual({ ok: false, sentence: w.refused });
+      expect(first).toEqual({ ok: false, sentence: w.failed });
+      plain(first.sentence, lang);
       expect((await state()).counts.items).toBe(before);
+      // The answer did carry the core's sentence, the one the real core gives: it came and is not shown (web#212).
+      expect(seen[0].reason).toBe(w.cores);
+      expect(first.sentence).not.toContain(w.cores);
 
       expect(await press()).toEqual({ ok: true, sentence: w.saved });
       expect((await state()).counts.items).toBe(before + 1);

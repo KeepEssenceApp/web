@@ -48,7 +48,8 @@ async function standIn(input: RequestInfo | URL, init: RequestInit = {}): Promis
   const asked = /^en/i.test(new Headers(init.headers).get("accept-language") ?? "") ? "en" : "zh";
   core.calls.push(`${method} ${url.replace(/\?.*$/, "")}`);
   if (method === "POST" && url === "/v1/assets") {
-    if (core.refuseAddress) return json(500, { error: { code: "server_error", message: REFUSAL[asked] } });
+    // A refusal, so a 4xx: under 500 or more the page says its own sentence and does not show what came (web#212).
+    if (core.refuseAddress) return json(400, { error: { code: "bad_request", message: REFUSAL[asked] } });
     return json(200, { asset_id: "as_42", status: "upload", upload_url: UPLOAD_URL });
   }
   if (method === "PUT" && url === UPLOAD_URL) {
