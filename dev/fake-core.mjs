@@ -443,7 +443,8 @@ on("GET", "/v1/devices/me", "save", (c) => [200, { device: deviceOut(c.device, c
 on("DELETE", "/v1/devices/me", "save", (c) => { S.devices.delete(c.device.id); return [204]; });
 on("PUT", "/v1/devices/me/push", "read", (c) => {
   const b = c.body; need(b.kind === "webpush" && typeof b.endpoint === "string" && b.keys?.p256dh && b.keys?.auth);
-  c.device.notifications = true; S.pushes.push({ device_id: c.device.id, endpoint: b.endpoint });
+  // One row for a device, as in the core (`INSERT OR REPLACE`): the endpoint handed in last is the one it holds.
+  c.device.notifications = true; S.pushes = [...S.pushes.filter((p) => p.device_id !== c.device.id), { device_id: c.device.id, endpoint: b.endpoint }];
   return [204];
 });
 on("DELETE", "/v1/devices/me/push", "read", (c) => { c.device.notifications = false; S.pushes = S.pushes.filter((p) => p.device_id !== c.device.id); return [204]; });
