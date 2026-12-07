@@ -1,0 +1,89 @@
+{
+  "name": "no-network-zh",
+  "lang": "zh",
+  "project": "phone",
+  "frames": [
+    {
+      "frame": "a",
+      "what": "allow chosen in the browser's box, the whole network gone",
+      "line": null,
+      "buttons": [],
+      "top": [
+        "连不上，请稍后再试。"
+      ],
+      "back": [],
+      "column": [
+        "连不上，请稍后再试。"
+      ]
+    },
+    {
+      "frame": "b",
+      "what": "seconds later, the question has given back, still no network",
+      "line": null,
+      "buttons": [],
+      "top": [],
+      "back": [],
+      "column": [
+        "连不上，请稍后再试。"
+      ]
+    },
+    {
+      "frame": "c",
+      "what": "the network is back; the page away and back at the front, nothing pressed",
+      "line": null,
+      "buttons": [],
+      "top": [],
+      "back": [],
+      "column": [
+        "连不上，请稍后再试。"
+      ]
+    },
+    {
+      "frame": "d",
+      "what": "the Notifications page left and entered again",
+      "line": "这台设备还没开通知。",
+      "buttons": [
+        {
+          "word": "通知我",
+          "disabled": false,
+          "waiting": false
+        }
+      ],
+      "top": [],
+      "back": [],
+      "column": []
+    }
+  ],
+  "told": [
+    {
+      "where": "top",
+      "text": "连不上，请稍后再试。",
+      "came": 9,
+      "went": 5015
+    }
+  ],
+  "followed": [
+    "这台设备还没开通知。 | 通知我",
+    "",
+    "这台设备还没开通知。 | 通知我"
+  ],
+  "calls": [
+    "GET /v1/push/key"
+  ],
+  "lost": [
+    "GET /v1/push/key (net::ERR_INTERNET_DISCONNECTED)",
+    "GET /v1/devices/me (net::ERR_INTERNET_DISCONNECTED)",
+    "GET /v1/devices/me (net::ERR_INTERNET_DISCONNECTED)"
+  ],
+  "lostInAll": [
+    "GET /v1/push/key (net::ERR_INTERNET_DISCONNECTED)",
+    "GET /v1/devices/me (net::ERR_INTERNET_DISCONNECTED)",
+    "GET /v1/devices/me (net::ERR_INTERNET_DISCONNECTED)"
+  ],
+  "did": {
+    "ask": 1,
+    "read": 0,
+    "subscribe": 0,
+    "unsubscribe": 0
+  }
+}

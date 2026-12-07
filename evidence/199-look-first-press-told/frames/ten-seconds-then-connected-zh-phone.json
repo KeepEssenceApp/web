@@ -1,0 +1,87 @@
+{
+  "name": "ten-seconds-then-connected-zh",
+  "lang": "zh",
+  "project": "phone",
+  "frames": [
+    {
+      "frame": "a",
+      "what": "eight seconds: still waiting, nothing said",
+      "line": "这台设备还没开通知。",
+      "buttons": [
+        {
+          "word": "通知我",
+          "disabled": true,
+          "waiting": true
+        }
+      ],
+      "top": [],
+      "back": [],
+      "column": []
+    },
+    {
+      "frame": "b",
+      "what": "ten seconds: told once, the button can be pressed again",
+      "line": "这台设备还没开通知。",
+      "buttons": [
+        {
+          "word": "通知我",
+          "disabled": false,
+          "waiting": false
+        }
+      ],
+      "top": [
+        "连不上，请稍后再试。"
+      ],
+      "back": [],
+      "column": []
+    },
+    {
+      "frame": "c",
+      "what": "afterwards the hand-in got through: back on, said once",
+      "line": "这台设备收得到通知。",
+      "buttons": [],
+      "top": [],
+      "back": [
+        "通知接上了。"
+      ],
+      "column": []
+    },
+    {
+      "frame": "d",
+      "what": "a few seconds on: can receive, nothing more is said",
+      "line": "这台设备收得到通知。",
+      "buttons": [],
+      "top": [],
+      "back": [],
+      "column": []
+    }
+  ],
+  "told": [
+    {
+      "where": "top",
+      "text": "连不上，请稍后再试。",
+      "came": 10540,
+      "went": 16166
+    },
+    {
+      "where": "page",
+      "text": "通知接上了。",
+      "came": 16175,
+      "went": 20443
+    }
+  ],
+  "followed": [
+    "这台设备还没开通知。 | 通知我",
+    "这台设备收得到通知。"
+  ],
+  "calls": [
+    "GET /v1/push/key",
+    "PUT /v1/devices/me/push"
+  ],
+  "did": {
+    "ask": 1,
+    "read": 1,
+    "subscribe": 1,
+    "unsubscribe": 0
+  }
+}

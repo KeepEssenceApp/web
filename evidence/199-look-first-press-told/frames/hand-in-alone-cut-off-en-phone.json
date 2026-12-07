@@ -1,0 +1,63 @@
+{
+  "name": "hand-in-alone-cut-off-en",
+  "lang": "en",
+  "project": "phone",
+  "frames": [
+    {
+      "frame": "a",
+      "what": "allow chosen in the browser's box, the hand-in does not get out",
+      "line": "Notifications are not turned on for this device yet.",
+      "buttons": [
+        {
+          "word": "Notify me",
+          "disabled": false,
+          "waiting": false
+        }
+      ],
+      "top": [
+        "No connection. Try again later."
+      ],
+      "back": [],
+      "column": []
+    },
+    {
+      "frame": "b",
+      "what": "seconds later, the question has given back",
+      "line": "Notifications are not turned on for this device yet.",
+      "buttons": [
+        {
+          "word": "Notify me",
+          "disabled": false,
+          "waiting": false
+        }
+      ],
+      "top": [],
+      "back": [],
+      "column": []
+    }
+  ],
+  "told": [
+    {
+      "where": "top",
+      "text": "No connection. Try again later.",
+      "came": 128,
+      "went": 5135
+    }
+  ],
+  "followed": [
+    "Notifications are not turned on for this device yet. | Notify me"
+  ],
+  "calls": [
+    "GET /v1/push/key",
+    "PUT /v1/devices/me/push"
+  ],
+  "lost": [
+    "PUT /v1/devices/me/push (net::ERR_INTERNET_DISCONNECTED)"
+  ],
+  "did": {
+    "ask": 1,
+    "read": 1,
+    "subscribe": 1,
+    "unsubscribe": 0
+  }
+}

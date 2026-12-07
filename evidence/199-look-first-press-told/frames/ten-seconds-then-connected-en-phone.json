@@ -1,0 +1,87 @@
+{
+  "name": "ten-seconds-then-connected-en",
+  "lang": "en",
+  "project": "phone",
+  "frames": [
+    {
+      "frame": "a",
+      "what": "eight seconds: still waiting, nothing said",
+      "line": "Notifications are not turned on for this device yet.",
+      "buttons": [
+        {
+          "word": "Notify me",
+          "disabled": true,
+          "waiting": true
+        }
+      ],
+      "top": [],
+      "back": [],
+      "column": []
+    },
+    {
+      "frame": "b",
+      "what": "ten seconds: told once, the button can be pressed again",
+      "line": "Notifications are not turned on for this device yet.",
+      "buttons": [
+        {
+          "word": "Notify me",
+          "disabled": false,
+          "waiting": false
+        }
+      ],
+      "top": [
+        "No connection. Try again later."
+      ],
+      "back": [],
+      "column": []
+    },
+    {
+      "frame": "c",
+      "what": "afterwards the hand-in got through: back on, said once",
+      "line": "This device can receive notifications.",
+      "buttons": [],
+      "top": [],
+      "back": [
+        "Notifications are on."
+      ],
+      "column": []
+    },
+    {
+      "frame": "d",
+      "what": "a few seconds on: can receive, nothing more is said",
+      "line": "This device can receive notifications.",
+      "buttons": [],
+      "top": [],
+      "back": [],
+      "column": []
+    }
+  ],
+  "told": [
+    {
+      "where": "top",
+      "text": "No connection. Try again later.",
+      "came": 10532,
+      "went": 16182
+    },
+    {
+      "where": "page",
+      "text": "Notifications are on.",
+      "came": 16190,
+      "went": 20471
+    }
+  ],
+  "followed": [
+    "Notifications are not turned on for this device yet. | Notify me",
+    "This device can receive notifications."
+  ],
+  "calls": [
+    "GET /v1/push/key",
+    "PUT /v1/devices/me/push"
+  ],
+  "did": {
+    "ask": 1,
+    "read": 1,
+    "subscribe": 1,
+    "unsubscribe": 0
+  }
+}

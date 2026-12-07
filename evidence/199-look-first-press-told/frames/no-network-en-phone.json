@@ -1,0 +1,89 @@
+{
+  "name": "no-network-en",
+  "lang": "en",
+  "project": "phone",
+  "frames": [
+    {
+      "frame": "a",
+      "what": "allow chosen in the browser's box, the whole network gone",
+      "line": null,
+      "buttons": [],
+      "top": [
+        "No connection. Try again later."
+      ],
+      "back": [],
+      "column": [
+        "No connection. Try again later."
+      ]
+    },
+    {
+      "frame": "b",
+      "what": "seconds later, the question has given back, still no network",
+      "line": null,
+      "buttons": [],
+      "top": [],
+      "back": [],
+      "column": [
+        "No connection. Try again later."
+      ]
+    },
+    {
+      "frame": "c",
+      "what": "the network is back; the page away and back at the front, nothing pressed",
+      "line": null,
+      "buttons": [],
+      "top": [],
+      "back": [],
+      "column": [
+        "No connection. Try again later."
+      ]
+    },
+    {
+      "frame": "d",
+      "what": "the Notifications page left and entered again",
+      "line": "Notifications are not turned on for this device yet.",
+      "buttons": [
+        {
+          "word": "Notify me",
+          "disabled": false,
+          "waiting": false
+        }
+      ],
+      "top": [],
+      "back": [],
+      "column": []
+    }
+  ],
+  "told": [
+    {
+      "where": "top",
+      "text": "No connection. Try again later.",
+      "came": 18,
+      "went": 5026
+    }
+  ],
+  "followed": [
+    "Notifications are not turned on for this device yet. | Notify me",
+    "",
+    "Notifications are not turned on for this device yet. | Notify me"
+  ],
+  "calls": [
+    "GET /v1/push/key"
+  ],
+  "lost": [
+    "GET /v1/push/key (net::ERR_INTERNET_DISCONNECTED)",
+    "GET /v1/devices/me (net::ERR_INTERNET_DISCONNECTED)",
+    "GET /v1/devices/me (net::ERR_INTERNET_DISCONNECTED)"
+  ],
+  "lostInAll": [
+    "GET /v1/push/key (net::ERR_INTERNET_DISCONNECTED)",
+    "GET /v1/devices/me (net::ERR_INTERNET_DISCONNECTED)",
+    "GET /v1/devices/me (net::ERR_INTERNET_DISCONNECTED)"
+  ],
+  "did": {
+    "ask": 1,
+    "read": 0,
+    "subscribe": 0,
+    "unsubscribe": 0
+  }
+}

@@ -1,0 +1,184 @@
+
+  // ---- PICTURES ONLY (workspace-e8, 2026-12-08; from workspace-c6's prepared cases). NOT part of the pull request and
+  // not committed to its branch: these two cases are put into a scratch checkout of the pull request's head to take
+  // the pictures user experience asked for on the route of 67 (the browser's box answered with allow, and the page
+  // reads that before the question gives back): no network (the whole network gone; and, beside it, the hand-in
+  // alone not getting out), and ten seconds without an answer and then connected.
+  // "The core answers wrong" is not taken here (cto, PR comment 7491860570, point 5: it comes with web#212). Each case
+  // takes its frames one after the other and writes down what the page said, when, and how the button stood
+  // (`<name>-<project>.json`).
+  type Told = { where: string; text: string; came: number; went: number | null };
+  /** From now on: every sentence at the top of the page (`.said`) and every "back on" in Notifications, with when it came and went (ms, the page's clock). */
+  const watchTold = (page: Page) =>
+    page.evaluate(() => {
+      const w = window as unknown as { __told: { where: string; text: string; came: number; went: number | null }[] };
+      w.__told = [];
+      const t0 = Date.now();
+      const places: [string, string][] = [
+        ["top", ".said"],
+        ["page", '[data-testid="notify-back"]'],
+      ];
+      const look = () => {
+        for (const [where, selector] of places) {
+          const text = document.querySelector(selector)?.textContent ?? null;
+          const open = w.__told.find((x) => x.where === where && x.went === null);
+          if (open && text !== open.text) open.went = Date.now() - t0;
+          if (text !== null && (!open || open.text !== text)) w.__told.push({ where, text, came: Date.now() - t0, went: null });
+        }
+      };
+      look();
+      new MutationObserver(look).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+  const told = (page: Page) => page.evaluate(() => (window as unknown as { __told: Told[] }).__told);
+  /** How the buttons beside the device's line stand right now. */
+  const buttonsNow = (page: Page) =>
+    device(page)
+      .getByRole("button")
+      .evaluateAll((all) => all.map((b) => ({ word: b.textContent ?? "", disabled: (b as HTMLButtonElement).disabled, waiting: b.getAttribute("aria-busy") === "true" })));
+  const frames: Record<string, unknown>[] = [];
+  async function frame(page: Page, info: TestInfo, name: string, letter: string, what: string) {
+    const out = process.env.KE_SHOTS;
+    frames.push({
+      frame: letter,
+      what,
+      line: (await sentence(page).allTextContents())[0] ?? null,
+      buttons: await buttonsNow(page),
+      top: await page.locator(".said").allTextContents(),
+      back: await device(page).getByTestId("notify-back").allTextContents(),
+      // What the column reads when it could not be read from the core (`Loading` with an error), if that is there.
+      column: await page.locator("main p.sentence.bad").allTextContents(),
+    });
+    if (out) await page.screenshot({ path: `${out}/${name}-${info.project.name}-${letter}.png` });
+  }
+  async function writeDown(page: Page, info: TestInfo, name: string, more: Record<string, unknown>) {
+    const out = process.env.KE_SHOTS;
+    if (!out) return;
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(`${out}/${name}-${info.project.name}.json`, JSON.stringify({ name, lang, project: info.project.name, frames: frames.splice(0), told: await told(page), followed: await followed(page), ...more }, null, 2));
+  }
+
+  /** The settings' own links, as a user goes: to the Account page and back to Notifications; the app is not loaded again. */
+  async function leaveAndEnter(page: Page) {
+    await page.locator('a[href="/assistants/account"]:visible').first().click();
+    await expect(page).toHaveURL(/\/assistants\/account$/);
+    await page.locator('a[href="/assistants/notify"]:visible').first().click();
+    await expect(page).toHaveURL(/\/assistants\/notify$/);
+  }
+
+  test(`P1 (${lang}). pictures: the whole network is gone when allow is chosen`, async ({ page, context }, info) => {
+    frames.length = 0;
+    const calls = await neverOnBoxOpen(page, context);
+    const lost: string[] = [];
+    context.on("requestfailed", (r) => lost.push(`${r.method()} ${new URL(r.url()).pathname} (${r.failure()?.errorText ?? ""})`));
+    await follows(page);
+    await watchTold(page);
+    await context.setOffline(true);
+    await allowsBeforeGivingBack(page);
+    await expect(page.locator(".said.bad")).toHaveText(w.offline);
+    await saidInFull(page);
+    await page.waitForTimeout(300);
+    await frame(page, info, `no-network-${lang}`, "a", "allow chosen in the browser's box, the whole network gone");
+
+    await expect(page.locator(".said")).toHaveCount(0, { timeout: 8000 });
+    await flag(page, "hold", false);
+    await page.waitForTimeout(500);
+    await settled(page);
+    expect(await page.locator(".said").count()).toBe(0);
+    await frame(page, info, `no-network-${lang}`, "b", "seconds later, the question has given back, still no network");
+
+    // The network is back. Nothing is pressed: the page away and back at the front.
+    const lostWhileOffline = lost.slice();
+    await context.setOffline(false);
+    await awayAndBack(page);
+    await page.waitForTimeout(700);
+    await settled(page);
+    await frame(page, info, `no-network-${lang}`, "c", "the network is back; the page away and back at the front, nothing pressed");
+
+    // The Notifications page left and entered again, by the settings' own links.
+    await leaveAndEnter(page);
+    await expect(sentence(page)).toHaveCount(1);
+    await page.waitForTimeout(500);
+    await settled(page);
+    await frame(page, info, `no-network-${lang}`, "d", "the Notifications page left and entered again");
+    expect(await stillSameLoad(page)).toBe(true);
+    await writeDown(page, info, `no-network-${lang}`, { calls, lost: lostWhileOffline, lostInAll: lost, did: await did(page) });
+  });
+
+  test(`P1b (${lang}). pictures: only the hand-in does not get out (the network drops it), the page's other reads are answered`, async ({ page, context }, info) => {
+    frames.length = 0;
+    const calls = await neverOnBoxOpen(page, context);
+    const lost: string[] = [];
+    context.on("requestfailed", (r) => lost.push(`${r.method()} ${new URL(r.url()).pathname} (${r.failure()?.errorText ?? ""})`));
+    await context.route(`**${PUSH}`, (route) => (route.request().method() === "PUT" ? route.abort("internetdisconnected") : route.continue()));
+    await follows(page);
+    await watchTold(page);
+    await allowsBeforeGivingBack(page);
+    await expect(page.locator(".said.bad")).toHaveText(w.offline);
+    await expect(sentence(page)).toHaveText(w.notYet);
+    await expect(device(page).getByRole("button", { name: w.me, exact: true })).toBeEnabled();
+    await expect(connect(page)).toHaveCount(0);
+    expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+    await saidInFull(page);
+    await frame(page, info, `hand-in-alone-cut-off-${lang}`, "a", "allow chosen in the browser's box, the hand-in does not get out");
+
+    await expect(page.locator(".said")).toHaveCount(0, { timeout: 8000 });
+    await flag(page, "hold", false);
+    await page.waitForTimeout(500);
+    await settled(page);
+    expect(await page.locator(".said").count()).toBe(0);
+    await expect(device(page).getByRole("button", { name: w.me, exact: true })).toBeEnabled();
+    await frame(page, info, `hand-in-alone-cut-off-${lang}`, "b", "seconds later, the question has given back");
+    const all = await told(page);
+    expect(all.map((x) => x.text)).toEqual([w.offline]);
+    expect(await followed(page)).toEqual([`${w.notYet} | ${w.me}`]);
+    expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+    expect(await did(page)).toMatchObject({ ask: 1, subscribe: 1, unsubscribe: 0 });
+    expect(await stillSameLoad(page)).toBe(true);
+    await writeDown(page, info, `hand-in-alone-cut-off-${lang}`, { calls, lost, did: await did(page) });
+  });
+
+  test(`P3 (${lang}). pictures: no answer for ten seconds, and connected afterwards`, async ({ page, context }, info) => {
+    frames.length = 0;
+    await page.clock.install();
+    const calls = await neverOnBoxOpen(page, context);
+    const release = await handInHeld(context);
+    await follows(page);
+    await watchTold(page);
+    await allowsBeforeGivingBack(page);
+    const waits = device(page).locator('button[aria-busy="true"]');
+    await expect(waits).toHaveCount(1);
+    await expect.poll(() => count(calls, `PUT ${PUSH}`)).toBe(1);
+    await page.clock.fastForward(WAIT_MS - 2000);
+    expect(await waits.count()).toBe(1);
+    expect(await page.locator(".said").count()).toBe(0);
+    await frame(page, info, `ten-seconds-then-connected-${lang}`, "a", "eight seconds: still waiting, nothing said");
+    await page.clock.fastForward(2100);
+    await expect(page.locator(".said.bad")).toHaveText(w.offline);
+    await expect(device(page).getByRole("button", { name: w.me, exact: true })).toBeEnabled();
+    await expect(sentence(page)).toHaveText(w.notYet);
+    await saidInFull(page);
+    await frame(page, info, `ten-seconds-then-connected-${lang}`, "b", "ten seconds: told once, the button can be pressed again");
+
+    // The sentence goes after its five seconds; the hand-in gets through after that.
+    await page.clock.fastForward(5200);
+    await expect(page.locator(".said")).toHaveCount(0);
+    await flag(page, "hold", false);
+    release();
+    await expect(device(page).getByTestId("notify-back")).toHaveText(w.back);
+    await expect(sentence(page)).toHaveText(w.can);
+    await expect(page.getByText(w.back, { exact: true })).toHaveCount(1);
+    await expect(device(page).getByRole("button")).toHaveCount(0);
+    await frame(page, info, `ten-seconds-then-connected-${lang}`, "c", "afterwards the hand-in got through: back on, said once");
+    await page.clock.fastForward(BACK_MS + 200);
+    await expect(device(page).getByTestId("notify-back")).toHaveCount(0);
+    await expect(sentence(page)).toHaveText(w.can);
+    await settled(page);
+    await frame(page, info, `ten-seconds-then-connected-${lang}`, "d", "a few seconds on: can receive, nothing more is said");
+    const all = await told(page);
+    expect(all.map((x) => `${x.where}: ${x.text}`)).toEqual([`top: ${w.offline}`, `page: ${w.back}`]);
+    expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+    expect(await did(page)).toMatchObject({ ask: 1, subscribe: 1, unsubscribe: 0 });
+    expect(await rows(page)).toEqual([(await heldBy(page))!.endpoint]);
+    expect(await stillSameLoad(page)).toBe(true);
+    await writeDown(page, info, `ten-seconds-then-connected-${lang}`, { calls, did: await did(page) });
+  });
