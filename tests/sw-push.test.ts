@@ -75,10 +75,12 @@ function worker(windows: Win[] = [], { ua = CHROME_ANDROID, endpoint = AT_GOOGLE
     step("read kept", "getNotifications");
     if (hangs.includes("getNotifications")) return never;
     return tray.map((n) => ({
-      tag: n.options.tag,
+      // A browser that does not go by `tag` is not relied on to hand it back either.
+      tag: byTag ? n.options.tag : "",
       data: n.options.data,
       close: () => {
-        if (fails.includes("close")) throw new Error("close failed");
+        // The one that will not close is the oldest that is kept; the others close.
+        if (fails.includes("close") && n === tray[0]) throw new Error("close failed");
         act(`put away ${shown.indexOf(n)}`);
         leave(n);
       },
@@ -647,6 +649,15 @@ describe("a notification is never left out because of what is kept", () => {
     await w.push(ONE_OF_THREE);
     expect(w.shown[1]).toEqual(FOR_ALL);
     expect(w.tray).toHaveLength(2);
+  });
+
+  it("one of several kept ones will not close: the others are put away all the same", async () => {
+    const w = worker([], { ...SAFARI, fails: ["close"] });
+    await w.push(ONE);
+    w.tray.push({ title: "KeepEssence", options: rest("更早的一条", "/item/itm_0", "analysis") });
+    await w.push(ONE_OF_THREE);
+    // The oldest stays, the other is gone, and the new one stands for all of them.
+    expect(w.tray.map((n) => n.options.body)).toEqual([SENTENCE, ALL.body]);
   });
 
   it("the browser will not show it: what was kept is put away all the same, and the page in front is told", async () => {
