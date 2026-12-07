@@ -1,0 +1,625 @@
+{
+  "observedAt": "2026-12-07T18:30:08.677Z",
+  "version": {
+    "version": "0.0.0-development",
+    "commit": "2966f99caca07f52e1ec5b919026abd1c5edb438"
+  },
+  "records": [
+    {
+      "name": "zh-direct",
+      "commit": "2966f99caca07f52e1ec5b919026abd1c5edb438",
+      "path": "/assistants",
+      "lang": "zh-Hans",
+      "innerWidth": 360,
+      "innerHeight": 691,
+      "dpr": 3,
+      "orientation": "portrait-primary",
+      "tabBar": {
+        "left": 16,
+        "top": 76,
+        "right": 344,
+        "bottom": 119.59896087646484,
+        "width": 328,
+        "height": 43.598960876464844,
+        "contentRight": 344,
+        "clientWidth": 328,
+        "scrollWidth": 328,
+        "scrollLeft": 0,
+        "overflowX": "visible",
+        "columnGap": "18px"
+      },
+      "page": {
+        "clientWidth": 360,
+        "scrollWidth": 360,
+        "scrollX": 0,
+        "scrollY": 0
+      },
+      "firstRowRight": 318.8072929382324,
+      "firstRowSpare": 25.192707061767578,
+      "rows": [
+        {
+          "top": 76,
+          "tabs": [
+            "助手",
+            "规则",
+            "设备",
+            "我的月历",
+            "通知",
+            "账户"
+          ]
+        }
+      ],
+      "tabs": [
+        {
+          "text": "助手",
+          "href": "/assistants",
+          "x": 16,
+          "y": 76,
+          "left": 16,
+          "top": 76,
+          "right": 46.40104293823242,
+          "bottom": 119.59896087646484,
+          "width": 30.401042938232422,
+          "height": 43.598960876464844,
+          "active": true
+        },
+        {
+          "text": "规则",
+          "href": "/assistants/rules",
+          "x": 64.40104675292969,
+          "y": 76,
+          "left": 64.40104675292969,
+          "top": 76,
+          "right": 94.80208969116211,
+          "bottom": 119.59896087646484,
+          "width": 30.401042938232422,
+          "height": 43.598960876464844,
+          "active": false
+        },
+        {
+          "text": "设备",
+          "href": "/assistants/devices",
+          "x": 112.80208587646484,
+          "y": 76,
+          "left": 112.80208587646484,
+          "top": 76,
+          "right": 143.20312881469727,
+          "bottom": 119.59896087646484,
+          "width": 30.401042938232422,
+          "height": 43.598960876464844,
+          "active": false
+        },
+        {
+          "text": "我的月历",
+          "href": "/assistants/calendar",
+          "x": 161.203125,
+          "y": 76,
+          "left": 161.203125,
+          "top": 76,
+          "right": 222.00521087646484,
+          "bottom": 119.59896087646484,
+          "width": 60.802085876464844,
+          "height": 43.598960876464844,
+          "active": false
+        },
+        {
+          "text": "通知",
+          "href": "/assistants/notify",
+          "x": 240.00521850585938,
+          "y": 76,
+          "left": 240.00521850585938,
+          "top": 76,
+          "right": 270.4062614440918,
+          "bottom": 119.59896087646484,
+          "width": 30.401042938232422,
+          "height": 43.598960876464844,
+          "active": false
+        },
+        {
+          "text": "账户",
+          "href": "/assistants/account",
+          "x": 288.40625,
+          "y": 76,
+          "left": 288.40625,
+          "top": 76,
+          "right": 318.8072929382324,
+          "bottom": 119.59896087646484,
+          "width": 30.401042938232422,
+          "height": 43.598960876464844,
+          "active": false
+        }
+      ]
+    },
+    {
+      "name": "zh-account",
+      "commit": "2966f99caca07f52e1ec5b919026abd1c5edb438",
+      "path": "/assistants/account",
+      "lang": "zh-Hans",
+      "innerWidth": 360,
+      "innerHeight": 691,
+      "dpr": 3,
+      "orientation": "portrait-primary",
+      "tabBar": {
+        "left": 16,
+        "top": 76,
+        "right": 344,
+        "bottom": 119.59896087646484,
+        "width": 328,
+        "height": 43.598960876464844,
+        "contentRight": 344,
+        "clientWidth": 328,
+        "scrollWidth": 328,
+        "scrollLeft": 0,
+        "overflowX": "visible",
+        "columnGap": "18px"
+      },
+      "page": {
+        "clientWidth": 360,
+        "scrollWidth": 360,
+        "scrollX": 0,
+        "scrollY": 0
+      },
+      "firstRowRight": 318.8072929382324,
+      "firstRowSpare": 25.192707061767578,
+      "rows": [
+        {
+          "top": 76,
+          "tabs": [
+            "助手",
+            "规则",
+            "设备",
+            "我的月历",
+            "通知",
+            "账户"
+          ]
+        }
+      ],
+      "tabs": [
+        {
+          "text": "助手",
+          "href": "/assistants",
+          "x": 16,
+          "y": 76,
+          "left": 16,
+          "top": 76,
+          "right": 46.40104293823242,
+          "bottom": 119.59896087646484,
+          "width": 30.401042938232422,
+          "height": 43.598960876464844,
+          "active": false
+        },
+        {
+          "text": "规则",
+          "href": "/assistants/rules",
+          "x": 64.40104675292969,
+          "y": 76,
+          "left": 64.40104675292969,
+          "top": 76,
+          "right": 94.80208969116211,
+          "bottom": 119.59896087646484,
+          "width": 30.401042938232422,
+          "height": 43.598960876464844,
+          "active": false
+        },
+        {
+          "text": "设备",
+          "href": "/assistants/devices",
+          "x": 112.80208587646484,
+          "y": 76,
+          "left": 112.80208587646484,
+          "top": 76,
+          "right": 143.20312881469727,
+          "bottom": 119.59896087646484,
+          "width": 30.401042938232422,
+          "height": 43.598960876464844,
+          "active": false
+        },
+        {
+          "text": "我的月历",
+          "href": "/assistants/calendar",
+          "x": 161.203125,
+          "y": 76,
+          "left": 161.203125,
+          "top": 76,
+          "right": 222.00521087646484,
+          "bottom": 119.59896087646484,
+          "width": 60.802085876464844,
+          "height": 43.598960876464844,
+          "active": false
+        },
+        {
+          "text": "通知",
+          "href": "/assistants/notify",
+          "x": 240.00521850585938,
+          "y": 76,
+          "left": 240.00521850585938,
+          "top": 76,
+          "right": 270.4062614440918,
+          "bottom": 119.59896087646484,
+          "width": 30.401042938232422,
+          "height": 43.598960876464844,
+          "active": false
+        },
+        {
+          "text": "账户",
+          "href": "/assistants/account",
+          "x": 288.40625,
+          "y": 76,
+          "left": 288.40625,
+          "top": 76,
+          "right": 318.8072929382324,
+          "bottom": 119.59896087646484,
+          "width": 30.401042938232422,
+          "height": 43.598960876464844,
+          "active": true
+        }
+      ]
+    },
+    {
+      "name": "en-account",
+      "commit": "2966f99caca07f52e1ec5b919026abd1c5edb438",
+      "path": "/assistants/account",
+      "lang": "en",
+      "innerWidth": 360,
+      "innerHeight": 691,
+      "dpr": 3,
+      "orientation": "portrait-primary",
+      "tabBar": {
+        "left": 16,
+        "top": 76,
+        "right": 344,
+        "bottom": 162.1979217529297,
+        "width": 328,
+        "height": 86.19792175292969,
+        "contentRight": 344,
+        "clientWidth": 328,
+        "scrollWidth": 328,
+        "scrollLeft": 0,
+        "overflowX": "visible",
+        "columnGap": "18px"
+      },
+      "page": {
+        "clientWidth": 360,
+        "scrollWidth": 360,
+        "scrollX": 0,
+        "scrollY": 0
+      },
+      "firstRowRight": 330.3177185058594,
+      "firstRowSpare": 13.682281494140625,
+      "rows": [
+        {
+          "top": 76,
+          "tabs": [
+            "Assistants",
+            "Rules",
+            "Devices",
+            "My calendar"
+          ]
+        },
+        {
+          "top": 118.59896087646484,
+          "tabs": [
+            "Notifications",
+            "Account"
+          ]
+        }
+      ],
+      "tabs": [
+        {
+          "text": "Assistants",
+          "href": "/assistants",
+          "x": 16,
+          "y": 76,
+          "left": 16,
+          "top": 76,
+          "right": 92.02604675292969,
+          "bottom": 119.59896087646484,
+          "width": 76.02604675292969,
+          "height": 43.598960876464844,
+          "active": false
+        },
+        {
+          "text": "Rules",
+          "href": "/assistants/rules",
+          "x": 110.02604675292969,
+          "y": 76,
+          "left": 110.02604675292969,
+          "top": 76,
+          "right": 150.1145896911621,
+          "bottom": 119.59896087646484,
+          "width": 40.08854293823242,
+          "height": 43.598960876464844,
+          "active": false
+        },
+        {
+          "text": "Devices",
+          "href": "/assistants/devices",
+          "x": 168.11459350585938,
+          "y": 76,
+          "left": 168.11459350585938,
+          "top": 76,
+          "right": 224.39584350585938,
+          "bottom": 119.59896087646484,
+          "width": 56.28125,
+          "height": 43.598960876464844,
+          "active": false
+        },
+        {
+          "text": "My calendar",
+          "href": "/assistants/calendar",
+          "x": 242.39584350585938,
+          "y": 76,
+          "left": 242.39584350585938,
+          "top": 76,
+          "right": 330.3177185058594,
+          "bottom": 119.59896087646484,
+          "width": 87.921875,
+          "height": 43.598960876464844,
+          "active": false
+        },
+        {
+          "text": "Notifications",
+          "href": "/assistants/notify",
+          "x": 16,
+          "y": 118.59896087646484,
+          "left": 16,
+          "top": 118.59896087646484,
+          "right": 108.15104675292969,
+          "bottom": 162.1979217529297,
+          "width": 92.15104675292969,
+          "height": 43.598960876464844,
+          "active": false
+        },
+        {
+          "text": "Account",
+          "href": "/assistants/account",
+          "x": 126.15104675292969,
+          "y": 118.59896087646484,
+          "left": 126.15104675292969,
+          "top": 118.59896087646484,
+          "right": 185.8177146911621,
+          "bottom": 162.1979217529297,
+          "width": 59.66666793823242,
+          "height": 43.598960876464844,
+          "active": true
+        }
+      ],
+      "renderedFonts": {
+        "method": "CDP CSS.getPlatformFontsForNode (Rendered Fonts)",
+        "tabs": [
+          {
+            "tab": "Assistants",
+            "fonts": [
+              {
+                "familyName": "Roboto",
+                "postScriptName": "Roboto-Regular",
+                "isCustomFont": false,
+                "glyphCount": 20
+              }
+            ]
+          },
+          {
+            "tab": "Rules",
+            "fonts": [
+              {
+                "familyName": "Roboto",
+                "postScriptName": "Roboto-Regular",
+                "isCustomFont": false,
+                "glyphCount": 10
+              }
+            ]
+          },
+          {
+            "tab": "Devices",
+            "fonts": [
+              {
+                "familyName": "Roboto",
+                "postScriptName": "Roboto-Regular",
+                "isCustomFont": false,
+                "glyphCount": 14
+              }
+            ]
+          },
+          {
+            "tab": "My calendar",
+            "fonts": [
+              {
+                "familyName": "Roboto",
+                "postScriptName": "Roboto-Regular",
+                "isCustomFont": false,
+                "glyphCount": 22
+              }
+            ]
+          },
+          {
+            "tab": "Notifications",
+            "fonts": [
+              {
+                "familyName": "Roboto",
+                "postScriptName": "Roboto-Regular",
+                "isCustomFont": false,
+                "glyphCount": 24
+              }
+            ]
+          },
+          {
+            "tab": "Account",
+            "fonts": [
+              {
+                "familyName": "Roboto",
+                "postScriptName": "Roboto-Regular",
+                "isCustomFont": false,
+                "glyphCount": 14
+              }
+            ]
+          }
+        ]
+      },
+      "geometryPass": true,
+      "swipeReadback": {
+        "tabBarScrollLeft": 0,
+        "pageScrollX": 0,
+        "tabsLeft": [
+          16,
+          110.02604675292969,
+          168.11459350585938,
+          242.39584350585938,
+          16,
+          126.15104675292969
+        ]
+      },
+      "swipePass": true,
+      "routeReadbacks": [
+        {
+          "path": "/assistants",
+          "rows": [
+            {
+              "top": 76,
+              "tabs": [
+                "Assistants",
+                "Rules",
+                "Devices",
+                "My calendar"
+              ]
+            },
+            {
+              "top": 118.59896087646484,
+              "tabs": [
+                "Notifications",
+                "Account"
+              ]
+            }
+          ],
+          "firstRowSpare": 13.682281494140625,
+          "positionsMatch": true
+        },
+        {
+          "path": "/assistants/rules",
+          "rows": [
+            {
+              "top": 76,
+              "tabs": [
+                "Assistants",
+                "Rules",
+                "Devices",
+                "My calendar"
+              ]
+            },
+            {
+              "top": 118.59896087646484,
+              "tabs": [
+                "Notifications",
+                "Account"
+              ]
+            }
+          ],
+          "firstRowSpare": 13.682281494140625,
+          "positionsMatch": true
+        },
+        {
+          "path": "/assistants/devices",
+          "rows": [
+            {
+              "top": 76,
+              "tabs": [
+                "Assistants",
+                "Rules",
+                "Devices",
+                "My calendar"
+              ]
+            },
+            {
+              "top": 118.59896087646484,
+              "tabs": [
+                "Notifications",
+                "Account"
+              ]
+            }
+          ],
+          "firstRowSpare": 13.682281494140625,
+          "positionsMatch": true
+        },
+        {
+          "path": "/assistants/calendar",
+          "rows": [
+            {
+              "top": 76,
+              "tabs": [
+                "Assistants",
+                "Rules",
+                "Devices",
+                "My calendar"
+              ]
+            },
+            {
+              "top": 118.59896087646484,
+              "tabs": [
+                "Notifications",
+                "Account"
+              ]
+            }
+          ],
+          "firstRowSpare": 13.682281494140625,
+          "positionsMatch": true
+        },
+        {
+          "path": "/assistants/notify",
+          "rows": [
+            {
+              "top": 76,
+              "tabs": [
+                "Assistants",
+                "Rules",
+                "Devices",
+                "My calendar"
+              ]
+            },
+            {
+              "top": 118.59896087646484,
+              "tabs": [
+                "Notifications",
+                "Account"
+              ]
+            }
+          ],
+          "firstRowSpare": 13.682281494140625,
+          "positionsMatch": true
+        },
+        {
+          "path": "/assistants/account",
+          "rows": [
+            {
+              "top": 76,
+              "tabs": [
+                "Assistants",
+                "Rules",
+                "Devices",
+                "My calendar"
+              ]
+            },
+            {
+              "top": 118.59896087646484,
+              "tabs": [
+                "Notifications",
+                "Account"
+              ]
+            }
+          ],
+          "firstRowSpare": 13.682281494140625,
+          "positionsMatch": true
+        }
+      ]
+    }
+  ],
+  "browserVersion": "Chrome/158.0.8127.108",
+  "english": {
+    "pageLang": "en",
+    "selectedLang": "en",
+    "fixtureAccountLang": "en"
+  },
+  "restored": {
+    "pageLang": "zh-Hans",
+    "selectedLang": "zh",
+    "fixtureAccountLang": "zh"
+  }
+}
