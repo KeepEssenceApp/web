@@ -861,20 +861,12 @@ function Notify() {
       </div>
       <div class="cols">
       <section class="stack tight">
+        {/* The row is the switch's name and the switch, and nothing else: whatever the switch says, the row is as high
+            and the switch is where it was (the sentence about the account used to follow the name here while the switch
+            was on, and in English on a phone it took a second line: turning the switch off moved the switch itself up
+            by 13 px under the finger; user experience, 2026-12-07). */}
         <div class="row spread">
-          <span>
-            {t("notify.switch")}
-            {/* Off: the line under the switch says it, once ("off; nothing is sent to any device"), and the row does
-                not say it as well (user experience, 2026-12-07). On: the row says whose switch it is. */}
-            {s.notify && (
-              <>
-                {" "}
-                <span class="quiet small" data-testid="notify-scope">
-                  {t("notify.all")}
-                </span>
-              </>
-            )}
-          </span>
+          <span>{t("notify.switch")}</span>
           <Switch
             on={s.notify}
             label={t("notify.switch")}
@@ -901,7 +893,14 @@ function Notify() {
             on a computer too: the column settings are drawn in is too narrow for the two parts side by side). The
             line that said it here as well, for a browser that does not allow notifications and for one that has
             none, is gone (QA #111; cto and user experience, 2026-12-07). */}
-        {!s.notify && <p class="quiet small">{t("notify.off")}</p>}
+        {/* One line under the row says what the account's switch does, on or off, in one place: on, whose switch it
+            is; off, that it is off for the account. The line is as high as the taller of the two sentences at this
+            width, whichever is shown (the other one is laid under it unseen, from `data-other`, by the style sheet: it
+            is not in the page's text and a screen reader does not get it), so turning the switch moves nothing under
+            it either: "This device" stays where it is. */}
+        <p class="quiet small notify-account" data-other={t(s.notify ? "notify.off" : "notify.all")}>
+          {s.notify ? <span data-testid="notify-scope">{t("notify.all")}</span> : <span>{t("notify.off")}</span>}
+        </p>
       </section>
       <section class="stack tight">
         <h3 class="label">{t("devices.this")}</h3>

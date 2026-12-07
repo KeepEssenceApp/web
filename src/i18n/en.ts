@@ -456,8 +456,9 @@ export const en: Record<keyof typeof zh, string> = {
   "notify.hint": "There is one kind of notification: an analysis is ready, or a deep read is ready. Several in a row arrive as one.",
   "notify.switch": "Notifications",
   // Two separate things (QA #111): the switch is the account's (all devices); what this browser allows is the device's.
-  // With the switch off the row says nothing: the line under it ("Notifications are off; nothing is sent to any
-  // device.") says it once (user experience, 2026-12-07).
+  // The switch's row says nothing about the account, on or off: the line under it says it once, in one place, with
+  // "On" or "Off" as the one word that differs (`notify.all`, `notify.off`), so the two are one line or two together
+  // at any width and turning the switch moves nothing (user experience, 2026-12-07).
   "notify.all": "On for your account (all your devices).",
   "notify.can": "This device can receive notifications.",
   "notify.not_yet": "Notifications are not turned on for this device yet.",
@@ -492,7 +493,7 @@ export const en: Record<keyof typeof zh, string> = {
   "notify.in_app": "Notifications can't be turned on here. Open KeepEssence in Safari first, then come back to this page.",
   "notify.too_old": "This iPhone's software is too old for notifications. Update to iOS 16.4 or later, then come back here.",
   "notify.too_old_today": "Your finished analyses are in Today.",
-  "notify.off": "Notifications are off; nothing is sent to any device.",
+  "notify.off": "Off for your account (all your devices).",
   "notify.turned_on": "Notifications are on.",
   "notify.turned_off": "Notifications are off.",
   "rules.unchanged": "Nothing changed. Your rules are saved as they are.",

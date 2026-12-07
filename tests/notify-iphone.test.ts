@@ -154,16 +154,43 @@ describe("which browser a tab on an iPhone or iPad is", () => {
   });
 });
 
-describe("the account's switch, off", () => {
-  it("the row says nothing about the account then: the line under the switch says it once (user experience, 2026-12-07)", () => {
+describe("the account's switch and the line under it", () => {
+  it("the row says nothing about the account, on or off: one line under the switch says it, in one place (user experience, 2026-12-07)", () => {
+    // Off, the row never said it twice (the key for that is gone); the two sentences are the ones they were.
     expect(Object.keys(zh)).not.toContain("notify.all_off");
     expect(Object.keys(en)).not.toContain("notify.all_off");
     expect(zh["notify.all"]).toBe("账户里开着，对你所有设备生效。");
     expect(zh["notify.off"]).toBe("通知关着，所有设备都不发。");
+    expect(en["notify.all"]).toBe("On for your account (all your devices).");
+    // English: the sentence for "off" is the one for "on" with one word changed, so the two take the same number of
+    // lines at nearly every width (user experience, 2026-12-07 night; it was "Notifications are off; nothing is sent
+    // to any device.", which took two lines at 320 px where the other took one). Chinese is as it was.
+    expect(en["notify.off"]).toBe("Off for your account (all your devices).");
+    expect(en["notify.off"]).toBe(en["notify.all"].replace(/^On /, "Off "));
     const page = read("src/pages/AssistantsPage.tsx");
-    // The row's sentence is drawn only while the switch is on; the line under the switch only while it is off.
-    expect(page).toMatch(/\{s\.notify && \(\s*<>\s*\{" "\}\s*<span class="quiet small" data-testid="notify-scope">\s*\{t\("notify\.all"\)\}/);
-    expect(page).toContain('{!s.notify && <p class="quiet small">{t("notify.off")}</p>}');
+    // The row: the switch's name and the switch. In English on a phone the sentence that followed the name took a
+    // second line while the switch was on, and turning it off moved the switch up under the finger.
+    expect(page).toMatch(/<div class="row spread">\s*<span>\{t\("notify\.switch"\)\}<\/span>\s*<Switch\b/);
+    // The line: one element in one place, which shows the one sentence or the other (the name the cases know the
+    // sentence for "on" by goes with that sentence) and carries the one it does not show, for its height.
+    expect(page).toMatch(
+      /<p class="quiet small notify-account" data-other=\{t\(s\.notify \? "notify\.off" : "notify\.all"\)\}>\s*\{s\.notify \? <span data-testid="notify-scope">\{t\("notify\.all"\)\}<\/span> : <span>\{t\("notify\.off"\)\}<\/span>\}\s*<\/p>/,
+    );
+    // Each of the two sentences is named in the page twice and no more: once to be shown, once to lend its height.
+    expect(page.split('"notify.all"')).toHaveLength(3);
+    expect(page.split('"notify.off"')).toHaveLength(3);
     expect(page).not.toContain("notify.all_off");
+  });
+
+  it("the line is as high as the taller of its two sentences: the one that is not shown lies under the other, unseen, and no height is written down", () => {
+    const css = read("src/styles/app.css");
+    // Both sentences in one cell; the one that is not shown takes its room and is neither seen nor read out.
+    expect(css).toContain(".notify-account { display: grid; }");
+    expect(css).toContain(".notify-account > span, .notify-account::after { grid-area: 1 / 1; min-width: 0; }");
+    expect(css).toContain(".notify-account::after { content: attr(data-other); visibility: hidden; }");
+    // The room is the sentence's own: no rule gives the line a height in pixels (cto, 2026-12-07).
+    const rules = css.split("\n").filter((line) => line.includes(".notify-account"));
+    expect(rules).toHaveLength(3);
+    for (const rule of rules) expect(rule).not.toMatch(/height|px/);
   });
 });

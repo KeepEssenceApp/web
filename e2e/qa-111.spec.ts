@@ -11,7 +11,12 @@
 //    says it once, under "This device", which also says where to turn them on. The same for a
 //    browser without notifications. What the ticket asked for must not be lost: that sentence and
 //    the switch are on one screen as the page opens, and nothing stands between the two but the
-//    heading of the part it is in.
+//    heading of the part it is in (and the one line under the switch that says what the account's switch does).
+// 3. Turning the switch moves nothing: not the switch, not "This device" under it. The sentence about the account
+//    followed the switch's name in the row while the switch was on; in English on a phone it took a second line, and
+//    turning the switch off moved the switch itself up by 13 px under the finger. Since 2026-12-07 (user experience)
+//    the row is the name and the switch, and one line under it says the account's sentence, on or off, in one place
+//    that is as high either way. Held to the pixel at the phone's width, on a computer and at 320 px, in both languages.
 //
 // Only simulated permission (the page's Notification.permission and requestPermission are replaced
 // before it loads): nothing asks the browser, registers a push, or sends a notification.
@@ -119,15 +124,29 @@ test("QA #111: the other switches (Account, My calendar) keep their word whole t
   expect(found).toEqual([]);
 });
 
-/** What the switch's row says beside the switch's name while the switch is on. Off, the row says nothing more (below). */
+/** What the line under the switch says while the switch is on: whose switch it is. (It followed the switch's name in the row until 2026-12-07.) */
 const SCOPE = { en: "On for your account (all your devices).", zh: "账户里开着，对你所有设备生效。" };
 /**
- * With the switch off the row used to say "Off for your account (all your devices)." and the line under the switch said
- * that nothing is sent to any device: the account's being off twice. Since 2026-12-07 (user experience) the row says
- * nothing then, and the line under the switch says it once.
+ * What the same line says while the switch is off. In English it is the sentence for "on" with one word changed (user
+ * experience, 2026-12-07 night; before, "Notifications are off; nothing is sent to any device.", two lines at 320 px
+ * where the other took one).
  */
-const SCOPE_OFF_GONE = { en: "Off for your account", zh: "账户里关着" };
-const ACCOUNT_OFF = { en: "Notifications are off; nothing is sent to any device.", zh: "通知关着，所有设备都不发。" };
+const ACCOUNT_OFF = { en: "Off for your account (all your devices).", zh: "通知关着，所有设备都不发。" };
+/**
+ * With the switch off the row used to say that the account's notifications are off as well, beside the switch's name,
+ * and the line under the switch said it again: the account's being off twice. Since 2026-12-07 (user experience) the
+ * row says nothing about the account, on or off. Chinese: the row's old words are nowhere on the page. English: the
+ * row's old words are the very sentence the line says now, so there the guard is that the row is the name and the
+ * switch and nothing else, and that the sentence is on the page once.
+ */
+const ROW_OFF_GONE_ZH = "账户里关着";
+/** The switch's row, read whole: the switch's name and the switch's word, nothing between or after. */
+const ROW = {
+  on: { en: /^Notifications\s*On$/, zh: /^通知\s*开$/ },
+  off: { en: /^Notifications\s*Off$/, zh: /^通知\s*关$/ },
+};
+/** The short notice that comes up at the top of the screen when the switch has been turned, and goes after five seconds. */
+const TURNED = { off: { en: "Notifications are off.", zh: "通知已关闭。" }, on: { en: "Notifications are on.", zh: "通知已打开。" } };
 /** What "This device" says for a browser without notifications. */
 const NONE = { en: "This device cannot receive notifications: this browser does not support them.", zh: "这台设备收不到通知：这个浏览器不支持。" };
 const THIS = { en: "This device", zh: "这台设备" };
@@ -153,6 +172,38 @@ const nextToSwitch = (page: Page) =>
     const heading = sentence.closest("section")!.querySelector("h3")!.getBoundingClientRect();
     return { scrolled: Math.round(window.scrollY), screen: window.innerHeight, switchEnds: Math.round(a.bottom), sentenceEnds: Math.round(b.bottom), below: Math.round(b.top - a.bottom), beside: b.left >= a.right - 1 || b.top < a.bottom, between, rowHeight: Math.round(row.height * 10) / 10, rowTop: Math.round(row.top), switchTop: Math.round(a.top), headingTop: Math.round(heading.top) };
   });
+/**
+ * Where everything that must not move is, as the browser laid it out (not rounded): the switch's row (left, top, width,
+ * height), the switch (its top, height and right edge), the line under the row, the device's part with its heading
+ * and its sentence, and how long the page is. Compared only with another reading of the same page in the same run:
+ * the numbers themselves differ from one machine's fonts to another's.
+ * Told, not compared: how many lines the sentence that is shown takes (`lines`) and how many the line under the row has
+ * room for (`slot`), and where the switch begins on the left (its word, "On" or "Off", is part of it, and the two
+ * words are not one width).
+ */
+const where = (page: Page) =>
+  page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+    const box = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return [r.left, r.top, r.width, r.height];
+    };
+    const sw = document.querySelector('[role="switch"]')!;
+    const line = document.querySelector(".notify-account")!;
+    const sentence = document.querySelector('[data-testid="notify-state"]')!;
+    const part = sentence.closest("section")!;
+    const a = sw.getBoundingClientRect();
+    const shown = document.createRange();
+    shown.selectNodeContents(line.querySelector("span")!);
+    const still = { row: box(sw.closest(".row")!), switchTop: a.top, switchHeight: a.height, switchRight: a.right, line: box(line), part: box(part), heading: box(part.querySelector("h3")!), sentence: box(sentence), page: document.documentElement.scrollHeight, scrolled: window.scrollY };
+    const slot = Math.round(line.getBoundingClientRect().height / parseFloat(getComputedStyle(line).lineHeight));
+    return { still, lines: new Set([...shown.getClientRects()].map((r) => Math.round(r.top))).size, slot, switchLeft: a.left, width: window.innerWidth };
+  });
+type Where = Awaited<ReturnType<typeof where>>;
+/** One line for the log: where the switch and the heading of the device's part are, and how the line under the switch stands. */
+const told = (w: Where) => `row top ${w.still.row[1]} height ${w.still.row[3]}, switch top ${w.still.switchTop} left ${w.switchLeft}, heading top ${w.still.heading[1]}, the line ${w.still.line[3]} px high: room for ${w.slot} line(s), ${w.lines} shown`;
+
 /** What "This device" says when the browser does not allow notifications, for a device that never had them on: that they are not on (nothing was "turned off" there), where they are turned on, and what to do then. */
 const OFF = {
   en: ["Notifications aren't on for this device. To turn them on, you'll need to do it in your browser settings — we can't do it from here.", "Once it's on, come back here and choose Notify me."],
@@ -192,43 +243,162 @@ for (const lang of ["en", "zh"] as const) {
     expect(place.scrolled).toBe(0);
     expect(place.switchEnds).toBeLessThanOrEqual(place.screen);
     expect(place.sentenceEnds).toBeLessThanOrEqual(place.screen);
-    expect(place.between).toEqual([THIS[lang]]);
+    expect(place.between).toEqual([SCOPE[lang], THIS[lang]]);
+    // The row is the switch's name and the switch: the sentence about the account is not in it.
+    await expect(sw.locator("xpath=..")).toHaveText(ROW.on[lang]);
+    const whenOn = await where(page);
     await shot(page, info, `qa-111-not-allowed-${lang}`);
 
     // Turning the account's switch off is the account's doing; this device's sentence is as true as before.
     await sw.click();
     await expect(sw).toHaveAttribute("aria-checked", "false");
+    // The moment the switch has turned, under the finger: nothing has moved, not the switch and not "This device".
+    await expect(page.locator(".notify-account")).toHaveText(ACCOUNT_OFF[lang]);
+    const pressed = await where(page);
+    expect(pressed.still, "turning the switch off moved something").toEqual(whenOn.still);
     // Off: the switch's row says its name and nothing more; that the account's notifications are off is said once on
-    // the page, by the line under the switch.
+    // the page, by the line under the switch, where the other sentence was (which is not on the page now).
     await expect(scope).toHaveCount(0);
-    await expect(page.getByText(SCOPE_OFF_GONE[lang])).toHaveCount(0);
+    await expect(page.getByText(SCOPE[lang])).toHaveCount(0);
+    await expect(sw.locator("xpath=..")).toHaveText(ROW.off[lang]);
+    await expect(page.getByText(ROW_OFF_GONE_ZH)).toHaveCount(0);
     await expect(page.getByText(ACCOUNT_OFF[lang])).toHaveCount(1);
     await expect(here).toHaveText(off);
     await expect(then).toHaveText([after]);
     await expect(page.getByTestId("notify-here")).toHaveCount(0);
     expect((await state(request)).settings.notify).toBe(false);
     // With the account's switch off, the line that says so is the account's and comes first; the device's follows.
-    // The sentence about "turned off" that came up at the press has gone before the picture is taken.
+    // The notice about "turned off" comes up once the core has answered and goes after five seconds: it has come and
+    // gone before the picture is taken. (Waiting only for it to be gone took the picture while it was coming up.)
+    await expect(page.locator(".said")).toHaveText(TURNED.off[lang]);
     await expect(page.locator(".said")).toHaveCount(0, { timeout: 8000 });
+    const whenOff = await where(page);
+    expect(whenOff.still, "with the switch off something is not where it was with the switch on").toEqual(whenOn.still);
+    // The line has room for the taller of its two sentences, and for no more than that.
+    expect([whenOn.slot, whenOff.slot]).toEqual([Math.max(whenOn.lines, whenOff.lines), Math.max(whenOn.lines, whenOff.lines)]);
     const offPlace = await nextToSwitch(page);
     console.log(`QA #111 ${info.project.name} ${lang} not allowed, switch off: ${JSON.stringify(offPlace)}`);
     expect(offPlace.between).toEqual([ACCOUNT_OFF[lang], THIS[lang]]);
     expect(offPlace.scrolled).toBe(0);
     expect(offPlace.sentenceEnds).toBeLessThanOrEqual(offPlace.screen);
-    // What turning the switch moves: how high its row is, where the switch itself is, and where the device's part
-    // begins. Logged for user experience, who looks at the two pictures; not held to a number here.
-    console.log(`QA #111 ${info.project.name} ${lang} switch on → off: row ${place.rowHeight} → ${offPlace.rowHeight} px high, the switch's top ${place.switchTop} → ${offPlace.switchTop} px, the heading of the device's part begins at ${place.headingTop} → ${offPlace.headingTop} px`);
+    // What turning the switch moves: nothing. Held above, not rounded; and here by the four readings that were only
+    // logged before: where the row begins and how high it is, where the switch begins, where the device's part begins.
+    expect([offPlace.rowTop, offPlace.rowHeight, offPlace.switchTop, offPlace.headingTop]).toEqual([place.rowTop, place.rowHeight, place.switchTop, place.headingTop]);
+    console.log(`QA #111 ${info.project.name} ${lang} ${whenOn.width} px wide, switch on: ${told(whenOn)}; off: ${told(whenOff)}`);
     await shot(page, info, `qa-111-not-allowed-switch-off-${lang}`);
-    // And on again: still nothing about the browser touched the account, and the row says whose switch it is again.
+    // And on again: still nothing about the browser touched the account, the line says whose switch it is again, and
+    // everything is where it was.
     await sw.click();
     await expect(sw).toHaveAttribute("aria-checked", "true");
     await expect(scope).toHaveText(SCOPE[lang]);
     await expect(page.getByText(ACCOUNT_OFF[lang])).toHaveCount(0);
+    expect((await where(page)).still, "turning the switch on again moved something").toEqual(whenOn.still);
+    const again = await nextToSwitch(page);
+    expect([again.rowTop, again.rowHeight, again.switchTop, again.headingTop]).toEqual([place.rowTop, place.rowHeight, place.switchTop, place.headingTop]);
     expect((await state(request)).settings.notify).toBe(true);
     // Nothing asked the browser.
     expect(await page.evaluate(() => (window as unknown as { asks: number }).asks)).toBe(0);
   });
 }
+
+// A phone 320 px wide. The line under the switch is as high as the taller of its two sentences, so the switch and "This
+// device" are where they were even where one sentence takes a line more than the other (the English one for "off" did,
+// here, until it was made the one for "on" with one word changed).
+for (const lang of ["en", "zh"] as const) {
+  test(`QA #111: at 320 px too, turning the account's switch moves neither the switch nor This device (${lang})`, async ({ page }, info) => {
+    test.skip(info.project.name !== "phone", "a phone, 320 px wide: sets its own viewport");
+    await page.setViewportSize({ width: 320, height: 800 });
+    await pickLang(page, lang);
+    await simulate(page, "denied");
+    await signIn(page, "/assistants/notify");
+    const sw = page.getByRole("switch", { name: lang === "en" ? "Notifications" : "通知" });
+    const scope = page.getByTestId("notify-scope");
+    await expect(sw).toHaveAttribute("aria-checked", "true");
+    await expect(scope).toHaveText(SCOPE[lang]);
+    await expect(page.getByTestId("notify-state")).toHaveText(OFF[lang][0]);
+    const whenOn = await where(page);
+    expect(whenOn.width).toBe(320);
+    await shot(page, info, `qa-111-not-allowed-${lang}-320`);
+
+    const place = await nextToSwitch(page);
+    await sw.click();
+    await expect(sw).toHaveAttribute("aria-checked", "false");
+    await expect(page.locator(".notify-account")).toHaveText(ACCOUNT_OFF[lang]);
+    await expect(scope).toHaveCount(0);
+    await expect(page.getByText(SCOPE[lang])).toHaveCount(0);
+    await expect(sw.locator("xpath=..")).toHaveText(ROW.off[lang]);
+    await expect(page.getByText(ACCOUNT_OFF[lang])).toHaveCount(1);
+    expect((await where(page)).still, "turning the switch off moved something").toEqual(whenOn.still);
+    // The notice has come up and gone before the reading and the picture.
+    await expect(page.locator(".said")).toHaveText(TURNED.off[lang]);
+    await expect(page.locator(".said")).toHaveCount(0, { timeout: 8000 });
+    const whenOff = await where(page);
+    expect(whenOff.still, "with the switch off something is not where it was with the switch on").toEqual(whenOn.still);
+    // The line has room for the taller of its two sentences, and for no more than that.
+    expect([whenOn.slot, whenOff.slot]).toEqual([Math.max(whenOn.lines, whenOff.lines), Math.max(whenOn.lines, whenOff.lines)]);
+    const offPlace = await nextToSwitch(page);
+    expect([offPlace.rowTop, offPlace.rowHeight, offPlace.switchTop, offPlace.headingTop]).toEqual([place.rowTop, place.rowHeight, place.switchTop, place.headingTop]);
+    console.log(`QA #111 ${info.project.name} ${lang} ${whenOn.width} px wide, switch on: ${told(whenOn)}; off: ${told(whenOff)}`);
+    await shot(page, info, `qa-111-not-allowed-switch-off-${lang}-320`);
+
+    await sw.click();
+    await expect(sw).toHaveAttribute("aria-checked", "true");
+    await expect(scope).toHaveText(SCOPE[lang]);
+    await expect(page.getByText(ACCOUNT_OFF[lang])).toHaveCount(0);
+    expect((await where(page)).still, "turning the switch on again moved something").toEqual(whenOn.still);
+    const again = await nextToSwitch(page);
+    expect([again.rowTop, again.rowHeight, again.switchTop, again.headingTop]).toEqual([place.rowTop, place.rowHeight, place.switchTop, place.headingTop]);
+    // Nothing ran off the side.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
+}
+
+// Where one of the two sentences takes a line more than the other. At the letters the page has that does not happen
+// at any width: the part the line is in is never narrower than 250 px and both sentences are shorter than that. It
+// happens with larger letters. The Chinese sentence for "on" is two characters longer than the one for "off", and a
+// Chinese character is as wide as the letters are high on any machine: with the small size at 20 px for 14, at
+// 320 px (288 px for the line), "on" is 300 px and takes two lines, "off" is 260 px and takes one. There the line is
+// two lines high both times and turning the switch moves nothing: no height in pixels, no smaller letters, no
+// ellipsis (user experience, 2026-12-07 night). The two English sentences differ by one word, a pixel or two, and
+// which of them is the wider depends on the machine's letters: no size can be named at which they differ by a line
+// everywhere, so English has no case of this kind.
+test("QA #111: with larger letters the sentence for on takes a line more than the one for off; the line keeps the taller one's room both times and nothing moves (zh)", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "a phone, 320 px wide: sets its own viewport");
+  const lang = "zh";
+  await page.setViewportSize({ width: 320, height: 800 });
+  await pickLang(page, lang);
+  await simulate(page, "denied");
+  await signIn(page, "/assistants/notify");
+  const sw = page.getByRole("switch", { name: "通知" });
+  await expect(sw).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("notify-scope")).toHaveText(SCOPE[lang]);
+  // The size every small line of the page is written in, as a reader's larger letters would have it.
+  await page.evaluate(() => document.documentElement.style.setProperty("--ke-size-secondary", "20px"));
+  const whenOn = await where(page);
+  expect(whenOn.width).toBe(320);
+  expect([whenOn.lines, whenOn.slot], "the sentence for on, at 20 px in 288 px: two lines, and the line is as high").toEqual([2, 2]);
+  await shot(page, info, "qa-111-larger-letters-zh-on");
+
+  // Off: the shorter sentence is shown, on one line, in a line that is still two lines high; nothing has moved.
+  await sw.click();
+  await expect(sw).toHaveAttribute("aria-checked", "false");
+  await expect(page.locator(".notify-account")).toHaveText(ACCOUNT_OFF[lang]);
+  const pressed = await where(page);
+  expect([pressed.lines, pressed.slot], "the sentence for off takes one line, and the line keeps the room of two").toEqual([1, 2]);
+  expect(pressed.still, "turning the switch off moved something").toEqual(whenOn.still);
+  await expect(page.locator(".said")).toHaveText(TURNED.off[lang]);
+  await expect(page.locator(".said")).toHaveCount(0, { timeout: 8000 });
+  const whenOff = await where(page);
+  expect(whenOff.still, "with the switch off something is not where it was with the switch on").toEqual(whenOn.still);
+  console.log(`QA #111 ${info.project.name} ${lang} ${whenOn.width} px wide, small letters at 20 px, switch on: ${told(whenOn)}; off: ${told(whenOff)}`);
+  await shot(page, info, "qa-111-larger-letters-zh-off");
+
+  // And on again: where it was.
+  await sw.click();
+  await expect(sw).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("notify-scope")).toHaveText(SCOPE[lang]);
+  expect((await where(page)).still, "turning the switch on again moved something").toEqual(whenOn.still);
+});
 
 for (const lang of ["en", "zh"] as const) {
   test(`QA #111: a browser without notifications is told so once, under This device, on one screen with the switch (${lang})`, async ({ page, request }, info) => {
@@ -246,7 +416,7 @@ for (const lang of ["en", "zh"] as const) {
     expect(place.scrolled).toBe(0);
     expect(place.switchEnds).toBeLessThanOrEqual(place.screen);
     expect(place.sentenceEnds).toBeLessThanOrEqual(place.screen);
-    expect(place.between).toEqual([THIS[lang]]);
+    expect(place.between).toEqual([SCOPE[lang], THIS[lang]]);
     await shot(page, info, `qa-111-not-supported-${lang}`);
   });
 }
