@@ -35,14 +35,15 @@ const KEY = "/v1/push/key";
  * - `subscribe` gives back the one there is when it was made with the same key, and refuses another key;
  * - `unsubscribe` ends whichever subscription the browser holds at that moment, not only the one the object was
  *   read from (that is what lets two pages take each other's away).
- * Each call takes a moment, so that two pages can interleave. `__push.refuse` makes `subscribe` fail,
- * `__push.blind` makes the browser not say which key a subscription was made with.
+ * Each call takes a moment, not the same one each time, so that two pages interleave, and differently from run to
+ * run. `__push.refuse` makes `subscribe` fail, `__push.blind` makes the browser not say which key a subscription
+ * was made with.
  */
 async function standIn(context: BrowserContext, permission: Permission) {
   await context.addInitScript((perm) => {
     const note = (what: string) => localStorage.setItem(`__push.did.${performance.timeOrigin + performance.now()}.${Math.random()}`, what);
     const held = () => JSON.parse(localStorage.getItem("__push.sub") ?? "null") as { endpoint: string; key: string; n: number } | null;
-    const moment = () => new Promise((done) => setTimeout(done, 40));
+    const moment = () => new Promise((done) => setTimeout(done, 10 + Math.random() * 70));
     const text = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     const bytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)).buffer;
     const subscription = (s: { endpoint: string; key: string; n: number }) => ({
@@ -301,6 +302,11 @@ for (const [name, start] of [
 
 test("6. two pages opened together: at the end the core holds the subscription the browser holds", async ({ page, context }) => {
   const { calls, present } = await before(page, context);
+  // A hand-in is on its way for a while, not the same while each time: one made first can arrive last.
+  await context.route(`**${PUSH}`, async (route) => {
+    await new Promise((done) => setTimeout(done, Math.random() * 200));
+    await route.continue();
+  });
   const other = await context.newPage();
   const asked = [page, other].map((p) => p.waitForRequest((r) => new URL(r.url()).pathname === KEY, { timeout: 8000 }));
   await Promise.all([page.goto("/"), other.goto("/")]);
