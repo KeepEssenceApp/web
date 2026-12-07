@@ -581,7 +581,10 @@ function Devices() {
       (err) => {
         setWaiting(null);
         setFail({ id, text: errText(err) });
-        list.reload();
+        // The change failed, and the list is asked for again to show what the core has. Quietly (`poll`): when that
+        // read fails too, the list stays and so does the reason just said in the device's row (web#215: the column
+        // turned into the error sentence, and the reason went with the row).
+        list.poll();
       },
     );
   };

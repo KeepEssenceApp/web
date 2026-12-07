@@ -19,7 +19,7 @@
 // The push layer is a stand-in (`push-stand-in.ts`): nothing asks the real browser, reaches a push service, or shows a
 // notification. A real phone in flight mode is not shown by this file.
 import { expect, test, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
-import { FAKE, reset } from "./helpers";
+import { FAKE, reset, signIn } from "./helpers";
 import { answers, awayAndBack, before, heldBy, openQuietly, permit, rows, sentence } from "./push-stand-in";
 
 test.skip(!FAKE, "these rely on the fake's push row and hooks");
@@ -39,6 +39,9 @@ const WORDS = {
     offline: "连不上，请稍后再试。",
     // A placeholder until user experience gives the words: Today's button, as it is.
     again: "再试一次",
+    devices: "设备",
+    thisDevice: "这台设备",
+    lastManager: "这是最后一台管理档的设备，不能降档或撤销。",
   },
   en: {
     heading: "Notifications",
@@ -52,6 +55,9 @@ const WORDS = {
     back: "Notifications are on.",
     offline: "No connection. Try again later.",
     again: "Try again",
+    devices: "Devices",
+    thisDevice: "This device",
+    lastManager: "This is the last device with the manage tier. It cannot be lowered or revoked.",
   },
 } as const;
 type Words = (typeof WORDS)["zh" | "en"];
@@ -318,6 +324,60 @@ for (const lang of ["zh", "en"] as const) {
     await whole(page, w, w.notYet);
     await expect(me(page)).toBeEnabled();
     await expect(said(page)).toHaveCount(0);
+    expect(await stillSameLoad(page)).toBe(true);
+  });
+
+  test(`5 (${lang}). Devices: a change the core refuses, and the read of the list that follows does not get out: the list is there, and the reason stays in the device's row; then the whole network gone and another device's change: the list is there, and that row says no connection; the network back, the change goes through`, async ({ page, context }, info) => {
+    await inLang(page);
+    await signIn(page, "/assistants/devices");
+    await sameLoad(page);
+    const all = page.locator("[data-device]");
+    const mine = all.filter({ hasText: w.thisDevice });
+    const other = page.locator('[data-device="dev_ext"]');
+    await expect(mine).toHaveCount(1);
+    await expect(other.locator("select")).toHaveValue("save");
+    const n = await all.count();
+    expect(n).toBeGreaterThan(1);
+    /** The column is there: its heading and every device's row; it is not the error sentence. */
+    const listed = async () => {
+      await expect(page.locator("main p.sentence.bad")).toHaveCount(0);
+      await expect(page.getByRole("heading", { level: 2, name: w.devices, exact: true })).toBeVisible();
+      await expect(all).toHaveCount(n);
+    };
+
+    // This device is the only one with the manage tier: the core refuses to lower it and says why. The change reaches
+    // the core; the read of the list that follows is lost on the way.
+    const lost = lostFrom(context);
+    await context.route("**/v1/devices", (route) => (route.request().method() === "GET" ? route.abort("internetdisconnected") : route.continue()));
+    await mine.locator("select").selectOption("read");
+    await expect(mine.locator('[role="alert"]')).toHaveText(w.lastManager);
+    await expect.poll(() => times(lost, "GET /v1/devices")).toBe(1);
+    await page.waitForTimeout(300);
+    await listed();
+    await expect(mine.locator('[role="alert"]')).toHaveText(w.lastManager);
+    await expect(mine.locator("select")).toHaveValue("manage");
+    await expect(mine.locator("select")).toBeEnabled();
+    await shot(page, info, `215-devices-${lang}-a`);
+    await context.unroute("**/v1/devices");
+
+    // The whole network gone: the change does not get out, and neither does the read.
+    await context.setOffline(true);
+    await other.locator("select").selectOption("read");
+    await expect(other.locator('[role="alert"]')).toHaveText(w.offline);
+    await expect.poll(() => times(lost, "GET /v1/devices")).toBe(2);
+    await page.waitForTimeout(300);
+    await listed();
+    await expect(other.locator('[role="alert"]')).toHaveText(w.offline);
+    await expect(page.getByText(w.offline, { exact: true })).toHaveCount(1);
+    await expect(mine.locator('[role="alert"]')).toHaveCount(0);
+    await expect(other.locator("select")).toHaveValue("save");
+    await shot(page, info, `215-devices-${lang}-b`);
+
+    await context.setOffline(false);
+    await other.locator("select").selectOption("read");
+    await expect(other.locator("select")).toHaveValue("read");
+    await expect(other.locator('[role="alert"]')).toHaveCount(0);
+    await listed();
     expect(await stillSameLoad(page)).toBe(true);
   });
 }
