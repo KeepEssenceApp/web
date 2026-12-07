@@ -56,28 +56,71 @@ async function takeShare(request) {
 // One sentence, written by the core. Pressing it opens the item, or Today.
 self.addEventListener("push", (event) => event.waitUntil(onPush(event)));
 
-async function onPush(event) {
-  let data = {};
+// Chrome's family and Firefox let a push pass without a notification. Apple's push service takes the subscription
+// back when a push shows nothing, so every other browser shows one for each push: one that does not name itself
+// as one of the two, or whose subscription is with Apple.
+async function mustShow() {
   try {
-    data = event.data.json();
+    const has = (name) => self.navigator.userAgent.includes(name);
+    if (!(has("Chrome/") || has("Chromium/") || (has("Gecko/") && has("Firefox/")))) return true;
   } catch {
-    data = { message: event.data ? event.data.text() : "" };
+    return true;
   }
+  try {
+    const sub = await self.registration.pushManager.getSubscription();
+    return new URL(sub.endpoint).hostname.endsWith("push.apple.com");
+  } catch {
+    return false;
+  }
+}
+
+function payload(event) {
+  try {
+    return event.data.json();
+  } catch {
+    return { message: event.data ? event.data.text() : "" };
+  }
+}
+
+// What a push shows. Without a sentence: the title alone, and a press opens Today.
+function card(data) {
   const body = data.message || data.body || "";
   const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : data.item_id ? `/item/${encodeURIComponent(data.item_id)}` : "/";
+  // The title line is the heading line the core sends, when it sends one. For several items it sends none; a core from before never does.
+  const title = typeof data.title === "string" && data.title.trim() ? data.title : "KeepEssence";
+  return [title, { body, icon: "/icons/icon-512.png", tag: "ke-ready", data: { url: body ? url : "/" } }];
+}
+
+// "Open in front" means visible and focused. A tab of a browser that is itself in the
+// background can still report visible; it is not in front of the user.
+async function refreshFront() {
   const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  // "Open in front" means visible and focused. A tab of a browser that is itself in the
-  // background can still report visible; it is not in front of the user.
   const visible = windows.filter((w) => w.visibilityState === "visible" && w.focused);
-  // The reading interface is open: nothing pops up, the analysis just appears in Today.
-  if (visible.length) {
-    for (const w of visible) w.postMessage({ type: "refresh" });
+  for (const w of visible) w.postMessage({ type: "refresh" });
+  return visible.length > 0;
+}
+
+async function onPush(event) {
+  if (await mustShow()) {
+    // The notification first: nothing in the push, and nothing that fails after it, leaves it out.
+    let shown = card({});
+    try {
+      shown = card(payload(event));
+    } catch {
+      /* the title alone */
+    }
+    try {
+      await self.registration.showNotification(...shown);
+    } finally {
+      await refreshFront().catch(() => {});
+    }
     return;
   }
-  if (!body) return;
-  // The title line is the item's own title when the core sends one. For several items it sends none; a core from before never does.
-  const title = typeof data.title === "string" && data.title.trim() ? data.title : "KeepEssence";
-  await self.registration.showNotification(title, { body, icon: "/icons/icon-512.png", tag: "ke-ready", data: { url } });
+  const shown = card(payload(event));
+  // The reading interface is open: nothing pops up, the analysis just appears in Today.
+  if (await refreshFront()) return;
+  if (!shown[1].body) return;
+  await self.registration.showNotification(...shown);
 }
 
 self.addEventListener("notificationclick", (event) => {
