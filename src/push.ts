@@ -97,16 +97,22 @@ function alone<T>(work: () => Promise<T>): Promise<T> {
  * - made with the present key, not handed in (or not known to be): it is handed in;
  * - made with another key: it is ended, a new one is made with the present key and handed in;
  * - none: one is made and handed in.
- * When the key cannot be read nothing is touched. When any step after that fails, the core is told to stop
- * notifications on this device, so that it never keeps a subscription this browser does not answer for; if that
- * call cannot be made either, what is written down here still says "not handed in", and the next load goes on.
+ * When the key cannot be read nothing is touched.
+ * When a step before the hand-in fails (the service worker does not start; the subscription cannot be read,
+ * ended or made), the page has no subscription made with the present key to hand in, and the core is told to stop
+ * notifications on this device, so that it does not keep one this browser does not answer for; if that call
+ * cannot be made either, the next load goes on.
+ * When the hand-in itself fails, the core is told nothing more: the subscription held here is a good one, what
+ * is written down here still says "not handed in", so the page does not say "can receive", and the next load
+ * hands it in (the second case above).
  * Fails with what went wrong; the caller decides whether to say it.
  */
 async function settle(device: Device): Promise<void> {
   const { public_key: key } = await api.pushKey();
+  let sub: PushSubscription | null;
   try {
     const reg = await worker();
-    let sub = await reg.pushManager.getSubscription();
+    sub = await reg.pushManager.getSubscription();
     if (sub && !madeWith(sub, key)) {
       await sub.unsubscribe();
       sub = null;
@@ -115,15 +121,15 @@ async function settle(device: Device): Promise<void> {
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key).buffer as ArrayBuffer });
       keep({ endpoint: sub.endpoint, key });
     }
-    const was = kept();
-    if (device.notifications && was?.endpoint === sub.endpoint && was.device === device.id) return;
-    const json = sub.toJSON();
-    await api.registerPush({ kind: "webpush", endpoint: sub.endpoint, keys: { p256dh: json.keys?.p256dh ?? "", auth: json.keys?.auth ?? "" } });
-    keep({ endpoint: sub.endpoint, key, device: device.id });
   } catch (err) {
     await api.unregisterPush().catch(() => undefined);
     throw err;
   }
+  const was = kept();
+  if (device.notifications && was?.endpoint === sub.endpoint && was.device === device.id) return;
+  const json = sub.toJSON();
+  await api.registerPush({ kind: "webpush", endpoint: sub.endpoint, keys: { p256dh: json.keys?.p256dh ?? "", auth: json.keys?.auth ?? "" } });
+  keep({ endpoint: sub.endpoint, key, device: device.id });
 }
 
 let opened: Promise<void> | null = null;
