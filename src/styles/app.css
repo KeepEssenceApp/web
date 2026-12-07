@@ -473,6 +473,8 @@ h1.install-saved { font-size: var(--ke-size-title); }
 .waiting-list { display: flex; flex-direction: column; }
 .waiting { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid var(--ke-line); color: var(--ke-text-2); }
 .waiting .kind { margin-top: 4px; }
+/* "N more being worked on" (web#139): a pressable line, no lower than a control, with the browser's own open/closed mark. */
+.more-waiting summary { padding: 12px 0; min-height: var(--ke-control-height); border-top: 1px solid var(--ke-line); }
 
 /* Swipe on touch screens: right adds to the queue (black), left is not interested (grey). */
 .swipe { position: relative; overflow: hidden; border-radius: var(--ke-radius-card); }

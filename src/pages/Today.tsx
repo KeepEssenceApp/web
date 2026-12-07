@@ -22,6 +22,9 @@ import type { Item } from "../types";
 import { useStore } from "../store";
 import { itemUnreadable } from "../unreadable";
 
+/** How many of the items just saved are listed before the line that holds the others (web#139). */
+const JUST_SAVED_SHOWN = 3;
+
 /** `selected` is the item open in the panel beside the list (wide screens). */
 export function Today({ selected }: { selected?: string }) {
   const tick = useStore(refresh);
@@ -124,6 +127,31 @@ export function Today({ selected }: { selected?: string }) {
           </a>
         )}
       </PageHead>
+      {/* What was just saved and nobody has analysed yet: the first thing under the status line, above the install card,
+          the sentence of an empty list and the analyses, so that whoever has just saved sees it without scrolling
+          (web#139). Newest first. More than JUST_SAVED_SHOWN: the newest ones, and the others behind one line that is shut
+          until it is pressed. It is a <details> the page does not steer: the quiet asks and an analysis that lands draw
+          the list again and leave it as the reader left it; a reload of the page shuts it. */}
+      {waiting.length > 0 && (
+        <section aria-label={t("today.waiting")} data-part="waiting">
+          <h2 class="label">{t("today.waiting")}</h2>
+          <ul class="waiting-list">
+            {waiting.slice(0, JUST_SAVED_SHOWN).map((i) => (
+              <WaitingRow key={i.id} item={i} selected={i.id === selected} />
+            ))}
+          </ul>
+          {waiting.length > JUST_SAVED_SHOWN && (
+            <details class="rest more-waiting">
+              <summary class="label">{t("today.more_waiting", { n: waiting.length - JUST_SAVED_SHOWN })}</summary>
+              <ul class="waiting-list">
+                {waiting.slice(JUST_SAVED_SHOWN).map((i) => (
+                  <WaitingRow key={i.id} item={i} selected={i.id === selected} />
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
       {/* On a phone: the way to put saving into its Share menu, until it is closed or done. */}
       <InstallCard />
       {!items.data ? (
@@ -179,19 +207,6 @@ export function Today({ selected }: { selected?: string }) {
                   <AnalysisCard key={i.id} item={i} act={act} selected={i.id === selected} />
                 ))}
               </div>
-            </section>
-          )}
-          {waiting.length > 0 && (
-            <section aria-label={t("today.waiting")}>
-              <h2 class="label">
-                {/* One run of text, so the space before the dot cannot be lost (QA #72). */}
-                {t("today.waiting") + count(waiting.length)}
-              </h2>
-              <ul class="waiting-list">
-                {waiting.map((i) => (
-                  <WaitingRow key={i.id} item={i} selected={i.id === selected} />
-                ))}
-              </ul>
             </section>
           )}
           {handled.length > 0 && (

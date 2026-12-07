@@ -24,7 +24,7 @@ const ZH = {
   lastDay: "今天到期",
   left: (n: number) => `还剩 ${n} 天`,
   kept: "收藏了，不过期",
-  justSaved: "刚存入，等分派",
+  justSaved: "已收到，正在处理",
   claims: /到期|不会删除/,
 };
 const EN: typeof ZH = {
@@ -40,7 +40,7 @@ const EN: typeof ZH = {
   lastDay: "Ends today",
   left: (n: number) => `${n} day${n === 1 ? "" : "s"} left`,
   kept: "Kept, never deleted",
-  justSaved: "Just saved, waiting for triage",
+  justSaved: "Received, working on it",
   claims: /Ends today|time is up|not deleted/i,
 };
 

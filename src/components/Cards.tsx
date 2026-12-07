@@ -292,9 +292,10 @@ export function WaitingRow({ item, selected = false }: { item: Item; selected?: 
   const facts: string[] = [];
   // The video of the post is being read: the analysis waits for it, and the row says so (#103).
   const reading = item.video_state === "reading" ? shared(rules?.video?.reading) || null : null;
-  // Not sorted yet: how long it is kept is not decided, so no number of days is shown (QA #32).
-  if (item.stage === "saved") facts.push(t("today.just_saved"));
-  else if (item.dispatch_to) facts.push(t("today.given_to", { name: item.dispatch_to.name }));
+  // Received, and where it is: being worked on, or being read (web#139). The row names no assistant, whether one has
+  // the item or not: who reads it is on the item's own page. Not sorted yet: how long it is kept is not decided, so no
+  // number of days is shown (QA #32).
+  facts.push(t(item.stage === "saved" ? "today.received_working" : "today.received_reading"));
   // Kept, the days left, its last day, or held by the deep-dive queue with no days left (web#82).
   const life = waitingLifeOf(item);
   if (life) facts.push(t(life.key, life.vars));

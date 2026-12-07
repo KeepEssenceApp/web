@@ -38,12 +38,14 @@ test("W2: status bar, analyses with four fields and three actions, lighter unana
   await expect(missing).toContainText("没取到内容");
   await expect(missing.locator("dt")).toHaveCount(0);
 
-  // Analyses first, then the unanalysed ones, lighter: no card.
+  // What nobody has analysed yet comes first (web#139), lighter: no card. Then the analyses.
   const order = await page.locator("[data-item]").evaluateAll((els) => els.map((e) => e.getAttribute("data-item")));
-  expect(order.indexOf("it_worth")).toBeLessThan(order.indexOf("it_triaged"));
+  expect(order.indexOf("it_triaged")).toBeLessThan(order.indexOf("it_worth"));
   expect(order).not.toContain("it_queued");
   const waiting = page.locator('.waiting[data-item="it_triaged"]');
-  await expect(waiting).toContainText("等 阿读 解读");
+  // The row says it was received and is being read, and names no assistant: that is on the item's own page.
+  await expect(waiting).toContainText("已收到，正在解读");
+  await expect(waiting).not.toContainText("阿读");
   await expect(waiting).toContainText("还剩 30 天");
   await expect(page.locator('.waiting[data-item="it_saved"]')).toBeVisible();
   expect(await waiting.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");

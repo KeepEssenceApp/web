@@ -51,9 +51,9 @@ test("Today: the analyses and what could not be read are two parts, each with it
   await expect(card.locator(".summary")).toHaveText("没取到内容");
   await expect(card.locator("dt")).toHaveCount(0);
   await expect(card.locator(".actions button")).toHaveText(["深挖", "不感兴趣", "看过了"]);
-  // Below the analyses, above what is not analysed yet.
-  const waiting = page.locator("section", { hasText: "还没解读的条目" });
-  const tops = [await top(analyses(page).locator("h2")), await top(part(page).locator("h2")), await top(waiting.locator("h2"))];
+  // Below the analyses. What is not analysed yet is above both, the first thing on the page (web#139).
+  const waiting = page.locator('[data-part="waiting"]');
+  const tops = [await top(waiting.locator("h2")), await top(analyses(page).locator("h2")), await top(part(page).locator("h2"))];
   expect(tops).toEqual([...tops].sort((a, b) => a - b));
   // The column beside the list counts the analyses with the same sieve.
   const counted = page.getByTestId("today-counts").locator('[data-stat="analyses"] .stat-n');
@@ -66,7 +66,8 @@ test("Today: the analyses and what could not be read are two parts, each with it
   await expect(part(page).locator("[data-item]")).toHaveCount(2);
   await expect(part(page).locator('[data-item="it_saved"] .summary')).toHaveText(NEW_SENTENCE.zh);
   await expect(analyses(page).locator("h2")).toHaveText("解读 · 新的在前 · 现有 3 条");
-  await expect(waiting.locator("h2")).toHaveText("还没解读的条目 · 现有 1 条");
+  await expect(waiting.locator("h2")).toHaveText("刚存入的");
+  await expect(waiting.locator(".waiting")).toHaveCount(1);
   if (!isMobile) await expect(counted).toHaveText("3");
 
   // Marked seen, it is handled like any analysed item: it leaves the part, whose number follows at once.

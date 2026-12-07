@@ -109,7 +109,7 @@ test("web#137: Today is open with nothing waiting, a link is saved from another 
   await expect(page.locator(`.waiting[data-item="${id}"]`)).toBeVisible();
   await expect(waitingRows(page)).toHaveCount(1);
   await expect(cards(page)).toHaveCount(2);
-  await expect(page.locator("section", { hasText: "还没解读的条目" }).locator("h2")).toContainText("现有 1 条");
+  await expect(page.locator('[data-part="waiting"] h2')).toHaveText("刚存入的");
   await expectWaiting(page, 1, !isMobile);
   await page.waitForLoadState("networkidle");
   // The same page, not loaded again; nothing on it said it was reading; what was typed is still there.

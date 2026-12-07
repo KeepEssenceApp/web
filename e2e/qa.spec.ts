@@ -171,7 +171,7 @@ test("QA #11: every action gives one sentence, and counts follow at once; cumula
   await signIn(page);
   const status = page.locator(".page-head .status");
   await expect(status).toContainText("2 条在等");
-  await expect(page.locator("section", { hasText: "还没解读的条目" }).locator("h2")).toContainText("现有 2 条");
+  await expect(page.locator('[data-part="waiting"] .waiting')).toHaveCount(2);
   // Three of the seed's analyses say something; the one that could not be read is counted in the part of its own.
   const analyses = page.locator("section", { hasText: "新的在前" }).first().locator("h2");
   await expect(analyses).toContainText("现有 3 条");
@@ -193,7 +193,7 @@ test("QA #11: every action gives one sentence, and counts follow at once; cumula
   await expect(page).toHaveURL(/\/$/);
   await expect(status).toContainText("1 条在等");
   await expect(status).toContainText("今天存入了 7 条");
-  await expect(page.locator("section", { hasText: "还没解读的条目" }).locator("h2")).toContainText("现有 1 条");
+  await expect(page.locator('[data-part="waiting"] .waiting')).toHaveCount(1);
   const hint = isMobile ? status : status.locator(".status-cell .quiet").first();
   await expect(hint).toHaveAttribute("title", "今天存入过几条。之后删除条目，这个数不变。");
 

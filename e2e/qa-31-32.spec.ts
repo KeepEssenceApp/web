@@ -195,7 +195,7 @@ test.describe("QA #32: how long an item is kept is decided when it is sorted, an
     // Today: the row says it waits, and names no number of days.
     await page.goto("/");
     const row = page.locator(`[data-item="${id}"]`);
-    await expect(row).toContainText("刚存入，等分派");
+    await expect(row).toContainText("已收到，正在处理");
     await expect(row).not.toContainText("还剩");
 
     await page.goto(`/item/${id}`);
