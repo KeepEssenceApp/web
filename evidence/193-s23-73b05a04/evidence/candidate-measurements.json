@@ -1,0 +1,471 @@
+{
+  "version": {
+    "version": "0.0.0-development",
+    "commit": "73b05a044653dfdc419f3cb5e9914bf67848cb72"
+  },
+  "observedAt": "2026-12-07T16:32:38.254Z",
+  "records": [
+    {
+      "route": "/assistants",
+      "selected": "助手",
+      "lang": "zh-Hans",
+      "viewport": {
+        "width": 360,
+        "height": 691,
+        "dpr": 3,
+        "orientation": "portrait-primary"
+      },
+      "tabBar": {
+        "x": 16,
+        "y": 76,
+        "width": 328,
+        "height": 43.598960876464844,
+        "right": 344,
+        "clientWidth": 328,
+        "scrollWidth": 328,
+        "columnGap": "22px",
+        "overflowX": "visible",
+        "scrollLeft": 0
+      },
+      "links": [
+        {
+          "text": "助手",
+          "left": 16,
+          "right": 46.40104293823242,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": true
+        },
+        {
+          "text": "规则",
+          "left": 68.40104675292969,
+          "right": 98.80208969116211,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "设备",
+          "left": 120.80208587646484,
+          "right": 151.20312881469727,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "我的月历",
+          "left": 173.203125,
+          "right": 234.00521087646484,
+          "top": 76,
+          "width": 60.802085876464844,
+          "active": false
+        },
+        {
+          "text": "通知",
+          "left": 256.0052185058594,
+          "right": 286.4062614440918,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "账户",
+          "left": 308.40625,
+          "right": 338.8072929382324,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        }
+      ],
+      "assets": [
+        "/assets/index-CD31rKpO.js",
+        "/assets/SignIn-C_XbUnpW.css"
+      ]
+    },
+    {
+      "route": "/assistants/rules",
+      "selected": "规则",
+      "lang": "zh-Hans",
+      "viewport": {
+        "width": 360,
+        "height": 691,
+        "dpr": 3,
+        "orientation": "portrait-primary"
+      },
+      "tabBar": {
+        "x": 16,
+        "y": 76,
+        "width": 328,
+        "height": 43.598960876464844,
+        "right": 344,
+        "clientWidth": 328,
+        "scrollWidth": 328,
+        "columnGap": "22px",
+        "overflowX": "visible",
+        "scrollLeft": 0
+      },
+      "links": [
+        {
+          "text": "助手",
+          "left": 16,
+          "right": 46.40104293823242,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "规则",
+          "left": 68.40104675292969,
+          "right": 98.80208969116211,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": true
+        },
+        {
+          "text": "设备",
+          "left": 120.80208587646484,
+          "right": 151.20312881469727,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "我的月历",
+          "left": 173.203125,
+          "right": 234.00521087646484,
+          "top": 76,
+          "width": 60.802085876464844,
+          "active": false
+        },
+        {
+          "text": "通知",
+          "left": 256.0052185058594,
+          "right": 286.4062614440918,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "账户",
+          "left": 308.40625,
+          "right": 338.8072929382324,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        }
+      ],
+      "assets": [
+        "/assets/index-CD31rKpO.js",
+        "/assets/SignIn-C_XbUnpW.css"
+      ]
+    },
+    {
+      "route": "/assistants/devices",
+      "selected": "设备",
+      "lang": "zh-Hans",
+      "viewport": {
+        "width": 360,
+        "height": 691,
+        "dpr": 3,
+        "orientation": "portrait-primary"
+      },
+      "tabBar": {
+        "x": 16,
+        "y": 76,
+        "width": 328,
+        "height": 43.598960876464844,
+        "right": 344,
+        "clientWidth": 328,
+        "scrollWidth": 328,
+        "columnGap": "22px",
+        "overflowX": "visible",
+        "scrollLeft": 0
+      },
+      "links": [
+        {
+          "text": "助手",
+          "left": 16,
+          "right": 46.40104293823242,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "规则",
+          "left": 68.40104675292969,
+          "right": 98.80208969116211,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "设备",
+          "left": 120.80208587646484,
+          "right": 151.20312881469727,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": true
+        },
+        {
+          "text": "我的月历",
+          "left": 173.203125,
+          "right": 234.00521087646484,
+          "top": 76,
+          "width": 60.802085876464844,
+          "active": false
+        },
+        {
+          "text": "通知",
+          "left": 256.0052185058594,
+          "right": 286.4062614440918,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "账户",
+          "left": 308.40625,
+          "right": 338.8072929382324,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        }
+      ],
+      "assets": [
+        "/assets/index-CD31rKpO.js",
+        "/assets/SignIn-C_XbUnpW.css"
+      ]
+    },
+    {
+      "route": "/assistants/calendar",
+      "selected": "我的月历",
+      "lang": "zh-Hans",
+      "viewport": {
+        "width": 360,
+        "height": 691,
+        "dpr": 3,
+        "orientation": "portrait-primary"
+      },
+      "tabBar": {
+        "x": 16,
+        "y": 76,
+        "width": 328,
+        "height": 43.598960876464844,
+        "right": 344,
+        "clientWidth": 328,
+        "scrollWidth": 328,
+        "columnGap": "22px",
+        "overflowX": "visible",
+        "scrollLeft": 0
+      },
+      "links": [
+        {
+          "text": "助手",
+          "left": 16,
+          "right": 46.40104293823242,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "规则",
+          "left": 68.40104675292969,
+          "right": 98.80208969116211,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "设备",
+          "left": 120.80208587646484,
+          "right": 151.20312881469727,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "我的月历",
+          "left": 173.203125,
+          "right": 234.00521087646484,
+          "top": 76,
+          "width": 60.802085876464844,
+          "active": true
+        },
+        {
+          "text": "通知",
+          "left": 256.0052185058594,
+          "right": 286.4062614440918,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "账户",
+          "left": 308.40625,
+          "right": 338.8072929382324,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        }
+      ],
+      "assets": [
+        "/assets/index-CD31rKpO.js",
+        "/assets/SignIn-C_XbUnpW.css"
+      ]
+    },
+    {
+      "route": "/assistants/notify",
+      "selected": "通知",
+      "lang": "zh-Hans",
+      "viewport": {
+        "width": 360,
+        "height": 691,
+        "dpr": 3,
+        "orientation": "portrait-primary"
+      },
+      "tabBar": {
+        "x": 16,
+        "y": 76,
+        "width": 328,
+        "height": 43.598960876464844,
+        "right": 344,
+        "clientWidth": 328,
+        "scrollWidth": 328,
+        "columnGap": "22px",
+        "overflowX": "visible",
+        "scrollLeft": 0
+      },
+      "links": [
+        {
+          "text": "助手",
+          "left": 16,
+          "right": 46.40104293823242,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "规则",
+          "left": 68.40104675292969,
+          "right": 98.80208969116211,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "设备",
+          "left": 120.80208587646484,
+          "right": 151.20312881469727,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "我的月历",
+          "left": 173.203125,
+          "right": 234.00521087646484,
+          "top": 76,
+          "width": 60.802085876464844,
+          "active": false
+        },
+        {
+          "text": "通知",
+          "left": 256.0052185058594,
+          "right": 286.4062614440918,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": true
+        },
+        {
+          "text": "账户",
+          "left": 308.40625,
+          "right": 338.8072929382324,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        }
+      ],
+      "assets": [
+        "/assets/index-CD31rKpO.js",
+        "/assets/SignIn-C_XbUnpW.css"
+      ]
+    },
+    {
+      "route": "/assistants/account",
+      "selected": "账户",
+      "lang": "zh-Hans",
+      "viewport": {
+        "width": 360,
+        "height": 691,
+        "dpr": 3,
+        "orientation": "portrait-primary"
+      },
+      "tabBar": {
+        "x": 16,
+        "y": 76,
+        "width": 328,
+        "height": 43.598960876464844,
+        "right": 344,
+        "clientWidth": 328,
+        "scrollWidth": 328,
+        "columnGap": "22px",
+        "overflowX": "visible",
+        "scrollLeft": 0
+      },
+      "links": [
+        {
+          "text": "助手",
+          "left": 16,
+          "right": 46.40104293823242,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "规则",
+          "left": 68.40104675292969,
+          "right": 98.80208969116211,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "设备",
+          "left": 120.80208587646484,
+          "right": 151.20312881469727,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "我的月历",
+          "left": 173.203125,
+          "right": 234.00521087646484,
+          "top": 76,
+          "width": 60.802085876464844,
+          "active": false
+        },
+        {
+          "text": "通知",
+          "left": 256.0052185058594,
+          "right": 286.4062614440918,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": false
+        },
+        {
+          "text": "账户",
+          "left": 308.40625,
+          "right": 338.8072929382324,
+          "top": 76,
+          "width": 30.401042938232422,
+          "active": true
+        }
+      ],
+      "assets": [
+        "/assets/index-CD31rKpO.js",
+        "/assets/SignIn-C_XbUnpW.css"
+      ]
+    }
+  ]
+}
