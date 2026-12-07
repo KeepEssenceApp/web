@@ -75,7 +75,9 @@ async function onPush(event) {
     return;
   }
   if (!body) return;
-  await self.registration.showNotification("KeepEssence", { body, icon: "/icons/icon-512.png", tag: "ke-ready", data: { url } });
+  // The title line is the item's own title when the core sends one. For several items it sends none; a core from before never does.
+  const title = typeof data.title === "string" && data.title.trim() ? data.title : "KeepEssence";
+  await self.registration.showNotification(title, { body, icon: "/icons/icon-512.png", tag: "ke-ready", data: { url } });
 }
 
 self.addEventListener("notificationclick", (event) => {

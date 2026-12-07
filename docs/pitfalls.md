@@ -7,7 +7,8 @@
 - **共用规则会变，别拷进代码。** 像密码的内容的识别规则写到一半时，契约把 `(?i)` 前缀改成了 `flags: i`，又补了一句「超过 `max_length_checked` 个字的不查」。应用从 `GET /v1/meta` 取规则，改的只有 `src/secret.ts` 里怎么编译；`tests/words.test.ts` 会在本仓库的拷贝和旁边的 spec 仓库不一致时失败，提醒跑 `npm run sync:spec`。
 - **「不用的词」里有「深挖」。** 词表的比喻清单里列着「深挖（作动词或名词）」，可它同时是词表和用词表的正式词。`tests/words.test.ts` 把它单独放行，并在注释里写了原因。「设置」只禁作入口名：「助手设置」是正式词；接入指南里引用的别家菜单名（Gemini 的 Settings）也放行。
 - **英文里绕开 home。** iPhone 上「加到主屏幕」的英文原文是 Add to Home Screen，而 home 在不用的词里。英文写成 the phone's main screen。
-- **推送的内容契约没定。** 核心现在发的是 JSON `{ body, count, item_id, kind }`（看的是 core 的 `src/services/notify.ts`）。`sw.js` 取 `body` 当那一句话，有 `item_id` 就点开那一条，没有就开「今天」；不是 JSON 就把正文当那一句话。契约里该补上这个形状。
+- **推送的内容，`sw.js` 认什么。** 契约里是 `push_payload`，核心发的是 JSON `{ body, count, item_id, kind }`（看的是 core 的 `src/services/notify.ts`）。`sw.js` 取 `body` 当那一句话，有 `item_id` 就点开那一条，没有就开「今天」；不是 JSON 就把正文当那一句话。标题行（2026-12-07）：载荷的 `title` 是字串、去掉空白还有字，就原样用它，否则是 `KeepEssence`。旧核心不带 `title`，几条合成一句时也不带，都落在 `KeepEssence` 上，所以新 `sw.js` 配旧核心和原来一样；`title` 这一栏由 spec 和 core 那边加，网页先认。
+- **`sw.js` 的 `push` 和 `notificationclick` 在 `tests/sw-push.test.ts` 里跑，不在端到端里。** 这个文件把 `public/sw.js` 的原文装进一个替身 `self`，记下它弹了什么、对窗口做了什么。`e2e/push-resubscribe.spec.ts` 的替身换的是页面那一侧（`PushManager`、`Notification`），进不了 worker。真浏览器怎么画、长标题在手机通知栏里怎么截，这里说明不了，要看真机。
 
 ## 浏览器
 
