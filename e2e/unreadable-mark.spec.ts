@@ -87,8 +87,10 @@ for (const lang of ["zh", "en"] as const) {
       for (const id of [s.fetchTitled, s.triesTitled, s.readTitled]) expect((await seen(id)).ok()).toBe(true);
       for (const id of [s.fetchUntitled, s.readUntitled]) expect((await seen(id, "not_interested")).ok()).toBe(true);
       expect((await request.put(`/v1/deep-read-queue/${s.triesUntitled}`, { headers })).ok()).toBe(true);
-      // Nothing of it was fetched, and an assistant analysed it all the same: the core counts it as not read, and so does this line.
-      const fetchAnalysed = await make(request, "fetch", "合成样本：什么也没取到，助手自己读了", true);
+      // Either field alone is enough: nothing of it was fetched, and its analysis says something. The real core does not make
+      // this pair (for such an item it takes only an analysis that says "not read"); the line is here so that
+      // `content_unavailable` is seen to count on its own.
+      const fetchAnalysed = await make(request, "fetch", "合成样本：什么也没取到，解读却有内容", true);
       expect((await seen(fetchAnalysed)).ok()).toBe(true);
       const marked = [...notRead(s), fetchAnalysed];
 

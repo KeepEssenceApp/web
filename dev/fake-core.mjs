@@ -881,9 +881,12 @@ on("POST", "/__test/analyse", null, (c) => {
 // it was fetched (`content_unavailable`), and the built-in assistant's analysis says only that. "tries": it was fetched,
 // and the analysis was not written in three tries, so the built-in assistant handed it in as not read
 // (`analysis.unavailable` alone). "read": it was read. `worth: true` makes the analysis one that is worth a deep dive, so
-// that a daily digest lists the item among those: with "read" as usual; with "fetch" it is the analysis of an assistant
-// that fetched the page itself, which is the one way such a line is of an item that counts as not read. `title` is the
-// title as the core gives it: an item that has none is named by its kind ("你存的网页", core#120).
+// that a daily digest lists the item among those: with "read" as usual; with "fetch" the item has `content_unavailable`
+// and an analysis that says something. The real core does not make that pair (for an item nothing was fetched of it
+// takes only `unavailable: true`, `checkAnalysis`). It is kept here because this fake sorts a digest's lines by the
+// verdict, so it is its only way to a line worth a deep dive whose item counts as not read; and it shows that either
+// field alone is enough. `title` is the title as the core gives it: an item that has none is named by its kind
+// ("你存的网页", core#120).
 on("POST", "/__test/unreadable", null, (c) => {
   const b = c.body ?? {}, a = S.assistants[0];
   need(["fetch", "tries", "read"].includes(b.how) && typeof b.title === "string" && b.title !== "" && !(b.worth && b.how === "tries"));

@@ -26,7 +26,7 @@ describe("an item of Today's lists: the two fields the list already carries", ()
     expect(itemUnreadable({ analysis: notRead })).toBe(true);
   });
 
-  it("nothing was fetched and an assistant analysed it all the same: marked, as the core's definition has it", () => {
+  it("either field alone is enough: nothing was fetched and the analysis says something (a pair the real core does not make) is marked", () => {
     expect(itemUnreadable({ content_unavailable: true, analysis: read })).toBe(true);
   });
 
