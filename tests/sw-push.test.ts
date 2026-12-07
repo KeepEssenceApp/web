@@ -36,6 +36,8 @@ interface Browser {
   fails?: ("pushManager" | "getSubscription" | "matchAll" | "showNotification" | "notifications" | "getNotifications" | "close")[];
   /** What the browser never answers. */
   hangs?: ("getSubscription" | "getNotifications")[];
+  /** The list of what is kept is handed over only so many milliseconds after the worker asked for it. */
+  late?: number;
   /** False: a kept notification with the same `tag` is not replaced by a new one (Safari). */
   byTag?: boolean;
 }
@@ -43,7 +45,7 @@ interface Browser {
 const CHROME_ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
 const AT_GOOGLE = "https://fcm.googleapis.com/fcm/send/an-id";
 
-function worker(windows: Win[] = [], { ua = CHROME_ANDROID, endpoint = AT_GOOGLE, fails = [], hangs = [], byTag = true }: Browser = {}) {
+function worker(windows: Win[] = [], { ua = CHROME_ANDROID, endpoint = AT_GOOGLE, fails = [], hangs = [], late = 0, byTag = true }: Browser = {}) {
   const listeners = new Map<string, (event: unknown) => void>();
   const shown: Shown[] = [];
   /** What is kept where the system keeps notifications, oldest first. */
@@ -74,7 +76,8 @@ function worker(windows: Win[] = [], { ua = CHROME_ANDROID, endpoint = AT_GOOGLE
   const getNotifications = async () => {
     step("read kept", "getNotifications");
     if (hangs.includes("getNotifications")) return never;
-    return tray.map((n) => ({
+    // What is kept at the moment the worker asks.
+    const kept = tray.map((n) => ({
       // A browser that does not go by `tag` is not relied on to hand it back either.
       tag: byTag ? n.options.tag : "",
       data: n.options.data,
@@ -85,6 +88,8 @@ function worker(windows: Win[] = [], { ua = CHROME_ANDROID, endpoint = AT_GOOGLE
         leave(n);
       },
     }));
+    if (late) await new Promise((handed) => setTimeout(handed, late));
+    return kept;
   };
   const self = {
     location: { origin: "https://app.example" },
@@ -643,6 +648,37 @@ describe("a notification is never left out because of what is kept", () => {
     }
   });
 
+  // cto, 2026-12-07: once the two seconds are over the push goes on as if the list could not be read, and a list that
+  // is handed over after that is not gone through any more: nothing is closed by it. Otherwise the one just shown,
+  // or one the user is looking at, would be taken away a moment later.
+  it.each([
+    ["Chrome", {}, 1],
+    ["Safari", SAFARI, 2],
+  ] as [string, Browser, number][])("the list is handed over after the two seconds: nothing of it is closed any more (%s)", async (_, browser, left) => {
+    vi.useFakeTimers();
+    try {
+      const w = worker([], { ...browser, late: 3000 });
+      // One of the kind is kept, shown by this worker before.
+      const kept = { title: "解读好了", options: rest("更早的一篇", "/item/itm_0", "analysis") };
+      w.tray.push(kept);
+      const done = w.push(ONE_OF_THREE);
+      await vi.advanceTimersByTimeAsync(2000);
+      await done;
+      // As if nothing were kept: the push's own shape. A browser that goes by `tag` has put it in the kept one's place.
+      expect(w.shown).toEqual([ITS_OWN]);
+      expect(w.did).toEqual([]);
+      const then = [...w.tray];
+      expect(then).toHaveLength(left);
+      // A second later the browser hands the list over, with the kept one in it.
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(w.did).toEqual([]);
+      expect(w.tray).toEqual(then);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("a kept one that will not close: the push is shown, with the sentence for all (one of its kind is there)", async () => {
     const w = worker([], { ...SAFARI, fails: ["close"] });
     await w.push(ONE);
@@ -695,6 +731,28 @@ describe("what is not of the three kinds, and what is not this worker's, is left
       expect(w.tray).toHaveLength(2);
       expect(w.tray[1]).toEqual(ITS_OWN);
       expect(w.did).toEqual([]);
+    }
+  });
+
+  // cto, 2026-12-07: no code for the notifications a worker from before left. Once, at the change of version, an old
+  // one and a new one may stand side by side; a press on the old one must still lead where it led.
+  it.each<[string, Win[], string, string[]]>([
+    ["its item, no page open", [], "/item/itm_0", ["close", "open /item/itm_0"]],
+    ["its item, a page open", [BEHIND], "/item/itm_0", ["close", "focus 0", "post 0 open /item/itm_0"]],
+    ["Today, for one that named no item", [], "/", ["close", "open /"]],
+  ])("a press on a notification a worker from before left leads where it led: %s", async (_, windows, url, led) => {
+    for (const browser of [{}, SAFARI]) {
+      const w = worker(windows, browser);
+      // As the worker before this one wrote it: one tag, no `renotify`, no kind.
+      const old = { title: "KeepEssence", options: { body: SENTENCE, icon: "/icons/icon-512.png", tag: "ke-ready", data: { url } } } as Shown;
+      w.tray.push(old);
+      // This worker's first push of the kind: the two stand side by side.
+      await w.push(ONE_OF_THREE);
+      expect(w.tray).toEqual([old, ITS_OWN]);
+      const before = w.did.length;
+      await w.press(old);
+      expect(w.did.slice(before)).toEqual(led);
+      expect(w.tray).toEqual([ITS_OWN]);
     }
   });
 
