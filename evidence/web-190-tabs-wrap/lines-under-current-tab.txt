@@ -1,0 +1,44 @@
+main en-320-assistants 239x42 21×#f9f6f4 1×#595754 3×#252321 2×#d7d1cf 15×#f9f6f4
+main en-320-devices 186x42 21×#f9f6f4 1×#595754 3×#252321 2×#d7d1cf 15×#f9f6f4
+main en-320-rules 139x42 21×#f9f6f4 1×#595754 3×#252321 2×#d7d1cf 15×#f9f6f4
+main en-412-assistants 239x42 21×#f9f6f4 1×#595754 3×#252321 2×#d7d1cf 15×#f9f6f4
+main en-412-calendar 273x42 21×#f9f6f4 1×#595754 3×#252321 2×#d7d1cf 15×#f9f6f4
+main en-412-devices 186x42 21×#f9f6f4 1×#595754 3×#252321 2×#d7d1cf 15×#f9f6f4
+main en-412-notify 139x42 21×#f9f6f4 1×#595754 3×#252321 2×#d7d1cf 15×#f9f6f4
+main en-412-rules 139x42 21×#f9f6f4 1×#595754 3×#252321 2×#d7d1cf 15×#f9f6f4
+main zh-320-account 21x42 42×#f9f6f4
+main zh-320-assistants 116x42 21×#f9f6f4 1×#595754 3×#252321 2×#d7d1cf 15×#f9f6f4
+main zh-320-calendar 200x42 21×#f9f6f4 1×#595754 3×#252321 2×#d7d1cf 15×#f9f6f4
+main zh-320-devices 116x42 21×#f9f6f4 1×#595754 3×#252321 2×#d7d1cf 15×#f9f6f4
+main zh-320-notify 116x42 21×#f9f6f4 1×#595754 3×#252321 2×#d7d1cf 15×#f9f6f4
+main zh-320-rules 116x42 21×#f9f6f4 1×#595754 3×#252321 2×#d7d1cf 15×#f9f6f4
+main zh-412-account 116x42 21×#f9f6f4 1×#595754 3×#252321 2×#d7d1cf 15×#f9f6f4
+main zh-412-assistants 116x42 21×#f9f6f4 1×#595754 3×#252321 2×#d7d1cf 15×#f9f6f4
+main zh-412-calendar 200x42 21×#f9f6f4 1×#595754 3×#252321 2×#d7d1cf 15×#f9f6f4
+main zh-412-devices 116x42 21×#f9f6f4 1×#595754 3×#252321 2×#d7d1cf 15×#f9f6f4
+main zh-412-notify 116x42 21×#f9f6f4 1×#595754 3×#252321 2×#d7d1cf 15×#f9f6f4
+main zh-412-rules 116x42 21×#f9f6f4 1×#595754 3×#252321 2×#d7d1cf 15×#f9f6f4
+branch en-320-account 194x42 21×#f9f6f4 1×#dddbd9 2×#252321 1×#868381 2×#d7d1cf 1×#f4f1ef 14×#f9f6f4
+branch en-320-assistants 239x42 21×#f9f6f4 1×#c3c0bf 5×#252321 15×#f9f6f4
+branch en-320-calendar 273x42 21×#f9f6f4 5×#252321 1×#c3c0bf 15×#f9f6f4
+branch en-320-devices 186x42 21×#f9f6f4 1×#c3c0bf 5×#252321 15×#f9f6f4
+branch en-320-notify 284x42 21×#f9f6f4 5×#252321 1×#c3c0bf 15×#f9f6f4
+branch en-320-rules 139x42 21×#f9f6f4 1×#c3c0bf 5×#252321 15×#f9f6f4
+branch en-412-account 194x42 21×#f9f6f4 2×#252321 1×#565452 2×#d7d1cf 1×#f0edeb 15×#f9f6f4
+branch en-412-assistants 239x42 21×#f9f6f4 1×#c3c0bf 5×#252321 15×#f9f6f4
+branch en-412-calendar 273x42 21×#f9f6f4 1×#c3c0bf 5×#252321 15×#f9f6f4
+branch en-412-devices 186x42 21×#f9f6f4 1×#c3c0bf 5×#252321 15×#f9f6f4
+branch en-412-notify 284x42 21×#f9f6f4 2×#252321 1×#565452 2×#d7d1cf 1×#f0edeb 15×#f9f6f4
+branch en-412-rules 139x42 21×#f9f6f4 1×#c3c0bf 5×#252321 15×#f9f6f4
+branch zh-320-account 116x42 21×#f9f6f4 2×#252321 1×#565452 2×#d7d1cf 1×#f0edeb 15×#f9f6f4
+branch zh-320-assistants 116x42 21×#f9f6f4 1×#c3c0bf 5×#252321 15×#f9f6f4
+branch zh-320-calendar 200x42 21×#f9f6f4 1×#c3c0bf 5×#252321 15×#f9f6f4
+branch zh-320-devices 116x42 21×#f9f6f4 1×#c3c0bf 5×#252321 15×#f9f6f4
+branch zh-320-notify 116x42 21×#f9f6f4 1×#c3c0bf 5×#252321 15×#f9f6f4
+branch zh-320-rules 116x42 21×#f9f6f4 1×#c3c0bf 5×#252321 15×#f9f6f4
+branch zh-412-account 116x42 21×#f9f6f4 1×#c3c0bf 2×#252321 1×#84807e 2×#d7d1cf 15×#f9f6f4
+branch zh-412-assistants 116x42 21×#f9f6f4 1×#c3c0bf 2×#252321 1×#84807e 2×#d7d1cf 15×#f9f6f4
+branch zh-412-calendar 200x42 21×#f9f6f4 1×#c3c0bf 2×#252321 1×#84807e 2×#d7d1cf 15×#f9f6f4
+branch zh-412-devices 116x42 21×#f9f6f4 1×#c3c0bf 2×#252321 1×#84807e 2×#d7d1cf 15×#f9f6f4
+branch zh-412-notify 116x42 21×#f9f6f4 1×#c3c0bf 2×#252321 1×#84807e 2×#d7d1cf 15×#f9f6f4
+branch zh-412-rules 116x42 21×#f9f6f4 1×#c3c0bf 2×#252321 1×#84807e 2×#d7d1cf 15×#f9f6f4
