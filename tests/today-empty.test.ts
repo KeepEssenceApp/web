@@ -7,7 +7,7 @@ import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
 
 // The day's count has answered and says nothing was saved today, unless a case says otherwise: what #44 was written against.
-const base = { analyses: 0, waiting: 0, all: 0, inDigest: false, fresh: false, saved: "ready" as LoadState, savedToday: 0 };
+const base = { analyses: 0, unreadable: 0, waiting: 0, all: 0, inDigest: false, fresh: false, saved: "ready" as LoadState, savedToday: 0 };
 const say = (calendar: CalendarState, over: Partial<typeof base> = {}) => emptyToday({ ...base, ...over, calendar });
 
 describe("QA #44: the empty Today sentence waits for the calendar", () => {
@@ -38,6 +38,27 @@ describe("QA #44: the empty Today sentence waits for the calendar", () => {
       expect(say(calendar, { all: 3, analyses: 1 })).toBeNull();
       expect(say(calendar, { all: 1, waiting: 1 })).toBeNull();
     }
+  });
+});
+
+// One notification of a kind (cto, 2026-12-07): what could not be read is a part of the list of its own, below the
+// analyses, and is not counted among them. With no analysis and nothing waiting, the list used to count as "all handled".
+describe("what could not be read is something to show: while it is there, no empty sentence is said", () => {
+  it("the analyses are none and what could not be read is there: neither 'everything is handled' nor 'nothing is waiting'", () => {
+    for (const calendar of ["pending", "failed", "ready"] as const) {
+      expect(say(calendar, { all: 1, unreadable: 1 })).toBeNull();
+      // Also beside items that are handled, and whatever the day's count says.
+      expect(say(calendar, { all: 4, unreadable: 1 })).toBeNull();
+      expect(say(calendar, { all: 2, unreadable: 2, savedToday: 3 })).toBeNull();
+      expect(say(calendar, { all: 1, unreadable: 1, saved: "pending" })).toBeNull();
+      expect(say(calendar, { all: 1, unreadable: 1, saved: "failed" })).toBeNull();
+      expect(say(calendar, { all: 1, unreadable: 1, inDigest: true })).toBeNull();
+    }
+  });
+
+  it("once it is handled too, the list says so again", () => {
+    expect(say("ready", { all: 1, unreadable: 0 })).toBe("all_done");
+    expect(say("ready", { all: 0, unreadable: 0, savedToday: 2 })).toBe("none_left");
   });
 });
 

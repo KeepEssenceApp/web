@@ -172,6 +172,9 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
     : it.video_state === "too_long" ? shared(video?.too_long, { minutes: Number(about?.limits?.video_max_minutes) || 15 })
     : it.video_state === "unavailable" ? shared(video?.unavailable)
     : null;
+  // The analysis itself says that the content could not be read.
+  const unreadSaid = !!it.analysis?.unavailable;
+  const unavailableHint = it.content_unavailable && it.kind === "link" && <p class="quiet small" data-testid="unavailable-hint">{t("item.unavailable_hint")}</p>;
 
   return (
     <div class="page reading" data-open-item={id}>
@@ -190,12 +193,15 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
             reading would be, and never as a fragment of the page (A13). */}
         <section class="read" aria-label={t("item.analysis")}>
           <h2 class="label">{t("item.analysis")}</h2>
-          {it.content_unavailable && <p class="sentence">{shared(rules?.content_unavailable)}</p>}
-          {/* What to do instead, said once where the user looks for the content (QA #85). */}
-          {it.content_unavailable && it.kind === "link" && <p class="quiet small" data-testid="unavailable-hint">{t("item.unavailable_hint")}</p>}
+          {/* That the content could not be read is said once: here while nobody has analysed the item yet; after that by the
+              analysis, which says only that (`AnalysisFields`). The two used to stand one above the other. */}
+          {it.content_unavailable && !it.analysis && <p class="sentence" data-testid="unavailable-said">{shared(rules?.content_unavailable)}</p>}
+          {/* What to do instead, said once where the user looks for the content (QA #85): below that sentence, whichever of the two says it. */}
+          {!unreadSaid && unavailableHint}
           {it.analysis ? (
             <>
               <AnalysisFields a={it.analysis} />
+              {unreadSaid && unavailableHint}
               <p class="quiet small">{t("today.signed", { name: it.analysis.assistant.name })}</p>
             </>
           ) : (
