@@ -162,6 +162,34 @@ describe("a look at the front", () => {
     expect(push.turnedOn.get()).toBe(false);
   });
 
+  it("had them on and still holds the subscription it handed in; not allowed at the load, so the core's row is removed, and allowed since: that subscription is handed in again, once, with no new one made, and back on is said (web#195)", async () => {
+    // An earlier load, allowed: subscribed, handed in, and written down as handed in for this device.
+    permission = "granted";
+    await push.settleOnLoad(HAD);
+    expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+    expect(JSON.parse(kept.get("ke.push")!)).toEqual({ endpoint: "https://push.example/1", key: KEY, device: "device-1" });
+    // This load, in the same browser, which does not allow them now and still holds that subscription: the core is
+    // told to stop, and that it was told is written down.
+    vi.resetModules();
+    push = await import("../src/push");
+    permission = "denied";
+    await push.settleOnLoad(HAD);
+    expect(since()).toEqual(["stop"]);
+    expect(note()).toMatchObject({ told: true, off: true });
+    // Allowed in the browser's settings, and back at the front. The device is as the load read it (the core has a row)
+    // and the subscription is the one written down as handed in: it is handed in all the same, the row being gone.
+    permission = "granted";
+    await push.settleAtFront(HAD);
+    expect(since()).toEqual(["key", "read", "hand in"]);
+    expect(push.pressed.get()).toEqual({ place: "strip", said: "back" });
+    expect(push.broken.get()).toBeNull();
+    expect(push.turnedOn.get()).toBe(true);
+    expect(note()).toBeNull();
+    // Once: the next look finds what this one found.
+    await push.settleAtFront(HAD);
+    expect(since()).toEqual([]);
+  });
+
   it("not allowed, Got it, and not asked since: the sentence that notifications stopped is back, and the core is not told again", async () => {
     await push.settleOnLoad(HAD);
     push.hush(HAD);
@@ -591,6 +619,36 @@ describe("a look at the front", () => {
     expect(since()).toEqual([]);
     expect(note()).toBeNull();
   });
+
+  for (const [who, device, place] of [
+    ["had them on", HAD, "strip"],
+    ["never had them on", NEVER, "settings"],
+  ] as const) {
+    it(`${who}, one press, and the browser's box is closed (the question gives back, the browser still saying not asked): that is its answer, so not on yet is not said by itself, at three seconds or after; the second press says it at once (web#195)`, async () => {
+      permission = "default";
+      await push.settleOnLoad(device);
+      since();
+      const pressing = push.askAndSubscribe(device, place);
+      vi.advanceTimersByTime(1000);
+      answer!();
+      await pressing;
+      expect(push.pressed.get()).toBeNull();
+      // The clock of that press runs out: the question has given back, so it says nothing.
+      vi.advanceTimersByTime(push.NOT_YET_MS - 1000);
+      await turn();
+      expect(push.pressed.get()).toBeNull();
+      vi.advanceTimersByTime(push.NOT_YET_MS * 3);
+      await turn();
+      expect(push.pressed.get()).toBeNull();
+      expect(asks).toBe(1);
+      expect(since()).toEqual([]);
+      expect(push.settling.get()).toBe(false);
+      // The second press of the opening says it at once, as before.
+      void push.askAndSubscribe(device, place);
+      expect(push.pressed.get()).toEqual({ place, said: "not_yet" });
+      expect(asks).toBe(2);
+    });
+  }
 
   it("never had them on, that sentence on the screen, and the browser no longer says not allowed when the page is back at the front: it goes, and does not come back in this opening, also when the browser says not allowed again", async () => {
     permission = "default";
