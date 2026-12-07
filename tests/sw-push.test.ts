@@ -707,6 +707,68 @@ describe("what is not of the three kinds, and what is not this worker's, is left
   });
 });
 
+// This worker goes live BEFORE the core that sends `all` and the three kinds (cto, 2026-12-07). Until that core is
+// there, the pushes are the ones of the core from before: analyses and deep reads of one batch come in one push of
+// the kind `mixed`; an item that could not be read comes as `analysis`; no push carries `all`. Each of them comes
+// out as the worker before this one let it out: one notification for the push, the same heading line and sentence,
+// and a press leads where it led.
+//
+// The rows name nothing that only this worker knows (`tag`, `renotify`, the kind written into the notification), so
+// the same cases pass against the worker of before: that is how "as before" was checked. What this worker does
+// change is what is LEFT of the notifications that came before the push: of a kind one stays (the cases above).
+const FROM_BEFORE: [string, object, string, string, string][] = [
+  // [what the core from before sent, the push, the heading line, the sentence, where a press leads]
+  ["`mixed`: analyses and deep reads of one batch", { body: "3 条好了，可以去看。", count: 3, item_id: null, kind: "mixed" }, "KeepEssence", "3 条好了，可以去看。", "/"],
+  ["one item that could not be read, as `analysis`", { title: "没取到内容", body: "打不开的那一页", count: 1, item_id: "itm_8", kind: "analysis" }, "没取到内容", "打不开的那一页", "/item/itm_8"],
+  ["several that could not be read, as `analysis`: plain Today, not the part", { body: "2 条没取到内容。", count: 2, item_id: null, kind: "analysis" }, "KeepEssence", "2 条没取到内容。", "/"],
+  ["one analysis while more of its group are unread: no `all`", { title: "解读好了", body: "第三篇文章的标题", count: 1, item_id: "itm_3", kind: "analysis" }, "解读好了", "第三篇文章的标题", "/item/itm_3"],
+  ["several analyses at once: no `all`", SEVERAL, "KeepEssence", SEVERAL.body, "/"],
+  ["one deep read: no `all`", DEEP_READ, DEEP_READ.title, DEEP_READ.body, "/item/itm_5"],
+];
+
+describe("a push of the core from before comes out as it did: one notification, the same words, the same place", () => {
+  /** What the user has of a notification: its two lines, and where a press on it leads. */
+  const seen = (n: Shown) => [n.title, n.options.body, n.options.data.url];
+  /** A press with a page open brings that page forward and tells it where to go; with none, one is opened there. */
+  const led = (windows: Win[], url: string) => (windows.length ? ["close", "focus 0", `post 0 open ${url}`] : ["close", `open ${url}`]);
+
+  describe.each<[string, Win[], Browser]>([
+    ["Chrome, no page open", [], {}],
+    ["Chrome, the page behind", [BEHIND], {}],
+    ["Safari, no page open", [], SAFARI],
+    ["Safari, the page in front", [IN_FRONT], SAFARI],
+  ])("%s", (_, windows, browser) => {
+    it.each(FROM_BEFORE)("%s, nothing kept", async (_what, payload, title, body, url) => {
+      const w = worker(windows, browser);
+      await w.push(payload);
+      expect(w.shown.map(seen)).toEqual([[title, body, url]]);
+      const before = w.did.length;
+      await w.press(w.shown[0]);
+      expect(w.did.slice(before)).toEqual(led(windows, url));
+    });
+
+    it.each(FROM_BEFORE)("%s, with a notification of before still kept", async (_what, payload, title, body, url) => {
+      const w = worker(windows, browser);
+      // What the core from before sent for an analysis: shown, and not touched since.
+      await w.push({ title: "解读好了", body: "更早的一篇", count: 1, item_id: "itm_0", kind: "analysis" });
+      await w.push(payload);
+      // One notification for the push, in the push's own words: never a sentence for all, the core from before has none.
+      expect(w.shown).toHaveLength(2);
+      expect(seen(w.shown[1])).toEqual([title, body, url]);
+      const before = w.did.length;
+      await w.press(w.shown[1]);
+      expect(w.did.slice(before)).toEqual(led(windows, url));
+    });
+  });
+
+  it.each(FROM_BEFORE)("Chrome, the page in front: nothing is shown and the page is told to refresh (%s)", async (_what, payload) => {
+    const w = worker([IN_FRONT]);
+    await w.push(payload);
+    expect(w.shown).toEqual([]);
+    expect(w.did).toEqual(["post 0 refresh"]);
+  });
+});
+
 describe("the page in front, as before", () => {
   it("Chrome: nothing is shown, the page is told to refresh, and what is kept is neither read nor put away", async () => {
     const w = worker([IN_FRONT]);

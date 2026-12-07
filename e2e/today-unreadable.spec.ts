@@ -11,7 +11,7 @@
 // repository holds ("没取到内容"); the core's new sentence comes with the contract copy, and nothing here is written
 // against either wording except where a case hands in a sentence of its own.
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, state } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -105,6 +105,48 @@ test("Today: with no analysis left and something that could not be read, nothing
   // Handled too, it is true, and said.
   await part(page).locator('[data-item="it_unavail"] .actions button', { hasText: "看过了" }).click();
   await expect(page.getByTestId("today-empty")).toHaveText("今天的都处理完了。");
+});
+
+// The number on a notification is counted by the core over everything it keeps. The number on the page is counted over the
+// list the page has read. They are the same number only because the page counts the WHOLE list: `api.today()` hands the
+// list over once every page of it is read (QA #116) and `todayGroups` sieves that list, not one page of it and not what
+// happens to be drawn. Here Today is longer than two pages of 100, the items of both groups alternate over the first
+// pages, and a few of each are handled (marked, or in the deep-dive queue), which no notification counts either.
+test("a Today longer than one page: the two numbers on the page are the numbers a notification carries", async ({ page, request, isMobile }) => {
+  expect((await request.post("/__test/today-list", { data: { analysed: 150, unreadable: 60, waiting: 20 } })).ok()).toBe(true);
+  await signIn(page);
+  const headers = { Authorization: `Bearer ${await credentialOf(page)}` };
+  const mark = async (id: string, signal: string) => expect((await request.put(`/v1/items/${id}/signal`, { headers, data: { signal } })).ok(), id).toBe(true);
+  // One analysis on each page of the list is handled, and one of those that could not be read.
+  await mark("it_a0003", "seen");
+  await mark("it_a0077", "not_interested");
+  expect((await request.put("/v1/deep-read-queue/it_a0149", { headers })).ok()).toBe(true);
+  await mark("it_u0058", "seen");
+  await page.reload();
+
+  // What a notification sent now would say: `count` of a push for several, `all.count` beside a push for one. The fake
+  // counts it over its store, as the core does, not over a page.
+  const sent = (await state(request)).push_counts as { analysis: number; unreadable: number };
+  expect(sent).toEqual({ analysis: 147, unreadable: 59 });
+  // More analyses than one page holds, so no single page can give this number.
+  expect(sent.analysis).toBeGreaterThan(100);
+
+  await expect(analyses(page).locator("h2")).toHaveText(`解读 · 新的在前 · 现有 ${sent.analysis} 条`);
+  await expect(analyses(page).locator("[data-item]")).toHaveCount(sent.analysis);
+  await expect(part(page).locator("h2")).toHaveText(`没读出来 · ${sent.unreadable} 条`);
+  await expect(part(page).locator("[data-item]")).toHaveCount(sent.unreadable);
+  // The column beside the list says the same number of analyses.
+  if (!isMobile) await expect(page.getByTestId("today-counts").locator('[data-stat="analyses"] .stat-n')).toHaveText(String(sent.analysis));
+  await expect(page.locator('[data-part="handled"] summary')).toHaveText("今天处理过的 · 4 条");
+
+  // The list was read to its end: three pages, the last one asked for with the cursor the second gave.
+  const asked = ((await state(request)).item_list_requests as { limit: string | null; cursor: string | null }[]).map((r) => r.cursor ?? "first");
+  expect(asked).toEqual(expect.arrayContaining(["first", "100", "200"]));
+
+  // One more is handled on the page: both sides follow, and are still the same number.
+  await analyses(page).locator('[data-item="it_a0150"] .actions button', { hasText: "看过了" }).click();
+  await expect(analyses(page).locator("h2")).toHaveText("解读 · 新的在前 · 现有 146 条");
+  await expect.poll(async () => (await state(request)).push_counts).toEqual({ analysis: 146, unreadable: 59 });
 });
 
 test("the item's page says once that the content could not be read: before the analysis the page, after it the analysis", async ({ page, request }) => {
