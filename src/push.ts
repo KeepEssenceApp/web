@@ -10,12 +10,22 @@
 // A device that had notifications on and does not get them any more is told so (`broken`): one sentence on the
 // shell on whatever page the app opens, the same sentence in Notifications, and a button where one press can put
 // it right. Someone who never turned notifications on is told nothing and nothing is done for them.
+// On the Notifications page itself the shell's strip is not drawn: that page says all of it (`saidAt`), so a screen
+// has the sentence once and the button once. Not drawing it is all that happens: nothing here is written or cleared.
+//
+// What the browser says is looked at when the app loads, at a press once the browser has answered, and each time the
+// page comes back to the front (`settleAtFront`): the sentences send the user to the browser's settings and tell
+// them to come back here, and the page they come back to is this one, still open. A look that finds what the last
+// one found does nothing. The strip and Notifications draw what the last look found (`browserSays`).
 //
 // The two words that close that sentence are two different things. "Got it" (under "not allowed") only puts the
 // sentence away, for as long as the browser goes on saying "not allowed": once it says anything else, a load
 // connects by itself again, or says that notifications stopped. "No thanks" (under "stopped") is a refusal: from
 // then on nothing is connected by itself, the core's row for this device is removed, and Notifications reads as it
 // does for a device that never had them on, until the user presses "Notify me" there.
+// What the user said last counts. "Notify me" after "No thanks" takes the refusal back; "No thanks" while a
+// subscription is still being made and handed in stands: when that is done, the row just handed in is removed again,
+// nothing says "back on", and the refusal is not wiped (`refusedMeanwhile`).
 import { api } from "./api";
 import { createStore } from "./store";
 import type { Device } from "./types";
@@ -105,6 +115,27 @@ export function pushSupport(): PushSupport {
 }
 
 /**
+ * What the browser said when this opening last looked: at the load, at a press once the browser had answered, and
+ * each time the page came back to the front. The strip and Notifications both draw this, so the two never say
+ * different things about the same browser; what is done about notifications goes by a look of its own (`look`).
+ */
+export const browserSays = createStore<PushSupport>(
+  (() => {
+    try {
+      return pushSupport();
+    } catch {
+      return "unsupported";
+    }
+  })(),
+);
+/** Looks now, and both are told. */
+function look(): PushSupport {
+  const now = pushSupport();
+  browserSays.set(now);
+  return now;
+}
+
+/**
  * This device had notifications on and does not get them now: what the browser says, and whether the user closed
  * the sentence about "not allowed" on the shell ("Got it"; it counts only while the browser says "not allowed").
  * `null` when that is not so, or not known yet, and for a device whose user said "No thanks": it is told nothing.
@@ -119,25 +150,65 @@ export const broken = createStore<Broken | null>(null);
 export type Place = "strip" | "settings";
 /**
  * What a press came to, for this opening of the page only:
- * - `back`: notifications are on again. Said for a few seconds where the button was pressed; and, on the shell,
- *   after the one load that connects by itself a device whose browser said "not allowed" the time before;
- * - `stays_off`: the user told the browser "do not allow";
- * - `not_yet`: the button was pressed again in this opening and the browser still says "not asked" (its box was
- *   closed, never came up, or is waiting somewhere the user did not look).
+ * - `back`: notifications are on again. Said for a few seconds where the button was pressed; and, on the shell
+ *   (in Notifications, when that is the page), after the one load that connects by itself a device whose browser
+ *   said "not allowed" the time before;
+ * - `stays_off`: the user told the browser "do not allow", at a press or in its settings after "not on yet". Also for
+ *   a device that never had notifications on. Pressed in Notifications, it ends when that page is left
+ *   (`endsWithSettings`);
+ * - `not_yet`: the browser still says "not asked" and the press got nowhere: the button was pressed again in this
+ *   opening (its box was closed, never came up, or is waiting somewhere the user did not look), or it was pressed
+ *   once and the browser has not answered its question for `NOT_YET_MS`.
  */
 export interface Pressed {
   place: Place;
   said: "back" | "stays_off" | "not_yet";
 }
 export const pressed = createStore<Pressed | null>(null);
-/** Counts the presses that are over, whatever they came to: a page that says how this device is reads it again. */
+/**
+ * What a press came to, for the place that would say it. The strip says only what was pressed on it, or what a load
+ * says there. Notifications in settings says all of it, wherever the button was: the strip is not drawn on that page,
+ * so what it would have said is said there, or it would be said nowhere ("back on" after the load that connected by
+ * itself, when the page opened is that one; the sentence a press on the strip left, when the user then goes there).
+ */
+export function saidAt(place: Place, said: Pressed | null): Pressed["said"] | null {
+  return said && (place === "settings" || said.place === "strip") ? said.said : null;
+}
+/**
+ * "Back on" is drawn in Notifications. It is said once, in one place: from here on it is that page's own, so the
+ * strip of the page gone to next does not take it up for what is left of its few seconds. Notifications ends it when
+ * it is left, so it is not said again on coming back either. Its few seconds run on as they were.
+ */
+export function backSaidInSettings(said: Pressed): Pressed {
+  if (said.said === "back") said.place = "settings";
+  return said;
+}
+/**
+ * What ends when the Notifications page is left for another page (going behind another app and coming back is not
+ * leaving): "back on" that this page drew (`drawnBack`), and "notifications stay off" from a press on this page, which
+ * was not closed with "Got it". Coming back, the page says how the device is, and does not say either again. The same
+ * sentence from a press on the strip is the strip's and stays; so does everything else. Entering ends nothing.
+ */
+export function endsWithSettings(said: Pressed | null, drawnBack: Pressed | null): boolean {
+  if (!said) return false;
+  return said === drawnBack || (said.said === "stays_off" && said.place === "settings");
+}
+/**
+ * Counts the presses that are over, whatever they came to, and the looks at the front that found the browser saying
+ * something else: a page that says how this device is reads it again.
+ */
 export const presses = createStore(0);
-/** A press in this opening of the page put notifications on: true until something breaks them again. */
+/**
+ * A press in this opening of the page put notifications on, or a look at the front connected them by itself: true
+ * until something breaks them again.
+ */
 export const turnedOn = createStore(false);
 /** A press is subscribing and handing in. The buttons wait for this, and never for the browser's answer. */
 export const settling = createStore(false);
-/** How long "Notifications are back on." stays. */
+/** How long "back on" (`notify.back_on`: notifications are on again, or on at last) stays. */
 export const BACK_MS = 4000;
+/** How long a press waits for the browser to answer its question before "not on yet" is said by itself. */
+export const NOT_YET_MS = 3000;
 
 /** Whether notifications were once on for this device, as far as the core and this browser know. */
 function wasOn(device: Device): boolean {
@@ -147,7 +218,7 @@ function wasOn(device: Device): boolean {
 /** The page says what is written down for this device (nothing, when nothing is). */
 function show(device: Device) {
   const n = note(device);
-  const permission = pushSupport();
+  const permission = browserSays.get();
   broken.set(n && !n.declined && permission !== "unsupported" ? { permission, hushed: !!n.hushed && permission === "denied" } : null);
 }
 
@@ -158,7 +229,7 @@ function broke(device: Device) {
   show(device);
 }
 
-/** "Notifications are back on.", where `place` says, for a few seconds. */
+/** "Back on" (`notify.back_on`), where `place` says, for a few seconds. */
 function sayBack(place: Place) {
   const back: Pressed = { place, said: "back" };
   pressed.set(back);
@@ -186,6 +257,8 @@ export function hush(device: Device) {
  * The shell says nothing more, no load subscribes or hands in by itself, and the core's row for this device, when
  * it still has one, is removed: now, and when that does not get through, at every later load until it is gone.
  * Notifications in settings then reads as it does for a device that never had them on.
+ * Said while a press, or a look at the front, is still subscribing and handing in, it is the user's last word: what
+ * that work hands in is removed again when it is done (`refusedMeanwhile`).
  */
 export function decline(device: Device): Promise<void> {
   amend(device, { declined: true, hushed: undefined });
@@ -198,6 +271,22 @@ export function decline(device: Device): Promise<void> {
 function wants(device: Device) {
   const n = note(device);
   if (n?.declined) write({ ...n, declined: undefined });
+}
+
+/**
+ * A subscription was made and handed in for this device, and while that was on its way the user said "No thanks".
+ * That is their last word, so the work is undone, still under the lock it was done under: the core's row, which is
+ * there now whatever this opening read at its start, is removed; when that does not get through, the next load
+ * removes it, as for any refusal. Gives back whether that is how it went: then nothing is put right in what is
+ * written down, and nothing says "back on".
+ */
+async function refusedMeanwhile(device: Device): Promise<boolean> {
+  if (!note(device)?.declined) return false;
+  await api.unregisterPush().then(
+    () => amend(device, { told: true }),
+    () => amend(device, { told: undefined }),
+  );
+  return true;
 }
 
 /**
@@ -315,39 +404,147 @@ export function settleOnLoad(device: Device): Promise<void> {
   turnedOn.set(false);
   asked = false;
   const run = (async () => {
+    const permission = look();
     if (device.tier !== "read" && device.tier !== "manage") return;
-    const permission = pushSupport();
     if (permission === "unsupported" || !wasOn(device)) return;
-    let back = false;
-    await alone(async () => {
-      const before = note(device);
-      if (before?.declined) return stop(device);
-      const off = permission === "denied";
-      if (before) write({ ...before, off: off || undefined, hushed: (off && before.hushed) || undefined });
-      if (permission === "granted") {
-        let key: string;
-        try {
-          key = (await api.pushKey()).public_key;
-        } catch {
-          return;
-        }
-        await settle(device, key).then(
-          () => {
-            mended(device);
-            back = !!before?.off;
-          },
-          () => broke(device),
-        );
-      } else {
-        amend(device, { off: off || undefined });
-        await stop(device);
-      }
-    }).catch(() => undefined);
-    show(device);
-    if (back) sayBack("strip");
+    if (await byPermission(device, permission, false)) sayBack("strip");
   })();
   opened = { device: device.id, run };
   return run;
+}
+
+/**
+ * The rules above for a device that had notifications on, by what the browser says (`permission`), under the one
+ * lock: at the load, and again at a look at the front that found the browser saying something else (`front`).
+ * Gives back whether "back on" is to be said: it connected, and the browser said "not allowed" the time before.
+ * At the front, a connection made here is taken at its word until the device has been read again (`turnedOn`), as
+ * one made by a press is.
+ */
+async function byPermission(device: Device, permission: Exclude<PushSupport, "unsupported">, front: boolean): Promise<boolean> {
+  let back = false;
+  await alone(async () => {
+    const before = note(device);
+    if (before?.declined) return stop(device);
+    const off = permission === "denied";
+    if (before) write({ ...before, off: off || undefined, hushed: (off && before.hushed) || undefined });
+    if (permission === "granted") {
+      let key: string;
+      try {
+        key = (await api.pushKey()).public_key;
+      } catch {
+        return;
+      }
+      await settle(device, key).then(
+        async () => {
+          if (await refusedMeanwhile(device)) return;
+          mended(device);
+          if (front) turnedOn.set(true);
+          back = !!before?.off;
+        },
+        () => broke(device),
+      );
+    } else {
+      amend(device, { off: off || undefined });
+      turnedOn.set(false);
+      await stop(device);
+    }
+  }).catch(() => undefined);
+  show(device);
+  return back;
+}
+
+/** One look at the front at a time, and none before the load's own run is over. */
+let looking: Promise<void> = Promise.resolve();
+
+/**
+ * The page is at the front again (`useFront`), or the browser says its permission changed while the page is at the
+ * front (`onPermissionChange`): what the browser says is looked at again. The sentences send the user to the
+ * browser's settings and tell them to come back here; this is the moment they are back, on a page that was never
+ * closed. The browser is asked nothing: its question comes from a press only.
+ * - It says what the last look found: nothing is done, not one call is made, and nothing on the screen moves.
+ * - It says something else, and a question put in this opening is still without an answer: this is its answer, come
+ *   by another way than the question itself (the box was put away and answered later, or the user went to the
+ *   browser's settings). It is acted on as an answer is (`act`), and not a second time when the question gives back.
+ * - It says allowed or not allowed, and "not on yet" from a press of this opening is still on the screen (its question
+ *   gave back when the box was closed; the user has since been to the browser's settings): that press is answered,
+ *   and acted on as an answer is, whether the device ever had notifications on or not. "No thanks" said since stands:
+ *   then this is not done.
+ * - It says something else, for a device that had notifications on and whose user did not say "No thanks": the
+ *   rules of a load, by what it says now. Allowed: its subscription is put right; when that works and the browser
+ *   said "not allowed" the time before, "back on" is said once; when it does not work, notifications stopped. Not
+ *   asked: stopped. Not allowed: where they are turned on.
+ * - It says something else, for a device that never had them on or whose user said "No thanks": not one call;
+ *   Notifications is drawn by what the browser says now.
+ * What a press left on the screen ("OK, notifications stay off", "not on yet") spoke of what the browser said then:
+ * it goes whenever the browser is found saying something else. Found still saying "not asked", it stays, with its
+ * button: that is what the last look found.
+ */
+export function settleAtFront(device: Device): Promise<void> {
+  if (opened?.device !== device.id) return Promise.resolve();
+  const load = opened.run;
+  looking = looking
+    .then(() => load)
+    .then(() => lookAgain(device))
+    .catch(() => undefined);
+  return looking;
+}
+
+async function lookAgain(device: Device): Promise<void> {
+  const now = pushSupport();
+  if (now === browserSays.get()) return;
+  try {
+    if ((now === "granted" || now === "denied") && put > Math.max(answered, taken)) {
+      taken = put;
+      // What cannot be subscribed or handed in is said by the sentence that notifications stopped, not as a failed call.
+      await act(device).catch(() => undefined);
+      return;
+    }
+    // "Not on yet" from a press of this opening is still on the screen, its question having given back (the box was
+    // closed), and the browser has an answer now: the user went and gave it in the browser's settings. That press is
+    // answered, for a device that never had notifications on too: it is their press that asked for them.
+    if ((now === "granted" || now === "denied") && pressed.get()?.said === "not_yet" && !note(device)?.declined) {
+      await act(device).catch(() => undefined);
+      return;
+    }
+    look();
+    pressed.set(null);
+    if (device.tier !== "read" && device.tier !== "manage") return;
+    if (now === "unsupported" || !wasOn(device) || note(device)?.declined) return show(device);
+    // The device as the load read it may still say the core has a row that this opening had removed since.
+    const asIs = note(device)?.told ? { ...device, notifications: false } : device;
+    if (await byPermission(asIs, now, true)) sayBack("strip");
+  } finally {
+    presses.set((n) => n + 1);
+  }
+}
+
+/**
+ * The browser says that what it allows for notifications changed, where it can say so (`navigator.permissions`):
+ * `then` is called when the page is at the front. A page behind something else leaves it to its coming back to the
+ * front, which looks anyway. Gives back the way to stop listening.
+ */
+export function onPermissionChange(then: () => void): () => void {
+  let status: PermissionStatus | null = null;
+  let over = false;
+  const changed = () => {
+    if (document.visibilityState === "visible") then();
+  };
+  try {
+    navigator.permissions?.query({ name: "notifications" }).then(
+      (found) => {
+        if (over) return;
+        status = found;
+        found.addEventListener("change", changed);
+      },
+      () => undefined,
+    );
+  } catch {
+    /* a browser that does not know the name: the coming back to the front looks */
+  }
+  return () => {
+    over = true;
+    status?.removeEventListener("change", changed);
+  };
 }
 
 /**
@@ -381,6 +578,14 @@ let asked = false;
 let last: Place = "strip";
 /** An answer is being acted on: one at a time, however many questions were waiting for it. */
 let turning: Promise<void> | null = null;
+/**
+ * The questions put since the app was loaded, by number: how many were put, the last one that gave back, and the
+ * last one whose answer a look at the front found first and acted on (`settleAtFront`), so that it is not acted on
+ * twice.
+ */
+let put = 0;
+let answered = 0;
+let taken = 0;
 
 /**
  * "Notify me" and "Turn notifications back on": the browser's question when it says "not asked", then the same
@@ -394,11 +599,16 @@ let turning: Promise<void> | null = null;
  * answered, not by what the question gave back (a private window of Chrome gives "denied" and goes on saying
  * "not asked"):
  * - still "not asked", and the question was already put in this opening: one sentence, at once, at the press;
- *   nothing the first time;
- * - allowed and settled: for a device that had notifications on, "back on" for a few seconds;
+ *   the first time, the same sentence once the browser has not answered for `NOT_YET_MS` (`stillNotAnswered`);
+ * - allowed and settled: for a device that had notifications on, "back on" for a few seconds; for one that never
+ *   had them on, the same when "not on yet" had been said to it (it pressed, saw that sentence, and would otherwise
+ *   only see it go), and nothing when the box was answered at once: the page shows that they are on;
  * - allowed, and it cannot subscribe or hand in: fails with what went wrong, for the caller to say;
- * - not allowed: for a device that had them on, one sentence, and the shell does not bring it up again.
- * A press takes "No thanks" back.
+ * - not allowed: one sentence, until it is closed, whether the device ever had them on or not; for one that had
+ *   them on the shell does not bring it up again.
+ * A press takes "No thanks" back, and so does the answer to its question: "No thanks" said while the question was
+ * still open, and then "allow" in the browser's box, is on. "No thanks" said while the press is subscribing and
+ * handing in stands: the user's last word counts (`refusedMeanwhile`).
  */
 export function askAndSubscribe(device: Device, place: Place): Promise<void> {
   if (pushSupport() === "unsupported") return Promise.resolve();
@@ -406,28 +616,68 @@ export function askAndSubscribe(device: Device, place: Place): Promise<void> {
   const answer = open ? ask() : Promise.resolve();
   wants(device);
   last = place;
+  const mine = open ? ++put : 0;
   if (open) {
     if (asked) pressed.set({ place, said: "not_yet" });
+    else setTimeout(() => stillNotAnswered(device, mine), NOT_YET_MS);
     asked = true;
   }
-  return answer.then(() => act(device)).finally(() => presses.set((n) => n + 1));
+  return answer
+    .then(() => {
+      if (mine > answered) answered = mine;
+      // A look at the front found the browser's answer before the question gave back, and acted on it.
+      return mine && mine <= taken ? undefined : act(device);
+    })
+    .finally(() => presses.set((n) => n + 1));
+}
+
+/**
+ * `NOT_YET_MS` after the first press of this opening: when the browser has not answered that question, by itself or
+ * to a look at the front, and still says "not asked", the sentence that a second press would bring is said without
+ * one, where the last press was: the user pressed and sees nothing happen (the box was put away, or waits where they
+ * did not look). An answer inside that time, allow or not allowed, goes its own way and this says nothing, however
+ * long the subscribing then takes. Nothing is said over a sentence that is there already, or after "No thanks".
+ */
+function stillNotAnswered(device: Device, question: number) {
+  if (question <= Math.max(answered, taken) || pushSupport() !== "default") return;
+  if (pressed.get() || note(device)?.declined) return;
+  pressed.set({ place: last, said: "not_yet" });
 }
 
 /** Acts on what the browser says now that it has answered (or was not asked, having answered before). */
 function act(device: Device): Promise<void> {
-  const permission = pushSupport();
+  const permission = look();
   const was = wasOn(device);
+  // The user was told "not on yet": when notifications then come on, they are told so, whether the device ever had
+  // them on or not. Without that sentence a device that never had them on is told nothing: the page shows it.
+  const afterNotYet = pressed.get()?.said === "not_yet";
   if (permission === "granted") {
+    // "Not on yet" spoke of a browser that had not allowed them: it goes the moment it allows, not when the
+    // subscription has been handed in.
+    if (afterNotYet) pressed.set(null);
     // Several questions can be answered by one click of the user's: they are acted on once.
     if (turnedOn.get()) return Promise.resolve();
     if (turning) return turning.catch(() => undefined);
+    // The answer is the user's own word, and it comes after whatever they said while the question was still open:
+    // "No thanks" said meanwhile is taken back here, where the subscribing really begins, so that the only refusal
+    // `refusedMeanwhile` can find is one said after this. (Before the two returns above it would also take back a
+    // refusal said after notifications were on, or while another answer is being acted on.)
+    wants(device);
     settling.set(true);
-    turning = alone(async () => settle(device, (await api.pushKey()).public_key))
+    turning = alone(async () => {
+      // The device is as the load read it: it may still say the core has a row that this opening had removed since
+      // (`told`). Then the subscription is handed in although it was "handed in before" (as in `lookAgain`).
+      const asIs = note(device)?.told ? { ...device, notifications: false } : device;
+      await settle(asIs, (await api.pushKey()).public_key);
+      return !(await refusedMeanwhile(device));
+    })
       .then(
-        () => {
+        (on) => {
+          // "No thanks" came while this was on its way: nothing is on, and nothing is said.
+          if (!on) return void show(device);
           mended(device);
           turnedOn.set(true);
-          if (was) sayBack(last);
+          if (was || afterNotYet) sayBack(last);
           else pressed.set(null);
         },
         (err) => {
@@ -446,7 +696,10 @@ function act(device: Device): Promise<void> {
       amend(device, { hushed: true, off: true });
       show(device);
     }
-    pressed.set(was ? { place: last, said: "stays_off" } : null);
+    // The user said no to the browser: said softly, where they pressed, until they close it. A device that never
+    // had notifications on is told the same (it can only have pressed in Notifications): for it nothing is written
+    // down and the core is told nothing, so the sentence is of this opening only.
+    pressed.set({ place: last, said: "stays_off" });
   }
   return Promise.resolve();
 }

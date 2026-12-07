@@ -198,6 +198,14 @@ label > .label { margin-bottom: 6px; }
 .install-alt-row { margin-bottom: 12px; }
 .install-help-more { display: inline-flex; align-items: center; min-height: var(--ke-control-height); font-size: var(--ke-size-secondary); }
 .install-steps { margin: 0; padding-left: 1.4em; list-style: decimal; }
+/* The line under the account's notification switch says one of two sentences, on or off. Both lie in one cell: the one
+   that is shown, and under it, unseen and not read out, the other (`data-other`). The line is therefore as high as the
+   taller of the two at this width, on and off alike, and turning the switch moves nothing that comes after it. */
+.notify-account { display: grid; }
+.notify-account > span, .notify-account::after { grid-area: 1 / 1; min-width: 0; }
+.notify-account::after { content: attr(data-other); visibility: hidden; }
+/* The steps under a sentence of Notifications: numbered by the list, one under the other. */
+.notify-steps { margin: 0; padding-left: 1.6em; list-style: decimal; display: flex; flex-direction: column; gap: 2px; }
 .install-steps li + li { margin-top: 4px; }
 .install-more > .install-close { float: right; min-height: var(--ke-control-height); }
 .install-close { flex: none; }
@@ -331,6 +339,12 @@ h1.install-saved { font-size: var(--ke-size-title); }
 .notify-strip-text { flex: 1 1 260px; min-width: 0; margin: 0; }
 .notify-strip .btn, .notify-strip-close { flex: none; }
 .notify-strip-close { color: var(--ke-text-2); }
+/* On a computer the sentence is as wide as its words: the button and the word that closes the strip follow it from
+   the left, one gap away, and the rest of the line is left empty. What does not fit on the line goes to the next
+   one, at the left. At phone width (below) the sentence keeps the whole first line, as it did. */
+@media (min-width: 761px) {
+  .notify-strip-text { flex: 0 1 auto; }
+}
 
 .page-head { position: relative; display: flex; flex-direction: column; gap: 16px; }
 .page-title { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; }
