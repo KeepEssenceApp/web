@@ -135,6 +135,8 @@
 
 ## 部署
 
+- **`public/handoff-probe.html` 是一张测试页，不是应用的一页，量完就删（2026-12-07，cto 要的）。** 它量的是：同一页在 Safari 里留下的东西，从 iPhone 主屏幕上的图标打开时还剩哪几样。按「放」把同一个随机六位字写进三处（cookie `__Host-ke_probe`、本地存储的 `ke_probe`、地址 `#` 后面），页面每次打开把三处各读一遍，连 `navigator.standalone` 一共四行；读到的是什么就写什么，不拿刚写的那个字充数。它自成一页：不引应用的代码、不读登录、不发任何请求、不带 manifest（带 `apple-mobile-web-app-capable`）、`noindex`，应用里没有入口，`sw.js` 不认它——这些从页面的原文守在 `tests/handoff-probe.test.ts`（CI 里跑）；按「放」之后四行是什么在 `e2e/handoff-probe.spec.ts`（真浏览器，CI 不跑端到端）。三件要知道的事：① **线上的地址是 `/handoff-probe`。** core 的服务器对 `/handoff-probe.html` 回 307 去掉 `.html`（见 core 的 `src/node/web.ts`，照它读的，线上没量）；假核心两个地址都直接回 200。② **`__Host-` 的 cookie 只在安全的来源上写得进。** 本机的 `http://127.0.0.1` 算（Chromium 159 上量过，`isSecureContext` 是真，cookie 写进去了）；拿手机连电脑的局域网地址走 http 就不算，cookie 那一行会一直是「没有」（这一半没量，是浏览器的规则），那不是页面坏了。③ **应用的 `sw.js` 管着整个站，这一页也在它的范围里。** 它不拦这一页的请求，可点通知时它找的是「这个站开着的第一个窗口」：测试页开着的时候点一条通知，被叫到前面的可能是测试页，条目就打不开（照 `sw.js` 读的，没量）。删的时候一起删：这个文件、上面两个测试文件、README「结构」里那半句、这一条。
+
 - **线上不再经 Worker 发网页。** 网页由 core 的服务器从一个目录直接发，仓库里没有 `wrangler.toml` 了。发版产物是什么、怎么校验，见 README 的「构建和部署」；合并和发 tag 不等于上线。
 
 - **静态文件的地址，状态码 200 说明不了什么。** 线上有单页回退：不存在的路径一律回 200 加应用的页面，连 `.png` 结尾的也是（2026-11-27 在线上量过，那时还经 Worker 发：`/brand/lockup-en-black.png` 在文件发布之前回 `200 text/html`。core 的服务器是照同一条规则写的，见 core 的 `src/node/web.ts`；在它上面没有再量）。所以邮件里引用的图片（`/brand/lockup-{en,zh}-black.png`，core 的邀请通知和验证码邮件用）要看 `Content-Type` 是 `image/png`、文件头是 PNG、字节和 `tests/brand.test.ts` 钉的 sha256 一致。**本地的假核心（`dev/fake-core.mjs`）对「有扩展名又不存在」的路径回 404，不回页面**，和线上不一样：端到端在假核心上通过，只说明构建里有这两个文件，不说明线上的回答；上线后要对真地址量一次。
