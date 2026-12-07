@@ -8,6 +8,7 @@ import { dayName, monthName, t } from "../i18n";
 import { useLoad, useTodayReading } from "../lib";
 import { go } from "../router";
 import { openDigest, refresh } from "../session";
+import { todayGroups } from "../today-groups";
 import { useStore } from "../store";
 import type { Calendar, QueueEntry } from "../types";
 import { calendarHref, type CalendarFrom } from "../calendar-link";
@@ -79,8 +80,8 @@ export function TodayRest() {
   const items = useLoad(async () => (tick === opened.current ? undefined : listOf(tick)) ?? api.today(), [tick]);
   if (!status?.data || !cal?.data || !items.data) return <div class="page"><Loading error={status?.error ?? cal?.error ?? items.error} /></div>;
   const s = status.data;
-  const analysed = items.data.filter((i) => i.analysis);
-  const handled = analysed.filter((i) => i.signal || i.in_queue);
+  // The same sieve as the list beside this column: what could not be read is not among the analyses to read.
+  const { analyses, handled } = todayGroups(items.data);
   return (
     <div class="page panel-rest" data-testid="panel-rest">
       <section aria-label={t("nav.today")}>
@@ -90,7 +91,7 @@ export function TodayRest() {
           cells={[
             { id: "saved_today", n: s.saved_today, label: t("rest.saved_today") },
             { id: "waiting", n: s.waiting, label: t("rest.waiting") },
-            { id: "analyses", n: analysed.length - handled.length, label: t("rest.analyses") },
+            { id: "analyses", n: analyses.length, label: t("rest.analyses") },
             { id: "handled", n: handled.length, label: t("rest.handled") },
           ]}
         />

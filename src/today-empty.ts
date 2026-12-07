@@ -9,6 +9,10 @@
 // count records what was saved and is not lowered afterwards. So that same count (`saved_today`) decides between
 // "nothing saved today yet" and "nothing here is waiting", under the calendar's rules: it has to have answered for
 // this very load, and one that has not, or could not, is said as such.
+//
+// What could not be read is a part of the list of its own (`today-groups.ts`), below the analyses. It is something to
+// show, not something handled: while it is there, no empty sentence is said, and least of all "everything for today is
+// handled".
 
 /** `pending`: asked and not answered (or answered for an older load); `failed`: the request did not succeed. */
 export type LoadState = "pending" | "failed" | "ready";
@@ -25,6 +29,8 @@ export type EmptyToday =
 
 export function emptyToday(a: {
   analyses: number;
+  /** Analysed, and the analysis says only that the content could not be read. */
+  unreadable: number;
   waiting: number;
   all: number;
   calendar: CalendarState;
@@ -35,7 +41,7 @@ export function emptyToday(a: {
   savedToday: number;
 }): EmptyToday | null {
   // Something to show: no empty sentence at all.
-  if (a.analyses > 0 || a.waiting > 0) return null;
+  if (a.analyses > 0 || a.unreadable > 0 || a.waiting > 0) return null;
   // Items are here, all handled: true whatever the calendar says.
   if (a.all > 0) return "all_done";
   if (a.calendar === "pending") return "pending";
