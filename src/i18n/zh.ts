@@ -463,6 +463,8 @@ export const zh = {
   "notify.no_thanks": "不用了",
   "notify.back_on": "通知接上了。",
   "notify.off_here": "这台设备的通知被关掉了。要在浏览器的设置里打开，这里替你开不了。",
+  // 从没开过（或点过「不用了」）的设备，浏览器不允许时的头一句：没开过就谈不上「被关掉」（cto，2026-12-07）。
+  "notify.off_here_never": "这台设备没开通知。想开，要去浏览器的设置里打开，这里替你开不了。",
   "notify.off_after": "打开之后回到这里，通知会自己接上。",
   "notify.off_then_press": "打开之后回到这里，点「通知我」。",
   "notify.got_it": "知道了",

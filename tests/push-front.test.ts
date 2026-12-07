@@ -532,18 +532,17 @@ describe("a look at the front", () => {
         expect(push.turnedOn.get()).toBe(false);
       });
 
-      it(`not on yet (${who}, ${how}), and the browser does not allow them when the page is back at the front: ${device === HAD ? "the sentence for a user who said no themselves, where the button was" : "nothing is said, and the page is drawn by what the browser says now"}; not one call`, async () => {
+      it(`not on yet (${who}, ${how}), and the browser does not allow them when the page is back at the front: the sentence for a user who said no themselves takes its place, where the button was${device === HAD ? "" : "; nothing is written down for a device that never had them on"}; not one call`, async () => {
         await notOnYet(device, place, how);
         permission = "denied";
         await push.settleAtFront(device);
         expect(since()).toEqual([]);
         expect(push.browserSays.get()).toBe("denied");
         expect(push.turnedOn.get()).toBe(false);
-        if (device === HAD) {
-          expect(push.pressed.get()).toEqual({ place, said: "stays_off" });
-          expect(note()).toMatchObject({ hushed: true, off: true });
-        } else {
-          expect(push.pressed.get()).toBeNull();
+        // One sentence at a time: "not on yet" is gone, this one is there.
+        expect(push.pressed.get()).toEqual({ place, said: "stays_off" });
+        if (device === HAD) expect(note()).toMatchObject({ hushed: true, off: true });
+        else {
           expect(push.broken.get()).toBeNull();
           expect(note()).toBeNull();
         }
@@ -562,6 +561,68 @@ describe("a look at the front", () => {
       expect(push.pressed.get()).toBeNull();
     });
   }
+
+  // ---- A device that never had notifications on, "Notify me", and "do not allow" in the browser's box (cto's point
+  // ten, 2026-12-07 18:21, posted on web#183 at 22:04): the soft sentence first, as for a device that had them on.
+  it("never had them on, and not allowed in the browser's box: the sentence for a user who said no, where it pressed; nothing is written down, not one call, and it has no clock", async () => {
+    permission = "default";
+    await push.settleOnLoad(NEVER);
+    const pressing = push.askAndSubscribe(NEVER, "settings");
+    permission = "denied";
+    answer!();
+    await pressing;
+    const said = push.pressed.get();
+    expect(said).toEqual({ place: "settings", said: "stays_off" });
+    expect(since()).toEqual([]);
+    expect(note()).toBeNull();
+    expect(kept.size).toBe(0);
+    expect(push.broken.get()).toBeNull();
+    vi.advanceTimersByTime(push.BACK_MS * 3);
+    expect(push.pressed.get()).toBe(said);
+  });
+
+  it("never had them on, and the question gives back while the browser goes on saying not asked (the box was closed; a private window of Chrome gives not allowed and stays at not asked): not taken for a no, nothing is said", async () => {
+    permission = "default";
+    await push.settleOnLoad(NEVER);
+    const pressing = push.askAndSubscribe(NEVER, "settings");
+    answer!();
+    await pressing;
+    expect(push.pressed.get()).toBeNull();
+    expect(since()).toEqual([]);
+    expect(note()).toBeNull();
+  });
+
+  it("never had them on, that sentence on the screen, and the browser no longer says not allowed when the page is back at the front: it goes, and does not come back in this opening, also when the browser says not allowed again", async () => {
+    permission = "default";
+    await push.settleOnLoad(NEVER);
+    const pressing = push.askAndSubscribe(NEVER, "settings");
+    permission = "denied";
+    answer!();
+    await pressing;
+    expect(push.pressed.get()).toEqual({ place: "settings", said: "stays_off" });
+    permission = "default";
+    await push.settleAtFront(NEVER);
+    expect(push.pressed.get()).toBeNull();
+    expect(push.browserSays.get()).toBe("default");
+    permission = "denied";
+    await push.settleAtFront(NEVER);
+    expect(push.pressed.get()).toBeNull();
+    expect(push.browserSays.get()).toBe("denied");
+    expect(since()).toEqual([]);
+    expect(note()).toBeNull();
+  });
+
+  it("never had them on and never pressed, and the browser found not allowing them when the page is back at the front: nothing is said; the page is drawn by what the browser says", async () => {
+    permission = "default";
+    await push.settleOnLoad(NEVER);
+    permission = "denied";
+    await push.settleAtFront(NEVER);
+    expect(push.pressed.get()).toBeNull();
+    expect(push.browserSays.get()).toBe("denied");
+    expect(push.broken.get()).toBeNull();
+    expect(since()).toEqual([]);
+    expect(note()).toBeNull();
+  });
 
   it("never had them on, and allow chosen in the browser's box before not on yet was ever said: on, and nothing is said (the page shows it)", async () => {
     permission = "default";

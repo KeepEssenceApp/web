@@ -333,6 +333,12 @@ h1.install-saved { font-size: var(--ke-size-title); }
 .notify-strip-text { flex: 1 1 260px; min-width: 0; margin: 0; }
 .notify-strip .btn, .notify-strip-close { flex: none; }
 .notify-strip-close { color: var(--ke-text-2); }
+/* On a computer the sentence is as wide as its words: the button and the word that closes the strip follow it from
+   the left, one gap away, and the rest of the line is left empty. What does not fit on the line goes to the next
+   one, at the left. At phone width (below) the sentence keeps the whole first line, as it did. */
+@media (min-width: 761px) {
+  .notify-strip-text { flex: 0 1 auto; }
+}
 
 .page-head { position: relative; display: flex; flex-direction: column; gap: 16px; }
 .page-title { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; }

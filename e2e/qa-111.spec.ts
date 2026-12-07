@@ -153,10 +153,10 @@ const nextToSwitch = (page: Page) =>
     const heading = sentence.closest("section")!.querySelector("h3")!.getBoundingClientRect();
     return { scrolled: Math.round(window.scrollY), screen: window.innerHeight, switchEnds: Math.round(a.bottom), sentenceEnds: Math.round(b.bottom), below: Math.round(b.top - a.bottom), beside: b.left >= a.right - 1 || b.top < a.bottom, between, rowHeight: Math.round(row.height * 10) / 10, rowTop: Math.round(row.top), switchTop: Math.round(a.top), headingTop: Math.round(heading.top) };
   });
-/** What "This device" says when the browser does not allow notifications, for a device that never had them on: where they are turned on, and what to do then. */
+/** What "This device" says when the browser does not allow notifications, for a device that never had them on: that they are not on (nothing was "turned off" there), where they are turned on, and what to do then. */
 const OFF = {
-  en: ["Notifications are turned off on this device. You'll need to turn them on in your browser settings — we can't do it from here.", "Once it's on, come back here and choose Notify me."],
-  zh: ["这台设备的通知被关掉了。要在浏览器的设置里打开，这里替你开不了。", "打开之后回到这里，点「通知我」。"],
+  en: ["Notifications aren't on for this device. To turn them on, you'll need to do it in your browser settings — we can't do it from here.", "Once it's on, come back here and choose Notify me."],
+  zh: ["这台设备没开通知。想开，要去浏览器的设置里打开，这里替你开不了。", "打开之后回到这里，点「通知我」。"],
 };
 const shot = async (page: Page, info: TestInfo, name: string) => {
   if (process.env.KE_SHOTS) await page.screenshot({ path: `${process.env.KE_SHOTS}/${name}-${info.project.name}.png` });

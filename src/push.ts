@@ -153,7 +153,9 @@ export type Place = "strip" | "settings";
  * - `back`: notifications are on again. Said for a few seconds where the button was pressed; and, on the shell
  *   (in Notifications, when that is the page), after the one load that connects by itself a device whose browser
  *   said "not allowed" the time before;
- * - `stays_off`: the user told the browser "do not allow";
+ * - `stays_off`: the user told the browser "do not allow", at a press or in its settings after "not on yet". Also for
+ *   a device that never had notifications on. Pressed in Notifications, it ends when that page is left
+ *   (`endsWithSettings`);
  * - `not_yet`: the browser still says "not asked" and the press got nowhere: the button was pressed again in this
  *   opening (its box was closed, never came up, or is waiting somewhere the user did not look), or it was pressed
  *   once and the browser has not answered its question for `NOT_YET_MS`.
@@ -182,6 +184,16 @@ export function backSaidInSettings(said: Pressed): Pressed {
   return said;
 }
 /**
+ * What ends when the Notifications page is left for another page (going behind another app and coming back is not
+ * leaving): "back on" that this page drew (`drawnBack`), and "notifications stay off" from a press on this page, which
+ * was not closed with "Got it". Coming back, the page says how the device is, and does not say either again. The same
+ * sentence from a press on the strip is the strip's and stays; so does everything else. Entering ends nothing.
+ */
+export function endsWithSettings(said: Pressed | null, drawnBack: Pressed | null): boolean {
+  if (!said) return false;
+  return said === drawnBack || (said.said === "stays_off" && said.place === "settings");
+}
+/**
  * Counts the presses that are over, whatever they came to, and the looks at the front that found the browser saying
  * something else: a page that says how this device is reads it again.
  */
@@ -193,7 +205,7 @@ export const presses = createStore(0);
 export const turnedOn = createStore(false);
 /** A press is subscribing and handing in. The buttons wait for this, and never for the browser's answer. */
 export const settling = createStore(false);
-/** How long "Notifications are back on." stays. */
+/** How long "back on" (`notify.back_on`: notifications are on again, or on at last) stays. */
 export const BACK_MS = 4000;
 /** How long a press waits for the browser to answer its question before "not on yet" is said by itself. */
 export const NOT_YET_MS = 3000;
@@ -217,7 +229,7 @@ function broke(device: Device) {
   show(device);
 }
 
-/** "Notifications are back on.", where `place` says, for a few seconds. */
+/** "Back on" (`notify.back_on`), where `place` says, for a few seconds. */
 function sayBack(place: Place) {
   const back: Pressed = { place, said: "back" };
   pressed.set(back);
@@ -592,7 +604,8 @@ let taken = 0;
  *   had them on, the same when "not on yet" had been said to it (it pressed, saw that sentence, and would otherwise
  *   only see it go), and nothing when the box was answered at once: the page shows that they are on;
  * - allowed, and it cannot subscribe or hand in: fails with what went wrong, for the caller to say;
- * - not allowed: for a device that had them on, one sentence, and the shell does not bring it up again.
+ * - not allowed: one sentence, until it is closed, whether the device ever had them on or not; for one that had
+ *   them on the shell does not bring it up again.
  * A press takes "No thanks" back, and so does the answer to its question: "No thanks" said while the question was
  * still open, and then "allow" in the browser's box, is on. "No thanks" said while the press is subscribing and
  * handing in stands: the user's last word counts (`refusedMeanwhile`).
@@ -683,7 +696,10 @@ function act(device: Device): Promise<void> {
       amend(device, { hushed: true, off: true });
       show(device);
     }
-    pressed.set(was ? { place: last, said: "stays_off" } : null);
+    // The user said no to the browser: said softly, where they pressed, until they close it. A device that never
+    // had notifications on is told the same (it can only have pressed in Notifications): for it nothing is written
+    // down and the core is told nothing, so the sentence is of this opening only.
+    pressed.set({ place: last, said: "stays_off" });
   }
   return Promise.resolve();
 }

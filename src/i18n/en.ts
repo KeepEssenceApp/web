@@ -464,8 +464,14 @@ export const en: Record<keyof typeof zh, string> = {
   "notify.stopped": "Notifications stopped on this device.",
   "notify.reopen": "Turn notifications back on",
   "notify.no_thanks": "No thanks",
-  "notify.back_on": "Notifications are back on.",
+  // Said to a device that never had them on as well (after "not on yet"), so it does not say "back" (user
+  // experience, 2026-12-07). The Chinese is one sentence for both. `notify.turned_on` below has the same words: that
+  // one is said when the account's switch is turned on.
+  "notify.back_on": "Notifications are on.",
   "notify.off_here": "Notifications are turned off on this device. You'll need to turn them on in your browser settings — we can't do it from here.",
+  // The first sentence, when the browser does not allow them, for a device that never had them on (or whose user said
+  // "No thanks"): nothing was "turned off" there (cto, 2026-12-07; the English is cto's, user experience may change it).
+  "notify.off_here_never": "Notifications aren't on for this device. To turn them on, you'll need to do it in your browser settings — we can't do it from here.",
   "notify.off_after": "Once it's on, come back here and notifications will reconnect on their own.",
   "notify.off_then_press": "Once it's on, come back here and choose Notify me.",
   "notify.got_it": "Got it",

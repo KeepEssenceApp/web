@@ -54,6 +54,36 @@ describe("what a press came to, by the place that says it", () => {
   });
 });
 
+describe("what ends when the Notifications page is left", () => {
+  let push: typeof import("../src/push");
+  beforeEach(async () => {
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    vi.stubGlobal("document", { documentElement: { lang: "" } });
+    vi.stubGlobal("navigator", { serviceWorker: {}, language: "en" });
+    vi.stubGlobal("window", {});
+    vi.resetModules();
+    push = await import("../src/push");
+  });
+
+  it("back on that the page drew, and stays off from a press on that page; nothing else, and nothing when nothing is said", () => {
+    const drawn: Pressed = { place: "settings", said: "back" };
+    expect(push.endsWithSettings(drawn, drawn)).toBe(true);
+    // "Back on" this page did not draw (it is on its way to the strip of the next page) is not ended.
+    expect(push.endsWithSettings({ place: "strip", said: "back" }, null)).toBe(false);
+    expect(push.endsWithSettings({ place: "strip", said: "back" }, drawn)).toBe(false);
+    // The user told the browser no at a press on this page and did not close it: over when the page is left, for a
+    // device that had notifications on and for one that never had them on alike (the sentence does not say which).
+    expect(push.endsWithSettings({ place: "settings", said: "stays_off" }, null)).toBe(true);
+    // The same sentence from a press on the strip is the strip's: the page gone to next still has it.
+    expect(push.endsWithSettings({ place: "strip", said: "stays_off" }, null)).toBe(false);
+    // "Not on yet" goes on to wherever it is said next.
+    expect(push.endsWithSettings({ place: "settings", said: "not_yet" }, null)).toBe(false);
+    expect(push.endsWithSettings({ place: "strip", said: "not_yet" }, null)).toBe(false);
+    expect(push.endsWithSettings(null, null)).toBe(false);
+    expect(push.endsWithSettings(null, drawn)).toBe(false);
+  });
+});
+
 describe("where the strip is drawn, and who reads what a press came to", () => {
   it("the shell draws the strip unless it is told not to, and draws it in no other way", () => {
     const shell = code("src/components/Shell.tsx");
@@ -80,10 +110,12 @@ describe("where the strip is drawn, and who reads what a press came to", () => {
     expect(strip + column).not.toMatch(/\.place\s*[!=]==/);
   });
 
-  it("the column makes back on its own when it draws it, and ends it when the page is left", () => {
+  it("the column makes back on its own when it draws it, and ends what is its own when the page is left", () => {
     const column = code("src/pages/AssistantsPage.tsx");
     expect(column).toContain("if (back && said) saidBack.current = backSaidInSettings(said);");
-    expect(column).toContain("if (saidBack.current && pressed.get() === saidBack.current) pressed.set(null);");
+    expect(column).toContain("if (endsWithSettings(pressed.get(), saidBack.current)) pressed.set(null);");
+    // Leaving is the one place it is ended, and entering ends nothing: it is called from the page's clean-up alone.
+    expect(column.match(/endsWithSettings\(/g)).toHaveLength(1);
   });
 
   it("going to that page writes nothing: the strip's own code has no word for the page", () => {

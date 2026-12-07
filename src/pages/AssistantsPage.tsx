@@ -14,7 +14,7 @@ import { accountDeleted, dropSession, refresh, session } from "../session";
 import type { Assistant, AssistantUsage, Device, ExportDoc, Lang, Role, Settings, Step, Tier } from "../types";
 import { isIpad, platformOf, runsInstalled } from "../install-entry";
 import { iphoneTooOld, tabBrowserOf } from "../notify-iphone";
-import { backSaidInSettings, broken, browserSays, pressed, presses, receivesHere, saidAt, settleOnLoad, turnedOn, type Pressed } from "../push";
+import { backSaidInSettings, broken, browserSays, endsWithSettings, pressed, presses, receivesHere, saidAt, settleOnLoad, turnedOn, type Pressed } from "../push";
 import { useStore } from "../store";
 
 export type Section = "assistants" | "connect" | "rules" | "devices" | "calendar" | "notify" | "account";
@@ -781,11 +781,13 @@ function Notify() {
   const [busy, turnOn] = useTurnOn(here.data?.device ?? null, "settings");
   // "Back on" is said once, in one place. Drawn here, it is this page's own (`backSaidInSettings`, below) and is over
   // when this page is left, whatever is left of its few seconds: it does not go on to the strip of the page gone to
-  // next, and is not said again on coming back.
+  // next, and is not said again on coming back. The sentence that the user told the browser no, from a press on this
+  // page, is this page's own too: not closed, it ends when the page is left, and coming back the page says how the
+  // device is (`endsWithSettings`). Nothing else is touched by leaving, and nothing at all by entering.
   const saidBack = useRef<Pressed | null>(null);
   useEffect(
     () => () => {
-      if (saidBack.current && pressed.get() === saidBack.current) pressed.set(null);
+      if (endsWithSettings(pressed.get(), saidBack.current)) pressed.set(null);
     },
     [],
   );
@@ -819,10 +821,12 @@ function Notify() {
   //   does not allow them, where they are turned on and that they then connect by themselves, with no button, also
   //   after "Got it" on the strip;
   // - the user told the browser no at a press, here or on the strip of the page they came from: one sentence,
-  //   until it is closed;
+  //   until it is closed, for a device that never had them on too (one pressed here also ends when this page is
+  //   left);
   // - they were never on here, or the user said "No thanks" on the strip (`stopped` is null for both): not turned
-  //   on yet, with "Notify me"; when the browser does not allow them, where they are turned on, and then to press
-  //   "Notify me" (nothing puts them on by itself for such a device);
+  //   on yet, with "Notify me"; when the browser does not allow them, that they are not on (not that they were
+  //   "turned off": they never were on) and where they are turned on, and then to press "Notify me" (nothing puts
+  //   them on by itself for such a device);
   // - otherwise as before: can receive.
   const off = support === "denied";
   const staysOff = mine === "stays_off" && off;
@@ -842,7 +846,7 @@ function Notify() {
               : staysOff
                 ? t("notify.stays_off")
                 : off
-                  ? t("notify.off_here")
+                  ? t(stopped ? "notify.off_here" : "notify.off_here_never")
                   : again
                     ? t("notify.stopped")
                     : t("notify.not_yet");
