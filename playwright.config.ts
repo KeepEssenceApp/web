@@ -1,4 +1,6 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
+import { clipboardGuard } from "./e2e/clipboard-files";
 
 // Without BASE_URL the tests build the app and run it behind the in-memory fake of the
 // contract (dev/fake-core.mjs), which serves dist/ the way production does.
@@ -7,8 +9,18 @@ import { defineConfig, devices } from "@playwright/test";
 const fake = !process.env.BASE_URL;
 const baseURL = process.env.BASE_URL ?? "http://127.0.0.1:8803";
 
+// The case files that name the clipboard are worked out now (e2e/clipboard-files.ts; no list is kept). On a Mac
+// they are left out, so that a run cannot put its words on the clipboard of the person at that Mac;
+// KE_E2E_CLIPBOARD=1 takes them, =0 leaves them out on any machine. Everywhere else they are taken as before.
+// A file that is left out and is named on the command line has no cases: Playwright says so and fails.
+// A configuration of your own (another port) carries this only if it spreads this one whole.
+const clipboard = clipboardGuard(fileURLToPath(new URL("e2e", import.meta.url)), process.platform, process.env.KE_E2E_CLIPBOARD);
+// Said once, by the process that starts the run: the workers load this file too.
+if (!process.env.TEST_WORKER_INDEX) console.error(clipboard.line);
+
 export default defineConfig({
   testDir: "e2e",
+  testIgnore: clipboard.ignore,
   // One backend with one user's state: tests take turns.
   workers: 1,
   fullyParallel: false,

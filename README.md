@@ -61,6 +61,15 @@ npm run build
 npm run e2e          # 自己构建、起假核心，在 Chromium 的桌面和手机视口里跑
 ```
 
+在 Mac 上，`npm run e2e` 缺省略过点名剪贴板的用例文件：`e2e/` 下文本里带 `clipboard` 这个词（不分大小写）的那些。哪些文件算，每次载入 `playwright.config.ts` 时现算（`e2e/clipboard-files.ts`），不留名单；只提到剪贴板、不真碰它的文件也一起略过。原因：Mac 的桌面可能有人在用，复制、粘贴的用例可能碰到那个人的剪贴板。起跑时第一行（写在标准错误里）说这一趟收了几份、略过哪几份、为什么；点名跑一份被略过的，Playwright 报没有用例，退出码不是 0。
+
+```
+KE_E2E_CLIPBOARD=1 npm run e2e   # Mac 上也收这些文件：只在桌面没有人用的机器上这样跑
+KE_E2E_CLIPBOARD=0 npm run e2e   # 在哪种系统上都不收
+```
+
+别的系统缺省全收，什么都不用设；`1`、`0` 之外的取值当没设。自己另写的配置（比如换端口）要把仓里这一份整个展开（`...base`）才带得上这道略过。新写的用例只要给剪贴板权限、用 `navigator.clipboard`，或按「复制」「分享」「从剪贴板存入」，文件里就得有 `clipboard` 这个词（注释里有也算）；没有的话 `tests/e2e-clipboard.test.ts` 会失败。
+
 对着别的后端跑端到端：
 
 ```
