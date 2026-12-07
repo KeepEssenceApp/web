@@ -780,14 +780,16 @@ function Notify() {
   // A press that has just put notifications on is taken at its word until the device has been read again.
   const registered = (here.data.receives || on) && support === "granted";
   const mine = said?.place === "settings" ? said.said : null;
-  // An iPhone or iPad in a browser tab has no notifications until the app is on its main screen: one sentence says
-  // that, naming the device, in place of the three about a browser that does not support them. Opened from the main
-  // screen, and every other browser (a Mac is not an iPad), are told what they were told before. Which device this
-  // is, is told in one way everywhere: `platformOf`.
+  // An iPhone whose system is older than 16.4 has no notifications at all, in a browser tab or opened from the main
+  // screen: one sentence says to update it, and one more where what is ready can be read meanwhile, in place of the
+  // sentences about a browser that does not support them.
+  const tooOld = support === "unsupported" && iphoneTooOld(navigator.userAgent);
+  // Any other iPhone, and an iPad, in a browser tab has none until the app is on its main screen: one sentence says
+  // that, naming the device, in place of the same sentences. Opened from the main screen, and every other browser
+  // (a Mac is not an iPad), are told what they were told before. Which device this is, is told in one way
+  // everywhere: `platformOf`.
   const apple = platformOf(navigator.userAgent, navigator.maxTouchPoints) === "iphone";
-  const addFirst = support === "unsupported" && apple && !runsInstalled();
-  // An iPhone whose system is older than 16.4 has none at all: one sentence says to update it, in place of the same three.
-  const tooOld = support === "unsupported" && iphoneTooOld(navigator.userAgent, runsInstalled());
+  const addFirst = support === "unsupported" && apple && !tooOld && !runsInstalled();
   // Either of the two is the only thing said about a browser without notifications.
   const alone = tooOld || addFirst;
   // What is said about this device, and which button goes with it:
@@ -817,7 +819,7 @@ function Notify() {
             : again
               ? t("notify.stopped")
               : t("notify.not_yet");
-  const more = off && !staysOff && !registered ? offSentences(stopped ? "reconnects" : "press").slice(1) : [];
+  const more = tooOld ? [t("notify.too_old_today")] : off && !staysOff && !registered ? offSentences(stopped ? "reconnects" : "press").slice(1) : [];
   return (
     <div class="stack loose">
       <div class="stack tight">
@@ -870,7 +872,6 @@ function Notify() {
             {text}
           </p>
         ))}
-        {support === "unsupported" && apple && !alone && <p class="quiet small">{t("notify.ios")}</p>}
         {/* Said only after a press here that put notifications back on, and gone after a few seconds. */}
         {mine === "back" && registered && (
           <p class="quiet small" data-testid="notify-back" aria-live="polite">

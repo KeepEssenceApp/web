@@ -822,7 +822,8 @@ test.describe("an iPhone, in a browser tab", () => {
   });
 });
 
-const TOO_OLD = "这部 iPhone 的系统太旧，收不到通知。把系统更新到 16.4 或更新的版本，再回来这里打开。";
+const TOO_OLD = "这部 iPhone 的系统太旧，收不到通知。把系统更新到 16.4 或更新的版本，再回到这里。";
+const TOO_OLD_TODAY = "解读好了的都在「今天」里。";
 const ADD_FIRST = "在 iPhone 上，要先把 KeepEssence 加到主屏幕才能收到通知。";
 const iphoneWith = (system: string) => `Mozilla/5.0 (iPhone; CPU iPhone OS ${system} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.3 Mobile/15E148 Safari/604.1`;
 /** A browser without notifications; `mainScreen`: the app opened from the main screen; `touchPoints`: how many the device says it has. */
@@ -838,23 +839,26 @@ async function iphoneWithout(context: BrowserContext, mainScreen: boolean, touch
   );
 }
 
-for (const [system, mainScreen, said] of [
-  ["16_3", true, TOO_OLD],
-  ["15_8", true, TOO_OLD],
-  ["16_3", false, ADD_FIRST],
+// An iPhone whose system is older than 16.4: the same in a browser tab and opened from the main screen.
+for (const [system, mainScreen] of [
+  ["16_3", true],
+  ["15_8", true],
+  ["16_3", false],
+  ["15_8", false],
 ] as const) {
   test.describe(`an iPhone with iPhone OS ${system}, ${mainScreen ? "opened from the main screen" : "in a browser tab"}`, () => {
     test.use({ userAgent: iphoneWith(system) });
-    test(`17. no notifications: one sentence (${said === TOO_OLD ? "the system is too old" : "add it to the main screen first"}), and nothing says not supported`, async ({ page, context }, info) => {
+    test("17. no notifications: the system is too old, and where what is ready can be read; nothing says to add it to the main screen, and nothing says not supported", async ({ page, context }, info) => {
       await iphoneWithout(context, mainScreen);
       await signIn(page, "/assistants/notify");
-      await expect(sentence(page)).toHaveText(said);
+      await expect(sentence(page)).toHaveText(TOO_OLD);
+      await expect(more(page)).toHaveText([TOO_OLD_TODAY]);
+      await expect(page.getByText("主屏幕")).toHaveCount(0);
       await expect(page.getByTestId("notify-here")).toHaveCount(0);
       await expect(page.getByText("不支持")).toHaveCount(0);
-      await expect(page.getByText("iPhone 上要先把网页加到主屏幕。")).toHaveCount(0);
       await expect(device(page).getByRole("button")).toHaveCount(0);
       await expect(strip(page)).toHaveCount(0);
-      if (system === "16_3") await shot(page, info, `17-iphone-${mainScreen ? "too-old" : "tab"}`);
+      if (system === "16_3") await shot(page, info, `17-iphone-too-old-${mainScreen ? "main-screen" : "tab"}`);
     });
   });
 }
@@ -862,16 +866,43 @@ for (const [system, mainScreen, said] of [
 for (const system of ["16_4", "18_6"]) {
   test.describe(`an iPhone with iPhone OS ${system}, opened from the main screen`, () => {
     test.use({ userAgent: iphoneWith(system) });
-    test("18. no notifications: the system is not too old, and the sentences are the ones from before", async ({ page, context }) => {
+    test("18. no notifications: the system is not too old, and the sentences are the ones from before; nothing tells an app that is on the main screen to be added to it", async ({ page, context }) => {
       await iphoneWithout(context, true);
       await signIn(page, "/assistants/notify");
       await expect(sentence(page)).toHaveText("这台设备收不到通知：这个浏览器不支持。");
       await expect(page.getByTestId("notify-here")).toHaveText("本设备：这个浏览器不支持通知，这里收不到。");
       await expect(page.getByText(TOO_OLD)).toHaveCount(0);
-      await expect(page.getByText(ADD_FIRST)).toHaveCount(0);
+      await expect(page.getByText(TOO_OLD_TODAY)).toHaveCount(0);
+      await expect(page.getByText("主屏幕")).toHaveCount(0);
+    });
+  });
+
+  test.describe(`an iPhone with iPhone OS ${system}, in a browser tab`, () => {
+    test.use({ userAgent: iphoneWith(system) });
+    test("18b. no notifications: the system is not too old, so the one sentence is still to add it to the main screen first", async ({ page, context }) => {
+      await iphoneWithout(context, false);
+      await signIn(page, "/assistants/notify");
+      await expect(sentence(page)).toHaveText(ADD_FIRST);
+      await expect(more(page)).toHaveCount(0);
+      await expect(page.getByText(TOO_OLD)).toHaveCount(0);
+      await expect(page.getByText(TOO_OLD_TODAY)).toHaveCount(0);
+      await expect(page.getByTestId("notify-here")).toHaveCount(0);
+      await expect(page.getByText("不支持")).toHaveCount(0);
+      await expect(device(page).getByRole("button")).toHaveCount(0);
     });
   });
 }
+
+test.describe("an iPhone with iPhone OS 16_3, in a browser tab, in English", () => {
+  test.use({ userAgent: iphoneWith("16_3") });
+  test("17b. the two sentences are the ones user experience gave", async ({ page, context }) => {
+    await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
+    await iphoneWithout(context, false);
+    await signIn(page, "/assistants/notify");
+    await expect(sentence(page)).toHaveText("This iPhone's software is too old for notifications. Update to iOS 16.4 or later, then come back here.");
+    await expect(more(page)).toHaveText(["Your finished analyses are in Today."]);
+  });
+});
 
 // An iPad gives a Mac's name; it is told from a Mac by its touch points (`platformOf`), here as everywhere.
 const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15";
