@@ -1,0 +1,93 @@
+// PICTURES ONLY (workspace-be, 2026-12-08; web#212). NOT part of the pull request and not committed to its branch: this
+// file is put into a scratch checkout of the pull request's head to take the picture user experience asked for of a
+// save that fails because the core fails: something is typed into the box on Today, Save is pressed, and the fake
+// core answers the save the way the real core answers when it fails itself, 500 `server_error` with its sentence in
+// the language the page asked for (its `/__test/fail-next` hook). The line under the box reads "Not saved: " and the
+// interface's own sentence; what was typed is still in the box; pressed again with the core answering, it is saved.
+// What the core answered is written down beside the frames (`<name>-<project>.json`).
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { FAKE, openInbox, reset, signIn, state } from "./helpers";
+
+test.skip(!FAKE, "uses the fake core's fail-next hook");
+
+const WORDS = {
+  zh: { typed: "周末读书会的备忘：带上那本书，三点在老地方见。", notSaved: "没存入：出错了，请稍后再试。", saved: "已存入。", cores: "核心出了问题。" },
+  en: { typed: "A note for the weekend reading group: bring the book, three o'clock at the usual place.", notSaved: "Not saved: Something went wrong. Try again later.", saved: "Saved.", cores: "Something went wrong in the core." },
+} as const;
+
+for (const lang of ["zh", "en"] as const) {
+  const w = WORDS[lang];
+  test.describe(`web#212 pictures in ${lang === "zh" ? "Chinese" : "English"}`, () => {
+    // The browser speaks the account's language, so the app is in it from the sign-in page on.
+    test.use({ locale: lang === "zh" ? "zh-CN" : "en-US" });
+    test.beforeEach(async ({ request }) => reset(request, { account_lang: lang }));
+
+    const frames: Record<string, unknown>[] = [];
+    async function frame(page: Page, info: TestInfo, name: string, letter: string, what: string) {
+      const out = process.env.KE_SHOTS;
+      const sheet = page.getByTestId("inbox-sheet");
+      const open = await sheet.isVisible();
+      frames.push({
+        frame: letter,
+        what,
+        sheetOpen: open,
+        line: open ? await page.locator(".inbox-result").allTextContents() : [],
+        lineIsRed: open ? await page.locator(".inbox-result.bad").count() : 0,
+        box: open ? await page.locator(".inbox-box").inputValue() : null,
+        saveCanBePressed: open ? await page.getByTestId("inbox-save").isEnabled() : null,
+        top: await page.locator(".said").allTextContents(),
+        topIsRed: await page.locator(".said.bad").count(),
+        // Whether the core's own sentence for a failure is anywhere on the page, in either language.
+        coresSentenceOnPage: /核心出了问题|went wrong in the core/.test(await page.locator("body").innerText()),
+        // Whether what was typed is on the page (in the box, or as an item of the list).
+        typedOnPage: open ? (await page.locator(".inbox-box").inputValue()) === w.typed : (await page.locator("main").innerText()).includes(w.typed.slice(0, 6)),
+      });
+      if (out) await page.screenshot({ path: `${out}/${name}-${info.project.name}-${letter}.png` });
+    }
+
+    test(`pictures: the save fails because the core fails (${lang})`, async ({ page, request }, info) => {
+      frames.length = 0;
+      await signIn(page);
+      const answered: { status: number; body: unknown }[] = [];
+      page.on("response", (r) => {
+        if (r.request().method() === "POST" && new URL(r.url()).pathname === "/v1/items") void r.json().then((body) => answered.push({ status: r.status(), body }));
+      });
+      const itemsBefore = ((await state(request)) as { counts: { items: number } }).counts.items;
+      await openInbox(page);
+      await page.locator(".inbox-box").fill(w.typed);
+      // The next save is failed by the fake core itself: 500 with its own sentence.
+      expect((await request.post("/__test/fail-next", { data: { method: "POST", path: "^/v1/items$" } })).ok()).toBe(true);
+      await page.getByTestId("inbox-save").click();
+      await expect(page.locator(".inbox-result")).toHaveText(w.notSaved);
+      await expect(page.locator(".inbox-result")).toHaveClass(/\bbad\b/);
+      await expect(page.locator(".inbox-box")).toHaveValue(w.typed);
+      await expect(page.getByTestId("inbox-save")).toBeEnabled();
+      await expect.poll(() => answered.length).toBe(1);
+      const itemsAfterFailure = ((await state(request)) as { counts: { items: number } }).counts.items;
+      expect(itemsAfterFailure).toBe(itemsBefore);
+      await page.waitForTimeout(400);
+      await frame(page, info, `save-failed-${lang}`, "a", "Save pressed, the core answers 500 with its sentence");
+
+      // Nothing is typed again: Save is pressed once more, and the core answers.
+      await page.getByTestId("inbox-save").click();
+      await expect(page.locator(".said")).toHaveText(w.saved);
+      await expect.poll(() => answered.length).toBe(2);
+      await expect.poll(() => page.locator(".said").evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+      await frame(page, info, `save-failed-${lang}`, "b", "Save pressed again, the core answers: saved");
+      const itemsAfterSave = ((await state(request)) as { counts: { items: number } }).counts.items;
+      expect(itemsAfterSave).toBe(itemsBefore + 1);
+
+      // What came the first time is the real core's answer for a failure of its own, sentence and all.
+      expect(answered[0]).toEqual({ status: 500, body: { error: { code: "server_error", message: w.cores } } });
+      expect(answered[1].status).toBe(201);
+      const out = process.env.KE_SHOTS;
+      if (out) {
+        const { writeFileSync } = await import("node:fs");
+        writeFileSync(
+          `${out}/save-failed-${lang}-${info.project.name}.json`,
+          JSON.stringify({ name: `save-failed-${lang}`, lang, project: info.project.name, frames: frames.splice(0), answered: answered.map((a, i) => (i === 0 ? a : { status: a.status })), items: { before: itemsBefore, afterFailure: itemsAfterFailure, afterSave: itemsAfterSave } }, null, 2),
+        );
+      }
+    });
+  });
+}

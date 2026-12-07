@@ -1,0 +1,78 @@
+{
+  "name": "core-answers-wrong-en",
+  "lang": "en",
+  "project": "phone",
+  "frames": [
+    {
+      "frame": "a",
+      "what": "allow chosen in the browser's box, the core answers the hand-in with 500 and its sentence",
+      "line": "Notifications are not turned on for this device yet.",
+      "buttons": [
+        {
+          "word": "Notify me",
+          "disabled": false,
+          "waiting": false
+        }
+      ],
+      "top": [
+        "Something went wrong. Try again later."
+      ],
+      "topIsRed": 1,
+      "back": [],
+      "column": [],
+      "coresSentenceOnPage": false
+    },
+    {
+      "frame": "b",
+      "what": "seconds later, the question has given back",
+      "line": "Notifications are not turned on for this device yet.",
+      "buttons": [
+        {
+          "word": "Notify me",
+          "disabled": false,
+          "waiting": false
+        }
+      ],
+      "top": [],
+      "topIsRed": 0,
+      "back": [],
+      "column": [],
+      "coresSentenceOnPage": false
+    }
+  ],
+  "told": [
+    {
+      "where": "top",
+      "text": "Something went wrong. Try again later.",
+      "came": 131,
+      "went": 5141
+    }
+  ],
+  "followed": [
+    "Notifications are not turned on for this device yet. | Notify me"
+  ],
+  "calls": [
+    "GET /v1/push/key",
+    "PUT /v1/devices/me/push"
+  ],
+  "answered": [
+    {
+      "status": 500,
+      "body": {
+        "error": {
+          "code": "server_error",
+          "message": "Something went wrong in the core."
+        }
+      }
+    }
+  ],
+  "askedIn": [
+    "en"
+  ],
+  "did": {
+    "ask": 1,
+    "read": 1,
+    "subscribe": 1,
+    "unsubscribe": 0
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "name": "save-failed-zh",
+  "lang": "zh",
+  "project": "phone",
+  "frames": [
+    {
+      "frame": "a",
+      "what": "Save pressed, the core answers 500 with its sentence",
+      "sheetOpen": true,
+      "line": [
+        "没存入：出错了，请稍后再试。"
+      ],
+      "lineIsRed": 1,
+      "box": "周末读书会的备忘：带上那本书，三点在老地方见。",
+      "saveCanBePressed": true,
+      "top": [],
+      "topIsRed": 0,
+      "coresSentenceOnPage": false,
+      "typedOnPage": true
+    },
+    {
+      "frame": "b",
+      "what": "Save pressed again, the core answers: saved",
+      "sheetOpen": false,
+      "line": [],
+      "lineIsRed": 0,
+      "box": null,
+      "saveCanBePressed": null,
+      "top": [
+        "已存入。"
+      ],
+      "topIsRed": 0,
+      "coresSentenceOnPage": false,
+      "typedOnPage": true
+    }
+  ],
+  "answered": [
+    {
+      "status": 500,
+      "body": {
+        "error": {
+          "code": "server_error",
+          "message": "核心出了问题。"
+        }
+      }
+    },
+    {
+      "status": 201
+    }
+  ],
+  "items": {
+    "before": 39,
+    "afterFailure": 39,
+    "afterSave": 40
+  }
+}

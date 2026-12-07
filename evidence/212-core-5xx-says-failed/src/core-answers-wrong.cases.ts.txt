@@ -1,0 +1,108 @@
+
+  // ---- PICTURES ONLY (workspace-be, 2026-12-08; web#212; the frame helpers are workspace-c6's and workspace-e8's).
+  // NOT part of the pull request and not committed to its branch: this case is put into a scratch checkout of the pull
+  // request's head to take the picture user experience asked for on the route of 67 (the browser's box answered with
+  // allow, and the page reads that before the question gives back): the core answers the hand-in wrong. The stand-in
+  // answers what the real core answers when it fails itself, 500 `server_error` with its sentence in the language the
+  // page asked for (cto, PR web#199 comment 7491860570, point 5: not a 500 without a sentence). What the stand-in
+  // answered is written down beside the frames (`<name>-<project>.json`), with what the page said, when, and how the
+  // button stood.
+  type Told = { where: string; text: string; came: number; went: number | null };
+  /** From now on: every sentence at the top of the page (`.said`) and every "back on" in Notifications, with when it came and went (ms, the page's clock). */
+  const watchTold = (page: Page) =>
+    page.evaluate(() => {
+      const w = window as unknown as { __told: { where: string; text: string; came: number; went: number | null }[] };
+      w.__told = [];
+      const t0 = Date.now();
+      const places: [string, string][] = [
+        ["top", ".said"],
+        ["page", '[data-testid="notify-back"]'],
+      ];
+      const look = () => {
+        for (const [where, selector] of places) {
+          const text = document.querySelector(selector)?.textContent ?? null;
+          const open = w.__told.find((x) => x.where === where && x.went === null);
+          if (open && text !== open.text) open.went = Date.now() - t0;
+          if (text !== null && (!open || open.text !== text)) w.__told.push({ where, text, came: Date.now() - t0, went: null });
+        }
+      };
+      look();
+      new MutationObserver(look).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+  const told = (page: Page) => page.evaluate(() => (window as unknown as { __told: Told[] }).__told);
+  /** How the buttons beside the device's line stand right now. */
+  const buttonsNow = (page: Page) =>
+    device(page)
+      .getByRole("button")
+      .evaluateAll((all) => all.map((b) => ({ word: b.textContent ?? "", disabled: (b as HTMLButtonElement).disabled, waiting: b.getAttribute("aria-busy") === "true" })));
+  const frames: Record<string, unknown>[] = [];
+  async function frame(page: Page, info: TestInfo, name: string, letter: string, what: string) {
+    const out = process.env.KE_SHOTS;
+    frames.push({
+      frame: letter,
+      what,
+      line: (await sentence(page).allTextContents())[0] ?? null,
+      buttons: await buttonsNow(page),
+      top: await page.locator(".said").allTextContents(),
+      topIsRed: await page.locator(".said.bad").count(),
+      back: await device(page).getByTestId("notify-back").allTextContents(),
+      // What the column reads when it could not be read from the core (`Loading` with an error), if that is there.
+      column: await page.locator("main p.sentence.bad").allTextContents(),
+      // Whether the core's own sentence for a failure is anywhere on the page, in either language.
+      coresSentenceOnPage: /核心出了问题|went wrong in the core/.test(await page.locator("body").innerText()),
+    });
+    if (out) await page.screenshot({ path: `${out}/${name}-${info.project.name}-${letter}.png` });
+  }
+  async function writeDown(page: Page, info: TestInfo, name: string, more: Record<string, unknown>) {
+    const out = process.env.KE_SHOTS;
+    if (!out) return;
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(`${out}/${name}-${info.project.name}.json`, JSON.stringify({ name, lang, project: info.project.name, frames: frames.splice(0), told: await told(page), followed: await followed(page), ...more }, null, 2));
+  }
+  /** What the real core answers when it fails itself (core `src/errors.ts`), in the language asked for. */
+  const CORES_OWN = { zh: "核心出了问题。", en: "Something went wrong in the core." };
+
+  test(`P2 (${lang}). pictures: the core answers the hand-in with 500 and its own sentence`, async ({ page, context }, info) => {
+    frames.length = 0;
+    const calls = await neverOnBoxOpen(page, context);
+    // The hand-in is answered the way the real core answers when it fails: its envelope, its code, its sentence.
+    const asked: string[] = [];
+    await context.route(`**${PUSH}`, (route) => {
+      if (route.request().method() !== "PUT") return route.continue();
+      const language = route.request().headers()["accept-language"] ?? "";
+      asked.push(language);
+      return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: /^en/i.test(language) ? CORES_OWN.en : CORES_OWN.zh } }) });
+    });
+    const answered: { status: number; body: unknown }[] = [];
+    page.on("response", (r) => {
+      if (r.request().method() === "PUT" && new URL(r.url()).pathname === PUSH) void r.json().then((body) => answered.push({ status: r.status(), body }));
+    });
+    await follows(page);
+    await watchTold(page);
+    await allowsBeforeGivingBack(page);
+    await expect(page.locator(".said.bad")).toHaveText(w.failed);
+    await expect(sentence(page)).toHaveText(w.notYet);
+    await expect(device(page).getByRole("button", { name: w.me, exact: true })).toBeEnabled();
+    await expect(connect(page)).toHaveCount(0);
+    expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+    await saidInFull(page);
+    await frame(page, info, `core-answers-wrong-${lang}`, "a", "allow chosen in the browser's box, the core answers the hand-in with 500 and its sentence");
+
+    await expect(page.locator(".said")).toHaveCount(0, { timeout: 8000 });
+    await flag(page, "hold", false);
+    await page.waitForTimeout(500);
+    await settled(page);
+    expect(await page.locator(".said").count()).toBe(0);
+    await expect(device(page).getByRole("button", { name: w.me, exact: true })).toBeEnabled();
+    await frame(page, info, `core-answers-wrong-${lang}`, "b", "seconds later, the question has given back");
+    const all = await told(page);
+    expect(all.map((x) => x.text)).toEqual([w.failed]);
+    expect(await followed(page)).toEqual([`${w.notYet} | ${w.me}`]);
+    expect(count(calls, `PUT ${PUSH}`)).toBe(1);
+    expect(await did(page)).toMatchObject({ ask: 1, subscribe: 1, unsubscribe: 0 });
+    expect(await stillSameLoad(page)).toBe(true);
+    // What came is the real core's answer, sentence and all, in the interface's language.
+    expect(asked).toHaveLength(1);
+    expect(answered).toEqual([{ status: 500, body: { error: { code: "server_error", message: CORES_OWN[lang] } } }]);
+    await writeDown(page, info, `core-answers-wrong-${lang}`, { calls, answered, askedIn: asked, did: await did(page) });
+  });

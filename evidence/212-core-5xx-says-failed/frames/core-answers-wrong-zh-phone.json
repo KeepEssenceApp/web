@@ -1,0 +1,78 @@
+{
+  "name": "core-answers-wrong-zh",
+  "lang": "zh",
+  "project": "phone",
+  "frames": [
+    {
+      "frame": "a",
+      "what": "allow chosen in the browser's box, the core answers the hand-in with 500 and its sentence",
+      "line": "这台设备还没开通知。",
+      "buttons": [
+        {
+          "word": "通知我",
+          "disabled": false,
+          "waiting": false
+        }
+      ],
+      "top": [
+        "出错了，请稍后再试。"
+      ],
+      "topIsRed": 1,
+      "back": [],
+      "column": [],
+      "coresSentenceOnPage": false
+    },
+    {
+      "frame": "b",
+      "what": "seconds later, the question has given back",
+      "line": "这台设备还没开通知。",
+      "buttons": [
+        {
+          "word": "通知我",
+          "disabled": false,
+          "waiting": false
+        }
+      ],
+      "top": [],
+      "topIsRed": 0,
+      "back": [],
+      "column": [],
+      "coresSentenceOnPage": false
+    }
+  ],
+  "told": [
+    {
+      "where": "top",
+      "text": "出错了，请稍后再试。",
+      "came": 95,
+      "went": 5106
+    }
+  ],
+  "followed": [
+    "这台设备还没开通知。 | 通知我"
+  ],
+  "calls": [
+    "GET /v1/push/key",
+    "PUT /v1/devices/me/push"
+  ],
+  "answered": [
+    {
+      "status": 500,
+      "body": {
+        "error": {
+          "code": "server_error",
+          "message": "核心出了问题。"
+        }
+      }
+    }
+  ],
+  "askedIn": [
+    "zh"
+  ],
+  "did": {
+    "ask": 1,
+    "read": 1,
+    "subscribe": 1,
+    "unsubscribe": 0
+  }
+}

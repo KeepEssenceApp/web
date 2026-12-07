@@ -1,0 +1,56 @@
+{
+  "name": "save-failed-en",
+  "lang": "en",
+  "project": "phone",
+  "frames": [
+    {
+      "frame": "a",
+      "what": "Save pressed, the core answers 500 with its sentence",
+      "sheetOpen": true,
+      "line": [
+        "Not saved: Something went wrong. Try again later."
+      ],
+      "lineIsRed": 1,
+      "box": "A note for the weekend reading group: bring the book, three o'clock at the usual place.",
+      "saveCanBePressed": true,
+      "top": [],
+      "topIsRed": 0,
+      "coresSentenceOnPage": false,
+      "typedOnPage": true
+    },
+    {
+      "frame": "b",
+      "what": "Save pressed again, the core answers: saved",
+      "sheetOpen": false,
+      "line": [],
+      "lineIsRed": 0,
+      "box": null,
+      "saveCanBePressed": null,
+      "top": [
+        "Saved."
+      ],
+      "topIsRed": 0,
+      "coresSentenceOnPage": false,
+      "typedOnPage": true
+    }
+  ],
+  "answered": [
+    {
+      "status": 500,
+      "body": {
+        "error": {
+          "code": "server_error",
+          "message": "Something went wrong in the core."
+        }
+      }
+    },
+    {
+      "status": 201
+    }
+  ],
+  "items": {
+    "before": 39,
+    "afterFailure": 39,
+    "afterSave": 40
+  }
+}
