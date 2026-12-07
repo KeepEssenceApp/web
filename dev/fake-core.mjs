@@ -283,19 +283,25 @@ function settingsOut(origin, tier) {
     // core#97: both tiers get it. `/__test/storage` sets the numbers, or takes the field away (a core older than it).
     ...(S.storage ? { storage: S.storage } : {}) };
 }
+// A row of the deep-read queue and a line of a daily digest say when their item could not be read (spec#42), as the item
+// is now. The core's one definition: nothing of it was fetched, or its analysis says only that it could not be read. A line
+// whose item is gone does not carry the field. `/__test/unreadable-field` takes the field away (a core older than it).
+const unreadableOf = (it) => !!(it?.content_unavailable || it?.analysis?.unavailable);
+const unreadableField = (it) => (S.noUnreadableField ? {} : { unreadable: unreadableOf(it) });
 function digestOut(d) {
   const days = [...S.digests.keys()].sort(), i = days.indexOf(d.day), worth = [], rest = [];
   for (const id of d.item_ids) {
     const it = S.items.get(id), q = inQueue(id);
     if (!it) { rest.push({ item_id: id, title: d.gone?.[id] ?? "", signal: null, in_queue: false, available: false, can_restore: false }); continue; }
-    if (it.analysis?.verdict === "worth_deep_dive" && !it.signal && !q) worth.push({ item_id: id, title: it.title, line: it.line ?? it.analysis.summary, verdict: "worth_deep_dive", available: true, in_queue: false });
-    else rest.push({ item_id: id, title: it.title, signal: it.signal, in_queue: q, available: true, can_restore: !!it.signal || q });
+    if (it.analysis?.verdict === "worth_deep_dive" && !it.signal && !q) worth.push({ item_id: id, title: it.title, line: it.line ?? it.analysis.summary, verdict: "worth_deep_dive", available: true, in_queue: false, ...unreadableField(it) });
+    else rest.push({ item_id: id, title: it.title, signal: it.signal, in_queue: q, available: true, can_restore: !!it.signal || q, ...unreadableField(it) });
   }
   return { day: d.day, read: d.read, counts: { saved: d.saved, worth: worth.length }, summary: d.summary, worth, rest, question: d.question, assistant: d.assistant,
     previous_day: i > 0 ? days[i - 1] : null, next_day: i < days.length - 1 ? days[i + 1] : null };
 }
 function queueOut(e) {
-  return { item_id: e.item_id, title: S.items.get(e.item_id)?.title ?? "", added_at: e.added_at, deep_read: e.deep_read, report: e.report, went_at: e.went_at, fetched_at: e.fetched_at, entry: e.entry };
+  return { item_id: e.item_id, title: S.items.get(e.item_id)?.title ?? "", added_at: e.added_at, deep_read: e.deep_read, report: e.report, went_at: e.went_at, fetched_at: e.fetched_at, entry: e.entry,
+    ...unreadableField(S.items.get(e.item_id)) };
 }
 function markOf(day) {
   if (day > today()) return "future";
@@ -870,6 +876,30 @@ on("POST", "/__test/analyse", null, (c) => {
   if (c.body.unavailable) it.analysis = { unavailable: true, summary: String(c.body.unavailable), assistant: { id: a.id, name: a.name }, created_at: ago(0) };
   return [200, itemOut(it)];
 });
+// One synthetic item for the rows that have a title and no analysis (spec#42): made in Today, analysed, not marked and not
+// in the queue; the test marks it, queues it or has today's digest written. `how` is how it came out. "fetch": nothing of
+// it was fetched (`content_unavailable`), and the built-in assistant's analysis says only that. "tries": it was fetched,
+// and the analysis was not written in three tries, so the built-in assistant handed it in as not read
+// (`analysis.unavailable` alone). "read": it was read. `worth: true` makes the analysis one that is worth a deep dive, so
+// that a daily digest lists the item among those: with "read" as usual; with "fetch" the item has `content_unavailable`
+// and an analysis that says something. The real core does not make that pair (for an item nothing was fetched of it
+// takes only `unavailable: true`, `checkAnalysis`). It is kept here because this fake sorts a digest's lines by the
+// verdict, so it is its only way to a line worth a deep dive whose item counts as not read; and it shows that either
+// field alone is enough. `title` is the title as the core gives it: an item that has none is named by its kind
+// ("你存的网页", core#120).
+on("POST", "/__test/unreadable", null, (c) => {
+  const b = c.body ?? {}, a = S.assistants[0];
+  need(["fetch", "tries", "read"].includes(b.how) && typeof b.title === "string" && b.title !== "" && !(b.worth && b.how === "tries"));
+  const id = rid("it", 6), said = { id: a.id, name: a.name };
+  const notRead = { unavailable: true, summary: SHARED_RULES.content_unavailable[S.user.lang] ?? SHARED_RULES.content_unavailable.zh, assistant: said, created_at: ago(0) };
+  S.items.set(id, { id, kind: "link", title: b.title, site: "synthetic.example", url: `https://synthetic.example/${id}`, created_at: ago(60e3), stage: "analysed", content_unavailable: b.how === "fetch",
+    dispatch_to: said, expiry_days: 30, pinned: false, signal: null, body: null, asset_id: null, digest_day: null, source: "web",
+    analysis: b.how === "read" || b.worth ? analysis(a, "这是一份编的解读，只为这一条用例。", "文章 · 约 1000 字", ["第一条要点。"], b.worth ? "worth_deep_dive" : "good_to_know", null, 0) : notRead });
+  return [200, itemOut(S.items.get(id))];
+});
+// A core older than `unreadable` (spec#42): `none: true` and neither a queue entry nor a digest line carries the field;
+// `none: false` puts it back. A reset puts it back too.
+on("POST", "/__test/unreadable-field", null, (c) => { S.noUnreadableField = !!c.body.none; return [200, { ok: true }]; });
 // What the dispatch step does when it comes: it gives the item an assistant and a number of
 // days, except where the user has set them.
 on("POST", "/__test/triage", null, (c) => {

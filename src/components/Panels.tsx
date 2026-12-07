@@ -12,8 +12,9 @@ import { todayGroups } from "../today-groups";
 import { useStore } from "../store";
 import type { Calendar, QueueEntry } from "../types";
 import { calendarHref, type CalendarFrom } from "../calendar-link";
+import { rowUnreadable } from "../unreadable";
 import { CalendarCounts, CalendarDots } from "./CalendarDots";
-import { Loading, State, Stats, type DotKind } from "./ui";
+import { Loading, State, Stats, Unreadable, type DotKind } from "./ui";
 
 /**
  * The card opens the month. Pressed on one of its days, it opens the month with that day
@@ -136,6 +137,8 @@ export function NotesRest() {
                     <b class="title-clip" title={queueTitle(e)}>{queueTitle(e)}</b>
                     <span class="small quiet">
                       <State dot={QUEUE_DOT[e.deep_read]}>{t(`queue.${e.deep_read}`)}</State>
+                      {/* One run of small text: the mark follows the state the way a row's facts follow each other. */}
+                      {rowUnreadable(e) && <>{" · "}<Unreadable /></>}
                     </span>
                   </a>
                 </li>

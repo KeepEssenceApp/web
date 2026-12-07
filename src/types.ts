@@ -107,6 +107,8 @@ export interface DigestWorth {
   verdict?: Verdict;
   available?: boolean;
   in_queue?: boolean;
+  /** The item could not be read (`unreadable.ts`). A core older than the field does not send it, and a line whose item is gone never has it. */
+  unreadable?: boolean;
 }
 export interface DigestRest {
   item_id: string;
@@ -115,6 +117,8 @@ export interface DigestRest {
   in_queue?: boolean;
   available?: boolean;
   can_restore?: boolean;
+  /** As on a line worth a deep dive. */
+  unreadable?: boolean;
 }
 export interface Digest {
   day: string;
@@ -139,6 +143,8 @@ export interface QueueEntry {
   went_at?: string | null;
   fetched_at?: string | null;
   entry?: string | null;
+  /** The item could not be read, as it is now (`unreadable.ts`). A core older than the field does not send it. */
+  unreadable?: boolean;
 }
 export interface DeepDiveEntry {
   assistant: Signature;
