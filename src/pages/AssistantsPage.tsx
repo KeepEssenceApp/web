@@ -836,16 +836,16 @@ function Notify() {
         : addFirst
           ? t(ipad ? "notify.add_first_ipad" : "notify.add_first")
           : support === "unsupported"
-      ? t("notify.unsupported")
-      : registered
-        ? t("notify.can")
-        : staysOff
-          ? t("notify.stays_off")
-          : off
-            ? t("notify.off_here")
-            : again
-              ? t("notify.stopped")
-              : t("notify.not_yet");
+            ? t("notify.unsupported")
+            : registered
+              ? t("notify.can")
+              : staysOff
+                ? t("notify.stays_off")
+                : off
+                  ? t("notify.off_here")
+                  : again
+                    ? t("notify.stopped")
+                    : t("notify.not_yet");
   const steps = tab === "safari" ? [t("notify.add_step1"), t("notify.add_step2"), t("notify.add_step3")] : [];
   const more =
     tooOld || tab === "safari" || tab === "in-app" ? [t("notify.too_old_today")] : off && !staysOff && !registered ? offSentences(stopped ? "reconnects" : "press").slice(1) : [];
