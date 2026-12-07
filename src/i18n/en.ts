@@ -479,6 +479,15 @@ export const en: Record<keyof typeof zh, string> = {
   "notify.off_then_press": "Once it's on, come back here and choose Notify me.",
   "notify.got_it": "Got it",
   "notify.stays_off": "OK, notifications stay off on this device. To turn them on later, you'll need to do it in your browser settings.",
+  // The three sentences above that say "your browser settings", as the installed copy says them (opened from its icon
+  // on a phone or a tablet): that copy most likely does not answer to the browser's settings (read from the two
+  // vendors' documents; no reading from a real phone yet), so until a real phone confirms it they do not say whose
+  // settings (user experience, 2026-12-07; web#188; the English is written by who built it, for user experience to
+  // pass). No "phone", no "browser". "KeepEssence" must be, letter for letter, the name under the icon and in the
+  // system's settings (`tests/notify-settings.test.ts` holds it to the manifest and the page's title for the icon).
+  "notify.off_here_installed": "Notifications are turned off on this device. You'll need to go to this device's settings and turn on notifications for KeepEssence — we can't do it from here.",
+  "notify.off_here_never_installed": "Notifications aren't on for this device. To turn them on, you'll need to go to this device's settings and turn on notifications for KeepEssence — we can't do it from here.",
+  "notify.stays_off_installed": "OK, notifications stay off on this device. To turn them on later, go to this device's settings and turn on notifications for KeepEssence.",
   "notify.not_on_yet": "Not on yet. If your browser asks, choose Allow to finish.",
   // The user pressed in this opening, told the browser no, and that sentence is still on the screen; they turn
   // notifications on in the settings and come back: the page connects by itself, and this line and this button stand

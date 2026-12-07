@@ -91,9 +91,9 @@ describe("the words that go with it", () => {
     expect(en["notify.off_here_never"]).toBe("Notifications aren't on for this device. To turn them on, you'll need to do it in your browser settings — we can't do it from here.");
     expect(zh["notify.off_here"]).toBe("这台设备的通知被关掉了。要在浏览器的设置里打开，这里替你开不了。");
     const page = read("src/pages/AssistantsPage.tsx");
-    expect(page).toContain('? t(stopped ? "notify.off_here" : "notify.off_here_never")');
+    expect(page).toContain('? settingsSentence(stopped ? "notify.off_here" : "notify.off_here_never")');
     // The strip is only for a device that had them on: its first sentence is the one from before.
-    expect(read("src/components/NotifyStrip.tsx")).toContain('return [t("notify.off_here"), ');
+    expect(read("src/components/NotifyStrip.tsx")).toContain('return [settingsSentence("notify.off_here"), ');
     expect(read("src/components/NotifyStrip.tsx")).not.toContain("off_here_never");
     // On a computer the strip's sentence is as wide as its words, so that the button follows it; at phone width it
     // keeps the first line, as it did.

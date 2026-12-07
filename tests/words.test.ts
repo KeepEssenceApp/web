@@ -45,13 +45,17 @@ const { zhWords, enWords } = banned();
 // (`notify.one_more`, user experience's words, 2026-12-07, web#187): 设置里已经打开了 / It's on in settings. It speaks of
 // those same settings and names nobody's on purpose. Only these very words are let through: the word list bans
 // 设置 / settings "as the name of an entry" (作入口名), and any other use of the bare word is still caught here.
+// The installed copy on a phone does not say whose settings they are (web#188, user experience's words the same day):
+// 这台设备的设置 / this device's settings. The device's own settings are not an entry of ours either.
 const entryOnly = new Set(["设置", "settings"]);
 const notOurs = (text: string) =>
   text
     .replace(/助手设置/g, "")
     .replace(/浏览器的设置/g, "")
     .replace(/设置里已经打开了/g, "")
+    .replace(/这台设备的设置/g, "")
     .replace(/\bbrowser settings\b/gi, "")
+    .replace(/\bthis device's settings\b/g, "")
     .replace(/\bIt's on in settings\b/g, "")
     .replace(/\bHome Screen\b/g, "");
 
