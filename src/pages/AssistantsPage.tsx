@@ -11,7 +11,7 @@ import { copyText, downloadText, errText, say, sayError, unsayError, useBusy, us
 import { go } from "../router";
 import { accountDeleted, dropSession, refresh, session } from "../session";
 import type { Assistant, AssistantUsage, Device, ExportDoc, Lang, Role, Settings, Step, Tier } from "../types";
-import { askAndSubscribe, pushSupport } from "../push";
+import { askAndSubscribe, pushSupport, receivesHere, settleOnLoad } from "../push";
 import { useStore } from "../store";
 
 export type Section = "assistants" | "connect" | "rules" | "devices" | "calendar" | "notify" | "account";
@@ -749,24 +749,33 @@ function MyCalendar() {
 // ---------------------------------------------------------------- notifications
 function Notify() {
   const settings = useLoad(api.settings, []);
-  const me = useLoad(api.me, []);
+  // This device as the core has it, and whether the subscription this browser holds is the one the core was given
+  // for it (`receivesHere`). Read once what a load of the page puts right by itself is over, so the sentence is
+  // about how things were left. A key that cannot be read is a read that failed, like any other here.
+  const here = useLoad(async () => {
+    const known = session.get().device;
+    if (known) await settleOnLoad(known);
+    const { device } = await api.me();
+    return { device, receives: await receivesHere(device) };
+  }, []);
   const [support, setSupport] = useState(pushSupport());
   const [busy, setBusy] = useState(false);
   const s = settings.data;
-  if (!s || !me.data) return <Loading error={settings.error ?? me.error} />;
-  const registered = !!me.data.device.notifications && support === "granted";
+  if (!s || !here.data) return <Loading error={settings.error ?? here.error} />;
+  const device = here.data.device;
+  const registered = here.data.receives && support === "granted";
   const ios = /iPhone|iPad/.test(navigator.userAgent);
   const sentence =
     support === "unsupported" ? t("notify.unsupported") : support === "denied" ? t("notify.denied") : registered ? t("notify.can") : t("notify.not_yet");
   async function notifyMe() {
     setBusy(true);
     try {
-      await askAndSubscribe();
+      await askAndSubscribe(device);
     } catch (err) {
       sayError(err);
     }
     setSupport(pushSupport());
-    me.reload();
+    here.reload();
     setBusy(false);
   }
   return (

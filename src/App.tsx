@@ -22,6 +22,7 @@ import { NotesPage } from "./pages/NotesPage";
 import { SaveOnly, SharePage } from "./pages/SharePage";
 import { SignIn } from "./pages/SignIn";
 import { Today } from "./pages/Today";
+import { settleOnLoad } from "./push";
 import { go, onLinkClick, useRoute } from "./router";
 import { accountEmail, digestUnread, dropSession, meta, refresh, session } from "./session";
 import type { Tier } from "./types";
@@ -80,6 +81,13 @@ export function App() {
         (err) => session.get().signedIn && setBootError(errText(err)),
       );
   }, [s.signedIn, s.device]);
+  // A browser that turned notifications on before the core's push key changed holds a subscription the push
+  // service refuses. Once for each load, as soon as the device is known, that is put right without a word
+  // (`push.ts`). `/save` is a page of its own and does not come through here.
+  const here = s.device;
+  useEffect(() => {
+    if (here) void settleOnLoad(here);
+  }, [here?.id]);
   // The account has one language: analyses and daily digests are written in it, and the interface
   // of a signed-in device follows it (QA #18). Before sign-in the language this browser has kept decides,
   // else `?lang=` in the address it came in with, else the browser's language (`i18n/start.ts`, web#85).
