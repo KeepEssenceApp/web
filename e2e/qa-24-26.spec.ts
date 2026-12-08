@@ -3,7 +3,7 @@
 // calendar has the two-column layout. #25: the account's data can be downloaded and the account
 // deleted. #26: an open item and the Today list show an analysis when it lands.
 import fs from "node:fs";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import { EMAIL, FAKE, credentialOf, reset, signIn, state, openInbox } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
@@ -528,6 +528,39 @@ function countItemRequests(page: Page, id: string) {
   });
   return seen;
 }
+/** Every `GET /v1/items` the page starts ("ask") and every one that has answered in full ("answer"), in the order they happen. */
+function listReads(page: Page) {
+  const reads: ("ask" | "answer")[] = [];
+  const list = (r: Request) => r.method() === "GET" && new URL(r.url()).pathname === "/v1/items";
+  page.on("request", (r) => void (list(r) && reads.push("ask")));
+  page.on("requestfinished", (r) => void (list(r) && reads.push("answer")));
+  return reads;
+}
+/**
+ * The round an analysis's landing sets off on Today is over. The quiet ask that brings the analysis is not the end of it:
+ * the page, told that something landed, reads the list once more (twice on a wide screen, the panel's too), a moment after
+ * it has drawn the card. So, among the reads since `from`: one was started after another had answered, and none is still out.
+ * Not `networkidle`: that is half a second without a request, which a page that has not got round to its second read gives too.
+ */
+async function landingReadOver(reads: ("ask" | "answer")[], from: number) {
+  const over = () => {
+    const round = reads.slice(from);
+    const answered = round.indexOf("answer");
+    return answered >= 0 && round.includes("ask", answered) && round.filter((r) => r === "ask").length === round.filter((r) => r === "answer").length;
+  };
+  // A round that does not end fails with the reads it did see, not with "false".
+  await expect.poll(() => over() || `not over: ${reads.slice(from).join(", ") || "no read"}`).toBe(true);
+}
+/**
+ * Whatever the page has asked so far, this test has heard of: the page makes one more request, of this test's own, and the
+ * browser reports requests in the order they were started, so when this one has answered every earlier one is counted.
+ */
+async function heardEveryRequest(page: Page) {
+  const mark = `/v1/meta?heard=${Date.now()}`;
+  const answered = page.waitForResponse((r) => r.url().endsWith(mark));
+  await page.evaluate((url) => void fetch(url), mark);
+  await answered;
+}
 const hide = (page: Page, hidden: boolean) =>
   page.evaluate((h) => {
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (h ? "hidden" : "visible") });
@@ -651,6 +684,7 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
 
   test("QA #26: Today moves a waiting item up into the analyses when its analysis lands; what is typed in the inbox stays", async ({ page, request, isMobile }) => {
     await page.clock.install();
+    const reads = listReads(page);
     await signIn(page);
     const waiting = page.locator('.waiting[data-item="it_triaged"]');
     await expect(waiting).toBeVisible();
@@ -661,9 +695,11 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     await inbox.fill("写到一半的话");
 
     expect((await request.post("/__test/analyse", { data: { item_id: "it_triaged" } })).ok()).toBe(true);
+    let round = reads.length;
     await page.clock.fastForward(15500);
     const card = page.locator('.card[data-item="it_triaged"]');
     await expect(card.locator(".summary")).toHaveText(SUMMARY);
+    await landingReadOver(reads, round);
     await expect(waiting).toHaveCount(0);
     await expect(page.locator('[data-part="waiting"] .waiting')).toHaveCount(1);
     await expect(inbox).toHaveValue("写到一半的话");
@@ -673,16 +709,15 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
 
     // With nothing waiting the list no longer asks.
     expect((await request.post("/__test/analyse", { data: { item_id: "it_saved" } })).ok()).toBe(true);
+    round = reads.length;
     await page.clock.fastForward(15500);
     await expect(page.locator('.card[data-item="it_saved"]')).toBeVisible();
-    await page.waitForLoadState("networkidle");
-    let lists = 0;
-    page.on("request", (r) => {
-      if (new URL(r.url()).pathname === "/v1/items") lists++;
-    });
+    // Counted only from here: the read this landing set off belongs to the round before, not to the minute that follows.
+    await landingReadOver(reads, round);
+    const rest = reads.length;
     for (let i = 0; i < 4; i++) await page.clock.fastForward(15000);
-    await page.waitForLoadState("networkidle");
-    expect(lists).toBe(0);
+    await heardEveryRequest(page);
+    expect(reads.slice(rest)).toEqual([]);
     await expect(inbox).toHaveValue("写到一半的话");
   });
 
