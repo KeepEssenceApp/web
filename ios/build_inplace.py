@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the PERSONAL piece of 「存入 KeepEssence」 (r8.0, mark `in-place`): it saves where the person is
+"""Build the PERSONAL piece of 「存入 KeepEssence」 (r8.1, mark `in-place`): it saves where the person is
 and speaks only by one notification.
 
 It is made for ONE person at a time and is never published: the credential of a save-only device of that
@@ -11,30 +11,47 @@ page and no other app, and shows no box or menu of its own. What it does, top to
   1. The first action is a Text action that holds the credential. Nothing else in the piece holds it,
      and it goes to one place only: the Authorization header of the requests to this origin.
   2. What is saved. Something was handed over (the share sheet, or the page on the screen at a direct
-     press): that address, and nothing else is looked at. Nothing was handed over: the clipboard, when
-     it is one web address, or one web address with at most BESIDE_MAX characters around it ("a title
-     and its link": the address is saved, the words around it are not sent); else the clipboard as
-     text, whole (two addresses in it, or a note that quotes one: nothing he copied is dropped); else,
-     with an empty clipboard, the screen. The first that is there is taken (a stop on the way to "take
-     all of it as one item", which needs the backend first). An address of this site's own pages is
-     not saved, and the notification says so. A clipboard that looks like a password or a code (the
-     contract's `secret_like` patterns, read from contract/openapi.yaml when the piece is built, with
-     three changes that are this piece's own for now, see secret_patterns(): a text that is nothing
-     but 4 to 6 digits with at most one blank or hyphen between them counts too; "one dense string"
-     is asked of visible ASCII only, and not of a mail address or a web address without https://;
-     密码 / 口令 / 验证码 followed by 是, 为, a colon or = and a run of ASCII, and 验证码 followed by
-     4 to 8 digits, count too) is passed over as if nothing had been copied, when it is what would be
-     saved as text (of a title and its link only the link is sent, so that is not asked): a code the
-     phone filled in
-     stays in the clipboard, and would otherwise stop every later press. The screen is taken instead
-     and the notification says both.
+     press: iPhone hands both over in the same way, and the piece cannot tell them apart): that
+     address. What such a run is taken for is settled when the piece is built (--handed). `share`, as
+     r8.0 did: a share, which saves what was shared and looks at nothing else. `press`: the page in
+     front of the person, and what was copied goes along with it, as it is, as that item's copied
+     text. Not when it is that page's own address (the same characters, alone or under a title; an
+     address that differs by a slash at its end, by its fragment or by a capital is another one), an
+     address of this site, something that looks like a password or a code (passed over, and the
+     notification says so), or longer than a text may be. Only its fingerprint goes with the page
+     (`clip_key`: SHA-256 of the UTF-8 bytes of the very text that would be sent, blanks at both ends
+     off); the text itself is sent when the core answers `clip: wanted`, and not when it answers
+     `already`. Nothing was handed over: the clipboard, when it is one web address, or one web address
+     with at most BESIDE_MAX characters around it ("a title and its link": the address is saved, the
+     words around it are not sent); else the clipboard as text, whole (two addresses in it, or a note
+     that quotes one: nothing he copied is dropped); else, with an empty clipboard, the screen. An
+     address of this site's own pages is not saved, and the notification says so. A clipboard that
+     looks like a password or a code (the contract's `secret_like` patterns, read from
+     contract/openapi.yaml when the piece is built, with one change that is this piece's own, see
+     secret_patterns(): "one dense string" is asked of visible ASCII only, and not of a mail address
+     or a web address without https://) is passed over as if nothing had been copied, when it is what
+     would be saved as text (of a title and its link only the link is sent, so that is not asked): a
+     code the phone filled in stays in the clipboard, and would otherwise stop every later press. The
+     screen is taken instead and the notification says both.
   3. The save: POST /v1/items (`link`, `text` or `image`), with a new Idempotency-Key for each run. The
      screen goes through POST /v1/assets, PUT to the address that came back and POST …/complete first.
+     What was copied beside a page goes to POST /v1/items/{id}/attachments (`clip_text`), for the item
+     this run has just saved or met again, and the run does nothing else then. The second press: when
+     the core answers `duplicate` and names the item in `attach_to` (the same thing again within ten
+     minutes, by the core's clock), and only then, the screen is taken and added to that item
+     (POST /v1/items/{id}/attachments, `asset_id`). An item that is full (`status: full`) leaves the
+     picture with the core, and the piece saves it as an item of its own. Only a run that may look
+     further does this: one that was handed nothing, or, in a piece built with --handed press, any.
      Every request is made by ONE Get Contents of URL action (iPhone keeps its answer to "may this
-     shortcut send … to this site" for each action on its own), so the run is a loop of at most four
+     shortcut send … to this site" for each action on its own), so the run is a loop of at most TURNS
      turns. The picture is never written to a file.
   4. One notification, the last action: which kind was saved, or that nothing was and why. There is no
      queue: what could not be sent is not kept, and the notification says so.
+
+With --ask-network the phone is asked first, without going online, whether it has an address on a network
+(written as internal-qa#176's probe 20 writes it). With none the piece says so in its own words and sends
+nothing. Off unless asked for: what the question gives in airplane mode and on a mobile network alone has
+not been measured on a phone.
 
 Known, and not this script's to settle: iPhone lists the piece in the share sheet of a file too (Files, a PDF:
 iOS 27.0 simulator) and then hands it nothing, which the piece cannot tell from a direct press: it goes on to
@@ -47,6 +64,8 @@ enough; it can read nothing of the account and change nothing in it.
     python3.11 ios/build_inplace.py --template <folder>          # unsigned, with a placeholder, to look at
     python3.11 ios/build_inplace.py --credential-file <file> --sign <folder outside any git checkout>
     (--no-screen: the piece without the screen; with nothing handed over and nothing copied it says so)
+    (--handed press: what is handed over is taken for the page at a direct press; --ask-network: see above)
+    (--stand-in-copied FILE, --stand-in-offline: a test piece only; see STAND_INS)
 
 The credential file holds the credential and nothing else (a first line `KE3D` is allowed: the shape of
 the earlier shortcut's device.txt). It is never printed. A piece that holds it is written signed only, is
@@ -79,7 +98,7 @@ NAME = "KeepEssence"
 # Every build that does not call PRODUCTION. It can sit beside another piece without being taken for it.
 TEST_NAME = "KE 原地存（测试）"
 MARK = "in-place"
-REVISION = "r8.0"
+REVISION = "r8.1"
 REPOSITORY = Path(__file__).resolve().parent.parent
 CONTRACT = REPOSITORY / "contract" / "openapi.yaml"
 
@@ -131,16 +150,46 @@ UPLOAD_URL = r"\Ahttps?://[^\s\"\\]+\z"
 # this quality. That is far under the core's limit for one picture; one that is still over is not sent.
 LONG_EDGE, QUALITY = 1600, 0.7
 SHA256 = r"\A[0-9a-f]{64}\z"
-# Asked for the asset, the upload, the completion, the item: the most one run sends.
-TURNS = 4
+# The most turns one run takes: the item (met again), the screen and the asset, the upload, the completion,
+# the picture added to the item, and, when that item is full, the picture as an item of its own.
+TURNS = 6
+# What a run that was handed something is taken for. iPhone hands the piece a shared address and the page on
+# the screen at a direct press in the same way, and the piece cannot tell the two apart. "share": every such
+# run is a share, which saves what was shared and looks at nothing else (what r8.0 does). "press": every such
+# run is the page in front of the person, so what was copied goes along and a second press adds the screen.
+HANDED = ("share", "press")
+# What a test piece may hold in place of something of the phone's (never a piece for PRODUCTION): "copied",
+# a text written into the piece and taken where the clipboard would be read; "offline", the question about
+# the network gets no answer.
+STAND_INS = ("copied", "offline")
+# Any control character but a line end and a tab: a blank in the text that is sent.
+CONTROL = r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u2028\u2029]"
+# The core has not seen what was copied and asks for it (`SaveResult.clip`). Read as result() reads `status`.
+CLIP_WANTED = result("wanted").replace('"status"', '"clip"')
+# Two addresses with a line end between them that are the same, character for character (case counts; no
+# address holds a line end). "The same address" means this and nothing wider: one that differs by a slash at
+# its end, by its fragment or by a capital is another address, and goes along as what was copied.
+SAME = r"\A([^\n]*)\n\1\z"
 
-# What the one notification can say. KE v2 cto's and 用户体验's words (2026-12-07): the four "saved"
-# sentences, and the table of the ones for a save that did not go through. An answer that is none of the
-# cases named here falls to "failed": the piece does not guess.
+# What the one notification can say. KE v2 cto's and 用户体验's words (2026-12-07): the "saved" sentences,
+# and the table of the ones for a save that did not go through. An answer that is none of the cases named
+# here falls to "failed": the piece does not guess.
+PASSED_OVER = "剪贴板里的像是密码或验证码，没有存它。"
 SAVED = {"page": "网页链接已存入", "copied-link": "剪贴板里的链接已存入", "copied-text": "剪贴板里的文字已存入",
          "screen": "截屏已存入",
+         # 用户体验's words (internal-qa#176 c7498327114): the page and what was copied, in one item; and the
+         # second press, which adds the screen to the item saved a moment ago.
+         "page-and-clip": "网页链接和剪贴板已存入",
+         "added": "截屏已补充到刚才那一条",
          # The screen, taken because what was copied looks like a password or a code: one notification says both.
-         "screen-not-secret": "剪贴板里的像是密码或验证码，没有存它。截屏已存入"}
+         "screen-not-secret": f"{PASSED_OVER}截屏已存入",
+         # NOT 用户体验's yet, put together here from their two halves (the contract: what looks like a password
+         # is not saved, "and says so in the same run"): the same beside a page, and at the second press.
+         "page-not-secret": f"{PASSED_OVER}网页链接已存入",
+         "added-not-secret": f"{PASSED_OVER}截屏已补充到刚才那一条",
+         # NOT 用户体验's yet: the page is saved, the request that carries what was copied did not go through.
+         # The next press sends it again (the contract's save-several.md, 3.5).
+         "page-clip-failed": "网页链接已存入。剪贴板没存上，再按一次试试。"}
 SAY = {
     "duplicate": "这个之前已经存过了。",
     # The credential no longer works: the device was removed, or it was not used for 90 days.
@@ -163,13 +212,22 @@ SAY = {
     "secret": "剪贴板里的像是密码或验证码，这次没有存。拷贝你想存的内容，再按一次。",
     # More than TEXT_MAX characters. Not cut: a text is saved whole or not at all.
     "too-long": "剪贴板里的文字太长，这次没有存。",
+    # 用户体验's words (internal-qa#176 c7498327114). The phone has no address on any network (asked before
+    # anything is sent, in a piece built with --ask-network): nothing was sent and nothing is kept.
+    "no-network": "现在没有网络，这次没存成。有网后再按一次就好。",
+    # 用户体验's words (web#224 c7500808218). 415 `unsupported_type`: the core does not take this type of file,
+    # and pressing again changes nothing. (This piece sends `image/jpeg` and nothing else, so today's core
+    # never answers it so; the sentence is here so that such an answer does not fall to "press again".)
+    "unsupported": "这种文件现在还收不了，这次没存上。可以改存它的链接，或者截个屏再存。",
 }
 SENTENCES = tuple(SAVED.values()) + tuple(SAY.values())
 
 # The actions a piece that touches no file, opens nothing and asks nothing is made of.
 ALLOWED = {"comment", "gettext", "setvariable", "conditional", "repeat.count", "text.match", "text.replace",
            "getclipboard", "takescreenshot", "image.resize", "image.convert", "properties.files", "format.filesize", "hash",
-           "number.random", "detect.dictionary", "getvalueforkey", "downloadurl", "notification"}
+           "number.random", "detect.dictionary", "getvalueforkey", "downloadurl", "notification",
+           # Asks the phone for its own address on the network it is on; nothing goes out (--ask-network).
+           "getipaddress"}
 
 
 def own_pages():
@@ -194,6 +252,21 @@ def over(limit):
     return r"\A(?:" + "|".join(more) + r")\z"
 
 
+def clip_limit(contract=CONTRACT):
+    """The most characters a copied text that goes along with a page may have (`x-limits.clip_text_max_chars`).
+    It is asked with the pattern for a text of its own (OVER), so the two limits must be one number."""
+    limit = int(re.search(r"^  clip_text_max_chars: (\d+)$", contract.read_text(encoding="utf-8"), re.M)[1])
+    if limit != TEXT_MAX:
+        raise ValueError(f"the contract's clip_text_max_chars ({limit}) is no longer its text_max_chars ({TEXT_MAX}): read them again before building")
+    return limit
+
+
+def clip_samples(contract=CONTRACT):
+    """The contract's samples for the fingerprint of a copied text (`x-shared-rules.clip_key`): (text, clip_key)."""
+    found = re.findall(r'^      - \{ text: ("(?:[^"\\]|\\.)*"), clip_key: "([0-9a-f]{64})" \}$', contract.read_text(encoding="utf-8"), re.M)
+    return [(json.loads(words), key) for words, key in found]
+
+
 def secret_patterns(contract=CONTRACT):
     """The contract's `secret_like` rule as two patterns for Match Text: one for a text of any length, one
     for a text of at most `max_length_checked` characters. The yaml is read as far as this rule needs."""
@@ -210,16 +283,19 @@ def secret_patterns(contract=CONTRACT):
         if flags and flags[1] != "i":
             raise ValueError(f"secret_like pattern {name} has flags this builder does not know: {flags[1]}")
         rules.append({"name": name, "regex": regex, "i": bool(flags), "any_length": bool(re.search(r"^        any_length: true$", part, re.M))})
-    known = {"private_key_block", "known_credential_prefix", "bearer_or_basic_header", "assignment_of_secret", "single_dense_string"}
+    # The last three were this piece's own before the contract had them (spec#44); they are read from it now.
+    known = {"private_key_block", "known_credential_prefix", "bearer_or_basic_header", "assignment_of_secret", "single_dense_string",
+             "short_digits_only", "labelled_secret_zh", "verification_code_zh"}
     if {rule["name"] for rule in rules} != known:
         raise ValueError(f"the contract's secret_like patterns changed ({sorted(rule['name'] for rule in rules)}): read them again before building")
 
     def icu(rule):
-        # The contract writes `^` and `$` for the whole text (no multi-line flag); here that is \A and \z.
+        # The contract writes `^` and `$` for the whole text (no multi-line flag); here that is \A and \z,
+        # for a `$` inside a look-ahead too. (None of the patterns holds a `$` that means anything else.)
         body = re.sub(r"\A\^", r"\\A", rule["regex"])
-        body = re.sub(r"\$\Z", r"\\z", body)
+        body = re.sub(r"(?<!\\)\$", r"\\z", body)
         if rule["name"] == "single_dense_string":
-            # In this piece only (KE v2 cto and 用户体验, 2026-12-07), the second place where it leaves the
+            # In this piece only (KE v2 cto and 用户体验, 2026-12-07), the one place where it leaves the
             # shared rule. It is asked of a text of visible ASCII characters only: as the contract writes
             # it, a Chinese character counts as the "symbol", and a Chinese sentence without blanks that
             # names a product (「我买了iPhone17很好用啊真的」) would be passed over as a password. And not
@@ -231,20 +307,15 @@ def secret_patterns(contract=CONTRACT):
         return f"(?i:{body})" if rule["i"] else f"(?:{body})"
 
     anywhere = "|".join(icu(rule) for rule in rules if rule["any_length"])
-    # In this piece only, the third place where it leaves the shared rule (KE v2 cto, 2026-12-07, final):
-    # a Chinese label in two shapes and no other. One: the label, a word that gives a value (是, 为, a
-    # colon of either width, =) and four or more visible ASCII characters: 「密码：hunter2!abc」,
+    # The contract's own since spec#44 (KE v2 cto, 2026-12-07, final), asked of a text of at most
+    # `max_length_checked` characters. Nothing but 4 to 6 digits, one blank or hyphen at most between them
+    # (482913, 482 913, 482-913); seven and more are saved: a date, a telephone number, an order number. A
+    # Chinese label in two shapes and no other. One: the label, a word that gives a value (是, 为, a colon of
+    # either width, =) and four or more visible ASCII characters: 「密码：hunter2!abc」,
     # 「我的WiFi密码是Abc12345」, 「您的验证码为 1234」; not 「密码学很有趣」, 「输入密码后按 Enter」.
     # Two, as a text message writes it: 验证码 and 4 to 8 digits: 「【某某银行】验证码482913，5分钟内有效」.
-    # Asked, as the contract's own, of a text of at most `max_length_checked` characters.
-    labelled = r"(?:(?:密码|口令|验证码)\s*(?:是|为|：|:|=)\s*[\x21-\x7e]{4,}|验证码\s*[0-9]{4,8})"
-    short = "|".join([icu(rule) for rule in rules if not rule["any_length"]] + [labelled])
-    # In this piece only, for now (KE v2 cto and 用户体验, 2026-12-07), the first place where it leaves the
-    # shared rule: nothing but 4 to 6 digits, one blank or hyphen at most between them (482913, 482 913,
-    # 482-913). Seven and more are saved: a date, a telephone number, an order number. Beside the
-    # contract's patterns, not among them.
-    digits = r"\A(?=(?:[ -]?[0-9]){4,6}\z)[0-9]+[ -]?[0-9]+\z"
-    return anywhere, rf"(?s)\A(?=.{{1,{limit}}}\z)(?:.*?(?:{short}))|{digits}", [rule["name"] for rule in rules]
+    short = "|".join(icu(rule) for rule in rules if not rule["any_length"])
+    return anywhere, rf"(?s)\A(?=.{{1,{limit}}}\z)(?:.*?(?:{short}))", [rule["name"] for rule in rules]
 
 
 def name_for(origin):
@@ -257,60 +328,101 @@ def own_origin(origin):
     return origin == PRODUCTION or bool(re.fullmatch(r"http://127\.0\.0\.1:[0-9]{2,5}", origin))
 
 
-def build(origin=PRODUCTION, credential=PLACEHOLDER, screen=True, limit=None):
-    """`screen` False: the piece without the screen (nothing handed over and nothing copied: it says so).
+def build(origin=PRODUCTION, credential=PLACEHOLDER, screen=True, limit=None, handed="share", ask_network=False, stand_in=None):
+    """`screen` False: the piece without the screen (nothing handed over and nothing copied: it says so; a
+    second press adds nothing).
     `limit`: the picture limit in bytes when it is not the contract's (a test piece that must make the
-    picture smaller)."""
+    picture smaller).
+    `handed`: what a run that was handed something is taken for (HANDED). "share": a share, which saves what
+    was shared and looks at nothing else. "press": the page in front of the person at a direct press, so
+    what was copied goes along and a second press adds the screen.
+    `ask_network`: before anything is sent the phone is asked, without going online, whether it has an
+    address on a network; with none the piece says so in its own words and sends nothing.
+    `stand_in`: a test piece only (STAND_INS). "copied": a text written into the piece is taken in place of
+    the clipboard, which is then never read. "offline": the question about the network gets no answer."""
+    stand_in = stand_in or {}
+    if handed not in HANDED:
+        raise ValueError(f"handed must be one of {HANDED}")
+    if set(stand_in) - set(STAND_INS):
+        raise ValueError(f"a stand-in this builder does not know: {sorted(set(stand_in) - set(STAND_INS))}")
+    press = handed == "press"
     b = Shortcut(f"{MARK}-{REVISION}")
     base = origin
     anywhere, short, _ = secret_patterns()
+    clip_limit()
     too_many = over(picture_limit() if limit is None else limit)
     # 1. The credential: the first action, a Text. Named once below, for the Authorization header.
     held = b.val(credential)
-    b.add("comment", WFCommentActionText=f"KeepEssence {MARK} {REVISION}\n"
-          "在哪儿按就在哪儿存，存完只在屏幕顶上说一句。屏幕上的网页、分享来的链接 → 剪贴板里的链接 → 剪贴板里的文字 → 都没有就截屏，取到第一样就停。"
+    b.add("comment", WFCommentActionText=f"KeepEssence {MARK} {REVISION}\n" + (
+          "在哪儿按就在哪儿存，存完只在屏幕顶上说一句。屏幕上的网页和剪贴板里另有的东西一起存成一条；只有剪贴板就存剪贴板；都没有就截屏。"
+          if press else
+          "在哪儿按就在哪儿存，存完只在屏幕顶上说一句。屏幕上的网页、分享来的链接 → 剪贴板里的链接 → 剪贴板里的文字 → 都没有就截屏，取到第一样就停。") +
+          "同样的东西十分钟内再按一下，不重复存，把当前的屏补进刚才那一条。"
           "不读写文件、不打开网页、不切 App。第一行是这部手机存入用的凭据，不要改、不要给别人。")
 
     def say(key):
         b.assign("话", SAVED[key] if key in SAVED else SAY[key])
 
+    def flag(name, value="1"):
+        b.assign(name, value)
+
+    def on(name, value="1"):
+        return b.when(variable(name), 4, value)
+
     b.assign("话", "—")
     b.assign("种类", "—")
     b.assign("来源", "—")
-    # 2. What is saved. The clipboard is read, and the screen taken, only in the Otherwise of this If: a
-    # run that was handed something looks at nothing else.
+    # 看 "1": this run reads what was copied. 可补 "1": this run may take the screen, for an item of its own
+    # or for the item the core names. check() holds every place where one of them becomes "1".
+    flag("看", "0")
+    flag("可补", "0")
+    for name in ("像密码", "带字", "独址"):
+        flag(name, "0")
+    # 2. What is saved. Something was handed over: that address.
     with b.when(INPUT) as nothing_handed:
-        handed = b.replace(INPUT, TRIM, "")
-        with b.when(b.match(handed, ONE_LINK)) as not_a_link:
-            with b.when(b.match(handed, own_pages())) as not_ours:
+        given = b.replace(INPUT, TRIM, "")
+        with b.when(b.match(given, ONE_LINK)) as not_a_link:
+            with b.when(b.match(given, own_pages())) as not_ours:
                 say("own-page")
                 not_ours()
-                b.set("链接", handed)
+                b.set("链接", given)
                 b.assign("种类", "link")
                 b.assign("来源", "page")
+                if press:
+                    # Taken for the page in front of the person: what was copied goes along, and a second
+                    # press adds the screen.
+                    flag("看")
+                    flag("可补")
             not_a_link()
             say("not-a-link")
         nothing_handed()
-        copied = b.replace(b.add("getclipboard", "Clipboard"), TRIM, "")
-        # "1": nothing was copied that this run may save. The screen is next.
-        b.assign("无物", "1")
-        b.assign("像密码", "0")
+        flag("看")
+        flag("可补")
+    with on("看"):
+        if "copied" in stand_in:
+            # A test piece: these words stand where the clipboard would be read.
+            read = b.val(stand_in["copied"])
+        else:
+            read = b.add("getclipboard", "Clipboard")
+        copied = b.replace(read, TRIM, "")
+        # What was copied. 有字: anything at all. 有址: one web address, alone (独址) or with at most
+        # BESIDE_MAX characters around it ("a title and its link"); 拷址 is that address. 密: it looks like a
+        # password or a code. 长: it is longer than a text may be.
+        for name in ("有字", "有址", "密", "长"):
+            flag(name, "0")
         with b.when(b.match(copied, ONE_LINK)) as not_an_address:
-            b.assign("无物", "0")
-            with b.when(b.match(copied, own_pages())) as not_ours:
-                say("own-page")
-                not_ours()
-                b.set("链接", copied)
-                b.assign("种类", "link")
-                b.assign("来源", "copied-link")
+            flag("有字")
+            flag("有址")
+            flag("独址")
+            b.set("拷址", copied)
             not_an_address()
             # Whether anything was copied is asked of a match: for an If an empty text is still "a value"
             # (iOS 27.0 simulator: with nothing copied the first build took this branch). Of the text's
             # start only: Match Text gives every match, and one for each of an article's 20,000 characters
             # ends in "Could not run Match Text. The operation took too long to complete." (the same simulator).
             with b.when(b.match(copied, r"\A[\s\S]")):
-                # A title and its link: one address, little beside it. Only the address is sent.
-                b.assign("夹链接", "0")
+                flag("有字")
+                # A title and its link: one address, little beside it.
                 with b.when(b.match(copied, NEAR)):
                     with b.when(b.match(copied, IN_TEXT)):
                         b.extract("候选", copied, AROUND, group=2)
@@ -318,75 +430,94 @@ def build(origin=PRODUCTION, credential=PLACEHOLDER, screen=True, limit=None):
                         with b.when(b.match(variable("候选"), ONE_LINK)):
                             with b.when(b.match(beside, MORE)) as alone:
                                 alone()
-                                b.assign("夹链接", "1")
-                with b.when(variable("夹链接"), 4, "1") as whole:
-                    b.assign("无物", "0")
-                    with b.when(b.match(variable("候选"), own_pages())) as not_ours:
-                        say("own-page")
-                        not_ours()
-                        b.set("链接", variable("候选"))
-                        b.assign("种类", "link")
-                        b.assign("来源", "copied-link")
-                    whole()
-                    # All of it would be saved, as text: does it look like a password or a code?
-                    with b.when(b.match(copied, anywhere)):
-                        b.assign("像密码", "1")
-                    with b.when(b.match(copied, short)):
-                        b.assign("像密码", "1")
-                    # What does is passed over: 无物 stays "1".
-                    with b.when(variable("像密码"), 5, "1"):
-                        b.assign("无物", "0")
-                        with b.when(b.match(copied, OVER)) as fits:
+                                flag("有址")
+                                b.set("拷址", variable("候选"))
+        with on("有字"):
+            with b.when(b.match(copied, anywhere)):
+                flag("密")
+            with b.when(b.match(copied, short)):
+                flag("密")
+            with b.when(b.match(copied, OVER)) as fits:
+                flag("长")
+                fits()
+                # The text as it is sent, 净: any control character but a line end and a tab becomes a blank.
+                # Its fingerprint is made of 净 and of nothing else. 转 is 净 written as a JSON string (the
+                # backslash first, then the quote, the line ends and the tab): what the core reads back is 净.
+                b.set("净", b.replace(copied, CONTROL, " "))
+                escaped = variable("净")
+                for find, put in ((r"\\", r"\\\\"), ('"', r'\\"'), (r"\r", r"\\r"), (r"\n", r"\\n"), (r"\t", r"\\t")):
+                    escaped = b.replace(escaped, find, put)
+                b.set("转", escaped)
+
+        def alone_copied():
+            """Nothing was handed over: what was copied is this run's one thing. 无物 "1": nothing was copied
+            that this run may save, and the screen is next."""
+            flag("无物")
+            with on("有址") as no_address:
+                flag("无物", "0")
+                with b.when(b.match(variable("拷址"), own_pages())) as not_ours:
+                    say("own-page")
+                    not_ours()
+                    # A title and its link: only the address is sent, the words around it are not.
+                    b.set("链接", variable("拷址"))
+                    b.assign("种类", "link")
+                    b.assign("来源", "copied-link")
+                no_address()
+                with on("有字"):
+                    # All of it would be saved, as text. What looks like a password or a code is passed
+                    # over: 无物 stays "1".
+                    with on("密") as plain:
+                        flag("像密码")
+                        plain()
+                        flag("无物", "0")
+                        with on("长") as fits:
                             say("too-long")
                             fits()
-                            # As a JSON string: the backslash first, then the quote and the line ends; any
-                            # other control character becomes a blank.
-                            escaped = copied
-                            for find, put in ((r"\\", r"\\\\"), ('"', r'\\"'), (r"\r", r"\\r"), (r"\n", r"\\n"), (r"\t", r"\\t"),
-                                              (r"[\x00-\x1f\x7f\u2028\u2029]", " ")):
-                                escaped = b.replace(escaped, find, put)
-                            b.set("文字", escaped)
+                            b.set("文字", variable("转"))
                             b.assign("种类", "text")
                             b.assign("来源", "copied-text")
-        with b.when(variable("无物"), 4, "1"):
-            if screen:
-                # Nothing on the screen to hand over and nothing copied that may be saved: the screen itself.
-                shot = b.add("takescreenshot", "Screenshot")
+            with on("无物"):
+                if screen:
+                    # Nothing on the screen to hand over and nothing copied that may be saved: the screen itself.
+                    b.assign("种类", "image")
+                    b.assign("来源", "screen")
+                else:
+                    say("nothing")
+                    with on("像密码"):
+                        say("secret")
 
-                # The person cannot make the screen smaller: the piece does, before anything is sent.
-                smaller = b.add("image.resize", "Resized Image", WFImage=attachment(shot), WFImageResizeKey="Longest Edge",
-                                WFImageResizeLength=LONG_EDGE)
-                jpeg = b.add("image.convert", "Converted Image", WFInput=attachment(smaller), WFImageFormat="JPEG",
-                             WFImageCompressionQuality=QUALITY, WFImagePreserveMetadata=False)
-                # No picture, or one that cannot be measured: nothing is sent.
-                say("failed")
-                with b.when(jpeg):
-                    b.set("图", jpeg)
-                    details = b.add("properties.files", "File Size", WFInput=attachment(variable("图")),
-                                    WFContentItemPropertyName="File Size")
-                    size_text = b.add("format.filesize", "Formatted File Size", WFFileSize=attachment(details),
-                                      WFFileSizeFormat="Bytes", WFFileSizeIncludeUnits=False)
-                    b.set("字节", b.replace(size_text, r"[^0-9]", ""))
-                    digest = b.add("hash", "Hash", WFInput=attachment(variable("图")), WFHashType="SHA256")
-                    # The core wants lower-case hex. Plain replacements: no case-change action is involved.
-                    sha = b.val(text("\ufffc", digest))
-                    for upper in "ABCDEF":
-                        sha = b.replace(sha, upper, upper.lower())
-                    b.set("指纹", sha)
-                    with b.when(b.match(variable("字节"), r"\A[1-9][0-9]{0,9}\z")):
-                        with b.when(b.match(variable("指纹"), SHA256)):
-                            with b.when(b.match(variable("字节"), too_many)) as fits:
-                                say("too-large")
-                                fits()
-                                b.assign("话", "—")
-                                b.assign("种类", "image")
-                                b.assign("来源", "screen")
-                                with b.when(variable("像密码"), 4, "1"):
-                                    b.assign("来源", "screen-not-secret")
-            else:
-                say("nothing")
-                with b.when(variable("像密码"), 4, "1"):
-                    say("secret")
+        if press:
+            with on("种类", "link") as no_page:
+                # A page is in front of the person. What was copied goes along as it is, as that item's copied
+                # text, unless it is that page's own address (alone or under a title: SAME), an address of this
+                # site, something that looks like a password or a code (passed over, and said when the page is
+                # saved), or longer than a text may be.
+                with on("有字"):
+                    flag("取")
+                    with on("有址"):
+                        with b.when(b.match(b.val(compose(variable("拷址"), "\n", variable("链接"))), SAME)):
+                            flag("取", "0")
+                        with b.when(b.match(variable("拷址"), own_pages())):
+                            flag("取", "0")
+                    with on("取"):
+                        with on("密"):
+                            flag("像密码")
+                            flag("取", "0")
+                        with on("长"):
+                            flag("取", "0")
+                    with on("取"):
+                        # Only its fingerprint goes with the page; the text itself is sent when the core asks for it.
+                        digest = b.add("hash", "Hash", WFInput=attachment(b.val(text("\ufffc", variable("净")))), WFHashType="SHA256")
+                        sha = b.val(text("\ufffc", digest))
+                        for upper in "ABCDEF":
+                            sha = b.replace(sha, upper, upper.lower())
+                        b.set("字指纹", sha)
+                        with b.when(b.match(variable("字指纹"), SHA256)):
+                            flag("带字")
+                no_page()
+                alone_copied()
+        else:
+            alone_copied()
 
     # 3. The save: at most TURNS requests, all through the one Get Contents of URL below.
     def send(then, url, body, method="POST", authorized=True, kind="application/json"):
@@ -422,18 +553,89 @@ def build(origin=PRODUCTION, credential=PLACEHOLDER, screen=True, limit=None):
                 say("refused")
         b.assign("阶段", "over")
 
+    def saved_as(key):
+        """The sentence for what was saved; when what was copied was passed over as a password or a code in
+        this run, the one that says so too."""
+        say(key)
+        if f"{key}-not-secret" in SAVED and (key == "screen" or press):
+            with on("像密码"):
+                say(f"{key}-not-secret")
+
+    if ask_network:
+        # Before anything is sent: has the phone an address on a network? Asked of the phone itself, nothing
+        # goes out. Written as internal-qa#176's probe 20 writes it: each question's answer is asked "has any
+        # value" by an If of its own, the two results are put side by side, and "1" is looked for in them
+        # (asked of what Match Text finds: a Text always "has a value").
+        with b.when(variable("种类"), 5, "—"):
+            marks = []
+            for kind in ("IPv4", "IPv6"):
+                if stand_in.get("offline"):
+                    # A test piece: a question that gives nothing stands where the phone would be asked.
+                    address = b.add("text.match", "Matches", text="ke", WFMatchTextPattern="zzz-never-there", WFMatchTextCaseSensitive=True)
+                else:
+                    address = b.add("getipaddress", "Current IP Address", WFIPAddressSourceOption="Local", WFIPAddressTypeOption=kind)
+                gid = b.uid("if")
+                b.add("conditional", GroupingIdentifier=gid, WFControlFlowMode=0, WFCondition=100,
+                      WFInput={"Type": "Variable", "Variable": attachment(address)})
+                b.val("1")
+                b.add("conditional", GroupingIdentifier=gid, WFControlFlowMode=1)
+                b.val("0")
+                marks.append(b.add("conditional", "If Result", GroupingIdentifier=gid, WFControlFlowMode=2))
+            with b.when(b.match(b.val(text("\ufffc\ufffc", *marks)), "1")) as no_network:
+                no_network()
+                say("no-network")
+                b.assign("种类", "—")
     b.assign("阶段", "over")
+    # 后: where a picture goes once it is with the core: "item" (an item of its own) or "attach" (added to 补到).
+    b.assign("后", "item")
+    b.assign("新存", "0")
     with b.when(variable("种类"), 5, "—"):
         raw = [b.add("number.random", "Random Number", WFRandomNumberMinimum=100000000, WFRandomNumberMaximum=999999999)
                for _ in range(3)]
         # Writing a number follows the phone's language; only its digits make the key.
         b.set("键", b.replace(b.val(text("\ufffc\ufffc\ufffc", *raw)), r"[^0-9]", ""))
         b.assign("阶段", "item")
-        with b.when(variable("种类"), 4, "image"):
-            b.assign("阶段", "asset")
+        if screen:
+            with on("可补"):
+                with on("种类", "image"):
+                    b.assign("阶段", "shoot")
     b.assign("答", "")
     with b.repeat(TURNS):
         b.assign("请求", "0")
+        if screen:
+            with step("shoot"):
+                # The screen, taken now: for an item of its own, or because the core said the item this run met
+                # again may take a picture.
+                shot = b.add("takescreenshot", "Screenshot")
+
+                # The person cannot make the screen smaller: the piece does, before anything is sent.
+                smaller = b.add("image.resize", "Resized Image", WFImage=attachment(shot), WFImageResizeKey="Longest Edge",
+                                WFImageResizeLength=LONG_EDGE)
+                jpeg = b.add("image.convert", "Converted Image", WFInput=attachment(smaller), WFImageFormat="JPEG",
+                             WFImageCompressionQuality=QUALITY, WFImagePreserveMetadata=False)
+                # No picture, or one that cannot be measured: nothing is sent.
+                say("failed")
+                b.assign("阶段", "over")
+                with b.when(jpeg):
+                    b.set("图", jpeg)
+                    details = b.add("properties.files", "File Size", WFInput=attachment(variable("图")),
+                                    WFContentItemPropertyName="File Size")
+                    size_text = b.add("format.filesize", "Formatted File Size", WFFileSize=attachment(details),
+                                      WFFileSizeFormat="Bytes", WFFileSizeIncludeUnits=False)
+                    b.set("字节", b.replace(size_text, r"[^0-9]", ""))
+                    digest = b.add("hash", "Hash", WFInput=attachment(variable("图")), WFHashType="SHA256")
+                    # The core wants lower-case hex. Plain replacements: no case-change action is involved.
+                    sha = b.val(text("\ufffc", digest))
+                    for upper in "ABCDEF":
+                        sha = b.replace(sha, upper, upper.lower())
+                    b.set("指纹", sha)
+                    with b.when(b.match(variable("字节"), r"\A[1-9][0-9]{0,9}\z")):
+                        with b.when(b.match(variable("指纹"), SHA256)):
+                            with b.when(b.match(variable("字节"), too_many)) as fits:
+                                say("too-large")
+                                fits()
+                                b.assign("话", "—")
+                                b.assign("阶段", "asset")
         with step("asset"):
             send("asked", f"{base}/v1/assets",
                  compose('{"sha256":"', variable("指纹"), '","bytes":', variable("字节"), ',"content_type":"image/jpeg"}'))
@@ -441,11 +643,22 @@ def build(origin=PRODUCTION, credential=PLACEHOLDER, screen=True, limit=None):
             send("put-answered", text("\ufffc", variable("上传址")), variable("图"), method="PUT", authorized=False, kind="image/jpeg")
         with step("complete"):
             send("completed", compose(f"{base}/v1/assets/", variable("资产"), "/complete"), "")
+        with step("attach"):
+            # The picture, added to the item the core named.
+            send("attached", compose(f"{base}/v1/items/", variable("补到"), "/attachments"), compose('{"asset_id":"', variable("资产"), '"}'))
+        if press:
+            with step("clip"):
+                # What was copied, for the item this run has just saved or met again: the core asked for it.
+                send("clip-answered", compose(f"{base}/v1/items/", variable("条"), "/attachments"), compose('{"clip_text":"', variable("转"), '"}'))
         with step("item"):
             b.assign("体文", compose('{"kind":"image","asset_id":"', variable("资产"), f'","entry":"{ENTRY}"}}'))
             # The address is one ONE_LINK let through: nothing in it needs escaping in JSON.
             with b.when(variable("种类"), 4, "link"):
                 b.assign("体文", compose('{"kind":"link","url":"', variable("链接"), f'","entry":"{ENTRY}"}}'))
+                if press:
+                    with on("带字"):
+                        # With the page goes the fingerprint of what was copied, never the text.
+                        b.assign("体文", compose('{"kind":"link","url":"', variable("链接"), f'","entry":"{ENTRY}","clip_key":"', variable("字指纹"), '"}'))
             with b.when(variable("种类"), 4, "text"):
                 b.assign("体文", compose('{"kind":"text","text":"', variable("文字"), f'","entry":"{ENTRY}"}}'))
             send("sent", f"{base}/v1/items", variable("体文"))
@@ -471,7 +684,7 @@ def build(origin=PRODUCTION, credential=PLACEHOLDER, screen=True, limit=None):
                     with b.when(answered(result("stored"))):
                         # The same bytes are there already: nothing is uploaded.
                         b.assign("话", "—")
-                        b.assign("阶段", "item")
+                        b.set("阶段", variable("后"))
                     with b.when(answered(result("upload"))):
                         # Read as JSON, not as text: "https:\/\/…" is the same address as "https://…".
                         found = b.add("getvalueforkey", "Dictionary Value", WFGetDictionaryValueType="Value", WFDictionaryKey="upload_url",
@@ -483,24 +696,88 @@ def build(origin=PRODUCTION, credential=PLACEHOLDER, screen=True, limit=None):
                             b.assign("阶段", "put")
                     no_asset()
                     refusal()
+                    # 415: the core does not take this type of file, and asking again gets the same answer.
+                    with b.when(answered(error("unsupported_type"))):
+                        say("unsupported")
             # Putting the picture and completing it answer with nothing at all when they went through.
-            for name, then in (("put-answered", "complete"), ("completed", "item")):
-                with step(name):
-                    # (Asked once, at the start: what answered may be a long page of somebody else's.)
-                    with b.when(answered(r"\A\s*\S")) as went_through:
-                        refusal()
-                        went_through()
-                        b.assign("阶段", then)
+            with step("put-answered"):
+                # (Asked once, at the start: what answered may be a long page of somebody else's.)
+                with b.when(answered(r"\A\s*\S")) as went_through:
+                    refusal()
+                    went_through()
+                    b.assign("阶段", "complete")
+            with step("completed"):
+                with b.when(answered(r"\A\s*\S")) as went_through:
+                    refusal()
+                    went_through()
+                    b.set("阶段", variable("后"))
             with step("sent"):
                 with b.when(answered(json_string("item_id", ITEM))) as no_item:
+                    b.extract("条", variable("答"), json_string("item_id", ITEM))
                     say("failed")
+                    b.assign("阶段", "over")
                     with b.when(answered(result("duplicate"))):
                         say("duplicate")
+                        if screen:
+                            # The same thing pressed again: the core names the item, and only then is the screen taken.
+                            with on("可补"):
+                                with b.when(answered(json_string("attach_to", ITEM))):
+                                    b.extract("补到", variable("答"), json_string("attach_to", ITEM))
+                                    b.assign("后", "attach")
+                                    b.assign("种类", "image")
+                                    b.assign("话", "—")
+                                    b.assign("阶段", "shoot")
                     with b.when(answered(result("saved"))):
-                        for key in SAVED:
+                        b.assign("新存", "1")
+                        for key in ("page", "copied-link", "copied-text", "screen"):
                             with b.when(variable("来源"), 4, key):
-                                say(key)
+                                saved_as(key)
+                    if press:
+                        # The core has not seen what was copied: it is sent now, and this run does nothing else.
+                        with on("带字"):
+                            with b.when(answered(CLIP_WANTED)):
+                                for status in ("duplicate", "saved"):
+                                    with b.when(answered(result(status))):
+                                        b.assign("话", "—")
+                                        b.assign("阶段", "clip")
+                    no_item()
+                    refusal()
+            if press:
+                with step("clip-answered"):
+                    # The page's item is there whatever this answer is. Neither `added` nor `already`: the text
+                    # did not get in, and the next press sends it again.
+                    say("failed")
+                    with on("新存"):
+                        say("page-clip-failed")
+                    with b.when(answered(result("already"))):
+                        # The same words are with the core already: nothing of what was copied was stored now.
+                        say("duplicate")
+                        with on("新存"):
+                            say("page")
+                    with b.when(answered(result("added"))):
+                        say("copied-text")
+                        with on("独址"):
+                            say("copied-link")
+                        with on("新存"):
+                            say("page-and-clip")
                     b.assign("阶段", "over")
+            with step("attached"):
+                with b.when(answered(json_string("item_id", ITEM))) as no_item:
+                    say("failed")
+                    b.assign("阶段", "over")
+                    with b.when(answered(result("already"))):
+                        # This very picture is on that item already.
+                        say("duplicate")
+                    with b.when(answered(result("added"))):
+                        saved_as("added")
+                    with b.when(answered(result("full"))):
+                        # The item has all the pictures it can take: the same picture becomes an item of its own,
+                        # under a key of its own (this run's key already has an answer at that address).
+                        b.set("键", b.val(text("\ufffc-2", variable("键"))))
+                        flag("可补", "0")
+                        b.assign("来源", "screen")
+                        b.assign("话", "—")
+                        b.assign("阶段", "item")
                     no_item()
                     refusal()
     # A run that used up its turns without an end has not saved.
@@ -554,17 +831,22 @@ def literals(value):
             yield from literals(inner)
 
 
-def check(workflow, origin, credential, screen=True):
-    """Refuse a build that touches a file, opens anything, asks anything, or lets the credential or what was
-    handed over go anywhere but where this script says. Raises ValueError with what is wrong."""
+def check(workflow, origin, credential, screen=True, handed="share", ask_network=False, stand_in=None):
+    """Refuse a build that touches a file, opens anything, asks anything, lets the credential or what was
+    handed over go anywhere but where this script says, or looks at the clipboard or the screen in a run
+    that may not. Raises ValueError with what is wrong."""
     wrong = []
+    stand_in = stand_in or {}
+    press = handed == "press"
     actions = workflow["WFWorkflowActions"]
     kinds = [a["WFWorkflowActionIdentifier"].removeprefix("is.workflow.actions.") for a in actions]
     parameters = [a["WFWorkflowActionParameters"] for a in actions]
     for kind in sorted(set(kinds) - ALLOWED):
         wrong.append(f"action {kind} is not one this piece may hold")
-    for kind, count in (("downloadurl", 1), ("notification", 1), ("getclipboard", 1), ("takescreenshot", int(screen)),
-                        ("image.resize", int(screen)), ("image.convert", int(screen)), ("hash", int(screen))):
+    # One fingerprint for the picture, and in a piece that takes what was copied along one for that text.
+    for kind, count in (("downloadurl", 1), ("notification", 1), ("getclipboard", int("copied" not in stand_in)),
+                        ("takescreenshot", int(screen)), ("image.resize", int(screen)), ("image.convert", int(screen)),
+                        ("hash", int(screen) + int(press)), ("getipaddress", 2 * int(ask_network and not stand_in.get("offline")))):
         if kinds.count(kind) != count:
             wrong.append(f"{kind} = {kinds.count(kind)}, must be {count}")
     if kinds[-1] != "notification":
@@ -623,9 +905,12 @@ def check(workflow, origin, credential, screen=True):
                     wrong.append("the turn that puts the picture carries the credential")
             elif not words.startswith(f"{origin}/v1/") or isinstance(authority, str):
                 wrong.append(f"a request goes to {words!r}, or goes to this origin without the credential")
-    # (A piece without the screen still holds the three turns for a picture; nothing ever starts them.)
-    if sorted(addresses) != sorted([f"{origin}/v1/assets", "\ufffc", f"{origin}/v1/assets/\ufffc/complete", f"{origin}/v1/items"]):
-        wrong.append(f"the requests are not the four this piece makes: {addresses}")
+    # (A piece without the screen still holds the turns for a picture; nothing ever starts them.) A picture is
+    # added to an item at one address; in a piece that takes what was copied along, that text at the same.
+    expected = [f"{origin}/v1/assets", "\ufffc", f"{origin}/v1/assets/\ufffc/complete", f"{origin}/v1/items"]
+    expected += [f"{origin}/v1/items/\ufffc/attachments"] * (1 + int(press))
+    if sorted(addresses) != sorted(expected):
+        wrong.append(f"the requests are not the ones this piece makes: {addresses}")
     # What the notification says is one of SENTENCES: every value put into 话 is written here, in full.
     for index, (kind, p) in enumerate(zip(kinds, parameters)):
         if kind == "setvariable" and p.get("WFVariableName") == "话":
@@ -636,26 +921,63 @@ def check(workflow, origin, credential, screen=True):
     body = body.get("Value", {}) if isinstance(body, dict) else {}
     if body.get("string") != "\ufffc" or [ref.get("VariableName") for ref in body.get("attachmentsByRange", {}).values()] != ["话"]:
         wrong.append("the notification must say 话 and nothing else")
-    # The clipboard is read, and the screen taken, only in the Otherwise of the first If, and that If asks
-    # nothing but whether anything was handed over.
-    depth, first, branch = 0, None, None
+    # What a run may look at. The first If asks nothing but whether anything was handed over, and what was
+    # handed over is looked at in its first part only. What was copied is read only where 看 is "1", and the
+    # screen is taken only in the turn 阶段 "shoot", which is started only where 可补 is "1". 看 and 可补
+    # become "1" in the Otherwise of the first If (nothing was handed over); in a piece that takes what is
+    # handed over for the page at a direct press (`handed` "press"), in its first part too; nowhere else.
+    first, branch, within = None, "before", []
     for index, (kind, p) in enumerate(zip(kinds, parameters)):
-        if kind == "conditional":
+        if kind in ("conditional", "repeat.count"):
             mode = p["WFControlFlowMode"]
             if mode == 0:
-                if first is None:
-                    first, branch = p["GroupingIdentifier"], "then"
-                    if p.get("WFCondition") != 100 or p["WFInput"]["Variable"]["Value"] != INPUT:
-                        wrong.append("the first If must ask whether anything was handed over")
-                depth += 1
-            elif p["GroupingIdentifier"] == first:
-                branch = "otherwise" if mode == 1 else "after"
-            if mode == 2:
-                depth -= 1
-        elif kind in ("getclipboard", "takescreenshot") and branch != "otherwise":
-            wrong.append(f"{kind} is not in the Otherwise of the If on what was handed over")
-        elif branch != "then" and any(ref.get("Type") == "ExtensionInput" for ref in references({k: v for k, v in p.items() if k != "UUID"})):
+                asked = None
+                if kind == "conditional":
+                    looked, string = p["WFInput"]["Variable"]["Value"], p.get("WFConditionalActionString")
+                    asked = (looked.get("VariableName"), p.get("WFCondition"), string if isinstance(string, str) else None)
+                    if first is None:
+                        first, branch = p["GroupingIdentifier"], "then"
+                        if p.get("WFCondition") != 100 or looked != INPUT:
+                            wrong.append("the first If must ask whether anything was handed over")
+                within.append([p["GroupingIdentifier"], asked, True])
+            else:
+                if not within or within[-1][0] != p["GroupingIdentifier"]:
+                    wrong.append(f"action {index} ({kind}) closes a block that is not the innermost open one")
+                    break
+                if mode == 1:
+                    within[-1][2] = False
+                else:
+                    within.pop()
+                if p["GroupingIdentifier"] == first:
+                    branch = "otherwise" if mode == 1 else "after"
+            continue
+        # The Ifs this action lies in the first part of.
+        holds = {asked for _, asked, first_part in within if first_part and asked}
+        if kind == "getclipboard" and ("看", 4, "1") not in holds:
+            wrong.append("the clipboard is read outside an If on 看")
+        if kind == "takescreenshot" and ("阶段", 4, "shoot") not in holds:
+            wrong.append("the screen is taken outside the turn that is for it")
+        if kind == "setvariable":
+            name, source = p.get("WFVariableName"), p["WFInput"]["Value"]
+            # What the variable is given: a text written here (the Text right before it), or something else.
+            literal = kinds[index - 1] == "gettext" and source.get("OutputUUID") == parameters[index - 1]["UUID"]
+            written = parameters[index - 1].get("WFTextActionText") if literal else None
+            if name in ("看", "可补"):
+                if written not in ("0", "1"):
+                    wrong.append(f"{name} is given something that is not 0 or 1")
+                elif written == "1" and branch not in (("then", "otherwise") if press else ("otherwise",)):
+                    wrong.append(f"{name} becomes 1 where this run may not look further ({branch} the If on what was handed over)")
+            if name == "后" and written not in ("item", "attach"):
+                wrong.append("后 is given something that is not one of its two turns")
+            if name == "阶段":
+                if not isinstance(written, str) and source != variable("后"):
+                    wrong.append("阶段 is given something that is not a turn's name")
+                if written == "shoot" and ("可补", 4, "1") not in holds:
+                    wrong.append("the turn that takes the screen is started outside an If on 可补")
+        if branch != "then" and any(ref.get("Type") == "ExtensionInput" for ref in references({k: v for k, v in p.items() if k != "UUID"})):
             wrong.append(f"action {index} ({kind}) looks at what was handed over outside the first part of that If")
+    if stand_in and origin == PRODUCTION:
+        wrong.append("a stand-in is for a test piece only")
     if not own_origin(origin):
         wrong.append(f"{origin!r}: a test piece calls this Mac only")
     if wrong:
@@ -678,15 +1000,21 @@ class Picture(bytes):
 
 
 class Core:
-    """A stand-in for the core: what it was sent, and what it answers."""
+    """A stand-in for the core: what it was sent, and what it answers. `mode` is one word or several:
+    ok; down, unauthorized, refused; too-large, over-quota, stored, unsupported (the picture); duplicate (the
+    link or the text was saved before); seen (the fingerprint of what was copied is known: `clip: already`);
+    attach (the duplicate may take a picture: `attach_to`), both (`attach_to` even beside `clip: wanted`,
+    which the contract never does), full, attach-already, attach-forbidden; clip-down, clip-already,
+    clip-forbidden, clip-own (the text became an item of its own)."""
 
     def __init__(self, origin, credential, mode="ok"):
-        self.origin, self.credential, self.mode = origin, credential, mode
-        self.requests, self.saved, self.assets = [], [], {}
+        self.origin, self.credential, self.moods = origin, credential, set(mode.split())
+        self.requests, self.saved, self.assets, self.added, self.clips = [], [], {}, [], []
 
     def __call__(self, url, method, headers, body):
         self.requests.append({"method": method, "url": url, "headers": dict(headers), "body": body})
-        if self.mode == "down":
+        moods = self.moods
+        if "down" in moods:
             return "<html>502 Bad Gateway</html>"
         path = url.removeprefix(self.origin)
         if method == "PUT" and "/upload" in path:
@@ -694,16 +1022,18 @@ class Core:
                 raise AssertionError("the credential went to the upload address")
             self.assets[path.split("/")[3]]["data"] = bytes(body)
             return ""
-        if headers["Authorization"] != f"Bearer {self.credential}" or self.mode == "unauthorized":
+        if headers["Authorization"] != f"Bearer {self.credential}" or "unauthorized" in moods:
             return '{"error":{"code":"unauthorized","message":"这台设备的凭据无效。"}}'
         if (method, path) == ("POST", "/v1/assets"):
             asked = json.loads(body)
-            if self.mode == "too-large":
+            if "too-large" in moods:
                 return '{"error":{"code":"too_large","message":"最大能存 3 MB。"}}'
-            if self.mode == "over-quota":
+            if "unsupported" in moods:
+                return '{"error":{"code":"unsupported_type","message":"不支持这种文件。"}}'
+            if "over-quota" in moods:
                 return '{"asset_id":"fil_q1","status":"over_quota"}'
             self.assets["fil_a1"] = {"sha256": asked["sha256"], "bytes": asked["bytes"], "data": None}
-            if self.mode == "stored":
+            if "stored" in moods:
                 return '{"asset_id":"fil_a1","status":"stored"}'
             return json.dumps({"asset_id": "fil_a1", "status": "upload", "upload_url": f"{self.origin}/v1/assets/fil_a1/upload?sig=s"}).replace("/", "\\/")
         if method == "POST" and path.endswith("/complete"):
@@ -713,19 +1043,56 @@ class Core:
             return ""
         if (method, path) == ("POST", "/v1/items"):
             item = json.loads(body)
-            if self.mode == "refused":
+            if "refused" in moods:
                 return '{"error":{"code":"bad_request","message":"…"}}'
-            if self.mode == "duplicate":
-                return '{"status":"duplicate","item_id":"itm_old","message_key":"duplicate","message":"之前存过了，没有重复存。"}'
+            more = {}
+            if "clip_key" in item:
+                if item["kind"] != "link":
+                    raise AssertionError("a fingerprint went with something that is not a link")
+                more["clip"] = "already" if "seen" in moods else "wanted"
+            if "duplicate" in moods and item["kind"] != "image":
+                if "both" in moods or ("attach" in moods and more.get("clip") != "wanted"):
+                    more["attach_to"] = "itm_old"
+                return json.dumps({"status": "duplicate", "item_id": "itm_old", **more, "message_key": "duplicate", "message": "之前存过了，没有重复存。"}, ensure_ascii=False)
             self.saved.append(item)
-            return '{"message":"已存入。","item_id":"itm_new","message_key":"saved","status":"saved"}'
+            return json.dumps({"message": "已存入。", "item_id": "itm_new", **more, "message_key": "saved", "status": "saved"}, ensure_ascii=False)
+        to_item = re.fullmatch(r"/v1/items/([^/]+)/attachments", path)
+        if method == "POST" and to_item:
+            asked, item = json.loads(body), to_item[1]
+            if item != ("itm_old" if "duplicate" in moods else "itm_new"):
+                raise AssertionError(f"something is added to an item the core did not name: {item}")
+            if set(asked) == {"asset_id"}:
+                asset = self.assets.get(asked["asset_id"])
+                if asset is None or ("stored" not in moods and asset["data"] is None):
+                    raise AssertionError("a picture is added that is not with the core")
+                if "attach-forbidden" in moods:
+                    return '{"error":{"code":"forbidden","message":"不能补到这一条。"}}'
+                if "full" in moods:
+                    return json.dumps({"item_id": item, "status": "full", "asset_id": asked["asset_id"], "attachment_ids": [f"fil_o{n}" for n in range(9)]})
+                if "attach-already" in moods:
+                    return json.dumps({"item_id": item, "status": "already", "asset_id": asked["asset_id"], "attachment_ids": [asked["asset_id"]]})
+                self.added.append((item, asked["asset_id"]))
+                return json.dumps({"item_id": item, "status": "added", "asset_id": asked["asset_id"], "attachment_ids": [asked["asset_id"]]})
+            if set(asked) == {"clip_text"}:
+                if "clip-down" in moods:
+                    return "<html>504 Gateway Timeout</html>"
+                if "clip-forbidden" in moods:
+                    return '{"error":{"code":"forbidden","message":"不能补到这一条。"}}'
+                if "clip-already" in moods:
+                    return json.dumps({"item_id": item, "status": "already"})
+                self.clips.append((item, asked["clip_text"]))
+                return json.dumps({"item_id": item, "status": "added", **({"clip_item_id": "itm_clip"} if "clip-own" in moods else {})})
+            raise AssertionError(f"neither a picture nor a text is added: {sorted(asked)}")
         raise AssertionError(f"a request this piece should not make: {method} {url}")
 
 
-def run(workflow, core, handed="", clipboard="", screen=None):
-    """Run the piece once. Returns what the notification said, and what was touched on the way."""
+def run(workflow, core, handed="", clipboard="", screen=None, network=("IPv4",)):
+    """Run the piece once. Returns what the notification said, and what was touched on the way. `network`:
+    the kinds of address the phone has on a network (none: it is on none)."""
     actions = workflow["WFWorkflowActions"]
     outputs, variables, touched, said = {}, {}, [], []
+    # What the action before gave: an If's result is what the part that ran gave last.
+    latest = None
 
     def get(ref):
         """None: nothing (an action that did not run or gave nothing). An empty text is a value, as on iOS."""
@@ -782,10 +1149,16 @@ def run(workflow, core, handed="", clipboard="", screen=None):
                     holds = (looked == value(p["WFConditionalActionString"])) == (condition == 4)
                 else:
                     holds = (looked is not None) == (condition == 100)
-                if not holds:
-                    index = otherwise.get(index, ends[index])
+                if not holds and index in otherwise:
+                    index = otherwise[index]
+                elif not holds:
+                    index = ends[index]
+                    outputs[actions[index]["WFWorkflowActionParameters"]["UUID"]] = None
             elif mode == 1:
                 index = ends[starts_of(otherwise, index)]
+                outputs[actions[index]["WFWorkflowActionParameters"]["UUID"]] = latest
+            else:
+                outputs[uid] = latest
         elif kind == "repeat.count":
             if p["WFControlFlowMode"] == 0:
                 turns[index] = p["WFRepeatCount"]
@@ -821,7 +1194,12 @@ def run(workflow, core, handed="", clipboard="", screen=None):
         elif kind == "format.filesize":
             outputs[uid] = f"{int(value(p['WFFileSize'])):,} bytes"
         elif kind == "hash":
-            outputs[uid] = hashlib.sha256(value(p["WFInput"])).hexdigest().upper()
+            # Of a text: of its UTF-8 bytes (what the contract's fingerprint of a copied text is made of).
+            given = value(p["WFInput"])
+            outputs[uid] = hashlib.sha256(given.encode("utf-8") if isinstance(given, str) else given).hexdigest().upper()
+        elif kind == "getipaddress":
+            touched.append("network")
+            outputs[uid] = {"IPv4": "192.168.1.20", "IPv6": "fe80::1c2d:3e4f:5a6b"}[p["WFIPAddressTypeOption"]] if p["WFIPAddressTypeOption"] in network else None
         elif kind == "number.random":
             outputs[uid] = "123,456,789"
         elif kind == "detect.dictionary":
@@ -835,6 +1213,8 @@ def run(workflow, core, handed="", clipboard="", screen=None):
             said.append(value(p["WFNotificationActionBody"]))
         else:
             raise AssertionError(f"the self-test does not know {kind}")
+        if kind not in ("conditional", "repeat.count", "comment", "setvariable", "notification"):
+            latest = outputs.get(uid)
         index += 1
     return said, touched
 
@@ -851,6 +1231,19 @@ def self_test():
     tight, bare = build(origin, credential, limit=5), build(origin, credential, screen=False)
     check(tight, origin, credential)
     check(bare, origin, credential, screen=False)
+    # The piece that takes what is handed over for the page at a direct press, with the screen and without; the
+    # pieces that ask the phone for a network first; and two test pieces that hold a stand-in.
+    press, bare_press = build(origin, credential, handed="press"), build(origin, credential, screen=False, handed="press")
+    press_counts = check(press, origin, credential, handed="press")
+    check(bare_press, origin, credential, screen=False, handed="press")
+    asking, asking_press = build(origin, credential, ask_network=True), build(origin, credential, handed="press", ask_network=True)
+    check(asking, origin, credential, ask_network=True)
+    check(asking_press, origin, credential, handed="press", ask_network=True)
+    written = {"copied": "写在件里的一段字\n第二行"}
+    standing = build(origin, credential, handed="press", stand_in=written)
+    check(standing, origin, credential, handed="press", stand_in=written)
+    cut_off = build(origin, credential, ask_network=True, stand_in={"offline": True})
+    check(cut_off, origin, credential, ask_network=True, stand_in={"offline": True})
     DUPLICATE, FAILED = SAY["duplicate"], SAY["failed"]
     # The screen, taken because what was copied was passed over; and the same in a piece without the screen.
     PASSED, PASSED_BARE = SAVED["screen-not-secret"], SAY["secret"]
@@ -980,6 +1373,26 @@ def self_test():
         ("a link copied, not the core that answers", "", link, "down", FAILED, ["clipboard"], None),
         ("the screen, not the core that answers", "", "", "down", FAILED, ["clipboard", "screen"], None),
     ]
+    def sent_wrongly(core, hidden=None):
+        """What is wrong with the requests of one run, whatever it saved. `hidden`: a text that must go nowhere."""
+        problems, items = [], 0
+        first = core.requests[0]["headers"]["Idempotency-Key"] if core.requests else ""
+        for place, request in enumerate(core.requests):
+            # The key of the run is on every request; a second item in one run (the picture that could not be
+            # added to a full item) has that key and "-2". The credential only where it belongs.
+            items += request["url"] == f"{origin}/v1/items"
+            key = request["headers"]["Idempotency-Key"]
+            if not re.fullmatch(r"[0-9]{27}", first) or key != (f"{first}-2" if items == 2 and request["url"] == f"{origin}/v1/items" else first):
+                problems.append(f"Idempotency-Key {key!r} on request {place + 1}")
+            expected = f"Bearer {credential}" if request["url"].startswith(f"{origin}/v1/") and "/upload" not in request["url"] else "none"
+            if request["headers"]["Authorization"] != expected:
+                problems.append(f"Authorization on {request['method']} {request['url']} is not what it must be")
+            if credential in request["url"] or (isinstance(request["body"], str) and credential in request["body"]):
+                problems.append("the credential in an address or a body")
+            if hidden and (hidden in request["url"] or (isinstance(request["body"], str) and hidden in request["body"])):
+                problems.append("what must go nowhere was sent")
+        return problems
+
     failed = 0
     for name, handed, clipboard, mood, sentence, touch, saved in cases:
         core = Core(origin, credential, mood)
@@ -998,23 +1411,160 @@ def self_test():
             problems.append(f"saved {core.saved}, not {saved}")
         if saved is None and core.saved:
             problems.append(f"saved {core.saved}")
-        for request in core.requests:
-            # The key of the run is on every request; the credential only where it belongs.
-            if not re.fullmatch(r"[0-9]{27}", request["headers"]["Idempotency-Key"]):
-                problems.append(f"Idempotency-Key {request['headers']['Idempotency-Key']!r}")
-            expected = f"Bearer {credential}" if request["url"].startswith(f"{origin}/v1/") and "/upload" not in request["url"] else "none"
-            if request["headers"]["Authorization"] != expected:
-                problems.append(f"Authorization on {request['method']} {request['url']} is not what it must be")
-            if credential in request["url"] or (isinstance(request["body"], str) and credential in request["body"]):
-                problems.append("the credential in an address or a body")
-            # What was passed over as a password or a code goes nowhere.
-            if sentence in (PASSED, PASSED_BARE) or name.startswith("a code copied"):
-                if clipboard in request["url"] or (isinstance(request["body"], str) and clipboard in request["body"]):
-                    problems.append("what looks like a password was sent")
+        # What was passed over as a password or a code goes nowhere.
+        problems += sent_wrongly(core, clipboard if sentence in (PASSED, PASSED_BARE) or name.startswith("a code copied") else None)
         if handed and any(what in touched for what in ("clipboard", "screen")):
             problems.append("a run that was handed something read the clipboard or took the screen")
         failed += bool(problems)
         print(("FAIL " if problems else "ok   ") + name + ("".join(f"\n       {problem}" for problem in problems)))
+
+    # What was copied goes along with the page, and the second press adds the screen: which requests a run
+    # makes, in which order, and what it says. One word for each request.
+    def trace(core):
+        made = []
+        for request in core.requests:
+            path = request["url"].removeprefix(origin)
+            if request["method"] == "PUT":
+                made.append("put")
+            elif path == "/v1/assets":
+                made.append("asset")
+            elif path.endswith("/complete"):
+                made.append("complete")
+            elif path == "/v1/items":
+                item = json.loads(request["body"])
+                made.append(item["kind"] + ("+key" if "clip_key" in item else ""))
+            elif path.endswith("/attachments"):
+                made.append("clip" if "clip_text" in json.loads(request["body"]) else "attach")
+            else:
+                made.append("?")
+        return " ".join(made)
+
+    words, BOTH, ADDED, WHOLE = "明天上午十点开会", SAVED["page-and-clip"], SAVED["added"], "asset put complete"
+    NO_NETWORK, ASKED = SAY["no-network"], ["network", "network"]
+    # name, the piece, what is handed over, the clipboard, the core's mood → the sentence, what was touched, the requests.
+    more = [
+        # A page in front of the person and something else copied: one item. The fingerprint goes with the
+        # page, the text only when the core asks for it.
+        ("press: a page and words copied", press, link, words, "ok", BOTH, ["clipboard"], "link+key clip"),
+        ("press: a page and odd words copied", press, link, odd, "ok", BOTH, ["clipboard"], "link+key clip"),
+        ("press: a page and an article of twenty thousand characters copied", press, link, article, "ok", BOTH, ["clipboard"], "link+key clip"),
+        ("press: a page and the longest text copied", press, link, "长" * TEXT_MAX, "ok", BOTH, ["clipboard"], "link+key clip"),
+        ("press: a page and another address copied: it goes along as what was copied", press, link, one_link, "ok", BOTH, ["clipboard"], "link+key clip"),
+        ("press: a page and a title with another address copied: all of it goes along", press, link, beside, "ok", BOTH, ["clipboard"], "link+key clip"),
+        ("press: the core has seen the words: they are not sent", press, link, words, "seen", SAVED["page"], ["clipboard"], "link+key"),
+        ("press: a page, nothing copied", press, link, " \n", "ok", SAVED["page"], ["clipboard"], "link"),
+        # What was copied is the page's own address: the page alone, and nothing is said of the clipboard.
+        ("press: the page's own address copied", press, link, f"  {link}\n", "ok", SAVED["page"], ["clipboard"], "link"),
+        ("press: a title and the page's own address copied", press, one_link, beside, "ok", SAVED["page"], ["clipboard"], "link"),
+        ("press: the page's address but for one capital copied: another address", press, one_link, "https://example.com/A", "ok", BOTH, ["clipboard"], "link+key clip"),
+        ("press: the page's address and a slash copied: another address", press, one_link, one_link + "/", "ok", BOTH, ["clipboard"], "link+key clip"),
+        ("press: an address of this site copied: the page alone", press, link, "https://keepessence.app/today", "ok", SAVED["page"], ["clipboard"], "link"),
+        ("press: a title and an address of this site copied: the page alone", press, link, "KeepEssence https://keepessence.app/today", "ok", SAVED["page"], ["clipboard"], "link"),
+        # Passed over: the page is saved, it is said, and nothing of what was copied is sent.
+        ("press: a page and a code copied", press, link, "482913", "ok", SAVED["page-not-secret"], ["clipboard"], "link"),
+        ("press: a page and a credential copied", press, link, "ghp_" + "a1B2" * 9, "ok", SAVED["page-not-secret"], ["clipboard"], "link"),
+        ("press: a page, and password: … with another address copied", press, link, f"password: hunter2! {one_link}", "ok", SAVED["page-not-secret"], ["clipboard"], "link"),
+        ("press: a page and too long a text copied: the page alone", press, link, "长" * (TEXT_MAX + 1), "ok", SAVED["page"], ["clipboard"], "link"),
+        # The same page, something newly copied: that alone, and no screen.
+        ("press: the same page, words newly copied", press, link, words, "duplicate", SAVED["copied-text"], ["clipboard"], "link+key clip"),
+        ("press: the same page, an address newly copied", press, link, one_link, "duplicate", SAVED["copied-link"], ["clipboard"], "link+key clip"),
+        ("press: the same page, a title and an address newly copied", press, link, beside, "duplicate", SAVED["copied-text"], ["clipboard"], "link+key clip"),
+        ("press: the same page, the words become an item of their own", press, link, words, "duplicate clip-own", SAVED["copied-text"], ["clipboard"], "link+key clip"),
+        ("press: the core asks for the words and names an item for a picture: the words, no screen", press, link, words, "duplicate both", SAVED["copied-text"], ["clipboard"], "link+key clip"),
+        # The second press: the core names the item, and only then is the screen taken.
+        ("press: the same page and the same words again: the screen is added", press, link, words, "duplicate seen attach", ADDED, ["clipboard", "screen"], f"link+key {WHOLE} attach"),
+        ("press: the same page again, nothing copied: the screen is added", press, link, "", "duplicate attach", ADDED, ["clipboard", "screen"], f"link {WHOLE} attach"),
+        ("press: the same page again, the same bytes there already", press, link, "", "duplicate attach stored", ADDED, ["clipboard", "screen"], "link asset attach"),
+        ("press: the same page again, a code copied: the screen is added, and it is said", press, link, "482913", "duplicate attach", SAVED["added-not-secret"], ["clipboard", "screen"], f"link {WHOLE} attach"),
+        ("press: the item is full: the picture as an item of its own", press, link, "", "duplicate attach full", SAVED["screen"], ["clipboard", "screen"], f"link {WHOLE} attach image"),
+        ("press: the item is full, a code copied", press, link, "482913", "duplicate attach full", PASSED, ["clipboard", "screen"], f"link {WHOLE} attach image"),
+        ("press: this very picture is on the item already", press, link, "", "duplicate attach attach-already", DUPLICATE, ["clipboard", "screen"], f"link {WHOLE} attach"),
+        ("press: the core will not have the picture on that item", press, link, "", "duplicate attach attach-forbidden", FAILED, ["clipboard", "screen"], f"link {WHOLE} attach"),
+        ("press: the same page again, no screen to be had", press, link, "", "duplicate attach", FAILED, ["clipboard", "screen"], "link"),
+        ("press: the same page again, no room left for the picture", press, link, "", "duplicate attach over-quota", SAY["no-room"], ["clipboard", "screen"], "link asset"),
+        ("press: the same page again, a type the core does not take", press, link, "", "duplicate attach unsupported", SAY["unsupported"], ["clipboard", "screen"], "link asset"),
+        ("press: the same page after the ten minutes: nothing is added", press, link, "", "duplicate", DUPLICATE, ["clipboard"], "link"),
+        ("press, built without the screen: the same page again: nothing is added", bare_press, link, "", "duplicate attach", DUPLICATE, ["clipboard"], "link"),
+        # The request that carries what was copied did not go through.
+        ("press: a new page, the words did not get through", press, link, words, "clip-down", SAVED["page-clip-failed"], ["clipboard"], "link+key clip"),
+        ("press: a new page, the core will not have the words", press, link, words, "clip-forbidden", SAVED["page-clip-failed"], ["clipboard"], "link+key clip"),
+        ("press: the same page, the words did not get through", press, link, words, "duplicate clip-down", FAILED, ["clipboard"], "link+key clip"),
+        ("press: a new page, the same words are there with other spacing", press, link, words, "clip-already", SAVED["page"], ["clipboard"], "link+key clip"),
+        ("press: the same page, the same words are there with other spacing", press, link, words, "duplicate clip-already", DUPLICATE, ["clipboard"], "link+key clip"),
+        ("press: a page and words, the core's final no", press, link, words, "refused", SAY["refused"], ["clipboard"], "link+key"),
+        ("press: a page and words, not the core that answers", press, link, words, "down", FAILED, ["clipboard"], "link+key"),
+        # What is handed over and cannot be saved: nothing else is looked at.
+        ("press: handed over, not one web address", press, "标题 https://example.com/a", words, "ok", SAY["not-a-link"], [], ""),
+        ("press: this site's own page handed over", press, "https://keepessence.app/today", words, "ok", SAY["own-page"], [], ""),
+        # Nothing handed over: as in the piece for shares.
+        ("press: nothing handed over, a link copied", press, "", link, "ok", SAVED["copied-link"], ["clipboard"], "link"),
+        ("press: nothing handed over, text copied", press, "", odd, "ok", SAVED["copied-text"], ["clipboard"], "text"),
+        ("press: nothing handed over, nothing copied: the screen", press, "", "", "ok", SAVED["screen"], ["clipboard", "screen"], f"{WHOLE} image"),
+        ("press: nothing handed over, a code copied: the screen", press, "", "482913", "ok", PASSED, ["clipboard", "screen"], f"{WHOLE} image"),
+        # The piece for shares. What was copied alone, pressed again: the screen is added.
+        ("a link copied and saved a moment ago: the screen is added", piece, "", link, "duplicate attach", ADDED, ["clipboard", "screen"], f"link {WHOLE} attach"),
+        ("a title and its link copied and saved a moment ago: the screen is added", piece, "", beside, "duplicate attach", ADDED, ["clipboard", "screen"], f"link {WHOLE} attach"),
+        ("text copied and saved a moment ago: the screen is added", piece, "", "一段文字", "duplicate attach", ADDED, ["clipboard", "screen"], f"text {WHOLE} attach"),
+        ("text copied and saved a moment ago, the item is full: the picture as an item of its own", piece, "", "一段文字", "duplicate attach full", SAVED["screen"], ["clipboard", "screen"], f"text {WHOLE} attach image"),
+        # A share saves what was shared: what was copied is not read, and no screen is added whatever the core says.
+        ("a page shared, words copied: the page alone, no fingerprint", piece, link, words, "ok", SAVED["page"], [], "link"),
+        ("a page shared again, the core names an item for a picture: nothing is added", piece, link, words, "duplicate attach", DUPLICATE, [], "link"),
+        ("built without the screen: a link copied and saved a moment ago: nothing is added", bare, "", link, "duplicate attach", DUPLICATE, ["clipboard"], "link"),
+        ("the screen, a type the core does not take", piece, "", "", "unsupported", SAY["unsupported"], ["clipboard", "screen"], "asset"),
+        # Asked before anything is sent: has the phone an address on a network?
+        ("asks first, on no network: a link copied, nothing is sent", asking, "", link, "ok", NO_NETWORK, ["clipboard"] + ASKED, ""),
+        ("asks first, on no network: nothing copied, the screen is not taken", asking, "", "", "ok", NO_NETWORK, ["clipboard"] + ASKED, ""),
+        ("asks first, on no network: a page handed over", asking, link, "", "ok", NO_NETWORK, ASKED, ""),
+        ("asks first, on no network: a page and words (press)", asking_press, link, words, "ok", NO_NETWORK, ["clipboard"] + ASKED, ""),
+        ("asks first, an address of the old kind: a link copied", asking, "", link, "ok", SAVED["copied-link"], ["clipboard"] + ASKED, "link"),
+        ("asks first, an address of the new kind only: a link copied", asking, "", link, "ok", SAVED["copied-link"], ["clipboard"] + ASKED, "link"),
+        ("asks first, both kinds: a page and words (press)", asking_press, link, words, "ok", BOTH, ["clipboard"] + ASKED, "link+key clip"),
+        ("asks first, on no network: nothing to send, so the phone is not asked", asking, "https://keepessence.app/today", "", "ok", SAY["own-page"], [], ""),
+        # Test pieces.
+        ("a test piece: the words written into it stand for the clipboard, which is not read", standing, link, "真的剪贴板里的东西", "ok", BOTH, [], "link+key clip"),
+        ("a test piece: the question about the network gets no answer", cut_off, "", link, "ok", NO_NETWORK, ["clipboard"], ""),
+    ]
+    picture = Picture(b"\xff\xd8 a 20-byte screen\xd9")
+    for name, which, handed, clipboard, mood, sentence, touch, requests in more:
+        core = Core(origin, credential, mood)
+        network = () if "on no network" in name else ("IPv6",) if "new kind only" in name else ("IPv4", "IPv6") if "both kinds" in name else ("IPv4",)
+        said, touched = run(which, core, handed, clipboard, None if "no screen to be had" in name else picture, network)
+        problems = []
+        if said != [sentence]:
+            problems.append(f"said {said}, not [{sentence!r}]")
+        if touched != touch:
+            problems.append(f"touched {touched}, not {touch}")
+        if trace(core) != requests:
+            problems.append(f"sent [{trace(core)}], not [{requests}]")
+        # What goes along is what stands for the clipboard, blanks at both ends off: sent as it was hashed.
+        clip = re.sub(_python(CONTROL), " ", re.sub(_python(TRIM), "", written["copied"] if which is standing else clipboard))
+        for request in core.requests:
+            body = json.loads(request["body"]) if isinstance(request["body"], str) and request["body"].startswith("{") else {}
+            if "clip_key" in body and body["clip_key"] != hashlib.sha256(clip.encode("utf-8")).hexdigest():
+                problems.append("the fingerprint is not that of the text that goes along")
+            if "clip_text" in body and body != {"clip_text": clip}:
+                problems.append(f"the text that went along is not what was copied: {body['clip_text'][:40]!r}")
+            if body.get("kind") == "link" and handed and body.get("url") != handed.strip():
+                problems.append(f"the address saved is not the one handed over: {body.get('url')!r}")
+        hidden = clipboard if sentence in (PASSED, SAVED["page-not-secret"], SAVED["added-not-secret"]) or which is standing else None
+        problems += sent_wrongly(core, hidden)
+        if which in (piece, bare, asking, cut_off) and handed and any(what in touched for what in ("clipboard", "screen")):
+            problems.append("a share read the clipboard or took the screen")
+        failed += bool(problems)
+        print(("FAIL " if problems else "ok   ") + name + ("".join(f"\n       {problem}" for problem in problems)))
+    # The contract's samples for the fingerprint of a copied text. The stand-in phone hashes as the contract
+    # says, and the piece sends the fingerprint of the very text it sends afterwards (it takes the blanks at
+    # both ends off first, as the contract lets a client do).
+    samples = clip_samples()
+    for sample, key in samples or [("", "the contract holds no sample")]:
+        core = Core(origin, credential)
+        run(press, core, link, sample, picture)
+        sent = [json.loads(request["body"]) for request in core.requests]
+        clean = sample.strip()
+        ok = (len(samples) >= 4 and hashlib.sha256(sample.encode("utf-8")).hexdigest() == key and len(sent) == 2 and sent[1] == {"clip_text": clean}
+              and sent[0].get("clip_key") == hashlib.sha256(clean.encode("utf-8")).hexdigest() and (clean != sample or sent[0]["clip_key"] == key))
+        failed += not ok
+        print(("ok   " if ok else "FAIL ") + f"the contract's sample for the fingerprint: {sample!r}")
     # The pattern for "more bytes than the limit", around the contract's limit and around others.
     for limit in (picture_limit(), 12, 999, 1000, 3999999):
         wrongly = [n for n in (1, limit - 1, limit, limit + 1, limit + 9, limit * 10, 10 ** len(str(limit)), 10 ** len(str(limit)) - 1)
@@ -1027,6 +1577,8 @@ def self_test():
         failed += not ok
         print(("ok   " if ok else "FAIL ") + label)
     print(f"{len(piece['WFWorkflowActions'])} actions: " + ", ".join(f"{kind} {count}" for kind, count in counts.items()))
+    print(f"{len(press['WFWorkflowActions'])} actions in the piece that takes what is handed over for the page at a direct press: "
+          + ", ".join(f"{kind} {count}" for kind, count in press_counts.items()))
     return failed
 
 
@@ -1065,20 +1617,22 @@ def private(file, data):
         out.write(data)
 
 
-def write(folder, origin, credential, sign, screen=True, limit=None):
+def write(folder, origin, credential, sign, screen=True, limit=None, handed="share", ask_network=False, stand_in=None):
     """The piece in `folder`: with the placeholder unsigned, with a credential signed. Prints nothing of the
     credential. A signed piece is there whole, looked at and of mode 600, or this run leaves nothing."""
     holds = credential != PLACEHOLDER
     if limit is not None and origin == PRODUCTION:
         raise ValueError("a picture limit of its own is for a test piece only")
+    if stand_in and origin == PRODUCTION:
+        raise ValueError("a stand-in is for a test piece only")
     if holds and inside_repository(folder):
         raise ValueError(f"a piece that holds a credential is not written inside a git checkout ({checkout_of(folder)})")
     if sign and not holds:
         raise ValueError("a build with the placeholder is not signed: it could be taken for a piece that works")
     if holds and not sign:
         raise ValueError("a piece that holds a credential is written signed only (--sign): unsigned, it is the credential in the clear")
-    workflow = build(origin, credential, screen, limit)
-    counts = check(workflow, origin, credential, screen)
+    workflow = build(origin, credential, screen, limit, handed, ask_network, stand_in)
+    counts = check(workflow, origin, credential, screen, handed, ask_network, stand_in)
     name = name_for(origin)
     folder.mkdir(parents=True, exist_ok=True)
     unsigned = folder / f"{name}.unsigned.shortcut"
@@ -1202,7 +1756,7 @@ def making_test():
             assert left(folder) == [f"{name}.shortcut"] and file == folder / f"{name}.shortcut", f"left: {left(folder)}"
             data = file.read_bytes()
             assert stat.S_IMODE(file.stat().st_mode) == 0o600, "the signed piece is not of mode 600"
-            assert (size, digest) == (len(data), hashlib.sha256(data).hexdigest()) and sum(counts.values()) == 450
+            assert (size, digest) == (len(data), hashlib.sha256(data).hexdigest()) and sum(counts.values()) == 581
             assert (top / "seen").read_text() == "input 600\noutput 600\n", "a file with the credential was readable by others: " + (top / "seen").read_text()
             assert os.umask(0o022) == 0o022, "the mask was not put back"
 
@@ -1250,6 +1804,8 @@ def making_test():
             refused(lambda: attempt("good", folder, holds=False), "placeholder is not signed")
             assert left(folder) == [] and (top / "seen").read_text() == ""
             refused(lambda: write(folder, PRODUCTION, credential, True, limit=5), "test piece only")
+            refused(lambda: write(folder, PRODUCTION, credential, True, stand_in={"copied": "一段字"}), "a stand-in is for a test piece only")
+            assert left(folder) == [] and (top / "seen").read_text() == ""
 
         def template():
             folder, (file, counts, signed) = attempt("good", sign=False, holds=False)
@@ -1318,7 +1874,7 @@ def making_test():
             case("inside a checkout (.git is a folder), at its top, deep in it, through a link: not written, nothing made", in_a_checkout("folder"))
             case("inside a worktree (.git is a file): not written, nothing made", in_a_checkout("file"))
             case("inside this repository, and a folder that is not there yet: not written", this_repository)
-            case("a credential without --sign, the placeholder with it, a limit for the production piece: not written", unsigned_or_placeholder)
+            case("a credential without --sign, the placeholder with it, a limit or a stand-in for the production piece: not written", unsigned_or_placeholder)
             case("--template: unsigned, of mode 600, no credential in it, nothing signed", template)
             case("the credential file: one line, or KE3D and one line; anything else is refused without saying what was in it", credential_files)
             # check() is the gate for where the credential goes: builds that were altered must not pass it.
@@ -1344,6 +1900,21 @@ def making_test():
                  piece.update(WFWorkflowImportQuestions=[{"Text": "?"}]), "asks something on import"))
             case("a piece for another site than this one or this Mac", lambda: refused(
                 lambda: check(build("https://elsewhere.example", credential), "https://elsewhere.example", credential), "calls this Mac only"))
+            # check() is the gate for what a run may look at, too.
+            case("altered: what was copied is read whatever was handed over", altered("", lambda piece, actions, parameters, kinds:
+                 next(q for q, after in zip(parameters, parameters[1:]) if q.get("WFTextActionText") == "0" and after.get("WFVariableName") == "看")
+                 .update(WFTextActionText="1"), "看 becomes 1 where this run may not look further"))
+            case("altered: the turn that takes the screen is started whatever was handed over", altered("", lambda piece, actions, parameters, kinds:
+                 [q.update(WFConditionalActionString="0") for q in parameters
+                  if q.get("WFControlFlowMode") == 0 and q.get("WFInput", {}).get("Variable", {}).get("Value", {}).get("VariableName") == "可补"],
+                 "started outside an If on 可补"))
+            case("altered: the screen is taken outside its turn", altered("", lambda piece, actions, parameters, kinds:
+                 actions.insert(kinds.index("downloadurl"), actions.pop(kinds.index("takescreenshot"))), "the screen is taken outside the turn that is for it"))
+            case("a piece built for a direct press does not pass as one for shares", lambda: refused(
+                lambda: check(build(origin, credential, handed="press"), origin, credential), "becomes 1 where this run may not look further"))
+            case("a piece for the production site that holds a stand-in", lambda: refused(
+                lambda: check(build(PRODUCTION, credential, stand_in={"copied": "一段字"}), PRODUCTION, credential, stand_in={"copied": "一段字"}),
+                "a stand-in is for a test piece only"))
             case("the script as it is run: one line and 1 when the making goes wrong, no secret said, nothing left", command_line)
         finally:
             os.environ["PATH"] = path
@@ -1361,6 +1932,14 @@ if __name__ == "__main__":
     parser.add_argument("--no-screen", action="store_true",
                         help="the piece without the screen: with nothing handed over and nothing copied it says so and saves nothing")
     parser.add_argument("--limit", type=int, metavar="BYTES", help="test piece only: a picture limit of its own, to see the picture made smaller")
+    parser.add_argument("--handed", choices=HANDED, default="share",
+                        help="what a run that was handed something is taken for: a share, which saves what was shared and nothing else (the default), "
+                             "or the page at a direct press, with which what was copied goes along and to which a second press adds the screen")
+    parser.add_argument("--ask-network", action="store_true",
+                        help="ask the phone, before anything is sent, whether it has an address on a network; with none the piece says so and sends nothing")
+    parser.add_argument("--stand-in-copied", type=Path, metavar="FILE",
+                        help="test piece only: the text in FILE is taken in place of the clipboard, which is then never read (an empty file: nothing copied)")
+    parser.add_argument("--stand-in-offline", action="store_true", help="test piece only, with --ask-network: the question about the network gets no answer")
     parser.add_argument("--self-test", action="store_true", help="run the piece's logic against a stand-in phone and core")
     args = parser.parse_args()
     if args.self_test:
@@ -1369,11 +1948,19 @@ if __name__ == "__main__":
         parser.error("say where to write")
     if args.template == (args.credential_file is not None):
         parser.error("give --credential-file, or --template for a build with a placeholder")
+    if args.stand_in_offline and not args.ask_network:
+        parser.error("--stand-in-offline stands in for the question --ask-network puts")
     origin = args.origin.rstrip("/")
     try:
         credential = PLACEHOLDER if args.template else read_credential(args.credential_file)
-        file, counts, signed = write(args.output, origin, credential, args.sign, not args.no_screen, args.limit)
+        stand_in = {"offline": True} if args.stand_in_offline else {}
+        if args.stand_in_copied is not None:
+            stand_in["copied"] = args.stand_in_copied.read_text(encoding="utf-8")
+        file, counts, signed = write(args.output, origin, credential, args.sign, not args.no_screen, args.limit, args.handed, args.ask_network, stand_in)
         print(f"{file}\n{sum(counts.values())} actions, calls {origin}")
+        print(f"what is handed over is taken for a {'direct press' if args.handed == 'press' else 'share'}; "
+              f"the phone is {'asked' if args.ask_network else 'not asked'} for a network first"
+              + (f"; stand-ins: {', '.join(sorted(stand_in))}" if stand_in else ""))
         if signed:
             print(f"{signed[0]} bytes\nsha256 {signed[1]}\nThis file holds a credential: keep it on this Mac, hand it to its owner only.")
     except subprocess.CalledProcessError as problem:
