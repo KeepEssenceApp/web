@@ -543,19 +543,23 @@ function countItemRequests(page: Page, id: string) {
   });
   return seen;
 }
-/** Every `GET /v1/items` the page starts ("ask") and every one that has answered in full ("answer"), in the order they happen. */
-function listReads(page: Page) {
+/**
+ * Every `GET` of `pathname` the page starts ("ask") and every one that has answered in full ("answer"), in the order they
+ * happen: `/v1/items` is Today's list, `/v1/items/{id}` an open item.
+ */
+function readsOf(page: Page, pathname: string) {
   const reads: ("ask" | "answer")[] = [];
-  const list = (r: Request) => r.method() === "GET" && new URL(r.url()).pathname === "/v1/items";
-  page.on("request", (r) => void (list(r) && reads.push("ask")));
-  page.on("requestfinished", (r) => void (list(r) && reads.push("answer")));
+  const mine = (r: Request) => r.method() === "GET" && new URL(r.url()).pathname === pathname;
+  page.on("request", (r) => void (mine(r) && reads.push("ask")));
+  page.on("requestfinished", (r) => void (mine(r) && reads.push("answer")));
   return reads;
 }
 /**
  * The round an analysis's landing sets off on Today is over. The quiet ask that brings the analysis is not the end of it:
  * the page, told that something landed, reads the list once more (twice on a wide screen, the panel's too), a moment after
  * it has drawn the card. So, among the reads since `from`: one was started after another had answered, and none is still out.
- * Not `networkidle`: that is half a second without a request, which a page that has not got round to its second read gives too.
+ * Not `networkidle`: a document reaches it once, the first time half a second passes with no request out, and from then on
+ * waiting for it returns at once. Whichever of the two a line gets, a page that has not got round to its second read passes.
  */
 async function landingReadOver(reads: ("ask" | "answer")[], from: number) {
   const over = () => {
@@ -576,6 +580,43 @@ async function heardEveryRequest(page: Page) {
   await page.evaluate((url) => void fetch(url), mark);
   await answered;
 }
+/**
+ * How many requests of the page are out: started, and neither answered in full nor failed. Counted from the call on. Not
+ * the requests a case makes the page send for its own sake (`heardEveryRequest`, whose answer nobody reads to the end).
+ */
+function requestsOut(page: Page) {
+  const out = { n: 0 };
+  const pages = (r: Request) => !/[?&](heard|taken)=/.test(r.url());
+  page.on("request", (r) => void (pages(r) && out.n++));
+  page.on("requestfinished", (r) => void (pages(r) && out.n--));
+  page.on("requestfailed", (r) => void (pages(r) && out.n--));
+  return out;
+}
+/**
+ * Everything the landing of an open item's analysis makes the page read has answered. The quiet ask that brings the analysis
+ * is not the end of it: the page tells the lists twice (`ItemPage.tsx`: once when the ask answers, once when it has drawn),
+ * and each telling makes it read the item again — asked quietly on its own page, loaded again in the panel beside a list
+ * (where one more read than that was counted; what starts it was not traced).
+ * Those reads follow one another, each started in an effect after a draw, and between two of them there can be a moment
+ * with none out: "one answered, none out" is not the end here. An effect runs when the page's clock gets to the next frame,
+ * or when an answer (the item's, or the list's beside it) makes the page draw again. So this case moves the clock itself:
+ * nothing of the page's is out and the page has taken every answer, then a second of the page's time is run through, and
+ * if that started anything, the same again, until a second starts nothing. No number of reads is written down, and no
+ * real time is waited for.
+ */
+async function landingReadsOver(page: Page, reads: ("ask" | "answer")[], out: { n: number }) {
+  // Asked by the page and answered to the page: every answer that came before this one has been taken by then.
+  const taken = () => page.evaluate((url) => fetch(url).then((r) => r.text()), `/v1/meta?taken=${Date.now()}`);
+  for (let round = 0; round < 20; round++) {
+    await expect.poll(() => (out.n ? `${out.n} out; the item's reads: ${reads.join(", ")}` : "none out")).toBe("none out");
+    await taken();
+    const n = reads.length;
+    await page.clock.runFor(1000);
+    await heardEveryRequest(page);
+    if (reads.length === n && !out.n) return;
+  }
+  throw new Error(`the page keeps reading the item: ${reads.join(", ")}`);
+}
 const hide = (page: Page, hidden: boolean) =>
   page.evaluate((h) => {
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (h ? "hidden" : "visible") });
@@ -586,6 +627,7 @@ const hide = (page: Page, hidden: boolean) =>
 test.describe("QA #26: an analysis that lands shows without a reload", () => {
   test("QA #26: the open item shows its analysis when it lands — in place, about 15 seconds later, keeping the scroll position and an open choice", async ({ page, request, isMobile }) => {
     await page.clock.install();
+    const out = requestsOut(page);
     // A short window, so that the item is longer than the screen and can be scrolled.
     await page.setViewportSize(isMobile ? { width: 412, height: 520 } : { width: 1280, height: 520 });
     await signIn(page, "/item/it_triaged");
@@ -601,13 +643,13 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     await page.locator(scroller).evaluate((el) => (el === document.documentElement ? window.scrollTo(0, 99999) : (el.scrollTop = 99999)));
     const before = await scrollTop();
     expect(before).toBeGreaterThan(40);
-    const asked = countItemRequests(page, "it_triaged");
+    const reads = readsOf(page, "/v1/items/it_triaged");
 
     // The assistant hands the analysis in. Nothing is pressed.
     expect((await request.post("/__test/analyse", { data: { item_id: "it_triaged" } })).ok()).toBe(true);
     await page.clock.fastForward(5000);
     await expect(item).toContainText("还没解读");
-    expect(asked.n).toBe(0);
+    expect(reads).toEqual([]);
     await page.clock.fastForward(11000);
     await expect(item.locator(".summary")).toHaveText(SUMMARY);
     await expect(item).not.toContainText("还没解读");
@@ -625,12 +667,12 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
       await expect(beside.locator(".tcard-about")).toHaveText(SUMMARY);
     }
 
-    // Analysed: the page stops asking.
-    await page.waitForLoadState("networkidle");
-    const settled = asked.n;
+    // Analysed: the page stops asking. Counted only from here: the reads this landing set off are not the minute that follows.
+    await landingReadsOver(page, reads, out);
+    const settled = reads.length;
     await page.clock.fastForward(60000);
-    await page.waitForLoadState("networkidle");
-    expect(asked.n).toBe(settled);
+    await heardEveryRequest(page);
+    expect(reads.slice(settled)).toEqual([]);
   });
 
   test("QA #26: a waiting item is asked for only while the tab is visible, at once when the tab comes back, and no longer after 20 minutes", async ({ page, request }) => {
@@ -671,7 +713,7 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     await page.waitForLoadState("networkidle");
     const settled = again.n;
     for (let i = 0; i < 4; i++) await page.clock.fastForward(15000);
-    await page.waitForLoadState("networkidle");
+    await heardEveryRequest(page);
     expect(again.n).toBe(settled);
     // Coming back to the tab still asks once.
     await hide(page, true);
@@ -701,7 +743,7 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
 
   test("QA #26: Today's card of a waiting item says its analysis when it lands, where it stands; what is typed in the inbox stays", async ({ page, request, isMobile }) => {
     await page.clock.install();
-    const reads = listReads(page);
+    const reads = readsOf(page, "/v1/items");
     await signIn(page);
     // web#245: an item nobody has analysed is a card of the one list, marked "not analysed yet" (or "just in"); when
     // its analysis lands the card does not move up into a group of analyses, it changes its mark and its second line.
