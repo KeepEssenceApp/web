@@ -79,7 +79,11 @@ async function open(page: Page) {
 }
 async function start(page: Page, request: APIRequestContext, lang: Lang) {
   await reset(request, lang === "en" ? { account_lang: "en" } : {});
+  // The Today that signing in lands on asks for the devices itself. Until that has answered, a `lastSave()` could
+  // land first: that page would show the line once and note it, and `open()` would then rightly find nothing.
+  const answered = page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/devices" && r.request().method() === "GET" && r.status() === 200);
   await signIn(page);
+  await answered;
 }
 /** The page goes behind another app and comes back, as the browser tells it. */
 async function comeBack(page: Page) {
