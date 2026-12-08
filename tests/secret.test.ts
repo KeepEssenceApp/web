@@ -8,8 +8,9 @@ const patterns = [...yaml.matchAll(/- name: (\w+)\n(?:\s+description: .*\n)?\s+r
 const rules = { secret_like: { max_length_checked: 200, patterns } };
 
 describe("secret-like rule", () => {
-  it("finds the five patterns in the contract and compiles each", () => {
-    expect(patterns.map((p) => p.name)).toEqual(["private_key_block", "known_credential_prefix", "bearer_or_basic_header", "assignment_of_secret", "single_dense_string"]);
+  it("finds the eight patterns in the contract and compiles each", () => {
+    expect(patterns.map((p) => p.name)).toEqual(["private_key_block", "known_credential_prefix", "bearer_or_basic_header", "assignment_of_secret", "single_dense_string",
+      "short_digits_only", "labelled_secret_zh", "verification_code_zh"]);
     for (const p of patterns) expect(compileRule(p.regex, p.flags), p.name).toBeInstanceOf(RegExp);
     expect(patterns.filter((p) => p.flags === "i").length).toBe(2);
   });
