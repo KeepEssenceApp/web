@@ -132,8 +132,11 @@ describe("a row in Today for an item the deep-dive queue holds at 0 days (web#82
   });
 
   it("the row asks here and compares no number itself", () => {
+    // The card of Today (web#245) takes the words from what `today-list.ts` asks here, and names neither key itself.
+    expect(read("src/today-list.ts")).toContain("waitingLifeOf(i)");
+    expect(read("src/today-list.ts")).not.toMatch(/days_left\s*===\s*0/);
     const source = read("src/components/Cards.tsx");
-    expect(source).toContain("waitingLifeOf(item)");
+    expect(source).toContain("t(where.life.key, where.life.vars)");
     expect(source).not.toMatch(/days_left\s*===\s*0/);
     expect(source).not.toMatch(/today\.(days_left|last_day)/);
   });

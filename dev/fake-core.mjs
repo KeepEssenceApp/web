@@ -67,6 +67,12 @@ const SHARED_RULES = {
     many_analysis: { zh: "{n} 条的解读好了，可以去看。", en: "{n} analyses are ready." },
     many_deep_read: { zh: "{n} 条的精读好了，可以去看。", en: "{n} deep reads are ready." },
     many_mixed: { zh: "{n} 条处理好了，可以去看。", en: "{n} items are ready." },
+    // What an item without a title of its own is called (core#120); Today's cards use the same words (web#245).
+    one_untitled_link: { zh: "你存的网页", en: "A page you saved" },
+    one_untitled_text: { zh: "你存的文字", en: "Text you saved" },
+    one_untitled_image: { zh: "你存的图片", en: "An image you saved" },
+    one_untitled_file: { zh: "你存的文件", en: "A file you saved" },
+    one_untitled_other: { zh: "你存的内容", en: "An item you saved" },
   },
   opening_line: {
     description: "What a user sends to a chat assistant to start a deep dive. It carries no content; the assistant fetches it.",
@@ -260,7 +266,9 @@ function daysLeft(it) {
 }
 function itemOut(it, detail = false) {
   const o = { id: it.id, kind: it.kind, title: it.title, site: it.site, url: it.url, created_at: it.created_at, stage: it.stage, content_unavailable: it.content_unavailable, video_state: it.video_state ?? null,
-    dispatch_to: it.stage === "saved" && !it.user_assistant ? null : it.dispatch_to, days_left: daysLeft(it), pinned: it.pinned, signal: it.signal, in_queue: inQueue(it.id), analysis: it.analysis };
+    dispatch_to: it.stage === "saved" && !it.user_assistant ? null : it.dispatch_to, days_left: daysLeft(it), pinned: it.pinned, signal: it.signal, in_queue: inQueue(it.id), analysis: it.analysis,
+    // An assistant holds the item at this moment (core#129): never once it has an analysis.
+    working: !!it.working && !it.analysis };
   if (!detail) return o;
   const tags = [];
   if ((it.stage !== "saved" || it.user_assistant) && it.dispatch_to) tags.push(`assistant:${it.dispatch_to.name}`);
@@ -868,6 +876,41 @@ on("POST", "/__test/today-list", null, (c) => {
   S.todayDrift = null;
   return [200, { ok: true, analysed, waiting, unreadable }];
 });
+// Today as the test writes it (web#245): what is in Today is replaced by `items`, each as given. Of an item: `id` (made
+// when left out), `kind` ("link"), `title` (as the core would send it: an item without one is called by its host or its
+// kind), `url`, `site` (the address's host when left out), `age_ms` (saved that long ago; 0 when left out), `stage`
+// ("analysed" with an analysis, else "triaged"), `content_unavailable`, `video_state`, `expiry_days` (30), `pinned`,
+// `signal`, `queued` (in the deep-dive queue), `working` (an assistant holds it now, core#129), and `analysis`: null,
+// `{ unavailable: true }`, or `{ verdict, summary }` (`verdict: null` for an analysis without one).
+on("POST", "/__test/today-items", null, (c) => {
+  const list = c.body.items, a = S.assistants[0], said = { id: a.id, name: a.name };
+  need(Array.isArray(list) && list.length <= 500);
+  for (const [id, it] of S.items) if (!it.digest_day) S.items.delete(id);
+  S.queue.clear();
+  const ids = [];
+  for (const b of list) {
+    const id = b.id ?? rid("it", 6), kind = b.kind ?? "link", age = Number(b.age_ms ?? 0);
+    const an = !b.analysis ? null : b.analysis.unavailable
+      ? { unavailable: true, summary: SHARED_RULES.content_unavailable[S.user.lang] ?? SHARED_RULES.content_unavailable.zh, assistant: said, created_at: ago(Math.max(0, age - 60e3)) }
+      : analysis(a, b.analysis.summary ?? "编的一句概述。", "文章 · 约 1000 字", ["第一条要点。"], b.analysis.verdict === null ? undefined : b.analysis.verdict ?? "good_to_know", null, Math.max(0, age - 60e3));
+    S.items.set(id, { id, kind, title: b.title ?? "", site: b.site !== undefined ? b.site : b.url ? hostOf(b.url) : null, url: b.url ?? null, created_at: ago(age), stage: b.stage ?? (an ? "analysed" : "triaged"),
+      content_unavailable: !!b.content_unavailable, video_state: b.video_state ?? null, dispatch_to: said, expiry_days: b.expiry_days ?? 30, pinned: !!b.pinned, signal: b.signal ?? null, analysis: an, working: !!b.working,
+      body: kind === "text" ? (b.body ?? b.title ?? "") : null, asset_id: null, digest_day: null, source: "web" });
+    if (b.queued) S.queue.set(id, { item_id: id, added_at: ago(0), deep_read: "waiting", report: null, went_at: null, fetched_at: null, entry: null });
+    ids.push(id);
+  }
+  S.itemListRequests = [];
+  S.todayDrift = null;
+  return [200, { ok: true, ids }];
+});
+// An assistant takes an item, or lets go of it (core#129): `{ id, working }`. The item's `working` in every answer
+// follows; an item with an analysis is never said to be worked on.
+on("POST", "/__test/item-working", null, (c) => {
+  const it = S.items.get(c.body.id);
+  need(it && typeof c.body.working === "boolean");
+  it.working = c.body.working;
+  return [200, { ok: true }];
+});
 // Arms a shift of Today's list (#116): the next `times` requests for `state=today` that carry `cursor` (`"first"` for the first
 // page, else the cursor value, e.g. "500" for the sixth page) are each preceded by the analysis of the first item still waiting
 // (never seen), which the core's order then puts first (see `GET /v1/items`). `times: 1` is the counter-example of QA #116 (an
@@ -882,7 +925,7 @@ on("POST", "/__test/today-drift", null, (c) => {
 on("POST", "/__test/analyse", null, (c) => {
   const it = c.body.item_id ? getItem(c.body.item_id) : [...S.items.values()].filter((i) => !i.digest_day && i.stage !== "analysed").sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? fail(404, "not_found");
   const a = S.assistants[0];
-  it.stage = "analysed"; it.dispatch_to ??= { id: a.id, name: a.name };
+  it.stage = "analysed"; it.dispatch_to ??= { id: a.id, name: a.name }; it.working = false;
   it.analysis = analysis(a, "这是一份刚交回的解读，内容是编的。", "文章 · 约 1000 字", ["第一条要点。", "第二条要点。"], "good_to_know", null, 0);
   // `unavailable`: the assistant could not read it and says so in one sentence (the built-in
   // assistant after three failed attempts: "content could not be read").

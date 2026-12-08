@@ -1,4 +1,6 @@
-// The way to install on a phone: one sentence and one large button at the top of Today, and a standing part of Account.
+// The way to install on a phone: one sentence and one large button on Today, and a standing part of Account.
+// Where on Today: at the top while the list is empty; right under the list once anything is in it (web#245: Today is
+// one list, newest saved first, and it stands above this card).
 import { createHash } from "node:crypto";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { FAKE, credentialOf, openInbox, publishedAs, reset, signIn } from "./helpers";
@@ -101,16 +103,22 @@ test.describe("on an iPhone", () => {
   // Everything here is on a device that was told to have the card on Today; what a device that was told nothing has is further down.
   test.beforeEach(({ page }) => entryOut(page));
 
-  test("Today has the card on top: a heading, one sentence and one large button that downloads the file; under it only \"can't install it?\", which opens by itself once the button was pressed", async ({ page }) => {
+  test("Today has the card, right under the list of what was saved: a heading, one sentence and one large button that downloads the file; under it only \"can't install it?\", which opens by itself once the button was pressed", async ({ page }) => {
     await signIn(page);
     await expect(card(page)).toBeVisible();
     await expect(card(page)).toHaveAttribute("data-platform", "iphone");
-    // On top: above the first list. What was just saved and nobody has analysed yet is not one of the lists it is above:
-    // that group is the first thing on the page, above this card (web#139).
-    const top = (await card(page).boundingBox())!.y;
+    // Where it stands. Since web#245 Today is one list, and a list with anything in it stands whole above this card:
+    // what was saved last is the first thing on the page, card or no card. (Before, the card was above the analyses
+    // and below the group "just saved", web#139.) The card is the next thing after the list, above the foot of the
+    // page. With an empty list the card is first, as it was: that is a case of web-245.spec.ts.
     await todayShown(page);
-    expect(top).toBeLessThan((await page.locator('.page.today section:not(.install-card):not([data-part="waiting"])').first().boundingBox())!.y);
-    expect((await page.locator('.page.today section[data-part="waiting"]').boundingBox())!.y).toBeLessThan(top);
+    const todayList = page.locator('.page.today section[data-part="list"]');
+    await expect(todayList.locator("li.today-row").first()).toBeVisible();
+    const top = (await card(page).boundingBox())!.y;
+    const listBox = (await todayList.boundingBox())!;
+    expect(listBox.y + listBox.height).toBeLessThanOrEqual(top);
+    expect(await card(page).evaluate((el) => el.previousElementSibling?.getAttribute("data-part"))).toBe("list");
+    expect(top).toBeLessThan((await page.locator(".page.today .today-foot").boundingBox())!.y);
 
     // What is in view: the heading, the sentence, the button, a small line for someone who has it already, "not now" and "can't install it?". Nothing else.
     await expect(card(page).locator(".install-title")).toHaveText(TITLE);
@@ -1511,8 +1519,14 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-no-room-${lang}.png` });
       await see.click();
       await expect(page.locator(".page.today")).toBeVisible();
-      // Its row says so in the short word a waiting row carries for content that could not be read (not the whole sentence).
-      await expect(page.locator(".page.today .waiting").filter({ hasText: lang === "zh" ? "没读出来" : "Couldn't read" })).toHaveCount(1);
+      // It was saved last, so it is the first card of Today's one list (web#245), an image nobody has analysed. Its
+      // card says so in the short words of its mark, "could not be read" (not the whole sentence). The seed's page
+      // that could not be read is on the same list now, further down, with the same mark: an analysed link.
+      const entry = page.locator(".page.today li.today-row").first();
+      await expect(entry).toHaveAttribute("data-mark", "unreadable");
+      await expect(entry.getByTestId("mark")).toHaveText(lang === "zh" ? "没能解读" : "Couldn't analyse");
+      await expect(entry.locator(".tcard-about")).toHaveAttribute("data-second", "open_image");
+      await expect(page.locator('.page.today li.today-row[data-mark="unreadable"]')).toHaveCount(2);
     });
   }
 

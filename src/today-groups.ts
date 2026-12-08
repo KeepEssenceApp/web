@@ -1,4 +1,8 @@
-// Today's list in its groups: one sieve for every place that shows a group or counts it.
+// Today's list in its groups: one sieve for every place that counts a group or decides by it.
+//
+// The page does not draw these groups any more (web#245: Today is one list of like cards, and what a card's mark says
+// is decided in `today-list.ts`). The sieve still says what the empty list means (`today-empty.ts`), whether the page
+// keeps asking for analyses, and the numbers in the column beside Today, which a notification's number must match.
 //
 // The list is what the core gives for today (`GET /v1/items?state=today`: not archived, in no daily digest yet). The
 // number a notification carries is counted by the core with the same definition, so a notification that says

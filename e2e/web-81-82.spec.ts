@@ -4,6 +4,11 @@
 //   queueing "keeps the item". Its two sentences now say that the usual clean-up is put on hold.
 // - web#82: in Today, the row of an item nobody has analysed yet said "0 days left" when the queue held it at 0 days.
 //   It now says "In the deep-dive queue", the words of the digest's state.
+// Since web#245 Today is one list of like cards. The three actions (and so the Add-to-queue dialog) are on the item's own
+// page, and so are the full words about the time an item has left ("5 days left", "Kept, never deleted") and "Received,
+// working on it". A card of Today says in its mark that the item is in the queue, and beside the mark only the days that
+// are few: "2 days left", "1 day left", "Ends today"; never "0 days left", and not "Ends today" for an item the queue
+// holds, which is what web#82 asked for. Each case below looks at the card, and at the item's page for what moved there.
 // Synthetic items only. Each is saved through the interface's own call, sorted by the fake's hook and aged by
 // `/__test/item-age`, so the `days_left` the list gets is the fake's own answer. The two Sydney moments are the
 // exception: the fake has no clock to set, so there the item's answer is the one the core gives at that moment.
@@ -46,22 +51,28 @@ const EN: typeof ZH = {
 
 const auth = async (page: Page) => ({ Authorization: `Bearer ${await credentialOf(page)}` });
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
-/** The Add-to-queue dialog, opened from the first card of Today that has the button. */
+/**
+ * The Add-to-queue dialog, opened where the three actions are since web#245: the page of an item that has an analysis
+ * (beside Today on a wide screen, a page of its own on a phone). Today's cards carry no button any more.
+ */
 async function dialogHint(page: Page, dive: string) {
-  await page.locator('[data-item="it_worth"] .actions').getByRole("button", { name: dive, exact: true }).click();
+  await page.goto("/item/it_worth");
+  await page.locator(".actionbar .actions").getByRole("button", { name: dive, exact: true }).click();
   return page.getByRole("dialog").getByTestId("queue-hint");
 }
-/** The small line of an item's row among those nobody has analysed yet. */
-const rowLine = (page: Page, id: string) => page.locator(`li.waiting[data-item="${id}"] p.quiet.small`);
-/**
- * Today, with every row of what nobody has analysed yet in view: when more than three wait, the older ones are behind
- * the line that holds them (web#139), and these samples are days old. It is opened the way a reader opens it.
- */
+/** The item's card in Today's one list (web#245). Nothing is folded away any more, so every sample is on the page. */
+const card = (page: Page, id: string) => page.locator(`.page.today li.today-row[data-item="${id}"]`);
+/** The words of the card's mark, and what stands beside it: the days left when they are few, else the site. The samples are text and have no site. */
+const markOf = (page: Page, id: string) => card(page, id).getByTestId("mark");
+const beside = (page: Page, id: string) => card(page, id).locator(".tcard-where");
 async function today(page: Page) {
   await page.goto("/");
-  await page.locator("li.waiting").first().waitFor();
-  const more = page.locator("details.more-waiting");
-  if ((await more.count()) > 0 && (await more.getAttribute("open")) === null) await more.locator("> summary").click();
+  await page.locator(".page.today li.today-row").first().waitFor();
+}
+/** The line under the title on the item's own page: the site, when it was saved, and the words about the time it has left. */
+async function itemLine(page: Page, id: string) {
+  await page.goto(`/item/${id}`);
+  return page.locator(`.page.reading[data-open-item="${id}"] header p.quiet.small`);
 }
 /** What the core lists for the item right now. */
 async function listed(page: Page, request: APIRequestContext, id: string) {
@@ -147,7 +158,7 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
     }
   });
 
-  test.describe(`${lang}: the row in Today of an item nobody has analysed yet (web#82)`, () => {
+  test.describe(`${lang}: the card in Today of an item nobody has analysed yet (web#82)`, () => {
     test.use({ locale: lang === "zh" ? "zh-CN" : "en-US" });
     test.beforeEach(async ({ request }) => reset(request, seed));
 
@@ -159,20 +170,22 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
       expect(await listed(page, request, free)).toMatchObject({ stage: "triaged", days_left: 0, in_queue: false, pinned: false, analysis: null });
 
       await today(page);
-      await expect(rowLine(page, held)).toContainText(w.inQueue);
-      await expect(rowLine(page, held)).not.toContainText(w.zero);
-      await expect(rowLine(page, held)).not.toContainText(w.claims);
-      await expect(rowLine(page, held)).not.toContainText(/\d/);
-      // The words are the last of the row's facts, exactly.
-      expect((await rowLine(page, held).innerText()).split(" · ").pop()).toBe(w.inQueue);
+      // The queue's words are the card's mark, exactly (web#245), and nothing about days stands beside it: no number,
+      // no "ends today". The time of saving at the end of the line is a date, the one place a digit is.
+      await expect(card(page, held)).toHaveAttribute("data-mark", "queued");
+      await expect(markOf(page, held)).toHaveText(w.inQueue);
+      await expect(beside(page, held)).toHaveCount(0);
+      await expect(card(page, held)).not.toContainText(w.zero);
+      await expect(card(page, held)).not.toContainText(w.claims);
+      await expect(markOf(page, held)).not.toContainText(/\d/);
 
-      await expect(rowLine(page, free)).toContainText(w.lastDay);
-      await expect(rowLine(page, free)).not.toContainText(w.inQueue);
-      await expect(rowLine(page, free)).not.toContainText(w.zero);
+      await expect(beside(page, free)).toHaveText(w.lastDay);
+      await expect(card(page, free)).not.toContainText(w.inQueue);
+      await expect(card(page, free)).not.toContainText(w.zero);
       expect(await fits(page)).toBe(true);
     });
 
-    test("days left: the number of days, in the queue as well", async ({ page, request }) => {
+    test("days left: the number of days, in the queue as well: on the card when fewer than three are left, on the item's page always", async ({ page, request }) => {
       await signIn(page);
       const three = await sample(page, request, { days: 7, age: 4, queued: true });
       const one = await sample(page, request, { days: 7, age: 6, queued: true });
@@ -182,10 +195,22 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
       expect(await listed(page, request, five)).toMatchObject({ days_left: 5, in_queue: false });
 
       await today(page);
-      await expect(rowLine(page, three)).toContainText(w.left(3));
-      await expect(rowLine(page, one)).toContainText(w.left(1));
-      await expect(rowLine(page, five)).toContainText(w.left(5));
-      for (const id of [three, one, five]) await expect(rowLine(page, id)).not.toContainText(w.inQueue);
+      // One day left and in the queue: the card says the day, beside the mark that says the queue. Before web#245 the
+      // row said the days in place of the queue's words; the card has room for both, and the days are still not hidden
+      // by the queue.
+      await expect(beside(page, one)).toHaveText(w.left(1));
+      await expect(markOf(page, one)).toHaveText(w.inQueue);
+      // Three days and more: the card says nothing about days (web#245: only fewer than three are said on the list).
+      for (const id of [three, five]) {
+        await expect(beside(page, id)).toHaveCount(0);
+        await expect(card(page, id)).not.toContainText(w.lastDay);
+      }
+      await expect(markOf(page, three)).toHaveText(w.inQueue);
+      await expect(card(page, five)).not.toContainText(w.inQueue);
+      // The number itself is on the item's page, in the queue as well.
+      await expect(await itemLine(page, three)).toContainText(w.left(3));
+      await expect(await itemLine(page, one)).toContainText(w.left(1));
+      await expect(await itemLine(page, five)).toContainText(w.left(5));
     });
 
     test("kept: never deleted, in the queue and long after it was saved", async ({ page, request }) => {
@@ -194,26 +219,43 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
       expect(await listed(page, request, id)).toMatchObject({ days_left: null, in_queue: true, pinned: true });
 
       await today(page);
-      await expect(rowLine(page, id)).toContainText(w.kept);
-      await expect(rowLine(page, id)).not.toContainText(w.inQueue);
-      await expect(rowLine(page, id)).not.toContainText(w.lastDay);
+      // The card says no days and no end: nine days after a save kept for seven, nothing stands beside the mark. Its
+      // mark says the queue, as every card in the queue does (web#245); "kept" is said on the item's page.
+      await expect(markOf(page, id)).toHaveText(w.inQueue);
+      await expect(beside(page, id)).toHaveCount(0);
+      await expect(card(page, id)).not.toContainText(w.lastDay);
+      await expect(card(page, id)).not.toContainText(w.zero);
+      const line = await itemLine(page, id);
+      await expect(line).toContainText(w.kept);
+      await expect(line).not.toContainText(w.lastDay);
     });
 
-    test("just saved, not sorted yet: no days and no queue words, as before", async ({ page, request }) => {
+    test("just saved, not sorted yet: no days on the card and none on the item's page, which says it was received", async ({ page, request }) => {
       await signIn(page);
       // The fake gives an unsorted item 30 days: 30 days on it has none left, and it is in the queue.
       const id = await sample(page, request, { age: 30, queued: true, unsorted: true });
       expect(await listed(page, request, id)).toMatchObject({ stage: "saved", days_left: 0, in_queue: true, pinned: false });
 
       await today(page);
-      await expect(rowLine(page, id)).toHaveText(w.justSaved);
+      // How long it is kept is not decided, so the card gives no days, though the core's placeholder has run out
+      // (QA #32). The card's mark does say the queue now: in Today's one list what the user did with an item comes
+      // first (web#245), where the old row said only "received".
+      await expect(markOf(page, id)).toHaveText(w.inQueue);
+      await expect(beside(page, id)).toHaveCount(0);
+      await expect(card(page, id)).not.toContainText(w.zero);
+      await expect(card(page, id)).not.toContainText(w.lastDay);
+      // "Received, working on it" is on the item's page (web#245), and no days there either.
+      const line = await itemLine(page, id);
+      await expect(page.getByTestId("item-stage")).toHaveText(w.justSaved);
+      await expect(line).not.toContainText(w.zero);
+      await expect(line).not.toContainText(w.lastDay);
     });
   });
 
   // The moments of QA's counter-example on web#79 (comment 7355038339), which web#82 names for this row: an account in
   // Australia/Sydney, an item that is not kept and is in the queue, its ordinary end on 2 December 2026 at 17:00 there.
   // At 09:00 it has eight hours to go and at 18:00 the end is an hour past; the core says `days_left` 0 both times.
-  test.describe(`${lang}: the row at the two moments of the last day in Sydney (web#82)`, () => {
+  test.describe(`${lang}: the card at the two moments of the last day in Sydney (web#82)`, () => {
     test.use({ locale: lang === "zh" ? "zh-CN" : "en-US", timezoneId: "Australia/Sydney" });
     test.beforeEach(async ({ request }) => reset(request, seed));
 
@@ -239,10 +281,10 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
         expect(await page.evaluate(() => new Date().toLocaleString("en-AU", { timeZone: "Australia/Sydney", hourCycle: "h23", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))).toBe(
           m.name.startsWith("09") ? "02/12, 09:00" : "02/12, 18:00",
         );
-        await expect(rowLine(page, id)).toContainText(w.inQueue);
-        expect((await rowLine(page, id).innerText()).split(" · ").pop()).toBe(w.inQueue);
-        await expect(rowLine(page, id)).not.toContainText(w.zero);
-        await expect(rowLine(page, id)).not.toContainText(w.claims);
+        await expect(markOf(page, id)).toHaveText(w.inQueue);
+        await expect(beside(page, id)).toHaveCount(0);
+        await expect(card(page, id)).not.toContainText(w.zero);
+        await expect(card(page, id)).not.toContainText(w.claims);
         expect(await fits(page)).toBe(true);
       });
     }
