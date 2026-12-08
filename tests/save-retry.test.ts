@@ -290,15 +290,15 @@ describe.each(["zh", "en"] as const)("web#49 in %s", (lang) => {
       const second = await press();
       expect(seen).toHaveLength(2);
       expect(seen[1].key).not.toBe(seen[0].key);
-      if (_name === "an address") {
-        // The same address is recognised as already saved.
+      if (_name === "an address" || _name === "a plain text") {
+        // The same address, and a text with the same words, are recognised as already saved. (For a text the fake core
+        // answers so since it learned the contract's rule for a text saved again, with spec#44.)
         expect(second).toEqual({ ok: true, sentence: w.duplicate });
         expect(seen.map((s) => s.upstream)).toEqual([201, 200]);
         expect(seen[1].item).toBe(seen[0].item);
         expect((await state()).counts.items).toBe(before + 1);
       } else {
-        // A second item. (For a text this is the fake core's doing: the contract swallows a text saved again with the
-        // same words, and the core does. What the page owes is the new key, which is asserted above.)
+        // A second item. What the page owes is the new key, which is asserted above.
         expect(second).toEqual({ ok: true, sentence: w.saved });
         expect(seen.map((s) => s.upstream)).toEqual([201, 201]);
         expect(seen[1].item).not.toBe(seen[0].item);
