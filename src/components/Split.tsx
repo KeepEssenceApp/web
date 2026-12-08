@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
-import { go } from "../router";
+import { go as plainGo } from "../router";
 
 /** What a row of the list says about itself: where it opens, and whether it is the one that is open. */
 export const opens = (href: string | null | undefined, selected: boolean) =>
@@ -13,8 +13,9 @@ const PRESSABLE = "a, button, input, textarea, select, label, summary";
  * Wide screens: the list on the left, what is open on the right, one line between them.
  * A row that carries `data-open` opens in the panel when it is clicked; with the list in focus
  * the up and down keys move from row to row, and Escape goes back to `close` (nothing open).
+ * `go` makes the entry for what these open, when the page has a way of its own to make it (the calendar).
  */
-export function Split({ list, panel, close, label, at }: { list: ComponentChildren; panel: ComponentChildren; close?: string; label: string; at: string }) {
+export function Split({ list, panel, close, label, at, go = plainGo }: { list: ComponentChildren; panel: ComponentChildren; close?: string; label: string; at: string; go?: (to: string) => void }) {
   const listRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
 
@@ -35,7 +36,7 @@ export function Split({ list, panel, close, label, at }: { list: ComponentChildr
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [close]);
+  }, [close, go]);
 
   const rows = () => [...(listRef.current?.querySelectorAll<HTMLElement>("[data-open]") ?? [])].filter((el) => el.offsetParent !== null);
 

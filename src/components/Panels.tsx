@@ -7,6 +7,7 @@ import { listOf } from "../front";
 import { dayName, monthName, t } from "../i18n";
 import { useLoad, useTodayReading } from "../lib";
 import { go } from "../router";
+import { enterCalendar, toCalendar } from "../today-back";
 import { openDigest, refresh } from "../session";
 import { todayGroups } from "../today-groups";
 import { useStore } from "../store";
@@ -18,15 +19,16 @@ import { Loading, State, Stats, Unreadable, type DotKind } from "./ui";
 
 /**
  * The card opens the month. Pressed on one of its days, it opens the month with that day
- * chosen (QA #73); a narrow screen has no day panel and shows the month.
+ * chosen (QA #73); a narrow screen has no day panel and shows the month. Either way the calendar's entry is made by
+ * `toCalendar`: beside Today it says that Today is the entry before it (web#237).
  */
 const openDay = (from: CalendarFrom) => (ev: MouseEvent) => {
   if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
   const day = (ev.target as HTMLElement | null)?.closest<HTMLElement>("[data-day]")?.dataset.day;
-  if (!day) return;
+  if (!day) return enterCalendar(ev);
   ev.preventDefault();
   ev.stopPropagation();
-  go(calendarHref(from, { day }));
+  toCalendar(calendarHref(from, { day }));
 };
 
 /** The month as a card: one dot a day and the month's numbers. Pressing it opens the month. */

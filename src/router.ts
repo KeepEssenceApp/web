@@ -5,7 +5,7 @@ const route = createStore(here());
 
 window.addEventListener("popstate", () => route.set(here()));
 
-/** `state` is for the entry this makes: only the way from a row of Today to its item gives one (`today-back.ts`). */
+/** `state` is for the entry this makes: only the ways from Today to an item and to the calendar give one (`today-back.ts`). */
 export function go(to: string, replace = false, state: object | null = null) {
   if (to === location.pathname + location.search) return;
   history[replace ? "replaceState" : "pushState"](state, "", to);

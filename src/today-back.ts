@@ -11,6 +11,12 @@
 // Today has that written on its own entry (`history.state.fromToday`), and from such an entry the link goes one entry
 // back instead of making a new Today. An item entered any other way (a notification, a link, the address) has no such
 // mark, and its link enters Today anew.
+//
+// The calendar's way back ("‹ Today", `backFromCalendar`) is that way back too (web#237). The calendar makes an entry
+// for every month turned to and every day chosen, so its entry says how many entries back Today is
+// (`history.state.todayBack`): 1 on the entry made by leaving Today for the calendar, one more on each entry the
+// calendar makes from a marked one. `toCalendar` writes both, and is the one way an entry of the calendar is made
+// where the mark matters. A calendar entered any other way has no mark, and its link enters Today anew.
 import type { RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { go, useRoute } from "./router";
@@ -39,9 +45,14 @@ const fromToday = (): boolean => {
   return !!state && typeof state === "object" && (state as { fromToday?: unknown }).fromToday === true;
 };
 
-// One press goes one entry back: until the browser has got there, another press does nothing.
+/** A press that is the page's to answer: the main button, no key held, nobody has answered it yet. */
+const plain = (ev: MouseEvent) => !ev.defaultPrevented && ev.button === 0 && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey;
+
+// One press goes back once: until the browser has got there, another press does nothing.
 let leaving = false;
 window.addEventListener("popstate", () => (leaving = false));
+// A page the browser kept whole and shows again was left in the middle of such a step: it is over.
+window.addEventListener("pageshow", () => (leaving = false));
 
 /**
  * The item page's own way back to Today is pressed. An item entered from a row of Today goes back to that Today, as the
@@ -49,12 +60,53 @@ window.addEventListener("popstate", () => (leaving = false));
  * Otherwise the link is left to do what it did: enter Today anew. A press with a key held is the browser's.
  */
 export function backToToday(ev: MouseEvent) {
-  if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
-  if (!fromToday()) return;
+  if (!plain(ev) || !fromToday()) return;
   ev.preventDefault();
   if (leaving) return;
   leaving = true;
   history.back();
+}
+
+/** How many entries back Today is from this entry of the calendar, when the entry says so. */
+const todayBack = (): number | null => {
+  const state: unknown = history.state;
+  const n = state && typeof state === "object" ? (state as { todayBack?: unknown }).todayBack : null;
+  return typeof n === "number" && Number.isInteger(n) && n >= 1 && n < history.length ? n : null;
+};
+
+/**
+ * An entry of the calendar is made. Made from Today (the address is `/`, whichever way in was pressed) it is one entry
+ * after Today; made from an entry of the calendar that says how far back Today is, it is one farther. Made from
+ * anywhere else it says nothing, and neither does anything made from it.
+ */
+export function toCalendar(href: string) {
+  const n = location.pathname === "/" ? 0 : location.pathname.split("/")[1] === "calendar" ? todayBack() : null;
+  go(href, false, n === null ? null : { todayBack: n + 1 });
+}
+
+/** A link to the calendar is pressed, plainly: its entry is made by `toCalendar`. Any other press is left alone. */
+export function enterCalendar(ev: MouseEvent) {
+  if (!plain(ev)) return;
+  const a = ev.target instanceof Element ? ev.target.closest("a") : null;
+  const href = a && !a.target && !a.hasAttribute("download") ? a.getAttribute("href") : null;
+  if (!href || href.split(/[/?]/)[1] !== "calendar") return;
+  ev.preventDefault();
+  toCalendar(href);
+}
+
+/**
+ * The calendar's own way back to Today is pressed. From an entry that says how far back Today is, the browser goes
+ * back that far, in one step, and nothing else is done here: Today is put back by what puts it back for the browser's
+ * back. Otherwise the link is left to do what it did: enter Today anew. A press with a key held is the browser's.
+ */
+export function backFromCalendar(ev: MouseEvent) {
+  if (!plain(ev)) return;
+  const n = todayBack();
+  if (n === null) return;
+  ev.preventDefault();
+  if (leaving) return;
+  leaving = true;
+  history.go(-n);
 }
 
 /** How long after the list is drawn the place is still held against parts of the page that arrive late. */
@@ -104,7 +156,7 @@ export function useLeftAsItWas(on: boolean, drawn: boolean, page: RefObject<HTML
     // The entry before a marked one is this Today: nothing replaces an entry at `/` with another address. Whoever adds
     // such a replacement on Today has to look at this again (web#233, cto).
     const entered = (ev: MouseEvent) => {
-      if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+      if (!plain(ev)) return;
       const a = ev.target instanceof Element ? ev.target.closest("a") : null;
       const href = a && !a.target && !a.hasAttribute("download") ? a.getAttribute("href") : null;
       if (!href || !href.startsWith("/item/") || a!.closest<HTMLElement>("[data-open]")?.dataset.open !== href) return;
