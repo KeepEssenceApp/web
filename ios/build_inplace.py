@@ -263,7 +263,7 @@ def clip_limit(contract=CONTRACT):
 
 def clip_samples(contract=CONTRACT):
     """The contract's samples for the fingerprint of a copied text (`x-shared-rules.clip_key`): (text, clip_key)."""
-    found = re.findall(r'^      - \{ text: ("(?:[^"\\]|\\.)*"), clip_key: "([0-9a-f]{64})" \}$', contract.read_text(encoding="utf-8"), re.M)
+    found = re.findall(r'^      - \{ text: ("(?:[^"\\]|\\.)*"), clip_key: "([0-9a-f]{64})" \}(?: # gitleaks:allow)?$', contract.read_text(encoding="utf-8"), re.M)
     return [(json.loads(words), key) for words, key in found]
 
 

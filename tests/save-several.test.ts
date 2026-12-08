@@ -95,7 +95,7 @@ beforeEach(async () => {
 
 describe("the fingerprint of a copied text", () => {
   it("is the SHA-256 of the text's UTF-8 bytes, for every sample of the contract, and the fake hands out the same samples", async () => {
-    const samples = [...read("contract/openapi.yaml").matchAll(/^ {6}- \{ text: (".*"), clip_key: "([0-9a-f]{64})" \}$/gm)].map((m) => ({ text: JSON.parse(m[1]) as string, clip_key: m[2] }));
+    const samples = [...read("contract/openapi.yaml").matchAll(/^ {6}- \{ text: (".*"), clip_key: "([0-9a-f]{64})" \} # gitleaks:allow$/gm)].map((m) => ({ text: JSON.parse(m[1]) as string, clip_key: m[2] }));
     expect(samples.length).toBe(4);
     for (const s of samples) expect(sha(s.text), s.text).toBe(s.clip_key);
     const meta = (await call("GET", "/v1/meta")).body;
@@ -204,13 +204,23 @@ describe("a page and a copied text in one run", () => {
       const refused = await save(body);
       expect(refused.status, JSON.stringify(body)).toBe(400);
       expect(JSON.stringify(refused.body)).not.toContain(String(body.clip_key));
+      // Kept by the device: refused, the kind of the request, no item.
+      const last = (await me()).last_save;
+      expect(last).toMatchObject({ result: "refused", kind: body.kind, reason: "invalid" });
+      expect(last).not.toHaveProperty("item_id");
     }
     const link = await save({ kind: "link", url: PAGE, clip_key: sha(COPIED) });
     const shot = await picture();
+    const before = (await me()).last_save;
     for (const body of [{}, { asset_id: shot, clip_text: COPIED }, { clip_text: " \n " }, { clip_text: "长".repeat(200001) }, { text: COPIED }]) {
       expect((await add(link.body.item_id, body)).status, JSON.stringify(body).slice(0, 60)).toBe(400);
     }
     expect((await detail(link.body.item_id)).clip_text).toBeNull();
+    // None of these is written: the device's last save is still the link's.
+    expect((await me()).last_save).toEqual(before);
+    // Both or neither is answered before the gate: 400 for an item this device may not add to, too.
+    for (const body of [{}, { asset_id: shot, clip_text: COPIED }]) expect((await add("it_not_there", body)).status).toBe(400);
+    expect((await add("it_not_there", { asset_id: shot })).status).toBe(403);
   });
 
   it("a request without the new fields is answered as before", async () => {
@@ -286,11 +296,103 @@ describe("a second press on the same thing", () => {
     expect((await detail(link.body.item_id)).attachment_ids).toEqual([]);
   });
 
-  it("a picture that is not there, or is not a picture, is a refusal the device keeps", async () => {
+  it("a picture that is not there, or is not a picture, is a refusal the device keeps, and the item can still be added to", async () => {
     const link = await save({ kind: "link", url: PAGE });
     expect((await add(link.body.item_id, { asset_id: "as_not_there" })).status).toBe(400);
-    expect((await me()).last_save).toMatchObject({ result: "refused", kind: "image", reason: "file_gone" });
+    expect((await me()).last_save).toMatchObject({ result: "refused", kind: "image", reason: "file_gone", item_id: link.body.item_id });
+    // The last refused save names no item, whichever answer wrote it.
     expect((await me()).last_failed).toMatchObject({ kind: "image", reason: "file_gone" });
+    expect((await me()).last_failed).not.toHaveProperty("item_id");
+    // The window counts from the refusal: nine minutes after it the same item takes a picture, and the next press is told so.
+    await later(9);
+    expect((await save({ kind: "link", url: PAGE })).body).toMatchObject({ status: "duplicate", attach_to: link.body.item_id });
+    const pdf = await picture("a made-up document", "application/pdf");
+    expect((await add(link.body.item_id, { asset_id: pdf })).status).toBe(400);
+    expect((await me()).last_save).toMatchObject({ result: "refused", kind: "image", reason: "wrong_type", item_id: link.body.item_id });
+    const shot = await picture();
+    expect((await add(link.body.item_id, { asset_id: shot })).body).toMatchObject({ status: "added", attachment_ids: [shot] });
+  });
+
+  it("a picture may be added to an item just answered saved: the core does not ask whether attach_to was given", async () => {
+    const link = await save({ kind: "link", url: PAGE });
+    expect(link.body).not.toHaveProperty("attach_to");
+    const shot = await picture();
+    expect((await add(link.body.item_id, { asset_id: shot })).body).toMatchObject({ status: "added", attachment_ids: [shot] });
+  });
+
+  it("what is wrong with a picture is said in one order (not there, bytes not arrived, not an image), a 400 is not replayed, and already comes before full", async () => {
+    const link = await save({ kind: "link", url: PAGE });
+    const id = link.body.item_id as string;
+    // Asked for and never put: its bytes have not arrived, whatever its type.
+    const bytes = new TextEncoder().encode("never put");
+    const pending = (await call("POST", "/v1/assets", phone, { sha256: sha(bytes), bytes: bytes.length, content_type: "application/pdf" })).body.asset_id;
+    expect((await add(id, { asset_id: pending })).status).toBe(400);
+    expect((await me()).last_save).toMatchObject({ result: "refused", reason: "file_pending", item_id: id });
+    // The same request under the same key again is a new request, not a replay: refused and written again.
+    const first = (await me()).last_save.at;
+    await later(1);
+    expect((await call("POST", `/v1/items/${id}/attachments`, phone, { asset_id: pending }, "save-several-same-key")).status).toBe(400);
+    const second = (await me()).last_save.at;
+    await later(1);
+    expect((await call("POST", `/v1/items/${id}/attachments`, phone, { asset_id: pending }, "save-several-same-key")).status).toBe(400);
+    expect(new Set([first, second, (await me()).last_save.at]).size).toBe(3);
+    // Eight pictures and a ninth; the ninth sent again: already. A tenth: full. Neither is written.
+    await call("POST", "/__test/attachments", undefined, { item_id: id, count: 8 });
+    const shot = await picture();
+    expect((await add(id, { asset_id: shot })).body).toMatchObject({ status: "added" });
+    const before = (await me()).last_save;
+    expect(before).toMatchObject({ result: "attached", item_id: id });
+    expect((await add(id, { asset_id: shot })).body).toMatchObject({ status: "already" });
+    expect((await add(id, { asset_id: await picture("another made-up screen") })).body).toMatchObject({ status: "full" });
+    expect((await me()).last_save).toEqual(before);
+    // A full item is given attach_to like any other.
+    expect((await save({ kind: "link", url: PAGE })).body.attach_to).toBe(id);
+  });
+
+  it("a refusal where the upload is asked for names no item: the next press is a duplicate without attach_to, the one after it has it", async () => {
+    const link = await save({ kind: "link", url: PAGE });
+    await call("POST", "/__test/refuse-type", undefined, { content_type: "image/jpeg" });
+    const bytes = new TextEncoder().encode("a made-up screen");
+    expect((await call("POST", "/v1/assets", phone, { sha256: sha(bytes), bytes: bytes.length, content_type: "image/jpeg" })).status).toBe(415);
+    expect((await me()).last_save).not.toHaveProperty("item_id");
+    const next = await save({ kind: "link", url: PAGE });
+    expect(next.body).toMatchObject({ status: "duplicate", item_id: link.body.item_id });
+    expect(next.body).not.toHaveProperty("attach_to");
+    expect((await save({ kind: "link", url: PAGE })).body.attach_to).toBe(link.body.item_id);
+  });
+});
+
+describe("a link or a text saved together with pictures", () => {
+  it("is judged in three steps: the request itself, then duplicate, then the pictures one by one", async () => {
+    const shot = await picture();
+    const pdf = await picture("a made-up document", "application/pdf");
+    const reason = async () => (await me()).last_save;
+    // 1. The request itself, whether or not the link is a duplicate.
+    const old = await save({ kind: "link", url: OTHER });
+    for (const body of [{ kind: "link", url: OTHER, attachment_ids: [shot, shot] }, { kind: "link", url: PAGE, attachment_ids: Array.from({ length: 10 }, (_, i) => `as_${i}`) }]) {
+      expect((await save(body)).status, JSON.stringify(body).slice(0, 80)).toBe(400);
+      expect(await reason()).toMatchObject({ result: "refused", kind: "link", reason: "invalid" });
+    }
+    // 2. A duplicate: none of the pictures is looked at, and nothing is added.
+    const again = await save({ kind: "link", url: OTHER, attachment_ids: ["as_not_there", pdf] });
+    expect(again).toMatchObject({ status: 200, body: { status: "duplicate", item_id: old.body.item_id } });
+    expect((await detail(old.body.item_id)).attachment_ids).toEqual([]);
+    // That answer names the item, so a picture goes the way of the add-a-picture operation.
+    expect((await add(old.body.item_id, { asset_id: shot })).body.status).toBe("added");
+    // 3. A new item: the first picture at fault gives the reason, and nothing is written, the link neither.
+    const items = (await state()).counts.items;
+    expect((await save({ kind: "link", url: PAGE, attachment_ids: [shot, pdf, "as_not_there"] })).status).toBe(400);
+    expect(await reason()).toMatchObject({ result: "refused", kind: "link", reason: "wrong_type" });
+    expect(await reason()).not.toHaveProperty("item_id");
+    expect((await save({ kind: "text", text: "一段合成的字", attachment_ids: ["as_not_there", pdf] })).status).toBe(400);
+    expect(await reason()).toMatchObject({ result: "refused", kind: "text", reason: "file_gone" });
+    expect((await state()).counts.items).toBe(items);
+    // Nothing at fault: saved, and the item's pictures are in the order of the request, those added later after them.
+    const second = await picture("another made-up screen");
+    const saved = await save({ kind: "link", url: PAGE, attachment_ids: [second, shot] });
+    expect(saved).toMatchObject({ status: 201, body: { status: "saved" } });
+    const third = await picture("a third made-up screen");
+    expect((await add(saved.body.item_id, { asset_id: third })).body.attachment_ids).toEqual([second, shot, third]);
   });
 });
 

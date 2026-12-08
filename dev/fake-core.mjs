@@ -390,11 +390,12 @@ function wrote(d, result, kind, more = {}) {
   d.last_save = { at: iso(now()), result, kind, ...more };
   if (result === "refused") d.last_failed = { at: d.last_save.at, kind, reason: more.reason };
 }
-// The item a device may add to: the one its last final answer named, when that answer went through and is not older
-// than `attach_window_minutes`. Null for anything else.
+// The item a device may add to: the one its last final answer named (`last_save.item_id`), when that answer is not older
+// than `attach_window_minutes`. Null for anything else. Which `result` it was is not asked: a picture refused by the
+// add-a-picture operation leaves `refused` with the `item_id`, and that item can be added to again.
 function lastItemOf(d) {
   const l = d.last_save;
-  if (!l?.item_id || !["saved", "duplicate", "attached"].includes(l.result) || now() - Date.parse(l.at) > LIMITS.attach_window_minutes * 60e3) return null;
+  if (!l?.item_id || now() - Date.parse(l.at) > LIMITS.attach_window_minutes * 60e3) return null;
   return S.items.get(l.item_id) ?? null;
 }
 function createDevice(name, client, tier) {
@@ -505,18 +506,20 @@ on("GET", "/v1/push/key", "read", () => [200, { public_key: S.pushKey }]);
 on("POST", "/v1/items", "save", (c) => {
   const [status, body] = idempotent(c, () => {
     const b = c.body;
-    onlyKeys(b, ["kind", "url", "title", "text", "asset_id", "entry", "clip_key", "attachment_ids"]);
+    // A 400 of a request whose `kind` can be read is kept by the device: `refused`, the `kind` of the request, no `item_id`.
+    const refuse = (reason) => { if (["link", "text", "image", "file"].includes(b?.kind)) wrote(c.device, "refused", b.kind, { reason }); fail(400, "bad_request"); };
+    const must = (cond, reason = "invalid") => { if (!cond) refuse(reason); };
+    must(b && typeof b === "object" && Object.keys(b).every((k) => ["kind", "url", "title", "text", "asset_id", "entry", "clip_key", "attachment_ids"].includes(k)));
     need(["link", "text", "image", "file"].includes(b.kind));
-    if (b.kind === "link") need(typeof b.url === "string" && hostOf(b.url));
-    if (b.kind === "text") need(typeof b.text === "string" && b.text.length > 0 && b.text.length <= 200000);
+    if (b.kind === "link") must(typeof b.url === "string" && hostOf(b.url), "bad_address");
+    if (b.kind === "text") must(typeof b.text === "string" && b.text.length > 0 && b.text.length <= 200000);
     let asset = null;
-    if (b.kind === "image" || b.kind === "file") { asset = S.assets.get(b.asset_id); need(asset && (asset.stored || asset.over_quota)); }
+    if (b.kind === "image" || b.kind === "file") { asset = S.assets.get(b.asset_id); must(asset, "file_gone"); must(asset.stored || asset.over_quota, "file_pending"); }
     // spec#44. The fingerprint of a copied text goes with a link and nothing else; the text itself is not in this request.
-    if (b.clip_key !== undefined) need(b.kind === "link" && typeof b.clip_key === "string" && /^[0-9a-f]{64}$/.test(b.clip_key));
-    if (b.attachment_ids !== undefined) {
-      need(["link", "text"].includes(b.kind) && Array.isArray(b.attachment_ids) && b.attachment_ids.length <= LIMITS.item_attachments_max && new Set(b.attachment_ids).size === b.attachment_ids.length);
-      for (const id of b.attachment_ids) { const a = S.assets.get(id); need(a?.stored && IMAGE_TYPES.includes(a.content_type)); }
-    }
+    if (b.clip_key !== undefined) must(b.kind === "link" && typeof b.clip_key === "string" && /^[0-9a-f]{64}$/.test(b.clip_key));
+    // Pictures saved with a link or a text, step 1 of 3: what is wrong with the request itself, whether or not the link
+    // or the text is a duplicate.
+    if (b.attachment_ids !== undefined) must(["link", "text"].includes(b.kind) && Array.isArray(b.attachment_ids) && b.attachment_ids.every((id) => typeof id === "string") && b.attachment_ids.length <= LIMITS.item_attachments_max && new Set(b.attachment_ids).size === b.attachment_ids.length);
     const clip = b.clip_key === undefined ? {} : { clip: seen(b.clip_key) ? "already" : "wanted" };
     // The item the last final answer to this device named: read before this answer takes its place.
     const last = lastItemOf(c.device);
@@ -525,13 +528,22 @@ on("POST", "/v1/items", "save", (c) => {
     // A link saved before; a text whose words a living item holds already, as its own text or as the text copied with it.
     const dup = b.url ? [...S.items.values()].find((i) => i.url === b.url) : b.kind === "text" ? holderOf(b.text) : null;
     if (dup) {
-      // A second press on the same thing: the run has nothing new to save, the item is a link or a text, and it is the
-      // one this device's last answer named, not longer ago than the window.
+      // Step 2 of 3: a duplicate, and none of the pictures of the request is looked at. A second press on the same
+      // thing: the run has nothing new to save, the item is a link or a text, and it is the one this device's last
+      // answer named, not longer ago than the window.
       const attach = clip.clip !== "wanted" && ["link", "text"].includes(dup.kind) && last?.id === dup.id ? { attach_to: dup.id } : {};
       wrote(c.device, "duplicate", b.kind, { item_id: dup.id });
       if (b.kind === "text") S.clipSeen.set(fingerprint(b.text), dup.id);
       return [200, { status: "duplicate", item_id: dup.id, message_key: "duplicate", message: msg("duplicate"), ...clip, ...attach }];
     }
+    // Step 3 of 3, only when a new item is to be stored: the pictures one by one in the order of the request, each for
+    // what is wrong with the file itself (not there, bytes not arrived, not an image); the first at fault gives the
+    // reason. The room is asked about last, once for all of them. Nothing is written: the link or the text neither.
+    for (const id of b.attachment_ids ?? []) {
+      const a = S.assets.get(id);
+      must(a, "file_gone"); must(a.stored || a.over_quota, "file_pending"); must(IMAGE_TYPES.includes(a.content_type), "wrong_type");
+    }
+    must(!(b.attachment_ids ?? []).some((id) => S.assets.get(id).over_quota), "no_room");
     const skipped = !!asset?.over_quota;
     // As the core does: bytes refused for quota, and no text given with them, leave nothing to read; an entry without a title is then named so.
     const unreadable = skipped && !b.text;
@@ -553,23 +565,30 @@ on("POST", "/v1/items", "save", (c) => {
 // One picture, or the copied text, for the item this device has just saved (spec#44).
 on("POST", "/v1/items/:id/attachments", "save", (c) => idempotent(c, () => {
   const b = c.body;
+  // The one 400 that comes before the gate: a body that holds both, or neither. It reads the body alone, tells nothing
+  // about the item and is not written to `last_save`.
   need(b && typeof b === "object" && !Array.isArray(b) && Object.keys(b).length === 1 && (typeof b.asset_id === "string" || typeof b.clip_text === "string"));
   // Which item: the one the last final answer to this device named, within the window. Any other id, and an item of the
-  // wrong kind, get the same 403, which does not tell whether the item exists.
+  // wrong kind, get the same 403, which does not tell whether the item exists. This is the only gate: whether that
+  // answer carried `attach_to` is not asked.
   const it = lastItemOf(c.device);
   if (!it || it.id !== c.p.id) fail(403, "forbidden");
   if (b.asset_id !== undefined) {
     if (!["link", "text"].includes(it.kind)) fail(403, "forbidden");
     const a = S.assets.get(b.asset_id);
-    const refuse = (reason) => { wrote(c.device, "refused", "image", { reason }); fail(400, "bad_request"); };
+    // A picture refused here leaves the item's id with the device: the same item can be added to again within the
+    // window, counted from this answer, and the next press on the same thing is given `attach_to`.
+    const refuse = (reason) => { wrote(c.device, "refused", "image", { item_id: it.id, reason }); fail(400, "bad_request"); };
+    // What is wrong with the file itself, in this order: not there, bytes not arrived yet, not an image.
     if (!a) refuse("file_gone");
-    if (a.over_quota) refuse("no_room");
-    if (!a.stored) refuse("file_pending");
+    if (!a.stored && !a.over_quota) refuse("file_pending");
     if (!IMAGE_TYPES.includes(a.content_type)) refuse("wrong_type");
     const out = (status) => ({ item_id: it.id, status, asset_id: a.id, attachment_ids: [...it.attachment_ids] });
-    // Neither of these two is an error, and neither is written to `last_save`.
+    // Neither of these two is an error, and neither is written to `last_save`. `already` comes before `full`, and
+    // `full` before the room: nothing would be added, so no room is not the reason.
     if (it.attachment_ids.includes(a.id)) return [200, out("already")];
     if (it.attachment_ids.length >= LIMITS.item_attachments_max) return [200, out("full")];
+    if (a.over_quota) refuse("no_room");
     it.attachment_ids.push(a.id);
     wrote(c.device, "attached", "image", { item_id: it.id });
     return [201, out("added")];
@@ -700,17 +719,20 @@ on("GET", "/v1/notes/:id", "read", (c) => {
 on("POST", "/v1/assets", "save", (c) => {
   const b = c.body;
   need(/^[0-9a-f]{64}$/.test(b.sha256 ?? "") && Number.isInteger(b.bytes) && b.bytes >= 1);
-  if (b.bytes > LIMITS.asset_max_bytes) fail(413, "too_large");
+  // A refusal at an upload step is kept by the device without an `item_id` (the core does not know there which item the
+  // file is for): the press after it is answered `duplicate` without `attach_to`.
+  const kind = String(b.content_type).startsWith("image/") ? "image" : "file";
+  if (b.bytes > LIMITS.asset_max_bytes) { wrote(c.device, "refused", kind, { reason: "too_large" }); fail(413, "too_large"); }
   // `/__test/refuse-type` makes one more type a type the core does not take (the personal shortcut only ever asks for image/jpeg).
   if (!ASSET_TYPES.includes(b.content_type) || b.content_type === S.refusedType) {
-    wrote(c.device, "refused", String(b.content_type).startsWith("image/") ? "image" : "file", { reason: "unsupported" });
+    wrote(c.device, "refused", kind, { reason: "unsupported" });
     fail(415, "unsupported_type");
   }
   const have = [...S.assets.values()].find((a) => a.sha256 === b.sha256 && a.stored);
   if (have) return [200, { asset_id: have.id, status: "stored" }];
   const a = { id: rid("as", 6), sha256: b.sha256, bytes: b.bytes, content_type: b.content_type, sig: crypto.randomBytes(12).toString("hex"), expires: Date.now() + 10 * 60e3, data: null, stored: false, over_quota: S.overQuota };
   S.assets.set(a.id, a);
-  if (a.over_quota) return [200, { asset_id: a.id, status: "over_quota" }];
+  if (a.over_quota) { wrote(c.device, "refused", kind, { reason: "no_room" }); return [200, { asset_id: a.id, status: "over_quota" }]; }
   return [200, { asset_id: a.id, status: "upload", upload_url: `${c.origin}/v1/assets/${a.id}/upload?sig=${a.sig}`, expires_at: iso(a.expires) }];
 });
 const signedAsset = (c) => { const a = S.assets.get(c.p.id); if (!a || c.q.get("sig") !== a.sig) fail(401, "unauthorized"); return a; };
