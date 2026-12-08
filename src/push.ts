@@ -51,8 +51,8 @@ interface Kept {
 /**
  * What this browser wrote down when it found that notifications, once on for this device, do not reach it now:
  * - `device`: the device it is about (after another sign-in this browser is another device, and this is not read);
- * - `told`: the core was told to stop and it got through, so that it is told once (two pages opened together, the
- *   next load);
+ * - `told`: the core holds no row for this device: it was told to stop and that got through, or, asked in this
+ *   page's turn, said it has none (`stop`). It saves asking again, and corrects a device read before that;
  * - `off`: the browser said "not allowed" when a page last looked;
  * - `hushed`: "Got it". The user closed the sentence about "not allowed" on the shell. It is not said there again
  *   while the browser goes on saying so; Notifications still says it. It is void as soon as a load finds the
@@ -346,11 +346,28 @@ async function refusedMeanwhile(device: Device): Promise<boolean> {
 
 /**
  * The core is told to stop notifications on this device, once: it must not keep a row this browser does not
- * answer for. Written down when it got through, so that another page, or the next load, does not tell it again;
+ * answer for. Written down when it got through, so that this page, or the next load, does not tell it again;
  * when it did not get through, the next load tells it.
+ * Two pages open together are each sent here, and what makes it once for the two is not what is written down
+ * (web#227): the second page was seen taking its turn at the lock without `told`, which the first had written a moment
+ * before, and told the core again. So whether the core has a row is asked of the core, in this page's turn: the lock
+ * puts the pages of this browser one after the other, the first page keeps its turn until the core has answered its
+ * `DELETE`, and the core answers a read that comes after that with what it holds then. It is told to stop only when it
+ * says it has a row. A page that cannot be given the lock (a browser without `navigator.locks`) has no turn, and two
+ * of those can still tell it twice.
+ * When the core cannot be asked, it is not told either: whether it has a row is not known, and the next load asks.
+ * When it answers for another device (this browser was signed in again meanwhile), this page has nothing to tell it.
  */
 async function stop(device: Device): Promise<void> {
   if (!device.notifications || note(device)?.told) return;
+  let now: Device;
+  try {
+    now = (await api.me()).device;
+  } catch {
+    return;
+  }
+  if (now.id !== device.id) return;
+  if (!now.notifications) return amend(device, { told: true });
   await api.unregisterPush().then(
     () => amend(device, { told: true }),
     () => undefined,

@@ -124,6 +124,33 @@ export async function standIn(context: BrowserContext, permission: Permission) {
   }, permission);
 }
 
+/**
+ * This page reads nothing of what another page writes down about notifications (`ke.notify.broken`): it reads what it
+ * wrote itself, or what was there when it was opened. A page was seen taking its turn at the lock without the line
+ * another page had written a moment before (web#227). Why it did not read it is not known, and the browser these
+ * cases run in could not be made to do it again, so a case about it cannot wait for the browser: here it is so for
+ * as long as the page lives. What the page writes itself still reaches the browser's storage and the other pages.
+ * To be called before the page is loaded.
+ */
+export const unreached = (page: Page) =>
+  page.addInitScript(() => {
+    const NOTE = "ke.notify.broken";
+    const storage = Storage.prototype;
+    const { getItem, setItem, removeItem } = storage;
+    let mine = getItem.call(localStorage, NOTE);
+    storage.getItem = function (this: Storage, key: string) {
+      return this === localStorage && key === NOTE ? mine : getItem.call(this, key);
+    };
+    storage.setItem = function (this: Storage, key: string, value: string) {
+      if (this === localStorage && key === NOTE) mine = String(value);
+      return setItem.call(this, key, value);
+    };
+    storage.removeItem = function (this: Storage, key: string) {
+      if (this === localStorage && key === NOTE) mine = null;
+      return removeItem.call(this, key);
+    };
+  });
+
 /** How often the page did each thing to the browser's push layer, on any page, since the test began. */
 export async function did(page: Page) {
   const all = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("__push.did.")).map((k) => localStorage.getItem(k)));

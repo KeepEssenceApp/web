@@ -34,7 +34,7 @@
 // Not here yet: the core saying that its last notification was refused (waits for the core and the contract).
 import { expect, test, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
 import { FAKE, reset, signIn } from "./helpers";
-import { BEFORE, CAN, KEY, NOT_YET, PUSH, STOPPED, answers, askedIn, awayAndBack, before, behind, count, did, flag, gives, heldBy, notifyMe, open, openQuietly, permit, reopen, rows, sentence, standIn, strip, tells } from "./push-stand-in";
+import { BEFORE, CAN, KEY, NOT_YET, PUSH, STOPPED, answers, askedIn, awayAndBack, before, behind, count, did, flag, gives, heldBy, notifyMe, open, openQuietly, permit, reopen, rows, sentence, standIn, strip, tells, unreached } from "./push-stand-in";
 
 test.skip(!FAKE, "these rely on the fake's push row and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -418,7 +418,49 @@ test("7. a browser without notifications, and the core holds a row: nothing is t
   expect(await rows(page)).toEqual([BEFORE.endpoint]);
 });
 
-test("8. two pages opened together: the core is told to stop once, and both say the same", async ({ page, context }) => {
+test("8. two pages opened together, the second taking its turn just after the first told the core, and not reached by what the first wrote down: the core is told to stop once, and both say the same", async ({ page, context }) => {
+  const { calls } = await before(page, context, stopped("default"));
+  const other = await context.newPage();
+  // The order that told the core twice (web#227): the second page has read the device while the core still had the
+  // row; it takes its turn at the lock after the first page's word to the core got through; and what the first page
+  // wrote down about that is not what the second reads. None of the three is left to chance here.
+  await unreached(other);
+  let through: () => void = () => undefined;
+  const kept = new Promise<void>((done) => (through = done));
+  // The first page's word to the core is kept on its way until the second page waits for its turn.
+  await context.route(`**${PUSH}`, async (route) => {
+    if (route.request().method() === "DELETE") await kept;
+    await route.continue();
+  });
+  const telling = page.waitForRequest((r) => r.method() === "DELETE" && new URL(r.url()).pathname === PUSH);
+  await page.goto("/");
+  await telling;
+  const read = other.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/v1/devices/me");
+  await other.goto("/");
+  expect(((await (await read).json()) as { device: { notifications: boolean } }).device.notifications).toBe(true);
+  await expect.poll(() => page.evaluate(async () => ((await navigator.locks.query()).pending ?? []).filter((lock) => lock.name === "ke-push").length)).toBe(1);
+  expect(calls).toEqual([`DELETE ${PUSH}`]);
+  through();
+  for (const p of [page, other]) {
+    await expect(stripText(p)).toHaveText(STOPPED);
+    await p.evaluate(() => navigator.locks.request("ke-push", () => undefined));
+  }
+  expect(calls).toEqual([`DELETE ${PUSH}`]);
+  for (const p of [page, other]) {
+    await expect(strip(p)).toHaveAttribute("data-says", "stopped");
+    await expect(stripButton(p, "重新打开通知")).toBeVisible();
+  }
+  expect(await rows(page)).toEqual([]);
+  // Both wrote down that the core has no row: the first when its word got through, the second when the core said so.
+  for (const p of [page, other]) await expect.poll(async () => JSON.parse((await written(p)) ?? "null")).toMatchObject({ told: true });
+  // "No thanks" on the second page goes the same way, and finds it written down: the core is told nothing.
+  await stripButton(other, "不用了").click();
+  await expect(strip(other)).toHaveCount(0);
+  await settled(other);
+  expect(calls).toEqual([`DELETE ${PUSH}`]);
+});
+
+test("8b. two pages loaded at the same moment, the order left to the browser: the core is told to stop once, and both say the same", async ({ page, context }) => {
   const { calls } = await before(page, context, stopped("default"));
   const other = await context.newPage();
   await Promise.all([page.goto("/"), other.goto("/")]);
