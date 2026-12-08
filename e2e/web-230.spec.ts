@@ -2,6 +2,8 @@
 // older just-saved items ("还有 N 条在处理", web#139) is then as the reader left it, and the page is where it stood:
 // the item that was opened is still on the screen. Only the reader shuts the line; Today entered anew, or the page
 // loaded again, starts shut and from the top. What is asked is KE v2 用户体验's (web#223 c7508154747, first part).
+// The same holds for every part of Today that opens and shut, so for the group of what was handled today too
+// ("今天处理过的"), and whatever page the reader comes back from (用户体验 on web#233).
 // Synthetic data only: the fake core's `/__test/today-list` makes the list.
 //
 // Not covered here: a real phone, and Safari's swipe back from the left edge (web#230 keeps those for the devices).
@@ -20,6 +22,19 @@ const at = (id: string) => `.page.today [data-part="waiting"] li.waiting[data-it
 async function list(request: APIRequestContext) {
   await reset(request);
   expect((await request.post("/__test/today-list", { data: { analysed: 6, waiting: 5, handled: false } })).ok()).toBe(true);
+}
+const handled = (page: Page) => page.locator('.page.today [data-part="handled"] details.handled');
+const handledAt = (id: string) => `.page.today [data-part="handled"] li[data-handled="${id}"]`;
+/** A new account whose Today has five items being read and fourteen the reader has marked seen: one group of each. */
+async function listWithHandled(request: APIRequestContext) {
+  await reset(request);
+  expect((await request.post("/__test/today-list", { data: { analysed: 14, waiting: 5, handled: true } })).ok()).toBe(true);
+}
+async function openHandled(page: Page) {
+  await expect(handled(page).locator("li[data-handled]")).toHaveCount(14);
+  await expect(handled(page)).not.toHaveAttribute("open", "");
+  await handled(page).locator("> summary").click();
+  await expect(handled(page)).toHaveAttribute("open", "");
 }
 /** A mark a reload of the page would wipe. */
 const mark = (page: Page) => page.evaluate(() => ((window as unknown as { web230: boolean }).web230 = true));
@@ -205,6 +220,92 @@ test.describe("web#230, 390×844", () => {
     await expect(page).toHaveURL(/\/item\/it_w0005$/);
     await back(page);
     await expect(more(page)).toHaveAttribute("open", "");
+  });
+
+  test("the group of what was handled opened, one of its items opened, back: the group is open and that item is on the screen where it was", async ({ page, request }) => {
+    await listWithHandled(request);
+    await signIn(page);
+    await openHandled(page);
+    await scrollTo(page, 200);
+    expect(await onScreen(page, handledAt("it_a0004"))).toBe(true);
+    const top = await topOf(page, handledAt("it_a0004"));
+    await mark(page);
+    await page.locator(`${handledAt("it_a0004")} a.title-clip`).click();
+    await expect(page).toHaveURL(/\/item\/it_a0004$/);
+    await expect(page.locator(".page.today")).toHaveCount(0);
+    await back(page);
+    await expect(handled(page)).toHaveAttribute("open", "");
+    await expect.poll(() => onScreen(page, handledAt("it_a0004"))).toBe(true);
+    expect(Math.abs((await topOf(page, handledAt("it_a0004"))) - top)).toBeLessThanOrEqual(1);
+    // Only what was opened is open.
+    await expect(more(page)).not.toHaveAttribute("open", "");
+    expect(await marked(page)).toBe(true);
+    await page.waitForLoadState("networkidle");
+    await expect(handled(page)).toHaveAttribute("open", "");
+    expect(Math.abs((await topOf(page, handledAt("it_a0004"))) - top)).toBeLessThanOrEqual(1);
+  });
+
+  test("both opened, another page, the browser's back: both are open and the page is where it stood. Today pressed in the bar: both shut, from the top", async ({ page, request }) => {
+    await listWithHandled(request);
+    await signIn(page);
+    await openLine(page);
+    await openHandled(page);
+    await scrollTo(page, 200);
+    await mark(page);
+    await page.locator('.nav a[data-entry="notes"]').click();
+    await expect(page).toHaveURL(/\/notes$/);
+    await expect(page.locator(".page.today")).toHaveCount(0);
+    await back(page);
+    await expect(more(page)).toHaveAttribute("open", "");
+    await expect(handled(page)).toHaveAttribute("open", "");
+    await expect.poll(() => scrollY(page)).toBe(200);
+    expect(await marked(page)).toBe(true);
+    await page.waitForLoadState("networkidle");
+    await expect(more(page)).toHaveAttribute("open", "");
+    await expect(handled(page)).toHaveAttribute("open", "");
+    expect(await scrollY(page)).toBe(200);
+
+    await page.locator('.nav a[data-entry="notes"]').click();
+    await expect(page).toHaveURL(/\/notes$/);
+    await page.locator('.nav a[data-entry="today"]').click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(rows(page)).toHaveCount(5);
+    await page.waitForLoadState("networkidle");
+    await expect(more(page)).not.toHaveAttribute("open", "");
+    await expect(handled(page)).not.toHaveAttribute("open", "");
+    expect(await scrollY(page)).toBe(0);
+  });
+
+  test("both opened, the group of what was handled shut again by the reader, an item opened, back: the line is open and the group is shut", async ({ page, request }) => {
+    await listWithHandled(request);
+    await signIn(page);
+    await openLine(page);
+    await openHandled(page);
+    await handled(page).locator("> summary").click();
+    await expect(handled(page)).not.toHaveAttribute("open", "");
+    await openItem(page, "it_w0005");
+    await back(page);
+    await page.waitForLoadState("networkidle");
+    await expect(more(page)).toHaveAttribute("open", "");
+    await expect(handled(page)).not.toHaveAttribute("open", "");
+  });
+
+  test("the group of what was handled come back to open, shut by the reader, left by the browser's forward with nothing pressed, back: the group is shut", async ({ page, request }) => {
+    await listWithHandled(request);
+    await signIn(page);
+    await openHandled(page);
+    await page.locator(`${handledAt("it_a0004")} a.title-clip`).click();
+    await expect(page).toHaveURL(/\/item\/it_a0004$/);
+    await back(page);
+    await expect(handled(page)).toHaveAttribute("open", "");
+    await handled(page).locator("> summary").click();
+    await expect(handled(page)).not.toHaveAttribute("open", "");
+    await page.goForward();
+    await expect(page).toHaveURL(/\/item\/it_a0004$/);
+    await expect(page.locator(".page.today")).toHaveCount(0);
+    await back(page);
+    await page.waitForLoadState("networkidle");
+    await expect(handled(page)).not.toHaveAttribute("open", "");
   });
 });
 

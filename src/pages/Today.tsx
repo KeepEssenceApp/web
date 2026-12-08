@@ -119,11 +119,12 @@ export function Today({ selected }: { selected?: string }) {
     refresh.set(at);
   };
   useFront(!!items.data && waiting.length === 0, () => items.poll(told));
-  // A phone takes Today off the page for an item: coming back to it, the line that holds the older just-saved items is
-  // as the reader left it and the page is where it stood (`today-back.ts`, web#230). Beside the panel the list stays.
+  // A phone takes Today off the page for an item: coming back to it, the parts that open and shut (the line that holds
+  // the older just-saved items, the group of what was handled) are as the reader left them and the page is where it
+  // stood (`today-back.ts`, web#230). Beside the panel the list stays.
   const pageBox = useRef<HTMLDivElement>(null);
   const moreBox = useRef<HTMLDetailsElement>(null);
-  useLeftAsItWas(!useMedia(WIDE), !!items.data, pageBox, moreBox);
+  useLeftAsItWas(!useMedia(WIDE), !!items.data, pageBox, useRef({ waiting: moreBox, handled: handledBox }).current);
 
   return (
     <div class="page today" ref={pageBox}>
