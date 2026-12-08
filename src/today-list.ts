@@ -1,12 +1,12 @@
-// Today as one list (web#245): every item of today is one card of the same three lines, newest saved first, whatever
-// was done with it. What each card says is decided here, apart from the page, so that the checks can go through every
-// case without a browser.
+// Today as one list (web#245): every item of today is one card of the same size, newest saved first, whatever was done
+// with it. What each card says is decided here, apart from the page, so that the checks can go through every case
+// without a browser.
 //
 // - The order is the moment of saving and nothing else: an analysis that lands, a mark, the deep-dive queue change what
 //   the card says and never where it stands.
-// - Line 1 is the title; line 2 says what the item is about; line 3 is the mark, the site (or the days left when few are
-//   left) and when it was saved.
-// - Nothing here needs a field the core does not send already.
+// - Line 1 is the title, with one label at its right end that says how far the item got; line 2 is the site (or the
+//   days left when few are left) and when it was saved; line 3, two lines high, says what the item is about.
+// - "Being analysed" is said from the item's own field `working` (core#129) and from nothing else.
 import { CORE_KIND_NAMES } from "./i18n/core-names";
 import { waitingLifeOf, type Life } from "./item-life";
 import { itemUnreadable } from "./unreadable";
@@ -33,33 +33,43 @@ export function bySaved(a: Pick<Item, "id" | "created_at">, b: Pick<Item, "id" |
 /** The whole list in the order of the page. */
 export const todayList = <T extends Pick<Item, "id" | "created_at">>(items: readonly T[]): T[] => [...items].sort(bySaved);
 
-// ---------------------------------------------------------------- the mark
-
-/** What a card's mark says. One of these for every item. */
-export type Mark = "queued" | Signal | Verdict | "unreadable" | "just_in" | "waiting";
-
-/** An item saved less than this long ago and not analysed yet is "just in"; after it, "not analysed yet". */
-export const JUST_IN_MS = 10 * 60_000;
+// ---------------------------------------------------------------- the label
 
 /**
- * Which mark, when several things are true of an item at once (cto on web#245, point 5, taken by user experience):
- * handled by the user (the deep-dive queue, then a mark) → the analysis's verdict → could not be read (nothing was
- * fetched, or the analysis says only that) → just in / not analysed yet. So an item saved five minutes ago whose page
- * could not be fetched says "could not be read".
- *
- * An analysis without a verdict is not something the core takes; if one came, the card says the middle verdict rather
- * than nothing.
+ * What a card's label says. One of these for every item. The three verdicts are an analysed item's ("Analysed · Worth a
+ * deep dive"); `analysed` is an analysis that carries no verdict.
  */
-export function markOf(i: Pick<Item, "analysis" | "signal" | "in_queue" | "content_unavailable" | "created_at">, now: number): Mark {
+export type Mark = "queued" | Signal | "unreadable" | Verdict | "analysed" | "working" | "received";
+
+/** The four labels of how far an item got, and `handled` for what the user has dealt with. */
+export type Label = "handled" | "unreadable" | "analysed" | "working" | "received";
+
+/**
+ * Which label, the first that applies from the top (cto on web#245, c7515332768):
+ *
+ * 1. handled by the user: in the deep-dive queue, or marked seen / not interested;
+ * 2. could not be analysed: nothing was fetched (`content_unavailable`), or the analysis says only that;
+ * 3. analysed: there is an analysis, said with its verdict;
+ * 4. being analysed: `working === true`, the item is held for reading at this moment (core#129);
+ * 5. received: everything else.
+ *
+ * `working` absent (a core older than the field) or `false` is "received". Nothing is guessed from `stage` or from the
+ * status line: `triaged` means sorted and waiting, and an account nobody comes to read for would show a page of moving
+ * marks that never stop.
+ */
+export function markOf(i: Pick<Item, "analysis" | "signal" | "in_queue" | "content_unavailable" | "working">): Mark {
   if (i.in_queue) return "queued";
   if (i.signal) return i.signal;
-  if (i.analysis && !i.analysis.unavailable) return i.analysis.verdict ?? "good_to_know";
   if (itemUnreadable(i)) return "unreadable";
-  return now - savedAt(i.created_at) < JUST_IN_MS ? "just_in" : "waiting";
+  if (i.analysis) return i.analysis.verdict ?? "analysed";
+  return i.working === true ? "working" : "received";
 }
 
 /** Handled by the user: the card is the same size and in the same place, drawn fainter. */
 export const isHandledMark = (m: Mark) => m === "queued" || m === "seen" || m === "not_interested";
+
+/** The label a mark belongs to: the card's light background goes by it. */
+export const labelOf = (m: Mark): Label => (isHandledMark(m) ? "handled" : m === "unreadable" || m === "working" || m === "received" ? m : "analysed");
 
 // ---------------------------------------------------------------- line 1: the title
 
@@ -94,37 +104,39 @@ export function isStandInTitle(i: Pick<Item, "title" | "kind" | "site" | "url">,
 /** The key of the sentence a notification names such an item by ("A page you saved"): the same words here. */
 export const untitledKey = (kind: ItemKind) => `one_untitled_${kind}` as const;
 
-// ---------------------------------------------------------------- line 2: what it is about
+// ---------------------------------------------------------------- line 3: what it is about
 
 /** `summary`: the analysis's; `address`: the link without its scheme; `video`: the video is being read; the rest: one sentence by kind. */
 export type Second = { is: "summary" | "address"; text: string } | { is: "video" } | { is: "open_text" | "open_image" | "open_file" };
 
-/** The address as line 2 shows it: no scheme, no slash at the end of a bare host. */
+/** The address as line 3 shows it: no scheme, no slash at the end of a bare host. */
 export const addressOf = (url: string) => url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/^([^/?#]+)\/$/, "$1");
 
 /**
- * Line 2. An analysis that says something: its summary. Otherwise (not analysed, or the analysis says only that the
- * content could not be read) the item says what it is: a link its address, so that thirty links without a title are
- * told apart; text, an image and a file a sentence each. While the item's video is being read, the sentence about that.
+ * Line 3. An analysed item: its summary. Otherwise (not analysed, or could not be analysed) the item says what it is: a
+ * link its address, so that thirty links without a title are told apart; text, an image and a file a sentence each.
+ * While the item's video is being read, the sentence about that. An item labelled "couldn't analyse" follows the same
+ * rule as one not analysed, whatever its analysis holds.
  */
-export function secondOf(i: Pick<Item, "kind" | "url" | "analysis" | "video_state">): Second {
-  const summary = i.analysis && !i.analysis.unavailable ? (i.analysis.summary ?? "").trim() : "";
+export function secondOf(i: Pick<Item, "kind" | "url" | "analysis" | "video_state" | "content_unavailable">): Second {
+  const summary = i.analysis && !itemUnreadable(i) ? (i.analysis.summary ?? "").trim() : "";
   if (summary) return { is: "summary", text: summary };
   if (i.video_state === "reading") return { is: "video" };
   if (i.kind === "link" && i.url) return { is: "address", text: addressOf(i.url) };
   return { is: i.kind === "image" ? "open_image" : i.kind === "file" ? "open_file" : "open_text" };
 }
 
-// ---------------------------------------------------------------- line 3: where from, how long left, when
+// ---------------------------------------------------------------- line 2: where from, how long left, when
 
 /** Fewer days left than this, and the card says so in the site's place. */
 export const EXPIRING_DAYS = 3;
 
 /**
- * What stands beside the mark: the site, or, when fewer than three days are left, the words about the time left
+ * What stands before the time of saving: the site, or, when fewer than three days are left, the words about the time left
  * ("2 days left", "Ends today"). Which words, and when there are none, is `waitingLifeOf`'s (`item-life.ts`), the one
  * place that decides it: kept items and items just saved (nothing decided yet, QA #32) have no days to show, and an
  * item the deep-dive queue holds with no days left does not say "ends today" (web#82). All of those keep the site.
+ * An item without a site (text, an image) has the time alone.
  */
 export type Where = { is: "site"; text: string } | { is: "life"; life: Life } | null;
 

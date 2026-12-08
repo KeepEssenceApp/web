@@ -179,7 +179,7 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
       await expect(card(page, held)).not.toContainText(w.claims);
       await expect(markOf(page, held)).not.toContainText(/\d/);
 
-      await expect(beside(page, free)).toHaveText(`· ${w.lastDay}`);
+      await expect(beside(page, free)).toHaveText(w.lastDay);
       await expect(card(page, free)).not.toContainText(w.inQueue);
       await expect(card(page, free)).not.toContainText(w.zero);
       expect(await fits(page)).toBe(true);
@@ -198,7 +198,7 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
       // One day left and in the queue: the card says the day, beside the mark that says the queue. Before web#245 the
       // row said the days in place of the queue's words; the card has room for both, and the days are still not hidden
       // by the queue.
-      await expect(beside(page, one)).toHaveText(`· ${w.left(1)}`);
+      await expect(beside(page, one)).toHaveText(w.left(1));
       await expect(markOf(page, one)).toHaveText(w.inQueue);
       // Three days and more: the card says nothing about days (web#245: only fewer than three are said on the list).
       for (const id of [three, five]) {

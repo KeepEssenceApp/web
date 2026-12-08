@@ -1,7 +1,11 @@
-// web#245: Today is one list. Every item of today is a card of the same three lines, newest saved first, whatever was
-// done with it; nothing is grouped, nothing is folded away, and the three actions are on the item's own page.
-// The look, the words and the nine gates are KE v2 用户体验's (web#245, 2026-12-08, with the ten points settled in
-// c7514120960); which field each line reads is KE v2 cto's (same issue). The gates are named in the titles below.
+// web#245: Today is one list. Every item of today is a card of the same size, newest saved first, whatever was done
+// with it; nothing is grouped, nothing is folded away, and the three actions are on the item's own page.
+// A card: the title with one label at its right end (received, analysing, analysed with its verdict, couldn't analyse,
+// or how the user handled it); the site and the time of saving; what it is about, two lines high.
+// The look, the words and the gates are KE v2 用户体验's (web#245, 2026-12-08, as re-set that evening in c7515332768,
+// which goes before the earlier comments); which field each part reads is KE v2 cto's (same comment). "Analysing" is
+// the item's own `working` (core#129), which the fake core gives and `/__test/item-working` sets. The gates are named
+// in the titles below.
 // Gate 9 (the pictures, and a walk on a test phone after it is live) is not a case.
 // Synthetic data only: the fake core's `/__test/today-items` makes the list, a save "from elsewhere" is a POST made with
 // the page's own credential, and `/__test/analyse` does what an assistant does.
@@ -17,7 +21,7 @@ type Seed = Record<string, unknown> & { id: string };
 const WORDS = {
   zh: {
     head: (n: number) => `新的在前 · 共 ${n} 条`,
-    mark: { just_in: "刚收到", waiting: "还没解读", unreadable: "没读出来", worth_deep_dive: "值得深挖", good_to_know: "知道就行", skippable: "可以略过", seen: "看过了", not_interested: "不感兴趣", queued: "在深挖队列里" },
+    mark: { received: "已收到", working: "解读中", analysed: "已解读", unreadable: "没能解读", worth_deep_dive: "已解读 · 值得深挖", good_to_know: "已解读 · 知道就行", skippable: "已解读 · 可以略过", seen: "看过了", not_interested: "不感兴趣", queued: "在深挖队列里" },
     untitled: { link: "你存的网页", text: "你存的文字", image: "你存的图片", file: "你存的文件" },
     open: { text: "点开看全文", image: "点开看这张图", file: "点开看这个文件" },
     video: "正在读视频里的话，读好了会接着解读。",
@@ -27,7 +31,7 @@ const WORDS = {
   },
   en: {
     head: (n: number) => `Newest first · ${n} item${n === 1 ? "" : "s"}`,
-    mark: { just_in: "Just in", waiting: "Not analysed yet", unreadable: "Couldn't read", worth_deep_dive: "Worth a deep dive", good_to_know: "Good to know", skippable: "Skippable", seen: "Seen", not_interested: "Not interested", queued: "In the deep-dive queue" },
+    mark: { received: "Received", working: "Analysing", analysed: "Analysed", unreadable: "Couldn't analyse", worth_deep_dive: "Analysed · Worth a deep dive", good_to_know: "Analysed · Good to know", skippable: "Analysed · Skippable", seen: "Seen", not_interested: "Not interested", queued: "In the deep-dive queue" },
     untitled: { link: "A page you saved", text: "Text you saved", image: "An image you saved", file: "A file you saved" },
     open: { text: "Open to read it all", image: "Open to see the image", file: "Open to see the file" },
     video: "Reading what is said in the video. The analysis follows when it is done.",
@@ -39,10 +43,11 @@ const WORDS = {
 /** What the list must not say (gate 8), with the names of the fake's three assistants. */
 const NOT_SAID = /分派|初筛|triage|dispatch|内置助手|阿读|阿深|Built-in assistant/i;
 
-/** One of each: every mark, every kind of line 2, a title that only stands in for one, long titles in both scripts. */
+/** One of each: every label, every kind of line 3, a title that only stands in for one, long titles in both scripts. */
 const mixed = (lang: Lang): Seed[] => [
   { id: "m_new", title: lang === "zh" ? "为什么越来越多的小团队不再开周会" : "Why more small teams have stopped holding a weekly meeting", url: "https://longform.example/essays/no-weekly-meetings", age_ms: 2 * MIN, stage: "saved" },
   { id: "m_wait", title: lang === "zh" ? "一台旧平板改成墨水屏终端的全过程，附接线图和踩过的坑，还有一份很长很长的清单" : "Turning an old tablet into an e-ink terminal, with the wiring diagram and every mistake made on the way", url: "https://makerlog.example/posts/eink-terminal-build", age_ms: 80 * MIN },
+  { id: "m_work", title: lang === "zh" ? "正有人在读的一条" : "The one being read right now", url: "https://slow.example/long-read", age_ms: 100 * MIN, working: true },
   { id: "m_video", title: "video.example", url: "https://video.example/watch?v=8fK2mQx71&t=42s", age_ms: 3 * HOUR, video_state: "reading" },
   { id: "m_text", kind: "text", title: lang === "zh" ? "下周跟物业确认：车位续租要在 15 号之前交表" : "Ask the building manager next week about the parking form", age_ms: 5 * HOUR },
   { id: "m_miss", title: "members.example", url: "https://members.example/article/2291", age_ms: 7 * HOUR, content_unavailable: true, analysis: { unavailable: true } },
@@ -59,8 +64,8 @@ const mixed = (lang: Lang): Seed[] => [
   { id: "m_held", title: "队列压着的一条", url: "https://held.example/one", age_ms: 31 * DAY, queued: true, analysis: { verdict: "worth_deep_dive", summary: "队列压着它不收。" } },
 ];
 const MIXED_MARKS: Record<string, keyof (typeof WORDS)["zh"]["mark"]> = {
-  m_new: "just_in", m_wait: "waiting", m_video: "waiting", m_text: "waiting", m_miss: "unreadable", m_image: "waiting", m_file: "waiting", m_worth: "worth_deep_dive", m_know: "good_to_know",
-  m_seen: "seen", m_skip: "skippable", m_queue: "queued", m_no: "not_interested", m_two: "waiting", m_last: "waiting", m_held: "queued",
+  m_new: "received", m_wait: "received", m_work: "working", m_video: "received", m_text: "received", m_miss: "unreadable", m_image: "received", m_file: "received", m_worth: "worth_deep_dive", m_know: "good_to_know",
+  m_seen: "seen", m_skip: "skippable", m_queue: "queued", m_no: "not_interested", m_two: "received", m_last: "received", m_held: "queued",
 };
 /** Gate 1: thirty items and no analysis at all; among them links without a title, pages nothing was fetched of, text, images, files. */
 const noneAnalysed = (): Seed[] =>
@@ -82,7 +87,10 @@ const list = (page: Page) => page.locator('.page.today [data-part="list"]');
 const cards = (page: Page) => list(page).locator("li.today-row");
 const card = (page: Page, id: string) => list(page).locator(`li.today-row[data-item="${id}"]`);
 const ids = (page: Page) => cards(page).evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.item));
-const line = (c: Locator, n: 1 | 2 | 3) => c.locator(`.tcard-${n}`);
+/** Line 1: the title and the label. Line 2: the site and the time. Line 3: what it is about. */
+const LINES = { 1: ".tcard-1", 2: ".tcard-meta", 3: ".tcard-about" } as const;
+const line = (c: Locator, n: 1 | 2 | 3) => c.locator(LINES[n]);
+const NOT_ANALYSED = (id: string) => MIXED_MARKS[id] === "received" || MIXED_MARKS[id] === "working";
 const markOf = (c: Locator) => c.getByTestId("mark");
 const auth = async (page: Page) => ({ Authorization: `Bearer ${await credentialOf(page)}` });
 async function saveElsewhere(page: Page, request: APIRequestContext, title: string) {
@@ -123,7 +131,7 @@ for (const lang of ["zh", "en"] as const) {
   test.describe(`web#245 (${lang})`, () => {
     test.use({ locale: lang === "zh" ? "zh-CN" : "en-US" });
 
-    test("gates 3 and 5: one of every mark: each card is three lines with words in each, all the same height, each mark its words, and the line above says how many", async ({ page, request }) => {
+    test("gates 3 and 5: one of every label: each card is its three lines with words in each, all the same height, each label its words at the right end of line 1 and never cut, and the line above says how many", async ({ page, request }) => {
       const items = mixed(lang);
       await seed(request, lang, items);
       await closeInstallCard(page);
@@ -139,13 +147,27 @@ for (const lang of ["zh", "en"] as const) {
         const c = card(page, it.id);
         await expect(c).toHaveAttribute("data-mark", MIXED_MARKS[it.id]);
         await expect(markOf(c)).toHaveText(w.mark[MIXED_MARKS[it.id]]);
-        // Each of the three lines says something, and stays one line: what does not fit is cut with an ellipsis.
-        for (const n of [1, 2, 3] as const) {
-          await expect(line(c, n)).not.toHaveText(/^\s*$/);
-          expect(await line(c, n).evaluate((el) => getComputedStyle(el).whiteSpace), `${it.id} line ${n}`).toBe("nowrap");
-        }
+        // Each of the three lines says something.
+        for (const n of [1, 2, 3] as const) await expect(line(c, n)).not.toHaveText(/^\s*$/);
+        const laid = await c.evaluate((el) => {
+          const q = (sel: string) => el.querySelector(sel) as HTMLElement;
+          const title = q(".tcard-title"), label = q(".tlabel"), meta = q(".tcard-meta"), about = q(".tcard-about"), link = q("a.tcard");
+          const r = (n: Element) => n.getBoundingClientRect();
+          return {
+            titleOneLine: getComputedStyle(title).whiteSpace === "nowrap" && r(title).height <= 26,
+            metaOneLine: getComputedStyle(meta).whiteSpace === "nowrap" && r(meta).height <= 22,
+            // Line 3 keeps two lines' height whether it fills them or not, and shows no third.
+            aboutHeight: r(about).height, aboutLine: parseFloat(getComputedStyle(about).lineHeight),
+            // The label is whole, inside the card, at the right end of line 1, on the title's line.
+            labelWhole: label.scrollWidth <= label.clientWidth && r(label).right <= r(link).right - 8 && r(label).left >= r(title).right,
+            labelOnLine1: r(label).top >= r(q(".tcard-1")).top - 1 && r(label).bottom <= r(q(".tcard-1")).bottom + 1,
+            order: r(q(".tcard-1")).bottom <= r(meta).top + 1 && r(meta).bottom <= r(about).top + 1,
+          };
+        });
+        expect(laid, it.id).toMatchObject({ titleOneLine: true, metaOneLine: true, labelWhole: true, labelOnLine1: true, order: true });
+        expect(laid.aboutHeight, it.id).toBe(2 * laid.aboutLine);
       }
-      // The long titles are cut, not wrapped.
+      // The long titles are cut, not wrapped: the title gives way to the label.
       expect(await card(page, "m_wait").locator(".tcard-title").evaluate((el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === "ellipsis")).toBe(true);
       // The old page is gone: no groups, no large card, no folded line, no button on the list.
       await expect(page.locator(".page.today .card.analysis, .page.today li.waiting, .page.today details, .page.today [data-part='waiting'], .page.today [data-part='handled'], .page.today [data-part='unreadable']")).toHaveCount(0);
@@ -154,38 +176,42 @@ for (const lang of ["zh", "en"] as const) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     });
 
-    test("the three lines: a title that only stands in for one is said as a notification says it; line 2 is the summary, the address, or one sentence by kind; line 3 is the mark, the site or the days left, and when", async ({ page, request }) => {
+    test("the three lines: a title that only stands in for one is said as a notification says it; line 2 is the site (or the days left) and when, the time alone for an item without a site; line 3 is the summary, the address, or one sentence by kind", async ({ page, request }) => {
       await seed(request, lang, mixed(lang));
       await closeInstallCard(page);
       await signIn(page);
-      await expect(cards(page)).toHaveCount(16);
+      await expect(cards(page)).toHaveCount(17);
       // Line 1.
       await expect(card(page, "m_video").locator(".tcard-title")).toHaveText(w.untitled.link);
       await expect(card(page, "m_miss").locator(".tcard-title")).toHaveText(w.untitled.link);
       await expect(card(page, "m_image").locator(".tcard-title")).toHaveText(w.untitled.image);
       await expect(card(page, "m_file").locator(".tcard-title")).toHaveText(w.untitled.file);
       await expect(card(page, "m_know").locator(".tcard-title")).toHaveText("某手机系统下个月的更新里有什么");
-      // Line 2.
-      await expect(line(card(page, "m_know"), 2)).toHaveText("主要是界面小改动和两处隐私开关。");
-      await expect(line(card(page, "m_new"), 2)).toHaveText("longform.example/essays/no-weekly-meetings");
-      await expect(line(card(page, "m_video"), 2)).toHaveText(w.video);
-      await expect(line(card(page, "m_text"), 2)).toHaveText(w.open.text);
-      await expect(line(card(page, "m_image"), 2)).toHaveText(w.open.image);
-      await expect(line(card(page, "m_file"), 2)).toHaveText(w.open.file);
-      // Could not be read: the address, not the sentence every such card would share.
-      await expect(line(card(page, "m_miss"), 2)).toHaveText("members.example/article/2291");
+      // Line 3.
+      await expect(line(card(page, "m_know"), 3)).toHaveText("主要是界面小改动和两处隐私开关。");
+      await expect(line(card(page, "m_new"), 3)).toHaveText("longform.example/essays/no-weekly-meetings");
+      await expect(line(card(page, "m_work"), 3)).toHaveText("slow.example/long-read");
+      await expect(line(card(page, "m_video"), 3)).toHaveText(w.video);
+      await expect(line(card(page, "m_text"), 3)).toHaveText(w.open.text);
+      await expect(line(card(page, "m_image"), 3)).toHaveText(w.open.image);
+      await expect(line(card(page, "m_file"), 3)).toHaveText(w.open.file);
+      // Could not be analysed: the address, not the sentence every such card would share.
+      await expect(line(card(page, "m_miss"), 3)).toHaveText("members.example/article/2291");
       // Handled cards keep their summary.
-      await expect(line(card(page, "m_seen"), 2)).toHaveText("全程 11 公里，中段没有补水点。");
-      // Line 3: the site; text, images and files have none.
-      await expect(card(page, "m_new").locator(".tcard-where")).toHaveText("· longform.example");
-      await expect(card(page, "m_text").locator(".tcard-where")).toHaveCount(0);
-      await expect(card(page, "m_image").locator(".tcard-where")).toHaveCount(0);
+      await expect(line(card(page, "m_seen"), 3)).toHaveText("全程 11 公里，中段没有补水点。");
+      // Line 2: the site, then the time. Text, images and files have no site: the time alone, with no dot before it.
+      await expect(card(page, "m_new").locator(".tcard-where")).toHaveText("longform.example");
+      await expect(line(card(page, "m_new"), 2)).toHaveText(`longform.example·${w.minutes(2)}`);
+      for (const id of ["m_text", "m_image", "m_file"]) {
+        await expect(card(page, id).locator(".tcard-where")).toHaveCount(0);
+        await expect(line(card(page, id), 2)).toHaveText(await card(page, id).locator(".tcard-when").innerText());
+      }
       // Fewer than three days left: the days stand in the site's place; on the last day, "ends today".
-      await expect(card(page, "m_two").locator(".tcard-where")).toHaveText(`· ${w.daysLeft(2)}`);
-      await expect(card(page, "m_last").locator(".tcard-where")).toHaveText(`· ${w.lastDay}`);
+      await expect(card(page, "m_two").locator(".tcard-where")).toHaveText(w.daysLeft(2));
+      await expect(card(page, "m_last").locator(".tcard-where")).toHaveText(w.lastDay);
       // In the deep-dive queue with no days left: the queue holds it, so the site as usual (web#82).
-      await expect(card(page, "m_held").locator(".tcard-where")).toHaveText("· held.example");
-      await expect(card(page, "m_worth").locator(".tcard-where")).toHaveText("· devnotes.example");
+      await expect(card(page, "m_held").locator(".tcard-where")).toHaveText("held.example");
+      await expect(card(page, "m_worth").locator(".tcard-where")).toHaveText("devnotes.example");
       // When: minutes within the hour; the date for what is days old. "Today" and "yesterday" depend on the hour the
       // case runs at, so those two cards are held to one of the two forms; `tests/today-list.test.ts` has the exact turns.
       await expect(card(page, "m_new").locator(".tcard-when")).toHaveText(w.minutes(2));
@@ -200,38 +226,39 @@ for (const lang of ["zh", "en"] as const) {
       await seed(request, lang, [...mixed(lang), ...noneAnalysed()]);
       await closeInstallCard(page);
       await signIn(page);
-      await expect(cards(page)).toHaveCount(46);
+      await expect(cards(page)).toHaveCount(47);
       const said = await list(page).innerText();
       expect(said).not.toMatch(NOT_SAID);
       // The names are the fake's, and the page does know them: the status line above may say one (not in this gate).
       expect((await page.request.get("/v1/assistants", { headers: await auth(page) }).then((r) => r.text()))).toMatch(/内置助手/);
     });
 
-    test("gate 1: thirty items and not one analysed: every card has its three lines, none is empty, none is larger, and thirty links without a title are told apart by their address", async ({ page, request }) => {
+    test("gate 1: thirty items and not one analysed: every card has its three lines, none is empty, none is larger, every label says received or couldn't analyse, and thirty links without a title are told apart by their address", async ({ page, request }) => {
       const items = noneAnalysed();
       await seed(request, lang, items);
       await closeInstallCard(page);
       await signIn(page);
       await expect(cards(page)).toHaveCount(30);
       await expect(page.getByTestId("today-list-head")).toHaveText(w.head(30));
-      const lines = await cards(page).evaluateAll((els) => els.map((el) => [1, 2, 3].map((n) => (el.querySelector(`.tcard-${n}`) as HTMLElement).innerText.trim())));
+      const lines = await cards(page).evaluateAll((els, sels) => els.map((el) => sels.map((sel) => (el.querySelector(sel) as HTMLElement).innerText.trim())), Object.values(LINES));
       for (const [n, three] of lines.entries()) for (const text of three) expect(text, `card ${n}`).not.toBe("");
       const hs = await heights(page);
       expect(Math.max(...hs) - Math.min(...hs)).toBeLessThanOrEqual(1);
-      // The first is the one saved last, and it alone is "just in"; the pages nothing was fetched of say so; the rest wait.
+      // The first is the one saved last. The pages nothing was fetched of say so; the rest are "received", every one:
+      // nobody holds any of them, so not one says "analysing" and nothing on the page moves.
       expect(await ids(page)).toEqual(items.map((i) => i.id));
-      await expect(card(page, "n_00")).toHaveAttribute("data-mark", "just_in");
-      await expect(list(page).locator('li[data-mark="just_in"]')).toHaveCount(1);
+      await expect(card(page, "n_00")).toHaveAttribute("data-mark", "received");
       await expect(list(page).locator('li[data-mark="unreadable"]')).toHaveCount(5);
-      await expect(list(page).locator('li[data-mark="waiting"]')).toHaveCount(24);
+      await expect(list(page).locator('li[data-mark="received"]')).toHaveCount(25);
+      await expect(list(page).locator('li[data-mark="working"], .tlabel-run')).toHaveCount(0);
       // The five links without a title carry one name and five addresses.
       const untitled = list(page).locator("li.today-row").filter({ has: page.locator(".tcard-title", { hasText: new RegExp(`^${w.untitled.link}$`) }) });
       await expect(untitled).toHaveCount(10);
-      const second = await untitled.locator(".tcard-2").allInnerTexts();
+      const second = await untitled.locator(".tcard-about").allInnerTexts();
       expect(new Set(second).size).toBe(10);
     });
 
-    test("gate 4: an analysis lands and a card is marked: each card changes its mark where it stands, the order is the same, and the page was not loaded again", async ({ page, request }) => {
+    test("gate 4: an analysis lands and a card is marked: each card changes its label where it stands, the order is the same, and the page was not loaded again", async ({ page, request }) => {
       await page.clock.install();
       const items = mixed(lang);
       await seed(request, lang, items);
@@ -246,7 +273,7 @@ for (const lang of ["zh", "en"] as const) {
       await page.clock.fastForward(16_000);
       await expect(card(page, "m_text")).toHaveAttribute("data-mark", "good_to_know");
       await expect(markOf(card(page, "m_text"))).toHaveText(w.mark.good_to_know);
-      await expect(line(card(page, "m_text"), 2)).toHaveText("这是一份刚交回的解读，内容是编的。");
+      await expect(line(card(page, "m_text"), 3)).toHaveText("这是一份刚交回的解读，内容是编的。");
       expect(await ids(page)).toEqual(before);
       // The same when the mark is the user's, set from another device.
       const headers = await auth(page);
@@ -258,9 +285,9 @@ for (const lang of ["zh", "en"] as const) {
       expect(await stamped(page)).toBe(true);
     });
 
-    test("gate 6: Today is open, an item is saved from elsewhere, the page comes back to the front: it is the first card and says “just in”, and the page was not loaded again", async ({ page, request }) => {
+    test("gate 6: Today is open, an item is saved from elsewhere, the page comes back to the front: it is the first card and says “received”; taken up for reading, it says “analysing” in the same place; and the page was not loaded again", async ({ page, request }) => {
       await page.clock.install();
-      await seed(request, lang, mixed(lang).filter((i) => MIXED_MARKS[i.id] !== "waiting" && MIXED_MARKS[i.id] !== "just_in"));
+      await seed(request, lang, mixed(lang).filter((i) => !NOT_ANALYSED(i.id)));
       await closeInstallCard(page);
       await signIn(page);
       await expect(cards(page)).toHaveCount(8);
@@ -272,13 +299,30 @@ for (const lang of ["zh", "en"] as const) {
       await expect(cards(page)).toHaveCount(9);
       expect((await ids(page))[0]).toBe(id);
       await expect(card(page, id).locator(".tcard-title")).toHaveText(title);
-      await expect(markOf(card(page, id))).toHaveText(w.mark.just_in);
+      await expect(markOf(card(page, id))).toHaveText(w.mark.received);
+      await expect(card(page, id).locator(".tlabel-run")).toHaveCount(0);
       await expect(card(page, id).locator(".tcard-when")).toHaveText(w.justNow);
       await expect(page.getByTestId("today-list-head")).toHaveText(w.head(9));
-      // Ten minutes on it is "not analysed yet", in the same place, with no read of the list needed for it.
+      // Ten minutes on nobody has taken it: still "received". Time alone never makes it "analysing".
       await page.clock.fastForward(10 * MIN + 30_000);
-      await expect(markOf(card(page, id))).toHaveText(w.mark.waiting);
+      await expect(markOf(card(page, id))).toHaveText(w.mark.received);
       await expect(card(page, id).locator(".tcard-when")).toHaveText(w.minutes(10));
+      // It is taken up for reading: the page's own quiet ask finds that, and the label says so with its moving mark.
+      expect((await request.post("/__test/item-working", { data: { id, working: true } })).ok()).toBe(true);
+      await page.clock.fastForward(16_000);
+      await expect(card(page, id)).toHaveAttribute("data-mark", "working");
+      await expect(markOf(card(page, id))).toHaveText(w.mark.working);
+      await expect(card(page, id).locator(".tlabel-run")).toHaveCount(1);
+      // Let go of without an analysis: "received" again.
+      expect((await request.post("/__test/item-working", { data: { id, working: false } })).ok()).toBe(true);
+      await page.clock.fastForward(16_000);
+      await expect(markOf(card(page, id))).toHaveText(w.mark.received);
+      // Taken again and the analysis handed in: "analysed", with its verdict.
+      expect((await request.post("/__test/item-working", { data: { id, working: true } })).ok()).toBe(true);
+      expect((await request.post("/__test/analyse", { data: { item_id: id } })).ok()).toBe(true);
+      await page.clock.fastForward(16_000);
+      await expect(markOf(card(page, id))).toHaveText(w.mark.good_to_know);
+      await expect(card(page, id).locator(".tlabel-run")).toHaveCount(0);
       expect((await ids(page))[0]).toBe(id);
       expect(await stamped(page)).toBe(true);
     });
@@ -293,13 +337,52 @@ for (const lang of ["zh", "en"] as const) {
       await expect(list(page).locator("li.today-row[data-handled]")).toHaveCount(4);
       // Fainter is the third grey, not opacity: the words keep their contrast.
       expect(await card(page, "m_seen").evaluate((el) => [el, ...el.querySelectorAll("*")].every((n) => getComputedStyle(n).opacity === "1"))).toBe(true);
-      expect(await card(page, "m_seen").locator(".tcard-1").evaluate((el) => getComputedStyle(el).fontWeight)).toBe("400");
+      expect(await card(page, "m_seen").locator(".tcard-title").evaluate((el) => getComputedStyle(el).fontWeight)).toBe("400");
+    });
+
+    test("“analysing” is the item's own field and nothing else: a core that does not send it has every item not analysed as “received”, whatever its stage and whoever it was given to", async ({ page, request }) => {
+      await seed(request, lang, mixed(lang));
+      await closeInstallCard(page);
+      // The core before core#129: the same answers without the field.
+      await page.route(/\/v1\/items(\?|$)/, async (route) => {
+        if (route.request().method() !== "GET") return route.continue();
+        const answer = await route.fetch();
+        const body = await answer.json();
+        for (const it of body.items ?? []) delete it.working;
+        await route.fulfill({ response: answer, json: body });
+      });
+      await signIn(page);
+      await expect(cards(page)).toHaveCount(17);
+      for (const it of mixed(lang).filter((i) => NOT_ANALYSED(i.id))) {
+        await expect(card(page, it.id)).toHaveAttribute("data-mark", "received");
+        await expect(markOf(card(page, it.id))).toHaveText(w.mark.received);
+      }
+      await expect(list(page).locator(".tlabel-run")).toHaveCount(0);
+      // The fake's status line says an assistant is at work meanwhile; the cards do not follow it.
+      await expect(markOf(card(page, "m_know"))).toHaveText(w.mark.good_to_know);
+    });
+
+    test("an analysis without a verdict says analysed and no more; nothing fetched goes before an analysis that says something", async ({ page, request }) => {
+      await seed(request, lang, [
+        { id: "v_none", title: "A", url: "https://a.example/1", age_ms: HOUR, analysis: { verdict: null, summary: "一句概述。" } },
+        { id: "v_both", title: "B", url: "https://b.example/2", age_ms: 2 * HOUR, content_unavailable: true, analysis: { verdict: "worth_deep_dive", summary: "另一句概述。" } },
+      ]);
+      await closeInstallCard(page);
+      await signIn(page);
+      await expect(cards(page)).toHaveCount(2);
+      await expect(card(page, "v_none")).toHaveAttribute("data-mark", "analysed");
+      await expect(markOf(card(page, "v_none"))).toHaveText(w.mark.analysed);
+      await expect(line(card(page, "v_none"), 3)).toHaveText("一句概述。");
+      await expect(card(page, "v_both")).toHaveAttribute("data-mark", "unreadable");
+      await expect(markOf(card(page, "v_both"))).toHaveText(w.mark.unreadable);
+      await expect(line(card(page, "v_both"), 3)).toHaveText("b.example/2");
     });
   });
 }
 
-test.describe("web#245 on a phone, 390×844", () => {
-  test.use({ viewport: { width: 390, height: 844 } });
+for (const [width, height] of [[390, 844], [360, 800]] as const) {
+  test.describe(`web#245 on a phone, gate 2 at ${width}×${height}`, () => {
+  test.use({ viewport: { width, height } });
   test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's screen and its touch"));
 
   test("gate 2, no install card: the first screen holds at least four whole cards, with the line about the last save above them, and the first is the one saved last", async ({ page, request }) => {
@@ -307,7 +390,7 @@ test.describe("web#245 on a phone, 390×844", () => {
     expect((await request.post("/__test/last-save", { data: { last_save: { result: "saved", kind: "link" }, ago_ms: 2 * MIN } })).ok()).toBe(true);
     await closeInstallCard(page);
     await signIn(page);
-    await expect(cards(page)).toHaveCount(16);
+    await expect(cards(page)).toHaveCount(17);
     await expect(page.getByTestId("last-save")).toBeVisible();
     await expect(page.getByTestId("install-card")).toHaveCount(0);
     expect(await page.evaluate(() => scrollY)).toBe(0);
@@ -320,7 +403,7 @@ test.describe("web#245 on a phone, 390×844", () => {
     await seed(request, "zh", mixed("zh"));
     expect((await request.post("/__test/last-save", { data: { last_save: { result: "saved", kind: "link" }, ago_ms: 2 * MIN } })).ok()).toBe(true);
     await signIn(page);
-    await expect(cards(page)).toHaveCount(16);
+    await expect(cards(page)).toHaveCount(17);
     const install = page.getByTestId("install-card");
     await expect(install).toHaveCount(1);
     expect(await wholeOnScreen(page)).toBeGreaterThanOrEqual(4);
@@ -329,6 +412,12 @@ test.describe("web#245 on a phone, 390×844", () => {
     const tops = await page.evaluate(() => [document.querySelector('.page.today [data-part="list"]')!.getBoundingClientRect().bottom, document.querySelector('[data-testid="install-card"]')!.getBoundingClientRect().top]);
     expect(tops[1]).toBeGreaterThanOrEqual(tops[0]);
   });
+  });
+}
+
+test.describe("web#245 on a phone, 390×844", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's screen and its touch"));
 
   test("an empty list: the install card and the sentence of an empty list are where they were, the card first", async ({ page, request }) => {
     await seed(request, "zh", []);
@@ -344,7 +433,7 @@ test.describe("web#245 on a phone, 390×844", () => {
     await seed(request, "zh", mixed("zh"));
     await closeInstallCard(page);
     await signIn(page);
-    await expect(cards(page)).toHaveCount(16);
+    await expect(cards(page)).toHaveCount(17);
     // Every point of the card belongs to its one link.
     const hit = await card(page, "m_know").evaluate((el) => {
       // Brought to the upper part of the screen, clear of the bar the two ways to save are on.
@@ -355,17 +444,17 @@ test.describe("web#245 on a phone, 390×844", () => {
     });
     expect(hit.height).toBeGreaterThanOrEqual(44);
     expect(hit.all).toBe(true);
-    // Pressed at its far right end, on the time.
-    await card(page, "m_know").locator(".tcard-when").tap();
+    // Pressed at its far right end, on the label.
+    await markOf(card(page, "m_know")).tap();
     await expect(page).toHaveURL(/\/item\/m_know$/);
     for (const name of ["深挖", "不感兴趣", "看过了"]) await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
   });
 
-  test("a swipe is as before on a card with an analysis nobody handled: left is not interested, right is the deep-dive queue; the card stays where it is and only its mark changes, and the sentence names no group", async ({ page, request }) => {
+  test("a swipe is as before on a card with an analysis nobody handled: left is not interested, right is the deep-dive queue; the card stays where it is and only its label changes, and the sentence names no group", async ({ page, request }) => {
     await seed(request, "zh", mixed("zh"));
     await closeInstallCard(page);
     await signIn(page);
-    await expect(cards(page)).toHaveCount(16);
+    await expect(cards(page)).toHaveCount(17);
     const before = await ids(page);
     await swipe(page, 'li.today-row[data-item="m_skip"] .swipe-top', -160);
     await expect(card(page, "m_skip")).toHaveAttribute("data-mark", "not_interested");
@@ -413,12 +502,12 @@ test.describe("web#245 beside the panel (a wide screen)", () => {
   test("a card pressed opens the item in the panel beside the list, and the card is the marked one", async ({ page, request }) => {
     await seed(request, "zh", mixed("zh"));
     await signIn(page);
-    await expect(cards(page)).toHaveCount(16);
-    await card(page, "m_know").locator(".tcard-2").click();
+    await expect(cards(page)).toHaveCount(17);
+    await card(page, "m_know").locator(".tcard-about").click();
     await expect(page).toHaveURL(/\/item\/m_know$/);
     await expect(page.getByTestId("panel").getByRole("button", { name: "看过了", exact: true })).toBeVisible();
     await expect(card(page, "m_know").locator("a.tcard")).toHaveAttribute("aria-current", "true");
-    await expect(cards(page)).toHaveCount(16);
+    await expect(cards(page)).toHaveCount(17);
     // The down key goes to the next card of the one list, whatever its mark.
     await page.keyboard.press("ArrowDown");
     await expect(page).toHaveURL(/\/item\/m_seen$/);
@@ -426,7 +515,7 @@ test.describe("web#245 beside the panel (a wide screen)", () => {
   });
 
   test("gate 4: “Seen” pressed in the panel: the card beside it changes its mark at that moment and does not go back to the old one while the core has not answered, though the list is read meanwhile", async ({ page, request }) => {
-    await seed(request, "zh", mixed("zh").filter((i) => MIXED_MARKS[i.id] !== "waiting" && MIXED_MARKS[i.id] !== "just_in"));
+    await seed(request, "zh", mixed("zh").filter((i) => !NOT_ANALYSED(i.id)));
     await signIn(page, "/item/m_know");
     await expect(cards(page)).toHaveCount(8);
     await expect(card(page, "m_know")).toHaveAttribute("data-mark", "good_to_know");
@@ -461,24 +550,27 @@ test.describe("web#245 beside the panel (a wide screen)", () => {
   });
 });
 
-// Gate 5: read in grey, each mark is still told from the others, and the words keep 4.5:1 against what is behind them.
+// Gate 5: every label has words; read in grey the four are still told apart by more than their words (an outline, a
+// turning mark, a fill, a dashed outline) and the handled ones by their tick and words; every word keeps 4.5:1 against
+// what is behind it.
 for (const scheme of ["light", "dark"] as const) {
-  test(`gate 5 (${scheme}): the seven marks differ in shape or in lightness, not only in hue, and every line of every card has a contrast of 4.5:1 or more`, async ({ page, request }) => {
+  test(`gate 5 (${scheme}): the four labels and the three handled ones each have words and differ in grey, not only in hue; the card's background comes from the page's own colours; and every line of every card has a contrast of 4.5:1 or more`, async ({ page, request }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await seed(request, "zh", mixed("zh"));
     await closeInstallCard(page);
     await signIn(page);
-    await expect(cards(page)).toHaveCount(16);
+    await expect(cards(page)).toHaveCount(17);
     const read = await cards(page).evaluateAll((els) => {
       const rgb = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number);
       const lum = (c: number[]) => {
         const [r, g, b] = c.slice(0, 3).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
         return 0.2126 * r + 0.7152 * g + 0.0722 * b;
       };
+      const clear = (c: string) => rgb(c).length === 4 && rgb(c)[3] === 0;
       const solid = (el: Element): number[] => {
         for (let n: Element | null = el; n; n = n.parentElement) {
-          const c = rgb(getComputedStyle(n).backgroundColor);
-          if (c.length === 3 || (c.length === 4 && c[3] === 1)) return c;
+          const c = getComputedStyle(n).backgroundColor;
+          if (!clear(c)) return rgb(c);
         }
         return [255, 255, 255];
       };
@@ -486,29 +578,70 @@ for (const scheme of ["light", "dark"] as const) {
         const a = lum(rgb(getComputedStyle(el).color)), b = lum(solid(el));
         return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
       };
-      // A colour as grey: its lightness, in ten steps.
-      const grey = (c: string) => (rgb(c).length === 4 && rgb(c)[3] === 0 ? "none" : String(Math.round(lum(rgb(c)) * 10)));
+      const token = (name: string) => {
+        const probe = document.createElement("i");
+        probe.style.backgroundColor = `var(${name})`;
+        document.body.append(probe);
+        const c = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return c;
+      };
+      const allowed = ["--ke-bg", "--ke-card", "--ke-quiet"].map(token);
       return els.map((el) => {
-        const dot = el.querySelector(".mark-dot")!, s = getComputedStyle(dot), tick = getComputedStyle(dot, "::before").content;
+        const label = el.querySelector(".tlabel") as HTMLElement, s = getComputedStyle(label), tick = el.querySelector(".tlabel-done");
+        const bg = getComputedStyle(el.querySelector("a.tcard")!).backgroundColor;
         return {
           mark: (el as HTMLElement).dataset.mark!,
+          label: (el as HTMLElement).dataset.label!,
           handled: el.hasAttribute("data-handled"),
-          words: (el.querySelector(".mark") as HTMLElement).innerText.trim(),
-          // The shape: a tick, a struck or half-filled ring (a gradient), a ring (no fill), or a full dot of some lightness.
-          shape: tick !== "none" && tick !== "normal" ? "tick" : s.backgroundImage !== "none" ? `gradient:${s.backgroundImage.replace(/rgba?\([^)]*\)/g, "c")}` : `fill:${grey(s.backgroundColor)}:ring:${grey(s.borderTopColor)}`,
-          contrast: [".tcard-title", ".tcard-2", ".mark", ".tcard-when", ".tcard-where"].map((q) => el.querySelector(q)).filter((n): n is Element => !!n).map(ratio),
+          words: label.innerText.trim(),
+          // How the label looks with the hue taken away: its outline's style, whether it is filled, the turning mark, the tick.
+          look: [clear(s.borderTopColor) ? "no-outline" : s.borderTopStyle, clear(s.backgroundColor) ? "empty" : "filled", el.querySelector(".tlabel-run") ? "turning" : "", tick && getComputedStyle(tick, "::before").content !== "none" ? "tick" : ""].join(":"),
+          ownBackground: clear(bg) || allowed.includes(bg),
+          contrast: [".tcard-title", ".tcard-about", ".tlabel", ".tcard-when", ".tcard-where"].map((q) => el.querySelector(q)).filter((n): n is Element => !!n).map(ratio),
         };
       });
     });
-    // Words on every mark.
+    // Words on every label, and no two kinds of label say the same.
     for (const c of read) expect(c.words, c.mark).not.toBe("");
-    // The six marks of items nobody handled are six shapes; the handled ones are a tick, told apart by their words.
-    const open = new Map(read.filter((c) => !c.handled).map((c) => [c.mark, c.shape]));
-    expect([...open.keys()].sort()).toEqual(["good_to_know", "just_in", "skippable", "unreadable", "waiting", "worth_deep_dive"]);
-    expect(new Set(open.values()).size).toBe(6);
-    for (const c of read.filter((c) => c.handled)) expect(c.shape, c.mark).toBe("tick");
+    const wordsOf = new Map(read.map((c) => [c.mark, c.words]));
+    expect([...wordsOf.keys()].sort()).toEqual(["good_to_know", "not_interested", "queued", "received", "seen", "skippable", "unreadable", "working", "worth_deep_dive"]);
+    expect(new Set(wordsOf.values()).size).toBe(wordsOf.size);
+    // The four labels are four looks without colour.
+    const looks = new Map(read.filter((c) => !c.handled && c.mark !== "worth_deep_dive" && c.mark !== "skippable").map((c) => [c.label, c.look]));
+    expect([...looks.keys()].sort()).toEqual(["analysed", "received", "unreadable", "working"]);
+    expect(new Set(looks.values()).size).toBe(4);
+    expect(looks.get("working")).toContain("turning");
+    // The handled ones: a tick, no outline, told apart by their words.
+    for (const c of read.filter((c) => c.handled)) expect(c.look, c.mark).toBe("no-outline:empty::tick");
     expect(new Set(read.filter((c) => c.handled).map((c) => c.words)).size).toBe(3);
-    // 4.5:1 for the title, line 2, the mark's words, the site and the time, on every card.
+    // No colour of the card's own: its background is the page's, the card's or the quiet grey.
+    for (const c of read) expect(c.ownBackground, c.mark).toBe(true);
+    // 4.5:1 for the title, line 3, the label's words, the site and the time, on every card.
     for (const c of read) for (const r of c.contrast) expect(r, `${c.mark}: ${c.contrast.map((x) => x.toFixed(2)).join(" ")}`).toBeGreaterThanOrEqual(4.5);
+  });
+}
+
+// New with c7515332768: the mark on “analysing” moves, and stands still when the system asks for less motion; the words stay.
+for (const motion of ["no-preference", "reduce"] as const) {
+  test(`the moving mark of “analysing”, with the system's reduce-motion ${motion === "reduce" ? "on: it is still, and the words are there" : "off: it turns without end"}`, async ({ page, request }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    await seed(request, "zh", mixed("zh"));
+    await closeInstallCard(page);
+    await signIn(page);
+    await expect(cards(page)).toHaveCount(17);
+    const c = card(page, "m_work");
+    await expect(markOf(c)).toHaveText(WORDS.zh.mark.working);
+    const run = c.locator(".tlabel-run");
+    await expect(run).toBeVisible();
+    const moves = await run.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { name: s.animationName, count: s.animationIterationCount, running: el.getAnimations().length };
+    });
+    if (motion === "reduce") expect(moves).toEqual({ name: "none", count: expect.any(String), running: 0 });
+    else expect(moves).toEqual({ name: "ke-turn", count: "infinite", running: 1 });
+    // It is the only thing on the list that moves, and only this card has it.
+    await expect(list(page).locator(".tlabel-run")).toHaveCount(1);
+    expect(await list(page).evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(motion === "reduce" ? 0 : 1);
   });
 }

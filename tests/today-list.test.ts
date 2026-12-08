@@ -1,8 +1,8 @@
-// web#245: Today is one list of like cards, newest saved first. What a card says (its mark, its three lines) and where
+// web#245: Today is one list of like cards, newest saved first. What a card says (its label, its three lines) and where
 // it stands is decided in `src/today-list.ts`; every case is gone through here, without a browser. What the page draws
 // with it (the heights, the first screen, the colours, the swipe, coming back) is in `e2e/web-245.spec.ts`.
 import { describe, expect, it } from "vitest";
-import { JUST_IN_MS, addressOf, bySaved, isHandledMark, isStandInTitle, markOf, secondOf, todayList, untitledKey, whenOf, whereOf, withPending, type Mark } from "../src/today-list";
+import { addressOf, bySaved, isHandledMark, isStandInTitle, labelOf, markOf, secondOf, todayList, untitledKey, whenOf, whereOf, withPending, type Mark } from "../src/today-list";
 import type { Analysis, Item } from "../src/types";
 import { read } from "./helpers";
 
@@ -48,46 +48,60 @@ describe("gate 4: the order is the moment of saving and nothing else", () => {
   });
 });
 
-describe("the mark: one for every item, and which one when several things are true", () => {
-  const mark = (more: Partial<Item>) => markOf(item("i", more), NOW);
+describe("the label: one for every item, and which one when several things are true", () => {
+  const mark = (more: Partial<Item>) => markOf(item("i", more));
 
-  it("not analysed: just in for ten minutes, then not analysed yet", () => {
-    expect(mark({ created_at: ago(0) })).toBe("just_in");
-    expect(mark({ created_at: ago(JUST_IN_MS - 1) })).toBe("just_in");
-    expect(mark({ created_at: ago(JUST_IN_MS) })).toBe("waiting");
-    expect(mark({ created_at: ago(3 * DAY) })).toBe("waiting");
-    // Whether it was sorted yet plays no part: the card names no step.
-    expect(mark({ created_at: ago(MIN), stage: "saved" })).toBe("just_in");
-    expect(mark({ created_at: ago(HOUR), stage: "saved" })).toBe("waiting");
-    expect(JUST_IN_MS).toBe(10 * MIN);
+  it("not analysed: received, however long ago it was saved and whether or not it was sorted", () => {
+    expect(mark({ created_at: ago(0) })).toBe("received");
+    expect(mark({ created_at: ago(3 * DAY) })).toBe("received");
+    expect(mark({ created_at: ago(MIN), stage: "saved" })).toBe("received");
+    expect(mark({ created_at: ago(HOUR), stage: "triaged" })).toBe("received");
   });
 
-  it("analysed: the verdict, each of the three", () => {
+  it("being analysed: only when the item's own field says so, never guessed from the stage or from an assistant's name", () => {
+    expect(mark({ working: true })).toBe("working");
+    expect(mark({ working: true, stage: "saved" })).toBe("working");
+    // A core older than the field sends none: received. So does `false`.
+    expect(mark({ working: false, stage: "triaged", dispatch_to: said })).toBe("received");
+    expect(mark({ stage: "triaged", dispatch_to: said, video_state: "reading" })).toBe("received");
+    // Only `true` counts.
+    expect(mark({ working: "yes" as unknown as boolean })).toBe("received");
+    const rule = read("src/today-list.ts");
+    const body = rule.slice(rule.indexOf("export function markOf"), rule.indexOf("export const isHandledMark"));
+    expect(body).not.toMatch(/stage|dispatch_to|video_state/);
+  });
+
+  it("analysed: the verdict, each of the three; an analysis without one is analysed and no more", () => {
     for (const verdict of ["worth_deep_dive", "good_to_know", "skippable"] as const) expect(mark({ analysis: analysis({ verdict }) })).toBe(verdict);
+    expect(mark({ analysis: analysis({ verdict: undefined }) })).toBe("analysed");
   });
 
-  it("could not be read: nothing was fetched, or the analysis says only that", () => {
+  it("could not be analysed: nothing was fetched, or the analysis says only that", () => {
     expect(mark({ content_unavailable: true })).toBe("unreadable");
     expect(mark({ analysis: analysis({ unavailable: true, verdict: undefined }) })).toBe("unreadable");
     expect(mark({ content_unavailable: true, analysis: analysis({ unavailable: true, verdict: undefined }) })).toBe("unreadable");
   });
 
-  it("the order between them: handled, then the verdict, then could not be read, then just in / not analysed yet", () => {
-    // Saved five minutes ago and nothing was fetched: "could not be read", not "just in".
-    expect(mark({ created_at: ago(5 * MIN), content_unavailable: true })).toBe("unreadable");
-    // An analysis that says something goes before "nothing was fetched".
-    expect(mark({ content_unavailable: true, analysis: analysis({ verdict: "worth_deep_dive" }) })).toBe("worth_deep_dive");
+  it("the order between them: handled, could not be analysed, analysed, being analysed, received", () => {
     // Handled goes before everything, the queue first.
     expect(mark({ signal: "seen", analysis: analysis({ verdict: "worth_deep_dive" }) })).toBe("seen");
     expect(mark({ signal: "not_interested", analysis: analysis({ unavailable: true }) })).toBe("not_interested");
+    expect(mark({ signal: "seen", content_unavailable: true })).toBe("seen");
     expect(mark({ in_queue: true, analysis: analysis() })).toBe("queued");
     expect(mark({ in_queue: true, signal: "seen", analysis: analysis() })).toBe("queued");
-    expect(mark({ in_queue: true, created_at: ago(MIN) })).toBe("queued");
+    expect(mark({ in_queue: true, working: true })).toBe("queued");
+    // Nothing was fetched goes before an analysis, whatever the analysis says.
+    expect(mark({ content_unavailable: true, analysis: analysis({ verdict: "worth_deep_dive" }) })).toBe("unreadable");
+    // Could not be analysed goes before being analysed: saved five minutes ago, nothing fetched, an assistant holding it.
+    expect(mark({ created_at: ago(5 * MIN), content_unavailable: true, working: true })).toBe("unreadable");
+    // Analysed goes before being analysed.
+    expect(mark({ analysis: analysis(), working: true })).toBe("good_to_know");
   });
 
-  it("which marks are drawn fainter", () => {
-    const all: Mark[] = ["queued", "seen", "not_interested", "worth_deep_dive", "good_to_know", "skippable", "unreadable", "just_in", "waiting"];
+  it("which label each belongs to, and which are drawn fainter", () => {
+    const all: Mark[] = ["queued", "seen", "not_interested", "unreadable", "worth_deep_dive", "good_to_know", "skippable", "analysed", "working", "received"];
     expect(all.filter(isHandledMark)).toEqual(["queued", "seen", "not_interested"]);
+    expect(all.map(labelOf)).toEqual(["handled", "handled", "handled", "unreadable", "analysed", "analysed", "analysed", "analysed", "working", "received"]);
   });
 });
 
@@ -127,7 +141,7 @@ describe("line 1: a title that only stands in for one is told from a name of the
   });
 });
 
-describe("line 2: never empty", () => {
+describe("line 3: never empty", () => {
   it("an analysis that says something: its summary", () => {
     expect(secondOf(item("i", { url: "https://a.example/x", analysis: analysis({ summary: " 比较了三种做法。 " }) }))).toEqual({ is: "summary", text: "比较了三种做法。" });
   });
@@ -141,10 +155,12 @@ describe("line 2: never empty", () => {
     expect(secondOf(item("i", { kind: "link", url: null }))).toEqual({ is: "open_text" });
   });
 
-  it("could not be read: as one not analysed, not the sentence every such card would share", () => {
+  it("could not be analysed: as one not analysed, not the sentence every such card would share", () => {
     const notRead = analysis({ unavailable: true, summary: "没取到内容", verdict: undefined });
     expect(secondOf(item("i", { url: "https://members.example/article/2291", analysis: notRead }))).toEqual({ is: "address", text: "members.example/article/2291" });
     expect(secondOf(item("i", { kind: "image", analysis: notRead }))).toEqual({ is: "open_image" });
+    // Nothing was fetched and an analysis that says something: the label is "couldn't analyse", and the line follows it.
+    expect(secondOf(item("i", { url: "https://members.example/a", content_unavailable: true, analysis: analysis({ summary: "讲了三件事。" }) }))).toEqual({ is: "address", text: "members.example/a" });
     // An analysis with no summary is not an empty line either.
     expect(secondOf(item("i", { url: "https://a.example/x", analysis: analysis({ summary: "" }) }))).toEqual({ is: "address", text: "a.example/x" });
   });
@@ -162,7 +178,7 @@ describe("line 2: never empty", () => {
   });
 });
 
-describe("line 3: the site, or the days left when fewer than three are left", () => {
+describe("line 2: the site, or the days left when fewer than three are left", () => {
   const where = (more: Partial<Item>) => whereOf(item("i", { site: "blog.example", ...more }));
 
   it("the site as a rule; nothing when the item has none", () => {
@@ -244,7 +260,7 @@ describe("gate 4: a press not read back yet stays over the list", () => {
     const shown = withPending(list, { a: { change: { signal: "seen", in_queue: false } } }, 7);
     expect(shown.find((i) => i.id === "a")?.signal).toBe("seen");
     expect(shown.find((i) => i.id === "b")).toBe(list[1]);
-    expect(markOf(shown[0], NOW)).toBe("seen");
+    expect(markOf(shown[0])).toBe("seen");
   });
 
   it("answered: it stays over a list read before the answer, and gives way to one read for the refresh after it", () => {
@@ -257,7 +273,7 @@ describe("gate 4: a press not read back yet stays over the list", () => {
 
   it("the way back is a press too: the old mark is not put back for a moment", () => {
     const marked = [item("a", { analysis: analysis(), signal: "seen" })];
-    expect(markOf(withPending(marked, { a: { change: { signal: null, in_queue: false } } }, 3)[0], NOW)).toBe("good_to_know");
+    expect(markOf(withPending(marked, { a: { change: { signal: null, in_queue: false } } }, 3)[0])).toBe("good_to_know");
   });
 
   it("nothing pressed: the very list that was read", () => {

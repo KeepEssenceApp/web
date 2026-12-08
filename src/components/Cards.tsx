@@ -7,7 +7,7 @@ import { isTouch, say, sayError } from "../lib";
 import { destinationOf, forget, show, type Destination } from "../shown";
 import { meta, refresh, session } from "../session";
 import { createStore, useStore } from "../store";
-import { isHandledMark, isStandInTitle, markOf, secondOf, untitledKey, whenOf, whereOf, type Mark, type PendingChange } from "../today-list";
+import { isHandledMark, isStandInTitle, labelOf, markOf, secondOf, untitledKey, whenOf, whereOf, type Mark, type PendingChange } from "../today-list";
 import type { Analysis, Item, Signal } from "../types";
 import { opens } from "./Split";
 import { KindIcon, VerdictMark } from "./ui";
@@ -270,8 +270,11 @@ export function AnalysisFields({ a }: { a: Analysis }) {
   );
 }
 
-/** What a mark says, in the words each of them has already: the verdicts are the core's, the rest the interface's. */
-function markWordsOf(mark: Mark, rules: ReturnType<typeof meta.get>): string {
+/**
+ * What a card's label says. Handled: how, in the words the actions have. Otherwise one of the four that say how far the
+ * item got; an analysed item's verdict (the core's words) goes into the label after a dot: "Analysed · Worth a deep dive".
+ */
+function labelWordsOf(mark: Mark, rules: ReturnType<typeof meta.get>): string {
   switch (mark) {
     case "queued":
       return t("digest.in_queue");
@@ -280,35 +283,39 @@ function markWordsOf(mark: Mark, rules: ReturnType<typeof meta.get>): string {
     case "not_interested":
       return t("action.not_interested");
     case "unreadable":
-      return t("today.unreadable");
-    case "just_in":
-      return t("today.mark.just_in");
-    case "waiting":
-      return t("today.mark.waiting");
-    default:
-      return shared(rules?.shared_rules.verdicts[mark]);
+    case "working":
+    case "received":
+    case "analysed":
+      return t(`today.label.${mark}`);
+    default: {
+      const verdict = shared(rules?.shared_rules.verdicts[mark]);
+      return verdict ? `${t("today.label.analysed")} · ${verdict}` : t("today.label.analysed");
+    }
   }
 }
 
 /**
- * One item of Today (web#245): three lines, each one line high and cut with an ellipsis, the same for every item
- * whatever became of it. The whole card is the link to the item; nothing else on it is pressed. What each line says is
- * decided in `today-list.ts`.
+ * One item of Today (web#245): the same card for every item, whatever became of it. Line 1 is the title, cut with an
+ * ellipsis, and at its right end one label that says how far the item got (the title gives way to it); line 2 the site
+ * and when it was saved; line 3 what it is about, at most two lines and always two lines high, so every card is the same
+ * height. The whole card is the link to the item; nothing else on it is pressed. What each line says is decided in
+ * `today-list.ts`.
  *
- * `now` is the moment the list is drawn for: "just in" and the time of saving are read against it.
+ * `now` is the moment the list is drawn for: the time of saving is read against it.
  * `act` is there for a card that can be swiped (an analysis nobody handled yet): right into the deep-dive queue, left
  * not interested, as before.
  */
 export function TodayCard({ item, now, act, selected = false }: { item: Item; now: number; act: ItemActions; selected?: boolean }) {
   const about = useStore(meta);
   const rules = about?.shared_rules;
-  const mark = markOf(item, now);
+  const mark = markOf(item);
+  const label = labelOf(mark);
   // A title that only stands in for one (the host, the kind's name) is said the way a notification says it.
   const title = (isStandInTitle(item, rules?.content_unavailable) && shared(rules?.notifications[untitledKey(item.kind)])) || item.title;
   // The sentence about a video being read is the core's; a core that does not read videos has none, and no such item.
   const video = shared(rules?.video?.reading);
   const second = secondOf(video ? item : { ...item, video_state: null });
-  const line2 = second.is === "summary" || second.is === "address" ? second.text : second.is === "video" ? video : t(`today.${second.is}`);
+  const line3 = second.is === "summary" || second.is === "address" ? second.text : second.is === "video" ? video : t(`today.${second.is}`);
   const where = whereOf(item);
   const whereWords = !where ? null : where.is === "site" ? where.text : t(where.life.key, where.life.vars);
   const when = whenOf(item.created_at, now, session.get().user?.timezone, lang() === "zh" ? "zh-CN" : "en-GB");
@@ -319,23 +326,26 @@ export function TodayCard({ item, now, act, selected = false }: { item: Item; no
       <span class="tcard-1">
         <KindIcon kind={item.kind} />
         <span class="tcard-title" title={title}>{title}</span>
-      </span>
-      <span class="tcard-2" data-second={second.is}>{line2}</span>
-      <span class="tcard-3">
-        <span class="mark" data-testid="mark">
-          <i class="mark-dot" aria-hidden="true" />
-          {markWordsOf(mark, about)}
+        <span class="tlabel" data-testid="mark">
+          {/* The moving mark of an item being analysed: still when the system asks for less motion; the words stay. */}
+          {mark === "working" && <i class="tlabel-run" aria-hidden="true" />}
+          {label === "handled" && <i class="tlabel-done" aria-hidden="true" />}
+          {labelWordsOf(mark, about)}
         </span>
-        {whereWords && <span class="tcard-where" data-where={where!.is}>· {whereWords}</span>}
+      </span>
+      <span class="tcard-meta">
+        {whereWords && <span class="tcard-where" data-where={where!.is}>{whereWords}</span>}
+        {whereWords && <span class="tcard-sep" aria-hidden="true">·</span>}
         <span class="tcard-when">{whenWords}</span>
       </span>
+      <span class="tcard-about" data-second={second.is}>{line3}</span>
     </a>
   );
   // Only an analysis nobody handled yet is swiped, as before: an item not analysed has nothing to judge by, and a
   // handled one is taken back on its own page.
   const swipes = !!item.analysis && !isHandledMark(mark);
   return (
-    <li class="today-row" data-item={item.id} data-mark={mark} data-handled={isHandledMark(mark) ? "" : undefined}>
+    <li class="today-row" data-item={item.id} data-mark={mark} data-label={label} data-handled={isHandledMark(mark) ? "" : undefined}>
       {swipes ? (
         <Swipeable onRight={() => act.queue(item.id)} onLeft={() => act.notInterested(item.id)}>
           {card}

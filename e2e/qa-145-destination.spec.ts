@@ -156,6 +156,9 @@ test.describe("Today on a wide screen, pressed in the column beside the list", (
     await press(panel(page), "看过了");
     await expect(sentence(page)).toHaveText("标了看过了。", { timeout: 700 });
     await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen", { timeout: 700 });
+    // The slow write is let through before the case ends: left on its way, it reaches the fake core during the next
+    // case and takes the refusal that case arms for its own write.
+    await page.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname === "/v1/items/it_know/signal");
   });
 
   test("the core refuses: the reason is said, no group is named, the column offers the three actions again and the card says its verdict again", async ({ page, request }) => {

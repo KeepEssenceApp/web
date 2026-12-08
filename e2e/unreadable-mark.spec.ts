@@ -21,8 +21,8 @@ import { FAKE, credentialOf, reset, signIn } from "./helpers";
 test.skip(!FAKE, "relies on the fake's hooks");
 
 const WORDS = {
-  zh: { mark: "没读出来", untitled: "你存的网页", known: "知道就行", seen: "看过了", notInterested: "不感兴趣", rest: (n: number) => `其余的 · ${n} 条`, deleted: "这一条已删除", worth: "值得深挖", queued: "在深挖队列里" },
-  en: { mark: "Couldn't read", untitled: "A page you saved", known: "Good to know", seen: "Seen", notInterested: "Not interested", rest: (n: number) => `The rest · ${n}`, deleted: "This item was deleted", worth: "Worth a deep dive", queued: "In the deep-dive queue" },
+  zh: { mark: "没读出来", label: "没能解读", analysed: "已解读 · ", untitled: "你存的网页", known: "知道就行", seen: "看过了", notInterested: "不感兴趣", rest: (n: number) => `其余的 · ${n} 条`, deleted: "这一条已删除", worth: "值得深挖", queued: "在深挖队列里" },
+  en: { mark: "Couldn't read", label: "Couldn't analyse", analysed: "Analysed · ", untitled: "A page you saved", known: "Good to know", seen: "Seen", notInterested: "Not interested", rest: (n: number) => `The rest · ${n}`, deleted: "This item was deleted", worth: "Worth a deep dive", queued: "In the deep-dive queue" },
 };
 type Lang = keyof typeof WORDS;
 type How = "fetch" | "tries" | "read";
@@ -90,9 +90,9 @@ for (const lang of ["zh", "en"] as const) {
       const headers = await auth(page);
       // Nothing of it was fetched, and its analysis says something. The real core does not make this pair (for such an
       // item it takes only an analysis that says "not read"). In "Handled today" either field alone marked the line. A
-      // card has one mark, and an analysis that says something comes before "could not be read" (web#245), so this card
-      // says its verdict. `content_unavailable` counting on its own, with no analysis, is held by
-      // e2e/today-unreadable.spec.ts (a card nobody has analysed whose content was not fetched).
+      // card has one label, and "couldn't analyse" comes before "analysed" (web#245, c7515332768: either field alone
+      // makes it so), so this card says "couldn't analyse". `content_unavailable` counting on its own, with no analysis,
+      // is held by e2e/today-unreadable.spec.ts (a card nobody has analysed whose content was not fetched).
       const fetchAnalysed = await make(request, "fetch", "合成样本：什么也没取到，解读却有内容", true);
 
       const card = (id: string) => page.locator(`.page.today li.today-row[data-item="${id}"]`);
@@ -101,18 +101,16 @@ for (const lang of ["zh", "en"] as const) {
       const look = async () => {
         await page.goto("/");
         await expect(page.locator(".page.today li.today-row")).toHaveCount(7);
-        for (const id of notRead(s)) {
+        for (const id of [...notRead(s), fetchAnalysed]) {
           await expect(card(id)).toHaveAttribute("data-mark", "unreadable");
-          await expect(said(id)).toHaveText(w.mark);
+          await expect(said(id)).toHaveText(w.label);
           await expect(said(id)).toBeVisible();
         }
         for (const id of wasRead(s)) {
           await expect(card(id)).toHaveAttribute("data-mark", "good_to_know");
-          await expect(said(id)).toHaveText(w.known);
-          expect(await textOf(card(id))).not.toContain(w.mark);
+          await expect(said(id)).toHaveText(`${w.analysed}${w.known}`);
+          expect(await textOf(card(id))).not.toContain(w.label);
         }
-        await expect(card(fetchAnalysed)).toHaveAttribute("data-mark", "worth_deep_dive");
-        await expect(said(fetchAnalysed)).toHaveText(w.worth);
         // The small mark of the old line is not on Today any more: the card's own mark says it (web#245).
         await expect(page.locator(".page.today").getByTestId("unreadable-mark")).toHaveCount(0);
       };
@@ -141,7 +139,9 @@ for (const lang of ["zh", "en"] as const) {
       for (const id of [s.fetchTitled, s.triesTitled, s.readTitled]) await expect(said(id)).toHaveText(w.seen);
       for (const id of [s.fetchUntitled, s.readUntitled]) await expect(said(id)).toHaveText(w.notInterested);
       await expect(said(s.triesUntitled)).toHaveText(w.queued);
-      await expect(page.locator('.page.today li.today-row[data-mark="unreadable"]')).toHaveCount(0);
+      // The one nobody handled still says it.
+      await expect(page.locator('.page.today li.today-row[data-mark="unreadable"]')).toHaveCount(1);
+      await expect(card(fetchAnalysed)).toHaveAttribute("data-mark", "unreadable");
       await expect(page.locator(".page.today").getByTestId("unreadable-mark")).toHaveCount(0);
       expect(await order()).toEqual(before);
       await page.goto(`/item/${s.triesTitled}`);

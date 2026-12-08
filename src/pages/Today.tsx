@@ -21,7 +21,7 @@ import { refresh } from "../session";
 import type { Item } from "../types";
 import { useStore } from "../store";
 
-/** How often the page is drawn again for the clock alone: "just in" turns into "not analysed yet", "5 min ago" into 6. */
+/** How often the page is drawn again for the clock alone: "5 min ago" turns into 6. */
 const CLOCK_EVERY_MS = 20_000;
 
 /** `selected` is the item open in the panel beside the list (wide screens). */
@@ -63,7 +63,7 @@ export function Today({ selected }: { selected?: string }) {
   const pending = useStore(pendingChanges);
   const read = items.data;
   const all = read ? withPending(read, pending, readFor.current.get(read) ?? -1) : [];
-  // The page is one list (web#245): every item of today, newest saved first, each a card of the same three lines. The
+  // The page is one list (web#245): every item of today, newest saved first, each a card of the same size. The
   // order is the moment of saving alone, so nothing moves when an analysis lands or a card is marked.
   const list = todayList(all);
   // The clock: the marks and the times of saving are read against the moment the list is drawn.
@@ -88,7 +88,7 @@ export function Today({ selected }: { selected?: string }) {
   }, [asked]);
   // "Could not be read" has no heading of its own any more: the page goes to the newest card that says it.
   const listBox = useRef<HTMLUListElement>(null);
-  const firstUnreadable = list.find((i) => markOf(i, now) === "unreadable");
+  const firstUnreadable = list.find((i) => markOf(i) === "unreadable");
   usePart("unreadable", items.data, !!firstUnreadable, () => listBox.current?.querySelector<HTMLElement>(`[data-item="${CSS.escape(firstUnreadable?.id ?? "")}"]`) ?? null);
   // Once today's daily digest is written, what was saved today is in it and no longer listed
   // here. Say so instead of "nothing saved" (QA #44), and say nothing about it until the calendar has answered.

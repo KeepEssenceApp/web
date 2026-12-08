@@ -16,7 +16,7 @@ const noRawTags = (page: Page) => expect(page.locator("article")).not.toContainT
 /** One card of Today's one list (web#245); the cards that were handled; the ones nobody has analysed yet. */
 const row = (page: Page, id: string) => page.locator(`.page.today li.today-row[data-item="${id}"]`);
 const handledRows = (page: Page) => page.locator(".page.today li.today-row[data-handled]");
-const unanalysedRows = (page: Page) => page.locator('.page.today li.today-row[data-mark="just_in"], .page.today li.today-row[data-mark="waiting"]');
+const unanalysedRows = (page: Page) => page.locator('.page.today li.today-row[data-mark="received"], .page.today li.today-row[data-mark="working"]');
 const listHead = (page: Page) => page.getByTestId("today-list-head");
 const order = (page: Page) => page.locator(".page.today li.today-row").evaluateAll((els) => els.map((e) => e.getAttribute("data-item")));
 /** Presses a card: the item opens (beside the list on a wide screen, as its own page on a phone). Gives the open item. */

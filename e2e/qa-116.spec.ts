@@ -17,7 +17,7 @@ type Lang = keyof typeof WORDS;
 const done = (page: Page) => page.getByTestId("today-empty");
 // Today is one list of like cards (web#245): what these cases told apart by its group is told apart by the card's mark.
 /** The cards of items nobody has analysed yet: "just in" for their first ten minutes, "not analysed yet" after. */
-const waitingRows = (page: Page) => page.locator('li.today-row[data-mark="just_in"], li.today-row[data-mark="waiting"]');
+const waitingRows = (page: Page) => page.locator('li.today-row[data-mark="received"], li.today-row[data-mark="working"]');
 /** The cards of items the user handled (marked, or in the deep-dive queue). */
 const handledRows = (page: Page) => page.locator("li.today-row[data-handled]");
 /** The cards of analyses nobody handled yet: their mark is the analysis's verdict. */
@@ -540,7 +540,7 @@ for (const lang of ["zh", "en"] as const) {
               ? "done"
               : root.querySelector('[role="alert"]')
                 ? "error"
-                : `w${rows('li.today-row[data-mark="just_in"], li.today-row[data-mark="waiting"]')}h${handled}`;
+                : `w${rows('li.today-row[data-mark="received"], li.today-row[data-mark="working"]')}h${handled}`;
             if (log[log.length - 1] !== now) log.push(now);
           };
           look();

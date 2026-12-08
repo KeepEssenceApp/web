@@ -8,7 +8,7 @@
 // When these cases were written Today had a part of its own for what could not be read, below the analyses, with a
 // heading that said its number, and the notification led to that heading. Since web#245 Today is one list of like
 // cards, newest saved first: there is no part and no heading. A card whose item could not be read says so in its mark
-// (`data-mark="unreadable"`, 「没读出来」), where it stands by its time of saving; once the user has handled it the mark
+// (`data-mark="unreadable"`, 「没能解读」 on this page, web#245 c7515332768), where it stands by its time of saving; once the user has handled it the mark
 // says what was done with it instead (ruled in web#245). The numbers are still there to hold: the cards that carry the
 // mark are as many as the notification says, the column beside the list still counts the analyses without them, and
 // the notification leads to the newest such card. The three actions are on the item's own page.
@@ -76,10 +76,10 @@ test("Today: what could not be read is a card of the one list that says so in it
   await expect(page.locator('[data-part="unreadable"]')).toHaveCount(0);
   const unavail = card(page, "it_unavail");
   await expect(unavail).toHaveAttribute("data-mark", "unreadable");
-  await expect(markOf(unavail)).toHaveText("没读出来");
+  await expect(markOf(unavail)).toHaveText("没能解读");
   // A card like any other: its second line is the address (the sentence would be the same on every such card), and
   // nothing on it is pressed but the card itself.
-  await expect(unavail.locator(".tcard-2")).toHaveText("example.org/members/only");
+  await expect(unavail.locator(".tcard-about")).toHaveText("example.org/members/only");
   await expect(unavail).not.toContainText("没取到内容");
   await expect(list(page).locator("button")).toHaveCount(0);
   // It stands where its time of saving puts it (the oldest of the seed, so last), not in a group below the analyses.
@@ -96,10 +96,10 @@ test("Today: what could not be read is a card of the one list that says so in it
   await page.goto("/");
   await expect(unread(page)).toHaveCount(2);
   await expect(card(page, "it_saved")).toHaveAttribute("data-mark", "unreadable");
-  await expect(markOf(card(page, "it_saved"))).toHaveText("没读出来");
+  await expect(markOf(card(page, "it_saved"))).toHaveText("没能解读");
   await expect(analysed(page)).toHaveCount(3);
   // One item is left that nobody has analysed, and the list is as long and in the same order as before.
-  await expect(list(page).locator('li.today-row:is([data-mark="waiting"], [data-mark="just_in"])')).toHaveCount(1);
+  await expect(list(page).locator('li.today-row:is([data-mark="working"], [data-mark="received"])')).toHaveCount(1);
   expect(await ids(page)).toEqual(order);
   if (!isMobile) await expect(counted(page)).toHaveText("3");
   // The sentence the core wrote for it is said on the item's page, as it was on the old card.
@@ -131,17 +131,17 @@ test("Today: what could not be read is a card of the one list that says so in it
 
 // web#245: the heading "Couldn't read · n" is gone with the part, and with it the check that one is said like any other
 // number ("Couldn't read · 1"). What is left of this case is the English of the mark and of the sentence.
-test("Today in English: the card's mark says Couldn't read, and the item's page says the core's sentence", async ({ page, request }) => {
+test("Today in English: the card's label says Couldn't analyse, and the item's page says the core's sentence", async ({ page, request }) => {
   await reset(request, { account_lang: "en" });
   await signIn(page);
   await expect(page.getByTestId("today-list-head")).toHaveText("Newest first · 7 items");
   await expect(unread(page)).toHaveCount(1);
-  await expect(markOf(card(page, "it_unavail"))).toHaveText("Couldn't read");
+  await expect(markOf(card(page, "it_unavail"))).toHaveText("Couldn't analyse");
   await expect(analysed(page)).toHaveCount(3);
   await unreadable(request, "it_saved", NEW_SENTENCE.en);
   await page.reload();
   await expect(unread(page)).toHaveCount(2);
-  await expect(markOf(card(page, "it_saved"))).toHaveText("Couldn't read");
+  await expect(markOf(card(page, "it_saved"))).toHaveText("Couldn't analyse");
   await page.goto("/item/it_saved");
   await expect(page.locator("section.read .summary")).toHaveText(NEW_SENTENCE.en);
 });
@@ -256,12 +256,12 @@ for (const lang of ["zh", "en"] as const) {
     // Saved two minutes ago and not analysed: "could not be read" comes before "just in" (web#245).
     const c = card(page, "it_saved");
     await expect(c).toHaveAttribute("data-mark", "unreadable");
-    await expect(markOf(c)).toHaveText(lang === "zh" ? "没读出来" : "Couldn't read");
-    await expect(c.locator(".tcard-where")).toHaveText("· notes.example.net");
+    await expect(markOf(c)).toHaveText(lang === "zh" ? "没能解读" : "Couldn't analyse");
+    await expect(c.locator(".tcard-where")).toHaveText("notes.example.net");
     await expect(c).not.toContainText(lang === "zh" ? "没取到内容" : "Content could not be fetched");
     // A card whose content was fetched says nothing of it.
-    await expect(card(page, "it_triaged")).toHaveAttribute("data-mark", "waiting");
-    await expect(card(page, "it_triaged")).not.toContainText(lang === "zh" ? "没读出来" : "Couldn't read");
+    await expect(card(page, "it_triaged")).toHaveAttribute("data-mark", "received");
+    await expect(card(page, "it_triaged")).not.toContainText(lang === "zh" ? "没能解读" : "Couldn't analyse");
   });
 }
 

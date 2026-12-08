@@ -70,7 +70,7 @@ test.describe("QA #17 at 1440 × 900", () => {
     // An item nobody has analysed yet is a card like any other (web#245) and opens the same way, also by a click on
     // the card away from its title: here on its last line, at the time of saving.
     const waiting = link(page, "it_triaged");
-    await expect(row(page, "it_triaged")).toHaveAttribute("data-mark", "waiting");
+    await expect(row(page, "it_triaged")).toHaveAttribute("data-mark", "received");
     await waiting.locator(".tcard-when").click();
     await expect(page).toHaveURL(/\/item\/it_triaged$/);
     await expect(panel(page).locator("section", { hasText: "解读" }).last()).toContainText("还没解读");
@@ -558,7 +558,7 @@ test("QA #20: an analysis the assistant gave up on says so in its own words", as
   await request.post("/__test/analyse", { data: { item_id: "it_triaged", unavailable: "内容读不出来" } });
   await page.reload();
   await expect(row(page, "it_triaged")).toHaveAttribute("data-mark", "unreadable");
-  await expect(row(page, "it_triaged").getByTestId("mark")).toHaveText("没读出来");
+  await expect(row(page, "it_triaged").getByTestId("mark")).toHaveText("没能解读");
   await link(page, "it_triaged").click();
   await expect(page).toHaveURL(/\/item\/it_triaged$/);
   const reading = page.locator("section.read");

@@ -1524,8 +1524,8 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
       // that could not be read is on the same list now, further down, with the same mark: an analysed link.
       const entry = page.locator(".page.today li.today-row").first();
       await expect(entry).toHaveAttribute("data-mark", "unreadable");
-      await expect(entry.getByTestId("mark")).toHaveText(lang === "zh" ? "没读出来" : "Couldn't read");
-      await expect(entry.locator(".tcard-2")).toHaveAttribute("data-second", "open_image");
+      await expect(entry.getByTestId("mark")).toHaveText(lang === "zh" ? "没能解读" : "Couldn't analyse");
+      await expect(entry.locator(".tcard-about")).toHaveAttribute("data-second", "open_image");
       await expect(page.locator('.page.today li.today-row[data-mark="unreadable"]')).toHaveCount(2);
     });
   }

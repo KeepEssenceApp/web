@@ -17,14 +17,14 @@ test.beforeEach(async ({ request }) => reset(request));
 const rows = (page: Page) => page.locator('.page.today [data-part="list"] li.today-row[data-item]');
 const row = (page: Page, id: string) => page.locator(`.page.today [data-part="list"] li.today-row[data-item="${id}"]`);
 /** The cards that carry an analysis. */
-const cards = (page: Page) => page.locator('.page.today [data-part="list"] li.today-row[data-item]:not([data-mark="just_in"]):not([data-mark="waiting"])');
+const cards = (page: Page) => page.locator('.page.today [data-part="list"] li.today-row[data-item]:not([data-mark="received"]):not([data-mark="working"])');
 /** The cards of items nobody has analysed yet: "just in" for the first ten minutes, "not analysed yet" after. */
-const waitingRows = (page: Page) => page.locator('.page.today [data-part="list"] li.today-row[data-item]:is([data-mark="just_in"], [data-mark="waiting"])');
+const waitingRows = (page: Page) => page.locator('.page.today [data-part="list"] li.today-row[data-item]:is([data-mark="received"], [data-mark="working"])');
 /** The card is the first of the list, and says "just in". */
 async function expectFirstJustIn(page: Page, id: string) {
   await expect(row(page, id)).toBeVisible();
-  await expect(row(page, id)).toHaveAttribute("data-mark", "just_in");
-  await expect(row(page, id).getByTestId("mark")).toHaveText("刚收到");
+  await expect(row(page, id)).toHaveAttribute("data-mark", "received");
+  await expect(row(page, id).getByTestId("mark")).toHaveText("已收到");
   await expect(rows(page).first()).toHaveAttribute("data-item", id);
 }
 

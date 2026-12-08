@@ -41,9 +41,9 @@ test("W2: status bar, one list of like cards newest first, the four fields and t
   // An analysis on the list (web#245): its verdict is the card's mark, its summary the second line, its site beside the mark.
   const card = row(page, "it_worth");
   await expect(card).toHaveAttribute("data-mark", "worth_deep_dive");
-  await expect(card.getByTestId("mark")).toHaveText("值得深挖");
-  await expect(card.locator(".tcard-2")).toHaveText("用租约解决任务队列里「一份活两个人做」的问题，给出了三条可照做的规则。");
-  await expect(card.locator(".tcard-where")).toHaveText("· blog.example.dev");
+  await expect(card.getByTestId("mark")).toHaveText("已解读 · 值得深挖");
+  await expect(card.locator(".tcard-about")).toHaveText("用租约解决任务队列里「一份活两个人做」的问题，给出了三条可照做的规则。");
+  await expect(card.locator(".tcard-where")).toHaveText("blog.example.dev");
   // The raw address is not shown.
   await expect(card).not.toContainText("http");
   // web#245: nothing on the list is a button, and the card has no "original" link; both are on the item (below).
@@ -52,7 +52,7 @@ test("W2: status bar, one list of like cards newest first, the four fields and t
   // Content that could not be fetched is said plainly, by the card's mark.
   const missing = row(page, "it_unavail");
   await expect(missing).toHaveAttribute("data-mark", "unreadable");
-  await expect(missing.getByTestId("mark")).toHaveText("没读出来");
+  await expect(missing.getByTestId("mark")).toHaveText("没能解读");
 
   // The order is the moment of saving alone, newest first (web#245; before it, what nobody had analysed came first,
   // web#139, and what was handled was folded away). The item in the deep-dive queue stands where it was saved, as handled.
@@ -62,11 +62,11 @@ test("W2: status bar, one list of like cards newest first, the four fields and t
   await expect(row(page, "it_queued").getByTestId("mark")).toHaveText("在深挖队列里");
   // What nobody has analysed yet says so in its mark, and names no assistant: that is on the item's own page.
   const waiting = row(page, "it_triaged");
-  await expect(waiting).toHaveAttribute("data-mark", "waiting");
-  await expect(waiting.getByTestId("mark")).toHaveText("还没解读");
+  await expect(waiting).toHaveAttribute("data-mark", "received");
+  await expect(waiting.getByTestId("mark")).toHaveText("已收到");
   await expect(waiting).not.toContainText("阿读");
   await expect(row(page, "it_saved")).toBeVisible();
-  await expect(row(page, "it_saved").getByTestId("mark")).toHaveText("刚收到");
+  await expect(row(page, "it_saved").getByTestId("mark")).toHaveText("已收到");
   // web#245: an unanalysed item is a card like any other, so "lighter: a row with no card behind it" is gone, and
   // the days left are on the card only when fewer than three are left (`e2e/web-245.spec.ts`), not "30 days left".
 
@@ -139,7 +139,7 @@ test("W2: when everything is handled the page says so in one sentence, above the
   await expect(page.locator(".said")).toHaveText("已存入。");
   const saved = page.locator(".page.today li.today-row");
   await expect(saved).toHaveCount(1);
-  await expect(saved).toHaveAttribute("data-mark", "just_in");
+  await expect(saved).toHaveAttribute("data-mark", "received");
   await request.post("/__test/analyse", { data: {} });
   await page.reload();
   await expect(saved).toHaveAttribute("data-mark", "good_to_know");

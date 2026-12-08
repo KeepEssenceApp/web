@@ -589,7 +589,7 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
       // of analyses any more; it says so where it stands, in its mark and its second line.
       const beside = page.getByTestId("split-list").locator('li.today-row[data-item="it_triaged"]');
       await expect(beside).toHaveAttribute("data-mark", "good_to_know");
-      await expect(beside.locator(".tcard-2")).toHaveText(SUMMARY);
+      await expect(beside.locator(".tcard-about")).toHaveText(SUMMARY);
     }
 
     // Analysed: the page stops asking.
@@ -672,9 +672,9 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     // web#245: an item nobody has analysed is a card of the one list, marked "not analysed yet" (or "just in"); when
     // its analysis lands the card does not move up into a group of analyses, it changes its mark and its second line.
     const card = row(page, "it_triaged");
-    const unanalysed = page.locator('.page.today li.today-row[data-mark="just_in"], .page.today li.today-row[data-mark="waiting"]');
-    await expect(card).toHaveAttribute("data-mark", "waiting");
-    await expect(card.getByTestId("mark")).toHaveText("还没解读");
+    const unanalysed = page.locator('.page.today li.today-row[data-mark="received"], .page.today li.today-row[data-mark="working"]');
+    await expect(card).toHaveAttribute("data-mark", "received");
+    await expect(card.getByTestId("mark")).toHaveText("已收到");
     await expect(unanalysed).toHaveCount(2);
     const before = await order(page);
     await page.evaluate(() => ((window as unknown as { stayed: boolean }).stayed = true));
@@ -684,9 +684,9 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
 
     expect((await request.post("/__test/analyse", { data: { item_id: "it_triaged" } })).ok()).toBe(true);
     await page.clock.fastForward(15500);
-    await expect(card.locator(".tcard-2")).toHaveText(SUMMARY);
+    await expect(card.locator(".tcard-about")).toHaveText(SUMMARY);
     await expect(card).toHaveAttribute("data-mark", "good_to_know");
-    await expect(card.getByTestId("mark")).toHaveText("知道就行");
+    await expect(card.getByTestId("mark")).toHaveText("已解读 · 知道就行");
     await expect(unanalysed).toHaveCount(1);
     expect(await order(page)).toEqual(before);
     await expect(inbox).toHaveValue("写到一半的话");

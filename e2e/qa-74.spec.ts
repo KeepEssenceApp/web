@@ -77,7 +77,7 @@ test("QA #92: an analysis the panel learns of first also shows on the item's car
   await page.locator(".inbox-box").press("Meta+Enter");
   // web#245: Today is one list, newest saved first, so the item just saved is its first card, marked "just in".
   const first = page.locator(".page.today li.today-row").first();
-  await expect(first).toHaveAttribute("data-mark", "just_in");
+  await expect(first).toHaveAttribute("data-mark", "received");
   const id = await first.getAttribute("data-item");
   const row = page.locator(`.page.today li.today-row[data-item="${id}"]`);
   await row.locator("a.tcard").click();
@@ -97,5 +97,5 @@ test("QA #92: an analysis the panel learns of first also shows on the item's car
   // The card does not move any more (web#245: before, the row left "just saved" for the analyses): it says the
   // analysis where it stands, in its mark and in its second line.
   await expect(row).toHaveAttribute("data-mark", "good_to_know", { timeout: 3000 });
-  await expect(row.locator(".tcard-2")).toHaveText("这是一份刚交回的解读，内容是编的。");
+  await expect(row.locator(".tcard-about")).toHaveText("这是一份刚交回的解读，内容是编的。");
 });
