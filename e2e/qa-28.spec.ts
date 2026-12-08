@@ -154,8 +154,8 @@ test.describe("phone", () => {
     await expect(page.locator("nav.nav .nav-entry")).toHaveText(ENTRIES);
     await expect(page.getByTestId("rail-account")).toBeHidden();
     const link = page.getByTestId("today-account");
-    // The list is drawn: its first group of cards (the analyses; what could not be read has a group of its own below).
-    await expect(page.locator(".today .cards").first()).toBeVisible();
+    // The list is drawn: Today's one list of cards (web#245: no groups any more).
+    await expect(page.locator(".today .today-list li.today-row").first()).toBeVisible();
     await expect(link).toHaveText(EMAIL);
     // Below everything else on the page, and clear of the bottom bar once scrolled to.
     const lowest = await page.locator(".page.today > *:not(.inbox)").last().evaluate((el) => el.contains(document.querySelector('[data-testid="today-account"]')));

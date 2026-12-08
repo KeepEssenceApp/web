@@ -83,6 +83,8 @@ export interface Item {
   signal?: Signal | null;
   in_queue?: boolean;
   analysis?: Analysis | null;
+  /** An assistant holds the item at this moment (core#129). Absent from a core older than the field: read as false. */
+  working?: boolean;
 }
 export interface ItemDetail extends Item {
   body?: string | null;

@@ -7,7 +7,6 @@
 // analyses goes through it. What the page then draws is in `e2e/today-unreadable.spec.ts`.
 import { describe, expect, it } from "vitest";
 import { en } from "../src/i18n/en";
-import { fill } from "../src/i18n/fill";
 import { zh } from "../src/i18n/zh";
 import { todayGroups } from "../src/today-groups";
 import type { Analysis, Item } from "../src/types";
@@ -109,18 +108,14 @@ describe("every place that shows or counts the analyses goes through the one sie
 });
 
 describe("the words of the part that could not be read", () => {
-  it("the small heading: the word, a dot, the number; one is said like any other number", () => {
-    expect(fill(zh["today.unreadable_n"], { n: 1 })).toBe("没读出来 · 1 条");
-    expect(fill(zh["today.unreadable_n"], { n: 12 })).toBe("没读出来 · 12 条");
-    expect(fill(en["today.unreadable_n"], { n: 1 })).toBe("Couldn't read · 1");
-    expect(fill(en["today.unreadable_n"], { n: 12 })).toBe("Couldn't read · 12");
+  it("the part has no heading of its own any more (web#245): the key that held it is gone", () => {
+    expect(Object.keys(zh)).not.toContain("today.unreadable_n");
+    expect(Object.keys(en)).not.toContain("today.unreadable_n");
   });
 
-  it("the short word a waiting row carries is the heading's word, and no sentence", () => {
+  it("the short word a card's mark carries is a word, and no sentence", () => {
     expect(zh["today.unreadable"]).toBe("没读出来");
     expect(en["today.unreadable"]).toBe("Couldn't read");
-    expect(zh["today.unreadable_n"].startsWith(zh["today.unreadable"])).toBe(true);
-    expect(en["today.unreadable_n"].startsWith(en["today.unreadable"])).toBe(true);
     for (const word of [zh["today.unreadable"], en["today.unreadable"]]) expect(word).not.toMatch(/[。.，,]/);
   });
 });

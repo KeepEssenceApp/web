@@ -1,40 +1,57 @@
-// web#139 (f): the words of the group at the top of Today and of the item page's line about where the item is. The
-// group and that line do not say "dispatch" or "triage" in either language, and the sentence that did is gone from the
-// table. What the page draws with them is in `e2e/web-139.spec.ts`.
+// web#139 (f), as web#245 left it: Today has no group of what was just saved any more. The item just saved is the first
+// card of the one list, labelled "received" (and "analysing" only while an assistant holds it); the two sentences
+// "received, …" are the item page's alone. Neither the cards nor that line say "dispatch" or "triage" in either language, and a card
+// names no assistant. What the page draws with them is in `e2e/web-245.spec.ts`.
 import { describe, expect, it } from "vitest";
 import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
 import { read } from "./helpers";
 
-const KEYS = ["today.waiting", "today.more_waiting", "today.received_working", "today.received_reading"] as const;
+const PAGE_KEYS = ["today.received_working", "today.received_reading"] as const;
+const CARD_KEYS = ["today.list_n", "today.label.received", "today.label.working", "today.label.analysed", "today.label.unreadable", "today.open_text", "today.open_image", "today.open_file", "today.when.minutes", "today.when.today", "today.when.yesterday"] as const;
 
-describe("Today's group of what was just saved: its words", () => {
-  it("the four sentences are the settled ones in Chinese, and each has an English one", () => {
-    const z = zh as Record<string, string>, e = en as Record<string, string>;
-    expect(KEYS.map((k) => z[k])).toEqual(["刚存入的", "还有 {n} 条在处理", "已收到，正在处理", "已收到，正在解读"]);
-    expect(KEYS.map((k) => e[k])).toEqual(["Just saved", "{n} more being worked on", "Received, working on it", "Received, reading it"]);
+describe("what was just saved, on Today's cards and on the item's page: the words", () => {
+  it("the item page's two sentences are the settled ones in Chinese, and each has an English one", () => {
+    expect(PAGE_KEYS.map((k) => zh[k])).toEqual(["已收到，正在处理", "已收到，正在解读"]);
+    expect(PAGE_KEYS.map((k) => en[k])).toEqual(["Received, working on it", "Received, reading it"]);
+    // Only the item's page says them.
+    for (const file of ["src/components/Cards.tsx", "src/pages/Today.tsx", "src/today-list.ts"]) for (const k of PAGE_KEYS) expect(read(file), file).not.toContain(k);
+    expect(read("src/pages/ItemPage.tsx")).toContain("today.received_working");
   });
 
-  it("“刚存入，等分派” and “waiting for triage” are in neither table, and the key that held them is gone", () => {
-    expect(Object.keys(zh)).not.toContain("today.just_saved");
-    expect(Object.keys(en)).not.toContain("today.just_saved");
+  it("the cards' new words are user experience's (web#245), in both languages", () => {
+    expect(CARD_KEYS.map((k) => zh[k])).toEqual(["新的在前 · 共 {n} 条", "已收到", "解读中", "已解读", "没能解读", "点开看全文", "点开看这张图", "点开看这个文件", "{n} 分钟前", "今天 {time}", "昨天 {time}"]);
+    expect(CARD_KEYS.map((k) => en[k])).toEqual(["Newest first · {n} item{s:n}", "Received", "Analysing", "Analysed", "Couldn't analyse", "Open to read it all", "Open to see the image", "Open to see the file", "{n} min ago", "Today {time}", "Yesterday {time}"]);
+    // "Couldn't analyse" is this page's label only: elsewhere the same thing keeps its name (cto's default 5).
+    expect(zh["today.unreadable"]).toBe("没读出来");
+    expect(en["today.unreadable"]).toBe("Couldn't read");
+    expect(read("src/components/Cards.tsx").slice(read("src/components/Cards.tsx").indexOf("function labelWordsOf"))).not.toContain('"today.unreadable"');
+  });
+
+  it("the group's own words are gone from both tables, with the keys that held them", () => {
+    const z = Object.keys(zh), e = Object.keys(en);
+    for (const k of ["today.just_saved", "today.waiting", "today.more_waiting", "today.analyses", "today.handled_n", "today.unreadable_n", "today.n"]) {
+      expect(z, k).not.toContain(k);
+      expect(e, k).not.toContain(k);
+    }
     expect(Object.values(zh).join("\n")).not.toMatch(/等分派/);
     expect(Object.values(en).join("\n")).not.toMatch(/waiting for triage/i);
-    for (const file of ["src/components/Cards.tsx", "src/pages/ItemPage.tsx", "src/pages/Today.tsx"]) expect(read(file), file).not.toContain("today.just_saved");
   });
 
-  it("none of the group's sentences says 分派, 初筛, triage or dispatch", () => {
-    const z = zh as Record<string, string>, e = en as Record<string, string>;
-    for (const k of KEYS) {
-      expect(z[k], k).not.toMatch(/分派|初筛/);
-      expect(e[k], k).not.toMatch(/triage|dispatch/i);
+  it("none of these sentences says 分派, 初筛, triage or dispatch", () => {
+    for (const k of [...PAGE_KEYS, ...CARD_KEYS]) {
+      expect(zh[k], k).not.toMatch(/分派|初筛/);
+      expect(en[k], k).not.toMatch(/triage|dispatch/i);
     }
   });
 
-  it("the row names no assistant: it does not use the sentence that does", () => {
+  it("a card names no assistant: it uses neither the sentence that does nor the fields that hold a name", () => {
     const source = read("src/components/Cards.tsx");
-    const rowCode = source.slice(source.indexOf("export function WaitingRow"));
-    expect(rowCode).not.toContain("today.given_to");
-    expect(rowCode).not.toContain("dispatch_to");
+    const card = source.slice(source.indexOf("export function TodayCard"));
+    expect(card).not.toContain("today.given_to");
+    expect(card).not.toContain("today.signed");
+    expect(card).not.toContain("dispatch_to");
+    expect(card).not.toContain("assistant");
+    expect(read("src/today-list.ts")).not.toMatch(/dispatch_to|assistant\b/);
   });
 });

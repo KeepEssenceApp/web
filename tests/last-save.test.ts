@@ -1,6 +1,7 @@
 // web#224: the line at the top of Today about what became of the account's last save (`Device.last_save`, spec#43).
 // Which device it reads, when the line shows and when it is put away, and the settled words (web#224 for the Chinese,
-// web#224 c7500808218 for the English and for `unsupported`). What the page draws is in `e2e/web-224.spec.ts`.
+// web#224 c7500808218 for the English and for `unsupported`; web#234 c7509664129 for `attached`). What the page draws
+// is in `e2e/web-224.spec.ts`.
 import { describe, expect, it } from "vitest";
 import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
@@ -55,6 +56,27 @@ describe("saved and duplicate: within 10 minutes, once", () => {
     });
   }
 
+  // web#234: a picture was added to the item saved last (spec#44). Held to the rule of `saved`, and its sentence names
+  // no kind: whatever `kind` comes with it, one the page knows or not, the line is the same.
+  it("attached: shown at 9 minutes and at exactly 10, not after; not again once it was shown; whatever the kind", () => {
+    expect(line(save("attached", 9 * MIN, { kind: "image", item_id: "it_x" }))).toEqual({ at: ago(9 * MIN), says: "attached" });
+    expect(line(save("attached", DONE_FOR_MS))).toEqual({ at: ago(DONE_FOR_MS), says: "attached" });
+    expect(line(save("attached", DONE_FOR_MS + 1))).toBeNull();
+    expect(line(save("attached", 11 * MIN))).toBeNull();
+    expect(line(save("attached", MIN), ago(MIN))).toBeNull();
+    expect(line(save("attached", MIN), ago(5 * MIN))).toEqual({ at: ago(MIN), says: "attached" });
+    for (const kind of ["link", "text", "image", "file", "video"]) expect(line(save("attached", MIN, { kind })), kind).toEqual({ at: ago(MIN), says: "attached" });
+  });
+
+  it("attached takes the place of the saved it follows, and a later save takes its place", () => {
+    const first = save("saved", 3 * MIN, { item_id: "it_x" }), added = save("attached", 2 * MIN, { item_id: "it_x" }), next = save("saved", MIN, { item_id: "it_y" });
+    // The same device: the core keeps only the latest. `saved` was shown, the page is still open, the picture arrives.
+    expect(lastSaveLine([device("phone", added)], NOW, first.at, first.at)).toEqual({ at: added.at, says: "attached" });
+    expect(lastSaveLine([device("phone", next)], NOW, added.at, added.at)).toMatchObject({ says: "saved", at: next.at });
+    // The line on the page stays while the page does, as `saved` does.
+    expect(lastSaveLine([device("phone", added)], NOW + 20 * MIN, added.at, added.at)).toEqual({ at: added.at, says: "attached" });
+  });
+
   it("the line on the page stays while the page does, though it is recorded as shown and though 10 minutes pass", () => {
     const s = save("saved", 2 * MIN);
     expect(lastSaveLine([device("phone", s)], NOW, s.at, s.at)).toMatchObject({ says: "saved" });
@@ -101,6 +123,7 @@ describe("refused: within 24 hours, until “Got it”", () => {
 describe("a value this page does not know: the one sentence that claims nothing, held to the rule of refused", () => {
   const cases: [string, LastSave][] = [
     ["result", save("held", HOUR)],
+    ["result near one it knows", save("Attached", MIN)],
     ["reason", save("refused", HOUR, { reason: "moon_phase" })],
     ["refused without a reason", save("refused", HOUR)],
     ["kind", save("saved", MIN, { kind: "video" })],
@@ -120,13 +143,14 @@ describe("a value this page does not know: the one sentence that claims nothing,
 });
 
 describe("the words", () => {
-  const KEYS = ["saved", "duplicate", "refused", "why.no_room", "why.too_large", "why.bad_address", "why.upload", "why.invalid", "why.unsupported", "unknown", "free_space", "got_it", "kind.link", "kind.text", "kind.image", "kind.file"];
+  const KEYS = ["saved", "duplicate", "attached", "refused", "why.no_room", "why.too_large", "why.bad_address", "why.upload", "why.invalid", "why.unsupported", "unknown", "free_space", "got_it", "kind.link", "kind.text", "kind.image", "kind.file"];
   const of = (table: object) => KEYS.map((k) => (table as Record<string, string>)[`today.last.${k}`]);
 
-  it("Chinese: as settled in web#224, and `unsupported` as in its comment", () => {
+  it("Chinese: as settled in web#224, `unsupported` as in its comment, `attached` as in web#234's", () => {
     expect(of(zh)).toEqual([
       "上次存入的{kind}已存好。",
       "上次那个{kind}之前已经存过，没有重复存。",
+      "上次存的那一条，截屏也补进去了。",
       "上次的{kind}没存成：{why}",
       "空间满了，放不下。删掉一些带图片或文件的条目，再回到原来的地方存一次。",
       "这张图太大了。可以改成存链接，或者截小一点再存。",
@@ -141,10 +165,11 @@ describe("the words", () => {
     ]);
   });
 
-  it("English: as given in web#224's comment", () => {
+  it("English: as given in web#224's comment, `attached` as in web#234's", () => {
     expect(of(en)).toEqual([
       "The {kind} you last sent is saved.",
       "The {kind} you last sent was already here, so it wasn't saved twice.",
+      "A screenshot was added to the item you last saved.",
       "The {kind} you last sent wasn't saved: {why}",
       "You're out of space. Delete some items with images or files, then go back and save it again.",
       "That image is too large. Save the link instead, or crop it smaller and save again.",

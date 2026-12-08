@@ -190,7 +190,7 @@ for (const lang of ["zh", "en"] as const) {
       const saved = await request.post("/v1/items", { headers, data: { kind: "text", text: "qa138 probe" } });
       expect(saved.ok()).toBe(true);
       await page.goto("/");
-      await expect(page.locator(".waiting-list li")).toHaveCount(1);
+      await expect(page.locator(".page.today li.today-row")).toHaveCount(1);
       await expect(sentence(page)).toHaveCount(0);
       await emptyTodayList(page, request);
       await page.goto("/");

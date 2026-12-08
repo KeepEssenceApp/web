@@ -2,6 +2,9 @@
 // #24: the app is capped and centred on very wide screens, idle panels are laid out, and the
 // calendar has the two-column layout. #25: the account's data can be downloaded and the account
 // deleted. #26: an open item and the Today list show an analysis when it lands.
+// Since web#245 Today is one list of like cards (`li.today-row` > `a.tcard`), newest saved first: a card keeps its
+// place whatever happens to its item, and says it in its mark (`data-mark`) and its second line. A handled card is in
+// that list too (`data-handled`), not in a folded group; the three actions are on the item (the panel, here).
 import fs from "node:fs";
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import { EMAIL, FAKE, credentialOf, reset, signIn, state, openInbox } from "./helpers";
@@ -12,6 +15,9 @@ test.beforeEach(async ({ request }) => reset(request));
 const list = (page: Page) => page.getByTestId("split-list");
 const panel = (page: Page) => page.getByTestId("panel");
 const box = async (l: Locator) => (await l.boundingBox())!;
+/** One card of Today's one list (web#245), and the ids of all of them in the order of the page. */
+const row = (page: Page, id: string) => page.locator(`.page.today li.today-row[data-item="${id}"]`);
+const order = (page: Page) => page.locator(".page.today li.today-row").evaluateAll((els) => els.map((e) => e.getAttribute("data-item")));
 /** The seeded user lives in Asia/Shanghai. */
 const dayAgo = (n: number) => new Date(Date.now() + 8 * 3600e3 - n * 86400e3).toISOString().slice(0, 10);
 
@@ -90,33 +96,42 @@ for (const [width, height] of [
       await expect(month.getByTestId("month-counts").locator(".stat-label")).toHaveText(["存入", "每日摘要", "读了的摘要", "笔记"]);
       expect((await box(month)).width).toBeGreaterThanOrEqual((await box(panel(page))).width - 73);
       expect((await box(month.getByTestId("month-counts"))).x).toBeGreaterThan((await box(month.locator(".cal"))).x + 150);
-      // "Handled today", when there is something, is counted in the panel and listed once, in the list's own group beside it
-      // (internal-qa#146: listed in the panel too, every handled item stood on the page twice). The seed has one item in the
-      // deep-dive queue.
-      const handled = list(page).locator('[data-part="handled"]');
+      // "Handled today", when there is something, is counted in the panel and listed once, in the list beside it
+      // (internal-qa#146: listed in the panel too, every handled item stood on the page twice). Since web#245 that is
+      // the one list itself, where a handled card stays in its place, and no folded group. The seed has one item in
+      // the deep-dive queue.
+      const handled = list(page).locator("li.today-row[data-handled]");
       await expect(rest.getByTestId("rest-handled")).toHaveCount(0);
       await expect(rest.locator("[data-handled]")).toHaveCount(0);
-      await expect(handled.locator("summary")).toHaveText("今天处理过的 · 1 条");
-      // Marking one in the list adds it to the group and to the panel's count at once.
-      await list(page).locator('[data-item="it_skip"] .actions button', { hasText: "看过了" }).click();
-      await expect(handled.locator("summary")).toHaveText("今天处理过的 · 2 条");
+      await expect(handled).toHaveCount(1);
+      await expect(list(page).getByTestId("today-list-head")).toHaveText("新的在前 · 共 7 条");
+      const before = await order(page);
+      // Marking one (web#245: on the item its card opens, here in the panel) shows on its card at once; with the
+      // panel idle again, its count has followed.
+      await row(page, "it_skip").locator("a.tcard").click();
+      await panel(page).locator(".actions button", { hasText: "看过了" }).click();
+      await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "seen");
+      await expect(handled).toHaveCount(2);
+      await panel(page).getByTestId("panel-close").click();
       await expect(rest.getByTestId("today-counts").locator('[data-stat="handled"] .stat-n')).toHaveText("2");
-      await handled.locator("summary").click();
-      await expect(handled.locator('[data-handled="it_queued"]')).toContainText("durable-harness");
-      await expect(handled.locator('[data-handled="it_queued"]')).toContainText("在深挖队列里");
-      await expect(page.locator('[data-handled="it_queued"]')).toHaveCount(1);
-      // A handled line opens its item, and the text of an open item is no wider than 720 px.
-      await handled.locator('[data-handled="it_queued"] a').click();
+      await expect(handled).toHaveCount(2);
+      expect(await order(page)).toEqual(before);
+      await expect(row(page, "it_queued")).toContainText("durable-harness");
+      await expect(row(page, "it_queued").getByTestId("mark")).toHaveText("在深挖队列里");
+      // Once on the whole page, idle panel included.
+      await expect(page.locator('[data-item="it_queued"]')).toHaveCount(1);
+      await expect(rest.locator("[data-handled]")).toHaveCount(0);
+      // A handled card opens its item, and the text of an open item is no wider than 720 px.
+      await row(page, "it_queued").locator("a.tcard").click();
       await expect(page).toHaveURL(/\/item\/it_queued$/);
       await expect(panel(page).locator(".item-title")).toContainText("durable-harness");
       await expectFrame(page, width);
       expect((await box(panel(page).locator("article"))).width).toBeLessThanOrEqual(720);
       await expectFilled(page, "article");
-      // With nothing handled there is no such group.
+      // With nothing handled nothing on the page is marked as handled.
       await reset(request, { empty: true });
       await signIn(page);
       await expect(panel(page).getByTestId("today-counts")).toBeVisible();
-      await expect(page.locator('[data-part="handled"]')).toHaveCount(0);
       await expect(page.locator("[data-handled]")).toHaveCount(0);
     });
 
@@ -603,9 +618,11 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     expect(await scrollTop()).toBeGreaterThanOrEqual(before);
     await expect(page).toHaveURL(/\/item\/it_triaged$/);
     if (!isMobile) {
-      // Beside the list: the item moved up into the analyses there as well.
-      await expect(page.getByTestId("split-list").locator('.card[data-item="it_triaged"]')).toBeVisible();
-      await expect(page.getByTestId("split-list").locator('.waiting[data-item="it_triaged"]')).toHaveCount(0);
+      // Beside the list: the item's card says the analysis there as well. web#245: it does not move up into a group
+      // of analyses any more; it says so where it stands, in its mark and its second line.
+      const beside = page.getByTestId("split-list").locator('li.today-row[data-item="it_triaged"]');
+      await expect(beside).toHaveAttribute("data-mark", "good_to_know");
+      await expect(beside.locator(".tcard-about")).toHaveText(SUMMARY);
     }
 
     // Analysed: the page stops asking.
@@ -682,13 +699,18 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     await expect(item.locator(".summary")).toHaveText(SUMMARY);
   });
 
-  test("QA #26: Today moves a waiting item up into the analyses when its analysis lands; what is typed in the inbox stays", async ({ page, request, isMobile }) => {
+  test("QA #26: Today's card of a waiting item says its analysis when it lands, where it stands; what is typed in the inbox stays", async ({ page, request, isMobile }) => {
     await page.clock.install();
     const reads = listReads(page);
     await signIn(page);
-    const waiting = page.locator('.waiting[data-item="it_triaged"]');
-    await expect(waiting).toBeVisible();
-    await expect(page.locator('[data-part="waiting"] .waiting')).toHaveCount(2);
+    // web#245: an item nobody has analysed is a card of the one list, marked "not analysed yet" (or "just in"); when
+    // its analysis lands the card does not move up into a group of analyses, it changes its mark and its second line.
+    const card = row(page, "it_triaged");
+    const unanalysed = page.locator('.page.today li.today-row[data-mark="received"], .page.today li.today-row[data-mark="working"]');
+    await expect(card).toHaveAttribute("data-mark", "received");
+    await expect(card.getByTestId("mark")).toHaveText("已收到");
+    await expect(unanalysed).toHaveCount(2);
+    const before = await order(page);
     await page.evaluate(() => ((window as unknown as { stayed: boolean }).stayed = true));
     const inbox = page.locator(".inbox-box");
     await openInbox(page);
@@ -697,11 +719,12 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     expect((await request.post("/__test/analyse", { data: { item_id: "it_triaged" } })).ok()).toBe(true);
     let round = reads.length;
     await page.clock.fastForward(15500);
-    const card = page.locator('.card[data-item="it_triaged"]');
-    await expect(card.locator(".summary")).toHaveText(SUMMARY);
+    await expect(card.locator(".tcard-about")).toHaveText(SUMMARY);
     await landingReadOver(reads, round);
-    await expect(waiting).toHaveCount(0);
-    await expect(page.locator('[data-part="waiting"] .waiting')).toHaveCount(1);
+    await expect(card).toHaveAttribute("data-mark", "good_to_know");
+    await expect(card.getByTestId("mark")).toHaveText("知道就行");
+    await expect(unanalysed).toHaveCount(1);
+    expect(await order(page)).toEqual(before);
     await expect(inbox).toHaveValue("写到一半的话");
     expect(await page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed)).toBe(true);
     // The numbers beside the list follow (wide screens: the panel's counts).
@@ -711,7 +734,8 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     expect((await request.post("/__test/analyse", { data: { item_id: "it_saved" } })).ok()).toBe(true);
     round = reads.length;
     await page.clock.fastForward(15500);
-    await expect(page.locator('.card[data-item="it_saved"]')).toBeVisible();
+    await expect(row(page, "it_saved")).toHaveAttribute("data-mark", "good_to_know");
+    await expect(unanalysed).toHaveCount(0);
     // Counted only from here: the read this landing set off belongs to the round before, not to the minute that follows.
     await landingReadOver(reads, round);
     const rest = reads.length;

@@ -66,6 +66,10 @@ test("QA #57: today, opened by choice, offers no Close that would change nothing
 
 test("QA #72: the headings on Today keep a space on both sides of every dot", async ({ page }) => {
   await signIn(page, "/");
+  // signIn returns when the code field is gone; the headings are drawn later, when the list of today has answered,
+  // and the read below looks once and does not wait: on a list that answered late it found no heading on a correct
+  // build (internal-qa#133). All of them are drawn in one draw, from that one list: when the first is there, all are.
+  await expect(page.locator(".today h2.label").first()).toBeVisible();
   const heads = await page.locator(".today h2.label").evaluateAll((els) => els.map((e) => e.textContent ?? ""));
   expect(heads.length).toBeGreaterThan(0);
   for (const h of heads) expect(h).not.toMatch(/\S·|·\S/);

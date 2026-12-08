@@ -15,11 +15,11 @@ test("real core: save, see it in Today, status bar, calendar", async ({ page }) 
   await page.locator(".inbox-box").fill(url);
   await page.getByTestId("inbox-save").click();
   await expect(page.locator(".said")).toHaveText("已存入。");
-  // Not analysed yet: listed after the analyses, lighter.
-  await expect(page.locator(".waiting").first()).toBeVisible();
+  // Not analysed yet: the first card of Today's one list, newest saved first (web#245).
+  await expect(page.locator(".page.today li.today-row").first()).toBeVisible();
   await expect(page.locator(".page-head .status")).toContainText(/今天存入了 \d+ 条/);
   await expect(page.locator(".today-cal .cal-day").first()).toBeVisible();
-  await page.locator(".waiting a").first().click();
+  await page.locator(".page.today li.today-row a.tcard").first().click();
   await expect(page).toHaveURL(/\/item\//);
   await expect(page.locator(".item-title")).toBeVisible();
   await page.goto("/digest");
