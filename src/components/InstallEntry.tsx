@@ -233,15 +233,20 @@ function usePublished(on: boolean): Published | undefined {
 }
 
 /**
- * The folded part under the button: closed until asked for; `open` opens it (the button was pressed and what comes
- * next is in here). Its line asks "can't install it?", or what it is given (`title`) where that is not the question.
+ * The folded part under the button. Whether it is open is decided by what the card is at that moment, not by what an
+ * earlier card left on the page: closed until asked for; `open` opens it (the button was pressed and what comes next is
+ * in here; or the owner came back from the second step saying the Shortcuts app does not have it). A card that is to
+ * have it closed gives it a `key` of its own, so that it is a new fold and not the one the card before it had open
+ * (web#168). Opened so, it is brought into view, but for `still`: the owner pressed a line of the card to get here,
+ * and the card stays where it is under their finger (web#236). Its line asks "can't install it?", or what it is given
+ * (`title`) where that is not the question.
  */
-function Help({ open = false, close, title, children }: { open?: boolean; close?: ComponentChildren; title?: string; children: ComponentChildren }) {
+function Help({ open = false, still = false, close, title, children }: { open?: boolean; still?: boolean; close?: ComponentChildren; title?: string; children: ComponentChildren }) {
   const box = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (!open || !box.current) return;
     box.current.open = true;
-    box.current.scrollIntoView?.({ block: "nearest" });
+    if (!still) box.current.scrollIntoView?.({ block: "nearest" });
   }, [open]);
   return (
     <div class="install-more">
@@ -321,9 +326,13 @@ function Download({ cls, id, label, onPress }: { cls: string; id: string; label:
  * installed and nothing was shared yet, so the card is that next step alone, with no large button:
  * under it, what to do when something was shared and did not come in, and when the Shortcuts app
  * has several copies; then that someone who has it need not install it. Installing again is inside
- * the fold, said to be for someone whose Shortcuts app does not have it.
+ * the fold, said to be for someone whose Shortcuts app does not have it, and the fold is closed until asked for.
+ *
+ * `back`: the owner is at the first step again from the second, by "not installed yet?": what to do when it cannot be
+ * installed is what they asked for, so the fold is open from the first drawing, and it is not brought into view (the
+ * card stays where it is under their finger) until a download on this card opens it the usual way.
  */
-function IPhone({ link, way, ready, waits, late, close, asks }: { link: string | null; way: SavesBy; ready?: string; waits?: boolean; late?: boolean; close?: ComponentChildren; asks?: boolean }) {
+function IPhone({ link, way, ready, waits, late, back, close, asks }: { link: string | null; way: SavesBy; ready?: string; waits?: boolean; late?: boolean; back?: boolean; close?: ComponentChildren; asks?: boolean }) {
   const label = t("install.button");
   const [downloaded, setDownloaded] = useState(false);
   // When the button was pressed is kept on this device: what comes in after it is the first save.
@@ -369,7 +378,9 @@ function IPhone({ link, way, ready, waits, late, close, asks }: { link: string |
     <Download cls="btn install-button" id="install-main" label={label} onPress={download} />
   );
   if (late) {
-    // Its own key: when the card is drawn anew this line goes, and is not made over into another link of the fold.
+    // The fold has a key of its own: the card before this one may have had its fold open (the button was pressed and
+    // the owner stayed on the page), and this one's is a new fold, closed until asked for (web#168).
+    // The line has its own key too: when the card is drawn anew this line goes, and is not made over into another link of the fold.
     const again = { key: "again", class: "link small install-again", "data-testid": "install-again", children: t("install.again") };
     return (
       <>
@@ -377,7 +388,7 @@ function IPhone({ link, way, ready, waits, late, close, asks }: { link: string |
         {way !== "web" && <CarryOn id="install-late-carry-on" />}
         <Several id="install-late-several" />
         <HaveIt />
-        <Help close={close}>
+        <Help key="late" close={close}>
           {link ? (
             <a {...again} href={link} data-way="icloud" onClick={after(press)} />
           ) : (
@@ -397,7 +408,7 @@ function IPhone({ link, way, ready, waits, late, close, asks }: { link: string |
       <div class="row wrap">{main}</div>
       {!waits && <HaveIt />}
       {asks && (way === "web" ? <AsksWeb /> : <Asks />)}
-      <Help open={downloaded} close={close}>
+      <Help open={downloaded || back} still={back && !downloaded} close={close}>
         {/* The button did nothing. Where the button is Apple's link, the other way is the file, right under this part; where the button is the file itself, there is no other way to name. */}
         <HelpPart id="tap" title={t("install.help_tap_title", { button: label })}>
           {link ? t("install.help_tap", { button: label, download: t("install.ios_download") }) : t("install.help_tap_only")}
@@ -515,6 +526,18 @@ function TryFirst({ onBack }: { onBack: () => void }) {
       </div>
     </section>
   );
+}
+
+/**
+ * For a press that makes the card taller under the finger: a browser that keeps what is below in place while something
+ * above it grows (scroll anchoring) would move the card up by as much. It is told not to, for the two frames in which
+ * the card is drawn anew; the page is then as it was set before.
+ */
+function keepInPlace() {
+  const root = document.documentElement;
+  const was = root.style.overflowAnchor;
+  root.style.overflowAnchor = "none";
+  requestAnimationFrame(() => requestAnimationFrame(() => void (root.style.overflowAnchor = was)));
 }
 
 /** How the question about the trial item ended: it was deleted, or put away as "not interested". */
@@ -645,15 +668,15 @@ export function InstallCard() {
   if (savedOnce() && !stillToSay()) return null;
   // Which button it is waits for the site's answer (not for the account's devices), so that it does not show and then change.
   if (link === undefined) return null;
-  // Pressed the install button and came back: the second step.
-  if (iphone && came && !late && !first && !web && waitingSince()) return <TryFirst onBack={() => setFirst(true)} />;
+  // Pressed the install button and came back: the second step. Back from it by "not installed yet?", the card is where it was (web#236).
+  if (iphone && came && !late && !first && !web && waitingSince()) return <TryFirst onBack={() => { keepInPlace(); setFirst(true); }} />;
   const isLate = iphone && late && !first;
   // Pressed the install button and still here: the sentence is what to do next, and the heading says when.
   const waits = iphone && !!pressedAt() && !first;
   return (
     <section class="card install-card stack tight" data-testid="install-card" data-platform={where} data-step="install">
       <Title late={isLate} waits={waits} />
-      {where === "iphone" ? <IPhone link={link} way={site!.way} waits={waits} late={isLate} close={<Close late={isLate} />} /> : <Android close={<Close />} />}
+      {where === "iphone" ? <IPhone link={link} way={site!.way} waits={waits} late={isLate} back={iphone && first} close={<Close late={isLate} />} /> : <Android close={<Close />} />}
     </section>
   );
 }

@@ -404,7 +404,7 @@ describe("install entry: the words", () => {
     expect(zh["install.try_back"]).toBe("快捷指令里还没有它？");
     expect(en["install.try_back"]).toBe("Not in Shortcuts yet?");
     const late = stretch(...IPHONE_PART);
-    expect(late).toMatch(/<HaveIt \/>\s*<Help close=\{close\}>\s*\{link \? \(\s*<a \{\.\.\.again\} href=\{link\} data-way="icloud" onClick=\{after\(press\)\} \/>\s*\) : \(\s*<a \{\.\.\.again\} href=\{SHORTCUT_PATH\} download=\{SHORTCUT_FILE\} data-way="download" onClick=\{after\(download\)\} \/>\s*\)\}\s*<\/Help>/);
+    expect(late).toMatch(/<HaveIt \/>\s*<Help key="late" close=\{close\}>\s*\{link \? \(\s*<a \{\.\.\.again\} href=\{link\} data-way="icloud" onClick=\{after\(press\)\} \/>\s*\) : \(\s*<a \{\.\.\.again\} href=\{SHORTCUT_PATH\} download=\{SHORTCUT_FILE\} data-way="download" onClick=\{after\(download\)\} \/>\s*\)\}\s*<\/Help>/);
     expect(entry().match(/\{\.\.\.again\}/g)).toHaveLength(2);
     // The press redraws the card without this line. It is heard after the browser has acted on the tap, and the line has
     // a key of its own: otherwise the tap would follow whichever link of the fold the line had been made over into.
@@ -459,14 +459,14 @@ describe("install entry: the words", () => {
   it("that line is small, under the button of the standing part in Account and nowhere else: not once this phone has it, not in the card on Today, not on an Android phone", () => {
     expect(entry()).toContain('const Asks = () => <p class="small" data-testid="install-asks">{t("install.first_asks")}</p>;');
     // Under the button and the line for someone who has it, above "can't install it?".
-    expect(stretch(...IPHONE_PART)).toMatch(/\{!waits && <HaveIt \/>\}\s*\{asks && \(way === "web" \? <AsksWeb \/> : <Asks \/>\)\}\s*<Help open=\{downloaded\} close=\{close\}>/);
+    expect(stretch(...IPHONE_PART)).toMatch(/\{!waits && <HaveIt \/>\}\s*\{asks && \(way === "web" \? <AsksWeb \/> : <Asks \/>\)\}\s*<Help open=\{downloaded \|\| back\} still=\{back && !downloaded\} close=\{close\}>/);
     // Where the published shortcut saves through the web page, the line in its place is drawn there and nowhere else.
     expect(entry()).toContain('const AsksWeb = () => <p class="small" data-testid="install-asks" data-saves="web">{t("install.first_asks_web")}</p>;');
     expect(entry().match(/<AsksWeb \/>/g)).toHaveLength(1);
     expect(entry().match(/<Asks \/>/g)).toHaveLength(1);
     // The standing part asks for it; the card on Today draws the same piece without, in each of its looks.
     expect(stretch(...SECTION_PART)).toContain("site && <IPhone link={site.icloud} way={site.way} ready={here ? readyText(devices, web) : undefined} asks />");
-    expect(stretch(...CARD_PART)).toContain("<IPhone link={link} way={site!.way} waits={waits} late={isLate} close={<Close late={isLate} />} />");
+    expect(stretch(...CARD_PART)).toContain("<IPhone link={link} way={site!.way} waits={waits} late={isLate} back={iphone && first} close={<Close late={isLate} />} />");
     expect(entry().match(/<IPhone /g)).toHaveLength(2);
     for (const [from, to] of [["function Android(", "/** Puts the card away on this device"], ["function TryFirst(", "/** How the question about the trial item ended"], ["export function SavedAfterAllow(", "\n}\n"]] as const) {
       expect(stretch(from, to), from).not.toMatch(/Asks|first_asks/);
@@ -734,7 +734,7 @@ describe("install entry: the first save by a button, and the item it puts in", (
     expect(stretch(...CARD_PART)).toContain('const web = site?.way === "web";');
     expect(stretch(...SECTION_PART)).toContain('const web = site?.way === "web";');
     // The step is drawn in one place, and not there when it is "web"; with no `way`, or any other, as it was.
-    expect(stretch(...CARD_PART)).toContain("if (iphone && came && !late && !first && !web && waitingSince()) return <TryFirst onBack={() => setFirst(true)} />;");
+    expect(stretch(...CARD_PART)).toContain("if (iphone && came && !late && !first && !web && waitingSince()) return <TryFirst onBack={() => { keepInPlace(); setFirst(true); }} />;");
     expect(entry().match(/<TryFirst /g)).toHaveLength(1);
     // The address that runs the shortcut is written into that step alone.
     expect(entry().match(/firstSaveUrl\(\)/g)).toHaveLength(1);
