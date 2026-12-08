@@ -85,6 +85,7 @@ export const zh = {
   "inbox.clipboard_blocked": "这里读不了剪贴板，请粘贴到框里。",
   "today.last.saved": "上次存入的{kind}已存好。",
   "today.last.duplicate": "上次那个{kind}之前已经存过，没有重复存。",
+  "today.last.attached": "上次存的那一条，截屏也补进去了。",
   "today.last.refused": "上次的{kind}没存成：{why}",
   "today.last.why.no_room": "空间满了，放不下。删掉一些带图片或文件的条目，再回到原来的地方存一次。",
   "today.last.why.too_large": "这张图太大了。可以改成存链接，或者截小一点再存。",
