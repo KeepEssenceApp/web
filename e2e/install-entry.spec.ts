@@ -722,6 +722,90 @@ test.describe("on an iPhone", () => {
     });
   }
 
+  // web#236. Someone at the second step whose Shortcuts app does not have it presses "not installed yet?": what to do when
+  // it cannot be installed is what they are after, so the first step comes back with its fold open, in one press. The
+  // card stays where it was under their finger: the fold is not brought into view as it is after a download.
+  test.describe("back at the first step from the second, by \"not installed yet?\"", () => {
+    // The iPhone's own screen, and one so short that the open fold reaches past its lower edge: there a fold that is
+    // brought into view moves the page.
+    for (const [screen, height] of [["390×844", 844], ["a short screen", 420]] as const) {
+      for (const published of ["the file", "Apple's share link"] as const) {
+        test(`the fold "can't install it?" is open, with what to do in view; the card has not moved and the page was not loaded anew; the install button pressed again and back, it is the second step as before (${screen}, the site published ${published})`, async ({ page }) => {
+          await page.setViewportSize({ width: 390, height });
+          const icloud = published === "Apple's share link";
+          if (icloud) await withIcloud(page);
+          await signIn(page);
+          await page.evaluate(() => void ((window as unknown as { same: number }).same = 1));
+          // Where the site published Apple's link, the download is the one inside the fold: the way of web#236.
+          const install = async () => {
+            if (!icloud) return void (await Promise.all([page.waitForEvent("download"), card(page).getByTestId("install-main").click()]));
+            if (!(await help(page).evaluate((el) => (el as HTMLDetailsElement).open))) await help(page).locator("summary").click();
+            await Promise.all([page.waitForEvent("download"), card(page).getByTestId("install-alt").click()]);
+          };
+          await install();
+          await comeBack(page);
+          await expect(card(page)).toHaveAttribute("data-step", "try");
+          await expect(help(page)).toHaveCount(0);
+          const back = card(page).getByTestId("install-try-back");
+          // On the iPhone's screen the line is pressed as a finger does. On the short one the page stands where the download
+          // left it (the fold was brought into view then), with the line on the screen: the press is handed to the line as
+          // it is, since a press made the usual way here first moves the page to suit itself. That is the state in which a
+          // browser that keeps what is below in place would move the card up by what it grew.
+          if (height === 844) await back.click({ trial: true });
+          else await expect(back).toBeInViewport({ ratio: 1 });
+          const at = () => page.evaluate(() => ({ top: document.querySelector("[data-testid='install-card']")!.getBoundingClientRect().top, scroll: window.scrollY }));
+          const before = await at();
+          if (height === 844) await back.click();
+          else await back.dispatchEvent("click");
+          await expect(card(page)).toHaveAttribute("data-step", "install");
+          // Open at once, with nothing pressed on the first step.
+          await expect(help(page)).toHaveAttribute("open", "");
+          await expect(tapPart(page).locator("p")).toBeVisible();
+          await expect(tapPart(page).locator("p")).toHaveText(icloud ? TAP : TAP_ONLY);
+          await expect(card(page).getByTestId("install-help-empty").locator("p")).toBeVisible();
+          await expect(card(page).getByTestId("install-help-more")).toBeVisible();
+          if (icloud) await expect(card(page).getByTestId("install-alt")).toBeVisible();
+          // The first step's own words, with no way out added to it.
+          await expect(card(page).locator(".install-pitch")).toHaveText(PITCH);
+          await expect(card(page).getByTestId("install-main")).toHaveText("安装到 iPhone");
+          // Two frames on, so that a page that was moved has moved.
+          await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+          const after = await at();
+          expect(Math.abs(after.top - before.top)).toBeLessThan(1);
+          expect(after.scroll).toBe(before.scroll);
+          expect(await page.evaluate(() => (window as unknown as { same?: number }).same)).toBe(1);
+          if (height === 844) await shot(page, `today-iphone-back-from-try${icloud ? "-icloud" : ""}`);
+          // Coming back without pressing the button leaves the first step, the fold still open.
+          await comeBack(page);
+          await expect(card(page)).toHaveAttribute("data-step", "install");
+          await expect(help(page)).toHaveAttribute("open", "");
+          // Pressed again and back: the second step, as it is.
+          await install();
+          await comeBack(page);
+          await expect(card(page)).toHaveAttribute("data-step", "try");
+          await expect(help(page)).toHaveCount(0);
+          await expect(card(page).getByTestId("install-try-back")).toHaveText("快捷指令里还没有它？");
+        });
+      }
+    }
+
+    test("in English: the same fold, open", async ({ page, request }) => {
+      await reset(request, { account_lang: "en" });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await withIcloud(page);
+      await signIn(page);
+      await help(page).locator("summary").click();
+      await Promise.all([page.waitForEvent("download"), card(page).getByTestId("install-alt").click()]);
+      await comeBack(page);
+      await card(page).getByTestId("install-try-back").click();
+      await expect(help(page)).toHaveAttribute("open", "");
+      await expect(tapPart(page).locator("p")).toBeVisible();
+      await expect(card(page).getByTestId("install-help-more")).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      await shot(page, "today-iphone-back-from-try-icloud-en");
+    });
+  });
+
   test("the trial item: \"save your first one\" was pressed and its address came in: the card says it is a trial, with the item, \"delete\" and \"keep\"; \"delete\" deletes it in one press, with no second question, and says so", async ({ page, request }) => {
     await signIn(page);
     const deletes: string[] = [];
