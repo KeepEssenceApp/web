@@ -1,15 +1,14 @@
-import { Fragment, type ComponentChildren } from "preact";
+import type { ComponentChildren } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { markWords } from "../destination";
-import { shared, t } from "../i18n";
-import { waitingLifeOf } from "../item-life";
+import { lang, shared, t } from "../i18n";
 import { isTouch, say, sayError } from "../lib";
 import { destinationOf, forget, show, type Destination } from "../shown";
-import { meta, refresh } from "../session";
+import { meta, refresh, session } from "../session";
 import { createStore, useStore } from "../store";
+import { isHandledMark, isStandInTitle, labelOf, markOf, secondOf, untitledKey, whenOf, whereOf, type Mark, type PendingChange } from "../today-list";
 import type { Analysis, Item, Signal } from "../types";
-import { DeepDive } from "./DeepDive";
 import { opens } from "./Split";
 import { KindIcon, VerdictMark } from "./ui";
 
@@ -24,6 +23,14 @@ export interface Change {
  * without waiting for the core (QA #74).
  */
 export const lastChange = createStore<{ id: string; change: Change; n: number } | null>(null);
+/**
+ * The changes that were pressed and that the lists have not read back from the core yet, by item: from the press until
+ * the core has answered and the lists are told to read again (`settled` is that refresh). Today puts them over what it
+ * has read (`withPending`), so a card follows a press in the panel beside it at once and a read asked meanwhile cannot
+ * undo it (web#245, gate 4).
+ */
+export const pendingChanges = createStore<Record<string, PendingChange & { n: number }>>({});
+let presses = 0;
 /** Shows a change before the core has answered. The core's answer (a reload) is what stays. */
 export type Optimistic = (id: string, change: Change) => void;
 
@@ -43,13 +50,23 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
     forget();
     optimistic?.(id, change);
     lastChange.set((p) => ({ id, change, n: (p?.n ?? 0) + 1 }));
+    // On its way: a second press on the same item before the first is answered adds to it, and the later answer is the
+    // one waited for.
+    const mine = ++presses;
+    pendingChanges.set((p) => ({ ...p, [id]: { change: { ...(p[id] && p[id].settled === undefined ? p[id].change : {}), ...change }, n: mine } }));
+    // Answered, yes or no: the press stays over the list until the list has been read for the refresh that `settle`
+    // starts next, the first one asked after the answer. A read asked before the answer may still hold the state from
+    // before the write.
+    const answered = () => pendingChanges.set((p) => (p[id]?.n === mine ? { ...p, [id]: { ...p[id], settled: refresh.get() + 1 } } : p));
     const sent = call().then(
       () => {
+        answered();
         settle();
         return true;
       },
       (err) => {
         // Reloading puts back what the core really has.
+        answered();
         settle();
         sayError(err);
         return false;
@@ -253,73 +270,91 @@ export function AnalysisFields({ a }: { a: Analysis }) {
   );
 }
 
-/** One analysis: four fixed fields, the related hint when there is one, three actions. */
-export function AnalysisCard({ item, act, selected = false }: { item: Item; act: ItemActions; selected?: boolean }) {
-  const [sheet, setSheet] = useState(false);
-  const a = item.analysis!;
-  return (
-    <>
-    <Swipeable onRight={() => act.queue(item.id)} onLeft={() => act.notInterested(item.id)}>
-      {/* A div with the article role: the opened item beside the list is the page's <article>. */}
-      <div class="card analysis" role="article" data-item={item.id} {...opens(`/item/${item.id}`, selected)}>
-        <header class="card-head">
-          <KindIcon kind={item.kind} />
-          <h3>
-            <a class="title-clip" href={`/item/${item.id}`} title={item.title}>{item.title}</a>
-          </h3>
-          {item.url && (
-            <a class="corner link" href={item.url} target="_blank" rel="noopener noreferrer">
-              {t("action.original")}
-            </a>
-          )}
-        </header>
-        {item.site && <p class="quiet small">{item.site}</p>}
-        <AnalysisFields a={a} />
-        <footer class="card-foot">
-          <Actions itemId={item.id} act={act} onSheet={() => setSheet(true)} />
-          <span class="quiet small signed">{t("today.signed", { name: a.assistant.name })}</span>
-        </footer>
-      </div>
-    </Swipeable>
-    {sheet && <DeepDive itemId={item.id} onClose={() => setSheet(false)} onQueued={() => act.queued(item.id)} />}
-    </>
-  );
+/**
+ * What a card's label says. Handled: how, in the words the actions have. Otherwise one of the four that say how far the
+ * item got. An analysed item that has a verdict says the verdict alone (the core's words: "Worth a deep dive"), not
+ * "Analysed" before it: a verdict is only there once the item is analysed, and the title needs the room (user
+ * experience on web#249, gate 9). "Analysed" is for an analysis without a verdict.
+ */
+function labelWordsOf(mark: Mark, rules: ReturnType<typeof meta.get>): string {
+  switch (mark) {
+    case "queued":
+      return t("digest.in_queue");
+    case "seen":
+      return t("action.seen");
+    case "not_interested":
+      return t("action.not_interested");
+    case "unreadable":
+    case "working":
+    case "received":
+    case "analysed":
+      return t(`today.label.${mark}`);
+    default: {
+      const verdict = shared(rules?.shared_rules.verdicts[mark]);
+      return verdict || t("today.label.analysed");
+    }
+  }
 }
 
-/** An item nobody has analysed yet: the same card, lighter. */
-export function WaitingRow({ item, selected = false }: { item: Item; selected?: boolean }) {
-  const rules = useStore(meta)?.shared_rules;
-  const facts: string[] = [];
-  // The video of the post is being read: the analysis waits for it, and the row says so (#103).
-  const reading = item.video_state === "reading" ? shared(rules?.video?.reading) || null : null;
-  // Received, and where it is: being worked on, or being read (web#139). The row names no assistant, whether one has
-  // the item or not: who reads it is on the item's own page. Not sorted yet: how long it is kept is not decided, so no
-  // number of days is shown (QA #32).
-  facts.push(t(item.stage === "saved" ? "today.received_working" : "today.received_reading"));
-  // Kept, the days left, its last day, or held by the deep-dive queue with no days left (web#82).
-  const life = waitingLifeOf(item);
-  if (life) facts.push(t(life.key, life.vars));
-  const parts = [item.site, item.content_unavailable ? t("today.unreadable") : null, reading, ...facts].filter(
-    (part): part is string => !!part,
+/**
+ * One item of Today (web#245): the same card for every item, whatever became of it. Line 1 is the title, cut with an
+ * ellipsis, and at its right end one label that says how far the item got (the title gives way to it); line 2 the site
+ * and when it was saved; line 3 what it is about, at most two lines and always two lines high, so every card is the same
+ * height. The whole card is the link to the item; nothing else on it is pressed. What each line says is decided in
+ * `today-list.ts`.
+ *
+ * `now` is the moment the list is drawn for: the time of saving is read against it.
+ * `act` is there for a card that can be swiped (an analysis nobody handled yet): right into the deep-dive queue, left
+ * not interested, as before.
+ */
+export function TodayCard({ item, now, act, selected = false }: { item: Item; now: number; act: ItemActions; selected?: boolean }) {
+  const about = useStore(meta);
+  const rules = about?.shared_rules;
+  const mark = markOf(item);
+  const label = labelOf(mark);
+  // A title that only stands in for one (the host, the kind's name) is said the way a notification says it.
+  const title = (isStandInTitle(item, rules?.content_unavailable) && shared(rules?.notifications[untitledKey(item.kind)])) || item.title;
+  // The sentence about a video being read is the core's; a core that does not read videos has none, and no such item.
+  const video = shared(rules?.video?.reading);
+  const second = secondOf(video ? item : { ...item, video_state: null });
+  const line3 = second.is === "summary" || second.is === "address" ? second.text : second.is === "video" ? video : t(`today.${second.is}`);
+  const where = whereOf(item);
+  const whereWords = !where ? null : where.is === "site" ? where.text : t(where.life.key, where.life.vars);
+  const when = whenOf(item.created_at, now, session.get().user?.timezone, lang() === "zh" ? "zh-CN" : "en-GB");
+  const whenWords =
+    when.is === "just_now" ? t("common.just_now") : when.is === "minutes" ? t("today.when.minutes", { n: when.n }) : when.is === "date" ? when.date : t(`today.when.${when.is}`, { time: when.time });
+  const card = (
+    <a class="tcard" href={`/item/${item.id}`} draggable={false} {...opens(`/item/${item.id}`, selected)}>
+      <span class="tcard-1">
+        <KindIcon kind={item.kind} />
+        <span class="tcard-title" title={title}>{title}</span>
+        <span class="tlabel" data-testid="mark">
+          {/* The moving mark of an item being analysed: still when the system asks for less motion; the words stay. */}
+          {mark === "working" && <i class="tlabel-run" aria-hidden="true" />}
+          {label === "handled" && <i class="tlabel-done" aria-hidden="true" />}
+          {labelWordsOf(mark, about)}
+        </span>
+      </span>
+      <span class="tcard-meta">
+        {whereWords && <span class="tcard-where" data-where={where!.is}>{whereWords}</span>}
+        {whereWords && <span class="tcard-sep" aria-hidden="true">·</span>}
+        <span class="tcard-when">{whenWords}</span>
+      </span>
+      <span class="tcard-about" data-second={second.is}>{line3}</span>
+    </a>
   );
+  // Only an analysis nobody handled yet is swiped, as before: an item not analysed has nothing to judge by, and a
+  // handled one is taken back on its own page.
+  const swipes = !!item.analysis && !isHandledMark(mark);
   return (
-    <li class="waiting" data-item={item.id} {...opens(`/item/${item.id}`, selected)}>
-      <KindIcon kind={item.kind} />
-      <div>
-        <a class="title-clip" href={`/item/${item.id}`} title={item.title}>{item.title}</a>
-        <p class="quiet small facts">
-          {/* A short word among the row's facts: the whole sentence is the item page's. Each fact (the site, where it
-              is, how long it is kept) is one piece that goes to the next line whole when the line has no room for it:
-              "30 days left" is never cut after "days" (web#139). The dot stays with the fact before it, and the text
-              of the line reads as it did: the facts with " · " between them. */}
-          {parts.map((part, n) => (
-            <Fragment key={n}>
-              {n > 0 && " "}
-              <span class="fact">{n < parts.length - 1 ? `${part} ·` : part}</span>
-            </Fragment>
-          ))}
-        </p>
-      </div>
+    <li class="today-row" data-item={item.id} data-mark={mark} data-label={label} data-handled={isHandledMark(mark) ? "" : undefined}>
+      {swipes ? (
+        <Swipeable onRight={() => act.queue(item.id)} onLeft={() => act.notInterested(item.id)}>
+          {card}
+        </Swipeable>
+      ) : (
+        card
+      )}
     </li>
   );
 }

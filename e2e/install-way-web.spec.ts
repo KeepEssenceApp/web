@@ -145,6 +145,40 @@ test.describe("on an iPhone", () => {
       await shot(page, "way-web-today-late");
     });
 
+    // web#168. Here the card stays the same one from the press to the minute's end (no second step in between), and the
+    // press opened its fold. The late card's fold is its own and closed: right under "already installed? no need to
+    // install it again" there is no line in view that installs once more.
+    for (const [lang, again] of [["zh", "快捷指令里确实没有它，再装一次。"], ["en", "If it really isn’t in Shortcuts, install it again."]] as const) {
+      test(`pressed the install button, stayed on the page, and seventy seconds passed: the late card's fold is closed, and its line that installs again is hidden; "can't install it?" still opens it (${lang})`, async ({ page, request }) => {
+        if (lang === "en") await reset(request, { account_lang: "en" });
+        await entryOut(page);
+        await page.clock.install();
+        await signIn(page);
+        const fold = card(page).getByTestId("install-help");
+        await expect(fold).not.toHaveAttribute("open", "");
+        await press(page);
+        // Right after the press the fold opens by itself, as before: where the downloaded file is is in there.
+        await expect(fold).toHaveAttribute("open", "");
+        await expect(card(page).getByTestId("install-help-tap")).toBeVisible();
+        await comeBack(page);
+        await expect(card(page)).toHaveAttribute("data-step", "install");
+        await expect(fold).toHaveAttribute("open", "");
+        await page.clock.runFor(70000);
+        await expect(card(page).getByTestId("install-late")).toBeVisible();
+        const line = card(page).getByTestId("install-again");
+        await expect(line).toHaveCount(1);
+        await expect(line).toBeHidden();
+        await expect(fold).not.toHaveAttribute("open", "");
+        await expect(card(page).locator("a:visible, button:visible")).toHaveCount(1); // "got it"
+        await shot(page, `way-web-today-late-stayed-${lang}`);
+        // Asked for, it opens, with its one line.
+        await fold.locator("summary").click();
+        await expect(fold).toHaveAttribute("open", "");
+        await expect(line).toBeVisible();
+        await expect(line).toHaveText(again);
+      });
+    }
+
     test("pressed the install button and came back: there is no \"save your first one\" step, the card is the one that says what to do once it is installed, and nothing on Today or in Account runs a shortcut by its name; an item the web page then saves with this browser's session is the owner's own, even with the address that step saves: the card says \"saved\" and asks nothing about a trial", async ({ page, request }) => {
       await entryOut(page);
       await signIn(page);

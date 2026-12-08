@@ -9,15 +9,22 @@ import { FAKE, reset, signIn, state } from "./helpers";
 test.skip(!FAKE, "relies on the fake's today-list hook");
 
 const WORDS = {
-  zh: { done: "今天的都处理完了。", handled: (n: number) => `今天处理过的 · ${n} 条`, analyses: (n: number) => `解读 · 新的在前 · 现有 ${n} 条`, waiting: (_n: number) => "刚存入的", failed: /出错了/ },
-  en: { done: "Everything for today is handled.", handled: (n: number) => `Handled today · ${n}`, analyses: (n: number) => `Analyses · newest first · ${n} here now`, waiting: (_n: number) => "Just saved", failed: /Something went wrong/ },
+  zh: { done: "今天的都处理完了。", all: (n: number) => `新的在前 · 共 ${n} 条`, failed: /出错了/ },
+  en: { done: "Everything for today is handled.", all: (n: number) => `Newest first · ${n} item${n === 1 ? "" : "s"}`, failed: /Something went wrong/ },
 } as const;
 type Lang = keyof typeof WORDS;
 
 const done = (page: Page) => page.getByTestId("today-empty");
-const waitingRows = (page: Page) => page.locator(".waiting-list li.waiting");
-const handledRows = (page: Page) => page.locator("[data-handled]").filter({ has: page.locator(".rest-title") });
-const handledTitle = (page: Page) => page.locator('[data-part="handled"] summary');
+// Today is one list of like cards (web#245): what these cases told apart by its group is told apart by the card's mark.
+/** The cards of items nobody has analysed yet: "just in" for their first ten minutes, "not analysed yet" after. */
+const waitingRows = (page: Page) => page.locator('li.today-row[data-mark="received"], li.today-row[data-mark="working"]');
+/** The cards of items the user handled (marked, or in the deep-dive queue). */
+const handledRows = (page: Page) => page.locator("li.today-row[data-handled]");
+/** The cards of analyses nobody handled yet: their mark is the analysis's verdict. */
+const analysisCards = (page: Page) => page.locator('li.today-row:not([data-handled]):is([data-mark="worth_deep_dive"], [data-mark="good_to_know"], [data-mark="skippable"])');
+const analysisCard = (page: Page, id: string) => analysisCards(page).and(page.locator(`[data-item="${id}"]`));
+/** The line above the list: how many cards there are in all. */
+const listHead = (page: Page) => page.getByTestId("today-list-head");
 
 /** A new account in this language whose Today has `analysed` analysed items (all handled when `handled`) and `waiting` that are not analysed. */
 async function today(request: APIRequestContext, lang: Lang, analysed: number, waiting: number, handled = true) {
@@ -92,8 +99,7 @@ for (const lang of ["zh", "en"] as const) {
       await signIn(page, "/");
       await expect(waitingRows(page)).toHaveCount(1);
       await expect(waitingRows(page).first()).toHaveAttribute("data-item", "it_w0001");
-      await expect(page.locator("section", { hasText: w.waiting(1) })).toBeVisible();
-      await expect(handledTitle(page)).toHaveText(w.handled(499));
+      await expect(listHead(page)).toHaveText(w.all(500));
       await expect(handledRows(page)).toHaveCount(499);
       await expect(done(page)).toHaveCount(0);
       if (!isMobile) await expect(page.getByTestId("today-counts")).toBeVisible();
@@ -105,8 +111,7 @@ for (const lang of ["zh", "en"] as const) {
       await signIn(page, "/");
       await expect(waitingRows(page)).toHaveCount(1);
       await expect(waitingRows(page).first()).toHaveAttribute("data-item", "it_w0001");
-      await expect(page.locator("section", { hasText: w.waiting(1) })).toBeVisible();
-      await expect(handledTitle(page)).toHaveText(w.handled(500));
+      await expect(listHead(page)).toHaveText(w.all(501));
       await expect(handledRows(page)).toHaveCount(500);
       await expect(done(page)).toHaveCount(0);
       if (!isMobile) await expect(page.getByTestId("today-counts")).toBeVisible();
@@ -122,7 +127,7 @@ for (const lang of ["zh", "en"] as const) {
       await today(request, lang, 501, 0);
       await signIn(page, "/");
       await expect(done(page)).toHaveText(w.done);
-      await expect(handledTitle(page)).toHaveText(w.handled(501));
+      await expect(listHead(page)).toHaveText(w.all(501));
       await expect(handledRows(page)).toHaveCount(501);
       await expect(waitingRows(page)).toHaveCount(0);
       await quiet(request);
@@ -133,7 +138,7 @@ for (const lang of ["zh", "en"] as const) {
       await today(request, lang, 500, 0);
       await signIn(page, "/");
       await expect(done(page)).toHaveText(w.done);
-      await expect(handledTitle(page)).toHaveText(w.handled(500));
+      await expect(handledRows(page)).toHaveCount(500);
       await quiet(request);
       expect(perPage(await asked(request))).toEqual(reads(5, isMobile ? 1 : 2));
     });
@@ -142,7 +147,7 @@ for (const lang of ["zh", "en"] as const) {
       await today(request, lang, 37, 0);
       await signIn(page, "/");
       await expect(done(page)).toHaveText(w.done);
-      await expect(handledTitle(page)).toHaveText(w.handled(37));
+      await expect(handledRows(page)).toHaveCount(37);
       await quiet(request);
       expect(perPage(await asked(request))).toEqual(reads(1, isMobile ? 1 : 2));
     });
@@ -150,8 +155,8 @@ for (const lang of ["zh", "en"] as const) {
     test("analyses that are not handled are all listed too, past the 500th: 501 analyses, no waiting row, no done sentence", async ({ page, request }) => {
       await today(request, lang, 501, 0, false);
       await signIn(page, "/");
-      await expect(page.locator("section", { hasText: w.analyses(501) })).toBeVisible();
-      await expect(page.locator(".cards .card")).toHaveCount(501);
+      await expect(analysisCards(page)).toHaveCount(501);
+      await expect(analysisCards(page)).toHaveCount(501);
       await expect(done(page)).toHaveCount(0);
     });
 
@@ -167,8 +172,8 @@ for (const lang of ["zh", "en"] as const) {
       // The five pages that did come are not made into an answer.
       await expect(done(page)).toHaveCount(0);
       await expect(waitingRows(page)).toHaveCount(0);
-      await expect(handledTitle(page)).toHaveCount(0);
-      await expect(page.locator(".cards .card")).toHaveCount(0);
+      await expect(handledRows(page)).toHaveCount(0);
+      await expect(analysisCards(page)).toHaveCount(0);
       // The sixth page was asked for (it is the one that failed); the core got the five before it and nothing after.
       expect(sixth.n).toBeGreaterThan(0);
       expect(Object.keys(perPage(await asked(request))).sort()).toEqual(["100", "200", "300", "400", "first"]);
@@ -209,8 +214,8 @@ for (const lang of ["zh", "en"] as const) {
         await expect(todayColumn(page).getByRole("alert")).toHaveText(w.failed);
         await expect(done(page)).toHaveCount(0);
         await expect(waitingRows(page)).toHaveCount(0);
-        await expect(handledTitle(page)).toHaveCount(0);
-        await expect(page.locator(".cards .card")).toHaveCount(0);
+        await expect(handledRows(page)).toHaveCount(0);
+        await expect(analysisCards(page)).toHaveCount(0);
         await expect(todayColumn(page).locator("h2.label")).toHaveCount(0);
         await quiet(request);
         expect((await asked(request)).length).toBe(before + at.reached);
@@ -240,9 +245,9 @@ for (const lang of ["zh", "en"] as const) {
           })
           .toBe(500);
         await expect(page.getByRole("alert")).toHaveCount(0);
-        await expect(page.locator('.cards .card[data-item="it_w0001"]')).toBeVisible();
-        await expect(page.locator("section", { hasText: w.analyses(1) })).toBeVisible();
-        await expect(handledTitle(page)).toHaveText(w.handled(500));
+        await expect(analysisCard(page, "it_w0001")).toBeVisible();
+        await expect(analysisCards(page)).toHaveCount(1);
+        await expect(handledRows(page)).toHaveCount(500);
         await expect(waitingRows(page)).toHaveCount(0);
         await expect(done(page)).toHaveCount(0);
         if (!isMobile) {
@@ -271,8 +276,8 @@ for (const lang of ["zh", "en"] as const) {
       expect((await state(request)).item_list_drifts).toBe(3);
       await expect(done(page)).toHaveCount(0);
       await expect(waitingRows(page)).toHaveCount(0);
-      await expect(handledTitle(page)).toHaveCount(0);
-      await expect(page.locator(".cards .card")).toHaveCount(0);
+      await expect(handledRows(page)).toHaveCount(0);
+      await expect(analysisCards(page)).toHaveCount(0);
       await expect(todayColumn(page).locator("h2.label")).toHaveCount(0);
       // The column beside Today did not ask: it has the count from before the shifts.
       if (!isMobile) await expect(page.getByTestId("today-counts").locator(".stat-n").nth(1)).toHaveText("12");
@@ -282,7 +287,7 @@ for (const lang of ["zh", "en"] as const) {
       expect((await state(request)).item_list_drifts).toBe(6);
       await expect(todayColumn(page).getByRole("alert")).toHaveText(w.failed);
       await expect(done(page)).toHaveCount(0);
-      await expect(page.locator(".cards .card")).toHaveCount(0);
+      await expect(analysisCards(page)).toHaveCount(0);
 
       // The list holds still: the next ask is the whole list (six of the twelve were analysed by the shifts, not seen).
       expect((await request.post("/__test/today-drift", { data: { cursor: "500", times: 0 } })).ok()).toBe(true);
@@ -294,8 +299,8 @@ for (const lang of ["zh", "en"] as const) {
         .toBe(500);
       await expect(page.getByRole("alert")).toHaveCount(0);
       await expect(waitingRows(page)).toHaveCount(6);
-      await expect(page.locator(".cards .card")).toHaveCount(6);
-      await expect(handledTitle(page)).toHaveText(w.handled(500));
+      await expect(analysisCards(page)).toHaveCount(6);
+      await expect(handledRows(page)).toHaveCount(500);
       await expect(done(page)).toHaveCount(0);
       // The column beside Today asked again with it.
       if (!isMobile) await expect(page.getByTestId("today-counts").locator(".stat-n").nth(1)).toHaveText("6");
@@ -312,9 +317,9 @@ for (const lang of ["zh", "en"] as const) {
       expect((await request.post("/__test/today-drift", { data: { cursor: "500", times: 1 } })).ok()).toBe(true);
       await signIn(page, "/");
       // The analysis that landed is listed as an analysis, not seen (it is not among the handled), and nothing is waiting.
-      await expect(page.locator('.cards .card[data-item="it_w0001"]')).toBeVisible();
-      await expect(page.locator("section", { hasText: w.analyses(1) })).toBeVisible();
-      await expect(handledTitle(page)).toHaveText(w.handled(500));
+      await expect(analysisCard(page, "it_w0001")).toBeVisible();
+      await expect(analysisCards(page)).toHaveCount(1);
+      await expect(listHead(page)).toHaveText(w.all(501));
       await expect(handledRows(page)).toHaveCount(500);
       await expect(page.locator('[data-handled="it_w0001"]')).toHaveCount(0);
       await expect(waitingRows(page)).toHaveCount(0);
@@ -342,8 +347,8 @@ for (const lang of ["zh", "en"] as const) {
       await quiet(request);
       await expect(done(page)).toHaveCount(0);
       await expect(waitingRows(page)).toHaveCount(0);
-      await expect(handledTitle(page)).toHaveCount(0);
-      await expect(page.locator(".cards .card")).toHaveCount(0);
+      await expect(handledRows(page)).toHaveCount(0);
+      await expect(analysisCards(page)).toHaveCount(0);
       await expect(page.locator("h2.label")).toHaveCount(0);
       // Three reads of six pages (each stops at the sixth) and the core is asked nothing more by itself: 18 requests on a phone.
       // A wide screen has two readers, 36 at most: each one's shift can end the other's read on an earlier page, so how many
@@ -366,7 +371,7 @@ for (const lang of ["zh", "en"] as const) {
       await today(request, lang, 501, 0);
       await signIn(page, "/");
       await expect(done(page)).toHaveText(w.done);
-      await expect(handledTitle(page)).toHaveText(w.handled(501));
+      await expect(handledRows(page)).toHaveCount(501);
 
       // From now the sixth page fails, and an item that is not analysed is in Today.
       const sixth = { n: 0, fail: true };
@@ -381,7 +386,7 @@ for (const lang of ["zh", "en"] as const) {
       // This read failed: no sentence from the read before it, no part of a list.
       await expect(page.getByRole("alert").first()).toHaveText(w.failed);
       await expect(done(page)).toHaveCount(0);
-      await expect(handledTitle(page)).toHaveCount(0);
+      await expect(handledRows(page)).toHaveCount(0);
       await expect(waitingRows(page)).toHaveCount(0);
       const failedOnce = sixth.n;
       expect(failedOnce).toBeGreaterThan(0);
@@ -403,7 +408,7 @@ for (const lang of ["zh", "en"] as const) {
       await page.clock.fastForward(15500);
       await expect(waitingRows(page)).toHaveCount(1);
       await expect(waitingRows(page).first()).toHaveAttribute("data-item", "it_w0001");
-      await expect(handledTitle(page)).toHaveText(w.handled(500));
+      await expect(handledRows(page)).toHaveCount(500);
       await expect(done(page)).toHaveCount(0);
       await expect(page.getByRole("alert")).toHaveCount(0);
       if (!isMobile) {
@@ -419,7 +424,7 @@ for (const lang of ["zh", "en"] as const) {
       await today(request, lang, 500, 0);
       await signIn(page, "/");
       await expect(done(page)).toHaveText(w.done);
-      await expect(handledTitle(page)).toHaveText(w.handled(500));
+      await expect(handledRows(page)).toHaveCount(500);
 
       // Twelve items are waiting now (500 + 12), and the list moves under every read.
       expect((await request.post("/__test/today-list", { data: { analysed: 500, waiting: 12, handled: true } })).ok()).toBe(true);
@@ -428,7 +433,7 @@ for (const lang of ["zh", "en"] as const) {
       await expect(page.getByRole("alert").first()).toHaveText(w.failed);
       await quiet(request);
       await expect(done(page)).toHaveCount(0);
-      await expect(handledTitle(page)).toHaveCount(0);
+      await expect(handledRows(page)).toHaveCount(0);
       await expect(page.locator("h2.label")).toHaveCount(0);
       const log = await asked(request);
       const drifted = (await state(request)).item_list_drifts as number;
@@ -445,8 +450,8 @@ for (const lang of ["zh", "en"] as const) {
       await page.clock.fastForward(15500);
       await expect(page.getByRole("alert")).toHaveCount(0);
       await expect(waitingRows(page)).toHaveCount(12 - drifted);
-      await expect(page.locator(".cards .card")).toHaveCount(drifted);
-      await expect(handledTitle(page)).toHaveText(w.handled(500));
+      await expect(analysisCards(page)).toHaveCount(drifted);
+      await expect(handledRows(page)).toHaveCount(500);
       await expect(done(page)).toHaveCount(0);
     });
 
@@ -471,7 +476,7 @@ for (const lang of ["zh", "en"] as const) {
       // The assistant hands the 501st's analysis in. The next quiet ask finds it.
       expect((await request.post("/__test/analyse", { data: { item_id: "it_w0001" } })).ok()).toBe(true);
       await page.clock.fastForward(15000);
-      await expect(page.locator('.cards .card[data-item="it_w0001"]')).toBeVisible();
+      await expect(analysisCard(page, "it_w0001")).toBeVisible();
       await expect(waitingRows(page)).toHaveCount(0);
       await expect(done(page)).toHaveCount(0);
       expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept)).toBe(1);
@@ -530,12 +535,12 @@ for (const lang of ["zh", "en"] as const) {
           const look = () => {
             const root = document.querySelector(".page.today") ?? document.body;
             const rows = (s: string) => root.querySelectorAll(s).length;
-            const handled = [...root.querySelectorAll("[data-handled]")].filter((e) => e.querySelector(".rest-title")).length;
+            const handled = rows("li.today-row[data-handled]");
             const now = root.querySelector('[data-testid="today-empty"]')
               ? "done"
               : root.querySelector('[role="alert"]')
                 ? "error"
-                : `w${rows(".waiting-list li.waiting")}h${handled}`;
+                : `w${rows('li.today-row[data-mark="received"], li.today-row[data-mark="working"]')}h${handled}`;
             if (log[log.length - 1] !== now) log.push(now);
           };
           look();
@@ -613,7 +618,7 @@ for (const lang of ["zh", "en"] as const) {
           .toBe(501);
         await expect(waitingRows(page)).toHaveCount(1);
         await expect(waitingRows(page).first()).toHaveAttribute("data-item", "it_w0001");
-        await expect(handledTitle(page)).toHaveText(w.handled(501));
+        await expect(handledRows(page)).toHaveCount(501);
         await expect(page.locator(".page.today").getByRole("alert")).toHaveCount(0);
         await expect(done(page)).toHaveCount(0);
         await settle();
@@ -634,14 +639,14 @@ for (const lang of ["zh", "en"] as const) {
       await expect(counts.locator(".stat-n").nth(3)).toHaveText("500");
       // The column lists no handled item (internal-qa#146): the group in the list says how many there are.
       await expect(page.getByTestId("rest-handled")).toHaveCount(0);
-      await expect(handledTitle(page)).toHaveText(w.handled(500));
+      await expect(handledRows(page)).toHaveCount(500);
 
       // The same account, now with all 501 handled.
       expect((await request.post("/__test/today-list", { data: { analysed: 501, waiting: 0, handled: true } })).ok()).toBe(true);
       await page.reload();
       await expect(counts.locator(".stat-n").nth(1)).toHaveText("0");
       await expect(counts.locator(".stat-n").nth(3)).toHaveText("501");
-      await expect(handledTitle(page)).toHaveText(w.handled(501));
+      await expect(handledRows(page)).toHaveCount(501);
       await expect(done(page)).toHaveText(w.done);
     });
   });

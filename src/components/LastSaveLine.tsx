@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { t } from "../i18n";
-import { handledLastSave, keepHandledLastSave, lastSaveLine } from "../last-save";
+import { handledLastSave, isQuiet, keepHandledLastSave, lastSaveLine } from "../last-save";
 import { useFront, useLoad } from "../lib";
 import { canManage } from "../session";
 import { accountHref } from "./Shell";
@@ -21,7 +21,7 @@ export function LastSaveLine({ tick }: { tick: number }) {
   // The `at` of the quiet line on the page: it was recorded as shown when it was drawn, and stays while this page does.
   const showing = useRef<string | null>(null);
   const line = lastSaveLine(devices.data, Date.now(), handled, showing.current);
-  const once = !!line && (line.says === "saved" || line.says === "duplicate");
+  const once = !!line && isQuiet(line);
   showing.current = once ? line.at : null;
   useEffect(() => {
     if (!line || !once || line.at === handled) return;
@@ -33,10 +33,10 @@ export function LastSaveLine({ tick }: { tick: number }) {
     keepHandledLastSave(line.at);
     setHandled(line.at);
   };
-  if (line.says === "saved" || line.says === "duplicate") {
+  if (isQuiet(line)) {
     return (
       <p class="last-save quiet small" role="status" data-testid="last-save" data-says={line.says}>
-        {t(`today.last.${line.says}`, { kind: t(`today.last.kind.${line.kind}`) })}
+        {line.says === "attached" ? t("today.last.attached") : t(`today.last.${line.says}`, { kind: t(`today.last.kind.${line.kind}`) })}
       </p>
     );
   }
