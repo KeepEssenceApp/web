@@ -5,8 +5,8 @@
 //
 // Which device: the one whose `last_save.at` is the latest among the account's clients, NOT counting this browser's own
 // (`this_device`): what this browser saved was answered on this page when it was saved.
-// When: `saved` and `duplicate` only when Today is opened within 10 minutes of the answer, and once (the page records the
-// `at` as it shows the line); `refused` within 24 hours, until "Got it" is pressed, which records the `at` too. A value
+// When: `saved`, `duplicate` and `attached` (web#234: a picture was added to the item saved last, spec#44) only when
+// Today is opened within 10 minutes of the answer, and once (the page records the `at` as it shows the line); `refused` within 24 hours, until "Got it" is pressed, which records the `at` too. A value
 // this page does not know (a `result`, a `kind` or a `reason` added later, or a `refused` without a `reason`) gets the
 // one sentence that claims nothing, and is held to the rule of `refused`, the longer one: it asks the reader to look.
 //
@@ -35,10 +35,16 @@ export type LastSaveWhy = "no_room" | "too_large" | "bad_address" | "upload" | "
 export type LastSaveLine =
   /** Quiet, nothing to press, shown once. */
   | { at: string; says: "saved" | "duplicate"; kind: ItemKind }
+  /** As quiet as `saved`, by the same rule (web#234). Its sentence names no kind, so the line reads none. */
+  | { at: string; says: "attached" }
   /** Stays until "Got it". `no_room` alone has a second thing to press, which leads to Account. */
   | { at: string; says: "refused"; kind: ItemKind; why: LastSaveWhy }
   /** A value this page does not know: stays until "Got it". */
   | { at: string; says: "unknown" };
+
+/** The quiet lines: good news, nothing to press, shown once. */
+export const isQuiet = (line: LastSaveLine): line is Extract<LastSaveLine, { says: "saved" | "duplicate" | "attached" }> =>
+  line.says === "saved" || line.says === "duplicate" || line.says === "attached";
 
 const time = (v: unknown) => (typeof v === "string" ? Date.parse(v) : NaN);
 
@@ -55,7 +61,7 @@ export function lastSaveElsewhere(devices: readonly Device[]): LastSave | null {
 }
 
 /**
- * The line to show, or null for none. `handled` is the `at` this browser has already shown (`saved`, `duplicate`) or
+ * The line to show, or null for none. `handled` is the `at` this browser has already shown (`saved`, `duplicate`, `attached`) or
  * was told "Got it" for; `showing` is the `at` of the line on the page now, which stays while the page does.
  */
 export function lastSaveLine(devices: readonly Device[] | undefined, now: number, handled: string | null, showing: string | null = null): LastSaveLine | null {
@@ -65,9 +71,10 @@ export function lastSaveLine(devices: readonly Device[] | undefined, now: number
   const why = s.result === "refused" && typeof s.reason === "string" && Object.hasOwn(WHY, s.reason) ? WHY[s.reason] : null;
   const line: LastSaveLine =
     kind && (s.result === "saved" || s.result === "duplicate") ? { at: s.at, says: s.result, kind }
+    : s.result === "attached" ? { at: s.at, says: "attached" }
     : kind && why ? { at: s.at, says: "refused", kind, why }
     : { at: s.at, says: "unknown" };
-  const done = line.says === "saved" || line.says === "duplicate";
+  const done = isQuiet(line);
   if (s.at === handled && !(done && s.at === showing)) return null;
   // A clock of this browser that is behind the core's makes the age negative: that is not "too old".
   const age = now - time(s.at);

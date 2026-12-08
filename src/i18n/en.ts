@@ -89,6 +89,7 @@ export const en: Record<keyof typeof zh, string> = {
   "today.analyses": "Analyses · newest first",
   "today.last.saved": "The {kind} you last sent is saved.",
   "today.last.duplicate": "The {kind} you last sent was already here, so it wasn't saved twice.",
+  "today.last.attached": "A screenshot was added to the item you last saved.",
   "today.last.refused": "The {kind} you last sent wasn't saved: {why}",
   "today.last.why.no_room": "You're out of space. Delete some items with images or files, then go back and save it again.",
   "today.last.why.too_large": "That image is too large. Save the link instead, or crop it smaller and save again.",

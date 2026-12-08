@@ -1,6 +1,8 @@
 // web#224: one line at the top of Today says what became of the account's last save, for whoever has notifications
 // off. It reads `Device.last_save` (spec#43) of the device whose `at` is the latest, not counting this browser's own.
 // The Chinese is web#224's, the English and `unsupported` are from its comment c7500808218 (KE v2 用户体验).
+// web#234: `attached` (spec#44: a picture was added to the item saved last) is held to the rule of `saved`; its words
+// are from web#234 c7509664129 (KE v2 用户体验).
 // Synthetic data only: the fake core's `/__test/last-save` writes what a device's last save became; a save "from this
 // browser" is a POST made with the page's own credential, which the fake records as the core does.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -15,6 +17,7 @@ const WORDS = {
     kind: { link: "链接", text: "文字", image: "图片", file: "文件" },
     saved: (k: string) => `上次存入的${k}已存好。`,
     duplicate: (k: string) => `上次那个${k}之前已经存过，没有重复存。`,
+    attached: "上次存的那一条，截屏也补进去了。",
     refused: (k: string, why: string) => `上次的${k}没存成：${why}`,
     why: {
       no_room: "空间满了，放不下。删掉一些带图片或文件的条目，再回到原来的地方存一次。",
@@ -35,6 +38,7 @@ const WORDS = {
     kind: { link: "link", text: "text", image: "image", file: "file" },
     saved: (k: string) => `The ${k} you last sent is saved.`,
     duplicate: (k: string) => `The ${k} you last sent was already here, so it wasn't saved twice.`,
+    attached: "A screenshot was added to the item you last saved.",
     refused: (k: string, why: string) => `The ${k} you last sent wasn't saved: ${why}`,
     why: {
       no_room: "You're out of space. Delete some items with images or files, then go back and save it again.",
@@ -114,6 +118,54 @@ for (const lang of ["zh", "en"] as const) {
         await expect(line(page)).toHaveCount(0);
       });
     }
+
+    // web#234
+    test("attached, 9 minutes ago: its one sentence whatever the kind, drawn as `saved` is, with nothing to press; opened again it is not there", async ({ page, request }) => {
+      await start(page, request, lang);
+      await lastSave(request, { result: "saved", kind: "link", item_id: "it_x" }, 9 * MIN);
+      await open(page);
+      await expect(line(page)).toHaveAttribute("data-says", "saved");
+      const look = () => line(page).evaluate((el) => {
+        const s = getComputedStyle(el), r = el.getBoundingClientRect();
+        return { tag: el.tagName, cls: el.className, role: el.getAttribute("role"), color: s.color, size: s.fontSize, weight: s.fontWeight, background: s.backgroundColor, border: s.borderTopWidth, left: r.left, top: r.top, margin: s.marginBottom };
+      });
+      const saved = await look();
+      for (const [kind, device_id] of [["link", undefined], ["text", "dev_b"], ["image", "dev_c"]] as const) {
+        await start(page, request, lang);
+        await lastSave(request, { result: "attached", kind, item_id: "it_x" }, 9 * MIN, device_id);
+        await open(page);
+        await expect(line(page), kind).toHaveText(w.attached);
+        await expect(line(page)).toHaveAttribute("data-says", "attached");
+        await expect(line(page).locator("button, a")).toHaveCount(0);
+        await expect(ok(page)).toHaveCount(0);
+        await expect(line(page)).not.toContainText(/\d/);
+        expect(await look(), kind).toEqual(saved);
+        expect(await page.evaluate(() => document.querySelector(".page.today .page-head")?.nextElementSibling?.getAttribute("data-testid"))).toBe("last-save");
+      }
+      await open(page);
+      await expect(line(page)).toHaveCount(0);
+    });
+
+    test("attached, 11 minutes ago: no line", async ({ page, request }) => {
+      await start(page, request, lang);
+      await lastSave(request, { result: "attached", kind: "link", item_id: "it_x" }, 11 * MIN);
+      await open(page);
+      await expect(line(page)).toHaveCount(0);
+    });
+
+    test("saved is on the page, the picture is added: when the page comes back to the front the line says attached; a later save takes its place", async ({ page, request }) => {
+      await start(page, request, lang);
+      await lastSave(request, { result: "saved", kind: "link", item_id: "it_x" }, 2 * MIN);
+      await open(page);
+      await expect(line(page)).toHaveText(w.saved(w.kind.link));
+      await lastSave(request, { result: "attached", kind: "link", item_id: "it_x" }, MIN);
+      await comeBack(page);
+      await expect(line(page)).toHaveText(w.attached);
+      await expect(page.getByTestId("last-save")).toHaveCount(1);
+      await lastSave(request, { result: "saved", kind: "text", item_id: "it_y" }, 0);
+      await comeBack(page);
+      await expect(line(page)).toHaveText(w.saved(w.kind.text));
+    });
 
     for (const [reason, kind] of REASONS) {
       test(`refused for ${reason}, 23 hours ago: its sentence, “${w.ok}”, and ${reason === "no_room" ? `“${w.space}” which leads to Account` : "nothing else to press"}`, async ({ page, request }) => {
