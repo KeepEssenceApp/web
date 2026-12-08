@@ -271,7 +271,7 @@ function itemOut(it, detail = false) {
     expires_at: it.pinned ? null : iso(termStart(it) + it.expiry_days * DAY) };
 }
 function deviceOut(d, me) {
-  return { id: d.id, name: d.name, category: "client", client: d.client, tier: d.tier, created_at: d.created_at, last_used_at: d.last_used_at, notifications: !!d.notifications, this_device: d.id === me?.id };
+  return { id: d.id, name: d.name, category: "client", client: d.client, tier: d.tier, created_at: d.created_at, last_used_at: d.last_used_at, notifications: !!d.notifications, this_device: d.id === me?.id, last_save: d.last_save ?? null };
 }
 const assistantDevice = (a) => ({ id: a.id, name: a.name, category: "assistant", steps: a.steps, created_at: a.connected_at ?? ago(0), last_used_at: a.last_seen_at, notifications: false, this_device: false });
 function settingsOut(origin, tier) {
@@ -483,7 +483,7 @@ on("POST", "/v1/items", "save", (c) => {
     if (b.kind === "image" || b.kind === "file") { asset = S.assets.get(b.asset_id); need(asset && (asset.stored || asset.over_quota)); }
     const msg = (key) => SHARED_RULES.save_messages[key][c.lang];
     S.lastSaved = { kind: b.kind, url: b.url ?? null, text: b.text ?? null, title: b.title ?? null, entry: b.entry ?? null, asset_bytes: asset?.data?.length ?? null, asset_content_type: asset?.content_type ?? null };
-    if (b.url) { const dup = [...S.items.values()].find((i) => i.url === b.url); if (dup) return [200, { status: "duplicate", item_id: dup.id, message_key: "duplicate", message: msg("duplicate") }]; }
+    if (b.url) { const dup = [...S.items.values()].find((i) => i.url === b.url); if (dup) { c.device.last_save = { at: ago(0), result: "duplicate", kind: b.kind, item_id: dup.id }; return [200, { status: "duplicate", item_id: dup.id, message_key: "duplicate", message: msg("duplicate") }]; } }
     const skipped = !!asset?.over_quota;
     // As the core does: bytes refused for quota, and no text given with them, leave nothing to read; an entry without a title is then named so.
     const unreadable = skipped && !b.text;
@@ -494,6 +494,9 @@ on("POST", "/v1/items", "save", (c) => {
     S.items.set(it.id, it); S.saved.set(today(), (S.saved.get(today()) ?? 0) + 1);
     // As the core does: over quota, an image has its sentence and any other file (a PDF, a text file) has its own.
     const key = skipped ? (b.kind === "image" ? "saved_image_skipped_quota" : "saved_file_skipped_quota") : "saved";
+    // As the core does (spec#43): the device that sent the save keeps what became of it. Of the refusals the fake keeps none
+    // by itself: `/__test/last-save` writes any of them.
+    c.device.last_save = { at: ago(0), result: "saved", kind: b.kind, item_id: it.id };
     return [201, { status: "saved", item_id: it.id, message_key: key, message: msg(key), ...(asset ? { image_stored: !skipped } : {}) }];
   });
   return [status, body];
@@ -828,6 +831,17 @@ on("POST", "/__test/digest-history", null, (c) => {
 // Synthetic, no content. The core serves them analysed first (see `GET /v1/items`), so the waiting ones are the last. The
 // `GET /v1/items?state=today` requests are counted in `/__test/state` (`item_list_requests`: the `cursor` each one carried);
 // this hook and a reset clear the count.
+// What became of the last save a device sent (`Device.last_save`, web#224), written as the test says: `device_id` names the
+// device (`dev_ext` when left out; one that is not there is made, a save-tier client), `last_save` is the value as the
+// core would send it, or null for none, and its `at` is `ago_ms` before now unless it is given. Nothing is checked: a
+// value the contract does not know is what some tests are about.
+on("POST", "/__test/last-save", null, (c) => {
+  const id = c.body.device_id ?? "dev_ext";
+  if (!S.devices.has(id)) S.devices.set(id, { id, name: c.body.name ?? "iPhone · 快捷指令", category: "client", client: "shortcut", tier: "save", created_at: ago(DAY), last_used_at: ago(0), notifications: false });
+  const d = S.devices.get(id);
+  d.last_save = c.body.last_save ? { at: iso(Date.now() - Number(c.body.ago_ms ?? 0)), ...c.body.last_save } : null;
+  return [200, deviceOut(d, null)];
+});
 on("POST", "/__test/today-list", null, (c) => {
   const analysed = Number(c.body.analysed ?? 0), waiting = Number(c.body.waiting ?? 0), unreadable = Number(c.body.unreadable ?? 0), handled = !!c.body.handled, a = S.assistants[0];
   need(Number.isInteger(analysed) && Number.isInteger(waiting) && Number.isInteger(unreadable) && analysed >= 0 && waiting >= 0 && unreadable >= 0 && analysed + waiting + unreadable <= 5000);

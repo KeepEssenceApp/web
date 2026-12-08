@@ -470,6 +470,12 @@ h1.install-saved { font-size: var(--ke-size-title); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Items nobody has analysed yet: the same thing, lighter. No card, no fill. */
+/* What became of the last save sent from elsewhere (web#224): the first line of Today. Saved or already here: one faint
+   line. Not saved: a quiet card with the sentence whole, and under it what can be pressed. */
+.last-save { margin: 0 0 16px; overflow-wrap: anywhere; }
+.last-save-refused { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border: 1px solid var(--ke-line); border-radius: var(--ke-radius-card); background: var(--ke-card); font-size: var(--ke-size-secondary); }
+.last-save-refused p { margin: 0; }
+.last-save-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .waiting-list { display: flex; flex-direction: column; }
 .waiting { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid var(--ke-line); color: var(--ke-text-2); }
 .waiting .kind { margin-top: 4px; }

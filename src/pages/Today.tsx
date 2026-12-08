@@ -5,6 +5,7 @@ import { calendarHref } from "../calendar-link";
 import { CalendarDots } from "../components/CalendarDots";
 import { Inbox } from "../components/Inbox";
 import { InstallCard } from "../components/InstallEntry";
+import { LastSaveLine } from "../components/LastSaveLine";
 import { AccountLink, HelpLinks, PageHead } from "../components/Shell";
 import { Start } from "./StartPage";
 import { opens } from "../components/Split";
@@ -127,6 +128,8 @@ export function Today({ selected }: { selected?: string }) {
           </a>
         )}
       </PageHead>
+      {/* What became of the last save sent from another device: the first line of the page (web#224). */}
+      <LastSaveLine tick={tick} />
       {/* What was just saved and nobody has analysed yet: the first thing under the status line, above the install card,
           the sentence of an empty list and the analyses, so that whoever has just saved sees it without scrolling
           (web#139). Newest first. More than JUST_SAVED_SHOWN: the newest ones, and the others behind one line that is shut
