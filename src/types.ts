@@ -48,7 +48,11 @@ export interface Device {
   last_used_at?: string | null;
   notifications?: boolean;
   this_device?: boolean;
+  /** What became of the last save this device sent (spec#43); null when there was none, absent from a core without it. */
+  last_save?: LastSave | null;
 }
+/** `result`, `kind` and `reason` are strings: values will be added to all three, and one this page does not know must not fail. */
+export interface LastSave { at: string; result: string; kind: string; item_id?: string; reason?: string }
 export interface DeviceGrant { credential: string; device: Device; user: User }
 
 export interface Signature { id: string; name: string; submitted_by_user?: boolean }
