@@ -272,7 +272,9 @@ export function AnalysisFields({ a }: { a: Analysis }) {
 
 /**
  * What a card's label says. Handled: how, in the words the actions have. Otherwise one of the four that say how far the
- * item got; an analysed item's verdict (the core's words) goes into the label after a dot: "Analysed · Worth a deep dive".
+ * item got. An analysed item that has a verdict says the verdict alone (the core's words: "Worth a deep dive"), not
+ * "Analysed" before it: a verdict is only there once the item is analysed, and the title needs the room (user
+ * experience on web#249, gate 9). "Analysed" is for an analysis without a verdict.
  */
 function labelWordsOf(mark: Mark, rules: ReturnType<typeof meta.get>): string {
   switch (mark) {
@@ -289,7 +291,7 @@ function labelWordsOf(mark: Mark, rules: ReturnType<typeof meta.get>): string {
       return t(`today.label.${mark}`);
     default: {
       const verdict = shared(rules?.shared_rules.verdicts[mark]);
-      return verdict ? `${t("today.label.analysed")} · ${verdict}` : t("today.label.analysed");
+      return verdict || t("today.label.analysed");
     }
   }
 }

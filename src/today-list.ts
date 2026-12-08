@@ -36,7 +36,7 @@ export const todayList = <T extends Pick<Item, "id" | "created_at">>(items: read
 // ---------------------------------------------------------------- the label
 
 /**
- * What a card's label says. One of these for every item. The three verdicts are an analysed item's ("Analysed · Worth a
+ * What a card's label says. One of these for every item. The three verdicts are an analysed item's, said alone ("Worth a
  * deep dive"); `analysed` is an analysis that carries no verdict.
  */
 export type Mark = "queued" | Signal | "unreadable" | Verdict | "analysed" | "working" | "received";

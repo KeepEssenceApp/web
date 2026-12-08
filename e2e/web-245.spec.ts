@@ -1,7 +1,7 @@
 // web#245: Today is one list. Every item of today is a card of the same size, newest saved first, whatever was done
 // with it; nothing is grouped, nothing is folded away, and the three actions are on the item's own page.
-// A card: the title with one label at its right end (received, analysing, analysed with its verdict, couldn't analyse,
-// or how the user handled it); the site and the time of saving; what it is about, two lines high.
+// A card: the title with one label at its right end (received, analysing, couldn't analyse, the verdict alone
+// when the analysis has one and "analysed" when it has none (user experience on web#249), or how the user handled it); the site and the time of saving; what it is about, two lines high.
 // The look, the words and the gates are KE v2 用户体验's (web#245, 2026-12-08, as re-set that evening in c7515332768,
 // which goes before the earlier comments); which field each part reads is KE v2 cto's (same comment). "Analysing" is
 // the item's own `working` (core#129), which the fake core gives and `/__test/item-working` sets. The gates are named
@@ -21,7 +21,7 @@ type Seed = Record<string, unknown> & { id: string };
 const WORDS = {
   zh: {
     head: (n: number) => `新的在前 · 共 ${n} 条`,
-    mark: { received: "已收到", working: "解读中", analysed: "已解读", unreadable: "没能解读", worth_deep_dive: "已解读 · 值得深挖", good_to_know: "已解读 · 知道就行", skippable: "已解读 · 可以略过", seen: "看过了", not_interested: "不感兴趣", queued: "在深挖队列里" },
+    mark: { received: "已收到", working: "解读中", analysed: "已解读", unreadable: "没能解读", worth_deep_dive: "值得深挖", good_to_know: "知道就行", skippable: "可以略过", seen: "看过了", not_interested: "不感兴趣", queued: "在深挖队列里" },
     untitled: { link: "你存的网页", text: "你存的文字", image: "你存的图片", file: "你存的文件" },
     open: { text: "点开看全文", image: "点开看这张图", file: "点开看这个文件" },
     video: "正在读视频里的话，读好了会接着解读。",
@@ -31,7 +31,7 @@ const WORDS = {
   },
   en: {
     head: (n: number) => `Newest first · ${n} item${n === 1 ? "" : "s"}`,
-    mark: { received: "Received", working: "Analysing", analysed: "Analysed", unreadable: "Couldn't analyse", worth_deep_dive: "Analysed · Worth a deep dive", good_to_know: "Analysed · Good to know", skippable: "Analysed · Skippable", seen: "Seen", not_interested: "Not interested", queued: "In the deep-dive queue" },
+    mark: { received: "Received", working: "Analysing", analysed: "Analysed", unreadable: "Couldn't analyse", worth_deep_dive: "Worth a deep dive", good_to_know: "Good to know", skippable: "Skippable", seen: "Seen", not_interested: "Not interested", queued: "In the deep-dive queue" },
     untitled: { link: "A page you saved", text: "Text you saved", image: "An image you saved", file: "A file you saved" },
     open: { text: "Open to read it all", image: "Open to see the image", file: "Open to see the file" },
     video: "Reading what is said in the video. The analysis follows when it is done.",

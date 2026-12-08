@@ -11,12 +11,12 @@ test.beforeEach(async ({ request }) => reset(request));
 
 const analyse = (request: any, body: Record<string, unknown>) => request.post("/__test/analyse", { data: body });
 
-test("QA #69: no key point — the field stays on the item, with a sentence that says so; Today's card says it is analysed and carries no fields", async ({ page, request }) => {
+test("QA #69: no key point — the field stays on the item, with a sentence that says so; Today's card says its verdict and carries no fields", async ({ page, request }) => {
   await signIn(page);
   expect((await analyse(request, { item_id: "it_saved", points: [] })).ok()).toBe(true);
   await page.goto("/");
   const card = page.locator('[data-item="it_saved"]');
-  await expect(card.getByTestId("mark")).toContainText("已解读");
+  await expect(card.getByTestId("mark")).toHaveText("知道就行");
   await expect(card.locator("dt, .points, [data-testid=points-none]")).toHaveCount(0);
 
   await page.goto("/item/it_saved");
@@ -33,7 +33,7 @@ test("QA #69: the same in English", async ({ page, request }) => {
   await analyse(request, { item_id: "it_saved", points: [] });
   await page.goto("/");
   const card = page.locator('[data-item="it_saved"]');
-  await expect(card.getByTestId("mark")).toContainText("Analysed");
+  await expect(card.getByTestId("mark")).toHaveText("Good to know");
   await expect(card.locator("dt, .points, [data-testid=points-none]")).toHaveCount(0);
   await page.goto("/item/it_saved");
   const item = page.locator("[data-open-item]");

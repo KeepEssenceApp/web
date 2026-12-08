@@ -686,7 +686,7 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     await page.clock.fastForward(15500);
     await expect(card.locator(".tcard-about")).toHaveText(SUMMARY);
     await expect(card).toHaveAttribute("data-mark", "good_to_know");
-    await expect(card.getByTestId("mark")).toHaveText("已解读 · 知道就行");
+    await expect(card.getByTestId("mark")).toHaveText("知道就行");
     await expect(unanalysed).toHaveCount(1);
     expect(await order(page)).toEqual(before);
     await expect(inbox).toHaveValue("写到一半的话");

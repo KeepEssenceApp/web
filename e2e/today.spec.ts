@@ -41,7 +41,7 @@ test("W2: status bar, one list of like cards newest first, the four fields and t
   // An analysis on the list (web#245): its verdict is the card's mark, its summary the second line, its site beside the mark.
   const card = row(page, "it_worth");
   await expect(card).toHaveAttribute("data-mark", "worth_deep_dive");
-  await expect(card.getByTestId("mark")).toHaveText("已解读 · 值得深挖");
+  await expect(card.getByTestId("mark")).toHaveText("值得深挖");
   await expect(card.locator(".tcard-about")).toHaveText("用租约解决任务队列里「一份活两个人做」的问题，给出了三条可照做的规则。");
   await expect(card.locator(".tcard-where")).toHaveText("blog.example.dev");
   // The raw address is not shown.
