@@ -41,6 +41,12 @@ describe("a look at the front", () => {
   let unreadable: boolean;
   /** The browser cannot make a subscription. */
   let unsubscribable: boolean;
+  /** Whether the core holds a row for the device: what it says when asked, and what a hand-in and a stop change. */
+  let row: boolean;
+  /** The core cannot be asked whether it holds a row. */
+  let unreachable: boolean;
+  /** The device the core answers for (another one, once this browser was signed in again). */
+  let answersFor: string;
   const note = () => JSON.parse(kept.get("ke.notify.broken") ?? "null") as Record<string, unknown> | null;
   const since = () => calls.splice(0);
 
@@ -54,6 +60,9 @@ describe("a look at the front", () => {
     answer = null;
     unreadable = false;
     unsubscribable = false;
+    row = true;
+    unreachable = false;
+    answersFor = HAD.id;
     let held: { endpoint: string; options: { applicationServerKey: ArrayBuffer }; toJSON: () => unknown; unsubscribe: () => Promise<boolean> } | null = null;
     const waiting: (() => void)[] = [];
     const notification = {
@@ -104,12 +113,19 @@ describe("a look at the front", () => {
           calls.push("key");
           return { public_key: KEY };
         },
+        me: async () => {
+          calls.push("row?");
+          if (unreachable) throw new Error("the core cannot be reached");
+          return { device: { ...HAD, id: answersFor, notifications: row } };
+        },
         registerPush: async () => {
           calls.push("hand in");
           await handIn();
+          row = true;
         },
         unregisterPush: async () => {
           calls.push("stop");
+          row = false;
         },
       },
     }));
@@ -123,7 +139,7 @@ describe("a look at the front", () => {
 
   it("finds what the last look found: not one call, and nothing that is drawn is written again", async () => {
     await push.settleOnLoad(HAD);
-    expect(since()).toEqual(["stop"]);
+    expect(since()).toEqual(["row?", "stop"]);
     const drawn = push.broken.get();
     expect(drawn).toEqual({ permission: "denied", hushed: false });
     for (let n = 0; n < 5; n++) await push.settleAtFront(HAD);
@@ -178,7 +194,7 @@ describe("a look at the front", () => {
     push = await import("../src/push");
     permission = "denied";
     await push.settleOnLoad(HAD);
-    expect(since()).toEqual(["stop"]);
+    expect(since()).toEqual(["row?", "stop"]);
     expect(note()).toMatchObject({ told: true, off: true });
     // Allowed in the browser's settings, and back at the front. The device is as the load read it (the core has a row)
     // and the subscription is the one written down as handed in: it is handed in all the same, the row being gone.
@@ -192,6 +208,70 @@ describe("a look at the front", () => {
     // Once: the next look finds what this one found.
     await push.settleAtFront(HAD);
     expect(since()).toEqual([]);
+  });
+
+  // ---- Whether the core has a row is asked of the core, in this page's turn at the lock (web#227). Two pages opened
+  // together are each sent to tell it to stop; the second was seen taking its turn without the `told` the first had
+  // just written, and told it again. `e2e/notify-stopped.spec.ts` 8 has the two pages; here, the page that comes second.
+  it("another page of this browser told the core to stop a moment before, and this page reads nothing of what that page wrote down: the core, asked, says it has no row and is not told again; that is written down here, nothing is asked a second time, and the subscription is handed in again when the browser allows them", async () => {
+    // An earlier load, allowed: subscribed, handed in, and written down as handed in for this device.
+    permission = "granted";
+    await push.settleOnLoad(HAD);
+    expect(since()).toEqual(["key", "read", "subscribe", "hand in"]);
+    // This load reads the device while the core has the row, and the browser does not allow them now. Before its turn
+    // at the lock another page had its own, and the core has no row any more; what that page wrote is not here.
+    vi.resetModules();
+    push = await import("../src/push");
+    permission = "denied";
+    row = false;
+    await push.settleOnLoad(HAD);
+    expect(since()).toEqual(["row?"]);
+    expect(note()).toMatchObject({ told: true, off: true });
+    expect(push.broken.get()).toEqual({ permission: "denied", hushed: false });
+    // Written down, so it is not asked at the next look, which finds what the last one found.
+    await push.settleAtFront(HAD);
+    expect(since()).toEqual([]);
+    // Allowed since: the device is as the load read it ("the core has a row") and the subscription is the one written
+    // down as handed in; it is handed in all the same, as after a stop of this page's own.
+    permission = "granted";
+    await push.settleAtFront(HAD);
+    expect(since()).toEqual(["key", "read", "hand in"]);
+    expect(push.pressed.get()).toEqual({ place: "strip", said: "back" });
+    expect(note()).toBeNull();
+  });
+
+  it("the same, and No thanks is what sends this page to the core: asked once, not told, and the refusal stands", async () => {
+    await push.settleOnLoad(HAD);
+    expect(since()).toEqual(["row?", "stop"]);
+    // What this page wrote down about having told the core is gone (another page put notifications back on and they
+    // stopped again), and that page has told the core since.
+    kept.set("ke.notify.broken", JSON.stringify({ device: "device-1" }));
+    await push.decline(HAD);
+    expect(since()).toEqual(["row?"]);
+    expect(note()).toMatchObject({ declined: true, told: true });
+    expect(push.broken.get()).toBeNull();
+  });
+
+  it("the core cannot be asked whether it has a row: it is not told to stop, nothing says it was, and the next load asks again and tells it", async () => {
+    unreachable = true;
+    await push.settleOnLoad(HAD);
+    expect(since()).toEqual(["row?"]);
+    expect(note()).toEqual({ device: "device-1", off: true });
+    // It is still said: notifications do not reach this device, whatever the core holds.
+    expect(push.broken.get()).toEqual({ permission: "denied", hushed: false });
+    vi.resetModules();
+    push = await import("../src/push");
+    unreachable = false;
+    await push.settleOnLoad(HAD);
+    expect(since()).toEqual(["row?", "stop"]);
+    expect(note()).toMatchObject({ told: true });
+  });
+
+  it("the core answers for another device (this browser was signed in again while the page was open): this page tells it nothing, and writes nothing down as told", async () => {
+    answersFor = "device-2";
+    await push.settleOnLoad(HAD);
+    expect(since()).toEqual(["row?"]);
+    expect(note()).toEqual({ device: "device-1", off: true });
   });
 
   it("not allowed, Got it, and not asked since: the sentence that notifications stopped is back, and the core is not told again", async () => {
@@ -225,7 +305,7 @@ describe("a look at the front", () => {
     permission = "default";
     await push.settleOnLoad(HAD);
     await push.decline(HAD);
-    expect(since()).toEqual(["stop"]);
+    expect(since()).toEqual(["row?", "stop"]);
     permission = "granted";
     await push.settleAtFront(HAD);
     expect(since()).toEqual([]);
@@ -498,7 +578,7 @@ describe("a look at the front", () => {
     expect(note()).toEqual({ device: "device-1" });
     since();
     await push.decline(HAD);
-    expect(since()).toEqual(["stop"]);
+    expect(since()).toEqual(["row?", "stop"]);
     expect(push.broken.get()).toBeNull();
     expect(note()).toMatchObject({ declined: true, told: true });
   });
@@ -520,7 +600,7 @@ describe("a look at the front", () => {
     fails();
     await refusing;
     await turn();
-    expect(since()).toEqual(["stop"]);
+    expect(since()).toEqual(["row?", "stop"]);
     // Told once that it did not connect, when the ten seconds were up; the failure that came later is not said.
     expect(told).toHaveLength(1);
     expect(push.pressed.get()).toBeNull();
@@ -589,7 +669,7 @@ describe("a look at the front", () => {
     push = await import("../src/push");
     unreadable = true;
     await push.settleOnLoad(HAD);
-    expect(since()).toEqual(["key", "read", "stop"]);
+    expect(since()).toEqual(["key", "read", "row?", "stop"]);
     expect(push.broken.get()).toEqual({ permission: "granted", hushed: false });
     expect(note()).toMatchObject({ told: true });
 
