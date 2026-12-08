@@ -21,6 +21,12 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # The builder of the personal shortcut and the script that gets its credential test themselves against
+      # stand-ins (a phone, a core, another host, `shortcuts`, `openssl`): no Mac, nothing online, no credential.
+      - name: ios scripts self-test
+        run: |
+          python3 ios/build_inplace.py --self-test
+          python3 ios/save_credential.py --self-test
       # The release run builds the app as the version semantic-release has just worked out, packs it and checks
       # the package (dev/release-tarball.mjs). Rehearse that with a made-up version, so a broken build, pack or
       # check shows here and not on a release; and twice over, so a package that is not the same when it is

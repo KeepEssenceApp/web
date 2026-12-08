@@ -2,7 +2,7 @@
 """Get a save-only device credential for the personal piece (ios/build_inplace.py), without anybody but the
 account's owner touching the account.
 
-    python3.11 ios/save_credential.py <file outside the repository>
+    python3.11 ios/save_credential.py <file outside any git checkout>
     python3.11 ios/save_credential.py --disconnect <that file>
     python3.11 ios/save_credential.py --self-test
 
@@ -27,7 +27,13 @@ removed in the device list, or when it has not been used for 90 days.
 `--disconnect` is the way out when the device cannot be removed in the device list: the device takes itself
 away with its own credential (DELETE /v1/devices/me; the save tier is enough), and the same credential is
 then tried once more. Only 204 and then 401 count as disconnected. The credential is read from the file: it
-is never an argument and never printed. The file is left where it is."""
+is never an argument and never printed. The file is left where it is.
+
+Where what is secret goes: the credential and the poll secret are sent to the core that is asked (this site,
+or a port of this Mac in a test; no other `--origin` is taken) and nowhere else. An answer that points to
+another address (301, 302, 303, 307, 308) is not followed: it counts as no answer, so the wait goes on and a
+disconnect is not taken as done. The credential file and the note are not written inside a git checkout or
+worktree, this one or any other."""
 import argparse
 import fcntl
 import http.client
@@ -43,7 +49,7 @@ import urllib.request
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_inplace import CREDENTIAL, PRODUCTION, inside_repository  # noqa: E402
+from build_inplace import CREDENTIAL, PRODUCTION, checkout_of, own_origin  # noqa: E402
 
 # How the device is named in the account's device list: the owner must know it again there, to remove it.
 DEVICE_NAME = "iPhone 快捷指令（只存入）"
@@ -52,20 +58,33 @@ PATIENCE = 20  # seconds an answer may take
 NOTE = ".pending"  # added to the credential file's name: the note of the request that is out
 
 
+class Stay(urllib.request.HTTPRedirectHandler):
+    """No answer is followed to another address. urllib would go there by itself and take the Authorization
+    header along (to another host too, and from https to http)."""
+    def redirect_request(self, *arguments):
+        return None
+
+
+ASK = urllib.request.build_opener(Stay)
+
+
 def call(url, method="GET", body=None, bearer=None):
-    """The status of an answer and its JSON; `(None, {})` when no answer came (not connected, cut off, or too
-    slow). Nothing of either is ever printed by this script."""
+    """The status of an answer and its JSON; `(None, {})` when no answer came (not connected, cut off, too
+    slow, or pointing to another address: that is not the core's answer and is not followed). Nothing of
+    either is ever printed by this script."""
     request = urllib.request.Request(url, method=method, data=None if body is None else json.dumps(body).encode(),
                                      headers={"Accept": "application/json", "User-Agent": "keepessence-save-credential",
                                               **({"Content-Type": "application/json"} if body is not None else {}),
                                               **({"Authorization": f"Bearer {bearer}"} if bearer else {})})
     try:
         try:
-            with urllib.request.urlopen(request, timeout=PATIENCE) as answer:
+            with ASK.open(request, timeout=PATIENCE) as answer:
                 status, raw = answer.status, answer.read()
         except urllib.error.HTTPError as answer:
             status, raw = answer.code, answer.read()
     except (OSError, http.client.HTTPException):
+        return None, {}
+    if 300 <= status < 400:
         return None, {}
     try:
         return status, json.loads(raw.decode("utf-8")) if raw else {}
@@ -142,8 +161,8 @@ def disconnect(origin, file):
 
 def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("output", type=Path, nargs="?", help="the file the credential is written to (not inside this repository)")
-    parser.add_argument("--origin", default=PRODUCTION, help="the core that is asked")
+    parser.add_argument("output", type=Path, nargs="?", help="the file the credential is written to (not inside a git checkout)")
+    parser.add_argument("--origin", default=PRODUCTION, help="the core that is asked: this site, or http://127.0.0.1:<port> in a test")
     parser.add_argument("--name", default=DEVICE_NAME, help="how the device is named in the account's device list")
     parser.add_argument("--wait", type=float, default=60, metavar="MINUTES", help="how long this run waits for the nod (the code itself lasts 60)")
     parser.add_argument("--disconnect", action="store_true",
@@ -154,12 +173,14 @@ def main(arguments=None):
         sys.exit(1 if self_test() else 0)
     if args.output is None:
         parser.error("say which file the credential is written to")
-    file = args.output
+    file, origin = args.output, args.origin.rstrip("/")
+    if not own_origin(origin):
+        sys.exit(f"not started: a credential is asked of {PRODUCTION} or of a port of this Mac (http://127.0.0.1:<port>), and sent to no other")
     if args.disconnect:
-        return disconnect(args.origin.rstrip("/"), file)
+        return disconnect(origin, file)
     note = file.with_name(file.name + NOTE)
-    if inside_repository(file):
-        sys.exit("not started: the credential is not written inside the repository")
+    if checkout_of(file):
+        sys.exit(f"not started: the credential is not written inside a git checkout ({checkout_of(file)})")
     if file.exists():
         sys.exit(f"not started: {file} is there already; move it away first (one file, one credential)"
                  + (f". {note} is there too: if {file.name} is what that request brought, delete the note" if note.exists() else ""))
@@ -169,7 +190,7 @@ def main(arguments=None):
         sys.exit("not started: the device's name is 1 to 60 characters")
     handle = take(note)
     try:
-        wait(args.origin.rstrip("/"), args.name, args.wait, file, note, handle)
+        wait(origin, args.name, args.wait, file, note, handle)
     finally:
         os.close(handle)
 
@@ -255,12 +276,13 @@ def wait(origin, name, minutes, file, note, handle):
 
 # --------------------------------------------------------------------------------------------- self-test
 def self_test():
-    """The asking, the waiting and the disconnecting against a stand-in core in this process. One line per
-    case; returns how many failed."""
+    """The asking, the waiting and the disconnecting against a stand-in core in this process, and a second
+    stand-in that is somewhere else: nothing must ever reach it. One line per case; returns how many failed."""
     import contextlib
     import http.server
     import io
     import signal
+    import socket
     import stat
     import threading
 
@@ -270,22 +292,56 @@ def self_test():
     interrupt = signal.signal(signal.SIGINT, signal.default_int_handler)
     credential = "kd_" + "c" * 40
     core = {}  # what the stand-in core is told to do, and what it has seen
+    elsewhere = []  # every request that reached the other stand-in, with what it carried
 
-    class Core(http.server.BaseHTTPRequestHandler):
+    class Answering(http.server.BaseHTTPRequestHandler):
         def log_message(self, format, *args):
             pass
 
-        def answer(self, status, body=None):
+        def answer(self, status, body=None, location=None):
             data = b"" if body is None else json.dumps(body).encode()
             self.send_response(status)
+            if location:
+                self.send_header("Location", location)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
 
+    class Elsewhere(Answering):
+        """Another host. Were it asked, it would say what the script hopes to hear: the device is gone, the
+        request is allowed and here is a credential."""
+        def seen(self):
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            elsewhere.append((self.command, self.path, self.headers.get("Authorization")))
+
+        def do_GET(self):
+            self.seen()
+            if "device-codes" in self.path:
+                return self.answer(200, {"status": "approved", "grant": {"credential": "kd_" + "e" * 40, "device": {}, "user": {}}})
+            self.answer(401, {"error": {"code": "unauthorized"}})
+
+        def do_DELETE(self):
+            self.seen()
+            self.answer(204)
+
+        def do_POST(self):
+            self.seen()
+            self.answer(201, {"code": "ELS-234", "poll_secret": "ps_elsewhere", "expires_at": "2026-12-07T05:00:00Z"})
+
+    class Core(Answering):
+        def sent_away(self):
+            """Answer with a pointer to the other stand-in, when the core is told to for this kind of request."""
+            status = core["away"].get(self.command)
+            if status:
+                self.answer(status, location=f"{there}/elsewhere{self.path}")
+            return bool(status)
+
         def do_POST(self):
             self.rfile.read(int(self.headers.get("Content-Length") or 0))
             core["asked"] += 1
+            if self.sent_away():
+                return
             if core["mood"] == "no code":
                 return self.answer(503, {"error": {"code": "server_error"}})
             self.answer(201, {"code": "ABC-234", "poll_secret": "ps_secret", "expires_at": "2026-12-07T05:00:00Z",
@@ -295,6 +351,8 @@ def self_test():
             return self.path == "/v1/devices/me" and self.headers.get("Authorization") == f"Bearer {credential}" and core["device"]
 
         def do_DELETE(self):
+            if self.sent_away():
+                return
             if not self.mine():
                 return self.answer(401, {"error": {"code": "unauthorized"}})
             core["device"] = core["mood"] == "stays"  # a core that says 204 and still knows the device
@@ -302,6 +360,8 @@ def self_test():
 
         def do_GET(self):
             if self.path == "/v1/devices/me":
+                if self.sent_away():
+                    return
                 return self.answer(200, {"device": {}, "user": {}}) if self.mine() else self.answer(401, {"error": {"code": "unauthorized"}})
             core["polled"] += 1
             if self.headers.get("Authorization") != "Bearer ps_secret" or self.path != "/v1/device-codes/ABC-234":
@@ -324,6 +384,8 @@ def self_test():
                 if kind == "ctrl-c":  # the person at the keyboard stops the run
                     os.kill(os.getpid(), signal.SIGINT)
                     return self.answer(200, {"status": "pending"})
+                if kind in (301, 302, 303, 307, 308):  # an answer that points to another host
+                    return self.answer(kind, location=f"{there}/elsewhere{self.path}")
                 return self.answer(kind, {"error": {"code": "server_error"}})
             if core["polled"] < core["after"]:
                 return self.answer(200, {"status": "pending"})
@@ -341,15 +403,20 @@ def self_test():
         def handle_error(self, request, client_address):  # an answer written after the script stopped listening for it
             pass
 
-    server = Quiet(("127.0.0.1", 0), Core)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    here = f"http://127.0.0.1:{server.server_port}"
+    server, other = Quiet(("127.0.0.1", 0), Core), Quiet(("127.0.0.1", 0), Elsewhere)
+    for one in (server, other):
+        threading.Thread(target=one.serve_forever, daemon=True).start()
+    here, there = f"http://127.0.0.1:{server.server_port}", f"http://127.0.0.1:{other.server_port}"
+    with socket.socket() as taken:  # a port of this Mac where nothing listens
+        taken.bind(("127.0.0.1", 0))
+        nowhere = f"http://127.0.0.1:{taken.getsockname()[1]}"
     every, patience = EVERY, PATIENCE
     EVERY, PATIENCE = 0.01, 0.3
     failures = 0
 
-    def fresh(mood="allow", after=3, trouble=(), hands=credential):
-        core.update(mood=mood, after=after, trouble=list(trouble), hands=hands, asked=0, polled=0, given=False, device=True)
+    def fresh(mood="allow", after=3, trouble=(), hands=credential, away=None):
+        core.update(mood=mood, after=after, trouble=list(trouble), hands=hands, asked=0, polled=0, given=False, device=True, away=away or {})
+        elsewhere.clear()
 
     def run(folder, *more, origin=here, name="a test piece"):
         """One run of the command in `folder`: what it printed, and what it ended with (`None`: it returned)."""
@@ -440,7 +507,7 @@ def self_test():
         printed, ending = run(folder)
         assert ending == "no code: the core answered 503" and "批准页" not in printed and not any(folder.iterdir()), (printed, ending)
         fresh()
-        printed, ending = run(folder, origin="http://127.0.0.1:1")
+        printed, ending = run(folder, origin=nowhere)
         assert ending == "no code: the core could not be reached" and "批准页" not in printed and not any(folder.iterdir()), (printed, ending)
         assert core["asked"] == 0
 
@@ -461,10 +528,10 @@ def self_test():
     def another_command(folder, file, note):
         stopped_run(folder, file, note)
         before = (core["asked"], core["polled"], note.read_bytes())
-        for more in ({"name": "another name"}, {"origin": here + "/elsewhere"}):
+        for more in ({"name": "another name"}, {"origin": there}):
             printed, ending = run(folder, **more)
-            assert ending and ending.startswith("not started") and "批准页" not in printed, (printed, ending)
-        assert before == (core["asked"], core["polled"], note.read_bytes()), "something was sent, or the note was touched"
+            assert ending and ending.startswith("not started") and str(note) in ending and "批准页" not in printed, (printed, ending)
+        assert before == (core["asked"], core["polled"], note.read_bytes()) and not elsewhere, "something was sent, or the note was touched"
 
     def strange_note(folder, file, note):
         fresh()
@@ -500,7 +567,7 @@ def self_test():
         core["device"] = False  # a credential the core does not know (any more): 401 and 401 are not the two numbers
         printed, ending = run(folder, "--disconnect")
         assert ending and "当作没有断开" in ending and printed.count("：401") == 2, (printed, ending)
-        printed, ending = run(folder, "--disconnect", origin="http://127.0.0.1:1")
+        printed, ending = run(folder, "--disconnect", origin=nowhere)
         assert ending and "当作没有断开" in ending and printed.count("没有回答") == 2 and credential not in printed + ending, (printed, ending)
 
     def nothing_to_disconnect(folder, file, note):
@@ -510,6 +577,57 @@ def self_test():
         file.write_text("not a credential\n")
         printed, ending = run(folder, "--disconnect")
         assert ending and ending.startswith("not started") and core["device"] and "not a credential" not in printed + ending, (printed, ending)
+
+    def pointed_away_while_waiting(folder, file, note):
+        fresh(after=7, trouble=[302, 307, 301, 308, 303])
+        printed, ending = run(folder)
+        assert ending is None and "已批准" in printed and printed.count("没连上核心") == 1 and printed.count("核心又答话了") == 1, (printed, ending)
+        assert not elsewhere, f"the poll secret went elsewhere: {elsewhere}"
+        written(file, note)  # the credential the core gave, not the one the other host would have given
+        assert core["asked"] == 1
+
+    def pointed_away_when_asking(folder, file, note):
+        for status in (301, 302, 303, 307, 308):
+            fresh(away={"POST": status})
+            printed, ending = run(folder)
+            assert ending == "no code: the core could not be reached" and "批准页" not in printed and not any(folder.iterdir()), (status, printed, ending)
+            assert core["asked"] == 1 and not elsewhere, f"{status}: the request went elsewhere: {elsewhere}"
+
+    def pointed_away_when_disconnecting(folder, file, note):
+        file.write_text(credential + "\n")
+        # The device is taken away (204); the second question is sent elsewhere, where a 401 would be said.
+        fresh(away={"GET": 302})
+        printed, ending = run(folder, "--disconnect")
+        assert ending and "当作没有断开" in ending and "DELETE /v1/devices/me：204" in printed and "（同一把凭据）：没有回答" in printed, (printed, ending)
+        assert not elsewhere and credential not in printed + ending, f"the credential went elsewhere, or was printed: {elsewhere}"
+        # The first request is sent elsewhere, where a 204 would be said: the device is still the core's.
+        for status in (307, 308, 302):
+            fresh(away={"DELETE": status})
+            printed, ending = run(folder, "--disconnect")
+            assert ending and "当作没有断开" in ending and "DELETE /v1/devices/me：没有回答" in printed and "（同一把凭据）：200" in printed, (status, printed, ending)
+            assert not elsewhere and core["device"], f"{status}: the credential went elsewhere: {elsewhere}"
+
+    def another_site(folder, file, note):
+        fresh()
+        for origin in ("https://elsewhere.example", "http://keepessence.app", "https://keepessence.app.elsewhere.example", there + "/v1",
+                       there.replace("127.0.0.1", "localhost"), there.replace("http://", "https://"), "http://127.0.0.1"):
+            printed, ending = run(folder, origin=origin)
+            assert ending and ending.startswith("not started: a credential is asked of") and printed == "" and not any(folder.iterdir()), (origin, printed, ending)
+        file.write_text(credential + "\n")
+        for origin in ("https://elsewhere.example", there + "/v1", there.replace("127.0.0.1", "localhost")):
+            printed, ending = run(folder, "--disconnect", origin=origin)
+            assert ending and ending.startswith("not started: a credential is asked of") and printed == "", (origin, printed, ending)
+        assert (core["asked"], core["polled"], core["device"]) == (0, 0, True) and not elsewhere, f"something was sent: {elsewhere}"
+
+    def in_a_checkout(folder, file, note):
+        fresh()
+        for kind in ("folder", "file"):
+            checkout = folder / f"checkout-{kind}"
+            (checkout / "private").mkdir(parents=True)
+            (checkout / ".git").mkdir() if kind == "folder" else (checkout / ".git").write_text("gitdir: /somewhere/else/.git/worktrees/wt\n")
+            printed, ending = run(checkout / "private")
+            assert ending and ending.startswith("not started: the credential is not written inside a git checkout") and printed == "", (kind, printed, ending)
+            assert not any((checkout / "private").iterdir()) and core["asked"] == 0, "a file was made, or a code asked for"
 
     try:
         case("asked, allowed, written; nothing secret printed", allowed)
@@ -527,9 +645,15 @@ def self_test():
         case("disconnect: 204, then 401 with the same credential; the credential is not printed, the file is left", disconnected)
         case("disconnect that did not take (204 then 200; 401 and 401; no answer): says the numbers, ends with 1", not_disconnected)
         case("disconnect with no file, or a file without a credential: not started, nothing sent", nothing_to_disconnect)
+        case("pointed to another host while waiting (301, 302, 303, 307, 308): not followed, the wait goes on, nothing reaches that host", pointed_away_while_waiting)
+        case("pointed to another host when asking for a code: no code, nothing reaches that host", pointed_away_when_asking)
+        case("disconnect pointed to another host, at the first request or the second: not taken as done, nothing reaches that host", pointed_away_when_disconnecting)
+        case("another site, another name for this Mac, a path after the origin: not started, nothing sent (asking and disconnecting)", another_site)
+        case("the credential file inside a checkout or a worktree: not started, nothing made, nothing sent", in_a_checkout)
     finally:
         EVERY, PATIENCE = every, patience
         server.shutdown()
+        other.shutdown()
         if interrupt is not None:
             signal.signal(signal.SIGINT, interrupt)
     print(f"{failures} failed" if failures else "all ok")

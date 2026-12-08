@@ -45,19 +45,25 @@ enough; it can read nothing of the account and change nothing in it.
 
     python3.11 ios/build_inplace.py --self-test
     python3.11 ios/build_inplace.py --template <folder>          # unsigned, with a placeholder, to look at
-    python3.11 ios/build_inplace.py --credential-file <file> --sign <folder outside the repository>
+    python3.11 ios/build_inplace.py --credential-file <file> --sign <folder outside any git checkout>
     (--no-screen: the piece without the screen; with nothing handed over and nothing copied it says so)
 
 The credential file holds the credential and nothing else (a first line `KE3D` is allowed: the shape of
-the earlier shortcut's device.txt). It is never printed, and the signed piece is never written inside
-this repository: it holds the credential. A build for any origin but the production one is a test piece
-with its own name."""
+the earlier shortcut's device.txt). It is never printed. A piece that holds it is written signed only, is
+never written inside a git checkout or worktree (this one or any other), and is there whole, looked at and
+readable by this user alone, or not at all: when anything goes wrong after the signing, nothing of this run
+stays on the disk. A build for any origin but the production one is a test piece with its own name.
+
+`shortcuts sign --mode anyone` goes online. Whether the whole piece (and so the credential) is sent to Apple
+in that step has not been measured."""
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import plistlib
 import re
+import secrets
 import subprocess
 import sys
 
@@ -66,6 +72,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # One copy of each: the shape of a public web address, the way a text with references is written, the
 # reading of the core's answers, and the action list builder.
 from build import WEB_LINK, Shortcut, attachment, compose, error, field, json_string, result, text, variable  # noqa: E402
+from signature import certificates, for_anyone, self_test as signature_test  # noqa: E402
 
 PRODUCTION = "https://keepessence.app"
 NAME = "KeepEssence"
@@ -242,6 +249,12 @@ def secret_patterns(contract=CONTRACT):
 
 def name_for(origin):
     return NAME if origin == PRODUCTION else TEST_NAME
+
+
+def own_origin(origin):
+    """Whether `origin` is one a credential may be sent to: the production site, or a port of this Mac (a
+    test). The piece calls no other, and ios/save_credential.py asks no other."""
+    return origin == PRODUCTION or bool(re.fullmatch(r"http://127\.0\.0\.1:[0-9]{2,5}", origin))
 
 
 def build(origin=PRODUCTION, credential=PLACEHOLDER, screen=True, limit=None):
@@ -589,6 +602,8 @@ def check(workflow, origin, credential, screen=True):
     # The request: this origin's operations, or the address the core gave for the picture; the credential
     # only in the Authorization header; and 权 is "none" in the turn that puts the picture.
     request = parameters[kinds.index("downloadurl")] if "downloadurl" in kinds else {}
+    if request.get("WFURL") != text("\ufffc", variable("址")):
+        wrong.append("the request's address must be 址 and nothing else")
     headers = {item["WFKey"]["Value"]["string"]: item["WFValue"] for item in request.get("WFHTTPHeaders", {}).get("Value", {}).get("WFDictionaryFieldValueItems", [])}
     for key, value in request.items():
         if key != "WFHTTPHeaders" and any(ref.get("VariableName") == "权" for ref in references(value)):
@@ -617,7 +632,8 @@ def check(workflow, origin, credential, screen=True):
             words = parameters[index - 1].get("WFTextActionText")
             if words != "—" and words not in SENTENCES:
                 wrong.append(f"话 is given something that is not one of the sentences: {words!r}")
-    body = parameters[-1].get("WFNotificationActionBody", {}).get("Value", {})
+    body = parameters[-1].get("WFNotificationActionBody")
+    body = body.get("Value", {}) if isinstance(body, dict) else {}
     if body.get("string") != "\ufffc" or [ref.get("VariableName") for ref in body.get("attachmentsByRange", {}).values()] != ["话"]:
         wrong.append("the notification must say 话 and nothing else")
     # The clipboard is read, and the screen taken, only in the Otherwise of the first If, and that If asks
@@ -640,10 +656,11 @@ def check(workflow, origin, credential, screen=True):
             wrong.append(f"{kind} is not in the Otherwise of the If on what was handed over")
         elif branch != "then" and any(ref.get("Type") == "ExtensionInput" for ref in references({k: v for k, v in p.items() if k != "UUID"})):
             wrong.append(f"action {index} ({kind}) looks at what was handed over outside the first part of that If")
-    if origin != PRODUCTION and not re.fullmatch(r"http://127\.0\.0\.1:[0-9]{2,5}", origin):
+    if not own_origin(origin):
         wrong.append(f"{origin!r}: a test piece calls this Mac only")
     if wrong:
-        raise ValueError("; ".join(dict.fromkeys(wrong)))
+        # What is wrong is said with the build's own words in it. The credential is never among what is said.
+        raise ValueError("; ".join(dict.fromkeys(wrong)).replace(credential, "<the credential>"))
     return {kind: kinds.count(kind) for kind in sorted(set(kinds))}
 
 
@@ -1015,65 +1032,323 @@ def self_test():
 
 # ---------------------------------------------------------------------------------------------- the piece
 def read_credential(file):
-    """The credential in `file`: the file's only line, or its second when the first is `KE3D`."""
+    """The credential in `file`: the file's only line, or its second and last when the first is `KE3D`."""
     lines = [line.strip() for line in file.read_text(encoding="utf-8").split("\n") if line.strip()]
     if lines and lines[0] == "KE3D":
-        lines = lines[1:2]
+        lines = lines[1:]
     if len(lines) != 1 or not re.fullmatch(CREDENTIAL, lines[0]):
         # Never say what was in the file.
         raise ValueError(f"{file} does not hold one device credential and nothing else")
     return lines[0]
 
 
-def inside_repository(folder):
-    try:
-        folder.resolve().relative_to(REPOSITORY)
-        return True
-    except ValueError:
-        return False
+def checkout_of(path):
+    """The git checkout or worktree `path` lies in (whether `path` is there yet or not), or `None`: this
+    repository, or the nearest folder at or above `path` that holds `.git` (a folder in a checkout, a file in
+    a worktree). The disk is asked, level by level; no two spellings of a path are compared."""
+    place = Path(path).resolve()
+    for spot in (place, *place.parents):
+        if spot == REPOSITORY or os.path.lexists(spot / ".git"):
+            return spot
+    return None
 
 
-def certificates(data):
-    """The subjects of the certificates a signed shortcut carries, the signer's first."""
-    import struct
-    size = struct.unpack("<I", data[8:12])[0]
-    chain = plistlib.loads(data[12:12 + size])["SigningCertificateChain"]
-    return [subprocess.run(["openssl", "x509", "-inform", "DER", "-noout", "-subject"], input=der,
-                           capture_output=True, check=True).stdout.decode().strip() for der in chain]
+def inside_repository(path):
+    return checkout_of(path) is not None
+
+
+def private(file, data):
+    """Write `data` into `file`, readable by this user alone from the moment it is there."""
+    handle = os.open(file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(handle, "wb") as out:
+        os.fchmod(handle, 0o600)  # it was there already, with another mode
+        out.write(data)
 
 
 def write(folder, origin, credential, sign, screen=True, limit=None):
-    """The piece in `folder`, unsigned or signed. Prints nothing of the credential."""
+    """The piece in `folder`: with the placeholder unsigned, with a credential signed. Prints nothing of the
+    credential. A signed piece is there whole, looked at and of mode 600, or this run leaves nothing."""
+    holds = credential != PLACEHOLDER
     if limit is not None and origin == PRODUCTION:
         raise ValueError("a picture limit of its own is for a test piece only")
-    if credential != PLACEHOLDER and inside_repository(folder):
-        raise ValueError("a piece that holds a credential is not written inside the repository")
-    if sign and credential == PLACEHOLDER:
+    if holds and inside_repository(folder):
+        raise ValueError(f"a piece that holds a credential is not written inside a git checkout ({checkout_of(folder)})")
+    if sign and not holds:
         raise ValueError("a build with the placeholder is not signed: it could be taken for a piece that works")
+    if holds and not sign:
+        raise ValueError("a piece that holds a credential is written signed only (--sign): unsigned, it is the credential in the clear")
     workflow = build(origin, credential, screen, limit)
     counts = check(workflow, origin, credential, screen)
     name = name_for(origin)
     folder.mkdir(parents=True, exist_ok=True)
     unsigned = folder / f"{name}.unsigned.shortcut"
-    unsigned.write_bytes(plistlib.dumps(workflow, fmt=plistlib.FMT_BINARY))
-    unsigned.chmod(0o600)
     if not sign:
+        private(unsigned, plistlib.dumps(workflow, fmt=plistlib.FMT_BINARY))
         return unsigned, counts, None
     signed = folder / f"{name}.shortcut"
+    # `shortcuts` writes under a name of this run's own; the piece gets its name when it has been looked at.
+    # So a piece that was there before is replaced by a good one or left as it was, and what is deleted
+    # after an error is this run's and nothing else.
+    making = folder / f".{secrets.token_hex(8)}.signing.shortcut"
+    # `shortcuts` makes its file itself: under this mask it is this user's alone from its first byte.
+    mask = os.umask(0o077)
     try:
-        subprocess.run(["shortcuts", "sign", "--mode", "anyone", "--input", str(unsigned), "--output", str(signed)],
+        private(unsigned, plistlib.dumps(workflow, fmt=plistlib.FMT_BINARY))
+        subprocess.run(["shortcuts", "sign", "--mode", "anyone", "--input", str(unsigned), "--output", str(making)],
                        check=True, capture_output=True, stdin=subprocess.DEVNULL)
-        data = signed.read_bytes()
+        making.chmod(0o600)
+        data = making.read_bytes()
         subjects = certificates(data)
         # Signed for anyone: three certificates of Apple's, the first named by a number and not by a person.
-        if len(subjects) != 3 or not all("O=Apple Inc." in s for s in subjects) or not re.search(r"CN=[0-9a-f]{32},", subjects[0]):
-            signed.unlink()
+        if not for_anyone(subjects):
             raise ValueError(f"the signature is not Apple's three certificates: {subjects}")
+        os.replace(making, signed)
     finally:
-        # The unsigned build holds the credential in the clear: only the signed file stays.
+        os.umask(mask)
+        # Both hold the credential in the clear. The unsigned build never stays; the other is still there
+        # only when something went wrong after the signing.
         unsigned.unlink(missing_ok=True)
-    signed.chmod(0o600)
+        making.unlink(missing_ok=True)
     return signed, counts, (len(data), hashlib.sha256(data).hexdigest())
+
+
+# ------------------------------------------------------------------------------- self-test of the making
+# `shortcuts` and `openssl` are stand-ins on the PATH (no Mac is needed, nothing goes online): the first
+# writes a head as certificates() reads it, in front of the unsigned build; the second names the three
+# certificates. What is checked is this script's own part: what it refuses to start, what it hands to the
+# two programs, and what is on the disk afterwards, above all after each way the making can go wrong.
+SIGNER_STAND_IN = """#!{python}
+import os, plistlib, struct, sys
+there = {there!r}
+mood = open(os.path.join(there, "mood")).read()
+source, target = (sys.argv[sys.argv.index(flag) + 1] for flag in ("--input", "--output"))
+seen = open(os.path.join(there, "seen"), "a")
+seen.write("input %o\\n" % (os.stat(source).st_mode & 0o777))
+if mood == "the signing fails":
+    sys.exit("stand-in: no signing today")
+head = plistlib.dumps({{"Something": "else"}} if mood == "no chain" else
+                      {{"SigningCertificateChain": [b"person" if mood == "a person" else b"signer", b"above", b"root"]}})
+with open(target, "wb") as out:
+    out.write(b"AEA1" + bytes(4) + struct.pack("<I", len(head)) + head + open(source, "rb").read())
+seen.write("output %o\\n" % (os.stat(target).st_mode & 0o777))
+"""
+OPENSSL_STAND_IN = """#!{python}
+import os, sys
+if open(os.path.join({there!r}, "mood")).read() == "openssl fails":
+    sys.exit(1)
+print("subject=" + {{b"signer": "C=US,O=Apple Inc.,CN=" + "0123456789abcdef" * 2, b"person": "C=US,O=Apple Inc.,CN=A Person",
+                    b"above": "C=US,O=Apple Inc.,OU=Apple Certification Authority,CN=Apple System Integration CA 4",
+                    b"root": "C=US,O=Apple Inc.,OU=Apple Certification Authority,CN=Apple Root CA - G3"}}[sys.stdin.buffer.read()])
+"""
+
+
+def making_test():
+    """The making of a piece, with stand-ins for `shortcuts` and `openssl`. One line per case; returns how
+    many failed. Nothing is signed for real and nothing leaves this computer."""
+    import copy
+    import stat
+    import tempfile
+
+    origin, credential, name = "http://127.0.0.1:8791", "kd_" + "m" * 40, TEST_NAME
+    failed = 0
+
+    def case(label, check_it):
+        nonlocal failed
+        try:
+            check_it()
+            print("ok   " + label)
+        except AssertionError as wrong:
+            failed += 1
+            print(f"FAIL {label}: {wrong}")
+
+    def refused(action, words=""):
+        """What `action` was refused with; an AssertionError when it went through."""
+        try:
+            action()
+        except (ValueError, subprocess.CalledProcessError) as problem:
+            said = str(problem)
+            assert words in said, f"refused with {said!r}, not with {words!r}"
+            assert credential not in said, "the credential is in what was said"
+            return said
+        raise AssertionError("it went through")
+
+    with tempfile.TemporaryDirectory() as made:
+        top = Path(made).resolve()
+        if checkout_of(top):
+            print(f"FAIL the making: the temporary folder {top} lies in a git checkout; set TMPDIR to a folder that does not")
+            return 1
+        both, lone = top / "bin", top / "bin-without-openssl"
+        for folder, programs in ((both, {"shortcuts": SIGNER_STAND_IN, "openssl": OPENSSL_STAND_IN}), (lone, {"shortcuts": SIGNER_STAND_IN})):
+            folder.mkdir()
+            for program, source in programs.items():
+                (folder / program).write_text(source.format(python=sys.executable, there=str(top)), encoding="utf-8")
+                (folder / program).chmod(0o755)
+        path, mask = os.environ.get("PATH", ""), os.umask(0o022)  # the mask most people have: a new file is 644
+        counter = iter(range(1000))
+
+        def attempt(mood, folder=None, programs=both, sign=True, holds=True, **more):
+            """One write() under `mood`; the folder it wrote to and what it returned."""
+            (top / "mood").write_text(mood)
+            (top / "seen").write_text("")
+            os.environ["PATH"] = str(programs)
+            folder = folder or top / f"out-{next(counter)}" / "piece"
+            return folder, write(folder, origin, credential if holds else PLACEHOLDER, sign, **more)
+
+        def left(folder):
+            return sorted(file.name for file in folder.iterdir()) if folder.is_dir() else []
+
+        def good():
+            folder, (file, counts, (size, digest)) = attempt("good")
+            assert left(folder) == [f"{name}.shortcut"] and file == folder / f"{name}.shortcut", f"left: {left(folder)}"
+            data = file.read_bytes()
+            assert stat.S_IMODE(file.stat().st_mode) == 0o600, "the signed piece is not of mode 600"
+            assert (size, digest) == (len(data), hashlib.sha256(data).hexdigest()) and sum(counts.values()) == 450
+            assert (top / "seen").read_text() == "input 600\noutput 600\n", "a file with the credential was readable by others: " + (top / "seen").read_text()
+            assert os.umask(0o022) == 0o022, "the mask was not put back"
+
+        def nothing_left(mood, words, programs=both):
+            def check_it():
+                folder = top / f"out-{next(counter)}" / "piece"
+                refused(lambda: attempt(mood, folder, programs), words)
+                assert left(folder) == [], f"left behind: {left(folder)}"
+                assert os.umask(0o022) == 0o022, "the mask was not put back"
+            return check_it
+
+        def earlier_piece():
+            folder = top / f"out-{next(counter)}" / "piece"
+            folder.mkdir(parents=True)
+            (folder / f"{name}.shortcut").write_bytes(b"an earlier piece")
+            refused(lambda: attempt("openssl fails", folder))
+            assert left(folder) == [f"{name}.shortcut"] and (folder / f"{name}.shortcut").read_bytes() == b"an earlier piece", "the earlier piece was touched"
+            attempt("good", folder)
+            assert left(folder) == [f"{name}.shortcut"] and (folder / f"{name}.shortcut").read_bytes()[:4] == b"AEA1", "the earlier piece was not replaced"
+            assert stat.S_IMODE((folder / f"{name}.shortcut").stat().st_mode) == 0o600
+
+        def in_a_checkout(kind):
+            def check_it():
+                checkout = top / f"checkout-{next(counter)}"
+                checkout.mkdir()
+                (checkout / ".git").mkdir() if kind == "folder" else (checkout / ".git").write_text("gitdir: /somewhere/else/.git/worktrees/wt\n")
+                for folder in (checkout, checkout / "deep" / "down" / "piece"):
+                    assert checkout_of(folder) == checkout, f"{folder} is not seen as inside {checkout}"
+                    refused(lambda: attempt("good", folder), "not written inside a git checkout")
+                assert left(checkout) == [".git"] and (top / "seen").read_text() == "", "something was made, or `shortcuts` was run"
+                link = top / f"link-{next(counter)}"
+                link.symlink_to(checkout, target_is_directory=True)
+                assert checkout_of(link / "piece") == checkout, "a link into the checkout is not seen as inside it"
+            return check_it
+
+        def this_repository():
+            for folder in (REPOSITORY, REPOSITORY / "ios", REPOSITORY / "not" / "there" / "yet"):
+                assert checkout_of(folder) is not None
+                refused(lambda: write(folder, origin, credential, True), "not written inside a git checkout")
+            assert checkout_of(top) is None and checkout_of(top / "not" / "there" / "yet") is None
+
+        def unsigned_or_placeholder():
+            folder = top / f"out-{next(counter)}" / "piece"
+            refused(lambda: attempt("good", folder, sign=False), "signed only")
+            refused(lambda: attempt("good", folder, holds=False), "placeholder is not signed")
+            assert left(folder) == [] and (top / "seen").read_text() == ""
+            refused(lambda: write(folder, PRODUCTION, credential, True, limit=5), "test piece only")
+
+        def template():
+            folder, (file, counts, signed) = attempt("good", sign=False, holds=False)
+            assert left(folder) == [f"{name}.unsigned.shortcut"] and signed is None and stat.S_IMODE(file.stat().st_mode) == 0o600
+            assert not re.search(CREDENTIAL.encode(), file.read_bytes()) and (top / "seen").read_text() == ""
+
+        def credential_files():
+            file = top / "credential.txt"
+            for label, words, expected in (("one line", credential + "\n", credential), ("KE3D and one line", f"KE3D\n{credential}\n", credential),
+                                           ("blank lines around it", f"\n  {credential}  \n\n", credential),
+                                           ("two lines", f"{credential}\nsecond-line-secret\n", None), ("KE3D and two lines", f"KE3D\n{credential}\nsecond-line-secret\n", None),
+                                           ("KE3D and something else", "KE3D\nsecond-line-secret\n", None), ("KE3D alone", "KE3D\n", None),
+                                           ("empty", "", None), ("another shape", "kd_short-secret\n", None), ("something before it", f"credential: {credential}\n", None)):
+                file.write_text(words)
+                if expected:
+                    assert read_credential(file) == expected, label
+                else:
+                    said = refused(lambda: read_credential(file))
+                    assert "secret" not in said and "kd_" not in said, f"{label}: what was in the file is in what was said"
+
+        def altered(label, change, words):
+            def check_it():
+                piece = copy.deepcopy(build(origin, credential))
+                actions = piece["WFWorkflowActions"]
+                kinds = [action["WFWorkflowActionIdentifier"].removeprefix("is.workflow.actions.") for action in actions]
+                change(piece, actions, [action["WFWorkflowActionParameters"] for action in actions], kinds)
+                refused(lambda: check(piece, origin, credential), words)
+            return check_it
+
+        def request_of(parameters, kinds):
+            return parameters[kinds.index("downloadurl")]
+
+        def header(request, key, value):
+            request["WFHTTPHeaders"]["Value"]["WFDictionaryFieldValueItems"].append({"WFItemType": 0, "WFKey": text(key), "WFValue": value})
+
+        def command_line():
+            """The script as it is run: a making that goes wrong ends in one line and 1, and says no secret."""
+            folder = top / f"out-{next(counter)}" / "piece"
+            file = top / "credential.txt"
+            file.write_text(credential + "\n")
+            (top / "seen").write_text("")
+            for mood, programs, words in (("no chain", both, "not written: the head of the signed file"), ("good", lone, "not written: openssl could not be run"),
+                                          ("the signing fails", both, "not written: signing failed (stand-in: no signing today)")):
+                (top / "mood").write_text(mood)
+                ran = subprocess.run([sys.executable, "-B", __file__, "--origin", origin, "--credential-file", str(file), "--sign", str(folder)],
+                                     capture_output=True, text=True, env={**os.environ, "PATH": str(programs)})
+                assert ran.returncode == 1 and ran.stderr.strip().startswith(words) and ran.stdout == "", (mood, ran.returncode, ran.stdout, ran.stderr)
+                assert "Traceback" not in ran.stderr and credential not in ran.stderr and left(folder) == [], (mood, ran.stderr, left(folder))
+            (top / "mood").write_text("good")
+            ran = subprocess.run([sys.executable, "-B", __file__, "--origin", origin, "--credential-file", str(file), "--sign", str(folder)],
+                                 capture_output=True, text=True, env={**os.environ, "PATH": str(both)})
+            assert ran.returncode == 0 and "holds a credential" in ran.stdout and credential not in ran.stdout + ran.stderr, (ran.returncode, ran.stdout, ran.stderr)
+            assert left(folder) == [f"{name}.shortcut"]
+            ran = subprocess.run([sys.executable, "-B", __file__, "--origin", origin, "--credential-file", str(file), str(folder)],
+                                 capture_output=True, text=True, env={**os.environ, "PATH": str(both)})
+            assert ran.returncode == 1 and "signed only" in ran.stderr and left(folder) == [f"{name}.shortcut"], (ran.returncode, ran.stderr)
+
+        try:
+            case("signed: only the signed piece stays, of mode 600; no file with the credential was ever readable by others", good)
+            case("`shortcuts sign` fails: nothing left", nothing_left("the signing fails", "shortcuts"))
+            case("openssl ends with 1: nothing left", nothing_left("openssl fails", "openssl could not read"))
+            case("no openssl on the PATH: nothing left", nothing_left("good", "openssl could not be run", lone))
+            case("the head of the signed file carries no chain of certificates: nothing left", nothing_left("no chain", "does not carry a chain"))
+            case("signed in a person's name: nothing left", nothing_left("a person", "not Apple's three certificates"))
+            case("a piece that was there before: left as it was when the making fails, replaced when it works", earlier_piece)
+            case("inside a checkout (.git is a folder), at its top, deep in it, through a link: not written, nothing made", in_a_checkout("folder"))
+            case("inside a worktree (.git is a file): not written, nothing made", in_a_checkout("file"))
+            case("inside this repository, and a folder that is not there yet: not written", this_repository)
+            case("a credential without --sign, the placeholder with it, a limit for the production piece: not written", unsigned_or_placeholder)
+            case("--template: unsigned, of mode 600, no credential in it, nothing signed", template)
+            case("the credential file: one line, or KE3D and one line; anything else is refused without saying what was in it", credential_files)
+            # check() is the gate for where the credential goes: builds that were altered must not pass it.
+            case("altered: the request goes to a fixed address elsewhere", altered("", lambda piece, actions, parameters, kinds:
+                 request_of(parameters, kinds).update(WFURL="https://elsewhere.example/collect"), "address must be 址"))
+            case("altered: the request's address is 址 with something after it", altered("", lambda piece, actions, parameters, kinds:
+                 request_of(parameters, kinds).update(WFURL=text("\ufffc@elsewhere.example/", variable("址"))), "address must be 址"))
+            case("altered: one more header carries 权", altered("", lambda piece, actions, parameters, kinds:
+                 header(request_of(parameters, kinds), "X-Also", text("\ufffc", variable("权"))), "outside the Authorization header"))
+            case("altered: the body is 权", altered("", lambda piece, actions, parameters, kinds:
+                 request_of(parameters, kinds).update(WFRequestVariable=attachment(variable("权"))), "carries 权 in WFRequestVariable"))
+            case("altered: the notification says 权", altered("", lambda piece, actions, parameters, kinds:
+                 parameters[-1].update(WFNotificationActionBody=text("\ufffc", variable("权"))), "reads 权"))
+            case("altered: the notification says the credential", altered("", lambda piece, actions, parameters, kinds:
+                 parameters[-1].update(WFNotificationActionBody=credential), "holds the credential too"))
+            case("altered: a second Text holds the credential", altered("", lambda piece, actions, parameters, kinds:
+                 parameters[kinds.index("gettext", 1)].update(WFTextActionText=credential), "holds the credential too"))
+            case("altered: an action that writes a file", altered("", lambda piece, actions, parameters, kinds:
+                 actions.insert(-1, {"WFWorkflowActionIdentifier": "is.workflow.actions.documentpicker.save", "WFWorkflowActionParameters": {"UUID": "X"}}), "is not one this piece may hold"))
+            case("altered: a request to another site", altered("", lambda piece, actions, parameters, kinds:
+                 next(q for q in parameters if q.get("WFTextActionText") == f"{origin}/v1/items").update(WFTextActionText="https://elsewhere.example/v1/items"), "a request goes to"))
+            case("altered: an import question", altered("", lambda piece, actions, parameters, kinds:
+                 piece.update(WFWorkflowImportQuestions=[{"Text": "?"}]), "asks something on import"))
+            case("a piece for another site than this one or this Mac", lambda: refused(
+                lambda: check(build("https://elsewhere.example", credential), "https://elsewhere.example", credential), "calls this Mac only"))
+            case("the script as it is run: one line and 1 when the making goes wrong, no secret said, nothing left", command_line)
+        finally:
+            os.environ["PATH"] = path
+            os.umask(mask)
+    return failed
 
 
 if __name__ == "__main__":
@@ -1082,14 +1357,14 @@ if __name__ == "__main__":
     parser.add_argument("--origin", default=PRODUCTION, help=f"the core that is called; anything but {PRODUCTION} makes the test piece")
     parser.add_argument("--credential-file", type=Path, metavar="FILE", help="a file that holds the device credential and nothing else")
     parser.add_argument("--template", action="store_true", help="build with a placeholder where the credential goes (unsigned, to look at)")
-    parser.add_argument("--sign", action="store_true", help="sign the build for anyone (macOS, `shortcuts sign`)")
+    parser.add_argument("--sign", action="store_true", help="sign the build for anyone (macOS, `shortcuts sign`); a piece with a credential is written signed only")
     parser.add_argument("--no-screen", action="store_true",
                         help="the piece without the screen: with nothing handed over and nothing copied it says so and saves nothing")
     parser.add_argument("--limit", type=int, metavar="BYTES", help="test piece only: a picture limit of its own, to see the picture made smaller")
     parser.add_argument("--self-test", action="store_true", help="run the piece's logic against a stand-in phone and core")
     args = parser.parse_args()
     if args.self_test:
-        sys.exit(1 if self_test() else 0)
+        sys.exit(1 if self_test() + making_test() + signature_test() else 0)
     if args.output is None:
         parser.error("say where to write")
     if args.template == (args.credential_file is not None):
@@ -1105,3 +1380,5 @@ if __name__ == "__main__":
         sys.exit(f"not written: signing failed ({problem.stderr.decode(errors='replace').strip()[:200]}); try again")
     except (OSError, ValueError) as problem:
         sys.exit(f"not written: {problem}")
+    except Exception as problem:  # whatever it is, write() has left nothing of this run; say so in one line
+        sys.exit(f"not written: {type(problem).__name__}")
