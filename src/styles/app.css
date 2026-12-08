@@ -501,8 +501,8 @@ h1.install-saved { font-size: var(--ke-size-title); }
 [data-label="unreadable"] { --tbg: var(--ke-bg); --ring: var(--ke-text-3); }
 [data-label="unreadable"] :is(.tcard, .tlabel) { border-style: dashed; }
 /* Worth a deep dive: the one gold among them, on the label's edge and in its words (the darker gold, which keeps the
-   contrast). */
-[data-mark="worth_deep_dive"] { --ring: var(--ke-gold); --lbg: transparent; --mc: var(--ke-gold-ink); }
+   contrast). The gold comes on top of the fill and does not stand for it: filled says analysed, for all three verdicts. */
+[data-mark="worth_deep_dive"] { --ring: var(--ke-gold); --lbg: var(--ke-quiet); --mc: var(--ke-gold-ink); }
 [data-mark="skippable"] { --ring: var(--ke-line); --mc: var(--ke-text-2); }
 /* The moving mark: a ring with one darker quarter that goes round. With less motion asked for it stands still. */
 .tlabel-run { flex: none; box-sizing: border-box; width: 10px; height: 10px; border: 1.5px solid var(--ke-line); border-top-color: var(--ke-text); border-radius: 50%; animation: ke-turn 0.9s linear infinite; }

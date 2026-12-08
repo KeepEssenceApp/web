@@ -596,6 +596,9 @@ for (const scheme of ["light", "dark"] as const) {
           handled: el.hasAttribute("data-handled"),
           words: label.innerText.trim(),
           // How the label looks with the hue taken away: its outline's style, whether it is filled, the turning mark, the tick.
+          // The label's own background, as the browser has it (transparent when it has none).
+          fill: s.backgroundColor,
+          empty: clear(s.backgroundColor),
           look: [clear(s.borderTopColor) ? "no-outline" : s.borderTopStyle, clear(s.backgroundColor) ? "empty" : "filled", el.querySelector(".tlabel-run") ? "turning" : "", tick && getComputedStyle(tick, "::before").content !== "none" ? "tick" : ""].join(":"),
           ownBackground: clear(bg) || allowed.includes(bg),
           contrast: [".tcard-title", ".tcard-about", ".tlabel", ".tcard-when", ".tcard-where"].map((q) => el.querySelector(q)).filter((n): n is Element => !!n).map(ratio),
@@ -607,10 +610,25 @@ for (const scheme of ["light", "dark"] as const) {
     const wordsOf = new Map(read.map((c) => [c.mark, c.words]));
     expect([...wordsOf.keys()].sort()).toEqual(["good_to_know", "not_interested", "queued", "received", "seen", "skippable", "unreadable", "working", "worth_deep_dive"]);
     expect(new Set(wordsOf.values()).size).toBe(wordsOf.size);
-    // The four labels are four looks without colour.
-    const looks = new Map(read.filter((c) => !c.handled && c.mark !== "worth_deep_dive" && c.mark !== "skippable").map((c) => [c.label, c.look]));
+    // The four labels are four looks without colour. Every card is in it, the three verdicts too: all of one label look alike.
+    const live = read.filter((c) => !c.handled);
+    const looks = new Map(live.map((c) => [c.label, c.look]));
     expect([...looks.keys()].sort()).toEqual(["analysed", "received", "unreadable", "working"]);
     expect(new Set(looks.values()).size).toBe(4);
+    for (const c of live) expect(c.look, c.mark).toBe(looks.get(c.label));
+    // Filled says analysed: the three verdicts and the plain “analysed” are filled, “received” is not. The gold of
+    // “worth a deep dive” comes on top of the fill; its label's background is not transparent and is not “received”'s.
+    const received = live.find((c) => c.mark === "received")!;
+    expect(received.empty).toBe(true);
+    for (const mark of ["worth_deep_dive", "good_to_know", "skippable", "analysed"]) {
+      const of = live.filter((c) => c.mark === mark);
+      if (mark !== "analysed") expect(of.length, mark).toBeGreaterThan(0);
+      for (const c of of) {
+        expect(c.empty, mark).toBe(false);
+        expect(c.fill, mark).not.toBe(received.fill);
+        expect(c.look, mark).toContain(":filled:");
+      }
+    }
     expect(looks.get("working")).toContain("turning");
     // The handled ones: a tick, no outline, told apart by their words.
     for (const c of read.filter((c) => c.handled)) expect(c.look, c.mark).toBe("no-outline:empty::tick");
