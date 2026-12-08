@@ -17,22 +17,24 @@ page and no other app, and shows no box or menu of its own. What it does, top to
      front of the person, and what was copied goes along with it, as it is, as that item's copied
      text. Not when it is that page's own address (the same characters, alone or under a title; an
      address that differs by a slash at its end, by its fragment or by a capital is another one), an
-     address of this site, something that looks like a password or a code (passed over, and the
-     notification says so), or longer than a text may be. Only its fingerprint goes with the page
+     address of this site, something that looks like a password or a code, or longer than a text may
+     be (both passed over, and the notification says so after "saved"). Only its fingerprint goes with the page
      (`clip_key`: SHA-256 of the UTF-8 bytes of the very text that would be sent, blanks at both ends
      off); the text itself is sent when the core answers `clip: wanted`, and not when it answers
      `already`. Nothing was handed over: the clipboard, when it is one web address, or one web address
      with at most BESIDE_MAX characters around it ("a title and its link": the address is saved, the
      words around it are not sent); else the clipboard as text, whole (two addresses in it, or a note
      that quotes one: nothing he copied is dropped); else, with an empty clipboard, the screen. An
-     address of this site's own pages is not saved, and the notification says so. A clipboard that
+     address of this site's own pages is not saved: handed over, the notification says so; copied, it
+     is passed over without a word, as if nothing had been copied. A clipboard longer than a text may
+     be is passed over too (never cut), and the notification says so after what was saved. A clipboard that
      looks like a password or a code (the contract's `secret_like` patterns, read from
      contract/openapi.yaml when the piece is built, with one change that is this piece's own, see
      secret_patterns(): "one dense string" is asked of visible ASCII only, and not of a mail address
      or a web address without https://) is passed over as if nothing had been copied, when it is what
      would be saved as text (of a title and its link only the link is sent, so that is not asked): a
      code the phone filled in stays in the clipboard, and would otherwise stop every later press. The
-     screen is taken instead and the notification says both.
+     screen is taken instead and the notification says both, what was saved first.
   3. The save: POST /v1/items (`link`, `text` or `image`), with a new Idempotency-Key for each run. The
      screen goes through POST /v1/assets, PUT to the address that came back and POST …/complete first.
      What was copied beside a page goes to POST /v1/items/{id}/attachments (`clip_text`), for the item
@@ -174,21 +176,30 @@ SAME = r"\A([^\n]*)\n\1\z"
 # What the one notification can say. KE v2 cto's and 用户体验's words (2026-12-07): the "saved" sentences,
 # and the table of the ones for a save that did not go through. An answer that is none of the cases named
 # here falls to "failed": the piece does not guess.
-PASSED_OVER = "剪贴板里的像是密码或验证码，没有存它。"
+# What was copied and not saved is said AFTER what was saved, each a sentence of its own with its full stop
+# (用户体验, internal-qa#176 c7507570282: a banner that is cut short still shows "saved" first).
+NOT_SECRET = "剪贴板里像是密码或验证码，没有存。"
+NOT_LONG = "剪贴板里的字太多，没有存。"
 SAVED = {"page": "网页链接已存入", "copied-link": "剪贴板里的链接已存入", "copied-text": "剪贴板里的文字已存入",
          "screen": "截屏已存入",
          # 用户体验's words (internal-qa#176 c7498327114): the page and what was copied, in one item; and the
          # second press, which adds the screen to the item saved a moment ago.
          "page-and-clip": "网页链接和剪贴板已存入",
          "added": "截屏已补充到刚才那一条",
-         # The screen, taken because what was copied looks like a password or a code: one notification says both.
-         "screen-not-secret": f"{PASSED_OVER}截屏已存入",
-         # NOT 用户体验's yet, put together here from their two halves (the contract: what looks like a password
-         # is not saved, "and says so in the same run"): the same beside a page, and at the second press.
-         "page-not-secret": f"{PASSED_OVER}网页链接已存入",
-         "added-not-secret": f"{PASSED_OVER}截屏已补充到刚才那一条",
-         # NOT 用户体验's yet: the page is saved, the request that carries what was copied did not go through.
-         # The next press sends it again (the contract's save-several.md, 3.5).
+         # 用户体验's words (internal-qa#176 c7507570282). The screen, taken because what was copied looks like a
+         # password or a code: one notification says both. The same beside a page, and at the second press
+         # (the second press says it again).
+         "screen-not-secret": f"截屏已存入。{NOT_SECRET}",
+         "page-not-secret": f"网页链接已存入。{NOT_SECRET}",
+         "added-not-secret": f"截屏已补充到刚才那一条。{NOT_SECRET}",
+         # 用户体验's words (the same comment). What was copied is longer than a text may be: it is not dropped
+         # without a word. Beside a page; and with no page, where the screen is taken as if nothing had been copied.
+         "page-too-long": f"网页链接已存入。{NOT_LONG}",
+         "screen-too-long": f"截屏已存入。{NOT_LONG}",
+         # NOT 用户体验's: put together here from their two halves, for the second press beside a page.
+         "added-too-long": f"截屏已补充到刚才那一条。{NOT_LONG}",
+         # 用户体验's words (the same comment): the page is saved, the request that carries what was copied did
+         # not go through. The next press sends it again (the contract's save-several.md, 3.5).
          "page-clip-failed": "网页链接已存入。剪贴板没存上，再按一次试试。"}
 SAY = {
     "duplicate": "这个之前已经存过了。",
@@ -207,10 +218,13 @@ SAY = {
     # 用户体验's words (KE v2 cto, 2026-12-07 01:43 AEDT).
     # What was handed over is not one public web address.
     "not-a-link": "分享来的不是网页链接，这次没有存。",
+    # What was handed over is a page of this site. (Copied, with nothing handed over, it is passed over without
+    # a word and the screen is taken; only a piece built without the screen says this of what was copied.)
     "own-page": "这是 KeepEssence 自己的页面，这次没有存。",
     # A piece built without the screen only (--no-screen): with the screen, see SAVED["screen-not-secret"].
     "secret": "剪贴板里的像是密码或验证码，这次没有存。拷贝你想存的内容，再按一次。",
-    # More than TEXT_MAX characters. Not cut: a text is saved whole or not at all.
+    # More than TEXT_MAX characters. Not cut: a text is saved whole or not at all. A piece built without the
+    # screen only: with the screen, see SAVED["screen-too-long"].
     "too-long": "剪贴板里的文字太长，这次没有存。",
     # 用户体验's words (internal-qa#176 c7498327114). The phone has no address on any network (asked before
     # anything is sent, in a piece built with --ask-network): nothing was sent and nothing is kept.
@@ -376,7 +390,9 @@ def build(origin=PRODUCTION, credential=PLACEHOLDER, screen=True, limit=None, ha
     # or for the item the core names. check() holds every place where one of them becomes "1".
     flag("看", "0")
     flag("可补", "0")
-    for name in ("像密码", "带字", "独址"):
+    # 像密码, 太长: what was copied was passed over, as a password or a code, or as longer than a text may be;
+    # the notification says so after what was saved. 自家: it was an address of this site (never spoken of).
+    for name in ("像密码", "太长", "自家", "带字", "独址"):
         flag(name, "0")
     # 2. What is saved. Something was handed over: that address.
     with b.when(INPUT) as nothing_handed:
@@ -454,10 +470,12 @@ def build(origin=PRODUCTION, credential=PLACEHOLDER, screen=True, limit=None, ha
             that this run may save, and the screen is next."""
             flag("无物")
             with on("有址") as no_address:
-                flag("无物", "0")
+                # An address of this site's own pages (alone or under a title) is not saved and not spoken
+                # of: the run goes on as if nothing had been copied, 无物 stays "1".
                 with b.when(b.match(variable("拷址"), own_pages())) as not_ours:
-                    say("own-page")
+                    flag("自家")
                     not_ours()
+                    flag("无物", "0")
                     # A title and its link: only the address is sent, the words around it are not.
                     b.set("链接", variable("拷址"))
                     b.assign("种类", "link")
@@ -465,14 +483,14 @@ def build(origin=PRODUCTION, credential=PLACEHOLDER, screen=True, limit=None, ha
                 no_address()
                 with on("有字"):
                     # All of it would be saved, as text. What looks like a password or a code is passed
-                    # over: 无物 stays "1".
+                    # over, and so is a text longer than a text may be (never cut): 无物 stays "1".
                     with on("密") as plain:
                         flag("像密码")
                         plain()
-                        flag("无物", "0")
                         with on("长") as fits:
-                            say("too-long")
+                            flag("太长")
                             fits()
+                            flag("无物", "0")
                             b.set("文字", variable("转"))
                             b.assign("种类", "text")
                             b.assign("来源", "copied-text")
@@ -483,15 +501,16 @@ def build(origin=PRODUCTION, credential=PLACEHOLDER, screen=True, limit=None, ha
                     b.assign("来源", "screen")
                 else:
                     say("nothing")
-                    with on("像密码"):
-                        say("secret")
+                    for name, key in (("自家", "own-page"), ("太长", "too-long"), ("像密码", "secret")):
+                        with on(name):
+                            say(key)
 
         if press:
             with on("种类", "link") as no_page:
                 # A page is in front of the person. What was copied goes along as it is, as that item's copied
                 # text, unless it is that page's own address (alone or under a title: SAME), an address of this
-                # site, something that looks like a password or a code (passed over, and said when the page is
-                # saved), or longer than a text may be.
+                # site, something that looks like a password or a code, or longer than a text may be (both
+                # passed over, and said after what was saved).
                 with on("有字"):
                     flag("取")
                     with on("有址"):
@@ -500,11 +519,13 @@ def build(origin=PRODUCTION, credential=PLACEHOLDER, screen=True, limit=None, ha
                         with b.when(b.match(variable("拷址"), own_pages())):
                             flag("取", "0")
                     with on("取"):
-                        with on("密"):
+                        with on("密") as plain:
                             flag("像密码")
                             flag("取", "0")
-                        with on("长"):
-                            flag("取", "0")
+                            plain()
+                            with on("长"):
+                                flag("太长")
+                                flag("取", "0")
                     with on("取"):
                         # Only its fingerprint goes with the page; the text itself is sent when the core asks for it.
                         digest = b.add("hash", "Hash", WFInput=attachment(b.val(text("\ufffc", variable("净")))), WFHashType="SHA256")
@@ -554,12 +575,14 @@ def build(origin=PRODUCTION, credential=PLACEHOLDER, screen=True, limit=None, ha
         b.assign("阶段", "over")
 
     def saved_as(key):
-        """The sentence for what was saved; when what was copied was passed over as a password or a code in
-        this run, the one that says so too."""
+        """The sentence for what was saved; when what was copied was passed over in this run (as a password
+        or a code, or as too long), the one that says so after it."""
         say(key)
-        if f"{key}-not-secret" in SAVED and (key == "screen" or press):
-            with on("像密码"):
-                say(f"{key}-not-secret")
+        if key == "screen" or press:
+            for name, tail in (("太长", "too-long"), ("像密码", "not-secret")):
+                if f"{key}-{tail}" in SAVED:
+                    with on(name):
+                        say(f"{key}-{tail}")
 
     if ask_network:
         # Before anything is sent: has the phone an address on a network? Asked of the phone itself, nothing
@@ -1247,6 +1270,8 @@ def self_test():
     DUPLICATE, FAILED = SAY["duplicate"], SAY["failed"]
     # The screen, taken because what was copied was passed over; and the same in a piece without the screen.
     PASSED, PASSED_BARE = SAVED["screen-not-secret"], SAY["secret"]
+    # One character more than a text may have: passed over, never cut, and said after what was saved.
+    too_long, LONG = "长" * (TEXT_MAX + 1), SAVED["screen-too-long"]
     SCREEN = {"kind": "image", "asset_id": "fil_a1"}
     link = "https://example.com/a?b=1&c=%E4%B8%AD#d"
     odd = 'He said "hi"\\ there\n第二行\t尾 😀'
@@ -1262,7 +1287,8 @@ def self_test():
         ("handed over, not one web address", "标题 https://example.com/a", "https://example.com/a", "ok", SAY["not-a-link"], [], "nothing sent"),
         ("handed over, an address on this Mac", "http://127.0.0.1:8791/save", "", "ok", SAY["not-a-link"], [], "nothing sent"),
         ("a link copied", "", f"  {link}\n", "ok", SAVED["copied-link"], ["clipboard"], {"kind": "link", "url": link}),
-        ("this site's own page copied", "", "https://keepessence.app/approve?code=ABC-DEF", "ok", SAY["own-page"], ["clipboard"], "nothing sent"),
+        # An address of this site copied, nothing handed over: as if nothing had been copied, and not spoken of.
+        ("this site's own page copied: the screen", "", "https://keepessence.app/approve?code=ABC-DEF", "ok", SAVED["screen"], ["clipboard", "screen"], SCREEN),
         ("text copied", "", odd, "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": odd}),
         # One address and little beside it: the address.
         ("a title and its link copied: the link", "", beside, "ok", SAVED["copied-link"], ["clipboard"], {"kind": "link", "url": one_link}),
@@ -1285,7 +1311,7 @@ def self_test():
          {"kind": "text", "text": "https://zh.example.org/wiki/快捷指令 详情"}),
         ("a title and an address on a home network: the text, whole", "", "路由器 http://192.168.1.1/admin", "ok", SAVED["copied-text"], ["clipboard"],
          {"kind": "text", "text": "路由器 http://192.168.1.1/admin"}),
-        ("a title and this site's own page copied", "", "KeepEssence https://keepessence.app/today", "ok", SAY["own-page"], ["clipboard"], "nothing sent"),
+        ("a title and this site's own page copied: the screen", "", "KeepEssence https://keepessence.app/today", "ok", SAVED["screen"], ["clipboard", "screen"], SCREEN),
         # What looks like a password or a code is passed over: the screen.
         ("six digits copied", "", "482913", "ok", PASSED, ["clipboard", "screen"], SCREEN),
         ("digits with a blank copied", "", "482 913", "ok", PASSED, ["clipboard", "screen"], SCREEN),
@@ -1353,7 +1379,9 @@ def self_test():
         ("a long text with password: far in it", "", "很长的一段。" * 60 + " password: hunter2!", "ok", SAVED["copied-text"], ["clipboard"], "a text"),
         ("an article of twenty thousand characters copied: all of it", "", article, "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": article}),
         ("the longest text the core takes", "", "长" * TEXT_MAX, "ok", SAVED["copied-text"], ["clipboard"], "a text"),
-        ("too long a text copied", "", "长" * (TEXT_MAX + 1), "ok", SAY["too-long"], ["clipboard"], "nothing sent"),
+        ("too long a text copied: the screen, and it is said", "", too_long, "ok", LONG, ["clipboard", "screen"], SCREEN),
+        ("too long a text copied, the screen saved before as the same bytes", "", too_long, "stored", LONG, ["clipboard", "screen"], SCREEN),
+        ("too long a text copied, not the core that answers", "", too_long, "down", FAILED, ["clipboard", "screen"], None),
         ("nothing copied: the screen", "", " \n", "ok", SAVED["screen"], ["clipboard", "screen"], SCREEN),
         ("the screen, the same bytes there already", "", "", "stored", SAVED["screen"], ["clipboard", "screen"], SCREEN),
         ("the screen, too large", "", "", "too-large", SAY["too-large"], ["clipboard", "screen"], None),
@@ -1367,6 +1395,9 @@ def self_test():
         ("built without the screen: a title and its link copied", "", beside, "ok", SAVED["copied-link"], ["clipboard"], {"kind": "link", "url": one_link}),
         ("built without the screen: six digits copied", "", "482913", "ok", PASSED_BARE, ["clipboard"], "nothing sent"),
         ("built without the screen: a credential copied", "", "ghp_" + "a1B2" * 9, "ok", PASSED_BARE, ["clipboard"], "nothing sent"),
+        ("built without the screen: too long a text copied", "", too_long, "ok", SAY["too-long"], ["clipboard"], "nothing sent"),
+        ("built without the screen: this site's own page copied", "", "https://keepessence.app/today", "ok", SAY["own-page"], ["clipboard"], "nothing sent"),
+        ("built without the screen: a title and this site's own page copied", "", "KeepEssence https://keepessence.app/today", "ok", SAY["own-page"], ["clipboard"], "nothing sent"),
         ("a link copied, the core's final no", "", link, "refused", SAY["refused"], ["clipboard"], None),
         ("a title and its link copied, the core's final no", "", beside, "refused", SAY["refused"], ["clipboard"], None),
         ("a link copied, the credential turned off", "", link, "unauthorized", SAY["unauthorized"], ["clipboard"], None),
@@ -1411,8 +1442,9 @@ def self_test():
             problems.append(f"saved {core.saved}, not {saved}")
         if saved is None and core.saved:
             problems.append(f"saved {core.saved}")
-        # What was passed over as a password or a code goes nowhere.
-        problems += sent_wrongly(core, clipboard if sentence in (PASSED, PASSED_BARE) or name.startswith("a code copied") else None)
+        # What was passed over (a password or a code, too long a text, an address of this site) goes nowhere.
+        passed = sentence in (PASSED, PASSED_BARE, LONG, SAY["too-long"]) or name.startswith(("a code copied", "too long a text copied")) or "own page copied" in name
+        problems += sent_wrongly(core, clipboard.strip() if passed else None)
         if handed and any(what in touched for what in ("clipboard", "screen")):
             problems.append("a run that was handed something read the clipboard or took the screen")
         failed += bool(problems)
@@ -1464,7 +1496,7 @@ def self_test():
         ("press: a page and a code copied", press, link, "482913", "ok", SAVED["page-not-secret"], ["clipboard"], "link"),
         ("press: a page and a credential copied", press, link, "ghp_" + "a1B2" * 9, "ok", SAVED["page-not-secret"], ["clipboard"], "link"),
         ("press: a page, and password: … with another address copied", press, link, f"password: hunter2! {one_link}", "ok", SAVED["page-not-secret"], ["clipboard"], "link"),
-        ("press: a page and too long a text copied: the page alone", press, link, "长" * (TEXT_MAX + 1), "ok", SAVED["page"], ["clipboard"], "link"),
+        ("press: a page and too long a text copied: the page, and it is said", press, link, too_long, "ok", SAVED["page-too-long"], ["clipboard"], "link"),
         # The same page, something newly copied: that alone, and no screen.
         ("press: the same page, words newly copied", press, link, words, "duplicate", SAVED["copied-text"], ["clipboard"], "link+key clip"),
         ("press: the same page, an address newly copied", press, link, one_link, "duplicate", SAVED["copied-link"], ["clipboard"], "link+key clip"),
@@ -1478,6 +1510,9 @@ def self_test():
         ("press: the same page again, a code copied: the screen is added, and it is said", press, link, "482913", "duplicate attach", SAVED["added-not-secret"], ["clipboard", "screen"], f"link {WHOLE} attach"),
         ("press: the item is full: the picture as an item of its own", press, link, "", "duplicate attach full", SAVED["screen"], ["clipboard", "screen"], f"link {WHOLE} attach image"),
         ("press: the item is full, a code copied", press, link, "482913", "duplicate attach full", PASSED, ["clipboard", "screen"], f"link {WHOLE} attach image"),
+        ("press: the same page again, too long a text copied: the screen is added, and it is said", press, link, too_long, "duplicate attach", SAVED["added-too-long"], ["clipboard", "screen"], f"link {WHOLE} attach"),
+        ("press: the item is full, too long a text copied", press, link, too_long, "duplicate attach full", LONG, ["clipboard", "screen"], f"link {WHOLE} attach image"),
+        ("press: the same page after the ten minutes, a code copied: nothing is added", press, link, "482913", "duplicate", DUPLICATE, ["clipboard"], "link"),
         ("press: this very picture is on the item already", press, link, "", "duplicate attach attach-already", DUPLICATE, ["clipboard", "screen"], f"link {WHOLE} attach"),
         ("press: the core will not have the picture on that item", press, link, "", "duplicate attach attach-forbidden", FAILED, ["clipboard", "screen"], f"link {WHOLE} attach"),
         ("press: the same page again, no screen to be had", press, link, "", "duplicate attach", FAILED, ["clipboard", "screen"], "link"),
@@ -1501,6 +1536,9 @@ def self_test():
         ("press: nothing handed over, text copied", press, "", odd, "ok", SAVED["copied-text"], ["clipboard"], "text"),
         ("press: nothing handed over, nothing copied: the screen", press, "", "", "ok", SAVED["screen"], ["clipboard", "screen"], f"{WHOLE} image"),
         ("press: nothing handed over, a code copied: the screen", press, "", "482913", "ok", PASSED, ["clipboard", "screen"], f"{WHOLE} image"),
+        ("press: nothing handed over, too long a text copied: the screen", press, "", too_long, "ok", LONG, ["clipboard", "screen"], f"{WHOLE} image"),
+        ("press: nothing handed over, an address of this site copied: the screen", press, "", "https://keepessence.app/today", "ok", SAVED["screen"], ["clipboard", "screen"], f"{WHOLE} image"),
+        ("press, built without the screen: nothing handed over, an address of this site copied", bare_press, "", "https://keepessence.app/today", "ok", SAY["own-page"], ["clipboard"], ""),
         # The piece for shares. What was copied alone, pressed again: the screen is added.
         ("a link copied and saved a moment ago: the screen is added", piece, "", link, "duplicate attach", ADDED, ["clipboard", "screen"], f"link {WHOLE} attach"),
         ("a title and its link copied and saved a moment ago: the screen is added", piece, "", beside, "duplicate attach", ADDED, ["clipboard", "screen"], f"link {WHOLE} attach"),
@@ -1546,7 +1584,8 @@ def self_test():
                 problems.append(f"the text that went along is not what was copied: {body['clip_text'][:40]!r}")
             if body.get("kind") == "link" and handed and body.get("url") != handed.strip():
                 problems.append(f"the address saved is not the one handed over: {body.get('url')!r}")
-        hidden = clipboard if sentence in (PASSED, SAVED["page-not-secret"], SAVED["added-not-secret"]) or which is standing else None
+        passed = (PASSED, LONG, SAVED["page-not-secret"], SAVED["added-not-secret"], SAVED["page-too-long"], SAVED["added-too-long"])
+        hidden = clipboard if sentence in passed or "of this site copied" in name or which is standing else None
         problems += sent_wrongly(core, hidden)
         if which in (piece, bare, asking, cut_off) and handed and any(what in touched for what in ("clipboard", "screen")):
             problems.append("a share read the clipboard or took the screen")
@@ -1756,7 +1795,7 @@ def making_test():
             assert left(folder) == [f"{name}.shortcut"] and file == folder / f"{name}.shortcut", f"left: {left(folder)}"
             data = file.read_bytes()
             assert stat.S_IMODE(file.stat().st_mode) == 0o600, "the signed piece is not of mode 600"
-            assert (size, digest) == (len(data), hashlib.sha256(data).hexdigest()) and sum(counts.values()) == 581
+            assert (size, digest) == (len(data), hashlib.sha256(data).hexdigest()) and sum(counts.values()) == 589
             assert (top / "seen").read_text() == "input 600\noutput 600\n", "a file with the credential was readable by others: " + (top / "seen").read_text()
             assert os.umask(0o022) == 0o022, "the mask was not put back"
 
