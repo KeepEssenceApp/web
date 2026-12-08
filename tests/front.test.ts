@@ -118,7 +118,7 @@ describe("web#137: how the page hears of it, and what Today asks", () => {
 
   it("the list is not read a second time for the refresh that ask raises, by Today or by the column beside it (QA on web#140)", () => {
     // Today: the refreshes it raised itself for a list it had just read are taken off what makes the list be read.
-    expect(today).toContain("const items = useLoad(api.today, [tick - own.current]);");
+    expect(today).toContain("const items = useLoad(readToday, [tick - own.current]);");
     const told = today.slice(today.indexOf("const told = (next: Item[]) => {"), today.indexOf("useFront("));
     expect(told).toContain("own.current++;");
     expect(told).toContain("listReadFor(at, next);");

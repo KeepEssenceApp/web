@@ -59,7 +59,6 @@ describe("an iPhone too old for notifications", () => {
     expect(en["notify.too_old_today"]).toBe("Your finished analyses are in Today.");
     // It names Today and the analyses as the product does everywhere else.
     expect(en["notify.too_old_today"]).toContain(en["nav.today"]);
-    expect(en["today.analyses"]).toMatch(/^Analyses/);
     expect(Object.keys(zh)).not.toContain("notify.ios");
     expect(Object.keys(en)).not.toContain("notify.ios");
   });

@@ -66,10 +66,13 @@ describe("the words, and where they are asked for", () => {
     expect(mark).toBe('<span class="quiet small" data-testid="unreadable-mark">{t("today.unreadable")}</span>');
   });
 
-  it("each of the five rows asks for it, from the field that row has", () => {
+  it("each of the four rows asks for it, and Today's cards say it in their mark, from the field that row has", () => {
     const uses = (file: string, by: string) => readFileSync(file, "utf8").split(by).length - 1;
-    // "Handled today": the item itself.
-    expect(uses("src/pages/Today.tsx", "{itemUnreadable(i) && <Unreadable />}")).toBe(1);
+    // Today has no row with a title alone any more (web#245): every card carries a mark, and the mark of an item that
+    // could not be read says so with the same key, by the same definition.
+    expect(uses("src/pages/Today.tsx", "<Unreadable />")).toBe(0);
+    expect(uses("src/today-list.ts", 'if (itemUnreadable(i)) return "unreadable";')).toBe(1);
+    expect(uses("src/components/Cards.tsx", 'return t("today.unreadable");')).toBe(1);
     // A row of the deep-read queue in Notes, and the queue in short beside Notes.
     expect(uses("src/pages/NotesPage.tsx", "{rowUnreadable(e) && <Unreadable />}")).toBe(1);
     expect(uses("src/components/Panels.tsx", '{rowUnreadable(e) && <>{" · "}<Unreadable /></>}')).toBe(1);

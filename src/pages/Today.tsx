@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
-import { AnalysisCard, WaitingRow, itemActions } from "../components/Cards";
+import { TodayCard, itemActions, pendingChanges } from "../components/Cards";
 import { calendarHref } from "../calendar-link";
 import { CalendarDots } from "../components/CalendarDots";
 import { Inbox } from "../components/Inbox";
@@ -8,23 +8,21 @@ import { InstallCard } from "../components/InstallEntry";
 import { LastSaveLine } from "../components/LastSaveLine";
 import { AccountLink, HelpLinks, PageHead } from "../components/Shell";
 import { Start } from "./StartPage";
-import { opens } from "../components/Split";
-import { Loading, Unreadable } from "../components/ui";
-import { inToday } from "../destination";
+import { Loading } from "../components/ui";
 import { listReadFor } from "../front";
 import { t } from "../i18n";
 import { useFront, useLoad, useWatch } from "../lib";
 import { go, useRoute } from "../router";
-import { partOf, useDestinations, usePart, useShown, wantedPart } from "../shown";
+import { partOf, usePart, wantedPart } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
 import { todayGroups } from "../today-groups";
+import { markOf, todayList, withPending } from "../today-list";
 import { refresh } from "../session";
 import type { Item } from "../types";
 import { useStore } from "../store";
-import { itemUnreadable } from "../unreadable";
 
-/** How many of the items just saved are listed before the line that holds the others (web#139). */
-const JUST_SAVED_SHOWN = 3;
+/** How often the page is drawn again for the clock alone: "just in" turns into "not analysed yet", "5 min ago" into 6. */
+const CLOCK_EVERY_MS = 20_000;
 
 /** `selected` is the item open in the panel beside the list (wide screens). */
 export function Today({ selected }: { selected?: string }) {
@@ -33,7 +31,14 @@ export function Today({ selected }: { selected?: string }) {
   // The list is not read again for those: the read that raised it is the list, and a second read that failed took it away
   // again and showed an error for it (QA on web#140). Every other refresh reads the list, and shows a failure, as before.
   const own = useRef(0);
-  const items = useLoad(api.today, [tick - own.current]);
+  // Which refresh each list that was read is the answer to (see `withPending` below). A list changed by hand keeps the
+  // mark of the one it was made from.
+  const readFor = useRef(new WeakMap<Item[], number>());
+  const readToday = () => {
+    const at = refresh.get();
+    return api.today().then((list) => (readFor.current.set(list, at), list));
+  };
+  const items = useLoad(readToday, [tick - own.current]);
   // The calendar answers for the load it was asked in (`tick`): what an older load found is shown, but it does not
   // decide what the empty list means (QA #44).
   const calLoad = useLoad(async () => ({ tick, calendar: await api.calendar() }), [tick]);
@@ -44,23 +49,33 @@ export function Today({ selected }: { selected?: string }) {
   const savedLoad = useLoad(async () => ({ tick, status: await api.status() }), [tick]);
   const saved: LoadState = savedLoad.data?.tick === tick ? "ready" : savedLoad.error ? "failed" : "pending";
   const savedToday = saved === "ready" ? savedLoad.data!.status.saved_today : 0;
-  // An action shows at once: the card leaves the list before the core has answered.
+  // An action (a swipe) shows at once: the card changes its mark before the core has answered.
   const act = itemActions(items.reload, (id, change) => {
-    if (items.data) items.set(items.data.map((i) => (i.id === id ? { ...i, ...change } : i)));
+    if (!items.data) return;
+    const next = items.data.map((i) => (i.id === id ? { ...i, ...change } : i));
+    readFor.current.set(next, readFor.current.get(items.data) ?? -1);
+    items.set(next);
   });
 
-  const all = items.data ?? [];
-  // The list in its groups (`today-groups.ts`): the analyses; below them what could not be read, which is not counted
-  // among the analyses; what nobody has analysed yet. Handled ones (not interested, seen, queued) leave those three: they
-  // are still here, one line each, until the daily digest takes them into its rest.
-  const { analyses, unreadable, waiting, handled } = todayGroups(all);
-  // An item of this list that is marked, here or in the panel beside it, is found in that group from then on: the list says
-  // so to whoever marks it, and when the group's name is pressed in the sentence about the mark, the group opens here and
-  // the item's row is brought into view (internal-qa#145). On a wide screen too this is the one place the group is listed
-  // (internal-qa#146): the column beside Today only counts it.
-  useDestinations((id) => inToday(items.data, id));
-  const handledBox = useRef<HTMLDetailsElement>(null);
-  useShown("handled", (id) => handled.some((i) => i.id === id), handledBox, (id) => `[data-handled="${CSS.escape(id)}"]`);
+  // What is pressed in the panel beside the list (a wide screen), or on a card, shows on the card at once, and stays
+  // over whatever the list reads until the list has been read again after the core's answer: a read that was asked
+  // while the write was on its way (the quiet ask) cannot put the old mark back for a moment (web#245, gate 4).
+  const pending = useStore(pendingChanges);
+  const read = items.data;
+  const all = read ? withPending(read, pending, readFor.current.get(read) ?? -1) : [];
+  // The page is one list (web#245): every item of today, newest saved first, each a card of the same three lines. The
+  // order is the moment of saving alone, so nothing moves when an analysis lands or a card is marked.
+  const list = todayList(all);
+  // The clock: the marks and the times of saving are read against the moment the list is drawn.
+  const [, beat] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => beat((n) => n + 1), CLOCK_EVERY_MS);
+    return () => clearInterval(id);
+  }, []);
+  const now = Date.now();
+  // The same sieve as before, for what the page says of an empty list and for what it asks again about: the analyses to
+  // read, what could not be read, what nobody has analysed yet, what was handled. They are not groups on the page any more.
+  const { analyses, unreadable, waiting } = todayGroups(all);
   // The notification about what could not be read was pressed, and it names no one item (or stands for several): it opens
   // Today with that part named in the address (`public/sw.js`). The asking is taken from the address, which goes back to
   // plain Today, so that a reload, or the same notification pressed again, starts from the same place.
@@ -71,8 +86,10 @@ export function Today({ selected }: { selected?: string }) {
     wantedPart.set({ part: asked, list: items.data });
     go(route.path, true);
   }, [asked]);
-  const unreadableHead = useRef<HTMLHeadingElement>(null);
-  usePart("unreadable", items.data, unreadable.length > 0, unreadableHead);
+  // "Could not be read" has no heading of its own any more: the page goes to the newest card that says it.
+  const listBox = useRef<HTMLUListElement>(null);
+  const firstUnreadable = list.find((i) => markOf(i, now) === "unreadable");
+  usePart("unreadable", items.data, !!firstUnreadable, () => listBox.current?.querySelector<HTMLElement>(`[data-item="${CSS.escape(firstUnreadable?.id ?? "")}"]`) ?? null);
   // Once today's daily digest is written, what was saved today is in it and no longer listed
   // here. Say so instead of "nothing saved" (QA #44), and say nothing about it until the calendar has answered.
   const inDigest = calendar === "ready" && !!cal.data?.days.find((d) => d.day === cal.data!.today)?.has_digest;
@@ -83,7 +100,6 @@ export function Today({ selected }: { selected?: string }) {
     if (calendar === "failed") cal.reload();
     if (saved === "failed") savedLoad.reload();
   };
-  const count = (n: number) => ` · ${t("today.n", { n })}`;
   // While items wait, the list asks again quietly; an analysis that lands moves its item up
   // into the analyses without a reload (QA #26). The panel and the status bar are told.
   // An answer after none (the read had failed or kept moving, QA #116) is news too: the column beside Today, which does not
@@ -130,32 +146,26 @@ export function Today({ selected }: { selected?: string }) {
       </PageHead>
       {/* What became of the last save sent from another device: the first line of the page (web#224). */}
       <LastSaveLine tick={tick} />
-      {/* What was just saved and nobody has analysed yet: the first thing under the status line, above the install card,
-          the sentence of an empty list and the analyses, so that whoever has just saved sees it without scrolling
-          (web#139). Newest first. More than JUST_SAVED_SHOWN: the newest ones, and the others behind one line that is shut
-          until it is pressed. It is a <details> the page does not steer: the quiet asks and an analysis that lands draw
-          the list again and leave it as the reader left it; a reload of the page shuts it. */}
-      {waiting.length > 0 && (
-        <section aria-label={t("today.waiting")} data-part="waiting">
-          <h2 class="label">{t("today.waiting")}</h2>
-          <ul class="waiting-list">
-            {waiting.slice(0, JUST_SAVED_SHOWN).map((i) => (
-              <WaitingRow key={i.id} item={i} selected={i.id === selected} />
+      {/* The list (web#245). With anything in it, it stands above the install card: what was saved last is the first
+          thing under the two lines above, whether or not the card is there. */}
+      {list.length > 0 && (
+        <section aria-label={t("nav.today")} data-part="list">
+          {/* Only handled cards are left: the sentence says so, and the cards are below it, fainter. */}
+          {empty === "all_done" && (
+            <p class="sentence" data-testid="today-empty">
+              {t("today.all_done")}
+            </p>
+          )}
+          <h2 class="label" data-testid="today-list-head">{t("today.list_n", { n: list.length })}</h2>
+          <ul class="today-list" ref={listBox}>
+            {list.map((i) => (
+              <TodayCard key={i.id} item={i} now={now} act={act} selected={i.id === selected} />
             ))}
           </ul>
-          {waiting.length > JUST_SAVED_SHOWN && (
-            <details class="rest more-waiting">
-              <summary class="label">{t("today.more_waiting", { n: waiting.length - JUST_SAVED_SHOWN })}</summary>
-              <ul class="waiting-list">
-                {waiting.slice(JUST_SAVED_SHOWN).map((i) => (
-                  <WaitingRow key={i.id} item={i} selected={i.id === selected} />
-                ))}
-              </ul>
-            </details>
-          )}
         </section>
       )}
-      {/* On a phone: the way to put saving into its Share menu, until it is closed or done. */}
+      {/* On a phone: the way to put saving into its Share menu, until it is closed or done. Above the sentences of an
+          empty list, as before; below a list that has anything in it. */}
       <InstallCard />
       {!items.data ? (
         <Loading error={items.error} />
@@ -177,62 +187,14 @@ export function Today({ selected }: { selected?: string }) {
               </button>
             </p>
           )}
-          {(empty === "all_done" || empty === "in_digest" || empty === "nothing" || empty === "none_left") && (
+          {(empty === "in_digest" || empty === "nothing" || empty === "none_left") && (
             <p class="sentence" data-testid="today-empty">
-              {empty === "all_done" ? t("today.all_done") : empty === "in_digest" ? (
+              {empty === "in_digest" ? (
                 <>
                   {t("today.in_digest")} <a href="/digest">{t("today.open_digest")}</a>
                 </>
               ) : empty === "none_left" ? t("today.none_left") : t("today.nothing")}
             </p>
-          )}
-          {analyses.length > 0 && (
-            <section aria-label={t("today.analyses")}>
-              <h2 class="label">
-                {/* One run of text, so the space before the dot cannot be lost (QA #72). */}
-                {t("today.analyses") + count(analyses.length)}
-              </h2>
-              <div class="cards">
-                {analyses.map((i) => (
-                  <AnalysisCard key={i.id} item={i} act={act} selected={i.id === selected} />
-                ))}
-              </div>
-            </section>
-          )}
-          {/* What could not be read: a part of its own below the analyses, the same cards. The number is the one a notification about them carries. */}
-          {unreadable.length > 0 && (
-            <section aria-label={t("today.unreadable")} data-part="unreadable">
-              <h2 class="label" ref={unreadableHead}>
-                {t("today.unreadable_n", { n: unreadable.length })}
-              </h2>
-              <div class="cards">
-                {unreadable.map((i) => (
-                  <AnalysisCard key={i.id} item={i} act={act} selected={i.id === selected} />
-                ))}
-              </div>
-            </section>
-          )}
-          {handled.length > 0 && (
-            <section data-part="handled">
-              <details class="rest handled" ref={handledBox}>
-                <summary class="label">{t("today.handled_n", { n: handled.length })}</summary>
-                <ul>
-                  {handled.map((i) => (
-                    <li class="rest-line" key={i.id} data-handled={i.id} {...opens(`/item/${i.id}`, i.id === selected)}>
-                      <span class="rest-title">
-                        <a class="title-clip" href={`/item/${i.id}`} title={i.title}>{i.title}</a>
-                      </span>
-                      {/* The line has the title and no analysis: that the item could not be read is said here, in words. */}
-                      {itemUnreadable(i) && <Unreadable />}
-                      <span class="quiet small">{i.in_queue ? t("digest.in_queue") : t("action.you_marked", { what: i.signal === "not_interested" ? t("action.not_interested") : t("action.seen") })}</span>
-                      <button class="link" type="button" onClick={() => act.restore(i.id, { signal: i.signal, in_queue: i.in_queue })} title={i.in_queue ? undefined : t("action.restore_hint", { what: i.signal === "not_interested" ? t("action.not_interested") : t("action.seen") })}>
-                        {i.in_queue ? t("queue.remove") : t("action.restore")}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            </section>
           )}
         </>
       )}

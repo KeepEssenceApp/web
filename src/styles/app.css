@@ -476,19 +476,46 @@ h1.install-saved { font-size: var(--ke-size-title); }
 .last-save-refused { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border: 1px solid var(--ke-line); border-radius: var(--ke-radius-card); background: var(--ke-card); font-size: var(--ke-size-secondary); }
 .last-save-refused p { margin: 0; }
 .last-save-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.waiting-list { display: flex; flex-direction: column; }
-.waiting { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid var(--ke-line); color: var(--ke-text-2); }
-.waiting .kind { margin-top: 4px; }
-/* One fact of the row's line (the site, where it is, the days left) is not cut inside: with no room left on the line
-   it goes to the next one whole. A fact longer than a whole line still breaks, so nothing runs off the page. */
-.waiting .fact { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
-/* "N more being worked on" (web#139): a line that is pressable over its whole width, no lower than a control. The mark
-   at its end says it opens: it points right while shut and down while open. */
-.more-waiting > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; min-height: var(--ke-control-height); border-top: 1px solid var(--ke-line); list-style: none; }
-.more-waiting > summary::-webkit-details-marker { display: none; }
-.more-waiting > summary::after { content: "›"; flex: none; padding: 0 4px; font-size: var(--ke-size-item); line-height: 1; color: var(--ke-text-2); transition: transform 0.15s; }
-.more-waiting[open] > summary::after { transform: rotate(90deg); }
-@media (prefers-reduced-motion: reduce) { .more-waiting > summary::after { transition: none; } }
+/* Today's list (web#245): one column of cards, each the same three lines and so the same height, whatever became of
+   the item. A line is one line high and is cut with an ellipsis. The whole card is the link. */
+.today-list { display: flex; flex-direction: column; gap: 8px; }
+.today-row { min-width: 0; }
+.today-row .swipe { border-radius: var(--ke-radius); }
+.tcard { position: relative; display: block; overflow: hidden; padding: 10px 14px 10px 17px; background: var(--ke-card); border: 1px solid var(--ke-line); border-radius: var(--ke-radius); -webkit-touch-callout: none; }
+/* The edge on the left is the mark's colour once more; the mark itself is always a shape and words. */
+.tcard::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--bar, transparent); }
+.tcard-1, .tcard-2, .tcard-3 { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tcard-1 { display: flex; align-items: center; gap: 8px; height: 23px; font-size: var(--ke-size-item); font-weight: 600; line-height: 23px; }
+.tcard-1 .kind { flex: none; color: var(--ke-text-3); }
+.tcard-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tcard-2 { height: 21px; margin-top: 1px; font-size: 14px; line-height: 21px; color: var(--ke-text-2); }
+.tcard-3 { display: flex; align-items: center; gap: 6px; height: 20px; margin-top: 3px; font-size: 13px; line-height: 20px; color: var(--ke-text-3); }
+.tcard-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tcard-when { flex: none; margin-left: auto; padding-left: 8px; }
+.mark { flex: none; display: inline-flex; align-items: center; gap: 5px; font-weight: 500; color: var(--mc, var(--ke-text-2)); }
+.mark-dot { flex: none; box-sizing: border-box; width: 9px; height: 9px; border-radius: 50%; background: var(--dot, transparent); border: 1.5px solid var(--ring, var(--dot, transparent)); }
+/* The marks. Three colours only (gold, near-black, grey), so each also has a shape of its own: half, ring, struck
+   ring, three kinds of full dot, and a tick for what was handled. */
+[data-mark="just_in"] { --bar: var(--ke-text-3); --ring: var(--ke-text-2); }
+[data-mark="just_in"] .mark-dot { background: linear-gradient(90deg, var(--ke-text-2) 50%, transparent 50%); }
+[data-mark="waiting"] { --ring: var(--ke-text-3); --mc: var(--ke-text-3); }
+[data-mark="unreadable"] { --ring: var(--ke-text-2); }
+[data-mark="unreadable"] .mark-dot { background: linear-gradient(135deg, transparent 40%, var(--ke-text-2) 40%, var(--ke-text-2) 60%, transparent 60%); }
+[data-mark="worth_deep_dive"] { --bar: var(--ke-gold); --dot: var(--ke-gold); --mc: var(--ke-gold-ink); }
+[data-mark="good_to_know"] { --bar: var(--ke-text); --dot: var(--ke-text); --mc: var(--ke-text); }
+[data-mark="skippable"] { --bar: var(--ke-line); --dot: var(--ke-line); --ring: var(--ke-text-3); --mc: var(--ke-text-2); }
+/* Handled: the same card in the same place, said fainter with the third grey (not with opacity: the words keep their
+   contrast). In the deep-dive queue the tick and the words are gold ink. */
+[data-handled] .tcard { background: transparent; }
+[data-handled] .tcard-1 { font-weight: 400; color: var(--ke-text-3); }
+[data-handled] .tcard-2 { color: var(--ke-text-3); }
+[data-handled] .mark { --mc: var(--ke-text-3); }
+[data-handled] .mark-dot { width: auto; height: auto; border: 0; border-radius: 0; background: none; font-style: normal; font-size: 13px; line-height: 1; }
+[data-handled] .mark-dot::before { content: "✓"; }
+[data-mark="queued"] .mark { --mc: var(--ke-gold-ink); }
+/* The card a notification led to: marked until the keyboard leaves it. */
+.today-row[data-found] .tcard { border-color: var(--ke-text); background: var(--ke-quiet); }
+.tcard:focus-visible { outline: 2px solid var(--ke-text); outline-offset: 2px; }
 
 /* Swipe on touch screens: right adds to the queue (black), left is not interested (grey). */
 .swipe { position: relative; overflow: hidden; border-radius: var(--ke-radius-card); }
@@ -774,7 +801,6 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
 @keyframes ke-wait { from { opacity: 1; } to { opacity: 0.35; } }
 .link:disabled { cursor: default; opacity: 0.45; }
 .item-state { font-size: var(--ke-size-secondary); }
-.handled .rest-title a { color: inherit; }
 
 /* The opened month: paging with the month's name between, and one line that names a day. */
 .month-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -828,8 +854,8 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
   /* A row that opens beside the list. The open one is said calmly: the card's border takes the
      text colour; a plain row gets the quiet fill. No gold: gold is for what was kept. */
   .split-list [data-open] { cursor: pointer; }
-  .split-list .card[aria-current="true"] { border-color: var(--ke-text); }
-  .split-list :is(.waiting, .rest-line, .queue-row, .note-row)[aria-current="true"] {
+  .split-list :is(.card, .tcard)[aria-current="true"] { border-color: var(--ke-text); }
+  .split-list :is(.rest-line, .queue-row, .note-row)[aria-current="true"] {
     background: var(--ke-quiet);
     box-shadow: -10px 0 0 var(--ke-quiet), 10px 0 0 var(--ke-quiet);
     color: var(--ke-text);
