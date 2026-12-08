@@ -43,9 +43,14 @@ test("QA #55: a box emptied without typing is still read, and the list goes back
   const empty = page.getByTestId("notes-empty");
   await page.locator(".find").fill("digest");
   await expect(empty).toHaveText("没有找到笔记。");
-  // The value is set from outside, with no input event, and the box is left.
-  await page.locator(".find").evaluate((el: HTMLInputElement) => (el.value = ""));
-  await page.locator(".find").blur();
+  // The value is set from outside, with no input event, and the box is left: both in one step. The page holds the
+  // box's value and writes "digest" back whenever it draws again, and it draws twice more after the typing (when it
+  // asks, a quarter of a second later, and when the answer is in). The sentence above is there from the first
+  // keystroke, so it waits for neither; as two steps with a draw between them, the box left was not empty (web#238).
+  await page.locator(".find").evaluate((el: HTMLInputElement) => {
+    el.value = "";
+    el.blur();
+  });
   await expect(empty).toHaveText("还没有笔记。");
 });
 
