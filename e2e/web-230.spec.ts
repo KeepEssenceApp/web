@@ -4,6 +4,8 @@
 // loaded again, starts shut and from the top. What is asked is KE v2 用户体验's (web#223 c7508154747, first part).
 // The same holds for every part of Today that opens and shut, so for the group of what was handled today too
 // ("今天处理过的"), and whatever page the reader comes back from (用户体验 on web#233).
+// The item's own way back ("‹ 今天") is the same way back as the browser's when the item was entered by pressing a row
+// of Today, and enters Today anew when it was reached any other way (用户体验 and cto on web#233, cases (f) to (k)).
 // Synthetic data only: the fake core's `/__test/today-list` makes the list.
 //
 // Not covered here: a real phone, and Safari's swipe back from the left edge (web#230 keeps those for the devices).
@@ -75,6 +77,35 @@ async function back(page: Page) {
   await page.goBack();
   await expect(page).toHaveURL(/\/$/);
   await expect(rows(page)).toHaveCount(5);
+}
+
+/** The item page's own way back, at its top left. */
+const backLink = (page: Page) => page.locator(".item-top a.back");
+/** Today entered from Notes by the bar at the foot: the entry before it is Notes. */
+async function fromNotes(page: Page) {
+  await page.locator('.nav a[data-entry="notes"]').click();
+  await expect(page).toHaveURL(/\/notes$/);
+  await page.locator('.nav a[data-entry="today"]').click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(rows(page)).toHaveCount(5);
+}
+/** Today is on the page again, at its own address. */
+async function atToday(page: Page) {
+  await expect(page).toHaveURL(/\/$/);
+  await expect(rows(page)).toHaveCount(5);
+}
+/** (f): from Notes into Today, the line opened, the page at 180, the fifth item opened, "‹ 今天" pressed. */
+async function leftAndBackByTheLink(page: Page) {
+  await fromNotes(page);
+  await openLine(page);
+  await scrollTo(page, 180);
+  const top = await topOf(page, at("it_w0005"));
+  await mark(page);
+  await openItem(page, "it_w0005");
+  const entries = await page.evaluate(() => history.length);
+  await backLink(page).click();
+  await atToday(page);
+  return { top, entries };
 }
 
 test.describe("web#230, 390×844", () => {
@@ -307,6 +338,163 @@ test.describe("web#230, 390×844", () => {
     await page.waitForLoadState("networkidle");
     await expect(handled(page)).not.toHaveAttribute("open", "");
   });
+
+  test("(f) the line opened, the fifth item opened, the item's own way back pressed: as the browser's back, and no entry is added", async ({ page, request }) => {
+    await list(request);
+    await signIn(page);
+    const { top, entries } = await leftAndBackByTheLink(page);
+    await expect(more(page)).toHaveAttribute("open", "");
+    await expect.poll(async () => Math.abs((await topOf(page, at("it_w0005"))) - top)).toBeLessThanOrEqual(1);
+    expect(await onScreen(page, at("it_w0005"))).toBe(true);
+    expect(await marked(page)).toBe(true);
+    expect(await page.evaluate(() => history.length)).toBe(entries);
+    await page.waitForLoadState("networkidle");
+    await expect(more(page)).toHaveAttribute("open", "");
+    expect(Math.abs((await topOf(page, at("it_w0005"))) - top)).toBeLessThanOrEqual(1);
+  });
+
+  test("(g) after the item's own way back, the browser's back leads to Notes, not to the item", async ({ page, request }) => {
+    await list(request);
+    await signIn(page);
+    await leftAndBackByTheLink(page);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/notes$/);
+  });
+
+  test("(g) after the item's own way back, the browser's forward leads to the item", async ({ page, request }) => {
+    await list(request);
+    await signIn(page);
+    await leftAndBackByTheLink(page);
+    await page.goForward();
+    await expect(page).toHaveURL(/\/item\/it_w0005$/);
+    await expect(page.locator(".page.today")).toHaveCount(0);
+  });
+
+  test("(h) an item opened by its address, its own way back pressed: Today shut, from the top, and nothing went wrong", async ({ page, request }) => {
+    await list(request);
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(String(err)));
+    await signIn(page, "/item/it_w0005");
+    await expect(backLink(page)).toBeVisible();
+    await backLink(page).click();
+    await atToday(page);
+    await page.waitForLoadState("networkidle");
+    await expect(more(page)).not.toHaveAttribute("open", "");
+    expect(await scrollY(page)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("(i) the line open, a notification pressed opens an item, its own way back pressed: Today shut, from the top", async ({ page, request }) => {
+    await list(request);
+    await signIn(page);
+    await openLine(page);
+    await scrollTo(page, 180);
+    // What `public/sw.js` tells the open page when a notification is pressed (`main.tsx`).
+    await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "open", url: "/item/it_w0005" } })));
+    await expect(page).toHaveURL(/\/item\/it_w0005$/);
+    await expect(page.locator(".page.today")).toHaveCount(0);
+    const entries = await page.evaluate(() => history.length);
+    await backLink(page).click();
+    await atToday(page);
+    await page.waitForLoadState("networkidle");
+    await expect(more(page)).not.toHaveAttribute("open", "");
+    expect(await scrollY(page)).toBe(0);
+    // Today entered anew: an entry of its own.
+    expect(await page.evaluate(() => history.length)).toBe(entries + 1);
+  });
+
+  test("(j) an item opened from a row, the page loaded again there, its own way back pressed: Today shut, from the top, and the browser's back does not lead to the item", async ({ page, request }) => {
+    await list(request);
+    await signIn(page);
+    await fromNotes(page);
+    await openLine(page);
+    await scrollTo(page, 180);
+    await openItem(page, "it_w0005");
+    await page.reload();
+    await expect(page).toHaveURL(/\/item\/it_w0005$/);
+    await expect(backLink(page)).toBeVisible();
+    await backLink(page).click();
+    await atToday(page);
+    await page.waitForLoadState("networkidle");
+    await expect(more(page)).not.toHaveAttribute("open", "");
+    expect(await scrollY(page)).toBe(0);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/notes$/);
+  });
+
+  test("(k) the item's own way back pressed twice at once: one step, to Today", async ({ page, request }) => {
+    await list(request);
+    await signIn(page);
+    await fromNotes(page);
+    await openLine(page);
+    await openItem(page, "it_w0005");
+    // Both presses before the browser has taken the step (a double click's second press may land after it).
+    await page.evaluate(() => {
+      const link = document.querySelector<HTMLElement>(".item-top a.back")!;
+      link.click();
+      link.click();
+    });
+    await atToday(page);
+    await expect(more(page)).toHaveAttribute("open", "");
+    await page.waitForLoadState("networkidle");
+    await expect(page).toHaveURL(/\/$/);
+    await expect(rows(page)).toHaveCount(5);
+    // One step was taken: the item is the next entry forward.
+    await page.goForward();
+    await expect(page).toHaveURL(/\/item\/it_w0005$/);
+  });
+
+  test("an item opened from a row and deleted there: Today in its place, shut, from the top, as before; the mark went with the item's entry", async ({ page, request }) => {
+    await list(request);
+    await signIn(page);
+    await fromNotes(page);
+    await openLine(page);
+    await scrollTo(page, 180);
+    await openItem(page, "it_w0005");
+    const entries = await page.evaluate(() => history.length);
+    await page.getByRole("button", { name: "删除" }).click();
+    await page.locator(".confirm").getByRole("button", { name: "删除" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(rows(page)).toHaveCount(4);
+    await page.waitForLoadState("networkidle");
+    await expect(more(page)).not.toHaveAttribute("open", "");
+    expect(await scrollY(page)).toBe(0);
+    // The item's entry was replaced, not stepped back from: nothing is left to go forward to, and what is written on
+    // the entry now is Today's name only.
+    expect(await page.evaluate(() => history.length)).toBe(entries);
+    expect(await page.evaluate(() => "fromToday" in (history.state ?? {}))).toBe(false);
+  });
+
+  test("come back to, the page moved by the reader, a line above the list answers late: the page is not pulled back", async ({ page, request }) => {
+    await list(request);
+    expect((await request.post("/__test/last-save", { data: { last_save: { result: "refused", kind: "image", reason: "no_room" }, ago_ms: 60000 } })).ok()).toBe(true);
+    await signIn(page);
+    await expect(page.getByTestId("last-save")).toBeVisible();
+    await openLine(page);
+    await scrollTo(page, 240);
+    const top = await topOf(page, at("it_w0005"));
+    await openItem(page, "it_w0005");
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    await page.route("**/v1/devices", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await back(page);
+    await expect(more(page)).toHaveAttribute("open", "");
+    await expect.poll(async () => Math.abs((await topOf(page, at("it_w0005"))) - top)).toBeLessThanOrEqual(1);
+    await expect(page.getByTestId("last-save")).toHaveCount(0);
+    // The reader moves the page on: from here the place is theirs.
+    await page.mouse.move(195, 400);
+    await page.mouse.wheel(0, 300);
+    await expect.poll(async () => (await topOf(page, at("it_w0005"))) - top).toBeLessThan(-250);
+    release();
+    await expect(page.getByTestId("last-save")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    // Held, the row would be back where it was at the leaving (`top`); it is where the reader put it, give or take
+    // the height of the line that arrived above it.
+    expect((await topOf(page, at("it_w0005"))) - top).toBeLessThan(-150);
+  });
 });
 
 test.describe("web#230, 1280 wide", () => {
@@ -322,6 +510,15 @@ test.describe("web#230, 1280 wide", () => {
     await expect(more(page)).toHaveAttribute("open", "");
     // Nothing is written on the history entries of this layout.
     expect(await page.evaluate(() => history.state)).toBeNull();
+    // "Close" in the panel is as it was: a new entry at Today, nothing read from or written on the entries.
+    const entries = await page.evaluate(() => history.length);
+    await page.getByTestId("panel-close").click();
+    await expect(page).toHaveURL(/\/$/);
+    expect(await page.evaluate(() => history.length)).toBe(entries + 1);
+    expect(await page.evaluate(() => history.state)).toBeNull();
+    await expect(more(page)).toHaveAttribute("open", "");
+    await page.goBack();
+    await expect(page).toHaveURL(/\/item\/it_w0005$/);
     await page.goBack();
     await expect(page).toHaveURL(/\/$/);
     await expect(more(page)).toHaveAttribute("open", "");

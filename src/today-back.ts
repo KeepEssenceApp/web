@@ -7,9 +7,14 @@
 //
 // The entry carries only a name (`history.state.today`); what is kept under the name is in this page's memory. A reload
 // of the page keeps the name and loses the memory, so a reloaded Today is shut and at its top with nothing to clear.
+//
+// The item's own way back ("‹ Today", `backToToday`) is the same way back: an item entered by pressing a row of this
+// Today has that written on its own entry (`history.state.fromToday`), and from such an entry the link goes one entry
+// back instead of making a new Today. An item entered any other way (a notification, a link, the address) has no such
+// mark, and its link enters Today anew.
 import type { RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
-import { useRoute } from "./router";
+import { go, useRoute } from "./router";
 
 interface Left {
   /** The parts that were open, by the names the page gives them. */
@@ -30,6 +35,30 @@ const nameOf = (): string | null => {
   const name = state && typeof state === "object" ? (state as { today?: unknown }).today : null;
   return typeof name === "string" ? name : null;
 };
+
+/** The item at this entry was entered by pressing a row of Today, which is the entry before it. */
+const fromToday = (): boolean => {
+  const state: unknown = history.state;
+  return !!state && typeof state === "object" && (state as { fromToday?: unknown }).fromToday === true;
+};
+
+// One press goes one entry back: until the browser has got there, another press does nothing.
+let leaving = false;
+window.addEventListener("popstate", () => (leaving = false));
+
+/**
+ * The item page's own way back to Today is pressed. An item entered from a row of Today goes back to that Today, as the
+ * browser's back does: nothing else is done here, the page is put back by what puts it back for the browser's back.
+ * Otherwise the link is left to do what it did: enter Today anew. A press with a key held is the browser's.
+ */
+export function backToToday(ev: MouseEvent) {
+  if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+  if (!fromToday()) return;
+  ev.preventDefault();
+  if (leaving) return;
+  leaving = true;
+  history.back();
+}
 
 /** How long after the list is drawn the place is still held against parts of the page that arrive late. */
 const SETTLE_MS = 1500;
@@ -77,15 +106,29 @@ export function useLeftAsItWas(on: boolean, drawn: boolean, page: RefObject<HTML
       const href = row && page.current?.contains(row) ? row.dataset.open : undefined;
       keep({ open: open(), y: window.scrollY, row: row && href ? { href, top: row.getBoundingClientRect().top } : null });
     };
+    // A row's own link to its item is pressed, plainly: the item's entry is made here, with the mark that it was
+    // entered from this Today (`backToToday` goes one entry back on the strength of it). Any other press is left alone.
+    // The entry before a marked one is this Today: nothing replaces an entry at `/` with another address. Whoever adds
+    // such a replacement on Today has to look at this again (web#233, cto).
+    const entered = (ev: MouseEvent) => {
+      if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+      const a = ev.target instanceof Element ? ev.target.closest("a") : null;
+      const href = a && !a.target && !a.hasAttribute("download") ? a.getAttribute("href") : null;
+      if (!href || !href.startsWith("/item/") || a!.closest<HTMLElement>("[data-open]")?.dataset.open !== href) return;
+      ev.preventDefault();
+      go(href, false, { fromToday: true });
+    };
     const el = page.current;
     window.addEventListener("scroll", scrolled, { passive: true });
     // `toggle` does not bubble: it is heard on its way down.
     el?.addEventListener("toggle", toggled, true);
     document.addEventListener("click", pressed, true);
+    el?.addEventListener("click", entered);
     return () => {
       window.removeEventListener("scroll", scrolled);
       el?.removeEventListener("toggle", toggled, true);
       document.removeEventListener("click", pressed, true);
+      el?.removeEventListener("click", entered);
     };
   }, [on]);
 

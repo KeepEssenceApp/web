@@ -11,6 +11,7 @@ import { lifeOf, queueIdleDays } from "../item-life";
 import { go } from "../router";
 import { canManage, meta, refresh, session } from "../session";
 import { useStore } from "../store";
+import { backToToday } from "../today-back";
 import type { ItemDetail } from "../types";
 
 const DAY = 86400000;
@@ -374,10 +375,13 @@ function Top({ to, panel }: { to: string; panel: boolean }) {
   );
 }
 
-/** Back to the list: a way back on the item's own page, "Close" when the list is beside it. */
+/**
+ * Back to the list: a way back on the item's own page, "Close" when the list is beside it. The way back to Today goes
+ * back to the Today the item was entered from, when it was entered from one (`today-back.ts`, web#233).
+ */
 function BackLink({ to, panel }: { to: string; panel: boolean }) {
   return (
-    <a class="link back" href={to} data-testid={panel ? "panel-close" : undefined}>
+    <a class="link back" href={to} data-testid={panel ? "panel-close" : undefined} onClick={!panel && to === "/" ? backToToday : undefined}>
       {panel ? t("common.close") : `‹ ${t(to.startsWith("/digest") ? "nav.digest" : to.startsWith("/notes") ? "nav.notes" : "nav.today")}`}
     </a>
   );
