@@ -138,7 +138,7 @@ export function Today({ selected }: { selected?: string }) {
   // A phone takes Today off the page for an item: coming back to it, the page is where it stood (`today-back.ts`,
   // web#230). Nothing on the list opens and shuts any more (web#245). Beside the panel the list stays.
   const pageBox = useRef<HTMLDivElement>(null);
-  useLeftAsItWas(!useMedia(WIDE), !!items.data, pageBox, {});
+  useLeftAsItWas(!useMedia(WIDE), !!items.data, pageBox);
 
   return (
     <div class="page today" ref={pageBox}>

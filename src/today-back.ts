@@ -1,12 +1,11 @@
 // Today on a phone, left for an item and come back to (web#230). A phone shows one thing at a time: opening an item
-// takes Today off the page, and the way back draws it again from nothing. What the reader had made of it goes with the
-// entry of the browser's history Today was at: which of the parts that open and shut were open (the line that holds
-// the older just-saved items, the group of what was handled today), and where the page stood. Coming back to that entry
-// puts both back, whatever page the reader had gone to; Today entered anew (the bar at the foot, a link) is another
-// entry and starts shut, from the top.
+// takes Today off the page, and the way back draws it again from nothing. Where the page stood goes with the entry of
+// the browser's history Today was at. Coming back to that entry puts the page back there, whatever page the reader had
+// gone to; Today entered anew (the bar at the foot, a link) is another entry and starts from the top. Today is one
+// list now (web#245): nothing on it opens and shuts, so the place is all there is to keep.
 //
 // The entry carries only a name (`history.state.today`); what is kept under the name is in this page's memory. A reload
-// of the page keeps the name and loses the memory, so a reloaded Today is shut and at its top with nothing to clear.
+// of the page keeps the name and loses the memory, so a reloaded Today is at its top with nothing to clear.
 //
 // The item's own way back ("‹ Today", `backToToday`) is the same way back: an item entered by pressing a row of this
 // Today has that written on its own entry (`history.state.fromToday`), and from such an entry the link goes one entry
@@ -17,8 +16,6 @@ import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { go, useRoute } from "./router";
 
 interface Left {
-  /** The parts that were open, by the names the page gives them. */
-  open: string[];
   /** How far down the page stood. */
   y: number;
   /** The row that was pressed last (`data-open`), and how far from the top of the screen it was then. */
@@ -65,9 +62,9 @@ const SETTLE_MS = 1500;
 
 /**
  * `on`: this is the layout that takes Today off the page for an item (not the wide one, where the list stays).
- * `drawn`: the list is on the page. `page` is Today, `boxes` its parts that open and shut, each under a name.
+ * `drawn`: the list is on the page. `page` is Today.
  */
-export function useLeftAsItWas(on: boolean, drawn: boolean, page: RefObject<HTMLElement>, boxes: Record<string, RefObject<HTMLDetailsElement>>) {
+export function useLeftAsItWas(on: boolean, drawn: boolean, page: RefObject<HTMLElement>) {
   const route = useRoute();
   const name = useRef<string | null>(null);
   // What this entry kept, until it is put back; while it waits, nothing of the page as it is being drawn is kept over it.
@@ -87,24 +84,20 @@ export function useLeftAsItWas(on: boolean, drawn: boolean, page: RefObject<HTML
     }
   }, [on, route]);
 
-  // What the reader makes of the page is kept as it happens, under the entry's name, and only while the browser is at
+  // Where the reader puts the page is kept as it happens, under the entry's name, and only while the browser is at
   // that entry: the scroll to the top that follows opening an item is the item's, not Today's.
   useEffect(() => {
     if (!on) return;
     const keep = (change: Partial<Left>) => {
       const at = name.current;
       if (at === null || nameOf() !== at || back.current) return;
-      left.set(at, { open: [], y: 0, row: null, ...left.get(at), ...change });
+      left.set(at, { y: 0, row: null, ...left.get(at), ...change });
     };
-    const open = () => Object.keys(boxes).filter((part) => boxes[part].current?.open);
     const scrolled = () => keep({ y: window.scrollY });
-    const toggled = (ev: Event) => {
-      if (Object.values(boxes).some((box) => box.current === ev.target)) keep({ open: open() });
-    };
     const pressed = (ev: MouseEvent) => {
       const row = ev.target instanceof Element ? ev.target.closest<HTMLElement>("[data-open]") : null;
       const href = row && page.current?.contains(row) ? row.dataset.open : undefined;
-      keep({ open: open(), y: window.scrollY, row: row && href ? { href, top: row.getBoundingClientRect().top } : null });
+      keep({ y: window.scrollY, row: row && href ? { href, top: row.getBoundingClientRect().top } : null });
     };
     // A row's own link to its item is pressed, plainly: the item's entry is made here, with the mark that it was
     // entered from this Today (`backToToday` goes one entry back on the strength of it). Any other press is left alone.
@@ -120,28 +113,21 @@ export function useLeftAsItWas(on: boolean, drawn: boolean, page: RefObject<HTML
     };
     const el = page.current;
     window.addEventListener("scroll", scrolled, { passive: true });
-    // `toggle` does not bubble: it is heard on its way down.
-    el?.addEventListener("toggle", toggled, true);
     document.addEventListener("click", pressed, true);
     el?.addEventListener("click", entered);
     return () => {
       window.removeEventListener("scroll", scrolled);
-      el?.removeEventListener("toggle", toggled, true);
       document.removeEventListener("click", pressed, true);
       el?.removeEventListener("click", entered);
     };
   }, [on]);
 
-  // Come back to: once the list is drawn each part is opened if it was open, and the page is put where it stood, by the
-  // row that was pressed when that row is still listed (it is then where the finger left it), else by how far down.
+  // Come back to: once the list is drawn the page is put where it stood, by the row that was pressed when that row is
+  // still listed (it is then where the finger left it), else by how far down.
   useLayoutEffect(() => {
     const was = back.current;
     if (!on || !drawn || !was) return;
     back.current = null;
-    for (const part of was.open) {
-      const box = boxes[part]?.current;
-      if (box) box.open = true;
-    }
     const put = () => {
       const row = was.row ? page.current?.querySelector<HTMLElement>(`[data-open="${CSS.escape(was.row.href)}"]`) : null;
       if (was.row && row && row.getClientRects().length > 0) window.scrollBy(0, row.getBoundingClientRect().top - was.row.top);
