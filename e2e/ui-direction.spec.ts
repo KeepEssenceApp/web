@@ -36,7 +36,7 @@ test("an item nobody has read yet: the original is open, and it says where the i
   // Nothing to decide yet: no bar of actions.
   await expect(page.locator(".actionbar")).toHaveCount(0);
   await page.goto("/item/it_saved");
-  await expect(page.getByTestId("item-stage")).toHaveText("刚存入，等分派");
+  await expect(page.getByTestId("item-stage")).toHaveText("已收到，正在处理");
   await expect(page.locator(".actionbar")).toHaveCount(0);
 });
 

@@ -211,7 +211,7 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
               </p>
               {/* Where the item really is: not sorted yet, or with the assistant that will read it. */}
               <p class="quiet small" data-testid="item-stage">
-                {it.dispatch_to ? t("today.given_to", { name: it.dispatch_to.name }) : t("today.just_saved")}
+                {it.dispatch_to ? t("today.given_to", { name: it.dispatch_to.name }) : t(it.stage === "saved" ? "today.received_working" : "today.received_reading")}
               </p>
             </>
           )}

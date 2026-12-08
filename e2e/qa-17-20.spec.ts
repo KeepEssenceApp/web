@@ -155,12 +155,16 @@ test.describe("QA #17 at 1440 × 900", () => {
     // Escape shuts the box and leaves the selection where it was.
     await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);
     expect(await path(page)).toBe(order[1]);
-    // A dialog closes on Escape without clearing the selection.
+    // A dialog closes on Escape without clearing the selection. It is opened from an analysis: the rows at the top of
+    // the list are the items nobody has analysed yet (web#139), and those have no actions.
+    await list(page).locator('[data-item="it_worth"] h3 a').click();
+    await expect(page).toHaveURL(/it_worth$/);
+    const open = await path(page);
     await panel(page).locator(".actions button", { hasText: "深挖" }).click();
     await expect(page.getByRole("dialog")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    expect(await path(page)).toBe(order[1]);
+    expect(await path(page)).toBe(open);
   });
 
   test("QA #17: Daily digest — a line's item opens beside the digest; with nothing open, the digests by date", async ({ page }) => {

@@ -24,7 +24,7 @@ const ZH = {
   lastDay: "今天到期",
   left: (n: number) => `还剩 ${n} 天`,
   kept: "收藏了，不过期",
-  justSaved: "刚存入，等分派",
+  justSaved: "已收到，正在处理",
   claims: /到期|不会删除/,
 };
 const EN: typeof ZH = {
@@ -40,7 +40,7 @@ const EN: typeof ZH = {
   lastDay: "Ends today",
   left: (n: number) => `${n} day${n === 1 ? "" : "s"} left`,
   kept: "Kept, never deleted",
-  justSaved: "Just saved, waiting for triage",
+  justSaved: "Received, working on it",
   claims: /Ends today|time is up|not deleted/i,
 };
 
@@ -53,6 +53,16 @@ async function dialogHint(page: Page, dive: string) {
 }
 /** The small line of an item's row among those nobody has analysed yet. */
 const rowLine = (page: Page, id: string) => page.locator(`li.waiting[data-item="${id}"] p.quiet.small`);
+/**
+ * Today, with every row of what nobody has analysed yet in view: when more than three wait, the older ones are behind
+ * the line that holds them (web#139), and these samples are days old. It is opened the way a reader opens it.
+ */
+async function today(page: Page) {
+  await page.goto("/");
+  await page.locator("li.waiting").first().waitFor();
+  const more = page.locator("details.more-waiting");
+  if ((await more.count()) > 0 && (await more.getAttribute("open")) === null) await more.locator("> summary").click();
+}
 /** What the core lists for the item right now. */
 async function listed(page: Page, request: APIRequestContext, id: string) {
   const body = await (await request.get("/v1/items?state=today&limit=100", { headers: await auth(page) })).json();
@@ -148,7 +158,7 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
       expect(await listed(page, request, held)).toMatchObject({ stage: "triaged", days_left: 0, in_queue: true, pinned: false, analysis: null });
       expect(await listed(page, request, free)).toMatchObject({ stage: "triaged", days_left: 0, in_queue: false, pinned: false, analysis: null });
 
-      await page.goto("/");
+      await today(page);
       await expect(rowLine(page, held)).toContainText(w.inQueue);
       await expect(rowLine(page, held)).not.toContainText(w.zero);
       await expect(rowLine(page, held)).not.toContainText(w.claims);
@@ -171,7 +181,7 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
       expect(await listed(page, request, one)).toMatchObject({ days_left: 1, in_queue: true });
       expect(await listed(page, request, five)).toMatchObject({ days_left: 5, in_queue: false });
 
-      await page.goto("/");
+      await today(page);
       await expect(rowLine(page, three)).toContainText(w.left(3));
       await expect(rowLine(page, one)).toContainText(w.left(1));
       await expect(rowLine(page, five)).toContainText(w.left(5));
@@ -183,7 +193,7 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
       const id = await sample(page, request, { days: 7, age: 9, queued: true, kept: true });
       expect(await listed(page, request, id)).toMatchObject({ days_left: null, in_queue: true, pinned: true });
 
-      await page.goto("/");
+      await today(page);
       await expect(rowLine(page, id)).toContainText(w.kept);
       await expect(rowLine(page, id)).not.toContainText(w.inQueue);
       await expect(rowLine(page, id)).not.toContainText(w.lastDay);
@@ -195,7 +205,7 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
       const id = await sample(page, request, { age: 30, queued: true, unsorted: true });
       expect(await listed(page, request, id)).toMatchObject({ stage: "saved", days_left: 0, in_queue: true, pinned: false });
 
-      await page.goto("/");
+      await today(page);
       await expect(rowLine(page, id)).toHaveText(w.justSaved);
     });
   });

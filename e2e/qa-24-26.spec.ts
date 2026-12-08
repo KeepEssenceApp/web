@@ -654,7 +654,7 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     await signIn(page);
     const waiting = page.locator('.waiting[data-item="it_triaged"]');
     await expect(waiting).toBeVisible();
-    await expect(page.locator("section", { hasText: "还没解读的条目" }).locator("h2")).toContainText("现有 2 条");
+    await expect(page.locator('[data-part="waiting"] .waiting')).toHaveCount(2);
     await page.evaluate(() => ((window as unknown as { stayed: boolean }).stayed = true));
     const inbox = page.locator(".inbox-box");
     await openInbox(page);
@@ -665,7 +665,7 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     const card = page.locator('.card[data-item="it_triaged"]');
     await expect(card.locator(".summary")).toHaveText(SUMMARY);
     await expect(waiting).toHaveCount(0);
-    await expect(page.locator("section", { hasText: "还没解读的条目" }).locator("h2")).toContainText("现有 1 条");
+    await expect(page.locator('[data-part="waiting"] .waiting')).toHaveCount(1);
     await expect(inbox).toHaveValue("写到一半的话");
     expect(await page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed)).toBe(true);
     // The numbers beside the list follow (wide screens: the panel's counts).
