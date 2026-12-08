@@ -73,7 +73,7 @@ for (const width of WIDTHS) {
     await page.locator("details.original > summary").click();
     expect(await overflow(page), `the item with its original open at ${width}px`).toEqual([]);
     await page.goto("/");
-    await expect(page.locator(".card").first()).toBeVisible();
+    await expect(page.locator("li.today-row").first()).toBeVisible();
     await page.getByTestId("inbox-open").click();
     await expect(page.getByTestId("inbox-sheet")).toBeVisible();
     expect(await overflow(page), `the box open at ${width}px`).toEqual([]);

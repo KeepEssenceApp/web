@@ -100,8 +100,8 @@ export function Today({ selected }: { selected?: string }) {
     if (calendar === "failed") cal.reload();
     if (saved === "failed") savedLoad.reload();
   };
-  // While items wait, the list asks again quietly; an analysis that lands moves its item up
-  // into the analyses without a reload (QA #26). The panel and the status bar are told.
+  // While items wait, the list asks again quietly; an analysis that lands shows on its item's card, where the card
+  // stands, without a reload (QA #26). The panel and the status bar are told.
   // An answer after none (the read had failed or kept moving, QA #116) is news too: the column beside Today, which does not
   // ask again by itself, may be showing that failure, and asks again with the rest of the page.
   const landed = (next: Item[], prev: Item[] | undefined) => {

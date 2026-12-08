@@ -207,7 +207,7 @@ for (const lang of ["zh", "en"] as const) {
       await page.route("**/v1/devices", (route) => route.fulfill({ status: 500, json: { error: { code: "server_error", message: "x" } } }));
       await open(page);
       await expect(line(page)).toHaveCount(0);
-      await expect(page.locator(".cards .card[data-item]").first()).toBeVisible();
+      await expect(page.locator(".page.today li.today-row[data-item]").first()).toBeVisible();
       await page.unroute("**/v1/devices");
       // The same account, read whole: the line is there.
       await open(page);

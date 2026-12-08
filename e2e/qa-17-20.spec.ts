@@ -1,7 +1,9 @@
 // The internal QA issues #17 to #19 as the web app sees them, named after the issue.
 // #17: the panel beside the list on wide screens. #18: the account's language. #19: titles.
+// Since web#245 Today is one list of like cards (`li.today-row` > `a.tcard`), newest saved first: the whole card is the
+// link that opens the item, nothing on the list is a button, and the three actions are on the item (the panel here).
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, state, openInbox } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, state, openInbox, swipe } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -14,6 +16,9 @@ const box = async (l: Locator) => (await l.boundingBox())!;
 const rows = (page: Page) =>
   list(page).locator("[data-open]").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent !== null).map((e) => e.getAttribute("data-open")));
 const colour = (l: Locator, prop: string) => l.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
+/** One card of Today's one list (web#245), and the link it is: the link carries the address it opens and the selection. */
+const row = (page: Page, id: string) => page.locator(`.page.today li.today-row[data-item="${id}"]`);
+const link = (page: Page, id: string) => row(page, id).locator("a.tcard");
 
 test.describe("QA #17 at 1440 × 900", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -40,14 +45,14 @@ test.describe("QA #17 at 1440 × 900", () => {
     await expect(list(page).locator("[aria-current]")).toHaveCount(0);
 
     // An analysis opens in the panel. The list stays; the address changes.
-    const card = list(page).locator('[data-item="it_worth"]');
-    await card.locator("h3 a").click();
+    const card = link(page, "it_worth");
+    await card.click();
     await expect(page).toHaveURL(/\/item\/it_worth$/);
     await expect(panel(page).locator(".item-title")).toContainText("租约与认领：一份活怎么只归一个人");
     // The two ways to save are in the list column, at its foot.
     await expect(list(page).getByTestId("inbox-paste")).toBeVisible();
     await expect(list(page).getByTestId("inbox-open")).toBeVisible();
-    await expect(list(page).locator('[data-item="it_know"]')).toBeVisible();
+    await expect(row(page, "it_know")).toBeVisible();
     // The same content and controls as the item page.
     await expect(panel(page).locator(".actions button")).toHaveText(["深挖", "不感兴趣", "看过了"]);
     await expect(panel(page).getByTestId("kept-for")).toHaveValue("30");
@@ -58,25 +63,29 @@ test.describe("QA #17 at 1440 × 900", () => {
     await expect(card).toHaveAttribute("aria-current", "true");
     const text = await colour(page.locator("body"), "color");
     expect(await colour(card, "border-top-color")).toBe(text);
-    expect(await colour(list(page).locator('[data-item="it_know"]'), "border-top-color")).not.toBe(text);
+    expect(await colour(link(page, "it_know"), "border-top-color")).not.toBe(text);
     expect(await colour(card, "border-top-color")).not.toBe("rgb(197, 162, 41)");
     await expect(list(page).locator('[aria-current="true"]')).toHaveCount(1);
 
-    // A waiting item opens the same way, also by a click on the row beside its title.
-    const waiting = list(page).locator('.waiting[data-item="it_triaged"]');
-    await waiting.click({ position: { x: 300, y: 30 } });
+    // An item nobody has analysed yet is a card like any other (web#245) and opens the same way, also by a click on
+    // the card away from its title: here on its last line, at the time of saving.
+    const waiting = link(page, "it_triaged");
+    await expect(row(page, "it_triaged")).toHaveAttribute("data-mark", "waiting");
+    await waiting.locator(".tcard-when").click();
     await expect(page).toHaveURL(/\/item\/it_triaged$/);
     await expect(panel(page).locator("section", { hasText: "解读" }).last()).toContainText("还没解读");
     await expect(waiting).toHaveAttribute("aria-current", "true");
-    expect(await colour(waiting, "background-color")).not.toBe("rgba(0, 0, 0, 0)");
+    // The selected card is told by the same calm line in the text colour, whatever its mark.
+    expect(await colour(waiting, "border-top-color")).toBe(text);
     await expect(card).not.toHaveAttribute("aria-current", "true");
+    expect(await colour(card, "border-top-color")).not.toBe(text);
 
     // Reload keeps the selection.
     await page.reload();
     await expect(page).toHaveURL(/\/item\/it_triaged$/);
     await expect(panel(page).locator(".item-title")).toContainText("读书会备忘");
-    await expect(list(page).locator('.waiting[data-item="it_triaged"]')).toHaveAttribute("aria-current", "true");
-    await expect(list(page).locator('[data-item="it_worth"]')).toBeVisible();
+    await expect(link(page, "it_triaged")).toHaveAttribute("aria-current", "true");
+    await expect(row(page, "it_worth")).toBeVisible();
 
     // Back and forward walk through the selections.
     await page.goBack();
@@ -87,7 +96,7 @@ test.describe("QA #17 at 1440 × 900", () => {
     await expect(panel(page).getByTestId("panel-rest")).toBeVisible();
     await page.goForward();
     await expect(page).toHaveURL(/\/item\/it_worth$/);
-    await expect(list(page).locator('[data-item="it_worth"]')).toHaveAttribute("aria-current", "true");
+    await expect(link(page, "it_worth")).toHaveAttribute("aria-current", "true");
 
     // "Close" in the panel clears the selection.
     await panel(page).getByTestId("panel-close").click();
@@ -95,19 +104,20 @@ test.describe("QA #17 at 1440 × 900", () => {
     await expect(list(page).locator("[aria-current]")).toHaveCount(0);
   });
 
-  test("QA #17: Today — what is done in the panel shows in the list, and the other way round", async ({ page }) => {
+  test("QA #17: Today — what is done in the panel shows in the list", async ({ page }) => {
     await signIn(page);
-    await list(page).locator('[data-item="it_know"] h3 a').click();
+    const order = await rows(page);
+    await link(page, "it_know").click();
     await expect(panel(page).locator(".item-title")).toContainText("十分钟看懂向量检索");
-    // Marked in the panel: the card leaves the list, the panel says the state.
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "good_to_know");
+    // Marked in the panel: the card says so where it stands (web#245: a marked card does not leave the list or move
+    // in it; only its mark changes), and the panel says the state.
     await panel(page).locator(".actions button", { hasText: "看过了" }).click();
     await expect(panel(page).getByTestId("item-state")).toContainText("看过了");
-    await expect(list(page).locator('.card[data-item="it_know"]')).toHaveCount(0);
-    // Marked in the list: the open item in the panel follows.
-    await list(page).locator('[data-item="it_skip"] h3 a').click();
-    await expect(panel(page).locator(".item-title")).toContainText("某构建工具发布 2.4 版");
-    await list(page).locator('[data-item="it_skip"] .actions button', { hasText: "不感兴趣" }).click();
-    await expect(panel(page).getByTestId("item-state")).toContainText("不感兴趣");
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
+    await expect(row(page, "it_know").getByTestId("mark")).toHaveText("看过了");
+    await expect(row(page, "it_know")).toHaveAttribute("data-handled", "");
+    expect(await rows(page)).toEqual(order);
     // Deleting the open item clears the selection.
     await panel(page).getByRole("button", { name: "删除" }).click();
     await panel(page).locator(".confirm").getByRole("button", { name: "删除" }).click();
@@ -115,12 +125,33 @@ test.describe("QA #17 at 1440 × 900", () => {
     await expect(panel(page).getByTestId("panel-rest")).toBeVisible();
   });
 
+  test.describe("with a finger on the list (a wide touch screen)", () => {
+    test.use({ hasTouch: true });
+
+    test("QA #17: Today — the other way round: what is done on the list shows in the panel", async ({ page }) => {
+      // web#245 took the buttons off Today's cards: what is still done on the list itself is the finger's swipe, so
+      // this half of the case is on a wide screen that is touched. Left is "not interested", as on a phone.
+      await signIn(page);
+      const order = await rows(page);
+      await link(page, "it_skip").click();
+      await expect(panel(page).locator(".item-title")).toContainText("某构建工具发布 2.4 版");
+      await expect(panel(page).getByTestId("item-state")).toHaveCount(0);
+      // Marked in the list: the card changes its mark where it stands, and the open item in the panel follows.
+      await swipe(page, '.page.today li.today-row[data-item="it_skip"] .swipe-top', -160);
+      await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "not_interested");
+      await expect(panel(page).getByTestId("item-state")).toContainText("不感兴趣");
+      expect(await rows(page)).toEqual(order);
+      await expect(page).toHaveURL(/\/item\/it_skip$/);
+    });
+  });
+
   test("QA #17: keyboard — up and down move the selection while the list has focus; Escape clears it", async ({ page }) => {
     await signIn(page);
-    await expect(list(page).locator('[data-item="it_worth"]')).toBeVisible();
+    await expect(row(page, "it_worth")).toBeVisible();
     const order = (await rows(page)) as string[];
     expect(order.length).toBeGreaterThanOrEqual(5);
-    await list(page).locator(`[data-open="${order[0]}"] a`).first().click();
+    // The row is its own link on Today (web#245).
+    await list(page).locator(`[data-open="${order[0]}"]`).first().click();
     await expect(page).toHaveURL(new RegExp(`${order[0]}$`));
 
     await page.keyboard.press("ArrowDown");
@@ -156,8 +187,8 @@ test.describe("QA #17 at 1440 × 900", () => {
     await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);
     expect(await path(page)).toBe(order[1]);
     // A dialog closes on Escape without clearing the selection. It is opened from an analysis: the rows at the top of
-    // the list are the items nobody has analysed yet (web#139), and those have no actions.
-    await list(page).locator('[data-item="it_worth"] h3 a').click();
+    // the list are the newest, which nobody has analysed yet, and those have no actions.
+    await link(page, "it_worth").click();
     await expect(page).toHaveURL(/it_worth$/);
     const open = await path(page);
     await panel(page).locator(".actions button", { hasText: "深挖" }).click();
@@ -331,7 +362,7 @@ test.describe("QA #17 at 1000 × 800", () => {
     expect(Math.round(today.x)).toBe(212);
     expect(Math.round(today.width)).toBe(1000 - 212);
 
-    await page.locator('[data-item="it_worth"] h3 a').click();
+    await link(page, "it_worth").click();
     await expect(page).toHaveURL(/\/item\/it_worth$/);
     await expect(page.locator(".item-title")).toContainText("租约与认领");
     // The item is the page: Today's list is gone, and a link leads back to it.
@@ -339,11 +370,11 @@ test.describe("QA #17 at 1000 × 800", () => {
     await expect(page.locator("a.back")).toHaveText("‹ 今天");
     await page.locator("a.back").click();
     await expect(page).toHaveURL(/\/$/);
-    // A click beside the title does not open anything here.
-    await page.locator('.waiting[data-item="it_triaged"]').click({ position: { x: 400, y: 30 } });
-    await expect(page).toHaveURL(/\/$/);
+    // web#245: "a click beside the title does not open anything here" was checked at this place. On Today the whole
+    // card is the link now, at every width, so there is no "beside the title" left on it to press; the daily digest's
+    // line of the rest, further down, is still only a line here.
     // The arrow keys do nothing.
-    await page.locator('[data-item="it_worth"] h3 a').focus();
+    await link(page, "it_worth").focus();
     await page.keyboard.press("ArrowDown");
     await expect(page).toHaveURL(/\/$/);
 
@@ -466,15 +497,16 @@ test.describe("QA #19: titles", () => {
     const id = (await saved.json()).item_id as string;
     await page.reload();
 
-    // In the list: at most two lines, the cut marked by the browser's ellipsis, the whole title one hover away.
-    const title = page.locator(`[data-item="${id}"] a.title-clip`);
+    // In the list: one line since web#245 (every card is three lines of one line each), the cut marked by the
+    // browser's ellipsis, the whole title one hover away.
+    const title = row(page, id).locator(".tcard-title");
     await expect(title).toHaveAttribute("title", LONG);
     await expect(title).toHaveText(LONG);
     const clip = await title.evaluate((el) => {
       const cs = getComputedStyle(el);
-      return { clamp: cs.getPropertyValue("-webkit-line-clamp"), overflow: cs.overflowY, ellipsis: cs.textOverflow, cut: el.scrollHeight > el.clientHeight + 1, lines: Math.round(el.clientHeight / parseFloat(cs.lineHeight)) };
+      return { nowrap: cs.whiteSpace === "nowrap", overflow: cs.overflowX, ellipsis: cs.textOverflow, cut: el.scrollWidth > el.clientWidth + 1, lines: Math.round(el.clientHeight / parseFloat(cs.lineHeight)) };
     });
-    expect(clip).toEqual({ clamp: "2", overflow: "hidden", ellipsis: "ellipsis", cut: true, lines: 2 });
+    expect(clip).toEqual({ nowrap: true, overflow: "hidden", ellipsis: "ellipsis", cut: true, lines: 1 });
 
     // On the item: the full title, wrapped, never clipped.
     await title.click();
@@ -501,9 +533,9 @@ test.describe("QA #19: titles", () => {
     await page.locator(".inbox-box").fill(text);
     await page.getByTestId("inbox-save").click();
     await expect(page.locator(".said")).toHaveText("已存入。");
-    const row = page.locator(".waiting", { hasText: "Mixed language test" });
-    await expect(row.locator("a.title-clip")).toHaveText("Mixed language test 混合语言测试 — Please review the Q3 report 第三季度报告 before Friday…");
-    await row.locator("a.title-clip").click();
+    const saved = page.locator(".page.today li.today-row", { hasText: "Mixed language test" });
+    await expect(saved.locator(".tcard-title")).toHaveText("Mixed language test 混合语言测试 — Please review the Q3 report 第三季度报告 before Friday…");
+    await saved.locator("a.tcard").click();
     await expect(page.locator("h1.item-title")).toContainText("before Friday…");
     // Nothing is lost: the whole text is under Original.
     await expect(page.locator(".original-body")).toHaveText(text);
@@ -519,10 +551,17 @@ test.describe("QA #19: titles", () => {
 });
 
 test("QA #20: an analysis the assistant gave up on says so in its own words", async ({ page, request }) => {
-  // The core hands such an item in as unavailable with a sentence of its own; the card shows it.
+  // The core hands such an item in as unavailable with a sentence of its own. Since web#245 the card on Today has no
+  // room for an analysis: it says the short mark "could not be read", and the assistant's own sentence is where the
+  // analysis is read, on the item the card opens.
   await signIn(page);
   await request.post("/__test/analyse", { data: { item_id: "it_triaged", unavailable: "内容读不出来" } });
   await page.reload();
-  await expect(page.locator('.card[data-item="it_triaged"] .summary')).toHaveText("内容读不出来");
-  await expect(page.locator('.card[data-item="it_triaged"] dt')).toHaveCount(0);
+  await expect(row(page, "it_triaged")).toHaveAttribute("data-mark", "unreadable");
+  await expect(row(page, "it_triaged").getByTestId("mark")).toHaveText("没读出来");
+  await link(page, "it_triaged").click();
+  await expect(page).toHaveURL(/\/item\/it_triaged$/);
+  const reading = page.locator("section.read");
+  await expect(reading.locator(".summary")).toHaveText("内容读不出来");
+  await expect(reading.locator("dt")).toHaveCount(0);
 });

@@ -1,14 +1,20 @@
-// internal-qa#145, F14–F16 (Project's ruling 7374066539), with the item internal-qa#146 added to it (7374258828, 7374257970).
+// internal-qa#145, F14–F16 (Project's ruling 7374066539), with the item internal-qa#146 added to it (7374258828, 7374257970),
+// as web#245 left it.
 //
-// After "Seen" or "Not interested" the card is gone from where it was pressed. The sentence said only "Marked seen.", and
-// nothing told the user where the item went. Now the sentence names the group the item is in from then on ("Handled today"
-// on Today, "The rest" in a daily digest), the name is pressed to open that group with the item's row brought into view,
-// and the way back, the roll-back on a refusal and the reason said for it are as they were. On a wide screen the handled
-// items are listed once, in the list's own group: the column beside Today counts them and lists none.
+// After "Seen" or "Not interested" in a daily digest the line is gone from where it was pressed, so the sentence names the
+// group the item is in from then on ("The rest"), and the name is pressed to open that group with the item's row brought
+// into view; the way back, the roll-back on a refusal and the reason said for it are as they were.
+//
+// Today had such a group too ("Handled today"), and the same was done for it. Since web#245 Today is one list in which a
+// marked item stays where it stands and only its mark changes, and the three actions are on the item's own page (beside
+// the list on a wide screen). So there is nowhere to lead to: a mark made beside Today's list is said with the plain
+// sentence, which names no group, and what these cases hold for Today now is that the card says the mark at once, keeps
+// it while the core has not answered, takes it back when the core refuses, and that a handled item still stands on the
+// page once (the column beside the list counts them and lists none).
 //
 // Synthetic data only: the fake core's seed, its `/__test/digest-today`, `/__test/delay` and `/__test/fail-next` hooks.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { FAKE, credentialOf, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => {
@@ -24,23 +30,34 @@ const sentence = (page: Page) => page.locator(".said > span");
 /** The group's name in the sentence: the part that is pressed. */
 const place = (page: Page) => page.getByTestId("said-place");
 const restore = (page: Page) => page.locator(".said > button", { hasText: "挽回" });
-const handledBox = (page: Page) => page.locator('[data-part="handled"] details');
-const handledRow = (page: Page, id: string) => page.locator(`[data-handled="${id}"]`);
 const restBox = (page: Page) => page.locator('[data-part="rest"] details');
 const restRow = (page: Page, id: string) => page.locator(`.rest-line[data-item="${id}"]`);
+/** A card of a daily digest. */
 const card = (page: Page, id: string) => page.locator(`.card[data-item="${id}"]`);
+/** A card of Today's one list, and the link that is the card. */
+const row = (page: Page, id: string) => page.locator(`li.today-row[data-item="${id}"]`);
+const link = (page: Page, id: string) => row(page, id).locator("a.tcard");
+const order = (page: Page) => page.locator("li.today-row").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.item));
 const panel = (page: Page) => page.getByTestId("panel");
-const list = (page: Page) => page.getByTestId("split-list");
 const press = (within: Locator, name: string) => within.locator(".actions button", { hasText: name }).click();
+const NO_COLUMN = "the three actions are beside the list only on a wide screen; on a narrow one they are on the item's own page, which no list is beside";
 
 /** The row the sentence led to: on the screen, marked, and holding the keyboard. */
-async function expectFound(row: Locator) {
-  await expect(row).toBeVisible();
-  await expect(row).toBeInViewport();
-  await expect(row).toHaveAttribute("data-found", "");
-  expect(await row.evaluate((el) => el === document.activeElement || el.contains(document.activeElement))).toBe(true);
+async function expectFound(found: Locator) {
+  await expect(found).toBeVisible();
+  await expect(found).toBeInViewport();
+  await expect(found).toHaveAttribute("data-found", "");
+  expect(await found.evaluate((el) => el === document.activeElement || el.contains(document.activeElement))).toBe(true);
 }
 const isOpen = (box: Locator) => box.evaluate((el) => (el as HTMLDetailsElement).open);
+/** Every mark the card shows from now on is written down, in order. */
+const watchMark = (page: Page, id: string) =>
+  row(page, id).evaluate((el) => {
+    const seen: string[] = [];
+    (window as unknown as { marks: string[] }).marks = seen;
+    new MutationObserver(() => seen.push((el as HTMLElement).dataset.mark ?? "")).observe(el, { attributes: true, attributeFilter: ["data-mark"] });
+  });
+const marksSeen = (page: Page) => page.evaluate(() => (window as unknown as { marks: string[] }).marks);
 
 /**
  * Holds the mark of one item for `ms` before it reaches the core: that request only, everything else is as fast as ever.
@@ -66,163 +83,102 @@ async function answered(seen: { status: number | null; reread: number }, status:
   await expect.poll(() => seen.reread, { timeout: 20000 }).toBeGreaterThan(0);
 }
 
-test.describe("Today, pressed on the card", () => {
-  test("Seen: the sentence names Handled today; pressing the name opens the group at the item's row; the sentence keeps its way back", async ({ page }) => {
-    await signIn(page);
-    await expect(card(page, "it_know")).toBeVisible();
-    // The seed has one handled item, so the group is there, shut.
-    expect(await isOpen(handledBox(page))).toBe(false);
-
-    await press(card(page, "it_know"), "看过了");
-    await expect(card(page, "it_know")).toHaveCount(0);
-    await expect(sentence(page)).toHaveText("标了看过了，已移到「今天处理过的」。");
-    await expect(place(page)).toHaveText("今天处理过的");
-    await expect(restore(page)).toBeVisible();
-    // Naming the group does not open it: the name is pressed for that.
-    expect(await isOpen(handledBox(page))).toBe(false);
-
-    await place(page).click();
-    await expectFound(handledRow(page, "it_know"));
-    expect(await isOpen(handledBox(page))).toBe(true);
-    await expect(handledRow(page, "it_know")).toContainText("你标的：看过了");
-    await expect(handledRow(page, "it_know").getByRole("button", { name: "挽回" })).toBeVisible();
-    // Only that row is marked, and the page is where it was.
-    await expect(page.locator("[data-found]")).toHaveCount(1);
-    await expect(page).toHaveURL(/\/$/);
-    // The sentence is still there, with its way back.
-    await expect(sentence(page)).toHaveText("标了看过了，已移到「今天处理过的」。");
-
-    await restore(page).click();
-    await expect(page.locator(".said")).toHaveText("已挽回。");
-    await expect(card(page, "it_know")).toBeVisible();
-    await expect(handledRow(page, "it_know")).toHaveCount(0);
-  });
-
-  test("Not interested: after the sentence has gone the item is found in the group by its id, says what was done, and comes back on Restore, across reloads", async ({ page }) => {
-    await signIn(page);
-    await press(card(page, "it_skip"), "不感兴趣");
-    await expect(sentence(page)).toHaveText("标了不感兴趣，已移到「今天处理过的」。");
-    await expect(place(page)).toHaveText("今天处理过的");
-    // The sentence goes after its eight seconds.
-    await expect(page.locator(".said")).toHaveCount(0, { timeout: 12000 });
-
-    await handledBox(page).locator("summary").click();
-    await expect(handledRow(page, "it_skip")).toBeVisible();
-    await expect(handledRow(page, "it_skip")).toContainText("你标的：不感兴趣");
-
-    await page.reload();
-    await expect(card(page, "it_know")).toBeVisible();
-    await expect(card(page, "it_skip")).toHaveCount(0);
-    await handledBox(page).locator("summary").click();
-    await expect(handledRow(page, "it_skip")).toContainText("你标的：不感兴趣");
-
-    await handledRow(page, "it_skip").getByRole("button", { name: "挽回" }).click();
-    await expect(page.locator(".said")).toHaveText("已挽回。");
-    await expect(card(page, "it_skip")).toBeVisible();
-    await page.reload();
-    await expect(card(page, "it_skip")).toBeVisible();
-    await expect(handledRow(page, "it_skip")).toHaveCount(0);
-  });
-
-  test("the core refuses: the card is back, the reason is said, and no group is named", async ({ page, request }) => {
-    await signIn(page);
-    await request.post("/__test/fail-next", { data: { method: "PUT", path: "^/v1/items/it_skip/signal$" } });
-    await press(card(page, "it_skip"), "不感兴趣");
-    await expect(page.locator(".said.bad")).toBeVisible();
-    await expect(place(page)).toHaveCount(0);
-    await expect(card(page, "it_skip")).toBeVisible();
-    await expect(handledRow(page, "it_skip")).toHaveCount(0);
-  });
-
-  test("the user has left Today when the name is pressed: the page goes back to Today and shows the row", async ({ page }) => {
-    await signIn(page);
-    await press(card(page, "it_know"), "看过了");
-    await expect(place(page)).toBeVisible();
-    await page.locator('nav a[href="/digest"]').first().click();
-    await expect(page).toHaveURL(/\/digest$/);
-    await expect(page.locator("article[data-day]")).toBeVisible();
-    // The sentence went along; its name still leads to the row.
-    await place(page).click();
-    await expect(page).toHaveURL(/\/$/);
-    await expectFound(handledRow(page, "it_know"));
-    expect(await isOpen(handledBox(page))).toBe(true);
-  });
-});
-
 test.describe("Today on a wide screen, pressed in the column beside the list", () => {
-  test.skip(({ viewport }) => (viewport?.width ?? 0) < 1100, "the column beside the list is for wide screens");
+  test.skip(({ viewport }) => (viewport?.width ?? 0) < 1100, NO_COLUMN);
 
-  test("the item stays open beside the list with what was done and its way back; the name opens the group in the list at the same item", async ({ page }) => {
+  test("Seen, then Not interested, then Restore: the item stays open beside the list with what was done and its way back; its card stays where it stands and says each mark; the sentence names no group", async ({ page }) => {
     await signIn(page, "/item/it_know");
     await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
-    await expect(card(page, "it_know")).toHaveAttribute("aria-current", "true");
+    await expect(link(page, "it_know")).toHaveAttribute("aria-current", "true");
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "good_to_know");
+    const before = await order(page);
 
     await press(panel(page), "看过了");
-    await expect(sentence(page)).toHaveText("标了看过了，已移到「今天处理过的」。");
+    await expect(sentence(page)).toHaveText("标了看过了。");
+    await expect(place(page)).toHaveCount(0);
+    await expect(restore(page)).toBeVisible();
     // The column still shows the same item, now with what was done and the way back.
     await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
     await expect(panel(page).getByTestId("item-state")).toContainText("看过了");
     await expect(panel(page).getByTestId("item-state").getByRole("button", { name: "挽回" })).toBeVisible();
-
-    await place(page).click();
-    await expectFound(handledRow(page, "it_know"));
-    expect(await isOpen(handledBox(page))).toBe(true);
-    // The row is in the list, is the open one, and is the only row of this item on the page (internal-qa#146).
-    await expect(list(page).locator('[data-handled="it_know"]')).toHaveAttribute("aria-current", "true");
-    await expect(handledRow(page, "it_know")).toHaveCount(1);
+    // The card is where it was, is still the open one, and says the mark; it is the only card of this item (internal-qa#146).
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
+    await expect(row(page, "it_know").getByTestId("mark")).toHaveText("看过了");
+    await expect(link(page, "it_know")).toHaveAttribute("aria-current", "true");
+    await expect(row(page, "it_know")).toHaveCount(1);
+    expect(await order(page)).toEqual(before);
     await expect(page).toHaveURL(/\/item\/it_know$/);
-    await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
 
-    // Marked the other way: the item is in the group already, and is not said to have moved.
+    // Marked the other way.
     await press(panel(page), "不感兴趣");
-    await expect(sentence(page)).toHaveText("标了不感兴趣，仍在「今天处理过的」里。");
-    await expect(place(page)).toHaveText("今天处理过的");
-    await expect(handledRow(page, "it_know")).toContainText("你标的：不感兴趣");
+    await expect(sentence(page)).toHaveText("标了不感兴趣。");
+    await expect(place(page)).toHaveCount(0);
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "not_interested");
+    await expect(row(page, "it_know").getByTestId("mark")).toHaveText("不感兴趣");
 
-    // The way back, in the column: the item is among the analyses again, still the open one.
+    // The way back, in the column: the card says its verdict again, still the open one, in the same place.
     await panel(page).getByTestId("item-state").getByRole("button", { name: "挽回" }).click();
     await expect(page.locator(".said")).toHaveText("已挽回。");
-    await expect(card(page, "it_know")).toHaveAttribute("aria-current", "true");
-    await expect(handledRow(page, "it_know")).toHaveCount(0);
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "good_to_know");
+    await expect(link(page, "it_know")).toHaveAttribute("aria-current", "true");
+    expect(await order(page)).toEqual(before);
     await page.reload();
-    await expect(card(page, "it_know")).toHaveAttribute("aria-current", "true");
-    await expect(handledRow(page, "it_know")).toHaveCount(0);
+    await expect(link(page, "it_know")).toHaveAttribute("aria-current", "true");
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "good_to_know");
+    expect(await order(page)).toEqual(before);
   });
 
-  test("the name pressed before the core has answered: the row is shown once the list has it", async ({ page, request }) => {
+  test("the mark is found again after a reload, on the card and beside it, and comes back on Restore", async ({ page }) => {
+    await signIn(page, "/item/it_skip");
+    await expect(panel(page).locator('[data-open-item="it_skip"]')).toBeVisible();
+    await press(panel(page), "不感兴趣");
+    await expect(sentence(page)).toHaveText("标了不感兴趣。");
+    // The sentence goes after its eight seconds; the card keeps saying it.
+    await expect(page.locator(".said")).toHaveCount(0, { timeout: 12000 });
+    await expect(row(page, "it_skip").getByTestId("mark")).toHaveText("不感兴趣");
+
+    await page.reload();
+    await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "not_interested");
+    await expect(panel(page).getByTestId("item-state")).toContainText("不感兴趣");
+
+    await panel(page).getByTestId("item-state").getByRole("button", { name: "挽回" }).click();
+    await expect(page.locator(".said")).toHaveText("已挽回。");
+    await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "skippable");
+    await page.reload();
+    await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "skippable");
+    await expect(panel(page).getByTestId("item-state")).toHaveCount(0);
+  });
+
+  test("the core is slow: the card says the mark from the press on, before the core has answered", async ({ page, request }) => {
     await signIn(page, "/item/it_know");
     await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
     await request.post("/__test/delay", { data: { ms: 1200 } });
     await press(panel(page), "看过了");
-    await expect(sentence(page)).toHaveText("标了看过了，已移到「今天处理过的」。", { timeout: 700 });
-    await place(page).click();
-    // The list hears of the mark with the core's answer: until then the card is where it was and the group is shut.
-    await expect(card(page, "it_know")).toBeVisible();
-    expect(await isOpen(handledBox(page))).toBe(false);
-    await expectFound(handledRow(page, "it_know"));
-    expect(await isOpen(handledBox(page))).toBe(true);
+    await expect(sentence(page)).toHaveText("标了看过了。", { timeout: 700 });
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen", { timeout: 700 });
   });
 
-  test("the name pressed, then the core refuses: nothing is opened then, nor when the item is marked again later", async ({ page, request }) => {
+  test("the core refuses: the reason is said, no group is named, the column offers the three actions again and the card says its verdict again", async ({ page, request }) => {
     await signIn(page, "/item/it_know");
     await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
+    const before = await order(page);
     await request.post("/__test/delay", { data: { ms: 800 } });
     await request.post("/__test/fail-next", { data: { method: "PUT", path: "^/v1/items/it_know/signal$" } });
     await press(panel(page), "看过了");
-    await place(page).click();
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
     await expect(page.locator(".said.bad")).toBeVisible();
     await expect(place(page)).toHaveCount(0);
-    // Rolled back: the column offers the three actions again, the card is in the list, the group is shut.
+    // Rolled back.
     await expect(panel(page).getByTestId("item-state")).toHaveCount(0);
-    await expect(card(page, "it_know")).toBeVisible();
-    expect(await isOpen(handledBox(page))).toBe(false);
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "good_to_know");
+    expect(await order(page)).toEqual(before);
+    await expect(page.locator("[data-found]")).toHaveCount(0);
 
+    // Marked again, and taken this time.
     await request.post("/__test/delay", { data: { ms: 0 } });
-    await press(card(page, "it_know"), "看过了");
-    await expect(sentence(page)).toHaveText("标了看过了，已移到「今天处理过的」。");
-    await expect(handledRow(page, "it_know")).toHaveCount(1);
-    // The earlier press was for a sentence that is gone: it opens nothing now.
-    expect(await isOpen(handledBox(page))).toBe(false);
+    await press(panel(page), "看过了");
+    await expect(sentence(page)).toHaveText("标了看过了。");
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
     await expect(page.locator("[data-found]")).toHaveCount(0);
   });
 
@@ -236,47 +192,48 @@ test.describe("Today on a wide screen, pressed in the column beside the list", (
   });
 });
 
-// QA's return on web#89 `47290225` (internal-qa#145, 7375453191; Project 7375494826): the name was pressed beside the list, the
-// core took the mark after 9.5 s, and the row stayed folded away, because the press went with the sentence after its eight
-// seconds. The press is kept until that mark has its answer.
+// QA's return on web#89 `47290225` (internal-qa#145, 7375453191; Project 7375494826) was about a core that took the mark
+// after 9.5 s, when the sentence had gone after its eight: the row stayed folded away. There is no folded group any more;
+// what a slow answer must not do now is put the old mark back on the card for a moment, or leave a mark the core refused.
 test.describe("the core answers after the sentence has gone (9.5 s)", () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) < 1100, NO_COLUMN);
   test.beforeEach(() => {
     test.setTimeout(60000);
   });
-  const NO_COLUMN = "a narrow screen has no column beside the list: there the mark is pressed on the card, whose row is in the group from the press on (the two card cases)";
 
-  test("beside the list, the mark is taken: the name pressed before is met then, at the same item's row", async ({ page }) => {
-    test.skip(!isWide(page), NO_COLUMN);
+  test("the mark is taken: the card says it from the press on, through the sentence going, and the answer leaves it there", async ({ page }) => {
     await signIn(page, "/item/it_know");
     await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const before = await order(page);
+    await watchMark(page, "it_know");
     const mark = await holdMark(page, "it_know", 9500);
     await press(panel(page), "看过了");
-    await expect(sentence(page)).toHaveText("标了看过了，已移到「今天处理过的」。");
-    await place(page).click();
-    // The sentence goes after its eight seconds. The core has not answered: the card is where it was, the group is shut.
+    await expect(sentence(page)).toHaveText("标了看过了。");
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
+    // The sentence goes after its eight seconds. The core has not answered.
     await expect(page.locator(".said")).toHaveCount(0, { timeout: 12000 });
     expect(mark.status).toBeNull();
-    await expect(card(page, "it_know")).toBeVisible();
-    expect(await isOpen(handledBox(page))).toBe(false);
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
 
     await answered(mark, 204);
-    await expectFound(handledRow(page, "it_know"));
-    expect(await isOpen(handledBox(page))).toBe(true);
-    await expect(handledRow(page, "it_know")).toHaveAttribute("aria-current", "true");
-    await expect(handledRow(page, "it_know")).toContainText("你标的：看过了");
-    await expect(page.locator("[data-found]")).toHaveCount(1);
-    await expect(page).toHaveURL(/\/item\/it_know$/);
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
+    await expect(link(page, "it_know")).toHaveAttribute("aria-current", "true");
     await expect(panel(page).getByTestId("item-state")).toContainText("看过了");
+    // It was never anything else in between, it did not move, and nothing was led to.
+    expect(await marksSeen(page)).toEqual(["seen"]);
+    expect(await order(page)).toEqual(before);
+    await expect(page.locator("[data-found]")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/item\/it_know$/);
   });
 
-  test("beside the list, the mark is refused: rolled back, the reason said, nothing opened; a later mark of another item leads to that item only", async ({ page, request }) => {
-    test.skip(!isWide(page), NO_COLUMN);
+  test("the mark is refused: rolled back on the card and beside it, and the reason is said", async ({ page, request }) => {
     await signIn(page, "/item/it_know");
     await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
     await request.post("/__test/fail-next", { data: { method: "PUT", path: "^/v1/items/it_know/signal$" } });
     const mark = await holdMark(page, "it_know", 9500);
     await press(panel(page), "看过了");
-    await place(page).click();
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
     await expect(page.locator(".said")).toHaveCount(0, { timeout: 12000 });
     expect(mark.status).toBeNull();
 
@@ -284,114 +241,63 @@ test.describe("the core answers after the sentence has gone (9.5 s)", () => {
     await expect(page.locator(".said.bad")).toBeVisible();
     await expect(place(page)).toHaveCount(0);
     await expect(panel(page).getByTestId("item-state")).toHaveCount(0);
-    await expect(card(page, "it_know")).toBeVisible();
-    await expect(handledRow(page, "it_know")).toHaveCount(0);
-    expect(await isOpen(handledBox(page))).toBe(false);
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "good_to_know");
     await expect(page.locator("[data-found]")).toHaveCount(0);
-
-    // Another item is marked: that alone opens nothing. Its own name, pressed, leads to it and to nothing else.
-    await press(card(page, "it_skip"), "不感兴趣");
-    await expect(sentence(page)).toHaveText("标了不感兴趣，已移到「今天处理过的」。");
-    await expect(handledRow(page, "it_skip")).toHaveCount(1);
-    expect(await isOpen(handledBox(page))).toBe(false);
-    await place(page).click();
-    await expectFound(handledRow(page, "it_skip"));
-    await expect(page.locator("[data-found]")).toHaveCount(1);
-    await expect(handledRow(page, "it_know")).toHaveCount(0);
-  });
-
-  test("on the card, the mark is taken: the row is in the group from the press on, the name leads to it at once, and the answer leaves it there", async ({ page }) => {
-    await signIn(page);
-    const mark = await holdMark(page, "it_know", 9500);
-    await press(card(page, "it_know"), "看过了");
-    await place(page).click();
-    await expectFound(handledRow(page, "it_know"));
-    expect(mark.status).toBeNull();
-    await expect(page.locator(".said")).toHaveCount(0, { timeout: 12000 });
-
-    await answered(mark, 204);
-    await expect(handledRow(page, "it_know")).toBeVisible();
-    await expect(handledRow(page, "it_know")).toContainText("你标的：看过了");
-    expect(await isOpen(handledBox(page))).toBe(true);
-    await expect(card(page, "it_know")).toHaveCount(0);
-  });
-
-  test("on the card, the mark is refused: the row leaves the group, the card is back, the reason is said; a later mark of another item leads to that item only", async ({ page, request }) => {
-    await signIn(page);
-    await request.post("/__test/fail-next", { data: { method: "PUT", path: "^/v1/items/it_know/signal$" } });
-    const mark = await holdMark(page, "it_know", 9500);
-    await press(card(page, "it_know"), "看过了");
-    await place(page).click();
-    await expectFound(handledRow(page, "it_know"));
-
-    await answered(mark, 500);
-    await expect(page.locator(".said.bad")).toBeVisible();
-    await expect(place(page)).toHaveCount(0);
-    await expect(card(page, "it_know")).toBeVisible();
-    await expect(handledRow(page, "it_know")).toHaveCount(0);
-    await expect(page.locator("[data-found]")).toHaveCount(0);
-
-    await press(card(page, "it_skip"), "不感兴趣");
-    await expect(sentence(page)).toHaveText("标了不感兴趣，已移到「今天处理过的」。");
-    await expect(handledRow(page, "it_skip")).toHaveCount(1);
-    await expect(page.locator("[data-found]")).toHaveCount(0);
-    await place(page).click();
-    await expectFound(handledRow(page, "it_skip"));
-    await expect(page.locator("[data-found]")).toHaveCount(1);
-    await expect(handledRow(page, "it_know")).toHaveCount(0);
+    // Another item's card was not touched by any of it.
+    await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "skippable");
   });
 });
 
-// Project's addition to the return (7375494826, point 3): the press is void when, before the core answers, the user takes
-// the mark back or marks another item; and nothing is opened for a list the user has left by then.
-test.describe("the name pressed, and then something else is done before the core answers", () => {
-  test.skip(({ viewport }) => (viewport?.width ?? 0) < 1100, "the row comes later than the press only beside the list, on a wide screen");
+// Project's addition to the return (7375494826, point 3), as it stands without a group to open: what is done before the
+// core answers is what the card says in the end.
+test.describe("something else is done before the core answers", () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) < 1100, NO_COLUMN);
 
-  test("Restore, pressed in the sentence: the mark is taken back once the core has taken it, and nothing is opened", async ({ page }) => {
+  test("Restore, pressed in the sentence: the mark is taken back once the core has taken it", async ({ page }) => {
     await signIn(page, "/item/it_know");
     await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
     const mark = await holdMark(page, "it_know", 2500);
     await press(panel(page), "看过了");
-    await place(page).click();
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
     await restore(page).click();
     await answered(mark, 204);
     await expect(page.locator(".said")).toHaveText("已挽回。");
-    await expect(card(page, "it_know")).toBeVisible();
-    await expect(handledRow(page, "it_know")).toHaveCount(0);
-    expect(await isOpen(handledBox(page))).toBe(false);
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "good_to_know");
+    await expect(panel(page).getByTestId("item-state")).toHaveCount(0);
     await expect(page.locator("[data-found]")).toHaveCount(0);
   });
 
-  test("another item is marked: the earlier item comes into the group with the core's answer, and the group stays shut", async ({ page }) => {
+  test("another item is opened and marked: each card says its own mark, and the earlier one keeps it when its answer comes", async ({ page }) => {
     await signIn(page, "/item/it_know");
     await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
+    const before = await order(page);
     const mark = await holdMark(page, "it_know", 2500);
     await press(panel(page), "看过了");
-    await place(page).click();
-    await press(card(page, "it_skip"), "不感兴趣");
-    await expect(sentence(page)).toHaveText("标了不感兴趣，已移到「今天处理过的」。");
+    await link(page, "it_skip").click();
+    await expect(panel(page).locator('[data-open-item="it_skip"]')).toBeVisible();
+    await press(panel(page), "不感兴趣");
+    await expect(sentence(page)).toHaveText("标了不感兴趣。");
+    await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "not_interested");
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
     await answered(mark, 204);
-    await expect(handledRow(page, "it_know")).toHaveCount(1);
-    await expect(handledRow(page, "it_skip")).toHaveCount(1);
-    expect(await isOpen(handledBox(page))).toBe(false);
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
+    await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "not_interested");
+    expect(await order(page)).toEqual(before);
     await expect(page.locator("[data-found]")).toHaveCount(0);
   });
 
-  test("the user leaves Today: nothing is opened when the core answers, nor on the way back", async ({ page }) => {
+  test("the user leaves Today: on the way back the card says the mark, and nothing is led to", async ({ page }) => {
     await signIn(page, "/item/it_know");
     await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
     const mark = await holdMark(page, "it_know", 2500);
     await press(panel(page), "看过了");
-    await place(page).click();
     await page.locator('nav a[href="/digest"]').first().click();
     await expect(page.locator("article[data-day]")).toBeVisible();
     await expect.poll(() => mark.status, { timeout: 20000 }).toBe(204);
     await expect(page).toHaveURL(/\/digest$/);
 
     await page.locator('nav a[href="/"]').first().click();
-    await expect(handledBox(page)).toBeVisible();
-    await expect(handledRow(page, "it_know")).toHaveCount(1);
-    expect(await isOpen(handledBox(page))).toBe(false);
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
     await expect(page.locator("[data-found]")).toHaveCount(0);
   });
 });
@@ -481,14 +387,14 @@ test.describe("in English", () => {
     await reset(request, { account_lang: "en" });
   });
 
-  test("Today names Handled today, a daily digest The rest, and each name leads to the row", async ({ page, request }) => {
-    await signIn(page);
-    await card(page, "it_know").locator(".actions button", { hasText: "Seen" }).click();
-    await expect(sentence(page)).toHaveText("Marked seen. Moved to “Handled today”.");
-    await expect(place(page)).toHaveText("Handled today");
-    await place(page).click();
-    await expectFound(handledRow(page, "it_know"));
-    await expect(handledRow(page, "it_know")).toContainText("You marked it: Seen");
+  test("beside Today's list the sentence names no group and the card says the mark; a daily digest names The rest, and the name leads to the row", async ({ page, request }) => {
+    await signIn(page, "/item/it_know");
+    if (isWide(page)) {
+      await panel(page).locator(".actions button", { hasText: "Seen" }).click();
+      await expect(row(page, "it_know").getByTestId("mark")).toHaveText("Seen");
+    } else await page.locator(".actionbar .actions button", { hasText: "Seen" }).click();
+    await expect(sentence(page)).toHaveText("Marked seen.");
+    await expect(place(page)).toHaveCount(0);
 
     expect((await request.post("/__test/digest-today")).ok()).toBe(true);
     await page.goto("/digest");
@@ -501,7 +407,8 @@ test.describe("in English", () => {
   });
 });
 
-// internal-qa#146: on a wide screen the handled items stood on the page twice, in the list's group and in the column beside it.
+// internal-qa#146: on a wide screen the handled items stood on the page twice, in the list's group and in the column beside
+// it. The group is gone (web#245); each handled item is one card of the list, and the column still counts them and lists none.
 test.describe("handled items are listed once", () => {
   const ids = ["it_queued", "it_skip", "it_know"];
   /** How often each handled item is on the page, and where. */
@@ -509,61 +416,57 @@ test.describe("handled items are listed once", () => {
     page.evaluate(
       (wanted) =>
         wanted.map((id) => {
-          const all = [...document.querySelectorAll(`[data-handled="${id}"]`)];
-          return { id, n: all.length, inList: all.filter((el) => el.closest('[data-part="handled"]')).length, beside: all.filter((el) => el.closest('[data-testid="panel"]')).length };
+          const all = [...document.querySelectorAll(`[data-item="${id}"]`)];
+          return { id, n: all.length, inList: all.filter((el) => el.matches('[data-part="list"] li.today-row[data-handled]')).length, beside: all.filter((el) => el.closest('[data-testid="panel"]')).length };
         }),
       ids,
     );
   const once = ids.map((id) => ({ id, n: 1, inList: 1, beside: 0 }));
+  /** Two more are marked, as from another device: the seed has one in the deep-dive queue already. */
+  async function markTwo(page: Page) {
+    const headers = { Authorization: `Bearer ${await credentialOf(page)}` };
+    expect((await page.request.put("/v1/items/it_skip/signal", { headers, data: { signal: "not_interested" } })).ok()).toBe(true);
+    expect((await page.request.put("/v1/items/it_know/signal", { headers, data: { signal: "seen" } })).ok()).toBe(true);
+    await page.reload();
+  }
 
-  test("wide, nothing open: one row an item, in the list; the column beside it counts them and lists none, also after opening, shutting and a reload", async ({ page }) => {
+  test("wide, nothing open: one card an item, in the list; the column beside it counts them and lists none, also after a reload", async ({ page }) => {
     test.skip(!isWide(page), "the column beside the list is for wide screens");
     await signIn(page);
-    await press(card(page, "it_skip"), "不感兴趣");
-    await expect(card(page, "it_skip")).toHaveCount(0);
-    await press(card(page, "it_know"), "看过了");
-    await expect(card(page, "it_know")).toHaveCount(0);
+    await markTwo(page);
 
     const handledCount = panel(page).getByTestId("today-counts").locator('[data-stat="handled"] .stat-n');
     const check = async () => {
       await expect(handledCount).toHaveText("3");
-      await expect(handledBox(page).locator("summary")).toHaveText("今天处理过的 · 3 条");
+      await expect(page.locator('[data-part="list"] li.today-row[data-handled]')).toHaveCount(3);
       expect(await rows(page)).toEqual(once);
-      await expect(panel(page).locator("[data-handled]")).toHaveCount(0);
+      await expect(panel(page).locator("[data-handled], [data-item]")).toHaveCount(0);
       await expect(page.getByTestId("rest-handled")).toHaveCount(0);
       // The column keeps its four numbers and the month.
       await expect(panel(page).getByTestId("today-counts").locator(".stat-label")).toHaveText(["今天存入", "在等解读", "解读待看", "今天处理过的"]);
       await expect(panel(page).getByTestId("month-panel")).toBeVisible();
     };
     await check();
-    await handledBox(page).locator("summary").click();
-    expect(await isOpen(handledBox(page))).toBe(true);
-    await expect(handledRow(page, "it_skip")).toContainText("你标的：不感兴趣");
-    await expect(handledRow(page, "it_know")).toContainText("你标的：看过了");
-    await check();
-    await handledBox(page).locator("summary").click();
-    expect(await isOpen(handledBox(page))).toBe(false);
-    await check();
+    await expect(row(page, "it_skip").getByTestId("mark")).toHaveText("不感兴趣");
+    await expect(row(page, "it_know").getByTestId("mark")).toHaveText("看过了");
+    await expect(row(page, "it_queued").getByTestId("mark")).toHaveText("在深挖队列里");
     await page.reload();
-    await expect(handledBox(page)).toBeVisible();
+    await expect(row(page, "it_know")).toBeVisible();
     await check();
   });
 
   test.describe("narrow, 390 px", () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
-    test("one column: the group is there once, with one row an item", async ({ page }) => {
+    test("one column: one card an item, and no group of them", async ({ page }) => {
       await signIn(page);
-      await press(card(page, "it_skip"), "不感兴趣");
-      await expect(card(page, "it_skip")).toHaveCount(0);
-      await press(card(page, "it_know"), "看过了");
-      await expect(card(page, "it_know")).toHaveCount(0);
-      await expect(page.locator('[data-part="handled"]')).toHaveCount(1);
-      await expect(handledBox(page).locator("summary")).toHaveText("今天处理过的 · 3 条");
+      await markTwo(page);
+      await expect(page.locator('[data-part="list"] li.today-row[data-handled]')).toHaveCount(3);
+      await expect(page.locator('[data-part="handled"], details.handled')).toHaveCount(0);
       expect(await rows(page)).toEqual(once);
       await expect(page.getByTestId("panel")).toHaveCount(0);
       await page.reload();
-      await expect(handledBox(page).locator("summary")).toHaveText("今天处理过的 · 3 条");
+      await expect(page.locator('[data-part="list"] li.today-row[data-handled]')).toHaveCount(3);
       expect(await rows(page)).toEqual(once);
     });
   });
