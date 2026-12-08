@@ -29,6 +29,7 @@ python3.11 ios/build_web.py --sign /tmp/ke-test --origin http://127.0.0.1:8771  
   「KE 网页存（测试）」，而且不许写到 `public/` 下面。一个库里不要有两条同名的：按名字叫起时会找不到。
 - 最后一步现在是「打开 URL」。换成「显示网页」只改一个常量（`LAST`），或构建时加 `--last showwebpage`。
 - 签名后脚本会看文件头：必须是 Apple 的三张证书，第一张的名字是一串数字，不是人名；不是就不留文件。
+  读证书用的是 PATH 里的 `openssl`，OpenSSL 和 macOS 自带的 LibreSSL 写法不一样，两种都认（`ios/signature.py`，逐个字段读）。
 - 「从输入获取 URL」找哪些网址、「URL 编码」留哪些字符，是系统的事：`--self-test` 里用的是替身（`http(s)://` 到下一个空白；
   只留字母、数字和 `-._~`），以设备上量到的为准。
 
@@ -70,11 +71,11 @@ python3.11 ios/build_web.py --sign /tmp/ke-test --origin http://127.0.0.1:8771  
 繁体「密碼：…」、全角数字、3 位验证码、标签和值之间没有“是／为／冒号／=”的（「WiFi密码 Abc12345」）、英文标签配全角冒号（`password：hunter2`）不算；「密码：****」算。
 
 ```sh
-python3.11 ios/build_inplace.py --self-test                    # 件自己的逻辑，对着脚本里的手机和 core 跑；有一例不过就退出 1
+python3.11 ios/build_inplace.py --self-test                    # 件自己的逻辑，对着脚本里的手机和 core 跑；出件那一段用替身的 `shortcuts`、`openssl` 跑；有一例不过就退出 1
 python3.11 ios/build_inplace.py --template /tmp/ke-look        # 没签名、凭据处是占位字，只供看
 python3.11 ios/save_credential.py ~/ke-private/credential.txt  # 申请一个只存入的短码，只打印批准页地址；主人点「允许」后把凭据直接写进文件，不上屏
 python3.11 ios/save_credential.py --disconnect ~/ke-private/credential.txt   # 退路：这台设备用自己的凭据把自己断开，再用同一把凭据问一次；204 和 401 才算断开
-python3.11 ios/save_credential.py --self-test                  # 申请、等待、断开这三步，对着脚本里的 core 跑；有一例不过就退出 1
+python3.11 ios/save_credential.py --self-test                  # 申请、等待、断开这三步，对着脚本里的 core 跑，旁边另有一台“别的主机”，什么都不许到它那里；有一例不过就退出 1
 python3.11 ios/build_inplace.py --credential-file ~/ke-private/credential.txt --sign ~/ke-private/piece   # 出件：构建、自查、签名
 python3.11 ios/build_inplace.py --credential-file … --sign … --no-screen                                  # 不带截屏那一支的件
 python3.11 ios/build_inplace.py --origin http://127.0.0.1:8795 --credential-file … --sign /tmp/ke-test    # 测试件，叫「KE 原地存（测试）」，只能连本机
@@ -82,7 +83,14 @@ python3.11 ios/build_inplace.py --origin http://127.0.0.1:8795 --credential-file
 
 - **签好的件就等于凭据**（`--mode anyone` 签的，拿到文件的人读得出里面的字）：只交给它的主人，不要分享出去，包括「拷贝 iCloud 链接」。
   凭据 90 天不用会失效；想收回，在 KeepEssence 的设备列表里移除「iPhone 快捷指令（只存入）」。
-- 两个脚本都不打印凭据；`save_credential.py` 连 core 的回答也不打印。凭据文件和签好的件写在仓库里面，脚本不干。
+- 两个脚本都不打印凭据；`save_credential.py` 连 core 的回答也不打印。凭据文件、它旁边的 `.pending` 和带凭据的件，写在**任何一个** git 检出或 worktree
+  里面，脚本不干：从要写的地方往上找，哪一级有 `.git`（目录或文件）就算在里面，不只认这个仓自己。
+- 带凭据的件只出签好的：`--credential-file` 不带 `--sign` 不造。签名之后任何一步出错（`openssl` 失败或不在 PATH 里、文件头里没有证书链、
+  不是 Apple 的三张证书），这一趟造出来的没签名的和签好的都删掉再报错，报的是一行 `not written: …`。留下的签名件权限是 600，造的过程中也没有哪一刻
+  别的用户读得到。目录里先前就有的那一份，这一趟出错时不动，成功时才换掉。
+- 凭据和取件口令只发给被问的那个 core。`save_credential.py` 不跟重定向：回答要是指到别的地址（301／302／303／307／308），当作没有回答，
+  等的时候接着等，`--disconnect` 不算断开。`--origin` 只收本站和 `http://127.0.0.1:<端口>`（测试），别的不开工。
+- `shortcuts sign --mode anyone` 这一步会联网。发给 Apple 的是不是整份件（里面有凭据），没量过。
 - `save_credential.py` 发出申请后，把短码和取件口令记在凭据文件旁边的 `<凭据文件>.pending` 里（600）。等的时候连不上 core、core 答得慢，
   它接着问，不退出；中途停了、被杀了、等到头了，**再跑同一条命令**就接着等这一个申请，不发新的。凭据写进文件、被拒绝、core 说这个码没了
   （过期，或已经被领走），这份记录就删掉。记录在的时候换一个名字或换一个 core 跑，不开工；同一条命令已经有一个在等，第二个也不开工。
@@ -99,7 +107,7 @@ python3.11 ios/build_inplace.py --origin http://127.0.0.1:8795 --credential-file
 - 头一回 iPhone 会问你几次：问能不能显示通知的那一个点 `Allow`（这个一定要点，它只靠通知说话），其余问能不能把内容发到 keepessence.app 的都点 `Always Allow`，之后就不问了。
   27.0 模拟器上问的是：通知 1 次；剪贴板、截屏、每个分享来的 App 各 1 次。
 - 截屏那一支这一版有没有，照出件时带没带 `--no-screen` 如实说一句。
-- 它和已经放出的那一条同名（「存入 KeepEssence」）：手机上有旧的那条，先删再装。
+- 它叫「KeepEssence」，和已经放出的那一条（「存入 KeepEssence」）不同名。
 
 ## 先前的：自己存入的那一条（r7.5，`ios/build.py`）
 
