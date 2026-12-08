@@ -261,17 +261,33 @@ test.describe("on an iPhone", () => {
     await shot(page, "account-iphone-manage");
   });
 
-  test("an account that already has a shortcut (on some phone): Today has the whole card all the same, drawn without asking for the device list, and Account has the button; neither says it is installed", async ({ page }) => {
-    // The card does not wait for the device list: Today does not ask for it at all.
-    let asked = 0;
-    page.on("request", (r) => void (new URL(r.url()).pathname === "/v1/devices" && asked++));
-    await withShortcut(page, () => new Date(Date.now() - 180000).toISOString());
+  test("an account that already has a shortcut (on some phone): Today has the whole card all the same, drawn without waiting for the device list, and Account has the button; neither says it is installed", async ({ page }) => {
+    // The card does not wait for the device list. Today asks for that list now, for the line about the last save sent from
+    // another device (web#224), so it is no longer "never asked": here its answer is held back until the card has been
+    // read whole, and none of it has been answered by then.
+    let asked = 0, answered = 0;
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    await page.route("**/v1/devices", async (route) => {
+      asked++;
+      await held;
+      const res = await route.fetch();
+      const body = await res.json();
+      body.devices.push({ id: "dev_sc", name: "iPhone", category: "client", client: "shortcut", tier: "save", created_at: new Date().toISOString(), last_used_at: new Date(Date.now() - 180000).toISOString() });
+      answered++;
+      await route.fulfill({ response: res, json: body });
+    });
     await signIn(page);
     await todayShown(page);
     await expect(card(page).locator(".install-title")).toHaveText(TITLE);
     await expect(card(page).locator(".install-pitch")).toHaveText(PITCH);
     await expect(card(page).getByTestId("install-main")).toHaveText("安装到 iPhone");
-    expect(asked).toBe(0);
+    expect(answered).toBe(0);
+    release();
+    // The list has answered, with the shortcut in it: the card is as it was.
+    await expect.poll(() => answered).toBe(asked);
+    expect(asked).toBeGreaterThan(0);
+    await expect(card(page).getByTestId("install-main")).toHaveText("安装到 iPhone");
     await expect(page.getByTestId("install-moment")).toHaveCount(0);
     await expect(page.locator(".page.today")).not.toContainText("这部手机已经装好");
 
