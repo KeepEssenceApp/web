@@ -11,10 +11,11 @@ import { Start } from "./StartPage";
 import { Loading } from "../components/ui";
 import { listReadFor } from "../front";
 import { t } from "../i18n";
-import { useFront, useLoad, useWatch } from "../lib";
+import { WIDE, useFront, useLoad, useMedia, useWatch } from "../lib";
 import { go, useRoute } from "../router";
 import { partOf, usePart, wantedPart } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
+import { useLeftAsItWas } from "../today-back";
 import { todayGroups } from "../today-groups";
 import { markOf, todayList, withPending } from "../today-list";
 import { refresh } from "../session";
@@ -134,9 +135,13 @@ export function Today({ selected }: { selected?: string }) {
     refresh.set(at);
   };
   useFront(!!items.data && waiting.length === 0, () => items.poll(told));
+  // A phone takes Today off the page for an item: coming back to it, the page is where it stood (`today-back.ts`,
+  // web#230). Nothing on the list opens and shuts any more (web#245). Beside the panel the list stays.
+  const pageBox = useRef<HTMLDivElement>(null);
+  useLeftAsItWas(!useMedia(WIDE), !!items.data, pageBox);
 
   return (
-    <div class="page today">
+    <div class="page today" ref={pageBox}>
       <PageHead title={t("nav.today")} page="today">
         {cal.data && (
           <a class="today-cal" href={calendarHref("today")} aria-label={t("calendar.open")}>
