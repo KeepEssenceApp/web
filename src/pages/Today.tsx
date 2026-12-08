@@ -13,10 +13,11 @@ import { Loading, Unreadable } from "../components/ui";
 import { inToday } from "../destination";
 import { listReadFor } from "../front";
 import { t } from "../i18n";
-import { useFront, useLoad, useWatch } from "../lib";
+import { WIDE, useFront, useLoad, useMedia, useWatch } from "../lib";
 import { go, useRoute } from "../router";
 import { partOf, useDestinations, usePart, useShown, wantedPart } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
+import { useLeftAsItWas } from "../today-back";
 import { todayGroups } from "../today-groups";
 import { refresh } from "../session";
 import type { Item } from "../types";
@@ -118,9 +119,14 @@ export function Today({ selected }: { selected?: string }) {
     refresh.set(at);
   };
   useFront(!!items.data && waiting.length === 0, () => items.poll(told));
+  // A phone takes Today off the page for an item: coming back to it, the line that holds the older just-saved items is
+  // as the reader left it and the page is where it stood (`today-back.ts`, web#230). Beside the panel the list stays.
+  const pageBox = useRef<HTMLDivElement>(null);
+  const moreBox = useRef<HTMLDetailsElement>(null);
+  useLeftAsItWas(!useMedia(WIDE), !!items.data, pageBox, moreBox);
 
   return (
-    <div class="page today">
+    <div class="page today" ref={pageBox}>
       <PageHead title={t("nav.today")} page="today">
         {cal.data && (
           <a class="today-cal" href={calendarHref("today")} aria-label={t("calendar.open")}>
@@ -134,7 +140,8 @@ export function Today({ selected }: { selected?: string }) {
           the sentence of an empty list and the analyses, so that whoever has just saved sees it without scrolling
           (web#139). Newest first. More than JUST_SAVED_SHOWN: the newest ones, and the others behind one line that is shut
           until it is pressed. It is a <details> the page does not steer: the quiet asks and an analysis that lands draw
-          the list again and leave it as the reader left it; a reload of the page shuts it. */}
+          the list again and leave it as the reader left it; a reload of the page shuts it. On a phone, coming back
+          from an item opens it again if it was open (`today-back.ts`, web#230). */}
       {waiting.length > 0 && (
         <section aria-label={t("today.waiting")} data-part="waiting">
           <h2 class="label">{t("today.waiting")}</h2>
@@ -144,7 +151,7 @@ export function Today({ selected }: { selected?: string }) {
             ))}
           </ul>
           {waiting.length > JUST_SAVED_SHOWN && (
-            <details class="rest more-waiting">
+            <details class="rest more-waiting" ref={moreBox}>
               <summary class="label">{t("today.more_waiting", { n: waiting.length - JUST_SAVED_SHOWN })}</summary>
               <ul class="waiting-list">
                 {waiting.slice(JUST_SAVED_SHOWN).map((i) => (
