@@ -1,4 +1,4 @@
-import type { ComponentChildren } from "preact";
+import { Fragment, type ComponentChildren } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { markWords } from "../destination";
@@ -299,14 +299,25 @@ export function WaitingRow({ item, selected = false }: { item: Item; selected?: 
   // Kept, the days left, its last day, or held by the deep-dive queue with no days left (web#82).
   const life = waitingLifeOf(item);
   if (life) facts.push(t(life.key, life.vars));
+  const parts = [item.site, item.content_unavailable ? t("today.unreadable") : null, reading, ...facts].filter(
+    (part): part is string => !!part,
+  );
   return (
     <li class="waiting" data-item={item.id} {...opens(`/item/${item.id}`, selected)}>
       <KindIcon kind={item.kind} />
       <div>
         <a class="title-clip" href={`/item/${item.id}`} title={item.title}>{item.title}</a>
-        <p class="quiet small">
-          {/* A short word among the row's facts: the whole sentence is the item page's. */}
-          {[item.site, item.content_unavailable ? t("today.unreadable") : null, reading, ...facts].filter(Boolean).join(" · ")}
+        <p class="quiet small facts">
+          {/* A short word among the row's facts: the whole sentence is the item page's. Each fact (the site, where it
+              is, how long it is kept) is one piece that goes to the next line whole when the line has no room for it:
+              "30 days left" is never cut after "days" (web#139). The dot stays with the fact before it, and the text
+              of the line reads as it did: the facts with " · " between them. */}
+          {parts.map((part, n) => (
+            <Fragment key={n}>
+              {n > 0 && " "}
+              <span class="fact">{n < parts.length - 1 ? `${part} ·` : part}</span>
+            </Fragment>
+          ))}
         </p>
       </div>
     </li>

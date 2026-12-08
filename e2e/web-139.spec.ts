@@ -192,6 +192,44 @@ for (const lang of ["zh", "en"] as const) {
       await expect(more(page)).toHaveCount(0);
     });
 
+    test(`(e) on a phone the line “${w.more(2)}” ends in a mark that points right while shut and down while open, the whole width of the line opens it, and no fact of a row is cut inside`, async ({ page, request }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await list(request, lang, 1, 5);
+      await signIn(page);
+      await expect(rows(page)).toHaveCount(5);
+      const summary = more(page).locator("> summary");
+      // The mark is drawn by the page at the end of the line, and the browser's own is not drawn beside it.
+      const drawn = () =>
+        summary.evaluate((el) => {
+          const after = getComputedStyle(el, "::after");
+          return { mark: after.content, turned: after.transform !== "none", own: getComputedStyle(el).listStyleType, display: getComputedStyle(el).display };
+        });
+      expect(await drawn()).toEqual({ mark: '"›"', turned: false, own: "none", display: "flex" });
+      // The line is as wide as the group and no lower than a control; a press at either end opens and shuts it.
+      const box = (await summary.boundingBox())!;
+      const groupBox = (await group(page).boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(groupBox.width - 1);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      await page.mouse.click(box.x + box.width - 6, box.y + box.height / 2);
+      await expect(more(page)).toHaveAttribute("open", "");
+      await expect.poll(async () => (await drawn()).turned).toBe(true);
+      await expect(summary).toHaveText(w.more(2));
+      await page.mouse.click(box.x + 6, box.y + box.height / 2);
+      await expect(more(page)).not.toHaveAttribute("open", "");
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(more(page)).toHaveAttribute("open", "");
+
+      // Every fact of every row (the site, where it is, the days left) is on one line: with no room it goes down whole.
+      const facts = await rows(page).locator(".fact").evaluateAll((els) =>
+        els.map((el) => ({ text: el.textContent, lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)) })),
+      );
+      expect(facts.length).toBeGreaterThanOrEqual(15);
+      expect(facts.filter((f) => f.lines !== 1)).toEqual([]);
+      // The line still reads as the facts with a dot between them, and nothing runs off the side of the page.
+      for (const text of await rows(page).locator("p.facts").allInnerTexts()) expect(text).toMatch(/^\S.* · .*\S$/);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    });
+
     test(`(g) the item's page: not sorted yet says “${w.working}”; sorted, it still says which assistant it waits for`, async ({ page, request }) => {
       await reset(request, lang === "en" ? { account_lang: "en" } : {});
       await signIn(page, "/item/it_saved");

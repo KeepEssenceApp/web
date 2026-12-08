@@ -473,8 +473,16 @@ h1.install-saved { font-size: var(--ke-size-title); }
 .waiting-list { display: flex; flex-direction: column; }
 .waiting { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid var(--ke-line); color: var(--ke-text-2); }
 .waiting .kind { margin-top: 4px; }
-/* "N more being worked on" (web#139): a pressable line, no lower than a control, with the browser's own open/closed mark. */
-.more-waiting summary { padding: 12px 0; min-height: var(--ke-control-height); border-top: 1px solid var(--ke-line); }
+/* One fact of the row's line (the site, where it is, the days left) is not cut inside: with no room left on the line
+   it goes to the next one whole. A fact longer than a whole line still breaks, so nothing runs off the page. */
+.waiting .fact { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+/* "N more being worked on" (web#139): a line that is pressable over its whole width, no lower than a control. The mark
+   at its end says it opens: it points right while shut and down while open. */
+.more-waiting > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; min-height: var(--ke-control-height); border-top: 1px solid var(--ke-line); list-style: none; }
+.more-waiting > summary::-webkit-details-marker { display: none; }
+.more-waiting > summary::after { content: "›"; flex: none; padding: 0 4px; font-size: var(--ke-size-item); line-height: 1; color: var(--ke-text-2); transition: transform 0.15s; }
+.more-waiting[open] > summary::after { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .more-waiting > summary::after { transition: none; } }
 
 /* Swipe on touch screens: right adds to the queue (black), left is not interested (grey). */
 .swipe { position: relative; overflow: hidden; border-radius: var(--ke-radius-card); }
