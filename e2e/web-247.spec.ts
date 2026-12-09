@@ -10,7 +10,7 @@
 // Synthetic data only: the fake core's `/__test/today-items` makes the list, a save "from elsewhere" is a POST made with
 // the page's own credential, and `/__test/analyse` does what an assistant does.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, swipe } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-items and analyse hooks");
 
@@ -702,5 +702,315 @@ test.describe("web#247 on a phone, 390×844: an item opened and come back from (
     await expect(shown(page)).toHaveCount(11);
     expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe("/");
     expect(await stamped(page)).toBe(true);
+  });
+});
+
+// The receipt from a real Galaxy S23 on v1.35.0 (web#247 c7559677437): with the keyboard up and words in the box, a
+// finger dragged up the cards moved the part of the page the screen shows (281px) while the page itself stayed, and the
+// box, which sticks to the top of the page, went off the top of the screen. The mending is KE v2 cto's (c7560003974,
+// which corrects c7559812955): a finger that comes down while the keyboard is up does not move the page, from its first
+// move until it is lifted, and its drag puts the keyboard away; the box, its words and the list stay. The next drag
+// moves the page, and the box sticks: the road the receipt found whole.
+// KE v2 用户体验's re-check (c7560061504), by its numbers, named in the titles: ① the drag puts the keyboard away and
+// the words and the cards stay; ② the box is at the top of the screen through the whole drag, and the next drag moves
+// the list at once; ③ pressed again, the box has the keyboard and the words; ④ a drag inside the box leaves the
+// keyboard; ⑤ a drag that starts on a card does not open the card.
+// No keyboard comes up in these browsers. "The keyboard is up" is put on: the screen's own measure
+// (`visualViewport`) is replaced by one 300px shorter, which is what the page goes by. Who has the keyboard is
+// `document.activeElement`. The drags are fingers through the browser's own touch input, which do move the page
+// when nothing stops them (the last case on a phone shows it). The real phone is the gate that counts.
+test.describe("web#247: a finger dragged while the keyboard is up puts the keyboard away and does not move the page (the S23 receipt, row 2)", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  type Point = { x: number; y: number };
+  /** A finger put down at `from`, moved to `to` in steps, and held there: lifted by the `lift` it gives back. */
+  async function drag(page: Page, from: Point, to: Point, steps = 10) {
+    const cdp = await page.context().newCDPSession(page);
+    const at = (i: number) => [{ x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps, id: 1 }];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+    for (let i = 1; i <= steps; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(i) });
+    return async () => {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await cdp.detach();
+    };
+  }
+  const middle = async (page: Page, id: string): Promise<Point> => {
+    const b = (await row(page, id).boundingBox())!;
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  };
+  /** A keyboard 300px tall is up, as the page can tell: the screen shows 300px less than the page is tall. */
+  const keyboardUp = (page: Page) =>
+    page.evaluate(() => {
+      const real = window.visualViewport!;
+      const fake = Object.assign(new EventTarget(), { width: real.width, height: real.height - 300, offsetLeft: 0, offsetTop: 0, pageLeft: 0, pageTop: 0, scale: 1 });
+      Object.defineProperty(window, "visualViewport", { configurable: true, value: fake });
+    });
+  /** From now on, at every frame: where the box's top is on the screen, and how far the page has moved. */
+  const watch = (page: Page) =>
+    page.evaluate(() => {
+      const seen = ((window as unknown as { web247seen: { tops: number[]; moved: number[] } }).web247seen = { tops: [] as number[], moved: [] as number[] });
+      const form = document.getElementById("today-search")!;
+      const frame = () => {
+        seen.tops.push(form.getBoundingClientRect().top - (window.visualViewport?.offsetTop ?? 0));
+        seen.moved.push(window.scrollY);
+        requestAnimationFrame(frame);
+      };
+      frame();
+    });
+  const seen = (page: Page) => page.evaluate(() => (window as unknown as { web247seen: { tops: number[]; moved: number[] } }).web247seen);
+  /** Words in the box, the box holding the keyboard, eleven of twelve cards. */
+  async function sifted(page: Page, request: APIRequestContext) {
+    await seed(request);
+    await closeInstallCard(page);
+    await signIn(page);
+    await open(page);
+    await box(page).fill("example");
+    await expect(shown(page)).toHaveCount(11);
+    await expect(box(page)).toBeFocused();
+    await stamp(page);
+  }
+  /** Today, sifted as it was, and not the page of an item; nothing was loaded again. */
+  const asSifted = async (page: Page) => {
+    await expect(box(page)).toBeVisible();
+    await expect(box(page)).toHaveValue("example");
+    await expect(shown(page)).toHaveCount(11);
+    expect(await shownIds(page)).toEqual(WITH_SITE);
+    await expect(head(page)).toHaveText("筛出 11 条 · 共 12 条");
+    expect(new URL(page.url()).pathname).toBe("/");
+    await expect(page.locator(".page.today")).toHaveCount(1);
+    expect(await stamped(page)).toBe(true);
+  };
+  /** The page has stopped moving: a finger lifted from a quick drag leaves it going for a moment. */
+  const settled = async (page: Page) => {
+    let last = -1;
+    await expect.poll(async () => {
+      const was = last;
+      last = await scrollY(page);
+      return last === was;
+    }, { intervals: [150] }).toBe(true);
+  };
+  /** The box is whole at the top of the screen, and it is what a finger meets there. */
+  const atTop = async (page: Page) => {
+    const at = await box(page).evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      return { top: b.top, met: document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) === el };
+    });
+    expect(at.top).toBeGreaterThanOrEqual(0);
+    expect(at.top).toBeLessThan(20);
+    expect(at.met).toBe(true);
+  };
+
+  test.describe("on a phone", () => {
+    test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a finger"));
+
+    test("①②③ words in the box, the keyboard up, a finger dragged up the cards: the keyboard is put away during the drag, the page has not moved at any frame and the box is where it was, with its words and the same cards; the next drag moves the list at once and the box is whole at the top of the screen; the box pressed again has the keyboard and the words", async ({ page, request }) => {
+      await sifted(page, request);
+      await keyboardUp(page);
+      await watch(page);
+      // Where the box lies under the page's head before any finger.
+      const top = (await seen(page)).tops[0];
+      expect(top).toBeGreaterThan(60);
+      const from = await middle(page, "s_os");
+      const lift = await drag(page, from, { x: from.x, y: from.y - 320 }, 16);
+      // Put away during the drag itself, not when the finger is lifted.
+      await expect(box(page)).not.toBeFocused();
+      // The drag went on for 300px after the keyboard was put away (its first 10px): the page is held to the end.
+      await lift();
+      // Nothing goes on moving once the finger is lifted either.
+      await page.waitForTimeout(400);
+      const held = await seen(page);
+      expect(held.tops.length).toBeGreaterThan(10);
+      expect(Math.max(...held.moved)).toBe(0);
+      expect(Math.min(...held.tops)).toBe(top);
+      expect(Math.max(...held.tops)).toBe(top);
+      await asSifted(page);
+      // The next drag: the list goes with the finger at once, and the box sticks.
+      const next = await drag(page, from, { x: from.x, y: from.y - 320 }, 16);
+      await expect.poll(() => scrollY(page)).toBeGreaterThan(200);
+      await next();
+      await settled(page);
+      await asSifted(page);
+      await atTop(page);
+      // The box was on the screen at every frame from the first finger down until now.
+      const all = await seen(page);
+      expect(Math.min(...all.tops)).toBeGreaterThanOrEqual(-1);
+      expect(Math.max(...all.tops)).toBe(top);
+      // Pressed again, the box has the keyboard, and the words are there.
+      await box(page).tap();
+      await expect(box(page)).toBeFocused();
+      await asSifted(page);
+    });
+
+    test("⑤ a finger that comes down on a card and drags only puts the keyboard away: the card is not opened and the page does not move, sideways or up", async ({ page, request }) => {
+      await sifted(page, request);
+      await keyboardUp(page);
+      // Sideways and short: the card is not swiped away, so only the drag itself is there.
+      let from = await middle(page, "s_eink");
+      let lift = await drag(page, from, { x: from.x + 40, y: from.y });
+      await expect(box(page)).not.toBeFocused();
+      await lift();
+      await asSifted(page);
+      expect(await scrollY(page)).toBe(0);
+      // And up.
+      await box(page).tap();
+      await expect(box(page)).toBeFocused();
+      from = await middle(page, "s_llm");
+      lift = await drag(page, from, { x: from.x, y: from.y - 200 });
+      await expect(box(page)).not.toBeFocused();
+      await lift();
+      // Nothing opens a moment later either.
+      await page.waitForTimeout(400);
+      await asSifted(page);
+      expect(await scrollY(page)).toBe(0);
+    });
+
+    // These browsers give no click to a finger that went past their own measure of a drag, so the case above holds
+    // there without the hook's hand on the click. A browser that decides a press its own way may give one; the
+    // touches here are made in the page, with that click after them. (Made in the page they move no page: this case
+    // is about the click alone.)
+    test("⑤ a browser that still gives a click to the finger that dragged: the click opens nothing; the next press, a press of its own, opens the card", async ({ page, request }) => {
+      await sifted(page, request);
+      await keyboardUp(page);
+      await row(page, "s_eink").locator("a.tcard").evaluate((card) => {
+        const b = card.getBoundingClientRect();
+        const touch = (type: string, dy: number, lifted = false) => {
+          const t = new Touch({ identifier: 1, target: card, clientX: b.left + 30, clientY: b.top + 20 + dy });
+          card.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: lifted ? [] : [t], changedTouches: [t] }));
+        };
+        touch("touchstart", 0);
+        touch("touchmove", -14);
+        touch("touchend", -14, true);
+        (card as HTMLElement).click();
+      });
+      await expect(box(page)).not.toBeFocused();
+      await page.waitForTimeout(300);
+      await asSifted(page);
+      await row(page, "s_eink").locator("a.tcard").tap();
+      await expect(page).toHaveURL(/\/item\/s_eink$/);
+    });
+
+    test("④ a drag that starts in the box leaves the keyboard in it and does not move the page: along the words, up off the box, down over the cards, and from the cross", async ({ page, request }) => {
+      await sifted(page, request);
+      await keyboardUp(page);
+      const b = (await box(page).boundingBox())!;
+      const inBox = { x: b.x + 60, y: b.y + b.height / 2 };
+      await (await drag(page, inBox, { x: inBox.x + 120, y: inBox.y }))();
+      await expect(box(page)).toBeFocused();
+      // Up: the way a finger moves the list. The page is held.
+      await (await drag(page, inBox, { x: inBox.x, y: inBox.y - 110 }))();
+      await page.waitForTimeout(300);
+      expect(await scrollY(page)).toBe(0);
+      await expect(box(page)).toBeFocused();
+      await (await drag(page, inBox, { x: inBox.x, y: inBox.y + 300 }))();
+      await expect(box(page)).toBeFocused();
+      const c = (await page.getByTestId("today-search-clear").boundingBox())!;
+      await (await drag(page, { x: c.x + c.width / 2, y: c.y + c.height / 2 }, { x: c.x + c.width / 2, y: c.y + c.height / 2 + 200 }))();
+      await expect(box(page)).toBeFocused();
+      expect(await scrollY(page)).toBe(0);
+      await asSifted(page);
+    });
+
+    test("a card swiped sideways with the keyboard up is handled as ever (left: not interested; right: the deep-dive queue), and the keyboard is put away", async ({ page, request }) => {
+      await sifted(page, request);
+      await keyboardUp(page);
+      await swipe(page, 'li.today-row[data-item="s_os"] .swipe-top', -160);
+      await expect(row(page, "s_os")).toHaveAttribute("data-mark", "not_interested");
+      await expect(box(page)).not.toBeFocused();
+      await box(page).tap();
+      await expect(box(page)).toBeFocused();
+      await swipe(page, 'li.today-row[data-item="s_llm"] .swipe-top', 160);
+      await expect(row(page, "s_llm")).toHaveAttribute("data-mark", "queued");
+      await expect(box(page)).not.toBeFocused();
+      await expect(box(page)).toHaveValue("example");
+      await expect(shown(page)).toHaveCount(11);
+      await expect(page).toHaveURL(/\/$/);
+    });
+
+    test("a card only pressed, not dragged, with the keyboard up, opens its item as before, and coming back finds the words", async ({ page, request }) => {
+      await sifted(page, request);
+      await keyboardUp(page);
+      await row(page, "s_eink").locator("a.tcard").tap();
+      await expect(page).toHaveURL(/\/item\/s_eink$/);
+      await page.goBack();
+      await expect(box(page)).toHaveValue("example");
+      await expect(shown(page)).toHaveCount(11);
+    });
+
+    // These browsers tell the page of no move at all until the finger has gone past their own measure of a drag, so
+    // the touches are made in the page: the case is about the hook's own measure (10px).
+    test("a finger that trembles (6px) is not dragging: the keyboard stays in the box; gone on to 14px, it is put away", async ({ page, request }) => {
+      await sifted(page, request);
+      await keyboardUp(page);
+      const touch = (type: string, dy: number) =>
+        row(page, "s_last").locator("a.tcard").evaluate((card, [type, dy]) => {
+          const b = card.getBoundingClientRect();
+          const t = new Touch({ identifier: 1, target: card, clientX: b.left + 30, clientY: b.top + 20 + (dy as number) });
+          card.dispatchEvent(new TouchEvent(type as string, { bubbles: true, cancelable: true, touches: [t], changedTouches: [t] }));
+        }, [type, dy] as const);
+      await touch("touchstart", 0);
+      await touch("touchmove", -6);
+      await expect(box(page)).toBeFocused();
+      await touch("touchmove", -14);
+      await expect(box(page)).not.toBeFocused();
+      await asSifted(page);
+    });
+
+    test("the keyboard taken down with the focus left in the box (Android's “back”): the first drag moves the list at once and the box sticks; nothing is held", async ({ page, request }) => {
+      await sifted(page, request);
+      const from = await middle(page, "s_os");
+      const lift = await drag(page, from, { x: from.x, y: from.y - 320 }, 16);
+      await expect.poll(() => scrollY(page)).toBeGreaterThan(200);
+      await lift();
+      await settled(page);
+      await asSifted(page);
+      await atTop(page);
+    });
+  });
+
+  test("on a wide screen, the list moved by the wheel leaves the keyboard in the box: typing goes on", async ({ page, request }, info) => {
+    test.skip(info.project.name !== "desktop", "a wheel");
+    await sifted(page, request);
+    const at = await middle(page, "s_os");
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.wheel(0, 400);
+    await expect.poll(() => scrollY(page)).toBeGreaterThan(100);
+    await expect(box(page)).toBeFocused();
+    await page.keyboard.press("PageDown");
+    await expect(box(page)).toBeFocused();
+    await page.keyboard.type(".org");
+    await expect(box(page)).toHaveValue("example.org");
+  });
+
+  // KE v2 用户体验's second owed thing (web#247 c7559317526), measured as Ke 复核 did (web#256 c7550817639, 2): the
+  // button is round, so what is asked is 40px through its middle both ways, and that a finger there meets it.
+  test("the cross that empties the box takes a finger: 40px across and 40px down through its middle, with nothing over it, and pressed 1px inside each edge it empties the box", async ({ page, request }) => {
+    await seed(request);
+    await closeInstallCard(page);
+    await signIn(page);
+    await open(page);
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+      await box(page).fill("example");
+      await expect(shown(page)).toHaveCount(11);
+      const cross = page.getByTestId("today-search-clear");
+      const b = (await cross.boundingBox())!;
+      expect(b.width).toBeGreaterThanOrEqual(40);
+      expect(b.height).toBeGreaterThanOrEqual(40);
+      const met = await cross.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const mine = (x: number, y: number) => el.contains(document.elementFromPoint(x, y));
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        let across = 0, down = 0;
+        for (let i = 0; i < 40; i++) {
+          if (mine(cx - 20 + i + 0.5, cy)) across++;
+          if (mine(cx, cy - 20 + i + 0.5)) down++;
+        }
+        return { across, down };
+      });
+      expect(met).toEqual({ across: 40, down: 40 });
+      // 1px inside the left, right, top and bottom edge in turn.
+      await page.mouse.click(b.x + b.width / 2 + dx * (b.width / 2 - 1), b.y + b.height / 2 + dy * (b.height / 2 - 1));
+      await expect(box(page)).toHaveValue("");
+      await expect(shown(page)).toHaveCount(12);
+    }
   });
 });
