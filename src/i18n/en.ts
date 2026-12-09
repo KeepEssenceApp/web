@@ -192,8 +192,11 @@ export const en: Record<keyof typeof zh, string> = {
   "item.sorted_now_kept": "This item was sorted: it is never deleted.",
   "item.saving": "Saving the change…",
 
-  "thread.open": "Continue chatting",
+  "thread.open": "Chat about this item",
+  "thread.continue": "Continue chatting",
   "thread.back": "‹ Back to item",
+  "thread.gone": "This item is no longer here.",
+  "thread.gone_back": "‹ Back to Today",
   "thread.opening": "What do you want to explore in this item?",
   "thread.suggested": "What supports this analysis?",
   "thread.send": "Send",

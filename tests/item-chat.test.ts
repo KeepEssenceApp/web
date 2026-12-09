@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { en } from "../src/i18n/en";
 import { fill } from "../src/i18n/fill";
 import { zh } from "../src/i18n/zh";
-import { hasCaughtUp, holds, readSentence, shownTurns, type InFlight } from "../src/thread-turns";
+import { entryWord, hasCaughtUp, holds, readSentence, shownTurns, type InFlight } from "../src/thread-turns";
 import type { ThreadTurn } from "../src/types";
 import { read, walk } from "./helpers";
 
@@ -96,7 +96,9 @@ describe("the line on what a question takes to the model service", () => {
       expect(en["ask.sent"], kind).toContain(named[kind].en);
     }
     expect(zh["ask.sent"]).toContain("这一条");
-    expect(zh["ask.sent"]).toContain("前几轮问答");
+    expect(zh["ask.sent"]).toContain("这段对话的前几轮");
+    // One word for it in Chinese: "对话", not "问答" (web#260 c7562173968).
+    for (const [key, text] of Object.entries(zh)) if (/^(ask|thread|chat)\./.test(key)) expect(text, key).not.toContain("问答");
     expect(en["ask.sent"]).toContain("this item");
     expect(en["ask.sent"]).toContain("earlier questions and answers");
   });
@@ -129,6 +131,28 @@ describe("the words user experience settled (project#8 c7560043180)", () => {
     const files = [...walk("src", [".ts", ".tsx"]), ...walk("e2e", [".ts"]), ...walk("dev", [".mjs"])].filter((f) => f !== "e2e/item-chat.spec.ts");
     for (const f of files) expect(read(f), f).not.toMatch(/可以再问一次|再问一次试试|Ask again\./);
     expect(read("e2e/item-chat.spec.ts").match(/可以再问一次/g)).toHaveLength(1);
+  });
+});
+
+describe("the words user experience settled on the pictures (web#260 c7562173968)", () => {
+  it("are in the dictionaries as given", () => {
+    expect(zh["thread.open"]).toBe("聊聊这一条");
+    expect(en["thread.open"]).toBe("Chat about this item");
+    expect(zh["thread.continue"]).toBe("继续聊");
+    expect(en["thread.continue"]).toBe("Continue chatting");
+    expect(zh["thread.gone"]).toBe("这一条已经不在了。");
+    expect(en["thread.gone"]).toBe("This item is no longer here.");
+    expect(zh["thread.gone_back"]).toBe("‹ 回到今天");
+    expect(en["thread.gone_back"]).toBe("‹ Back to Today");
+    expect(zh["ask.sent"]).toBe("提问时，这一条（连同它的解读和精读）、这段对话的前几轮、你的规则和偏好说明（有的话）、有关笔记的摘录会发送给模型服务。");
+  });
+
+  it("the way in says 'continue' only when the core has said there is a turn; not known, it is the word for a first time", () => {
+    expect(entryWord(undefined)).toBe("thread.open");
+    expect(entryWord(null)).toBe("thread.open");
+    expect(entryWord({ turns: [] })).toBe("thread.open");
+    expect(entryWord({ turns: [turn("t1")] })).toBe("thread.continue");
+    expect(entryWord({ turns: [turn("t1", "failed")] })).toBe("thread.continue");
   });
 });
 

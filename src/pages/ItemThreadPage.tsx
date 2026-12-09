@@ -38,6 +38,7 @@ export function ItemThreadPage({ id }: { id: string }) {
   const item = useLoad(() => api.item(id), [id]);
   // The way in is there only when the core says the conversation is on (`can_chat` true; absent counts as false).
   if (item.data?.can_chat === true) return <Chat id={id} />;
+  if (item.status === 404) return <Gone />;
   return (
     <Frame id={id} title={item.data?.title}>
       {item.data ? <p class="quiet" role="status" data-testid="ask-unavailable">{t("ask.cannot")}</p> : <Loading error={item.error} />}
@@ -63,6 +64,28 @@ function Frame({ id, title, children }: { id: string; title?: string; children: 
 }
 
 /**
+ * The item is not there any more (the core's 404, from whichever request): the page's own sentence in the ordinary colour,
+ * since it is nobody's mistake, and the way to Today. Not back to the item, which is gone.
+ */
+function Gone({ title }: { title?: string }) {
+  return (
+    <main class="item-chat" aria-label={t("thread.open")} data-testid="ask">
+      <header class="chat-header">
+        <div class="chat-inner">
+          <a class="chat-back" href="/" data-testid="ask-back">{t("thread.gone_back")}</a>
+          {title && <h1>{title}</h1>}
+        </div>
+      </header>
+      <div class="chat-scroll">
+        <div class="chat-inner chat-transcript">
+          <p class="sentence" role="status" data-testid="ask-gone">{t("thread.gone")}</p>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+/**
  * A question is shown as waiting the moment it is sent: the core answers when the answer is there. Meanwhile the page
  * asks now and then what came of it, so a page reloaded in the middle of an answer, or a request whose answer was lost
  * on the way, still ends with the answer.
@@ -76,8 +99,8 @@ function Chat({ id }: { id: string }) {
   const maxQuestion = Number(limits?.ask_question_max_chars) || 2000;
   const [thread, setThread] = useState<ItemThread | null>(null);
   const [loadFail, setLoadFail] = useState<string | null>(null);
-  // The item is gone (the core's 404): its sentence, the only thing left on the page.
-  const [gone, setGone] = useState<string | null>(null);
+  // The item is gone (the core's 404): the page says that and nothing else.
+  const [gone, setGone] = useState(false);
   const [again, setAgain] = useState(0);
   const [draft, setDraft] = useState("");
   const [fail, setFail] = useState<string | null>(null);
@@ -158,14 +181,14 @@ function Chat({ id }: { id: string }) {
     setThread(next);
   };
   /** The item is gone: nothing that was on its way matters any more, and nothing else is said. */
-  const itemGone = (err: unknown, mine: number) => {
+  const itemGone = (mine: number) => {
     if (!here(mine)) return;
     view.current++;
     fly(null);
     unsent.current = null;
     setFail(null);
     setConfirming(false);
-    setGone(errText(err));
+    setGone(true);
   };
   /**
    * A request about the conversation failed. Whatever the core said, what is true now is read from the conversation
@@ -175,7 +198,7 @@ function Chat({ id }: { id: string }) {
   const reread = async (err: unknown, mine: number, flight?: InFlight): Promise<ItemThread | null> => {
     if (isGone(err)) {
       if (flight) landed(flight);
-      itemGone(err, mine);
+      itemGone(mine);
       return null;
     }
     let now: ItemThread | null = null;
@@ -184,7 +207,7 @@ function Chat({ id }: { id: string }) {
     } catch (readErr) {
       if (isGone(readErr)) {
         if (flight) landed(flight);
-        itemGone(readErr, mine);
+        itemGone(mine);
         return null;
       }
     }
@@ -206,7 +229,7 @@ function Chat({ id }: { id: string }) {
       (next) => put(next, mine),
       (err) => {
         if (!here(mine)) return;
-        if (isGone(err)) itemGone(err, mine);
+        if (isGone(err)) itemGone(mine);
         else setLoadFail(errText(err));
       },
     );
@@ -229,7 +252,7 @@ function Chat({ id }: { id: string }) {
           const now = await api.itemThread(id);
           if (!over) put(now, mine);
         } catch (err) {
-          if (!over && isGone(err)) return itemGone(err, mine);
+          if (!over && isGone(err)) return itemGone(mine);
         }
         if (!over) next();
       }, POLL_MS);
@@ -350,14 +373,7 @@ function Chat({ id }: { id: string }) {
     }
   }
 
-  if (gone !== null)
-    return (
-      <Frame id={id} title={thread?.title}>
-        <div data-testid="ask-gone">
-          <Loading error={gone} />
-        </div>
-      </Frame>
-    );
+  if (gone) return <Gone title={thread?.title} />;
 
   const open = !!thread && !thread.unavailable;
   const lastAnswered = turns.filter((x) => x.status === "answered" && x.answer).at(-1);

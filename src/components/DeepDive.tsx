@@ -3,6 +3,7 @@ import { api } from "../api";
 import { t } from "../i18n";
 import { copyText, errText, useLoad } from "../lib";
 import { go } from "../router";
+import { entryWord } from "../thread-turns";
 import { canManage, meta } from "../session";
 import { useStore } from "../store";
 import { queueHintOf, queueIdleDays } from "../item-life";
@@ -29,7 +30,10 @@ export function DeepDive({ itemId, nowOnly, onClose, onQueued, onWent }: {
     const able = a.assistants.filter((x) => x.steps.includes("deep_dive"));
     // The deep read is done by the assistant chosen for it, and only while it still may.
     const reader = a.assistants.some((x) => x.id === s.roles.deep_read && x.steps.includes("deep_read"));
-    return { able, reader, canChat: item?.can_chat === true, preferred: s.roles.deep_dive ?? null };
+    const canChat = item?.can_chat === true;
+    // Whether there is a conversation already decides the word on the choice; unread, it is the word for a first time.
+    const thread = canChat ? await api.itemThread(itemId).catch(() => null) : null;
+    return { able, reader, canChat, askWord: entryWord(thread), preferred: s.roles.deep_dive ?? null };
   }, []);
   const [picked, setPicked] = useState<string | null>(null);
   const [entry, setEntry] = useState<DeepDiveEntry | null>(null);
@@ -113,7 +117,7 @@ export function DeepDive({ itemId, nowOnly, onClose, onQueued, onWent }: {
           {data.canChat && (
             <div class="choice">
               <button class="btn" type="button" disabled={busy} onClick={askHere} data-testid="dive-ask">
-                {t("thread.open")}
+                {t(data.askWord)}
               </button>
               <p class="quiet small">{t("dive.ask_hint")}</p>
             </div>

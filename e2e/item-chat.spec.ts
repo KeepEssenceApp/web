@@ -33,11 +33,15 @@ const DELETE_WHAT = {
   en: "This deletes your account and everything in it: items, analyses, daily digests, notes, conversations with the assistant, files, devices and assistants. It cannot be undone.",
 };
 // What a question takes with it to the model service: unchanged words, now under the turns.
-const SENT_ZH = "提问时，这一条（连同它的解读和精读）、本页前几轮问答、你的规则和偏好说明（有的话）、有关笔记的摘录会发送给模型服务。";
+const SENT_ZH = "提问时，这一条（连同它的解读和精读）、这段对话的前几轮、你的规则和偏好说明（有的话）、有关笔记的摘录会发送给模型服务。";
 // The core's own sentences (the fake says them as core `main` does): the page shows them and writes none in their place.
 const NO_REPLY = { zh: "这次没答上来。", en: "No answer came this time." };
 const MOVED = "这段对话刚刚有了新的内容，看过最新的再问。";
+// The item's own page says the core's sentence for an item that is not there; the conversation's screen says its own.
 const NOT_FOUND = "没有这样东西。";
+// The words user experience settled on the pictures (web#260 c7562173968), as they are.
+const ENTRY = { zh: { first: "聊聊这一条", again: "继续聊" }, en: { first: "Chat about this item", again: "Continue chatting" } };
+const GONE = { zh: { sentence: "这一条已经不在了。", back: "‹ 回到今天" }, en: { sentence: "This item is no longer here.", back: "‹ Back to Today" } };
 
 async function ask(page: Page, question: string) {
   await page.getByTestId("ask-box").fill(question);
@@ -61,10 +65,20 @@ async function elsewhere(page: Page, method: "POST" | "DELETE", path: string, da
   expect(res.ok(), `${method} ${path}`).toBe(true);
   return res.json();
 }
-/** The page that says the item is gone: its sentence and the way back, and nothing to ask with. */
-async function isGonePage(page: Page) {
-  await expect(page.getByTestId("ask-gone")).toHaveText(NOT_FOUND);
-  await expect(page.getByTestId("ask-back")).toBeVisible();
+/**
+ * The page that says the item is gone: the page's own sentence, in the colour of ordinary text and not as an alert (it
+ * is nobody's mistake), the way to Today (the item is not there to go back to), and nothing to ask with.
+ */
+async function isGonePage(page: Page, lang: Lang = "zh") {
+  const sentence = page.getByTestId("ask-gone");
+  await expect(sentence).toHaveText(GONE[lang].sentence);
+  await expect(page.locator("body")).not.toContainText(NOT_FOUND);
+  await expect(page.locator('[role="alert"]')).toHaveCount(0);
+  await expect(sentence).not.toHaveClass(/bad/);
+  expect(await sentence.evaluate((el) => getComputedStyle(el).color === getComputedStyle(document.body).color)).toBe(true);
+  const back = page.getByTestId("ask-back");
+  await expect(back).toHaveText(GONE[lang].back);
+  expect(await back.getAttribute("href")).toBe("/");
   for (const id of ["ask-box", "ask-send", "ask-fail", "ask-question", "ask-answer", "ask-waiting", "chat-kept", "ask-new"]) await expect(page.getByTestId(id)).toHaveCount(0);
 }
 
@@ -472,9 +486,11 @@ test("the item is deleted while an answer is awaited: the core answers 404, and 
   // After the held request has come back too (404): still that, and nothing more is said.
   await page.waitForTimeout(2000);
   await isGonePage(page);
-  // The item's own page says the same sentence.
+  // The way back is to Today: the item's own page would only say that it is not there.
   await page.getByTestId("ask-back").click();
-  await expect(page.locator('[role="alert"]')).toHaveText(NOT_FOUND);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId("ask")).toHaveCount(0);
+  await expect(page.locator('[role="alert"]')).toHaveCount(0);
 });
 
 test("the item is gone before the conversation is opened: the address says so, with the way back", async ({ page, request }) => {
@@ -484,9 +500,66 @@ test("the item is gone before the conversation is opened: the address says so, w
   // A question on a page that still shows the box: 404 at once.
   await ask(page, Q1);
   await isGonePage(page);
+  // Opened anew at its address: the same page, the same sentence, the same way back.
   await page.reload();
-  await expect(page.locator('[role="alert"]')).toHaveText(NOT_FOUND);
-  await expect(page.getByTestId("ask-box")).toHaveCount(0);
+  await isGonePage(page);
+});
+
+for (const lang of ["zh", "en"] as const) {
+  test(`${lang}: the item is gone: the page's own sentence and the way to Today, in this language`, async ({ page, request }) => {
+    await pickLang(page, lang);
+    await signIn(page, "/item/it_worth/chat");
+    await expect(page.getByTestId("ask-box")).toBeVisible();
+    await hook(request, { delete_item: "it_worth" });
+    await ask(page, Q1);
+    await isGonePage(page, lang);
+  });
+
+  test(`${lang}: the way in says "chat about this item" before anything was asked and "continue" once there is a conversation, on the item and in 'Deep dive'; cleared, it is the first word again`, async ({ page }) => {
+    await pickLang(page, lang);
+    await signIn(page, "/item/it_worth");
+    const dive = lang === "zh" ? "深挖" : "Deep dive";
+    await expect(page.getByTestId("chat-open")).toHaveText(ENTRY[lang].first);
+    await page.locator(".actions button", { hasText: dive }).click();
+    await expect(page.getByRole("dialog").getByTestId("dive-ask")).toHaveText(ENTRY[lang].first);
+    await page.getByRole("dialog").getByTestId("dive-ask").click();
+    await ask(page, Q1);
+    await expect(answers(page)).toHaveCount(1);
+    await page.getByTestId("ask-back").click();
+    await expect(page.getByTestId("chat-open")).toHaveText(ENTRY[lang].again);
+    await page.locator(".actions button", { hasText: dive }).click();
+    await expect(page.getByRole("dialog").getByTestId("dive-ask")).toHaveText(ENTRY[lang].again);
+    // The conversation cleared (from another device): on the item opened anew it is the word for a first time.
+    await elsewhere(page, "DELETE", "/v1/items/it_worth/thread");
+    await page.reload();
+    await expect(page.getByTestId("chat-open")).toHaveText(ENTRY[lang].first);
+  });
+}
+
+test("whether there is a conversation cannot be read (the read fails): the way in is there with the word for a first time, and it still leads to the conversation", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  await ask(page, Q1);
+  await expect(answers(page)).toHaveCount(1);
+  await request.post("/__test/fail-next", { data: { method: "GET", path: "^/v1/items/it_worth/thread$" } });
+  await page.goto("/item/it_worth");
+  await expect(page.getByTestId("chat-open")).toHaveText(ENTRY.zh.first);
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId("chat-open")).toHaveText(ENTRY.zh.first);
+  await page.getByTestId("chat-open").click();
+  await expect(answers(page)).toHaveCount(1);
+});
+
+test("'New conversation' stands apart from the sentences above it: an empty line between them, and none within the sentences", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  await hook(request, { asked: 45 });
+  await ask(page, Q1);
+  await expect(page.getByTestId("ask-left")).toBeVisible();
+  const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+  const [sent, left, fresh] = [await box("ask-sent"), await box("ask-left"), await box("ask-new")];
+  const line = await page.getByTestId("ask-sent").evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+  expect(left.y - (sent.y + sent.height)).toBeLessThan(line / 2);
+  expect(fresh.y - (left.y + left.height)).toBeGreaterThanOrEqual(line - 1);
+  expect(fresh.y - (left.y + left.height)).toBeLessThan(line * 2);
 });
 
 test("answered 200 without the question in it (a new conversation was started elsewhere while it was awaited): what came back is shown, nothing is said, and the question is back in the box", async ({ page, request }) => {

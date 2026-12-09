@@ -59,3 +59,11 @@ export function readSentence(read: ThreadAnswer["read"], t: (key: ReadKey, vars?
   ].filter(Boolean);
   return t("ask.read", { what: parts.join(t("ask.sep")) });
 }
+
+/**
+ * The word on the way into an item's conversation: "continue" only when the core has said there is a turn in it. Not
+ * known (not read yet, the read failed, nothing asked so far): the word for a first time.
+ */
+export function entryWord(thread: { turns: unknown[] } | null | undefined): "thread.open" | "thread.continue" {
+  return thread && thread.turns.length > 0 ? "thread.continue" : "thread.open";
+}
