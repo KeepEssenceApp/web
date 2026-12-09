@@ -71,8 +71,15 @@ const utc = (day: string) => {
 /** A `YYYY-MM-DD` day as "24 November, Tue" / "11月24日周二". */
 export const dayName = (day: string) =>
   new Intl.DateTimeFormat(locale(), { month: "long", day: "numeric", weekday: "short", timeZone: "UTC" }).format(utc(day));
-export const shortDay = (day: string) =>
-  new Intl.DateTimeFormat(locale(), { month: "long", day: "numeric", timeZone: "UTC" }).format(utc(day));
+// One formatter for each language, kept: the month in Today's head asks for every day of it at every drawing of the
+// page, and making a formatter each time was most of what a key pressed in Today's search cost (web#247, gate 5).
+const shortDays = new Map<string, Intl.DateTimeFormat>();
+export const shortDay = (day: string) => {
+  const at = locale();
+  let format = shortDays.get(at);
+  if (!format) shortDays.set(at, (format = new Intl.DateTimeFormat(at, { month: "long", day: "numeric", timeZone: "UTC" })));
+  return format.format(utc(day));
+};
 /** A `YYYY-MM` month as "November 2026" / "2026年11月". */
 export const monthName = (month: string) =>
   new Intl.DateTimeFormat(locale(), { year: "numeric", month: "long", timeZone: "UTC" }).format(utc(`${month}-01`));

@@ -7,6 +7,10 @@
 // The entry carries only a name (`history.state.today`); what is kept under the name is in this page's memory. A reload
 // of the page keeps the name and loses the memory, so a reloaded Today is at its top with nothing to clear.
 //
+// What is typed into Today's search goes with the entry in the same way (web#247): coming back from an item, the box
+// is open with the same words in it, and the page stands where it stood in the list those words leave. Today entered
+// anew has no search open. On a wide screen the list stays on the page beside the item, and keeps it itself.
+//
 // The item's own way back ("‹ Today", `backToToday`) is the same way back: an item entered by pressing a row of this
 // Today has that written on its own entry (`history.state.fromToday`), and from such an entry the link goes one entry
 // back instead of making a new Today. An item entered any other way (a notification, a link, the address) has no such
@@ -38,6 +42,22 @@ const nameOf = (): string | null => {
   const name = state && typeof state === "object" ? (state as { today?: unknown }).today : null;
   return typeof name === "string" ? name : null;
 };
+
+const typed = new Map<string, string>();
+
+/** What Today's search held at this entry: the words (none typed yet is ""), or `null` when it was not open. */
+export const searchKept = (): string | null => {
+  const at = nameOf();
+  return at === null ? null : (typed.get(at) ?? null);
+};
+
+/** Today's search changed: `null` is the box shut. Kept under the entry the browser is at, when it has a name. */
+export function keepSearch(words: string | null) {
+  const at = nameOf();
+  if (at === null) return;
+  if (words === null) typed.delete(at);
+  else typed.set(at, words);
+}
 
 /** The item at this entry was entered by pressing a row of Today, which is the entry before it. */
 const fromToday = (): boolean => {

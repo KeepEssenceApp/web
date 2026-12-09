@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { api } from "../api";
-import { TodayCard, itemActions, pendingChanges } from "../components/Cards";
+import { TodayCards, itemActions, pendingChanges } from "../components/Cards";
 import { calendarHref } from "../calendar-link";
 import { CalendarDots } from "../components/CalendarDots";
 import { Inbox } from "../components/Inbox";
 import { InstallCard } from "../components/InstallEntry";
 import { LastSaveLine } from "../components/LastSaveLine";
+import { TodaySearchBox, TodaySearchButton, useTodaySearch } from "../components/TodaySearch";
 import { AccountLink, HelpLinks, PageHead } from "../components/Shell";
 import { Start } from "./StartPage";
 import { Loading } from "../components/ui";
@@ -18,6 +19,7 @@ import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
 import { enterCalendar, useLeftAsItWas } from "../today-back";
 import { todayGroups } from "../today-groups";
 import { markOf, todayList, withPending } from "../today-list";
+import { siftToday } from "../today-search";
 import { refresh } from "../session";
 import type { Item } from "../types";
 import { useStore } from "../store";
@@ -51,12 +53,21 @@ export function Today({ selected }: { selected?: string }) {
   const saved: LoadState = savedLoad.data?.tick === tick ? "ready" : savedLoad.error ? "failed" : "pending";
   const savedToday = saved === "ready" ? savedLoad.data!.status.saved_today : 0;
   // An action (a swipe) shows at once: the card changes its mark before the core has answered.
-  const act = itemActions(items.reload, (id, change) => {
+  const actNow = itemActions(items.reload, (id, change) => {
     if (!items.data) return;
     const next = items.data.map((i) => (i.id === id ? { ...i, ...change } : i));
     readFor.current.set(next, readFor.current.get(items.data) ?? -1);
     items.set(next);
   });
+  // The cards are handed one set of actions for as long as the page stands, so that a card is not drawn again for a
+  // drawing of the page that changes nothing on it (web#247, gate 5). Each one does what this drawing's would do.
+  const acts = useRef(actNow);
+  acts.current = actNow;
+  const act = useMemo(() => {
+    const steady = {} as Record<string, (...given: unknown[]) => unknown>;
+    for (const name of Object.keys(actNow)) steady[name] = (...given) => (acts.current as unknown as typeof steady)[name](...given);
+    return steady as unknown as typeof actNow;
+  }, []);
 
   // What is pressed in the panel beside the list (a wide screen), or on a card, shows on the card at once, and stays
   // over whatever the list reads until the list has been read again after the core's answer: a read that was asked
@@ -66,14 +77,22 @@ export function Today({ selected }: { selected?: string }) {
   const all = read ? withPending(read, pending, readFor.current.get(read) ?? -1) : [];
   // The page is one list (web#245): every item of today, newest saved first, each a card of the same size. The
   // order is the moment of saving alone, so nothing moves when an analysis lands or a card is marked.
-  const list = todayList(all);
+  const list = useMemo(() => todayList(all), [read, pending]);
+  // The search (web#247): the cards that have every word typed, in the same order. It is worked out from the list as
+  // it is now at every drawing, so a list read again (the quiet ask, a save) is sifted by the same words, and the box,
+  // its words and the caret are not touched. With nothing typed it is the list.
+  const search = useTodaySearch();
+  const shown = useMemo(() => siftToday(list, search.words), [list, search.words]);
+  const sifting = shown !== list;
   // The clock: the marks and the times of saving are read against the moment the list is drawn.
-  const [, beat] = useState(0);
+  const [beats, beat] = useState(0);
   useEffect(() => {
     const id = setInterval(() => beat((n) => n + 1), CLOCK_EVERY_MS);
     return () => clearInterval(id);
   }, []);
-  const now = Date.now();
+  // The moment is taken anew with the clock and with every list, not with a key pressed in the search: a card whose
+  // item and moment are the same is not drawn again.
+  const now = useMemo(() => Date.now(), [beats, list]);
   // The same sieve as before, for what the page says of an empty list and for what it asks again about: the analyses to
   // read, what could not be read, what nobody has analysed yet, what was handled. They are not groups on the page any more.
   const { analyses, unreadable, waiting } = todayGroups(all);
@@ -89,7 +108,18 @@ export function Today({ selected }: { selected?: string }) {
   }, [asked]);
   // "Could not be read" has no heading of its own any more: the page goes to the newest card that says it.
   const listBox = useRef<HTMLUListElement>(null);
-  const firstUnreadable = list.find((i) => markOf(i) === "unreadable");
+  // The cards the search's words leave out stay on the page, each in its place, marked as left out (`data-out`: no
+  // height, not seen, not read out, not reached by the keyboard). The mark is put on the rows here, after every
+  // drawing of the list and every change of the words, and no card is drawn again for it: with a thousand cards a key
+  // pressed has to show in the list within a tenth of a second on a slow phone (web#247, gate 5). The rows are the
+  // list's items in the list's order (`TodayCards`), which is what this goes by.
+  useLayoutEffect(() => {
+    const rows = listBox.current?.children;
+    if (!rows) return;
+    const kept = sifting ? new Set(shown) : null;
+    for (let n = 0; n < rows.length; n++) rows[n].toggleAttribute("data-out", !!kept && !kept.has(list[n]));
+  }, [list, shown]);
+  const firstUnreadable = shown.find((i) => markOf(i) === "unreadable");
   usePart("unreadable", items.data, !!firstUnreadable, () => listBox.current?.querySelector<HTMLElement>(`[data-item="${CSS.escape(firstUnreadable?.id ?? "")}"]`) ?? null);
   // Once today's daily digest is written, what was saved today is in it and no longer listed
   // here. Say so instead of "nothing saved" (QA #44), and say nothing about it until the calendar has answered.
@@ -143,6 +173,8 @@ export function Today({ selected }: { selected?: string }) {
   return (
     <div class="page today" ref={pageBox}>
       <PageHead title={t("nav.today")} page="today">
+        {/* With nothing on the list there is nothing to look through, and no magnifier; a box that is open stays. */}
+        {(list.length > 0 || search.open) && <TodaySearchButton search={search} />}
         {cal.data && (
           <a class="today-cal" href={calendarHref("today")} aria-label={t("calendar.open")} onClick={enterCalendar}>
             <CalendarDots cal={cal.data} size="faint" />
@@ -151,6 +183,8 @@ export function Today({ selected }: { selected?: string }) {
       </PageHead>
       {/* What became of the last save sent from another device: the first line of the page (web#224). */}
       <LastSaveLine tick={tick} />
+      {/* The search's box: above the list, and it stays at the top of the screen while the list is moved under it. */}
+      <TodaySearchBox search={search} />
       {/* The list (web#245). With anything in it, it stands above the install card: what was saved last is the first
           thing under the two lines above, whether or not the card is there. */}
       {list.length > 0 && (
@@ -161,11 +195,18 @@ export function Today({ selected }: { selected?: string }) {
               {t("today.all_done")}
             </p>
           )}
-          <h2 class="label" data-testid="today-list-head">{t("today.list_n", { n: list.length })}</h2>
+          {/* While words sift the list, the line says how many they leave, out of how many. */}
+          <h2 class="label" data-testid="today-list-head" aria-live={sifting ? "polite" : undefined}>
+            {sifting ? t("today.search.found", { n: shown.length, total: list.length }) : t("today.list_n", { n: list.length })}
+          </h2>
+          {/* No card has the words: a sentence of its own, not the one of a day with nothing saved. */}
+          {sifting && shown.length === 0 && (
+            <p class="sentence" data-testid="today-search-none">
+              {t("today.search.none")}
+            </p>
+          )}
           <ul class="today-list" ref={listBox}>
-            {list.map((i) => (
-              <TodayCard key={i.id} item={i} now={now} act={act} selected={i.id === selected} />
-            ))}
+            <TodayCards list={list} now={now} act={act} selected={selected} />
           </ul>
         </section>
       )}

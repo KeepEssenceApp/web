@@ -1,0 +1,131 @@
+// web#247: Today's search sifts the list that is on the page. What counts as a match is decided in
+// `src/today-search.ts`; every case is gone through here, without a browser. What the page does with it (the magnifier,
+// the box, the keyboard, the readings of the list, coming back) is in `e2e/web-247.spec.ts`.
+import { describe, expect, it } from "vitest";
+import { searchTextOf, siftToday, termsOf } from "../src/today-search";
+import type { Analysis, Item } from "../src/types";
+
+const said = { id: "a", name: "A" };
+const analysis = (more: Partial<Analysis> = {}): Analysis => ({ unavailable: false, summary: "一句概述。", verdict: "good_to_know", assistant: said, ...more });
+const item = (id: string, more: Partial<Item> = {}): Item => ({ id, kind: "link", title: id, created_at: "2026-12-09T08:00:00Z", stage: "triaged", ...more });
+
+const LIST: Item[] = [
+  item("llm", { title: "本地跑大模型的三种省内存办法", site: "devnotes.example", url: "https://devnotes.example/llm-memory", stage: "analysed", analysis: analysis({ summary: "比较了三种做法各省多少内存，附可照抄的参数。" }) }),
+  item("meet", { title: "Why Small Teams Stopped Holding a Weekly Meeting", site: "longform.example", url: "https://www.longform.example/essays/no-weekly-meetings" }),
+  item("note", { kind: "text", title: "下周跟物业确认：车位续租要在 15 号之前交表", site: null, url: null }),
+  item("gone", { title: "members.example", site: "members.example", url: "https://members.example/article/2291", content_unavailable: true, stage: "analysed", analysis: analysis({ unavailable: true, summary: "这个页面的内容取不到。", verdict: undefined }) }),
+  item("hike", { title: "周末徒步路线", site: "trails.example", url: "https://trails.example/coast", stage: "analysed", signal: "seen", analysis: analysis({ summary: "全程 11 公里，中段没有补水点。Bring water." }) }),
+];
+const found = (typed: string) => siftToday(LIST, typed).map((i) => i.id);
+
+describe("the words", () => {
+  it("spaces before and after are dropped, and a space between makes two words", () => {
+    expect(termsOf("  内存  ")).toEqual(["内存"]);
+    expect(termsOf("weekly  meeting")).toEqual(["weekly", "meeting"]);
+    // The wide space a Chinese keyboard types is a space too.
+    expect(termsOf("内存　参数")).toEqual(["内存", "参数"]);
+  });
+
+  it("nothing typed, or spaces alone, is no words: the list itself comes back, the same one", () => {
+    expect(termsOf("")).toEqual([]);
+    expect(termsOf("   ")).toEqual([]);
+    expect(siftToday(LIST, "")).toBe(LIST);
+    expect(siftToday(LIST, " 　 ")).toBe(LIST);
+  });
+});
+
+describe("gate 2: what is looked through", () => {
+  it("a word of the title", () => {
+    expect(found("大模型")).toEqual(["llm"]);
+    expect(found("车位")).toEqual(["note"]);
+  });
+
+  it("the site, and the host of the address", () => {
+    expect(found("devnotes")).toEqual(["llm"]);
+    expect(found("trails.example")).toEqual(["hike"]);
+    // The host as the address has it, when the site is said without its "www.".
+    expect(found("www.longform")).toEqual(["meet"]);
+  });
+
+  it("a word of the summary", () => {
+    expect(found("参数")).toEqual(["llm"]);
+    expect(found("补水")).toEqual(["hike"]);
+  });
+
+  it("the rest of the address is not looked through: the list is sifted by the host alone", () => {
+    expect(found("essays")).toEqual([]);
+    expect(found("llm-memory")).toEqual([]);
+    expect(found("https")).toEqual([]);
+  });
+
+  it("an item that could not be analysed is found by its title and its host, not by what its analysis says", () => {
+    expect(found("members")).toEqual(["gone"]);
+    expect(found("取不到")).toEqual([]);
+    expect(searchTextOf(LIST[3])).not.toContain("取不到");
+  });
+
+  it("an item not analysed has no summary to be found by, and one with no site or address only its title", () => {
+    expect(found("一句概述")).toEqual([]);
+    expect(searchTextOf(LIST[2])).toBe("下周跟物业确认：车位续租要在 15 号之前交表\n\n\n");
+  });
+});
+
+describe("how a match is decided", () => {
+  it("case does not count, either way", () => {
+    expect(found("weekly")).toEqual(["meet"]);
+    expect(found("WEEKLY")).toEqual(["meet"]);
+    expect(found("Bring WATER")).toEqual(["hike"]);
+    expect(found("DevNotes.Example")).toEqual(["llm"]);
+  });
+
+  it("every word has to be there, in any of the four, in any order", () => {
+    expect(found("内存 devnotes")).toEqual(["llm"]);
+    expect(found("devnotes 参数 大模型")).toEqual(["llm"]);
+    expect(found("meeting small")).toEqual(["meet"]);
+    expect(found("内存 trails")).toEqual([]);
+  });
+
+  it("Chinese is matched as the run of characters typed", () => {
+    expect(found("省内存")).toEqual(["llm"]);
+    expect(found("内省存")).toEqual([]);
+    expect(found("徒步路线")).toEqual(["hike"]);
+  });
+
+  it("words with a space between them do not match across the title and the site as one word", () => {
+    // "办法" ends the title and "devnotes" begins the site: typed as one run they are in neither.
+    expect(found("办法devnotes")).toEqual([]);
+    expect(found("办法 devnotes")).toEqual(["llm"]);
+  });
+
+  it("full and half width are not brought together", () => {
+    expect(found("15")).toEqual(["note"]);
+    expect(found("１５")).toEqual([]);
+  });
+
+  it("a word that is in nothing leaves nothing", () => {
+    expect(found("对不上的词")).toEqual([]);
+  });
+});
+
+describe("the order is the list's own", () => {
+  it("what is sifted keeps its place among the rest", () => {
+    expect(found("example")).toEqual(["llm", "meet", "gone", "hike"]);
+    expect(siftToday([...LIST].reverse(), "example").map((i) => i.id)).toEqual(["hike", "gone", "meet", "llm"]);
+  });
+
+  it("the list handed in is not changed", () => {
+    const before = LIST.map((i) => i.id);
+    siftToday(LIST, "example");
+    expect(LIST.map((i) => i.id)).toEqual(before);
+  });
+
+  it("a thousand items are looked through in a few milliseconds", () => {
+    const many = Array.from({ length: 1000 }, (_, n) => item(`i${n}`, { title: `第 ${n} 条：标题有时候很长很长`, site: `site${n % 40}.example`, url: `https://site${n % 40}.example/p/${n}`, analysis: n % 2 ? analysis({ summary: `编的第 ${n} 条概述，说了三件事。` }) : null }));
+    siftToday(many, "第");
+    const t0 = performance.now();
+    for (const typed of ["第 1", "第 17", "site3", "概述 三件事", "对不上"]) siftToday(many, typed);
+    expect(performance.now() - t0).toBeLessThan(50);
+    // "site17.example" is the site of every fortieth item from the 17th on, and each of those has "17" in it.
+    expect(siftToday(many, "第 17 site17.").map((i) => i.id)).toEqual(many.filter((_, n) => n % 40 === 17).map((i) => i.id));
+  });
+});

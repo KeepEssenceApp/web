@@ -1,0 +1,530 @@
+// web#247: a magnifier in Today's head opens a box, and the list that is on the page is sifted as words are typed: by
+// the title, the site (the host of the address) and the summary. Nothing is asked of the core for it.
+// The look and the words are KE v2 用户体验's as cto wrote them down on web#247 (the defaults there, until user
+// experience changes them); what is looked through, how a match is decided and the gates are KE v2 cto's (same issue).
+// The gates are named in the titles below. What counts as a match, case by case, is in `tests/today-search.test.ts`.
+// Gate 5 (a thousand cards, a key, a tenth of a second on a slowed phone) is measured by hand and reported on the pull
+// request: a clock is not a case. What it rests on is a case here: a key pressed draws no card again.
+// Gate 6 (the pictures) is not a case.
+// Synthetic data only: the fake core's `/__test/today-items` makes the list, a save "from elsewhere" is a POST made with
+// the page's own credential, and `/__test/analyse` does what an assistant does.
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { FAKE, credentialOf, reset, signIn } from "./helpers";
+
+test.skip(!FAKE, "relies on the fake's today-items and analyse hooks");
+
+const MIN = 60_000, HOUR = 60 * MIN;
+type Lang = "zh" | "en";
+
+const WORDS = {
+  zh: { head: (n: number) => `新的在前 · 共 ${n} 条`, found: (n: number, total: number) => `筛出 ${n} 条 · 共 ${total} 条`, search: "筛选", hint: "按标题、网站或概述筛", none: "没有对得上的。", clear: "清空", nothing: /今天还没有存入/ },
+  en: { head: (n: number) => `Newest first · ${n} item${n === 1 ? "" : "s"}`, found: (n: number, total: number) => `${n} of ${total}`, search: "Filter", hint: "Filter by title, site or summary", none: "Nothing matches.", clear: "Clear", nothing: /Nothing saved today yet/ },
+} as const;
+
+/**
+ * Twelve items, newest first: analysed and not, one that could not be analysed, handled ones, text without a site. The
+ * words the cases type are each in one place only: "周会" in a title, "makerlog" in a site, "参数" in a summary.
+ */
+const ITEMS = [
+  { id: "s_meet", title: "为什么越来越多的小团队不再开周会", url: "https://longform.example/essays/no-weekly-meetings", age_ms: 2 * MIN, stage: "saved" },
+  { id: "s_eink", title: "一台旧平板改成墨水屏终端的全过程", url: "https://makerlog.example/posts/eink-terminal-build", age_ms: 12 * MIN },
+  { id: "s_llm", title: "本地跑大模型的三种省内存办法", url: "https://devnotes.example/llm-memory", age_ms: 50 * MIN, analysis: { verdict: "worth_deep_dive", summary: "比较了三种做法各省多少，附可照抄的参数。" } },
+  { id: "s_gone", title: "members.example", url: "https://members.example/article/2291", age_ms: 2 * HOUR, content_unavailable: true, analysis: { unavailable: true } },
+  { id: "s_text", kind: "text", title: "下周跟物业确认：车位续租要在 15 号之前交表", age_ms: 3 * HOUR },
+  { id: "s_os", title: "某手机系统下个月的更新里有什么", url: "https://technews.example/os-update", age_ms: 5 * HOUR, analysis: { verdict: "good_to_know", summary: "主要是界面小改动和两处隐私开关。" } },
+  { id: "s_hike", title: "周末徒步路线：海边那一段怎么走", url: "https://trails.example/coast", age_ms: 6 * HOUR, signal: "seen", analysis: { verdict: "good_to_know", summary: "全程 11 公里，中段没有补水点。" } },
+  { id: "s_keys", title: "Ten Keyboard Shortcuts You May Not Know", url: "https://tips.example/shortcuts", age_ms: 7 * HOUR, analysis: { verdict: "skippable", summary: "The usual ten. Nothing new." } },
+  { id: "s_oss", title: "一个人维护开源项目十年的复盘", url: "https://blog.example/ten-years", age_ms: 8 * HOUR, queued: true, analysis: { verdict: "worth_deep_dive", summary: "讲了三次差点放弃的原因。" } },
+  { id: "s_week", title: "从来没人看的周报，后来怎么改的", url: "https://work.example/weekly", age_ms: 9 * HOUR, signal: "not_interested", analysis: { verdict: "skippable", summary: "把周报改成三行。" } },
+  { id: "s_rent", title: "租房合同里最容易漏看的五条", url: "https://renting.example/guide/contract-checklist", age_ms: 10 * HOUR },
+  { id: "s_last", title: "最早存的一条", url: "https://first.example/one", age_ms: 11 * HOUR },
+];
+const ALL = ITEMS.map((i) => i.id);
+/** Those whose site is some `….example`: all but the text. */
+const WITH_SITE = ALL.filter((id) => id !== "s_text");
+
+async function seed(request: APIRequestContext, lang: Lang = "zh", items: Record<string, unknown>[] = ITEMS) {
+  await reset(request, lang === "en" ? { account_lang: "en" } : {});
+  expect((await request.post("/__test/today-items", { data: { items } })).ok()).toBe(true);
+}
+const closeInstallCard = (page: Page) => page.addInitScript(() => localStorage.setItem("ke.install.closed", "1"));
+const rows = (page: Page) => page.locator('.page.today [data-part="list"] li.today-row');
+const row = (page: Page, id: string) => page.locator(`.page.today li.today-row[data-item="${id}"]`);
+/** The cards the reader has: the rows the words do not leave out, in the order of the page. */
+const shown = (page: Page) => page.locator('.page.today [data-part="list"] li.today-row:not([data-out])');
+const shownIds = (page: Page) => shown(page).evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.item));
+const opener = (page: Page) => page.getByTestId("today-search-open");
+const box = (page: Page) => page.getByTestId("today-search");
+const head = (page: Page) => page.getByTestId("today-list-head");
+const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
+const stamp = (page: Page) => page.evaluate(() => ((window as unknown as { web247: boolean }).web247 = true));
+const stamped = (page: Page) => page.evaluate(() => (window as unknown as { web247?: boolean }).web247 === true);
+async function open(page: Page, n = ITEMS.length) {
+  await expect(rows(page)).toHaveCount(n);
+  await opener(page).click();
+  await expect(box(page)).toBeFocused();
+}
+async function saveElsewhere(page: Page, request: APIRequestContext, title: string) {
+  const headers = { Authorization: `Bearer ${await credentialOf(page)}`, "Idempotency-Key": `web-247-${Date.now()}-${Math.random()}` };
+  const saved = await request.post("/v1/items", { headers, data: { kind: "link", url: `https://example.org/web-247/${encodeURIComponent(title)}`, title } });
+  expect(saved.ok()).toBe(true);
+  return (await saved.json()).item_id as string;
+}
+
+for (const lang of ["zh", "en"] as const) {
+  const w = WORDS[lang];
+  test.describe(`web#247 (${lang})`, () => {
+    test.use({ locale: lang === "zh" ? "zh-CN" : "en-US" });
+
+    test("gate 2: a word of a title, a site, a word of a summary each sift the list as they are typed, in the list's order, and the line above says how many of how many; emptied, the list is as it was", async ({ page, request }) => {
+      await seed(request, lang);
+      await closeInstallCard(page);
+      await signIn(page);
+      await expect(rows(page)).toHaveCount(ITEMS.length);
+      await expect(head(page)).toHaveText(w.head(12));
+      // Shut: the magnifier says what it is, and the box is not on the page.
+      await expect(opener(page)).toHaveAccessibleName(w.search);
+      await expect(opener(page)).toHaveAttribute("aria-expanded", "false");
+      await expect(box(page)).toBeHidden();
+      await stamp(page);
+      await opener(page).click();
+      await expect(opener(page)).toHaveAttribute("aria-expanded", "true");
+      await expect(box(page)).toBeFocused();
+      await expect(box(page)).toHaveAttribute("placeholder", w.hint);
+      await expect(box(page)).toHaveAccessibleName(w.search);
+      // Open with nothing typed: the whole list, and the line as before.
+      expect(await shownIds(page)).toEqual(ALL);
+      await expect(head(page)).toHaveText(w.head(12));
+      // A word of a title.
+      await box(page).fill("周会");
+      await expect(shown(page)).toHaveCount(1);
+      expect(await shownIds(page)).toEqual(["s_meet"]);
+      await expect(head(page)).toHaveText(w.found(1, 12));
+      // A site: typed a key at a time, the list follows each key.
+      await box(page).fill("");
+      await box(page).pressSequentially("maker");
+      await expect(shown(page)).toHaveCount(1);
+      expect(await shownIds(page)).toEqual(["s_eink"]);
+      // A word of a summary.
+      await box(page).fill("参数");
+      await expect(shown(page)).toHaveCount(1);
+      expect(await shownIds(page)).toEqual(["s_llm"]);
+      // Many at once keep the order of the list, handled ones among them; case does not count; two words must both be there.
+      await box(page).fill(" EXAMPLE ");
+      await expect(shown(page)).toHaveCount(WITH_SITE.length);
+      expect(await shownIds(page)).toEqual(WITH_SITE);
+      await expect(head(page)).toHaveText(w.found(11, 12));
+      await box(page).fill("keyboard tips");
+      await expect(shown(page)).toHaveCount(1);
+      expect(await shownIds(page)).toEqual(["s_keys"]);
+      // The card that is left is the same card: its label, its three lines.
+      await expect(row(page, "s_keys").locator(".tcard-title")).toHaveText("Ten Keyboard Shortcuts You May Not Know");
+      await expect(row(page, "s_keys").locator(".tcard-about")).toHaveText("The usual ten. Nothing new.");
+      // Emptied by its own button: the box stays open with the keyboard in it, and the list is as it was.
+      await expect(page.getByTestId("today-search-clear")).toHaveAccessibleName(w.clear);
+      await page.getByTestId("today-search-clear").click();
+      await expect(box(page)).toHaveValue("");
+      await expect(box(page)).toBeFocused();
+      await expect(shown(page)).toHaveCount(12);
+      expect(await shownIds(page)).toEqual(ALL);
+      await expect(head(page)).toHaveText(w.head(12));
+      await expect(page.getByTestId("today-search-clear")).toHaveCount(0);
+      // Nothing was asked for the list on account of the typing, and the page was not loaded again.
+      expect(await stamped(page)).toBe(true);
+    });
+
+    test("gate 3: words that are in nothing: one sentence of its own under the line “0 of …”, not the sentence of a day with nothing saved", async ({ page, request }) => {
+      await seed(request, lang);
+      await closeInstallCard(page);
+      await signIn(page);
+      await open(page);
+      await box(page).fill(lang === "zh" ? "对不上的词" : "no such word");
+      await expect(shown(page)).toHaveCount(0);
+      await expect(page.getByTestId("today-search-none")).toHaveText(w.none);
+      await expect(head(page)).toHaveText(w.found(0, 12));
+      await expect(page.getByTestId("today-empty")).toHaveCount(0);
+      await expect(page.locator(".page.today")).not.toContainText(w.nothing);
+      // A word less, and the cards are back with the sentence gone.
+      await box(page).fill("example");
+      await expect(shown(page)).toHaveCount(11);
+      await expect(page.getByTestId("today-search-none")).toHaveCount(0);
+    });
+  });
+}
+
+test.describe("web#247: what must not be lost (gate 4)", () => {
+  test("the list is read again while words are in the box: what the reading brings is sifted by the same words, and the box, its words and the caret are as they were", async ({ page, request }) => {
+    await page.clock.install();
+    await seed(request);
+    await closeInstallCard(page);
+    await signIn(page);
+    await open(page);
+    // Words of the analysis an assistant is about to hand in: nothing has them yet.
+    await box(page).fill("刚交回的解读");
+    await expect(shown(page)).toHaveCount(0);
+    // The caret is put in the middle of the words.
+    await box(page).evaluate((el: HTMLInputElement) => el.setSelectionRange(2, 2));
+    await stamp(page);
+    expect((await request.post("/__test/analyse", { data: { item_id: "s_text" } })).ok()).toBe(true);
+    await page.clock.fastForward(16_000);
+    await expect(shown(page)).toHaveCount(1);
+    expect(await shownIds(page)).toEqual(["s_text"]);
+    await expect(head(page)).toHaveText("筛出 1 条 · 共 12 条");
+    await expect(page.getByTestId("today-search-none")).toHaveCount(0);
+    await expect(box(page)).toHaveValue("刚交回的解读");
+    await expect(box(page)).toBeFocused();
+    expect(await box(page).evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([2, 2]);
+    // The next key goes in where the caret stands.
+    await page.keyboard.insertText("的");
+    await expect(box(page)).toHaveValue("刚交的回的解读");
+    expect(await stamped(page)).toBe(true);
+  });
+
+  test("a save from elsewhere while the list is sifted: one that has the words is the first card, one that has not is not shown; emptied, both are on top, the later one first", async ({ page, request }) => {
+    await page.clock.install();
+    await seed(request);
+    await closeInstallCard(page);
+    await signIn(page);
+    await open(page);
+    await box(page).fill("周");
+    await expect(shown(page)).toHaveCount(4);
+    expect(await shownIds(page)).toEqual(["s_meet", "s_text", "s_hike", "s_week"]);
+    const other = await saveElsewhere(page, request, "对不上的一条");
+    await page.clock.fastForward(16_000);
+    await expect(rows(page)).toHaveCount(13);
+    expect(await shownIds(page)).toEqual(["s_meet", "s_text", "s_hike", "s_week"]);
+    await expect(row(page, other)).toBeHidden();
+    await expect(head(page)).toHaveText("筛出 4 条 · 共 13 条");
+    await page.clock.fastForward(1_000);
+    const match = await saveElsewhere(page, request, "这个周末要读的一条");
+    await page.clock.fastForward(16_000);
+    await expect(shown(page)).toHaveCount(5);
+    expect(await shownIds(page)).toEqual([match, "s_meet", "s_text", "s_hike", "s_week"]);
+    await expect(head(page)).toHaveText("筛出 5 条 · 共 14 条");
+    await expect(box(page)).toHaveValue("周");
+    await box(page).fill("");
+    await expect(shown(page)).toHaveCount(14);
+    expect(await shownIds(page)).toEqual([match, other, ...ALL]);
+  });
+
+  test("a key pressed draws no card again: the cards the words leave out stay on the page in their places, not seen, not reached by the keyboard, and come back as the same cards", async ({ page, request }) => {
+    await seed(request);
+    await closeInstallCard(page);
+    await signIn(page);
+    await open(page);
+    // Every card is marked, and everything that is added to or taken from the list from now on is counted.
+    await page.evaluate(() => {
+      const list = document.querySelector(".today-list")!;
+      for (const el of list.querySelectorAll("a.tcard")) (el as unknown as { web247: string }).web247 = "same";
+      (window as unknown as { web247Changes: number }).web247Changes = 0;
+      new MutationObserver((all) => ((window as unknown as { web247Changes: number }).web247Changes += all.filter((m) => m.type !== "attributes").length)).observe(list, { childList: true, characterData: true, subtree: true });
+    });
+    await box(page).pressSequentially("周会");
+    await expect(shown(page)).toHaveCount(1);
+    await expect(rows(page)).toHaveCount(12);
+    // Left out: no room taken, not seen, and the keyboard does not land on it.
+    for (const id of ["s_eink", "s_last"]) {
+      await expect(row(page, id)).toBeHidden();
+      expect(await row(page, id).evaluate((el) => el.getBoundingClientRect().height)).toBe(0);
+      expect(await row(page, id).locator("a.tcard").evaluate((el: HTMLElement) => (el.focus(), document.activeElement === el))).toBe(false);
+    }
+    // The one that is left stands right under the line, where the first card stood.
+    await expect(row(page, "s_meet")).toBeVisible();
+    // Tab from the box goes to the one card that is left, not to a card left out.
+    await box(page).focus();
+    await page.keyboard.press("Tab"); // the box's own button that empties it
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.closest("li")?.dataset.item)).toBe("s_meet");
+    await box(page).fill("");
+    await expect(shown(page)).toHaveCount(12);
+    const after = await page.evaluate(() => ({
+      same: [...document.querySelectorAll(".today-list a.tcard")].every((el) => (el as unknown as { web247?: string }).web247 === "same"),
+      changes: (window as unknown as { web247Changes: number }).web247Changes,
+      heights: [...new Set([...document.querySelectorAll(".today-list li.today-row")].map((el) => Math.round(el.getBoundingClientRect().height)))],
+    }));
+    expect(after.same).toBe(true);
+    expect(after.changes).toBe(0);
+    // And every card has its height again.
+    expect(after.heights).toHaveLength(1);
+    expect(after.heights[0]).toBeGreaterThanOrEqual(44);
+  });
+
+  test("an empty Today has no magnifier: there is nothing to look through", async ({ page, request }) => {
+    await seed(request, "zh", []);
+    await closeInstallCard(page);
+    await signIn(page);
+    await expect(page.getByTestId("today-empty").or(page.getByTestId("today-empty-pending")).or(page.locator(".start")).first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await expect(opener(page)).toHaveCount(0);
+    await expect(box(page)).toBeHidden();
+  });
+});
+
+test.describe("web#247: the keyboard (gate 4)", () => {
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "a keyboard"));
+
+  for (const key of ["Enter", "Space"] as const) {
+    test(`the magnifier is a button: ${key} opens the box and the keyboard is in it; Esc empties it and shuts it, the list is whole, and the keyboard is back on the magnifier`, async ({ page, request }) => {
+      await seed(request);
+      await signIn(page);
+      await expect(rows(page)).toHaveCount(12);
+      expect(await opener(page).evaluate((el) => el.tagName)).toBe("BUTTON");
+      await opener(page).focus();
+      await page.keyboard.press(key);
+      await expect(box(page)).toBeVisible();
+      await expect(box(page)).toBeFocused();
+      await page.keyboard.type("maker");
+      await expect(shown(page)).toHaveCount(1);
+      await page.keyboard.press("Escape");
+      await expect(box(page)).toBeHidden();
+      await expect(opener(page)).toBeFocused();
+      await expect(opener(page)).toHaveAttribute("aria-expanded", "false");
+      await expect(shown(page)).toHaveCount(12);
+      await expect(head(page)).toHaveText("新的在前 · 共 12 条");
+      // Opened again, it is empty.
+      await page.keyboard.press(key);
+      await expect(box(page)).toBeFocused();
+      await expect(box(page)).toHaveValue("");
+    });
+  }
+
+  test("Enter in the box sends nothing and goes nowhere: the words, the sifted list and the address are as they were, and the page was not loaded again", async ({ page, request }) => {
+    await seed(request);
+    await signIn(page);
+    await open(page);
+    await box(page).fill("example");
+    await expect(shown(page)).toHaveCount(11);
+    await stamp(page);
+    const asked: string[] = [];
+    page.on("request", (r) => void (r.isNavigationRequest() && asked.push(r.url())));
+    await page.keyboard.press("Enter");
+    await expect(box(page)).toHaveValue("example");
+    await expect(shown(page)).toHaveCount(11);
+    await expect(page).toHaveURL(/\/$/);
+    expect(new URL(page.url()).search).toBe("");
+    expect(asked).toEqual([]);
+    expect(await stamped(page)).toBe(true);
+  });
+
+  test("the magnifier pressed while the box is open empties it and shuts it", async ({ page, request }) => {
+    await seed(request);
+    await signIn(page);
+    await open(page);
+    await box(page).fill("周会");
+    await expect(shown(page)).toHaveCount(1);
+    await opener(page).click();
+    await expect(box(page)).toBeHidden();
+    await expect(shown(page)).toHaveCount(12);
+    await opener(page).click();
+    await expect(box(page)).toHaveValue("");
+  });
+});
+
+test.describe("web#247 beside the panel (a wide screen, gate 4)", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "the two-column layout"));
+
+  test("an item is open in the panel and the words leave its card out: the panel stays open on that item; with the words gone its card is the marked one again", async ({ page, request }) => {
+    await seed(request);
+    await signIn(page);
+    await expect(rows(page)).toHaveCount(12);
+    await row(page, "s_os").locator(".tcard-about").click();
+    await expect(page).toHaveURL(/\/item\/s_os$/);
+    const panel = page.getByTestId("panel");
+    await expect(panel.getByRole("button", { name: "看过了", exact: true })).toBeVisible();
+    await opener(page).click();
+    await box(page).fill("周会");
+    await expect(shown(page)).toHaveCount(1);
+    await expect(row(page, "s_os")).toBeHidden();
+    await expect(page).toHaveURL(/\/item\/s_os$/);
+    await expect(panel.getByRole("button", { name: "看过了", exact: true })).toBeVisible();
+    await expect(panel).toContainText("某手机系统下个月的更新里有什么");
+    // Another card pressed in the sifted list opens beside it, and the words stay.
+    await row(page, "s_meet").locator(".tcard-about").click();
+    await expect(page).toHaveURL(/\/item\/s_meet$/);
+    await expect(box(page)).toHaveValue("周会");
+    await expect(shown(page)).toHaveCount(1);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/item\/s_os$/);
+    await expect(box(page)).toHaveValue("周会");
+    await box(page).fill("");
+    await expect(shown(page)).toHaveCount(12);
+    await expect(row(page, "s_os").locator("a.tcard")).toHaveAttribute("aria-current", "true");
+  });
+});
+
+for (const [width, height] of [[390, 844], [360, 800]] as const) {
+  test.describe(`web#247 on a phone, gate 1 at ${width}×${height}`, () => {
+    test.use({ viewport: { width, height } });
+    test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's screen and its touch"));
+
+    for (const lang of ["zh", "en"] as const) {
+      test(`(${lang}) the magnifier is in the head beside the title and the way into the calendar, none over another and none off the screen; the open box is whole on the screen, above the bar the two ways to save are on`, async ({ page, request }) => {
+        await seed(request, lang);
+        await closeInstallCard(page);
+        await signIn(page);
+        await expect(rows(page)).toHaveCount(12);
+        await expect(page.locator(".today-cal")).toBeVisible();
+        const laid = () =>
+          page.evaluate(() => {
+            const r = (sel: string) => {
+              const b = document.querySelector(sel)!.getBoundingClientRect();
+              return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height };
+            };
+            return { title: r(".page-head h1"), open: r('[data-testid="today-search-open"]'), cal: r(".today-cal"), bar: r(".savebar"), box: r('[data-testid="today-search"]'), wide: innerWidth, over: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+          });
+        const apart = (a: { left: number; right: number; top: number; bottom: number }, b: { left: number; right: number; top: number; bottom: number }) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+        const shut = await laid();
+        // The title, the magnifier and the month: each whole on the screen, none over another, the magnifier between them.
+        for (const part of [shut.title, shut.open, shut.cal]) {
+          expect(part.left).toBeGreaterThanOrEqual(0);
+          expect(part.right).toBeLessThanOrEqual(shut.wide);
+          expect(part.width).toBeGreaterThan(0);
+        }
+        expect(apart(shut.title, shut.open)).toBe(true);
+        expect(apart(shut.open, shut.cal)).toBe(true);
+        expect(apart(shut.title, shut.cal)).toBe(true);
+        expect(shut.title.right).toBeLessThanOrEqual(shut.open.left);
+        expect(shut.open.right).toBeLessThanOrEqual(shut.cal.left);
+        // The title is not cut: it stands on one line with all its width.
+        expect(await page.locator(".page-head h1").evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().height < 50)).toBe(true);
+        // A finger has room on the magnifier.
+        expect(shut.open.width).toBeGreaterThanOrEqual(40);
+        expect(shut.open.height).toBeGreaterThanOrEqual(40);
+        expect(shut.over).toBe(false);
+        // The magnifier is what a finger meets there: nothing lies over it.
+        await opener(page).tap();
+        await expect(box(page)).toBeFocused();
+        const opened = await laid();
+        expect(opened.box.left).toBeGreaterThanOrEqual(0);
+        expect(opened.box.right).toBeLessThanOrEqual(opened.wide);
+        expect(opened.box.top).toBeGreaterThanOrEqual(0);
+        expect(opened.box.height).toBeGreaterThanOrEqual(44);
+        expect(opened.box.bottom).toBeLessThanOrEqual(opened.bar.top);
+        expect(opened.over).toBe(false);
+        // The head is as it was: the box did not push the title or the month about.
+        expect(opened.title).toEqual(shut.title);
+        expect(opened.cal).toEqual(shut.cal);
+        expect(opened.open).toEqual(shut.open);
+        // The way into the calendar still leads there.
+        await page.locator(".today-cal").tap();
+        await expect(page).toHaveURL(/\/calendar/);
+      });
+    }
+
+    test("the list moved far down with the box open: the box stays at the top of the screen, whole, and what is typed there sifts the list", async ({ page, request }) => {
+      await seed(request);
+      await closeInstallCard(page);
+      await signIn(page);
+      await open(page);
+      await page.evaluate(() => window.scrollTo(0, 600));
+      await expect.poll(() => scrollY(page)).toBe(600);
+      const at = await box(page).evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+        return { top: b.top, bottom: b.bottom, met: hit === el };
+      });
+      expect(at.top).toBeGreaterThanOrEqual(0);
+      expect(at.top).toBeLessThan(20);
+      expect(at.met).toBe(true);
+      await box(page).fill("周会");
+      await expect(shown(page)).toHaveCount(1);
+      await expect(row(page, "s_meet")).toBeInViewport();
+    });
+  });
+}
+
+test.describe("web#247 on a phone, 390×844: an item opened and come back from (gate 4)", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone takes Today off the page for an item"));
+
+  const far = async (page: Page) => {
+    await open(page);
+    await box(page).fill("example");
+    await expect(shown(page)).toHaveCount(11);
+    // The keyboard is put away, as a finger on the list does, and the list is moved until the ninth card is in the middle.
+    await box(page).blur();
+    const y = Math.round((await row(page, "s_week").evaluate((el) => el.getBoundingClientRect().top)) + (await scrollY(page)) - 300);
+    expect(y).toBeGreaterThan(300);
+    await page.evaluate((to) => new Promise<void>((done) => {
+      window.addEventListener("scroll", () => done(), { once: true });
+      window.scrollTo(0, to);
+    }), y);
+    const top = await row(page, "s_week").evaluate((el) => el.getBoundingClientRect().top);
+    await stamp(page);
+    await row(page, "s_week").locator("a.tcard").click();
+    await expect(page).toHaveURL(/\/item\/s_week$/);
+    await expect(page.locator(".page.today")).toHaveCount(0);
+    return top;
+  };
+  const asItWas = async (page: Page, top: number) => {
+    await expect(page).toHaveURL(/\/$/);
+    await expect(box(page)).toBeVisible();
+    await expect(box(page)).toHaveValue("example");
+    await expect(opener(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(shown(page)).toHaveCount(11);
+    expect(await shownIds(page)).toEqual(WITH_SITE);
+    await expect(head(page)).toHaveText("筛出 11 条 · 共 12 条");
+    await expect.poll(async () => Math.abs((await row(page, "s_week").evaluate((el) => el.getBoundingClientRect().top)) - top)).toBeLessThanOrEqual(1);
+    // The keyboard is not raised by the coming back: the box has the words and not the keyboard.
+    await expect(box(page)).not.toBeFocused();
+    expect(await stamped(page)).toBe(true);
+  };
+
+  test("a card of the sifted list opened, the browser's back: the box is open with the same words, the list is sifted by them, and the card is on the screen where it was", async ({ page, request }) => {
+    await seed(request);
+    await closeInstallCard(page);
+    await signIn(page);
+    const top = await far(page);
+    await page.goBack();
+    await asItWas(page, top);
+    // Emptied after the coming back, the list is whole.
+    await page.getByTestId("today-search-clear").click();
+    await expect(shown(page)).toHaveCount(12);
+  });
+
+  test("the same by the item's own way back", async ({ page, request }) => {
+    await seed(request);
+    await closeInstallCard(page);
+    await signIn(page);
+    const top = await far(page);
+    await page.locator(".item-top .back, a.back").first().click();
+    await asItWas(page, top);
+  });
+
+  test("Today entered anew from the bar has no search open and its list is whole; the browser's back to the Today before it finds its words again", async ({ page, request }) => {
+    await seed(request);
+    await closeInstallCard(page);
+    await signIn(page);
+    await far(page);
+    await page.locator('.nav a[data-entry="today"]').click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(rows(page)).toHaveCount(12);
+    await expect(box(page)).toBeHidden();
+    await expect(opener(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(shown(page)).toHaveCount(12);
+    await expect(head(page)).toHaveText("新的在前 · 共 12 条");
+    await page.goBack();
+    await expect(page).toHaveURL(/\/item\/s_week$/);
+    await page.goBack();
+    await expect(box(page)).toHaveValue("example");
+    await expect(shown(page)).toHaveCount(11);
+  });
+
+  test("the phone keyboard's “search” key sends nothing and goes nowhere: it puts the keyboard away, and the words and the sifted list stay", async ({ page, request }) => {
+    await seed(request);
+    await closeInstallCard(page);
+    await signIn(page);
+    await open(page);
+    await expect(box(page)).toHaveAttribute("enterkeyhint", "search");
+    await box(page).fill("example");
+    await expect(shown(page)).toHaveCount(11);
+    await stamp(page);
+    await page.keyboard.press("Enter");
+    await expect(box(page)).not.toBeFocused();
+    await expect(box(page)).toHaveValue("example");
+    await expect(shown(page)).toHaveCount(11);
+    expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe("/");
+    expect(await stamped(page)).toBe(true);
+  });
+});

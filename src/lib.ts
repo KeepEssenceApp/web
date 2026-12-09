@@ -1,3 +1,4 @@
+import { Component, h, type Attributes, type ComponentClass, type FunctionComponent } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError } from "./api";
 import { sameComingBack, type FrontReport } from "./front";
@@ -496,4 +497,22 @@ export function useVisualViewport(on: boolean): Viewport | null {
     };
   }, [on]);
   return v;
+}
+
+/**
+ * A part of the page that is drawn again only when what it is given changes (each thing compared as it is, not looked
+ * into), however often the page around it is drawn. What it reads by itself (a store) still draws it.
+ */
+export function still<P extends object>(Draw: FunctionComponent<P>): ComponentClass<P> {
+  return class Still extends Component<P> {
+    shouldComponentUpdate(next: P) {
+      const was = this.props as Record<string, unknown>, now = next as Record<string, unknown>;
+      for (const k in now) if (now[k] !== was[k]) return true;
+      for (const k in was) if (!(k in now)) return true;
+      return false;
+    }
+    render() {
+      return h(Draw, this.props as P & Attributes);
+    }
+  };
 }
