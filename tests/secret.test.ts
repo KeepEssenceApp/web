@@ -8,10 +8,15 @@ const patterns = [...yaml.matchAll(/- name: (\w+)\n(?:\s+description: .*\n)?\s+r
 const rules = { secret_like: { max_length_checked: 200, patterns } };
 
 describe("secret-like rule", () => {
-  it("finds the five patterns in the contract and compiles each", () => {
-    expect(patterns.map((p) => p.name)).toEqual(["private_key_block", "known_credential_prefix", "bearer_or_basic_header", "assignment_of_secret", "single_dense_string"]);
+  // The names are read from the contract copy, not written here: the copy is spec v1.14.0, which has more patterns than
+  // the five these cases were written for. The five are still there, in this order, and every pattern compiles. Cases
+  // for the newer ones, and `any_length`, are web#258's.
+  it("finds the patterns in the contract, the first five among them, and compiles each", () => {
+    const names = patterns.map((p) => p.name);
+    expect(names.slice(0, 5)).toEqual(["private_key_block", "known_credential_prefix", "bearer_or_basic_header", "assignment_of_secret", "single_dense_string"]);
+    expect(new Set(names).size).toBe(names.length);
     for (const p of patterns) expect(compileRule(p.regex, p.flags), p.name).toBeInstanceOf(RegExp);
-    expect(patterns.filter((p) => p.flags === "i").length).toBe(2);
+    expect(patterns.slice(0, 5).filter((p) => p.flags === "i").length).toBe(2);
   });
 
   it("asks for things that look like a password", () => {
