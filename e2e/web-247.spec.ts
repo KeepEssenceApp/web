@@ -215,6 +215,49 @@ test.describe("web#247: what must not be lost (gate 4)", () => {
     expect(await shownIds(page)).toEqual([match, other, ...ALL]);
   });
 
+  // The marks are put on the rows by their place in the list (row n is the list's item n), after each drawing.
+  test("an item is gone from the list while it is sifted (deleted elsewhere): the rows marked as left out are still the ones the words leave out, whether the one that went was shown or not; emptied, what is left is whole", async ({ page, request }) => {
+    await page.clock.install();
+    await seed(request);
+    await closeInstallCard(page);
+    await signIn(page);
+    await open(page);
+    await box(page).fill("周");
+    const kept = ["s_meet", "s_text", "s_hike", "s_week"];
+    expect(await shownIds(page)).toEqual(kept);
+    expect(await outIds(page)).toEqual(ALL.filter((id) => !kept.includes(id)));
+    await stamp(page);
+    // One the words leave out, standing above three of the four that are shown: every row after it moves up one place.
+    await remove(page, request, "s_eink");
+    await page.clock.fastForward(16_000);
+    await expect(rows(page)).toHaveCount(11);
+    expect(await shownIds(page)).toEqual(kept);
+    expect(await outIds(page)).toEqual(ALL.filter((id) => id !== "s_eink" && !kept.includes(id)));
+    await expect(head(page)).toHaveText("筛出 4 条 · 共 11 条");
+    // What the reader has is what is marked: the four are seen, with a card's height; the rest take no room.
+    for (const id of kept) await expect(row(page, id)).toBeVisible();
+    for (const id of ["s_llm", "s_os", "s_last"]) {
+      await expect(row(page, id)).toBeHidden();
+      expect(await row(page, id).evaluate((el) => el.getBoundingClientRect().height)).toBe(0);
+    }
+    // One that is shown, and the last row of all (left out), in one reading.
+    await remove(page, request, "s_text");
+    await remove(page, request, "s_last");
+    await page.clock.fastForward(16_000);
+    await expect(rows(page)).toHaveCount(9);
+    const left = ["s_meet", "s_hike", "s_week"];
+    expect(await shownIds(page)).toEqual(left);
+    expect(await outIds(page)).toEqual(ALL.filter((id) => !["s_eink", "s_text", "s_last", ...left].includes(id)));
+    await expect(head(page)).toHaveText("筛出 3 条 · 共 9 条");
+    for (const id of left) await expect(row(page, id)).toBeVisible();
+    await expect(box(page)).toHaveValue("周");
+    await expect(box(page)).toBeFocused();
+    await box(page).fill("");
+    expect(await shownIds(page)).toEqual(ALL.filter((id) => !["s_eink", "s_text", "s_last"].includes(id)));
+    expect(await outIds(page)).toEqual([]);
+    expect(await stamped(page)).toBe(true);
+  });
+
   test("words that are in no card put the list away whole: no card is seen, takes room or is reached by the keyboard; an item gone meanwhile, then words that are in some cards: the rows marked are the ones those words leave out", async ({ page, request }) => {
     await page.clock.install();
     await seed(request);
