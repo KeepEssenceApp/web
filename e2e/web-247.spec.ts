@@ -4,7 +4,8 @@
 // experience changes them); what is looked through, how a match is decided and the gates are KE v2 cto's (same issue).
 // The gates are named in the titles below. What counts as a match, case by case, is in `tests/today-search.test.ts`.
 // Gate 5 (a thousand cards, a key, a tenth of a second on a slowed phone) is measured by hand and reported on the pull
-// request: a clock is not a case. What it rests on is a case here: a key pressed draws no card again.
+// request: a clock is not a case. What it rests on is two cases here: a key pressed takes no card off the page and puts
+// none on it, and a key pressed draws no card again (counted by the date formats a card makes each time it is drawn).
 // Gate 6 (the pictures) is not a case.
 // Synthetic data only: the fake core's `/__test/today-items` makes the list, a save "from elsewhere" is a POST made with
 // the page's own credential, and `/__test/analyse` does what an assistant does.
@@ -17,8 +18,8 @@ const MIN = 60_000, HOUR = 60 * MIN;
 type Lang = "zh" | "en";
 
 const WORDS = {
-  zh: { head: (n: number) => `新的在前 · 共 ${n} 条`, found: (n: number, total: number) => `筛出 ${n} 条 · 共 ${total} 条`, search: "筛选", hint: "按标题、网站或概述筛", none: "这一页里没有对得上的。", clear: "清空", nothing: /今天还没有存入/ },
-  en: { head: (n: number) => `Newest first · ${n} item${n === 1 ? "" : "s"}`, found: (n: number, total: number) => `${n} of ${total}`, search: "Filter", hint: "Filter by title, site or summary", none: "Nothing on this page matches.", clear: "Clear", nothing: /Nothing saved today yet/ },
+  zh: { head: (n: number) => `新的在前 · 共 ${n} 条`, found: (n: number, total: number) => `筛出 ${n} 条 · 共 ${total} 条`, search: "筛选", hint: "按标题、网站或概述筛", none: "这一页里没有对得上的。", clear: "清空", nothing: /今天还没有存入/, page: "你存的网页", ofPage: "网页", unfetched: "没取到内容", ofUnfetched: "没取到" },
+  en: { head: (n: number) => `Newest first · ${n} item${n === 1 ? "" : "s"}`, found: (n: number, total: number) => `${n} of ${total}`, search: "Filter", hint: "Filter by title, site or summary", none: "Nothing on this page matches.", clear: "Clear", nothing: /Nothing saved today yet/, page: "A page you saved", ofPage: "page you", unfetched: "Content could not be fetched", ofUnfetched: "could not be fetched" },
 } as const;
 
 /**
@@ -156,6 +157,55 @@ for (const lang of ["zh", "en"] as const) {
       await box(page).fill("example");
       await expect(shown(page)).toHaveCount(11);
       await expect(page.getByTestId("today-search-none")).toHaveCount(0);
+    });
+
+    // The words a card says in a title's place are not the item's: the page hands them to the sieve (`cardWords` in
+    // `Today.tsx`). Without them the sieve looks through the title the item carries, which the card does not show.
+    test("every word a card shows is found: the words that stand in a title's place (the item's own title is its host, or the core's sentence for a page not fetched) and line 3's address; what a card does not show is not: an address under a summary, a title the stand-in replaced", async ({ page, request }) => {
+      const items = [
+        { id: "s_meet", title: "为什么越来越多的小团队不再开周会", url: "https://longform.example/essays/no-weekly-meetings", age_ms: 2 * MIN, stage: "saved" },
+        // Its title is its own host: the card says the stand-in, and line 3 is the address.
+        { id: "s_host", title: "makerlog.example", url: "https://makerlog.example/posts/eink-terminal-build", age_ms: 12 * MIN },
+        // Line 3 is the summary: the address is not on the card.
+        { id: "s_llm", title: "本地跑大模型的三种省内存办法", url: "https://devnotes.example/llm-memory", age_ms: 50 * MIN, analysis: { verdict: "worth_deep_dive", summary: "比较了三种做法各省多少，附可照抄的参数。" } },
+        // Not fetched: its title is the core's sentence for that, in the account's language.
+        { id: "s_gone", title: w.unfetched, url: "https://members.example/article/2291", age_ms: 2 * HOUR, content_unavailable: true, analysis: { unavailable: true } },
+        { id: "s_text", kind: "text", title: "下周跟物业确认：车位续租要在 15 号之前交表", age_ms: 3 * HOUR },
+      ];
+      await seed(request, lang, items);
+      await closeInstallCard(page);
+      await signIn(page);
+      await open(page, items.length);
+      // What the cards say: the stand-in on two of them, the address on line 3 of one and the summary on another.
+      for (const id of ["s_host", "s_gone"]) await expect(row(page, id).locator(".tcard-title")).toHaveText(w.page);
+      await expect(row(page, "s_host").locator(".tcard-about")).toHaveText("makerlog.example/posts/eink-terminal-build");
+      await expect(row(page, "s_llm").locator(".tcard-about")).toHaveText("比较了三种做法各省多少，附可照抄的参数。");
+      await expect(page.locator(".page.today .today-list")).not.toContainText(w.unfetched);
+      // Words of the stand-in: the two cards that say it, and no other.
+      await box(page).fill(w.ofPage);
+      await expect(shown(page)).toHaveCount(2);
+      expect(await shownIds(page)).toEqual(["s_host", "s_gone"]);
+      await expect(head(page)).toHaveText(w.found(2, 5));
+      // A word of the address line 3 shows, then a stretch of its path.
+      for (const typed of ["eink", "posts/eink-terminal"]) {
+        await box(page).fill(typed);
+        await expect(shown(page)).toHaveCount(1);
+        expect(await shownIds(page)).toEqual(["s_host"]);
+      }
+      // The path of the card whose line 3 is the summary, and the title the stand-in replaced: on no card, so in no result.
+      for (const typed of ["llm-memory", w.ofUnfetched]) {
+        await box(page).fill(typed);
+        await expect(shown(page)).toHaveCount(0);
+        await expect(page.getByTestId("today-search-none")).toHaveText(w.none);
+        await expect(head(page)).toHaveText(w.found(0, 5));
+      }
+      // The site is on the card (line 2), so the host still finds both.
+      await box(page).fill("makerlog");
+      await expect(shown(page)).toHaveCount(1);
+      expect(await shownIds(page)).toEqual(["s_host"]);
+      await box(page).fill("devnotes");
+      await expect(shown(page)).toHaveCount(1);
+      expect(await shownIds(page)).toEqual(["s_llm"]);
     });
   });
 }
@@ -336,6 +386,43 @@ test.describe("web#247: what must not be lost (gate 4)", () => {
     // And every card has its height again.
     expect(after.heights).toHaveLength(1);
     expect(after.heights[0]).toBeGreaterThanOrEqual(44);
+  });
+
+  // The case above cannot tell a card drawn again with the same words from a card left alone: the nodes and their text
+  // are the same either way. A card works out when it was saved each time it is drawn, and for an item saved an hour
+  // ago or more that makes date formats (`whenOf` in `today-list.ts`), so the formats made are counted: none for a key.
+  test("a key pressed draws no card again, counted: the cards made date formats when they were first drawn, a key that sifts some out, one that brings some back, words that are in no card and the box emptied make none; the clock's own beat, which does draw them again, makes some", async ({ page, request }) => {
+    await page.clock.install();
+    await page.addInitScript(() => {
+      (window as unknown as { web247Formats: number }).web247Formats = 0;
+      Intl.DateTimeFormat = new Proxy(Intl.DateTimeFormat, {
+        construct: (target, args) => ((window as unknown as { web247Formats: number }).web247Formats++, Reflect.construct(target, args)),
+        apply: (target, self, args) => ((window as unknown as { web247Formats: number }).web247Formats++, Reflect.apply(target, self, args)),
+      });
+    });
+    const formats = () => page.evaluate(() => (window as unknown as { web247Formats: number }).web247Formats);
+    await seed(request);
+    await closeInstallCard(page);
+    await signIn(page);
+    await open(page);
+    // Nine of the twelve were saved an hour ago or more: drawing them made formats, so the count does see a card drawn.
+    const drawn = await formats();
+    expect(drawn).toBeGreaterThanOrEqual(9);
+    // Each key by itself: the list has followed it, and no card was drawn for it.
+    const keys: [key: string, left: number][] = [["周", 4], ["会", 1], ["Backspace", 4], ["z", 0], ["Backspace", 4], ["Backspace", 12]];
+    for (const [key, left] of keys) {
+      if (key.length === 1) await page.keyboard.insertText(key);
+      else await page.keyboard.press(key);
+      await expect(shown(page)).toHaveCount(left);
+      // A drawing that the key started and that came a moment later would be seen too.
+      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      expect(await formats(), `after ${key}`).toBe(drawn);
+    }
+    await expect(box(page)).toHaveValue("");
+    await expect(rows(page)).toHaveCount(12);
+    // The clock's beat takes the moment anew and the cards are drawn again: the count is not blind.
+    await page.clock.fastForward(60_000);
+    await expect.poll(formats).toBeGreaterThanOrEqual(drawn + 9);
   });
 
   test("an empty Today has no magnifier: there is nothing to look through", async ({ page, request }) => {
