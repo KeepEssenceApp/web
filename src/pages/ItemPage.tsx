@@ -369,7 +369,7 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
           </div>
         )}
       </article>
-      {sheet && <DeepDive itemId={id} onClose={() => setSheet(false)} onQueued={() => act.queued(id, was)} />}
+      {sheet && <DeepDive itemId={id} chat={{ can: chatOn, thread: chatted.data }} onClose={() => setSheet(false)} onQueued={() => act.queued(id, was)} />}
     </div>
   );
 }

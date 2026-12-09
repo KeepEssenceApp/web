@@ -51,6 +51,23 @@ const answers = (page: Page) => page.getByTestId("ask-answer");
 const questions = (page: Page) => page.getByTestId("ask-question");
 const hook = (request: APIRequestContext, data: Record<string, unknown>) => request.post("/__test/thread", { data });
 const slow = (request: APIRequestContext, ms: number) => hook(request, { answer_ms: ms });
+/** Every request this page makes from here on to a conversation (`…/thread`, any method, any item), as "METHOD path". */
+function threadCalls(page: Page): string[] {
+  const seen: string[] = [];
+  page.on("request", (r) => {
+    const path = new URL(r.url()).pathname;
+    if (/\/thread(\/|$)/.test(path)) seen.push(`${r.method()} ${path}`);
+  });
+  return seen;
+}
+/** How many times this page has read the item itself (`GET /v1/items/<id>`) from here on. */
+function itemReads(page: Page, id: string): { n: number } {
+  const count = { n: 0 };
+  page.on("request", (r) => {
+    if (r.method() === "GET" && new URL(r.url()).pathname === `/v1/items/${id}`) count.n++;
+  });
+  return count;
+}
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 /** Everything this browser keeps: the three stores a page can write to. */
 const stored = (page: Page) =>
@@ -213,16 +230,26 @@ test("what a question takes to the model service is said under the turns, before
 
 test("the conversation switched off by the operator (0 a day): no way in on the item or in 'Deep dive', and the address says the item cannot be asked about, without the line about where it is kept", async ({ page, request }) => {
   await reset(request, { ask_per_day: 0 });
+  const calls = threadCalls(page);
+  const reads = itemReads(page, "it_worth");
   await signIn(page, "/item/it_worth");
   await expect(page.locator(".original")).toBeVisible();
   await expect(page.getByTestId("chat-open")).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
+  const before = reads.n;
   await page.locator(".actions button", { hasText: "深挖" }).click();
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("button", { name: "加入深挖队列" })).toBeVisible();
   await expect(sheet.getByTestId("dive-ask")).toHaveCount(0);
+  // 'Deep dive' opened on the item's own page does not read the item a second time.
+  await page.waitForLoadState("networkidle");
+  expect(reads.n).toBe(before);
   await page.goto("/item/it_worth/chat");
   await expect(page.getByTestId("ask-unavailable")).toHaveText("这一条现在问不了。");
   for (const id of ["ask-box", "chat-kept", "ask-sent"]) await expect(page.getByTestId(id)).toHaveCount(0);
+  // Switched off, the browser asked the core nothing about a conversation: no question, and no read either.
+  await page.waitForLoadState("networkidle");
+  expect(calls).toEqual([]);
   expect((await state(request)).thread_requests).toEqual([]);
 });
 
@@ -239,12 +266,22 @@ for (const lang of ["zh", "en"] as const) {
 }
 
 test("'Deep dive' on an item leads to its conversation; nothing is registered by choosing", async ({ page, request }) => {
+  const calls = threadCalls(page);
+  const reads = itemReads(page, "it_worth");
   await signIn(page, "/item/it_worth");
+  await expect(page.getByTestId("chat-open")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const itemBefore = reads.n;
+  expect(calls).toEqual(["GET /v1/items/it_worth/thread"]);
   await page.locator(".actions button", { hasText: "深挖" }).click();
   const sheet = page.getByRole("dialog");
   // The choices that were there stay: the queue, and going to an assistant.
   await expect(sheet.getByRole("button", { name: "加入深挖队列" })).toBeVisible();
   await expect(sheet.getByRole("button", { name: "开始深挖" })).toBeVisible();
+  // Opened on the item's own page, it reads neither the item nor its conversation a second time: the page has both.
+  await page.waitForLoadState("networkidle");
+  expect(reads.n).toBe(itemBefore);
+  expect(calls).toEqual(["GET /v1/items/it_worth/thread"]);
   const before = (await state(request)).counts.queue;
   await sheet.getByTestId("dive-ask").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -571,7 +608,9 @@ for (const lang of ["zh", "en"] as const) {
     await page.locator(".actions button", { hasText: lang === "zh" ? "深挖" : "Deep dive" }).click();
     await expect(page.getByRole("dialog").getByTestId("dive-ask")).toHaveText(ENTRY[lang].first);
     await expect(page.getByRole("dialog").getByTestId("queue-hint")).toBeVisible();
-    await expect.poll(() => reads).toBe(2);
+    // One read, the page's: the dialog opened on the item's page reads nothing of the conversation itself.
+    await page.waitForTimeout(300);
+    expect(reads).toBe(1);
     letGo();
     await expect(page.getByRole("dialog").getByTestId("dive-ask")).toHaveText(ENTRY[lang].again);
     await page.getByRole("dialog").getByTestId("dive-ask").click();
