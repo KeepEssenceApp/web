@@ -50,8 +50,16 @@ async function seed(request: APIRequestContext, lang: Lang = "zh", items: Record
 const closeInstallCard = (page: Page) => page.addInitScript(() => localStorage.setItem("ke.install.closed", "1"));
 const rows = (page: Page) => page.locator('.page.today [data-part="list"] li.today-row');
 const row = (page: Page, id: string) => page.locator(`.page.today li.today-row[data-item="${id}"]`);
-/** The cards the reader has: the rows the words do not leave out, in the order of the page. */
-const shown = (page: Page) => page.locator('.page.today [data-part="list"] li.today-row:not([data-out])');
+/**
+ * The cards the reader has: the rows the words do not leave out, in the order of the page. Words that are in no card
+ * put the list itself away (`data-none`) and leave the rows' own marks as they were.
+ */
+const shown = (page: Page) => page.locator('.page.today [data-part="list"] .today-list:not([data-none]) > li.today-row:not([data-out])');
+/** The rows marked as left out, in the order of the page. */
+const outIds = (page: Page) => rows(page).evaluateAll((els) => els.filter((el) => el.hasAttribute("data-out")).map((el) => (el as HTMLElement).dataset.item));
+async function remove(page: Page, request: APIRequestContext, id: string) {
+  expect((await request.delete(`/v1/items/${id}`, { headers: { Authorization: `Bearer ${await credentialOf(page)}` } })).status()).toBe(204);
+}
 const shownIds = (page: Page) => shown(page).evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.item));
 const opener = (page: Page) => page.getByTestId("today-search-open");
 const box = (page: Page) => page.getByTestId("today-search");
@@ -205,6 +213,44 @@ test.describe("web#247: what must not be lost (gate 4)", () => {
     await box(page).fill("");
     await expect(shown(page)).toHaveCount(14);
     expect(await shownIds(page)).toEqual([match, other, ...ALL]);
+  });
+
+  test("words that are in no card put the list away whole: no card is seen, takes room or is reached by the keyboard; an item gone meanwhile, then words that are in some cards: the rows marked are the ones those words leave out", async ({ page, request }) => {
+    await page.clock.install();
+    await seed(request);
+    await closeInstallCard(page);
+    await signIn(page);
+    await open(page);
+    await box(page).fill("周");
+    await expect(shown(page)).toHaveCount(4);
+    await box(page).fill("周 哪张卡都没有的词");
+    await expect(shown(page)).toHaveCount(0);
+    await expect(page.getByTestId("today-search-none")).toBeVisible();
+    await expect(rows(page)).toHaveCount(12);
+    expect(await page.locator(".page.today .today-list").evaluate((el) => el.getBoundingClientRect().height)).toBe(0);
+    for (const id of ["s_meet", "s_eink", "s_last"]) {
+      await expect(row(page, id)).toBeHidden();
+      expect(await row(page, id).locator("a.tcard").evaluate((el: HTMLElement) => (el.focus(), document.activeElement === el))).toBe(false);
+    }
+    // Tab from the box: its own button that empties it, then on past the list, to no card.
+    await box(page).focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => !!document.activeElement?.closest(".today-list"))).toBe(false);
+    // The list is one shorter while it is put away.
+    await remove(page, request, "s_meet");
+    await page.clock.fastForward(16_000);
+    await expect(rows(page)).toHaveCount(11);
+    await expect(shown(page)).toHaveCount(0);
+    await expect(head(page)).toHaveText("筛出 0 条 · 共 11 条");
+    await box(page).fill("makerlog");
+    expect(await shownIds(page)).toEqual(["s_eink"]);
+    expect(await outIds(page)).toEqual(ALL.filter((id) => id !== "s_meet" && id !== "s_eink"));
+    await expect(row(page, "s_eink")).toBeVisible();
+    await expect(page.getByTestId("today-search-none")).toHaveCount(0);
+    await box(page).fill("");
+    expect(await shownIds(page)).toEqual(ALL.filter((id) => id !== "s_meet"));
+    expect(await outIds(page)).toEqual([]);
   });
 
   test("a key pressed draws no card again: the cards the words leave out stay on the page in their places, not seen, not reached by the keyboard, and come back as the same cards", async ({ page, request }) => {

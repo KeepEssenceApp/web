@@ -133,6 +133,12 @@ export function Today({ selected }: { selected?: string }) {
   useLayoutEffect(() => {
     const rows = listBox.current?.children;
     if (!rows) return;
+    // Words that are in no card would mark every row at once, and the words gone would unmark every one: the key
+    // that costs the most in a long list. The list itself is marked instead (`data-none`: put away whole, the same
+    // way a row is), and the rows keep whatever marks they had until words that leave some of them are there again.
+    const none = sifting && shown.length === 0;
+    listBox.current!.toggleAttribute("data-none", none);
+    if (none) return;
     const kept = sifting ? new Set(shown) : null;
     for (let n = 0; n < rows.length; n++) rows[n].toggleAttribute("data-out", !!kept && !kept.has(list[n]));
   }, [list, shown]);

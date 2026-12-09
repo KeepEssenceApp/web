@@ -498,9 +498,11 @@ h1.install-saved { font-size: var(--ke-size-title); }
 .today-list[data-long] .today-row { content-visibility: auto; contain-intrinsic-size: auto 106px; }
 /* A row the search's words leave out (web#247): it stays where it is in the list with no height, is not seen, not
    read out and not reached by the keyboard, and comes back as it was. */
+/* No card has the words: the list is put away whole in the same way, in one step, and its rows are not gone through. */
+.today-list[data-none] { height: 0; margin: 0; overflow: hidden; content-visibility: hidden; }
 .today-row[data-out] { height: 0; margin: 0; overflow: hidden; content-visibility: hidden; }
 /* A browser that does not know that last word (Safari before 18) hides what is in the row the older way. */
-@supports not (content-visibility: hidden) { .today-row[data-out] { visibility: hidden; } }
+@supports not (content-visibility: hidden) { .today-row[data-out], .today-list[data-none] { visibility: hidden; } }
 .today-row .swipe { border-radius: var(--ke-radius); }
 .tcard { display: block; overflow: hidden; padding: 8px 14px; background: var(--tbg, var(--ke-card)); border: 1px solid var(--ke-line); border-radius: var(--ke-radius); -webkit-touch-callout: none; }
 .tcard-1 { display: flex; align-items: center; gap: 8px; height: 23px; }
