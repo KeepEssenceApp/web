@@ -24,6 +24,12 @@ import { refresh } from "../session";
 import type { Item } from "../types";
 import { useStore } from "../store";
 
+/**
+ * More cards than this, and the list is a long one: its rows far from the screen are not laid out until they come
+ * near (`data-long`, `app.css`). Up to here the whole list is laid out as it always was.
+ */
+const LONG_LIST = 100;
+
 /** How often the page is drawn again for the clock alone: "5 min ago" turns into 6. */
 const CLOCK_EVERY_MS = 20_000;
 
@@ -205,7 +211,7 @@ export function Today({ selected }: { selected?: string }) {
               {t("today.search.none")}
             </p>
           )}
-          <ul class="today-list" ref={listBox}>
+          <ul class="today-list" ref={listBox} data-long={list.length > LONG_LIST ? "" : undefined}>
             <TodayCards list={list} now={now} act={act} selected={selected} />
           </ul>
         </section>

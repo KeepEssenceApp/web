@@ -491,9 +491,11 @@ h1.install-saved { font-size: var(--ke-size-title); }
    cut with an ellipsis, with the label at its right end; line 2 the site and the time; line 3 what it is about, two
    lines high whether it fills them or not. The whole card is the link. */
 .today-list { display: flex; flex-direction: column; margin-bottom: -6px; }
-/* A row that is far from the screen is not laid out until it comes near (it keeps the room of a card, which is the
-   same for every card): a long list is not worked through as a whole for each change. */
-.today-row { min-width: 0; margin-bottom: 6px; content-visibility: auto; contain-intrinsic-size: auto 106px; }
+.today-row { min-width: 0; margin-bottom: 6px; }
+/* A long list (more than a hundred cards, `data-long`): a row that is far from the screen is not laid out until it
+   comes near (it keeps the room of a card, which is the same for every card), so the list is not worked through as
+   a whole for each change (web#247, gate 5). A list of ordinary length is laid out whole, as before. */
+.today-list[data-long] .today-row { content-visibility: auto; contain-intrinsic-size: auto 106px; }
 /* A row the search's words leave out (web#247): it stays where it is in the list with no height, is not seen, not
    read out and not reached by the keyboard, and comes back as it was. */
 .today-row[data-out] { height: 0; margin: 0; overflow: hidden; content-visibility: hidden; }
@@ -537,9 +539,9 @@ h1.install-saved { font-size: var(--ke-size-title); }
 [data-mark="queued"] { --mc: var(--ke-gold-ink); }
 /* The card a notification led to: marked until the keyboard leaves it. */
 .today-row[data-found] .tcard { border-color: var(--ke-text); background: var(--ke-quiet); }
-/* The keyboard's ring is drawn inside the card's edge: a row keeps what it paints within itself (above). */
 .tcard:focus-visible { outline: 2px solid var(--ke-text); outline-offset: 2px; }
-.today-list .today-row .tcard:focus-visible { outline-offset: -2px; }
+/* In a long list a row keeps what it paints within itself (above): the keyboard's ring is drawn inside the card's edge. */
+.today-list[data-long] .today-row .tcard:focus-visible { outline-offset: -2px; }
 
 /* Swipe on touch screens: right adds to the queue (black), left is not interested (grey). */
 .swipe { position: relative; overflow: hidden; border-radius: var(--ke-radius-card); }
