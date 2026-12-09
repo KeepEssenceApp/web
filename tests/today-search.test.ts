@@ -2,7 +2,7 @@
 // `src/today-search.ts`; every case is gone through here, without a browser. What the page does with it (the magnifier,
 // the box, the keyboard, the readings of the list, coming back) is in `e2e/web-247.spec.ts`.
 import { describe, expect, it } from "vitest";
-import { searchTextOf, siftToday, termsOf } from "../src/today-search";
+import { searchTextOf, shownTitleOf, siftToday, termsOf, type CardWords } from "../src/today-search";
 import type { Analysis, Item } from "../src/types";
 
 const said = { id: "a", name: "A" };
@@ -52,10 +52,20 @@ describe("gate 2: what is looked through", () => {
     expect(found("补水")).toEqual(["hike"]);
   });
 
-  it("the rest of the address is not looked through: the list is sifted by the host alone", () => {
-    expect(found("essays")).toEqual([]);
-    expect(found("llm-memory")).toEqual([]);
+  it("the address, whole, where the card shows it in line 3: a word of its path finds the card", () => {
+    // "meet" is not analysed: its line 3 is its address, without the scheme.
+    expect(found("essays")).toEqual(["meet"]);
+    expect(found("no-weekly-meetings")).toEqual(["meet"]);
+    expect(found("longform.example/essays")).toEqual(["meet"]);
+    // "gone" could not be analysed: its line 3 is its address too.
+    expect(found("2291")).toEqual(["gone"]);
+    expect(found("article")).toEqual(["gone"]);
+  });
+
+  it("what the card does not show is not looked through: the scheme, and the path of a card whose line 3 is its summary", () => {
     expect(found("https")).toEqual([]);
+    expect(found("llm-memory")).toEqual([]);
+    expect(found("coast")).toEqual([]);
   });
 
   it("an item that could not be analysed is found by its title and its host, not by what its analysis says", () => {
@@ -70,6 +80,64 @@ describe("gate 2: what is looked through", () => {
   });
 });
 
+describe("the title is looked through as the card shows it", () => {
+  const zh: CardWords = { untitled: { link: "你存的网页", text: "你存的一段文字", image: "你存的图片", file: "你存的文件" }, unavailable: { zh: "内容暂不可用", en: "Content unavailable" }, video: true };
+  const en: CardWords = { ...zh, untitled: { link: "A page you saved", text: "A note you saved", image: "An image you saved", file: "A file you saved" } };
+  const BARE: Item[] = [
+    // The core named it by its host: the card says "你存的网页" in its place.
+    item("host", { title: "shop.example", site: "shop.example", url: "https://shop.example/orders/kettle-return?step=2" }),
+    // Nothing was fetched: the core's sentence is its title, and the card says the same stand-in.
+    item("none", { title: "内容暂不可用", site: "paywall.example", url: "https://paywall.example/a/77", content_unavailable: true }),
+    item("own", { title: "网页设计里的留白", site: "design.example", url: "https://design.example/space", stage: "analysed", analysis: analysis() }),
+    item("pic", { kind: "image", title: "图片", site: null, url: null }),
+  ];
+  const by = (typed: string, words?: CardWords) => siftToday(BARE, typed, words).map((i) => i.id);
+
+  it("“网页” finds the cards that say “你存的网页”, beside the one that has the word in its own title", () => {
+    expect(shownTitleOf(BARE[0], zh)).toBe("你存的网页");
+    expect(by("网页", zh)).toEqual(["host", "none", "own"]);
+    expect(by("你存的网页", zh)).toEqual(["host", "none"]);
+    expect(by("你存的图片", zh)).toEqual(["pic"]);
+  });
+
+  it("in English the same cards are found by “A page you saved”, in any case", () => {
+    expect(by("a page you saved", en)).toEqual(["host", "none"]);
+    expect(by("PAGE saved", en)).toEqual(["host", "none"]);
+    // The other language's words are not on the card, and are not found.
+    expect(by("你存的网页", en)).toEqual([]);
+  });
+
+  it("a title replaced on the card is not found by the words it was replaced for; the host still is, by line 2", () => {
+    expect(by("内容暂不可用", zh)).toEqual([]);
+    expect(by("shop.example", zh)).toEqual(["host"]);
+  });
+
+  it("a word of the address's path finds the card that shows its address, with the stand-in title or without the card's words", () => {
+    expect(by("kettle-return", zh)).toEqual(["host"]);
+    expect(by("orders", zh)).toEqual(["host"]);
+    expect(by("step=2", zh)).toEqual(["host"]);
+    expect(by("kettle-return")).toEqual(["host"]);
+  });
+
+  it("without the card's words (the rules not read yet) the title is the item's own", () => {
+    expect(shownTitleOf(BARE[0])).toBe("shop.example");
+    expect(by("网页")).toEqual(["own"]);
+  });
+
+  it("the card's words change (the language is switched): the same item is read again by the new words", () => {
+    expect(by("网页", zh)).toContain("host");
+    expect(by("page", en)).toContain("host");
+    expect(by("网页", en)).toEqual(["own"]);
+  });
+
+  it("while a video is being read the card shows that sentence in line 3, not the address", () => {
+    const video = [item("v", { title: "video.example", site: "video.example", url: "https://video.example/watch/abc123", video_state: "reading" })];
+    expect(siftToday(video, "abc123", zh)).toEqual([]);
+    // A core that reads no videos has no such sentence: the card shows the address.
+    expect(siftToday(video, "abc123", { ...zh, video: false })).toEqual(video);
+  });
+});
+
 describe("how a match is decided", () => {
   it("case does not count, either way", () => {
     expect(found("weekly")).toEqual(["meet"]);
@@ -78,7 +146,7 @@ describe("how a match is decided", () => {
     expect(found("DevNotes.Example")).toEqual(["llm"]);
   });
 
-  it("every word has to be there, in any of the four, in any order", () => {
+  it("every word has to be there, in any of them, in any order", () => {
     expect(found("内存 devnotes")).toEqual(["llm"]);
     expect(found("devnotes 参数 大模型")).toEqual(["llm"]);
     expect(found("meeting small")).toEqual(["meet"]);

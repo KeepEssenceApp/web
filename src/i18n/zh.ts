@@ -103,7 +103,7 @@ export const zh = {
   "today.list_n": "新的在前 · 共 {n} 条",
   "today.search": "筛选",
   "today.search.hint": "按标题、网站或概述筛",
-  "today.search.none": "没有对得上的。",
+  "today.search.none": "这一页里没有对得上的。",
   "today.search.found": "筛出 {n} 条 · 共 {total} 条",
   "today.search.clear": "清空",
   "today.label.received": "已收到",

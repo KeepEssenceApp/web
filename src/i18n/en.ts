@@ -105,7 +105,7 @@ export const en: Record<keyof typeof zh, string> = {
   "today.list_n": "Newest first · {n} item{s:n}",
   "today.search": "Filter",
   "today.search.hint": "Filter by title, site or summary",
-  "today.search.none": "Nothing matches.",
+  "today.search.none": "Nothing on this page matches.",
   "today.search.found": "{n} of {total}",
   "today.search.clear": "Clear",
   "today.label.received": "Received",

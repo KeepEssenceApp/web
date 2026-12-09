@@ -11,16 +11,16 @@ import { AccountLink, HelpLinks, PageHead } from "../components/Shell";
 import { Start } from "./StartPage";
 import { Loading } from "../components/ui";
 import { listReadFor } from "../front";
-import { t } from "../i18n";
+import { langStore, shared, t } from "../i18n";
 import { WIDE, useFront, useLoad, useMedia, useWatch } from "../lib";
 import { go, useRoute } from "../router";
 import { partOf, usePart, wantedPart } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
 import { enterCalendar, useLeftAsItWas } from "../today-back";
 import { todayGroups } from "../today-groups";
-import { markOf, todayList, withPending } from "../today-list";
-import { siftToday } from "../today-search";
-import { refresh } from "../session";
+import { markOf, todayList, untitledKey, withPending } from "../today-list";
+import { siftToday, type CardWords } from "../today-search";
+import { meta, refresh } from "../session";
 import type { Item } from "../types";
 import { useStore } from "../store";
 
@@ -88,7 +88,18 @@ export function Today({ selected }: { selected?: string }) {
   // it is now at every drawing, so a list read again (the quiet ask, a save) is sifted by the same words, and the box,
   // its words and the caret are not touched. With nothing typed it is the list.
   const search = useTodaySearch();
-  const shown = useMemo(() => siftToday(list, search.words), [list, search.words]);
+  // The words the cards say in a title's place are looked through too, as the cards have them now.
+  const rules = useStore(meta)?.shared_rules;
+  const at = useStore(langStore);
+  const cardWords = useMemo<CardWords>(
+    () => ({
+      untitled: Object.fromEntries((["link", "text", "image", "file"] as const).map((kind) => [kind, shared(rules?.notifications[untitledKey(kind)])])),
+      unavailable: rules?.content_unavailable,
+      video: !!shared(rules?.video?.reading),
+    }),
+    [rules, at],
+  );
+  const shown = useMemo(() => siftToday(list, search.words, cardWords), [list, search.words, cardWords]);
   const sifting = shown !== list;
   // The clock: the marks and the times of saving are read against the moment the list is drawn.
   const [beats, beat] = useState(0);

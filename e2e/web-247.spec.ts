@@ -17,8 +17,8 @@ const MIN = 60_000, HOUR = 60 * MIN;
 type Lang = "zh" | "en";
 
 const WORDS = {
-  zh: { head: (n: number) => `新的在前 · 共 ${n} 条`, found: (n: number, total: number) => `筛出 ${n} 条 · 共 ${total} 条`, search: "筛选", hint: "按标题、网站或概述筛", none: "没有对得上的。", clear: "清空", nothing: /今天还没有存入/ },
-  en: { head: (n: number) => `Newest first · ${n} item${n === 1 ? "" : "s"}`, found: (n: number, total: number) => `${n} of ${total}`, search: "Filter", hint: "Filter by title, site or summary", none: "Nothing matches.", clear: "Clear", nothing: /Nothing saved today yet/ },
+  zh: { head: (n: number) => `新的在前 · 共 ${n} 条`, found: (n: number, total: number) => `筛出 ${n} 条 · 共 ${total} 条`, search: "筛选", hint: "按标题、网站或概述筛", none: "这一页里没有对得上的。", clear: "清空", nothing: /今天还没有存入/ },
+  en: { head: (n: number) => `Newest first · ${n} item${n === 1 ? "" : "s"}`, found: (n: number, total: number) => `${n} of ${total}`, search: "Filter", hint: "Filter by title, site or summary", none: "Nothing on this page matches.", clear: "Clear", nothing: /Nothing saved today yet/ },
 } as const;
 
 /**
