@@ -15,7 +15,7 @@ import { WIDE, useFront, useLoad, useMedia, useWatch } from "../lib";
 import { go, useRoute } from "../router";
 import { partOf, usePart, wantedPart } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
-import { useLeftAsItWas } from "../today-back";
+import { enterCalendar, useLeftAsItWas } from "../today-back";
 import { todayGroups } from "../today-groups";
 import { markOf, todayList, withPending } from "../today-list";
 import { refresh } from "../session";
@@ -144,7 +144,7 @@ export function Today({ selected }: { selected?: string }) {
     <div class="page today" ref={pageBox}>
       <PageHead title={t("nav.today")} page="today">
         {cal.data && (
-          <a class="today-cal" href={calendarHref("today")} aria-label={t("calendar.open")}>
+          <a class="today-cal" href={calendarHref("today")} aria-label={t("calendar.open")} onClick={enterCalendar}>
             <CalendarDots cal={cal.data} size="faint" />
           </a>
         )}

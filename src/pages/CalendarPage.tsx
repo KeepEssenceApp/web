@@ -8,6 +8,7 @@ import { Loading, State, Stats, type DotKind } from "../components/ui";
 import { dayName, monthName, monthPieces, t } from "../i18n";
 import { errText, useLoad } from "../lib";
 import { refresh } from "../session";
+import { backFromCalendar, enterCalendar, toCalendar } from "../today-back";
 import { useStore } from "../store";
 import type { Calendar, DayMark } from "../types";
 import { DigestPage } from "./DigestPage";
@@ -71,8 +72,10 @@ export function CalendarPage({ month, wide = false, day, from = "notes" }: { mon
   // A day of this month that has come can be chosen; anything else in the address is ignored.
   const chosen = wide && c ? (c.days.find((d) => d.day === day && d.mark !== "future")?.day ?? null) : null;
   const page = (
-    <div class="page reading calendar-page">
-      <a class="link back" href={from === "today" ? "/" : "/notes"} data-testid="calendar-back">
+    // Every entry the calendar makes (a month turned to, a day chosen) is made by `toCalendar`: it carries on how far
+    // back Today is, for the way back below (web#237).
+    <div class="page reading calendar-page" onClick={enterCalendar}>
+      <a class="link back" href={from === "today" ? "/" : "/notes"} data-testid="calendar-back" onClick={from === "today" ? backFromCalendar : undefined}>
         ‹ {t(from === "today" ? "nav.today" : "nav.notes")}
       </a>
       {/* `data-month`: the month whose answer is shown. It is not set while the month in the address is awaited. */}
@@ -119,6 +122,7 @@ export function CalendarPage({ month, wide = false, day, from = "notes" }: { mon
       label={t("panel.day")}
       at={calendarHref(from, { month, day: chosen })}
       close={base}
+      go={toCalendar}
       list={page}
       panel={!c ? null : shown ? <DayPanel key={shown} cal={c} day={shown} close={closable ? base : null} /> : <MonthRest cal={c} />}
     />
@@ -180,7 +184,7 @@ function DayPanel({ cal, day, close }: { cal: Calendar; day: string; close: stri
   return (
     <div class="page panel-rest day-panel" data-testid="day-panel" data-day={day}>
       {close && (
-        <a class="link back" href={close} data-testid="panel-close">
+        <a class="link back" href={close} data-testid="panel-close" onClick={enterCalendar}>
           {t("common.close")}
         </a>
       )}
