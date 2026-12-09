@@ -100,7 +100,7 @@ describe("the line on what a question takes to the model service", () => {
     // One word for it in Chinese: "对话", not "问答" (web#260 c7562173968).
     for (const [key, text] of Object.entries(zh)) if (/^(ask|thread|chat)\./.test(key)) expect(text, key).not.toContain("问答");
     expect(en["ask.sent"]).toContain("this item");
-    expect(en["ask.sent"]).toContain("earlier questions and answers");
+    expect(en["ask.sent"]).toContain("the earlier turns of this conversation");
   });
 });
 

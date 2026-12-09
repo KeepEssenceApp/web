@@ -214,7 +214,7 @@ export const en: Record<keyof typeof zh, string> = {
   "ask.keep": "Save as a note",
   "ask.kept": "Saved as a note.",
   "ask.see_note": "See the note",
-  "ask.sent": "When you ask, this item (with its analysis and deep read), the earlier questions and answers on this page, your rules and preference note (if you have one), and excerpts from your related notes are sent to the model service.",
+  "ask.sent": "When you ask, this item (with its analysis and deep read), the earlier turns of this conversation, your rules and preference note (if you have one), and excerpts from your related notes are sent to the model service.",
   "ask.left": "{n} question{s:n} left today.",
   "ask.waiting": "The built-in assistant is reading this item…",
   "ask.stopped": "Stopped. This question has no answer.",

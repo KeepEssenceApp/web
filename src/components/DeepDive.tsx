@@ -30,11 +30,12 @@ export function DeepDive({ itemId, nowOnly, onClose, onQueued, onWent }: {
     const able = a.assistants.filter((x) => x.steps.includes("deep_dive"));
     // The deep read is done by the assistant chosen for it, and only while it still may.
     const reader = a.assistants.some((x) => x.id === s.roles.deep_read && x.steps.includes("deep_read"));
-    const canChat = item?.can_chat === true;
-    // Whether there is a conversation already decides the word on the choice; unread, it is the word for a first time.
-    const thread = canChat ? await api.itemThread(itemId).catch(() => null) : null;
-    return { able, reader, canChat, askWord: entryWord(thread), preferred: s.roles.deep_dive ?? null };
+    return { able, reader, canChat: item?.can_chat === true, preferred: s.roles.deep_dive ?? null };
   }, []);
+  // Whether there is a conversation already decides the word on the choice. It is read apart from the choices, which do
+  // not wait for it: until it is read (and when it cannot be), the word is the one for a first time.
+  const canChat = data?.canChat === true;
+  const chatted = useLoad(async () => (canChat ? api.itemThread(itemId).catch(() => null) : null), [itemId, canChat]);
   const [picked, setPicked] = useState<string | null>(null);
   const [entry, setEntry] = useState<DeepDiveEntry | null>(null);
   const [busy, setBusy] = useState(false);
@@ -117,7 +118,7 @@ export function DeepDive({ itemId, nowOnly, onClose, onQueued, onWent }: {
           {data.canChat && (
             <div class="choice">
               <button class="btn" type="button" disabled={busy} onClick={askHere} data-testid="dive-ask">
-                {t(data.askWord)}
+                {t(entryWord(chatted.data))}
               </button>
               <p class="quiet small">{t("dive.ask_hint")}</p>
             </div>

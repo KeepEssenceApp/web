@@ -549,6 +549,38 @@ test("whether there is a conversation cannot be read (the read fails): the way i
   await expect(answers(page)).toHaveCount(1);
 });
 
+for (const lang of ["zh", "en"] as const) {
+  test(`the way in does not wait for the read that says whether there is a conversation (${lang}): it is there with the item and with the choices, and the word changes when the read answers`, async ({ page }) => {
+    await pickLang(page, lang);
+    await signIn(page, "/item/it_worth/chat");
+    await ask(page, Q1);
+    await expect(answers(page)).toHaveCount(1);
+    // The read is held from here until it is let go.
+    let letGo = () => {};
+    const held = new Promise<void>((done) => (letGo = done));
+    let reads = 0;
+    await page.route("**/v1/items/it_worth/thread", async (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      reads++;
+      await held;
+      await route.continue();
+    });
+    await page.goto("/item/it_worth");
+    await expect(page.locator("body")).toContainText(TITLE);
+    await expect(page.getByTestId("chat-open")).toHaveText(ENTRY[lang].first);
+    await page.locator(".actions button", { hasText: lang === "zh" ? "深挖" : "Deep dive" }).click();
+    await expect(page.getByRole("dialog").getByTestId("dive-ask")).toHaveText(ENTRY[lang].first);
+    await expect(page.getByRole("dialog").getByTestId("queue-hint")).toBeVisible();
+    await expect.poll(() => reads).toBe(2);
+    letGo();
+    await expect(page.getByRole("dialog").getByTestId("dive-ask")).toHaveText(ENTRY[lang].again);
+    await page.getByRole("dialog").getByTestId("dive-ask").click();
+    await expect(answers(page)).toHaveCount(1);
+    await page.getByTestId("ask-back").click();
+    await expect(page.getByTestId("chat-open")).toHaveText(ENTRY[lang].again);
+  });
+}
+
 test("'New conversation' stands apart from the sentences above it: an empty line between them, and none within the sentences", async ({ page, request }) => {
   await signIn(page, "/item/it_worth/chat");
   await hook(request, { asked: 45 });
