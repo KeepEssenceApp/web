@@ -1,0 +1,581 @@
+import type { ComponentChildren } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { ApiError, api } from "../api";
+import { Loading } from "../components/ui";
+import { t } from "../i18n";
+import { errText, useLoad } from "../lib";
+import { Markdown } from "../markdown";
+import { meta, refresh } from "../session";
+import { useStore } from "../store";
+import { hasCaughtUp, holds, readSentence, shownTurns, type InFlight } from "../thread-turns";
+import type { ItemThread, ThreadTurn } from "../types";
+
+/**
+ * How far the end of the turns lies below what is seen of the transcript (negative: it is in sight, or above). The small
+ * print under the turns does not count: following the conversation means keeping the newest turn's end in sight.
+ */
+function belowLatest(el: HTMLElement): number {
+  const after = el.querySelector<HTMLElement>(".chat-after");
+  if (!after) return el.scrollHeight - el.clientHeight - el.scrollTop;
+  return after.getBoundingClientRect().top - el.getBoundingClientRect().bottom;
+}
+/** Brings the end of the newest turn to the bottom of what is seen. */
+function toLatest(el: HTMLElement) {
+  el.scrollTop = Math.max(0, el.scrollTop + belowLatest(el));
+}
+
+/** How often the page asks what came of a question it is waiting for. */
+const POLL_MS = 1000;
+
+const isGone = (err: unknown) => err instanceof ApiError && err.status === 404;
+
+/**
+ * The conversation about one item with the built-in assistant, on a screen of its own: entered from the item (its page,
+ * or "Deep dive"), held under the item's address. It is not an entry: nothing lists conversations across items. The core
+ * keeps the conversation; nothing of it is kept in this browser.
+ */
+export function ItemThreadPage({ id }: { id: string }) {
+  const item = useLoad(() => api.item(id), [id]);
+  // The way in is there only when the core says the conversation is on (`can_chat` true; absent counts as false).
+  if (item.data?.can_chat === true) return <Chat id={id} />;
+  if (item.status === 404) return <Gone />;
+  return (
+    <Frame id={id} title={item.data?.title}>
+      {item.data ? <p class="quiet" role="status" data-testid="ask-unavailable">{t("ask.cannot")}</p> : <Loading error={item.error} />}
+    </Frame>
+  );
+}
+
+/** The screen without a conversation on it: the way back to the item, and one sentence. */
+function Frame({ id, title, children }: { id: string; title?: string; children: ComponentChildren }) {
+  return (
+    <main class="item-chat" aria-label={t("thread.open")} data-testid="ask">
+      <header class="chat-header">
+        <div class="chat-inner">
+          <a class="chat-back" href={`/item/${encodeURIComponent(id)}`} data-testid="ask-back">{t("thread.back")}</a>
+          <h1>{title ?? t("thread.open")}</h1>
+        </div>
+      </header>
+      <div class="chat-scroll">
+        <div class="chat-inner chat-transcript">{children}</div>
+      </div>
+    </main>
+  );
+}
+
+/**
+ * The item is not there any more (the core's 404, from whichever request): the page's own sentence in the ordinary colour,
+ * since it is nobody's mistake, and the way to Today. Not back to the item, which is gone.
+ */
+function Gone({ title }: { title?: string }) {
+  return (
+    <main class="item-chat" aria-label={t("thread.open")} data-testid="ask">
+      <header class="chat-header">
+        <div class="chat-inner">
+          <a class="chat-back" href="/" data-testid="ask-back">{t("thread.gone_back")}</a>
+          {title && <h1>{title}</h1>}
+        </div>
+      </header>
+      <div class="chat-scroll">
+        <div class="chat-inner chat-transcript">
+          <p class="sentence" role="status" data-testid="ask-gone">{t("thread.gone")}</p>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+/**
+ * A question is shown as waiting the moment it is sent: the core answers when the answer is there. Meanwhile the page
+ * asks now and then what came of it, so a page reloaded in the middle of an answer, or a request whose answer was lost
+ * on the way, still ends with the answer.
+ *
+ * What came of a question is read from the conversation the core returns, never from the 200 alone. An answer the core
+ * refuses (409) says only that the conversation is not as the page thought: the page reads it again and shows what is
+ * there. 404, from whichever request, says the item is gone, and the page says that and nothing else.
+ */
+function Chat({ id }: { id: string }) {
+  const limits = useStore(meta)?.limits;
+  const maxQuestion = Number(limits?.ask_question_max_chars) || 2000;
+  const [thread, setThread] = useState<ItemThread | null>(null);
+  const [loadFail, setLoadFail] = useState<string | null>(null);
+  // The item is gone (the core's 404): the page says that and nothing else.
+  const [gone, setGone] = useState(false);
+  const [again, setAgain] = useState(0);
+  const [draft, setDraft] = useState("");
+  const [fail, setFail] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  // The question on its way, for the page (state) and for the answers that come back later (ref).
+  const [sending, setSending] = useState<InFlight | null>(null);
+  const flying = useRef<InFlight | null>(null);
+  // A question that did not get through: it goes again under the same id, so it is recorded once however often it is sent.
+  const unsent = useRef<InFlight | null>(null);
+  // Which conversation is on the page: what comes back from before a new conversation is dropped.
+  const view = useRef(0);
+  const alive = useRef(true);
+  useEffect(() => () => void (alive.current = false), []);
+  const page = useRef<HTMLElement>(null);
+  const transcript = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const follow = useRef(true);
+  // Following is left only by the reader's own scrolling: a wheel, a touch, a key, or the scroll bar dragged. While one of
+  // those is at work (and for a moment after it, as a touch glides on) the scroll position says whether the reader is
+  // still at the newest turn. What the page scrolls itself, and content that grows, never counts as the reader going up.
+  const byHand = useRef(false);
+  const handOver = useRef(0);
+  const hand = () => {
+    byHand.current = true;
+    clearTimeout(handOver.current);
+    handOver.current = window.setTimeout(() => (byHand.current = false), 400);
+  };
+  /** The reader asked (or asked again): back to following, whatever they were reading. */
+  const followAgain = () => {
+    follow.current = true;
+    byHand.current = false;
+    clearTimeout(handOver.current);
+  };
+  useEffect(() => {
+    // Keys that move a page. They reach the window wherever the keyboard is; in the box they move the caret and scroll nothing.
+    const keys = (ev: KeyboardEvent) => {
+      if (["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "].includes(ev.key)) hand();
+    };
+    window.addEventListener("keydown", keys);
+    return () => {
+      window.removeEventListener("keydown", keys);
+      clearTimeout(handOver.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    // Safari's visual viewport shrinks and can shift when its keyboard opens.
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const reposition = () => {
+      if (!page.current) return;
+      page.current.style.height = `${viewport.height}px`;
+      page.current.style.top = `${viewport.offsetTop}px`;
+      const el = transcript.current;
+      if (el && follow.current) toLatest(el);
+    };
+    reposition();
+    viewport.addEventListener("resize", reposition);
+    viewport.addEventListener("scroll", reposition);
+    return () => {
+      viewport.removeEventListener("resize", reposition);
+      viewport.removeEventListener("scroll", reposition);
+    };
+  }, []);
+
+  const fly = (f: InFlight | null) => {
+    flying.current = f;
+    if (alive.current) setSending(f);
+  };
+  const landed = (f: InFlight) => {
+    if (flying.current === f) fly(null);
+  };
+  const here = (mine: number) => alive.current && mine === view.current;
+  /** What the core says the conversation is now: shown, unless it is from before a new conversation or does not yet know of the question on its way. */
+  const put = (next: ItemThread, mine: number) => {
+    if (!here(mine) || !hasCaughtUp(next.turns, flying.current)) return;
+    setThread(next);
+  };
+  /** The item is gone: nothing that was on its way matters any more, and nothing else is said. */
+  const itemGone = (mine: number) => {
+    if (!here(mine)) return;
+    view.current++;
+    fly(null);
+    unsent.current = null;
+    setFail(null);
+    setConfirming(false);
+    setGone(true);
+  };
+  /**
+   * A request about the conversation failed. Whatever the core said, what is true now is read from the conversation
+   * itself: read again and shown. Gone on the way (the failure itself, or the reading): the page says only that. Returns
+   * the conversation as read, or null when it could not be read or the item is gone.
+   */
+  const reread = async (err: unknown, mine: number, flight?: InFlight): Promise<ItemThread | null> => {
+    if (isGone(err)) {
+      if (flight) landed(flight);
+      itemGone(mine);
+      return null;
+    }
+    let now: ItemThread | null = null;
+    try {
+      now = await api.itemThread(id);
+    } catch (readErr) {
+      if (isGone(readErr)) {
+        if (flight) landed(flight);
+        itemGone(mine);
+        return null;
+      }
+    }
+    if (flight) landed(flight);
+    if (now) put(now, mine);
+    return now;
+  };
+  const say = (err: unknown, mine: number) => {
+    if (here(mine)) setFail(errText(err));
+  };
+  /** The core refused because the conversation is not as the page thought (409): its sentence is shown beside what was read again. */
+  const refused = (err: unknown) => err instanceof ApiError && err.status === 409;
+
+  useEffect(() => {
+    const mine = ++view.current;
+    setThread(null);
+    setLoadFail(null);
+    api.itemThread(id).then(
+      (next) => put(next, mine),
+      (err) => {
+        if (!here(mine)) return;
+        if (isGone(err)) itemGone(mine);
+        else setLoadFail(errText(err));
+      },
+    );
+  }, [id, again]);
+
+  const turns = shownTurns(thread?.turns ?? [], sending);
+  const last = turns.at(-1);
+  const pending = turns.some((x) => x.status === "pending");
+
+  // While an answer is awaited, ask what came of it. A failed read is asked again at the next turn of the clock; the
+  // item gone meanwhile ends the wait.
+  useEffect(() => {
+    if (!thread || !pending) return;
+    const mine = view.current;
+    let over = false;
+    let timer = 0;
+    const next = () => {
+      timer = window.setTimeout(async () => {
+        try {
+          const now = await api.itemThread(id);
+          if (!over) put(now, mine);
+        } catch (err) {
+          if (!over && isGone(err)) return itemGone(mine);
+        }
+        if (!over) next();
+      }, POLL_MS);
+    };
+    next();
+    return () => {
+      over = true;
+      clearTimeout(timer);
+    };
+  }, [id, pending, thread === null]);
+
+  // The newest turn stays in sight while the reader has not scrolled away from it.
+  useEffect(() => {
+    const el = transcript.current;
+    if (el && follow.current) toLatest(el);
+  }, [last?.id, last?.status, turns.length]);
+
+  async function ask(ev?: Event) {
+    ev?.preventDefault();
+    const question = draft.trim();
+    if (!question || !thread || thread.unavailable || pending || flying.current) return;
+    const mine = view.current;
+    const after = thread.turns.at(-1)?.id ?? null;
+    const before = unsent.current;
+    const flight: InFlight = before && before.question === question && before.after === after ? before : { turn_id: crypto.randomUUID(), attempt: 1, question, after };
+    unsent.current = null;
+    fly(flight);
+    setDraft("");
+    setFail(null);
+    setConfirming(false);
+    followAgain();
+    // The box keeps the keyboard, so the next question can be typed while this one is answered.
+    box.current?.focus({ preventScroll: true });
+    const back = () => {
+      if (here(mine)) setDraft((d) => d || question);
+    };
+    try {
+      const next = await api.sendThreadQuestion(id, { turn_id: flight.turn_id, after, question });
+      landed(flight);
+      put(next, mine);
+      // Answered 200 and the question is not in what came back: the conversation was started anew elsewhere meanwhile.
+      // What came back is shown as it is, nothing is said, and the question is the user's again.
+      if (!holds(next.turns, flight)) back();
+    } catch (err) {
+      const now = await reread(err, mine, flight);
+      if (!here(mine)) return;
+      // Refused (409): what was read again is on the page, with the core's sentence; a question that is not in it is the user's again.
+      if (refused(err)) {
+        if (!now || !holds(now.turns, flight)) back();
+        return say(err, mine);
+      }
+      // It is there after all (the answer to the request was lost on the way): the conversation shows what came of it.
+      if (now && holds(now.turns, flight)) return;
+      // It is not: the question goes back into the box, to be asked again as it is.
+      unsent.current = flight;
+      back();
+      say(err, mine);
+    }
+  }
+
+  /** The last question again, when it failed or was stopped. It waits as a question does. */
+  async function retry(turn: ThreadTurn) {
+    if (!thread || pending || flying.current || busy !== null) return;
+    const mine = view.current;
+    const flight: InFlight = { turn_id: turn.id, attempt: turn.attempt + 1, question: turn.question, after: null };
+    fly(flight);
+    setFail(null);
+    setConfirming(false);
+    followAgain();
+    try {
+      const next = await api.updateThreadTurn(id, turn, "retry");
+      landed(flight);
+      put(next, mine);
+    } catch (err) {
+      const now = await reread(err, mine, flight);
+      if (!here(mine)) return;
+      if (refused(err) || !now || !holds(now.turns, flight)) say(err, mine);
+    }
+  }
+
+  /** The user keeps one answer: it becomes a note of this item, signed by the assistant that answered. */
+  async function keep(turn: ThreadTurn) {
+    if (busy !== null) return;
+    const mine = view.current;
+    setBusy(`keep:${turn.id}`);
+    setFail(null);
+    try {
+      put(await api.updateThreadTurn(id, turn, "keep"), mine);
+      // A note that came back takes the item out of the deep-dive queue: the lists follow.
+      refresh.set((n) => n + 1);
+    } catch (err) {
+      await reread(err, mine);
+      say(err, mine);
+    }
+    if (alive.current) setBusy(null);
+  }
+
+  /** A new conversation, after the user said so: this one is deleted, with a question that is still being answered. */
+  async function startNew() {
+    if (busy !== null) return;
+    const mine = view.current;
+    setBusy("new");
+    setFail(null);
+    try {
+      const next = await api.clearThread(id);
+      if (!here(mine)) return;
+      // Nothing that was asked before this may show again: an answer still on its way belongs to what was cleared.
+      view.current++;
+      fly(null);
+      unsent.current = null;
+      setThread(next);
+      setConfirming(false);
+    } catch (err) {
+      await reread(err, mine);
+      say(err, mine);
+    } finally {
+      if (alive.current) setBusy(null);
+    }
+  }
+
+  if (gone) return <Gone title={thread?.title} />;
+
+  const open = !!thread && !thread.unavailable;
+  const lastAnswered = turns.filter((x) => x.status === "answered" && x.answer).at(-1);
+  const left = lastAnswered?.answer?.left_today;
+
+  return (
+    <main class="item-chat" ref={page} aria-label={t("thread.open")} data-testid="ask">
+      <header class="chat-header">
+        <div class="chat-inner">
+          <a class="chat-back" href={`/item/${encodeURIComponent(id)}`} data-testid="ask-back">{t("thread.back")}</a>
+          <h1>{thread?.title ?? t("thread.open")}</h1>
+          {thread?.url && /^https?:\/\//i.test(thread.url) && (
+            <div class="chat-context small">
+              <a class="link" href={thread.url} target="_blank" rel="noopener noreferrer">{thread.site || t("action.original")}</a>
+            </div>
+          )}
+        </div>
+      </header>
+      <div
+        class="chat-scroll"
+        ref={transcript}
+        onWheel={hand}
+        onTouchStart={hand}
+        onTouchMove={hand}
+        // The scroll bar belongs to the box itself: a press that lands on the box and on nothing inside it is a press on the bar.
+        onPointerDown={(ev) => {
+          if (ev.target === ev.currentTarget) hand();
+        }}
+        onScroll={(ev) => {
+          if (!byHand.current) return;
+          hand();
+          follow.current = belowLatest(ev.currentTarget) < 80;
+        }}
+      >
+        <div class="chat-inner chat-transcript">
+          {!thread ? (
+            <>
+              <Loading error={loadFail} />
+              {loadFail && (
+                <div>
+                  <button class="btn quiet small" type="button" onClick={() => setAgain((n) => n + 1)} data-testid="ask-load-again">
+                    {t("ask.load_again")}
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              {thread.unavailable && (
+                <p class="quiet" role="status" data-testid="ask-unavailable">
+                  {thread.unavailable === "off" ? t("ask.cannot") : t(`ask.unavailable.${thread.unavailable}`)}
+                </p>
+              )}
+              {open && !thread.original_available && <p class="quiet small" data-testid="ask-no-original">{t("ask.no_original")}</p>}
+              {turns.length === 0 && open && (
+                <div class="chat-opening">
+                  <p>{t("thread.opening")}</p>
+                  <button
+                    class="btn quiet"
+                    type="button"
+                    onClick={() => {
+                      unsent.current = null;
+                      setDraft(t("thread.suggested"));
+                      box.current?.focus({ preventScroll: true });
+                    }}
+                  >
+                    {t("thread.suggested")}
+                  </button>
+                </div>
+              )}
+              <ol class="ask-turns" data-testid="ask-turns">
+                {turns.map((x) => (
+                  <li class="ask-turn" key={x.id} data-turn={x.status}>
+                    <p class="chat-question" data-testid="ask-question">
+                      <span class="visually-hidden">{t("ask.you")} </span>
+                      {x.question}
+                    </p>
+                    {x.answer ? (
+                      <div class="chat-reply">
+                        <div class="ask-answer" data-testid="ask-answer">
+                          {/* The answer is made from a page the user saved: what it says is shown, a link in it cannot be pressed. */}
+                          <Markdown text={x.answer.answer} links={false} />
+                        </div>
+                        <p class="quiet small" data-testid="ask-read">
+                          {t("ask.signed", { name: x.answer.assistant.name })} · {readSentence(x.answer.read, t)}
+                        </p>
+                        {x.note_id ? (
+                          <span class="small" data-testid="ask-kept">
+                            {t("ask.kept")}{" "}
+                            <a class="link" href={`/notes/${x.note_id}`}>
+                              {t("ask.see_note")}
+                            </a>
+                          </span>
+                        ) : (
+                          <button class="link small" type="button" disabled={busy !== null} aria-busy={busy === `keep:${x.id}`} onClick={() => keep(x)} data-testid="ask-keep">
+                            {t("ask.keep")}
+                          </button>
+                        )}
+                      </div>
+                    ) : x.status === "pending" ? (
+                      <p class="quiet chat-reply" role="status" data-testid="ask-waiting">
+                        {t("ask.waiting")}
+                      </p>
+                    ) : (
+                      <div class="chat-reply" data-testid="ask-failed">
+                        {/* Why there is no answer is the core's to say (`failure`): the page writes no sentence of its own for it. */}
+                        {(x.status === "stopped" || x.failure) && (
+                          <p class="quiet small" role="status" data-testid="ask-failure">
+                            {x.status === "stopped" ? t("ask.stopped") : x.failure}
+                          </p>
+                        )}
+                        {/* Only the last question can be asked again: the conversation goes on from where it stands. */}
+                        {x === last && open && (
+                          <button class="link" type="button" disabled={busy !== null} onClick={() => retry(x)} data-testid="ask-retry">
+                            {t("ask.retry")}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ol>
+              {/* Under the turns, and scrolled with them: what a question takes with it to the model service (said before the
+                  first question, on a page with no turn yet), how many are left today, and starting a new conversation. */}
+              <div class="chat-after" data-testid="ask-after">
+                <div class="chat-more">
+                  {open && (
+                    <p class="quiet small" id="ask-sent" data-testid="ask-sent">
+                      {t("ask.sent")}
+                    </p>
+                  )}
+                  {open && typeof left === "number" && left <= 10 && (
+                    <p class="quiet small" data-testid="ask-left">
+                      {t("ask.left", { n: left })}
+                    </p>
+                  )}
+                  {/* A new conversation deletes this one, so it asks first. */}
+                  {turns.length > 0 && !confirming && (
+                    <button class="link small" type="button" disabled={busy !== null} onClick={() => setConfirming(true)} data-testid="ask-new">
+                      {t("ask.new")}
+                    </button>
+                  )}
+                </div>
+                {confirming && (
+                  <div class="confirm" role="alertdialog" aria-label={t("ask.new")} data-testid="ask-new-confirm">
+                    <p class="bad small">{t("ask.new_confirm")}</p>
+                    <div class="row">
+                      <button class="btn danger small" type="button" disabled={busy !== null} aria-busy={busy === "new"} onClick={startNew} data-testid="ask-new-yes">
+                        {t("ask.new_yes")}
+                      </button>
+                      <button class="btn quiet small" type="button" disabled={busy !== null} onClick={() => setConfirming(false)} data-testid="ask-new-no">
+                        {t("common.cancel")}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+      <footer class="chat-composer">
+        <div class="chat-inner">
+          {fail && (
+            <p class="bad small" role="alert" data-testid="ask-fail">
+              {fail}
+            </p>
+          )}
+          {open && (
+            <>
+              <form class="ask-form" onSubmit={ask}>
+                <textarea
+                  ref={box}
+                  rows={2}
+                  maxLength={maxQuestion}
+                  value={draft}
+                  placeholder={t("ask.placeholder")}
+                  aria-label={t("ask.placeholder")}
+                  aria-describedby="ask-sent chat-kept"
+                  data-testid="ask-box"
+                  onInput={(ev) => {
+                    setDraft(ev.currentTarget.value);
+                    setFail(null);
+                  }}
+                  onKeyDown={(ev) => {
+                    // Enter is a new line, as in any text box; with Ctrl or ⌘ it sends.
+                    if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) ask(ev);
+                  }}
+                />
+                {/* One question at a time: the next can be typed while the answer is awaited, and sent once it is there. */}
+                <button class="btn" type="submit" disabled={!draft.trim() || pending} data-testid="ask-send">
+                  {t("thread.send")}
+                </button>
+              </form>
+              {/* Right under the box, always there while a question can be asked: where this conversation is kept. */}
+              <p class="chat-kept" id="chat-kept" data-testid="chat-kept">
+                {t("chat.kept")}
+              </p>
+            </>
+          )}
+        </div>
+      </footer>
+    </main>
+  );
+}

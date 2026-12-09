@@ -144,6 +144,16 @@ export const api = {
   today: (): Promise<T.Item[]> =>
     allItems((cursor) => json<ItemsPage>(`/v1/items${q({ state: "today", limit: ITEM_PAGE, cursor })}`)),
   item: (id: string) => json<T.ItemDetail>(`/v1/items/${e(id)}`),
+  /** The conversation about an item with the built-in assistant, as the core keeps it. */
+  itemThread: (id: string) => json<T.ItemThread>(`/v1/items/${e(id)}/thread`),
+  /** The next question of that conversation. The core answers when the answer is there, so this can take as long as the answer does. */
+  sendThreadQuestion: (id: string, body: { turn_id: string; after: string | null; question: string }) =>
+    json<T.ItemThread>(`/v1/items/${e(id)}/thread`, { method: "POST", body }),
+  /** Ask a failed or stopped last question again (waits as a question does), or keep an answer as a note. */
+  updateThreadTurn: (id: string, turn: Pick<T.ThreadTurn, "id" | "attempt">, action: "retry" | "keep") =>
+    json<T.ItemThread>(`/v1/items/${e(id)}/thread/${e(turn.id)}`, { method: "POST", body: { action, attempt: turn.attempt } }),
+  /** A new conversation: the one about this item is deleted. Notes kept from it stay. */
+  clearThread: (id: string) => json<T.ItemThread>(`/v1/items/${e(id)}/thread`, { method: "DELETE" }),
   updateItem: (id: string, body: { expiry_days?: number; dispatch_to?: string }) =>
     json<T.ItemDetail>(`/v1/items/${e(id)}`, { method: "PATCH", body }),
   deleteItem: (id: string) => json<void>(`/v1/items/${e(id)}`, { method: "DELETE" }),

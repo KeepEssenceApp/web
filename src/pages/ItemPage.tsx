@@ -12,6 +12,7 @@ import { go } from "../router";
 import { canManage, meta, refresh, session } from "../session";
 import { useStore } from "../store";
 import { backToToday } from "../today-back";
+import { entryWord } from "../thread-turns";
 import type { ItemDetail } from "../types";
 
 const DAY = 86400000;
@@ -82,6 +83,10 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
   const manage = canManage();
   const extra = useLoad(async () => (manage ? Promise.all([api.assistants(), api.settings()]) : null), [manage]);
   const asset = useLoad(async () => (item.data?.asset_id ? api.asset(item.data.asset_id) : null), [item.data?.asset_id]);
+  // Whether this item has a conversation already: it only decides the word on the way in ("continue" or the word for a
+  // first time), so it is read only where the way in is shown, and a read that fails leaves the word for a first time.
+  const chatOn = item.data?.can_chat === true;
+  const chatted = useLoad(async () => (chatOn ? api.itemThread(id).catch(() => null) : null), [id, chatOn]);
   const [sheet, setSheet] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, run] = useBusy();
@@ -220,6 +225,16 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
           {videoLine && <p class="quiet small" data-testid="video-state">{videoLine}</p>}
         </section>
 
+        {/* The conversation about this item, under its reading: it opens on its own full screen and is found again there. Only
+            when the core says the conversation is on (`can_chat` true; false or absent: no way in, and nothing in its place). */}
+        {it.can_chat === true && (
+          <div>
+            <a class="btn" href={`/item/${encodeURIComponent(id)}/chat`} data-testid="chat-open">
+              {t(entryWord(chatted.data))}
+            </a>
+          </div>
+        )}
+
         {/* The original, on request: shut when there is a reading to start from, open when there is nothing else to read yet. */}
         <details class="original" open={original.current.open} aria-label={t("action.original")}>
           <summary>{t("action.original")}</summary>
@@ -354,7 +369,7 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
           </div>
         )}
       </article>
-      {sheet && <DeepDive itemId={id} onClose={() => setSheet(false)} onQueued={() => act.queued(id, was)} />}
+      {sheet && <DeepDive itemId={id} chat={{ can: chatOn, thread: chatted.data }} onClose={() => setSheet(false)} onQueued={() => act.queued(id, was)} />}
     </div>
   );
 }
