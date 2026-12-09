@@ -220,6 +220,16 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
           {videoLine && <p class="quiet small" data-testid="video-state">{videoLine}</p>}
         </section>
 
+        {/* The conversation about this item, under its reading: it opens on its own full screen and is found again there. Only
+            when the core says the conversation is on (`can_chat` true; false or absent: no way in, and nothing in its place). */}
+        {it.can_chat === true && (
+          <div>
+            <a class="btn" href={`/item/${encodeURIComponent(id)}/chat`} data-testid="chat-open">
+              {t("thread.open")}
+            </a>
+          </div>
+        )}
+
         {/* The original, on request: shut when there is a reading to start from, open when there is nothing else to read yet. */}
         <details class="original" open={original.current.open} aria-label={t("action.original")}>
           <summary>{t("action.original")}</summary>

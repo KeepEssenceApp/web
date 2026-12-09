@@ -1,0 +1,590 @@
+// project#8: the conversation about one item with the built-in assistant, on its own full screen, entered from the item.
+// The core keeps it (contract v1.14.0: `getItemThread`, `sendItemThreadQuestion`, `updateItemThreadTurn`,
+// `clearItemThread`); nothing of it is kept in this browser. The answers come from the fake core (made up from the item,
+// never a model): what is checked is what the page sends, shows, finds again and clears, and how it reads what the core
+// answers (what came of a question is read from the conversation, 409 is read again, 404 is "this item is gone").
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { credentialOf, FAKE, reset, signIn, state } from "./helpers";
+
+test.skip(!FAKE, "these rely on the fake's seed and hooks");
+
+type Lang = "zh" | "en";
+const pickLang = (page: Page, lang: Lang) => page.addInitScript((l) => localStorage.setItem("ke.lang", l), lang);
+
+const Q1 = "这个结论根据原文哪一段？";
+const Q2 = "它适用于我之前说的小团队场景吗？";
+const Q3 = "沿用刚才的顺序，再核对一遍。";
+const TITLE = "租约与认领：一份活怎么只归一个人";
+// The words user experience settled (project#8 c7560043180), as they are.
+const KEPT = {
+  zh: "对话存在 KeepEssence 里，下次打开这一条可以接着聊。",
+  en: "This conversation is kept in KeepEssence. Open this item again to pick it up where you left off.",
+};
+const CONFIRM = {
+  zh: "清掉关于这一条的对话？已经存成笔记的不受影响。",
+  en: "Clear the conversation about this item? Notes you saved are not affected.",
+};
+const DATA_OUT = {
+  zh: "里面没有：已经删除的条目、文件本身的内容，和你在条目里跟助手的对话。文件只列出名称、类型和大小，要到它所在的条目里单独下载。对话里想留的回答，先存成笔记，笔记在下载里。",
+  en: "It does not hold items that were already deleted, the contents of files, or your conversations with the assistant on an item. Files are listed by name, type and size; each one is downloaded separately from its own item. To keep an answer from a conversation, save it as a note first; notes are in the download.",
+};
+const DELETE_WHAT = {
+  zh: "这会删除你的账户和里面的一切：条目、解读、每日摘要、笔记、和助手的对话、文件、设备和助手。删除后不能恢复。",
+  en: "This deletes your account and everything in it: items, analyses, daily digests, notes, conversations with the assistant, files, devices and assistants. It cannot be undone.",
+};
+// What a question takes with it to the model service: unchanged words, now under the turns.
+const SENT_ZH = "提问时，这一条（连同它的解读和精读）、本页前几轮问答、你的规则和偏好说明（有的话）、有关笔记的摘录会发送给模型服务。";
+// The core's own sentences (the fake says them as core `main` does): the page shows them and writes none in their place.
+const NO_REPLY = { zh: "这次没答上来。", en: "No answer came this time." };
+const MOVED = "这段对话刚刚有了新的内容，看过最新的再问。";
+const NOT_FOUND = "没有这样东西。";
+
+async function ask(page: Page, question: string) {
+  await page.getByTestId("ask-box").fill(question);
+  await page.getByTestId("ask-send").click();
+}
+const answers = (page: Page) => page.getByTestId("ask-answer");
+const questions = (page: Page) => page.getByTestId("ask-question");
+const hook = (request: APIRequestContext, data: Record<string, unknown>) => request.post("/__test/thread", { data });
+const slow = (request: APIRequestContext, ms: number) => hook(request, { answer_ms: ms });
+const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+/** Everything this browser keeps: the three stores a page can write to. */
+const stored = (page: Page) =>
+  page.evaluate(async () => ({
+    local: JSON.stringify(Object.entries(localStorage)),
+    session: JSON.stringify(Object.entries(sessionStorage)),
+    databases: (await indexedDB.databases()).map((d) => d.name ?? ""),
+  }));
+/** A call to the core as this device, from outside the page (another tab, another device of the account). */
+async function elsewhere(page: Page, method: "POST" | "DELETE", path: string, data?: unknown) {
+  const res = await page.request.fetch(path, { method, headers: { Authorization: `Bearer ${await credentialOf(page)}`, "Accept-Language": "zh" }, data });
+  expect(res.ok(), `${method} ${path}`).toBe(true);
+  return res.json();
+}
+/** The page that says the item is gone: its sentence and the way back, and nothing to ask with. */
+async function isGonePage(page: Page) {
+  await expect(page.getByTestId("ask-gone")).toHaveText(NOT_FOUND);
+  await expect(page.getByTestId("ask-back")).toBeVisible();
+  for (const id of ["ask-box", "ask-send", "ask-fail", "ask-question", "ask-answer", "ask-waiting", "chat-kept", "ask-new"]) await expect(page.getByTestId(id)).toHaveCount(0);
+}
+
+test.beforeEach(async ({ request }) => reset(request));
+
+test("from the item, the conversation opens on its own screen; two questions, a reload, and the third goes on; back through the item it is still there", async ({ page, request }) => {
+  const paths: string[] = [];
+  page.on("request", (r) => paths.push(new URL(r.url()).pathname));
+  await signIn(page, "/item/it_worth");
+  // The way in is on the item's page, under its reading and above the original.
+  const [read, open, original] = await Promise.all([".read", '[data-testid="chat-open"]', ".original"].map(async (s) => (await page.locator(s).boundingBox())!.y));
+  expect(read).toBeLessThan(open);
+  expect(open).toBeLessThan(original);
+  await page.getByTestId("chat-open").click();
+  await expect(page).toHaveURL(/\/item\/it_worth\/chat$/);
+  const chat = page.getByTestId("ask");
+  // Which item, and the way back to the item.
+  await expect(chat.getByRole("heading", { level: 1 })).toHaveText(TITLE);
+  await expect(page.getByTestId("ask-back")).toHaveAttribute("href", "/item/it_worth");
+  // Nothing takes the keyboard on arrival (B5), and nothing can be sent yet.
+  await expect(page.getByTestId("ask-box")).toBeVisible();
+  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("TEXTAREA");
+  await expect(page.getByTestId("ask-send")).toBeDisabled();
+  // Nothing was asked by opening the conversation.
+  expect((await state(request)).thread_requests).toEqual([]);
+
+  await ask(page, Q1);
+  await expect(answers(page)).toHaveCount(1);
+  await expect(answers(page).first()).toContainText("第 1 问的回答");
+  await expect(answers(page).first()).toContainText("原文里的这一句：「");
+  await expect(questions(page).first()).toContainText(Q1);
+  // Who answered and what it was given: the item, its analysis, the user's own rules.
+  await expect(page.getByTestId("ask-read").first()).toHaveText("内置助手 回答 · 它读了这一条、它的解读、你的规则。");
+  await expect(page.getByTestId("ask-box")).toHaveValue("");
+  await ask(page, Q2);
+  await expect(answers(page)).toHaveCount(2);
+  await expect(answers(page).nth(1)).toContainText("第 2 问的回答");
+
+  // A reload: both are there, in order, and the third question goes on from them.
+  await page.reload();
+  await expect(answers(page)).toHaveCount(2);
+  await expect(questions(page)).toHaveText([new RegExp(Q1), new RegExp(Q2)]);
+  await ask(page, Q3);
+  await expect(answers(page)).toHaveCount(3);
+  await expect(answers(page).nth(2)).toContainText("第 3 问的回答");
+  // The core has the conversation: each question names the turn it follows.
+  const s = await state(request);
+  expect(s.thread_requests.map((r: { question: string; earlier: number }) => [r.question, r.earlier])).toEqual([[Q1, 0], [Q2, 1], [Q3, 2]]);
+  expect(s.thread_requests[0].after).toBe(null);
+  expect(s.thread_requests[2].after).toBe(s.thread_requests[1].turn_id);
+
+  // Away to Today and back the ordinary way, through the item: all three are still there.
+  await page.goto("/");
+  await page.goto("/item/it_worth");
+  await page.getByTestId("chat-open").click();
+  await expect(answers(page)).toHaveCount(3);
+  await expect(questions(page).nth(2)).toContainText(Q3);
+  // Another item has a conversation of its own: nothing is carried over.
+  await page.goto("/item/it_triaged/chat");
+  await expect(page.getByTestId("ask-box")).toBeVisible();
+  await expect(answers(page)).toHaveCount(0);
+  // W14: the screen is not wider than the page, with the conversation on it.
+  await page.goto("/item/it_worth/chat");
+  await expect(answers(page)).toHaveCount(3);
+  expect(await fits(page)).toBe(true);
+
+  // The technical gate, in the browser: no request went to the old stateless question (`…/ask`), and neither a question
+  // nor an answer is in anything this browser keeps.
+  expect(paths.filter((p) => /\/ask(\/|$)/.test(p))).toEqual([]);
+  const kept = await stored(page);
+  for (const words of [Q1, Q2, Q3, "问的回答"]) expect(kept.local + kept.session, words).not.toContain(words);
+  expect(kept.databases).toEqual([]);
+});
+
+for (const lang of ["zh", "en"] as const) {
+  test(`${lang}, 390 wide: where the conversation is kept is one small line right under the box, there from the start and after an answer, and the box and the last answer stay on the first screen`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await pickLang(page, lang);
+    await signIn(page, "/item/it_worth/chat");
+    const line = page.getByTestId("chat-kept");
+    const rect = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+    const check = async () => {
+      await expect(line).toHaveText(KEPT[lang]);
+      await expect(line).toBeInViewport({ ratio: 1 });
+      const [box, send, kept] = await Promise.all(["ask-box", "ask-send", "chat-kept"].map(rect));
+      // Right under the box: nothing between them, and no more than a few pixels of air.
+      const under = Math.max(box.y + box.height, send.y + send.height);
+      expect(kept.y).toBeGreaterThanOrEqual(under);
+      expect(kept.y - under).toBeLessThanOrEqual(8);
+      // Small and in the secondary colour; one line in Chinese, at most two in English.
+      const look = await line.evaluate((el) => {
+        const cs = getComputedStyle(el), probe = document.createElement("span");
+        probe.style.color = "var(--ke-text-3)";
+        el.appendChild(probe);
+        const secondary = getComputedStyle(probe).color;
+        probe.remove();
+        return { size: parseFloat(cs.fontSize), body: parseFloat(getComputedStyle(document.body).fontSize), color: cs.color, secondary, lines: Math.round(el.getBoundingClientRect().height / parseFloat(cs.lineHeight)) };
+      });
+      expect(look.size).toBeLessThan(look.body);
+      expect(look.color).toBe(look.secondary);
+      expect(look.lines).toBeLessThanOrEqual(lang === "zh" ? 1 : 2);
+      await expect(page.getByTestId("ask-box")).toBeInViewport({ ratio: 1 });
+      expect(await fits(page)).toBe(true);
+    };
+    // Before anything is asked: it is there already, not something that appears once.
+    await check();
+    await ask(page, Q1);
+    await expect(answers(page)).toHaveCount(1);
+    await check();
+    // The whole of the last answer is on the first screen, above the box.
+    await expect(answers(page).last()).toBeInViewport({ ratio: 1 });
+    await page.reload();
+    await expect(answers(page)).toHaveCount(1);
+    await check();
+    await expect(answers(page).last()).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test("what a question takes to the model service is said under the turns, before the first question, and the box points to both lines", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  const line = page.getByTestId("ask-sent");
+  await expect(line).toHaveText(SENT_ZH);
+  await expect(line).toBeInViewport({ ratio: 1 });
+  const top = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+  const [sent, box] = await Promise.all(["ask-sent", "ask-box"].map(top));
+  expect(sent.y + sent.height).toBeLessThanOrEqual(box.y);
+  expect(await page.getByTestId("ask-box").getAttribute("aria-describedby")).toBe("ask-sent chat-kept");
+  await expect(page.locator("#ask-sent")).toHaveCount(1);
+  await expect(page.locator("#chat-kept")).toHaveCount(1);
+  expect((await state(request)).thread_requests).toEqual([]);
+});
+
+test("the conversation switched off by the operator (0 a day): no way in on the item or in 'Deep dive', and the address says the item cannot be asked about, without the line about where it is kept", async ({ page, request }) => {
+  await reset(request, { ask_per_day: 0 });
+  await signIn(page, "/item/it_worth");
+  await expect(page.locator(".original")).toBeVisible();
+  await expect(page.getByTestId("chat-open")).toHaveCount(0);
+  await page.locator(".actions button", { hasText: "深挖" }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByRole("button", { name: "加入深挖队列" })).toBeVisible();
+  await expect(sheet.getByTestId("dive-ask")).toHaveCount(0);
+  await page.goto("/item/it_worth/chat");
+  await expect(page.getByTestId("ask-unavailable")).toHaveText("这一条现在问不了。");
+  for (const id of ["ask-box", "chat-kept", "ask-sent"]) await expect(page.getByTestId(id)).toHaveCount(0);
+  expect((await state(request)).thread_requests).toEqual([]);
+});
+
+for (const lang of ["zh", "en"] as const) {
+  for (const perDay of [0, 50]) {
+    test(`${lang}, ${perDay} questions a day: the account page says the download holds no conversation and that deleting the account deletes them`, async ({ page, request }) => {
+      await reset(request, { ask_per_day: perDay });
+      await pickLang(page, lang);
+      await signIn(page, "/assistants/account");
+      await expect(page.getByTestId("data-out")).toHaveText(DATA_OUT[lang]);
+      await expect(page.getByTestId("delete-what")).toHaveText(DELETE_WHAT[lang]);
+    });
+  }
+}
+
+test("'Deep dive' on an item leads to its conversation; nothing is registered by choosing", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth");
+  await page.locator(".actions button", { hasText: "深挖" }).click();
+  const sheet = page.getByRole("dialog");
+  // The choices that were there stay: the queue, and going to an assistant.
+  await expect(sheet.getByRole("button", { name: "加入深挖队列" })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "开始深挖" })).toBeVisible();
+  const before = (await state(request)).counts.queue;
+  await sheet.getByTestId("dive-ask").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/item\/it_worth\/chat$/);
+  await expect(page.getByTestId("ask-box")).toBeVisible();
+  const s = await state(request);
+  expect(s.thread_requests).toEqual([]);
+  expect(s.counts.queue).toBe(before);
+  await ask(page, Q1);
+  await expect(answers(page)).toHaveCount(1);
+});
+
+test("'New conversation' pressed once clears nothing: it asks first, 'Cancel' leaves all as it was, and only the second press clears, for good", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  // Nothing to clear yet: no such control.
+  await expect(page.getByTestId("ask-box")).toBeVisible();
+  await expect(page.getByTestId("ask-new")).toHaveCount(0);
+  await ask(page, Q1);
+  await expect(answers(page)).toHaveCount(1);
+  await page.getByTestId("ask-new").click();
+  await expect(page.getByTestId("ask-new-confirm").locator("p")).toHaveText(CONFIRM.zh);
+  await expect(page.getByTestId("ask-new-yes")).toHaveText("清掉，开始新对话");
+  await expect(page.getByTestId("ask-new-no")).toHaveText("取消");
+  // One press: the page and the core both still have the conversation, also after a reload.
+  await expect(answers(page)).toHaveCount(1);
+  expect((await state(request)).thread_turns).toEqual({ it_worth: 1 });
+  await page.reload();
+  await expect(answers(page)).toHaveCount(1);
+  await expect(page.getByTestId("ask-new-confirm")).toHaveCount(0);
+  await page.getByTestId("ask-new").click();
+  await page.getByTestId("ask-new-no").click();
+  await expect(page.getByTestId("ask-new-confirm")).toHaveCount(0);
+  await expect(answers(page)).toHaveCount(1);
+  expect((await state(request)).thread_turns).toEqual({ it_worth: 1 });
+  await page.getByTestId("ask-new").click();
+  await page.getByTestId("ask-new-yes").click();
+  await expect(answers(page)).toHaveCount(0);
+  await expect(questions(page)).toHaveCount(0);
+  await expect(page.getByTestId("ask-new-confirm")).toHaveCount(0);
+  expect((await state(request)).thread_turns).toEqual({});
+  await page.reload();
+  await expect(page.getByTestId("ask-box")).toBeVisible();
+  await expect(questions(page)).toHaveCount(0);
+  // The new conversation starts from nothing: its first answer is a first answer.
+  await ask(page, Q2);
+  await expect(answers(page).first()).toContainText("第 1 问的回答");
+});
+
+test("a new conversation while an answer is awaited: the conversation is cleared, and no answer shows up afterwards", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  await ask(page, Q1);
+  await expect(answers(page)).toHaveCount(1);
+  await slow(request, 2000);
+  await ask(page, Q2);
+  await expect(page.getByTestId("ask-waiting")).toHaveText("内置助手正在读这一条…");
+  await page.getByTestId("ask-new").click();
+  await page.getByTestId("ask-new-yes").click();
+  await expect(questions(page)).toHaveCount(0);
+  // Longer than the answer took: it does not come back, here or after a reload, and nothing is said about it.
+  await page.waitForTimeout(2600);
+  await expect(questions(page)).toHaveCount(0);
+  await expect(page.getByTestId("ask-fail")).toHaveCount(0);
+  await expect(page.getByTestId("ask-box")).toHaveValue("");
+  await page.reload();
+  await expect(page.getByTestId("ask-box")).toBeVisible();
+  await expect(questions(page)).toHaveCount(0);
+  await expect(answers(page)).toHaveCount(0);
+});
+
+test("an answer kept as a note: the note is of this item, signed, and the conversation still leads to it after a reload", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  await ask(page, Q1);
+  await expect(answers(page)).toHaveCount(1);
+  const before = (await state(request)).counts.notes;
+  // The same words as the button that keeps a pasted text as a note.
+  await expect(page.getByTestId("ask-keep")).toHaveText("存成笔记");
+  await page.getByTestId("ask-keep").click();
+  await expect(page.getByTestId("ask-kept")).toContainText("已存成笔记。");
+  expect((await state(request)).counts.notes).toBe(before + 1);
+  await page.reload();
+  await expect(page.getByTestId("ask-kept")).toHaveCount(1);
+  await expect(page.getByTestId("ask-keep")).toHaveCount(0);
+  await page.getByTestId("ask-kept").getByRole("link", { name: "看这份笔记" }).click();
+  await expect(page).toHaveURL(/\/notes\/n_/);
+  await expect(page.locator("body")).toContainText(TITLE);
+  await expect(page.locator("body")).toContainText(`问：${Q1}`);
+  await expect(page.locator("body")).toContainText("第 1 问的回答");
+  await expect(page.locator("body")).toContainText("内置助手");
+});
+
+// project#8 c7560062065 (cto c7560018646): a note that came back takes the item out of the deep-dive queue, and the item's
+// page says what the core says after it.
+test("an item in the deep-dive queue: asked, answered, the answer kept as a note, and back on the item's page nothing says it is in the queue", async ({ page, request }) => {
+  await signIn(page, "/item/it_queued");
+  const bar = page.locator(".actionbar");
+  // In the queue: the mark, the way out of the queue, and the line about what the queue does for its days.
+  await expect(bar).toContainText("在深挖队列里");
+  await expect(bar.getByRole("button", { name: "移出队列" })).toBeVisible();
+  const queued = (await state(request)).counts.queue;
+  await page.getByTestId("chat-open").click();
+  await ask(page, Q1);
+  await expect(answers(page)).toHaveCount(1);
+  // Asking alone leaves it in the queue.
+  expect((await state(request)).counts.queue).toBe(queued);
+  await page.getByTestId("ask-keep").click();
+  await expect(page.getByTestId("ask-kept")).toBeVisible();
+  expect((await state(request)).counts.queue).toBe(queued - 1);
+  await page.getByTestId("ask-back").click();
+  await expect(page).toHaveURL(/\/item\/it_queued$/);
+  await expect(page.locator(".original")).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("在深挖队列里");
+  await expect(page.getByRole("button", { name: "移出队列" })).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText("没有动静会移出队列");
+  // The line under the title is the item's own again (its days), whatever it said while the item was queued.
+  expect((await page.locator(".page.reading header .quiet.small").first().innerText()).trim()).not.toContain("队列");
+  // Today's card follows too.
+  await page.goto("/");
+  await expect(page.locator('[data-item="it_queued"]')).not.toContainText("在深挖队列里");
+});
+
+for (const lang of ["zh", "en"] as const) {
+  test(`${lang}: a question that gets no answer shows the core's own sentence and the page's 'ask again'; asked again, it is answered`, async ({ page, request }) => {
+    await pickLang(page, lang);
+    await signIn(page, "/item/it_worth/chat");
+    await hook(request, { no_answer: true });
+    await ask(page, Q1);
+    const failed = page.getByTestId("ask-failed");
+    // The sentence is the core's `failure`, whole and alone; the button is the page's.
+    await expect(failed.getByTestId("ask-failure")).toHaveText(NO_REPLY[lang]);
+    await expect(failed.getByTestId("ask-retry")).toHaveText(lang === "zh" ? "再问一次" : "Ask again");
+    await expect(page.locator("body")).not.toContainText("可以再问一次");
+    await expect(answers(page)).toHaveCount(0);
+    // It stays after a reload, to be asked again.
+    await page.reload();
+    await expect(page.getByTestId("ask-failure")).toHaveText(NO_REPLY[lang]);
+    await page.getByTestId("ask-retry").click();
+    await expect(answers(page)).toHaveCount(1);
+    await expect(page.getByTestId("ask-failed")).toHaveCount(0);
+    await expect(questions(page)).toHaveCount(1);
+    const s = await state(request);
+    expect(s.thread_requests.map((r: { kind: string }) => r.kind)).toEqual(["send", "retry"]);
+    expect(s.thread_requests[1].turn_id).toBe(s.thread_requests[0].turn_id);
+  });
+}
+
+test("a question is shown as waiting at once, the next can be typed and not sent meanwhile; a page reloaded while the answer is awaited shows the wait, and then the answer", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  await slow(request, 2500);
+  await ask(page, Q1);
+  await expect(page.getByTestId("ask-waiting")).toBeVisible();
+  await expect(questions(page)).toHaveText([new RegExp(Q1)]);
+  await page.getByTestId("ask-box").fill(Q2);
+  await expect(page.getByTestId("ask-send")).toBeDisabled();
+  await page.getByTestId("ask-box").press("Control+Enter");
+  await page.reload();
+  await expect(page.getByTestId("ask-waiting")).toBeVisible();
+  await expect(answers(page)).toHaveCount(1, { timeout: 10_000 });
+  await expect(page.getByTestId("ask-waiting")).toHaveCount(0);
+  // Asked once: neither the keys nor the reload sent anything more.
+  expect((await state(request)).thread_requests).toHaveLength(1);
+});
+
+// project#8 c7557516905: 409 says only that the conversation is not as the page thought. The page reads it again and
+// shows what is there; the core's sentence stays when the conversation could be read.
+test("a question refused with 409 (asked elsewhere meanwhile): the conversation is read again and shown as it is, the core's sentence is said, and the question is back in the box", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  await ask(page, Q1);
+  await expect(answers(page)).toHaveCount(1);
+  // Another device of the account asks the next question: this page has not seen it.
+  const first = (await state(request)).thread_requests[0].turn_id;
+  await elsewhere(page, "POST", "/v1/items/it_worth/thread", { turn_id: "elsewhere-turn-0001", after: first, question: Q2 });
+  await ask(page, Q3);
+  await expect(page.getByTestId("ask-fail")).toHaveText(MOVED);
+  // What the core has now: the other device's question and its answer. This page's question was not recorded.
+  await expect(questions(page)).toHaveText([new RegExp(Q1), new RegExp(Q2)]);
+  await expect(answers(page)).toHaveCount(2);
+  await expect(page.getByTestId("ask-box")).toHaveValue(Q3);
+  expect((await state(request)).thread_requests.map((r: { question: string }) => r.question)).toEqual([Q1, Q2]);
+  // Asked again from what is on the page now, it goes through.
+  await page.getByTestId("ask-send").click();
+  await expect(answers(page)).toHaveCount(3);
+  await expect(page.getByTestId("ask-fail")).toHaveCount(0);
+});
+
+test("a question refused with 409 and the conversation read again says 404: the page is 'this item is gone', and the 409's sentence is not shown", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  await ask(page, Q1);
+  await expect(answers(page)).toHaveCount(1);
+  // The item goes between the start of the next question and its recording: the core answers 409, and every read after it 404.
+  await hook(request, { gone_at_question: true });
+  const seen: number[] = [];
+  page.on("response", (r) => {
+    if (/\/v1\/items\/it_worth\/thread$/.test(new URL(r.url()).pathname)) seen.push(r.status());
+  });
+  await ask(page, Q2);
+  await isGonePage(page);
+  await expect(page.locator("body")).not.toContainText(MOVED);
+  // It was that: the question answered 409, the reading after it 404.
+  expect(seen.slice(0, 2)).toEqual([409, 404]);
+  // And it stays so: nothing asks on.
+  await page.waitForTimeout(1500);
+  await isGonePage(page);
+});
+
+test("'ask again' refused with 409 and the conversation read again says 404: the page is 'this item is gone'", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  await hook(request, { no_answer: true });
+  await ask(page, Q1);
+  await expect(page.getByTestId("ask-retry")).toBeVisible();
+  await hook(request, { gone_at_question: true });
+  await page.getByTestId("ask-retry").click();
+  await isGonePage(page);
+  await expect(page.locator("body")).not.toContainText(MOVED);
+});
+
+test("'ask again' refused with 409 while the item is still there: the conversation is shown as read again, with the core's sentence", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  await hook(request, { no_answer: true });
+  await ask(page, Q1);
+  await expect(page.getByTestId("ask-retry")).toBeVisible();
+  await hook(request, { conflict_next: true });
+  await page.getByTestId("ask-retry").click();
+  await expect(page.getByTestId("ask-fail")).toHaveText(MOVED);
+  await expect(page.getByTestId("ask-failure")).toHaveText(NO_REPLY.zh);
+  await expect(page.getByTestId("ask-waiting")).toHaveCount(0);
+  await page.getByTestId("ask-retry").click();
+  await expect(answers(page)).toHaveCount(1);
+});
+
+test("the item is deleted while an answer is awaited: the core answers 404, and the page is 'this item is gone', as if nothing had been asked", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  await ask(page, Q1);
+  await expect(answers(page)).toHaveCount(1);
+  await slow(request, 1500);
+  await ask(page, Q2);
+  await expect(page.getByTestId("ask-waiting")).toBeVisible();
+  await hook(request, { delete_item: "it_worth" });
+  await isGonePage(page);
+  // After the held request has come back too (404): still that, and nothing more is said.
+  await page.waitForTimeout(2000);
+  await isGonePage(page);
+  // The item's own page says the same sentence.
+  await page.getByTestId("ask-back").click();
+  await expect(page.locator('[role="alert"]')).toHaveText(NOT_FOUND);
+});
+
+test("the item is gone before the conversation is opened: the address says so, with the way back", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  await expect(page.getByTestId("ask-box")).toBeVisible();
+  await hook(request, { delete_item: "it_worth" });
+  // A question on a page that still shows the box: 404 at once.
+  await ask(page, Q1);
+  await isGonePage(page);
+  await page.reload();
+  await expect(page.locator('[role="alert"]')).toHaveText(NOT_FOUND);
+  await expect(page.getByTestId("ask-box")).toHaveCount(0);
+});
+
+test("answered 200 without the question in it (a new conversation was started elsewhere while it was awaited): what came back is shown, nothing is said, and the question is back in the box", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  await ask(page, Q1);
+  await expect(answers(page)).toHaveCount(1);
+  await slow(request, 1500);
+  await ask(page, Q2);
+  await expect(page.getByTestId("ask-waiting")).toBeVisible();
+  await elsewhere(page, "DELETE", "/v1/items/it_worth/thread");
+  // The conversation the core returns has no turn: that is what the page shows, not an answer and not a sentence.
+  await expect(questions(page)).toHaveCount(0, { timeout: 10_000 });
+  await expect(answers(page)).toHaveCount(0);
+  await expect(page.getByTestId("ask-box")).toHaveValue(Q2);
+  await page.waitForTimeout(1800);
+  await expect(page.getByTestId("ask-fail")).toHaveCount(0);
+  await expect(page.getByTestId("ask-waiting")).toHaveCount(0);
+  await expect(questions(page)).toHaveCount(0);
+  await expect(page.getByTestId("ask-box")).toHaveValue(Q2);
+});
+
+test("the day's questions used up, and a send that fails: one sentence each, nothing recorded, and the question stays in the box", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  await hook(request, { asked: 50 });
+  await ask(page, Q1);
+  await expect(page.getByTestId("ask-fail")).toHaveText("今天的 50 问用完了，明天再问。");
+  await expect(page.getByTestId("ask-box")).toHaveValue(Q1);
+  await expect(questions(page)).toHaveCount(0);
+  await hook(request, { asked: 0 });
+  await request.post("/__test/fail-next", { data: { method: "POST", path: "^/v1/items/it_worth/thread$" } });
+  await page.getByTestId("ask-send").click();
+  await expect(page.getByTestId("ask-fail")).toBeVisible();
+  await expect(page.getByTestId("ask-box")).toHaveValue(Q1);
+  await expect(questions(page)).toHaveCount(0);
+  expect((await state(request)).thread_requests).toEqual([]);
+  // Sent again as it is: recorded once.
+  await page.getByTestId("ask-send").click();
+  await expect(answers(page)).toHaveCount(1);
+  expect((await state(request)).thread_requests).toHaveLength(1);
+  // Few left today: said under the turns.
+  await hook(request, { asked: 45 });
+  await ask(page, Q2);
+  await expect(page.getByTestId("ask-left")).toHaveText("今天还能问 4 次。");
+});
+
+test("no model to ask, and an item with nothing to go on: the conversation says which, and has no box and no line about where it is kept", async ({ page, request }) => {
+  await reset(request, { no_model: true });
+  await signIn(page, "/item/it_worth");
+  // The conversation is on in this core, so the way in is there; whether this item can be asked about now is the conversation's to say.
+  await page.getByTestId("chat-open").click();
+  await expect(page.getByTestId("ask-unavailable")).toHaveText("现在没有助手可以回答，请稍后再试。");
+  for (const id of ["ask-box", "chat-kept", "ask-sent"]) await expect(page.getByTestId(id)).toHaveCount(0);
+  await reset(request);
+  await signIn(page, "/item/it_unavail/chat");
+  const said = page.getByTestId("ask-unavailable");
+  await expect(said).toBeVisible();
+  if ((await said.innerText()).includes("可读的内容")) for (const id of ["ask-box", "chat-kept"]) await expect(page.getByTestId(id)).toHaveCount(0);
+});
+
+// Following the conversation. Asking brings the page back to the newest turn however far up the reader was; reading
+// further up while an answer is awaited is left alone. Only the reader's own scrolling (here: the wheel) leaves following.
+const scrolled = (page: Page) => page.locator(".chat-scroll").evaluate((el) => Math.round(el.scrollTop));
+/** How far the end of the newest answer lies below the bottom edge of what is seen of the conversation (0 or less: in sight). */
+const answerEndBelow = (page: Page) =>
+  page.evaluate(() => {
+    const seen = document.querySelector(".chat-scroll")!.getBoundingClientRect();
+    const all = document.querySelectorAll('[data-testid="ask-answer"]');
+    return Math.round(all[all.length - 1].getBoundingClientRect().bottom - seen.bottom);
+  });
+/** A conversation of eight rounds, longer than the screen, and the page at its newest turn. */
+async function eightRounds(page: Page) {
+  await signIn(page, "/item/it_worth/chat");
+  for (let n = 1; n <= 8; n++) {
+    await ask(page, `第 ${n} 轮的问题`);
+    await expect(answers(page)).toHaveCount(n);
+  }
+  expect(await page.locator(".chat-scroll").evaluate((el) => el.scrollHeight > el.clientHeight * 2)).toBe(true);
+}
+async function wheelUp(page: Page) {
+  await page.locator(".chat-scroll").hover();
+  await page.mouse.wheel(0, -20000);
+  await expect.poll(() => scrolled(page)).toBeLessThan(40);
+}
+
+test("asking after scrolling up brings the end of the answer in sight; reading further up while an answer is awaited is not pulled down", async ({ page, request }) => {
+  await eightRounds(page);
+  await wheelUp(page);
+  await ask(page, "上翻以后再问的一句");
+  await expect(answers(page)).toHaveCount(9);
+  await page.waitForTimeout(250);
+  expect(await answerEndBelow(page)).toBeLessThanOrEqual(1);
+  await slow(request, 1500);
+  await ask(page, "等回答的时候往上翻");
+  await expect(page.getByTestId("ask-waiting")).toBeVisible();
+  await wheelUp(page);
+  const at = await scrolled(page);
+  await expect(answers(page)).toHaveCount(10);
+  await page.waitForTimeout(400);
+  expect(Math.abs((await scrolled(page)) - at)).toBeLessThanOrEqual(3);
+  expect(await fits(page)).toBe(true);
+});

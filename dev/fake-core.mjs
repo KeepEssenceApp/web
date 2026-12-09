@@ -22,6 +22,7 @@ const LIMITS = {
   storage_quota_bytes: 1073741824, triage_per_user_per_day: 200, triage_default_after_minutes: 10,
   page_fetch_timeout_seconds: 8, queue_idle_days: 7, analysis_summary_max_chars: 60, analysis_points_max: 3,
   notify_wait_seconds: 120, notify_max_wait_seconds: 600, text_max_chars: 200000, video_max_minutes: 15, video_wait_minutes: 60,
+  ask_per_user_per_day: 50, ask_question_max_chars: 2000, thread_history_max_turns: 10,
 };
 const SHARED_RULES = {
   secret_like: {
@@ -151,6 +152,11 @@ function seed(opts = {}) {
     storage: { used_bytes: 320 * 1048576 + 4096, quota_bytes: 1073741824 },
     pushes: [], decisions: [], lastSaved: null, noDigestReason: opts.no_digest_reason, overQuota: !!opts.over_quota,
     delay: 0, failNext: null, digestListRequests: [], itemListRequests: [],
+    // The conversation about an item (`…/thread`, project#8): the turns per item, how many questions a day (`ask_per_day` of
+    // `/__test/reset`; 0 is the operator's "off": `can_chat` false), whether there is a model to ask, how many were asked
+    // today, and what `/__test/thread` arranged. Every question that reached here is in `threadRequests`.
+    threads: new Map(), askPerDay: Number.isInteger(opts.ask_per_day) ? opts.ask_per_day : LIMITS.ask_per_user_per_day, noModel: !!opts.no_model, asked: 0,
+    threadMs: 0, threadLoadMs: 0, threadNoAnswer: false, threadConflictNext: false, threadGoneAtQuestion: false, threadRequests: [],
     pushKey: (() => { const e = crypto.createECDH("prime256v1"); e.generateKeys(); return e.getPublicKey().toString("base64url"); })(),
   };
   // An account that exists already, in this language: signing in does not change it.
@@ -276,8 +282,13 @@ function itemOut(it, detail = false) {
   if ((it.stage !== "saved" || it.user_set) && !it.pinned) tags.push(`expiry:${it.expiry_days}`);
   tags.push(`source:${it.source}`);
   return { ...o, body: it.body, recognized_text: it.recognized_text ?? null, asset_id: it.asset_id, tags, expiry_days: it.pinned ? null : it.expiry_days,
-    expires_at: it.pinned ? null : iso(termStart(it) + it.expiry_days * DAY) };
+    expires_at: it.pinned ? null : iso(termStart(it) + it.expiry_days * DAY),
+    // Whether the conversation is on in this core, and nothing about this very item (that is `unavailable` of its conversation).
+    can_chat: S.askPerDay > 0 };
 }
+// What a conversation needs of the item: a usable analysis, or something to read.
+const readable = (it) => !it.content_unavailable && it.video_state !== "reading" && !!(it.body || it.recognized_text || it.asset_id);
+const usableAnalysis = (it) => !!it.analysis && !it.analysis.unavailable && !!(it.analysis.summary ?? "").trim();
 function deviceOut(d, me) {
   return { id: d.id, name: d.name, category: "client", client: d.client, tier: d.tier, created_at: d.created_at, last_used_at: d.last_used_at, notifications: !!d.notifications, this_device: d.id === me?.id, last_save: d.last_save ?? null };
 }
@@ -553,9 +564,130 @@ on("PATCH", "/v1/items/:id", "manage", (c) => {
   return [200, itemOut(it, true)];
 });
 on("DELETE", "/v1/items/:id", "manage", (c) => {
-  const it = getItem(c.p.id); S.items.delete(it.id); S.queue.delete(it.id);
+  const it = getItem(c.p.id); S.items.delete(it.id); S.queue.delete(it.id); S.threads.delete(it.id);
   const d = it.digest_day && S.digests.get(it.digest_day); if (d) (d.gone ??= {})[it.id] = it.title;
   return [204];
+});
+// The conversation about an item with the built-in assistant, kept by the core per item (`…/thread`, contract v1.14.0).
+// The answers are made up from the item itself (never a model). What matters here is what the page sends, shows and finds
+// again after a reload. `/__test/thread` arranges: a slow answer (`answer_ms`: the request is held that long, as the core
+// holds it while the model writes), a slow read (`load_ms`), a question that gets no answer (`no_answer`), the next question
+// or "ask again" refused with 409 and nothing recorded (`conflict_next`), the item gone between the start of the next
+// question and its recording (`gone_at_question`: 409, and every read after it 404), an item gone at any moment
+// (`delete_item`), how many questions were asked today (`asked`) and the operator's number a day (`per_day`; 0 is off).
+const turnsOf = (itemId) => S.threads.get(itemId) ?? [];
+const unavailableOf = (it) => (S.askPerDay <= 0 ? "off" : !(usableAnalysis(it) || readable(it)) ? "analysis" : S.noModel || !S.assistants.some((a) => a.built_in) ? "assistant" : null);
+function threadOut(it, lang) {
+  return {
+    title: it.title, site: it.site ?? null, url: it.url ?? null, unavailable: unavailableOf(it), original_available: readable(it),
+    turns: turnsOf(it.id).map((t) => ({ id: t.id, question: t.question, attempt: t.attempt, status: t.status, answer: t.answer, failure: t.failure ? t.failure[lang] : null, note_id: t.note_id })),
+  };
+}
+function threadAnswer(it, turn, turns, lang) {
+  const zh = lang === "zh", text = (it.body || it.recognized_text || it.analysis?.summary || it.title).replace(/\s+/g, " ").trim(), quote = text.slice(0, 40);
+  const n = turns.filter((t) => t.status === "answered").length + 1, a = S.assistants.find((x) => x.built_in);
+  const answer = zh
+    ? `第 ${n} 问的回答（编的，不是模型写的）。\n\n原文里的这一句：「${quote}」\n\n- 你问的是：${turn.question.trim().slice(0, 80)}`
+    : `Answer to question ${n} (made up, not written by a model).\n\nThis sentence of the original: "${quote}"\n\n- You asked: ${turn.question.trim().slice(0, 80)}`;
+  const entry = S.queue.get(it.id);
+  if (entry) entry.last_activity_at = ago(0);
+  return { answer, assistant: { id: a.id, name: a.name },
+    read: { analysis: usableAnalysis(it), deep_read: !!entry?.report, rules: !!S.settings.rules.trim(), preference: false,
+      notes: S.notes.filter((x) => x.origin?.item_id === it.id).slice(0, 8).map((x) => ({ id: x.id, title: x.title })) },
+    left_today: Math.max(0, S.askPerDay - S.asked) };
+}
+// The one sentence for a question that got no answer, as the core says it (core `NO_REPLY`).
+const NO_REPLY = { zh: "这次没答上来。", en: "No answer came this time." };
+/** The wait for an answer: the request is held, and the turn is written when the wait is over unless it was asked again or cleared meanwhile. */
+async function answerTurn(it, turn, lang) {
+  const attempt = turn.attempt;
+  const noAnswer = S.threadNoAnswer; S.threadNoAnswer = false;
+  if (S.threadMs) await new Promise((r) => setTimeout(r, S.threadMs));
+  // The item is read again after the wait: one that is gone by now is 404, not a conversation without turns (core#134).
+  if (!S.items.has(it.id)) fail(404, "not_found");
+  // The conversation was started anew meanwhile, or the turn asked again: nothing is written, and what is there is returned.
+  const turns = turnsOf(it.id);
+  if (!turns.includes(turn) || turn.status !== "pending" || turn.attempt !== attempt) return;
+  if (noAnswer) { turn.status = "failed"; turn.failure = NO_REPLY; return; }
+  S.asked++;
+  turn.answer = threadAnswer(it, turn, turns, lang);
+  turn.status = "answered";
+}
+const moved = (zh) => fail(409, "conflict", zh ? "这段对话刚刚有了新的内容，看过最新的再问。" : "The conversation has moved on. Look at the latest before asking again.");
+function askable(it, zh) {
+  const why = unavailableOf(it);
+  if (why === "off") fail(409, "conflict", zh ? "现在不能提问。" : "Questions cannot be asked right now.");
+  if (why === "analysis") fail(409, "conflict", zh ? "这一条还没有可用的解读，也没有可读的内容。" : "This item has no usable analysis yet, and nothing to read.");
+  if (why === "assistant") fail(409, "conflict", zh ? "现在没有助手可以回答，请稍后再试。" : "No assistant can answer right now. Try again later.");
+}
+// What `/__test/thread` arranged for the next question or "ask again": refused as it is, or the item gone under it.
+function arranged(it, zh) {
+  if (S.threadGoneAtQuestion) { S.threadGoneAtQuestion = false; S.items.delete(it.id); S.queue.delete(it.id); S.threads.delete(it.id); moved(zh); }
+  if (S.threadConflictNext) { S.threadConflictNext = false; moved(zh); }
+}
+// The day's questions used up: said before anything is recorded, so the question stays the user's to ask tomorrow.
+const usedUp = (zh) => { if (S.asked >= S.askPerDay) fail(429, "rate_limited", zh ? `今天的 ${S.askPerDay} 问用完了，明天再问。` : `Today's ${S.askPerDay} questions are used up. Ask again tomorrow.`); };
+on("GET", "/v1/items/:id/thread", "read", async (c) => {
+  if (S.threadLoadMs) await new Promise((r) => setTimeout(r, S.threadLoadMs));
+  return [200, threadOut(getItem(c.p.id), c.lang)];
+});
+on("POST", "/v1/items/:id/thread", "read", async (c) => {
+  const it = getItem(c.p.id), b = c.body, zh = c.lang === "zh";
+  onlyKeys(b, ["turn_id", "after", "question"]);
+  need(typeof b.turn_id === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(b.turn_id) && (b.after === null || typeof b.after === "string"));
+  need(typeof b.question === "string" && b.question.trim().length >= 1 && b.question.length <= LIMITS.ask_question_max_chars);
+  const question = b.question.trim(), turns = turnsOf(it.id);
+  // The same question under the same id again: nothing new is recorded and nobody is asked again.
+  const same = turns.find((t) => t.id === b.turn_id);
+  if (same) { if (same.question !== question) fail(409, "conflict"); return [200, threadOut(it, c.lang)]; }
+  askable(it, zh);
+  arranged(it, zh);
+  if ((turns.at(-1)?.id ?? null) !== b.after || turns.some((t) => t.status === "pending")) moved(zh);
+  usedUp(zh);
+  const turn = { id: b.turn_id, question, attempt: 1, status: "pending", answer: null, failure: null, note_id: null };
+  // A question that got no answer is not part of the conversation: the last one stayed to be asked again, and goes now.
+  S.threads.set(it.id, [...turns.filter((t) => t.status === "answered"), turn]);
+  S.threadRequests.push({ kind: "send", item_id: it.id, turn_id: turn.id, after: b.after, question, earlier: turns.filter((t) => t.status === "answered").length });
+  await answerTurn(it, turn, c.lang);
+  return [200, threadOut(it, c.lang)];
+});
+on("DELETE", "/v1/items/:id/thread", "read", (c) => { const it = getItem(c.p.id); S.threads.delete(it.id); return [200, threadOut(it, c.lang)]; });
+on("POST", "/v1/items/:id/thread/:turn_id", "read", async (c) => {
+  const it = getItem(c.p.id), b = c.body, zh = c.lang === "zh";
+  onlyKeys(b, ["action", "attempt"]); need(["retry", "stop", "keep"].includes(b.action) && Number.isInteger(b.attempt) && b.attempt >= 1);
+  const turns = turnsOf(it.id), turn = turns.find((t) => t.id === c.p.turn_id);
+  if (!turn) fail(404, "not_found");
+  // An action for an attempt that is no longer the current one changes nothing.
+  if (turn.attempt !== b.attempt) return [200, threadOut(it, c.lang)];
+  if (b.action === "stop") { if (turn.status === "pending") turn.status = "stopped"; }
+  else if (b.action === "retry") {
+    if ((turn.status === "failed" || turn.status === "stopped") && turns.at(-1) === turn) {
+      askable(it, zh);
+      arranged(it, zh);
+      usedUp(zh);
+      turn.status = "pending"; turn.attempt++; turn.failure = null;
+      S.threadRequests.push({ kind: "retry", item_id: it.id, turn_id: turn.id, after: null, question: turn.question, earlier: turns.filter((t) => t.status === "answered").length });
+      await answerTurn(it, turn, c.lang);
+    }
+  } else if (turn.status === "answered" && !turn.note_id) {
+    // Kept as a note of the item, signed by the assistant that answered; a note that came back takes the item out of the deep-dive queue.
+    const n = { id: rid("n", 6), title: it.title.slice(0, 200), body: `> ${zh ? "问：" : "Question: "}${turn.question.replace(/\s*\n\s*/g, " ")}\n\n${turn.answer.answer}`, created_at: ago(0),
+      assistant: { ...turn.answer.assistant, submitted_by_user: true }, origin: { item_id: it.id, item_title: it.title, item_url: it.url, digest_day: it.digest_day }, sources: [], asset_ids: [] };
+    S.notes.push(n); S.noteDays.add(today()); S.queue.delete(it.id); turn.note_id = n.id;
+  }
+  return [200, threadOut(it, c.lang)];
+});
+on("POST", "/__test/thread", null, (c) => {
+  const b = c.body ?? {};
+  if (typeof b.answer_ms === "number") S.threadMs = b.answer_ms;
+  if (typeof b.load_ms === "number") S.threadLoadMs = b.load_ms;
+  if (b.no_answer) S.threadNoAnswer = true;
+  if (b.conflict_next) S.threadConflictNext = true;
+  if (b.gone_at_question) S.threadGoneAtQuestion = true;
+  if (typeof b.delete_item === "string") { S.items.delete(b.delete_item); S.queue.delete(b.delete_item); S.threads.delete(b.delete_item); }
+  if (typeof b.asked === "number") S.asked = b.asked;
+  if (typeof b.per_day === "number") S.askPerDay = b.per_day;
+  return [200, { ok: true }];
 });
 on("PUT", "/v1/items/:id/pin", "read", (c) => { const it = getItem(c.p.id); it.pinned = true; it.user_set = true; return [204]; });
 on("DELETE", "/v1/items/:id/pin", "read", (c) => { const it = getItem(c.p.id); if (it.pinned) { it.pinned = false; it.term_from = Date.now(); } it.user_set = true; return [204]; });
@@ -1004,6 +1136,7 @@ on("GET", "/__test/state", null, () => [200, {
   counts: { items: S.items.size, today: [...S.items.values()].filter((i) => !i.digest_day).length, notes: S.notes.length, queue: S.queue.size, devices: S.devices.size, assistants: S.assistants.length, digests: S.digests.size, assets: [...S.assets.values()].filter((a) => a.stored).length },
   feedback: S.feedback ?? [], last_saved: S.lastSaved, pushes: S.pushes, decisions: S.decisions, settings: { ...S.settings, calendar_secret: undefined }, user: S.user, email: S.email,
   deleted_account: DELETED, digest_list_requests: S.digestListRequests, item_list_requests: S.itemListRequests, item_list_drifts: S.todayDrift?.done ?? 0,
+  thread_requests: S.threadRequests, thread_turns: Object.fromEntries([...S.threads].map(([id, ts]) => [id, ts.length])),
 }]);
 on("GET", "/__test/oauth-done", null, (c) => [200, `<!doctype html><meta charset="utf-8"><title>oauth-done</title><p id="done">oauth-done allowed=${c.q.get("allowed") === "1" ? 1 : 0}</p>`, "text/html; charset=utf-8"]);
 on("POST", "/share", null, () => [303, null, null, { location: "/share" }]);
@@ -1061,7 +1194,8 @@ const server = http.createServer(async (req, res) => {
       if (rank(d.tier) < rank(hit.r.tier)) fail(403, "forbidden");
       d.last_used_at = ago(0); c.device = d;
     }
-    const [status, out, type, headers] = hit.r.handler(c);
+    // A handler may hold its request (a question of a conversation waits for its answer).
+    const [status, out, type, headers] = await hit.r.handler(c);
     send(res, status, out, type, headers);
   } catch (e) {
     if (e instanceof HttpError) return send(res, e.status, { error: { code: e.code, message: e.text ?? (ERRORS[e.code] ?? ERRORS.server_error)[lang === "zh" ? 0 : 1] } });

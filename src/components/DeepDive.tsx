@@ -2,6 +2,7 @@ import { useState } from "preact/hooks";
 import { api } from "../api";
 import { t } from "../i18n";
 import { copyText, errText, useLoad } from "../lib";
+import { go } from "../router";
 import { canManage, meta } from "../session";
 import { useStore } from "../store";
 import { queueHintOf, queueIdleDays } from "../item-life";
@@ -22,11 +23,13 @@ export function DeepDive({ itemId, nowOnly, onClose, onQueued, onWent }: {
   onWent?: () => void;
 }) {
   const { data, error } = useLoad(async () => {
-    const [a, s] = await Promise.all([api.assistants(), api.settings()]);
+    // Whether the built-in assistant can be asked about the item on its own page: the core says so with the item
+    // (`can_chat` true; false, absent or unread: no such choice).
+    const [a, s, item] = await Promise.all([api.assistants(), api.settings(), api.item(itemId).catch(() => null)]);
     const able = a.assistants.filter((x) => x.steps.includes("deep_dive"));
     // The deep read is done by the assistant chosen for it, and only while it still may.
     const reader = a.assistants.some((x) => x.id === s.roles.deep_read && x.steps.includes("deep_read"));
-    return { able, reader, preferred: s.roles.deep_dive ?? null };
+    return { able, reader, canChat: item?.can_chat === true, preferred: s.roles.deep_dive ?? null };
   }, []);
   const [picked, setPicked] = useState<string | null>(null);
   const [entry, setEntry] = useState<DeepDiveEntry | null>(null);
@@ -55,6 +58,11 @@ export function DeepDive({ itemId, nowOnly, onClose, onQueued, onWent }: {
       setFail(errText(err));
       setBusy(false);
     }
+  }
+  /** Ask here: the item's own conversation, on its full screen. Nothing is registered: the core is told only when a question is asked. */
+  function askHere() {
+    onClose();
+    go(`/item/${encodeURIComponent(itemId)}/chat`);
   }
   async function start() {
     setBusy(true);
@@ -102,9 +110,17 @@ export function DeepDive({ itemId, nowOnly, onClose, onQueued, onWent }: {
         </div>
       ) : (
         <div class="stack">
+          {data.canChat && (
+            <div class="choice">
+              <button class="btn" type="button" disabled={busy} onClick={askHere} data-testid="dive-ask">
+                {t("thread.open")}
+              </button>
+              <p class="quiet small">{t("dive.ask_hint")}</p>
+            </div>
+          )}
           {!nowOnly && (
             <div class="choice">
-              <button class="btn" type="button" disabled={busy} aria-busy={busy} onClick={queue}>
+              <button class={data.canChat ? "btn quiet" : "btn"} type="button" disabled={busy} aria-busy={busy} onClick={queue}>
                 {t("dive.queue")}
               </button>
               <p class="quiet small" data-testid="queue-hint">{queueHint}</p>
@@ -125,7 +141,7 @@ export function DeepDive({ itemId, nowOnly, onClose, onQueued, onWent }: {
                   </label>
                 ))}
               </fieldset>
-              <button class={nowOnly ? "btn" : "btn quiet"} type="button" disabled={busy} aria-busy={busy} onClick={start}>
+              <button class={nowOnly && !data.canChat ? "btn" : "btn quiet"} type="button" disabled={busy} aria-busy={busy} onClick={start}>
                 {t("dive.now")}
               </button>
               <p class="quiet small">{t("dive.now_hint")}</p>

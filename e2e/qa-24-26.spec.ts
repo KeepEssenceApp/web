@@ -373,7 +373,7 @@ test.describe("QA #25: the account's data and deleting the account", () => {
     await signIn(page, "/assistants/account");
     const data = page.getByTestId("your-data");
     await expect(data.getByTestId("data-in")).toHaveText("下载的文件里有：你的规则和各项选择、每一份每日摘要、每一篇笔记连同出处和来源、每一条还在的条目连同解读。");
-    await expect(data.getByTestId("data-out")).toHaveText("里面没有：已经删除的条目，和文件本身的内容。文件只列出名称、类型和大小，要到它所在的条目里单独下载。");
+    await expect(data.getByTestId("data-out")).toHaveText("里面没有：已经删除的条目、文件本身的内容，和你在条目里跟助手的对话。文件只列出名称、类型和大小，要到它所在的条目里单独下载。对话里想留的回答，先存成笔记，笔记在下载里。");
     const file = await download(page, data.getByTestId("download-data"));
     expect(file.name).toBe(`keepessence-export-${dayAgo(0)}.json`);
     // The file is the core's document, unchanged.
@@ -428,7 +428,7 @@ test.describe("QA #25: the account's data and deleting the account", () => {
     await signIn(page, "/assistants/account");
     const zone = page.getByTestId("delete-account");
     await expect(zone.locator("h3")).toHaveText("删除我的账户");
-    await expect(zone.getByTestId("delete-what")).toHaveText("这会删除你的账户和里面的一切：条目、解读、每日摘要、笔记、文件、设备和助手。删除后不能恢复。");
+    await expect(zone.getByTestId("delete-what")).toHaveText("这会删除你的账户和里面的一切：条目、解读、每日摘要、笔记、和助手的对话、文件、设备和助手。删除后不能恢复。");
     await expect(zone).toContainText("想留下什么，请先下载你的数据。");
     // Red, from the token for what loses data: the sentence, the line above the area, the button.
     const danger = await page.evaluate(() => {

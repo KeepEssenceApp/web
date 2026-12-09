@@ -97,6 +97,42 @@ export interface ItemDetail extends Item {
   expires_at?: string | null;
   retention_set_by?: "user" | "triage" | "default";
   assistant_set_by?: "user" | "triage" | "default";
+  /**
+   * Whether the conversation about an item is on in this core. Absent on an older core: read as false. Whether a question
+   * can be asked about this very item now is `unavailable` of its conversation.
+   */
+  can_chat?: boolean;
+}
+/** What the built-in assistant answered to one question of a conversation about an item. */
+export interface ThreadAnswer {
+  answer: string;
+  assistant: Signature;
+  /** What the assistant was given besides the item's own text. All of it is the asking user's. */
+  read: { analysis: boolean; deep_read: boolean; rules: boolean; preference: boolean; notes: { id: string; title: string }[] };
+  left_today: number;
+}
+/** One question of the conversation the core keeps about an item, and what came of it. */
+export interface ThreadTurn {
+  id: string;
+  question: string;
+  /** Which asking of this question this is: 1, and one more each time it is asked again. */
+  attempt: number;
+  status: "pending" | "answered" | "failed" | "stopped";
+  answer: ThreadAnswer | null;
+  /** The core's one sentence on why there is no answer, for a `failed` turn. Shown as it is. */
+  failure: string | null;
+  /** The note this answer was kept as. */
+  note_id: string | null;
+}
+/** The conversation the user has had about one item with the built-in assistant, as the core keeps it. */
+export interface ItemThread {
+  title: string;
+  site: string | null;
+  url: string | null;
+  /** Why no question can be asked now; null when one can. */
+  unavailable: "off" | "analysis" | "assistant" | null;
+  original_available: boolean;
+  turns: ThreadTurn[];
 }
 export interface SaveResult {
   status: "saved" | "duplicate";

@@ -15,6 +15,7 @@ import { calendarFrom } from "./calendar-link";
 import { CalendarPage } from "./pages/CalendarPage";
 import { DigestPage } from "./pages/DigestPage";
 import { ItemPage } from "./pages/ItemPage";
+import { ItemThreadPage } from "./pages/ItemThreadPage";
 import { StartPage } from "./pages/StartPage";
 import { FeedbackPage } from "./pages/FeedbackPage";
 import { NotePage } from "./pages/NotePage";
@@ -142,6 +143,8 @@ export function App() {
   else if (page === "approve")
     body = <Approve code={(query.get("code") ?? "").trim().toUpperCase()} shortcut={query.get("from") === "shortcut" ? shortcutName(query.get("name")) : null} build={shortcutBuild(query.get("v"))} />;
   else if (page === "authorize") body = <Authorize request={query.get("request") ?? ""} />;
+  // The conversation about one item, on its own full screen: entered from the item and held under its address, not an entry of its own.
+  else if (page === "item" && seg[1] && seg[2] === "chat") body = <ItemThreadPage key={seg[1]} id={seg[1]} />;
   else if (page === "calendar") {
     // Opened from Today or from Notes (QA #43): the way back and the marked entry say which.
     const from = calendarFrom(query);
