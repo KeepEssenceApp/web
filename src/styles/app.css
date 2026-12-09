@@ -359,6 +359,17 @@ h1.install-saved { font-size: var(--ke-size-title); }
 /* The month, faint, in the top-right background of Today. The status bar lies over it. */
 .today-cal { position: absolute; top: 0; right: 0; opacity: 0.55; z-index: 0; padding: 4px; }
 .page-head-today .status-press, .page-head-today .status { position: relative; z-index: 1; }
+/* Today's search (web#247). The magnifier stands in the head's first line, left of the month: the title keeps the
+   left, the month its corner. The box is above the list and stays at the top of the screen while the list moves. */
+.today-search-open { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: -4px 130px 0 auto; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ke-text-2); cursor: pointer; }
+.today-search-open svg, .today-search-clear svg { display: block; }
+.today-search-open[aria-expanded="true"] { background: var(--ke-quiet); color: var(--ke-text); }
+.today-search { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; margin: -6px 0; padding: 6px 0; background: var(--ke-bg); }
+.today-search[hidden] { display: none; }
+.today-search input { flex: 1 1 0; min-width: 0; height: 44px; padding: 0 44px 0 14px; border: 1px solid var(--ke-line); border-radius: var(--ke-radius-control); background: var(--ke-card); color: var(--ke-text); font: inherit; font-size: 16px; appearance: none; -webkit-appearance: none; }
+.today-search input:focus-visible { outline: 2px solid var(--ke-text); outline-offset: -1px; }
+.today-search input::-webkit-search-cancel-button, .today-search input::-webkit-search-decoration { -webkit-appearance: none; display: none; }
+.today-search-clear { position: absolute; right: 2px; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ke-text-2); cursor: pointer; }
 
 /* An item's own page: the way back on the left, the status bar on the right (a mark on a phone, one line on a wide screen). */
 .item-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
@@ -479,8 +490,19 @@ h1.install-saved { font-size: var(--ke-size-title); }
 /* Today's list (web#245): one column of cards of the same height, whatever became of the item. Line 1 is the title,
    cut with an ellipsis, with the label at its right end; line 2 the site and the time; line 3 what it is about, two
    lines high whether it fills them or not. The whole card is the link. */
-.today-list { display: flex; flex-direction: column; gap: 6px; }
-.today-row { min-width: 0; }
+.today-list { display: flex; flex-direction: column; margin-bottom: -6px; }
+.today-row { min-width: 0; margin-bottom: 6px; }
+/* A long list (more than a hundred cards, `data-long`): a row that is far from the screen is not laid out until it
+   comes near (it keeps the room of a card, which is the same for every card), so the list is not worked through as
+   a whole for each change (web#247, gate 5). A list of ordinary length is laid out whole, as before. */
+.today-list[data-long] .today-row { content-visibility: auto; contain-intrinsic-size: auto 106px; }
+/* A row the search's words leave out (web#247): it stays where it is in the list with no height, is not seen, not
+   read out and not reached by the keyboard, and comes back as it was. */
+/* No card has the words: the list is put away whole in the same way, in one step, and its rows are not gone through. */
+.today-list[data-none] { height: 0; margin: 0; overflow: hidden; content-visibility: hidden; }
+.today-row[data-out] { height: 0; margin: 0; overflow: hidden; content-visibility: hidden; }
+/* A browser that does not know that last word (Safari before 18) hides what is in the row the older way. */
+@supports not (content-visibility: hidden) { .today-row[data-out], .today-list[data-none] { visibility: hidden; } }
 .today-row .swipe { border-radius: var(--ke-radius); }
 .tcard { display: block; overflow: hidden; padding: 8px 14px; background: var(--tbg, var(--ke-card)); border: 1px solid var(--ke-line); border-radius: var(--ke-radius); -webkit-touch-callout: none; }
 .tcard-1 { display: flex; align-items: center; gap: 8px; height: 23px; }
@@ -520,6 +542,8 @@ h1.install-saved { font-size: var(--ke-size-title); }
 /* The card a notification led to: marked until the keyboard leaves it. */
 .today-row[data-found] .tcard { border-color: var(--ke-text); background: var(--ke-quiet); }
 .tcard:focus-visible { outline: 2px solid var(--ke-text); outline-offset: 2px; }
+/* In a long list a row keeps what it paints within itself (above): the keyboard's ring is drawn inside the card's edge. */
+.today-list[data-long] .today-row .tcard:focus-visible { outline-offset: -2px; }
 
 /* Swipe on touch screens: right adds to the queue (black), left is not interested (grey). */
 .swipe { position: relative; overflow: hidden; border-radius: var(--ke-radius-card); }

@@ -3,7 +3,7 @@ import { useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { markWords } from "../destination";
 import { lang, shared, t } from "../i18n";
-import { isTouch, say, sayError } from "../lib";
+import { isTouch, say, sayError, still } from "../lib";
 import { destinationOf, forget, show, type Destination } from "../shown";
 import { meta, refresh, session } from "../session";
 import { createStore, useStore } from "../store";
@@ -297,6 +297,22 @@ function labelWordsOf(mark: Mark, rules: ReturnType<typeof meta.get>): string {
 }
 
 /**
+ * Today's cards, one for each item of the list, in the list's order (web#245). Drawn again only when the list, the
+ * moment, the actions or the item open beside the list change: not for a key pressed in the search (web#247, gate 5).
+ * Which cards the search leaves out is marked on the rows by the page itself (`data-out`, see `Today`), and is not
+ * known here.
+ */
+export const TodayCards = still(function TodayCards({ list, now, act, selected }: { list: readonly Item[]; now: number; act: ItemActions; selected?: string }) {
+  return (
+    <>
+      {list.map((i) => (
+        <TodayCard key={i.id} item={i} now={now} act={act} selected={i.id === selected} />
+      ))}
+    </>
+  );
+});
+
+/**
  * One item of Today (web#245): the same card for every item, whatever became of it. Line 1 is the title, cut with an
  * ellipsis, and at its right end one label that says how far the item got (the title gives way to it); line 2 the site
  * and when it was saved; line 3 what it is about, at most two lines and always two lines high, so every card is the same
@@ -308,6 +324,16 @@ function labelWordsOf(mark: Mark, rules: ReturnType<typeof meta.get>): string {
  * not interested, as before.
  */
 export function TodayCard({ item, now, act, selected = false }: { item: Item; now: number; act: ItemActions; selected?: boolean }) {
+  const mark = markOf(item);
+  return (
+    <li class="today-row" data-item={item.id} data-mark={mark} data-label={labelOf(mark)} data-handled={isHandledMark(mark) ? "" : undefined}>
+      <TodayCardFace item={item} now={now} act={act} selected={selected} />
+    </li>
+  );
+}
+
+/** What is on the card. Drawn again only when the item, the moment, the actions or "open beside the list" change. */
+const TodayCardFace = still(function TodayCardFace({ item, now, act, selected }: { item: Item; now: number; act: ItemActions; selected: boolean }) {
   const about = useStore(meta);
   const rules = about?.shared_rules;
   const mark = markOf(item);
@@ -346,15 +372,11 @@ export function TodayCard({ item, now, act, selected = false }: { item: Item; no
   // Only an analysis nobody handled yet is swiped, as before: an item not analysed has nothing to judge by, and a
   // handled one is taken back on its own page.
   const swipes = !!item.analysis && !isHandledMark(mark);
-  return (
-    <li class="today-row" data-item={item.id} data-mark={mark} data-label={label} data-handled={isHandledMark(mark) ? "" : undefined}>
-      {swipes ? (
-        <Swipeable onRight={() => act.queue(item.id)} onLeft={() => act.notInterested(item.id)}>
-          {card}
-        </Swipeable>
-      ) : (
-        card
-      )}
-    </li>
+  return swipes ? (
+    <Swipeable onRight={() => act.queue(item.id)} onLeft={() => act.notInterested(item.id)}>
+      {card}
+    </Swipeable>
+  ) : (
+    card
   );
-}
+});

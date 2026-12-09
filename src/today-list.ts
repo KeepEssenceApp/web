@@ -73,7 +73,8 @@ export const labelOf = (m: Mark): Label => (isHandledMark(m) ? "handled" : m ===
 
 // ---------------------------------------------------------------- line 1: the title
 
-const hostOf = (url: string | null | undefined) => {
+/** The host of an address; nothing for no address, or one that is none. */
+export const hostOf = (url: string | null | undefined) => {
   try {
     return url ? new URL(url).hostname : "";
   } catch {
