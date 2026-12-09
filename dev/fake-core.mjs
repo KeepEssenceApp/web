@@ -155,7 +155,8 @@ function seed(opts = {}) {
     // The conversation about an item (`…/thread`, project#8): the turns per item, how many questions a day (`ask_per_day` of
     // `/__test/reset`; 0 is the operator's "off": `can_chat` false), whether there is a model to ask, how many were asked
     // today, and what `/__test/thread` arranged. Every question that reached here is in `threadRequests`.
-    threads: new Map(), askPerDay: Number.isInteger(opts.ask_per_day) ? opts.ask_per_day : LIMITS.ask_per_user_per_day, noModel: !!opts.no_model, asked: 0,
+    // `no_can_chat` of `/__test/reset` is a core from before the conversation: an item's detail has no `can_chat` field at all.
+    threads: new Map(), askPerDay: Number.isInteger(opts.ask_per_day) ? opts.ask_per_day : LIMITS.ask_per_user_per_day, noModel: !!opts.no_model, asked: 0, noCanChat: !!opts.no_can_chat,
     threadMs: 0, threadLoadMs: 0, threadNoAnswer: false, threadConflictNext: false, threadGoneAtQuestion: false, threadRequests: [],
     pushKey: (() => { const e = crypto.createECDH("prime256v1"); e.generateKeys(); return e.getPublicKey().toString("base64url"); })(),
   };
@@ -284,7 +285,7 @@ function itemOut(it, detail = false) {
   return { ...o, body: it.body, recognized_text: it.recognized_text ?? null, asset_id: it.asset_id, tags, expiry_days: it.pinned ? null : it.expiry_days,
     expires_at: it.pinned ? null : iso(termStart(it) + it.expiry_days * DAY),
     // Whether the conversation is on in this core, and nothing about this very item (that is `unavailable` of its conversation).
-    can_chat: S.askPerDay > 0 };
+    ...(S.noCanChat ? {} : { can_chat: S.askPerDay > 0 }) };
 }
 // What a conversation needs of the item: a usable analysis, or something to read.
 const readable = (it) => !it.content_unavailable && it.video_state !== "reading" && !!(it.body || it.recognized_text || it.asset_id);

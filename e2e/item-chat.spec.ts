@@ -39,6 +39,8 @@ const NO_REPLY = { zh: "这次没答上来。", en: "No answer came this time." 
 const MOVED = "这段对话刚刚有了新的内容，看过最新的再问。";
 // The item's own page says the core's sentence for an item that is not there; the conversation's screen says its own.
 const NOT_FOUND = "没有这样东西。";
+const CANNOT = "这一条现在问不了。";
+const NOTHING_TO_READ = "这一条还没有可用的解读，也没有可读的内容，现在问不了。";
 // The words user experience settled on the pictures (web#260 c7562173968), as they are.
 const ENTRY = { zh: { first: "聊聊这一条", again: "继续聊" }, en: { first: "Chat about this item", again: "Continue chatting" } };
 const GONE = { zh: { sentence: "这一条已经不在了。", back: "‹ 回到今天" }, en: { sentence: "This item is no longer here.", back: "‹ Back to Today" } };
@@ -245,7 +247,7 @@ test("the conversation switched off by the operator (0 a day): no way in on the 
   await page.waitForLoadState("networkidle");
   expect(reads.n).toBe(before);
   await page.goto("/item/it_worth/chat");
-  await expect(page.getByTestId("ask-unavailable")).toHaveText("这一条现在问不了。");
+  await expect(page.getByTestId("ask-unavailable")).toHaveText(CANNOT);
   for (const id of ["ask-box", "chat-kept", "ask-sent"]) await expect(page.getByTestId(id)).toHaveCount(0);
   // Switched off, the browser asked the core nothing about a conversation: no question, and no read either.
   await page.waitForLoadState("networkidle");
@@ -292,6 +294,156 @@ test("'Deep dive' on an item leads to its conversation; nothing is registered by
   expect(s.counts.queue).toBe(before);
   await ask(page, Q1);
   await expect(answers(page)).toHaveCount(1);
+});
+
+// web#260 c7569439275: 'Deep dive' is opened in three places. On the item's own page the page tells the dialog what it
+// read; from a daily digest's card and from the queue's "Start a deep dive" the dialog reads the item itself and looks
+// at `can_chat` itself. These are the two that read for themselves.
+const DIVE_FROM = [
+  { where: "a daily digest's card", id: "d1_w1", path: "/digest", open: (page: Page) => page.locator('[data-part="worth"] [data-item="d1_w1"] .actions button', { hasText: "深挖" }).click(), other: "加入深挖队列" },
+  { where: "the queue's 'Start a deep dive'", id: "it_queued", path: "/notes", open: (page: Page) => page.locator('.queue-row[data-item="it_queued"]').getByRole("button", { name: "开始深挖" }).click(), other: "开始深挖" },
+] as const;
+
+for (const from of DIVE_FROM) {
+  test(`the conversation switched off (0 a day), 'Deep dive' opened from ${from.where}: no way to the conversation in it, and the browser asks the core nothing about a conversation`, async ({ page, request }) => {
+    await reset(request, { ask_per_day: 0 });
+    const calls = threadCalls(page);
+    const reads = itemReads(page, from.id);
+    await signIn(page, from.path);
+    await from.open(page);
+    const sheet = page.getByRole("dialog");
+    // The choices that were there are there: the dialog has read what it reads.
+    await expect(sheet.getByRole("button", { name: from.other })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    // It did read the item (that is where `can_chat` false came from), so the missing choice is the core's answer.
+    expect(reads.n).toBeGreaterThanOrEqual(1);
+    await expect(sheet.getByTestId("dive-ask")).toHaveCount(0);
+    await expect(sheet).not.toContainText(ENTRY.zh.first);
+    await expect(sheet).not.toContainText(ENTRY.zh.again);
+    expect(calls).toEqual([]);
+    expect((await state(request)).thread_requests).toEqual([]);
+  });
+
+  test(`the conversation on, 'Deep dive' opened from ${from.where}: the way to the conversation is in it beside the choices that were there, it leads to this item's conversation, and says "continue" once there is one`, async ({ page, request }) => {
+    await signIn(page, from.path);
+    await from.open(page);
+    const sheet = page.getByRole("dialog");
+    await expect(sheet.getByRole("button", { name: from.other })).toBeVisible();
+    await expect(sheet.getByTestId("dive-ask")).toHaveText(ENTRY.zh.first);
+    const before = (await state(request)).counts.queue;
+    await sheet.getByTestId("dive-ask").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/item/${from.id}/chat$`));
+    await expect(page.getByTestId("ask-back")).toHaveAttribute("href", `/item/${from.id}`);
+    await expect(page.getByTestId("ask-box")).toBeVisible();
+    // Nothing is registered by choosing: no question, and the queue is as it was.
+    const s = await state(request);
+    expect(s.thread_requests).toEqual([]);
+    expect(s.counts.queue).toBe(before);
+    await ask(page, Q1);
+    await expect(answers(page)).toHaveCount(1);
+    expect((await state(request)).thread_requests.map((r: { item_id: string }) => r.item_id)).toEqual([from.id]);
+    // Opened there again: the dialog reads the conversation itself, and the word is the one for going on.
+    await page.goto(from.path);
+    await from.open(page);
+    await expect(page.getByRole("dialog").getByTestId("dive-ask")).toHaveText(ENTRY.zh.again);
+  });
+}
+
+// A core from before the conversation says nothing about it: an item's detail has no `can_chat` field. No field is no
+// way in, everywhere the field is read; it is never taken for "on".
+test("a core that does not say `can_chat` at all: no way in on the item, in 'Deep dive' wherever it is opened, or at the address, and the browser asks nothing about a conversation", async ({ page, request }) => {
+  await reset(request, { no_can_chat: true });
+  const calls = threadCalls(page);
+  await signIn(page, "/item/it_worth");
+  // What the page reads is what this is about: the item is there, whole, and the field is not in it.
+  const detail = await (await page.request.get("/v1/items/it_worth", { headers: { Authorization: `Bearer ${await credentialOf(page)}` } })).json();
+  expect(detail.id).toBe("it_worth");
+  expect("can_chat" in detail).toBe(false);
+  await expect(page.locator(".original")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByTestId("chat-open")).toHaveCount(0);
+  await page.locator(".actions button", { hasText: "深挖" }).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "加入深挖队列" })).toBeVisible();
+  await expect(page.getByRole("dialog").getByTestId("dive-ask")).toHaveCount(0);
+  for (const from of DIVE_FROM) {
+    await page.goto(from.path);
+    await from.open(page);
+    await expect(page.getByRole("dialog").getByRole("button", { name: from.other })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByRole("dialog").getByTestId("dive-ask")).toHaveCount(0);
+  }
+  await page.goto("/item/it_worth/chat");
+  await expect(page.getByTestId("ask-unavailable")).toHaveText(CANNOT);
+  for (const id of ["ask-box", "chat-kept", "ask-sent"]) await expect(page.getByTestId(id)).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
+  expect(calls).toEqual([]);
+  expect((await state(request)).thread_requests).toEqual([]);
+});
+
+// 404 straight from the request itself (not 409 and then a read): keeping an answer, a new conversation, asking again.
+// The item went while the page stood open with nothing awaited, so no other request of the page finds out first.
+/** The statuses the core answered this page's requests about the item's conversation with, from here on, as "METHOD status". */
+function threadAnswers(page: Page): string[] {
+  const seen: string[] = [];
+  page.on("response", (r) => {
+    if (/\/v1\/items\/it_worth\/thread(\/|$)/.test(new URL(r.url()).pathname)) seen.push(`${r.request().method()} ${r.status()}`);
+  });
+  return seen;
+}
+/** The item went while its conversation was on the page: the page still has the item's title, and keeps it over the sentence. */
+async function isGoneMidway(page: Page) {
+  await isGonePage(page);
+  await expect(page.getByTestId("ask").getByRole("heading", { level: 1 })).toHaveText(TITLE);
+  await expect(page.getByTestId("ask-keep")).toHaveCount(0);
+  await expect(page.getByTestId("ask-retry")).toHaveCount(0);
+  await expect(page.getByTestId("ask-new-confirm")).toHaveCount(0);
+}
+
+test("'Save as a note' answered 404 (the item went meanwhile): the page is 'this item is gone', no note is made, and nothing else is said", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  await ask(page, Q1);
+  await expect(answers(page)).toHaveCount(1);
+  const notes = (await state(request)).counts.notes;
+  await hook(request, { delete_item: "it_worth" });
+  const seen = threadAnswers(page);
+  await page.getByTestId("ask-keep").click();
+  await isGoneMidway(page);
+  // It was that: the request to keep answered 404 itself, and nothing was asked after it.
+  await page.waitForTimeout(1500);
+  expect(seen).toEqual(["POST 404"]);
+  await isGoneMidway(page);
+  expect((await state(request)).counts.notes).toBe(notes);
+});
+
+test("'New conversation' confirmed and answered 404 (the item went meanwhile): the page is 'this item is gone'", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  await ask(page, Q1);
+  await expect(answers(page)).toHaveCount(1);
+  await page.getByTestId("ask-new").click();
+  await expect(page.getByTestId("ask-new-yes")).toBeVisible();
+  await hook(request, { delete_item: "it_worth" });
+  const seen = threadAnswers(page);
+  await page.getByTestId("ask-new-yes").click();
+  await isGoneMidway(page);
+  await page.waitForTimeout(1500);
+  expect(seen).toEqual(["DELETE 404"]);
+  await isGoneMidway(page);
+});
+
+test("'Ask again' answered 404 (the item went meanwhile): the page is 'this item is gone', and the question does not wait on", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  await hook(request, { no_answer: true });
+  await ask(page, Q1);
+  await expect(page.getByTestId("ask-retry")).toBeVisible();
+  await hook(request, { delete_item: "it_worth" });
+  const seen = threadAnswers(page);
+  await page.getByTestId("ask-retry").click();
+  await isGoneMidway(page);
+  await page.waitForTimeout(1500);
+  expect(seen).toEqual(["POST 404"]);
+  await isGoneMidway(page);
+  expect((await state(request)).thread_requests.map((r: { kind: string }) => r.kind)).toEqual(["send"]);
 });
 
 test("'New conversation' pressed once clears nothing: it asks first, 'Cancel' leaves all as it was, and only the second press clears, for good", async ({ page, request }) => {
@@ -540,6 +692,8 @@ test("the item is gone before the conversation is opened: the address says so, w
   // Opened anew at its address: the same page, the same sentence, the same way back.
   await page.reload();
   await isGonePage(page);
+  // Gone from the start, the page never had the item's title: the sentence and the way to Today, and no heading.
+  await expect(page.getByTestId("ask").getByRole("heading")).toHaveCount(0);
 });
 
 for (const lang of ["zh", "en"] as const) {
@@ -685,9 +839,9 @@ test("no model to ask, and an item with nothing to go on: the conversation says 
   for (const id of ["ask-box", "chat-kept", "ask-sent"]) await expect(page.getByTestId(id)).toHaveCount(0);
   await reset(request);
   await signIn(page, "/item/it_unavail/chat");
-  const said = page.getByTestId("ask-unavailable");
-  await expect(said).toBeVisible();
-  if ((await said.innerText()).includes("可读的内容")) for (const id of ["ask-box", "chat-kept"]) await expect(page.getByTestId(id)).toHaveCount(0);
+  // Nothing to go on (no usable analysis, nothing readable): the page's sentence for that, whole, and nothing to ask with.
+  await expect(page.getByTestId("ask-unavailable")).toHaveText(NOTHING_TO_READ);
+  for (const id of ["ask-box", "ask-send", "chat-kept", "ask-sent"]) await expect(page.getByTestId(id)).toHaveCount(0);
 });
 
 // Following the conversation. Asking brings the page back to the newest turn however far up the reader was; reading
