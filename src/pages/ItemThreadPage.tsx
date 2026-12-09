@@ -5,7 +5,7 @@ import { Loading } from "../components/ui";
 import { t } from "../i18n";
 import { errText, useLoad } from "../lib";
 import { Markdown } from "../markdown";
-import { meta, refresh } from "../session";
+import { meta } from "../session";
 import { useStore } from "../store";
 import { hasCaughtUp, holds, readSentence, shownTurns, type InFlight } from "../thread-turns";
 import type { ItemThread, ThreadTurn } from "../types";
@@ -341,8 +341,6 @@ function Chat({ id }: { id: string }) {
     setFail(null);
     try {
       put(await api.updateThreadTurn(id, turn, "keep"), mine);
-      // A note that came back takes the item out of the deep-dive queue: the lists follow.
-      refresh.set((n) => n + 1);
     } catch (err) {
       await reread(err, mine);
       say(err, mine);
