@@ -738,13 +738,40 @@ test.describe("web#247: a finger dragged while the keyboard is up puts the keybo
     const b = (await row(page, id).boundingBox())!;
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
   };
-  /** A keyboard 300px tall is up, as the page can tell: the screen shows 300px less than the page is tall. */
-  const keyboardUp = (page: Page) =>
-    page.evaluate(() => {
+  /**
+   * A keyboard 300px tall is up, as the page can tell: the screen shows 300px less than the page is tall. With a
+   * `scale` that is not 1 the same 300px are a page zoomed in, and no keyboard.
+   */
+  const keyboardUp = (page: Page, scale = 1) =>
+    page.evaluate((scale) => {
       const real = window.visualViewport!;
-      const fake = Object.assign(new EventTarget(), { width: real.width, height: real.height - 300, offsetLeft: 0, offsetTop: 0, pageLeft: 0, pageTop: 0, scale: 1 });
+      const fake = Object.assign(new EventTarget(), { width: real.width, height: real.height - 300, offsetLeft: 0, offsetTop: 0, pageLeft: 0, pageTop: 0, scale });
       Object.defineProperty(window, "visualViewport", { configurable: true, value: fake });
+    }, scale);
+  /**
+   * From the page's first script on: every listener for a finger that is on the page itself (`document`), as it is
+   * put there and taken off. `touchListeners` gives those there now.
+   */
+  const countTouchListeners = (page: Page) =>
+    page.addInitScript(() => {
+      type On = { type: string; listener: unknown; capture: boolean; passive: boolean | undefined };
+      const on: On[] = ((window as unknown as { web247on: On[] }).web247on = []);
+      const captureOf = (o: unknown) => (typeof o === "boolean" ? o : !!(o as AddEventListenerOptions | undefined)?.capture);
+      const add = document.addEventListener.bind(document), remove = document.removeEventListener.bind(document);
+      document.addEventListener = (type: string, listener: EventListenerOrEventListenerObject, o?: boolean | AddEventListenerOptions) => {
+        const capture = captureOf(o);
+        if (type.startsWith("touch") && !on.some((l) => l.type === type && l.listener === listener && l.capture === capture))
+          on.push({ type, listener, capture, passive: typeof o === "object" ? o.passive : undefined });
+        add(type, listener, o);
+      };
+      document.removeEventListener = (type: string, listener: EventListenerOrEventListenerObject, o?: boolean | EventListenerOptions) => {
+        const i = on.findIndex((l) => l.type === type && l.listener === listener && l.capture === captureOf(o));
+        if (i >= 0) on.splice(i, 1);
+        remove(type, listener, o);
+      };
     });
+  const touchListeners = (page: Page) =>
+    page.evaluate(() => (window as unknown as { web247on: { type: string; passive: boolean | undefined }[] }).web247on.map((l) => `${l.type}${l.passive === false ? " (not passive)" : ""}`).sort());
   /** From now on, at every frame: where the box's top is on the screen, and how far the page has moved. */
   const watch = (page: Page) =>
     page.evaluate(() => {
@@ -887,6 +914,87 @@ test.describe("web#247: a finger dragged while the keyboard is up puts the keybo
       await asSifted(page);
       await row(page, "s_eink").locator("a.tcard").tap();
       await expect(page).toHaveURL(/\/item\/s_eink$/);
+    });
+
+    // Ke 复核's finding on this fix's first head (web#259 c7561240530): the hold on the click outlived the finger it
+    // was for, and the press after a drag, within a second, did nothing. The drag here is a real finger, which these
+    // browsers give no click, so nothing has used the hold up before the press comes.
+    test("⑤ the press straight after a drag is a press of its own: a finger dragged up a card puts the keyboard away, and another card pressed the moment it lifts opens its item", async ({ page, request }) => {
+      await sifted(page, request);
+      await keyboardUp(page);
+      const from = await middle(page, "s_llm");
+      const lift = await drag(page, from, { x: from.x, y: from.y - 120 });
+      await expect(box(page)).not.toBeFocused();
+      const card = row(page, "s_eink").locator("a.tcard");
+      await lift();
+      await card.tap();
+      await expect(page).toHaveURL(/\/item\/s_eink$/);
+      // And the card the finger dragged on was not opened on the way.
+      await page.goBack();
+      await asSifted(page);
+    });
+
+    test("⑤ the cross pressed the moment a dragging finger lifts empties the box", async ({ page, request }) => {
+      await sifted(page, request);
+      await keyboardUp(page);
+      const from = await middle(page, "s_llm");
+      const lift = await drag(page, from, { x: from.x, y: from.y - 120 });
+      await expect(box(page)).not.toBeFocused();
+      const cross = page.getByTestId("today-search-clear");
+      await lift();
+      await cross.tap();
+      await expect(box(page)).toHaveValue("");
+      await expect(shown(page)).toHaveCount(12);
+      expect(new URL(page.url()).pathname).toBe("/");
+    });
+
+    // The listener that can stop the page makes every move of a finger wait for it, so it is there only while it
+    // may be needed (Ke 复核's way of counting, web#259 c7561240530, 5).
+    test("the page has a listener for a finger only while the box has the keyboard, and until a finger then down is lifted: none before the box is opened, one that can stop the page once it has the focus and through a drag that has put the keyboard away, none once that finger lifts, none on an item's page", async ({ page, request }) => {
+      await countTouchListeners(page);
+      await seed(request);
+      await closeInstallCard(page);
+      await signIn(page);
+      await expect(rows(page)).toHaveCount(ITEMS.length);
+      expect(await touchListeners(page)).toEqual([]);
+      await open(page);
+      await box(page).fill("example");
+      await expect(box(page)).toBeFocused();
+      const held = ["touchcancel", "touchend", "touchmove (not passive)", "touchstart"];
+      expect(await touchListeners(page)).toEqual(held);
+      // The keyboard put away with no finger dragging (the keyboard's own "search" key): nothing is left.
+      await box(page).press("Enter");
+      await expect(box(page)).not.toBeFocused();
+      expect(await touchListeners(page)).toEqual([]);
+      await box(page).tap();
+      await expect(box(page)).toBeFocused();
+      expect(await touchListeners(page)).toEqual(held);
+      await keyboardUp(page);
+      const from = await middle(page, "s_llm");
+      const lift = await drag(page, from, { x: from.x, y: from.y - 120 });
+      await expect(box(page)).not.toBeFocused();
+      // The finger is still down: the page is still held for it.
+      expect(await touchListeners(page)).toEqual(held);
+      await lift();
+      // The one that can stop the page is gone with the finger; the watch for that finger's click goes a moment later.
+      await expect.poll(async () => (await touchListeners(page)).filter((l) => l.startsWith("touchmove"))).toEqual([]);
+      await expect.poll(() => touchListeners(page)).toEqual([]);
+      await row(page, "s_eink").locator("a.tcard").tap();
+      await expect(page).toHaveURL(/\/item\/s_eink$/);
+      expect(await touchListeners(page)).toEqual([]);
+    });
+
+    // Zoomed in, the screen shows less than the page is tall with no keyboard at all: nothing is to be held.
+    test("a page zoomed in (the screen shows 300px less than the page, at twice the size) is not a keyboard: a drag with the focus in the box moves the list at once and leaves the focus where it is", async ({ page, request }) => {
+      await sifted(page, request);
+      await keyboardUp(page, 2);
+      const from = await middle(page, "s_os");
+      const lift = await drag(page, from, { x: from.x, y: from.y - 320 }, 16);
+      await expect.poll(() => scrollY(page)).toBeGreaterThan(200);
+      await lift();
+      await settled(page);
+      await expect(box(page)).toBeFocused();
+      await asSifted(page);
     });
 
     test("④ a drag that starts in the box leaves the keyboard in it and does not move the page: along the words, up off the box, down over the cards, and from the cross", async ({ page, request }) => {

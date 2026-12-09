@@ -69,6 +69,8 @@ export function TodaySearchButton({ search }: { search: TodaySearchState }) {
 const DRAG = 10;
 /** The screen shows this much less (CSS px) than the page is tall: a keyboard is up. */
 const KEYBOARD = 120;
+/** A finger lifted is given its click, if it is given one, within this long (ms). */
+const CLICK = 350;
 
 /**
  * A phone's keyboard covers the foot of the page without making the page shorter: what the screen shows is then less
@@ -101,7 +103,9 @@ function keyboardUp() {
  *   and until the finger then down is lifted: left there, every move of every page would wait for it.
  * - A click that the dragging finger might still be given when it lifts is held back: the drag has put the keyboard
  *   away and must not open the card under it as well. (A browser gives none to a finger it took for a drag by its own
- *   measure; this is for one whose measure is wider than `DRAG`.) The next finger down ends that.
+ *   measure; this is for one whose measure is wider than `DRAG`.) It is that finger's click alone: the watch starts
+ *   when the finger lifts and ends at the first of the click itself, the next finger down, and `CLICK` ms. A press
+ *   straight after the drag is a press of its own: it opens its card, and the cross empties the box.
  */
 function useDragPutsKeyboardAway({ open, box, field }: TodaySearchState) {
   useEffect(() => {
@@ -111,10 +115,30 @@ function useDragPutsKeyboardAway({ open, box, field }: TodaySearchState) {
     let held = false;
     /** Where it came down, while it may still become the drag that puts the keyboard away. */
     let from: { x: number; y: number } | null = null;
-    let dragged = 0;
+    /** The finger now down has put the keyboard away. */
+    let dragged = false;
+    /** The finger that did has lifted, and a click it may be given is watched for: the timer that ends the watch. */
+    let watched: number | undefined;
     let listening = false;
+    const unwatch = () => {
+      if (watched === undefined) return;
+      clearTimeout(watched);
+      watched = undefined;
+      document.removeEventListener("touchstart", unwatch, true);
+      document.removeEventListener("click", click, true);
+    };
+    const click = (ev: MouseEvent) => {
+      unwatch();
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+    };
+    const watch = () => {
+      unwatch();
+      watched = window.setTimeout(unwatch, CLICK);
+      document.addEventListener("touchstart", unwatch, { passive: true, capture: true });
+      document.addEventListener("click", click, true);
+    };
     const down = (ev: TouchEvent) => {
-      dragged = 0;
       const at = ev.touches[0];
       // A second finger changes nothing about the first.
       if (ev.touches.length !== 1 || !at) return;
@@ -128,21 +152,17 @@ function useDragPutsKeyboardAway({ open, box, field }: TodaySearchState) {
       const at = ev.touches[0];
       if (!from || !at || Math.hypot(at.clientX - from.x, at.clientY - from.y) < DRAG) return;
       from = null;
-      dragged = Date.now();
+      dragged = true;
       input.blur();
     };
     const up = (ev: TouchEvent) => {
       if (ev.touches.length > 0) return;
+      // A touch the browser took away (`touchcancel`) is given no click.
+      if (dragged && ev.type === "touchend") watch();
       held = false;
       from = null;
+      dragged = false;
       if (document.activeElement !== input) stop();
-    };
-    const click = (ev: MouseEvent) => {
-      const since = Date.now() - dragged;
-      dragged = 0;
-      if (since > 1000) return;
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
     };
     const listen = () => {
       if (listening) return;
@@ -156,6 +176,7 @@ function useDragPutsKeyboardAway({ open, box, field }: TodaySearchState) {
       listening = false;
       held = false;
       from = null;
+      dragged = false;
       document.removeEventListener("touchstart", down, true);
       document.removeEventListener("touchmove", move, true);
       document.removeEventListener("touchend", up, true);
@@ -167,13 +188,12 @@ function useDragPutsKeyboardAway({ open, box, field }: TodaySearchState) {
     };
     input.addEventListener("focus", listen);
     input.addEventListener("blur", left);
-    document.addEventListener("click", click, true);
     if (document.activeElement === input) listen();
     return () => {
       stop();
+      unwatch();
       input.removeEventListener("focus", listen);
       input.removeEventListener("blur", left);
-      document.removeEventListener("click", click, true);
     };
   }, [open]);
 }
