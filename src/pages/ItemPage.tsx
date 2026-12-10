@@ -5,7 +5,7 @@ import { DeepDive } from "../components/DeepDive";
 import { SavedFile } from "../components/SavedFile";
 import { StatusBar } from "../components/StatusBar";
 import { KindIcon, Loading, State } from "../components/ui";
-import { dateTime, endDay, shared, t } from "../i18n";
+import { dateTime, endDay, shared, shortDate, t } from "../i18n";
 import { say, useBusy, useLoad, useWatch } from "../lib";
 import { lifeOf, queueIdleDays } from "../item-life";
 import { go } from "../router";
@@ -13,9 +13,11 @@ import { canManage, meta, refresh, session } from "../session";
 import { useStore } from "../store";
 import { backToToday } from "../today-back";
 import { entryWord } from "../thread-turns";
-import type { ItemDetail } from "../types";
+import type { ItemDetail, NoteSummary } from "../types";
 
 const DAY = 86400000;
+/** How many of an item's notes are listed before the line that shows them all. */
+const NOTES_FIRST = 3;
 
 /** One sentence that says exactly how long the item is kept now. */
 export function retentionSentence(it: ItemDetail, timeZone?: string): string {
@@ -87,6 +89,16 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
   // first time), so it is read only where the way in is shown, and a read that fails leaves the word for a first time.
   const chatOn = item.data?.can_chat === true;
   const chatted = useLoad(async () => (chatOn ? api.itemThread(id).catch(() => null) : null), [id, chatOn]);
+  // The notes that came out of this item (project#8 c7571761863): read when the page opens and again whenever the lists are
+  // told to look again (`tick`: the moment the item beside a list is read again, and a notification on the item's own page).
+  // Coming back from the conversation the page opens anew, so a note kept there is in this read. A read that fails says
+  // nothing: the first time there is no block (the rest of the page does not depend on it), and once the notes have been
+  // listed a later read that fails leaves the lines that are there (a block that went away would look like notes lost).
+  // What was read last is kept with the item it was read for, so one item's lines never stand under another.
+  const notes = useLoad(async () => ({ of: id, notes: (await api.notesOfItem(id)).notes }), [id, tick]);
+  const listed = useRef<{ of: string; notes: NoteSummary[] } | null>(null);
+  if (notes.data) listed.current = notes.data;
+  const [everyNote, setEveryNote] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, run] = useBusy();
@@ -180,6 +192,7 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
     : null;
   // The analysis itself says that the content could not be read.
   const unreadSaid = !!it.analysis?.unavailable;
+  const written = listed.current?.of === id ? listed.current.notes : [];
   const unavailableHint = it.content_unavailable && it.kind === "link" && <p class="quiet small" data-testid="unavailable-hint">{t("item.unavailable_hint")}</p>;
 
   return (
@@ -233,6 +246,31 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
               {t(entryWord(chatted.data))}
             </a>
           </div>
+        )}
+
+        {/* The notes of this item, newest first: each line opens its note. Three at first, and one line that shows them all.
+            With no note, or when they could not be read at all, there is no block and nothing in its place. */}
+        {written.length > 0 && (
+          <section class="stack tight" aria-label={t("item.notes")} data-testid="item-notes">
+            <h2 class="label">{t("item.notes")}</h2>
+            <ul class="item-notes">
+              {(everyNote ? written : written.slice(0, NOTES_FIRST)).map((n) => (
+                <li key={n.id}>
+                  <a class="item-note" href={`/notes/${encodeURIComponent(n.id)}`} data-note={n.id}>
+                    <span class="title-clip" title={n.title}>{n.title}</span>
+                    <span class="quiet small">{shortDate(n.created_at, zone)}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+            {!everyNote && written.length > NOTES_FIRST && (
+              <div>
+                <button class="link small" type="button" data-testid="item-notes-all" onClick={() => setEveryNote(true)}>
+                  {t("item.notes_all", { n: written.length })}
+                </button>
+              </div>
+            )}
+          </section>
         )}
 
         {/* The original, on request: shut when there is a reading to start from, open when there is nothing else to read yet. */}

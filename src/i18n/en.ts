@@ -164,6 +164,8 @@ export const en: Record<keyof typeof zh, string> = {
   "action.original": "Original",
 
   "item.analysis": "Analysis",
+  "item.notes": "Notes on this item",
+  "item.notes_all": "See all {n}",
   "item.not_analysed": "Not analysed yet.",
   "item.analysed_by": "Given to",
   "item.kept_for": "Kept for",

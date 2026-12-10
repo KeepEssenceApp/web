@@ -934,6 +934,13 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
 .original > summary::after { content: "›"; color: var(--ke-text-3); transition: transform 0.15s; }
 .original[open] > summary::after { transform: rotate(90deg); }
 .original > .stack { padding: 0 22px 20px; }
+/* The notes of an item, on the item: one line each, the title and its day; the whole line opens the note. */
+.item-notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.item-note { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap; min-height: var(--ke-control-height); padding: 10px 0; border-top: 1px solid var(--ke-line); }
+.item-notes > li:first-child > .item-note { border-top: 0; }
+.item-note > .title-clip { flex: 1 1 200px; min-width: 0; font-weight: 600; }
+.item-note > .small { flex: none; white-space: nowrap; }
+.item-note:hover > .title-clip { text-decoration: underline; text-underline-offset: 3px; }
 .actionbar { position: sticky; bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bottom)); z-index: 20; align-self: center; max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; padding: 8px; border: 1px solid var(--ke-line); border-radius: var(--ke-radius-card); background: var(--ke-card); box-shadow: 0 6px 24px color-mix(in srgb, var(--ke-black) 12%, transparent); }
 .actionbar .actions { justify-content: center; }
 .actionbar .item-state { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-inline: 8px; }
