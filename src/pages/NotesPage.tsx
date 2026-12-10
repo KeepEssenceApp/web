@@ -5,7 +5,8 @@ import { MonthCard, QUEUE_DOT, ReportBody, queueHref, queueTitle } from "../comp
 import { opens } from "../components/Split";
 import { PageHead } from "../components/Shell";
 import { Loading, Sheet, State, Unreadable } from "../components/ui";
-import { ago, shortDate, t } from "../i18n";
+import { ago, dateTime, t } from "../i18n";
+import { questionOf, secondOfNote } from "../note-line";
 import { errText, say, sayError, useBusy, useLoad } from "../lib";
 import { go } from "../router";
 import { refresh, session } from "../session";
@@ -243,8 +244,9 @@ export function NotesPage({ beside = false, selected, reading }: { beside?: bool
                 <a class="note-row" href={`/notes/${n.id}`} {...opens(`/notes/${n.id}`, n.id === selected)}>
                   <span class="stack tight">
                     <b class="title-clip" title={n.title}>{n.title}</b>
-                    {n.excerpt && <span class="quiet small clamp">{n.excerpt}</span>}
-                    <span class="quiet small">{shortDate(n.created_at, session.get().user?.timezone)}</span>
+                    {/* The second line: the question the note was kept from, in the place of the excerpt, when the core names one. */}
+                    {secondOfNote(n) && <span class="quiet small clamp" data-second={questionOf(n) ? "question" : "excerpt"}>{secondOfNote(n)}</span>}
+                    <span class="quiet small">{dateTime(n.created_at, session.get().user?.timezone)}</span>
                   </span>
                 </a>
               </li>
