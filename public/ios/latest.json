@@ -1,12 +1,12 @@
 {
   "schema": 1,
-  "revision": "r7.8",
-  "seq": 708,
-  "released": "2026-12-06",
+  "revision": "r7.9",
+  "seq": 709,
+  "released": "2026-12-07",
   "release": {
     "path": "/ios/存入 KeepEssence.shortcut",
-    "bytes": 23182,
-    "sha256": "74b61ab5bf0c6ba433b8401663200e5fe0d670a37804f7231a5e5b74c49adef3"
+    "bytes": 23812,
+    "sha256": "4204c57b7317018ea56007b3b3f96dbd5189f92552a8f9c4652a84f883f64d96"
   },
   "way": "web",
   "notes": {

@@ -1,26 +1,33 @@
 #!/usr/bin/env python3
-"""Build 「存入 KeepEssence」 as the shortcut that saves through the web page (r7.8, mark `web-save`).
+"""Build 「存入 KeepEssence」 as the shortcut that saves through the web page (r7.9, mark `web-save`).
 
 What the share sheet or the screen hands over is put into the address of this site's `/save` page, and the
-page saves it with the session the browser is signed in with. The shortcut itself is ten actions in a
-straight line: it reads and writes no file, fetches nothing, shows no alert, notification, question or
-menu, asks nothing on import, never runs itself, and has no "If". The last action opens
+page saves it with the session the browser is signed in with. When nothing is handed over (no share, no
+page on the screen), and only then, the clipboard is read and taken in its place. The shortcut reads and
+writes no file, fetches nothing, shows no alert, notification, question or menu, asks nothing on import
+and never runs itself. It has one "If" (was anything handed over?), and the one action in its "Otherwise"
+is Get Clipboard. The last action opens
 
     https://keepessence.app/save#u=<address>&t=<title>&x=<text>&s=sc
 
-with every value percent-encoded by "URL Encode" (so `&`, `=`, `#`, `%` and `+` inside a value never
-reach the address as they are) and empty where there is nothing:
+and, when what is in `u` and `x` was read from the clipboard, the same with `&c=1` at the end. Every value
+is percent-encoded by "URL Encode" (so `&`, `=`, `#`, `%` and `+` inside a value never reach the address
+as they are) and empty where there is nothing:
 
     u  the first web address found in what came (Get URLs from Input); empty when there is none
     t  the name iOS gives what came, only when what came is that one address and nothing else, and the
        name is not itself an address (a page shared from Safari is named by its title; a page read from
-       the screen is named by its address)
+       the screen is named by its address); always empty for the clipboard, which has no name
     x  what came, as text, cut after TEXT_CUT characters; the page leaves it out when it is the address
        in `u` letter for letter
     s  always `sc`: the page counts the save under the shortcut's own entry
+    c  `1`, and only there at all, when nothing was handed over and the clipboard held something: then `u`
+       and `x` are the clipboard's (an address in it goes to `u`, any other text only to `x`)
 
-With nothing handed over all three are empty, and the page says that nothing came. Everything a person
-reads is on the page: a run where the page does not come up has nothing to fall back on.
+With nothing handed over and nothing in the clipboard all three are empty and there is no `c`: the address
+is the one r7.8 opened, and the page says that nothing came. With something handed over the clipboard is
+not read and the address is r7.8's, character for character. Everything a person reads is on the page: a
+run where the page does not come up has nothing to fall back on.
 
 `ios/build.py` builds the earlier shortcut (r7.5), which saves by itself as a device of the account; it
 is not changed and no longer writes latest.json. This script does both for the published file:
@@ -55,8 +62,8 @@ NAME = "存入 KeepEssence"
 # Every build that does not open PRODUCTION. It can sit beside the published one without being taken for it.
 TEST_NAME = "KE 网页存（测试）"
 MARK = "web-save"
-REVISION = "r7.8"
-RELEASED = "2026-12-06"
+REVISION = "r7.9"
+RELEASED = "2026-12-07"
 # Settled by KE v2 用户体验 (2026-12-06). True as long as every run ends by opening the page.
 NOTES = {
     "zh": ["每次存完，都会打开一页告诉你存上了没有。"],
@@ -73,9 +80,15 @@ LAST_ACTIONS = {
 # The page takes the first 2000 characters of `x` and says so when there were more. One more than that is
 # sent, so the page can still tell a text that was cut from one that fits.
 TEXT_CUT = 2001
-ADDRESS = "{origin}/save#u=\ufffc&t=\ufffc&x=\ufffc&s=sc"
-# What a shortcut that shows nothing of its own and touches nothing is made of.
-ALLOWED = ("comment", "text.replace", "detect.link", "urlencode") + tuple(LAST_ACTIONS)
+ADDRESS = "{origin}/save#u=\ufffc&t=\ufffc&x=\ufffc&s=sc\ufffc"
+# The last place of the address: this, when what is saved was read from the clipboard; nothing otherwise.
+COPIED_MARK = "&c=1"
+# What a shortcut that shows nothing of its own and touches nothing is made of. The clipboard is the one
+# thing it reads, in one place (see `check`).
+IF, CLIPBOARD = "conditional", "getclipboard"
+ALLOWED = ("comment", "text.replace", "detect.link", "urlencode", IF, CLIPBOARD) + tuple(LAST_ACTIONS)
+# "has any value", as the Shortcuts editor writes it.
+HAS_ANY_VALUE = 100
 TYPES = ["ActionExtension", "ReceivesOnScreenContent"]
 INPUT_CLASSES = ["WFURLContentItem", "WFSafariWebPageContentItem", "WFStringContentItem"]
 
@@ -92,6 +105,8 @@ FIRST = r"\A\s*(\S*)[\s\S]*\z"
 # text under it, the rest of the text would otherwise be taken for the name.
 TITLE = r"(?i)\A(?:([^\n]+)\n\1\n(?!\s*https?://)(?=[^\n]*\z)|[\s\S]*\z)"
 CUT = rf"\A([\s\S]{{0,{TEXT_CUT}}})[\s\S]*\z"
+# The clipboard after TRIM: anything at all left of it becomes COPIED_MARK, nothing stays nothing.
+COPIED = r"\A[\s\S]+\z"
 
 
 def text(template, *refs):
@@ -123,15 +138,28 @@ def build(origin=PRODUCTION, last=LAST):
         return add("urlencode", "URL Encoded Text", WFInput=text("\ufffc", ref), WFEncodeMode="Encode")
 
     add("comment", WFCommentActionText=f"KeepEssence {MARK} {REVISION}\n"
-        "把交来的网址或文字放进 KeepEssence 网页的地址里，由网页存入。这条指令自己不读写文件、不联网、不提示。")
-    came = replace(text("\ufffc", INPUT), TRIM, "")
+        "把交来的网址或文字放进 KeepEssence 网页的地址里，由网页存入。什么都没交来时，才读一下剪贴板，存里面的网址或文字。"
+        "这条指令自己不读写文件、不联网、不提示。")
+    # The clipboard is read only when nothing was handed over: an If on the input, with nothing in it, and
+    # Get Clipboard alone in its Otherwise. In a run that had something handed over the action does not run
+    # and its output is empty wherever it is named below.
+    group = str(uuid.uuid5(uuid.NAMESPACE_URL, f"keepessence/{MARK}/if")).upper()
+    add(IF, GroupingIdentifier=group, WFControlFlowMode=0, WFCondition=HAS_ANY_VALUE,
+        WFInput={"Type": "Variable", "Variable": {"Value": INPUT, "WFSerializationType": "WFTextTokenAttachment"}})
+    add(IF, GroupingIdentifier=group, WFControlFlowMode=1)
+    clipboard = add(CLIPBOARD, "Clipboard")
+    add(IF, GroupingIdentifier=group, WFControlFlowMode=2)
+    copied = replace(text("\ufffc", clipboard), TRIM, "")
+    mark = replace(text("\ufffc", copied), COPIED, COPIED_MARK)
+    # What came: what was handed over, or else what was copied. One of the two is always empty.
+    came = replace(text("\ufffc\ufffc", INPUT, copied), TRIM, "")
     # The input is given as a text: handed over as a bare reference, Get URLs from Input finds nothing in a page.
-    links = add("detect.link", "URLs", WFInput=text("\ufffc", INPUT))
+    links = add("detect.link", "URLs", WFInput=text("\ufffc\ufffc", INPUT, copied))
     first = replace(text("\ufffc", links), FIRST, "$1")
     title = replace(text("\ufffc\n\ufffc\n\ufffc", first, came, INPUT_NAME), TITLE, "")
     cut = replace(text("\ufffc", came), CUT, "$1")
     u, t, x = encode(first), encode(title), encode(cut)
-    add(last, **LAST_ACTIONS[last](text(ADDRESS.format(origin=origin), u, t, x)))
+    add(last, **LAST_ACTIONS[last](text(ADDRESS.format(origin=origin), u, t, x, mark)))
     return {
         "WFWorkflowClientVersion": "2607.1.3",
         "WFWorkflowMinimumClientVersion": 900,
@@ -152,7 +180,10 @@ def build(origin=PRODUCTION, last=LAST):
 def references(value):
     """Every reference to an action's output or to the input inside a parameter."""
     if isinstance(value, dict):
-        if value.get("Type") in ("ActionOutput", "ExtensionInput", "Variable"):
+        if value.get("Type") == "Variable" and "Variable" in value:
+            # What an If looks at is written as a variable holding one reference: that reference counts.
+            yield from references(value["Variable"])
+        elif value.get("Type") in ("ActionOutput", "ExtensionInput", "Variable"):
             yield value
         else:
             for inner in value.values():
@@ -179,6 +210,16 @@ def check(workflow, origin, last=LAST):
         wrong.append("it sets what the system does when nothing is handed over")
     if workflow["WFWorkflowTypes"] != TYPES or workflow["WFWorkflowInputContentItemClasses"] != INPUT_CLASSES:
         wrong.append("it does not receive what was agreed (share sheet and screen; addresses, Safari pages, text)")
+    # The clipboard: read once, as the only action in the Otherwise of the one If, and that If asks
+    # nothing but whether anything was handed over.
+    ifs = [i for i, k in enumerate(kinds) if k == IF]
+    reads = [i for i, k in enumerate(kinds) if k == CLIPBOARD]
+    parts = [actions[i]["WFWorkflowActionParameters"] for i in ifs]
+    asked = parts[0].get("WFInput", {}).get("Variable", {}).get("Value") if parts else None
+    if (len(ifs) != 3 or len(reads) != 1 or [p.get("WFControlFlowMode") for p in parts] != [0, 1, 2]
+            or len({p.get("GroupingIdentifier") for p in parts}) != 1 or parts[0].get("WFCondition") != HAS_ANY_VALUE
+            or asked != INPUT or ifs[1] != ifs[0] + 1 or reads != [ifs[1] + 1] or ifs[2] != ifs[1] + 2):
+        wrong.append("the clipboard must be read once, alone in the Otherwise of one If that asks whether anything was handed over")
     made = {}
     for action, kind in zip(actions, kinds):
         parameters = action["WFWorkflowActionParameters"]
@@ -194,11 +235,19 @@ def check(workflow, origin, last=LAST):
     value = address.get("Value", {})
     if value.get("string") != ADDRESS.format(origin=origin):
         wrong.append(f"the address is not {ADDRESS.format(origin=origin)!r}")
-    for ref in value.get("attachmentsByRange", {}).values():
+    placed = [ref for _, ref in sorted(value.get("attachmentsByRange", {}).items(), key=lambda item: int(item[0][1:].split(",")[0]))]
+    for ref in placed[:3]:
         if ref.get("Type") != "ActionOutput" or made.get(ref.get("OutputUUID")) != "urlencode":
             wrong.append("a value goes into the address without being percent-encoded")
-    if len(value.get("attachmentsByRange", {})) != 3:
-        wrong.append("the address does not carry exactly u, t and x")
+    if len(placed) != 4:
+        wrong.append("the address does not carry exactly u, t, x and the place for the clipboard's mark")
+    # The last place holds the fixed mark or nothing: the output of the one replacement that turns whatever
+    # is left of the clipboard into COPIED_MARK.
+    marks = [a["WFWorkflowActionParameters"] for a, k in zip(actions, kinds)
+             if k == "text.replace" and a["WFWorkflowActionParameters"].get("WFReplaceTextReplace") == COPIED_MARK]
+    if (len(marks) != 1 or marks[0].get("WFReplaceTextFind") != COPIED or not placed
+            or placed[-1].get("OutputUUID") != marks[0]["UUID"]):
+        wrong.append(f"the address must end with the clipboard's mark ({COPIED_MARK}) or nothing, and with nothing else")
     parsed = urlsplit(origin)
     if origin != PRODUCTION and not (parsed.scheme in ("http", "https") and parsed.hostname and parsed.path in ("", "/")
                                      and not parsed.query and not parsed.fragment and parsed.username is None):
@@ -208,17 +257,21 @@ def check(workflow, origin, last=LAST):
 
 
 # ---------------------------------------------------------------------------------------------- self-test
-# What the ten actions give for an input, worked out here as iOS does it as far as that is known. Two
+# What the actions give for an input, worked out here as iOS does it as far as that is known. Three
 # things are stand-ins and are settled on a device, not here: which addresses Get URLs from Input finds
-# (here: http(s) addresses up to the next white space) and which characters URL Encode leaves alone
-# (here: letters, digits and - . _ ~).
+# (here: http(s) addresses up to the next white space), which characters URL Encode leaves alone
+# (here: letters, digits and - . _ ~), and that an action which did not run gives nothing where it is
+# named later.
 def _python(pattern):
     return pattern.replace(r"\z", r"\Z")
 
 
-def run(workflow, came="", name=""):
-    """The address the shortcut opens when iOS hands over `came` (as text) under `name`."""
+def run(workflow, came="", name="", clipboard=""):
+    """The address the shortcut opens when iOS hands over `came` (as text) under `name`, with `clipboard`
+    in the clipboard."""
     outputs = {}
+    # The clipboard as it is read here; None for a run that never read it.
+    run.read = None
 
     def value(parameter):
         if isinstance(parameter, str):
@@ -230,16 +283,23 @@ def run(workflow, came="", name=""):
             if ref["Type"] == "ExtensionInput":
                 out += name if ref.get("Aggrandizements") else came
             else:
-                out += outputs[ref["OutputUUID"]]
+                out += outputs.get(ref["OutputUUID"], "")
             out += part
         return out
 
+    skipping = False
     for action in workflow["WFWorkflowActions"]:
         kind = action["WFWorkflowActionIdentifier"].removeprefix("is.workflow.actions.")
         p = action["WFWorkflowActionParameters"]
-        if kind == "comment":
+        if kind == IF:
+            # The one If: its first part runs when something was handed over, its Otherwise when not.
+            skipping = {0: not came, 1: bool(came), 2: False}[p["WFControlFlowMode"]]
             continue
-        if kind == "text.replace":
+        if kind == "comment" or skipping:
+            continue
+        if kind == CLIPBOARD:
+            outputs[p["UUID"]] = run.read = clipboard
+        elif kind == "text.replace":
             replacement = re.sub(r"\$(\d)", r"\\\1", p["WFReplaceTextReplace"])
             outputs[p["UUID"]] = re.sub(_python(p["WFReplaceTextFind"]), replacement, value(p["WFInput"]))
         elif kind == "detect.link":
@@ -257,7 +317,7 @@ def self_test():
     base = f"{PRODUCTION}/save#"
     long_text = "长" * 2500
     cases = [
-        ("nothing handed over", "", "", "u=&t=&x=&s=sc"),
+        ("nothing handed over, nothing copied", "", "", "u=&t=&x=&s=sc"),
         ("a page shared from Safari, Chinese title", "https://example.com/a", "中文标题 & 更多",
          "u=https%3A%2F%2Fexample.com%2Fa&t=%E4%B8%AD%E6%96%87%E6%A0%87%E9%A2%98%20%26%20%E6%9B%B4%E5%A4%9A"
          "&x=https%3A%2F%2Fexample.com%2Fa&s=sc"),
@@ -296,6 +356,34 @@ def self_test():
         print(("ok   " if ok else "FAIL ") + label)
         if not ok:
             print(f"     wanted {base + wanted}\n     got    {got}")
+    # Something handed over: the clipboard is not read, whatever is in it, and the address is the same.
+    for label, came, name, wanted in cases[1:]:
+        got = run(piece, came, name, "https://copied.example/never")
+        ok = got == base + wanted and run.read is None
+        failed += not ok
+        print(("ok   " if ok else "FAIL ") + "clipboard left alone: " + label)
+    # Nothing handed over: the clipboard stands in for it, and the address says so.
+    copied = [
+        ("an address", "https://example.com/a?x=1&y=2#z",
+         "u=https%3A%2F%2Fexample.com%2Fa%3Fx%3D1%26y%3D2%23z&t=&x=https%3A%2F%2Fexample.com%2Fa%3Fx%3D1%26y%3D2%23z&s=sc&c=1"),
+        ("text with an address in it", "看看这个 https://example.com/a 不错",
+         "u=https%3A%2F%2Fexample.com%2Fa&t=&x=%E7%9C%8B%E7%9C%8B%E8%BF%99%E4%B8%AA%20https%3A%2F%2Fexample.com%2Fa"
+         "%20%E4%B8%8D%E9%94%99&s=sc&c=1"),
+        ("text with no address", "第一行\n第二行 a&b=c#d",
+         "u=&t=&x=%E7%AC%AC%E4%B8%80%E8%A1%8C%0A%E7%AC%AC%E4%BA%8C%E8%A1%8C%20a%26b%3Dc%23d&s=sc&c=1"),
+        ("white space around an address", "  https://example.com/a \n",
+         "u=https%3A%2F%2Fexample.com%2Fa&t=&x=https%3A%2F%2Fexample.com%2Fa&s=sc&c=1"),
+        ("a long text is cut", long_text, f"u=&t=&x={quote('长' * TEXT_CUT, safe='')}&s=sc&c=1"),
+        ("nothing", "", "u=&t=&x=&s=sc"),
+        ("only white space", " \n\t ", "u=&t=&x=&s=sc"),
+    ]
+    for label, clipboard, wanted in copied:
+        got = run(piece, "", "", clipboard)
+        ok = got == base + wanted and run.read == clipboard
+        failed += not ok
+        print(("ok   " if ok else "FAIL ") + "copied: " + label)
+        if not ok:
+            print(f"     wanted {base + wanted}\n     got    {got}")
     # The checks themselves: each of these builds must be refused.
     for label, spoil in [
         ("an alert", lambda w: w["WFWorkflowActions"].insert(1, {"WFWorkflowActionIdentifier": "is.workflow.actions.alert",
@@ -303,8 +391,21 @@ def self_test():
         ("a second way out", lambda w: w["WFWorkflowActions"].insert(1, dict(w["WFWorkflowActions"][-1]))),
         ("an import question", lambda w: w["WFWorkflowImportQuestions"].append({})),
         ("another address", lambda w: w["WFWorkflowActions"][-1]["WFWorkflowActionParameters"]["WFInput"]["Value"]
-            .__setitem__("string", "https://example.com/save#u=\ufffc&t=\ufffc&x=\ufffc&s=sc")),
-        ("a value that is not encoded", lambda w: (lambda refs: refs.__setitem__(next(iter(refs)), INPUT))(
+            .__setitem__("string", "https://example.com/save#u=\ufffc&t=\ufffc&x=\ufffc&s=sc\ufffc")),
+        ("a value that is not encoded", lambda w: (lambda refs: refs.__setitem__(min(refs, key=lambda k: int(k[1:].split(",")[0])), INPUT))(
+            w["WFWorkflowActions"][-1]["WFWorkflowActionParameters"]["WFInput"]["Value"]["attachmentsByRange"])),
+        # The clipboard read anywhere but alone in the Otherwise of the one If.
+        ("the clipboard read on every run", lambda w: w["WFWorkflowActions"].insert(1, w["WFWorkflowActions"].pop(3))),
+        ("the clipboard read twice", lambda w: w["WFWorkflowActions"].insert(4, dict(w["WFWorkflowActions"][3]))),
+        ("an If that asks something else", lambda w: w["WFWorkflowActions"][1]["WFWorkflowActionParameters"].__setitem__("WFCondition", 101)),
+        ("something else beside the clipboard in the Otherwise", lambda w: w["WFWorkflowActions"].insert(4, dict(w["WFWorkflowActions"][0]))),
+        ("a mark that is not the fixed one", lambda w: next(
+            a["WFWorkflowActionParameters"] for a in w["WFWorkflowActions"]
+            if a["WFWorkflowActionParameters"].get("WFReplaceTextReplace") == COPIED_MARK).__setitem__("WFReplaceTextReplace", "&c=2")),
+        ("the copied text itself at the end of the address", lambda w: (lambda refs: refs.__setitem__(
+            max(refs, key=lambda k: int(k[1:].split(",")[0])), dict(refs[max(refs, key=lambda k: int(k[1:].split(",")[0]))], OutputUUID=next(
+                a["WFWorkflowActionParameters"]["UUID"] for a in w["WFWorkflowActions"]
+                if a["WFWorkflowActionParameters"].get("WFReplaceTextFind") == TRIM))))(
             w["WFWorkflowActions"][-1]["WFWorkflowActionParameters"]["WFInput"]["Value"]["attachmentsByRange"])),
     ]:
         spoiled = build()
