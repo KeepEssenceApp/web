@@ -18,7 +18,8 @@ const TITLE = "租约与认领：一份活怎么只归一个人";
 const HEAD = { zh: "这一条的笔记", en: "Notes on this item" };
 const ALL = { zh: (n: number) => `看全部 ${n} 篇`, en: (n: number) => `See all ${n}` };
 const FROM = { zh: `出自条目「${TITLE}」`, en: `From the item “${TITLE}”` };
-const DAY = { zh: /^\d{4}年\d{1,2}月\d{1,2}日$/, en: /^\d{1,2} [A-Z][a-z]+ \d{4}$/ };
+// The moment of a note, to the minute (project#8: notes kept from one item on one day are told apart by it too).
+const WHEN = { zh: /^\d{1,2}月\d{1,2}日 \d{2}:\d{2}$/, en: /^\d{1,2} [A-Z][a-z]+ (at )?\d{2}:\d{2}$/ };
 
 const block = (page: Page) => page.getByTestId("item-notes");
 const lines = (page: Page) => block(page).locator("a.item-note");
@@ -77,9 +78,11 @@ for (const lang of ["zh", "en"] as const) {
     // The heading is the same kind as the reading's.
     await expect(block(page).locator("h2")).toHaveClass("label");
     await expect(lines(page)).toHaveCount(1);
-    // One line: the note's title and its day, and nothing to press on it but the line itself.
-    await expect(lines(page).first().locator(".title-clip")).toHaveText(TITLE);
-    await expect(lines(page).first().locator(".small")).toHaveText(DAY[lang]);
+    // One line: the question the note was kept from (the item's title says nothing on the item's own page) and its
+    // moment, and nothing to press on it but the line itself.
+    await expect(lines(page).first().locator(".title-clip")).toHaveText("这个结论根据原文哪一段？");
+    await expect(lines(page).first().locator(".title-clip")).toHaveAttribute("data-lead", "question");
+    await expect(lines(page).first().locator(".small")).toHaveText(WHEN[lang]);
     await expect(block(page).locator("li button, li a a")).toHaveCount(0);
     await expect(more(page)).toHaveCount(0);
     // Under the way into the conversation, above the original (point 1).

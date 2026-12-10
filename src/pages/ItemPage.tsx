@@ -5,7 +5,8 @@ import { DeepDive } from "../components/DeepDive";
 import { SavedFile } from "../components/SavedFile";
 import { StatusBar } from "../components/StatusBar";
 import { KindIcon, Loading, State } from "../components/ui";
-import { dateTime, endDay, shared, shortDate, t } from "../i18n";
+import { dateTime, endDay, shared, t } from "../i18n";
+import { leadOfItemNote } from "../note-line";
 import { say, useBusy, useLoad, useWatch } from "../lib";
 import { lifeOf, queueIdleDays } from "../item-life";
 import { go } from "../router";
@@ -254,14 +255,20 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
           <section class="stack tight" aria-label={t("item.notes")} data-testid="item-notes">
             <h2 class="label">{t("item.notes")}</h2>
             <ul class="item-notes">
-              {(everyNote ? written : written.slice(0, NOTES_FIRST)).map((n) => (
-                <li key={n.id}>
-                  <a class="item-note" href={`/notes/${encodeURIComponent(n.id)}`} data-note={n.id}>
-                    <span class="title-clip" title={n.title}>{n.title}</span>
-                    <span class="quiet small">{shortDate(n.created_at, zone)}</span>
-                  </a>
-                </li>
-              ))}
+              {(everyNote ? written : written.slice(0, NOTES_FIRST)).map((n) => {
+                // What tells this note from the others of the item: the question it was kept from, when the core names one;
+                // the item's own title says nothing here (src/note-line.ts). Two lines at most, on the whole width; the moment, to the
+                // minute, on a line of its own under it, as on the Notes page (project#8 c7585961519).
+                const lead = leadOfItemNote(n, it, rules?.content_unavailable);
+                return (
+                  <li key={n.id}>
+                    <a class="item-note" href={`/notes/${encodeURIComponent(n.id)}`} data-note={n.id}>
+                      <span class="title-clip" title={lead.text} data-lead={lead.from}>{lead.text}</span>
+                      <span class="quiet small">{dateTime(n.created_at, zone)}</span>
+                    </a>
+                  </li>
+                );
+              })}
             </ul>
             {!everyNote && written.length > NOTES_FIRST && (
               <div>
