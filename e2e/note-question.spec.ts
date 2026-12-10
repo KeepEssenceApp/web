@@ -178,7 +178,7 @@ test("a core that names no question: a kept answer is shown by its excerpt as th
   const excerpt = await leads(page).first().innerText();
   // The excerpt is the core's: the page shows it whole and does not look for the question in it.
   expect(excerpt).toContain("这个结论根据原文哪一段？");
-  expect(excerpt.startsWith("问：")).toBe(true);
+  expect(excerpt.startsWith("> 问：")).toBe(true);
   await page.goto("/notes");
   const row = page.locator(".note-row").first();
   await expect(row.locator("b")).toHaveText(TITLE);

@@ -672,7 +672,7 @@ on("POST", "/v1/items/:id/thread/:turn_id", "read", async (c) => {
     }
   } else if (turn.status === "answered" && !turn.note_id) {
     // Kept as a note of the item, signed by the assistant that answered; a note that came back takes the item out of the deep-dive queue.
-    const n = { id: rid("n", 6), title: it.title.slice(0, 200), body: `> ${zh ? "问：" : "Question: "}${turn.question.replace(/\s*\n\s*/g, " ")}\n\n${turn.answer.answer}`, question: turn.question.replace(/\s*\n\s*/g, " "), created_at: ago(0),
+    const n = { id: rid("n", 6), title: [...it.title].slice(0, 200).join(""), body: `> ${zh ? "问：" : "Question: "}${turn.question.replace(/\s*\n\s*/g, " ")}\n\n${turn.answer.answer}`, question: turn.question.replace(/\s*\n\s*/g, " "), created_at: ago(0),
       assistant: { ...turn.answer.assistant, submitted_by_user: true }, origin: { item_id: it.id, item_title: it.title, item_url: it.url, digest_day: it.digest_day }, sources: [], asset_ids: [] };
     S.notes.push(n); S.noteDays.add(today()); S.queue.delete(it.id); turn.note_id = n.id;
   }
@@ -727,7 +727,9 @@ on("POST", "/v1/deep-dive-requests", "read", (c) => {
 
 // `question`: the question a note was kept from (only `keep` of a conversation writes it); null for every other note.
 // `no_question` of `/__test/reset` is a core from before the field: neither the list nor the note has it.
-const noteSummary = (n) => ({ id: n.id, title: n.title, excerpt: n.body.replace(/[#*>`\[\]\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120), created_at: n.created_at, item_id: n.origin?.item_id ?? null,
+// The excerpt as the core makes it (core `services/notes.ts`): the body with its blanks pressed to one, its first 160
+// characters; the marks of the writing (`>`, `#`) stay.
+const noteSummary = (n) => ({ id: n.id, title: n.title, excerpt: [...n.body.replace(/\s+/g, " ").trim()].slice(0, 160).join(""), created_at: n.created_at, item_id: n.origin?.item_id ?? null,
   ...(S.noQuestion ? {} : { question: n.question ?? null }) });
 const noteOut = (n) => { const { question, ...rest } = n; return S.noQuestion ? rest : { ...rest, question: question ?? null }; };
 on("GET", "/v1/notes", "read", (c) => {
