@@ -1,4 +1,6 @@
 // QA #74: marking a line of the daily digest from its panel shows on the line at once.
+// Also QA #73, #75, #76 and #92. Where these touch Today: since web#245 it is one list of like cards (`li.today-row`),
+// in which a card keeps its place and changes its mark (`data-mark`) and its second line.
 import { expect, test } from "@playwright/test";
 import { FAKE, reset, signIn, openInbox } from "./helpers";
 
@@ -67,16 +69,18 @@ test("QA #76: the save sentence goes once the user moves on", async ({ page }) =
   await expect(said).toHaveCount(0);
 });
 
-test("QA #92: an analysis the panel learns of first also moves the item in the list, at once", async ({ page, request }) => {
+test("QA #92: an analysis the panel learns of first also shows on the item's card in the list, at once", async ({ page, request }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 900, "the panel sits beside the list on wide screens only");
   await signIn(page, "/");
   await openInbox(page);
   await page.locator(".inbox-box").fill("等解读的一条 " + Date.now());
   await page.locator(".inbox-box").press("Meta+Enter");
-  const row = page.locator(".waiting").first();
-  await expect(row).toBeVisible();
-  const id = await row.getAttribute("data-item");
-  await page.locator(`.waiting[data-item="${id}"] a`).click(); // the row that was read: the item just saved may be listed first by now
+  // web#245: Today is one list, newest saved first, so the item just saved is its first card, marked "just in".
+  const first = page.locator(".page.today li.today-row").first();
+  await expect(first).toHaveAttribute("data-mark", "received");
+  const id = await first.getAttribute("data-item");
+  const row = page.locator(`.page.today li.today-row[data-item="${id}"]`);
+  await row.locator("a.tcard").click();
   await expect(page).toHaveURL(new RegExp(`/item/${id}$`));
   await expect(page.getByRole("complementary")).toContainText("还没解读");
   // The analysis is handed in. The list's next answer is an old one (it was on its way already);
@@ -90,5 +94,8 @@ test("QA #92: an analysis the panel learns of first also moves the item in the l
   await page.locator(".inbox-box").fill("又一条 " + Date.now());
   await page.locator(".inbox-box").press("Meta+Enter");
   await expect(page.getByRole("complementary").locator("dt").first()).toBeVisible({ timeout: 5000 });
-  await expect(page.locator(`.waiting[data-item="${id}"]`)).toHaveCount(0, { timeout: 3000 });
+  // The card does not move any more (web#245: before, the row left "just saved" for the analyses): it says the
+  // analysis where it stands, in its mark and in its second line.
+  await expect(row).toHaveAttribute("data-mark", "good_to_know", { timeout: 3000 });
+  await expect(row.locator(".tcard-about")).toHaveText("这是一份刚交回的解读，内容是编的。");
 });

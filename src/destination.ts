@@ -4,28 +4,21 @@
 // opens and the item's row is brought into view (`shown.ts`). Before, the sentence only said "Marked seen.": the card was
 // gone from where it was pressed and nothing said where to.
 //
-// Only a list that is on the screen and holds the item knows the answer: Today's list for an item no daily digest has
-// taken yet ("Handled today"), a daily digest for an item of its own ("The rest"). The item's own page does not: the
-// core does not say which of the two an item is in. So the lists answer, with the functions here, and when none does
-// (the item's page on a narrow screen, an item opened beside Notes, an item that is not in the list it is open beside)
-// the sentence names no group, as before.
+// Only a list that is on the screen and holds the item knows the answer, and only a daily digest has such a group now
+// ("The rest"). Today used to have one too ("Handled today"); it is one list now, in which a marked item stays where it
+// is and only its mark changes (web#245), so Today names no group and the sentence about a mark made there is the plain
+// one. The item's own page does not know either: the core does not say whether an item is in a digest. So the digest
+// answers, with the function here, and when no list does the sentence names no group, as before.
 import type { Key } from "./i18n";
-import type { Digest, Item, Signal } from "./types";
+import type { Digest, Signal } from "./types";
 
-/** `handled`: "Handled today", on Today. `rest`: "The rest", in a daily digest. */
-export type Group = "handled" | "rest";
+/** `rest`: "The rest", in a daily digest. */
+export type Group = "rest";
 /** What a list says of one of its items that is about to be marked. */
 export interface Found {
   group: Group;
   /** False when the item is in that group already: the mark changes what its line says, the item does not move. */
   moved: boolean;
-}
-
-/** Today's list: an analysed item that is marked is among "Handled today"; one marked or queued before is there already. */
-export function inToday(items: readonly Item[] | undefined, id: string): Found | null {
-  const item = items?.find((i) => i.id === id);
-  if (!item || !item.analysis) return null;
-  return { group: "handled", moved: !(item.signal || item.in_queue) };
 }
 
 /** A daily digest: a marked item of it is in "The rest"; a line of the rest stays there. A line whose item was deleted is not answered for. */
@@ -37,7 +30,7 @@ export function inDigest(digest: Pick<Digest, "worth" | "rest"> | undefined, id:
 }
 
 /** The group's name, as the group's own heading and the term table write it. */
-export const groupName = (group: Group) => (group === "handled" ? "rest.handled" : "digest.rest");
+export const groupName = (_group: Group) => "digest.rest" as const;
 
 /** The sentence about a mark: it names the group when a list answered, and is the plain one from before when none did. */
 export const markSentence = (signal: Signal, found: Found | null) =>

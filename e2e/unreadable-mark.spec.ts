@@ -1,0 +1,275 @@
+// Rows that have a title and no analysis say in small words when their item could not be read: 「没读出来」 / "Couldn't read".
+// An item without a title is named by its kind whether it was read or not (「你存的网页」, core#120), so on these rows the
+// name alone no longer tells the two apart. Three places: a card of Today; a row of the deep-read queue (in Notes, and in
+// the short list beside Notes on a wide screen); a line of a daily digest (worth a deep dive, and everything else).
+//
+// The first place was a line of "Handled today". Since web#245 Today has no such group: it is one list of like cards,
+// and each card has one mark. A card whose item could not be read says 「没读出来」 in that mark for as long as nobody
+// has handled it; once it is marked or in the deep-dive queue, the mark says what was done with it and no longer that it
+// could not be read (ruled in web#245), and nothing on Today carries `unreadable-mark`. So the first case below holds
+// what is left on Today: the name alone does not tell the two apart and the mark does, before the item is handled.
+//
+// Today's list carries the item, so its two fields decide (`content_unavailable`, `analysis.unavailable`) and nothing is
+// asked of the core. A queue entry and a digest line carry the core's `unreadable` (spec#42): a core older than the field
+// sends none, and such a row is drawn as it was before.
+//
+// Synthetic items only, made by `/__test/unreadable`: with a title and without one, and for each of the two ways an item
+// comes out as not read (nothing was fetched; fetched, and the analysis failed three times), beside items that were read.
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { FAKE, credentialOf, reset, signIn } from "./helpers";
+
+test.skip(!FAKE, "relies on the fake's hooks");
+
+const WORDS = {
+  zh: { mark: "没读出来", label: "没能解读", untitled: "你存的网页", known: "知道就行", seen: "看过了", notInterested: "不感兴趣", rest: (n: number) => `其余的 · ${n} 条`, deleted: "这一条已删除", worth: "值得深挖", queued: "在深挖队列里" },
+  en: { mark: "Couldn't read", label: "Couldn't analyse", untitled: "A page you saved", known: "Good to know", seen: "Seen", notInterested: "Not interested", rest: (n: number) => `The rest · ${n}`, deleted: "This item was deleted", worth: "Worth a deep dive", queued: "In the deep-dive queue" },
+};
+type Lang = keyof typeof WORDS;
+type How = "fetch" | "tries" | "read";
+
+const auth = async (page: Page) => ({ Authorization: `Bearer ${await credentialOf(page)}` });
+const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+const mark = (row: Locator) => row.getByTestId("unreadable-mark");
+/** The text of an element as it is laid out, with every run of blanks as one space. */
+const textOf = async (el: Locator) => (await el.innerText()).replace(/\s+/g, " ").trim();
+const colourOf = (el: Locator) => el.evaluate((n) => getComputedStyle(n).color);
+/** The colour of plain quiet words on this page, read from a span that is put there and taken away. */
+const quietColour = (page: Page) =>
+  page.evaluate(() => {
+    const probe = document.body.appendChild(Object.assign(document.createElement("span"), { className: "quiet" }));
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
+
+/** One synthetic item in Today, analysed; `title` as the core gives it. Returns its id. */
+async function make(request: APIRequestContext, how: How, title: string, worth = false): Promise<string> {
+  const res = await request.post("/__test/unreadable", { data: { how, title, worth } });
+  expect(res.ok()).toBe(true);
+  return (await res.json()).id;
+}
+/** Today holds nothing but what the case makes; the queue is empty. */
+async function emptyToday(request: APIRequestContext) {
+  expect((await request.post("/__test/today-list", { data: { analysed: 0, waiting: 0 } })).ok()).toBe(true);
+}
+/** A core older than `unreadable`: neither a queue entry nor a digest line carries the field. */
+async function olderCore(request: APIRequestContext) {
+  expect((await request.post("/__test/unreadable-field", { data: { none: true } })).ok()).toBe(true);
+}
+
+/**
+ * The six samples of a place: four that could not be read (with a title and without, for each of the two ways) and two that
+ * were read (with a title and without). The two without a title carry the very same name, read or not.
+ */
+async function samples(request: APIRequestContext, lang: Lang, worth = false) {
+  const w = WORDS[lang];
+  const t = (s: string) => (worth ? `${s}（值得深挖的一行）` : s);
+  return {
+    fetchTitled: await make(request, "fetch", t("合成样本：有标题，什么也没取到"), worth),
+    fetchUntitled: await make(request, "fetch", w.untitled, worth),
+    // A line worth a deep dive needs an analysis with that verdict: "tries" has none (the fake refuses the pair).
+    triesTitled: worth ? "" : await make(request, "tries", "合成样本：有标题，解读三回没成"),
+    triesUntitled: worth ? "" : await make(request, "tries", w.untitled),
+    readTitled: await make(request, "read", t("合成样本：有标题，读出来了"), worth),
+    readUntitled: await make(request, "read", w.untitled, worth),
+  };
+}
+const notRead = (s: Awaited<ReturnType<typeof samples>>) => [s.fetchTitled, s.fetchUntitled, s.triesTitled, s.triesUntitled].filter(Boolean);
+const wasRead = (s: Awaited<ReturnType<typeof samples>>) => [s.readTitled, s.readUntitled];
+
+for (const lang of ["zh", "en"] as const) {
+  const w = WORDS[lang];
+  test.describe(`rows that say "could not be read" (${lang})`, () => {
+    test.use({ locale: lang === "zh" ? "zh-CN" : "en-US" });
+    test.beforeEach(async ({ request }) => reset(request, lang === "en" ? { account_lang: "en" } : {}));
+
+    test("Today: a card whose item could not be read says so in its mark until it is handled; one that was read does not; no field is asked of the core", async ({ page, request }) => {
+      await signIn(page);
+      await emptyToday(request);
+      const s = await samples(request, lang);
+      const headers = await auth(page);
+      // Nothing of it was fetched, and its analysis says something. The real core does not make this pair (for such an
+      // item it takes only an analysis that says "not read"). In "Handled today" either field alone marked the line. A
+      // card has one label, and "couldn't analyse" comes before "analysed" (web#245, c7515332768: either field alone
+      // makes it so), so this card says "couldn't analyse". `content_unavailable` counting on its own, with no analysis,
+      // is held by e2e/today-unreadable.spec.ts (a card nobody has analysed whose content was not fetched).
+      const fetchAnalysed = await make(request, "fetch", "合成样本：什么也没取到，解读却有内容", true);
+
+      const card = (id: string) => page.locator(`.page.today li.today-row[data-item="${id}"]`);
+      const said = (id: string) => card(id).getByTestId("mark");
+      const order = () => page.locator(".page.today li.today-row").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.item));
+      const look = async () => {
+        await page.goto("/");
+        await expect(page.locator(".page.today li.today-row")).toHaveCount(7);
+        for (const id of [...notRead(s), fetchAnalysed]) {
+          await expect(card(id)).toHaveAttribute("data-mark", "unreadable");
+          await expect(said(id)).toHaveText(w.label);
+          await expect(said(id)).toBeVisible();
+        }
+        for (const id of wasRead(s)) {
+          await expect(card(id)).toHaveAttribute("data-mark", "good_to_know");
+          await expect(said(id)).toHaveText(w.known);
+          expect(await textOf(card(id))).not.toContain(w.label);
+        }
+        // The small mark of the old line is not on Today any more: the card's own mark says it (web#245).
+        await expect(page.locator(".page.today").getByTestId("unreadable-mark")).toHaveCount(0);
+      };
+      await look();
+      // The two that have no title carry the same name: only the mark tells the one that was read from the one that was not.
+      await expect(card(s.fetchUntitled).locator(".tcard-title")).toHaveText(w.untitled);
+      await expect(card(s.readUntitled).locator(".tcard-title")).toHaveText(w.untitled);
+      // web#245: "words, not a colour" was held here by the colour of the small mark beside the line's other words. A
+      // card's mark is a shape and words now; that the marks are told apart without hue is e2e/web-245.spec.ts, gate 5.
+      expect(await fits(page)).toBe(true);
+      const before = await order();
+
+      // A core older than the field: this place never asked for it, so the cards are the same.
+      await olderCore(request);
+      await look();
+
+      // Handled in the three ways there are: seen, not interested, added to the deep-dive queue. Each card stays where
+      // it is and says what was done with it; that it could not be read is no longer said on Today (ruled in web#245:
+      // the old line of "Handled today" said both). The item's page still says it.
+      const seen = (id: string, signal = "seen") => request.put(`/v1/items/${id}/signal`, { headers, data: { signal } });
+      for (const id of [s.fetchTitled, s.triesTitled, s.readTitled]) expect((await seen(id)).ok()).toBe(true);
+      for (const id of [s.fetchUntitled, s.readUntitled]) expect((await seen(id, "not_interested")).ok()).toBe(true);
+      expect((await request.put(`/v1/deep-read-queue/${s.triesUntitled}`, { headers })).ok()).toBe(true);
+      await page.goto("/");
+      await expect(page.locator(".page.today li.today-row[data-handled]")).toHaveCount(6);
+      for (const id of [s.fetchTitled, s.triesTitled, s.readTitled]) await expect(said(id)).toHaveText(w.seen);
+      for (const id of [s.fetchUntitled, s.readUntitled]) await expect(said(id)).toHaveText(w.notInterested);
+      await expect(said(s.triesUntitled)).toHaveText(w.queued);
+      // The one nobody handled still says it.
+      await expect(page.locator('.page.today li.today-row[data-mark="unreadable"]')).toHaveCount(1);
+      await expect(card(fetchAnalysed)).toHaveAttribute("data-mark", "unreadable");
+      await expect(page.locator(".page.today").getByTestId("unreadable-mark")).toHaveCount(0);
+      expect(await order()).toEqual(before);
+      await page.goto(`/item/${s.triesTitled}`);
+      await expect(page.locator("section.read .summary")).toBeVisible();
+      await expect(page.locator("section.read dt")).toHaveCount(0);
+    });
+
+    test("the deep-read queue: a row whose item could not be read says so, in Notes and in the short list beside it", async ({ page, request }) => {
+      await signIn(page);
+      await emptyToday(request);
+      const s = await samples(request, lang);
+      const headers = await auth(page);
+      for (const id of [...notRead(s), ...wasRead(s)]) expect((await request.put(`/v1/deep-read-queue/${id}`, { headers })).ok()).toBe(true);
+
+      const row = (id: string) => page.locator(`.queue-row[data-item="${id}"]`);
+      const short = (id: string) => page.locator(`[data-testid="queue-summary"] .queue-line[data-item="${id}"]`);
+      const wide = (page.viewportSize()?.width ?? 0) >= 1100;
+      await page.goto("/notes");
+      await expect(page.locator(".queue-row")).toHaveCount(6);
+      // What a row says of its state, read from a row that has no mark: the others say the same, and the mark after it.
+      const state = await textOf(row(s.readTitled).locator(".state"));
+      expect(state).not.toBe("");
+      for (const id of notRead(s)) {
+        await expect(mark(row(id))).toHaveCount(1);
+        await expect(mark(row(id))).toHaveText(w.mark);
+        await expect(mark(row(id))).toBeVisible();
+        // In the small line under the title, after the state.
+        expect(await row(id).locator("p.small").evaluate((p) => [...p.children].map((c) => c.getAttribute("data-testid") ?? c.className))).toEqual(["state", "unreadable-mark"]);
+      }
+      for (const id of wasRead(s)) {
+        await expect(mark(row(id))).toHaveCount(0);
+        expect(await textOf(row(id).locator("p.small"))).toBe(state);
+      }
+      await expect(row(s.triesUntitled).locator(".queue-title")).toHaveText(w.untitled);
+      await expect(row(s.readUntitled).locator(".queue-title")).toHaveText(w.untitled);
+      // Words, not a colour: the mark is drawn like any quiet words.
+      expect(await colourOf(mark(row(s.fetchTitled)))).toBe(await quietColour(page));
+      expect(await fits(page)).toBe(true);
+      if (wide) {
+        // Beside Notes with nothing open: the queue in short. One run of small text, the mark after the state.
+        await expect(page.locator('[data-testid="queue-summary"] .queue-line')).toHaveCount(6);
+        for (const id of notRead(s)) {
+          await expect(mark(short(id))).toHaveCount(1);
+          expect(await textOf(short(id).locator("a > span.small"))).toBe(`${state} · ${w.mark}`);
+        }
+        for (const id of wasRead(s)) {
+          await expect(mark(short(id))).toHaveCount(0);
+          expect(await textOf(short(id).locator("a > span.small"))).toBe(state);
+        }
+        await expect(short(s.fetchUntitled).locator("b")).toHaveText(w.untitled);
+        await expect(short(s.readUntitled).locator("b")).toHaveText(w.untitled);
+      } else {
+        await expect(page.getByTestId("queue-summary")).toHaveCount(0);
+      }
+
+      // A core older than the field: no row is marked, and every row is as it was before.
+      await olderCore(request);
+      await page.reload();
+      await expect(page.locator(".queue-row")).toHaveCount(6);
+      await expect(page.getByTestId("unreadable-mark")).toHaveCount(0);
+      await expect(page.locator("main")).not.toContainText(w.mark);
+      for (const id of [...notRead(s), ...wasRead(s)]) {
+        expect(await textOf(row(id).locator("p.small"))).toBe(state);
+        if (wide) expect(await textOf(short(id).locator("a > span.small"))).toBe(state);
+      }
+    });
+
+    test("a daily digest: a line worth a deep dive and a line of the rest say when their item could not be read", async ({ page, request }) => {
+      await signIn(page);
+      await emptyToday(request);
+      const worth = await samples(request, lang, true);
+      const rest = await samples(request, lang);
+      const headers = await auth(page);
+      // Some of the rest were marked by the user: what the line says of that stays, after the mark.
+      for (const id of [rest.fetchTitled, rest.readTitled]) expect((await request.put(`/v1/items/${id}/signal`, { headers, data: { signal: "seen" } })).ok()).toBe(true);
+      expect((await request.post("/__test/digest-today")).ok()).toBe(true);
+      // One of them is deleted afterwards: its line stays, and the core says nothing about reading for a line whose item is gone.
+      expect((await request.delete(`/v1/items/${rest.triesTitled}`, { headers })).ok()).toBe(true);
+
+      const card = (id: string) => page.locator(`.card.worth[data-item="${id}"]`);
+      const line = (id: string) => page.locator(`[data-part="rest"] .rest-line[data-item="${id}"]`);
+      const restStill = [rest.fetchTitled, rest.fetchUntitled, rest.triesUntitled];
+      const open = async () => {
+        await page.goto("/digest");
+        await expect(page.locator(".card.worth")).toHaveCount(4);
+        const box = page.locator('[data-part="rest"] details');
+        await expect(box.locator("summary")).toHaveText(w.rest(6));
+        await box.locator("summary").click();
+        await expect(line(rest.triesTitled)).toContainText(w.deleted);
+      };
+      await open();
+      // Worth a deep dive: the small line under the digest's sentence has the verdict, and the mark after it.
+      for (const id of notRead(worth)) {
+        await expect(mark(card(id))).toHaveCount(1);
+        await expect(mark(card(id))).toBeVisible();
+        expect(await textOf(card(id).locator("p.quiet.small").first())).toBe(`${w.worth} · ${w.mark}`);
+      }
+      for (const id of wasRead(worth)) {
+        await expect(mark(card(id))).toHaveCount(0);
+        expect(await textOf(card(id).locator("p.quiet.small").first())).toBe(w.worth);
+      }
+      await expect(card(worth.fetchUntitled).locator("h3")).toHaveText(w.untitled);
+      await expect(card(worth.readUntitled).locator("h3")).toHaveText(w.untitled);
+      // The rest: after the title, before what the user did with the item.
+      for (const id of restStill) {
+        await expect(mark(line(id))).toHaveCount(1);
+        await expect(mark(line(id))).toHaveText(w.mark);
+        await expect(mark(line(id))).toBeVisible();
+        expect(await line(id).evaluate((li) => [...li.children].slice(0, 2).map((c) => c.getAttribute("data-testid") ?? c.className))).toEqual(["rest-title", "unreadable-mark"]);
+      }
+      expect(await line(rest.fetchTitled).evaluate((li) => [...li.children].map((c) => c.getAttribute("data-testid") ?? c.className))).toEqual(["rest-title", "unreadable-mark", "rest-state", "link"]);
+      for (const id of [...wasRead(rest), rest.triesTitled]) {
+        await expect(mark(line(id))).toHaveCount(0);
+        expect(await textOf(line(id))).not.toContain(w.mark);
+      }
+      await expect(line(rest.triesUntitled).locator(".rest-title")).toHaveText(w.untitled);
+      await expect(line(rest.readUntitled).locator(".rest-title")).toHaveText(w.untitled);
+      expect(await colourOf(mark(line(rest.fetchTitled)))).toBe(await colourOf(line(rest.fetchTitled).getByTestId("rest-state")));
+      expect(await fits(page)).toBe(true);
+
+      // A core older than the field: no line is marked, and cards and lines are as they were before.
+      await olderCore(request);
+      await open();
+      await expect(page.getByTestId("unreadable-mark")).toHaveCount(0);
+      await expect(page.locator("article[data-day]")).not.toContainText(w.mark);
+      for (const id of [...notRead(worth), ...wasRead(worth)]) expect(await textOf(card(id).locator("p.quiet.small").first())).toBe(w.worth);
+      expect(await line(rest.fetchTitled).evaluate((li) => [...li.children].map((c) => c.getAttribute("data-testid") ?? c.className))).toEqual(["rest-title", "rest-state", "link"]);
+      expect(await line(rest.fetchUntitled).evaluate((li) => [...li.children].map((c) => c.getAttribute("data-testid") ?? c.className))).toEqual(["rest-title"]);
+    });
+  });
+}

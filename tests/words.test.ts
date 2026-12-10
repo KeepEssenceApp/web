@@ -37,7 +37,27 @@ function banned() {
 const { zhWords, enWords } = banned();
 // "设置 / settings" is banned as the name of an entry; 助手设置 is the glossary's own term,
 // and the connect guides quote another product's menu ("Settings → Connected Apps").
+// The browser's own settings are not an entry of ours either: the sentences that send the user there to allow
+// notifications again say 浏览器的设置 / browser settings (user experience's words, 2026-12-07), and only that is let through.
+// So is the system's own name for the phone's main screen, written as the system writes it, "Home Screen" (the same day:
+// "add KeepEssence to your Home Screen", as in the system's "Add to Home Screen"); "home" in any other writing is not.
+// Nor is the line that takes the place of such a sentence once the user is back from there with notifications allowed
+// (`notify.one_more`, user experience's words, 2026-12-07, web#187): 设置里已经打开了 / It's on in settings. It speaks of
+// those same settings and names nobody's on purpose. Only these very words are let through: the word list bans
+// 设置 / settings "as the name of an entry" (作入口名), and any other use of the bare word is still caught here.
+// The installed copy on a phone does not say whose settings they are (web#188, user experience's words the same day):
+// 这台设备的设置 / this device's settings. The device's own settings are not an entry of ours either.
 const entryOnly = new Set(["设置", "settings"]);
+const notOurs = (text: string) =>
+  text
+    .replace(/助手设置/g, "")
+    .replace(/浏览器的设置/g, "")
+    .replace(/设置里已经打开了/g, "")
+    .replace(/这台设备的设置/g, "")
+    .replace(/\bbrowser settings\b/gi, "")
+    .replace(/\bthis device's settings\b/g, "")
+    .replace(/\bIt's on in settings\b/g, "")
+    .replace(/\bHome Screen\b/g, "");
 
 describe("words", () => {
   it("reads a real list of banned words", () => {
@@ -48,7 +68,7 @@ describe("words", () => {
   it("has no banned Chinese word in the Chinese dictionary", () => {
     const hits: string[] = [];
     for (const [key, value] of Object.entries(zh)) {
-      const text = value.replace(/助手设置/g, "");
+      const text = notOurs(value);
       for (const w of zhWords) if (text.includes(w)) hits.push(`${key}: ${w}`);
       for (const w of enWords) if (!entryOnly.has(w) && new RegExp(`\\b${w}s?\\b`, "i").test(text)) hits.push(`${key}: ${w}`);
     }
@@ -57,7 +77,8 @@ describe("words", () => {
 
   it("has no banned English word in the English dictionary", () => {
     const hits: string[] = [];
-    for (const [key, value] of Object.entries(en)) {
+    for (const [key, raw] of Object.entries(en)) {
+      const value = notOurs(raw);
       for (const w of enWords) {
         if (entryOnly.has(w) && key.startsWith("connect.")) continue;
         if (new RegExp(`\\b${w}s?\\b`, "i").test(value)) hits.push(`${key}: ${w}`);

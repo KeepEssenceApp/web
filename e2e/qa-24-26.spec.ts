@@ -2,8 +2,11 @@
 // #24: the app is capped and centred on very wide screens, idle panels are laid out, and the
 // calendar has the two-column layout. #25: the account's data can be downloaded and the account
 // deleted. #26: an open item and the Today list show an analysis when it lands.
+// Since web#245 Today is one list of like cards (`li.today-row` > `a.tcard`), newest saved first: a card keeps its
+// place whatever happens to its item, and says it in its mark (`data-mark`) and its second line. A handled card is in
+// that list too (`data-handled`), not in a folded group; the three actions are on the item (the panel, here).
 import fs from "node:fs";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import { EMAIL, FAKE, credentialOf, reset, signIn, state, openInbox } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
@@ -12,6 +15,9 @@ test.beforeEach(async ({ request }) => reset(request));
 const list = (page: Page) => page.getByTestId("split-list");
 const panel = (page: Page) => page.getByTestId("panel");
 const box = async (l: Locator) => (await l.boundingBox())!;
+/** One card of Today's one list (web#245), and the ids of all of them in the order of the page. */
+const row = (page: Page, id: string) => page.locator(`.page.today li.today-row[data-item="${id}"]`);
+const order = (page: Page) => page.locator(".page.today li.today-row").evaluateAll((els) => els.map((e) => e.getAttribute("data-item")));
 /** The seeded user lives in Asia/Shanghai. */
 const dayAgo = (n: number) => new Date(Date.now() + 8 * 3600e3 - n * 86400e3).toISOString().slice(0, 10);
 
@@ -80,7 +86,8 @@ for (const [width, height] of [
       await expectFrame(page, width);
       // Today's counts: four numbers in one row across the panel.
       await expect(rest.getByTestId("today-counts").locator(".stat-label")).toHaveText(["今天存入", "在等解读", "解读待看", "今天处理过的"]);
-      await expect(rest.getByTestId("today-counts").locator(".stat-n")).toHaveText(["7", "2", "4", "1"]);
+      // Analyses to read: the three that say something. The one that could not be read is not among them.
+      await expect(rest.getByTestId("today-counts").locator(".stat-n")).toHaveText(["7", "2", "3", "1"]);
       await expectInARow(rest.getByTestId("today-counts").locator("> div"), 4);
       await expectFilled(page, '[data-testid="today-counts"] > div', 0.8);
       // The month: the dots, and beside them its four numbers; the card is as wide as the panel's content.
@@ -89,33 +96,42 @@ for (const [width, height] of [
       await expect(month.getByTestId("month-counts").locator(".stat-label")).toHaveText(["存入", "每日摘要", "读了的摘要", "笔记"]);
       expect((await box(month)).width).toBeGreaterThanOrEqual((await box(panel(page))).width - 73);
       expect((await box(month.getByTestId("month-counts"))).x).toBeGreaterThan((await box(month.locator(".cal"))).x + 150);
-      // "Handled today", when there is something, is counted in the panel and listed once, in the list's own group beside it
-      // (internal-qa#146: listed in the panel too, every handled item stood on the page twice). The seed has one item in the
-      // deep-dive queue.
-      const handled = list(page).locator('[data-part="handled"]');
+      // "Handled today", when there is something, is counted in the panel and listed once, in the list beside it
+      // (internal-qa#146: listed in the panel too, every handled item stood on the page twice). Since web#245 that is
+      // the one list itself, where a handled card stays in its place, and no folded group. The seed has one item in
+      // the deep-dive queue.
+      const handled = list(page).locator("li.today-row[data-handled]");
       await expect(rest.getByTestId("rest-handled")).toHaveCount(0);
       await expect(rest.locator("[data-handled]")).toHaveCount(0);
-      await expect(handled.locator("summary")).toHaveText("今天处理过的 · 1 条");
-      // Marking one in the list adds it to the group and to the panel's count at once.
-      await list(page).locator('[data-item="it_skip"] .actions button', { hasText: "看过了" }).click();
-      await expect(handled.locator("summary")).toHaveText("今天处理过的 · 2 条");
+      await expect(handled).toHaveCount(1);
+      await expect(list(page).getByTestId("today-list-head")).toHaveText("新的在前 · 共 7 条");
+      const before = await order(page);
+      // Marking one (web#245: on the item its card opens, here in the panel) shows on its card at once; with the
+      // panel idle again, its count has followed.
+      await row(page, "it_skip").locator("a.tcard").click();
+      await panel(page).locator(".actions button", { hasText: "看过了" }).click();
+      await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "seen");
+      await expect(handled).toHaveCount(2);
+      await panel(page).getByTestId("panel-close").click();
       await expect(rest.getByTestId("today-counts").locator('[data-stat="handled"] .stat-n')).toHaveText("2");
-      await handled.locator("summary").click();
-      await expect(handled.locator('[data-handled="it_queued"]')).toContainText("durable-harness");
-      await expect(handled.locator('[data-handled="it_queued"]')).toContainText("在深挖队列里");
-      await expect(page.locator('[data-handled="it_queued"]')).toHaveCount(1);
-      // A handled line opens its item, and the text of an open item is no wider than 720 px.
-      await handled.locator('[data-handled="it_queued"] a').click();
+      await expect(handled).toHaveCount(2);
+      expect(await order(page)).toEqual(before);
+      await expect(row(page, "it_queued")).toContainText("durable-harness");
+      await expect(row(page, "it_queued").getByTestId("mark")).toHaveText("在深挖队列里");
+      // Once on the whole page, idle panel included.
+      await expect(page.locator('[data-item="it_queued"]')).toHaveCount(1);
+      await expect(rest.locator("[data-handled]")).toHaveCount(0);
+      // A handled card opens its item, and the text of an open item is no wider than 720 px.
+      await row(page, "it_queued").locator("a.tcard").click();
       await expect(page).toHaveURL(/\/item\/it_queued$/);
       await expect(panel(page).locator(".item-title")).toContainText("durable-harness");
       await expectFrame(page, width);
       expect((await box(panel(page).locator("article"))).width).toBeLessThanOrEqual(720);
       await expectFilled(page, "article");
-      // With nothing handled there is no such group.
+      // With nothing handled nothing on the page is marked as handled.
       await reset(request, { empty: true });
       await signIn(page);
       await expect(panel(page).getByTestId("today-counts")).toBeVisible();
-      await expect(page.locator('[data-part="handled"]')).toHaveCount(0);
       await expect(page.locator("[data-handled]")).toHaveCount(0);
     });
 
@@ -357,7 +373,7 @@ test.describe("QA #25: the account's data and deleting the account", () => {
     await signIn(page, "/assistants/account");
     const data = page.getByTestId("your-data");
     await expect(data.getByTestId("data-in")).toHaveText("下载的文件里有：你的规则和各项选择、每一份每日摘要、每一篇笔记连同出处和来源、每一条还在的条目连同解读。");
-    await expect(data.getByTestId("data-out")).toHaveText("里面没有：已经删除的条目，和文件本身的内容。文件只列出名称、类型和大小，要到它所在的条目里单独下载。");
+    await expect(data.getByTestId("data-out")).toHaveText("里面没有：已经删除的条目、文件本身的内容，和你在条目里跟助手的对话。文件只列出名称、类型和大小，要到它所在的条目里单独下载。对话里想留的回答，先存成笔记，笔记在下载里。");
     const file = await download(page, data.getByTestId("download-data"));
     expect(file.name).toBe(`keepessence-export-${dayAgo(0)}.json`);
     // The file is the core's document, unchanged.
@@ -412,7 +428,7 @@ test.describe("QA #25: the account's data and deleting the account", () => {
     await signIn(page, "/assistants/account");
     const zone = page.getByTestId("delete-account");
     await expect(zone.locator("h3")).toHaveText("删除我的账户");
-    await expect(zone.getByTestId("delete-what")).toHaveText("这会删除你的账户和里面的一切：条目、解读、每日摘要、笔记、文件、设备和助手。删除后不能恢复。");
+    await expect(zone.getByTestId("delete-what")).toHaveText("这会删除你的账户和里面的一切：条目、解读、每日摘要、笔记、和助手的对话、文件、设备和助手。删除后不能恢复。");
     await expect(zone).toContainText("想留下什么，请先下载你的数据。");
     // Red, from the token for what loses data: the sentence, the line above the area, the button.
     const danger = await page.evaluate(() => {
@@ -487,7 +503,8 @@ test.describe("QA #25: the account's data and deleting the account", () => {
     await request.post("/__test/fail-next", { data: { method: "DELETE", path: "^/v1/account$" } });
     await page.locator('input[name="confirm_email"]').fill(EMAIL);
     await page.getByTestId("delete-confirm").click();
-    await expect(page.getByTestId("delete-account").getByRole("alert")).toHaveText("核心出了问题。");
+    // The fake core fails with its own sentence, as the real one does (500); the page says the interface's sentence for it (web#212).
+    await expect(page.getByTestId("delete-account").getByRole("alert")).toHaveText("出错了，请稍后再试。");
     await expect(page.getByTestId("account-deleted")).toHaveCount(0);
     expect((await credentialOf(page)).length).toBeGreaterThan(10);
     expect((await state(request)).deleted_account).toBeNull();
@@ -526,6 +543,80 @@ function countItemRequests(page: Page, id: string) {
   });
   return seen;
 }
+/**
+ * Every `GET` of `pathname` the page starts ("ask") and every one that has answered in full ("answer"), in the order they
+ * happen: `/v1/items` is Today's list, `/v1/items/{id}` an open item.
+ */
+function readsOf(page: Page, pathname: string) {
+  const reads: ("ask" | "answer")[] = [];
+  const mine = (r: Request) => r.method() === "GET" && new URL(r.url()).pathname === pathname;
+  page.on("request", (r) => void (mine(r) && reads.push("ask")));
+  page.on("requestfinished", (r) => void (mine(r) && reads.push("answer")));
+  return reads;
+}
+/**
+ * The round an analysis's landing sets off on Today is over. The quiet ask that brings the analysis is not the end of it:
+ * the page, told that something landed, reads the list once more (twice on a wide screen, the panel's too), a moment after
+ * it has drawn the card. So, among the reads since `from`: one was started after another had answered, and none is still out.
+ * Not `networkidle`: a document reaches it once, the first time half a second passes with no request out, and from then on
+ * waiting for it returns at once. Whichever of the two a line gets, a page that has not got round to its second read passes.
+ */
+async function landingReadOver(reads: ("ask" | "answer")[], from: number) {
+  const over = () => {
+    const round = reads.slice(from);
+    const answered = round.indexOf("answer");
+    return answered >= 0 && round.includes("ask", answered) && round.filter((r) => r === "ask").length === round.filter((r) => r === "answer").length;
+  };
+  // A round that does not end fails with the reads it did see, not with "false".
+  await expect.poll(() => over() || `not over: ${reads.slice(from).join(", ") || "no read"}`).toBe(true);
+}
+/**
+ * Whatever the page has asked so far, this test has heard of: the page makes one more request, of this test's own, and the
+ * browser reports requests in the order they were started, so when this one has answered every earlier one is counted.
+ */
+async function heardEveryRequest(page: Page) {
+  const mark = `/v1/meta?heard=${Date.now()}`;
+  const answered = page.waitForResponse((r) => r.url().endsWith(mark));
+  await page.evaluate((url) => void fetch(url), mark);
+  await answered;
+}
+/**
+ * How many requests of the page are out: started, and neither answered in full nor failed. Counted from the call on. Not
+ * the requests a case makes the page send for its own sake (`heardEveryRequest`, whose answer nobody reads to the end).
+ */
+function requestsOut(page: Page) {
+  const out = { n: 0 };
+  const pages = (r: Request) => !/[?&](heard|taken)=/.test(r.url());
+  page.on("request", (r) => void (pages(r) && out.n++));
+  page.on("requestfinished", (r) => void (pages(r) && out.n--));
+  page.on("requestfailed", (r) => void (pages(r) && out.n--));
+  return out;
+}
+/**
+ * Everything the landing of an open item's analysis makes the page read has answered. The quiet ask that brings the analysis
+ * is not the end of it: the page tells the lists twice (`ItemPage.tsx`: once when the ask answers, once when it has drawn),
+ * and each telling makes it read the item again — asked quietly on its own page, loaded again in the panel beside a list
+ * (where one more read than that was counted; what starts it was not traced).
+ * Those reads follow one another, each started in an effect after a draw, and between two of them there can be a moment
+ * with none out: "one answered, none out" is not the end here. An effect runs when the page's clock gets to the next frame,
+ * or when an answer (the item's, or the list's beside it) makes the page draw again. So this case moves the clock itself:
+ * nothing of the page's is out and the page has taken every answer, then a second of the page's time is run through, and
+ * if that started anything, the same again, until a second starts nothing. No number of reads is written down, and no
+ * real time is waited for.
+ */
+async function landingReadsOver(page: Page, reads: ("ask" | "answer")[], out: { n: number }) {
+  // Asked by the page and answered to the page: every answer that came before this one has been taken by then.
+  const taken = () => page.evaluate((url) => fetch(url).then((r) => r.text()), `/v1/meta?taken=${Date.now()}`);
+  for (let round = 0; round < 20; round++) {
+    await expect.poll(() => (out.n ? `${out.n} out; the item's reads: ${reads.join(", ")}` : "none out")).toBe("none out");
+    await taken();
+    const n = reads.length;
+    await page.clock.runFor(1000);
+    await heardEveryRequest(page);
+    if (reads.length === n && !out.n) return;
+  }
+  throw new Error(`the page keeps reading the item: ${reads.join(", ")}`);
+}
 const hide = (page: Page, hidden: boolean) =>
   page.evaluate((h) => {
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (h ? "hidden" : "visible") });
@@ -536,6 +627,7 @@ const hide = (page: Page, hidden: boolean) =>
 test.describe("QA #26: an analysis that lands shows without a reload", () => {
   test("QA #26: the open item shows its analysis when it lands — in place, about 15 seconds later, keeping the scroll position and an open choice", async ({ page, request, isMobile }) => {
     await page.clock.install();
+    const out = requestsOut(page);
     // A short window, so that the item is longer than the screen and can be scrolled.
     await page.setViewportSize(isMobile ? { width: 412, height: 520 } : { width: 1280, height: 520 });
     await signIn(page, "/item/it_triaged");
@@ -551,13 +643,13 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     await page.locator(scroller).evaluate((el) => (el === document.documentElement ? window.scrollTo(0, 99999) : (el.scrollTop = 99999)));
     const before = await scrollTop();
     expect(before).toBeGreaterThan(40);
-    const asked = countItemRequests(page, "it_triaged");
+    const reads = readsOf(page, "/v1/items/it_triaged");
 
     // The assistant hands the analysis in. Nothing is pressed.
     expect((await request.post("/__test/analyse", { data: { item_id: "it_triaged" } })).ok()).toBe(true);
     await page.clock.fastForward(5000);
     await expect(item).toContainText("还没解读");
-    expect(asked.n).toBe(0);
+    expect(reads).toEqual([]);
     await page.clock.fastForward(11000);
     await expect(item.locator(".summary")).toHaveText(SUMMARY);
     await expect(item).not.toContainText("还没解读");
@@ -568,17 +660,19 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     expect(await scrollTop()).toBeGreaterThanOrEqual(before);
     await expect(page).toHaveURL(/\/item\/it_triaged$/);
     if (!isMobile) {
-      // Beside the list: the item moved up into the analyses there as well.
-      await expect(page.getByTestId("split-list").locator('.card[data-item="it_triaged"]')).toBeVisible();
-      await expect(page.getByTestId("split-list").locator('.waiting[data-item="it_triaged"]')).toHaveCount(0);
+      // Beside the list: the item's card says the analysis there as well. web#245: it does not move up into a group
+      // of analyses any more; it says so where it stands, in its mark and its second line.
+      const beside = page.getByTestId("split-list").locator('li.today-row[data-item="it_triaged"]');
+      await expect(beside).toHaveAttribute("data-mark", "good_to_know");
+      await expect(beside.locator(".tcard-about")).toHaveText(SUMMARY);
     }
 
-    // Analysed: the page stops asking.
-    await page.waitForLoadState("networkidle");
-    const settled = asked.n;
+    // Analysed: the page stops asking. Counted only from here: the reads this landing set off are not the minute that follows.
+    await landingReadsOver(page, reads, out);
+    const settled = reads.length;
     await page.clock.fastForward(60000);
-    await page.waitForLoadState("networkidle");
-    expect(asked.n).toBe(settled);
+    await heardEveryRequest(page);
+    expect(reads.slice(settled)).toEqual([]);
   });
 
   test("QA #26: a waiting item is asked for only while the tab is visible, at once when the tab comes back, and no longer after 20 minutes", async ({ page, request }) => {
@@ -619,7 +713,7 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     await page.waitForLoadState("networkidle");
     const settled = again.n;
     for (let i = 0; i < 4; i++) await page.clock.fastForward(15000);
-    await page.waitForLoadState("networkidle");
+    await heardEveryRequest(page);
     expect(again.n).toBe(settled);
     // Coming back to the tab still asks once.
     await hide(page, true);
@@ -647,23 +741,32 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     await expect(item.locator(".summary")).toHaveText(SUMMARY);
   });
 
-  test("QA #26: Today moves a waiting item up into the analyses when its analysis lands; what is typed in the inbox stays", async ({ page, request, isMobile }) => {
+  test("QA #26: Today's card of a waiting item says its analysis when it lands, where it stands; what is typed in the inbox stays", async ({ page, request, isMobile }) => {
     await page.clock.install();
+    const reads = readsOf(page, "/v1/items");
     await signIn(page);
-    const waiting = page.locator('.waiting[data-item="it_triaged"]');
-    await expect(waiting).toBeVisible();
-    await expect(page.locator("section", { hasText: "还没解读的条目" }).locator("h2")).toContainText("现有 2 条");
+    // web#245: an item nobody has analysed is a card of the one list, marked "not analysed yet" (or "just in"); when
+    // its analysis lands the card does not move up into a group of analyses, it changes its mark and its second line.
+    const card = row(page, "it_triaged");
+    const unanalysed = page.locator('.page.today li.today-row[data-mark="received"], .page.today li.today-row[data-mark="working"]');
+    await expect(card).toHaveAttribute("data-mark", "received");
+    await expect(card.getByTestId("mark")).toHaveText("已收到");
+    await expect(unanalysed).toHaveCount(2);
+    const before = await order(page);
     await page.evaluate(() => ((window as unknown as { stayed: boolean }).stayed = true));
     const inbox = page.locator(".inbox-box");
     await openInbox(page);
     await inbox.fill("写到一半的话");
 
     expect((await request.post("/__test/analyse", { data: { item_id: "it_triaged" } })).ok()).toBe(true);
+    let round = reads.length;
     await page.clock.fastForward(15500);
-    const card = page.locator('.card[data-item="it_triaged"]');
-    await expect(card.locator(".summary")).toHaveText(SUMMARY);
-    await expect(waiting).toHaveCount(0);
-    await expect(page.locator("section", { hasText: "还没解读的条目" }).locator("h2")).toContainText("现有 1 条");
+    await expect(card.locator(".tcard-about")).toHaveText(SUMMARY);
+    await landingReadOver(reads, round);
+    await expect(card).toHaveAttribute("data-mark", "good_to_know");
+    await expect(card.getByTestId("mark")).toHaveText("知道就行");
+    await expect(unanalysed).toHaveCount(1);
+    expect(await order(page)).toEqual(before);
     await expect(inbox).toHaveValue("写到一半的话");
     expect(await page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed)).toBe(true);
     // The numbers beside the list follow (wide screens: the panel's counts).
@@ -671,16 +774,16 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
 
     // With nothing waiting the list no longer asks.
     expect((await request.post("/__test/analyse", { data: { item_id: "it_saved" } })).ok()).toBe(true);
+    round = reads.length;
     await page.clock.fastForward(15500);
-    await expect(page.locator('.card[data-item="it_saved"]')).toBeVisible();
-    await page.waitForLoadState("networkidle");
-    let lists = 0;
-    page.on("request", (r) => {
-      if (new URL(r.url()).pathname === "/v1/items") lists++;
-    });
+    await expect(row(page, "it_saved")).toHaveAttribute("data-mark", "good_to_know");
+    await expect(unanalysed).toHaveCount(0);
+    // Counted only from here: the read this landing set off belongs to the round before, not to the minute that follows.
+    await landingReadOver(reads, round);
+    const rest = reads.length;
     for (let i = 0; i < 4; i++) await page.clock.fastForward(15000);
-    await page.waitForLoadState("networkidle");
-    expect(lists).toBe(0);
+    await heardEveryRequest(page);
+    expect(reads.slice(rest)).toEqual([]);
     await expect(inbox).toHaveValue("写到一半的话");
   });
 

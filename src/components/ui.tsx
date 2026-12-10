@@ -29,6 +29,14 @@ export function State({ dot, children, title }: { dot: DotKind; children?: Compo
   );
 }
 
+/**
+ * The small words on a row whose item could not be read (`unreadable.ts` says which rows). Words, never a colour or a
+ * dot: the row's title does not say it, and the words are the same wherever such a row is listed.
+ */
+export function Unreadable() {
+  return <span class="quiet small" data-testid="unreadable-mark">{t("today.unreadable")}</span>;
+}
+
 /** A few numbers, each over its name, laid out as a grid that fills the width it is given. */
 export function Stats({ cells, testid }: { cells: { id: string; n: number | string; label: string }[]; testid?: string }) {
   return (
@@ -151,7 +159,11 @@ export function Switch({ on, label, onChange, disabled }: { on: boolean; label: 
   return (
     <button class={`switch${shown ? " on" : ""}`} type="button" role="switch" aria-checked={shown} aria-label={label} aria-busy={waiting !== null} disabled={disabled || waiting !== null} onClick={press}>
       <span class="switch-knob" aria-hidden="true" />
-      <span>{shown ? t("common.on") : t("common.off")}</span>
+      {/* The word keeps the room of the wider of the two words, whichever is shown: the other one (`data-other`) is laid
+          under it by the style sheet, unseen, not read out and not in the page's text, and only lends its width. The
+          switch is therefore one width on and off, and where a row pushes it to the right its track stays where it is
+          when it is turned (web#191: in English "On" and "Off" are not one width). */}
+      <span class="switch-word" data-other={shown ? t("common.off") : t("common.on")}>{shown ? t("common.on") : t("common.off")}</span>
     </button>
   );
 }

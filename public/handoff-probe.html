@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <!--
+      A test page, not a page of the app, and it goes when the measuring is done. It shows what a page opened from
+      the iPhone's main screen still has of what the same page kept in Safari: one word, put in three places.
+
+      It stands alone: no code of the app, nothing read of the sign-in, no request to the core, no manifest, and
+      nothing in the app or in sw.js leads here or knows of it (tests/handoff-probe.test.ts).
+    -->
+    <meta name="robots" content="noindex" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>KE handoff probe</title>
+    <style>
+      body {
+        margin: 24px;
+        font: 18px/1.5 system-ui, sans-serif;
+      }
+      h1 {
+        margin: 0 0 16px;
+        font-size: 18px;
+      }
+      dl {
+        margin: 0 0 24px;
+      }
+      dt {
+        font-size: 14px;
+      }
+      dd {
+        margin: 0 0 12px;
+        font: 28px/1.3 ui-monospace, monospace;
+        overflow-wrap: anywhere;
+      }
+      button {
+        min-width: 96px;
+        min-height: 48px;
+        margin-right: 12px;
+        font: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>handoff probe</h1>
+    <dl>
+      <dt>cookie</dt>
+      <dd id="cookie"></dd>
+      <dt>本地存储</dt>
+      <dd id="local"></dd>
+      <dt># 后面</dt>
+      <dd id="hash"></dd>
+      <dt>navigator.standalone</dt>
+      <dd id="standalone"></dd>
+    </dl>
+    <button id="put" type="button">放</button>
+    <button id="clear" type="button">清</button>
+    <script>
+      (function () {
+        var COOKIE = "__Host-ke_probe";
+        var KEY = "ke_probe";
+        var NONE = "没有";
+        // A place that cannot even be read is not the same as a place with nothing in it.
+        var UNREADABLE = "读不了";
+        // No 0, 1, I, L or O: the word is read off one screen and compared with another by eye.
+        var LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+        function word() {
+          var bytes = new Uint8Array(6);
+          crypto.getRandomValues(bytes);
+          var out = "";
+          for (var i = 0; i < bytes.length; i++) out += LETTERS.charAt(bytes[i] % LETTERS.length);
+          return out;
+        }
+
+        function inCookie() {
+          var all = document.cookie ? document.cookie.split("; ") : [];
+          for (var i = 0; i < all.length; i++) {
+            if (all[i].indexOf(COOKIE + "=") === 0) return all[i].slice(COOKIE.length + 1);
+          }
+          return "";
+        }
+
+        function line(id, read) {
+          var text;
+          try {
+            text = read();
+          } catch (e) {
+            text = UNREADABLE;
+          }
+          document.getElementById(id).textContent = text === undefined || text === null || text === "" ? NONE : String(text);
+        }
+
+        // The four lines are always read from the places themselves, never from what was just written: a place
+        // that did not take the word shows what it has.
+        function show() {
+          line("cookie", inCookie);
+          line("local", function () {
+            return localStorage.getItem(KEY);
+          });
+          line("hash", function () {
+            return location.hash.slice(1);
+          });
+          line("standalone", function () {
+            return navigator.standalone;
+          });
+        }
+
+        // Each place on its own: one that refuses does not keep the word from the others.
+        function each(steps) {
+          for (var i = 0; i < steps.length; i++) {
+            try {
+              steps[i]();
+            } catch (e) {}
+          }
+          show();
+        }
+
+        document.getElementById("put").addEventListener("click", function () {
+          var w = word();
+          each([
+            function () {
+              document.cookie = COOKIE + "=" + w + "; Secure; Path=/; SameSite=Strict; Max-Age=600";
+            },
+            function () {
+              localStorage.setItem(KEY, w);
+            },
+            function () {
+              history.replaceState(null, "", "#" + w);
+            },
+          ]);
+        });
+
+        document.getElementById("clear").addEventListener("click", function () {
+          each([
+            function () {
+              document.cookie = COOKIE + "=; Secure; Path=/; SameSite=Strict; Max-Age=0";
+            },
+            function () {
+              localStorage.removeItem(KEY);
+            },
+            function () {
+              history.replaceState(null, "", location.pathname + location.search);
+            },
+          ]);
+        });
+
+        // Every time the page is opened, and every time it is looked at again: a page brought back from the
+        // background, or kept by the browser while another page was shown, has not been loaded anew.
+        show();
+        addEventListener("pageshow", show);
+        addEventListener("hashchange", show);
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible") show();
+        });
+      })();
+    </script>
+  </body>
+</html>

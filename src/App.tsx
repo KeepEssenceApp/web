@@ -5,7 +5,7 @@ import { Shell } from "./components/Shell";
 import { Split } from "./components/Split";
 import { Loading, Said } from "./components/ui";
 import { lang as currentLang, langStore, setLang, t } from "./i18n";
-import { WIDE, errText, say, useMedia } from "./lib";
+import { WIDE, errText, say, useFront, useMedia } from "./lib";
 import { AccountPage } from "./pages/AccountPage";
 import { AssistantsPage, type Section } from "./pages/AssistantsPage";
 import { Approve } from "./pages/Approve";
@@ -15,6 +15,7 @@ import { calendarFrom } from "./calendar-link";
 import { CalendarPage } from "./pages/CalendarPage";
 import { DigestPage } from "./pages/DigestPage";
 import { ItemPage } from "./pages/ItemPage";
+import { ItemThreadPage } from "./pages/ItemThreadPage";
 import { StartPage } from "./pages/StartPage";
 import { FeedbackPage } from "./pages/FeedbackPage";
 import { NotePage } from "./pages/NotePage";
@@ -22,6 +23,7 @@ import { NotesPage } from "./pages/NotesPage";
 import { SaveOnly, SharePage } from "./pages/SharePage";
 import { SignIn } from "./pages/SignIn";
 import { Today } from "./pages/Today";
+import { onPermissionChange, settleAtFront, settleOnLoad } from "./push";
 import { go, onLinkClick, useRoute } from "./router";
 import { accountEmail, digestUnread, dropSession, meta, refresh, session } from "./session";
 import type { Tier } from "./types";
@@ -80,6 +82,23 @@ export function App() {
         (err) => session.get().signedIn && setBootError(errText(err)),
       );
   }, [s.signedIn, s.device]);
+  // A browser that turned notifications on before the core's push key changed holds a subscription the push
+  // service refuses. Once for each load, as soon as the device is known, that is put right without a word
+  // (`push.ts`). `/save` is a page of its own and does not come through here.
+  const here = s.device;
+  useEffect(() => {
+    if (here) void settleOnLoad(here);
+  }, [here?.id]);
+  // The sentences about a browser that does not allow notifications send the user to its settings and tell them to
+  // come back here. They come back to this page, still open: each time it is at the front again, and when the browser
+  // says its permission changed while it is at the front, what the browser says is looked at again (`push.ts`). A look
+  // that finds what the last one found does nothing.
+  const lookAgain = () => {
+    const device = session.get().device;
+    if (device) void settleAtFront(device);
+  };
+  useFront(!!here, lookAgain);
+  useEffect(() => (here ? onPermissionChange(lookAgain) : undefined), [here?.id]);
   // The account has one language: analyses and daily digests are written in it, and the interface
   // of a signed-in device follows it (QA #18). Before sign-in the language this browser has kept decides,
   // else `?lang=` in the address it came in with, else the browser's language (`i18n/start.ts`, web#85).
@@ -124,6 +143,8 @@ export function App() {
   else if (page === "approve")
     body = <Approve code={(query.get("code") ?? "").trim().toUpperCase()} shortcut={query.get("from") === "shortcut" ? shortcutName(query.get("name")) : null} build={shortcutBuild(query.get("v"))} />;
   else if (page === "authorize") body = <Authorize request={query.get("request") ?? ""} />;
+  // The conversation about one item, on its own full screen: entered from the item and held under its address, not an entry of its own.
+  else if (page === "item" && seg[1] && seg[2] === "chat") body = <ItemThreadPage key={seg[1]} id={seg[1]} />;
   else if (page === "calendar") {
     // Opened from Today or from Notes (QA #43): the way back and the marked entry say which.
     const from = calendarFrom(query);
@@ -131,7 +152,8 @@ export function App() {
   }
   else if (page === "assistants" && s.device.tier === "manage") {
     const section = (SECTIONS.includes(seg[1] as Section) ? seg[1] : "assistants") as Section;
-    body = <Shell current="assistants" account={section === "account"}><AssistantsPage section={section} wide={wide} /></Shell>;
+    // Notifications says itself what the shell's strip says: the strip is not drawn on that one page.
+    body = <Shell current="assistants" account={section === "account"} strip={section !== "notify"}><AssistantsPage section={section} wide={wide} /></Shell>;
   } else if (page === "account") body = <Shell current={null} account><AccountPage /></Shell>;
   else if (page === "start") body = <Shell current={null}><StartPage /></Shell>;
   else if (page === "feedback") body = <Shell current={null}><FeedbackPage /></Shell>;

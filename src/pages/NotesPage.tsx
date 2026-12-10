@@ -4,13 +4,15 @@ import { DeepDive } from "../components/DeepDive";
 import { MonthCard, QUEUE_DOT, ReportBody, queueHref, queueTitle } from "../components/Panels";
 import { opens } from "../components/Split";
 import { PageHead } from "../components/Shell";
-import { Loading, Sheet, State } from "../components/ui";
-import { ago, shortDate, t } from "../i18n";
+import { Loading, Sheet, State, Unreadable } from "../components/ui";
+import { ago, dateTime, t } from "../i18n";
+import { questionOf, secondOfNote } from "../note-line";
 import { errText, say, sayError, useBusy, useLoad } from "../lib";
 import { go } from "../router";
 import { refresh, session } from "../session";
 import { useStore } from "../store";
 import type { QueueEntry } from "../types";
+import { rowUnreadable } from "../unreadable";
 
 function Report({ entry, onClose }: { entry: QueueEntry; onClose: () => void }) {
   return (
@@ -130,6 +132,8 @@ function QueueRow({ e, onChanged, beside, selected }: { e: QueueEntry; onChanged
         </a>
         <p class="row wrap small">
           <State dot={QUEUE_DOT[e.deep_read]}>{t(`queue.${e.deep_read}`)}</State>
+          {/* The core says the item could not be read; one older than the field says nothing, and the row is as before. */}
+          {rowUnreadable(e) && <Unreadable />}
           {e.went_at && <span class="quiet">{t("queue.went", { when: ago(e.went_at) })}</span>}
         </p>
       </div>
@@ -240,8 +244,9 @@ export function NotesPage({ beside = false, selected, reading }: { beside?: bool
                 <a class="note-row" href={`/notes/${n.id}`} {...opens(`/notes/${n.id}`, n.id === selected)}>
                   <span class="stack tight">
                     <b class="title-clip" title={n.title}>{n.title}</b>
-                    {n.excerpt && <span class="quiet small clamp">{n.excerpt}</span>}
-                    <span class="quiet small">{shortDate(n.created_at, session.get().user?.timezone)}</span>
+                    {/* The second line: the question the note was kept from, in the place of the excerpt, when the core names one. */}
+                    {secondOfNote(n) && <span class="quiet small clamp" data-second={questionOf(n) ? "question" : "excerpt"}>{secondOfNote(n)}</span>}
+                    <span class="quiet small">{dateTime(n.created_at, session.get().user?.timezone)}</span>
                   </span>
                 </a>
               </li>

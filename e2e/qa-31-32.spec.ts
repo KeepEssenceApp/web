@@ -151,7 +151,8 @@ test.describe("QA #31: the control of a saved file does something visible at onc
     await expect(control).toBeVisible();
     await request.post("/__test/fail-next", { data: { method: "GET", path: "^/v1/assets/" } });
     const [tab] = await Promise.all([context.waitForEvent("page"), control.click()]);
-    await expect(page.locator(".said.bad")).toHaveText("核心出了问题。");
+    // The fake core fails with its own sentence, as the real one does (500); the page says the interface's sentence for it (web#212).
+    await expect(page.locator(".said.bad")).toHaveText("出错了，请稍后再试。");
     await expect.poll(() => tab.isClosed()).toBe(true);
     await expect(control).toBeEnabled();
 
@@ -164,7 +165,7 @@ test.describe("QA #31: the control of a saved file does something visible at onc
     page.on("download", () => downloads++);
     await request.post("/__test/fail-next", { data: { method: "GET", path: "^/v1/assets/" } });
     await download.click();
-    await expect(page.locator(".said.bad")).toHaveText("核心出了问题。");
+    await expect(page.locator(".said.bad")).toHaveText("出错了，请稍后再试。");
     expect(downloads).toBe(0);
   });
 
@@ -191,10 +192,10 @@ test.describe("QA #32: how long an item is kept is decided when it is sorted, an
   test("QA #32: a freshly saved item shows no days left and no expiry tag; the control says it is decided when the item is sorted", async ({ page, request }) => {
     await signIn(page);
     const id = await saveText(page, request, "random-click probe 18:00");
-    // Today: the row says it waits, and names no number of days.
+    // Today: the card's label says it is received (web#245), and the card names no number of days.
     await page.goto("/");
     const row = page.locator(`[data-item="${id}"]`);
-    await expect(row).toContainText("刚存入，等分派");
+    await expect(row.getByTestId("mark")).toHaveText("已收到");
     await expect(row).not.toContainText("还剩");
 
     await page.goto(`/item/${id}`);
@@ -238,9 +239,11 @@ test.describe("QA #32: how long an item is kept is decided when it is sorted, an
     await expect(open.getByTestId("retention-note")).toHaveText("初筛时定的。另选一个就改。");
     await expect(analysedBy(page)).toHaveValue("as_builtin");
     await expect(open.getByTestId("assistant-note")).toHaveText("初筛时定的。另选一个就改。");
-    // The Today list follows: the row now names the assistant and the days.
+    // Today's card (web#245) names the days only when fewer than 3 are left (web#82): 7 days are said on the item's
+    // page, above, and not on the card.
     await page.goto("/");
-    await expect(page.locator(`[data-item="${id}"]`)).toContainText("还剩 7 天");
+    await expect(page.locator(`[data-item="${id}"]`).getByTestId("mark")).toHaveText("已收到");
+    await expect(page.locator(`[data-item="${id}"]`)).not.toContainText("还剩");
   });
 
   test("QA #32: an item that is already sorted says who set each value; choosing one removes its note", async ({ page, request }) => {

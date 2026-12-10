@@ -48,7 +48,11 @@ export interface Device {
   last_used_at?: string | null;
   notifications?: boolean;
   this_device?: boolean;
+  /** What became of the last save this device sent (spec#43); null when there was none, absent from a core without it. */
+  last_save?: LastSave | null;
 }
+/** `result`, `kind` and `reason` are strings: values will be added to all three, and one this page does not know must not fail. */
+export interface LastSave { at: string; result: string; kind: string; item_id?: string; reason?: string }
 export interface DeviceGrant { credential: string; device: Device; user: User }
 
 export interface Signature { id: string; name: string; submitted_by_user?: boolean }
@@ -79,6 +83,8 @@ export interface Item {
   signal?: Signal | null;
   in_queue?: boolean;
   analysis?: Analysis | null;
+  /** An assistant holds the item at this moment (core#129). Absent from a core older than the field: read as false. */
+  working?: boolean;
 }
 export interface ItemDetail extends Item {
   body?: string | null;
@@ -91,6 +97,42 @@ export interface ItemDetail extends Item {
   expires_at?: string | null;
   retention_set_by?: "user" | "triage" | "default";
   assistant_set_by?: "user" | "triage" | "default";
+  /**
+   * Whether the conversation about an item is on in this core. Absent on an older core: read as false. Whether a question
+   * can be asked about this very item now is `unavailable` of its conversation.
+   */
+  can_chat?: boolean;
+}
+/** What the built-in assistant answered to one question of a conversation about an item. */
+export interface ThreadAnswer {
+  answer: string;
+  assistant: Signature;
+  /** What the assistant was given besides the item's own text. All of it is the asking user's. */
+  read: { analysis: boolean; deep_read: boolean; rules: boolean; preference: boolean; notes: { id: string; title: string }[] };
+  left_today: number;
+}
+/** One question of the conversation the core keeps about an item, and what came of it. */
+export interface ThreadTurn {
+  id: string;
+  question: string;
+  /** Which asking of this question this is: 1, and one more each time it is asked again. */
+  attempt: number;
+  status: "pending" | "answered" | "failed" | "stopped";
+  answer: ThreadAnswer | null;
+  /** The core's one sentence on why there is no answer, for a `failed` turn. Shown as it is. */
+  failure: string | null;
+  /** The note this answer was kept as. */
+  note_id: string | null;
+}
+/** The conversation the user has had about one item with the built-in assistant, as the core keeps it. */
+export interface ItemThread {
+  title: string;
+  site: string | null;
+  url: string | null;
+  /** Why no question can be asked now; null when one can. */
+  unavailable: "off" | "analysis" | "assistant" | null;
+  original_available: boolean;
+  turns: ThreadTurn[];
 }
 export interface SaveResult {
   status: "saved" | "duplicate";
@@ -107,6 +149,8 @@ export interface DigestWorth {
   verdict?: Verdict;
   available?: boolean;
   in_queue?: boolean;
+  /** The item could not be read (`unreadable.ts`). A core older than the field does not send it, and a line whose item is gone never has it. */
+  unreadable?: boolean;
 }
 export interface DigestRest {
   item_id: string;
@@ -115,6 +159,8 @@ export interface DigestRest {
   in_queue?: boolean;
   available?: boolean;
   can_restore?: boolean;
+  /** As on a line worth a deep dive. */
+  unreadable?: boolean;
 }
 export interface Digest {
   day: string;
@@ -139,6 +185,8 @@ export interface QueueEntry {
   went_at?: string | null;
   fetched_at?: string | null;
   entry?: string | null;
+  /** The item could not be read, as it is now (`unreadable.ts`). A core older than the field does not send it. */
+  unreadable?: boolean;
 }
 export interface DeepDiveEntry {
   assistant: Signature;
@@ -147,7 +195,12 @@ export interface DeepDiveEntry {
   entry?: string | null;
 }
 
-export interface NoteSummary { id: string; title: string; excerpt?: string; created_at: string }
+/**
+ * `item_id`: the item the note came out of, `null` for a note that came out of none. Always there (the contract's `NoteSummary`).
+ * `question`: the question the note was kept from, for an answer of the item's conversation kept as a note; null or absent
+ * for every other note, and absent on an older core.
+ */
+export interface NoteSummary { id: string; title: string; excerpt?: string; created_at: string; item_id: string | null; question?: string | null }
 export interface Note {
   id: string;
   title: string;

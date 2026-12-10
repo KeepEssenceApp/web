@@ -4,7 +4,7 @@ import { Actions, Swipeable, itemActions, lastChange, type ItemActions } from ".
 import { DeepDive } from "../components/DeepDive";
 import { PageHead } from "../components/Shell";
 import { opens } from "../components/Split";
-import { Loading, State } from "../components/ui";
+import { Loading, State, Unreadable } from "../components/ui";
 import { inDigest } from "../destination";
 import { ago, dayName, shared, t } from "../i18n";
 import { useDigestWriter } from "../components/StatusBar";
@@ -13,6 +13,7 @@ import { canManage, digestUnread, meta, openDigest, refresh, session } from "../
 import { useDestinations, useShown } from "../shown";
 import { useStore } from "../store";
 import type { Digest, DigestRest, DigestWorth, Signal, Status } from "../types";
+import { rowUnreadable } from "../unreadable";
 
 /** Where a line's item opens: beside the digest on a wide screen (`beside`), on its own page otherwise. */
 const itemHref = (id: string, beside?: string) => (beside ? `${beside}?item=${encodeURIComponent(id)}` : `/item/${id}`);
@@ -26,7 +27,11 @@ function WorthCard({ w, act, beside, selected }: { w: DigestWorth; act: ItemActi
     <article class="card worth" data-item={w.item_id} {...opens(beside && !gone ? href : null, selected)}>
       {w.title && <h3>{gone ? w.title : <a class="title-clip" href={href} title={w.title}>{w.title}</a>}</h3>}
       <p class="summary">{w.line}</p>
-      <p class="quiet small">{shared(rules?.verdicts[w.verdict ?? "worth_deep_dive"])}</p>
+      <p class="quiet small">
+        {shared(rules?.verdicts[w.verdict ?? "worth_deep_dive"])}
+        {/* The card has the digest's line about the item, not the item's analysis: that it could not be read is said here. */}
+        {rowUnreadable(w) && <>{" · "}<Unreadable /></>}
+      </p>
       {gone ? <p class="quiet small">{t("digest.item_deleted")}</p> : <Actions itemId={w.item_id} act={act} onSheet={() => setSheet(true)} />}
     </article>
   );
@@ -49,6 +54,7 @@ function RestLine({ r, onRestore, beside, selected }: { r: DigestRest; onRestore
     <li class="rest-line" data-item={r.item_id} {...opens(beside && r.available !== false ? itemHref(r.item_id, beside) : null, selected)}>
       {/* Beside the digest a line opens its item; on a narrow screen the line is only a line. */}
       <span class="rest-title">{beside && r.available !== false ? <a href={itemHref(r.item_id, beside)}>{r.title}</a> : r.title}</span>
+      {rowUnreadable(r) && <Unreadable />}
       {shown && <span class="quiet small" data-testid="rest-state">{shown}</span>}
       {r.can_restore && (
         <button class="link" type="button" onClick={onRestore} title={why ? t("action.restore_hint", { what: why }) : undefined}>

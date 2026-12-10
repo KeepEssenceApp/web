@@ -27,7 +27,7 @@ The KeepEssence web app: read analyses, daily digests and notes, save from the w
 | `src/` | Vite + Preact + TypeScript，没有界面框架，手写的 CSS |
 | `src/i18n/zh.ts`、`en.ts` | 界面上的每一句话，中英各一份。只用 `design/terms.md` 里的词 |
 | `src/styles/app.css` | 样式。颜色、圆角、字号只取 `design/tokens.css`，不写色值 |
-| `public/` | `manifest.webmanifest`、`sw.js`（通知和分享入口，不缓存接口应答）、图标 |
+| `public/` | `manifest.webmanifest`、`sw.js`（通知和分享入口，不缓存接口应答）、图标。`handoff-probe.html` 是一张单独的测试页，不属于应用，量完就删（见 `docs/pitfalls.md`） |
 | `contract/`、`design/` | 从 spec 仓库拷来的契约、色表、用词表、词表。不在这里改；`npm run sync:spec` 重新拷 |
 | `dev/fake-core.mjs` | 契约的内存假核心，内容全是编的。开发和端到端测试用 |
 | `tests/` | 单元检查：颜色、用词、凭据、像密码的内容 |
@@ -60,6 +60,15 @@ npm test             # 单元检查
 npm run build
 npm run e2e          # 自己构建、起假核心，在 Chromium 的桌面和手机视口里跑
 ```
+
+在 Mac 上，`npm run e2e` 缺省略过点名剪贴板的用例文件：`e2e/` 下文本里带 `clipboard` 这个词（不分大小写）的那些。哪些文件算，每次载入 `playwright.config.ts` 时现算（`e2e/clipboard-files.ts`），不留名单；只提到剪贴板、不真碰它的文件也一起略过。原因：Mac 的桌面可能有人在用，复制、粘贴的用例可能碰到那个人的剪贴板。起跑时第一行（写在标准错误里）说这一趟收了几份、略过哪几份、为什么；点名跑一份被略过的，Playwright 报没有用例，退出码不是 0。
+
+```
+KE_E2E_CLIPBOARD=1 npm run e2e   # Mac 上也收这些文件：只在桌面没有人用的机器上这样跑
+KE_E2E_CLIPBOARD=0 npm run e2e   # 在哪种系统上都不收
+```
+
+别的系统缺省全收，什么都不用设；`1`、`0` 之外的取值当没设。自己另写的配置（比如换端口）要把仓里这一份整个展开（`...base`）才带得上这道略过。新写的用例只要给剪贴板权限、用 `navigator.clipboard`，或按「复制」「分享」「从剪贴板存入」，文件里就得有 `clipboard` 这个词（注释里有也算）；没有的话 `tests/e2e-clipboard.test.ts` 会失败。
 
 对着别的后端跑端到端：
 
@@ -139,6 +148,7 @@ node dev/release-tarball.mjs 1.2.3     # 在仓库根目录留下 keepessence-we
 ## 没验的
 
 - iPhone 上的「加到主屏幕」没点过；iPhone 上的通知没验（要先加到主屏幕才收得到）。
+- 核心换过推送钥匙之后，打开页面自己重新订阅：自动测试用的是推送那一层的替身（`e2e/push-resubscribe.spec.ts`），不经过真浏览器的订阅，也不经过推送服务。Safari 上不点就重新订阅成不成没量过；哪些浏览器不给读订阅用的钥匙也没量过（见 `docs/pitfalls.md`）。
 - 每日摘要页没有在线上的浏览器里看过，只经接口核对了内容；对着假核心的浏览器测试是过的。
 - 像密码的内容先问，只对着假核心验过。
 - 对比度没有量过。

@@ -287,8 +287,31 @@ export interface Result {
   name: string;
   /** The address that was saved, when it is a link: "Go back" goes there. */
   url?: string;
+  /**
+   * It came with a title (`body.title`): it was shared from a page that was being read, and only then is "Go back"
+   * offered. One the page pasted itself has none, and neither has a record a tab kept from before this was written.
+   */
+  titled?: boolean;
   /** The save was taken back: the item was deleted from this page. */
   undone?: boolean;
+}
+
+/**
+ * What the page keeps of a save the core answered (`answer`), for the record `r` and what was sent (`body`). `titled`
+ * follows the title: there with one, absent without. "Save it back" sends the same `body`, so it is there again.
+ */
+export function resultOf(r: Pick<Record, "cut" | "copied">, body: LinkBody, answer: { status: Result["status"]; item_id?: string; message: string }): Result {
+  return {
+    status: answer.status,
+    kind: body.kind,
+    ...(r.cut ? { cut: true } : {}),
+    ...(r.copied ? { copied: true } : {}),
+    item_id: answer.item_id,
+    message: answer.message,
+    name: nameOf(body),
+    ...(body.url ? { url: body.url } : {}),
+    ...(body.title ? { titled: true } : {}),
+  };
 }
 
 /**
