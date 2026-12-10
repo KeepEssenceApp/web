@@ -271,3 +271,44 @@ test("the note of an item that is in a daily digest leads to the item and to the
   await expect(from.getByRole("link")).toHaveAttribute("href", "/item/d2_w1");
   await expect(page.locator('article[data-note="n1"] a[href^="/digest/"]')).toHaveCount(1);
 });
+
+// project#8 c7573349527 (user experience; cto's ruling): the last part of the line at the top of a note the reader
+// handed in is "你存的" / "saved by you", whichever way it was handed in; the assistant's name before it says who wrote
+// it. c7579057186: in Chinese no spaces around the day in "出自…的每日摘要".
+const BY_YOU = { zh: "你存的", en: "saved by you" };
+const topLine = (page: Page, note: string) => page.locator(`article[data-note="${note}"] header .quiet.small`).first();
+for (const lang of ["zh", "en"] as const) {
+  test(`${lang}: a note pasted back says '${BY_YOU[lang]}' after the name of the assistant talked to, on one line on a phone 390 wide`, async ({ page }) => {
+    await pickLang(page, lang);
+    await page.setViewportSize({ width: 390, height: 760 });
+    await signIn(page, "/notes/n3");
+    const line = topLine(page, "n3");
+    await expect(line).toHaveText(new RegExp(`^.+ · 阿深 · ${BY_YOU[lang]}$`));
+    await expect(line).not.toContainText(/由用户交回|pasted back/);
+    const { height, lineHeight } = await line.evaluate((el) => ({ height: el.getBoundingClientRect().height, lineHeight: parseFloat(getComputedStyle(el).lineHeight) }));
+    expect(height).toBeLessThan(lineHeight * 1.5);
+  });
+
+  test(`${lang}: an answer kept from the conversation says '${BY_YOU[lang]}' after the name of the assistant that answered, not the name a pasted note carries`, async ({ page }) => {
+    await pickLang(page, lang);
+    await signIn(page, `/item/${ITEM}/chat`);
+    await page.getByTestId("ask-box").fill("这个结论根据原文哪一段？");
+    await page.getByTestId("ask-send").click();
+    await page.getByTestId("ask-keep").click();
+    await page.getByTestId("ask-kept").getByRole("link").click();
+    await expect(page).toHaveURL(/\/notes\/[\w-]+$/);
+    const line = page.locator("article.note header .quiet.small").first();
+    // The fake core's built-in assistant is named in Chinese, as an account made in Chinese is in the real one: the name is the core's.
+    await expect(line).toHaveText(new RegExp(`^.+ · 内置助手 · ${BY_YOU[lang]}$`));
+    await expect(line).not.toContainText("阿深");
+  });
+}
+
+const DIGEST_LINE = { zh: /^出自\d{1,2}月\d{1,2}日周[一二三四五六日]的每日摘要$/, en: /^From the daily digest of \S+ \d{1,2} [A-Z][a-z]+$/ };
+for (const lang of ["zh", "en"] as const) {
+  test(`${lang}: the line that leads to the daily digest${lang === "zh" ? " has no space on either side of the day" : " is as it was"}`, async ({ page }) => {
+    await pickLang(page, lang);
+    await signIn(page, "/notes/n1");
+    await expect(page.locator('article[data-note="n1"] a[href^="/digest/"]')).toHaveText(DIGEST_LINE[lang]);
+  });
+}

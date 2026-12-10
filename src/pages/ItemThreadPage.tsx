@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { ApiError, api } from "../api";
 import { Loading } from "../components/ui";
 import { t } from "../i18n";
@@ -22,6 +22,25 @@ function belowLatest(el: HTMLElement): number {
 /** Brings the end of the newest turn to the bottom of what is seen. */
 function toLatest(el: HTMLElement) {
   el.scrollTop = Math.max(0, el.scrollTop + belowLatest(el));
+}
+
+/** How far, at the least, the "new conversation" question keeps its buttons above the box's edge (project#8 c7579953441). */
+const CONFIRM_GAP = 12;
+/**
+ * The "new conversation" question lies under the turns, in the part that scrolls. While it is asked its buttons are in
+ * sight, their lower edge at least `CONFIRM_GAP` above where the composer begins: asked with the transcript not at its
+ * end, the red button was cut by the composer's edge (S23, the English page). Only ever scrolls further down.
+ */
+function confirmInSight(el: HTMLElement) {
+  const row = el.querySelector<HTMLElement>(".chat-after .confirm .row");
+  if (!row) return;
+  const over = row.getBoundingClientRect().bottom + CONFIRM_GAP - el.getBoundingClientRect().bottom;
+  if (over > 0) el.scrollTop += Math.ceil(over);
+}
+/** What the page scrolls by itself: to the newest turn while the reader follows it, and never with the question's buttons cut. */
+function settle(el: HTMLElement, follow: boolean) {
+  if (follow) toLatest(el);
+  confirmInSight(el);
 }
 
 /** How often the page asks what came of a question it is waiting for. */
@@ -158,7 +177,7 @@ function Chat({ id }: { id: string }) {
       page.current.style.height = `${viewport.height}px`;
       page.current.style.top = `${viewport.offsetTop}px`;
       const el = transcript.current;
-      if (el && follow.current) toLatest(el);
+      if (el) settle(el, follow.current);
     };
     reposition();
     viewport.addEventListener("resize", reposition);
@@ -269,8 +288,23 @@ function Chat({ id }: { id: string }) {
   // The newest turn stays in sight while the reader has not scrolled away from it.
   useEffect(() => {
     const el = transcript.current;
-    if (el && follow.current) toLatest(el);
+    if (el) settle(el, follow.current);
   }, [last?.id, last?.status, turns.length]);
+
+  // "New conversation" asks first, under the turns. The question's buttons stay clear of the composer when the question
+  // comes up and whenever the room for the transcript changes while it is asked: the keyboard, a line added over the box,
+  // the screen turned.
+  useLayoutEffect(() => {
+    const el = transcript.current;
+    if (!el || !confirming) return;
+    confirmInSight(el);
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(() => confirmInSight(el));
+    watch.observe(el);
+    const asked = el.querySelector(".chat-after .confirm");
+    if (asked) watch.observe(asked);
+    return () => watch.disconnect();
+  }, [confirming]);
 
   async function ask(ev?: Event) {
     ev?.preventDefault();
