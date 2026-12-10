@@ -94,6 +94,47 @@ for (const lang of ["zh", "en"] as const) {
     await expect(page.locator(".prose blockquote").first()).toContainText(LONG);
   });
 
+  test(`on the item's page the moment is on a line of its own under the question, and the question has the whole width of the line (${lang})`, async ({ page }) => {
+    await pickLang(page, lang);
+    await signIn(page, `/item/${ITEM}`);
+    await expect(page.locator(".read")).toBeVisible();
+    // A title of its own, a short question and a long one: the three kinds of line a moment could sit beside.
+    await paste(page, "评审时记下的三条", "三条都和租约有关。");
+    const a = await keep(page, lang, "这个结论根据原文哪一段？", null);
+    await keep(page, lang, LONG, a);
+    await page.reload();
+    await expect(lines(page)).toHaveCount(3);
+    const measure = () =>
+      lines(page).evaluateAll((as) =>
+        as.map((a) => {
+          const row = a.getBoundingClientRect();
+          const lead = a.querySelector(".title-clip")!.getBoundingClientRect();
+          const when = a.querySelector(".small")!.getBoundingClientRect();
+          return { row: row.width, lead: lead.width, leadBottom: lead.bottom, whenTop: when.top, whenLeft: when.left, leadLeft: lead.left, whenBottom: when.bottom, rowBottom: row.bottom };
+        }),
+      );
+    // At the size of the run, and at the width of a small phone (360, where a moment beside the question took the most).
+    for (const width of [null, 360]) {
+      if (width) await page.setViewportSize({ width, height: 780 });
+      // Going from a wide window to a narrow one the page is laid out anew and reads its notes again.
+      await expect(lines(page)).toHaveCount(3);
+      const rows = await measure();
+      expect(rows).toHaveLength(3);
+      for (const r of rows) {
+        // Under it: the moment starts at or below where the main words end, at the same left edge, inside the line.
+        expect(r.whenTop, `moment under the main words at ${width ?? "the run's width"}`).toBeGreaterThanOrEqual(r.leadBottom);
+        expect(Math.abs(r.whenLeft - r.leadLeft)).toBeLessThanOrEqual(1);
+        expect(r.whenBottom).toBeLessThanOrEqual(r.rowBottom);
+        // The whole width: the moment takes none of the main words' line.
+        expect(r.lead, `main words on the whole width at ${width ?? "the run's width"}`).toBeGreaterThanOrEqual(r.row - 1);
+      }
+      // The long question still stops after two lines, and the moment is still one line that says the minute.
+      expect(await shown(leads(page).nth(0))).toEqual({ lines: 2, cut: true });
+      await expect(lines(page).locator(".small")).toHaveText(Array(3).fill(WHEN[lang]));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+  });
+
   test(`the Notes page: a kept answer's second line is its question in the place of the excerpt, the others keep their excerpt, and every row has its moment (${lang})`, async ({ page }) => {
     await pickLang(page, lang);
     await signIn(page, `/item/${ITEM}`);

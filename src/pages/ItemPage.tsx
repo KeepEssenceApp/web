@@ -257,7 +257,8 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
             <ul class="item-notes">
               {(everyNote ? written : written.slice(0, NOTES_FIRST)).map((n) => {
                 // What tells this note from the others of the item: the question it was kept from, when the core names one;
-                // the item's own title says nothing here (src/note-line.ts). Two lines at most; the moment, to the minute.
+                // the item's own title says nothing here (src/note-line.ts). Two lines at most, on the whole width; the moment, to the
+                // minute, on a line of its own under it, as on the Notes page (project#8 c7585961519).
                 const lead = leadOfItemNote(n, it.title);
                 return (
                   <li key={n.id}>
