@@ -19,11 +19,10 @@ page and no other app, and shows no box or menu of its own. What it does, top to
      all of it as one item", which needs the backend first). An address of this site's own pages is
      not saved, and the notification says so. A clipboard that looks like a password or a code (the
      contract's `secret_like` patterns, read from contract/openapi.yaml when the piece is built, with
-     three changes that are this piece's own for now, see secret_patterns(): a text that is nothing
-     but 4 to 6 digits with at most one blank or hyphen between them counts too; "one dense string"
-     is asked of visible ASCII only, and not of a mail address or a web address without https://;
-     密码 / 口令 / 验证码 followed by 是, 为, a colon or = and a run of ASCII, and 验证码 followed by
-     4 to 8 digits, count too) is passed over as if nothing had been copied, when it is what would be
+     one change that is this piece's own, see secret_patterns(): "one dense string" is asked of
+     visible ASCII only, and not of a mail address or a web address without https://; the digits-only
+     rule and the two Chinese-label rules were this piece's own too and are the contract's since
+     spec#44) is passed over as if nothing had been copied, when it is what would be
      saved as text (of a title and its link only the link is sent, so that is not asked): a code the
      phone filled in
      stays in the clipboard, and would otherwise stop every later press. The screen is taken instead
@@ -210,16 +209,19 @@ def secret_patterns(contract=CONTRACT):
         if flags and flags[1] != "i":
             raise ValueError(f"secret_like pattern {name} has flags this builder does not know: {flags[1]}")
         rules.append({"name": name, "regex": regex, "i": bool(flags), "any_length": bool(re.search(r"^        any_length: true$", part, re.M))})
-    known = {"private_key_block", "known_credential_prefix", "bearer_or_basic_header", "assignment_of_secret", "single_dense_string"}
+    # The last three were this piece's own before the contract had them (spec#44); they are read from it now.
+    known = {"private_key_block", "known_credential_prefix", "bearer_or_basic_header", "assignment_of_secret", "single_dense_string",
+             "short_digits_only", "labelled_secret_zh", "verification_code_zh"}
     if {rule["name"] for rule in rules} != known:
         raise ValueError(f"the contract's secret_like patterns changed ({sorted(rule['name'] for rule in rules)}): read them again before building")
 
     def icu(rule):
-        # The contract writes `^` and `$` for the whole text (no multi-line flag); here that is \A and \z.
+        # The contract writes `^` and `$` for the whole text (no multi-line flag); here that is \A and \z,
+        # for a `$` inside a look-ahead too. (None of the patterns holds a `$` that means anything else.)
         body = re.sub(r"\A\^", r"\\A", rule["regex"])
-        body = re.sub(r"\$\Z", r"\\z", body)
+        body = re.sub(r"(?<!\\)\$", r"\\z", body)
         if rule["name"] == "single_dense_string":
-            # In this piece only (KE v2 cto and 用户体验, 2026-12-07), the second place where it leaves the
+            # In this piece only (KE v2 cto and 用户体验, 2026-12-07), the one place where it leaves the
             # shared rule. It is asked of a text of visible ASCII characters only: as the contract writes
             # it, a Chinese character counts as the "symbol", and a Chinese sentence without blanks that
             # names a product (「我买了iPhone17很好用啊真的」) would be passed over as a password. And not
@@ -231,20 +233,15 @@ def secret_patterns(contract=CONTRACT):
         return f"(?i:{body})" if rule["i"] else f"(?:{body})"
 
     anywhere = "|".join(icu(rule) for rule in rules if rule["any_length"])
-    # In this piece only, the third place where it leaves the shared rule (KE v2 cto, 2026-12-07, final):
-    # a Chinese label in two shapes and no other. One: the label, a word that gives a value (是, 为, a
-    # colon of either width, =) and four or more visible ASCII characters: 「密码：hunter2!abc」,
+    # The contract's own since spec#44 (KE v2 cto, 2026-12-07, final), asked of a text of at most
+    # `max_length_checked` characters. Nothing but 4 to 6 digits, one blank or hyphen at most between them
+    # (482913, 482 913, 482-913); seven and more are saved: a date, a telephone number, an order number. A
+    # Chinese label in two shapes and no other. One: the label, a word that gives a value (是, 为, a colon of
+    # either width, =) and four or more visible ASCII characters: 「密码：hunter2!abc」,
     # 「我的WiFi密码是Abc12345」, 「您的验证码为 1234」; not 「密码学很有趣」, 「输入密码后按 Enter」.
     # Two, as a text message writes it: 验证码 and 4 to 8 digits: 「【某某银行】验证码482913，5分钟内有效」.
-    # Asked, as the contract's own, of a text of at most `max_length_checked` characters.
-    labelled = r"(?:(?:密码|口令|验证码)\s*(?:是|为|：|:|=)\s*[\x21-\x7e]{4,}|验证码\s*[0-9]{4,8})"
-    short = "|".join([icu(rule) for rule in rules if not rule["any_length"]] + [labelled])
-    # In this piece only, for now (KE v2 cto and 用户体验, 2026-12-07), the first place where it leaves the
-    # shared rule: nothing but 4 to 6 digits, one blank or hyphen at most between them (482913, 482 913,
-    # 482-913). Seven and more are saved: a date, a telephone number, an order number. Beside the
-    # contract's patterns, not among them.
-    digits = r"\A(?=(?:[ -]?[0-9]){4,6}\z)[0-9]+[ -]?[0-9]+\z"
-    return anywhere, rf"(?s)\A(?=.{{1,{limit}}}\z)(?:.*?(?:{short}))|{digits}", [rule["name"] for rule in rules]
+    short = "|".join(icu(rule) for rule in rules if not rule["any_length"])
+    return anywhere, rf"(?s)\A(?=.{{1,{limit}}}\z)(?:.*?(?:{short}))", [rule["name"] for rule in rules]
 
 
 def name_for(origin):
