@@ -195,7 +195,8 @@ export interface DeepDiveEntry {
   entry?: string | null;
 }
 
-export interface NoteSummary { id: string; title: string; excerpt?: string; created_at: string }
+/** `item_id`: the item the note came out of; a core older than the field does not send it. */
+export interface NoteSummary { id: string; title: string; excerpt?: string; created_at: string; item_id?: string | null }
 export interface Note {
   id: string;
   title: string;

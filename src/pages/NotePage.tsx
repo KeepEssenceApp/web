@@ -21,6 +21,11 @@ const fileName = (title: string) => `${title.replace(/[\\/:*?"<>|\n\r]+/g, " ").
 export function NotePage({ id, panel = false }: { id: string; panel?: boolean }) {
   const note = useLoad(() => api.note(id), [id]);
   const assets = useLoad(async () => Promise.all((note.data?.asset_ids ?? []).map(async (a) => ({ id: a, ...(await api.asset(a)) }))), [note.data?.id]);
+  // The item the note came out of, to lead back to it (project#8 c7571761863): a note keeps the item's id after the item is
+  // gone, so the item is asked for, and only one that is there is a link. Until it has answered, and when it is gone or
+  // cannot be read, the line is the plain words it always was.
+  const from = note.data?.origin?.item_id ?? null;
+  const item = useLoad(async () => (from ? api.item(from).then(() => from, () => null) : null), [from]);
   const n = note.data;
   if (!n)
     return (
@@ -103,15 +108,27 @@ export function NotePage({ id, panel = false }: { id: string; panel?: boolean })
           </section>
         )}
         {n.origin && (n.origin.digest_day || n.origin.item_title) && (
-          <p class="quiet small">
-            {n.origin.digest_day ? (
-              <a class="link" href={`/digest/${n.origin.digest_day}`}>
-                {t("notes.from_digest", { day: dayName(n.origin.digest_day) })}
-              </a>
-            ) : (
-              t("notes.from_item", { title: n.origin.item_title ?? "" })
+          <div class="stack tight">
+            {/* The item first: it is where the note was made. An item in a daily digest used to show the digest alone. */}
+            {n.origin.item_title && (
+              <p class="quiet small" data-testid="note-from-item">
+                {item.data && item.data === n.origin.item_id ? (
+                  <a class="link" href={`/item/${encodeURIComponent(item.data)}`}>
+                    {t("notes.from_item", { title: n.origin.item_title })}
+                  </a>
+                ) : (
+                  t("notes.from_item", { title: n.origin.item_title })
+                )}
+              </p>
             )}
-          </p>
+            {n.origin.digest_day && (
+              <p class="quiet small">
+                <a class="link" href={`/digest/${n.origin.digest_day}`}>
+                  {t("notes.from_digest", { day: dayName(n.origin.digest_day) })}
+                </a>
+              </p>
+            )}
+          </div>
         )}
       </article>
     </div>

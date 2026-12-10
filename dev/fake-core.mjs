@@ -724,10 +724,12 @@ on("POST", "/v1/deep-dive-requests", "read", (c) => {
   return [201, { assistant: { id: a.id, name: a.name }, opening_line, open_url: a.kind === "chat" ? `https://chat.example.com/new?q=${encodeURIComponent(opening_line)}` : null, entry: a.kind === "chat" ? null : e?.entry ?? null }];
 });
 
-const noteSummary = (n) => ({ id: n.id, title: n.title, excerpt: n.body.replace(/[#*>`\[\]\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120), created_at: n.created_at });
+const noteSummary = (n) => ({ id: n.id, title: n.title, excerpt: n.body.replace(/[#*>`\[\]\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120), created_at: n.created_at, item_id: n.origin?.item_id ?? null });
 on("GET", "/v1/notes", "read", (c) => {
   const q = (c.q.get("q") ?? "").trim().toLowerCase(); need(q.length <= 100);
-  const all = S.notes.filter((n) => !q || `${n.title}\n${n.body}`.toLowerCase().includes(q)).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  // `item_id`: only the notes that came out of that item, whether the item is still there or not; an id no note came out of gives an empty list.
+  const of = c.q.get("item_id"); need(of === null || of.length >= 1);
+  const all = S.notes.filter((n) => (of === null || n.origin?.item_id === of) && (!q || `${n.title}\n${n.body}`.toLowerCase().includes(q))).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const { slice, next_cursor } = page(all, c.q);
   return [200, { notes: slice.map(noteSummary), next_cursor }];
 });

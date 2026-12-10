@@ -174,6 +174,11 @@ export const api = {
     json<T.DeepDiveEntry>("/v1/deep-dive-requests", { method: "POST", body: { item_id, assistant_id } }),
 
   notes: (query?: string) => json<{ notes: T.NoteSummary[] }>(`/v1/notes${q({ q: query, limit: 100 })}`),
+  /**
+   * The notes that came out of one item, newest first (`item_id` of `listNotes`): every note of the item, whoever wrote it and
+   * however it was handed in. One page of the largest size the core gives.
+   */
+  notesOfItem: (itemId: string) => json<{ notes: T.NoteSummary[] }>(`/v1/notes${q({ item_id: itemId, limit: 100 })}`),
   note: (id: string) => json<T.Note>(`/v1/notes/${e(id)}`),
   async noteMarkdown(id: string): Promise<string | null> {
     const res = await call(`/v1/notes/${e(id)}`, { accept: "text/markdown" });
