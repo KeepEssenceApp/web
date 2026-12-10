@@ -223,6 +223,8 @@ export const en: Record<keyof typeof zh, string> = {
   "ask.new": "New conversation",
   "ask.new_confirm": "Clear the conversation about this item? Notes you saved are not affected.",
   "ask.new_yes": "Clear and start anew",
+  "ask.clearing": "Clearing the old conversation…",
+  "ask.not_cleared": "Couldn't clear it. Your old conversation is still here.",
   "ask.cannot": "This item cannot be asked about right now.",
   "ask.no_original": "The original of this item cannot be read. Answers rely on its analysis only.",
   "ask.unavailable.analysis": "This item has no usable analysis and nothing to read yet, so it cannot be asked about now.",

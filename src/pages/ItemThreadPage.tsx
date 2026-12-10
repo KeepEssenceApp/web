@@ -26,6 +26,8 @@ function toLatest(el: HTMLElement) {
 
 /** How often the page asks what came of a question it is waiting for. */
 const POLL_MS = 1000;
+/** How long "new conversation" waits for the delete, and then for the read that says what came of it (web#260 c7570360585). */
+const CLEAR_MS = 10_000;
 
 const isGone = (err: unknown) => err instanceof ApiError && err.status === 404;
 
@@ -273,7 +275,10 @@ function Chat({ id }: { id: string }) {
   async function ask(ev?: Event) {
     ev?.preventDefault();
     const question = draft.trim();
-    if (!question || !thread || thread.unavailable || pending || flying.current) return;
+    // While "new conversation" is deleting the old one, nothing is asked and the words stay in the box: a question sent
+    // now would go to the conversation being deleted, and be lost with it. The gate is here and not only on the button:
+    // Ctrl / ⌘ + Enter does not go through the button.
+    if (!question || !thread || thread.unavailable || pending || flying.current || busy === "new") return;
     const mine = view.current;
     const after = thread.turns.at(-1)?.id ?? null;
     const before = unsent.current;
@@ -350,24 +355,48 @@ function Chat({ id }: { id: string }) {
     if (alive.current) setBusy(null);
   }
 
-  /** A new conversation, after the user said so: this one is deleted, with a question that is still being answered. */
+  /**
+   * A new conversation, after the user said so: this one is deleted, with a question that is still being answered.
+   *
+   * The delete is given `CLEAR_MS`; past it the request is taken back, so it cannot arrive later, after the user's next
+   * question. A delete that failed or got no answer may have been carried out all the same, so what the page says is
+   * decided by the conversation read again (given `CLEAR_MS` too, so the send button always comes back): the turns from
+   * before are still there, and the page says it was not cleared; they are not, and it was cleared after all, with
+   * nothing to say; it could not be read, and the page says only that, since it does not know which.
+   */
   async function startNew() {
     if (busy !== null) return;
     const mine = view.current;
-    setBusy("new");
-    setFail(null);
-    try {
-      const next = await api.clearThread(id);
-      if (!here(mine)) return;
-      // Nothing that was asked before this may show again: an answer still on its way belongs to what was cleared.
+    const before = new Set((thread?.turns ?? []).map((x) => x.id));
+    if (flying.current) before.add(flying.current.turn_id);
+    // Nothing that was asked before this may show again: an answer still on its way belongs to what was cleared.
+    const cleared = (next: ItemThread) => {
       view.current++;
       fly(null);
       unsent.current = null;
       setThread(next);
       setConfirming(false);
+    };
+    setBusy("new");
+    setFail(null);
+    try {
+      const next = await api.clearThread(id, CLEAR_MS);
+      if (here(mine)) cleared(next);
     } catch (err) {
-      await reread(err, mine);
-      say(err, mine);
+      if (isGone(err)) itemGone(mine);
+      else {
+        try {
+          const now = await api.itemThread(id, CLEAR_MS);
+          if (!here(mine)) return;
+          if (now.turns.some((x) => before.has(x.id))) {
+            put(now, mine);
+            setFail(t("ask.not_cleared"));
+          } else cleared(now);
+        } catch (readErr) {
+          if (isGone(readErr)) itemGone(mine);
+          else say(readErr, mine);
+        }
+      }
     } finally {
       if (alive.current) setBusy(null);
     }
@@ -542,6 +571,12 @@ function Chat({ id }: { id: string }) {
               {fail}
             </p>
           )}
+          {/* The old conversation is being deleted: said where the page says what came of a request, and gone with the wait. */}
+          {open && busy === "new" && (
+            <p class="quiet small" role="status" data-testid="ask-clearing">
+              {t("ask.clearing")}
+            </p>
+          )}
           {open && (
             <>
               <form class="ask-form" onSubmit={ask}>
@@ -563,8 +598,9 @@ function Chat({ id }: { id: string }) {
                     if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) ask(ev);
                   }}
                 />
-                {/* One question at a time: the next can be typed while the answer is awaited, and sent once it is there. */}
-                <button class="btn" type="submit" disabled={!draft.trim() || pending} data-testid="ask-send">
+                {/* One question at a time: the next can be typed while the answer is awaited, and sent once it is there.
+                    The same while the old conversation is being deleted: the box stays open, the button cannot be pressed. */}
+                <button class="btn" type="submit" disabled={!draft.trim() || pending || busy === "new"} data-testid="ask-send">
                   {t("thread.send")}
                 </button>
               </form>
