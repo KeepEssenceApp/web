@@ -65,7 +65,8 @@ enough; it can read nothing of the account and change nothing in it.
     python3.11 ios/build_inplace.py --self-test
     python3.11 ios/build_inplace.py --template <folder>          # unsigned, with a placeholder, to look at
     python3.11 ios/build_inplace.py --credential-file <file> --sign <folder outside any git checkout>
-    (--no-screen: the piece without the screen; with nothing handed over and nothing copied it says so)
+    (--no-screen: a test piece only: the piece without the screen; with nothing handed over and nothing
+     copied it says so. The piece that goes to a person is of one kind, with the screen)
     (--handed press: what is handed over is taken for the page at a direct press; --ask-network: see above)
     (--stand-in-copied FILE, --stand-in-offline: a test piece only; see STAND_INS)
 
@@ -1001,6 +1002,15 @@ def check(workflow, origin, credential, screen=True, handed="share", ask_network
             wrong.append(f"action {index} ({kind}) looks at what was handed over outside the first part of that If")
     if stand_in and origin == PRODUCTION:
         wrong.append("a stand-in is for a test piece only")
+    # The piece that goes to a person is of one kind (KE v2 cto, internal-qa#176 c7514179786): with the screen.
+    # The one without it keeps sentences that were not re-worded for people ("what was saved first").
+    if not screen and origin == PRODUCTION:
+        wrong.append("the piece without the screen is for a test piece only")
+    # A piece that takes what is handed over for a share sends neither the fingerprint of a copied text nor a
+    # copied text beside a page (`clip_key`, `clip_text`): the two words are nowhere in it. What it reads of the
+    # clipboard, with nothing handed over, is saved as an item of its own (`link` or `text`).
+    if not press and any(word in words for words in literals(workflow) for word in ("clip_key", "clip_text")):
+        wrong.append("a piece that takes what is handed over for a share names clip_key or clip_text")
     if not own_origin(origin):
         wrong.append(f"{origin!r}: a test piece calls this Mac only")
     if wrong:
@@ -1312,6 +1322,17 @@ def self_test():
         ("a title and an address on a home network: the text, whole", "", "路由器 http://192.168.1.1/admin", "ok", SAVED["copied-text"], ["clipboard"],
          {"kind": "text", "text": "路由器 http://192.168.1.1/admin"}),
         ("a title and this site's own page copied: the screen", "", "KeepEssence https://keepessence.app/today", "ok", SAVED["screen"], ["clipboard", "screen"], SCREEN),
+        # "A title and this site's own address" is that one shape and no other (用户体验, internal-qa#176 c7514179786):
+        # one address, at most BESIDE_MAX characters beside it. A passage that merely has an address of this
+        # site in it is saved as any other text: whole.
+        ("the most a title may be beside this site's own page: still a title and its link: the screen", "", "记" * BESIDE_MAX + " https://keepessence.app/today", "ok",
+         SAVED["screen"], ["clipboard", "screen"], SCREEN),
+        ("one character more beside this site's own page: the text, whole", "", "记" * (BESIDE_MAX + 1) + " https://keepessence.app/today", "ok", SAVED["copied-text"], ["clipboard"],
+         {"kind": "text", "text": "记" * (BESIDE_MAX + 1) + " https://keepessence.app/today"}),
+        ("a passage with this site's own page in the middle of it: the text, whole", "", "记" * 150 + " https://keepessence.app/today " + "录" * 150, "ok", SAVED["copied-text"], ["clipboard"],
+         {"kind": "text", "text": "记" * 150 + " https://keepessence.app/today " + "录" * 150}),
+        ("this site's own page and another address in one text: the text, whole", "", f"在 https://keepessence.app/today 看到的，原文 {one_link}", "ok", SAVED["copied-text"], ["clipboard"],
+         {"kind": "text", "text": f"在 https://keepessence.app/today 看到的，原文 {one_link}"}),
         # What looks like a password or a code is passed over: the screen.
         ("six digits copied", "", "482913", "ok", PASSED, ["clipboard", "screen"], SCREEN),
         ("digits with a blank copied", "", "482 913", "ok", PASSED, ["clipboard", "screen"], SCREEN),
@@ -1492,6 +1513,10 @@ def self_test():
         ("press: the page's address and a slash copied: another address", press, one_link, one_link + "/", "ok", BOTH, ["clipboard"], "link+key clip"),
         ("press: an address of this site copied: the page alone", press, link, "https://keepessence.app/today", "ok", SAVED["page"], ["clipboard"], "link"),
         ("press: a title and an address of this site copied: the page alone", press, link, "KeepEssence https://keepessence.app/today", "ok", SAVED["page"], ["clipboard"], "link"),
+        ("press: a passage with an address of this site in it copied: it goes along as what was copied", press, link, "记" * 150 + " https://keepessence.app/today " + "录" * 150,
+         "ok", BOTH, ["clipboard"], "link+key clip"),
+        ("press: an address of this site and another address in one text copied: it goes along", press, link, f"在 https://keepessence.app/today 看到的，原文 {one_link}",
+         "ok", BOTH, ["clipboard"], "link+key clip"),
         # Passed over: the page is saved, it is said, and nothing of what was copied is sent.
         ("press: a page and a code copied", press, link, "482913", "ok", SAVED["page-not-secret"], ["clipboard"], "link"),
         ("press: a page and a credential copied", press, link, "ghp_" + "a1B2" * 9, "ok", SAVED["page-not-secret"], ["clipboard"], "link"),
@@ -1664,6 +1689,8 @@ def write(folder, origin, credential, sign, screen=True, limit=None, handed="sha
         raise ValueError("a picture limit of its own is for a test piece only")
     if stand_in and origin == PRODUCTION:
         raise ValueError("a stand-in is for a test piece only")
+    if not screen and origin == PRODUCTION:
+        raise ValueError("the piece without the screen is for a test piece only")
     if holds and inside_repository(folder):
         raise ValueError(f"a piece that holds a credential is not written inside a git checkout ({checkout_of(folder)})")
     if sign and not holds:
@@ -1844,6 +1871,9 @@ def making_test():
             assert left(folder) == [] and (top / "seen").read_text() == ""
             refused(lambda: write(folder, PRODUCTION, credential, True, limit=5), "test piece only")
             refused(lambda: write(folder, PRODUCTION, credential, True, stand_in={"copied": "一段字"}), "a stand-in is for a test piece only")
+            # Signed with a credential, and unsigned with the placeholder (--template): neither is made.
+            refused(lambda: write(folder, PRODUCTION, credential, True, screen=False), "the piece without the screen is for a test piece only")
+            refused(lambda: write(folder, PRODUCTION, PLACEHOLDER, False, screen=False), "the piece without the screen is for a test piece only")
             assert left(folder) == [] and (top / "seen").read_text() == ""
 
         def template():
@@ -1913,7 +1943,7 @@ def making_test():
             case("inside a checkout (.git is a folder), at its top, deep in it, through a link: not written, nothing made", in_a_checkout("folder"))
             case("inside a worktree (.git is a file): not written, nothing made", in_a_checkout("file"))
             case("inside this repository, and a folder that is not there yet: not written", this_repository)
-            case("a credential without --sign, the placeholder with it, a limit or a stand-in for the production piece: not written", unsigned_or_placeholder)
+            case("a credential without --sign, the placeholder with it, a limit, a stand-in or no screen for the production piece: not written", unsigned_or_placeholder)
             case("--template: unsigned, of mode 600, no credential in it, nothing signed", template)
             case("the credential file: one line, or KE3D and one line; anything else is refused without saying what was in it", credential_files)
             # check() is the gate for where the credential goes: builds that were altered must not pass it.
@@ -1954,6 +1984,23 @@ def making_test():
             case("a piece for the production site that holds a stand-in", lambda: refused(
                 lambda: check(build(PRODUCTION, credential, stand_in={"copied": "一段字"}), PRODUCTION, credential, stand_in={"copied": "一段字"}),
                 "a stand-in is for a test piece only"))
+            case("a piece for the production site without the screen", lambda: refused(
+                lambda: check(build(PRODUCTION, credential, screen=False), PRODUCTION, credential, screen=False),
+                "the piece without the screen is for a test piece only"))
+
+            def names_no_clip():
+                # As it is built: the piece for shares, with the screen and without, for this Mac and for the production site.
+                for where in (origin, PRODUCTION):
+                    for with_screen in ((True, False) if where == origin else (True,)):
+                        words = list(literals(build(where, credential, screen=with_screen)))
+                        assert not any("clip_key" in w or "clip_text" in w for w in words), "the piece for shares names clip_key or clip_text"
+                # The piece for a direct press does name both: the question above is not an empty one.
+                words = list(literals(build(origin, credential, handed="press")))
+                assert any("clip_key" in w for w in words) and any("clip_text" in w for w in words), "the piece for a direct press names neither"
+            case("the piece for shares names neither clip_key nor clip_text; the piece for a direct press names both", names_no_clip)
+            for word in ("clip_key", "clip_text"):
+                case(f"altered: a piece for shares that names {word}", altered("", lambda piece, actions, parameters, kinds, word=word:
+                     parameters[kinds.index("comment")].update(WFCommentActionText=f"… {word} …"), "names clip_key or clip_text"))
             case("the script as it is run: one line and 1 when the making goes wrong, no secret said, nothing left", command_line)
         finally:
             os.environ["PATH"] = path
@@ -1969,7 +2016,7 @@ if __name__ == "__main__":
     parser.add_argument("--template", action="store_true", help="build with a placeholder where the credential goes (unsigned, to look at)")
     parser.add_argument("--sign", action="store_true", help="sign the build for anyone (macOS, `shortcuts sign`); a piece with a credential is written signed only")
     parser.add_argument("--no-screen", action="store_true",
-                        help="the piece without the screen: with nothing handed over and nothing copied it says so and saves nothing")
+                        help="test piece only: the piece without the screen: with nothing handed over and nothing copied it says so and saves nothing")
     parser.add_argument("--limit", type=int, metavar="BYTES", help="test piece only: a picture limit of its own, to see the picture made smaller")
     parser.add_argument("--handed", choices=HANDED, default="share",
                         help="what a run that was handed something is taken for: a share, which saves what was shared and nothing else (the default), "

@@ -85,7 +85,7 @@ python3.11 ios/save_credential.py ~/ke-private/credential.txt  # 申请一个只
 python3.11 ios/save_credential.py --disconnect ~/ke-private/credential.txt   # 退路：这台设备用自己的凭据把自己断开，再用同一把凭据问一次；204 和 401 才算断开
 python3.11 ios/save_credential.py --self-test                  # 申请、等待、断开这三步，对着脚本里的 core 跑，旁边另有一台“别的主机”，什么都不许到它那里；有一例不过就退出 1
 python3.11 ios/build_inplace.py --credential-file ~/ke-private/credential.txt --sign ~/ke-private/piece   # 出件：构建、自查、签名
-python3.11 ios/build_inplace.py --credential-file … --sign … --no-screen                                  # 不带截屏那一支的件
+python3.11 ios/build_inplace.py --origin http://127.0.0.1:8795 … --no-screen                              # 只有测试件：不带截屏那一支。给线上地址造不出来（`write()`、`check()` 都不肯）
 python3.11 ios/build_inplace.py --credential-file … --sign … --handed press                               # 交来的东西当“直接按时眼前的网页”：剪贴板跟着存，再按一下补截屏
 python3.11 ios/build_inplace.py --credential-file … --sign … --ask-network                                # 发之前先问手机有没有网（真机上那两格过了才开着出）
 python3.11 ios/build_inplace.py --origin http://127.0.0.1:8795 --credential-file … --sign /tmp/ke-test    # 测试件，叫「KE 原地存（测试）」，只能连本机
@@ -118,7 +118,7 @@ python3.11 ios/build_inplace.py --origin http://127.0.0.1:8795 … --ask-network
 - 这条快捷指令里有你的存入凭据，不要分享给别人，也不要用「拷贝 iCloud 链接」。90 天不用它会自己失效；想收回，在 KeepEssence 的设备列表里移除「iPhone 快捷指令（只存入）」。
 - 头一回 iPhone 会问你几次：问能不能显示通知的那一个点 `Allow`（这个一定要点，它只靠通知说话），其余问能不能把内容发到 keepessence.app 的都点 `Always Allow`，之后就不问了。
   27.0 模拟器上问的是：通知 1 次；剪贴板、截屏、每个分享来的 App 各 1 次。
-- 截屏那一支这一版有没有，照出件时带没带 `--no-screen` 如实说一句。
+- 出给人的件只有一种：带截屏的。不带截屏的那一种（`--no-screen`）只做测试件，它的三句没照“存上的在前”改过，给线上地址构建器不造（KE v2 cto，internal-qa#176 c7514179786）。
 - 它叫「KeepEssence」，和已经放出的那一条（「存入 KeepEssence」）不同名。
 
 ## 先前的：自己存入的那一条（r7.5，`ios/build.py`）
