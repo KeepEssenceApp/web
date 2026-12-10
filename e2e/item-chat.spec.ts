@@ -42,6 +42,12 @@ const NOT_FOUND = "没有这样东西。";
 const CANNOT = "这一条现在问不了。";
 const NOTHING_TO_READ = "这一条还没有可用的解读，也没有可读的内容，现在问不了。";
 // The words user experience settled on the pictures (web#260 c7562173968), as they are.
+// The words user experience settled for the moment the old conversation is being deleted (web#260 c7570253856), as they are.
+const CLEARING = { zh: "正在清掉旧对话…", en: "Clearing the old conversation…" };
+// The delete failed and the turns from before are still there (web#260 c7570253856); the conversation could not be read
+// again either, and the page does not know (the sentence the site already has, user experience c7570384961).
+const NOT_CLEARED = { zh: "没清掉，旧对话还在。", en: "Couldn't clear it. Your old conversation is still here." };
+const OFFLINE = { zh: "连不上，请稍后再试。", en: "No connection. Try again later." };
 const ENTRY = { zh: { first: "聊聊这一条", again: "继续聊" }, en: { first: "Chat about this item", again: "Continue chatting" } };
 const GONE = { zh: { sentence: "这一条已经不在了。", back: "‹ 回到今天" }, en: { sentence: "This item is no longer here.", back: "‹ Back to Today" } };
 
@@ -536,6 +542,174 @@ test("a new conversation while an answer is awaited: the conversation is cleared
   await expect(page.getByTestId("ask-box")).toBeVisible();
   await expect(questions(page)).toHaveCount(0);
   await expect(answers(page)).toHaveCount(0);
+});
+
+test("a question sent while 'new conversation' is still deleting the old one goes nowhere and stays in the box, by the button and by Ctrl+Enter; once the delete is back it is asked in the new conversation", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  await ask(page, Q1);
+  await expect(answers(page)).toHaveCount(1);
+  // The delete is held from here until it is let go.
+  let letGo = () => {};
+  const held = new Promise<void>((done) => (letGo = done));
+  let deletes = 0;
+  await page.route("**/v1/items/it_worth/thread", async (route) => {
+    if (route.request().method() !== "DELETE") return route.continue();
+    deletes++;
+    await held;
+    await route.continue();
+  });
+  const calls = threadCalls(page);
+  const box = page.getByTestId("ask-box");
+  const send = page.getByTestId("ask-send");
+  await page.getByTestId("ask-new").click();
+  await page.getByTestId("ask-new-yes").click();
+  await expect.poll(() => deletes).toBe(1);
+  // The box is not locked: the next question can be typed. The button cannot be pressed, and the page says what it waits for.
+  await box.fill(Q2);
+  await expect(box).toBeEnabled();
+  await expect(send).toBeDisabled();
+  await expect(page.getByTestId("ask-clearing")).toHaveText(CLEARING.zh);
+  await send.click({ force: true });
+  await box.press("Control+Enter");
+  await page.waitForTimeout(400);
+  // Nothing was asked: no request left the browser, and the core recorded only the first question.
+  expect(calls.filter((c) => !c.startsWith("DELETE"))).toEqual([]);
+  expect((await state(request)).thread_requests.map((r: { question: string }) => r.question)).toEqual([Q1]);
+  await expect(box).toHaveValue(Q2);
+  await expect(box).toBeFocused();
+  await expect(page.getByTestId("ask-fail")).toHaveCount(0);
+  await expect(page.locator('[role="alert"]')).toHaveCount(0);
+  letGo();
+  // An empty new conversation, the words still in the box, and nothing left of the wait.
+  await expect(questions(page)).toHaveCount(0);
+  await expect(page.getByTestId("ask-clearing")).toHaveCount(0);
+  await expect(page.getByTestId("ask-new-confirm")).toHaveCount(0);
+  await expect(box).toHaveValue(Q2);
+  await expect(page.getByTestId("ask-fail")).toHaveCount(0);
+  expect((await state(request)).thread_turns).toEqual({});
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect(questions(page)).toHaveCount(1);
+  await expect(questions(page).first()).toContainText(Q2);
+  await expect(answers(page).first()).toContainText("第 1 问的回答");
+  await expect(box).toHaveValue("");
+  expect((await state(request)).thread_turns).toEqual({ it_worth: 1 });
+  expect((await state(request)).thread_requests.at(-1)).toMatchObject({ kind: "send", question: Q2, after: null, earlier: 0 });
+});
+
+test("the delete of 'new conversation' answered 500: the page says it was not cleared and the old conversation is still here; the turns, the words in the box and the buttons are all there, and a second press clears", async ({ page, request }) => {
+  await signIn(page, "/item/it_worth/chat");
+  await ask(page, Q1);
+  await expect(answers(page)).toHaveCount(1);
+  let refuse = true;
+  await page.route("**/v1/items/it_worth/thread", (route) =>
+    refuse && route.request().method() === "DELETE" ? route.fulfill({ status: 500, json: { error: { code: "server_error", message: "x" } } }) : route.continue(),
+  );
+  const box = page.getByTestId("ask-box");
+  await box.fill(Q2);
+  await page.getByTestId("ask-new").click();
+  await page.getByTestId("ask-new-yes").click();
+  await expect(page.getByTestId("ask-fail")).toHaveText(NOT_CLEARED.zh);
+  await expect(page.getByTestId("ask-clearing")).toHaveCount(0);
+  await expect(page.getByTestId("ask-send")).toBeEnabled();
+  await expect(box).toHaveValue(Q2);
+  await expect(questions(page)).toHaveCount(1);
+  await expect(answers(page)).toHaveCount(1);
+  expect((await state(request)).thread_turns).toEqual({ it_worth: 1 });
+  // The confirmation is still there and can be pressed again; this time the core does it.
+  refuse = false;
+  await expect(page.getByTestId("ask-new-yes")).toBeEnabled();
+  await page.getByTestId("ask-new-yes").click();
+  await expect(questions(page)).toHaveCount(0);
+  await expect(page.getByTestId("ask-fail")).toHaveCount(0);
+  await expect(box).toHaveValue(Q2);
+  expect((await state(request)).thread_turns).toEqual({});
+});
+
+test("the delete of 'new conversation' gets no answer, and neither does the read after it: each is given ten seconds and taken back, the buttons come back, the words stay, and the page does not say the old conversation is still here", async ({ page, request }) => {
+  await page.clock.install();
+  await signIn(page, "/item/it_worth/chat");
+  await ask(page, Q1);
+  await expect(answers(page)).toHaveCount(1);
+  // From here nothing about the conversation reaches the core or comes back: the requests are held in the browser.
+  const heldCalls: string[] = [];
+  await page.route("**/v1/items/it_worth/thread", (route) => void heldCalls.push(route.request().method()));
+  const takenBack: string[] = [];
+  page.on("requestfailed", (r) => {
+    if (/\/thread$/.test(new URL(r.url()).pathname)) takenBack.push(r.method());
+  });
+  const box = page.getByTestId("ask-box");
+  const send = page.getByTestId("ask-send");
+  await page.getByTestId("ask-new").click();
+  await page.getByTestId("ask-new-yes").click();
+  await expect.poll(() => heldCalls).toEqual(["DELETE"]);
+  await box.fill(Q2);
+  await expect(send).toBeDisabled();
+  await expect(page.getByTestId("ask-clearing")).toHaveText(CLEARING.zh);
+  // Just short of ten seconds: still waiting, nothing taken back.
+  await page.clock.runFor(9_000);
+  expect(takenBack).toEqual([]);
+  await expect(send).toBeDisabled();
+  // Ten seconds: the browser takes the delete back, and the conversation is read again.
+  await page.clock.runFor(1_500);
+  await expect.poll(() => takenBack).toEqual(["DELETE"]);
+  await expect.poll(() => heldCalls).toEqual(["DELETE", "GET"]);
+  await expect(send).toBeDisabled();
+  await page.clock.runFor(9_000);
+  expect(takenBack).toEqual(["DELETE"]);
+  await expect(send).toBeDisabled();
+  // Ten more: the read is taken back too, and the page is the user's again.
+  await page.clock.runFor(1_500);
+  await expect.poll(() => takenBack).toEqual(["DELETE", "GET"]);
+  await expect(send).toBeEnabled();
+  await expect(page.getByTestId("ask-clearing")).toHaveCount(0);
+  await expect(page.getByTestId("ask-fail")).toHaveText(OFFLINE.zh);
+  await expect(page.locator("body")).not.toContainText("旧对话还在");
+  await expect(box).toHaveValue(Q2);
+  // What was on the page stays on it, and the confirmation can be pressed again.
+  await expect(questions(page)).toHaveCount(1);
+  await expect(answers(page)).toHaveCount(1);
+  await expect(page.getByTestId("ask-new-yes")).toBeEnabled();
+  // The delete never reached the core.
+  expect((await state(request)).thread_turns).toEqual({ it_worth: 1 });
+});
+
+test("the delete of 'new conversation' is carried out but its answer never comes: after ten seconds the page reads the conversation, finds it cleared, and is the empty new conversation with nothing said; the words in the box are asked in it", async ({ page, request }) => {
+  await page.clock.install();
+  await signIn(page, "/item/it_worth/chat");
+  await ask(page, Q1);
+  await expect(answers(page)).toHaveCount(1);
+  let done = 0;
+  await page.route("**/v1/items/it_worth/thread", async (route) => {
+    if (route.request().method() !== "DELETE") return route.continue();
+    // The core carries the delete out; its answer is never handed to the page.
+    await route.fetch();
+    done++;
+  });
+  const box = page.getByTestId("ask-box");
+  const send = page.getByTestId("ask-send");
+  await box.fill(Q2);
+  await page.getByTestId("ask-new").click();
+  await page.getByTestId("ask-new-yes").click();
+  await expect.poll(() => done).toBe(1);
+  expect((await state(request)).thread_turns).toEqual({});
+  await expect(send).toBeDisabled();
+  await expect(questions(page)).toHaveCount(1);
+  await page.clock.runFor(10_500);
+  await expect(questions(page)).toHaveCount(0);
+  await expect(answers(page)).toHaveCount(0);
+  await expect(page.getByTestId("ask-fail")).toHaveCount(0);
+  await expect(page.locator('[role="alert"]')).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText("没清掉");
+  await expect(page.getByTestId("ask-clearing")).toHaveCount(0);
+  await expect(page.getByTestId("ask-new-confirm")).toHaveCount(0);
+  await expect(box).toHaveValue(Q2);
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect(questions(page)).toHaveCount(1);
+  await expect(questions(page).first()).toContainText(Q2);
+  await expect(answers(page).first()).toContainText("第 1 问的回答");
+  expect((await state(request)).thread_requests.at(-1)).toMatchObject({ kind: "send", question: Q2, after: null, earlier: 0 });
 });
 
 test("an answer kept as a note: the note is of this item, signed, and the conversation still leads to it after a reload", async ({ page, request }) => {

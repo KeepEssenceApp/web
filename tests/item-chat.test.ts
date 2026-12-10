@@ -118,6 +118,13 @@ describe("the words user experience settled (project#8 c7560043180)", () => {
     expect(en["account.delete_what"]).toBe("This deletes your account and everything in it: items, analyses, daily digests, notes, conversations with the assistant, files, devices and assistants. It cannot be undone.");
   });
 
+  it("say that the old conversation is being deleted, and that it was not, as given (web#260 c7570253856)", () => {
+    expect(zh["ask.clearing"]).toBe("正在清掉旧对话…");
+    expect(en["ask.clearing"]).toBe("Clearing the old conversation…");
+    expect(zh["ask.not_cleared"]).toBe("没清掉，旧对话还在。");
+    expect(en["ask.not_cleared"]).toBe("Couldn't clear it. Your old conversation is still here.");
+  });
+
   it("keep an answer with the same words as a pasted text is kept with", () => {
     expect(zh["ask.keep"]).toBe(zh["paste.save"]);
     expect(en["ask.keep"]).toBe(en["paste.save"]);

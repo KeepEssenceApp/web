@@ -27,9 +27,15 @@ interface Opts {
   key?: string;
   accept?: string;
   anonymous?: boolean;
+  /**
+   * How long the whole answer may take, in milliseconds. Past it the request itself is taken back (aborted), not merely
+   * no longer waited for, and it fails as a request that got no answer does (`ApiError` with status 0). Without it a
+   * request waits as long as the browser does.
+   */
+  withinMs?: number;
 }
 
-async function call(path: string, o: Opts = {}): Promise<Response> {
+async function call(path: string, o: Opts = {}, signal?: AbortSignal): Promise<Response> {
   const headers: Record<string, string> = { "Accept-Language": lang(), Accept: o.accept ?? "application/json" };
   const cred = credential();
   if (cred && !o.anonymous) headers.Authorization = `Bearer ${cred}`;
@@ -37,7 +43,7 @@ async function call(path: string, o: Opts = {}): Promise<Response> {
   if (o.idempotent) headers["Idempotency-Key"] = o.key ?? crypto.randomUUID();
   let res: Response;
   try {
-    res = await fetch(path, { method: o.method ?? "GET", headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
+    res = await fetch(path, { method: o.method ?? "GET", headers, body: o.body === undefined ? undefined : JSON.stringify(o.body), signal });
   } catch {
     throw new ApiError(0, "offline", "");
   }
@@ -65,8 +71,22 @@ async function call(path: string, o: Opts = {}): Promise<Response> {
 }
 
 async function json<R>(path: string, o?: Opts): Promise<R> {
-  const res = await call(path, o);
-  return res.status === 204 || res.status === 202 ? (undefined as R) : ((await res.json()) as R);
+  if (!o?.withinMs) {
+    const res = await call(path, o);
+    return res.status === 204 || res.status === 202 ? (undefined as R) : ((await res.json()) as R);
+  }
+  // The time allowed covers the answer's body too: a body that stops half way is taken back like a request with no answer.
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), o.withinMs);
+  try {
+    const res = await call(path, o, limit.signal);
+    return res.status === 204 || res.status === 202 ? (undefined as R) : ((await res.json()) as R);
+  } catch (err) {
+    if (limit.signal.aborted && !(err instanceof ApiError && err.status !== 0)) throw new ApiError(0, "offline", "");
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -145,7 +165,7 @@ export const api = {
     allItems((cursor) => json<ItemsPage>(`/v1/items${q({ state: "today", limit: ITEM_PAGE, cursor })}`)),
   item: (id: string) => json<T.ItemDetail>(`/v1/items/${e(id)}`),
   /** The conversation about an item with the built-in assistant, as the core keeps it. */
-  itemThread: (id: string) => json<T.ItemThread>(`/v1/items/${e(id)}/thread`),
+  itemThread: (id: string, withinMs?: number) => json<T.ItemThread>(`/v1/items/${e(id)}/thread`, { withinMs }),
   /** The next question of that conversation. The core answers when the answer is there, so this can take as long as the answer does. */
   sendThreadQuestion: (id: string, body: { turn_id: string; after: string | null; question: string }) =>
     json<T.ItemThread>(`/v1/items/${e(id)}/thread`, { method: "POST", body }),
@@ -153,7 +173,7 @@ export const api = {
   updateThreadTurn: (id: string, turn: Pick<T.ThreadTurn, "id" | "attempt">, action: "retry" | "keep") =>
     json<T.ItemThread>(`/v1/items/${e(id)}/thread/${e(turn.id)}`, { method: "POST", body: { action, attempt: turn.attempt } }),
   /** A new conversation: the one about this item is deleted. Notes kept from it stay. */
-  clearThread: (id: string) => json<T.ItemThread>(`/v1/items/${e(id)}/thread`, { method: "DELETE" }),
+  clearThread: (id: string, withinMs?: number) => json<T.ItemThread>(`/v1/items/${e(id)}/thread`, { method: "DELETE", withinMs }),
   updateItem: (id: string, body: { expiry_days?: number; dispatch_to?: string }) =>
     json<T.ItemDetail>(`/v1/items/${e(id)}`, { method: "PATCH", body }),
   deleteItem: (id: string) => json<void>(`/v1/items/${e(id)}`, { method: "DELETE" }),
