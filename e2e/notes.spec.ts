@@ -75,7 +75,7 @@ test("W4: paste the result back saves a note", async ({ page, request }) => {
   await expect(page.locator(".note-title")).toHaveText("贴回来的结论");
   await expect(page.locator(".prose h3, .prose h2").first()).toHaveText("结论");
   await expect(page.locator(".prose li")).toHaveCount(2);
-  await expect(page.locator("article header")).toContainText("由用户交回");
+  await expect(page.locator("article header")).toContainText("你存的");
   expect((await state(request)).counts.notes).toBe(before + 1);
   // It left the queue and is first in the list.
   await page.goto("/notes");
