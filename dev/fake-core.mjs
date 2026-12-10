@@ -157,7 +157,7 @@ function seed(opts = {}) {
     // today, and what `/__test/thread` arranged. Every question that reached here is in `threadRequests`.
     // `no_can_chat` of `/__test/reset` is a core from before the conversation: an item's detail has no `can_chat` field at all.
     threads: new Map(), askPerDay: Number.isInteger(opts.ask_per_day) ? opts.ask_per_day : LIMITS.ask_per_user_per_day, noModel: !!opts.no_model, asked: 0, noCanChat: !!opts.no_can_chat, noItemFilter: !!opts.no_item_filter,
-    threadMs: 0, threadLoadMs: 0, threadNoAnswer: false, threadConflictNext: false, threadGoneAtQuestion: false, threadCut: null, threadReadsFail: 0, threadRequests: [],
+    threadMs: 0, threadLoadMs: 0, threadNoAnswer: false, threadConflictNext: false, threadGoneAtQuestion: false, threadCut: null, threadDropped: null, threadReadsFail: 0, threadRequests: [],
     pushKey: (() => { const e = crypto.createECDH("prime256v1"); e.generateKeys(); return e.getPublicKey().toString("base64url"); })(),
   };
   // An account that exists already, in this language: signing in does not change it.
@@ -623,13 +623,22 @@ const GATEWAY = [502, "<html><body><h1>502 Bad Gateway</h1></body></html>", "tex
  * A question's request, held until its answer is there (`work`), unless `/__test/thread` arranged that it is cut: then the
  * core goes on with the question as it would, and the request ends first, by a gateway's 502 or with its connection closed.
  */
-async function held(c, work, out) {
+async function held(c, key, work, out) {
   const cut = S.threadCut; S.threadCut = null;
   if (!cut) { await work; return out(); }
   work.catch(() => {});
   await new Promise((r) => setTimeout(r, cut.ms));
-  if (cut.how === "dropped") { c.req.socket.destroy(); return null; }
+  if (cut.how === "dropped") { S.threadDropped = { key, at: Date.now() }; c.req.socket.destroy(); return null; }
   return GATEWAY;
+}
+// A browser sends a request again by itself when the connection it reused closes with no answer, on each connection it
+// still has open. Those get no answer either for two seconds, so that the page is told of the cut, as it is when a
+// connection of its own is cut.
+function droppedAgain(c, key) {
+  const d = S.threadDropped;
+  if (!d || d.key !== key || Date.now() - d.at > 2000) return false;
+  c.req.socket.destroy();
+  return true;
 }
 const moved = (zh) => fail(409, "conflict", zh ? "这段对话刚刚有了新的内容，看过最新的再问。" : "The conversation has moved on. Look at the latest before asking again.");
 function askable(it, zh) {
@@ -658,7 +667,7 @@ on("POST", "/v1/items/:id/thread", "read", async (c) => {
   const question = b.question.trim(), turns = turnsOf(it.id);
   // The same question under the same id again: nothing new is recorded and nobody is asked again.
   const same = turns.find((t) => t.id === b.turn_id);
-  if (same) { if (same.question !== question) fail(409, "conflict"); return [200, threadOut(it, c.lang)]; }
+  if (same) { if (same.question !== question) fail(409, "conflict"); return droppedAgain(c, `send ${b.turn_id}`) ? null : [200, threadOut(it, c.lang)]; }
   askable(it, zh);
   arranged(it, zh);
   if ((turns.at(-1)?.id ?? null) !== b.after || turns.some((t) => t.status === "pending")) moved(zh);
@@ -667,7 +676,7 @@ on("POST", "/v1/items/:id/thread", "read", async (c) => {
   // A question that got no answer is not part of the conversation: the last one stayed to be asked again, and goes now.
   S.threads.set(it.id, [...turns.filter((t) => t.status === "answered"), turn]);
   S.threadRequests.push({ kind: "send", item_id: it.id, turn_id: turn.id, after: b.after, question, earlier: turns.filter((t) => t.status === "answered").length });
-  return held(c, answerTurn(it, turn, c.lang), () => [200, threadOut(it, c.lang)]);
+  return held(c, `send ${turn.id}`, answerTurn(it, turn, c.lang), () => [200, threadOut(it, c.lang)]);
 });
 on("DELETE", "/v1/items/:id/thread", "read", (c) => { const it = getItem(c.p.id); S.threads.delete(it.id); return [200, threadOut(it, c.lang)]; });
 on("POST", "/v1/items/:id/thread/:turn_id", "read", async (c) => {
@@ -676,7 +685,7 @@ on("POST", "/v1/items/:id/thread/:turn_id", "read", async (c) => {
   const turns = turnsOf(it.id), turn = turns.find((t) => t.id === c.p.turn_id);
   if (!turn) fail(404, "not_found");
   // An action for an attempt that is no longer the current one changes nothing.
-  if (turn.attempt !== b.attempt) return [200, threadOut(it, c.lang)];
+  if (turn.attempt !== b.attempt) return droppedAgain(c, `${b.action} ${turn.id} ${b.attempt}`) ? null : [200, threadOut(it, c.lang)];
   if (b.action === "stop") { if (turn.status === "pending") turn.status = "stopped"; }
   else if (b.action === "retry") {
     if ((turn.status === "failed" || turn.status === "stopped") && turns.at(-1) === turn) {
@@ -685,7 +694,7 @@ on("POST", "/v1/items/:id/thread/:turn_id", "read", async (c) => {
       usedUp(zh);
       turn.status = "pending"; turn.attempt++; turn.failure = null;
       S.threadRequests.push({ kind: "retry", item_id: it.id, turn_id: turn.id, after: null, question: turn.question, earlier: turns.filter((t) => t.status === "answered").length });
-      return held(c, answerTurn(it, turn, c.lang), () => [200, threadOut(it, c.lang)]);
+      return held(c, `retry ${turn.id} ${b.attempt}`, answerTurn(it, turn, c.lang), () => [200, threadOut(it, c.lang)]);
     }
   } else if (turn.status === "answered" && !turn.note_id) {
     // Kept as a note of the item, signed by the assistant that answered; a note that came back takes the item out of the deep-dive queue.

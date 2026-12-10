@@ -122,6 +122,8 @@ for (const { cut, said } of CUTS) {
 
 test("a question answered 502 and the conversation cannot be read for some seconds either (the core is changing over): the question waits on, nothing is said, and the answer is shown once a read gets through", async ({ page, request }) => {
   await signIn(page, "/item/it_worth/chat");
+  // The conversation is read before its reads are made to fail.
+  await expect(page.getByTestId("ask-box")).toBeVisible();
   const seen = threadAnswers(page);
   // The answer is written at once; the request and the reads after it get the gateway's page.
   await hook(request, { cut: "502", cut_ms: 200, reads_fail: 4 });
@@ -142,6 +144,8 @@ test("a question answered 502 and the conversation cannot be read for some secon
 test("a question answered 502 and the conversation cannot be read for twenty seconds: only then the page says the request failed and the question is back in the box; sent again as it is, it is recorded once and its answer is shown", async ({ page, request }) => {
   test.setTimeout(70_000);
   await signIn(page, "/item/it_worth/chat");
+  // The conversation is read before its reads are made to fail.
+  await expect(page.getByTestId("ask-box")).toBeVisible();
   await hook(request, { cut: "502", cut_ms: 200, reads_fail: 100000 });
   await ask(page, Q1);
   const sent = Date.now();
