@@ -9,7 +9,7 @@ import { WIDE, errText, say, useFront, useMedia } from "./lib";
 import { AccountPage } from "./pages/AccountPage";
 import { AssistantsPage, type Section } from "./pages/AssistantsPage";
 import { Approve } from "./pages/Approve";
-import { shortcutBuild, shortcutName } from "./shortcut-return";
+import { comesAgain, shortcutBuild, shortcutName } from "./shortcut-return";
 import { Authorize } from "./pages/Authorize";
 import { calendarFrom } from "./calendar-link";
 import { CalendarPage } from "./pages/CalendarPage";
@@ -141,7 +141,7 @@ export function App() {
   else if (page === "share") body = <SharePage search={route.search} />;
   else if (s.device.tier === "save") body = <SaveOnly onSignOut={() => api.signOut().then(dropSession, dropSession)} />;
   else if (page === "approve")
-    body = <Approve code={(query.get("code") ?? "").trim().toUpperCase()} shortcut={query.get("from") === "shortcut" ? shortcutName(query.get("name")) : null} build={shortcutBuild(query.get("v"))} />;
+    body = <Approve code={(query.get("code") ?? "").trim().toUpperCase()} cameAgain={comesAgain(query.get("again"))} shortcut={query.get("from") === "shortcut" ? shortcutName(query.get("name")) : null} build={shortcutBuild(query.get("v"))} />;
   else if (page === "authorize") body = <Authorize request={query.get("request") ?? ""} />;
   // The conversation about one item, on its own full screen: entered from the item and held under its address, not an entry of its own.
   else if (page === "item" && seg[1] && seg[2] === "chat") body = <ItemThreadPage key={seg[1]} id={seg[1]} />;

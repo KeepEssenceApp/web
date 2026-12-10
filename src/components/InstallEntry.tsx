@@ -729,7 +729,7 @@ const ALLOWED_LATE_MS = 20000;
  * app carries on with the save, and what to do when that app has several copies; then the way to
  * Today. It goes on looking, and says "saved" if the item comes after all.
  */
-export function SavedAfterAllow({ since, title, children }: { since: string; title: ComponentChildren; children: ComponentChildren }) {
+export function SavedAfterAllow({ since, title, cameAgain = false, children }: { since: string; title: ComponentChildren; cameAgain?: boolean; children: ComponentChildren }) {
   const { found, late } = useFirstSave(true, () => since, true, ALLOWED_LATE_MS);
   if (!found && late) {
     return (
@@ -765,7 +765,11 @@ export function SavedAfterAllow({ since, title, children }: { since: string; tit
       {/* The shortcut was handed no link and saved the screen instead: said by the kind of the item that came in. */}
       {found.kind === "saved" && savedScreen(found.item) && <p class="quiet small" data-testid="approve-saved-screen">{t("install.saved_screen")}</p>}
       {/* Said here once, on the page, and no longer by the shortcut: from now on saving stays in the app it was done in (web#146). */}
-      <p class="sentence" data-testid="approve-saved-stay">{t("install.saved_stay")}</p>
+      {!cameAgain && <p class="sentence" data-testid="approve-saved-stay">{t("install.saved_stay")}</p>}
+      {/* `cameAgain`: the shortcut said in the address that this phone was allowed before and comes again (web#134). That
+          reader read the sentence above the last time, and this page has interrupted them all the same: only its second
+          half is said, that what is saved is in Today. It picks this one sentence and nothing else of the card. */}
+      {cameAgain && <p class="sentence" data-testid="approve-saved-today">{t("install.saved_in_today")}</p>}
       <a class="btn install-button" href="/" data-testid="approve-see">{t("install.see")}</a>
     </div>
   );
