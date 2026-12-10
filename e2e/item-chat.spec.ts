@@ -348,6 +348,41 @@ for (const from of DIVE_FROM) {
     await from.open(page);
     await expect(page.getByRole("dialog").getByTestId("dive-ask")).toHaveText(ENTRY.zh.again);
   });
+
+  // web#260 c7570075573: the word alone, with the conversation made where this page did not see it (another device of
+  // the account), so that only the dialog's own read of the conversation can tell. Without that read the word would
+  // stay the one for a first time.
+  test(`'Deep dive' opened from ${from.where}: the way in says "chat about this item" while the item has no conversation and "continue" when it has one, and the dialog reads that itself`, async ({ page, request }) => {
+    const calls = threadCalls(page);
+    const read = `GET /v1/items/${from.id}/thread`;
+    await signIn(page, from.path);
+    // Nothing on these pages reads a conversation before the dialog is opened.
+    await page.waitForLoadState("networkidle");
+    expect(calls).toEqual([]);
+    const answered = () => page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === `/v1/items/${from.id}/thread`);
+
+    // No conversation: the read has answered (200, no turns), and the word is the one for a first time.
+    let got = answered();
+    await from.open(page);
+    expect((await (await got).json()).turns).toEqual([]);
+    await expect(page.getByRole("dialog").getByTestId("dive-ask")).toHaveText(ENTRY.zh.first);
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByRole("dialog").getByTestId("dive-ask")).toHaveText(ENTRY.zh.first);
+    expect(calls).toEqual([read]);
+
+    // A question asked and answered elsewhere: this page sent none, and has nothing of it.
+    await elsewhere(page, "POST", `/v1/items/${from.id}/thread`, { turn_id: "elsewhere-turn-0001", after: null, question: Q1 });
+    expect((await state(request)).thread_turns[from.id]).toBe(1);
+    await page.goto(from.path);
+    got = answered();
+    await from.open(page);
+    expect((await (await got).json()).turns).toHaveLength(1);
+    await expect(page.getByRole("dialog").getByTestId("dive-ask")).toHaveText(ENTRY.zh.again);
+    // The choices that were there are still there, and the page itself asked nothing: two reads, the dialog's.
+    await expect(page.getByRole("dialog").getByRole("button", { name: from.other })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(calls).toEqual([read, read]);
+  });
 }
 
 // A core from before the conversation says nothing about it: an item's detail has no `can_chat` field. No field is no
