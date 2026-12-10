@@ -195,8 +195,12 @@ export interface DeepDiveEntry {
   entry?: string | null;
 }
 
-/** `item_id`: the item the note came out of, `null` for a note that came out of none. Always there (the contract's `NoteSummary`). */
-export interface NoteSummary { id: string; title: string; excerpt?: string; created_at: string; item_id: string | null }
+/**
+ * `item_id`: the item the note came out of, `null` for a note that came out of none. Always there (the contract's `NoteSummary`).
+ * `question`: the question the note was kept from, for an answer of the item's conversation kept as a note; null or absent
+ * for every other note, and absent on an older core.
+ */
+export interface NoteSummary { id: string; title: string; excerpt?: string; created_at: string; item_id: string | null; question?: string | null }
 export interface Note {
   id: string;
   title: string;

@@ -156,7 +156,7 @@ function seed(opts = {}) {
     // `/__test/reset`; 0 is the operator's "off": `can_chat` false), whether there is a model to ask, how many were asked
     // today, and what `/__test/thread` arranged. Every question that reached here is in `threadRequests`.
     // `no_can_chat` of `/__test/reset` is a core from before the conversation: an item's detail has no `can_chat` field at all.
-    threads: new Map(), askPerDay: Number.isInteger(opts.ask_per_day) ? opts.ask_per_day : LIMITS.ask_per_user_per_day, noModel: !!opts.no_model, asked: 0, noCanChat: !!opts.no_can_chat, noItemFilter: !!opts.no_item_filter,
+    threads: new Map(), askPerDay: Number.isInteger(opts.ask_per_day) ? opts.ask_per_day : LIMITS.ask_per_user_per_day, noModel: !!opts.no_model, asked: 0, noCanChat: !!opts.no_can_chat, noItemFilter: !!opts.no_item_filter, noQuestion: !!opts.no_question,
     threadMs: 0, threadLoadMs: 0, threadNoAnswer: false, threadConflictNext: false, threadGoneAtQuestion: false, threadRequests: [],
     pushKey: (() => { const e = crypto.createECDH("prime256v1"); e.generateKeys(); return e.getPublicKey().toString("base64url"); })(),
   };
@@ -672,7 +672,7 @@ on("POST", "/v1/items/:id/thread/:turn_id", "read", async (c) => {
     }
   } else if (turn.status === "answered" && !turn.note_id) {
     // Kept as a note of the item, signed by the assistant that answered; a note that came back takes the item out of the deep-dive queue.
-    const n = { id: rid("n", 6), title: it.title.slice(0, 200), body: `> ${zh ? "问：" : "Question: "}${turn.question.replace(/\s*\n\s*/g, " ")}\n\n${turn.answer.answer}`, created_at: ago(0),
+    const n = { id: rid("n", 6), title: it.title.slice(0, 200), body: `> ${zh ? "问：" : "Question: "}${turn.question.replace(/\s*\n\s*/g, " ")}\n\n${turn.answer.answer}`, question: turn.question.replace(/\s*\n\s*/g, " "), created_at: ago(0),
       assistant: { ...turn.answer.assistant, submitted_by_user: true }, origin: { item_id: it.id, item_title: it.title, item_url: it.url, digest_day: it.digest_day }, sources: [], asset_ids: [] };
     S.notes.push(n); S.noteDays.add(today()); S.queue.delete(it.id); turn.note_id = n.id;
   }
@@ -725,7 +725,11 @@ on("POST", "/v1/deep-dive-requests", "read", (c) => {
   return [201, { assistant: { id: a.id, name: a.name }, opening_line, open_url: a.kind === "chat" ? `https://chat.example.com/new?q=${encodeURIComponent(opening_line)}` : null, entry: a.kind === "chat" ? null : e?.entry ?? null }];
 });
 
-const noteSummary = (n) => ({ id: n.id, title: n.title, excerpt: n.body.replace(/[#*>`\[\]\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120), created_at: n.created_at, item_id: n.origin?.item_id ?? null });
+// `question`: the question a note was kept from (only `keep` of a conversation writes it); null for every other note.
+// `no_question` of `/__test/reset` is a core from before the field: neither the list nor the note has it.
+const noteSummary = (n) => ({ id: n.id, title: n.title, excerpt: n.body.replace(/[#*>`\[\]\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120), created_at: n.created_at, item_id: n.origin?.item_id ?? null,
+  ...(S.noQuestion ? {} : { question: n.question ?? null }) });
+const noteOut = (n) => { const { question, ...rest } = n; return S.noQuestion ? rest : { ...rest, question: question ?? null }; };
 on("GET", "/v1/notes", "read", (c) => {
   const q = (c.q.get("q") ?? "").trim().toLowerCase(); need(q.length <= 100);
   // `item_id`: only the notes that came out of that item, whether the item is still there or not; an id no note came out of gives an empty list.
@@ -748,7 +752,7 @@ on("POST", "/v1/notes", "read", (c) => idempotent(c, () => {
 }));
 on("GET", "/v1/notes/:id", "read", (c) => {
   const n = S.notes.find((x) => x.id === c.p.id) ?? fail(404, "not_found");
-  if (!(c.req.headers.accept ?? "").includes("text/markdown")) return [200, n];
+  if (!(c.req.headers.accept ?? "").includes("text/markdown")) return [200, noteOut(n)];
   const src = n.sources.length ? `\n\n## ${c.lang === "zh" ? "出处" : "Sources"}\n\n` + n.sources.map((s) => (s.url ? `- [${s.title}](${s.url})` : `- ${s.title}`)).join("\n") : "";
   return [200, `# ${n.title}\n\n${n.body}${src}\n`, "text/markdown; charset=utf-8"];
 });
