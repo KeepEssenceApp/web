@@ -223,6 +223,8 @@ export const zh = {
   "ask.new": "新对话",
   "ask.new_confirm": "清掉关于这一条的对话？已经存成笔记的不受影响。",
   "ask.new_yes": "清掉，开始新对话",
+  "ask.clearing": "正在清掉旧对话…",
+  "ask.not_cleared": "没清掉，旧对话还在。",
   "ask.cannot": "这一条现在问不了。",
   "ask.no_original": "这一条的原文读不到，回答只凭它的解读。",
   "ask.unavailable.analysis": "这一条还没有可用的解读，也没有可读的内容，现在问不了。",
