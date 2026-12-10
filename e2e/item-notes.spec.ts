@@ -181,6 +181,34 @@ test("beside a list on a wide screen: the moment the item is read again, a note 
   await expect(lines(page).locator(".title-clip")).toHaveText(["别处刚存的一篇"]);
 });
 
+test("notes that are listed stay when a later read of them answers with an error, and the next read that answers replaces them", async ({ page, request }) => {
+  await signIn(page, `/item/${ITEM}`);
+  await expect(page.locator(".read")).toBeVisible();
+  await paste(page, "先读到的第一篇");
+  await paste(page, "先读到的第二篇");
+  const first = notesRead(page);
+  await page.reload();
+  expect(await first).toBe(200);
+  await expect(lines(page).locator(".title-clip")).toHaveText(["先读到的第二篇", "先读到的第一篇"]);
+  // A note made since, which the failed read cannot bring: the lines that stay are the ones from before.
+  await paste(page, "重读失败时还读不到的一篇");
+  expect((await request.post("/__test/fail-next", { data: { method: "GET", path: "^/v1/notes$" } })).ok()).toBe(true);
+  // Something done on the page tells the lists to look again, and the notes are read again with them.
+  const failed = notesRead(page);
+  await page.getByTestId("kept-for").selectOption("never");
+  expect(await failed).toBe(500);
+  await expect(page.getByTestId("kept-for")).toHaveValue("never");
+  await expect(block(page).locator("h2")).toHaveText(HEAD.zh);
+  await expect(lines(page).locator(".title-clip")).toHaveText(["先读到的第二篇", "先读到的第一篇"]);
+  await expect(page.locator('[role="alert"]')).toHaveCount(0);
+  await expect(page.locator(".bad")).toHaveCount(0);
+  // The next read that answers is what is listed.
+  const again = notesRead(page);
+  await page.getByTestId("kept-for").selectOption("90");
+  expect(await again).toBe(200);
+  await expect(lines(page).locator(".title-clip")).toHaveText(["重读失败时还读不到的一篇", "先读到的第二篇", "先读到的第一篇"]);
+});
+
 test("the note of an item that is gone says where it came from in plain words, with nothing to press", async ({ page }) => {
   await signIn(page, `/item/${ITEM}`);
   await expect(page.locator(".read")).toBeVisible();

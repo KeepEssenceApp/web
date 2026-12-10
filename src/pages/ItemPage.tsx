@@ -13,7 +13,7 @@ import { canManage, meta, refresh, session } from "../session";
 import { useStore } from "../store";
 import { backToToday } from "../today-back";
 import { entryWord } from "../thread-turns";
-import type { ItemDetail } from "../types";
+import type { ItemDetail, NoteSummary } from "../types";
 
 const DAY = 86400000;
 /** How many of an item's notes are listed before the line that shows them all. */
@@ -92,8 +92,12 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
   // The notes that came out of this item (project#8 c7571761863): read when the page opens and again whenever the lists are
   // told to look again (`tick`: the moment the item beside a list is read again, and a notification on the item's own page).
   // Coming back from the conversation the page opens anew, so a note kept there is in this read. A read that fails says
-  // nothing and leaves no block: the rest of the page does not depend on it.
-  const notes = useLoad(() => api.notesOfItem(id), [id, tick]);
+  // nothing: the first time there is no block (the rest of the page does not depend on it), and once the notes have been
+  // listed a later read that fails leaves the lines that are there (a block that went away would look like notes lost).
+  // What was read last is kept with the item it was read for, so one item's lines never stand under another.
+  const notes = useLoad(async () => ({ of: id, notes: (await api.notesOfItem(id)).notes }), [id, tick]);
+  const listed = useRef<{ of: string; notes: NoteSummary[] } | null>(null);
+  if (notes.data) listed.current = notes.data;
   const [everyNote, setEveryNote] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -188,7 +192,7 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
     : null;
   // The analysis itself says that the content could not be read.
   const unreadSaid = !!it.analysis?.unavailable;
-  const written = notes.data?.notes ?? [];
+  const written = listed.current?.of === id ? listed.current.notes : [];
   const unavailableHint = it.content_unavailable && it.kind === "link" && <p class="quiet small" data-testid="unavailable-hint">{t("item.unavailable_hint")}</p>;
 
   return (
@@ -245,7 +249,7 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
         )}
 
         {/* The notes of this item, newest first: each line opens its note. Three at first, and one line that shows them all.
-            With no note, or while they cannot be read, there is no block and nothing in its place. */}
+            With no note, or when they could not be read at all, there is no block and nothing in its place. */}
         {written.length > 0 && (
           <section class="stack tight" aria-label={t("item.notes")} data-testid="item-notes">
             <h2 class="label">{t("item.notes")}</h2>
