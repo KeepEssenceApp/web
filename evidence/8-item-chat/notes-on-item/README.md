@@ -10,3 +10,4 @@
 | `04-item-four-notes-all-{zh,en}-{phone,desktop}` | 点了那一行：4 篇都在，那一行没了 |
 | `05-note-item-gone-{zh,en}-{phone,desktop}` | 条目删了之后的笔记页：「出自条目「…」」是纯文字 |
 | `06-item-no-note-{zh,en}-phone` | 没有笔记：整块不在 |
+| `07-note-item-in-digest-{zh,en}-phone` | 在每日摘要里的条目的笔记页（种子里的 `n1`）：两行，「出自条目「…」」和「出自 … 的每日摘要」，各是各的链接。头 `1e9c1fb`（合了 `main` `d9d0d7b`） |
