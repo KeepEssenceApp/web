@@ -60,7 +60,7 @@ export function NotePage({ id, panel = false }: { id: string; panel?: boolean })
           <div class="row spread wrap">
             <State dot="gold">
               <span class="quiet small">
-                {[shortDate(n.created_at, session.get().user?.timezone), n.assistant.name, n.assistant.submitted_by_user ? t("notes.by_user") : null]
+                {[shortDate(n.created_at, session.get().user?.timezone), n.assistant.name, n.assistant.submitted_by_user ? t("notes.saved_by_you") : null]
                   .filter(Boolean)
                   .join(" · ")}
               </span>
@@ -124,7 +124,7 @@ export function NotePage({ id, panel = false }: { id: string; panel?: boolean })
             {n.origin.digest_day && (
               <p class="quiet small">
                 <a class="link" href={`/digest/${n.origin.digest_day}`}>
-                  {t("notes.from_digest", { day: dayName(n.origin.digest_day) })}
+                  {t("notes.from_digest_day", { day: dayName(n.origin.digest_day) })}
                 </a>
               </p>
             )}

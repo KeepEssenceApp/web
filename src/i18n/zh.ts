@@ -288,10 +288,12 @@ export const zh = {
   "notes.share_copied": "已复制笔记的文字。",
   "notes.sources": "出处",
   "notes.from_digest": "出自 {day} 的每日摘要",
+  "notes.from_digest_day": "出自{day}的每日摘要",
   "notes.from_item": "出自条目「{title}」",
   "notes.attachments": "附件",
   "notes.attachment_n": "附件 {n}",
   "notes.by_user": "由用户交回",
+  "notes.saved_by_you": "你存的",
   "notes.not_found": "没有这篇笔记。",
   "notes.pick": "打开一篇笔记或一份精读，在这里看。",
 

@@ -1017,7 +1017,8 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
 .chat-composer .chat-kept { margin-block: 6px 0; font-size: var(--ke-size-caption); color: var(--ke-text-3); overflow-wrap: anywhere; }
 @media (max-height: 520px) {
   .chat-header { padding-block: 2px 6px; }
-  .chat-transcript { padding-block: 10px; }
+  /* Under the turns at least 12px stay free, so the "new conversation" buttons can stand clear of the composer. */
+  .chat-transcript { padding-block: 10px 14px; }
 }
 .chat-more { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 /* "New conversation" is not part of the sentences above it: one empty line between them. */
@@ -1025,3 +1026,7 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
 /* Under the turns, scrolled with them: what a question takes with it, and "new conversation". */
 .chat-after { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--ke-line); }
 .chat-after .confirm { margin-top: 6px; }
+/* The two buttons of the question take what room there is: on a narrow screen a long label goes to a second line, or
+   the second button under the first, and neither runs off the side. */
+.chat-after .confirm .row { flex-wrap: wrap; }
+.chat-after .confirm .btn { white-space: normal; text-align: start; }
