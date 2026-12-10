@@ -166,6 +166,12 @@ label > .label { margin-bottom: 6px; }
 .switch { position: relative; }
 .switch.on::before { background: var(--ke-solid); border-color: var(--ke-solid); }
 .switch.on .switch-knob { background: var(--ke-on-solid); transform: translateX(18px); }
+/* The switch's word, "On" or "Off": its cell is as wide as the wider of the two words, whichever is shown, and the word
+   stands at the track's side of the cell. The other word (`data-other`) lies under it with no height, unseen and not
+   read out, and only lends its width: no width is written down. The switch is therefore one width on and off, and in a
+   row that pushes it to the right its track stays where it is when the switch is turned (web#191). */
+.switch-word { display: inline-grid; justify-items: start; }
+.switch-word::after { content: attr(data-other); height: 0; overflow: hidden; visibility: hidden; }
 
 .segments { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--ke-line); border-radius: var(--ke-radius-control); overflow: hidden; align-self: flex-start; }
 .segments button {
@@ -198,6 +204,14 @@ label > .label { margin-bottom: 6px; }
 .install-alt-row { margin-bottom: 12px; }
 .install-help-more { display: inline-flex; align-items: center; min-height: var(--ke-control-height); font-size: var(--ke-size-secondary); }
 .install-steps { margin: 0; padding-left: 1.4em; list-style: decimal; }
+/* The line under the account's notification switch says one of two sentences, on or off. Both lie in one cell: the one
+   that is shown, and under it, unseen and not read out, the other (`data-other`). The line is therefore as high as the
+   taller of the two at this width, on and off alike, and turning the switch moves nothing that comes after it. */
+.notify-account { display: grid; }
+.notify-account > span, .notify-account::after { grid-area: 1 / 1; min-width: 0; }
+.notify-account::after { content: attr(data-other); visibility: hidden; }
+/* The steps under a sentence of Notifications: numbered by the list, one under the other. */
+.notify-steps { margin: 0; padding-left: 1.6em; list-style: decimal; display: flex; flex-direction: column; gap: 2px; }
 .install-steps li + li { margin-top: 4px; }
 .install-more > .install-close { float: right; min-height: var(--ke-control-height); }
 .install-close { flex: none; }
@@ -312,7 +326,31 @@ h1.install-saved { font-size: var(--ke-size-title); }
 .page { max-width: 860px; padding: 28px 36px 80px; display: flex; flex-direction: column; gap: 22px; }
 .page.reading { max-width: 720px; }
 /* Today is at least as tall as the screen, so that the two ways to save sit at its foot even when there is little to read. */
-.page.today { min-height: 100vh; min-height: 100dvh; }
+.page.today { min-height: calc(100vh - var(--strip-h, 0px)); min-height: calc(100dvh - var(--strip-h, 0px)); }
+
+/* Notifications stopped on this device: one thin strip at the top of the main column, above the page, on every page that
+   has the shell. It lies in the flow: it covers nothing and does not hold the page still. `--strip-h` is its height, set by
+   the strip itself, for the pages that fill the screen exactly. */
+.notify-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 10px 36px;
+  border-bottom: 1px solid var(--ke-line);
+  background: var(--ke-quiet);
+  color: var(--ke-text);
+  font-size: var(--ke-size-secondary);
+}
+.notify-strip-text { flex: 1 1 260px; min-width: 0; margin: 0; }
+.notify-strip .btn, .notify-strip-close { flex: none; }
+.notify-strip-close { color: var(--ke-text-2); }
+/* On a computer the sentence is as wide as its words: the button and the word that closes the strip follow it from
+   the left, one gap away, and the rest of the line is left empty. What does not fit on the line goes to the next
+   one, at the left. At phone width (below) the sentence keeps the whole first line, as it did. */
+@media (min-width: 761px) {
+  .notify-strip-text { flex: 0 1 auto; }
+}
 
 .page-head { position: relative; display: flex; flex-direction: column; gap: 16px; }
 .page-title { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; }
@@ -321,6 +359,17 @@ h1.install-saved { font-size: var(--ke-size-title); }
 /* The month, faint, in the top-right background of Today. The status bar lies over it. */
 .today-cal { position: absolute; top: 0; right: 0; opacity: 0.55; z-index: 0; padding: 4px; }
 .page-head-today .status-press, .page-head-today .status { position: relative; z-index: 1; }
+/* Today's search (web#247). The magnifier stands in the head's first line, left of the month: the title keeps the
+   left, the month its corner. The box is above the list and stays at the top of the screen while the list moves. */
+.today-search-open { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: -4px 130px 0 auto; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ke-text-2); cursor: pointer; }
+.today-search-open svg, .today-search-clear svg { display: block; }
+.today-search-open[aria-expanded="true"] { background: var(--ke-quiet); color: var(--ke-text); }
+.today-search { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; margin: -6px 0; padding: 6px 0; background: var(--ke-bg); }
+.today-search[hidden] { display: none; }
+.today-search input { flex: 1 1 0; min-width: 0; height: 44px; padding: 0 44px 0 14px; border: 1px solid var(--ke-line); border-radius: var(--ke-radius-control); background: var(--ke-card); color: var(--ke-text); font: inherit; font-size: 16px; appearance: none; -webkit-appearance: none; }
+.today-search input:focus-visible { outline: 2px solid var(--ke-text); outline-offset: -1px; }
+.today-search input::-webkit-search-cancel-button, .today-search input::-webkit-search-decoration { -webkit-appearance: none; display: none; }
+.today-search-clear { position: absolute; right: 2px; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ke-text-2); cursor: pointer; }
 
 /* An item's own page: the way back on the left, the status bar on the right (a mark on a phone, one line on a wide screen). */
 .item-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
@@ -432,9 +481,69 @@ h1.install-saved { font-size: var(--ke-size-title); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Items nobody has analysed yet: the same thing, lighter. No card, no fill. */
-.waiting-list { display: flex; flex-direction: column; }
-.waiting { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid var(--ke-line); color: var(--ke-text-2); }
-.waiting .kind { margin-top: 4px; }
+/* What became of the last save sent from elsewhere (web#224): the first line of Today. Saved or already here: one faint
+   line. Not saved: a quiet card with the sentence whole, and under it what can be pressed. */
+.last-save { margin: 0 0 16px; overflow-wrap: anywhere; }
+.last-save-refused { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border: 1px solid var(--ke-line); border-radius: var(--ke-radius-card); background: var(--ke-card); font-size: var(--ke-size-secondary); }
+.last-save-refused p { margin: 0; }
+.last-save-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Today's list (web#245): one column of cards of the same height, whatever became of the item. Line 1 is the title,
+   cut with an ellipsis, with the label at its right end; line 2 the site and the time; line 3 what it is about, two
+   lines high whether it fills them or not. The whole card is the link. */
+.today-list { display: flex; flex-direction: column; margin-bottom: -6px; }
+.today-row { min-width: 0; margin-bottom: 6px; }
+/* A long list (more than a hundred cards, `data-long`): a row that is far from the screen is not laid out until it
+   comes near (it keeps the room of a card, which is the same for every card), so the list is not worked through as
+   a whole for each change (web#247, gate 5). A list of ordinary length is laid out whole, as before. */
+.today-list[data-long] .today-row { content-visibility: auto; contain-intrinsic-size: auto 106px; }
+/* A row the search's words leave out (web#247): it stays where it is in the list with no height, is not seen, not
+   read out and not reached by the keyboard, and comes back as it was. */
+/* No card has the words: the list is put away whole in the same way, in one step, and its rows are not gone through. */
+.today-list[data-none] { height: 0; margin: 0; overflow: hidden; content-visibility: hidden; }
+.today-row[data-out] { height: 0; margin: 0; overflow: hidden; content-visibility: hidden; }
+/* A browser that does not know that last word (Safari before 18) hides what is in the row the older way. */
+@supports not (content-visibility: hidden) { .today-row[data-out], .today-list[data-none] { visibility: hidden; } }
+.today-row .swipe { border-radius: var(--ke-radius); }
+.tcard { display: block; overflow: hidden; padding: 8px 14px; background: var(--tbg, var(--ke-card)); border: 1px solid var(--ke-line); border-radius: var(--ke-radius); -webkit-touch-callout: none; }
+.tcard-1 { display: flex; align-items: center; gap: 8px; height: 23px; }
+.tcard-1 .kind { flex: none; color: var(--ke-text-3); }
+/* The title gives way to the label: the label is never cut. */
+.tcard-title { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--ke-size-item); font-weight: 600; line-height: 23px; }
+.tlabel { flex: none; display: inline-flex; align-items: center; gap: 5px; box-sizing: border-box; height: 22px; padding: 0 8px; border: 1px solid var(--ring, var(--ke-line)); border-radius: var(--ke-radius-control); background: var(--lbg, transparent); font-size: 12px; font-weight: 500; line-height: 20px; white-space: nowrap; color: var(--mc, var(--ke-text-2)); }
+.tcard-meta { display: flex; align-items: center; gap: 5px; height: 20px; margin-top: 2px; font-size: 13px; line-height: 20px; white-space: nowrap; color: var(--ke-text-3); }
+.tcard-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tcard-sep, .tcard-when { flex: none; }
+.tcard-about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; height: 40px; margin-top: 3px; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; color: var(--ke-text-2); }
+/* The four labels. The words say it; the card's background only sets them apart a little, with the page's own greys.
+   Received: the page's colour, the label an outline. Being analysed: the quiet grey, and a mark that turns. Analysed:
+   the card's white, the label filled. Could not be analysed: the page's colour and a dashed outline. */
+[data-label="received"] { --tbg: var(--ke-bg); --ring: var(--ke-text-3); }
+[data-label="working"] { --tbg: var(--ke-quiet); --ring: var(--ke-text-2); --mc: var(--ke-text); }
+[data-label="analysed"] { --tbg: var(--ke-card); --ring: var(--ke-text); --lbg: var(--ke-quiet); --mc: var(--ke-text); }
+[data-label="unreadable"] { --tbg: var(--ke-bg); --ring: var(--ke-text-3); }
+[data-label="unreadable"] :is(.tcard, .tlabel) { border-style: dashed; }
+/* Worth a deep dive: the one gold among them, on the label's edge and in its words (the darker gold, which keeps the
+   contrast). The gold comes on top of the fill and does not stand for it: filled says analysed, for all three verdicts. */
+[data-mark="worth_deep_dive"] { --ring: var(--ke-gold); --lbg: var(--ke-quiet); --mc: var(--ke-gold-ink); }
+[data-mark="skippable"] { --ring: var(--ke-line); --mc: var(--ke-text-2); }
+/* The moving mark: a ring with one darker quarter that goes round. With less motion asked for it stands still. */
+.tlabel-run { flex: none; box-sizing: border-box; width: 10px; height: 10px; border: 1.5px solid var(--ke-line); border-top-color: var(--ke-text); border-radius: 50%; animation: ke-turn 0.9s linear infinite; }
+@keyframes ke-turn { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .tlabel-run { animation: none; } }
+/* Handled: the same card in the same place, said fainter with the third grey (not with opacity: the words keep their
+   contrast). The label is a tick and the words, without an outline. In the deep-dive queue they are gold ink. */
+[data-handled] { --tbg: transparent; --ring: transparent; --mc: var(--ke-text-3); }
+[data-handled] .tcard-title { font-weight: 400; color: var(--ke-text-3); }
+[data-handled] .tcard-about { color: var(--ke-text-3); }
+[data-handled] .tlabel { padding-right: 0; }
+.tlabel-done { font-style: normal; font-size: 13px; line-height: 1; }
+.tlabel-done::before { content: "✓"; }
+[data-mark="queued"] { --mc: var(--ke-gold-ink); }
+/* The card a notification led to: marked until the keyboard leaves it. */
+.today-row[data-found] .tcard { border-color: var(--ke-text); background: var(--ke-quiet); }
+.tcard:focus-visible { outline: 2px solid var(--ke-text); outline-offset: 2px; }
+/* In a long list a row keeps what it paints within itself (above): the keyboard's ring is drawn inside the card's edge. */
+.today-list[data-long] .today-row .tcard:focus-visible { outline-offset: -2px; }
 
 /* Swipe on touch screens: right adds to the queue (black), left is not interested (grey). */
 .swipe { position: relative; overflow: hidden; border-radius: var(--ke-radius-card); }
@@ -510,10 +619,24 @@ a.cal-day:hover { border-color: var(--ke-text); }
 .cal-counts { font-size: var(--ke-size-secondary); }
 
 /* ---------------------------------------------------------------- assistants */
-.tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--ke-line); overflow-x: auto; scrollbar-width: none; }
-.tabs::-webkit-scrollbar { display: none; }
+/* The sections' tabs: what does not fit on one line goes on to the next, so every tab is on the screen and the bar never
+   scrolls sideways (web#190). The line under the bar is the bar's own, so it is under the last line only. The bar's
+   lower edge cuts what it cut while the bar scrolled: the lower pixel of the current tab's line, so that line is drawn
+   as it was, 1 px above the bar's. */
+.tabs { display: flex; flex-wrap: wrap; gap: 0 22px; border-bottom: 1px solid var(--ke-line); overflow-y: clip; }
 .tabs a { padding: 8px 0; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--ke-text-2); white-space: nowrap; }
 .tabs a[aria-current="page"] { color: var(--ke-text); font-weight: 600; border-bottom-color: var(--ke-text); }
+/* On phones from 346 to 365 px wide the tabs stand 18 px apart and not 22: the six Chinese words (224 px where a
+   character is 16 px wide) with five gaps then need 314 px, so at 360 px, a common Android phone's width, the last tab
+   no longer drops to a line of its own, and there are 14 px to spare for a typeface whose characters are a little
+   wider (web#202).
+   Below 346 px and from 366 px nothing is changed. 346 px is where the six Chinese words begin to fit one line at
+   18 px: narrower than that a closer gap does not buy a line, so the tabs stand as they did (at 320 px too).
+   Not by language: between 346 and 365 px the English words stand 4 px closer too, which can only keep a tab on its
+   line or bring it up a line. How the English words split there goes by the phone's typeface; no rule here says. */
+@media (min-width: 346px) and (max-width: 365.98px) {
+  .tabs { column-gap: 18px; }
+}
 .rows > li, .rows > label { padding: 14px 0; border-top: 1px solid var(--ke-line); }
 /* An assistant's row opens in place: a small mark at its left turns when it is open. */
 .about-row > summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style: none; }
@@ -653,6 +776,11 @@ a.cal-day:hover { border-color: var(--ke-text); }
   .nav-entry[aria-current="page"]::before { left: 50%; top: 0; width: 18px; height: 3px; margin: 0 0 0 -9px; }
   .nav-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
   .page { padding: 18px 16px calc(96px + env(safe-area-inset-bottom)); gap: 18px; }
+  /* The settings' tabs on a phone: each keeps room for its word in the weight the current page's tab has, so a tab is
+     as wide on every page and none changes line when another page is opened (web#190). The copy of the word takes no
+     height, is not drawn and is not read out. */
+  .tabs a::after { content: attr(data-label); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
+  .notify-strip { padding: 10px 16px; }
   .page-head-today .page-title { min-height: 52px; }
   .page-head-today .status-narrow { text-align: left; }
   .fields > div { grid-template-columns: 64px minmax(0, 1fr); gap: 8px; }
@@ -695,11 +823,12 @@ a.cal-day:hover { border-color: var(--ke-text); }
    and three dots after a button's words. */
 [aria-busy="true"]:is(button, select, input, .switch) { opacity: 0.55; cursor: progress; }
 button.btn[aria-busy="true"]::after, button.link[aria-busy="true"]::after { content: "…"; }
+/* A button whose own words change while it waits ("Connecting…") says so itself: it is not given a second "…". */
+button.waits-in-words[aria-busy="true"]::after { content: none; }
 .switch[aria-busy="true"] .switch-knob { animation: ke-wait 0.9s ease-in-out infinite alternate; }
 @keyframes ke-wait { from { opacity: 1; } to { opacity: 0.35; } }
 .link:disabled { cursor: default; opacity: 0.45; }
 .item-state { font-size: var(--ke-size-secondary); }
-.handled .rest-title a { color: inherit; }
 
 /* The opened month: paging with the month's name between, and one line that names a day. */
 .month-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -743,7 +872,7 @@ button.btn[aria-busy="true"]::after, button.link[aria-busy="true"]::after { cont
    Below 1100 px none of this applies: one column, and an item opens as its own page. */
 @media (min-width: 1100px) {
   .shell { max-width: 1440px; margin-inline: auto; }
-  .split { display: grid; grid-template-columns: clamp(440px, 52%, 560px) minmax(0, 1fr); height: 100vh; height: 100dvh; }
+  .split { display: grid; grid-template-columns: clamp(440px, 52%, 560px) minmax(0, 1fr); height: calc(100vh - var(--strip-h, 0px)); height: calc(100dvh - var(--strip-h, 0px)); }
   .split-list, .split-panel { min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
   .split-list { border-right: 1px solid var(--ke-line); }
   .split-list > .page { max-width: none; padding: 28px 28px 80px 36px; }
@@ -753,8 +882,8 @@ button.btn[aria-busy="true"]::after, button.link[aria-busy="true"]::after { cont
   /* A row that opens beside the list. The open one is said calmly: the card's border takes the
      text colour; a plain row gets the quiet fill. No gold: gold is for what was kept. */
   .split-list [data-open] { cursor: pointer; }
-  .split-list .card[aria-current="true"] { border-color: var(--ke-text); }
-  .split-list :is(.waiting, .rest-line, .queue-row, .note-row)[aria-current="true"] {
+  .split-list :is(.card, .tcard)[aria-current="true"] { border-color: var(--ke-text); }
+  .split-list :is(.rest-line, .queue-row, .note-row)[aria-current="true"] {
     background: var(--ke-quiet);
     box-shadow: -10px 0 0 var(--ke-quiet), 10px 0 0 var(--ke-quiet);
     color: var(--ke-text);
@@ -805,8 +934,99 @@ button.btn[aria-busy="true"]::after, button.link[aria-busy="true"]::after { cont
 .original > summary::after { content: "›"; color: var(--ke-text-3); transition: transform 0.15s; }
 .original[open] > summary::after { transform: rotate(90deg); }
 .original > .stack { padding: 0 22px 20px; }
+/* The notes of an item, on the item: one line each, the title and its day; the whole line opens the note. */
+.item-notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.item-note { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap; min-height: var(--ke-control-height); padding: 10px 0; border-top: 1px solid var(--ke-line); }
+.item-notes > li:first-child > .item-note { border-top: 0; }
+.item-note > .title-clip { flex: 1 1 200px; min-width: 0; font-weight: 600; }
+.item-note > .small { flex: none; white-space: nowrap; }
+.item-note:hover > .title-clip { text-decoration: underline; text-underline-offset: 3px; }
 .actionbar { position: sticky; bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bottom)); z-index: 20; align-self: center; max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; padding: 8px; border: 1px solid var(--ke-line); border-radius: var(--ke-radius-card); background: var(--ke-card); box-shadow: 0 6px 24px color-mix(in srgb, var(--ke-black) 12%, transparent); }
 .actionbar .actions { justify-content: center; }
 .actionbar .item-state { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-inline: 8px; }
 .item-title { overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .original > summary::after { transition: none; } }
+
+/* ---------------------------------------------------------------- the conversation about an item (project#8) */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ask-turns { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 22px; }
+.ask-turn { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ask-answer { overflow-wrap: anywhere; min-width: 0; }
+.ask-answer > :first-child { margin-top: 0; }
+.ask-answer > :last-child { margin-bottom: 0; }
+.ask-answer pre { overflow-x: auto; }
+.ask-form { display: flex; align-items: flex-end; gap: 10px; }
+.ask-form textarea { flex: 1; min-width: 0; min-height: var(--ke-control-height); max-height: 30vh; border-radius: var(--ke-radius); }
+/* It has its own reading surface and scrolls between the header and the box. */
+.item-chat {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: var(--ke-bg);
+}
+.chat-inner { width: min(100%, 740px); margin-inline: auto; padding-inline: clamp(16px, 5vw, 40px); }
+.chat-header { padding: max(10px, env(safe-area-inset-top)) 0 12px; border-bottom: 1px solid var(--ke-line); }
+.chat-back { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--ke-size-secondary); }
+.chat-back:hover { text-decoration: underline; }
+.chat-header h1 {
+  font-size: var(--ke-size-subtitle);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.chat-context { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 5px; color: var(--ke-text-3); overflow-wrap: anywhere; }
+.chat-scroll { overflow-y: auto; overscroll-behavior-y: contain; }
+.chat-transcript { padding-block: 24px 30px; }
+.chat-transcript > p { margin-bottom: 16px; }
+.chat-opening { display: grid; justify-items: start; gap: 14px; margin: clamp(12px, 8vh, 76px) 0 24px; }
+.chat-opening p { font-size: var(--ke-size-subtitle); }
+.chat-opening .btn { white-space: normal; text-align: start; }
+.chat-question {
+  align-self: flex-end;
+  max-width: min(90%, 56ch);
+  padding: 9px 14px;
+  border-radius: var(--ke-radius) var(--ke-radius) 0 var(--ke-radius);
+  background: var(--ke-quiet);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.chat-reply {
+  align-self: flex-start;
+  max-width: 100%;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  border-left: 1px solid var(--ke-line);
+  margin-top: 3px;
+  padding-inline: 12px 0;
+}
+.chat-composer {
+  border-top: 1px solid var(--ke-line);
+  background: var(--ke-card);
+  padding: 10px 0 max(10px, env(safe-area-inset-bottom));
+}
+.chat-composer textarea { font-size: max(16px, var(--ke-size-body)); resize: none; }
+.chat-composer p { margin-block: 4px; }
+/* Where the conversation is kept: one small line in the secondary colour, right under the box, always there. The caption
+   size, so that the Chinese sentence is one line on a phone 390 wide (at the secondary size it takes two there). */
+.chat-composer .chat-kept { margin-block: 6px 0; font-size: var(--ke-size-caption); color: var(--ke-text-3); overflow-wrap: anywhere; }
+@media (max-height: 520px) {
+  .chat-header { padding-block: 2px 6px; }
+  /* Under the turns at least 12px stay free, so the "new conversation" buttons can stand clear of the composer. */
+  .chat-transcript { padding-block: 10px 14px; }
+}
+.chat-more { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+/* "New conversation" is not part of the sentences above it: one empty line between them. */
+.chat-more > p ~ button { margin-top: 1.6em; margin-top: 1lh; }
+/* Under the turns, scrolled with them: what a question takes with it, and "new conversation". */
+.chat-after { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--ke-line); }
+.chat-after .confirm { margin-top: 6px; }
+/* The two buttons of the question take what room there is: on a narrow screen a long label goes to a second line, or
+   the second button under the first, and neither runs off the side. */
+.chat-after .confirm .row { flex-wrap: wrap; }
+.chat-after .confirm .btn { white-space: normal; text-align: start; }

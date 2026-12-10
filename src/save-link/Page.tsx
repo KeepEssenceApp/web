@@ -12,7 +12,7 @@ import { looksSecret } from "../secret";
 import { dropSession, session } from "../session";
 import { useStore } from "../store";
 import type { Tier } from "../types";
-import { answered, byShortcut, cameEmpty, copiedOf, entryOf, fromClipboard, hostOf, lastSent, leaveByItself, markSent, nameOf, ownPage, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, sentOrHeld, textCut, webAddress, writeRecord, type Keep, type Record, type Result } from "./link";
+import { answered, byShortcut, cameEmpty, copiedOf, entryOf, fromClipboard, hostOf, lastSent, leaveByItself, markSent, nameOf, ownPage, readLink, readRecord, recordFor, RECORD_KEY, released, resultOf, savedBack, sentOrHeld, textCut, webAddress, writeRecord, type Keep, type Record, type Result } from "./link";
 
 /** A sentence of this page's own dictionary, in the language the interface is in. */
 const w = (key: keyof typeof saveLinkZh) => (lang() === "zh" ? saveLinkZh : saveLinkEn)[key];
@@ -212,7 +212,7 @@ export function SaveLinkPage() {
       // says so from now on. Whatever the page is about by now, that much is known.
       if (res && byShortcut(body)) noteSavedByPage();
       if (!res || left()) return;
-      const result: Result = { status: res.status, kind: body.kind, ...(r.cut ? { cut: true } : {}), ...(r.copied ? { copied: true } : {}), item_id: res.item_id, message: res.message, name: nameOf(body), ...(body.url ? { url: body.url } : {}) };
+      const result = resultOf(r, body, res);
       // What this opening saved can be taken back and saved back, so what it was stays; what was there before is let go.
       const done = answered(r, result, res.status === "saved" ? body : undefined);
       record.current = done;
@@ -324,10 +324,16 @@ export function SaveLinkPage() {
   if (asksSignIn && signingIn) return <SignIn returning plain line={w("signin")} />;
 
   const reads = tier === "read" || tier === "manage";
-  /** Where "Go back" goes: the address that was saved, asked once more to be a web address. Text alone has none. */
-  const back = view.at === "done" ? webAddress(view.result.url ?? "") : "";
-  /** The host "Go back" really goes to, shown beside the button whatever the title says. */
-  const backHost = back ? hostOf(back) : "";
+  /** The address that was saved, asked once more to be a web address. Text alone has none. */
+  const saved = view.at === "done" ? webAddress(view.result.url ?? "") : "";
+  /** The host that address really goes to, shown under the name whatever the title says. */
+  const backHost = saved ? hostOf(saved) : "";
+  /**
+   * Where "Go back" goes, and whether it is offered at all: only for a link that came with a title, which is one
+   * shared from a page that was being read. "Go back" closes this page and nothing more, so for anything else (pasted
+   * here, or sent with no title) there is no button, and one sentence says the page can be closed.
+   */
+  const back = view.at === "done" && view.result.titled ? saved : "";
   /** What is being saved, said under a sentence about a save that has not been answered. */
   const held = record.current?.body ? nameOf(record.current.body) : "";
   const name = (text: string) => (
@@ -493,6 +499,11 @@ export function SaveLinkPage() {
             )}
             {view.result.name && name(view.result.name)}
             {backHost && host(backHost)}
+            {!back && (
+              <p class="small quiet" data-testid="save-link-stay">
+                {w("stay")}
+              </p>
+            )}
             {view.result.status === "saved" && view.result.cut && (
               <p class="small quiet" data-testid="save-link-cut">
                 {w("cut")}

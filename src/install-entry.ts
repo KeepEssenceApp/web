@@ -20,6 +20,13 @@ export function platformOf(userAgent: string, maxTouchPoints = 0): Platform {
 }
 
 /**
+ * Which of the two an "iphone" platform is, for a sentence that names the device: an iPad says so, or says it is a
+ * Mac and has touch points. A Mac has none, and is not an iPad.
+ */
+export const isIpad = (userAgent: string, maxTouchPoints = 0): boolean =>
+  /iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
+
+/**
  * Whether a share that landed on /share came from the shortcut of November: that one saves by
  * opening this page with the address in `url`. An iPhone has no other way to this page with one
  * (it cannot share to an installed web app), so on an iPhone the parameter alone tells it.

@@ -3,15 +3,20 @@
 // language. Read off the rendered page, in Chinese and in English:
 //   1-4. the four places a save fails on a call of the app's own (the inbox's text item; in a share with an address and
 //        a file: the request for an upload address, confirming the upload, the file's item), each answered by a
-//        gateway's HTML 502 and by the core's JSON 502 with its own sentence;
+//        gateway's HTML 502, by the core's JSON 429 with its own sentence, and by the core's JSON 500 with the
+//        sentence it has for a failure of its own;
 //   5.   the sign-in page, both of its steps;
 //   6-8. the three handlers that worded a failure themselves: signing out in both account views, and the device list's
 //        permission and revoke.
-// 5 to 8 are each answered three ways: a gateway's HTML 502, no answer at all, and the core's JSON 502 with its sentence.
-//   9-10. the core's JSON 502 whose `error.message` is itself only a code, a status or an exception's words: the same
+// 5 to 8 are each answered four ways: a gateway's HTML 502, no answer at all, the core's JSON 429 with its sentence, and
+// the core's JSON 500 with its sentence.
+//   9-10. the core's JSON 429 whose `error.message` is itself only a code, a status or an exception's words: the same
 //        plain sentence, on the sign-in page and in the inbox. A sentence with a figure and Latin words in it is shown
 //        exactly as it came (ruled in web#46, comment 7249931287).
 // The upload of the bytes itself is web#42's (e2e/qa-42.spec.ts).
+// web#212: an answer of 500 or more shows the interface's sentence whatever sentence came in it. So the core's own
+// sentence that is shown comes with a refusal, a 4xx (it was a 502 here before), and the 500 is answered the way the
+// real core answers it, sentence and all: what is read off the page is that the sentence came and is not shown.
 // Since web#49 the save itself (1 and 4) is worded apart when what comes back is not the core's answer: the page does
 // not know that the save failed, and says that instead of "not saved" with a reason (e2e/qa-123.spec.ts has the rest).
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
@@ -20,8 +25,10 @@ import { EMAIL, FAKE, credentialOf, loginCode, openInbox, reset, signIn, state }
 test.skip(!FAKE, "counts what was saved through the fake, and uses its seed and its set-tier hook");
 
 type Lang = "zh" | "en";
-/** The sentence the core gives with a failure it answers itself, in the language asked for. */
-const CORE_SAYS = { zh: "服务暂不可用。", en: "Service unavailable." } as const;
+/** The sentence the core gives with a request it turns down itself (429 `rate_limited`), in the language asked for. */
+const CORE_SAYS = { zh: "请求太多，请稍后再试。", en: "Too many requests. Try again later." } as const;
+/** What the real core answers when it fails itself (500 `server_error`), word for word, in the language asked for. Never shown. */
+const CORE_FAILS = { zh: "核心出了问题。", en: "Something went wrong in the core." } as const;
 const WORDS = {
   zh: { saved: "已存入。", plain: "出错了，请稍后再试。", offline: "连不上，请稍后再试。", core: CORE_SAYS.zh, notSaved: (reason: string) => `没存入：${reason}`, unsure: "不确定有没有存入，再存一次不会重复。" },
   en: { saved: "Saved.", plain: "Something went wrong. Try again later.", offline: "No connection. Try again later.", core: CORE_SAYS.en, notSaved: (reason: string) => `Not saved: ${reason}`, unsure: "Not sure whether this was saved. Saving it again will not add it twice." },
@@ -38,15 +45,19 @@ const GATEWAY_PAGE = "<html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<
  */
 const MACHINERY = /server_error|[a-z]+_[a-z]+|\b[1-5]\d\d\b|Failed to fetch|TypeError|SyntaxError|NetworkError|Load failed|Unexpected|JSON|Bad Gateway|nginx|\berror\b|\[object|undefined/i;
 
-/** How the failing request is answered. `message`: the core's JSON 502 with exactly this in `error.message`. */
-type Answer = "html" | "json" | "cut" | { message: string };
+/**
+ * How the failing request is answered. `json`: the core turns it down, 429 with its sentence. `failed`: the core fails
+ * itself, 500 with its sentence. `message`: the core's JSON 429 with exactly this in `error.message`.
+ */
+type Answer = "html" | "json" | "failed" | "cut" | { message: string };
 function answer(route: Route, how: Answer) {
   if (how === "cut") return route.abort("connectionreset");
   if (how === "html") return route.fulfill({ status: 502, contentType: "text/html", body: GATEWAY_PAGE });
   // The core's envelope, with its sentence in the language the page asked for.
   const asked: Lang = /^en/i.test(route.request().headers()["accept-language"] ?? "") ? "en" : "zh";
+  if (how === "failed") return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: CORE_FAILS[asked] } }) });
   const message = how === "json" ? CORE_SAYS[asked] : how.message;
-  return route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message } }) });
+  return route.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: { code: "rate_limited", message } }) });
 }
 
 /** What can come as the core's message and is only the machinery's own text: the six the ruling names. */
@@ -147,11 +158,13 @@ async function says(sentence: Locator, around: Locator, text: string, lang: Lang
 
 for (const lang of ["zh", "en"] as const) {
   const w = WORDS[lang];
-  /** The three ways a request fails, and the reason each is to give. */
+  /** The four ways a request fails, and the reason each is to give. */
   const REASONS: [Answer, string][] = [
     ["html", w.plain],
     ["cut", w.offline],
     ["json", w.core],
+    // The core's own failure, with its sentence: the same plain sentence as for a gateway's page (web#212).
+    ["failed", w.plain],
   ];
 
   test.describe(`web#46 in ${lang === "zh" ? "Chinese" : "English"}`, () => {
@@ -163,11 +176,13 @@ for (const lang of ["zh", "en"] as const) {
     const problem = (page: Page) => page.locator(".inbox-result");
     const sheet = (page: Page) => page.getByTestId("inbox-sheet");
 
-    // `atTheSave`: what the save itself says (1 and 4). The core's own refusal is "not saved" with its reason. A gateway's
-    // page in its place leaves it not known whether the save went through (web#49), in the inbox and on the share page alike.
+    // `atTheSave`: what the save itself says (1 and 4). The core's own refusal is "not saved" with its reason, and its
+    // own failure is "not saved" with the interface's reason (web#212). A gateway's page in its place leaves it not
+    // known whether the save went through (web#49), in the inbox and on the share page alike.
     for (const [how, name, reason, atTheSave] of [
       ["html", "a gateway's HTML 502", w.plain, w.unsure],
-      ["json", "the core's JSON 502 with its own sentence", w.core, w.notSaved(w.core)],
+      ["json", "the core's JSON 429 with its own sentence", w.core, w.notSaved(w.core)],
+      ["failed", "the core's JSON 500 with the sentence it has for a failure of its own", w.plain, w.notSaved(w.plain)],
     ] as const) {
       test(`1. the inbox, text, creating the item answered by ${name}: what is known of it, nothing saved, and what was typed waits to be tried again`, async ({ page, request }) => {
         await signIn(page);
@@ -206,7 +221,7 @@ for (const lang of ["zh", "en"] as const) {
       }
     }
 
-    test("5. the sign-in page, asking for a code and signing in with it: a gateway's HTML 502, no answer, and the core's own sentence", async ({ page }) => {
+    test("5. the sign-in page, asking for a code and signing in with it: a gateway's HTML 502, no answer, the core's own sentence for a refusal, and the core's own failure", async ({ page }) => {
       const alert = page.locator('[role="alert"]');
       const submit = page.locator('button[type="submit"]');
       const codes = /\/v1\/auth\/email-codes$/;
@@ -249,7 +264,7 @@ for (const lang of ["zh", "en"] as const) {
       expect((await credentialOf(page)).length).toBeGreaterThan(10);
     });
 
-    test("9. the sign-in page, the core's JSON 502 with a message that is only a code, a status or an exception's words: the plain sentence; a sentence with a figure and Latin words: as it came", async ({ page }) => {
+    test("9. the sign-in page, the core's JSON 429 with a message that is only a code, a status or an exception's words: the plain sentence; a sentence with a figure and Latin words: as it came", async ({ page }) => {
       const alert = page.locator('[role="alert"]');
       const submit = page.locator('button[type="submit"]');
       const codes = /\/v1\/auth\/email-codes$/;
@@ -278,7 +293,7 @@ for (const lang of ["zh", "en"] as const) {
       await expect(alert).toHaveCount(0);
     });
 
-    test("10. the inbox, text, the core's JSON 502 with a message that is only a code, a status or an exception's words: the plain sentence as the reason; a sentence with a figure and Latin words: as it came; nothing saved", async ({ page, request }) => {
+    test("10. the inbox, text, the core's JSON 429 with a message that is only a code, a status or an exception's words: the plain sentence as the reason; a sentence with a figure and Latin words: as it came; nothing saved", async ({ page, request }) => {
       await signIn(page);
       const before = await held(page, request);
       await openInbox(page);
@@ -306,7 +321,7 @@ for (const lang of ["zh", "en"] as const) {
       expect(await gained(page, request, before)).toEqual({ link: 0, text: 1, file: 0, entries: 1, stored: 0 });
     });
 
-    /** Signing out is refused three ways, each said in its sentence and none of them signs the device out. Then it works. */
+    /** Signing out fails four ways, each said in its sentence and none of them signs the device out. Then it works. */
     async function signOutSays(page: Page, button: Locator, alert: Locator) {
       const out = /\/v1\/devices\/me$/;
       const cred = await credentialOf(page);
@@ -327,7 +342,7 @@ for (const lang of ["zh", "en"] as const) {
       expect(await credentialOf(page)).toBe("");
     }
 
-    test("6. signing out on a device without the manage tier: a gateway's HTML 502, no answer, and the core's own sentence", async ({ page, request }) => {
+    test("6. signing out on a device without the manage tier: a gateway's HTML 502, no answer, the core's own sentence for a refusal, and the core's own failure", async ({ page, request }) => {
       await signIn(page);
       const lowered = await request.post("/__test/set-tier", { data: { tier: "read" }, headers: { Authorization: `Bearer ${await credentialOf(page)}` } });
       expect(lowered.ok()).toBe(true);
@@ -337,14 +352,14 @@ for (const lang of ["zh", "en"] as const) {
       await signOutSays(page, page.getByTestId("sign-out"), view.locator('[role="alert"]'));
     });
 
-    test("7. signing out in Assistants' account section: a gateway's HTML 502, no answer, and the core's own sentence", async ({ page }) => {
+    test("7. signing out in Assistants' account section: a gateway's HTML 502, no answer, the core's own sentence for a refusal, and the core's own failure", async ({ page }) => {
       await signIn(page, "/assistants/account");
       const part = page.getByTestId("account").locator('[data-part="session"]');
       await expect(part).toBeVisible();
       await signOutSays(page, part.locator("button"), part.locator('[role="alert"]'));
     });
 
-    test("8. the device list, changing a permission and revoking: a gateway's HTML 502, no answer, and the core's own sentence", async ({ page }) => {
+    test("8. the device list, changing a permission and revoking: a gateway's HTML 502, no answer, the core's own sentence for a refusal, and the core's own failure", async ({ page }) => {
       await signIn(page, "/assistants/devices");
       const row = page.locator('[data-device="dev_ext"]');
       const alert = row.locator('[role="alert"]');

@@ -36,7 +36,7 @@ test("an item nobody has read yet: the original is open, and it says where the i
   // Nothing to decide yet: no bar of actions.
   await expect(page.locator(".actionbar")).toHaveCount(0);
   await page.goto("/item/it_saved");
-  await expect(page.getByTestId("item-stage")).toHaveText("刚存入，等分派");
+  await expect(page.getByTestId("item-stage")).toHaveText("已收到，正在处理");
   await expect(page.locator(".actionbar")).toHaveCount(0);
 });
 
@@ -106,7 +106,8 @@ test("the daily screens carry no paragraph of instructions: the calendar page ha
 
 test("controls are as big as the tokens say, buttons are pills, cards are rounded by the scale, and nothing uses the old 6px", async ({ page }) => {
   await signIn(page);
-  await expect(page.locator(".card.analysis").first()).toBeVisible();
+  // Today's cards are the small ones of web#245 (three lines each); a card that holds a whole analysis is on the daily digest.
+  await expect(page.locator("a.tcard").first()).toBeVisible();
   const sizes = await page.evaluate(() => {
     const px = (v: string) => parseFloat(v);
     const get = (sel: string) => {
@@ -114,10 +115,16 @@ test("controls are as big as the tokens say, buttons are pills, cards are rounde
       const cs = getComputedStyle(el);
       return { h: el.getBoundingClientRect().height, radius: px(cs.borderTopLeftRadius) };
     };
-    return { paste: get('[data-testid="inbox-paste"]'), card: get(".card.analysis"), type: get('[data-testid="inbox-open"]') };
+    return { paste: get('[data-testid="inbox-paste"]'), card: get("a.tcard"), type: get('[data-testid="inbox-open"]') };
   });
   expect(sizes.paste.h).toBeGreaterThanOrEqual(44);
   expect(sizes.paste.radius).toBeGreaterThanOrEqual(sizes.paste.h / 2 - 1);
   expect(sizes.type.h).toBeGreaterThanOrEqual(44);
-  expect(sizes.card.radius).toBe(20);
+  // The scale has two steps for a block: 14 for a small one, which a card of Today's list is since web#245, and 20
+  // for a card, which the daily digest's cards still are. Neither is the old 6.
+  expect(sizes.card.radius).toBe(14);
+  await page.goto("/digest");
+  const worth = page.locator('[data-part="worth"] .card').first();
+  await expect(worth).toBeVisible();
+  expect(await worth.evaluate((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius))).toBe(20);
 });

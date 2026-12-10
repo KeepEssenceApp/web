@@ -2,7 +2,8 @@
 // the app's own calls, and what came back there was shown as it was: 「已存入。 没存入：server_error」. Four groups, each in
 // Chinese and in English, read off the rendered page: a share with an address and a file whose upload goes through; the
 // same share with the upload answering 503; the inbox with a file only and the upload answering 503; and the request for
-// the upload address turned down, whose reason is the core's and stays. Then the upload that gets no answer at all.
+// the upload address failing in the core (500, with the core's sentence), whose reason is the interface's own sentence
+// and not the one that came (web#212). Then the upload that gets no answer at all.
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { FAKE, credentialOf, openInbox, reset, signIn, state } from "./helpers";
 
@@ -14,14 +15,15 @@ const WORDS = {
     saved: "已存入。",
     upload: "没存入：文件没传上去",
     offline: "没存入：连不上，请稍后再试。",
-    // The fake core's own sentence for a request it fails (`ERRORS.server_error` in dev/fake-core.mjs).
-    core: "没存入：核心出了问题。",
+    // The fake core fails a request with its own sentence, as the real one does (`ERRORS.server_error` in
+    // dev/fake-core.mjs: 「核心出了问题。」). The page says the interface's sentence for a 500 and not that one (web#212).
+    core: "没存入：出错了，请稍后再试。",
   },
   en: {
     saved: "Saved.",
     upload: "Not saved: The file could not be uploaded",
     offline: "Not saved: No connection. Try again later.",
-    core: "Not saved: Something went wrong in the core.",
+    core: "Not saved: Something went wrong. Try again later.",
   },
 } as const;
 
@@ -105,7 +107,7 @@ async function uploadIsCut(page: Page) {
   });
   return tried;
 }
-/** The core turns down the request for an upload address, once, with its own sentence. */
+/** The core fails on the request for an upload address, once: a 500 with its own sentence. */
 const refuseAddress = async (request: APIRequestContext) =>
   expect((await request.post("/__test/fail-next", { data: { method: "POST", path: "^/v1/assets$" } })).ok()).toBe(true);
 
@@ -165,7 +167,7 @@ for (const lang of ["zh", "en"] as const) {
       expect(await gained(page, request, before)).toEqual({ link: 0, file: 1, entries: 1, stored: 1 });
     });
 
-    test("4. the request for the upload address is turned down: the core's own reason stays, in a share and in the inbox", async ({ page, request }) => {
+    test("4. the request for the upload address fails in the core, which says so in its own sentence (500): not saved, with the interface's reason and not the core's, in a share and in the inbox", async ({ page, request }) => {
       await signIn(page);
       const before = await held(page, request);
       // No upload is to be tried at all: the page never got an address.

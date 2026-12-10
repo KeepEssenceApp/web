@@ -7,6 +7,9 @@
 // core's answer, the page does not know that the save failed, and says that instead of "not saved" with a reason. The
 // core's own refusal of it is still "not saved" with the reason, by the rules above. (`tests/save-retry.test.ts` has the
 // rest of web#49.)
+// web#212: an answer with a status of 500 or more shows the interface's sentence whatever sentence came in it. So the
+// answers here that carry a sentence to be shown, or a message that only its text rules out, are a refusal of the
+// core's, a 4xx: under a 5xx they would come out right without being read at all.
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { read, walk } from "./helpers";
 
@@ -22,8 +25,12 @@ const rule = (key: string): Text => {
 const SAVED = rule("saved");
 const FAILED = rule("failed");
 
-/** The reason the stand-in core gives with a failure it answers itself: its own sentence, in the language asked for. */
-const CORE: Text = { zh: "服务暂不可用。", en: "Service unavailable." };
+/** The reason the stand-in core gives with a request it turns down itself: its own sentence, in the language asked for. */
+const CORE: Text = { zh: "请求太多，请稍后再试。", en: "Too many requests. Try again later." };
+/** The status and the code that sentence comes under. Any request can meet it, and the app does nothing of its own on it. */
+const REFUSED = { status: 429, code: "rate_limited" } as const;
+/** What the core answers when it fails itself, word for word (core `src/errors.ts`, under 500 `server_error`). A sentence, and never shown (web#212). */
+const CORE_FAILED: Text = { zh: "核心出了问题。", en: "Something went wrong in the core." };
 /** What the pages are to show, written out so that a reader sees the sentences themselves. */
 const WORDS = {
   zh: { saved: "已存入。", plain: "出错了，请稍后再试。", offline: "连不上，请稍后再试。", core: CORE.zh, notSaved: (reason: string) => `没存入：${reason}`, unsure: "不确定有没有存入，再存一次不会重复。" },
@@ -38,8 +45,10 @@ const html = (status: number, title: string): Answer => ({ status, type: "text/h
 const envelope = (status: number, error: unknown): Answer => ({ status, type: "application/json", body: JSON.stringify(error === undefined ? {} : { error }) });
 /** A gateway in front of the core answers with a page of its own. */
 const HTML_502 = html(502, "Bad Gateway");
-/** The core answers with its envelope and its own sentence, in the language asked for. */
-const JSON_502: Answer = { status: 502, type: "application/json", body: (asked) => JSON.stringify({ error: { code: "server_error", message: CORE[asked] } }) };
+/** The core turns the request down with its envelope and its own sentence, in the language asked for. */
+const JSON_429: Answer = { status: REFUSED.status, type: "application/json", body: (asked) => JSON.stringify({ error: { code: REFUSED.code, message: CORE[asked] } }) };
+/** The core fails itself: its envelope under this status, with the sentence the real core gives, in the language asked for. */
+const coreFails = (status: number): Answer => ({ status, type: "application/json", body: (asked) => JSON.stringify({ error: { code: "server_error", message: CORE_FAILED[asked] } }) });
 
 /** Where a save can fail on a call that goes through `api` (the upload of the bytes in between is web#42's). */
 type Point = "text item" | "upload address" | "complete upload" | "file item";
@@ -142,12 +151,12 @@ const SHARE_CALLS: Record<Exclude<Point, "text item">, string[]> = {
 
 /** Answers of the core's own, its envelope with a code, that carry no sentence. Each one must come out as the one plain sentence. */
 const CORE_NO_SENTENCE: [string, Answer][] = [
-  ["the core's envelope with a code and no message", envelope(502, { code: "server_error" })],
-  ["the core's envelope with an empty message", envelope(502, { code: "server_error", message: "" })],
-  ["the core's envelope with a blank message", envelope(502, { code: "server_error", message: " \n\t" })],
-  ["the core's envelope with a message that is not text", envelope(502, { code: "server_error", message: { zh: "服务暂不可用。", en: "Service unavailable." } })],
-  ["the core's envelope with a message that is a number", envelope(502, { code: "server_error", message: 502 })],
-  ["the core's envelope with a null message", envelope(502, { code: "server_error", message: null })],
+  ["the core's envelope with a code and no message", envelope(REFUSED.status, { code: REFUSED.code })],
+  ["the core's envelope with an empty message", envelope(REFUSED.status, { code: REFUSED.code, message: "" })],
+  ["the core's envelope with a blank message", envelope(REFUSED.status, { code: REFUSED.code, message: " \n\t" })],
+  ["the core's envelope with a message that is not text", envelope(REFUSED.status, { code: REFUSED.code, message: CORE })],
+  ["the core's envelope with a message that is a number", envelope(REFUSED.status, { code: REFUSED.code, message: REFUSED.status })],
+  ["the core's envelope with a null message", envelope(REFUSED.status, { code: REFUSED.code, message: null })],
 ];
 /** Answers that are not the core's, or cannot be read as the core's. They carry no sentence either. */
 const NOT_THE_CORES: [string, Answer][] = [
@@ -174,24 +183,25 @@ const NO_SENTENCE: [string, Answer][] = [...CORE_NO_SENTENCE, ...NOT_THE_CORES];
 /**
  * What can come in `error.message` and is only the machinery's own text (ruled in web#46, comment 7249931287): the
  * answer's own code or another bare code, an HTTP status on its own, an exception's or the browser's own words. Each
- * one must come out as the one plain sentence, with nothing of it left. `code` is the envelope's, `server_error` when
- * not given.
+ * one must come out as the one plain sentence, with nothing of it left. `code` is the envelope's, the refusal's
+ * (`rate_limited`) when not given. The envelope comes under the refusal's status, a 4xx, whatever number the message
+ * names: only there is the message read (web#212).
  */
 const ONLY_MACHINERY: [string, { message: string; code?: string }][] = [
   // The six the ruling names.
-  ["the answer's own code", { message: "server_error" }],
+  ["the answer's own code", { message: "rate_limited" }],
   ["a status as a bare number", { message: "502" }],
   ["a status after the word HTTP", { message: "HTTP 502" }],
   ["an exception with the browser's words for a failed request", { message: "TypeError: Failed to fetch" }],
   ["an exception for a body that is not JSON", { message: "SyntaxError: Unexpected token '<'" }],
   ["the browser's words for a failed request, alone", { message: "Failed to fetch" }],
   // An internal code.
-  ["the answer's own code in other letters", { message: "Server_Error" }],
+  ["the answer's own code in other letters", { message: "Rate_Limited" }],
   ["the answer's own code when it is not one word", { message: "Quota Exceeded", code: "quota exceeded" }],
-  ["a code other than the answer's own", { message: "rate_limited" }],
+  ["a code other than the answer's own", { message: "server_error" }],
   ["a dotted key", { message: "save_messages.failed" }],
   ["a code in capitals", { message: "ECONNRESET" }],
-  ["a code with space around it", { message: "  server_error\n" }],
+  ["a code with space around it", { message: "  rate_limited\n" }],
   ["the word an error turns into as text", { message: "Error" }],
   ["an exception's name alone", { message: "TypeError" }],
   // An HTTP status on its own.
@@ -230,9 +240,9 @@ const SENTENCES: string[] = [
   "Files over 100 MB can't be saved.",
   // Short ones: Chinese is written without spaces, and one word with its full stop is a sentence.
   "没有这个东西。",
-  "请求太多，请稍后再试。",
+  "服务暂不可用。",
   "Unauthorized.",
-  "Too many requests. Try again later.",
+  "Service unavailable.",
   // A figure first.
   "100 MB 以内的文件才能存入。",
   "502 is what the gateway answered. Try again later.",
@@ -275,13 +285,16 @@ describe.each(["zh", "en"] as const)("web#46 in %s", (lang) => {
     plain(w.notSaved(w.plain), lang);
   });
 
-  // The four places a save fails through `api`, each with a gateway's page and with the core's own sentence. A request
-  // before the save itself (the upload address, the complete upload) says "not saved" with the reason either way. The
-  // save itself (the text item, the file item) says so only when the refusal is the core's: a gateway's page in its
-  // place leaves it not known whether the save went through (web#49), in the inbox and in a share alike.
+  // The four places a save fails through `api`, each with a gateway's page, with the core's own sentence for a request
+  // it turns down, and with the core's own sentence for a failure of its own (web#212: that one is not shown, the
+  // reason is the interface's). A request before the save itself (the upload address, the complete upload) says "not
+  // saved" with the reason every time. The save itself (the text item, the file item) says so only when the answer is
+  // the core's: a gateway's page in its place leaves it not known whether the save went through (web#49), in the inbox
+  // and in a share alike.
   describe.each([
     ["a gateway's HTML 502", HTML_502, w.plain, w.unsure],
-    ["the core's JSON 502 with its own sentence", JSON_502, w.core, w.notSaved(w.core)],
+    ["the core's JSON 429 with its own sentence", JSON_429, w.core, w.notSaved(w.core)],
+    ["the core's JSON 500 with the sentence it has for a failure of its own", coreFails(500), w.plain, w.notSaved(w.plain)],
   ] as const)("%s", (_name, answer, reason, atTheSave) => {
     it("1. the inbox, text: creating the item fails. What is known of it is said, and the stand-in saved nothing", async () => {
       core.fail = { point: "text item", answer };
@@ -363,7 +376,7 @@ describe.each(["zh", "en"] as const)("web#46 in %s", (lang) => {
     core.fail = { point: "text item", answer: envelope(413, { code: "too_large", message: said }) };
     expect(await inbox()).toEqual({ ok: false, sentence: w.notSaved(said) });
     // What surrounds a sentence in the envelope is not part of it.
-    core.fail = { point: "text item", answer: envelope(502, { code: "server_error", message: `  ${CORE[lang]}\n` }) };
+    core.fail = { point: "text item", answer: envelope(REFUSED.status, { code: REFUSED.code, message: `  ${CORE[lang]}\n` }) };
     expect(await inbox()).toEqual({ ok: false, sentence: w.notSaved(w.core) });
   });
 
@@ -395,8 +408,16 @@ describe.each(["zh", "en"] as const)("web#46 in %s", (lang) => {
       expect(text).toBe(w.plain);
       plain(text, lang);
     });
-    it("the core's JSON 502 with its own sentence: that sentence", async () => {
-      expect(await failure(JSON_502)).toBe(w.core);
+    it("the core's JSON 429 with its own sentence: that sentence", async () => {
+      expect(await failure(JSON_429)).toBe(w.core);
+    });
+    // web#212. The stand-in answers what the real core answers, sentence and all: what is pinned is that a sentence
+    // that came is not shown, in either language.
+    it.each([500, 502, 503])("the core's JSON %i with the sentence it has for a failure of its own: the one plain sentence, and nothing of what came", async (status) => {
+      const text = await failure(coreFails(status));
+      expect(text).toBe(w.plain);
+      expect(text).not.toContain(CORE_FAILED[lang]);
+      plain(text, lang);
     });
     it("no answer at all: the sentence for no connection", async () => {
       const text = await failure("drop");
@@ -406,9 +427,10 @@ describe.each(["zh", "en"] as const)("web#46 in %s", (lang) => {
   });
 
   // The two paths QA probed (7249915344): asking for a sign-in code, worded by `errText`, and the inbox's text item,
-  // worded by `saveText`. The core's JSON 502 each time; only what is in `error.message` differs.
-  const signInCode = async (error: unknown) => {
-    core.fail = { point: "any", answer: envelope(502, error) };
+  // worded by `saveText`. The core's JSON under the refusal's status each time (QA probed with 502, where a message is
+  // no longer read: web#212); only what is in `error.message` differs. `status` is given where a case is about it.
+  const signInCode = async (error: unknown, status: number = REFUSED.status) => {
+    core.fail = { point: "any", answer: envelope(status, error) };
     const err = await app.api.requestLoginCode("reader@example.com").then(
       () => undefined,
       (e: unknown) => e,
@@ -417,8 +439,8 @@ describe.each(["zh", "en"] as const)("web#46 in %s", (lang) => {
     expect(core.calls).toEqual(["POST /v1/auth/email-codes"]);
     return lib.errText(err);
   };
-  const inboxText = async (error: unknown) => {
-    core.fail = { point: "text item", answer: envelope(502, error) };
+  const inboxText = async (error: unknown, status: number = REFUSED.status) => {
+    core.fail = { point: "text item", answer: envelope(status, error) };
     const out = await inbox();
     expect(out.ok).toBe(false);
     expect(core.saved).toEqual([]);
@@ -426,7 +448,7 @@ describe.each(["zh", "en"] as const)("web#46 in %s", (lang) => {
     return out.sentence;
   };
 
-  describe.each(ONLY_MACHINERY)("a message that is only %s", (_name, { message, code = "server_error" }) => {
+  describe.each(ONLY_MACHINERY)("a message that is only %s", (_name, { message, code = REFUSED.code }) => {
     it("asking for a sign-in code: the one plain sentence, and nothing of the message", async () => {
       const text = await signInCode({ code, message });
       expect(text).toBe(w.plain);
@@ -443,25 +465,44 @@ describe.each(["zh", "en"] as const)("web#46 in %s", (lang) => {
 
   describe.each(SENTENCES)("the core's sentence %s", (said) => {
     it("asking for a sign-in code: shown exactly as it came", async () => {
-      expect(await signInCode({ code: "server_error", message: said })).toBe(said);
+      expect(await signInCode({ code: REFUSED.code, message: said })).toBe(said);
     });
     it("the inbox, text: the reason exactly as it came", async () => {
-      expect(await inboxText({ code: "server_error", message: said })).toBe(w.notSaved(said));
+      expect(await inboxText({ code: REFUSED.code, message: said })).toBe(w.notSaved(said));
+    });
+  });
+
+  // web#212: the same sentences under 500, 502 and 503, each one something a reader could use. None is shown on either
+  // path: the status decides, and what came with it is not read.
+  describe.each([500, 502, 503])("web#212: the core's sentence under %i", (status) => {
+    it("asking for a sign-in code: the one plain sentence, whatever the sentence", async () => {
+      for (const said of [CORE_FAILED[lang], ...SENTENCES]) {
+        core = { fail: null, calls: [], saved: [] };
+        expect(await signInCode({ code: "server_error", message: said }, status), said).toBe(w.plain);
+      }
+    });
+    it("the inbox, text: not saved with the one plain sentence as the reason, whatever the sentence", async () => {
+      for (const said of [CORE_FAILED[lang], ...SENTENCES]) {
+        core = { fail: null, calls: [], saved: [] };
+        const sentence = await inboxText({ code: "server_error", message: said }, status);
+        expect(sentence, said).toBe(w.notSaved(w.plain));
+        plain(sentence, lang);
+      }
     });
   });
 
   it("a message of nothing but space is still no sentence, on both paths", async () => {
     for (const message of ["", " ", " \n\t", "　 "]) {
       core = { fail: null, calls: [], saved: [] };
-      expect(await signInCode({ code: "server_error", message })).toBe(w.plain);
+      expect(await signInCode({ code: REFUSED.code, message })).toBe(w.plain);
       core = { fail: null, calls: [], saved: [] };
-      expect(await inboxText({ code: "server_error", message })).toBe(w.notSaved(w.plain));
+      expect(await inboxText({ code: REFUSED.code, message })).toBe(w.notSaved(w.plain));
     }
   });
 
   it("a share whose file meets a message that is only a code, a status or an exception: the link's receipt stays", async () => {
-    for (const [, { message, code = "server_error" }] of ONLY_MACHINERY) {
-      core = { fail: { point: "upload address", answer: envelope(502, { code, message }) }, calls: [], saved: [] };
+    for (const [, { message, code = REFUSED.code }] of ONLY_MACHINERY) {
+      core = { fail: { point: "upload address", answer: envelope(REFUSED.status, { code, message }) }, calls: [], saved: [] };
       const out = await share();
       expect(out).toEqual({ ok: false, sentence: `${w.saved} ${w.notSaved(w.plain)}` });
       expect(core.saved).toEqual(["link"]);
@@ -495,16 +536,34 @@ describe.each(["zh", "en"] as const)("web#46 in %s", (lang) => {
     plain(text, lang);
   });
 
-  it("an answer of the core's is read by what it says, not by its status or its code", () => {
+  it("an answer of the core's under a 4xx is read by what it says, not by its status or its code", () => {
     expect(lib.errText(new app.ApiError(404, "not_found", ""))).toBe(w.plain);
     expect(lib.errText(new app.ApiError(409, "conflict", "   "))).toBe(w.plain);
     expect(lib.errText(new app.ApiError(409, "conflict", CORE[lang]))).toBe(w.core);
     expect(lib.errText(new app.ApiError(0, "offline", ""))).toBe(w.offline);
     // The last word is `errText`'s, whoever made the error: a message that is only the machinery's text is no sentence.
-    for (const [, { message, code = "server_error" }] of ONLY_MACHINERY) expect(lib.errText(new app.ApiError(502, code, message)), message).toBe(w.plain);
-    for (const said of SENTENCES) expect(lib.errText(new app.ApiError(502, "server_error", said)), said).toBe(said);
+    for (const [, { message, code = REFUSED.code }] of ONLY_MACHINERY) expect(lib.errText(new app.ApiError(REFUSED.status, code, message)), message).toBe(w.plain);
+    for (const said of SENTENCES) expect(lib.errText(new app.ApiError(REFUSED.status, REFUSED.code, said)), said).toBe(said);
+    // Every 4xx alike, up to the last one, whatever its code, and the code the real core gives a 500 changes nothing.
+    for (const status of [400, 401, 403, 404, 409, 413, 422, 429, 499]) {
+      for (const said of [CORE_FAILED[lang], ...SENTENCES]) expect(lib.errText(new app.ApiError(status, "server_error", said)), `${status} ${said}`).toBe(said);
+    }
     // No answer is no connection even when words came with it.
     expect(lib.errText(new app.ApiError(0, "offline", CORE[lang]))).toBe(w.offline);
+    expect(lib.errText(new app.ApiError(0, "offline", CORE_FAILED[lang]))).toBe(w.offline);
+  });
+
+  it("web#212: an answer with a status of 500 or more is read by its status alone, whatever it says and whoever made the error", () => {
+    for (const status of [500, 501, 502, 503, 504, 507, 599]) {
+      // A sentence, the core's own for a failure or any other, stated by the core or not, under any code.
+      for (const said of [CORE_FAILED[lang], CORE_FAILED[lang === "zh" ? "en" : "zh"], CORE[lang], ...SENTENCES]) {
+        expect(lib.errText(new app.ApiError(status, "server_error", said, true)), `${status} ${said}`).toBe(w.plain);
+        expect(lib.errText(new app.ApiError(status, REFUSED.code, said)), `${status} ${said}`).toBe(w.plain);
+      }
+      // No sentence, or only the machinery's text: the same sentence as before.
+      expect(lib.errText(new app.ApiError(status, "server_error", "")), `${status}`).toBe(w.plain);
+      for (const [, { message, code = "server_error" }] of ONLY_MACHINERY) expect(lib.errText(new app.ApiError(status, code, message)), `${status} ${message}`).toBe(w.plain);
+    }
   });
 });
 

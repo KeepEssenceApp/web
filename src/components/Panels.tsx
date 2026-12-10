@@ -7,24 +7,28 @@ import { listOf } from "../front";
 import { dayName, monthName, t } from "../i18n";
 import { useLoad, useTodayReading } from "../lib";
 import { go } from "../router";
+import { enterCalendar, toCalendar } from "../today-back";
 import { openDigest, refresh } from "../session";
+import { todayGroups } from "../today-groups";
 import { useStore } from "../store";
 import type { Calendar, QueueEntry } from "../types";
 import { calendarHref, type CalendarFrom } from "../calendar-link";
+import { rowUnreadable } from "../unreadable";
 import { CalendarCounts, CalendarDots } from "./CalendarDots";
-import { Loading, State, Stats, type DotKind } from "./ui";
+import { Loading, State, Stats, Unreadable, type DotKind } from "./ui";
 
 /**
  * The card opens the month. Pressed on one of its days, it opens the month with that day
- * chosen (QA #73); a narrow screen has no day panel and shows the month.
+ * chosen (QA #73); a narrow screen has no day panel and shows the month. Either way the calendar's entry is made by
+ * `toCalendar`: beside Today it says that Today is the entry before it (web#237).
  */
 const openDay = (from: CalendarFrom) => (ev: MouseEvent) => {
   if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
   const day = (ev.target as HTMLElement | null)?.closest<HTMLElement>("[data-day]")?.dataset.day;
-  if (!day) return;
+  if (!day) return enterCalendar(ev);
   ev.preventDefault();
   ev.stopPropagation();
-  go(calendarHref(from, { day }));
+  toCalendar(calendarHref(from, { day }));
 };
 
 /** The month as a card: one dot a day and the month's numbers. Pressing it opens the month. */
@@ -79,8 +83,8 @@ export function TodayRest() {
   const items = useLoad(async () => (tick === opened.current ? undefined : listOf(tick)) ?? api.today(), [tick]);
   if (!status?.data || !cal?.data || !items.data) return <div class="page"><Loading error={status?.error ?? cal?.error ?? items.error} /></div>;
   const s = status.data;
-  const analysed = items.data.filter((i) => i.analysis);
-  const handled = analysed.filter((i) => i.signal || i.in_queue);
+  // The same sieve as the list beside this column: what could not be read is not among the analyses to read.
+  const { analyses, handled } = todayGroups(items.data);
   return (
     <div class="page panel-rest" data-testid="panel-rest">
       <section aria-label={t("nav.today")}>
@@ -90,7 +94,7 @@ export function TodayRest() {
           cells={[
             { id: "saved_today", n: s.saved_today, label: t("rest.saved_today") },
             { id: "waiting", n: s.waiting, label: t("rest.waiting") },
-            { id: "analyses", n: analysed.length - handled.length, label: t("rest.analyses") },
+            { id: "analyses", n: analyses.length, label: t("rest.analyses") },
             { id: "handled", n: handled.length, label: t("rest.handled") },
           ]}
         />
@@ -135,6 +139,8 @@ export function NotesRest() {
                     <b class="title-clip" title={queueTitle(e)}>{queueTitle(e)}</b>
                     <span class="small quiet">
                       <State dot={QUEUE_DOT[e.deep_read]}>{t(`queue.${e.deep_read}`)}</State>
+                      {/* One run of small text: the mark follows the state the way a row's facts follow each other. */}
+                      {rowUnreadable(e) && <>{" · "}<Unreadable /></>}
                     </span>
                   </a>
                 </li>

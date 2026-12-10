@@ -29,7 +29,8 @@ async function overflow(page: Page): Promise<string[]> {
       if (cs.display === "none" || cs.visibility === "hidden" || cs.position === "fixed") continue;
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
-      // Inside something that scrolls on its own (the tabs, a code block) it may be wider; the scroller itself may not.
+      // Inside something that scrolls on its own (a code block) it may be wider; the scroller itself may not.
+      // The settings' tabs are no such thing since web#190: they wrap, and are measured here like everything else.
       let scroller = false;
       for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
         const o = getComputedStyle(p).overflowX;
@@ -72,7 +73,7 @@ for (const width of WIDTHS) {
     await page.locator("details.original > summary").click();
     expect(await overflow(page), `the item with its original open at ${width}px`).toEqual([]);
     await page.goto("/");
-    await expect(page.locator(".card").first()).toBeVisible();
+    await expect(page.locator("li.today-row").first()).toBeVisible();
     await page.getByTestId("inbox-open").click();
     await expect(page.getByTestId("inbox-sheet")).toBeVisible();
     expect(await overflow(page), `the box open at ${width}px`).toEqual([]);

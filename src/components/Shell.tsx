@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { t, type Key } from "../i18n";
 import { accountEmail, canManage, digestUnread, session } from "../session";
 import { useStore } from "../store";
+import { NotifyStrip } from "./NotifyStrip";
 import { StatusBar } from "./StatusBar";
 import { Logo } from "./ui";
 import todayIcon from "../icons/tabbar/today.svg?raw";
@@ -59,8 +60,13 @@ export function HelpLinks({ place }: { place: "rail" | "today" }) {
 /**
  * Four entries in a fixed order: a left rail on wide screens, a bottom bar on phones.
  * `current` is null on a page that belongs to none of them; `account` marks the Account page.
+ * The strip that says notifications stopped on this device hangs here, above whatever page is shown, with one
+ * exception (`strip` false): Notifications in settings. That page says the same sentence itself, with the same
+ * button, so the strip is not drawn there at all (it is not in the page, and takes no height): a screen has the
+ * sentence once and the button once. Not drawn is all it is: nothing is written down and nothing is closed, and on
+ * the next page the strip is whatever it would have been.
  */
-export function Shell({ current, account = false, children }: { current: Entry | null; account?: boolean; children: ComponentChildren }) {
+export function Shell({ current, account = false, strip = true, children }: { current: Entry | null; account?: boolean; strip?: boolean; children: ComponentChildren }) {
   const unread = useStore(digestUnread);
   // A device without the manage tier has no Assistants entry at all.
   const entries = ENTRIES.filter((e) => e.id !== "assistants" || canManage());
@@ -82,7 +88,10 @@ export function Shell({ current, account = false, children }: { current: Entry |
         <AccountLink place="rail" current={account} />
         <HelpLinks place="rail" />
       </nav>
-      <main class="main">{children}</main>
+      <main class="main">
+        {strip && <NotifyStrip />}
+        {children}
+      </main>
     </div>
   );
 }

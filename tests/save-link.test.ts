@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveLinkEn, saveLinkZh } from "../src/i18n/save-link";
 import { notePressed, pressedBefore, showsCard, stillToSay } from "../src/install-entry";
 import { noteSaved, noteSavedByPage, savedOnce, unsaidSince } from "../src/install-saved";
-import { answered, byShortcut, cameEmpty, copiedOf, entryOf, fromClipboard, HOLD_AFTER, hostOf, lastSent, LEAVE_AFTER, leaveByItself, markOf, markSent, nameOf, OWN_HOSTS, ownAddress, ownPage, readLink, readRecord, recordFor, RECORD_KEY, released, savedBack, SENT_KEY, sentOrHeld, shownAddress, TEXT_MAX, textCut, TOUCHES, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
+import { answered, byShortcut, cameEmpty, copiedOf, entryOf, fromClipboard, HOLD_AFTER, hostOf, lastSent, LEAVE_AFTER, leaveByItself, markOf, markSent, nameOf, OWN_HOSTS, ownAddress, ownPage, readLink, readRecord, recordFor, RECORD_KEY, released, resultOf, savedBack, SENT_KEY, sentOrHeld, shownAddress, TEXT_MAX, textCut, TOUCHES, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
 import { read } from "./helpers";
 
 const e = encodeURIComponent;
@@ -564,6 +564,59 @@ describe("save by link: what was read from the clipboard is said to be copied", 
   });
 });
 
+// "Go back" only closes this page. It is offered for what was shared from a page being read, which is what comes with
+// a title; for the rest the page says it can be closed.
+describe("save by link: a result says whether what was saved came with a title", () => {
+  const key = () => "k";
+  const saved = { status: "saved" as const, item_id: "it_1", message: "已存入。" };
+
+  it("titled follows the title: there with one, absent without, for a link and for a text, saved or saved before", () => {
+    const withTitle = readLink(`#u=${e("https://example.com/a")}&t=${e("A page")}&s=sc`)!;
+    expect(resultOf(recordFor(withTitle, null, key)!, withTitle, saved)).toEqual({ status: "saved", kind: "link", item_id: "it_1", message: "已存入。", name: "A page", url: "https://example.com/a", titled: true });
+    expect(resultOf({}, withTitle, { status: "duplicate", message: "之前存过。" }).titled).toBe(true);
+    expect(resultOf({}, readLink(`#x=${e("a line")}&t=${e("A page")}&s=sc`)!, saved).titled).toBe(true);
+    for (const hash of [`#u=${e("https://example.com/a")}&s=sc`, `#u=${e("https://example.com/a")}&t=&s=sc`, `#u=${e("https://example.com/a")}&t=${e("  ")}&s=sc`, `#x=${e("a line")}&s=sc`]) {
+      const body = readLink(hash)!;
+      expect(resultOf({}, body, saved), hash).not.toHaveProperty("titled");
+      expect(resultOf({}, body, { status: "duplicate", message: "之前存过。" }), hash).not.toHaveProperty("titled");
+    }
+    // The rest of the result is as it was: cut and copied come from the record.
+    expect(resultOf({ cut: true, copied: true }, readLink(`#x=${e("a line")}&s=sc`)!, saved)).toEqual({ status: "saved", kind: "text", cut: true, copied: true, item_id: "it_1", message: "已存入。", name: "a line" });
+  });
+
+  it("what the page pasted itself has no title, so it is not titled", () => {
+    for (const clip of ["https://example.com/pasted", "看看这个 https://example.com/pasted", "只是一句话"]) {
+      const got = fromClipboard(clip, "save-link-sc")!;
+      expect(got.body.title, clip).toBeUndefined();
+      expect(resultOf({ copied: true }, got.body, saved), clip).not.toHaveProperty("titled");
+    }
+  });
+
+  it("a record a tab kept from before has no such field, and is read as not titled", () => {
+    const old = { v: 1, mark: "m", key: "k", result: { status: "saved", kind: "link", item_id: "it_1", message: "已存入。", name: "A page", url: "https://example.com/a" } };
+    const r = readRecord({ getItem: () => JSON.stringify(old), setItem: () => undefined, removeItem: () => undefined })!;
+    expect(r.result!.titled).toBeUndefined();
+  });
+
+  it("it is kept through the tab's storage and the undo, and is there again after Save it back", () => {
+    const body = readLink(`#u=${e("https://example.com/a")}&t=${e("A page")}&s=sc`)!;
+    const r = recordFor(body, null, key)!;
+    const done = answered(r, resultOf(r, body, saved), body);
+    const kept = tab();
+    writeRecord(kept, done);
+    expect(readRecord(kept)!.result!.titled).toBe(true);
+    const undone = answered(done, { ...done.result!, undone: true }, done.body);
+    expect(undone.result!.titled).toBe(true);
+    const back = savedBack(undone, () => "k2")!;
+    expect(resultOf(back, back.body!, { ...saved, item_id: "it_2" }).titled).toBe(true);
+    // Without a title it is absent all the way.
+    const plain = readLink(`#u=${e("https://example.com/a")}&s=sc`)!;
+    const p = recordFor(plain, null, key)!;
+    const again = savedBack(answered(p, { ...resultOf(p, plain, saved), undone: true }, plain), () => "k2")!;
+    expect(resultOf(again, again.body!, saved)).not.toHaveProperty("titled");
+  });
+});
+
 // web#170: someone who installs from Account is not shown the card on Today, so the page the shortcut opens is what
 // sees their first save. Once the core has answered it, this browser keeps that this phone has the shortcut.
 describe("save by link: a save the shortcut handed over says this phone has it", () => {
@@ -708,6 +761,7 @@ describe("save by link: the page and its words", () => {
       undone: "已撤销，这一条没有存。",
       save_back: "存回来",
       back: "回去接着看",
+      stay: "这一页可以关掉了。",
       unsure: "没等到回音，不确定存上没有。再试一次就好，不会存两份。",
       unsupported_way: "去你想存的网页，或选中一段文字，打开分享菜单，往下找「存入 KeepEssence」。",
       unsupported_also: "也可以：去你想存的网页，或选中一段文字，打开分享菜单，往下找「存入 KeepEssence」。",
@@ -727,6 +781,7 @@ describe("save by link: the page and its words", () => {
       undone: "Undone. This wasn’t saved.",
       again: "Try again",
       back: "Go back",
+      stay: "You can close this page.",
       saved_link: "Link saved",
       saved_text: "Text saved",
       saved_link_copied: "Link from the clipboard saved",

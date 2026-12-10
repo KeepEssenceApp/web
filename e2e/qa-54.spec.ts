@@ -43,9 +43,14 @@ test("QA #55: a box emptied without typing is still read, and the list goes back
   const empty = page.getByTestId("notes-empty");
   await page.locator(".find").fill("digest");
   await expect(empty).toHaveText("没有找到笔记。");
-  // The value is set from outside, with no input event, and the box is left.
-  await page.locator(".find").evaluate((el: HTMLInputElement) => (el.value = ""));
-  await page.locator(".find").blur();
+  // The value is set from outside, with no input event, and the box is left: both in one step. The page holds the
+  // box's value and writes "digest" back whenever it draws again, and it draws twice more after the typing (when it
+  // asks, a quarter of a second later, and when the answer is in). The sentence above is there from the first
+  // keystroke, so it waits for neither; as two steps with a draw between them, the box left was not empty (web#238).
+  await page.locator(".find").evaluate((el: HTMLInputElement) => {
+    el.value = "";
+    el.blur();
+  });
   await expect(empty).toHaveText("还没有笔记。");
 });
 
@@ -61,6 +66,10 @@ test("QA #57: today, opened by choice, offers no Close that would change nothing
 
 test("QA #72: the headings on Today keep a space on both sides of every dot", async ({ page }) => {
   await signIn(page, "/");
+  // signIn returns when the code field is gone; the headings are drawn later, when the list of today has answered,
+  // and the read below looks once and does not wait: on a list that answered late it found no heading on a correct
+  // build (internal-qa#133). All of them are drawn in one draw, from that one list: when the first is there, all are.
+  await expect(page.locator(".today h2.label").first()).toBeVisible();
   const heads = await page.locator(".today h2.label").evaluateAll((els) => els.map((e) => e.textContent ?? ""));
   expect(heads.length).toBeGreaterThan(0);
   for (const h of heads) expect(h).not.toMatch(/\S·|·\S/);

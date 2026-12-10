@@ -1,25 +1,37 @@
-import { useRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { api } from "../api";
-import { AnalysisCard, WaitingRow, itemActions } from "../components/Cards";
+import { TodayCards, itemActions, pendingChanges } from "../components/Cards";
 import { calendarHref } from "../calendar-link";
 import { CalendarDots } from "../components/CalendarDots";
 import { Inbox } from "../components/Inbox";
 import { InstallCard } from "../components/InstallEntry";
+import { LastSaveLine } from "../components/LastSaveLine";
+import { TodaySearchBox, TodaySearchButton, useTodaySearch } from "../components/TodaySearch";
 import { AccountLink, HelpLinks, PageHead } from "../components/Shell";
 import { Start } from "./StartPage";
-import { opens } from "../components/Split";
 import { Loading } from "../components/ui";
-import { inToday } from "../destination";
 import { listReadFor } from "../front";
-import { t } from "../i18n";
-import { useFront, useLoad, useWatch } from "../lib";
-import { useDestinations, useShown } from "../shown";
+import { langStore, shared, t } from "../i18n";
+import { WIDE, useFront, useLoad, useMedia, useWatch } from "../lib";
+import { go, useRoute } from "../router";
+import { partOf, usePart, wantedPart } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
-import { refresh } from "../session";
+import { enterCalendar, useLeftAsItWas } from "../today-back";
+import { todayGroups } from "../today-groups";
+import { markOf, todayList, untitledKey, withPending } from "../today-list";
+import { siftToday, type CardWords } from "../today-search";
+import { meta, refresh } from "../session";
 import type { Item } from "../types";
 import { useStore } from "../store";
 
-const newest = (a: { created_at: string }, b: { created_at: string }) => (a.created_at < b.created_at ? 1 : -1);
+/**
+ * More cards than this, and the list is a long one: its rows far from the screen are not laid out until they come
+ * near (`data-long`, `app.css`). Up to here the whole list is laid out as it always was.
+ */
+const LONG_LIST = 100;
+
+/** How often the page is drawn again for the clock alone: "5 min ago" turns into 6. */
+const CLOCK_EVERY_MS = 20_000;
 
 /** `selected` is the item open in the panel beside the list (wide screens). */
 export function Today({ selected }: { selected?: string }) {
@@ -28,7 +40,14 @@ export function Today({ selected }: { selected?: string }) {
   // The list is not read again for those: the read that raised it is the list, and a second read that failed took it away
   // again and showed an error for it (QA on web#140). Every other refresh reads the list, and shows a failure, as before.
   const own = useRef(0);
-  const items = useLoad(api.today, [tick - own.current]);
+  // Which refresh each list that was read is the answer to (see `withPending` below). A list changed by hand keeps the
+  // mark of the one it was made from.
+  const readFor = useRef(new WeakMap<Item[], number>());
+  const readToday = () => {
+    const at = refresh.get();
+    return api.today().then((list) => (readFor.current.set(list, at), list));
+  };
+  const items = useLoad(readToday, [tick - own.current]);
   // The calendar answers for the load it was asked in (`tick`): what an older load found is shown, but it does not
   // decide what the empty list means (QA #44).
   const calLoad = useLoad(async () => ({ tick, calendar: await api.calendar() }), [tick]);
@@ -39,39 +58,104 @@ export function Today({ selected }: { selected?: string }) {
   const savedLoad = useLoad(async () => ({ tick, status: await api.status() }), [tick]);
   const saved: LoadState = savedLoad.data?.tick === tick ? "ready" : savedLoad.error ? "failed" : "pending";
   const savedToday = saved === "ready" ? savedLoad.data!.status.saved_today : 0;
-  // An action shows at once: the card leaves the list before the core has answered.
-  const act = itemActions(items.reload, (id, change) => {
-    if (items.data) items.set(items.data.map((i) => (i.id === id ? { ...i, ...change } : i)));
+  // An action (a swipe) shows at once: the card changes its mark before the core has answered.
+  const actNow = itemActions(items.reload, (id, change) => {
+    if (!items.data) return;
+    const next = items.data.map((i) => (i.id === id ? { ...i, ...change } : i));
+    readFor.current.set(next, readFor.current.get(items.data) ?? -1);
+    items.set(next);
   });
+  // The cards are handed one set of actions for as long as the page stands, so that a card is not drawn again for a
+  // drawing of the page that changes nothing on it (web#247, gate 5). Each one does what this drawing's would do.
+  const acts = useRef(actNow);
+  acts.current = actNow;
+  const act = useMemo(() => {
+    const steady = {} as Record<string, (...given: unknown[]) => unknown>;
+    for (const name of Object.keys(actNow)) steady[name] = (...given) => (acts.current as unknown as typeof steady)[name](...given);
+    return steady as unknown as typeof actNow;
+  }, []);
 
-  const all = items.data ?? [];
-  // Handled ones (not interested, seen, queued) leave Today; they wait in the daily digest's rest.
-  const analyses = all
-    .filter((i) => i.analysis && !i.signal && !i.in_queue)
-    .sort((a, b) => newest({ created_at: a.analysis!.created_at ?? a.created_at }, { created_at: b.analysis!.created_at ?? b.created_at }));
-  const waiting = all.filter((i) => !i.analysis).sort(newest);
-  // What was handled is still here, one line each, until the daily digest takes it into its rest.
-  const handled = all.filter((i) => i.analysis && (i.signal || i.in_queue));
-  // An item of this list that is marked, here or in the panel beside it, is found in that group from then on: the list says
-  // so to whoever marks it, and when the group's name is pressed in the sentence about the mark, the group opens here and
-  // the item's row is brought into view (internal-qa#145). On a wide screen too this is the one place the group is listed
-  // (internal-qa#146): the column beside Today only counts it.
-  useDestinations((id) => inToday(items.data, id));
-  const handledBox = useRef<HTMLDetailsElement>(null);
-  useShown("handled", (id) => handled.some((i) => i.id === id), handledBox, (id) => `[data-handled="${CSS.escape(id)}"]`);
+  // What is pressed in the panel beside the list (a wide screen), or on a card, shows on the card at once, and stays
+  // over whatever the list reads until the list has been read again after the core's answer: a read that was asked
+  // while the write was on its way (the quiet ask) cannot put the old mark back for a moment (web#245, gate 4).
+  const pending = useStore(pendingChanges);
+  const read = items.data;
+  const all = read ? withPending(read, pending, readFor.current.get(read) ?? -1) : [];
+  // The page is one list (web#245): every item of today, newest saved first, each a card of the same size. The
+  // order is the moment of saving alone, so nothing moves when an analysis lands or a card is marked.
+  const list = useMemo(() => todayList(all), [read, pending]);
+  // The search (web#247): the cards that have every word typed, in the same order. It is worked out from the list as
+  // it is now at every drawing, so a list read again (the quiet ask, a save) is sifted by the same words, and the box,
+  // its words and the caret are not touched. With nothing typed it is the list.
+  const search = useTodaySearch();
+  // The words the cards say in a title's place are looked through too, as the cards have them now.
+  const rules = useStore(meta)?.shared_rules;
+  const at = useStore(langStore);
+  const cardWords = useMemo<CardWords>(
+    () => ({
+      untitled: Object.fromEntries((["link", "text", "image", "file"] as const).map((kind) => [kind, shared(rules?.notifications[untitledKey(kind)])])),
+      unavailable: rules?.content_unavailable,
+      video: !!shared(rules?.video?.reading),
+    }),
+    [rules, at],
+  );
+  const shown = useMemo(() => siftToday(list, search.words, cardWords), [list, search.words, cardWords]);
+  const sifting = shown !== list;
+  // The clock: the marks and the times of saving are read against the moment the list is drawn.
+  const [beats, beat] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => beat((n) => n + 1), CLOCK_EVERY_MS);
+    return () => clearInterval(id);
+  }, []);
+  // The moment is taken anew with the clock and with every list, not with a key pressed in the search: a card whose
+  // item and moment are the same is not drawn again.
+  const now = useMemo(() => Date.now(), [beats, list]);
+  // The same sieve as before, for what the page says of an empty list and for what it asks again about: the analyses to
+  // read, what could not be read, what nobody has analysed yet, what was handled. They are not groups on the page any more.
+  const { analyses, unreadable, waiting } = todayGroups(all);
+  // The notification about what could not be read was pressed, and it names no one item (or stands for several): it opens
+  // Today with that part named in the address (`public/sw.js`). The asking is taken from the address, which goes back to
+  // plain Today, so that a reload, or the same notification pressed again, starts from the same place.
+  const route = useRoute();
+  const asked = partOf(route.search);
+  useEffect(() => {
+    if (!asked) return;
+    wantedPart.set({ part: asked, list: items.data });
+    go(route.path, true);
+  }, [asked]);
+  // "Could not be read" has no heading of its own any more: the page goes to the newest card that says it.
+  const listBox = useRef<HTMLUListElement>(null);
+  // The cards the search's words leave out stay on the page, each in its place, marked as left out (`data-out`: no
+  // height, not seen, not read out, not reached by the keyboard). The mark is put on the rows here, after every
+  // drawing of the list and every change of the words, and no card is drawn again for it: with a thousand cards a key
+  // pressed has to show in the list within a tenth of a second on a slow phone (web#247, gate 5). The rows are the
+  // list's items in the list's order (`TodayCards`), which is what this goes by.
+  useLayoutEffect(() => {
+    const rows = listBox.current?.children;
+    if (!rows) return;
+    // Words that are in no card would mark every row at once, and the words gone would unmark every one: the key
+    // that costs the most in a long list. The list itself is marked instead (`data-none`: put away whole, the same
+    // way a row is), and the rows keep whatever marks they had until words that leave some of them are there again.
+    const none = sifting && shown.length === 0;
+    listBox.current!.toggleAttribute("data-none", none);
+    if (none) return;
+    const kept = sifting ? new Set(shown) : null;
+    for (let n = 0; n < rows.length; n++) rows[n].toggleAttribute("data-out", !!kept && !kept.has(list[n]));
+  }, [list, shown]);
+  const firstUnreadable = shown.find((i) => markOf(i) === "unreadable");
+  usePart("unreadable", items.data, !!firstUnreadable, () => listBox.current?.querySelector<HTMLElement>(`[data-item="${CSS.escape(firstUnreadable?.id ?? "")}"]`) ?? null);
   // Once today's daily digest is written, what was saved today is in it and no longer listed
   // here. Say so instead of "nothing saved" (QA #44), and say nothing about it until the calendar has answered.
   const inDigest = calendar === "ready" && !!cal.data?.days.find((d) => d.day === cal.data!.today)?.has_digest;
   const fresh = !!items.data && calendar === "ready" && !!cal.data && all.length === 0 && !inDigest && cal.data.counts.saved === 0 && !cal.data.previous_month;
-  const empty = emptyToday({ analyses: analyses.length, waiting: waiting.length, all: all.length, calendar, inDigest, fresh, saved, savedToday });
+  const empty = emptyToday({ analyses: analyses.length, unreadable: unreadable.length, waiting: waiting.length, all: all.length, calendar, inDigest, fresh, saved, savedToday });
   // "Could not be read" is said for the calendar or for the day's count: trying again asks whichever did not answer.
   const retry = () => {
     if (calendar === "failed") cal.reload();
     if (saved === "failed") savedLoad.reload();
   };
-  const count = (n: number) => ` · ${t("today.n", { n })}`;
-  // While items wait, the list asks again quietly; an analysis that lands moves its item up
-  // into the analyses without a reload (QA #26). The panel and the status bar are told.
+  // While items wait, the list asks again quietly; an analysis that lands shows on its item's card, where the card
+  // stands, without a reload (QA #26). The panel and the status bar are told.
   // An answer after none (the read had failed or kept moving, QA #116) is news too: the column beside Today, which does not
   // ask again by itself, may be showing that failure, and asks again with the rest of the page.
   const landed = (next: Item[], prev: Item[] | undefined) => {
@@ -104,17 +188,53 @@ export function Today({ selected }: { selected?: string }) {
     refresh.set(at);
   };
   useFront(!!items.data && waiting.length === 0, () => items.poll(told));
+  // A phone takes Today off the page for an item: coming back to it, the page is where it stood (`today-back.ts`,
+  // web#230). Nothing on the list opens and shuts any more (web#245). Beside the panel the list stays.
+  const pageBox = useRef<HTMLDivElement>(null);
+  useLeftAsItWas(!useMedia(WIDE), !!items.data, pageBox);
 
   return (
-    <div class="page today">
+    <div class="page today" ref={pageBox}>
       <PageHead title={t("nav.today")} page="today">
+        {/* With nothing on the list there is nothing to look through, and no magnifier; a box that is open stays. */}
+        {(list.length > 0 || search.open) && <TodaySearchButton search={search} />}
         {cal.data && (
-          <a class="today-cal" href={calendarHref("today")} aria-label={t("calendar.open")}>
+          <a class="today-cal" href={calendarHref("today")} aria-label={t("calendar.open")} onClick={enterCalendar}>
             <CalendarDots cal={cal.data} size="faint" />
           </a>
         )}
       </PageHead>
-      {/* On a phone: the way to put saving into its Share menu, until it is closed or done. */}
+      {/* What became of the last save sent from another device: the first line of the page (web#224). */}
+      <LastSaveLine tick={tick} />
+      {/* The search's box: above the list, and it stays at the top of the screen while the list is moved under it. */}
+      <TodaySearchBox search={search} />
+      {/* The list (web#245). With anything in it, it stands above the install card: what was saved last is the first
+          thing under the two lines above, whether or not the card is there. */}
+      {list.length > 0 && (
+        <section aria-label={t("nav.today")} data-part="list">
+          {/* Only handled cards are left: the sentence says so, and the cards are below it, fainter. */}
+          {empty === "all_done" && (
+            <p class="sentence" data-testid="today-empty">
+              {t("today.all_done")}
+            </p>
+          )}
+          {/* While words sift the list, the line says how many they leave, out of how many. */}
+          <h2 class="label" data-testid="today-list-head" aria-live={sifting ? "polite" : undefined}>
+            {sifting ? t("today.search.found", { n: shown.length, total: list.length }) : t("today.list_n", { n: list.length })}
+          </h2>
+          {/* No card has the words: a sentence of its own, not the one of a day with nothing saved. */}
+          {sifting && shown.length === 0 && (
+            <p class="sentence" data-testid="today-search-none">
+              {t("today.search.none")}
+            </p>
+          )}
+          <ul class="today-list" ref={listBox} data-long={list.length > LONG_LIST ? "" : undefined}>
+            <TodayCards list={list} now={now} act={act} selected={selected} />
+          </ul>
+        </section>
+      )}
+      {/* On a phone: the way to put saving into its Share menu, until it is closed or done. Above the sentences of an
+          empty list, as before; below a list that has anything in it. */}
       <InstallCard />
       {!items.data ? (
         <Loading error={items.error} />
@@ -136,60 +256,14 @@ export function Today({ selected }: { selected?: string }) {
               </button>
             </p>
           )}
-          {(empty === "all_done" || empty === "in_digest" || empty === "nothing" || empty === "none_left") && (
+          {(empty === "in_digest" || empty === "nothing" || empty === "none_left") && (
             <p class="sentence" data-testid="today-empty">
-              {empty === "all_done" ? t("today.all_done") : empty === "in_digest" ? (
+              {empty === "in_digest" ? (
                 <>
                   {t("today.in_digest")} <a href="/digest">{t("today.open_digest")}</a>
                 </>
               ) : empty === "none_left" ? t("today.none_left") : t("today.nothing")}
             </p>
-          )}
-          {analyses.length > 0 && (
-            <section aria-label={t("today.analyses")}>
-              <h2 class="label">
-                {/* One run of text, so the space before the dot cannot be lost (QA #72). */}
-                {t("today.analyses") + count(analyses.length)}
-              </h2>
-              <div class="cards">
-                {analyses.map((i) => (
-                  <AnalysisCard key={i.id} item={i} act={act} selected={i.id === selected} />
-                ))}
-              </div>
-            </section>
-          )}
-          {waiting.length > 0 && (
-            <section aria-label={t("today.waiting")}>
-              <h2 class="label">
-                {/* One run of text, so the space before the dot cannot be lost (QA #72). */}
-                {t("today.waiting") + count(waiting.length)}
-              </h2>
-              <ul class="waiting-list">
-                {waiting.map((i) => (
-                  <WaitingRow key={i.id} item={i} selected={i.id === selected} />
-                ))}
-              </ul>
-            </section>
-          )}
-          {handled.length > 0 && (
-            <section data-part="handled">
-              <details class="rest handled" ref={handledBox}>
-                <summary class="label">{t("today.handled_n", { n: handled.length })}</summary>
-                <ul>
-                  {handled.map((i) => (
-                    <li class="rest-line" key={i.id} data-handled={i.id} {...opens(`/item/${i.id}`, i.id === selected)}>
-                      <span class="rest-title">
-                        <a class="title-clip" href={`/item/${i.id}`} title={i.title}>{i.title}</a>
-                      </span>
-                      <span class="quiet small">{i.in_queue ? t("digest.in_queue") : t("action.you_marked", { what: i.signal === "not_interested" ? t("action.not_interested") : t("action.seen") })}</span>
-                      <button class="link" type="button" onClick={() => act.restore(i.id, { signal: i.signal, in_queue: i.in_queue })} title={i.in_queue ? undefined : t("action.restore_hint", { what: i.signal === "not_interested" ? t("action.not_interested") : t("action.seen") })}>
-                        {i.in_queue ? t("queue.remove") : t("action.restore")}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            </section>
           )}
         </>
       )}

@@ -1,4 +1,6 @@
-// The way to install on a phone: one sentence and one large button at the top of Today, and a standing part of Account.
+// The way to install on a phone: one sentence and one large button on Today, and a standing part of Account.
+// Where on Today: at the top while the list is empty; right under the list once anything is in it (web#245: Today is
+// one list, newest saved first, and it stands above this card).
 import { createHash } from "node:crypto";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { FAKE, credentialOf, openInbox, publishedAs, reset, signIn } from "./helpers";
@@ -101,14 +103,22 @@ test.describe("on an iPhone", () => {
   // Everything here is on a device that was told to have the card on Today; what a device that was told nothing has is further down.
   test.beforeEach(({ page }) => entryOut(page));
 
-  test("Today has the card on top: a heading, one sentence and one large button that downloads the file; under it only \"can't install it?\", which opens by itself once the button was pressed", async ({ page }) => {
+  test("Today has the card, right under the list of what was saved: a heading, one sentence and one large button that downloads the file; under it only \"can't install it?\", which opens by itself once the button was pressed", async ({ page }) => {
     await signIn(page);
     await expect(card(page)).toBeVisible();
     await expect(card(page)).toHaveAttribute("data-platform", "iphone");
-    // On top: above the first list.
-    const top = (await card(page).boundingBox())!.y;
+    // Where it stands. Since web#245 Today is one list, and a list with anything in it stands whole above this card:
+    // what was saved last is the first thing on the page, card or no card. (Before, the card was above the analyses
+    // and below the group "just saved", web#139.) The card is the next thing after the list, above the foot of the
+    // page. With an empty list the card is first, as it was: that is a case of web-245.spec.ts.
     await todayShown(page);
-    expect(top).toBeLessThan((await page.locator(".page.today section:not(.install-card)").first().boundingBox())!.y);
+    const todayList = page.locator('.page.today section[data-part="list"]');
+    await expect(todayList.locator("li.today-row").first()).toBeVisible();
+    const top = (await card(page).boundingBox())!.y;
+    const listBox = (await todayList.boundingBox())!;
+    expect(listBox.y + listBox.height).toBeLessThanOrEqual(top);
+    expect(await card(page).evaluate((el) => el.previousElementSibling?.getAttribute("data-part"))).toBe("list");
+    expect(top).toBeLessThan((await page.locator(".page.today .today-foot").boundingBox())!.y);
 
     // What is in view: the heading, the sentence, the button, a small line for someone who has it already, "not now" and "can't install it?". Nothing else.
     await expect(card(page).locator(".install-title")).toHaveText(TITLE);
@@ -259,17 +269,33 @@ test.describe("on an iPhone", () => {
     await shot(page, "account-iphone-manage");
   });
 
-  test("an account that already has a shortcut (on some phone): Today has the whole card all the same, drawn without asking for the device list, and Account has the button; neither says it is installed", async ({ page }) => {
-    // The card does not wait for the device list: Today does not ask for it at all.
-    let asked = 0;
-    page.on("request", (r) => void (new URL(r.url()).pathname === "/v1/devices" && asked++));
-    await withShortcut(page, () => new Date(Date.now() - 180000).toISOString());
+  test("an account that already has a shortcut (on some phone): Today has the whole card all the same, drawn without waiting for the device list, and Account has the button; neither says it is installed", async ({ page }) => {
+    // The card does not wait for the device list. Today asks for that list now, for the line about the last save sent from
+    // another device (web#224), so it is no longer "never asked": here its answer is held back until the card has been
+    // read whole, and none of it has been answered by then.
+    let asked = 0, answered = 0;
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    await page.route("**/v1/devices", async (route) => {
+      asked++;
+      await held;
+      const res = await route.fetch();
+      const body = await res.json();
+      body.devices.push({ id: "dev_sc", name: "iPhone", category: "client", client: "shortcut", tier: "save", created_at: new Date().toISOString(), last_used_at: new Date(Date.now() - 180000).toISOString() });
+      answered++;
+      await route.fulfill({ response: res, json: body });
+    });
     await signIn(page);
     await todayShown(page);
     await expect(card(page).locator(".install-title")).toHaveText(TITLE);
     await expect(card(page).locator(".install-pitch")).toHaveText(PITCH);
     await expect(card(page).getByTestId("install-main")).toHaveText("安装到 iPhone");
-    expect(asked).toBe(0);
+    expect(answered).toBe(0);
+    release();
+    // The list has answered, with the shortcut in it: the card is as it was.
+    await expect.poll(() => answered).toBe(asked);
+    expect(asked).toBeGreaterThan(0);
+    await expect(card(page).getByTestId("install-main")).toHaveText("安装到 iPhone");
     await expect(page.getByTestId("install-moment")).toHaveCount(0);
     await expect(page.locator(".page.today")).not.toContainText("这部手机已经装好");
 
@@ -703,6 +729,90 @@ test.describe("on an iPhone", () => {
       await expect(card(page)).toHaveAttribute("data-step", "try");
     });
   }
+
+  // web#236. Someone at the second step whose Shortcuts app does not have it presses "not installed yet?": what to do when
+  // it cannot be installed is what they are after, so the first step comes back with its fold open, in one press. The
+  // card stays where it was under their finger: the fold is not brought into view as it is after a download.
+  test.describe("back at the first step from the second, by \"not installed yet?\"", () => {
+    // The iPhone's own screen, and one so short that the open fold reaches past its lower edge: there a fold that is
+    // brought into view moves the page.
+    for (const [screen, height] of [["390×844", 844], ["a short screen", 420]] as const) {
+      for (const published of ["the file", "Apple's share link"] as const) {
+        test(`the fold "can't install it?" is open, with what to do in view; the card has not moved and the page was not loaded anew; the install button pressed again and back, it is the second step as before (${screen}, the site published ${published})`, async ({ page }) => {
+          await page.setViewportSize({ width: 390, height });
+          const icloud = published === "Apple's share link";
+          if (icloud) await withIcloud(page);
+          await signIn(page);
+          await page.evaluate(() => void ((window as unknown as { same: number }).same = 1));
+          // Where the site published Apple's link, the download is the one inside the fold: the way of web#236.
+          const install = async () => {
+            if (!icloud) return void (await Promise.all([page.waitForEvent("download"), card(page).getByTestId("install-main").click()]));
+            if (!(await help(page).evaluate((el) => (el as HTMLDetailsElement).open))) await help(page).locator("summary").click();
+            await Promise.all([page.waitForEvent("download"), card(page).getByTestId("install-alt").click()]);
+          };
+          await install();
+          await comeBack(page);
+          await expect(card(page)).toHaveAttribute("data-step", "try");
+          await expect(help(page)).toHaveCount(0);
+          const back = card(page).getByTestId("install-try-back");
+          // On the iPhone's screen the line is pressed as a finger does. On the short one the page stands where the download
+          // left it (the fold was brought into view then), with the line on the screen: the press is handed to the line as
+          // it is, since a press made the usual way here first moves the page to suit itself. That is the state in which a
+          // browser that keeps what is below in place would move the card up by what it grew.
+          if (height === 844) await back.click({ trial: true });
+          else await expect(back).toBeInViewport({ ratio: 1 });
+          const at = () => page.evaluate(() => ({ top: document.querySelector("[data-testid='install-card']")!.getBoundingClientRect().top, scroll: window.scrollY }));
+          const before = await at();
+          if (height === 844) await back.click();
+          else await back.dispatchEvent("click");
+          await expect(card(page)).toHaveAttribute("data-step", "install");
+          // Open at once, with nothing pressed on the first step.
+          await expect(help(page)).toHaveAttribute("open", "");
+          await expect(tapPart(page).locator("p")).toBeVisible();
+          await expect(tapPart(page).locator("p")).toHaveText(icloud ? TAP : TAP_ONLY);
+          await expect(card(page).getByTestId("install-help-empty").locator("p")).toBeVisible();
+          await expect(card(page).getByTestId("install-help-more")).toBeVisible();
+          if (icloud) await expect(card(page).getByTestId("install-alt")).toBeVisible();
+          // The first step's own words, with no way out added to it.
+          await expect(card(page).locator(".install-pitch")).toHaveText(PITCH);
+          await expect(card(page).getByTestId("install-main")).toHaveText("安装到 iPhone");
+          // Two frames on, so that a page that was moved has moved.
+          await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+          const after = await at();
+          expect(Math.abs(after.top - before.top)).toBeLessThan(1);
+          expect(after.scroll).toBe(before.scroll);
+          expect(await page.evaluate(() => (window as unknown as { same?: number }).same)).toBe(1);
+          if (height === 844) await shot(page, `today-iphone-back-from-try${icloud ? "-icloud" : ""}`);
+          // Coming back without pressing the button leaves the first step, the fold still open.
+          await comeBack(page);
+          await expect(card(page)).toHaveAttribute("data-step", "install");
+          await expect(help(page)).toHaveAttribute("open", "");
+          // Pressed again and back: the second step, as it is.
+          await install();
+          await comeBack(page);
+          await expect(card(page)).toHaveAttribute("data-step", "try");
+          await expect(help(page)).toHaveCount(0);
+          await expect(card(page).getByTestId("install-try-back")).toHaveText("快捷指令里还没有它？");
+        });
+      }
+    }
+
+    test("in English: the same fold, open", async ({ page, request }) => {
+      await reset(request, { account_lang: "en" });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await withIcloud(page);
+      await signIn(page);
+      await help(page).locator("summary").click();
+      await Promise.all([page.waitForEvent("download"), card(page).getByTestId("install-alt").click()]);
+      await comeBack(page);
+      await card(page).getByTestId("install-try-back").click();
+      await expect(help(page)).toHaveAttribute("open", "");
+      await expect(tapPart(page).locator("p")).toBeVisible();
+      await expect(card(page).getByTestId("install-help-more")).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      await shot(page, "today-iphone-back-from-try-icloud-en");
+    });
+  });
 
   test("the trial item: \"save your first one\" was pressed and its address came in: the card says it is a trial, with the item, \"delete\" and \"keep\"; \"delete\" deletes it in one press, with no second question, and says so", async ({ page, request }) => {
     await signIn(page);
@@ -1409,7 +1519,14 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-no-room-${lang}.png` });
       await see.click();
       await expect(page.locator(".page.today")).toBeVisible();
-      await expect(page.locator(".page.today")).toContainText(lang === "zh" ? "没取到内容" : "Content could not be fetched");
+      // It was saved last, so it is the first card of Today's one list (web#245), an image nobody has analysed. Its
+      // card says so in the short words of its mark, "could not be read" (not the whole sentence). The seed's page
+      // that could not be read is on the same list now, further down, with the same mark: an analysed link.
+      const entry = page.locator(".page.today li.today-row").first();
+      await expect(entry).toHaveAttribute("data-mark", "unreadable");
+      await expect(entry.getByTestId("mark")).toHaveText(lang === "zh" ? "没能解读" : "Couldn't analyse");
+      await expect(entry.locator(".tcard-about")).toHaveAttribute("data-second", "open_image");
+      await expect(page.locator('.page.today li.today-row[data-mark="unreadable"]')).toHaveCount(2);
     });
   }
 

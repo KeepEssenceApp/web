@@ -5,14 +5,28 @@
 // page's own credential from outside the page. Going behind another app and coming back is the browser's
 // `visibilitychange`, given to the page by hand. A real phone (its browser, and the page kept on its main screen) is
 // the tester's check.
+// Since web#245 Today is one list, newest saved first: what was saved elsewhere is the first card of it and says "just
+// in" (刚收到), where there used to be a group "just saved" above the analyses. The cards with an analysis and the ones
+// nobody has analysed yet are told apart here by their mark.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { FAKE, credentialOf, openInbox, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-list hook");
 test.beforeEach(async ({ request }) => reset(request));
 
-const cards = (page: Page) => page.locator(".cards .card[data-item]");
-const waitingRows = (page: Page) => page.locator(".waiting-list li.waiting");
+const rows = (page: Page) => page.locator('.page.today [data-part="list"] li.today-row[data-item]');
+const row = (page: Page, id: string) => page.locator(`.page.today [data-part="list"] li.today-row[data-item="${id}"]`);
+/** The cards that carry an analysis. */
+const cards = (page: Page) => page.locator('.page.today [data-part="list"] li.today-row[data-item]:not([data-mark="received"]):not([data-mark="working"])');
+/** The cards of items nobody has analysed yet: "just in" for the first ten minutes, "not analysed yet" after. */
+const waitingRows = (page: Page) => page.locator('.page.today [data-part="list"] li.today-row[data-item]:is([data-mark="received"], [data-mark="working"])');
+/** The card is the first of the list, and says "just in". */
+async function expectFirstJustIn(page: Page, id: string) {
+  await expect(row(page, id)).toBeVisible();
+  await expect(row(page, id)).toHaveAttribute("data-mark", "received");
+  await expect(row(page, id).getByTestId("mark")).toHaveText("已收到");
+  await expect(rows(page).first()).toHaveAttribute("data-item", id);
+}
 
 /** Today holds `analysed` analyses nobody has marked and `waiting` items not analysed yet, and the page is open on it. */
 async function open(page: Page, request: APIRequestContext, analysed: number, waiting: number) {
@@ -106,10 +120,10 @@ test("web#137: Today is open with nothing waiting, a link is saved from another 
 
   // Back in front: the new item is on the list, and the rest of the page says the same.
   await hide(page, false);
-  await expect(page.locator(`.waiting[data-item="${id}"]`)).toBeVisible();
+  await expectFirstJustIn(page, id);
   await expect(waitingRows(page)).toHaveCount(1);
   await expect(cards(page)).toHaveCount(2);
-  await expect(page.locator("section", { hasText: "还没解读的条目" }).locator("h2")).toContainText("现有 1 条");
+  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 共 3 条");
   await expectWaiting(page, 1, !isMobile);
   await page.waitForLoadState("networkidle");
   // The same page, not loaded again; nothing on it said it was reading; what was typed is still there.
@@ -146,7 +160,7 @@ test("web#137: coming back with no network leaves the list as it was and shows n
   // The network is back, and so is the page, a second time: now it shows the item.
   await context.setOffline(false);
   await comeBack(page);
-  await expect(page.locator(`.waiting[data-item="${id}"]`)).toBeVisible();
+  await expectFirstJustIn(page, id);
   await expectWaiting(page, 1, !isMobile);
   expect(await watched(page)).toEqual(QUIET);
 });
@@ -281,7 +295,10 @@ test("web#137 (QA on web#140): the list a coming back has read is not read again
 
   // The new analysis is on the list, and the rest of the page says the same: the status line, and on a wide screen the
   // column beside the list, whose count of analyses is of the list that was read.
-  await expect(page.locator(`.card[data-item="${id}"]`)).toBeVisible();
+  // It was saved last, so it is the first card; it has its analysis already, so it says the verdict and not "just in".
+  await expect(row(page, id)).toBeVisible();
+  await expect(row(page, id)).toHaveAttribute("data-mark", "good_to_know");
+  await expect(rows(page).first()).toHaveAttribute("data-item", id);
   await expect(cards(page)).toHaveCount(3);
   await expect(page.locator(".status").first()).toContainText(`今天存入了 ${savedBefore + 1} 条`);
   if (!isMobile) {
@@ -339,7 +356,7 @@ test("web#137 (QA on web#140): behind another app and back again 650 ms after th
   expect(await page.evaluate(() => (window as unknown as { web137Fronts: number[] }).web137Fronts)).toEqual([at, at + 650]);
 
   // This coming back asked, and shows the item: no third one is needed.
-  await expect(page.locator(`.waiting[data-item="${id}"]`)).toBeVisible();
+  await expectFirstJustIn(page, id);
   await expect(waitingRows(page)).toHaveCount(1);
   await expectWaiting(page, 1, !isMobile);
   await page.waitForLoadState("networkidle");

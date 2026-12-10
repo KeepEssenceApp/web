@@ -5,15 +5,19 @@ import { DeepDive } from "../components/DeepDive";
 import { SavedFile } from "../components/SavedFile";
 import { StatusBar } from "../components/StatusBar";
 import { KindIcon, Loading, State } from "../components/ui";
-import { dateTime, endDay, shared, t } from "../i18n";
+import { dateTime, endDay, shared, shortDate, t } from "../i18n";
 import { say, useBusy, useLoad, useWatch } from "../lib";
 import { lifeOf, queueIdleDays } from "../item-life";
 import { go } from "../router";
 import { canManage, meta, refresh, session } from "../session";
 import { useStore } from "../store";
-import type { ItemDetail } from "../types";
+import { backToToday } from "../today-back";
+import { entryWord } from "../thread-turns";
+import type { ItemDetail, NoteSummary } from "../types";
 
 const DAY = 86400000;
+/** How many of an item's notes are listed before the line that shows them all. */
+const NOTES_FIRST = 3;
 
 /** One sentence that says exactly how long the item is kept now. */
 export function retentionSentence(it: ItemDetail, timeZone?: string): string {
@@ -81,6 +85,20 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
   const manage = canManage();
   const extra = useLoad(async () => (manage ? Promise.all([api.assistants(), api.settings()]) : null), [manage]);
   const asset = useLoad(async () => (item.data?.asset_id ? api.asset(item.data.asset_id) : null), [item.data?.asset_id]);
+  // Whether this item has a conversation already: it only decides the word on the way in ("continue" or the word for a
+  // first time), so it is read only where the way in is shown, and a read that fails leaves the word for a first time.
+  const chatOn = item.data?.can_chat === true;
+  const chatted = useLoad(async () => (chatOn ? api.itemThread(id).catch(() => null) : null), [id, chatOn]);
+  // The notes that came out of this item (project#8 c7571761863): read when the page opens and again whenever the lists are
+  // told to look again (`tick`: the moment the item beside a list is read again, and a notification on the item's own page).
+  // Coming back from the conversation the page opens anew, so a note kept there is in this read. A read that fails says
+  // nothing: the first time there is no block (the rest of the page does not depend on it), and once the notes have been
+  // listed a later read that fails leaves the lines that are there (a block that went away would look like notes lost).
+  // What was read last is kept with the item it was read for, so one item's lines never stand under another.
+  const notes = useLoad(async () => ({ of: id, notes: (await api.notesOfItem(id)).notes }), [id, tick]);
+  const listed = useRef<{ of: string; notes: NoteSummary[] } | null>(null);
+  if (notes.data) listed.current = notes.data;
+  const [everyNote, setEveryNote] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, run] = useBusy();
@@ -172,6 +190,10 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
     : it.video_state === "too_long" ? shared(video?.too_long, { minutes: Number(about?.limits?.video_max_minutes) || 15 })
     : it.video_state === "unavailable" ? shared(video?.unavailable)
     : null;
+  // The analysis itself says that the content could not be read.
+  const unreadSaid = !!it.analysis?.unavailable;
+  const written = listed.current?.of === id ? listed.current.notes : [];
+  const unavailableHint = it.content_unavailable && it.kind === "link" && <p class="quiet small" data-testid="unavailable-hint">{t("item.unavailable_hint")}</p>;
 
   return (
     <div class="page reading" data-open-item={id}>
@@ -190,12 +212,15 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
             reading would be, and never as a fragment of the page (A13). */}
         <section class="read" aria-label={t("item.analysis")}>
           <h2 class="label">{t("item.analysis")}</h2>
-          {it.content_unavailable && <p class="sentence">{shared(rules?.content_unavailable)}</p>}
-          {/* What to do instead, said once where the user looks for the content (QA #85). */}
-          {it.content_unavailable && it.kind === "link" && <p class="quiet small" data-testid="unavailable-hint">{t("item.unavailable_hint")}</p>}
+          {/* That the content could not be read is said once: here while nobody has analysed the item yet; after that by the
+              analysis, which says only that (`AnalysisFields`). The two used to stand one above the other. */}
+          {it.content_unavailable && !it.analysis && <p class="sentence" data-testid="unavailable-said">{shared(rules?.content_unavailable)}</p>}
+          {/* What to do instead, said once where the user looks for the content (QA #85): below that sentence, whichever of the two says it. */}
+          {!unreadSaid && unavailableHint}
           {it.analysis ? (
             <>
               <AnalysisFields a={it.analysis} />
+              {unreadSaid && unavailableHint}
               <p class="quiet small">{t("today.signed", { name: it.analysis.assistant.name })}</p>
             </>
           ) : (
@@ -205,13 +230,48 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
               </p>
               {/* Where the item really is: not sorted yet, or with the assistant that will read it. */}
               <p class="quiet small" data-testid="item-stage">
-                {it.dispatch_to ? t("today.given_to", { name: it.dispatch_to.name }) : t("today.just_saved")}
+                {it.dispatch_to ? t("today.given_to", { name: it.dispatch_to.name }) : t(it.stage === "saved" ? "today.received_working" : "today.received_reading")}
               </p>
             </>
           )}
           {/* A video that was not read is said once, beside the reading (#103). */}
           {videoLine && <p class="quiet small" data-testid="video-state">{videoLine}</p>}
         </section>
+
+        {/* The conversation about this item, under its reading: it opens on its own full screen and is found again there. Only
+            when the core says the conversation is on (`can_chat` true; false or absent: no way in, and nothing in its place). */}
+        {it.can_chat === true && (
+          <div>
+            <a class="btn" href={`/item/${encodeURIComponent(id)}/chat`} data-testid="chat-open">
+              {t(entryWord(chatted.data))}
+            </a>
+          </div>
+        )}
+
+        {/* The notes of this item, newest first: each line opens its note. Three at first, and one line that shows them all.
+            With no note, or when they could not be read at all, there is no block and nothing in its place. */}
+        {written.length > 0 && (
+          <section class="stack tight" aria-label={t("item.notes")} data-testid="item-notes">
+            <h2 class="label">{t("item.notes")}</h2>
+            <ul class="item-notes">
+              {(everyNote ? written : written.slice(0, NOTES_FIRST)).map((n) => (
+                <li key={n.id}>
+                  <a class="item-note" href={`/notes/${encodeURIComponent(n.id)}`} data-note={n.id}>
+                    <span class="title-clip" title={n.title}>{n.title}</span>
+                    <span class="quiet small">{shortDate(n.created_at, zone)}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+            {!everyNote && written.length > NOTES_FIRST && (
+              <div>
+                <button class="link small" type="button" data-testid="item-notes-all" onClick={() => setEveryNote(true)}>
+                  {t("item.notes_all", { n: written.length })}
+                </button>
+              </div>
+            )}
+          </section>
+        )}
 
         {/* The original, on request: shut when there is a reading to start from, open when there is nothing else to read yet. */}
         <details class="original" open={original.current.open} aria-label={t("action.original")}>
@@ -347,7 +407,7 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
           </div>
         )}
       </article>
-      {sheet && <DeepDive itemId={id} onClose={() => setSheet(false)} onQueued={() => act.queued(id, was)} />}
+      {sheet && <DeepDive itemId={id} chat={{ can: chatOn, thread: chatted.data }} onClose={() => setSheet(false)} onQueued={() => act.queued(id, was)} />}
     </div>
   );
 }
@@ -368,10 +428,13 @@ function Top({ to, panel }: { to: string; panel: boolean }) {
   );
 }
 
-/** Back to the list: a way back on the item's own page, "Close" when the list is beside it. */
+/**
+ * Back to the list: a way back on the item's own page, "Close" when the list is beside it. The way back to Today goes
+ * back to the Today the item was entered from, when it was entered from one (`today-back.ts`, web#233).
+ */
 function BackLink({ to, panel }: { to: string; panel: boolean }) {
   return (
-    <a class="link back" href={to} data-testid={panel ? "panel-close" : undefined}>
+    <a class="link back" href={to} data-testid={panel ? "panel-close" : undefined} onClick={!panel && to === "/" ? backToToday : undefined}>
       {panel ? t("common.close") : `‹ ${t(to.startsWith("/digest") ? "nav.digest" : to.startsWith("/notes") ? "nav.notes" : "nav.today")}`}
     </a>
   );

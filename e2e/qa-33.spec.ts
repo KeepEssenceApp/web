@@ -46,7 +46,8 @@ test("QA #33: a save the core refused is no longer said once anything in the rul
   for (const edit of [() => page.locator("textarea").fill("短帖保留 7 天。"), () => page.locator('input[inputmode="numeric"]').fill("7, 30")]) {
     await request.post("/__test/fail-next", { data: { method: "PATCH", path: "^/v1/settings$" } });
     await page.getByRole("button", { name: "保存" }).click();
-    await expect(page.locator(".said.bad")).toHaveText("核心出了问题。");
+    // The fake core fails with its own sentence, as the real one does (500); the page says the interface's sentence for it (web#212).
+    await expect(page.locator(".said.bad")).toHaveText("出错了，请稍后再试。");
     await edit();
     await expect(page.locator(".said")).toHaveCount(0);
   }
@@ -64,7 +65,7 @@ test("QA #33: renaming an assistant — the refusal goes when the name is edited
   await row.locator('input[type="text"]').fill("阿聊");
   await request.post("/__test/fail-next", { data: { method: "PATCH", path: "^/v1/assistants/" } });
   await row.getByRole("button", { name: "保存" }).click();
-  await expect(page.locator(".said.bad")).toHaveText("核心出了问题。");
+  await expect(page.locator(".said.bad")).toHaveText("出错了，请稍后再试。");
   await row.locator('input[type="text"]').fill("阿聊天");
   await expect(page.locator(".said")).toHaveCount(0);
   await row.getByRole("button", { name: "保存" }).click();
@@ -100,7 +101,7 @@ test("QA #33: deleting the account — the core's refusal goes when the email is
   await field.fill(EMAIL);
   await request.post("/__test/fail-next", { data: { method: "DELETE", path: "^/v1/account$" } });
   await zone.getByTestId("delete-confirm").click();
-  await expect(zone.locator('[role="alert"]')).toHaveText("核心出了问题。");
+  await expect(zone.locator('[role="alert"]')).toHaveText("出错了，请稍后再试。");
   // The account is still there, and the refusal is about what was typed then.
   expect((await state(request)).deleted_account).toBeNull();
   await field.fill(EMAIL.slice(0, -1));

@@ -1,10 +1,28 @@
-import { expect, test } from "@playwright/test";
+// W2: Today, the status bar above it and the item behind each of its cards.
+// Since web#245 Today is one list of like cards (`li.today-row` > `a.tcard`), newest saved first, whatever was done
+// with each: three lines (title; summary or address; mark, site, time of saving). Nothing on the list is a button:
+// the four fields of an analysis, the three actions and the way back are on the item's own page, which a card opens
+// (beside the list on a wide screen, as a page of its own on a phone).
+import { expect, test, type Page } from "@playwright/test";
 import { FAKE, reset, signIn, state, openInbox } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed");
 test.beforeEach(async ({ request }) => reset(request));
 
-test("W2: status bar, analyses with four fields and three actions, lighter unanalysed items, the calendar behind", async ({ page, isMobile }) => {
+/** One card of Today's one list (web#245). */
+const row = (page: Page, id: string) => page.locator(`.page.today li.today-row[data-item="${id}"]`);
+/** The ids of the cards, in the order of the page. */
+const order = (page: Page) => page.locator(".page.today li.today-row").evaluateAll((els) => els.map((e) => e.getAttribute("data-item")));
+/** The seed's seven items of today, newest saved first. */
+const SEED = ["it_saved", "it_triaged", "it_worth", "it_queued", "it_know", "it_skip", "it_unavail"];
+/** Presses a card: the item opens (beside the list on a wide screen, as its own page on a phone). Gives the open item. */
+async function open(page: Page, id: string) {
+  await row(page, id).locator("a.tcard").click();
+  await expect(page).toHaveURL(new RegExp(`/item/${id}$`));
+  return page.locator(`[data-open-item="${id}"]`);
+}
+
+test("W2: status bar, one list of like cards newest first, the four fields and three actions on the item's page, the calendar behind", async ({ page, isMobile }) => {
   await signIn(page);
   // The status bar is always there: wide on wide screens, one line on phones.
   const status = page.locator(".page-head .status");
@@ -20,33 +38,37 @@ test("W2: status bar, analyses with four fields and three actions, lighter unana
     await expect(status.locator(".status-cell", { hasText: "阿读" }).locator(".dot")).toHaveClass(/solid/);
   }
 
-  const card = page.locator('[data-item="it_worth"]');
-  await expect(card.locator("dt")).toHaveText(["内容概述", "关键事实", "要点", "判定"]);
-  expect(await card.locator(".points li").count()).toBeLessThanOrEqual(3);
-  await expect(card.locator(".state")).toContainText("值得深挖");
-  await expect(card.locator(".related")).toContainText("关联提示");
-  // QA #52: the label and its text are two lines, never run together.
-  expect(await card.locator(".related").innerText()).toMatch(/^关联提示\n+\S/);
-  await expect(card.locator(".actions button")).toHaveText(["深挖", "不感兴趣", "看过了"]);
-  await expect(card.locator("a.corner")).toHaveText("原文");
-  await expect(card.locator("a.corner")).toHaveAttribute("href", /^https?:\/\//);
+  // An analysis on the list (web#245): its verdict is the card's mark, its summary the second line, its site beside the mark.
+  const card = row(page, "it_worth");
+  await expect(card).toHaveAttribute("data-mark", "worth_deep_dive");
+  await expect(card.getByTestId("mark")).toHaveText("值得深挖");
+  await expect(card.locator(".tcard-about")).toHaveText("用租约解决任务队列里「一份活两个人做」的问题，给出了三条可照做的规则。");
+  await expect(card.locator(".tcard-where")).toHaveText("blog.example.dev");
   // The raw address is not shown.
   await expect(card).not.toContainText("http");
+  // web#245: nothing on the list is a button, and the card has no "original" link; both are on the item (below).
+  await expect(page.locator('.page.today [data-part="list"] button')).toHaveCount(0);
 
-  // Content that could not be fetched is said plainly, with no points and no verdict.
-  const missing = page.locator('[data-item="it_unavail"]');
-  await expect(missing).toContainText("没取到内容");
-  await expect(missing.locator("dt")).toHaveCount(0);
+  // Content that could not be fetched is said plainly, by the card's mark.
+  const missing = row(page, "it_unavail");
+  await expect(missing).toHaveAttribute("data-mark", "unreadable");
+  await expect(missing.getByTestId("mark")).toHaveText("没能解读");
 
-  // Analyses first, then the unanalysed ones, lighter: no card.
-  const order = await page.locator("[data-item]").evaluateAll((els) => els.map((e) => e.getAttribute("data-item")));
-  expect(order.indexOf("it_worth")).toBeLessThan(order.indexOf("it_triaged"));
-  expect(order).not.toContain("it_queued");
-  const waiting = page.locator('.waiting[data-item="it_triaged"]');
-  await expect(waiting).toContainText("等 阿读 解读");
-  await expect(waiting).toContainText("还剩 30 天");
-  await expect(page.locator('.waiting[data-item="it_saved"]')).toBeVisible();
-  expect(await waiting.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+  // The order is the moment of saving alone, newest first (web#245; before it, what nobody had analysed came first,
+  // web#139, and what was handled was folded away). The item in the deep-dive queue stands where it was saved, as handled.
+  expect(await order(page)).toEqual(SEED);
+  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 共 7 条");
+  await expect(row(page, "it_queued")).toHaveAttribute("data-handled", "");
+  await expect(row(page, "it_queued").getByTestId("mark")).toHaveText("在深挖队列里");
+  // What nobody has analysed yet says so in its mark, and names no assistant: that is on the item's own page.
+  const waiting = row(page, "it_triaged");
+  await expect(waiting).toHaveAttribute("data-mark", "received");
+  await expect(waiting.getByTestId("mark")).toHaveText("已收到");
+  await expect(waiting).not.toContainText("阿读");
+  await expect(row(page, "it_saved")).toBeVisible();
+  await expect(row(page, "it_saved").getByTestId("mark")).toHaveText("已收到");
+  // web#245: an unanalysed item is a card like any other, so "lighter: a row with no card behind it" is gone, and
+  // the days left are on the card only when fewer than three are left (`e2e/web-245.spec.ts`), not "30 days left".
 
   // The month sits faint in the top-right background.
   const cal = page.locator(".today-cal");
@@ -55,39 +77,81 @@ test("W2: status bar, analyses with four fields and three actions, lighter unana
   const box = (await cal.boundingBox())!;
   expect(box.x + box.width / 2).toBeGreaterThan(page.viewportSize()!.width / 2);
   expect(box.y).toBeLessThan(120);
+
+  // The card opens the item, where the analysis is whole: four fields in their order, at most three points, the
+  // related hint, the three actions and the original.
+  const item = await open(page, "it_worth");
+  await expect(item.locator("dt")).toHaveText(["内容概述", "关键事实", "要点", "判定"]);
+  expect(await item.locator(".points li").count()).toBeLessThanOrEqual(3);
+  await expect(item.locator("dl.fields .state")).toContainText("值得深挖");
+  await expect(item.locator(".related")).toContainText("关联提示");
+  // QA #52: the label and its text are two lines, never run together.
+  expect(await item.locator(".related").innerText()).toMatch(/^关联提示\n+\S/);
+  await expect(item.locator(".actions button")).toHaveText(["深挖", "不感兴趣", "看过了"]);
+  await expect(item.locator("details.original > summary")).toHaveText("原文");
+  await expect(item.locator("details.original a.link")).toHaveAttribute("href", /^https?:\/\//);
+
+  // The item that could not be fetched says so in one sentence, with no points and no verdict.
+  await page.goto("/");
+  const unread = await open(page, "it_unavail");
+  await expect(unread.locator("section.read")).toContainText("没取到内容");
+  await expect(unread.locator("dt")).toHaveCount(0);
 });
 
-test("W2: the three actions, each said in one sentence and restorable", async ({ page }) => {
+test("W2: the three actions, each said in one sentence and restorable", async ({ page, isMobile }) => {
   await signIn(page);
-  await page.locator('[data-item="it_know"] .actions button', { hasText: "看过了" }).click();
-  await expect(page.locator('[data-item="it_know"]')).toHaveCount(0);
-  await expect(page.locator(".said")).toContainText("标了看过了，已移到「今天处理过的」。");
+  // web#245: the three actions are on the item, not on the card. A marked card stays where it stands and says the
+  // mark; the sentence is the plain one and names no group (there is none on Today any more).
+  let item = await open(page, "it_know");
+  await item.locator(".actions button", { hasText: "看过了" }).click();
+  await expect(page.locator(".said")).toContainText("标了看过了。");
+  await expect(page.locator(".said").getByTestId("said-place")).toHaveCount(0);
+  // Beside the list (a wide screen) the card follows at once.
+  if (!isMobile) await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
   await page.locator(".said button", { hasText: "挽回" }).click();
-  await expect(page.locator('[data-item="it_know"]')).toBeVisible();
+  await expect(item.getByTestId("item-state")).toHaveCount(0);
+  await page.goto("/");
+  await expect(row(page, "it_know")).toHaveAttribute("data-mark", "good_to_know");
+  await expect(row(page, "it_know")).not.toHaveAttribute("data-handled", "");
 
-  await page.locator('[data-item="it_skip"] .actions button', { hasText: "不感兴趣" }).click();
-  await expect(page.locator('[data-item="it_skip"]')).toHaveCount(0);
-  await expect(page.locator(".said")).toContainText("标了不感兴趣，已移到「今天处理过的」。");
+  item = await open(page, "it_skip");
+  await item.locator(".actions button", { hasText: "不感兴趣" }).click();
+  await expect(page.locator(".said")).toContainText("标了不感兴趣。");
+  await page.goto("/");
+  await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "not_interested");
+  await expect(row(page, "it_skip")).toHaveAttribute("data-handled", "");
+  // Neither card moved.
+  expect(await order(page)).toEqual(SEED);
 });
 
-test("W2: when everything is handled there is one sentence only", async ({ page, request }) => {
+test("W2: when everything is handled the page says so in one sentence, above the handled card", async ({ page, request }) => {
   await reset(request, { empty: true });
   await signIn(page);
   // A new account with nothing saved is shown how a day goes (QA #79), in words only.
   await expect(page.getByTestId("start")).toBeVisible();
   await expect(page.getByTestId("today-empty")).toHaveCount(0);
-  await expect(page.locator(".card.analysis")).toHaveCount(0);
+  await expect(page.locator(".page.today li.today-row")).toHaveCount(0);
   await expect(page.locator(".page img, .page svg.illustration")).toHaveCount(0);
 
   await openInbox(page);
   await page.locator(".inbox-box").fill("https://example.com/one-thing");
   await page.getByTestId("inbox-save").click();
   await expect(page.locator(".said")).toHaveText("已存入。");
-  await expect(page.locator(".waiting")).toHaveCount(1);
+  const saved = page.locator(".page.today li.today-row");
+  await expect(saved).toHaveCount(1);
+  await expect(saved).toHaveAttribute("data-mark", "received");
   await request.post("/__test/analyse", { data: {} });
   await page.reload();
-  await page.locator(".card.analysis .actions button", { hasText: "看过了" }).click();
+  await expect(saved).toHaveAttribute("data-mark", "good_to_know");
+  // web#245: "seen" is pressed on the item the card opens.
+  await saved.locator("a.tcard").click();
+  await page.locator("[data-open-item] .actions button", { hasText: "看过了" }).click();
+  await expect(page.locator(".said")).toContainText("标了看过了。");
+  await page.goto("/");
   await expect(page.getByTestId("today-empty")).toHaveText("今天的都处理完了。");
+  // The handled card is still listed, below the sentence (web#245: nothing leaves the list).
+  await expect(saved).toHaveCount(1);
+  await expect(saved).toHaveAttribute("data-handled", "");
 });
 
 test("W2: with no assistant working it shows, in red, what will be lost", async ({ page, request, isMobile }) => {
@@ -106,7 +170,9 @@ test("W2: with no assistant working it shows, in red, what will be lost", async 
 test("deep dive: add to the queue, or go now with a choice of assistant", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await signIn(page);
-  await page.locator('[data-item="it_worth"] .actions button', { hasText: "深挖" }).click();
+  // web#245: "deep dive" is pressed on the item the card opens.
+  const item = await open(page, "it_worth");
+  await item.locator(".actions button", { hasText: "深挖" }).click();
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("button", { name: "加入深挖队列" })).toBeVisible();
   await expect(sheet.getByRole("radio")).toHaveCount(2);
@@ -120,10 +186,13 @@ test("deep dive: add to the queue, or go now with a choice of assistant", async 
   await expect(sheet.getByRole("link", { name: "打开 阿深" })).toHaveAttribute("href", /^https:\/\/chat\.example\.com\//);
   await sheet.getByRole("button", { name: "关闭" }).click();
 
-  await page.locator('[data-item="it_worth"] .actions button', { hasText: "深挖" }).click();
+  await item.locator(".actions button", { hasText: "深挖" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "加入深挖队列" }).click();
   await expect(page.locator(".said")).toContainText("已加入深挖队列。");
-  await expect(page.locator('[data-item="it_worth"]')).toHaveCount(0);
+  // The card stays where it stands and says it is in the queue (web#245; before, it left the list).
+  await page.goto("/");
+  await expect(row(page, "it_worth")).toHaveAttribute("data-mark", "queued");
+  expect(await order(page)).toEqual(SEED);
   await page.goto("/notes");
   await expect(page.locator('.queue-row[data-item="it_worth"]')).toBeVisible();
 });
