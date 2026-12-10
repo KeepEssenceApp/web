@@ -117,6 +117,38 @@ test("an item with no note has no block and no sentence in its place, also once 
   await expect(lines(page).first()).toHaveAttribute("data-note", "n1");
 });
 
+test("a core that does not know the `item_id` filter answers with every note: the item lists its own notes only", async ({ page, request }) => {
+  // cto, web#264 c7574011184: the web and the core go live separately; what is listed is told by each note's own `item_id`.
+  await reset(request, { no_item_filter: true });
+  await signIn(page, `/item/${ITEM}`);
+  await expect(page.locator(".read")).toBeVisible();
+  await paste(page, "这一条自己的第一篇");
+  await paste(page, "别的条目的一篇", "d2_w1");
+  await paste(page, "这一条自己的第二篇");
+  // What the core answers the page with: the whole list (the seed's three notes among them), whatever `item_id` was asked for.
+  const answered = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/v1/notes" && new URL(r.url()).searchParams.get("item_id") === ITEM);
+  await page.reload();
+  const all = (await (await answered).json()).notes as { id: string; item_id: string | null }[];
+  expect(all.length).toBeGreaterThanOrEqual(6);
+  expect(all.some((n) => n.id === "n1")).toBe(true);
+  expect(all.filter((n) => n.item_id === ITEM)).toHaveLength(2);
+  await expect(lines(page).locator(".title-clip")).toHaveText(["这一条自己的第二篇", "这一条自己的第一篇"]);
+  await expect(more(page)).toHaveCount(0);
+  // Another item, same core: its own notes (the seed's `n1` and the one pasted for it), none of this item's.
+  const other = notesRead(page, "d2_w1");
+  await page.goto("/item/d2_w1");
+  expect(await other).toBe(200);
+  await expect(lines(page)).toHaveCount(2);
+  await expect(lines(page).locator(".title-clip").first()).toHaveText("别的条目的一篇");
+  await expect(lines(page).nth(1)).toHaveAttribute("data-note", "n1");
+  // An item no note came out of: no block, though the core sent every note.
+  const none = notesRead(page, "it_know");
+  await page.goto("/item/it_know");
+  expect(await none).toBe(200);
+  await expect(page.locator(".read")).toBeVisible();
+  await expect(block(page)).toHaveCount(0);
+});
+
 for (const lang of ["zh", "en"] as const) {
   test(`five notes: the three newest, then one line that shows all five; pasted-back notes count like any other (${lang})`, async ({ page }) => {
     await pickLang(page, lang);

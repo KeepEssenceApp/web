@@ -197,8 +197,15 @@ export const api = {
   /**
    * The notes that came out of one item, newest first (`item_id` of `listNotes`): every note of the item, whoever wrote it and
    * however it was handed in. One page of the largest size the core gives.
+   *
+   * Only the notes whose own `item_id` is this item are given back (cto, web#264 c7574011184): the web and the core go live
+   * and go back separately, and a core that does not know the `item_id` filter answers with every note there is. Listing those
+   * under each item would show the wrong notes; out of such a core's one page of 100 the item's notes may be fewer than it has.
    */
-  notesOfItem: (itemId: string) => json<{ notes: T.NoteSummary[] }>(`/v1/notes${q({ item_id: itemId, limit: 100 })}`),
+  notesOfItem: async (itemId: string) => {
+    const { notes } = await json<{ notes: T.NoteSummary[] }>(`/v1/notes${q({ item_id: itemId, limit: 100 })}`);
+    return { notes: notes.filter((n) => n.item_id === itemId) };
+  },
   note: (id: string) => json<T.Note>(`/v1/notes/${e(id)}`),
   async noteMarkdown(id: string): Promise<string | null> {
     const res = await call(`/v1/notes/${e(id)}`, { accept: "text/markdown" });

@@ -156,7 +156,7 @@ function seed(opts = {}) {
     // `/__test/reset`; 0 is the operator's "off": `can_chat` false), whether there is a model to ask, how many were asked
     // today, and what `/__test/thread` arranged. Every question that reached here is in `threadRequests`.
     // `no_can_chat` of `/__test/reset` is a core from before the conversation: an item's detail has no `can_chat` field at all.
-    threads: new Map(), askPerDay: Number.isInteger(opts.ask_per_day) ? opts.ask_per_day : LIMITS.ask_per_user_per_day, noModel: !!opts.no_model, asked: 0, noCanChat: !!opts.no_can_chat,
+    threads: new Map(), askPerDay: Number.isInteger(opts.ask_per_day) ? opts.ask_per_day : LIMITS.ask_per_user_per_day, noModel: !!opts.no_model, asked: 0, noCanChat: !!opts.no_can_chat, noItemFilter: !!opts.no_item_filter,
     threadMs: 0, threadLoadMs: 0, threadNoAnswer: false, threadConflictNext: false, threadGoneAtQuestion: false, threadRequests: [],
     pushKey: (() => { const e = crypto.createECDH("prime256v1"); e.generateKeys(); return e.getPublicKey().toString("base64url"); })(),
   };
@@ -729,7 +729,9 @@ const noteSummary = (n) => ({ id: n.id, title: n.title, excerpt: n.body.replace(
 on("GET", "/v1/notes", "read", (c) => {
   const q = (c.q.get("q") ?? "").trim().toLowerCase(); need(q.length <= 100);
   // `item_id`: only the notes that came out of that item, whether the item is still there or not; an id no note came out of gives an empty list.
-  const of = c.q.get("item_id"); need(of === null || of.length >= 1);
+  // `no_item_filter` of `/__test/reset` is a core that does not know `item_id`: it answers with every note, as for no filter.
+  const asked = c.q.get("item_id"); need(asked === null || asked.length >= 1);
+  const of = S.noItemFilter ? null : asked;
   const all = S.notes.filter((n) => (of === null || n.origin?.item_id === of) && (!q || `${n.title}\n${n.body}`.toLowerCase().includes(q))).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const { slice, next_cursor } = page(all, c.q);
   return [200, { notes: slice.map(noteSummary), next_cursor }];
