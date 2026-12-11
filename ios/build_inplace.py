@@ -1984,6 +1984,8 @@ if mood == "leaves it and fails":
     sys.exit("stand-in: error 500")
 with open(target, "wb") as out:
     out.write(signed)
+if mood == "a file all may read":
+    os.chmod(target, 0o644)  # a mode of its own, whatever the mask it was run under
 seen.write("output %o\\n" % (os.stat(target).st_mode & 0o777))
 """
 OPENSSL_STAND_IN = """#!{python}
@@ -2132,6 +2134,32 @@ def making_test():
             assert taken_back(there, {"CFNetworkDownload_mine.tmp"}, credential, b"the signed file") == 2
             assert left(there) == ["CFNetworkDownload_folder.tmp", "CFNetworkDownload_link.tmp", "CFNetworkDownload_mine.tmp"], left(there)
             assert (top / "credential.txt").read_text() == credential + "\n" and taken_back(top / "not-there", set(), credential, None) == 0
+
+        def too_large_or_not_this_users():
+            there = top / f"downloads-{next(counter)}"
+            there.mkdir()
+            limit = 4 * 1024 * 1024
+            (there / "CFNetworkDownload_at-the-limit.tmp").write_bytes(credential.encode() + bytes(limit - len(credential)))
+            (there / "CFNetworkDownload_over-the-limit.tmp").write_bytes(credential.encode() + bytes(limit + 1 - len(credential)))
+            assert taken_back(there, set(), credential, None) == 1 and left(there) == ["CFNetworkDownload_over-the-limit.tmp"], left(there)
+            # Whose a file is. Nobody else's can be made here, so for one call this user is taken to be another one.
+            (there / "CFNetworkDownload_new.tmp").write_bytes(credential.encode())
+            who = os.getuid
+            os.getuid = lambda: who() + 1
+            try:
+                assert taken_back(there, set(), credential, None) == 0, "a file that is not this user's was deleted"
+            finally:
+                os.getuid = who
+            assert left(there) == ["CFNetworkDownload_new.tmp", "CFNetworkDownload_over-the-limit.tmp"], left(there)
+            assert taken_back(there, set(), credential, None) == 1 and left(there) == ["CFNetworkDownload_over-the-limit.tmp"], left(there)
+
+        def a_mode_of_its_own():
+            # The test piece (by Apple), the production piece on this Mac, and the production piece by Apple because that was said.
+            for make in (lambda: attempt("a file all may read"), lambda: own("a file all may read"), lambda: own("a file all may read", through_apple=True)):
+                folder, (file, _, _) = make()
+                assert (top / "seen").read_text().endswith("output 644\n"), "the stand-in's file was not readable by all: " + (top / "seen").read_text()
+                assert left(folder) == [file.name] and stat.S_IMODE(file.stat().st_mode) == 0o600, "the signed piece is not of mode 600"
+                assert os.umask(0o022) == 0o022, "the mask was not put back"
 
         def by_apple_when_said():
             assert (signing(PRODUCTION), signing(PRODUCTION, True), signing(origin), signing(origin, True)) == (ON_THIS_MAC, THROUGH_APPLE, THROUGH_APPLE, THROUGH_APPLE)
@@ -2329,6 +2357,9 @@ def making_test():
             case("signed by Apple because that was said (the production site): the same", left_where_it_downloads("leaves what it took back", PRODUCTION, through_apple=True))
             case("signed by Apple, the copies are left and the signing fails: deleted all the same", left_where_it_downloads("leaves it and fails", origin))
             case("signed on this Mac: nothing is looked for where downloads go; a link, a folder and a file without the credential are never deleted", nothing_looked_for_on_this_mac)
+            case("where it downloads to: a file of 4 MiB is read, one of a byte more is not and stays; a file that is not this user's stays (this user stood in for by another)",
+                 too_large_or_not_this_users)
+            case("`shortcuts` makes its file readable by all, whatever the mask: the piece is of mode 600 all the same, signed either way", a_mode_of_its_own)
             case("inside a checkout (.git is a folder), at its top, deep in it, through a link: not written, nothing made", in_a_checkout("folder"))
             case("inside a worktree (.git is a file): not written, nothing made", in_a_checkout("file"))
             case("inside this repository, and a folder that is not there yet: not written", this_repository)
