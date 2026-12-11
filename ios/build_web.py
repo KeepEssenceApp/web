@@ -436,6 +436,22 @@ def signing_test():
             attempt("good", folder)
             assert left(folder) == [published] and (folder / published).read_bytes()[:4] == b"AEA1", "the file that was there before was not replaced"
 
+        def test_piece():
+            # A build for another origin is not published: its unsigned build stays beside it, as it always did.
+            origin = "http://127.0.0.1:8791"
+            unsigned, signed = f"{TEST_NAME}.unsigned.shortcut", f"{TEST_NAME}.shortcut"
+            folder = top / f"out-{next(counter)}"
+            os.environ["PATH"] = str(both)
+            for mood, words in (("the signing fails", "shortcuts"), ("a person", "not Apple's three certificates")):
+                (top / "mood").write_text(mood)
+                refused(lambda: sign(folder, origin, LAST), words)
+                assert left(folder) == [unsigned], f"{mood}: left {left(folder)}"
+                assert plistlib.loads((folder / unsigned).read_bytes()) == build(origin, LAST), f"{mood}: the unsigned build is not the build"
+            (top / "mood").write_text("good")
+            file, size, digest, count = sign(folder, origin, LAST)
+            assert left(folder) == sorted([signed, unsigned]) and file == folder / signed and file.read_bytes()[:4] == b"AEA1", f"left: {left(folder)}"
+            assert plistlib.loads((folder / unsigned).read_bytes()) == build(origin, LAST), "the unsigned build is not the build"
+
         def command_line():
             """The script as it is run: what it says is what is on the disk."""
             folder = top / f"out-{next(counter)}"
@@ -457,6 +473,7 @@ def signing_test():
                  goes_wrong("no chain", "does not carry a chain"))
             case("signed in a person's name: nothing signed is left, a file that was there before is as it was", goes_wrong("a person", "not Apple's three certificates"))
             case("a file that was there before is replaced when the signing works", replaced)
+            case("a test piece (another origin): the unsigned build stays when the signing goes wrong and nothing signed is left; signed, it stays beside the signed file", test_piece)
             case("the script as it is run: `not written` and 1 when nothing signed is there, the file's name and 0 when it is", command_line)
         finally:
             os.environ["PATH"] = path
