@@ -34,7 +34,9 @@ describe("colours", () => {
     const local = new Set(["--cell", "--gap", "--dot", "--tiny", "--nav-h", "--pop-left", "--pop-bottom", "--pop-origin", "--vv-left", "--vv-bottom", "--vv-width", "--vv-height", "--strip-h",
       // The parts of a card of Today that go by its label (the card's background, the label's edge, fill and words): each
       // is set from a token.
-      "--tbg", "--lbg", "--mc", "--ring"]);
+      "--tbg", "--lbg", "--mc", "--ring",
+      // The width over the height of an item's only picture, set by the page once the picture has arrived (web#276).
+      "--shape"]);
     const missing: string[] = [];
     for (const file of sources) for (const m of read(file).matchAll(/var\((--[a-z0-9-]+)/g)) if (!names.has(m[1]) && !local.has(m[1])) missing.push(`${file}: ${m[1]}`);
     expect(missing).toEqual([]);

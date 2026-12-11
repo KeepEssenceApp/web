@@ -1284,34 +1284,36 @@ on("POST", "/__test/device-code", null, (c) => {
 });
 // spec#44. `clock`: the fake's clock for the ten minutes is moved on by `ms` (a reset puts it back). `refuse-type`: `POST
 // /v1/assets` answers 415 for this content type too (null: no longer). `attachments`: the item gets `count` made-up pictures,
-// so that the next one meets `full`, and so that the item's page has pictures to show.
+// so that the next one meets `full`, and so that the item's page has pictures to show; `sizes` ([[width, height], …]) gives
+// the pictures those sizes in turn, for a page that must be seen with a picture of one shape (a phone's screenshot).
 on("POST", "/__test/clock", null, (c) => { S.skew += Number(c.body.ms) || 0; return [200, { skew_ms: S.skew }]; });
 on("POST", "/__test/refuse-type", null, (c) => { S.refusedType = c.body.content_type ?? null; return [200, { ok: true }]; });
-// A made-up picture as a PNG file: two colours meeting on a slant, so that nine of them are told apart at a glance and a
-// cut of one shows. The sizes go round wide, tall and square.
+// A made-up picture as a PNG file: two colours meeting on a slant inside a dark rim, so that nine of them are told apart at
+// a glance and a cut of one shows. The sizes go round wide, tall and square, unless the test names its own.
 const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
 const crc32 = (buf) => { let c = 0xffffffff; for (const b of buf) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
 const pngChunk = (type, data) => { const len = Buffer.alloc(4), sum = Buffer.alloc(4), body = Buffer.concat([Buffer.from(type), data]); len.writeUInt32BE(data.length); sum.writeUInt32BE(crc32(body)); return Buffer.concat([len, body, sum]); };
 const PICTURE_SIZES = [[480, 320], [300, 450], [360, 360]];
 const PICTURE_COLOURS = [[0x2f, 0x6f, 0xb5], [0xc9, 0x5a, 0x3a], [0x3c, 0x8c, 0x5a], [0x8a, 0x5a, 0xb0], [0xd0, 0x9a, 0x2a], [0x2a, 0x9a, 0xa6], [0xb0, 0x4a, 0x7a], [0x5a, 0x6a, 0x7a], [0x7a, 0x9a, 0x2a]];
-function madeUpPicture(i) {
-  const [w, h] = PICTURE_SIZES[i % PICTURE_SIZES.length], a = PICTURE_COLOURS[i % PICTURE_COLOURS.length], b = a.map((v) => Math.round(v + (255 - v) * 0.7));
+function madeUpPicture(i, sizes = PICTURE_SIZES) {
+  const [w, h] = sizes[i % sizes.length], rim = Math.max(2, Math.round(Math.min(w, h) / 40)), dark = [0x20, 0x20, 0x20], a = PICTURE_COLOURS[i % PICTURE_COLOURS.length], b = a.map((v) => Math.round(v + (255 - v) * 0.7));
   const rows = Buffer.alloc(h * (1 + w * 3));
-  for (let y = 0, o = 0; y < h; y++) { rows[o++] = 0; for (let x = 0; x < w; x++) { const c = x / w + y / h < 1 ? a : b; rows[o++] = c[0]; rows[o++] = c[1]; rows[o++] = c[2]; } }
+  for (let y = 0, o = 0; y < h; y++) { rows[o++] = 0; for (let x = 0; x < w; x++) { const c = x < rim || y < rim || x >= w - rim || y >= h - rim ? dark : x / w + y / h < 1 ? a : b; rows[o++] = c[0]; rows[o++] = c[1]; rows[o++] = c[2]; } }
   const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), pngChunk("IHDR", head), pngChunk("IDAT", zlib.deflateSync(rows)), pngChunk("IEND", Buffer.alloc(0))]);
 }
 on("POST", "/__test/attachments", null, (c) => {
-  const it = getItem(c.body.item_id), count = Number(c.body.count), missing = c.body.missing ?? [];
+  const it = getItem(c.body.item_id), count = Number(c.body.count), missing = c.body.missing ?? [], sizes = c.body.sizes;
   need(Number.isInteger(count) && count >= 0 && count <= LIMITS.item_attachments_max);
   need(Array.isArray(missing) && missing.every((n) => Number.isInteger(n) && n >= 1 && n <= count));
+  need(sizes === undefined || (Array.isArray(sizes) && sizes.length > 0 && sizes.every((wh) => Array.isArray(wh) && wh.length === 2 && wh.every((n) => Number.isInteger(n) && n >= 1 && n <= 4096))));
   // Each is a stored picture that `GET /v1/assets/{id}` hands out like any other (web#268). `missing` names, counting from
   // 1, the ones whose file is no longer there: the item still lists the id, and the core answers 404 for it.
   it.attachment_ids = Array.from({ length: count }, (_, i) => {
     const id = `as_made_up_${i + 1}`;
     if (missing.includes(i + 1)) S.assets.delete(id);
     else {
-      const data = madeUpPicture(i);
+      const data = madeUpPicture(i, sizes);
       S.assets.set(id, { id, sha256: crypto.createHash("sha256").update(data).digest("hex"), bytes: data.length, content_type: "image/png", sig: crypto.randomBytes(12).toString("hex"), expires: Date.now() + 10 * 60e3, data, stored: true, over_quota: false });
     }
     return id;

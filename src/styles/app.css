@@ -943,7 +943,10 @@ button.item-picture[aria-busy="true"] { opacity: 0.6; }
 .item-picture > img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .item-pictures.one { grid-template-columns: minmax(0, 1fr); }
 .item-pictures.one .item-picture { aspect-ratio: 4 / 3; }
-.item-pictures.one button.item-picture { aspect-ratio: auto; }
+/* One picture: its frame is as wide as the picture is drawn, from the left edge. A picture that reaches the limit of its
+   height (70vh) is narrower than the line, and so is its frame (web#276); `--shape` is its width over its height, known
+   once it has arrived. Until then, and for one that does not reach the limit, the frame is the whole line. */
+.item-pictures.one button.item-picture { aspect-ratio: auto; width: min(100%, calc((70vh - 2px) * var(--shape, 1000) + 2px)); }
 .item-pictures.one .item-picture > img { height: auto; max-height: 70vh; object-fit: contain; }
 /* The notes of an item, on the item: what tells the note apart on the whole width, its moment on a line of its own under it
    (as on the Notes page); the whole of it opens the note. */

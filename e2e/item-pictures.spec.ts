@@ -13,8 +13,8 @@ const LINK = "it_worth";
 const original = (page: Page, id: string) => page.locator(`[data-open-item="${id}"] details.original`);
 const pictures = (page: Page, id: string) => original(page, id).getByTestId("item-picture");
 const gone = (page: Page, id: string) => original(page, id).getByTestId("item-picture-gone");
-const give = async (request: APIRequestContext, item_id: string, count: number, missing: number[] = []) =>
-  expect((await request.post("/__test/attachments", { data: { item_id, count, missing } })).ok()).toBe(true);
+const give = async (request: APIRequestContext, item_id: string, count: number, missing: number[] = [], sizes?: [number, number][]) =>
+  expect((await request.post("/__test/attachments", { data: { item_id, count, missing, sizes } })).ok()).toBe(true);
 /** The width of each picture as the browser decoded it, in the order of the page: 0 would be one that did not arrive. */
 const widths = (shown: Locator) => shown.locator("img").evaluateAll((imgs) => Promise.all(imgs.map((img) => (img as HTMLImageElement).decode().then(() => (img as HTMLImageElement).naturalWidth))));
 /** Which stored file each picture on the page is, in the order of the page. */
@@ -157,5 +157,78 @@ test.describe("web#268: the pictures of a link or a text on the item's page", ()
     await openOriginal(page);
     await expect(original(page, LINK).locator(".original-body")).toBeVisible();
     await expect(original(page, LINK).getByTestId("item-pictures")).toHaveCount(0);
+  });
+});
+
+// web#276: an only picture's frame is the picture's own outline. One that reaches the limit of its height (70vh) is drawn
+// narrower than the line, and its frame was the whole line: a band of the frame's colour on either side of the picture.
+test.describe("web#276: the frame of an only picture is as wide as the picture is drawn", () => {
+  // A phone the width of the one it was seen on (360 by 780), whichever project runs it.
+  test.use({ viewport: { width: 360, height: 780 } });
+  const LIMIT = 780 * 0.7;
+  /** The frame, the picture inside it and the words above, as the page draws them; the picture's own size; what is beside it in the frame. */
+  const drawn = (page: Page) =>
+    original(page, LINK).evaluate(async (box) => {
+      const frame = box.querySelector(".item-picture") as HTMLElement, img = frame.querySelector("img"), words = box.querySelector(".original-body") as HTMLElement;
+      if (img) await img.decode();
+      // The frame's width is cut after the picture has arrived: wait for that drawing.
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const at = (el: Element) => (({ left, width, height }) => ({ left, width, height }))(el.getBoundingClientRect());
+      return { frame: at(frame), img: img && at(img), words: at(words), file: img && [img.naturalWidth, img.naturalHeight], edge: parseFloat(getComputedStyle(frame).borderLeftWidth) };
+    });
+  const open = async (page: Page) => {
+    await signIn(page, `/item/${LINK}`);
+    await openOriginal(page);
+  };
+
+  test("a tall one (a phone's screenshot, 1080 by 2250): the frame is the picture's width and no wider, starts where the words above start, is no higher than 70vh, and the whole picture is in it", async ({ page, request }) => {
+    await give(request, LINK, 1, [], [[1080, 2250]]);
+    await open(page);
+    await expect(pictures(page, LINK)).toHaveCount(1);
+    const d = await drawn(page);
+    expect(d.file).toEqual([1080, 2250]);
+    // Nothing of the frame beside the picture: the frame is the picture and its own line on either side.
+    expect(Math.abs(d.frame.width - (d.img!.width + 2 * d.edge))).toBeLessThanOrEqual(1);
+    expect(Math.abs(d.img!.left - (d.frame.left + d.edge))).toBeLessThanOrEqual(1);
+    // Narrower than the line, and from the left: where the words above start, not in the middle.
+    expect(d.frame.width).toBeLessThan(d.words.width - 10);
+    expect(Math.abs(d.frame.left - d.words.left)).toBeLessThanOrEqual(1);
+    // The limit of the height holds, and is reached: the picture is as large as it may be.
+    expect(d.frame.height).toBeLessThanOrEqual(LIMIT + 0.5);
+    expect(d.frame.height).toBeGreaterThan(LIMIT - 4);
+    // Not cut: the box the picture is drawn in has the picture's own shape, so `contain` leaves nothing out and nothing over.
+    expect(Math.abs(d.img!.width / d.img!.height - 1080 / 2250)).toBeLessThan(0.005);
+    // With three, the first square starts at the same left edge.
+    await give(request, LINK, 3, [], [[1080, 2250]]);
+    await page.reload();
+    await openOriginal(page);
+    await expect(pictures(page, LINK)).toHaveCount(3);
+    expect(Math.abs((await drawn(page)).frame.left - d.frame.left)).toBeLessThanOrEqual(1);
+  });
+
+  for (const [name, w, h] of [["a wide one (1600 by 900)", 1600, 900], ["a square one (1080 by 1080)", 1080, 1080], ["a small wide one (200 by 120), drawn larger than it is, as before", 200, 120]] as const) {
+    test(`${name}: the frame is the whole line, as before, and the whole picture is in it`, async ({ page, request }) => {
+      await give(request, LINK, 1, [], [[w, h]]);
+      await open(page);
+      await expect(pictures(page, LINK)).toHaveCount(1);
+      const d = await drawn(page);
+      expect(d.file).toEqual([w, h]);
+      expect(Math.abs(d.frame.width - d.words.width)).toBeLessThanOrEqual(1);
+      expect(Math.abs(d.frame.left - d.words.left)).toBeLessThanOrEqual(1);
+      expect(Math.abs(d.frame.width - (d.img!.width + 2 * d.edge))).toBeLessThanOrEqual(1);
+      expect(d.frame.height).toBeLessThan(LIMIT);
+      expect(Math.abs(d.img!.width / d.img!.height - w / h)).toBeLessThan(0.005);
+    });
+  }
+
+  test("an only picture that cannot be had is the empty frame it was: the whole line, four by three", async ({ page, request }) => {
+    await give(request, LINK, 1, [1]);
+    await open(page);
+    await expect(gone(page, LINK)).toHaveCount(1);
+    const d = await drawn(page);
+    expect(d.img).toBeNull();
+    expect(Math.abs(d.frame.width - d.words.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(d.frame.left - d.words.left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(d.frame.height - (d.frame.width * 3) / 4)).toBeLessThanOrEqual(1);
   });
 });
