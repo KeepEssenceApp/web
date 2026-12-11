@@ -7,7 +7,7 @@ import { errText, useLoad } from "../lib";
 import { Markdown } from "../markdown";
 import { meta } from "../session";
 import { useStore } from "../store";
-import { hasCaughtUp, holds, readSentence, shownTurns, type InFlight } from "../thread-turns";
+import { hasCaughtUp, holds, readAgain, readSentence, shownTurns, unknownOutcome, type InFlight } from "../thread-turns";
 import type { ItemThread, ThreadTurn } from "../types";
 
 /**
@@ -47,8 +47,18 @@ function settle(el: HTMLElement, follow: boolean) {
 const POLL_MS = 1000;
 /** How long "new conversation" waits for the delete, and then for the read that says what came of it (web#260 c7570360585). */
 const CLEAR_MS = 10_000;
+/**
+ * A question's request was cut, or answered by something that is not the core (a gateway's 502), and the conversation
+ * cannot be read either: how long the page goes on reading before it says so. The core may be changing over, which
+ * takes seconds; the question is recorded meanwhile, and its answer is written when it comes (project#8 c7567717741).
+ */
+const REREAD_MS = 20_000;
+/** How long one of those reads may take before it is taken back and made again. */
+const READ_MS = 10_000;
 
 const isGone = (err: unknown) => err instanceof ApiError && err.status === 404;
+/** Whether a failed request leaves open what the core did with it (`unknownOutcome`): anything that is not the core's 4xx. */
+const unknown = (err: unknown) => unknownOutcome(err instanceof ApiError ? err.status : undefined);
 
 /**
  * The conversation about one item with the built-in assistant, on a screen of its own: entered from the item (its page,
@@ -114,11 +124,22 @@ function Gone({ title }: { title?: string }) {
  * What came of a question is read from the conversation the core returns, never from the 200 alone. An answer the core
  * refuses (409) says only that the conversation is not as the page thought: the page reads it again and shows what is
  * there. 404, from whichever request, says the item is gone, and the page says that and nothing else.
+ *
+ * A question whose request was cut or answered 502 is not "no answer": the core goes on with it. The conversation is
+ * read again and shown as read: the answer, the wait, or the core's "no answer" with "ask again". While it cannot be
+ * read either, the question goes on waiting on the page and the read is made again, for `REREAD_MS`; only then does the
+ * page say the request failed, and the question is the user's again.
  */
 function Chat({ id }: { id: string }) {
   const limits = useStore(meta)?.limits;
   const maxQuestion = Number(limits?.ask_question_max_chars) || 2000;
   const [thread, setThread] = useState<ItemThread | null>(null);
+  // The conversation on the page, for what comes back later: whether it already has a question is asked there.
+  const shown = useRef<ItemThread | null>(null);
+  const show = (next: ItemThread | null) => {
+    shown.current = next;
+    setThread(next);
+  };
   const [loadFail, setLoadFail] = useState<string | null>(null);
   // The item is gone (the core's 404): the page says that and nothing else.
   const [gone, setGone] = useState(false);
@@ -199,7 +220,7 @@ function Chat({ id }: { id: string }) {
   /** What the core says the conversation is now: shown, unless it is from before a new conversation or does not yet know of the question on its way. */
   const put = (next: ItemThread, mine: number) => {
     if (!here(mine) || !hasCaughtUp(next.turns, flying.current)) return;
-    setThread(next);
+    show(next);
   };
   /** The item is gone: nothing that was on its way matters any more, and nothing else is said. */
   const itemGone = (mine: number) => {
@@ -215,27 +236,35 @@ function Chat({ id }: { id: string }) {
    * A request about the conversation failed. Whatever the core said, what is true now is read from the conversation
    * itself: read again and shown. Gone on the way (the failure itself, or the reading): the page says only that. Returns
    * the conversation as read, or null when it could not be read or the item is gone.
+   *
+   * `patient` (a question whose outcome is not known, `unknown`): a read that fails is made again, a second apart,
+   * until one answers, the conversation on the page has the question (the read that asks what came of it got through),
+   * `REREAD_MS` has passed, or the browser says the device is offline. The question stays on its way meanwhile, so the
+   * page shows it waiting.
    */
-  const reread = async (err: unknown, mine: number, flight?: InFlight): Promise<ItemThread | null> => {
-    if (isGone(err)) {
+  const reread = async (err: unknown, mine: number, flight?: InFlight, patient = false): Promise<ItemThread | null> => {
+    const gone = () => {
       if (flight) landed(flight);
       itemGone(mine);
       return null;
-    }
-    let now: ItemThread | null = null;
-    try {
-      now = await api.itemThread(id);
-    } catch (readErr) {
-      if (isGone(readErr)) {
-        if (flight) landed(flight);
-        itemGone(mine);
-        return null;
-      }
-    }
+    };
+    if (isGone(err)) return gone();
+    const now = await readAgain<ItemThread>({
+      read: () => api.itemThread(id, patient ? READ_MS : undefined),
+      gone: isGone,
+      // No use reading on: this is no longer the conversation on the page, the page already has the question, or this
+      // device has no network at all (that is said at once, as it was).
+      enough: () => !here(mine) || (!!flight && onPage(flight)) || navigator.onLine === false,
+      everyMs: POLL_MS,
+      forMs: patient ? REREAD_MS : 0,
+    });
+    if (now === "gone") return gone();
     if (flight) landed(flight);
     if (now) put(now, mine);
     return now;
   };
+  /** Whether the conversation on the page has the question that was sent. */
+  const onPage = (flight: InFlight) => !!shown.current && holds(shown.current.turns, flight);
   const say = (err: unknown, mine: number) => {
     if (here(mine)) setFail(errText(err));
   };
@@ -244,7 +273,7 @@ function Chat({ id }: { id: string }) {
 
   useEffect(() => {
     const mine = ++view.current;
-    setThread(null);
+    show(null);
     setLoadFail(null);
     api.itemThread(id).then(
       (next) => put(next, mine),
@@ -336,16 +365,18 @@ function Chat({ id }: { id: string }) {
       // What came back is shown as it is, nothing is said, and the question is the user's again.
       if (!holds(next.turns, flight)) back();
     } catch (err) {
-      const now = await reread(err, mine, flight);
+      const now = await reread(err, mine, flight, unknown(err));
       if (!here(mine)) return;
       // Refused (409): what was read again is on the page, with the core's sentence; a question that is not in it is the user's again.
       if (refused(err)) {
         if (!now || !holds(now.turns, flight)) back();
         return say(err, mine);
       }
-      // It is there after all (the answer to the request was lost on the way): the conversation shows what came of it.
-      if (now && holds(now.turns, flight)) return;
-      // It is not: the question goes back into the box, to be asked again as it is.
+      // It is there after all (the request was cut, or its answer lost on the way): the conversation shows what came of
+      // it, the answer, the wait or the core's "no answer", and nothing is said of the request.
+      if (now ? holds(now.turns, flight) : onPage(flight)) return;
+      // It is not, or the conversation could not be read in all that time: the question goes back into the box, to be
+      // asked again as it is (under the same id, so it is recorded once).
       unsent.current = flight;
       back();
       say(err, mine);
@@ -366,9 +397,10 @@ function Chat({ id }: { id: string }) {
       landed(flight);
       put(next, mine);
     } catch (err) {
-      const now = await reread(err, mine, flight);
+      const now = await reread(err, mine, flight, unknown(err));
       if (!here(mine)) return;
-      if (refused(err) || !now || !holds(now.turns, flight)) say(err, mine);
+      // Asked again after all (the request was cut, or its answer lost): the conversation shows what came of it.
+      if (refused(err) || !(now ? holds(now.turns, flight) : onPage(flight))) say(err, mine);
     }
   }
 
@@ -406,7 +438,7 @@ function Chat({ id }: { id: string }) {
       view.current++;
       fly(null);
       unsent.current = null;
-      setThread(next);
+      show(next);
       setConfirming(false);
     };
     setBusy("new");
