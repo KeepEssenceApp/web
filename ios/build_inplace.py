@@ -1966,7 +1966,8 @@ seen.write("input %o\\n" % (os.stat(source).st_mode & 0o777))
 if mood == "the signing fails":
     sys.exit("stand-in: no signing today")
 if mood == "the signing fails and names the account":
-    sys.exit("stand-in: no certificate for A Person <a.person@example.com>")
+    sys.stderr.write("stand-in: no certificate for A Person <a.person@example.com>, account 1029384756\\n")
+    sys.exit(3)
 # The two heads `shortcuts sign` writes: by Apple (`anyone`), and in the name of the account signed in on the Mac.
 apple = {{"SigningCertificateChain": [b"person" if mood == "a person" else b"signer", b"above", b"root"]}}
 account = {{"AppleIDCertificateChain": [b"A Person's certificate", b"above"], "AppleIDValidationRecord": b"who A Person is",
@@ -2279,12 +2280,13 @@ def making_test():
             file.write_text(credential + "\n")
             (top / "seen").write_text("")
             for mood, programs, words in (("no chain", both, "not written: the head of the signed file"), ("good", lone, "not written: openssl could not be run"),
-                                          ("the signing fails", both, "not written: signing failed (stand-in: no signing today)")):
+                                          ("the signing fails", both, "not written: signing by Apple failed (`shortcuts sign --mode anyone` ended with 1; what it said is not shown")):
                 (top / "mood").write_text(mood)
                 ran = subprocess.run([sys.executable, "-B", __file__, "--origin", origin, "--credential-file", str(file), "--sign", str(folder)],
                                      capture_output=True, text=True, env={**os.environ, "PATH": str(programs)})
                 assert ran.returncode == 1 and ran.stderr.strip().startswith(words) and ran.stdout == "", (mood, ran.returncode, ran.stdout, ran.stderr)
                 assert "Traceback" not in ran.stderr and credential not in ran.stderr and left(folder) == [], (mood, ran.stderr, left(folder))
+                assert "stand-in" not in ran.stderr, f"{mood}: what `shortcuts` said is in what was said"
             (top / "mood").write_text("good")
             ran = subprocess.run([sys.executable, "-B", __file__, "--origin", origin, "--credential-file", str(file), "--sign", str(folder)],
                                  capture_output=True, text=True, env={**os.environ, "PATH": str(both)})
@@ -2329,6 +2331,45 @@ def making_test():
                 given = [] if "--template" in more else ["--credential-file", str(file)]
                 ran = subprocess.run([sys.executable, "-B", __file__, *given, *more, str(folder)], capture_output=True, text=True, env={**os.environ, "PATH": str(both)})
                 assert ran.returncode != 0 and left(folder) == [] and (top / "seen").read_text() == "" and credential not in ran.stdout + ran.stderr, (more, ran.returncode, ran.stderr)
+
+        def signing_fails_and_names_the_account():
+            """The script as it is run, each way it signs: `shortcuts` fails and names an account. One line: the command and what it ended with."""
+            file = top / "credential.txt"
+            file.write_text(credential + "\n")
+            for label, more, mode, way in (("on this Mac", ("--sign",), "people-who-know-me", "on this Mac"),
+                                           ("by Apple because that was said", ("--sign", "--through-apple"), "anyone", "by Apple"),
+                                           ("a test piece", ("--origin", origin, "--sign"), "anyone", "by Apple")):
+                folder = top / f"out-{next(counter)}" / "piece"
+                (top / "mood").write_text("the signing fails and names the account")
+                (top / "seen").write_text("")
+                ran = subprocess.run([sys.executable, "-B", __file__, "--credential-file", str(file), *more, str(folder)],
+                                     capture_output=True, text=True, env={**os.environ, "PATH": str(both)})
+                said = ran.stdout + ran.stderr
+                for word in ("Person", "example.com", "1029384756", "stand-in", "certificate", credential, "Traceback"):
+                    assert word not in said, f"{label}: {'the credential' if word == credential else word!r} is in what was said"
+                assert ran.returncode == 1 and ran.stdout == "" and left(folder) == [], (label, ran.returncode, ran.stdout, left(folder))
+                assert (top / "seen").read_text().startswith(f"mode {mode}\n"), (label, (top / "seen").read_text())
+                assert ran.stderr == (f"not written: signing {way} failed (`shortcuts sign --mode {mode}` ended with 3; what it said is not shown, "
+                                      "it may name the Apple account). Sign a --template build by hand to read it\n"), (label, ran.stderr)
+
+        def said_in_full():
+            """An option cut short is not taken for the option: 2, the stand-in never called, nothing made."""
+            file = top / "credential.txt"
+            file.write_text(credential + "\n")
+            (top / "mood").write_text("good")
+            for more in (("--sign", "--thr"), ("--sign", "--through"), ("--sign", "--through-appl"), ("--sig", "--through-apple"), ("--sig",)):
+                for where in ((), ("--origin", origin)):
+                    folder = top / f"out-{next(counter)}" / "piece"
+                    (top / "seen").write_text("")
+                    ran = subprocess.run([sys.executable, "-B", __file__, *where, "--credential-file", str(file), *more, str(folder)],
+                                         capture_output=True, text=True, env={**os.environ, "PATH": str(both)})
+                    assert ran.returncode == 2 and ran.stdout == "" and left(folder) == [] and (top / "seen").read_text() == "", (more, where, ran.returncode, (top / "seen").read_text())
+                    assert credential not in ran.stderr and "Traceback" not in ran.stderr, (more, where, ran.stderr)
+            # Said in full, the same lines sign: the 2 above is about the spelling.
+            folder = top / f"out-{next(counter)}" / "piece"
+            ran = subprocess.run([sys.executable, "-B", __file__, "--credential-file", str(file), "--sign", "--through-apple", str(folder)],
+                                 capture_output=True, text=True, env={**os.environ, "PATH": str(both)})
+            assert ran.returncode == 0 and (top / "seen").read_text().startswith("mode anyone\n") and left(folder) == [f"{NAME}.shortcut"], (ran.returncode, ran.stderr)
 
         try:
             case("signed: only the signed piece stays, of mode 600; no file with the credential was ever readable by others", good)
@@ -2424,6 +2465,9 @@ def making_test():
             case("the script as it is run: one line and 1 when the making goes wrong, no secret said, nothing left", command_line)
             case("the script as it is run for the production site: on this Mac unless --through-apple; nothing out of the head and nothing `shortcuts` said about the account is printed",
                  command_line_own)
+            case("the script as it is run, `shortcuts sign` fails and names an account (a name, an address, a number): signed on this Mac, by Apple because that was said, "
+                 "or a test piece, one line with the command and what it ended with, and nothing of what it said", signing_fails_and_names_the_account)
+            case("the script as it is run, an option cut short (--thr, --through, --through-appl, --sig): ends with 2, nothing signed, nothing made; said in full it signs", said_in_full)
         finally:
             os.environ["PATH"] = path
             os.umask(mask)
@@ -2432,7 +2476,8 @@ def making_test():
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    # An option is said in full (no `--thr` for --through-apple): which piece went through Apple is looked up by that word.
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("output", type=Path, nargs="?", help="the folder the piece is written to, under its own name")
     parser.add_argument("--origin", default=PRODUCTION, help=f"the core that is called; anything but {PRODUCTION} makes the test piece")
     parser.add_argument("--credential-file", type=Path, metavar="FILE", help="a file that holds the device credential and nothing else")
@@ -2487,11 +2532,10 @@ if __name__ == "__main__":
             print(f"{signed[0]} bytes\nsha256 {signed[1]}\nSigned by Apple: the whole piece, the credential in it, went to iCloud for that.\n"
                   "This file holds a credential: keep it on this Mac, hand it to its owner only.")
     except subprocess.CalledProcessError as problem:
-        if signing(origin, args.through_apple) == ON_THIS_MAC:
-            # What `shortcuts` said is not passed on: it may name the Apple account.
-            sys.exit(f"not written: signing on this Mac failed (`shortcuts sign --mode {ON_THIS_MAC}` ended with {problem.returncode}; what it said is not shown, "
-                     "it may name the Apple account). Sign a --template build by hand to read it")
-        sys.exit(f"not written: signing failed ({problem.stderr.decode(errors='replace').strip()[:200]}); try again")
+        # What `shortcuts` said is not passed on, whichever way it was asked to sign: it may name the Apple account.
+        how = signing(origin, args.through_apple)
+        sys.exit(f"not written: signing {'on this Mac' if how == ON_THIS_MAC else 'by Apple'} failed (`shortcuts sign --mode {how}` ended with "
+                 f"{problem.returncode}; what it said is not shown, it may name the Apple account). Sign a --template build by hand to read it")
     except (OSError, ValueError) as problem:
         sys.exit(f"not written: {problem}")
     except Exception as problem:  # whatever it is, write() has left nothing of this run; say so in one line
