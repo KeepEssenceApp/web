@@ -1832,6 +1832,12 @@ def write(folder, origin, credential, sign, screen=True, limit=None, handed="sha
     # after an error is this run's and nothing else.
     making = folder / f".{secrets.token_hex(8)}.signing.shortcut"
     # `shortcuts` makes its file itself: under this mask it is this user's alone from its first byte.
+    # Read by hand on the Mac the pieces are made on (macOS 27.2.1, 26B131, 2026-12-11; a build with the
+    # placeholder; web#270): the file is whole and `-rw-------` when it first stands under its name, under a
+    # mask of 077 and of 022 alike. While `shortcuts` signs, files named `CFNetworkDownload_….tmp` stand in
+    # this user's own temporary folder (mode 700), `-rw-------` too, and the output carries that folder's
+    # group, not this folder's: it looks to be made there and moved in. The mask does not rest on that reading
+    # and stays, for a `shortcuts` that would make its file otherwise.
     mask = os.umask(0o077)
     try:
         private(unsigned, plistlib.dumps(workflow, fmt=plistlib.FMT_BINARY))
