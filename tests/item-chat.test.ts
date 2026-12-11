@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { en } from "../src/i18n/en";
 import { fill } from "../src/i18n/fill";
 import { zh } from "../src/i18n/zh";
-import { entryWord, hasCaughtUp, holds, readSentence, shownTurns, type InFlight } from "../src/thread-turns";
+import { entryWord, hasCaughtUp, holds, readAgain, readSentence, shownTurns, unknownOutcome, type InFlight } from "../src/thread-turns";
 import type { ThreadTurn } from "../src/types";
 import { read, walk } from "./helpers";
 
@@ -189,5 +189,83 @@ describe("an answer's links", () => {
     expect(anchors(Markdown({ text, links: false }))).toHaveLength(0);
     expect(JSON.stringify(Markdown({ text, links: false }))).toContain("the docs");
     expect(anchors(Markdown({ text })).map((a) => a.props.href)).toEqual(["https://example.com/docs", "https://example.com/more"]);
+  });
+});
+
+// project#8 c7567717741 (2): a question whose request was cut or answered 502 is not "no answer". The conversation is
+// read again, and again while it cannot be read, before the page says the request failed.
+describe("a question's request failed: what is known of the question, and the conversation read again", () => {
+  it("a request with no answer and a 5xx leave open what the core did; a 4xx is the core saying it did not take the question", () => {
+    for (const status of [undefined, 0, 500, 502, 503, 504]) expect(unknownOutcome(status), String(status)).toBe(true);
+    for (const status of [400, 401, 403, 404, 409, 413, 429]) expect(unknownOutcome(status), String(status)).toBe(false);
+  });
+
+  /** A clock that moves only when the reading pauses, and reads that answer as listed (an Error is a failed read). */
+  const setup = (answers: (string | Error)[], more: { enough?: () => boolean; forMs?: number } = {}) => {
+    let clock = 0;
+    const log: string[] = [];
+    const opts = {
+      read: async () => {
+        log.push(`read@${clock}`);
+        const next = answers.shift() ?? new Error("502");
+        if (next instanceof Error) throw next;
+        return next;
+      },
+      gone: (err: unknown) => err instanceof Error && err.message === "404",
+      enough: more.enough ?? (() => false),
+      everyMs: 1000,
+      forMs: more.forMs ?? 20_000,
+      now: () => clock,
+      pause: async (ms: number) => {
+        clock += ms;
+      },
+    };
+    return { opts, log, clock: () => clock };
+  };
+
+  it("the first read answers: that is what is returned, after one read", async () => {
+    const { opts, log } = setup(["the conversation"]);
+    expect(await readAgain(opts)).toBe("the conversation");
+    expect(log).toEqual(["read@0"]);
+  });
+
+  it("reads that fail are made again a second apart, and the first that answers is returned", async () => {
+    const { opts, log } = setup([new Error("502"), new Error("offline"), new Error("502"), "the conversation"]);
+    expect(await readAgain(opts)).toBe("the conversation");
+    expect(log).toEqual(["read@0", "read@1000", "read@2000", "read@3000"]);
+  });
+
+  it("nothing can be read: the last read starts twenty seconds after the first, and null is returned", async () => {
+    const { opts, log, clock } = setup([]);
+    expect(await readAgain(opts)).toBeNull();
+    expect(log).toHaveLength(21);
+    expect(log.at(-1)).toBe("read@20000");
+    expect(clock()).toBe(20_000);
+  });
+
+  it("a read that says the item is gone ends it at once, the first read or a later one", async () => {
+    const first = setup([new Error("404"), "the conversation"]);
+    expect(await readAgain(first.opts)).toBe("gone");
+    expect(first.log).toEqual(["read@0"]);
+    const later = setup([new Error("502"), new Error("404"), "the conversation"]);
+    expect(await readAgain(later.opts)).toBe("gone");
+    expect(later.log).toEqual(["read@0", "read@1000"]);
+  });
+
+  it("no time given (a request the core refused): one read, and a failed one is not made again", async () => {
+    const { opts, log } = setup([new Error("502"), "the conversation"], { forMs: 0 });
+    expect(await readAgain(opts)).toBeNull();
+    expect(log).toEqual(["read@0"]);
+  });
+
+  it("no use reading on (the page has the question, left, or is offline): no further read, asked after a failed read and after the pause", async () => {
+    const atOnce = setup([new Error("502"), "the conversation"], { enough: () => true });
+    expect(await readAgain(atOnce.opts)).toBeNull();
+    expect(atOnce.log).toEqual(["read@0"]);
+    // It becomes so during the pause after the second failed read.
+    let asked = 0;
+    const during = setup([new Error("502"), new Error("502"), "the conversation"], { enough: () => ++asked >= 4 });
+    expect(await readAgain(during.opts)).toBeNull();
+    expect(during.log).toEqual(["read@0", "read@1000"]);
   });
 });
