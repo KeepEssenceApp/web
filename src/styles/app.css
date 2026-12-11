@@ -934,6 +934,17 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
 .original > summary::after { content: "›"; color: var(--ke-text-3); transition: transform 0.15s; }
 .original[open] > summary::after { transform: rotate(90deg); }
 .original > .stack { padding: 0 22px 20px; }
+/* The pictures of a link or a text (web#268): three to a row, each cut to a square; a single one keeps its own shape. */
+.item-pictures { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.item-pictures > li { min-width: 0; }
+.item-picture { display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 1; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--ke-line); border-radius: var(--ke-radius); background: var(--ke-bg); color: var(--ke-text-3); font: inherit; }
+button.item-picture { cursor: pointer; }
+button.item-picture[aria-busy="true"] { opacity: 0.6; }
+.item-picture > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.item-pictures.one { grid-template-columns: minmax(0, 1fr); }
+.item-pictures.one .item-picture { aspect-ratio: 4 / 3; }
+.item-pictures.one button.item-picture { aspect-ratio: auto; }
+.item-pictures.one .item-picture > img { height: auto; max-height: 70vh; object-fit: contain; }
 /* The notes of an item, on the item: what tells the note apart on the whole width, its moment on a line of its own under it
    (as on the Notes page); the whole of it opens the note. */
 .item-notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }

@@ -30,12 +30,12 @@ export const fileLabel = (type: string) =>
   type.startsWith("image/") ? t("item.open_image") : opensInTab(type) ? t("item.attachment") : t("item.download_file");
 
 /**
- * The control of one stored file (QA #31). An image or a PDF opens in a new tab; any other file
+ * Pressing the control of one stored file (QA #31). An image or a PDF opens in a new tab; any other file
  * is downloaded under its name. Pressing it shows something at once: the tab is opened in the
  * press itself (a browser refuses one opened after waiting for the core) and the control is busy
  * until the bytes are there. A refusal is said in one sentence.
  */
-export function SavedFile({ assetId, type, name, label }: { assetId: string; type: string; name: string; label?: string }) {
+export function useSavedFile(assetId: string, type: string, name: string): [busy: boolean, press: () => void] {
   const [busy, run] = useBusy();
   const press = () => {
     let tab: Window | null = null;
@@ -61,8 +61,14 @@ export function SavedFile({ assetId, type, name, label }: { assetId: string; typ
       }
     });
   };
+  return [busy !== null, press];
+}
+
+/** The control of one stored file, in words that name what pressing it does. */
+export function SavedFile({ assetId, type, name, label }: { assetId: string; type: string; name: string; label?: string }) {
+  const [busy, press] = useSavedFile(assetId, type, name);
   return (
-    <button class="link" type="button" data-testid="saved-file" disabled={busy !== null} aria-busy={busy === "file"} onClick={press}>
+    <button class="link" type="button" data-testid="saved-file" disabled={busy} aria-busy={busy} onClick={press}>
       {label ?? fileLabel(type)}
     </button>
   );

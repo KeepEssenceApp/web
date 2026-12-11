@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { Actions, AnalysisFields, itemActions } from "../components/Cards";
 import { DeepDive } from "../components/DeepDive";
+import { ItemPictures } from "../components/ItemPictures";
 import { SavedFile } from "../components/SavedFile";
 import { StatusBar } from "../components/StatusBar";
 import { KindIcon, Loading, State } from "../components/ui";
@@ -291,6 +292,8 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
             )}
             {asset.data?.content_type.startsWith("image/") && <img class="original-image" src={asset.data.download_url} alt={it.title} />}
             {it.body && <div class="original-body">{it.body}</div>}
+            {/* The pictures a link or a text carries, after the link and the words (web#268). */}
+            {!!it.attachment_ids?.length && <ItemPictures ids={it.attachment_ids} title={it.title} />}
             {/* What is said in the video is read apart from the page's words, and shown apart from them (#103). */}
             {it.recognized_text && (
               <div class="stack tight recognized" data-testid="recognized-text">
