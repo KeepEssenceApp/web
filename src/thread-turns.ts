@@ -45,6 +45,52 @@ export function holds(turns: ThreadTurn[], sent: Pick<InFlight, "turn_id" | "att
   return turns.some((t) => t.id === sent.turn_id && t.attempt >= sent.attempt);
 }
 
+/**
+ * A question's request failed, with this status (0 or none: it got no answer). Whether that leaves open what the core
+ * did with the question: it does unless the status is a 4xx, which is the core's own word that the question was not
+ * taken. A request that was cut, and a 5xx (a gateway's 502 while the core changes over), say nothing of it: the core
+ * may have recorded the question, and goes on answering it (project#8 c7567717741).
+ */
+export function unknownOutcome(status: number | undefined): boolean {
+  return status === undefined || status < 400 || status >= 500;
+}
+
+export interface ReadAgain<T> {
+  /** One read of the conversation. */
+  read: () => Promise<T>;
+  /** Whether a failed read says the item is gone. */
+  gone: (err: unknown) => boolean;
+  /** Asked after each failed read: there is no use reading on. */
+  enough: () => boolean;
+  /** How long after a failed read the next one is made. */
+  everyMs: number;
+  /** For how long, from the start, a failed read is followed by another. 0: one read only. */
+  forMs: number;
+  now?: () => number;
+  pause?: (ms: number) => Promise<void>;
+}
+
+/**
+ * The conversation read again after a request about it failed: what the read gave, "gone" when a read says the item is
+ * gone, or null when it could not be read. A read that fails is made again `everyMs` later, as long as the next one
+ * would still start within `forMs` of the beginning and `enough` does not say otherwise.
+ */
+export async function readAgain<T>(o: ReadAgain<T>): Promise<T | "gone" | null> {
+  const now = o.now ?? Date.now;
+  const pause = o.pause ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  const until = now() + o.forMs;
+  for (;;) {
+    try {
+      return await o.read();
+    } catch (err) {
+      if (o.gone(err)) return "gone";
+    }
+    if (o.enough() || now() + o.everyMs > until) return null;
+    await pause(o.everyMs);
+    if (o.enough()) return null;
+  }
+}
+
 type ReadKey = "ask.read" | "ask.read_item" | "ask.read_analysis" | "ask.read_deep_read" | "ask.read_rules" | "ask.read_preference" | "ask.read_notes" | "ask.sep";
 
 /** What the assistant was given for an answer, in one sentence: always the item, then what else there was. `t` is the interface's own words. */
