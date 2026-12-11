@@ -33,6 +33,11 @@ python3.11 ios/build_web.py --sign /tmp/ke-test --origin http://127.0.0.1:8771  
 - `shortcuts` 先把签好的写到这一趟自己的名字上（`.<16 位十六进制>.signing.shortcut`），看过证书才改成发布用的名字。签名之后任何一步出错
   （`openssl` 失败或不在 PATH 里、文件头里没有证书链、不是 Apple 的三张证书），这一趟签出来的不留，报一行 `not written: …`；
   目录里先前就有的那一份，这一趟出错时不动，成功时才换掉。`--self-test` 用替身的 `shortcuts`、`openssl` 把每一种出错各走一遍。
+- **往 `public/ios` 出件中途停了（进程被杀、会话断了、断电），脚本来不及收拾，会留下一个以点开头的 `.<16 位十六进制>.signing.shortcut`**
+  （签到一半的，或签好了还没改成发布名的）。里面没有凭据（发布的件本来就是公开的），但 `ls` 看不到它，而 Vite 会把 `public/` 里以点开头的文件
+  一并抄进 `dist/`：不收的话会多发出去一个文件。收法：`ls -a public/ios` 或 `git status` 看一眼，手删，再重跑 `--sign`；提交和构建之前
+  这个目录里不该有这种名字。它**故意不进 `.gitignore`**：不忽略，`git status` 就把它列成未跟踪的文件，那是出件的人最可能看到它的地方；
+  忽略了以后 `ls` 和 `git status` 都看不到它，从这个检出构建时 Vite 照样抄。
 - 「从输入获取 URL」找哪些网址、「URL 编码」留哪些字符，是系统的事：`--self-test` 里用的是替身（`http(s)://` 到下一个空白；
   只留字母、数字和 `-._~`），以设备上量到的为准。
 
@@ -87,32 +92,53 @@ python3.11 ios/build_inplace.py --template /tmp/ke-look        # 没签名、凭
 python3.11 ios/save_credential.py ~/ke-private/credential.txt  # 申请一个只存入的短码，只打印批准页地址；主人点「允许」后把凭据直接写进文件，不上屏
 python3.11 ios/save_credential.py --disconnect ~/ke-private/credential.txt   # 退路：这台设备用自己的凭据把自己断开，再用同一把凭据问一次；204 和 401 才算断开
 python3.11 ios/save_credential.py --self-test                  # 申请、等待、断开这三步，对着脚本里的 core 跑，旁边另有一台“别的主机”，什么都不许到它那里；有一例不过就退出 1
-python3.11 ios/build_inplace.py --credential-file ~/ke-private/credential.txt --sign ~/ke-private/piece   # 出件：构建、自查、签名
+python3.11 ios/build_inplace.py --credential-file ~/ke-private/credential.txt --sign ~/ke-private/piece   # 出件：构建、自查、在这台 Mac 上签名（`people-who-know-me`）
+python3.11 ios/build_inplace.py --credential-file … --sign … --through-apple                              # 经 Apple 签（`--mode anyone`）：整份件连凭据上传到 iCloud。只有主人亲口说照旧才用
 python3.11 ios/build_inplace.py --origin http://127.0.0.1:8795 … --no-screen                              # 只有测试件：不带截屏那一支。给线上地址造不出来（`write()`、`check()` 都不肯）
 python3.11 ios/build_inplace.py --credential-file … --sign … --handed press                               # 交来的东西当“直接按时眼前的网页”：剪贴板跟着存，再按一下补截屏
 python3.11 ios/build_inplace.py --credential-file … --sign … --ask-network                                # 发之前先问手机有没有网（真机上那两格过了才开着出）
-python3.11 ios/build_inplace.py --origin http://127.0.0.1:8795 --credential-file … --sign /tmp/ke-test    # 测试件，叫「KE 原地存（测试）」，只能连本机
+python3.11 ios/build_inplace.py --origin http://127.0.0.1:8795 --credential-file … --sign /tmp/ke-test    # 测试件，叫「KE 原地存（测试）」，只能连本机；脚本按地址定，照旧经 Apple 签
 python3.11 ios/build_inplace.py --origin http://127.0.0.1:8795 … --handed press --stand-in-copied 字.txt  # 只有测试件：文件里的字顶替剪贴板，件里没有读剪贴板的动作（空文件＝什么都没拷）
 python3.11 ios/build_inplace.py --origin http://127.0.0.1:8795 … --ask-network --stand-in-offline         # 只有测试件：问网络那一步什么都问不到
 ```
 
-- **签好的件就等于凭据**（`--mode anyone` 签的，拿到文件的人读得出里面的字）：只交给它的主人，不要分享出去，包括「拷贝 iCloud 链接」。
+- **签好的件就等于凭据**（签名不加密，拿到文件的人读得出里面的字）：只交给它的主人，不要分享出去，包括「拷贝 iCloud 链接」。
+  用 `shortcuts sign --mode anyone` 签名就是同一个上传：整份件传到 iCloud，Apple 签好再取回来。所以带凭据的件不那么签（下面「怎么签」）。
   凭据 90 天不用会失效；想收回，在 KeepEssence 的设备列表里移除「iPhone 快捷指令（只存入）」。
 - 两个脚本都不打印凭据；`save_credential.py` 连 core 的回答也不打印。凭据文件、它旁边的 `.pending` 和带凭据的件，写在**任何一个** git 检出或 worktree
   里面，脚本不干：从要写的地方往上找，哪一级有 `.git`（目录或文件）就算在里面，不只认这个仓自己。
-- 带凭据的件只出签好的：`--credential-file` 不带 `--sign` 不造。签名之后任何一步出错（`openssl` 失败或不在 PATH 里、文件头里没有证书链、
-  不是 Apple 的三张证书），这一趟造出来的没签名的和签好的都删掉再报错，报的是一行 `not written: …`。留下的签名件权限是 600，造的过程中也没有哪一刻
-  别的用户读得到。目录里先前就有的那一份，这一趟出错时不动，成功时才换掉。
-  `shortcuts sign` 自己建的那个文件，在出件的这台 Mac 上手量过（macOS 27.2.1（26B131），2026-12-11，占位字的件，web#270）：一出现在它的名字上就是整份、
-  `-rw-------`，掩码是 077 还是 022 都一样。签名那几秒，本人的临时目录（700）里有 `CFNetworkDownload_….tmp`，也是 `-rw-------`；输出文件带的是那个目录的组，
-  不是出件目录的：看上去是在那里建好再挪进来的。脚本照旧先把掩码设成 077，不靠这个读数。
+- 带凭据的件只出签好的：`--credential-file` 不带 `--sign` 不造。签名之后任何一步出错（`shortcuts` 签不出来；交回来的文件头不是要的那一种；
+  经 Apple 签时还有：`openssl` 失败或不在 PATH 里、文件头里没有证书链、不是 Apple 的三张证书），这一趟造出来的没签名的和签好的都删掉再报错，
+  报的是一行 `not written: …`。留下的签名件权限是 600，造的过程中也没有哪一刻别的用户读得到。目录里先前就有的那一份，这一趟出错时不动，成功时才换掉。
+  `shortcuts sign` 自己建的那个文件，在出件的这台 Mac 上手量过（macOS 27.2.1（26B131），2026-12-11，占位字的件，web#270、web#274）：
+  **在这台 Mac 上签的，权限跟调用它的进程的掩码走**（022 下是 `-rw-r--r--`，077 下是 `-rw-------`），所以脚本签名前把掩码设成 077 这一步，
+  是真正挡住别的用户的那一道。经 Apple 签的，一出现在它的名字上就是整份、`-rw-------`，掩码是 077 还是 022 都一样：它是在本人的临时目录（700）里
+  建好再挪进来的，带的是那个目录的组。
 - **出件中途停了（进程被杀、会话断了、断电），脚本来不及收拾，要出件的人自己收。** 出件目录里可能留下两种名字的文件：
   `<件名>.unsigned.shortcut`（没签名的，凭据是明文）和 `.<16 位十六进制>.signing.shortcut`（签到一半的，或签好了还没改成正式名字的；
-  `--mode anyone` 签的，拿到的人一样读得出凭据）。看一眼出件目录（第二种名字以点开头，`ls -a` 才看得到），两种都手删，
-  或者把整个出件目录删掉重来。凭据文件不受影响，重来时不用重新申请。
+  签名不加密，拿到的人一样读得出凭据，在这台 Mac 上签的还带着 Apple 账号的身份）。看一眼出件目录（第二种名字以点开头，`ls -a` 才看得到），
+  两种都手删，或者把整个出件目录删掉重来。凭据文件不受影响，重来时不用重新申请。经 Apple 签的那一种中途停了，还要到本人的临时目录
+  （`getconf DARWIN_USER_TEMP_DIR`）里看这一刻新出现的 `CFNetworkDownload_….tmp`：那是取回来的整件，脚本没来得及删。
 - 凭据和取件口令只发给被问的那个 core。`save_credential.py` 不跟重定向：回答要是指到别的地址（301／302／303／307／308），当作没有回答，
   等的时候接着等，`--disconnect` 不算断开。`--origin` 只收本站和 `http://127.0.0.1:<端口>`（测试），别的不开工。
-- `shortcuts sign --mode anyone` 这一步会联网。发给 Apple 的是不是整份件（里面有凭据），没量过。
+- **怎么签（web#274）。** 带凭据、指向本站的件，在出件的这台 Mac 上签：`shortcuts sign --mode people-who-know-me`。签完脚本只看文件头里有哪几个键：
+  有 `AppleIDCertificateChain`、没有 `SigningCertificateChain` 才留；交回来的要是经 Apple 签的那一种，不留。
+  - 读到的（这台 Mac，macOS 27.2.1（26B131），2026-12-11，占位字的件，两种签法各三次，web#274 c7609507260）：
+    在这台 Mac 上签约 0.3 秒，临时目录里一个新文件都没有，只对 `shortcuts` 这个进程禁网也签得出来。`--mode anyone` 约 4 秒（三次里一次报 500），
+    临时目录里出现两个 `CFNetworkDownload_….tmp`，签完留下一个：没签名的整件，589 个动作和送进去的逐值相同；禁网就签不出来。
+  - 出处（拆过 WorkflowKit 的人写的，不是 Apple 的文档）：`--mode anyone` 把整份件上传到 iCloud、把 Apple 签好的取回来，和「拷贝 iCloud 链接」是
+    同一个上传（https://theapplewiki.com/wiki/Dev:WorkflowKit.framework）。在本机签的不上传：当场生成一把钥匙，用这台 Mac 登着的 Apple 账号的身份证书来签；
+    导入时件里的账号和设备上登着的是同一个就放行（https://github.com/0xilis/blog/blob/main/shortcuts/ReversingContactSignedShortcuts.md）。
+    发出去的字节本身没抓过；导入放不放行，这里也没量过。
+  - **在这台 Mac 上签的件，带着这个 Apple 账号的身份证书和验证记录（是谁）。** 它只进主人自己的「快捷指令」库：不贴 issue、PR、聊天，不进截图，
+    不进任何仓，不进测试手机；进了库以后连出件目录删掉，读回不在。脚本不打印文件头里的任何值；`shortcuts` 签不出来时说的话也不转述（里面可能有账号），
+    要看就拿 `--template` 的件手签一次。回执只写有／没有、键名、字节数、用时。
+  - 所以导不导得进事先验不了：头一次导入就是交件那一次。Add Shortcut 的表出不来，或报不能导入：停，删掉出件目录，问主人一句，不自己换成 `--through-apple`。
+  - 件进了他的库以后，随「快捷指令」的 iCloud 同步到他的各台设备。件到他手机上本来就靠这个，不是新的。
+  - 经 Apple 签带凭据的件，要在命令行上明说：`--through-apple`（和 `--sign`、`--credential-file` 一起，别的时候给它，不开工）。只在主人亲口说照旧时用。
+    测试件（指向 `http://127.0.0.1:<端口>`，里面是假核心的凭据）由脚本按地址定，照旧经 Apple 签：它要进模拟器或测试手机，不能带着 Apple 账号的身份。
+  - 经 Apple 签的每一次，签完脚本把这一趟留在临时目录里的那份件删掉：名字是 `CFNetworkDownload_….tmp`、这一趟之前不在、属于本用户，并且里面有这条凭据的字，
+    或者和签好的文件逐字节相同。别的文件不动（别的程序也往那里下载），超过 4 MiB 的不读。没留下签好的文件的那一趟（Apple 报错），留下的要是签过的那一份，脚本认不出来。
 - `save_credential.py` 发出申请后，把短码和取件口令记在凭据文件旁边的 `<凭据文件>.pending` 里（600）。等的时候连不上 core、core 答得慢，
   它接着问，不退出；中途停了、被杀了、等到头了，**再跑同一条命令**就接着等这一个申请，不发新的。凭据写进文件、被拒绝、core 说这个码没了
   （过期，或已经被领走），这份记录就删掉。记录在的时候换一个名字或换一个 core 跑，不开工；同一条命令已经有一个在等，第二个也不开工。

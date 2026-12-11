@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """What `shortcuts sign --mode anyone` put at the head of a signed shortcut, and whether it is what that mode
 must give. One copy, for ios/build_web.py (the published piece) and ios/build_inplace.py (the personal one).
+For the personal one also: by which of its two ways `shortcuts sign` signed a file (signed_how()).
 
 A signed shortcut is an Apple Encrypted Archive: `AEA1`, a length, and a property list that carries the chain
 of certificates (DER). Their subjects are printed by `openssl x509 -subject`, and openssl is whichever one the
@@ -46,6 +47,25 @@ def certificates(data):
             raise ValueError(f"openssl could not be run ({problem.strerror or problem}): the signature was not looked at") from None
         subjects.append(printed.decode("utf-8", errors="replace").strip())
     return subjects
+
+
+def signed_how(data):
+    """By which of the two ways `shortcuts sign` has a file was signed, told by the NAMES of the entries in its
+    head alone; no value of the head is read, kept or given back. "on this Mac": `--mode people-who-know-me`,
+    the head carries the certificates of the Apple account signed in on the Mac that signed
+    (`AppleIDCertificateChain`, beside it that account's validation record). "by Apple": `--mode anyone`,
+    Apple's own chain (`SigningCertificateChain`). `None`: neither, or both. ValueError when `data` is not a
+    signed shortcut or its head cannot be read."""
+    if data[:4] != b"AEA1":
+        raise ValueError("not a signed shortcut")
+    try:
+        size = struct.unpack_from("<I", data, 8)[0]
+        head = plistlib.loads(data[12:12 + size])
+    except Exception:  # as in certificates(): whatever goes wrong, the head cannot be read
+        raise ValueError("the head of the signed file cannot be read") from None
+    names = set(head) if isinstance(head, dict) else set()  # a list of these names is not a head that holds them
+    account, apple = "AppleIDCertificateChain" in names, "SigningCertificateChain" in names
+    return "on this Mac" if account and not apple else "by Apple" if apple and not account else None
 
 
 def _split(words, separator):

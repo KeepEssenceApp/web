@@ -65,6 +65,9 @@ enough; it can read nothing of the account and change nothing in it.
     python3.11 ios/build_inplace.py --self-test
     python3.11 ios/build_inplace.py --template <folder>          # unsigned, with a placeholder, to look at
     python3.11 ios/build_inplace.py --credential-file <file> --sign <folder outside any git checkout>
+    (signed on this Mac, in the name of the Apple account signed in here. --through-apple: signed by Apple,
+     for which the whole piece goes to iCloud: only on the owner's own word. A test piece, which calls this
+     Mac and holds a credential of a stand-in core, is signed by Apple without being told to)
     (--no-screen: a test piece only: the piece without the screen; with nothing handed over and nothing
      copied it says so. The piece that goes to a person is of one kind, with the screen)
     (--handed press: what is handed over is taken for the page at a direct press; --ask-network: see above)
@@ -76,8 +79,12 @@ never written inside a git checkout or worktree (this one or any other), and is 
 readable by this user alone, or not at all: when anything goes wrong after the signing, nothing of this run
 stays on the disk. A build for any origin but the production one is a test piece with its own name.
 
-`shortcuts sign --mode anyone` goes online. Whether the whole piece (and so the credential) is sent to Apple
-in that step has not been measured."""
+How it is signed: see signing(). `shortcuts sign --mode anyone` sends the whole piece to iCloud and takes
+back what Apple signed, so a piece that holds a person's credential is not signed that way unless its owner
+says so: it is signed on this Mac (`--mode people-who-know-me`). A file signed here carries the certificates
+and the validation record of the Apple account signed in on this Mac, which say who that is. It goes into
+that person's own Shortcuts library and nowhere else: not into an issue, a chat, a repository or a test
+phone. This script reads the names of the entries in its head and prints no value out of it."""
 import argparse
 import hashlib
 import json
@@ -88,13 +95,14 @@ import re
 import secrets
 import subprocess
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 # One copy of each: the shape of a public web address, the way a text with references is written, the
 # reading of the core's answers, and the action list builder.
 from build import WEB_LINK, Shortcut, attachment, compose, error, field, json_string, result, text, variable  # noqa: E402
-from signature import certificates, for_anyone, self_test as signature_test  # noqa: E402
+from signature import certificates, for_anyone, signed_how, self_test as signature_test  # noqa: E402
 
 PRODUCTION = "https://keepessence.app"
 NAME = "KeepEssence"
@@ -364,6 +372,31 @@ def secret_patterns(contract=CONTRACT):
 
 def name_for(origin):
     return NAME if origin == PRODUCTION else TEST_NAME
+
+
+# The two ways `shortcuts sign` has, as read on the Mac the pieces are made on (macOS 27.2.1, 26B131,
+# 2026-12-11, a build with the placeholder, three signings each; web#274):
+#   anyone              about four seconds, now and then an error 500 from Apple. Two files named
+#                       `CFNetworkDownload_….tmp` come to stand in this user's temporary folder, and one stays
+#                       when the signing is over: the piece UNSIGNED, a property list whose 589 actions are
+#                       those that went in. With the network denied to `shortcuts` it does not sign. So the
+#                       whole piece goes to iCloud and comes back, as those who took WorkflowKit apart write
+#                       (https://theapplewiki.com/wiki/Dev:WorkflowKit.framework; not Apple's own word).
+#   people-who-know-me  a third of a second, no file of a download, and it signs with the network denied to
+#                       `shortcuts`. The head carries `AppleIDCertificateChain`, `AppleIDValidationRecord`,
+#                       `SigningPublicKey` and `SigningPublicKeySignature`, and no `SigningCertificateChain`.
+#                       The file is made where it is asked for and its mode follows the caller's mask (644
+#                       under 022), where the other way's is 600 whatever the mask.
+ON_THIS_MAC, THROUGH_APPLE = "people-who-know-me", "anyone"
+
+
+def signing(origin, through_apple=False):
+    """The `--mode` a piece that holds a credential for `origin` is signed with. For the production site, so
+    with a person's credential: on this Mac, and by Apple only when that is said (`through_apple`: the
+    command line's --through-apple), which is for the owner's own word and nothing else. A test piece calls
+    this Mac and holds a credential a stand-in core made up: by Apple, as before. It is the kind that is
+    put into a simulator or a test phone, where a file that names an Apple account must not go."""
+    return THROUGH_APPLE if through_apple or origin != PRODUCTION else ON_THIS_MAC
 
 
 def own_origin(origin):
@@ -1802,10 +1835,51 @@ def private(file, data):
         out.write(data)
 
 
-def write(folder, origin, credential, sign, screen=True, limit=None, handed="share", ask_network=False, stand_in=None):
-    """The piece in `folder`: with the placeholder unsigned, with a credential signed. Prints nothing of the
-    credential. A signed piece is there whole, looked at and of mode 600, or this run leaves nothing."""
+def downloads():
+    """This user's temporary folder: where `shortcuts sign --mode anyone` puts what it takes back from iCloud."""
+    try:
+        return Path(os.confstr(65537))  # _CS_DARWIN_USER_TEMP_DIR; Python has no name for it. TMPDIR may point elsewhere
+    except (ValueError, OSError, TypeError):  # not a Mac
+        return Path(tempfile.gettempdir())
+
+
+def taken_back(folder, before, credential, signed):
+    """Delete what a signing by Apple left of THIS piece in `folder`, and say how many files that was.
+    Read on the Mac the pieces are made on (web#274): when `shortcuts sign --mode anyone` is over, a file
+    named `CFNetworkDownload_….tmp` stays there, the piece as it came back from iCloud: unsigned (the
+    credential in the clear), or, by the sizes of older ones, signed. Deleted are files of that name that
+    were not there `before`, are this user's, and are this piece: the credential stands in them, or they are
+    the `signed` file byte for byte. Nothing else in the folder is touched: other programs download there
+    too. A signed copy of a run that left no signed file cannot be told and stays."""
+    removed = 0
+    try:
+        names = sorted(set(os.listdir(folder)) - before)
+    except OSError:
+        return 0
+    for name in names:
+        file = Path(folder) / name
+        try:
+            if not re.fullmatch(r"CFNetworkDownload_.+\.tmp", name) or file.is_symlink() or not file.is_file():
+                continue
+            if file.stat().st_uid != os.getuid() or file.stat().st_size > 4 * 1024 * 1024:  # a piece is some tens of thousands of bytes
+                continue
+            data = file.read_bytes()
+            if credential.encode("utf-8") in data or (signed is not None and data == signed):
+                file.unlink()
+                removed += 1
+        except OSError:
+            continue
+    return removed
+
+
+def write(folder, origin, credential, sign, screen=True, limit=None, handed="share", ask_network=False, stand_in=None,
+          through_apple=False):
+    """The piece in `folder`: with the placeholder unsigned, with a credential signed, in the way signing()
+    gives. Prints nothing of the credential and nothing out of the head of the signed file. A signed piece is
+    there whole, looked at and of mode 600, or this run leaves nothing."""
     holds = credential != PLACEHOLDER
+    if through_apple and not (holds and sign):
+        raise ValueError("signing by Apple is said of a piece that holds a credential and is signed")
     if limit is not None and origin == PRODUCTION:
         raise ValueError("a picture limit of its own is for a test piece only")
     if stand_in and origin == PRODUCTION:
@@ -1833,22 +1907,36 @@ def write(folder, origin, credential, sign, screen=True, limit=None, handed="sha
     making = folder / f".{secrets.token_hex(8)}.signing.shortcut"
     # `shortcuts` makes its file itself: under this mask it is this user's alone from its first byte.
     # Read by hand on the Mac the pieces are made on (macOS 27.2.1, 26B131, 2026-12-11; a build with the
-    # placeholder; web#270): the file is whole and `-rw-------` when it first stands under its name, under a
-    # mask of 077 and of 022 alike. While `shortcuts` signs, files named `CFNetworkDownload_….tmp` stand in
-    # this user's own temporary folder (mode 700), `-rw-------` too, and the output carries that folder's
-    # group, not this folder's: it looks to be made there and moved in. The mask does not rest on that reading
-    # and stays, for a `shortcuts` that would make its file otherwise.
+    # placeholder; web#270 and web#274). Signed on this Mac, the file's mode follows the mask: `-rw-r--r--`
+    # under 022, `-rw-------` under 077. This mask is what keeps it from other users. Signed by Apple it is
+    # whole and `-rw-------` when it first stands under its name, under either mask: it is made in this
+    # user's own temporary folder (mode 700) and moved in, and carries that folder's group.
+    how = signing(origin, through_apple)
+    there, before, data = downloads(), set(), None
+    if how == THROUGH_APPLE:
+        try:
+            before = set(os.listdir(there))
+        except OSError:
+            there = None  # no such folder: nothing can have been left in it
     mask = os.umask(0o077)
     try:
         private(unsigned, plistlib.dumps(workflow, fmt=plistlib.FMT_BINARY))
-        subprocess.run(["shortcuts", "sign", "--mode", "anyone", "--input", str(unsigned), "--output", str(making)],
+        subprocess.run(["shortcuts", "sign", "--mode", how, "--input", str(unsigned), "--output", str(making)],
                        check=True, capture_output=True, stdin=subprocess.DEVNULL)
         making.chmod(0o600)
         data = making.read_bytes()
-        subjects = certificates(data)
-        # Signed for anyone: three certificates of Apple's, the first named by a number and not by a person.
-        if not for_anyone(subjects):
-            raise ValueError(f"the signature is not Apple's three certificates: {subjects}")
+        if how == ON_THIS_MAC:
+            # Kept only when it is what was asked for. A file that Apple signed is one for which the whole
+            # piece went to iCloud: whatever `shortcuts` did to give it back, it is not kept. Told by the
+            # names of the head's entries; the certificates in it are a person's and are not read.
+            if signed_how(data) != "on this Mac":
+                raise ValueError("the file `shortcuts` gave back is not one signed on this Mac")
+        else:
+            subjects = certificates(data)
+            # Signed for anyone: three certificates of Apple's, the first named by a number and not by a
+            # person. What they are named is not said: where it is not Apple's, it is somebody's.
+            if signed_how(data) != "by Apple" or not for_anyone(subjects):
+                raise ValueError("the signature is not Apple's three certificates")
         os.replace(making, signed)
     finally:
         os.umask(mask)
@@ -1856,6 +1944,9 @@ def write(folder, origin, credential, sign, screen=True, limit=None, handed="sha
         # only when something went wrong after the signing.
         unsigned.unlink(missing_ok=True)
         making.unlink(missing_ok=True)
+        # And what a signing by Apple left of this piece where it downloads to: it holds the credential too.
+        if how == THROUGH_APPLE and there is not None:
+            taken_back(there, before, credential, data)
     return signed, counts, (len(data), hashlib.sha256(data).hexdigest())
 
 
@@ -1868,15 +1959,34 @@ SIGNER_STAND_IN = """#!{python}
 import os, plistlib, struct, sys
 there = {there!r}
 mood = open(os.path.join(there, "mood")).read()
-source, target = (sys.argv[sys.argv.index(flag) + 1] for flag in ("--input", "--output"))
+source, target, mode = (sys.argv[sys.argv.index(flag) + 1] for flag in ("--input", "--output", "--mode"))
 seen = open(os.path.join(there, "seen"), "a")
+seen.write("mode %s\\n" % mode)
 seen.write("input %o\\n" % (os.stat(source).st_mode & 0o777))
 if mood == "the signing fails":
     sys.exit("stand-in: no signing today")
-head = plistlib.dumps({{"Something": "else"}} if mood == "no chain" else
-                      {{"SigningCertificateChain": [b"person" if mood == "a person" else b"signer", b"above", b"root"]}})
+if mood == "the signing fails and names the account":
+    sys.stderr.write("stand-in: no certificate for A Person <a.person@example.com>, account 1029384756\\n")
+    sys.exit(3)
+# The two heads `shortcuts sign` writes: by Apple (`anyone`), and in the name of the account signed in on the Mac.
+apple = {{"SigningCertificateChain": [b"person" if mood == "a person" else b"signer", b"above", b"root"]}}
+account = {{"AppleIDCertificateChain": [b"A Person's certificate", b"above"], "AppleIDValidationRecord": b"who A Person is",
+           "SigningPublicKey": b"key", "SigningPublicKeySignature": b"signed"}}
+head = plistlib.dumps({{"Something": "else"}} if mood == "no chain" else {{**account, **apple}} if mood == "both chains" else
+                      apple if (mode == "anyone") != (mood == "the other way") else account)
+signed = b"AEA1" + bytes(4) + struct.pack("<I", len(head)) + head + open(source, "rb").read()
+if "leaves" in mood:
+    # What `shortcuts sign --mode anyone` leaves where it downloads to: the piece as it took it back, unsigned or signed.
+    for name, data in (("CFNetworkDownload_unsigned.tmp", open(source, "rb").read()), ("CFNetworkDownload_signed.tmp", signed),
+                       ("CFNetworkDownload_another.tmp", b"another program's download"), ("something-else.tmp", open(source, "rb").read())):
+        with open(os.path.join(there, "downloads", name), "wb") as out:
+            out.write(data)
+if mood == "leaves it and fails":
+    sys.exit("stand-in: error 500")
 with open(target, "wb") as out:
-    out.write(b"AEA1" + bytes(4) + struct.pack("<I", len(head)) + head + open(source, "rb").read())
+    out.write(signed)
+if mood == "a file all may read":
+    os.chmod(target, 0o644)  # a mode of its own, whatever the mask it was run under
 seen.write("output %o\\n" % (os.stat(target).st_mode & 0o777))
 """
 OPENSSL_STAND_IN = """#!{python}
@@ -1931,6 +2041,9 @@ def making_test():
                 (folder / program).write_text(source.format(python=sys.executable, there=str(top)), encoding="utf-8")
                 (folder / program).chmod(0o755)
         path, mask = os.environ.get("PATH", ""), os.umask(0o022)  # the mask most people have: a new file is 644
+        # Where the stand-in `shortcuts` leaves what it "took back": a folder of this test's, not this user's own.
+        (top / "downloads").mkdir()
+        real_downloads, globals()["downloads"] = downloads, lambda: top / "downloads"
         counter = iter(range(1000))
 
         def attempt(mood, folder=None, programs=both, sign=True, holds=True, **more):
@@ -1950,13 +2063,136 @@ def making_test():
             data = file.read_bytes()
             assert stat.S_IMODE(file.stat().st_mode) == 0o600, "the signed piece is not of mode 600"
             assert (size, digest) == (len(data), hashlib.sha256(data).hexdigest()) and sum(counts.values()) == 589
-            assert (top / "seen").read_text() == "input 600\noutput 600\n", "a file with the credential was readable by others: " + (top / "seen").read_text()
+            # A test piece (it calls this Mac) is signed by Apple without being told to.
+            assert (top / "seen").read_text() == "mode anyone\ninput 600\noutput 600\n", "another way of signing, or a file with the credential was readable by others: " + (top / "seen").read_text()
             assert os.umask(0o022) == 0o022, "the mask was not put back"
+
+        def own(mood="good", folder=None, programs=both, **more):
+            """One write() of the piece for the production site, which holds a person's credential, under `mood`."""
+            (top / "mood").write_text(mood)
+            (top / "seen").write_text("")
+            os.environ["PATH"] = str(programs)
+            folder = folder or top / f"out-{next(counter)}" / "piece"
+            return folder, write(folder, PRODUCTION, credential, True, **more)
+
+        def on_this_mac():
+            folder, (file, counts, (size, digest)) = own(programs=lone)  # no openssl on the PATH: none is asked
+            assert left(folder) == [f"{NAME}.shortcut"] and file == folder / f"{NAME}.shortcut", f"left: {left(folder)}"
+            assert (top / "seen").read_text() == "mode people-who-know-me\ninput 600\noutput 600\n", (top / "seen").read_text()
+            data = file.read_bytes()
+            assert stat.S_IMODE(file.stat().st_mode) == 0o600 and signed_how(data) == "on this Mac"
+            assert (size, digest) == (len(data), hashlib.sha256(data).hexdigest()) and sum(counts.values()) == 589
+            assert os.umask(0o022) == 0o022, "the mask was not put back"
+
+        def not_kept(mood, words, **more):
+            """The piece for the production site under `mood`: refused with `words`, and the folder as it was."""
+            def check_it():
+                folder = top / f"out-{next(counter)}" / "piece"
+                folder.mkdir(parents=True)
+                (folder / f"{NAME}.shortcut").write_bytes(b"an earlier piece")
+                said = refused(lambda: own(mood, folder, **more), words)
+                assert "Person" not in said, "something out of the head is in what was said"
+                assert left(folder) == [f"{NAME}.shortcut"] and (folder / f"{NAME}.shortcut").read_bytes() == b"an earlier piece", f"left: {left(folder)}"
+                wanted = "anyone" if more.get("through_apple") else "people-who-know-me"
+                assert (top / "seen").read_text().startswith(f"mode {wanted}\n"), (top / "seen").read_text()
+                assert os.umask(0o022) == 0o022, "the mask was not put back"
+            return check_it
+
+        def left_where_it_downloads(mood, origin_of, **more):
+            """A signing by Apple that leaves the piece where it downloads to: what is there afterwards."""
+            def check_it():
+                there = top / "downloads"
+                for file in there.iterdir():
+                    file.unlink()
+                # One that was there before this run, and holds the credential: not this run's, so not touched.
+                (there / "CFNetworkDownload_earlier.tmp").write_bytes(b"an earlier run: " + credential.encode())
+                (top / "mood").write_text(mood)
+                (top / "seen").write_text("")
+                os.environ["PATH"] = str(both)
+                folder = top / f"out-{next(counter)}" / "piece"
+                if "fails" in mood:
+                    refused(lambda: write(folder, origin_of, credential, True, **more), "shortcuts")
+                    assert left(folder) == [], f"left behind: {left(folder)}"
+                else:
+                    write(folder, origin_of, credential, True, **more)
+                assert (top / "seen").read_text().startswith("mode anyone\n"), (top / "seen").read_text()
+                assert left(there) == ["CFNetworkDownload_another.tmp", "CFNetworkDownload_earlier.tmp", "something-else.tmp"], f"where it downloads to: {left(there)}"
+            return check_it
+
+        def nothing_looked_for_on_this_mac():
+            there = top / "downloads"
+            for file in there.iterdir():
+                file.unlink()
+            (there / "CFNetworkDownload_mine.tmp").write_bytes(b"this user's own download")
+            folder, _ = own()
+            assert left(there) == ["CFNetworkDownload_mine.tmp"] and left(folder) == [f"{NAME}.shortcut"], left(there)
+            # taken_back() alone: a link, a folder and a file without the credential under that name all stay.
+            (there / "CFNetworkDownload_folder.tmp").mkdir()
+            (there / "CFNetworkDownload_link.tmp").symlink_to(top / "credential.txt")
+            (there / "CFNetworkDownload_new.tmp").write_bytes(b"x" + credential.encode() + b"x")
+            (there / "CFNetworkDownload_same.tmp").write_bytes(b"the signed file")
+            (top / "credential.txt").write_text(credential + "\n")
+            assert taken_back(there, {"CFNetworkDownload_mine.tmp"}, credential, b"the signed file") == 2
+            assert left(there) == ["CFNetworkDownload_folder.tmp", "CFNetworkDownload_link.tmp", "CFNetworkDownload_mine.tmp"], left(there)
+            assert (top / "credential.txt").read_text() == credential + "\n" and taken_back(top / "not-there", set(), credential, None) == 0
+
+        def too_large_or_not_this_users():
+            there = top / f"downloads-{next(counter)}"
+            there.mkdir()
+            limit = 4 * 1024 * 1024
+            (there / "CFNetworkDownload_at-the-limit.tmp").write_bytes(credential.encode() + bytes(limit - len(credential)))
+            (there / "CFNetworkDownload_over-the-limit.tmp").write_bytes(credential.encode() + bytes(limit + 1 - len(credential)))
+            assert taken_back(there, set(), credential, None) == 1 and left(there) == ["CFNetworkDownload_over-the-limit.tmp"], left(there)
+            # Whose a file is. Nobody else's can be made here, so for one call this user is taken to be another one.
+            (there / "CFNetworkDownload_new.tmp").write_bytes(credential.encode())
+            who = os.getuid
+            os.getuid = lambda: who() + 1
+            try:
+                assert taken_back(there, set(), credential, None) == 0, "a file that is not this user's was deleted"
+            finally:
+                os.getuid = who
+            assert left(there) == ["CFNetworkDownload_new.tmp", "CFNetworkDownload_over-the-limit.tmp"], left(there)
+            assert taken_back(there, set(), credential, None) == 1 and left(there) == ["CFNetworkDownload_over-the-limit.tmp"], left(there)
+
+        def a_mode_of_its_own():
+            # The test piece (by Apple), the production piece on this Mac, and the production piece by Apple because that was said.
+            for make in (lambda: attempt("a file all may read"), lambda: own("a file all may read"), lambda: own("a file all may read", through_apple=True)):
+                folder, (file, _, _) = make()
+                assert (top / "seen").read_text().endswith("output 644\n"), "the stand-in's file was not readable by all: " + (top / "seen").read_text()
+                assert left(folder) == [file.name] and stat.S_IMODE(file.stat().st_mode) == 0o600, "the signed piece is not of mode 600"
+                assert os.umask(0o022) == 0o022, "the mask was not put back"
+
+        def by_apple_when_said():
+            assert (signing(PRODUCTION), signing(PRODUCTION, True), signing(origin), signing(origin, True)) == (ON_THIS_MAC, THROUGH_APPLE, THROUGH_APPLE, THROUGH_APPLE)
+            folder, (file, counts, signed) = own(through_apple=True)
+            assert (top / "seen").read_text() == "mode anyone\ninput 600\noutput 600\n", (top / "seen").read_text()
+            assert left(folder) == [f"{NAME}.shortcut"] and signed_how(file.read_bytes()) == "by Apple" and stat.S_IMODE(file.stat().st_mode) == 0o600
+            # It is said of a piece that holds a credential and is signed, and of no other.
+            folder = top / f"out-{next(counter)}" / "piece"
+            (top / "seen").write_text("")
+            refused(lambda: write(folder, PRODUCTION, PLACEHOLDER, False, through_apple=True), "signing by Apple is said of a piece that holds a credential")
+            refused(lambda: write(folder, origin, PLACEHOLDER, False, through_apple=True), "signing by Apple is said of a piece that holds a credential")
+            assert left(folder) == [] and (top / "seen").read_text() == ""
+
+        def heads():
+            import struct
+
+            def file(head):
+                return b"AEA1" + bytes(4) + struct.pack("<I", len(head)) + head + b"the rest"
+            account = {"AppleIDCertificateChain": [b"one", b"two"], "AppleIDValidationRecord": b"record", "SigningPublicKey": b"key", "SigningPublicKeySignature": b"signed"}
+            apple = {"SigningCertificateChain": [b"one", b"two", b"three"]}
+            for head, expected in ((account, "on this Mac"), (apple, "by Apple"), ({**account, **apple}, None), ({"Something": "else"}, None), ({}, None),
+                                   ({"AppleIDValidationRecord": b"record"}, None), (["AppleIDCertificateChain"], None)):
+                assert signed_how(file(plistlib.dumps(head))) == expected, f"{sorted(head)}: {signed_how(file(plistlib.dumps(head)))}"
+            # Not a signed file, though the head that follows its first four bytes could be read: not looked into.
+            for data in (b"bplist00 not signed", b"XXXX" + file(plistlib.dumps(account))[4:], file(b"not a property list"), b"AEA1", b""):
+                refused(lambda: signed_how(data))
 
         def nothing_left(mood, words, programs=both):
             def check_it():
                 folder = top / f"out-{next(counter)}" / "piece"
-                refused(lambda: attempt(mood, folder, programs), words)
+                said = refused(lambda: attempt(mood, folder, programs), words)
+                assert "Person" not in said and "CN=" not in said, "what a certificate is named is in what was said"
                 assert left(folder) == [], f"left behind: {left(folder)}"
                 assert os.umask(0o022) == 0o022, "the mask was not put back"
             return check_it
@@ -2044,12 +2280,13 @@ def making_test():
             file.write_text(credential + "\n")
             (top / "seen").write_text("")
             for mood, programs, words in (("no chain", both, "not written: the head of the signed file"), ("good", lone, "not written: openssl could not be run"),
-                                          ("the signing fails", both, "not written: signing failed (stand-in: no signing today)")):
+                                          ("the signing fails", both, "not written: signing by Apple failed (`shortcuts sign --mode anyone` ended with 1; what it said is not shown")):
                 (top / "mood").write_text(mood)
                 ran = subprocess.run([sys.executable, "-B", __file__, "--origin", origin, "--credential-file", str(file), "--sign", str(folder)],
                                      capture_output=True, text=True, env={**os.environ, "PATH": str(programs)})
                 assert ran.returncode == 1 and ran.stderr.strip().startswith(words) and ran.stdout == "", (mood, ran.returncode, ran.stdout, ran.stderr)
                 assert "Traceback" not in ran.stderr and credential not in ran.stderr and left(folder) == [], (mood, ran.stderr, left(folder))
+                assert "stand-in" not in ran.stderr, f"{mood}: what `shortcuts` said is in what was said"
             (top / "mood").write_text("good")
             ran = subprocess.run([sys.executable, "-B", __file__, "--origin", origin, "--credential-file", str(file), "--sign", str(folder)],
                                  capture_output=True, text=True, env={**os.environ, "PATH": str(both)})
@@ -2059,6 +2296,81 @@ def making_test():
                                  capture_output=True, text=True, env={**os.environ, "PATH": str(both)})
             assert ran.returncode == 1 and "signed only" in ran.stderr and left(folder) == [f"{name}.shortcut"], (ran.returncode, ran.stderr)
 
+        def command_line_own():
+            """The script as it is run for the production site: how it signs, what it says, what it never says."""
+            file = top / "credential.txt"
+            file.write_text(credential + "\n")
+
+            def run(mood, *more):
+                folder = top / f"out-{next(counter)}" / "piece"
+                (top / "mood").write_text(mood)
+                (top / "seen").write_text("")
+                ran = subprocess.run([sys.executable, "-B", __file__, "--credential-file", str(file), *more, str(folder)],
+                                     capture_output=True, text=True, env={**os.environ, "PATH": str(both)})
+                said = ran.stdout + ran.stderr
+                assert credential not in said and "Person" not in said and "example.com" not in said and "Traceback" not in said, said
+                return ran, folder, (top / "seen").read_text()
+
+            ran, folder, seen = run("good", "--sign")
+            assert ran.returncode == 0 and seen.startswith("mode people-who-know-me\n") and left(folder) == [f"{NAME}.shortcut"], (ran.returncode, seen, ran.stderr)
+            assert "Signed on this Mac" in ran.stdout and "holds a credential" in ran.stdout and "Signed by Apple" not in ran.stdout, ran.stdout
+            ran, folder, seen = run("good", "--sign", "--through-apple")
+            assert ran.returncode == 0 and seen.startswith("mode anyone\n") and left(folder) == [f"{NAME}.shortcut"], (ran.returncode, seen, ran.stderr)
+            assert "Signed by Apple" in ran.stdout and "went to iCloud" in ran.stdout and "Signed on this Mac" not in ran.stdout, ran.stdout
+            ran, folder, seen = run("the other way", "--sign")
+            assert ran.returncode == 1 and ran.stderr.strip() == "not written: the file `shortcuts` gave back is not one signed on this Mac" and ran.stdout == "", (ran.returncode, ran.stdout, ran.stderr)
+            assert left(folder) == [] and seen.startswith("mode people-who-know-me\n")
+            # What `shortcuts` says when it cannot sign here may name the account: it is not passed on.
+            ran, folder, seen = run("the signing fails and names the account", "--sign")
+            assert ran.returncode == 1 and ran.stderr.startswith("not written: signing on this Mac failed") and len(ran.stderr.strip().splitlines()) == 1 and ran.stdout == "", (ran.returncode, ran.stdout, ran.stderr)
+            assert left(folder) == []
+            # --through-apple is said with a credential and --sign, and of nothing else: nothing is made.
+            for more in (("--through-apple",), ("--template", "--through-apple"), ("--template", "--sign", "--through-apple")):
+                folder = top / f"out-{next(counter)}" / "piece"
+                (top / "seen").write_text("")
+                given = [] if "--template" in more else ["--credential-file", str(file)]
+                ran = subprocess.run([sys.executable, "-B", __file__, *given, *more, str(folder)], capture_output=True, text=True, env={**os.environ, "PATH": str(both)})
+                assert ran.returncode != 0 and left(folder) == [] and (top / "seen").read_text() == "" and credential not in ran.stdout + ran.stderr, (more, ran.returncode, ran.stderr)
+
+        def signing_fails_and_names_the_account():
+            """The script as it is run, each way it signs: `shortcuts` fails and names an account. One line: the command and what it ended with."""
+            file = top / "credential.txt"
+            file.write_text(credential + "\n")
+            for label, more, mode, way in (("on this Mac", ("--sign",), "people-who-know-me", "on this Mac"),
+                                           ("by Apple because that was said", ("--sign", "--through-apple"), "anyone", "by Apple"),
+                                           ("a test piece", ("--origin", origin, "--sign"), "anyone", "by Apple")):
+                folder = top / f"out-{next(counter)}" / "piece"
+                (top / "mood").write_text("the signing fails and names the account")
+                (top / "seen").write_text("")
+                ran = subprocess.run([sys.executable, "-B", __file__, "--credential-file", str(file), *more, str(folder)],
+                                     capture_output=True, text=True, env={**os.environ, "PATH": str(both)})
+                said = ran.stdout + ran.stderr
+                for word in ("Person", "example.com", "1029384756", "stand-in", "certificate", credential, "Traceback"):
+                    assert word not in said, f"{label}: {'the credential' if word == credential else word!r} is in what was said"
+                assert ran.returncode == 1 and ran.stdout == "" and left(folder) == [], (label, ran.returncode, ran.stdout, left(folder))
+                assert (top / "seen").read_text().startswith(f"mode {mode}\n"), (label, (top / "seen").read_text())
+                assert ran.stderr == (f"not written: signing {way} failed (`shortcuts sign --mode {mode}` ended with 3; what it said is not shown, "
+                                      "it may name the Apple account). Sign a --template build by hand to read it\n"), (label, ran.stderr)
+
+        def said_in_full():
+            """An option cut short is not taken for the option: 2, the stand-in never called, nothing made."""
+            file = top / "credential.txt"
+            file.write_text(credential + "\n")
+            (top / "mood").write_text("good")
+            for more in (("--sign", "--thr"), ("--sign", "--through"), ("--sign", "--through-appl"), ("--sig", "--through-apple"), ("--sig",)):
+                for where in ((), ("--origin", origin)):
+                    folder = top / f"out-{next(counter)}" / "piece"
+                    (top / "seen").write_text("")
+                    ran = subprocess.run([sys.executable, "-B", __file__, *where, "--credential-file", str(file), *more, str(folder)],
+                                         capture_output=True, text=True, env={**os.environ, "PATH": str(both)})
+                    assert ran.returncode == 2 and ran.stdout == "" and left(folder) == [] and (top / "seen").read_text() == "", (more, where, ran.returncode, (top / "seen").read_text())
+                    assert credential not in ran.stderr and "Traceback" not in ran.stderr, (more, where, ran.stderr)
+            # Said in full, the same lines sign: the 2 above is about the spelling.
+            folder = top / f"out-{next(counter)}" / "piece"
+            ran = subprocess.run([sys.executable, "-B", __file__, "--credential-file", str(file), "--sign", "--through-apple", str(folder)],
+                                 capture_output=True, text=True, env={**os.environ, "PATH": str(both)})
+            assert ran.returncode == 0 and (top / "seen").read_text().startswith("mode anyone\n") and left(folder) == [f"{NAME}.shortcut"], (ran.returncode, ran.stderr)
+
         try:
             case("signed: only the signed piece stays, of mode 600; no file with the credential was ever readable by others", good)
             case("`shortcuts sign` fails: nothing left", nothing_left("the signing fails", "shortcuts"))
@@ -2067,6 +2379,28 @@ def making_test():
             case("the head of the signed file carries no chain of certificates: nothing left", nothing_left("no chain", "does not carry a chain"))
             case("signed in a person's name: nothing left", nothing_left("a person", "not Apple's three certificates"))
             case("a piece that was there before: left as it was when the making fails, replaced when it works", earlier_piece)
+            # The piece that holds a person's credential (it calls the production site): signed on this Mac.
+            case("for the production site: signed on this Mac (`--mode people-who-know-me`), no openssl asked; only the signed piece stays, of mode 600", on_this_mac)
+            case("for the production site, `shortcuts` gives back a file signed by Apple: not kept, the piece that was there before untouched",
+                 not_kept("the other way", "not one signed on this Mac"))
+            case("for the production site, a head with both chains: not kept", not_kept("both chains", "not one signed on this Mac"))
+            case("for the production site, a head with neither chain: not kept", not_kept("no chain", "not one signed on this Mac"))
+            case("for the production site, the signing fails: nothing of this run left", not_kept("the signing fails", "shortcuts"))
+            case("for the production site, signed by Apple only when that is said: then `--mode anyone` and Apple's three certificates", by_apple_when_said)
+            case("for the production site, signed by Apple was said and `shortcuts` gives back a file signed in an account's name: not kept",
+                 not_kept("the other way", "does not carry a chain", through_apple=True))
+            case("for the production site, signed by Apple was said and the head has both chains: not kept",
+                 not_kept("both chains", "not Apple's three certificates", through_apple=True))
+            case("the head of a signed file, told by the names of its entries: on this Mac, by Apple, neither, both; not a signed file", heads)
+            # A signing by Apple leaves the piece where `shortcuts` downloads to: this run's copies go, nothing else.
+            case("signed by Apple (a test piece): the copies of the piece left where it downloads to are deleted, unsigned and signed; an earlier run's, another program's and another name stay",
+                 left_where_it_downloads("leaves what it took back", origin))
+            case("signed by Apple because that was said (the production site): the same", left_where_it_downloads("leaves what it took back", PRODUCTION, through_apple=True))
+            case("signed by Apple, the copies are left and the signing fails: deleted all the same", left_where_it_downloads("leaves it and fails", origin))
+            case("signed on this Mac: nothing is looked for where downloads go; a link, a folder and a file without the credential are never deleted", nothing_looked_for_on_this_mac)
+            case("where it downloads to: a file of 4 MiB is read, one of a byte more is not and stays; a file that is not this user's stays (this user stood in for by another)",
+                 too_large_or_not_this_users)
+            case("`shortcuts` makes its file readable by all, whatever the mask: the piece is of mode 600 all the same, signed either way", a_mode_of_its_own)
             case("inside a checkout (.git is a folder), at its top, deep in it, through a link: not written, nothing made", in_a_checkout("folder"))
             case("inside a worktree (.git is a file): not written, nothing made", in_a_checkout("file"))
             case("inside this repository, and a folder that is not there yet: not written", this_repository)
@@ -2129,19 +2463,31 @@ def making_test():
                 case(f"altered: a piece for shares that names {word}", altered("", lambda piece, actions, parameters, kinds, word=word:
                      parameters[kinds.index("comment")].update(WFCommentActionText=f"… {word} …"), "names clip_key or clip_text"))
             case("the script as it is run: one line and 1 when the making goes wrong, no secret said, nothing left", command_line)
+            case("the script as it is run for the production site: on this Mac unless --through-apple; nothing out of the head and nothing `shortcuts` said about the account is printed",
+                 command_line_own)
+            case("the script as it is run, `shortcuts sign` fails and names an account (a name, an address, a number): signed on this Mac, by Apple because that was said, "
+                 "or a test piece, one line with the command and what it ended with, and nothing of what it said", signing_fails_and_names_the_account)
+            case("the script as it is run, an option cut short (--thr, --through, --through-appl, --sig): ends with 2, nothing signed, nothing made; said in full it signs", said_in_full)
         finally:
             os.environ["PATH"] = path
             os.umask(mask)
+            globals()["downloads"] = real_downloads
     return failed
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    # An option is said in full (no `--thr` for --through-apple): which piece went through Apple is looked up by that word.
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("output", type=Path, nargs="?", help="the folder the piece is written to, under its own name")
     parser.add_argument("--origin", default=PRODUCTION, help=f"the core that is called; anything but {PRODUCTION} makes the test piece")
     parser.add_argument("--credential-file", type=Path, metavar="FILE", help="a file that holds the device credential and nothing else")
     parser.add_argument("--template", action="store_true", help="build with a placeholder where the credential goes (unsigned, to look at)")
-    parser.add_argument("--sign", action="store_true", help="sign the build for anyone (macOS, `shortcuts sign`); a piece with a credential is written signed only")
+    parser.add_argument("--sign", action="store_true",
+                        help="sign the build (macOS, `shortcuts sign`): on this Mac, in the name of the Apple account signed in here; "
+                             "a test piece by Apple. A piece with a credential is written signed only")
+    parser.add_argument("--through-apple", action="store_true",
+                        help="with --sign and --credential-file: have Apple sign it (`--mode anyone`). The whole piece, the credential in it, "
+                             "goes to iCloud for that: only on the owner's own word")
     parser.add_argument("--no-screen", action="store_true",
                         help="test piece only: the piece without the screen: with nothing handed over and nothing copied it says so and saves nothing")
     parser.add_argument("--limit", type=int, metavar="BYTES", help="test piece only: a picture limit of its own, to see the picture made smaller")
@@ -2163,21 +2509,33 @@ if __name__ == "__main__":
         parser.error("give --credential-file, or --template for a build with a placeholder")
     if args.stand_in_offline and not args.ask_network:
         parser.error("--stand-in-offline stands in for the question --ask-network puts")
+    if args.through_apple and not (args.sign and args.credential_file is not None):
+        parser.error("--through-apple is said with --sign and --credential-file: it is about how a piece that holds a credential is signed")
     origin = args.origin.rstrip("/")
     try:
         credential = PLACEHOLDER if args.template else read_credential(args.credential_file)
         stand_in = {"offline": True} if args.stand_in_offline else {}
         if args.stand_in_copied is not None:
             stand_in["copied"] = args.stand_in_copied.read_text(encoding="utf-8")
-        file, counts, signed = write(args.output, origin, credential, args.sign, not args.no_screen, args.limit, args.handed, args.ask_network, stand_in)
+        file, counts, signed = write(args.output, origin, credential, args.sign, not args.no_screen, args.limit, args.handed, args.ask_network, stand_in,
+                                     args.through_apple)
         print(f"{file}\n{sum(counts.values())} actions, calls {origin}")
         print(f"what is handed over is taken for a {'direct press' if args.handed == 'press' else 'share'}; "
               f"the phone is {'asked' if args.ask_network else 'not asked'} for a network first"
               + (f"; stand-ins: {', '.join(sorted(stand_in))}" if stand_in else ""))
-        if signed:
-            print(f"{signed[0]} bytes\nsha256 {signed[1]}\nThis file holds a credential: keep it on this Mac, hand it to its owner only.")
+        if signed and signing(origin, args.through_apple) == ON_THIS_MAC:
+            print(f"{signed[0]} bytes\nsha256 {signed[1]}\nSigned on this Mac, in the name of the Apple account signed in here; it was not sent to Apple to be signed.\n"
+                  "This file holds a credential, and the certificates and the validation record of that Apple account:\n"
+                  "it goes into its owner's own Shortcuts library and nowhere else. Not into an issue, a chat, a repository\n"
+                  "or a test phone. Delete it and its folder here once it is in.")
+        elif signed:
+            print(f"{signed[0]} bytes\nsha256 {signed[1]}\nSigned by Apple: the whole piece, the credential in it, went to iCloud for that.\n"
+                  "This file holds a credential: keep it on this Mac, hand it to its owner only.")
     except subprocess.CalledProcessError as problem:
-        sys.exit(f"not written: signing failed ({problem.stderr.decode(errors='replace').strip()[:200]}); try again")
+        # What `shortcuts` said is not passed on, whichever way it was asked to sign: it may name the Apple account.
+        how = signing(origin, args.through_apple)
+        sys.exit(f"not written: signing {'on this Mac' if how == ON_THIS_MAC else 'by Apple'} failed (`shortcuts sign --mode {how}` ended with "
+                 f"{problem.returncode}; what it said is not shown, it may name the Apple account). Sign a --template build by hand to read it")
     except (OSError, ValueError) as problem:
         sys.exit(f"not written: {problem}")
     except Exception as problem:  # whatever it is, write() has left nothing of this run; say so in one line
