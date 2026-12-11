@@ -14,3 +14,16 @@ same page from top to bottom.
 - `04-text-with-pictures`: a text with two pictures ("Original" is open by itself: the text has no reading yet).
 
 zh and en at 390 wide; en at 360 wide as well. No new words on the page.
+
+## Added 2026-12-11: pictures the shape of a phone's screen
+
+Asked for by 用户体验 (web#271 c7605042109): what is really saved is a thin, tall screen of a phone, which the made-up
+pictures above are not. Same commit `d91a553`, no code changed; zh at 390 wide, 844 high. The made-up picture is
+1179×2556: a dark edge all round, a band in the colour at the top, a dark band at the bottom, the slant between, so that
+it shows at a glance whether the top, the bottom and the sides are there.
+
+- `05-link-one-phone-screen`: a link with one. The whole picture is there, edge and both bands, in its own shape
+  (drawn 272×591 inside a frame 312×593; the screen is 844 high, so the frame is 0.70 of it).
+- `06-link-three-phone-screens`: a link with three. Three to a row, each frame 100×100 and the picture **cut to the
+  square**: the middle 46% of its height shows, the band at the top and the band at the bottom do not. Not distorted.
+  The whole picture is one press away (it opens the file).
