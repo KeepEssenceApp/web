@@ -95,6 +95,7 @@ import re
 import secrets
 import subprocess
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1834,6 +1835,43 @@ def private(file, data):
         out.write(data)
 
 
+def downloads():
+    """This user's temporary folder: where `shortcuts sign --mode anyone` puts what it takes back from iCloud."""
+    try:
+        return Path(os.confstr(65537))  # _CS_DARWIN_USER_TEMP_DIR; Python has no name for it. TMPDIR may point elsewhere
+    except (ValueError, OSError, TypeError):  # not a Mac
+        return Path(tempfile.gettempdir())
+
+
+def taken_back(folder, before, credential, signed):
+    """Delete what a signing by Apple left of THIS piece in `folder`, and say how many files that was.
+    Read on the Mac the pieces are made on (web#274): when `shortcuts sign --mode anyone` is over, a file
+    named `CFNetworkDownload_….tmp` stays there, the piece as it came back from iCloud: unsigned (the
+    credential in the clear), or, by the sizes of older ones, signed. Deleted are files of that name that
+    were not there `before`, are this user's, and are this piece: the credential stands in them, or they are
+    the `signed` file byte for byte. Nothing else in the folder is touched: other programs download there
+    too. A signed copy of a run that left no signed file cannot be told and stays."""
+    removed = 0
+    try:
+        names = sorted(set(os.listdir(folder)) - before)
+    except OSError:
+        return 0
+    for name in names:
+        file = Path(folder) / name
+        try:
+            if not re.fullmatch(r"CFNetworkDownload_.+\.tmp", name) or file.is_symlink() or not file.is_file():
+                continue
+            if file.stat().st_uid != os.getuid() or file.stat().st_size > 4 * 1024 * 1024:  # a piece is some tens of thousands of bytes
+                continue
+            data = file.read_bytes()
+            if credential.encode("utf-8") in data or (signed is not None and data == signed):
+                file.unlink()
+                removed += 1
+        except OSError:
+            continue
+    return removed
+
+
 def write(folder, origin, credential, sign, screen=True, limit=None, handed="share", ask_network=False, stand_in=None,
           through_apple=False):
     """The piece in `folder`: with the placeholder unsigned, with a credential signed, in the way signing()
@@ -1874,6 +1912,12 @@ def write(folder, origin, credential, sign, screen=True, limit=None, handed="sha
     # whole and `-rw-------` when it first stands under its name, under either mask: it is made in this
     # user's own temporary folder (mode 700) and moved in, and carries that folder's group.
     how = signing(origin, through_apple)
+    there, before, data = downloads(), set(), None
+    if how == THROUGH_APPLE:
+        try:
+            before = set(os.listdir(there))
+        except OSError:
+            there = None  # no such folder: nothing can have been left in it
     mask = os.umask(0o077)
     try:
         private(unsigned, plistlib.dumps(workflow, fmt=plistlib.FMT_BINARY))
@@ -1900,6 +1944,9 @@ def write(folder, origin, credential, sign, screen=True, limit=None, handed="sha
         # only when something went wrong after the signing.
         unsigned.unlink(missing_ok=True)
         making.unlink(missing_ok=True)
+        # And what a signing by Apple left of this piece where it downloads to: it holds the credential too.
+        if how == THROUGH_APPLE and there is not None:
+            taken_back(there, before, credential, data)
     return signed, counts, (len(data), hashlib.sha256(data).hexdigest())
 
 
@@ -1926,8 +1973,17 @@ account = {{"AppleIDCertificateChain": [b"A Person's certificate", b"above"], "A
            "SigningPublicKey": b"key", "SigningPublicKeySignature": b"signed"}}
 head = plistlib.dumps({{"Something": "else"}} if mood == "no chain" else {{**account, **apple}} if mood == "both chains" else
                       apple if (mode == "anyone") != (mood == "the other way") else account)
+signed = b"AEA1" + bytes(4) + struct.pack("<I", len(head)) + head + open(source, "rb").read()
+if "leaves" in mood:
+    # What `shortcuts sign --mode anyone` leaves where it downloads to: the piece as it took it back, unsigned or signed.
+    for name, data in (("CFNetworkDownload_unsigned.tmp", open(source, "rb").read()), ("CFNetworkDownload_signed.tmp", signed),
+                       ("CFNetworkDownload_another.tmp", b"another program's download"), ("something-else.tmp", b"not a download")):
+        with open(os.path.join(there, "downloads", name), "wb") as out:
+            out.write(data)
+if mood == "leaves it and fails":
+    sys.exit("stand-in: error 500")
 with open(target, "wb") as out:
-    out.write(b"AEA1" + bytes(4) + struct.pack("<I", len(head)) + head + open(source, "rb").read())
+    out.write(signed)
 seen.write("output %o\\n" % (os.stat(target).st_mode & 0o777))
 """
 OPENSSL_STAND_IN = """#!{python}
@@ -1982,6 +2038,9 @@ def making_test():
                 (folder / program).write_text(source.format(python=sys.executable, there=str(top)), encoding="utf-8")
                 (folder / program).chmod(0o755)
         path, mask = os.environ.get("PATH", ""), os.umask(0o022)  # the mask most people have: a new file is 644
+        # Where the stand-in `shortcuts` leaves what it "took back": a folder of this test's, not this user's own.
+        (top / "downloads").mkdir()
+        real_downloads, globals()["downloads"] = downloads, lambda: top / "downloads"
         counter = iter(range(1000))
 
         def attempt(mood, folder=None, programs=both, sign=True, holds=True, **more):
@@ -2035,6 +2094,44 @@ def making_test():
                 assert (top / "seen").read_text().startswith(f"mode {wanted}\n"), (top / "seen").read_text()
                 assert os.umask(0o022) == 0o022, "the mask was not put back"
             return check_it
+
+        def left_where_it_downloads(mood, origin_of, **more):
+            """A signing by Apple that leaves the piece where it downloads to: what is there afterwards."""
+            def check_it():
+                there = top / "downloads"
+                for file in there.iterdir():
+                    file.unlink()
+                # One that was there before this run, and holds the credential: not this run's, so not touched.
+                (there / "CFNetworkDownload_earlier.tmp").write_bytes(b"an earlier run: " + credential.encode())
+                (top / "mood").write_text(mood)
+                (top / "seen").write_text("")
+                os.environ["PATH"] = str(both)
+                folder = top / f"out-{next(counter)}" / "piece"
+                if "fails" in mood:
+                    refused(lambda: write(folder, origin_of, credential, True, **more), "shortcuts")
+                    assert left(folder) == [], f"left behind: {left(folder)}"
+                else:
+                    write(folder, origin_of, credential, True, **more)
+                assert (top / "seen").read_text().startswith("mode anyone\n"), (top / "seen").read_text()
+                assert left(there) == ["CFNetworkDownload_another.tmp", "CFNetworkDownload_earlier.tmp", "something-else.tmp"], f"where it downloads to: {left(there)}"
+            return check_it
+
+        def nothing_looked_for_on_this_mac():
+            there = top / "downloads"
+            for file in there.iterdir():
+                file.unlink()
+            (there / "CFNetworkDownload_mine.tmp").write_bytes(b"this user's own download")
+            folder, _ = own()
+            assert left(there) == ["CFNetworkDownload_mine.tmp"] and left(folder) == [f"{NAME}.shortcut"], left(there)
+            # taken_back() alone: a link, a folder and a file without the credential under that name all stay.
+            (there / "CFNetworkDownload_folder.tmp").mkdir()
+            (there / "CFNetworkDownload_link.tmp").symlink_to(top / "credential.txt")
+            (there / "CFNetworkDownload_new.tmp").write_bytes(b"x" + credential.encode() + b"x")
+            (there / "CFNetworkDownload_same.tmp").write_bytes(b"the signed file")
+            (top / "credential.txt").write_text(credential + "\n")
+            assert taken_back(there, {"CFNetworkDownload_mine.tmp"}, credential, b"the signed file") == 2
+            assert left(there) == ["CFNetworkDownload_folder.tmp", "CFNetworkDownload_link.tmp", "CFNetworkDownload_mine.tmp"], left(there)
+            assert (top / "credential.txt").read_text() == credential + "\n" and taken_back(top / "not-there", set(), credential, None) == 0
 
         def by_apple_when_said():
             assert (signing(PRODUCTION), signing(PRODUCTION, True), signing(origin), signing(origin, True)) == (ON_THIS_MAC, THROUGH_APPLE, THROUGH_APPLE, THROUGH_APPLE)
@@ -2224,6 +2321,12 @@ def making_test():
             case("for the production site, signed by Apple was said and the head has both chains: not kept",
                  not_kept("both chains", "not Apple's three certificates", through_apple=True))
             case("the head of a signed file, told by the names of its entries: on this Mac, by Apple, neither, both; not a signed file", heads)
+            # A signing by Apple leaves the piece where `shortcuts` downloads to: this run's copies go, nothing else.
+            case("signed by Apple (a test piece): the copies of the piece left where it downloads to are deleted, unsigned and signed; an earlier run's, another program's and another name stay",
+                 left_where_it_downloads("leaves what it took back", origin))
+            case("signed by Apple because that was said (the production site): the same", left_where_it_downloads("leaves what it took back", PRODUCTION, through_apple=True))
+            case("signed by Apple, the copies are left and the signing fails: deleted all the same", left_where_it_downloads("leaves it and fails", origin))
+            case("signed on this Mac: nothing is looked for where downloads go; a link, a folder and a file without the credential are never deleted", nothing_looked_for_on_this_mac)
             case("inside a checkout (.git is a folder), at its top, deep in it, through a link: not written, nothing made", in_a_checkout("folder"))
             case("inside a worktree (.git is a file): not written, nothing made", in_a_checkout("file"))
             case("inside this repository, and a folder that is not there yet: not written", this_repository)
@@ -2291,6 +2394,7 @@ def making_test():
         finally:
             os.environ["PATH"] = path
             os.umask(mask)
+            globals()["downloads"] = real_downloads
     return failed
 
 
