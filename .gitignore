@@ -8,3 +8,6 @@ screenshots/
 .wrangler/
 .env*
 *.local
+# The note ios/save_credential.py keeps beside a credential file (a short code and its poll secret). The
+# script refuses to write it inside a checkout; this is for one that was moved here by hand.
+*.pending

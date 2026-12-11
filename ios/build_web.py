@@ -37,7 +37,6 @@ import json
 from pathlib import Path
 import plistlib
 import re
-import struct
 import subprocess
 import sys
 import uuid
@@ -47,6 +46,7 @@ from urllib.parse import quote, urlsplit
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build import ICLOUD_LINK, LATEST_SCHEMA, icloud_link, sequence  # noqa: E402
+from signature import certificates, for_anyone  # noqa: E402
 
 PRODUCTION = "https://keepessence.app"
 # The name the published file is imported under. The site's download address and "save a first one" are
@@ -320,16 +320,6 @@ def self_test():
 
 
 # ---------------------------------------------------------------------------------------------- signing
-def certificates(data):
-    """The subjects of the certificates in the head of a signed shortcut (an Apple Encrypted Archive)."""
-    if data[:4] != b"AEA1":
-        raise ValueError("not a signed shortcut")
-    size = struct.unpack_from("<I", data, 8)[0]
-    chain = plistlib.loads(data[12:12 + size]).get("SigningCertificateChain", [])
-    return [subprocess.run(["openssl", "x509", "-inform", "DER", "-noout", "-subject"], input=der,
-                           capture_output=True, check=True).stdout.decode().strip() for der in chain]
-
-
 def sign(folder, origin, last):
     """Build, check and sign into `folder`. The file name, which is the name the shortcut is imported
     under, is decided here from the origin and by nothing else."""
@@ -347,8 +337,9 @@ def sign(folder, origin, last):
                        check=True, capture_output=True)
         data = signed.read_bytes()
         subjects = certificates(data)
-        # Signed for anyone: three certificates of Apple's, the first named by a number and not by a person.
-        if len(subjects) != 3 or not all("O=Apple Inc." in s for s in subjects) or not re.search(r"CN=[0-9a-f]{32},", subjects[0]):
+        # Signed for anyone: three certificates of Apple's, the first named by a number and not by a person
+        # (ios/signature.py reads them field by field, as OpenSSL or as LibreSSL writes them).
+        if not for_anyone(subjects):
             signed.unlink()
             raise ValueError(f"the signature is not Apple's three certificates: {subjects}")
     finally:
