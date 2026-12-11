@@ -41,6 +41,11 @@ function Picture({ id, n, of, title }: { id: string; n: number; of: number; titl
     );
     return () => void (alive = false);
   }, [id]);
+  // The picture's width over its height, once it has arrived: what the frame of an only picture is cut to (web#276).
+  const [shape, setShape] = useState(0);
+  const arrived = (img: HTMLImageElement | null) => {
+    if (img && img.naturalWidth > 0 && img.naturalHeight > 0) setShape(img.naturalWidth / img.naturalHeight);
+  };
   const [busy, press] = useSavedFile(id, state.type ?? "image/*", title);
   if (state.gone) {
     return (
@@ -51,8 +56,8 @@ function Picture({ id, n, of, title }: { id: string; n: number; of: number; titl
   }
   if (!state.src) return <span class="item-picture" aria-busy="true" />;
   return (
-    <button class="item-picture" type="button" data-testid="item-picture" disabled={busy} aria-busy={busy} aria-label={of === 1 ? t("item.open_image") : `${t("item.open_image")} ${n}`} onClick={press}>
-      <img src={state.src} alt={title} onError={() => setState({ gone: true })} />
+    <button class="item-picture" type="button" data-testid="item-picture" disabled={busy} aria-busy={busy} aria-label={of === 1 ? t("item.open_image") : `${t("item.open_image")} ${n}`} style={of === 1 && shape > 0 ? { "--shape": shape } : undefined} onClick={press}>
+      <img src={state.src} alt={title} ref={arrived} onLoad={(e) => arrived(e.currentTarget)} onError={() => setState({ gone: true })} />
     </button>
   );
 }
