@@ -85,6 +85,11 @@ export interface Item {
   analysis?: Analysis | null;
   /** An assistant holds the item at this moment (core#129). Absent from a core older than the field: read as false. */
   working?: boolean;
+  /**
+   * The pictures of a link or a text: those saved with it, then those added after, in that order. Each is read with
+   * `GET /v1/assets/{id}`. Not the item's own file (`asset_id`). Absent from a core older than the field: read as none.
+   */
+  attachment_ids?: string[];
 }
 export interface ItemDetail extends Item {
   body?: string | null;
