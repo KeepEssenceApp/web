@@ -7,7 +7,8 @@
 //   1. a text whose answer is lost after the core wrote it: as a page under 200, and as a connection that breaks;
 //   2. the control: the same page comes back before the core wrote anything;
 //   3. a Markdown file whose answer is lost after the core wrote it;
-//   4. a text saved (the genuine answer: the box clears and closes), and saved again on purpose: a new key;
+//   4. a text saved (the genuine answer: the box clears and closes), and saved again on purpose: a new key, and the
+//      core's sentence for a thing saved before;
 //   5. JSON under 200 that is not a save's answer (`{}`, only a message, an error object) confirms nothing;
 //   6. no connection at all (the browser says so) is still "not saved", with its reason;
 //   7. after an answer was lost, a try with no connection does not turn the entry that is there into "not saved";
@@ -28,9 +29,10 @@ import { FAKE, credentialOf, openInbox, reset, signIn, state } from "./helpers";
 test.skip(!FAKE, "counts what was saved through the fake, and uses its seed");
 
 const WORDS = {
-  zh: { saved: "已存入。", unsure: "不确定有没有存入，再存一次不会重复。", offline: "没存入：连不上，请稍后再试。", again: "再试一次", nothing: "没有收到可以存入的东西。", fileLost: "没存入：文件没有传过来" },
+  zh: { saved: "已存入。", duplicate: "之前存过了，没有重复存。", unsure: "不确定有没有存入，再存一次不会重复。", offline: "没存入：连不上，请稍后再试。", again: "再试一次", nothing: "没有收到可以存入的东西。", fileLost: "没存入：文件没有传过来" },
   en: {
     saved: "Saved.",
+    duplicate: "Already saved. Nothing was added.",
     unsure: "Not sure whether this was saved. Saving it again will not add it twice.",
     offline: "Not saved: No connection. Try again later.",
     again: "Try again",
@@ -277,7 +279,7 @@ for (const lang of ["zh", "en"] as const) {
       expect(await added(page, request, before, "file")).toEqual([lost.items[0]]);
     });
 
-    test("4. a text saved with the core's own answer: the box clears and closes; the same text saved again on purpose: a new key, and a second entry", async ({ page, request }) => {
+    test("4. a text saved with the core's own answer: the box clears and closes; the same text saved again on purpose: a new key, the core's sentence for a thing saved before, and no second entry", async ({ page, request }) => {
       await signIn(page);
       const before = await held(page, request);
       // Nothing is lost here: the keys are read off the requests.
@@ -288,15 +290,17 @@ for (const lang of ["zh", "en"] as const) {
         await expect(saveButton(page)).toBeDisabled();
         await box(page).fill(TYPED);
         await saveButton(page).click();
-        await expect(said(page)).toHaveText(w.saved);
+        // The second time the core says that it has these words already, and adds nothing: the contract swallows a text
+        // saved again with the same words (`POST /v1/items`), the core does, and so does the fake core. That sentence is
+        // the answer to a save of its own. Under the first key the core would give its first answer again, "saved": so
+        // the sentence shows on the page what the keys below show on the wire, that the second save had a new key.
+        await expect(said(page)).toHaveText(n === 1 ? w.saved : w.duplicate);
         await expect(sheet(page)).toHaveCount(0);
-        // A second entry is the fake core's answer to a text saved again. The contract swallows one with the same words,
-        // and the core does. What the page owes is the new key, below.
-        expect(await gained(page, request, before)).toEqual({ text: n });
+        expect(await gained(page, request, before)).toEqual({ text: 1 });
       }
       expect(lost.keys).toHaveLength(2);
       expect(lost.keys[1]).not.toBe(lost.keys[0]);
-      expect(await added(page, request, before, "text")).toHaveLength(2);
+      expect(await added(page, request, before, "text")).toHaveLength(1);
     });
 
     test("5. JSON under 200 that is not a save's answer, before the core wrote anything: not known, nothing of it shown, the box stays with the words, and Save again saves them once under the same key", async ({ page, request }) => {

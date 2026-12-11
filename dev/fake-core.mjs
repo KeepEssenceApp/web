@@ -22,6 +22,7 @@ const LIMITS = {
   storage_quota_bytes: 1073741824, triage_per_user_per_day: 200, triage_default_after_minutes: 10,
   page_fetch_timeout_seconds: 8, queue_idle_days: 7, analysis_summary_max_chars: 60, analysis_points_max: 3,
   notify_wait_seconds: 120, notify_max_wait_seconds: 600, text_max_chars: 200000, video_max_minutes: 15, video_wait_minutes: 60,
+  clip_text_max_chars: 200000, attach_window_minutes: 10, item_attachments_max: 9,
   ask_per_user_per_day: 50, ask_question_max_chars: 2000, thread_history_max_turns: 10,
 };
 const SHARED_RULES = {
@@ -34,7 +35,17 @@ const SHARED_RULES = {
       { name: "bearer_or_basic_header", regex: "\\b(authorization|bearer|basic)[:= ]+[A-Za-z0-9._~+/=-]{16,}", flags: "i" },
       { name: "assignment_of_secret", regex: "\\b(pass(word|wd)?|secret|api[_-]?key|access[_-]?key|private[_-]?key)\\s*[:=]\\s*\\S{6,}", flags: "i" },
       { name: "single_dense_string", description: "One line, no spaces, 12 to 64 characters, with a lower-case letter, an upper-case letter, a digit and a symbol, and not a URL.", regex: "^(?!https?://)(?=\\S*[a-z])(?=\\S*[A-Z])(?=\\S*\\d)(?=\\S*[^A-Za-z0-9])\\S{12,64}$" },
+      { name: "short_digits_only", description: "Nothing but 4 to 6 digits, with at most one space or hyphen between them (482913, 482 913, 482-913). Seven digits and more do not count.", regex: "^(?=(?:[ -]?[0-9]){4,6}$)[0-9]+[ -]?[0-9]+$" },
+      { name: "labelled_secret_zh", description: "A Chinese label (密码, 口令, 验证码), a word that gives a value (是, 为, a colon of either width, =) and four or more visible ASCII characters.", regex: "(?:密码|口令|验证码)\\s*(?:是|为|：|:|=)\\s*[\\x21-\\x7e]{4,}" },
+      { name: "verification_code_zh", description: "验证码 followed by 4 to 8 digits, as a text message writes it.", regex: "验证码\\s*[0-9]{4,8}" },
     ],
+  },
+  clip_key: {
+    description: "The fingerprint a client sends in place of a copied text (`SaveRequest.clip_key`): SHA-256 of the UTF-8 bytes of the very string the client would send as `clip_text`, written as 64 lower-case hexadecimal characters.",
+    algorithm: "sha256", input: "utf-8", output: "hex-lower",
+    // Worked out here, not written out: four long hexadecimal strings in a source file look like keys to a
+    // scanner for secrets. tests/save-several.test.ts holds them against the contract's own samples.
+    samples: ["明天上午十点开会", "好的👍", "第一行\n第二行", "  hello  "].map((text) => ({ text, clip_key: crypto.createHash("sha256").update(text, "utf8").digest("hex") })),
   },
   save_messages: {
     description: "The one sentence a saving client shows. The core returns the key and the text.",
@@ -98,6 +109,7 @@ const ERRORS = {
 const TIERS = ["save", "read", "manage"];
 const STEPS = ["triage", "analysis", "digest", "deep_read", "deep_dive"];
 const ASSET_TYPES = ["image/webp", "image/png", "image/jpeg", "image/gif", "application/pdf", "text/plain", "text/markdown"];
+const IMAGE_TYPES = ["image/webp", "image/png", "image/jpeg", "image/gif"];
 const CLIENTS = ["web", "phone", "extension", "shortcut", "share", "menubar", "eink"];
 
 class HttpError extends Error {
@@ -152,6 +164,9 @@ function seed(opts = {}) {
     storage: { used_bytes: 320 * 1048576 + 4096, quota_bytes: 1073741824 },
     pushes: [], decisions: [], lastSaved: null, noDigestReason: opts.no_digest_reason, overQuota: !!opts.over_quota,
     delay: 0, failNext: null, digestListRequests: [], itemListRequests: [],
+    // spec#44: the fingerprint of a copied text → the item that holds the text; how many times a copied text was sent;
+    // a content type `POST /v1/assets` refuses for the test; the test's clock (`/__test/clock`).
+    clipSeen: new Map(), clipTexts: 0, refusedType: null, skew: 0,
     // The conversation about an item (`…/thread`, project#8): the turns per item, how many questions a day (`ask_per_day` of
     // `/__test/reset`; 0 is the operator's "off": `can_chat` false), whether there is a model to ask, how many were asked
     // today, and what `/__test/thread` arranged. Every question that reached here is in `threadRequests`.
@@ -170,7 +185,7 @@ function seed(opts = {}) {
   // An empty account is a new one: this is its first month, as the core would say.
   if (opts.empty) { S.firstMonth = true; return; }
 
-  const put = (it) => S.items.set(it.id, { kind: "link", site: null, url: null, stage: "analysed", content_unavailable: false, dispatch_to: { id: builtin.id, name: builtin.name }, expiry_days: 30, pinned: false, signal: null, analysis: null, body: null, asset_id: null, digest_day: null, source: "web", ...it });
+  const put = (it) => S.items.set(it.id, { kind: "link", site: null, url: null, stage: "analysed", content_unavailable: false, dispatch_to: { id: builtin.id, name: builtin.name }, expiry_days: 30, pinned: false, signal: null, analysis: null, body: null, asset_id: null, digest_day: null, source: "web", clip_text: null, attachment_ids: [], ...it });
   const H = 3600e3;
   // Today: not yet in a daily digest.
   put({ id: "it_saved", title: "写给自己的发布检查单", site: "notes.example.net", url: "https://notes.example.net/release-checklist", created_at: ago(2 * 60e3), stage: "saved", dispatch_to: null });
@@ -273,7 +288,7 @@ function daysLeft(it) {
 }
 function itemOut(it, detail = false) {
   const o = { id: it.id, kind: it.kind, title: it.title, site: it.site, url: it.url, created_at: it.created_at, stage: it.stage, content_unavailable: it.content_unavailable, video_state: it.video_state ?? null,
-    dispatch_to: it.stage === "saved" && !it.user_assistant ? null : it.dispatch_to, days_left: daysLeft(it), pinned: it.pinned, signal: it.signal, in_queue: inQueue(it.id), analysis: it.analysis,
+    dispatch_to: it.stage === "saved" && !it.user_assistant ? null : it.dispatch_to, days_left: daysLeft(it), pinned: it.pinned, signal: it.signal, in_queue: inQueue(it.id), analysis: it.analysis, attachment_ids: [...(it.attachment_ids ?? [])],
     // An assistant holds the item at this moment (core#129): never once it has an analysis.
     working: !!it.working && !it.analysis };
   if (!detail) return o;
@@ -282,7 +297,7 @@ function itemOut(it, detail = false) {
   // A kept item has no end date, so no expiry tag is listed for it.
   if ((it.stage !== "saved" || it.user_set) && !it.pinned) tags.push(`expiry:${it.expiry_days}`);
   tags.push(`source:${it.source}`);
-  return { ...o, body: it.body, recognized_text: it.recognized_text ?? null, asset_id: it.asset_id, tags, expiry_days: it.pinned ? null : it.expiry_days,
+  return { ...o, body: it.body, recognized_text: it.recognized_text ?? null, asset_id: it.asset_id, clip_text: it.clip_text ?? null, tags, expiry_days: it.pinned ? null : it.expiry_days,
     expires_at: it.pinned ? null : iso(termStart(it) + it.expiry_days * DAY),
     // Whether the conversation is on in this core, and nothing about this very item (that is `unavailable` of its conversation).
     ...(S.noCanChat ? {} : { can_chat: S.askPerDay > 0 }) };
@@ -291,7 +306,7 @@ function itemOut(it, detail = false) {
 const readable = (it) => !it.content_unavailable && it.video_state !== "reading" && !!(it.body || it.recognized_text || it.asset_id);
 const usableAnalysis = (it) => !!it.analysis && !it.analysis.unavailable && !!(it.analysis.summary ?? "").trim();
 function deviceOut(d, me) {
-  return { id: d.id, name: d.name, category: "client", client: d.client, tier: d.tier, created_at: d.created_at, last_used_at: d.last_used_at, notifications: !!d.notifications, this_device: d.id === me?.id, last_save: d.last_save ?? null };
+  return { id: d.id, name: d.name, category: "client", client: d.client, tier: d.tier, created_at: d.created_at, last_used_at: d.last_used_at, notifications: !!d.notifications, this_device: d.id === me?.id, last_save: d.last_save ?? null, last_failed: d.last_failed ?? null };
 }
 const assistantDevice = (a) => ({ id: a.id, name: a.name, category: "assistant", steps: a.steps, created_at: a.connected_at ?? ago(0), last_used_at: a.last_seen_at, notifications: false, this_device: false });
 function settingsOut(origin, tier) {
@@ -386,6 +401,29 @@ function on(method, pattern, tier, handler) {
 const need = (cond, status = 400, code = "bad_request") => { if (!cond) fail(status, code); };
 const getItem = (id) => S.items.get(id) ?? fail(404, "not_found");
 function onlyKeys(body, keys) { need(body && typeof body === "object" && Object.keys(body).every((k) => keys.includes(k))); }
+// ---- one save carries a page and a copied text; a second press adds a picture (spec#44, contract/save-several.md)
+// The fake's clock for the ten minutes: the real one, moved by `/__test/clock`.
+const now = () => Date.now() + (S.skew ?? 0);
+const fingerprint = (text) => crypto.createHash("sha256").update(text, "utf8").digest("hex");
+// As the core compares two texts: blanks at both ends do not count, a run of blanks counts as one.
+const words = (text) => text.trim().replace(/\s+/g, " ");
+// The living item that holds these words, as its own text or as the text copied with it.
+const holderOf = (text) => [...S.items.values()].find((i) => (i.kind === "text" && typeof i.body === "string" && words(i.body) === words(text)) || (typeof i.clip_text === "string" && words(i.clip_text) === words(text)));
+// A fingerprint is "seen" while the item it was remembered with is living.
+const seen = (key) => S.items.has(S.clipSeen.get(key));
+// What became of the save a device sent (`Device.last_save`); a refusal is kept in `last_failed` too, and stays there.
+function wrote(d, result, kind, more = {}) {
+  d.last_save = { at: iso(now()), result, kind, ...more };
+  if (result === "refused") d.last_failed = { at: d.last_save.at, kind, reason: more.reason };
+}
+// The item a device may add to: the one its last final answer named (`last_save.item_id`), when that answer is not older
+// than `attach_window_minutes`. Null for anything else. Which `result` it was is not asked: a picture refused by the
+// add-a-picture operation leaves `refused` with the `item_id`, and that item can be added to again.
+function lastItemOf(d) {
+  const l = d.last_save;
+  if (!l?.item_id || now() - Date.parse(l.at) > LIMITS.attach_window_minutes * 60e3) return null;
+  return S.items.get(l.item_id) ?? null;
+}
 function createDevice(name, client, tier) {
   const d = { id: rid("dev"), name, category: "client", client, tier, created_at: ago(0), last_used_at: null, notifications: false };
   const credential = "kd_" + crypto.randomBytes(20).toString("hex");
@@ -495,32 +533,109 @@ on("GET", "/v1/push/key", "read", () => [200, { public_key: S.pushKey }]);
 on("POST", "/v1/items", "save", (c) => {
   const [status, body] = idempotent(c, () => {
     const b = c.body;
-    onlyKeys(b, ["kind", "url", "title", "text", "asset_id", "entry"]);
+    // A 400 of a request whose `kind` can be read is kept by the device: `refused`, the `kind` of the request, no `item_id`.
+    const refuse = (reason) => { if (["link", "text", "image", "file"].includes(b?.kind)) wrote(c.device, "refused", b.kind, { reason }); fail(400, "bad_request"); };
+    const must = (cond, reason = "invalid") => { if (!cond) refuse(reason); };
+    must(b && typeof b === "object" && Object.keys(b).every((k) => ["kind", "url", "title", "text", "asset_id", "entry", "clip_key", "attachment_ids"].includes(k)));
     need(["link", "text", "image", "file"].includes(b.kind));
-    if (b.kind === "link") need(typeof b.url === "string" && hostOf(b.url));
-    if (b.kind === "text") need(typeof b.text === "string" && b.text.length > 0 && b.text.length <= 200000);
+    if (b.kind === "link") must(typeof b.url === "string" && hostOf(b.url), "bad_address");
+    if (b.kind === "text") must(typeof b.text === "string" && b.text.length > 0 && b.text.length <= 200000);
     let asset = null;
-    if (b.kind === "image" || b.kind === "file") { asset = S.assets.get(b.asset_id); need(asset && (asset.stored || asset.over_quota)); }
+    if (b.kind === "image" || b.kind === "file") { asset = S.assets.get(b.asset_id); must(asset, "file_gone"); must(asset.stored || asset.over_quota, "file_pending"); }
+    // spec#44. The fingerprint of a copied text goes with a link and nothing else; the text itself is not in this request.
+    if (b.clip_key !== undefined) must(b.kind === "link" && typeof b.clip_key === "string" && /^[0-9a-f]{64}$/.test(b.clip_key));
+    // Pictures saved with a link or a text, step 1 of 3: what is wrong with the request itself, whether or not the link
+    // or the text is a duplicate.
+    if (b.attachment_ids !== undefined) must(["link", "text"].includes(b.kind) && Array.isArray(b.attachment_ids) && b.attachment_ids.every((id) => typeof id === "string") && b.attachment_ids.length <= LIMITS.item_attachments_max && new Set(b.attachment_ids).size === b.attachment_ids.length);
+    const clip = b.clip_key === undefined ? {} : { clip: seen(b.clip_key) ? "already" : "wanted" };
+    // The item the last final answer to this device named: read before this answer takes its place.
+    const last = lastItemOf(c.device);
     const msg = (key) => SHARED_RULES.save_messages[key][c.lang];
     S.lastSaved = { kind: b.kind, url: b.url ?? null, text: b.text ?? null, title: b.title ?? null, entry: b.entry ?? null, asset_bytes: asset?.data?.length ?? null, asset_content_type: asset?.content_type ?? null };
-    if (b.url) { const dup = [...S.items.values()].find((i) => i.url === b.url); if (dup) { c.device.last_save = { at: ago(0), result: "duplicate", kind: b.kind, item_id: dup.id }; return [200, { status: "duplicate", item_id: dup.id, message_key: "duplicate", message: msg("duplicate") }]; } }
+    // A link saved before; a text whose words a living item holds already, as its own text or as the text copied with it.
+    const dup = b.url ? [...S.items.values()].find((i) => i.url === b.url) : b.kind === "text" ? holderOf(b.text) : null;
+    if (dup) {
+      // Step 2 of 3: a duplicate, and none of the pictures of the request is looked at. A second press on the same
+      // thing: the run has nothing new to save, the item is a link or a text, and it is the one this device's last
+      // answer named, not longer ago than the window.
+      const attach = clip.clip !== "wanted" && ["link", "text"].includes(dup.kind) && last?.id === dup.id ? { attach_to: dup.id } : {};
+      wrote(c.device, "duplicate", b.kind, { item_id: dup.id });
+      if (b.kind === "text") S.clipSeen.set(fingerprint(b.text), dup.id);
+      return [200, { status: "duplicate", item_id: dup.id, message_key: "duplicate", message: msg("duplicate"), ...clip, ...attach }];
+    }
+    // Step 3 of 3, only when a new item is to be stored: the pictures one by one in the order of the request, each for
+    // what is wrong with the file itself (not there, bytes not arrived, not an image); the first at fault gives the
+    // reason. The room is asked about last, once for all of them. Nothing is written: the link or the text neither.
+    for (const id of b.attachment_ids ?? []) {
+      const a = S.assets.get(id);
+      must(a, "file_gone"); must(a.stored || a.over_quota, "file_pending"); must(IMAGE_TYPES.includes(a.content_type), "wrong_type");
+    }
+    must(!(b.attachment_ids ?? []).some((id) => S.assets.get(id).over_quota), "no_room");
     const skipped = !!asset?.over_quota;
     // As the core does: bytes refused for quota, and no text given with them, leave nothing to read; an entry without a title is then named so.
     const unreadable = skipped && !b.text;
     const title = b.title || (b.kind === "link" ? hostOf(b.url) : b.kind === "text" ? shorten(b.text.trim().split("\n")[0], 80) : unreadable ? SHARED_RULES.content_unavailable[c.lang] : b.kind === "image" ? (c.lang === "zh" ? "图片" : "Image") : (c.lang === "zh" ? "文件" : "File"));
-    const it = { id: rid("it", 6), kind: b.kind, title, site: b.url ? hostOf(b.url) : null, url: b.url ?? null, created_at: ago(0), stage: "saved", content_unavailable: unreadable, dispatch_to: null, expiry_days: 30, pinned: false, signal: null, analysis: null,
+    const it = { id: rid("it", 6), kind: b.kind, title, site: b.url ? hostOf(b.url) : null, url: b.url ?? null, created_at: iso(now()), stage: "saved", content_unavailable: unreadable, dispatch_to: null, expiry_days: 30, pinned: false, signal: null, analysis: null,
       // The core reads a text file itself: its text is the item's body.
-      body: b.text ?? (asset && !skipped && /^text\/(plain|markdown)$/.test(asset.content_type) ? asset.data.toString("utf8") : null), asset_id: asset && !skipped ? b.asset_id : null, digest_day: null, source: c.device.client };
+      body: b.text ?? (asset && !skipped && /^text\/(plain|markdown)$/.test(asset.content_type) ? asset.data.toString("utf8") : null), asset_id: asset && !skipped ? b.asset_id : null, digest_day: null, source: c.device.client, clip_text: null, attachment_ids: [...(b.attachment_ids ?? [])] };
     S.items.set(it.id, it); S.saved.set(today(), (S.saved.get(today()) ?? 0) + 1);
+    // As the core does: the device keeps what became of its save, and a text is remembered by its fingerprint, over the
+    // text as it came in.
+    wrote(c.device, "saved", b.kind, { item_id: it.id });
+    if (b.kind === "text") S.clipSeen.set(fingerprint(b.text), it.id);
     // As the core does: over quota, an image has its sentence and any other file (a PDF, a text file) has its own.
     const key = skipped ? (b.kind === "image" ? "saved_image_skipped_quota" : "saved_file_skipped_quota") : "saved";
-    // As the core does (spec#43): the device that sent the save keeps what became of it. Of the refusals the fake keeps none
-    // by itself: `/__test/last-save` writes any of them.
-    c.device.last_save = { at: ago(0), result: "saved", kind: b.kind, item_id: it.id };
-    return [201, { status: "saved", item_id: it.id, message_key: key, message: msg(key), ...(asset ? { image_stored: !skipped } : {}) }];
+    return [201, { status: "saved", item_id: it.id, message_key: key, message: msg(key), ...(asset ? { image_stored: !skipped } : {}), ...clip }];
   });
   return [status, body];
 });
+// One picture, or the copied text, for the item this device has just saved (spec#44).
+on("POST", "/v1/items/:id/attachments", "save", (c) => idempotent(c, () => {
+  const b = c.body;
+  // The one 400 that comes before the gate: a body that holds both, or neither. It reads the body alone, tells nothing
+  // about the item and is not written to `last_save`.
+  need(b && typeof b === "object" && !Array.isArray(b) && Object.keys(b).length === 1 && (typeof b.asset_id === "string" || typeof b.clip_text === "string"));
+  // Which item: the one the last final answer to this device named, within the window. Any other id, and an item of the
+  // wrong kind, get the same 403, which does not tell whether the item exists. This is the only gate: whether that
+  // answer carried `attach_to` is not asked.
+  const it = lastItemOf(c.device);
+  if (!it || it.id !== c.p.id) fail(403, "forbidden");
+  if (b.asset_id !== undefined) {
+    if (!["link", "text"].includes(it.kind)) fail(403, "forbidden");
+    const a = S.assets.get(b.asset_id);
+    // A picture refused here leaves the item's id with the device: the same item can be added to again within the
+    // window, counted from this answer, and the next press on the same thing is given `attach_to`.
+    const refuse = (reason) => { wrote(c.device, "refused", "image", { item_id: it.id, reason }); fail(400, "bad_request"); };
+    // What is wrong with the file itself, in this order: not there, bytes not arrived yet, not an image.
+    if (!a) refuse("file_gone");
+    if (!a.stored && !a.over_quota) refuse("file_pending");
+    if (!IMAGE_TYPES.includes(a.content_type)) refuse("wrong_type");
+    const out = (status) => ({ item_id: it.id, status, asset_id: a.id, attachment_ids: [...it.attachment_ids] });
+    // Neither of these two is an error, and neither is written to `last_save`. `already` comes before `full`, and
+    // `full` before the room: nothing would be added, so no room is not the reason.
+    if (it.attachment_ids.includes(a.id)) return [200, out("already")];
+    if (it.attachment_ids.length >= LIMITS.item_attachments_max) return [200, out("full")];
+    if (a.over_quota) refuse("no_room");
+    it.attachment_ids.push(a.id);
+    wrote(c.device, "attached", "image", { item_id: it.id });
+    return [201, out("added")];
+  }
+  // The copied text: the second half of the same run, so `last_save` stays as the link left it.
+  if (it.kind !== "link") fail(403, "forbidden");
+  need(b.clip_text.trim().length > 0 && b.clip_text.length <= LIMITS.clip_text_max_chars);
+  S.clipTexts++;
+  const key = fingerprint(b.clip_text), holder = holderOf(b.clip_text);
+  if (holder) { S.clipSeen.set(key, holder.id); return [200, { item_id: it.id, status: "already" }]; }
+  // Into this item when it was saved less than the window ago and carries no copied text yet; a text item of its own if not.
+  if (it.clip_text == null && now() - Date.parse(it.created_at) < LIMITS.attach_window_minutes * 60e3) {
+    it.clip_text = b.clip_text; S.clipSeen.set(key, it.id);
+    return [201, { item_id: it.id, status: "added" }];
+  }
+  const own = { id: rid("it", 6), kind: "text", title: shorten(b.clip_text.trim().split("\n")[0], 80), site: null, url: null, created_at: iso(now()), stage: "saved", content_unavailable: false, dispatch_to: null, expiry_days: 30, pinned: false, signal: null, analysis: null,
+    body: b.clip_text, asset_id: null, digest_day: null, source: c.device.client, clip_text: null, attachment_ids: [] };
+  S.items.set(own.id, own); S.saved.set(today(), (S.saved.get(today()) ?? 0) + 1); S.clipSeen.set(key, own.id);
+  return [201, { item_id: it.id, status: "added", clip_item_id: own.id }];
+}));
 on("GET", "/v1/items", "read", (c) => {
   const state = c.q.get("state"); need(["today", "digested", "pinned"].includes(state));
   if (state === "today") {
@@ -790,13 +905,20 @@ on("GET", "/v1/notes/:id", "read", (c) => {
 on("POST", "/v1/assets", "save", (c) => {
   const b = c.body;
   need(/^[0-9a-f]{64}$/.test(b.sha256 ?? "") && Number.isInteger(b.bytes) && b.bytes >= 1);
-  if (b.bytes > LIMITS.asset_max_bytes) fail(413, "too_large");
-  if (!ASSET_TYPES.includes(b.content_type)) fail(415, "unsupported_type");
+  // A refusal at an upload step is kept by the device without an `item_id` (the core does not know there which item the
+  // file is for): the press after it is answered `duplicate` without `attach_to`.
+  const kind = String(b.content_type).startsWith("image/") ? "image" : "file";
+  if (b.bytes > LIMITS.asset_max_bytes) { wrote(c.device, "refused", kind, { reason: "too_large" }); fail(413, "too_large"); }
+  // `/__test/refuse-type` makes one more type a type the core does not take (the personal shortcut only ever asks for image/jpeg).
+  if (!ASSET_TYPES.includes(b.content_type) || b.content_type === S.refusedType) {
+    wrote(c.device, "refused", kind, { reason: "unsupported" });
+    fail(415, "unsupported_type");
+  }
   const have = [...S.assets.values()].find((a) => a.sha256 === b.sha256 && a.stored);
   if (have) return [200, { asset_id: have.id, status: "stored" }];
   const a = { id: rid("as", 6), sha256: b.sha256, bytes: b.bytes, content_type: b.content_type, sig: crypto.randomBytes(12).toString("hex"), expires: Date.now() + 10 * 60e3, data: null, stored: false, over_quota: S.overQuota };
   S.assets.set(a.id, a);
-  if (a.over_quota) return [200, { asset_id: a.id, status: "over_quota" }];
+  if (a.over_quota) { wrote(c.device, "refused", kind, { reason: "no_room" }); return [200, { asset_id: a.id, status: "over_quota" }]; }
   return [200, { asset_id: a.id, status: "upload", upload_url: `${c.origin}/v1/assets/${a.id}/upload?sig=${a.sig}`, expires_at: iso(a.expires) }];
 });
 const signedAsset = (c) => { const a = S.assets.get(c.p.id); if (!a || c.q.get("sig") !== a.sig) fail(401, "unauthorized"); return a; };
@@ -1159,6 +1281,17 @@ on("POST", "/__test/device-code", null, (c) => {
   if (c.body.expired) S.codes.get(normCode(made[1].code)).expires = Date.now() - 1;
   return made;
 });
+// spec#44. `clock`: the fake's clock for the ten minutes is moved on by `ms` (a reset puts it back). `refuse-type`: `POST
+// /v1/assets` answers 415 for this content type too (null: no longer). `attachments`: the item gets `count` made-up pictures,
+// so that the next one meets `full`.
+on("POST", "/__test/clock", null, (c) => { S.skew += Number(c.body.ms) || 0; return [200, { skew_ms: S.skew }]; });
+on("POST", "/__test/refuse-type", null, (c) => { S.refusedType = c.body.content_type ?? null; return [200, { ok: true }]; });
+on("POST", "/__test/attachments", null, (c) => {
+  const it = getItem(c.body.item_id), count = Number(c.body.count);
+  need(Number.isInteger(count) && count >= 0 && count <= LIMITS.item_attachments_max);
+  it.attachment_ids = Array.from({ length: count }, (_, i) => `as_made_up_${i + 1}`);
+  return [200, { attachment_ids: it.attachment_ids }];
+});
 on("POST", "/__test/storage", null, (c) => { S.storage = c.body.none ? null : { used_bytes: Number(c.body.used_bytes), quota_bytes: Number(c.body.quota_bytes ?? 1073741824) }; return [200, { ok: true }]; });
 on("POST", "/__test/set-tier", "save", (c) => { need(TIERS.includes(c.body.tier)); c.device.tier = c.body.tier; return [200, deviceOut(c.device, c.device)]; });
 // The number a notification sent now would carry for each of the two kinds that have a group on Today: `count` of a push for
@@ -1175,6 +1308,8 @@ on("GET", "/__test/state", null, () => [200, {
   counts: { items: S.items.size, today: [...S.items.values()].filter((i) => !i.digest_day).length, notes: S.notes.length, queue: S.queue.size, devices: S.devices.size, assistants: S.assistants.length, digests: S.digests.size, assets: [...S.assets.values()].filter((a) => a.stored).length },
   feedback: S.feedback ?? [], last_saved: S.lastSaved, pushes: S.pushes, decisions: S.decisions, settings: { ...S.settings, calendar_secret: undefined }, user: S.user, email: S.email,
   deleted_account: DELETED, digest_list_requests: S.digestListRequests, item_list_requests: S.itemListRequests, item_list_drifts: S.todayDrift?.done ?? 0,
+  // spec#44: how many times a copied text was sent (never the text), and how many fingerprints are remembered.
+  clip_texts_received: S.clipTexts, clip_keys_remembered: S.clipSeen.size,
   thread_requests: S.threadRequests, thread_turns: Object.fromEntries([...S.threads].map(([id, ts]) => [id, ts.length])),
 }]);
 on("GET", "/__test/oauth-done", null, (c) => [200, `<!doctype html><meta charset="utf-8"><title>oauth-done</title><p id="done">oauth-done allowed=${c.q.get("allowed") === "1" ? 1 : 0}</p>`, "text/html; charset=utf-8"]);
