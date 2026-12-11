@@ -308,6 +308,7 @@
 - **标题只能在“交来的就是一条网址”时取输入的名字。** Safari 分享来的网页，名字是标题；屏幕上读来的，名字就是网址；一段文字的名字不是标题。而且要整段比：网址在第一行、下面还有字时，只比第一行会把下面的字当成标题（web#161 的复核抓到的）。
 - **`shortcuts sign` 偶尔报 `NSURLErrorDomain error 500`。** 是 Apple 那头的事，隔几秒重签就好。每次签出来的文件都不一样，重签以后 `latest.json` 要重写。
 - **`openssl x509 -subject` 的写法看 PATH 里是哪一个。** 同一张证书：OpenSSL 写 `subject=CN=…, O=Apple Inc., C=US`，macOS 自带的 LibreSSL 写 `subject= /CN=…/O=Apple Inc./C=US`；加 `-nameopt RFC2253` 两边都是逗号、没有空格，但顺序倒过来（`C=US,O=Apple Inc.,CN=…`），LibreSSL 在 `subject=` 后面还多一个空格。在整行里找 `O=Apple Inc.`、`CN=…,` 这样的子串，换一个 PATH 就把好的签名判成坏的，也会被写在别的字段里的 `CN=…` 骗过。读证书的名字要逐个字段读（`ios/signature.py`）。
+- **签名之后出错要删的文件，删在 `finally` 里，不删在某一种出错的那一支里。** web#175 把读证书换成共用的 `certificates()`（文件头读不出就抛 `ValueError`），原来只写在“不是那三张证书”那一支里的 `signed.unlink()` 就漏了“文件头里没有证书链”这一种：签好的文件留在发布用的名字上，输出却说 `not written`（复核抓到的，web#270）。现在和个人件同一个做法：`shortcuts` 先写到这一趟自己的名字（`.<随机>.signing.shortcut`），看过证书才 `os.replace` 成正式的名字，`finally` 里删这一趟的那一个；先前就在的那一份出错时不动。`build_web.py --self-test` 用替身的 `shortcuts`、`openssl` 把五种出错各走一遍，CI 里也跑。
 - **Python 源码里别留看不见的 U+FFFC。** 文字模板里的占位符写成 `￼`；编辑工具会把它换成真的那个字符，看上去一样，按字找就找不到了。
 
 ## iPhone 快捷指令（原地存的个人件，`ios/build_inplace.py`）

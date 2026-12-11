@@ -28,8 +28,11 @@ python3.11 ios/build_web.py --sign /tmp/ke-test --origin http://127.0.0.1:8771  
 - 文件名就是导入后的名字，由脚本按地址定：指向 `https://keepessence.app` 的叫「存入 KeepEssence」，指向别处的一律叫
   「KE 网页存（测试）」，而且不许写到 `public/` 下面。一个库里不要有两条同名的：按名字叫起时会找不到。
 - 最后一步现在是「打开 URL」。换成「显示网页」只改一个常量（`LAST`），或构建时加 `--last showwebpage`。
-- 签名后脚本会看文件头：必须是 Apple 的三张证书，第一张的名字是一串数字，不是人名；不是就不留文件。
+- 签名后脚本会看文件头：必须是 Apple 的三张证书，第一张的名字是一串数字，不是人名。
   读证书用的是 PATH 里的 `openssl`，OpenSSL 和 macOS 自带的 LibreSSL 写法不一样，两种都认（`ios/signature.py`，逐个字段读）。
+- `shortcuts` 先把签好的写到这一趟自己的名字上（`.<16 位十六进制>.signing.shortcut`），看过证书才改成发布用的名字。签名之后任何一步出错
+  （`openssl` 失败或不在 PATH 里、文件头里没有证书链、不是 Apple 的三张证书），这一趟签出来的不留，报一行 `not written: …`；
+  目录里先前就有的那一份，这一趟出错时不动，成功时才换掉。`--self-test` 用替身的 `shortcuts`、`openssl` 把每一种出错各走一遍。
 - 「从输入获取 URL」找哪些网址、「URL 编码」留哪些字符，是系统的事：`--self-test` 里用的是替身（`http(s)://` 到下一个空白；
   只留字母、数字和 `-._~`），以设备上量到的为准。
 
