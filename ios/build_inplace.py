@@ -126,6 +126,8 @@ TEXT_MAX = 200000
 OVER = rf"\A[\s\S]{{{TEXT_MAX + 1}}}"
 # "A title and its link": a copied text is saved as its link when it holds ONE web address and at most
 # this many characters beside it (blanks at both ends not counted). Anything else is saved whole, as text.
+# The line is a settled one, for another site's address and for this site's own alike (KE v2 cto, web#270):
+# four lines of the self-test write the number out, and are changed together with it.
 BESIDE_MAX = 200
 # A web address in the middle of a text: `http://` or `https://` and what may stand in an address, up to
 # the first character that may not (a blank, a quote, a Chinese character or mark). The marks a sentence
@@ -1336,9 +1338,11 @@ def self_test():
         ("a link in brackets, a full stop after it: the link without them", "", "(see https://example.com/wiki/A_(b)?x=1,2.)", "ok", SAVED["copied-link"], ["clipboard"],
          {"kind": "link", "url": "https://example.com/wiki/A_(b)?x=1,2"}),
         ("a title and a link saved before", "", beside, "duplicate", DUPLICATE, ["clipboard"], None),
-        (f"a link and {BESIDE_MAX} characters beside it: the link", "", "字" * BESIDE_MAX + one_link, "ok", SAVED["copied-link"], ["clipboard"], {"kind": "link", "url": one_link}),
-        (f"a link and {BESIDE_MAX + 1} characters beside it: the text", "", "字" * (BESIDE_MAX + 1) + " " + one_link, "ok", SAVED["copied-text"], ["clipboard"],
-         {"kind": "text", "text": "字" * (BESIDE_MAX + 1) + " " + one_link}),
+        # The line itself, with the number written out here and in the pair for this site's own address below:
+        # these four lines do not follow BESIDE_MAX, so the constant cannot be moved alone (KE v2 cto, web#270).
+        ("a link and 200 characters beside it: the link", "", "字" * 200 + one_link, "ok", SAVED["copied-link"], ["clipboard"], {"kind": "link", "url": one_link}),
+        ("a link and 201 characters beside it: the text, whole", "", "字" * 201 + " " + one_link, "ok", SAVED["copied-text"], ["clipboard"],
+         {"kind": "text", "text": "字" * 201 + " " + one_link}),
         ("two links copied: the text, whole", "", f"对比一下 {one_link} 和 https://example.org/b", "ok", SAVED["copied-text"], ["clipboard"],
          {"kind": "text", "text": f"对比一下 {one_link} 和 https://example.org/b"}),
         ("the same link twice: the text, whole", "", f"{one_link}\n{one_link}", "ok", SAVED["copied-text"], ["clipboard"], {"kind": "text", "text": f"{one_link}\n{one_link}"}),
@@ -1350,12 +1354,12 @@ def self_test():
          {"kind": "text", "text": "路由器 http://192.168.1.1/admin"}),
         ("a title and this site's own page copied: the screen", "", "KeepEssence https://keepessence.app/today", "ok", SAVED["screen"], ["clipboard", "screen"], SCREEN),
         # "A title and this site's own address" is that one shape and no other (用户体验, internal-qa#176 c7514179786):
-        # one address, at most BESIDE_MAX characters beside it. A passage that merely has an address of this
-        # site in it is saved as any other text: whole.
-        ("the most a title may be beside this site's own page: still a title and its link: the screen", "", "记" * BESIDE_MAX + " https://keepessence.app/today", "ok",
+        # one address, at most 200 characters beside it (the same line as for another site's address, the number
+        # written out). A passage that merely has an address of this site in it is saved as any other text: whole.
+        ("200 characters and this site's own page copied: still a title and its link: the screen", "", "记" * 200 + " https://keepessence.app/today", "ok",
          SAVED["screen"], ["clipboard", "screen"], SCREEN),
-        ("one character more beside this site's own page: the text, whole", "", "记" * (BESIDE_MAX + 1) + " https://keepessence.app/today", "ok", SAVED["copied-text"], ["clipboard"],
-         {"kind": "text", "text": "记" * (BESIDE_MAX + 1) + " https://keepessence.app/today"}),
+        ("201 characters beside this site's own page: the text, whole", "", "记" * 201 + " https://keepessence.app/today", "ok", SAVED["copied-text"], ["clipboard"],
+         {"kind": "text", "text": "记" * 201 + " https://keepessence.app/today"}),
         ("a passage with this site's own page in the middle of it: the text, whole", "", "记" * 150 + " https://keepessence.app/today " + "录" * 150, "ok", SAVED["copied-text"], ["clipboard"],
          {"kind": "text", "text": "记" * 150 + " https://keepessence.app/today " + "录" * 150}),
         ("this site's own page and another address in one text: the text, whole", "", f"在 https://keepessence.app/today 看到的，原文 {one_link}", "ok", SAVED["copied-text"], ["clipboard"],
