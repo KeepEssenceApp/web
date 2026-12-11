@@ -34,9 +34,11 @@ A build for any other origin is a test piece: it is named 「KE 网页存（测�
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import plistlib
 import re
+import secrets
 import subprocess
 import sys
 import uuid
@@ -322,7 +324,9 @@ def self_test():
 # ---------------------------------------------------------------------------------------------- signing
 def sign(folder, origin, last):
     """Build, check and sign into `folder`. The file name, which is the name the shortcut is imported
-    under, is decided here from the origin and by nothing else."""
+    under, is decided here from the origin and by nothing else. The signed file is there under that name,
+    looked at, or nothing signed by this run is there at all: whatever goes wrong after the signing, a file
+    that was there before is as it was."""
     workflow = build(origin, last)
     check(workflow, origin, last)
     name = name_for(origin)
@@ -331,23 +335,133 @@ def sign(folder, origin, last):
     folder.mkdir(parents=True, exist_ok=True)
     unsigned = folder / f"{name}.unsigned.shortcut"
     signed = folder / f"{name}.shortcut"
+    # `shortcuts` writes under a name of this run's own, and the file gets its name when it has been looked
+    # at (as in ios/build_inplace.py). What is deleted after an error is this run's and nothing else, and it
+    # is deleted in one place, for every error: not in the branch of one of them.
+    making = folder / f".{secrets.token_hex(8)}.signing.shortcut"
     unsigned.write_bytes(plistlib.dumps(workflow, fmt=plistlib.FMT_BINARY))
     try:
-        subprocess.run(["shortcuts", "sign", "--mode", "anyone", "--input", str(unsigned), "--output", str(signed)],
+        subprocess.run(["shortcuts", "sign", "--mode", "anyone", "--input", str(unsigned), "--output", str(making)],
                        check=True, capture_output=True)
-        data = signed.read_bytes()
+        data = making.read_bytes()
         subjects = certificates(data)
         # Signed for anyone: three certificates of Apple's, the first named by a number and not by a person
         # (ios/signature.py reads them field by field, as OpenSSL or as LibreSSL writes them).
         if not for_anyone(subjects):
-            signed.unlink()
             raise ValueError(f"the signature is not Apple's three certificates: {subjects}")
+        making.chmod(0o644)
+        os.replace(making, signed)
     finally:
+        making.unlink(missing_ok=True)
         if origin == PRODUCTION:
             # Only the signed file is published.
             unsigned.unlink(missing_ok=True)
-    signed.chmod(0o644)
     return signed, len(data), hashlib.sha256(data).hexdigest(), len(workflow["WFWorkflowActions"])
+
+
+# ------------------------------------------------------------------------------- self-test of the signing
+def signing_test():
+    """sign() with stand-ins for `shortcuts` and `openssl` on the PATH (ios/build_inplace.py's: one copy of
+    them; no Mac is needed, nothing is signed for real and nothing goes online). What is checked is what is
+    in the folder afterwards, above all after each way the signing can go wrong. One line per case; returns
+    how many failed."""
+    import stat
+    import tempfile
+    from build_inplace import OPENSSL_STAND_IN, SIGNER_STAND_IN
+
+    published = f"{NAME}.shortcut"
+    failed = 0
+
+    def case(label, check_it):
+        nonlocal failed
+        try:
+            check_it()
+            print("ok   " + label)
+        except AssertionError as wrong:
+            failed += 1
+            print(f"FAIL {label}: {wrong}")
+
+    def refused(action, words):
+        try:
+            action()
+        except (ValueError, subprocess.CalledProcessError) as problem:
+            assert words in str(problem), f"refused with {str(problem)!r}, not with {words!r}"
+            return
+        raise AssertionError("it went through")
+
+    with tempfile.TemporaryDirectory() as made:
+        top = Path(made).resolve()
+        both, lone = top / "bin", top / "bin-without-openssl"
+        for folder, programs in ((both, {"shortcuts": SIGNER_STAND_IN, "openssl": OPENSSL_STAND_IN}), (lone, {"shortcuts": SIGNER_STAND_IN})):
+            folder.mkdir()
+            for program, source in programs.items():
+                (folder / program).write_text(source.format(python=sys.executable, there=str(top)), encoding="utf-8")
+                (folder / program).chmod(0o755)
+        # Under this mask `shortcuts` makes a file only this user can read: the published file is 644 all the same.
+        path, mask = os.environ.get("PATH", ""), os.umask(0o077)
+        counter = iter(range(1000))
+
+        def attempt(mood, folder, programs=both):
+            (top / "mood").write_text(mood)
+            os.environ["PATH"] = str(programs)
+            return sign(folder, PRODUCTION, LAST)
+
+        def left(folder):
+            return sorted(file.name for file in folder.iterdir()) if folder.is_dir() else []
+
+        def good():
+            folder = top / f"out-{next(counter)}"
+            file, size, digest, count = attempt("good", folder)
+            assert left(folder) == [published] and file == folder / published, f"left: {left(folder)}"
+            data = file.read_bytes()
+            assert data[:4] == b"AEA1" and (size, digest, count) == (len(data), hashlib.sha256(data).hexdigest(), 10)
+            assert stat.S_IMODE(file.stat().st_mode) == 0o644, "the signed file is not of mode 644"
+
+        def goes_wrong(mood, words, programs=both):
+            def check_it():
+                # In an empty folder: nothing is left. Beside a file signed before: that file is as it was.
+                folder = top / f"out-{next(counter)}"
+                refused(lambda: attempt(mood, folder, programs), words)
+                assert left(folder) == [], f"left behind: {left(folder)}"
+                (folder / published).write_bytes(b"the file that was there before")
+                refused(lambda: attempt(mood, folder, programs), words)
+                assert left(folder) == [published], f"left behind: {left(folder)}"
+                assert (folder / published).read_bytes() == b"the file that was there before", "the file that was there before was touched"
+            return check_it
+
+        def replaced():
+            folder = top / f"out-{next(counter)}"
+            folder.mkdir()
+            (folder / published).write_bytes(b"the file that was there before")
+            attempt("good", folder)
+            assert left(folder) == [published] and (folder / published).read_bytes()[:4] == b"AEA1", "the file that was there before was not replaced"
+
+        def command_line():
+            """The script as it is run: what it says is what is on the disk."""
+            folder = top / f"out-{next(counter)}"
+            for mood, words in (("no chain", "not written: the head of the signed file"), ("a person", "not written: the signature is not Apple's three certificates")):
+                (top / "mood").write_text(mood)
+                ran = subprocess.run([sys.executable, "-B", __file__, "--sign", str(folder)], capture_output=True, text=True, env={**os.environ, "PATH": str(both)})
+                assert ran.returncode == 1 and ran.stderr.startswith(words) and ran.stdout == "", (mood, ran.returncode, ran.stdout, ran.stderr)
+                assert "Traceback" not in ran.stderr and left(folder) == [], (mood, ran.stderr, left(folder))
+            (top / "mood").write_text("good")
+            ran = subprocess.run([sys.executable, "-B", __file__, "--sign", str(folder)], capture_output=True, text=True, env={**os.environ, "PATH": str(both)})
+            assert ran.returncode == 0 and ran.stdout.split("\n")[0] == str(folder / published) and left(folder) == [published], (ran.returncode, ran.stdout, ran.stderr)
+
+        try:
+            case("signed: only the signed file stays, under the name it is published by, of mode 644", good)
+            case("`shortcuts sign` fails: nothing signed is left, a file that was there before is as it was", goes_wrong("the signing fails", "shortcuts"))
+            case("openssl ends with 1: nothing signed is left, a file that was there before is as it was", goes_wrong("openssl fails", "openssl could not read"))
+            case("no openssl on the PATH: nothing signed is left, a file that was there before is as it was", goes_wrong("good", "openssl could not be run", lone))
+            case("the head of the signed file carries no chain of certificates: nothing signed is left, a file that was there before is as it was",
+                 goes_wrong("no chain", "does not carry a chain"))
+            case("signed in a person's name: nothing signed is left, a file that was there before is as it was", goes_wrong("a person", "not Apple's three certificates"))
+            case("a file that was there before is replaced when the signing works", replaced)
+            case("the script as it is run: `not written` and 1 when nothing signed is there, the file's name and 0 when it is", command_line)
+        finally:
+            os.environ["PATH"] = path
+            os.umask(mask)
+    return failed
 
 
 # ---------------------------------------------------------------------------------------------- latest.json
@@ -391,7 +505,7 @@ if __name__ == "__main__":
     parser.add_argument("--self-test", action="store_true", help="print the address each kind of input gives, and fail on a wrong one")
     args = parser.parse_args()
     if args.self_test:
-        sys.exit(1 if self_test() else 0)
+        sys.exit(1 if self_test() + signing_test() else 0)
     if args.output is None:
         parser.error("say where to write")
     if args.check and not args.latest:
