@@ -282,9 +282,32 @@ def clip_samples(contract=CONTRACT):
     return [(json.loads(words), key) for words, key in found]
 
 
+# The contract's `secret_like` patterns as they were when they were last read for this builder: name,
+# expression, flags, and whether the pattern is asked of a text of any length. The piece is built from the
+# contract, never from this list; the list is what the contract is held against. A pattern that is no longer
+# what stands here is not built from (KE v2 cto, web#270): the two rewritings in secret_patterns() (`^` to
+# `\A`, every `$` to `\z`) are right for THESE expressions, where each `$` is the end of the whole text, and
+# would spoil another one without a word (`[$%]`); and nobody has asked the new expression of the phone's
+# engine and of this script's (ICU and Python: web#175 c7604319288, docs/pitfalls.md). To take a change in:
+# read the new expression, compare the two engines on it, then write it here as the contract writes it.
+SECRET_LIKE_READ = (
+    ("private_key_block", r"-----BEGIN [A-Z ]*PRIVATE KEY-----", "", True),
+    ("known_credential_prefix", r"\b(sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|xox[baprs]-[A-Za-z0-9-]{10,}"
+                                r"|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,})\b", "", False),
+    ("bearer_or_basic_header", r"\b(authorization|bearer|basic)[:= ]+[A-Za-z0-9._~+/=-]{16,}", "i", False),
+    ("assignment_of_secret", r"\b(pass(word|wd)?|secret|api[_-]?key|access[_-]?key|private[_-]?key)\s*[:=]\s*\S{6,}", "i", False),
+    ("single_dense_string", r"^(?!https?://)(?=\S*[a-z])(?=\S*[A-Z])(?=\S*\d)(?=\S*[^A-Za-z0-9])\S{12,64}$", "", False),
+    # The last three were this piece's own before the contract had them (spec#44).
+    ("short_digits_only", r"^(?=(?:[ -]?[0-9]){4,6}$)[0-9]+[ -]?[0-9]+$", "", False),
+    ("labelled_secret_zh", r"(?:密码|口令|验证码)\s*(?:是|为|：|:|=)\s*[\x21-\x7e]{4,}", "", False),
+    ("verification_code_zh", r"验证码\s*[0-9]{4,8}", "", False),
+)
+
+
 def secret_patterns(contract=CONTRACT):
     """The contract's `secret_like` rule as two patterns for Match Text: one for a text of any length, one
-    for a text of at most `max_length_checked` characters. The yaml is read as far as this rule needs."""
+    for a text of at most `max_length_checked` characters. The yaml is read as far as this rule needs.
+    ValueError when the patterns are not the ones this builder was last read against (SECRET_LIKE_READ)."""
     lines = contract.read_text(encoding="utf-8").split("\n")
     start = next(i for i, line in enumerate(lines) if line == "  secret_like:")
     end = next(i for i in range(start + 1, len(lines)) if re.match(r"  \S", lines[i]))
@@ -298,15 +321,19 @@ def secret_patterns(contract=CONTRACT):
         if flags and flags[1] != "i":
             raise ValueError(f"secret_like pattern {name} has flags this builder does not know: {flags[1]}")
         rules.append({"name": name, "regex": regex, "i": bool(flags), "any_length": bool(re.search(r"^        any_length: true$", part, re.M))})
-    # The last three were this piece's own before the contract had them (spec#44); they are read from it now.
-    known = {"private_key_block", "known_credential_prefix", "bearer_or_basic_header", "assignment_of_secret", "single_dense_string",
-             "short_digits_only", "labelled_secret_zh", "verification_code_zh"}
-    if {rule["name"] for rule in rules} != known:
+    # Which patterns there are (one more, one fewer, one named twice), and then what each of them is.
+    read = {name: (regex, flags, any_length) for name, regex, flags, any_length in SECRET_LIKE_READ}
+    if sorted(rule["name"] for rule in rules) != sorted(read):
         raise ValueError(f"the contract's secret_like patterns changed ({sorted(rule['name'] for rule in rules)}): read them again before building")
+    changed = [rule["name"] for rule in rules if (rule["regex"], "i" if rule["i"] else "", rule["any_length"]) != read[rule["name"]]]
+    if changed:
+        raise ValueError(f"the contract's secret_like patterns changed ({', '.join(changed)}: no longer what this builder was read against): "
+                         "read them again before building")
 
     def icu(rule):
         # The contract writes `^` and `$` for the whole text (no multi-line flag); here that is \A and \z,
-        # for a `$` inside a look-ahead too. (None of the patterns holds a `$` that means anything else.)
+        # for a `$` inside a look-ahead too. None of the patterns holds a `$` that means anything else: each
+        # is, character for character, what stands in SECRET_LIKE_READ, or this line is not reached.
         body = re.sub(r"\A\^", r"\\A", rule["regex"])
         body = re.sub(r"(?<!\\)\$", r"\\z", body)
         if rule["name"] == "single_dense_string":
@@ -1640,9 +1667,99 @@ def self_test():
         ok = not re.fullmatch(CREDENTIAL, attempt)
         failed += not ok
         print(("ok   " if ok else "FAIL ") + label)
+    failed += secret_like_test()
     print(f"{len(piece['WFWorkflowActions'])} actions: " + ", ".join(f"{kind} {count}" for kind, count in counts.items()))
     print(f"{len(press['WFWorkflowActions'])} actions in the piece that takes what is handed over for the page at a direct press: "
           + ", ".join(f"{kind} {count}" for kind, count in press_counts.items()))
+    return failed
+
+
+def secret_like_test():
+    """The contract's `secret_like` patterns are built from only as they were last read (SECRET_LIKE_READ).
+    Each case is the contract with one thing changed in one pattern, its name left as it is, and so for each
+    of the patterns in turn: none may give patterns, and what is said names the pattern. The last case is the
+    script as it is run. One line per case; returns how many failed."""
+    import shutil
+    import tempfile
+
+    names = [name for name, *_ in SECRET_LIKE_READ]
+    lines = CONTRACT.read_text(encoding="utf-8").split("\n")
+
+    def entry(name):
+        """Where the lines of one pattern are, under its `- name:` line."""
+        start = lines.index(f"      - name: {name}")
+        return start + 1, next(i for i in range(start + 1, len(lines)) if not lines[i].startswith("        "))
+
+    def with_entry(name, change):
+        """The contract with the lines of one pattern changed by `change` (the lines in, the lines out)."""
+        first, after = entry(name)
+        new = change(lines[first:after])
+        assert new != lines[first:after], f"the case changes nothing in {name}"
+        return "\n".join(lines[:first] + new + lines[after:])
+
+    def expression(put):
+        """A change to the expression alone: `put` is given it as the yaml writes it, between the quotes."""
+        return lambda part: [f'        regex: "{put(line[16:-1])}"' if line.startswith('        regex: "') else line for line in part]
+
+    def flags(part):
+        """`flags: i` taken away where it is, added where it is not."""
+        without = [line for line in part if not line.startswith("        flags: ")]
+        return without if without != part else part + ["        flags: i"]
+
+    def any_length(part):
+        return [line for line in part if line != "        any_length: true"] if "        any_length: true" in part else part + ["        any_length: true"]
+
+    failed = 0
+    with tempfile.TemporaryDirectory() as made:
+        top = Path(made).resolve()
+        file = top / "openapi.yaml"
+
+        def refused(contract, *named):
+            """Whether no patterns are given for `contract`, with the sentence that sends a person to read them."""
+            file.write_text(contract, encoding="utf-8")
+            try:
+                secret_patterns(file)
+            except ValueError as problem:
+                return "read them again before building" in str(problem) and all(name in str(problem) for name in named)
+            return False
+
+        def case(label, ok):
+            nonlocal failed
+            failed += not ok
+            print(("ok   " if ok else "FAIL ") + label)
+
+        file.write_text("\n".join(lines), encoding="utf-8")
+        case("the contract's patterns for a password or a code are the eight this builder was read against",
+             len(names) == 8 and secret_patterns(file)[2] == names and secret_patterns(file) == secret_patterns())
+        case("one character more in an expression, the name left as it is (each pattern in turn): not built from",
+             all(refused(with_entry(name, expression(lambda words: words + "x")), name) for name in names))
+        case("one character of an expression changed for another (each pattern in turn): not built from",
+             all(refused(with_entry(name, expression(lambda words: words[:-1] + ("+" if words[-1] != "+" else "*"))), name) for name in names))
+        case("a `$` inside brackets, which the rewriting to \\z would spoil: not built from",
+             refused(with_entry("verification_code_zh", expression(lambda words: words.replace("[0-9]", "[0-9$]"))), "verification_code_zh"))
+        case("the flags of a pattern changed (each pattern in turn): not built from", all(refused(with_entry(name, flags), name) for name in names))
+        case("a pattern asked of a text of any length that was not, or no longer (each pattern in turn): not built from",
+             all(refused(with_entry(name, any_length), name) for name in names))
+        first, after = entry(names[-1])
+        ninth = lines[first - 1:after]
+        case("a ninth pattern, a pattern fewer, a pattern under another name: not built from",
+             refused("\n".join(lines[:after] + ["      - name: one_more"] + ninth[1:] + lines[after:]))
+             and refused("\n".join(lines[:first - 1] + lines[after:]))
+             and refused("\n".join(lines[:first - 1] + ["      - name: another_name"] + ninth[1:] + lines[after:])))
+        case("a pattern that stands twice, word for word: not built from", refused("\n".join(lines[:after] + ninth + lines[after:])))
+        # The script as it is run, in a copy of this folder beside such a contract: one line and 1, nothing made.
+        (top / "ios").mkdir()
+        (top / "contract").mkdir()
+        for source in ("build.py", "signature.py", "build_inplace.py"):
+            shutil.copyfile(Path(__file__).resolve().parent / source, top / "ios" / source)
+        (top / "contract" / "openapi.yaml").write_text(with_entry("short_digits_only", expression(lambda words: words.replace("{4,6}", "{4,7}"))), encoding="utf-8")
+        ran = subprocess.run([sys.executable, "-B", str(top / "ios" / "build_inplace.py"), "--template", str(top / "out")], capture_output=True, text=True)
+        case("the script as it is run beside a contract with one pattern changed: one line and 1, no piece",
+             ran.returncode == 1 and ran.stdout == "" and "Traceback" not in ran.stderr and not (top / "out").exists()
+             and ran.stderr.startswith("not written: the contract's secret_like patterns changed (short_digits_only") and "read them again before building" in ran.stderr)
+        (top / "contract" / "openapi.yaml").write_text("\n".join(lines), encoding="utf-8")
+        ran = subprocess.run([sys.executable, "-B", str(top / "ios" / "build_inplace.py"), "--template", str(top / "out")], capture_output=True, text=True)
+        case("the same copy beside the contract as it is: the piece is built", ran.returncode == 0 and (top / "out" / f"{NAME}.unsigned.shortcut").is_file())
     return failed
 
 
