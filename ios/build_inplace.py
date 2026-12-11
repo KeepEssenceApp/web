@@ -1977,7 +1977,7 @@ signed = b"AEA1" + bytes(4) + struct.pack("<I", len(head)) + head + open(source,
 if "leaves" in mood:
     # What `shortcuts sign --mode anyone` leaves where it downloads to: the piece as it took it back, unsigned or signed.
     for name, data in (("CFNetworkDownload_unsigned.tmp", open(source, "rb").read()), ("CFNetworkDownload_signed.tmp", signed),
-                       ("CFNetworkDownload_another.tmp", b"another program's download"), ("something-else.tmp", b"not a download")):
+                       ("CFNetworkDownload_another.tmp", b"another program's download"), ("something-else.tmp", open(source, "rb").read())):
         with open(os.path.join(there, "downloads", name), "wb") as out:
             out.write(data)
 if mood == "leaves it and fails":
@@ -2155,13 +2155,15 @@ def making_test():
             for head, expected in ((account, "on this Mac"), (apple, "by Apple"), ({**account, **apple}, None), ({"Something": "else"}, None), ({}, None),
                                    ({"AppleIDValidationRecord": b"record"}, None), (["AppleIDCertificateChain"], None)):
                 assert signed_how(file(plistlib.dumps(head))) == expected, f"{sorted(head)}: {signed_how(file(plistlib.dumps(head)))}"
-            for data in (b"bplist00 not signed", file(b"not a property list"), b"AEA1", b""):
+            # Not a signed file, though the head that follows its first four bytes could be read: not looked into.
+            for data in (b"bplist00 not signed", b"XXXX" + file(plistlib.dumps(account))[4:], file(b"not a property list"), b"AEA1", b""):
                 refused(lambda: signed_how(data))
 
         def nothing_left(mood, words, programs=both):
             def check_it():
                 folder = top / f"out-{next(counter)}" / "piece"
-                refused(lambda: attempt(mood, folder, programs), words)
+                said = refused(lambda: attempt(mood, folder, programs), words)
+                assert "Person" not in said and "CN=" not in said, "what a certificate is named is in what was said"
                 assert left(folder) == [], f"left behind: {left(folder)}"
                 assert os.umask(0o022) == 0o022, "the mask was not put back"
             return check_it
