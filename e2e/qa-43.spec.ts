@@ -19,11 +19,14 @@ test("QA #43: opened from Today the calendar leads back to Today and Today is ma
 
   await page.goto("/notes");
   await expect(page.locator("li.note-item")).toHaveCount(4);
-  // A phone's notes have no month card since web#281: the month is opened at the address the card had.
-  if (isMobile) {
-    await expect(page.locator("a.month-card")).toHaveCount(0);
-    await page.goto("/calendar");
-  } else await page.locator("a.month-card").click();
+  // A phone's notes have no month card since web#281: the month is opened at the address the card had. On a wide
+  // screen the card is beside the deep-dive queue (web#285: beside the notes a note is open).
+  await expect(page.locator("a.month-card")).toHaveCount(0);
+  if (isMobile) await page.goto("/calendar");
+  else {
+    await page.goto("/notes/queue");
+    await page.locator("a.month-card").click();
+  }
   await expect(page).toHaveURL(/\/calendar$/);
   await expect(back(page)).toHaveText("‹ 笔记");
   await expect(back(page)).toHaveAttribute("href", "/notes");
@@ -64,7 +67,7 @@ test("QA #43: an address with nothing said belongs to Notes, and the month in th
     // head are the way to the calendar from Today.
     await page.goto("/");
     await expect(page.locator("a.today-cal")).toHaveAttribute("href", "/calendar?from=today");
-    await page.goto("/notes");
+    await page.goto("/notes/queue");
     await expect(page.getByTestId("month-panel")).toHaveAttribute("href", "/calendar");
   }
 });

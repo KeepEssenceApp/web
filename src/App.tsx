@@ -1,12 +1,13 @@
 import { useEffect, useState } from "preact/hooks";
 import { api } from "./api";
-import { DeepReadPanel, DigestDates, NotesRest, TodayNone } from "./components/Panels";
+import { DeepReadPanel, DigestBeside, NotesRest, TodayNone } from "./components/Panels";
 import { Shell } from "./components/Shell";
+import { SlideOver } from "./components/SlideOver";
 import { Split, splitsOn } from "./components/Split";
-import { restOf, todayRows } from "./desk";
+import { notesNewest, restOf, todayRows } from "./desk";
 import { Loading, Said } from "./components/ui";
 import { lang as currentLang, langStore, setLang, t } from "./i18n";
-import { WIDE, errText, say, useFront, useMedia } from "./lib";
+import { MID, WIDE, errText, say, useFront, useMedia } from "./lib";
 import { AccountPage } from "./pages/AccountPage";
 import { AssistantsPage, type Section } from "./pages/AssistantsPage";
 import { Approve } from "./pages/Approve";
@@ -70,9 +71,12 @@ export function App() {
   const route = useRoute();
   // Wide screens show a list and, beside it, what is open. Narrower ones show one thing at a time.
   const wide = useMedia(WIDE);
+  // Between a phone and the two columns: one column, and an item of Today slides in over it from the right.
+  const mid = useMedia(MID);
   // What Today's list shows, for the column beside it; and whether a list with a column beside it is on the screen.
   const deskRows = useStore(todayRows);
   const beside = useStore(splitsOn) > 0;
+  const newestNote = useStore(notesNewest);
   const [bootError, setBootError] = useState<string | null>(null);
 
   // The shared rules come from the core, once.
@@ -186,7 +190,7 @@ export function App() {
             at={at}
             close={base}
             list={<DigestPage day={day} beside selected={item} />}
-            panel={item ? <ItemPage key={item} id={item} back={base} panel /> : <DigestDates day={day} />}
+            panel={item ? <ItemPage key={item} id={item} back={base} panel /> : <DigestBeside day={day} />}
           />
         </Shell>
       );
@@ -207,15 +211,17 @@ export function App() {
         </Shell>
       );
     } else if (page === "notes") {
+      // With no note named the newest one is open (web#285), its card marked and the address left as it is. Nothing
+      // closes the column. With no note at all it says what it said: the queue in short, and the month.
+      const note = seg[1] ?? newestNote ?? undefined;
       body = (
         <Shell current="notes">
           <Split
             label={t("panel.note")}
             anywhere
-            at={at}
-            close="/notes"
-            list={<NotesPage selected={seg[1]} />}
-            panel={seg[1] ? <NotePage key={seg[1]} id={seg[1]} panel /> : <NotesRest />}
+            at={note ? `/notes/${note}` : at}
+            list={<NotesPage selected={note} />}
+            panel={note ? <NotePage key={note} id={note} panel /> : newestNote === undefined ? <TodayNone why="wait" /> : <NotesRest />}
           />
         </Shell>
       );
@@ -239,6 +245,21 @@ export function App() {
         </Shell>
       );
     }
+  } else if (mid && (page === "" || (page === "item" && seg[1]))) {
+    // 761 to 1023 px wide (web#285): Today is the page, under `/` and under an item's address alike, so that it is
+    // the same page before and after and stands where it stood; the item named is over it, slid in from the right.
+    // `/?item=…` is still the card that comes up from the bottom (an address a phone made).
+    const item = page === "item" ? seg[1] : undefined;
+    body = (
+      <Shell current="today">
+        <Today open={item ? undefined : (query.get("item") ?? undefined)} selected={item} slides />
+        {item && (
+          <SlideOver label={t("panel.item")}>
+            <ItemPage key={item} id={item} back="/" panel slide />
+          </SlideOver>
+        )}
+      </Shell>
+    );
   } else if (page === "item" && seg[1]) body = <Shell current="today"><ItemPage key={seg[1]} id={seg[1]} /></Shell>;
   else if (page === "digest") body = <Shell current="digest"><DigestPage day={seg[1] ?? "latest"} /></Shell>;
   // The same address on a narrow screen: the item as its page, with the queue as the way back.

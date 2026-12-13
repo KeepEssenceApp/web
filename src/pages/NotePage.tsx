@@ -1,6 +1,7 @@
 import { api } from "../api";
 import { SavedFile } from "../components/SavedFile";
-import { Loading, State } from "../components/ui";
+import { usePanelFoot } from "../components/Split";
+import { Loading, Said, State } from "../components/ui";
 import { Markdown } from "../markdown";
 import { dayName, shortDate, t } from "../i18n";
 import { copyTextQuiet, downloadText, say, sayError, useLoad } from "../lib";
@@ -26,11 +27,19 @@ export function NotePage({ id, panel = false }: { id: string; panel?: boolean })
   // cannot be read, the line is the plain words it always was.
   const from = note.data?.origin?.item_id ?? null;
   const item = useLoad(async () => (from ? api.item(from).then(() => from, () => null) : null), [from]);
+  // Beside the list (a wide screen, web#285) the note has a foot that stays at the bottom of the column: the sentence
+  // about what just happened, and "Share" and "Download". The column always has a note open, so nothing closes it.
+  usePanelFoot(panel);
   const n = note.data;
   if (!n)
     return (
-      <div class="page reading">
-        <Back panel={panel} />
+      <div class={`page reading${panel ? " beside" : ""}`}>
+        {!panel && <Back />}
+        {panel && (
+          <div class="panel-foot">
+            <Said at="panel" />
+          </div>
+        )}
         {note.status === 404 ? <p class="sentence">{t("notes.not_found")}</p> : <Loading error={note.error} />}
       </div>
     );
@@ -53,8 +62,8 @@ export function NotePage({ id, panel = false }: { id: string; panel?: boolean })
   }
 
   return (
-    <div class="page reading">
-      <Back panel={panel} />
+    <div class={`page reading${panel ? " beside" : ""}`}>
+      {!panel && <Back />}
       <article class="stack note" data-note={n.id}>
         <header class="stack tight">
           <div class="row spread wrap">
@@ -65,14 +74,16 @@ export function NotePage({ id, panel = false }: { id: string; panel?: boolean })
                   .join(" · ")}
               </span>
             </State>
-            <div class="row">
-              <button class="btn quiet small" type="button" onClick={download}>
-                {t("notes.download")}
-              </button>
-              <button class="btn quiet small" type="button" onClick={share}>
-                {t("notes.share")}
-              </button>
-            </div>
+            {!panel && (
+              <div class="row">
+                <button class="btn quiet small" type="button" onClick={download}>
+                  {t("notes.download")}
+                </button>
+                <button class="btn quiet small" type="button" onClick={share}>
+                  {t("notes.share")}
+                </button>
+              </div>
+            )}
           </div>
           <h1 class="note-title">{n.title}</h1>
         </header>
@@ -130,15 +141,30 @@ export function NotePage({ id, panel = false }: { id: string; panel?: boolean })
             )}
           </div>
         )}
+        {panel && (
+          <div class="panel-foot" data-testid="panel-foot">
+            <Said at="panel" />
+            <div class="panel-row">
+              <div class="actions">
+                <button class="btn quiet" type="button" data-testid="note-share" onClick={share}>
+                  {t("notes.share")}
+                </button>
+                <button class="btn quiet" type="button" data-testid="note-download" onClick={download}>
+                  {t("notes.download")}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </article>
     </div>
   );
 }
 
-function Back({ panel }: { panel: boolean }) {
+function Back() {
   return (
-    <a class="link back" href="/notes" data-testid={panel ? "panel-close" : undefined}>
-      {panel ? t("common.close") : `‹ ${t("nav.notes")}`}
+    <a class="link back" href="/notes">
+      {`‹ ${t("nav.notes")}`}
     </a>
   );
 }

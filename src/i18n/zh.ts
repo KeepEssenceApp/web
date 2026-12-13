@@ -265,6 +265,7 @@ export const zh = {
   "digest.rest": "其余的",
   "digest.rest_n": "其余的 · {n} 条",
   "digest.question": "睡前一问",
+  "digest.title_day": "{day}的每日摘要",
   "digest.read": "读了，晚安",
   "digest.is_read": "读了",
   "digest.unread": "还没读",

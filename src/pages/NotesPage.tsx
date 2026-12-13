@@ -11,6 +11,7 @@ import { questionOf, secondOfNote } from "../note-line";
 import { QUEUE_PATH, emptyNotesKey, groupNotes, nobodyReadAhead, noteTitleOf, plainExcerpt } from "../notes-list";
 import { errText, say, sayError, useBusy, useLoad } from "../lib";
 import { go } from "../router";
+import { notesNewest } from "../desk";
 import { refresh, session } from "../session";
 import { useStore } from "../store";
 import type { NoteSummary, QueueEntry } from "../types";
@@ -225,6 +226,14 @@ export function NotesPage({ selected }: { selected?: string }) {
   const none = !!notes.data && list.length === 0 && !searching && !stale;
   const failed = !notes.data && !!notes.error;
   const groups = groupNotes(list, Date.now(), session.get().user?.timezone);
+  // The column beside the list (a wide screen, web#285) opens the newest note by itself: it is told which one that
+  // is, from the whole list and not from what a search has found.
+  const newest = (groups.week[0] ?? groups.earlier[0])?.id ?? null;
+  const whole = !!notes.data && !searching && !stale;
+  useEffect(() => {
+    if (whole) notesNewest.set(newest);
+  }, [whole, newest]);
+  useEffect(() => () => notesNewest.set(undefined), []);
 
   return (
     <div class="page notes">

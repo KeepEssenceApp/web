@@ -16,7 +16,7 @@ import { QUEUE_PATH } from "../notes-list";
 import { go } from "../router";
 import { canManage, meta, refresh, session } from "../session";
 import { useStore } from "../store";
-import { backToToday } from "../today-back";
+import { backToToday, closeSlide } from "../today-back";
 import { entryWord } from "../thread-turns";
 import type { ItemDetail, NoteSummary } from "../types";
 
@@ -38,7 +38,7 @@ export function retentionSentence(it: ItemDetail, timeZone?: string): string {
  * wide screen the same thing sits in the panel beside the list it was opened from (`panel`),
  * and `back` is that list.
  */
-export function ItemPage({ id, back = "/", panel = false }: { id: string; back?: string; panel?: boolean }) {
+export function ItemPage({ id, back = "/", panel = false, slide = false }: { id: string; back?: string; panel?: boolean; slide?: boolean }) {
   const about = useStore(meta);
   const rules = about?.shared_rules;
   const tick = useStore(refresh);
@@ -122,7 +122,7 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
   // the list, fainter, with its mark. The sentence about the mark stands above the buttons, and taking the mark back
   // there brings the column back to the item it was made on, as a mark the core refuses does. "Deep dive" stays on
   // the item.
-  const desk = panel && back === "/";
+  const desk = panel && back === "/" && !slide;
   const moveOn = (mark: (itemId: string, was?: Change) => Promise<boolean>) => (itemId: string, was?: Change) => {
     const next = movedOnFrom(itemId);
     const sent = mark(itemId, was);
@@ -136,9 +136,21 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
     void sent.then((ok) => !ok && location.pathname + location.search === to && go(deskHref(itemId), true));
     return sent;
   };
-  const act: ItemActions = desk ? { ...plain, notInterested: moveOn(plain.notInterested), seen: moveOn(plain.seen) } : plain;
-  // In the column the sentence about what just happened stands at this item's foot, above its buttons.
-  usePanelFoot(panel);
+  // Slid in over Today (761 to 1023 px wide): a mark closes it, as it closes the card of a phone. The list under it
+  // shows the mark, and the sentence at the top of the screen has the way back.
+  const shut = (mark: (itemId: string, was?: Change) => Promise<boolean>) => (itemId: string, was?: Change) => {
+    const sent = mark(itemId, was);
+    closeSlide();
+    return sent;
+  };
+  const act: ItemActions = desk
+    ? { ...plain, notInterested: moveOn(plain.notInterested), seen: moveOn(plain.seen) }
+    : slide
+      ? { ...plain, notInterested: shut(plain.notInterested), seen: shut(plain.seen) }
+      : plain;
+  // In the column the sentence about what just happened stands at this item's foot, above its buttons. Slid in over
+  // Today it is said at the top of the screen, as on a phone.
+  usePanelFoot(panel && !slide);
   // From 1680 wide the column has a narrow one beside the reading: where from, when, how long, verdict, key fact.
   const roomy = useMedia(ASIDE);
   const tight = useMedia(TIGHT);
@@ -148,11 +160,11 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
   if (!it)
     return (
       <div class={`page reading${panel ? " beside" : ""}`}>
-        {!desk && <Top to={back} panel={panel} />}
+        {!desk && <Top to={back} panel={panel} slide={slide} />}
         <Loading error={item.error} />
         {panel && (
           <div class="panel-foot">
-            <Said at="panel" />
+            {!slide && <Said at="panel" />}
           </div>
         )}
       </div>
@@ -258,7 +270,7 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
   return (
     <div class={`page reading${panel ? " beside" : ""}`} data-open-item={id} data-aside={aside ? "" : undefined}>
       {/* Beside Today's list there is always an item open, so there is nothing to close. */}
-      {!desk && <Top to={back} panel={panel} />}
+      {!desk && <Top to={back} panel={panel} slide={slide} />}
       <article class="stack">
         <header class="stack tight item-head">
           <h1 class="item-title">
@@ -511,7 +523,7 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
             conversation, at the right the three actions, "Deep dive" last. */}
         {panel && (
           <div class="panel-foot" data-testid="panel-foot">
-            <Said at="panel" />
+            {!slide && <Said at="panel" />}
             {it.analysis && stateLine}
             <div class="panel-row" role="group" aria-label={t("item.state")}>
               {it.url ? (
@@ -545,9 +557,9 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
  * settings' entry says when the assistants are in trouble. Beside a list the list's column already carries the bar, so
  * there is only the way back here too (a second one would be the same bar twice).
  */
-function Top({ to, panel }: { to: string; panel: boolean }) {
+function Top({ to, panel, slide = false }: { to: string; panel: boolean; slide?: boolean }) {
   const phone = useMedia(PHONE);
-  if (panel) return <BackLink to={to} panel />;
+  if (panel) return <BackLink to={to} panel slide={slide} />;
   return (
     <div class="item-top">
       <BackLink to={to} panel={false} />
@@ -560,9 +572,15 @@ function Top({ to, panel }: { to: string; panel: boolean }) {
  * Back to the list: a way back on the item's own page, "Close" when the list is beside it. The way back to Today goes
  * back to the Today the item was entered from, when it was entered from one (`today-back.ts`, web#233).
  */
-function BackLink({ to, panel }: { to: string; panel: boolean }) {
+function BackLink({ to, panel, slide = false }: { to: string; panel: boolean; slide?: boolean }) {
+  // Slid in over Today, "Close" goes back to the Today that is under it and leaves it where it stands.
+  const shut = (ev: MouseEvent) => {
+    if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    ev.preventDefault();
+    closeSlide();
+  };
   return (
-    <a class="link back" href={to} data-testid={panel ? "panel-close" : undefined} onClick={!panel && to === "/" ? backToToday : undefined}>
+    <a class="link back" href={to} data-testid={panel ? "panel-close" : undefined} onClick={slide ? shut : !panel && to === "/" ? backToToday : undefined}>
       {panel ? t("common.close") : `‹ ${t(to.startsWith("/digest") ? "nav.digest" : to === QUEUE_PATH ? "notes.waiting" : to.startsWith("/notes") ? "nav.notes" : "nav.today")}`}
     </a>
   );

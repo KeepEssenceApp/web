@@ -128,7 +128,9 @@ for (const [width, height] of [
       await expect(page.locator("[data-handled]")).toHaveCount(0);
     });
 
-    test("QA #24: Notes — idle, the panel shows the deep-dive queue in short beside the month card; open, the note", async ({ page }) => {
+    test("QA #24: Notes — idle, the panel shows the deep-dive queue in short beside the month card; open, the note", async ({ page, request }) => {
+      // Since web#285 the panel is idle only for an account with no note: with one, the newest is open.
+      await reset(request, { no_notes: true });
       await signIn(page, "/notes");
       const rest = panel(page).getByTestId("panel-rest");
       const queue = rest.getByTestId("queue-summary");
@@ -145,8 +147,10 @@ for (const [width, height] of [
       await queue.locator('[data-item="d2_q1"] a').click();
       await expect(page).toHaveURL(/\/notes\/queue\?read=d2_q1$/);
       await expect(panel(page).getByRole("dialog")).toContainText("作者的结论是按内容去重最省事");
-      // A note open: the frame is the same, the text within 640 px.
-      await page.goto("/notes/n1");
+      // A note open: the frame is the same, the text within 640 px. (The seeded account, which has notes.)
+      await reset(request);
+      await page.evaluate(() => localStorage.clear());
+      await signIn(page, "/notes/n1");
       await expect(panel(page).locator("article.note")).toBeVisible();
       await expectFrame(page, width);
       expect((await box(panel(page).locator("article.note"))).width).toBeLessThanOrEqual(640);

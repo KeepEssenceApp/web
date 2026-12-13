@@ -5,6 +5,7 @@
 // dealt with. Which item is first and which is next is decided here, from the rows the list says it is showing, so
 // that the checks can go through every case without a browser.
 import { createStore } from "./store";
+import type { Digest } from "./types";
 
 /** One card of Today's list as it stands on the screen, in the list's order (newest first). */
 export interface DeskRow {
@@ -56,6 +57,21 @@ export function movedOnFrom(id: string): string | null {
   todayRows.set(rows.map((r) => (r.id === id ? { ...r, handled: true } : r)));
   return next;
 }
+
+/**
+ * The newest note of the notes' list, for the column beside it, which opens that note when the address names none:
+ * null with no note, undefined until the list has been read. What is typed into the list's quick find does not
+ * change it.
+ */
+export const notesNewest = createStore<string | null | undefined>(undefined);
+
+/**
+ * The daily digest that is on the page in the list's column, for the column beside it, which shows its summary whole,
+ * its question and "Read. Good night": the digest as the list has it (read once, by the list), whether the mark is on
+ * its way, and the way to mark it. Null while the list has no digest (not read yet, none for the day, another day
+ * asked for and not answered).
+ */
+export const digestBeside = createStore<{ digest: Digest; busy: boolean; read: () => void } | null>(null);
 
 /** The address of an item beside Today's list: the one its card has. */
 export const deskHref = (id: string) => `/item/${encodeURIComponent(id)}`;

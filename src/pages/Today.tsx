@@ -37,9 +37,10 @@ const CLOCK_EVERY_MS = 20_000;
 
 /**
  * `selected` is the item open in the panel beside the list (wide screens). `open` is the item whose card is up over
- * the list (`/?item=…`, a screen with no panel, web#284).
+ * the list (`/?item=…`, a screen with no panel, web#284). `slides`: between a phone and the two columns an item slides
+ * in over this page from the right (`SlideOver`), and `selected` is that item: the page stays where it stands.
  */
-export function Today({ selected, open }: { selected?: string; open?: string }) {
+export function Today({ selected, open, slides = false }: { selected?: string; open?: string; slides?: boolean }) {
   const tick = useStore(refresh);
   // How many refreshes of the page this list raised itself for a list it had just read at a coming back (`told`, below).
   // The list is not read again for those: the read that raised it is the list, and a second read that failed took it away
@@ -237,7 +238,7 @@ export function Today({ selected, open }: { selected?: string; open?: string }) 
   // A phone takes Today off the page for an item: coming back to it, the page is where it stood (`today-back.ts`,
   // web#230). Nothing on the list opens and shuts any more (web#245). Beside the panel the list stays.
   const pageBox = useRef<HTMLDivElement>(null);
-  useLeftAsItWas(!useMedia(WIDE), !!items.data, pageBox);
+  useLeftAsItWas(!useMedia(WIDE), !!items.data, pageBox, slides);
   // On a phone a card of the list does not leave Today: the item comes up as a card from the bottom (web#284), under
   // an address and an entry of its own, so the phone's back closes it. The press is answered here, before the page's
   // own way to the item's page sees it (`useLeftAsItWas`).

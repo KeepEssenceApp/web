@@ -144,7 +144,8 @@ const sameLoad = (page: Page) => page.evaluate(() => void ((window as unknown as
 const stillSameLoad = (page: Page) => page.evaluate(() => (window as unknown as { __load?: number }).__load === 1);
 async function toSection(page: Page, section: "notify" | "rules") {
   if (!new URL(page.url()).pathname.startsWith("/assistants")) await page.locator('.nav-entry[data-entry="assistants"]').click();
-  const tab = page.locator(`nav.tabs a[href="/assistants/${section}"]`);
+  // The sections are the tab bar on one column and rows of a card beside a column (web#285).
+  const tab = page.locator(`nav:is(.tabs, .set-list) a[href="/assistants/${section}"]`);
   await tab.click();
   await expect(page).toHaveURL(new RegExp(`/assistants/${section}$`));
   await expect(tab).toHaveAttribute("aria-current", /page|true/);

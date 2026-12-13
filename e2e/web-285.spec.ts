@@ -170,7 +170,11 @@ test.describe("web#285: two columns on a desktop", () => {
     // Deep dive: its question comes up, and the column has not moved.
     await panel(page).locator('[data-act="deep_dive"]').click();
     await expect(page.locator(".scrim")).toBeVisible();
+    // The question has the keyboard before a key is pressed: it listens for Escape from the moment it takes it, and a
+    // key pressed in the instant between its being drawn and that is nobody's (this case timed out on that).
+    await expect(page.locator(".scrim [role=dialog]")).toBeFocused();
     await page.keyboard.press("Escape");
+    await expect(page.locator(".scrim")).toHaveCount(0);
     await expect(current(page)).toHaveAttribute("data-item", "d_new");
     for (const id of ["d_new", "d_two", "d_three"]) {
       await expect(current(page)).toHaveAttribute("data-item", id);
@@ -193,22 +197,22 @@ test.describe("web#285: two columns on a desktop", () => {
     await shot(page, "empty-zh-1280");
   });
 
-  test("the window made narrower than 1100 and wide again: the item that was open is open again, by the card and by the keys alike", async ({ page, request }) => {
+  test("the window made narrower than 1024 and wide again: the item that was open is open again, by the card and by the keys alike (narrower, it is the one slid in over the list)", async ({ page, request }) => {
     await start(page, request);
     await card(page, "d_three").locator("a.tcard").click();
     await expect(current(page)).toHaveAttribute("data-item", "d_three");
     await page.setViewportSize({ width: 1000, height: 860 });
     await expect(page.getByTestId("panel")).toHaveCount(0);
-    await expect(page.locator('[data-open-item="d_three"]')).toBeVisible();
+    await expect(page.getByTestId("slide").locator('[data-open-item="d_three"]')).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 860 });
     await expect(current(page)).toHaveAttribute("data-item", "d_three");
     await expect(panel(page).locator("h1")).toContainText("第三条");
     // Reached with the keys.
     await page.keyboard.press("ArrowUp");
     await expect(current(page)).toHaveAttribute("data-item", "d_two");
-    await page.setViewportSize({ width: 1099, height: 860 });
-    await expect(page.locator('[data-open-item="d_two"]')).toBeVisible();
-    await page.setViewportSize({ width: 1100, height: 860 });
+    await page.setViewportSize({ width: 1023, height: 860 });
+    await expect(page.getByTestId("slide").locator('[data-open-item="d_two"]')).toBeVisible();
+    await page.setViewportSize({ width: 1024, height: 860 });
     await expect(current(page)).toHaveAttribute("data-item", "d_two");
     await expect(card(page, "d_two")).toBeInViewport({ ratio: 1 });
   });
