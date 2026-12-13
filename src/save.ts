@@ -119,11 +119,16 @@ async function send(thing: Thing, body: Save) {
 const URL_ONLY = /^https?:\/\/\S+$/i;
 
 /** The host of an address, and nothing else of it: what a notice may show of a link that was read off the clipboard. */
-function hostOnly(url: string): string {
+export function hostOnly(url: string): string {
   try {
     return new URL(url).hostname;
   } catch {
-    return url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").split(/[/?#]/)[0];
+    // An address the browser cannot take apart (a port past 65535, say) still gives no name, password or port.
+    return url
+      .replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
+      .split(/[/?#]/)[0]
+      .replace(/^.*@/, "")
+      .replace(/:[^:\]]*$/, "");
   }
 }
 const made = (res: { status: "saved" | "duplicate"; item_id?: string; message_key: string; since: number }, what: Saved["what"], plain = res.message_key === "saved"): Saved => ({

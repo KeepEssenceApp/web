@@ -122,6 +122,19 @@ describe("what a save tells the notice", () => {
     expect(JSON.stringify(out.saved)).not.toMatch(/hunter2|token|MMAOka|8443/);
   });
 
+  // Ke 复核, web#318 c7677245988: the way round for an address the browser cannot take apart kept the name, the
+  // password and the port. The fake core takes none of these, so the function is asked itself.
+  it.each([
+    ["a port past 65535", "https://reader:hunter2@mp.example.org:99999/s/MMAOka?token=abc#part", "mp.example.org"],
+    ["a port that is no number", "https://reader:hunter2@mp.example.org:80a/s/MMAOka?token=abc", "mp.example.org"],
+    ["no path, a port past 65535", "http://reader:hunter2@mp.example.org:70000", "mp.example.org"],
+    ["an @ in the password", "https://reader:hun@ter2@mp.example.org:99999/s", "mp.example.org"],
+    ["an address in brackets", "https://reader:hunter2@[2001:db8::1]:99999/s", "[2001:db8::1]"],
+  ])("a link the browser cannot take apart is still its host alone: %s", (_what, address, host) => {
+    expect(() => new URL(address)).toThrow();
+    expect(save.hostOnly(address)).toBe(host);
+  });
+
   it("a text: its length as a person counts it, after the blanks around it are cut; none of its words", async () => {
     const out = await save.saveText("\n  密码是 hunter2 🙂  \n", "web-inbox");
     // 密 码 是 space h u n t e r 2 space 🙂: thirteen, the face counted once.
