@@ -576,6 +576,19 @@ h1.install-saved { font-size: var(--ke-size-title); }
 .queue-title { font-weight: 600; overflow-wrap: anywhere; }
 /* The whole row opens the entry. */
 .queue-row { cursor: pointer; }
+/* The notes' first screen (web#281): the count beside the page's name, the line that leads to the deep-dive queue, the
+   notes as cards in their two groups, and what is said when the notes could not be read. */
+.page-count { font-size: var(--ke-size-caption); color: var(--ke-text-3); white-space: nowrap; }
+.go-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ke-space-3); min-height: var(--ke-field-height); padding: var(--ke-space-3) var(--ke-space-4); background: var(--ke-card); border: 1px solid var(--ke-line); border-radius: var(--ke-radius); }
+.go-row-n { flex: none; font-size: var(--ke-size-secondary); color: var(--ke-text-3); white-space: nowrap; }
+.note-groups { display: flex; flex-direction: column; gap: var(--ke-space-4); }
+.note-group { display: flex; flex-direction: column; gap: var(--ke-space-2); }
+.note-list { gap: var(--ke-space-2); }
+.note-item { min-width: 0; }
+.load-failed { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ke-space-3); padding: var(--ke-space-4) 0; }
+.load-failed-said { display: flex; gap: var(--ke-space-2); font-size: var(--ke-size-item); }
+.load-failed-said::before { content: "!"; flex: none; width: 16px; height: 16px; margin-top: 0.25em; border-radius: 50%; background: var(--ke-danger); color: var(--ke-on-solid); font-size: 12px; line-height: 16px; font-weight: 700; text-align: center; }
+.queue-lead { font-size: var(--ke-size-secondary); line-height: var(--ke-lh-secondary); color: var(--ke-text-3); padding-bottom: var(--ke-space-2); }
 .note-row { display: block; padding: 14px 0; border-top: 1px solid var(--ke-line); }
 .note-row b { font-size: var(--ke-size-item); }
 .note-row:hover b { text-decoration: underline; text-underline-offset: 3px; }

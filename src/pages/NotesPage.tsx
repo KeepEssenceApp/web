@@ -1,17 +1,19 @@
 import { useEffect, useState } from "preact/hooks";
 import { api } from "../api";
 import { DeepDive } from "../components/DeepDive";
-import { MonthCard, QUEUE_DOT, ReportBody, queueHref, queueTitle } from "../components/Panels";
+import { CardLabel, ListCard } from "../components/Cards";
+import { QUEUE_DOT, ReportBody, queueHref, queueTitle } from "../components/Panels";
 import { opens } from "../components/Split";
 import { PageHead } from "../components/Shell";
 import { Loading, Sheet, State, Unreadable } from "../components/ui";
 import { ago, dateTime, t } from "../i18n";
 import { questionOf, secondOfNote } from "../note-line";
+import { QUEUE_PATH, emptyNotesKey, groupNotes, nobodyReadAhead, noteTitleOf, plainExcerpt } from "../notes-list";
 import { errText, say, sayError, useBusy, useLoad } from "../lib";
 import { go } from "../router";
 import { refresh, session } from "../session";
 import { useStore } from "../store";
-import type { QueueEntry } from "../types";
+import type { NoteSummary, QueueEntry } from "../types";
 import { rowUnreadable } from "../unreadable";
 
 function Report({ entry, onClose }: { entry: QueueEntry; onClose: () => void }) {
@@ -108,7 +110,8 @@ function QueueRow({ e, onChanged, beside, selected }: { e: QueueEntry; onChanged
   // item. Beside the list that is the panel; on a narrow screen the deep read is a dialog and
   // the item its own page. The title is the row's link, so the keyboard reaches it too.
   const title = queueTitle(e);
-  const itemHref = `/item/${e.item_id}`;
+  // The item under the queue's address: its way back is the queue, on a phone as beside the list.
+  const itemHref = `${QUEUE_PATH}?item=${encodeURIComponent(e.item_id)}`;
   const openHere = () => (e.report ? setOpen("report") : go(itemHref));
   const onRow = (ev: MouseEvent) => {
     const target = ev.target as Element;
@@ -174,11 +177,33 @@ function QueueRow({ e, onChanged, beside, selected }: { e: QueueEntry; onChanged
   );
 }
 
+/** One note of the list: the list card (web#281). Its title without the words put before a deep-dive note's, its excerpt as plain words. */
+function NoteCard({ n, selected }: { n: NoteSummary; selected: boolean }) {
+  const title = noteTitleOf(n.title);
+  // The second block: the question the note was kept from, in the place of the excerpt, when the core names one.
+  const question = questionOf(n);
+  return (
+    <li class="note-item" data-note={n.id}>
+      <ListCard
+        href={`/notes/${n.id}`}
+        title={title}
+        about={question || plainExcerpt(secondOfNote(n))}
+        aboutIs={question ? "question" : "excerpt"}
+        selected={selected}
+        meta={<span class="tcard-when">{dateTime(n.created_at, session.get().user?.timezone)}</span>}
+        label={<CardLabel>{t("action.deep_dive")}</CardLabel>}
+      />
+    </li>
+  );
+}
+
 /**
- * On a wide screen (`beside`) the opened note (`selected`) or the deep read of a queue entry
- * (`reading`) is in the panel, and so is the month card.
+ * The notes' first screen (web#281, part 2). From the top: the box that finds, one line that leads to the deep-dive
+ * queue when anything waits there, and the notes as cards, those of this week and the earlier ones. With no note there
+ * is one sentence and no box; when the notes could not be read there is the red "!" with one sentence, a way to try
+ * again, and no box. On a wide screen the opened note (`selected`) is in the panel beside the list.
  */
-export function NotesPage({ beside = false, selected, reading }: { beside?: boolean; selected?: string; reading?: string | null }) {
+export function NotesPage({ selected }: { selected?: string }) {
   const tick = useStore(refresh);
   const [find, setFind] = useState("");
   const [query, setQuery] = useState("");
@@ -186,76 +211,113 @@ export function NotesPage({ beside = false, selected, reading }: { beside?: bool
     const id = setTimeout(() => setQuery(find.trim()), 250);
     return () => clearTimeout(id);
   }, [find]);
-  // Quick find looks through notes only. The queue and the month leave the list the moment
-  // something is typed, not a quarter of a second later when the request goes out.
+  // Quick find looks through notes only. The line to the queue leaves the page the moment something is typed, not a
+  // quarter of a second later when the request goes out.
   const searching = find.trim() !== "";
   // The answer carries the words it was asked with, so an empty list is never explained with the
   // sentence of another question (QA #54).
   const notes = useLoad(() => api.notes(query || undefined).then((r) => ({ ...r, asked: query })), [query, tick]);
   const stale = notes.data ? notes.data.asked !== find.trim() : false;
   const queue = useLoad(api.queue, [tick]);
-  const cal = useLoad(async () => (beside ? null : api.calendar()), [tick, beside]);
+  const queued = queue.data?.entries.length ?? 0;
+  const list = notes.data?.notes ?? [];
+  // Read, and not one note: nothing to look through. A search that found nothing still has its box.
+  const none = !!notes.data && list.length === 0 && !searching && !stale;
+  const failed = !notes.data && !!notes.error;
+  const groups = groupNotes(list, Date.now(), session.get().user?.timezone);
 
   return (
     <div class="page notes">
-      <PageHead title={t("nav.notes")} />
-      <input
-        class="find"
-        type="text"
-        inputMode="text"
-        value={find}
-        placeholder={t("notes.find_placeholder")}
-        aria-label={t("notes.find")}
-        onInput={(ev) => setFind(ev.currentTarget.value)}
-        // Whatever emptied or filled the box without an input event (a clear button, a tool that
-        // sets the value) is still read: the list follows what the box holds (QA #55).
-        onChange={(ev) => setFind(ev.currentTarget.value)}
-        onKeyUp={(ev) => setFind(ev.currentTarget.value)}
-        onBlur={(ev) => setFind(ev.currentTarget.value)}
-      />
+      <PageHead title={t("nav.notes")}>
+        {list.length > 0 && !searching && !stale && <span class="page-count" data-testid="notes-count">{t("notes.count", { n: list.length })}</span>}
+      </PageHead>
+      {!none && !failed && (
+        <input
+          class="find"
+          type="text"
+          inputMode="text"
+          value={find}
+          placeholder={t("notes.find_placeholder")}
+          aria-label={t("notes.find")}
+          onInput={(ev) => setFind(ev.currentTarget.value)}
+          // Whatever emptied or filled the box without an input event (a clear button, a tool that
+          // sets the value) is still read: the list follows what the box holds (QA #55).
+          onChange={(ev) => setFind(ev.currentTarget.value)}
+          onKeyUp={(ev) => setFind(ev.currentTarget.value)}
+          onBlur={(ev) => setFind(ev.currentTarget.value)}
+        />
+      )}
 
-      {!searching && queue.data && queue.data.entries.length > 0 && (
+      {/* The deep-dive queue is a page of its own: one line leads there, and says how many wait. */}
+      {!searching && queued > 0 && (
+        <a class="go-row" href={QUEUE_PATH} data-testid="notes-queue-row">
+          <span>{t("notes.waiting")}</span>
+          <span class="go-row-n">{t("notes.waiting_n", { n: queued })}</span>
+        </a>
+      )}
+
+      <section aria-label={t("nav.notes")} class="note-groups">
+        {failed ? (
+          <div class="load-failed" role="alert" data-testid="notes-failed">
+            <p class="load-failed-said">{t("notes.failed")}</p>
+            <button class="btn quiet" type="button" onClick={notes.reload}>
+              {t("notes.retry")}
+            </button>
+          </div>
+        ) : !notes.data ? (
+          <Loading error={null} />
+        ) : list.length === 0 && stale && !searching ? (
+          // The search was just cleared and the full list is on its way: an empty search answer
+          // says nothing about whether there are notes.
+          <Loading error={null} />
+        ) : list.length === 0 ? (
+          <p class="sentence" data-testid="notes-empty">{searching ? t("notes.no_match") : t(emptyNotesKey(queued))}</p>
+        ) : (
+          ([["this_week", groups.week], ["earlier", groups.earlier]] as const).map(
+            ([name, group]) =>
+              group.length > 0 && (
+                <div class="note-group" key={name} data-group={name}>
+                  <h2 class="label">{t(`notes.${name}`)}</h2>
+                  <ul class="note-list">
+                    {group.map((n) => (
+                      <NoteCard key={n.id} n={n} selected={n.id === selected} />
+                    ))}
+                  </ul>
+                </div>
+              ),
+          )
+        )}
+      </section>
+    </div>
+  );
+}
+
+/**
+ * The deep-dive queue, on a page of its own (`/notes/queue`): its entries as they were on the notes' page. On a wide
+ * screen (`beside`) the deep read of an entry, or its item (`reading`), is in the panel.
+ */
+export function QueuePage({ beside = false, reading }: { beside?: boolean; reading?: string | null }) {
+  const tick = useStore(refresh);
+  const queue = useLoad(api.queue, [tick]);
+  const entries = queue.data?.entries ?? [];
+  return (
+    <div class="page notes queue-page" data-testid="queue-page">
+      <a class="link back" href="/notes">{`‹ ${t("nav.notes")}`}</a>
+      <PageHead title={t("notes.waiting")} />
+      {!queue.data ? (
+        <Loading error={queue.error} />
+      ) : entries.length === 0 ? (
+        <p class="sentence" data-testid="queue-empty">{t("rest.queue_empty")}</p>
+      ) : (
         <section aria-label={t("notes.queue")}>
-          <h2 class="label">{t("notes.queue")}</h2>
+          {nobodyReadAhead(entries) && <p class="queue-lead" data-testid="queue-lead">{t("queue.lead")}</p>}
           <ul class="queue">
-            {queue.data.entries.map((e) => (
+            {entries.map((e) => (
               <QueueRow key={e.item_id} e={e} onChanged={queue.reload} beside={beside} selected={e.item_id === reading} />
             ))}
           </ul>
         </section>
       )}
-
-      <section aria-label={t("nav.notes")}>
-        <h2 class="label">
-          <State dot="gold">{t("notes.list")}</State>
-        </h2>
-        {!notes.data ? (
-          <Loading error={notes.error} />
-        ) : notes.data.notes.length === 0 && stale && !searching ? (
-          // The search was just cleared and the full list is on its way: an empty search answer
-          // says nothing about whether there are notes.
-          <Loading error={null} />
-        ) : notes.data.notes.length === 0 ? (
-          <p class="sentence" data-testid="notes-empty">{searching ? t("notes.no_match") : t("notes.empty")}</p>
-        ) : (
-          <ul class="note-list">
-            {notes.data.notes.map((n) => (
-              <li key={n.id}>
-                <a class="note-row" href={`/notes/${n.id}`} {...opens(`/notes/${n.id}`, n.id === selected)}>
-                  <span class="stack tight">
-                    <b class="title-clip" title={n.title}>{n.title}</b>
-                    {/* The second line: the question the note was kept from, in the place of the excerpt, when the core names one. */}
-                    {secondOfNote(n) && <span class="quiet small clamp" data-second={questionOf(n) ? "question" : "excerpt"}>{secondOfNote(n)}</span>}
-                    <span class="quiet small">{dateTime(n.created_at, session.get().user?.timezone)}</span>
-                  </span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {!beside && !searching && cal.data && <MonthCard cal={cal.data} />}
     </div>
   );
 }
