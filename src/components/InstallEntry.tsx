@@ -22,7 +22,10 @@ import {
   cardClosed,
   closeCard,
   dayOf,
+  hasPublished,
   published,
+  publishedNow,
+  shortcutUsedSince,
   type Published,
   type SavesBy,
   installPrompt,
@@ -89,21 +92,35 @@ function useFirstSave(on: boolean, since: () => string | null = waitingSince, ag
     let timer = 0;
     // Whether the look that is going on began with the owner coming (back) to the page, not with a press of the install button on it.
     let arrived = true;
-    const waits = () => (again || !savedOnce() || stillToSay() ? sinceOf.current() : null);
+    // Whether this phone has what is published: where that is the shortcut given a save code, having seen an older one
+    // work is not having it, and the first save by the new one is still looked for.
+    const has = () => {
+      const site = publishedNow();
+      return site ? hasPublished(site.way) : savedOnce();
+    };
+    const waits = () => (again || !has() || stillToSay() ? sinceOf.current() : null);
     const look = async () => {
       const at = waits();
       if (busy || done || !at) return;
       busy = true;
       try {
         const items = await api.today();
+        let devices: Device[] | null = null;
         let what = foundSince(items, null, at, ownSaves());
-        if (!what && canManage()) what = foundSince(items, (await api.devices()).devices, at, ownSaves());
+        if (!what && canManage()) what = foundSince(items, (devices = (await api.devices()).devices), at, ownSaves());
         if (!alive || !what) return;
+        // Where the published shortcut is given a save code: whether a shortcut of the account did this. One that
+        // saves through the web page is no device, so an item that came in by an older one is not taken for the new.
+        let withCode = false;
+        if ((await published()).way === "paste" && canManage()) {
+          withCode = shortcutUsedSince(devices ?? (await api.devices()).devices, at);
+          if (!alive) return;
+        }
         done = true;
         window.clearInterval(timer);
         // Put there by "save your first one" on this device: the card asks whether to keep it, until answered.
         if (what.kind === "saved" && isTrial(what.item, triedAt())) keepTrial(what.item.id);
-        noteSaved();
+        noteSaved(withCode);
         setLate(false);
         setFound(what);
         // The lists on the page are asked again, so the new item is in them too.
@@ -696,9 +713,11 @@ export function InstallSection({ heading = "h2" }: { heading?: "h2" | "h3" }) {
   const where = platform();
   const H = heading;
   const out = where !== "iphone" || iphoneSectionOn();
-  const here = where === "iphone" && out && savedOnce();
-  // The time of the last save is the account's shortcut's; it is only said on a phone that has seen it work.
   const site = usePublished(where === "iphone" && out);
+  // Whether this phone has seen it work. Where the published shortcut is given a save code, only that one counts: a
+  // phone that saved with an older one is shown the two steps, not "installed" (internal-qa#196).
+  const here = where === "iphone" && out && (site ? hasPublished(site.way) : savedOnce());
+  // The time of the last save is the account's shortcut's; it is only said on a phone that has seen it work.
   const web = site?.way === "web";
   // Not asked for while it is not known how the published shortcut saves, nor when it saves through the web page: the time is not said then.
   const devices = useDevices(here && canManage() && !!site && !web);

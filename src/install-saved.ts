@@ -20,13 +20,24 @@ export const keep = (key: string, value: string) => {
 
 const SAVED = "ke.install.saved";
 const UNSAID = "ke.install.unsaid";
+const WITH_CODE = "ke.install.saved.code";
 
 /** True once this device has seen an item come in through the shortcut. */
 export const savedOnce = (): boolean => keptText(SAVED) === "1";
-/** Today has seen the first item come in, and says so there: nothing is left to say. */
-export function noteSaved() {
+/**
+ * True once this device has seen the shortcut that was given a save code do it (internal-qa#196). What was seen before
+ * that shortcut was out was an older one, which is still on the phone: where the newer one is published, such a phone
+ * does not have it yet.
+ */
+export const savedWithCode = (): boolean => savedOnce() && keptText(WITH_CODE) === "1";
+/**
+ * Today has seen the first item come in, and says so there: nothing is left to say. `withCode`: a shortcut of the
+ * account was used for it, where the published one is given a save code.
+ */
+export function noteSaved(withCode = false) {
   keep(SAVED, "1");
   keep(UNSAID, "");
+  if (withCode) keep(WITH_CODE, "1");
 }
 /**
  * The page the shortcut opens was answered by the core that the item is saved, or was there already: this phone has
