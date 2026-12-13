@@ -84,7 +84,7 @@ for (const width of WIDTHS) {
   });
 }
 
-test("W14: the sheet follows the visible part of the screen, sideways as well as up, and is not left behind by a zoom", async ({ page }) => {
+test("W14: the layer to type into follows the visible part of the screen, sideways as well as down, and is not left behind by a zoom (at its top since web#280)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await signIn(page);
   await page.getByTestId("inbox-open").click();
@@ -93,7 +93,7 @@ test("W14: the sheet follows the visible part of the screen, sideways as well as
   await expect(page.locator(".inbox-box")).toBeFocused();
   // A browser with a visual viewport that has moved: 60px in from the left, narrower than the window, and a keyboard covering 300px.
   await page.evaluate(() => {
-    const fake = Object.assign(new EventTarget(), { width: 330, height: 480, offsetLeft: 60, offsetTop: 0 });
+    const fake = Object.assign(new EventTarget(), { width: 330, height: 480, offsetLeft: 60, offsetTop: 40 });
     Object.defineProperty(window, "visualViewport", { configurable: true, value: fake });
     (window as unknown as { __vv: unknown }).__vv = fake;
   });
@@ -102,16 +102,18 @@ test("W14: the sheet follows the visible part of the screen, sideways as well as
   await page.getByTestId("inbox-open").click();
   await expect(sheet).toBeVisible();
   await expect(page.locator(".inbox-box")).toBeFocused();
-  await expect.poll(async () => (await sheet.boundingBox())?.x).toBeCloseTo(60, 0);
-  // It slides up into place: measure when it has stopped.
+  // 8px clear of the visible part's edges, on the left, the right and the top.
+  await expect.poll(async () => (await sheet.boundingBox())?.x).toBeCloseTo(68, 0);
+  // It slides down into place: measure when it has stopped.
   await page.waitForTimeout(450);
   const box = (await sheet.boundingBox())!;
-  expect(Math.round(box.width)).toBe(330);
+  expect(Math.round(box.width)).toBe(330 - 16);
+  expect(Math.round(box.y)).toBe(40 + 8);
   // Above the keyboard: its bottom edge is not lower than the visible part's.
-  expect(box.y + box.height).toBeLessThanOrEqual(780 - (780 - 480) + 1);
+  expect(box.y + box.height).toBeLessThanOrEqual(40 + 480 + 1);
   // The button that saves is inside the visible part.
   const save = (await page.getByTestId("inbox-save").boundingBox())!;
-  expect(save.y + save.height).toBeLessThanOrEqual(480 + 1);
+  expect(save.y + save.height).toBeLessThanOrEqual(40 + 480 + 1);
   expect(save.x).toBeGreaterThanOrEqual(60 - 1);
   expect(save.x + save.width).toBeLessThanOrEqual(60 + 330 + 1);
 });

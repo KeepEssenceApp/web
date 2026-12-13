@@ -166,7 +166,7 @@ test("the big button asks before it saves what looks like a password, and says s
   await expect(page.locator(".inbox-result")).toHaveText("剪贴板里没有文字，也没有图片。");
 });
 
-test("the small button opens the box: a sheet from the bottom on a phone, a popover beside the button on a wide screen; Escape shuts it and the button has the focus again", async ({ page, isMobile }) => {
+test("the small button opens the box: a layer that comes down from the top on a phone (web#280), a popover beside the button on a wide screen; Escape shuts it and the button has the focus again", async ({ page, isMobile }) => {
   await signIn(page);
   const opener = page.getByTestId("inbox-open");
   await opener.click();
@@ -185,9 +185,11 @@ test("the small button opens the box: a sheet from the bottom on a phone, a popo
   }
   const vp = page.viewportSize()!;
   if (isMobile) {
-    expect(Math.round(box.x)).toBe(0);
-    expect(Math.round(box.width)).toBe(vp.width);
-    expect(Math.round(box.y + box.height)).toBe(vp.height);
+    // 8px clear of the screen's left, right and top; in the upper part of the screen, the foot of the page free.
+    expect(Math.round(box.x)).toBe(8);
+    expect(Math.round(box.width)).toBe(vp.width - 16);
+    expect(Math.round(box.y)).toBe(8);
+    expect(box.y + box.height).toBeLessThan(vp.height / 2);
   } else {
     const o = (await opener.boundingBox())!;
     // Beside the button: just above it, and its middle over the button's middle (as far as the window lets it).

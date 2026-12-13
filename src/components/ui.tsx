@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useStore } from "../store";
-import { said } from "../lib";
+import { PHONE, said, useMedia, useVisualViewport, viewportVars } from "../lib";
 import { meta } from "../session";
 import { shared, t } from "../i18n";
 import type { ItemKind, Verdict } from "../types";
@@ -74,9 +74,21 @@ export function KindIcon({ kind }: { kind: ItemKind }) {
   );
 }
 
-/** A dialog: centred on wide screens, a bottom sheet on phones. */
-export function Sheet({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean }) {
+/**
+ * A dialog, centred on wide screens. On a phone it is one of the two layers of web#280:
+ * - nothing is typed in it (a confirmation, details, a choice): a card that comes up from the bottom, its handle on
+ *   top (pressed, it closes), its title in the middle;
+ * - `typing`: something is typed in it: a layer that comes down from the top and stays in the upper part of the
+ *   screen, its handle at the bottom, so that the keyboard does not cover it and does not move the page.
+ */
+export function Sheet({ title, onClose, children, wide, typing }: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean; typing?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  const phone = useMedia(PHONE);
+  const vv = useVisualViewport(!!typing && phone);
+  // The layer comes down where a notice stands: one said before it opened would lie over its head.
+  useEffect(() => {
+    if (typing && phone) said.set(null);
+  }, [typing, phone]);
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => ev.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
@@ -89,27 +101,35 @@ export function Sheet({ title, onClose, children, wide }: { title: string; onClo
   }, []);
   return (
     <div class="scrim" onClick={(ev) => ev.target === ev.currentTarget && onClose()}>
-      <div class={`sheet${wide ? " wide" : ""}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
+      <div class={`sheet${wide ? " wide" : ""}${typing ? " toplayer" : ""}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref} style={typing && phone ? viewportVars(vv) : undefined}>
+        {/* Shown on a phone only, where it is the way to close a bottom card; the words "Close" are the way elsewhere. */}
+        {!typing && <button class="sheet-handle" type="button" aria-label={t("common.close")} data-testid="sheet-handle" onClick={onClose} />}
         <div class="sheet-head">
           <h2>{title}</h2>
-          <button class="btn quiet small" type="button" onClick={onClose}>
+          <button class="btn quiet small sheet-close" type="button" onClick={onClose}>
             {t("common.close")}
           </button>
         </div>
         {children}
+        {typing && <div class="sheet-handle" aria-hidden="true" />}
       </div>
     </div>
   );
 }
 
-/** The one sentence said after an action, with its undo when there is one. */
-export function Said() {
+/**
+ * The one sentence said after an action, with its undo when there is one. `at`: where it stands. "top" (everywhere
+ * today): it floats at the top of the screen and slides down into place. "panel": it stands in the page where it is
+ * drawn, as wide as what is around it, the words at the left and the way back at the right, and fades in; that is for
+ * the right-hand column of the two-column desktop (web#285), above its row of buttons.
+ */
+export function Said({ at = "top" }: { at?: "top" | "panel" }) {
   const s = useStore(said);
   if (!s) return null;
   // The group the sentence names is pressed where it stands in the sentence; the sentence stays, with its way back.
   const place = s.place && s.text.startsWith(s.place.label, s.place.at) ? s.place : null;
   return (
-    <div class={`said${s.bad ? " bad" : ""}`} role="status" aria-live="polite">
+    <div class={`said${s.bad ? " bad" : ""}`} data-at={at} role="status" aria-live="polite">
       {place ? (
         <span>
           {s.text.slice(0, place.at)}

@@ -31,7 +31,7 @@ describe("colours", () => {
     const names = tokenNames();
     // Layout variables of the app itself (a cell of the calendar, the phone bar, where a popover or a sheet sits, how tall the
     // strip on the shell is), not design tokens.
-    const local = new Set(["--cell", "--gap", "--dot", "--tiny", "--nav-h", "--pop-left", "--pop-bottom", "--pop-origin", "--vv-left", "--vv-bottom", "--vv-width", "--vv-height", "--strip-h",
+    const local = new Set(["--cell", "--gap", "--dot", "--tiny", "--nav-h", "--pop-left", "--pop-bottom", "--pop-origin", "--vv-left", "--vv-top", "--vv-bottom", "--vv-width", "--vv-height", "--strip-h",
       // The parts of a card of Today that go by its label (the card's background, the label's edge, fill and words): each
       // is set from a token.
       "--tbg", "--lbg", "--mc", "--ring",

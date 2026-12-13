@@ -49,7 +49,7 @@ function PasteBack({ entry, onClose, onSaved }: { entry: QueueEntry; onClose: ()
     }
   }
   return (
-    <Sheet title={t("paste.title")} onClose={onClose} wide>
+    <Sheet title={t("paste.title")} onClose={onClose} wide typing>
       <form class="stack" onSubmit={submit}>
         <label>
           <span class="label">{t("paste.note_title")}</span>
