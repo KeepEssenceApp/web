@@ -17,17 +17,28 @@ const save = (page: Page) => page.getByTestId("inbox-save");
 const result = (page: Page) => page.locator(".said, .inbox-result");
 const items = async (request: Parameters<typeof state>[0]) => (await state(request)).counts.items as number;
 
+/**
+ * The box, open. One that has only just opened takes the keyboard a frame later: this waits until it has it. A key
+ * pressed on a button of the box before that frame is over went to the box, not to the button (Enter made a new line,
+ * and no picker came: web#326).
+ */
+async function openBox(page: Page) {
+  const wasOpen = await page.getByTestId("inbox-sheet").isVisible();
+  await openInbox(page);
+  if (!wasOpen) await expect(page.locator(".inbox-box")).toBeFocused();
+}
+
 /** Press the button the way a keyboard does, and take the file chooser it opens. */
 async function openPicker(page: Page) {
   // The button to choose files is in the box that the small round button opens.
-  await openInbox(page);
+  await openBox(page);
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), pick(page).press("Enter")]);
   return chooser;
 }
 
 test("QA #95: a Choose files button sits by Save, is a real button, and opens a multiple picker of the supported kinds", async ({ page }) => {
   await signIn(page);
-  await openInbox(page);
+  await openBox(page);
   await expect(pick(page)).toHaveText("选择文件");
   await expect(pick(page)).toBeEnabled();
   expect(await pick(page).evaluate((el) => el.tagName)).toBe("BUTTON");
