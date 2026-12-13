@@ -356,8 +356,11 @@ test.describe("web#230, 390×844", () => {
     await expect(page).toHaveURL(/\/notes$/);
   });
 
-  for (const key of ["Control", "Shift"] as const) {
-    test(`(m) the item's own way back pressed with ${key} held is the browser's: Today opens apart, and this page stays at the item`, async ({ page, request }) => {
+  // "ControlOrMeta" is Control on Linux and Windows and Command on a Mac: there Chromium takes a press with Control held
+  // for the secondary button, and nothing opens apart (docs/pitfalls.md, "端到端").
+  for (const key of ["ControlOrMeta", "Shift"] as const) {
+    const held = key === "Shift" ? "Shift" : "Control (Command on a Mac)";
+    test(`(m) the item's own way back pressed with ${held} held is the browser's: Today opens apart, and this page stays at the item`, async ({ page, request }) => {
       await list(request);
       await signIn(page);
       await fromNotes(page);
@@ -376,7 +379,7 @@ test.describe("web#230, 390×844", () => {
       expect(await entriesOf(page)).toBe(entries);
     });
 
-    test(`(m) a card pressed with ${key} held is the browser's: the item opens apart with no mark, and this page stays at Today where it stood`, async ({ page, request }) => {
+    test(`(m) a card pressed with ${held} held is the browser's: the item opens apart with no mark, and this page stays at Today where it stood`, async ({ page, request }) => {
       await list(request);
       await signIn(page);
       const { y } = await bring(page, FAR);
