@@ -294,6 +294,64 @@ test.describe("a phone", () => {
     expect(await wholeCards(page)).toBeGreaterThanOrEqual(2);
     console.log(`web#282 at 360x600: ${JSON.stringify(seen)}`);
   });
+
+  // 390 x 844, the screen gate 2 of web#245 counts four whole cards on. This file looked at 360 wide only, and the
+  // nightly run found what the row does there (2026-12-14, internal-qa#195): the row is 48 high, 25 more than the
+  // status line it took the place of, and when the line about the last save is above the list as well, the fourth
+  // card ends 17 px under the bar that saves. KE v2 用户体验 (web#282, c7676153220): the row stays as high as can be
+  // pressed and nothing else is moved for it; with no row four whole cards, with a row three are enough until
+  // web#283. So, held here beside the head it belongs to:
+  // - no row under the title: four, with the line about the last save or without it;
+  // - a row under the title (the digest's, one line; the trouble's, two at this width): three. The PR of web#283
+  //   makes these four as well, here and in gate 2 of web#245: its one bar is what the four were counted on.
+  // What was measured is printed. Today only the row and the line about the last save together leave three; a row
+  // alone leaves four.
+  test("390 x 844: four whole cards with no row under the title, three with one (four again with web#283); the row is at least 44 high", async ({ page, request }) => {
+    const MIN = 60_000;
+    const WITH_A_ROW = 3; // 4 again in the PR of web#283
+    const items = Array.from({ length: 6 }, (_, n) => ({ id: `w_${n}`, title: `第 ${n + 1} 条`, url: `https://read.example/posts/${n}`, age_ms: (n * 47 + 2) * MIN }));
+    const rows = page.locator(".page.today li.today-row");
+    let opened = false;
+    /** Today as it opens on the fake put back to `seed`: six items of today, and a last save to tell of when asked. `row`: which row stands under the title, if any. */
+    const open = async (seed: Record<string, unknown>, row: "digest" | "trouble" | null, lastSave: boolean) => {
+      await reset(request, seed);
+      if (!row) await allRead(request);
+      expect((await request.post("/__test/today-items", { data: { items } })).ok()).toBe(true);
+      if (lastSave) expect((await request.post("/__test/last-save", { data: { last_save: { result: "saved", kind: "link" }, ago_ms: 2 * MIN } })).ok()).toBe(true);
+      if (opened) await page.evaluate(() => localStorage.clear());
+      opened = true;
+      await signIn(page);
+      await expect(rows).toHaveCount(items.length);
+      if (row) await expect(line(page)).toHaveAttribute("data-line", row);
+      await expect(page.getByTestId("last-save")).toHaveCount(lastSave ? 1 : 0);
+      // The row waits for an answer (how many items the digest has): with none asked for, the page is given the time to show one it should not.
+      if (!row) await expect(page.getByTestId("digest-unread")).toHaveCount(0);
+      if (!row) await expect(line(page)).toHaveCount(0);
+      return {
+        whole: await wholeCards(page),
+        row: row ? Math.round((await line(page).boundingBox())!.height) : 0,
+        fourthEnds: await rows.nth(3).evaluate((el) => Math.round(el.getBoundingClientRect().bottom)),
+        // Whatever stands at the foot (the bar that saves, while there is one, and the entries), as `wholeCards` reads it.
+        footBegins: await page.evaluate(() => Math.round(Math.min(innerHeight, ...[...document.querySelectorAll(".savebar, nav.nav")].map((el) => el.getBoundingClientRect().top)))),
+      };
+    };
+    await page.setViewportSize({ width: 390, height: 844 });
+    const seen: Record<string, Awaited<ReturnType<typeof open>>> = {};
+    seen.plain = await open({ no_digest_reason: "not_yet_time" }, null, false);
+    seen.plainLastSave = await open({ no_digest_reason: "not_yet_time" }, null, true);
+    seen.digest = await open({ no_digest_reason: "not_yet_time" }, "digest", false);
+    await expect(line(page)).not.toHaveAttribute("data-wrapped", "");
+    seen.digestLastSave = await open({ no_digest_reason: "not_yet_time" }, "digest", true);
+    seen.trouble = await open({ all_quiet: true }, "trouble", false);
+    await expect(line(page)).toHaveAttribute("data-wrapped", "");
+    seen.troubleLastSave = await open({ all_quiet: true }, "trouble", true);
+    console.log(`web#282 at 390x844: ${JSON.stringify(seen)}`);
+    for (const at of [seen.plain, seen.plainLastSave]) expect(at.whole).toBeGreaterThanOrEqual(4);
+    for (const at of [seen.digest, seen.digestLastSave, seen.trouble, seen.troubleLastSave]) {
+      expect(at.row).toBeGreaterThanOrEqual(44);
+      expect(at.whole).toBeGreaterThanOrEqual(WITH_A_ROW);
+    }
+  });
 });
 
 test.describe("a screen wider than a phone", () => {
