@@ -102,6 +102,19 @@ export function isStandInTitle(i: Pick<Item, "title" | "kind" | "site" | "url">,
   return false;
 }
 
+/**
+ * The address that stands on line 1 in a title's place, or nothing. A link with no title of its own, on a card labelled
+ * "received", "analysing" or "couldn't analyse": those cards say one sentence about that state in the second block, so
+ * the address is what tells one from the next (web#281, the same rule as the first seconds of a link just saved,
+ * web#283). The address is as `addressOf` gives it: no scheme. Every other card without a title is named as before.
+ */
+export function titleAddressOf(i: Pick<Item, "title" | "kind" | "site" | "url" | "analysis" | "signal" | "in_queue" | "content_unavailable" | "working">, unavailableWords?: LangText): string | null {
+  if (i.kind !== "link" || !i.url) return null;
+  const mark = markOf(i);
+  if (mark !== "received" && mark !== "working" && mark !== "unreadable") return null;
+  return isStandInTitle(i, unavailableWords) ? addressOf(i.url) || null : null;
+}
+
 /** The key of the sentence a notification names such an item by ("A page you saved"): the same words here. */
 export const untitledKey = (kind: ItemKind) => `one_untitled_${kind}` as const;
 

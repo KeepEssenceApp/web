@@ -60,6 +60,9 @@ test.describe("on a phone, 360×600", () => {
     // Its handle is at its foot, under the buttons; the title is at the left and "close" at the right of its head.
     const handle = (await page.getByTestId("inbox-sheet").locator(".sheet-handle").boundingBox())!;
     expect(handle.y).toBeGreaterThanOrEqual(save.y + save.height);
+    // The layer is headed "写一段", and that is its name for a screen reader.
+    await expect(page.getByTestId("inbox-sheet").locator("h2")).toHaveText("写一段");
+    await expect(page.getByRole("dialog", { name: "写一段" })).toBeVisible();
     const title = (await page.getByTestId("inbox-sheet").locator("h2").boundingBox())!;
     const close = (await page.getByTestId("inbox-sheet").getByRole("button", { name: "关闭" }).boundingBox())!;
     expect(title.x).toBeLessThan(60);

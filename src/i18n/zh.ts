@@ -67,6 +67,7 @@ export const zh = {
   "status.open": "去助手设置",
 
   "inbox.label": "存入",
+  "inbox.write": "写一段",
   "inbox.placeholder": "粘贴链接或文字，或者选择图片、文件",
   "inbox.pick": "选择文件",
   "inbox.save": "存入",
@@ -120,7 +121,7 @@ export const zh = {
   "today.open_file": "点开看这个文件",
   "today.about_received": "已收到，正在处理。",
   "today.about_working": "已收到，正在解读。",
-  "today.about_unreadable": "没读出来，你存的东西还在。",
+  "today.about_unreadable": "没读出来。点开看看存下了什么。",
   "today.when.minutes": "{n} 分钟前",
   "today.when.today": "今天 {time}",
   "today.when.yesterday": "昨天 {time}",

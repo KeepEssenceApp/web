@@ -61,21 +61,21 @@ describe("gate 2: what is looked through", () => {
     expect(found("garden.example/beds")).toEqual(["aside"]);
   });
 
-  it("a card labelled “received” or “couldn't analyse” shows a sentence about that in line 3, not its address: the path is not looked through (web#281)", () => {
+  it("a card labelled “received” or “couldn't analyse” shows a sentence about that in line 3, not its address: the address is looked through all the same (web#281)", () => {
     // "meet" is received, "gone" could not be analysed.
-    expect(found("essays")).toEqual([]);
-    expect(found("no-weekly-meetings")).toEqual([]);
-    expect(found("2291")).toEqual([]);
-    // The host is still found, by the last line.
+    expect(found("essays")).toEqual(["meet"]);
+    expect(found("no-weekly-meetings")).toEqual(["meet"]);
+    expect(found("2291")).toEqual(["gone"]);
     expect(found("longform.example")).toEqual(["meet"]);
     // The sentence itself is every such card's, and is not looked through.
     expect(found("正在处理")).toEqual([]);
   });
 
-  it("what the card does not show is not looked through: the scheme, and the path of a card whose line 3 is its summary", () => {
+  it("the address is looked through whether the card shows it or not: the path of a card whose line 3 is its summary finds it; the scheme is no part of it", () => {
     expect(found("https")).toEqual([]);
-    expect(found("llm-memory")).toEqual([]);
-    expect(found("coast")).toEqual([]);
+    expect(found("llm-memory")).toEqual(["llm"]);
+    expect(found("coast")).toEqual(["hike"]);
+    expect(found("trails.example/coast")).toEqual(["hike"]);
   });
 
   it("an item that could not be analysed is found by its title and its host, not by what its analysis says", () => {
@@ -86,7 +86,7 @@ describe("gate 2: what is looked through", () => {
 
   it("an item not analysed has no summary to be found by, and one with no site or address only its title", () => {
     expect(found("一句概述")).toEqual([]);
-    expect(searchTextOf(LIST[2])).toBe("下周跟物业确认：车位续租要在 15 号之前交表\n\n\n");
+    expect(searchTextOf(LIST[2])).toBe("下周跟物业确认：车位续租要在 15 号之前交表\n\n\n\n");
   });
 });
 
@@ -96,7 +96,7 @@ describe("the title is looked through as the card shows it", () => {
   const BARE: Item[] = [
     // The core named it by its host: the card says "你存的网页" in its place.
     item("host", { title: "shop.example", site: "shop.example", url: "https://shop.example/orders/kettle-return?step=2", signal: "seen" }),
-    // Nothing was fetched: the core's sentence is its title, and the card says the same stand-in.
+    // Nothing was fetched: the core's sentence is its title. The card is labelled "couldn't analyse": line 1 is its address.
     item("none", { title: "内容暂不可用", site: "paywall.example", url: "https://paywall.example/a/77", content_unavailable: true }),
     item("own", { title: "网页设计里的留白", site: "design.example", url: "https://design.example/space", stage: "analysed", analysis: analysis() }),
     item("pic", { kind: "image", title: "图片", site: null, url: null }),
@@ -105,14 +105,14 @@ describe("the title is looked through as the card shows it", () => {
 
   it("“网页” finds the cards that say “你存的网页”, beside the one that has the word in its own title", () => {
     expect(shownTitleOf(BARE[0], zh)).toBe("你存的网页");
-    expect(by("网页", zh)).toEqual(["host", "none", "own"]);
-    expect(by("你存的网页", zh)).toEqual(["host", "none"]);
+    expect(by("网页", zh)).toEqual(["host", "own"]);
+    expect(by("你存的网页", zh)).toEqual(["host"]);
     expect(by("你存的图片", zh)).toEqual(["pic"]);
   });
 
   it("in English the same cards are found by “A page you saved”, in any case", () => {
-    expect(by("a page you saved", en)).toEqual(["host", "none"]);
-    expect(by("PAGE saved", en)).toEqual(["host", "none"]);
+    expect(by("a page you saved", en)).toEqual(["host"]);
+    expect(by("PAGE saved", en)).toEqual(["host"]);
     // The other language's words are not on the card, and are not found.
     expect(by("你存的网页", en)).toEqual([]);
   });
@@ -140,11 +140,28 @@ describe("the title is looked through as the card shows it", () => {
     expect(by("网页", en)).toEqual(["own"]);
   });
 
-  it("while a video is being read the card shows that sentence in line 3, not the address", () => {
+  it("while a video is being read the card shows that sentence in line 3, not the address: the address finds it all the same", () => {
     const video = [item("v", { title: "video.example", site: "video.example", url: "https://video.example/watch/abc123", video_state: "reading", signal: "seen" })];
-    expect(siftToday(video, "abc123", zh)).toEqual([]);
-    // A core that reads no videos has no such sentence: the card shows the address.
+    expect(siftToday(video, "abc123", zh)).toEqual(video);
     expect(siftToday(video, "abc123", { ...zh, video: false })).toEqual(video);
+  });
+
+  it("a link with no title of its own that waits or could not be read: line 1 is its address, no scheme; once handled or analysed it is named as before (web#281)", () => {
+    const wait = item("w", { title: "shop.example", site: "shop.example", url: "https://shop.example/orders/kettle-return?step=2" });
+    expect(shownTitleOf(wait, zh)).toBe("shop.example/orders/kettle-return?step=2");
+    expect(shownTitleOf({ ...wait, working: true }, zh)).toBe("shop.example/orders/kettle-return?step=2");
+    expect(shownTitleOf(BARE[1], zh)).toBe("paywall.example/a/77");
+    // Without the card's words too: the address is the item's own.
+    expect(shownTitleOf(wait)).toBe("shop.example/orders/kettle-return?step=2");
+    expect(shownTitleOf({ ...wait, signal: "seen" }, zh)).toBe("你存的网页");
+    expect(shownTitleOf({ ...wait, analysis: analysis() }, zh)).toBe("你存的网页");
+    // A link that has a title keeps it, and text, an image and a file are named as before.
+    expect(shownTitleOf({ ...wait, title: "退水壶的三步" }, zh)).toBe("退水壶的三步");
+    expect(shownTitleOf(BARE[3], zh)).toBe("你存的图片");
+    // Found by the address before the analysis lands and after it.
+    expect(siftToday([wait], "kettle-return", zh)).toEqual([wait]);
+    const read = { ...wait, stage: "analysed", analysis: analysis() } as Item;
+    expect(siftToday([read], "kettle-return", zh)).toEqual([read]);
   });
 });
 

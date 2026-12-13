@@ -218,7 +218,7 @@ export function Inbox() {
             class="compose toplayer"
             role="dialog"
             aria-modal="true"
-            aria-label={t("inbox.label")}
+            aria-label={t("inbox.write")}
             data-testid="inbox-sheet"
             onClick={(ev) => ev.stopPropagation()}
             style={
@@ -229,7 +229,7 @@ export function Inbox() {
             }
           >
             <div class="sheet-head">
-              <h2>{t("inbox.label")}</h2>
+              <h2>{t("inbox.write")}</h2>
               <button class="btn quiet small" type="button" onClick={closeBox}>
                 {t("common.close")}
               </button>

@@ -69,6 +69,7 @@ export const en: Record<keyof typeof zh, string> = {
   "status.open": "Open Assistants",
 
   "inbox.label": "Save",
+  "inbox.write": "Write something",
   "inbox.placeholder": "Paste a link or text, or choose images and files",
   "inbox.pick": "Choose files",
   "inbox.save": "Save",
@@ -122,7 +123,7 @@ export const en: Record<keyof typeof zh, string> = {
   "today.open_file": "Open to see the file",
   "today.about_received": "Received. Working on it.",
   "today.about_working": "Received. Reading it now.",
-  "today.about_unreadable": "Couldn’t read this one. What you saved is still here.",
+  "today.about_unreadable": "Couldn’t read this one. Open it to see what was kept.",
   "today.when.minutes": "{n} min ago",
   "today.when.today": "Today {time}",
   "today.when.yesterday": "Yesterday {time}",
