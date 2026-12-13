@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveLinkEn, saveLinkZh } from "../src/i18n/save-link";
 import { notePressed, pressedBefore, showsCard, stillToSay } from "../src/install-entry";
-import { noteSaved, noteSavedByPage, savedOnce, unsaidSince } from "../src/install-saved";
+import { noteSaved, noteSavedByPage, noteSavedWithCode, savedOnce, savedWithCode, unsaidSince } from "../src/install-saved";
+import { hasPublished, shortcutUsedSince } from "../src/install-entry";
 import { answered, byShortcut, cameEmpty, copiedOf, entryOf, fromClipboard, HOLD_AFTER, hostOf, lastSent, LEAVE_AFTER, leaveByItself, markOf, markSent, nameOf, OWN_HOSTS, ownAddress, ownPage, readLink, readRecord, recordFor, RECORD_KEY, released, resultOf, savedBack, SENT_KEY, sentOrHeld, shownAddress, TEXT_MAX, textCut, TOUCHES, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
 import { read } from "./helpers";
 
@@ -659,6 +660,44 @@ describe("save by link: a save the shortcut handed over says this phone has it",
     // A later save through the page says nothing new: Today does not say "saved" a second time.
     noteSavedByPage();
     expect([savedOnce(), unsaidSince()]).toEqual([true, null]);
+  });
+
+  it("where the published shortcut is given a save code, a phone has it only once a shortcut of the account was seen to save; what an older one did counts where the older ways are published", () => {
+    // Saved by the older one, through the page it opens.
+    noteSavedByPage();
+    expect([savedOnce(), savedWithCode()]).toEqual([true, false]);
+    expect([hasPublished("web"), hasPublished("device"), hasPublished("paste")]).toEqual([true, true, false]);
+    // Today sees an item come in that no shortcut of the account brought: still the older one.
+    noteSaved();
+    expect(hasPublished("paste")).toBe(false);
+    noteSaved(true);
+    expect([hasPublished("web"), hasPublished("paste")]).toEqual([true, true]);
+    // Seen once, it stays seen.
+    noteSaved();
+    expect(hasPublished("paste")).toBe(true);
+    // The mark alone, without the phone having been seen to save, is nothing.
+    held.delete("ke.install.saved");
+    expect(savedWithCode()).toBe(false);
+    const d = (last_used_at: string | null) => ({ id: "d", name: "n", category: "client", client: "shortcut", tier: "save", created_at: "2026-12-01T00:00:00.000Z", last_used_at }) as never;
+    expect(shortcutUsedSince([d("2026-12-13T10:00:03.000Z")], "2026-12-13T10:00:05.000Z")).toBe(true);
+    expect(shortcutUsedSince([d("2026-12-13T09:00:00.000Z")], "2026-12-13T10:00:05.000Z")).toBe(false);
+    expect(shortcutUsedSince([d(null)], "2026-12-13T10:00:05.000Z")).toBe(false);
+  });
+
+  it("Account's part saw a shortcut of the account used since the press: this phone has the one given a save code, and Today has still to say so once; seen again, nothing changes", () => {
+    // A phone that saved with the older one, and one that never saved: the same after it.
+    for (const before of [true, false]) {
+      held.clear();
+      if (before) noteSavedByPage(new Date("2026-12-01T00:00:00.000Z")), noteSaved();
+      expect(hasPublished("paste")).toBe(false);
+      noteSavedWithCode(new Date("2026-12-13T10:00:00.000Z"));
+      expect([savedOnce(), savedWithCode(), hasPublished("paste"), unsaidSince()]).toEqual([true, true, true, "2026-12-13T10:00:00.000Z"]);
+      // Today said it.
+      noteSaved(true);
+      expect(unsaidSince()).toBeNull();
+      noteSavedWithCode(new Date("2026-12-13T11:00:00.000Z"));
+      expect([hasPublished("paste"), unsaidSince()]).toEqual([true, null]);
+    }
   });
 
   it("a phone Today already saw working: the page leaves it as it is", () => {

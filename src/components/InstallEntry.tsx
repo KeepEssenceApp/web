@@ -22,7 +22,11 @@ import {
   cardClosed,
   closeCard,
   dayOf,
+  hasPublished,
+  noteSavedWithCode,
   published,
+  publishedNow,
+  shortcutUsedSince,
   type Published,
   type SavesBy,
   installPrompt,
@@ -89,21 +93,35 @@ function useFirstSave(on: boolean, since: () => string | null = waitingSince, ag
     let timer = 0;
     // Whether the look that is going on began with the owner coming (back) to the page, not with a press of the install button on it.
     let arrived = true;
-    const waits = () => (again || !savedOnce() || stillToSay() ? sinceOf.current() : null);
+    // Whether this phone has what is published: where that is the shortcut given a save code, having seen an older one
+    // work is not having it, and the first save by the new one is still looked for.
+    const has = () => {
+      const site = publishedNow();
+      return site ? hasPublished(site.way) : savedOnce();
+    };
+    const waits = () => (again || !has() || stillToSay() ? sinceOf.current() : null);
     const look = async () => {
       const at = waits();
       if (busy || done || !at) return;
       busy = true;
       try {
         const items = await api.today();
+        let devices: Device[] | null = null;
         let what = foundSince(items, null, at, ownSaves());
-        if (!what && canManage()) what = foundSince(items, (await api.devices()).devices, at, ownSaves());
+        if (!what && canManage()) what = foundSince(items, (devices = (await api.devices()).devices), at, ownSaves());
         if (!alive || !what) return;
+        // Where the published shortcut is given a save code: whether a shortcut of the account did this. One that
+        // saves through the web page is no device, so an item that came in by an older one is not taken for the new.
+        let withCode = false;
+        if ((await published()).way === "paste" && canManage()) {
+          withCode = shortcutUsedSince(devices ?? (await api.devices()).devices, at);
+          if (!alive) return;
+        }
         done = true;
         window.clearInterval(timer);
         // Put there by "save your first one" on this device: the card asks whether to keep it, until answered.
         if (what.kind === "saved" && isTrial(what.item, triedAt())) keepTrial(what.item.id);
-        noteSaved();
+        noteSaved(withCode);
         setLate(false);
         setFound(what);
         // The lists on the page are asked again, so the new item is in them too.
@@ -696,12 +714,27 @@ export function InstallSection({ heading = "h2" }: { heading?: "h2" | "h3" }) {
   const where = platform();
   const H = heading;
   const out = where !== "iphone" || iphoneSectionOn();
-  const here = where === "iphone" && out && savedOnce();
-  // The time of the last save is the account's shortcut's; it is only said on a phone that has seen it work.
   const site = usePublished(where === "iphone" && out);
+  // Whether this phone has seen it work. Where the published shortcut is given a save code, only that one counts: a
+  // phone that saved with an older one is shown the two steps, not "installed" (internal-qa#196).
+  const here = where === "iphone" && out && (site ? hasPublished(site.way) : savedOnce());
+  // The time of the last save is the account's shortcut's; it is only said on a phone that has seen it work.
   const web = site?.way === "web";
+  // Where the published shortcut is given a save code and this phone is not known to have it: once the button that
+  // adds it was pressed here, this part looks itself whether a shortcut of the account was used since, each time the
+  // page comes to the front. Today's card does the same, but it is not on every iPhone, and without this the part
+  // would show the two steps for good to someone who has it (internal-qa#196). Drawn anew at a press.
+  useStore(pressed);
+  const press = where === "iphone" && out && site?.way === "paste" && !here ? pressedAt() : null;
   // Not asked for while it is not known how the published shortcut saves, nor when it saves through the web page: the time is not said then.
-  const devices = useDevices(here && canManage() && !!site && !web);
+  const devices = useDevices((here || !!press) && canManage() && !!site && !web);
+  const [, drawAgain] = useState(0);
+  const has = !!press && !!devices && shortcutUsedSince(devices, press);
+  useEffect(() => {
+    if (!has) return;
+    noteSavedWithCode();
+    drawAgain((n) => n + 1);
+  }, [has]);
   if (!out) return null;
   return (
     <section class="stack tight install-section" data-part="install" data-testid="install-section" data-platform={where}>

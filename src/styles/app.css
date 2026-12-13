@@ -192,6 +192,7 @@ label > .label { margin-bottom: 6px; }
 .install-card { border-color: var(--ke-text); }
 .install-title { font-size: var(--ke-size-item); font-weight: 600; margin: 0; }
 .install-pitch { margin: 0; }
+.install-address { overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 .install-button { display: flex; width: 100%; justify-content: center; text-align: center; white-space: normal; min-height: 52px; font-size: var(--ke-size-item); }
 .install-section .btn, .install-help .btn { white-space: normal; }
 .install-help > summary { cursor: pointer; padding: 8px 0; min-height: var(--ke-control-height); display: flex; align-items: center; list-style: none; }

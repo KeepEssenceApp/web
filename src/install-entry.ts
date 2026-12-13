@@ -1,7 +1,7 @@
 // What the "install on your phone" entry decides without drawing anything: which device this is,
 // where its links lead, and what Today shows in its place. The pure parts take what they
 // need as arguments, so they are tested alone.
-import { keep, keptText, noteSaved, savedOnce, unsaidSince } from "./install-saved";
+import { keep, keptText, noteSaved, noteSavedWithCode, savedOnce, savedWithCode, unsaidSince } from "./install-saved";
 import { createStore } from "./store";
 import type { Device } from "./types";
 
@@ -17,6 +17,24 @@ export function platformOf(userAgent: string, maxTouchPoints = 0): Platform {
   if (/Macintosh/.test(userAgent) && maxTouchPoints > 1) return "iphone";
   if (/Android/i.test(userAgent)) return "android";
   return "desktop";
+}
+
+/**
+ * Whether an iPhone's (or iPad's) browser is one other than Safari: Chrome, Firefox, Edge and the like say so by a
+ * word of their own in place of Safari's "Version/". There a downloaded shortcut lands in the Files app and not in
+ * Shortcuts, so where the shortcut is given a save code the install page sends such a browser to Safari before its
+ * first step (internal-qa#196). An app's built-in browser that names nothing is taken for Safari: no reading says otherwise.
+ */
+export const otherIosBrowser = (userAgent: string, maxTouchPoints = 0): boolean =>
+  platformOf(userAgent, maxTouchPoints) === "iphone" && /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|DuckDuckGo|GSA\/|YaBrowser/.test(userAgent);
+/**
+ * This page's address as Safari is asked to open it (`x-safari-https://`, iOS 17 on), and as plain https for copying.
+ * Host and path only: nothing of the query or the fragment goes along, so nothing a page was opened with is carried
+ * to the other browser. (A page on plain http, a test machine's, is opened the same way under `x-safari-http://`.)
+ */
+export function safariAddress(at: { protocol: string; host: string; pathname: string }): { open: string; plain: string } {
+  const plain = `${at.protocol === "http:" ? "http" : "https"}://${at.host}${at.pathname}`;
+  return { open: `x-safari-${plain}`, plain };
 }
 
 /**
@@ -93,6 +111,9 @@ export interface Published {
 }
 const UNREAD: Published = { icloud: null, way: "device" };
 let asked: Promise<Published> | null = null;
+let read: Published | null = null;
+/** What the site published, when this visit has read it already; null before. */
+export const publishedNow = (): Published | null => read;
 /**
  * What the site published, read once per visit. When the file could not be read it is as a file that says neither:
  * the entry downloads the file, and says what it has always said.
@@ -103,7 +124,8 @@ export function published(): Promise<Published> {
     .then(
       (latest) => ({ icloud: icloudOf(latest), way: wayOf(latest) }),
       () => UNREAD,
-    );
+    )
+    .then((p) => (read = p));
   return asked;
 }
 /** The share link alone; null when there is none, and then the entry downloads the file instead. */
@@ -444,7 +466,16 @@ export function nameOf(item: { title?: string | null; site?: string | null; url?
 
 // That this device has seen an item come in through the shortcut is kept in install-saved.ts, which the page at `/save`
 // shares: `savedOnce`, `noteSaved`.
-export { noteSaved, savedOnce };
+export { noteSaved, noteSavedWithCode, savedOnce };
+/**
+ * Whether this phone has the shortcut that is published, as far as the page has seen. Where that one is given a save
+ * code (`way` "paste"), a phone that was seen to save before has the older one: it is shown the two steps like a phone
+ * that has none, with the line that says to delete the old one first, and not "installed" with the steps in a fold.
+ */
+export const hasPublished = (way: SavesBy): boolean => (way === "paste" ? savedWithCode() : savedOnce());
+/** Whether a shortcut of the account was used since the press at `at` (the clocks may differ a little). */
+export const shortcutUsedSince = (devices: Device[], at: string): boolean =>
+  shortcutSince(devices, new Date(Date.parse(at) - CLOCK_SLACK_MS).toISOString()) === "used";
 /**
  * Whether a press was already waited on when the page the shortcut opens saw the first item in: the press is not later
  * than that moment. Both are this device's own clock. A press after it is someone installing again on a phone that has
