@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
-import { DONE_FOR_MS, REFUSED_FOR_MS, lastSaveElsewhere, lastSaveLine } from "../src/last-save";
+import { DONE_FOR_MS, REFUSED_FOR_MS, lastSaveElsewhere, lastSaveLine, sayLastSave, type LastSaveLine } from "../src/last-save";
 import type { Device, LastSave } from "../src/types";
 import { read } from "./helpers";
 
@@ -139,6 +139,41 @@ describe("a value this page does not know: the one sentence that claims nothing,
   it("within 24 hours, not after", () => {
     expect(line(save("held", 23 * HOUR))).toMatchObject({ says: "unknown" });
     expect(line(save("held", 25 * HOUR))).toBeNull();
+  });
+});
+
+// web#282 (KE v2 用户体验, c7676979305): while the assistants are in trouble the sentence that says "saved" is not put
+// on the page, and counts as shown. What the page draws is in `e2e/web-282.spec.ts`.
+describe("web#282: while the assistants are in trouble, `saved` is left unsaid and every other line is said", () => {
+  const at = ago(2 * MIN);
+  const others: LastSaveLine[] = [
+    { at, says: "duplicate", kind: "link" },
+    { at, says: "attached" },
+    { at, says: "refused", kind: "image", why: "no_room" },
+    { at, says: "refused", kind: "link", why: "bad_address" },
+    { at, says: "unknown" },
+  ];
+
+  it("saved: unsaid in trouble, said without it, and it waits while no status has answered", () => {
+    for (const kind of ["link", "text", "image", "file"] as const) {
+      expect(sayLastSave({ at, says: "saved", kind }, true), kind).toBe("unsaid");
+      expect(sayLastSave({ at, says: "saved", kind }, false), kind).toBe("say");
+      expect(sayLastSave({ at, says: "saved", kind }, null), kind).toBe("wait");
+    }
+  });
+
+  it("already saved, a picture added, every refusal and the sentence that claims nothing: said, in trouble or not, status or none", () => {
+    for (const line of others) for (const trouble of [true, false, null]) expect(sayLastSave(line, trouble), `${line.says} ${trouble}`).toBe("say");
+  });
+
+  it("left unsaid, it was shown: it does not come once the trouble is over, and a later save is its own", () => {
+    const s = save("saved", 2 * MIN);
+    // The page recorded its `at` and has no line on it: nothing to say, whatever the assistants do afterwards.
+    expect(lastSaveLine([device("phone", s)], NOW, s.at, null)).toBeNull();
+    // A picture added to that item afterwards is news the list does not show: its sentence comes, in trouble too.
+    const added = lastSaveLine([device("phone", save("attached", MIN))], NOW, s.at, null)!;
+    expect(added).toEqual({ at: ago(MIN), says: "attached" });
+    expect(sayLastSave(added, true)).toBe("say");
   });
 });
 
