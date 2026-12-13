@@ -1,0 +1,96 @@
+e2e: all 96 case files are taken, the 14 name the clipboard too (KE_E2E_CLIPBOARD=1)
+
+Running 6 tests using 1 worker
+
+BOXES zh 360x780
+  the notice: x 8.0–352.0, y 8.0–92.4
+  its sentence: x 27.0–333.0, y 21.0–43.4
+  button 撤销: x 213.0–261.0, y 43.4–87.4
+  button 写一段: x 269.0–333.0, y 43.4–87.4
+  the title: x 16.0–68.0, y 23.8–56.3
+  the search: x 266.0–310.0, y 18.0–62.0
+  the calendar: x 310.0–354.0, y 18.0–62.0
+READINGS zh: tap on the notice at (288, 32.2), then at once a tap at the search's middle (288, 40)
+      0 ms  frame   1  notice on the page; at the search's middle: the notice; search shut; scrollY 0
+    623 ms  touchstart on the notice at (288, 32)
+    623 ms  touchend   on the notice at (288, 32)
+    624 ms  click      on the notice at (288, 32)
+    635 ms  frame  39  notice gone; at the search's middle: the search; search shut; scrollY 0
+    636 ms  touchstart on the search at (288, 40)
+    636 ms  touchend   on the search at (288, 40)
+    636 ms  click      on the search at (288, 40)
+    653 ms  frame  40  notice gone; at the search's middle: the search; search open; scrollY 0
+  the item is still at the core: true
+  ✓  1 [phone] › e2e/zz-said-frames.spec.ts:122:3 › zh: a tap on the notice, then a tap on the search (1.9s)
+READINGS zh: a finger put down at (180, 32.2) and moved 40 px up in eight steps, then at once a tap at the search's middle
+      7 ms  frame   1  notice on the page; at the search's middle: the notice; search shut; scrollY 0
+    612 ms  touchstart on the notice at (180, 32)
+    827 ms  frame  50  notice gone; at the search's middle: the search; search shut; scrollY 0
+    942 ms  touchstart on the search at (288, 40)
+    942 ms  touchend   on the search at (288, 40)
+    943 ms  click      on the search at (288, 40)
+    959 ms  frame  58  notice gone; at the search's middle: the search; search open; scrollY 0
+  the item is still at the core: true
+  ✓  2 [phone] › e2e/zz-said-frames.spec.ts:138:3 › zh: a finger moved up on the notice, then a tap on the search (2.1s)
+READINGS zh: tap beside the buttons, on their line, at (110.5, 65.4)
+      9 ms  frame   1  notice on the page; at the search's middle: the notice; search shut; scrollY 0
+    625 ms  touchstart on the notice at (111, 65)
+    626 ms  touchend   on the notice at (111, 65)
+    627 ms  click      on the notice at (111, 65)
+    641 ms  frame  39  notice gone; at the search's middle: the search; search shut; scrollY 0
+  the item is still at the core: true
+READINGS zh: tap on Undo at (237.0, 65.4)
+     25 ms  frame   1  notice on the page; at the search's middle: the notice; search shut; scrollY 0
+    625 ms  touchstart on the notice (撤销) at (237, 65)
+    626 ms  touchend   on the notice (撤销) at (237, 65)
+    627 ms  click      on the notice (撤销) at (237, 65)
+  the notice now says: 已撤销，这一条删掉了，还没被读过。
+  the second item is still at the core: false; the first: true
+  ✓  3 [phone] › e2e/zz-said-frames.spec.ts:152:3 › zh: with Undo in it, a tap beside the buttons takes it away; a tap on Undo undoes (3.5s)
+BOXES en 360x780
+  the notice: x 8.0–352.0, y 8.0–92.4
+  its sentence: x 27.0–333.0, y 21.0–43.4
+  button Undo: x 127.5–184.1, y 43.4–87.4
+  button Write something: x 192.1–333.0, y 43.4–87.4
+  the title: x 16.0–87.1, y 23.8–56.3
+  the search: x 266.0–310.0, y 18.0–62.0
+  the calendar: x 310.0–354.0, y 18.0–62.0
+READINGS en: tap on the notice at (288, 32.2), then at once a tap at the search's middle (288, 40)
+     10 ms  frame   1  notice on the page; at the search's middle: the notice; search shut; scrollY 0
+    631 ms  touchstart on the notice at (288, 32)
+    632 ms  touchend   on the notice at (288, 32)
+    633 ms  click      on the notice at (288, 32)
+    647 ms  frame  39  notice gone; at the search's middle: the search; search shut; scrollY 0
+    648 ms  touchstart on the search at (288, 40)
+    648 ms  touchend   on the search at (288, 40)
+    649 ms  click      on the search at (288, 40)
+    663 ms  frame  40  notice gone; at the search's middle: the search; search open; scrollY 0
+  the item is still at the core: true
+  ✓  4 [phone] › e2e/zz-said-frames.spec.ts:122:3 › en: a tap on the notice, then a tap on the search (1.9s)
+READINGS en: a finger put down at (180, 32.2) and moved 40 px up in eight steps, then at once a tap at the search's middle
+      0 ms  frame   1  notice on the page; at the search's middle: the notice; search shut; scrollY 0
+    626 ms  touchstart on the notice at (180, 32)
+    859 ms  frame  53  notice gone; at the search's middle: the search; search shut; scrollY 0
+    992 ms  touchstart on the search at (288, 40)
+    992 ms  touchend   on the search at (288, 40)
+    993 ms  click      on the search at (288, 40)
+   1005 ms  frame  62  notice gone; at the search's middle: the search; search open; scrollY 0
+  the item is still at the core: true
+  ✓  5 [phone] › e2e/zz-said-frames.spec.ts:138:3 › en: a finger moved up on the notice, then a tap on the search (2.2s)
+READINGS en: tap beside the buttons, on their line, at (67.8, 65.4)
+      5 ms  frame   1  notice on the page; at the search's middle: the notice; search shut; scrollY 0
+    624 ms  touchstart on the notice at (68, 65)
+    624 ms  touchend   on the notice at (68, 65)
+    625 ms  click      on the notice at (68, 65)
+    640 ms  frame  39  notice gone; at the search's middle: the search; search shut; scrollY 0
+  the item is still at the core: true
+READINGS en: tap on Undo at (155.8, 65.4)
+     14 ms  frame   1  notice on the page; at the search's middle: the notice; search shut; scrollY 0
+    614 ms  touchstart on the notice (Undo) at (156, 65)
+    615 ms  touchend   on the notice (Undo) at (156, 65)
+    616 ms  click      on the notice (Undo) at (156, 65)
+  the notice now says: Undone. It’s deleted, and nothing had read it yet.
+  the second item is still at the core: false; the first: true
+  ✓  6 [phone] › e2e/zz-said-frames.spec.ts:152:3 › en: with Undo in it, a tap beside the buttons takes it away; a tap on Undo undoes (3.5s)
+
+  6 passed (16.4s)

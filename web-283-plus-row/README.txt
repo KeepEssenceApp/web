@@ -26,3 +26,21 @@ Chromium, fake core, 390 x 844, an empty stand-in for the clipboard). The other 
 5-getting-started-phone-ways       new: the same page lower down, the ways to save ("on this page" as a phone
                                    says it, and the iPhone's sentence)
 5-write-layer-phone-choose-files   new: the layer that "Write something" opens on a phone, with "Choose files"
+
+
+Added 2026-12-14 on head 124ff7bce29213146ded7d283e74699c386dd1ab (= 16513c8 + the trouble's row + the notice taken
+away by hand; web#318 c7679381038). Same Mac, same Chromium, fake core, a stand-in for the clipboard; a finger is
+Chromium's touch input. Real devices were not looked at. The pictures numbered 1 to 6 are as they were taken before:
+of those, 1-today-*-trouble-row-and-saved-before show the trouble's row as it was before this head.
+
+7-notice-360x780-a..c              the notice at the top of Today at 360 wide, lying over the search and the
+                                   calendar; tapped away, and the search under it opened by the next tap; Undo
+                                   pressed in it
+7-notice-360x780-*.webm            recordings: a tap on the notice, then the search; a finger moved up on it, then
+                                   the search; with Undo in it, a tap beside the buttons and a tap on Undo
+7-notice-frames-124ff7b.log        the same, frame by frame, with where each button lies (Chinese and English)
+8-trouble-row-<size>-alone         the trouble's row by itself at 360 x 600, 360 x 780 and 390 x 844
+8-trouble-row-<size>-duplicate     with the sentence that the last save was saved before
+8-trouble-row-<size>-attached      with the sentence that a picture was added to it
+8-trouble-row-measured-124ff7b.log what each of those eighteen measured: the row's height, the sentence's lines,
+                                   whether the words that lead on are on its last line, whole cards
