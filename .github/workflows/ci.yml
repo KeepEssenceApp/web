@@ -89,13 +89,19 @@ jobs:
       # few px of another machine decide it: the four are held to what is measured here as well as on our own
       # machines (KE v2 用户体验, web#282 c7676437849). What is measured is printed. Red here because the fourth
       # card's foot lost those px, its words still clear of the bar: ask 用户体验, do not squeeze something else.
-      # Only these five. This runner sets the words narrower than our own machines do, and the trouble's row,
+      # Only these six. This runner sets the words narrower than our own machines do, and the trouble's row,
       # which is two lines at these widths there, is one line here: the cases of e2e/web-282.spec.ts that say it
       # is two lines ("360 x 600: three cards…", "390 x 844: four whole cards…") do not pass here and are not run
       # (this change's first run). How high a block is does not turn on that: the five measure here, to the
       # tenth of a px, what they measure on a Mac.
+      # The sixth (web#282 c7676979305): while the assistants are in trouble the sentence that says the last save
+      # is saved is not put on the page, and does not come once the trouble is over. That is the same on every
+      # machine. The cards counted under the trouble's row are not: with the row on one line this runner has more
+      # room than a phone, so what the 360 x 600 case prints and holds here for those cells (two whole cards after
+      # a save) is not the number that counts. That one is measured on a machine that sets the row on two lines
+      # (a Mac: four at 390 x 844, two at 360 x 600), and is in the pull request.
       - name: Today's first screen on a phone, whole cards counted
-        run: npx playwright test e2e/web-245.spec.ts e2e/web-282.spec.ts --project=phone -g "gate 2|360 x 600 with the digest"
+        run: npx playwright test e2e/web-245.spec.ts e2e/web-282.spec.ts --project=phone -g "gate 2|360 x 600 with the digest|left unsaid"
       - name: install pages in a browser
         run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts
       - if: failure()
