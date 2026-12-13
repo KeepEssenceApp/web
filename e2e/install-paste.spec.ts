@@ -65,6 +65,8 @@ test.describe("on an iPhone, the site says `way: paste`", () => {
     await expect(add).toHaveText(zh["install.code_add"]);
     await expect(add).toHaveAttribute("href", `/ios/${NAME}.shortcut`);
     await expect(part.getByTestId("install-code-paste")).toHaveText(zh["install.code_paste_hint"]);
+    // Where the file is, is said once there is a file: not before the press.
+    await expect(part.getByTestId("install-code-file")).toHaveCount(0);
     // Still the page they were on (Account is under this address for a device that manages).
     expect(new URL(page.url()).pathname).toBe("/assistants/account");
     // No word that sends them to another browser.
@@ -81,6 +83,31 @@ test.describe("on an iPhone, the site says `way: paste`", () => {
     // Adding: the file comes down, and the press is kept on the device as for any install.
     await Promise.all([page.waitForEvent("download"), add.click()]);
     await expect.poll(() => page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toMatch(/^\d{4}-\d\d-\d\dT/);
+    // The press left them on this page with a file: the page says where it is and what to tap, then (as before) what
+    // the Shortcuts app asks. The button and the way to copy again stay.
+    await expect(part.getByTestId("install-code-file")).toHaveText(zh["install.help_tap_only"]);
+    await expect(part.getByTestId("install-code-files-app")).toHaveText(zh["install.code_files_app"].replace("{name}", NAME));
+    expect(await part.locator("[data-testid=install-code] p").evaluateAll((ps) => ps.map((p) => (p as HTMLElement).dataset.testid))).toEqual(["install-code-copied", "install-code-file", "install-code-files-app", "install-code-paste"]);
+    await expect(part.getByTestId("install-main")).toBeVisible();
+    await expect(part.getByTestId("install-code-again")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await shot(page, "paste-3-added");
+  });
+
+  test("the site names Apple's share link: the button opens it, and nothing is said of a downloaded file", async ({ page }) => {
+    await page.unroute("**/ios/latest.json");
+    await publishedAs(page, { way: "paste", icloud: "https://www.icloud.com/shortcuts/abc123" });
+    await page.route("https://www.icloud.com/**", (route) => route.fulfill({ status: 204, body: "" }));
+    await signIn(page, "/account");
+    const part = section(page);
+    await part.getByTestId("install-code-copy").click();
+    const add = part.getByTestId("install-main");
+    await expect(add).toHaveAttribute("href", "https://www.icloud.com/shortcuts/abc123");
+    await add.evaluate((a) => a.addEventListener("click", (e) => e.preventDefault()));
+    await add.click();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toMatch(/^\d{4}-\d\d-\d\dT/);
+    await expect(part.getByTestId("install-code-paste")).toBeVisible();
+    await expect(part.getByTestId("install-code-file")).toHaveCount(0);
   });
 
   test("not signed in: they sign in on that page and are at the same step, at the same address", async ({ page }) => {
