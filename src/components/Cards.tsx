@@ -7,7 +7,7 @@ import { isTouch, say, sayError, still } from "../lib";
 import { destinationOf, forget, show, type Destination } from "../shown";
 import { meta, refresh, session } from "../session";
 import { createStore, useStore } from "../store";
-import { isHandledMark, isStandInTitle, labelOf, markOf, secondOf, untitledKey, whenOf, whereOf, type Mark, type PendingChange } from "../today-list";
+import { isHandledMark, isStandInTitle, labelOf, markOf, secondOf, titleAddressOf, untitledKey, whenOf, whereOf, type Mark, type PendingChange } from "../today-list";
 import type { Analysis, Item, Signal } from "../types";
 import { opens } from "./Split";
 import { VerdictMark } from "./ui";
@@ -360,10 +360,10 @@ export function CardLabel({ tone, done, children }: { tone?: Tone; done?: boolea
  * `selected`: the card is open beside the list (a wide screen): a dark frame. `edge`: the thin gold line of "worth a
  * deep dive". A card can have both. `aboutIs` names what the second block holds, for the checks.
  */
-export function ListCard({ href, title, about, aboutIs, meta, label, selected = false, edge = false }: { href: string; title: string; about: ComponentChildren; aboutIs?: string; meta: ComponentChildren; label: ComponentChildren; selected?: boolean; edge?: boolean }) {
+export function ListCard({ href, title, titleIs, about, aboutIs, meta, label, selected = false, edge = false }: { href: string; title: string; titleIs?: string; about: ComponentChildren; aboutIs?: string; meta: ComponentChildren; label: ComponentChildren; selected?: boolean; edge?: boolean }) {
   return (
     <a class="tcard" href={href} draggable={false} data-edge={edge ? "" : undefined} {...opens(href, selected)}>
-      <span class="tcard-title" title={title}>{title}</span>
+      <span class="tcard-title" title={title} data-title={titleIs}>{title}</span>
       <span class="tcard-about" data-second={aboutIs}>{about}</span>
       <span class="tcard-foot">
         <span class="tcard-meta">{meta}</span>
@@ -396,8 +396,10 @@ const TodayCardFace = still(function TodayCardFace({ item, now, act, selected }:
   const about = useStore(meta);
   const rules = about?.shared_rules;
   const mark = markOf(item);
-  // A title that only stands in for one (the host, the kind's name) is said the way a notification says it.
-  const title = (isStandInTitle(item, rules?.content_unavailable) && shared(rules?.notifications[untitledKey(item.kind)])) || item.title;
+  // A title that only stands in for one (the host, the kind's name): a link that waits or could not be read shows its
+  // address there; anything else is said the way a notification says it.
+  const address = titleAddressOf(item, rules?.content_unavailable);
+  const title = address ?? ((isStandInTitle(item, rules?.content_unavailable) && shared(rules?.notifications[untitledKey(item.kind)])) || item.title);
   // The sentence about a video being read is the core's; a core that does not read videos has none, and no such item.
   const video = shared(rules?.video?.reading);
   const second = secondOf(video ? item : { ...item, video_state: null });
@@ -411,6 +413,7 @@ const TodayCardFace = still(function TodayCardFace({ item, now, act, selected }:
     <ListCard
       href={`/item/${item.id}`}
       title={title}
+      titleIs={address ? "address" : undefined}
       about={line2}
       aboutIs={second.is}
       selected={selected}

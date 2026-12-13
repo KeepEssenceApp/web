@@ -2,16 +2,16 @@
 // What counts as a match is decided here, apart from the page, so that the checks can go through every case without a
 // browser.
 //
-// - What is looked through: every word the card shows of the item's own. Line 1, the title as the card shows it: the
-//   item's own, or, where that only stands in for one, the words the card says in its place ("A page you saved").
-//   Line 2's site, and the host of the address. Line 3: the analysis's summary, or, where the card shows the address
-//   in its place, the whole address as it stands there (no scheme). The list carries no body, so a word that is only
-//   in the body is not found; an address the card does not show is found by its host alone.
+// - What is looked through: every word the card shows of the item's own, and the item's address. Line 1, the title as
+//   the card shows it: the item's own, or, where that only stands in for one, what the card puts in its place (the
+//   address, or words such as "A page you saved"). Line 2's site. The whole address (no scheme), whether the card
+//   shows it at this moment or not. Line 3: the analysis's summary. The list carries no body, so a word that is only
+//   in the body is not found.
 // - Case does not count; spaces before and after are dropped; words with a space between them must all be there, in
 //   any of those; Chinese is matched as the run of characters typed. Full and half width, and traditional and
 //   simplified, are not brought together.
 // - The order is the list's own: what is sifted out is left out, nothing moves.
-import { hostOf, isStandInTitle, secondOf } from "./today-list";
+import { addressOf, hostOf, isStandInTitle, secondOf, titleAddressOf } from "./today-list";
 import type { Item, ItemKind, LangText } from "./types";
 
 type Sifted = Pick<Item, "title" | "kind" | "site" | "url" | "analysis" | "content_unavailable" | "video_state" | "signal" | "in_queue" | "working">;
@@ -36,22 +36,24 @@ export const termsOf = (typed: string): string[] => typed.toLowerCase().split(/\
 // pressed looks through the same text.
 const texts = new WeakMap<object, { words: CardWords | undefined; text: string }>();
 
-/** Line 1 as the card shows it: the item's title, or the words that stand in its place. */
+/** Line 1 as the card shows it: the item's title, or what stands in its place (the address, or the card's words). */
 export const shownTitleOf = (i: Sifted, words?: CardWords): string =>
-  (isStandInTitle(i, words?.unavailable) && words?.untitled?.[i.kind]) || (i.title ?? "");
+  titleAddressOf(i, words?.unavailable) ?? ((isStandInTitle(i, words?.unavailable) && words?.untitled?.[i.kind]) || (i.title ?? ""));
 
 /**
- * Everything of an item that is looked through, in one text. Line 3 counts as the card shows it: the summary, or the
- * address where the card shows that; an item labelled "couldn't analyse" has an analysis that says only that, and it
+ * Everything of an item that is looked through, in one text: line 1 as the card shows it, the site, the address, and
+ * the summary where the card shows one. An item labelled "couldn't analyse" has an analysis that says only that, and it
  * is not looked through.
  */
 export function searchTextOf(i: Sifted, words?: CardWords): string {
   const kept = texts.get(i);
   if (kept && kept.words === words) return kept.text;
   const second = secondOf(words?.video ? i : { ...i, video_state: null });
-  const line3 = second.is === "summary" || second.is === "address" ? second.text : "";
+  const line3 = second.is === "summary" ? second.text : "";
   // A line break between them: words typed with a space between them never match across two of them as one.
-  const text = [shownTitleOf(i, words), i.site ?? "", hostOf(i.url), line3].join("\n").toLowerCase();
+  // The address is looked through whole, whether the card shows it at this moment or not: a card that showed it while
+  // the item waited is still found by it once the analysis has taken its place.
+  const text = [shownTitleOf(i, words), i.site ?? "", hostOf(i.url), i.url ? addressOf(i.url) : "", line3].join("\n").toLowerCase();
   texts.set(i, { words, text });
   return text;
 }
