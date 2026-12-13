@@ -314,10 +314,11 @@ SECRET_LIKE_READ = (
 )
 
 
-def secret_patterns(contract=CONTRACT):
-    """The contract's `secret_like` rule as two patterns for Match Text: one for a text of any length, one
-    for a text of at most `max_length_checked` characters. The yaml is read as far as this rule needs.
-    ValueError when the patterns are not the ones this builder was last read against (SECRET_LIKE_READ)."""
+def secret_rules(contract=CONTRACT):
+    """The contract's `secret_like` patterns one by one, in the contract's order, each as Match Text takes it
+    (`body`, not yet in a group of its own; `i` and `any_length` as the contract says), and the contract's
+    `max_length_checked`. The yaml is read as far as this rule needs. ValueError when the patterns are not
+    the ones this builder was last read against (SECRET_LIKE_READ)."""
     lines = contract.read_text(encoding="utf-8").split("\n")
     start = next(i for i, line in enumerate(lines) if line == "  secret_like:")
     end = next(i for i in range(start + 1, len(lines)) if re.match(r"  \S", lines[i]))
@@ -356,9 +357,21 @@ def secret_patterns(contract=CONTRACT):
             if not body.startswith(r"\A"):
                 raise ValueError("the contract's single_dense_string no longer starts at the text's start: read it again before building")
             body = rf"\A(?=[\x21-\x7e]+\z)(?!(?i:[^@]+@{HOST})\z)(?!(?i:{HOST}(?::[0-9]{{1,5}})?(?:[/?#].*)?)\z)" + body[2:]
-        return f"(?i:{body})" if rule["i"] else f"(?:{body})"
+        return body
 
-    anywhere = "|".join(icu(rule) for rule in rules if rule["any_length"])
+    return limit, [{"name": rule["name"], "body": icu(rule), "i": rule["i"], "any_length": rule["any_length"]} for rule in rules]
+
+
+def grouped(rule):
+    """One of secret_rules()'s patterns in a group of its own, so that it can stand beside others."""
+    return f"(?i:{rule['body']})" if rule["i"] else f"(?:{rule['body']})"
+
+
+def secret_patterns(contract=CONTRACT):
+    """The contract's `secret_like` rule as two patterns for Match Text: one for a text of any length, one
+    for a text of at most `max_length_checked` characters. ValueError as secret_rules() raises it."""
+    limit, rules = secret_rules(contract)
+    anywhere = "|".join(grouped(rule) for rule in rules if rule["any_length"])
     # The contract's own since spec#44 (KE v2 cto, 2026-12-07, final), asked of a text of at most
     # `max_length_checked` characters. Nothing but 4 to 6 digits, one blank or hyphen at most between them
     # (482913, 482 913, 482-913); seven and more are saved: a date, a telephone number, an order number. A
@@ -366,7 +379,7 @@ def secret_patterns(contract=CONTRACT):
     # either width, =) and four or more visible ASCII characters: 「密码：hunter2!abc」,
     # 「我的WiFi密码是Abc12345」, 「您的验证码为 1234」; not 「密码学很有趣」, 「输入密码后按 Enter」.
     # Two, as a text message writes it: 验证码 and 4 to 8 digits: 「【某某银行】验证码482913，5分钟内有效」.
-    short = "|".join(icu(rule) for rule in rules if not rule["any_length"])
+    short = "|".join(grouped(rule) for rule in rules if not rule["any_length"])
     return anywhere, rf"(?s)\A(?=.{{1,{limit}}}\z)(?:.*?(?:{short}))", [rule["name"] for rule in rules]
 
 
