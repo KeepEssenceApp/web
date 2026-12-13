@@ -49,7 +49,8 @@ test.describe("on an iPhone, the site says `way: paste`", () => {
     await copy.click();
     await expect(part.getByTestId("install-code-copied")).toHaveText(zh["install.code_copied"]);
     const code = await clipboard(page);
-    expect(code).toMatch(/^kd_[A-Za-z0-9_-]{20,}$/);
+    // Exactly what the shortcut takes (KE coder@ms): `kd_` and 32 to 64 letters, digits, `_`, `-`; nothing before or after it.
+    expect(code).toMatch(/^kd_[A-Za-z0-9_-]{32,64}$/);
     // Not this browser's own credential, and a device that may only save.
     expect(code).not.toBe(await credentialOf(page));
     const me = await (await page.request.get("/v1/devices/me", { headers: { Authorization: `Bearer ${code}` } })).json();

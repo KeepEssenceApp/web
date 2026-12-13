@@ -7,7 +7,8 @@ const core = vi.hoisted(() => ({
   user: "u1",
   calls: [] as string[],
   made: 0,
-  approve: null as null | (() => never),
+  tier: "save",
+  approve: null as null | (() => unknown),
   poll: null as null | (() => unknown),
 }));
 
@@ -25,13 +26,13 @@ vi.mock("../src/api", () => {
       return { code: `C${core.made}`, poll_secret: `p${core.made}`, expires_at: "", approve_url: "" };
     },
     approveCode: async (code: string, tier: string) => {
-      core.calls.push(`approve ${code} ${tier}`);
-      core.approve?.();
+      core.calls.push(`approve ${code} ${tier} as ${core.user}`);
+      await core.approve?.();
     },
     pollCode: async (code: string, secret: string) => {
       core.calls.push(`poll ${code} ${secret}`);
       if (core.poll) return core.poll();
-      return { status: "approved", grant: { credential: `kd_${code}` } };
+      return { status: "approved", grant: { credential: `kd_${code}`, device: { tier: core.tier } } };
     },
   };
   return { ApiError, api };
@@ -45,6 +46,7 @@ beforeEach(() => {
   core.user = "u1";
   core.calls = [];
   core.made = 0;
+  core.tier = "save";
   core.approve = null;
   core.poll = null;
 });
@@ -53,7 +55,7 @@ describe("the save code", () => {
   it("asks for a code as a shortcut that only saves, allows it as save, and collects what was granted with the poll secret", async () => {
     expect(heldSaveCode()).toBeNull();
     expect(await saveCode("iPhone")).toBe("kd_C1");
-    expect(core.calls).toEqual(["new iPhone", "approve C1 save", "poll C1 p1"]);
+    expect(core.calls).toEqual(["new iPhone", "approve C1 save as u1", "poll C1 p1"]);
     expect(heldSaveCode()).toBe("kd_C1");
   });
 
@@ -83,7 +85,7 @@ describe("the save code", () => {
     expect(heldSaveCode()).toBeNull();
     core.approve = null;
     expect(await saveCode("iPhone")).toBe("kd_C2");
-    expect(core.calls).toEqual(["new iPhone", "approve C1 save", "new iPhone", "approve C2 save", "poll C2 p2"]);
+    expect(core.calls).toEqual(["new iPhone", "approve C1 save as u1", "new iPhone", "approve C2 save as u1", "poll C2 p2"]);
   });
 
   it("the grant's answer was lost on the way: the next asking collects from the same code first, and makes a new one only when that one is over", async () => {
@@ -113,11 +115,107 @@ describe("the save code", () => {
     };
     await expect(saveCode("iPhone")).rejects.toMatchObject({ status: 0 });
     expect(await saveCode("iPhone")).toBe("kd_C3");
-    expect(core.calls).toEqual(["new iPhone", "approve C2 save", "poll C2 p2", "poll C2 p2", "new iPhone", "approve C3 save", "poll C3 p3"]);
+    expect(core.calls).toEqual(["new iPhone", "approve C2 save as u1", "poll C2 p2", "poll C2 p2", "new iPhone", "approve C3 save as u1", "poll C3 p3"]);
   });
 
   it("allowed but nothing granted in the answer: not a code, and it fails as a request with no answer does", async () => {
     core.poll = () => ({ status: "pending" });
+    await expect(saveCode("iPhone")).rejects.toMatchObject({ status: 0 });
+    expect(heldSaveCode()).toBeNull();
+  });
+  // Found by Ke 复核 reading web#289 (c7671678517): there `u2` was handed `kd_C1`.
+  it("the account changed on the page while an asking was on its way: the next account is not handed that asking's code, its own is made in its own name, and the first one's is not kept", async () => {
+    // Allowing hangs: the first account's asking is on its way.
+    let go = () => {};
+    core.approve = () => new Promise<void>((r) => (go = r));
+    const first = saveCode("iPhone").then((code) => code, (err) => err);
+    await vi.waitFor(() => expect(core.calls).toEqual(["new iPhone", "approve C1 save as u1"]));
+    // Signed out and another in, on the same page, which presses the button.
+    core.user = "u2";
+    core.approve = null;
+    expect(await saveCode("iPhone")).toBe("kd_C2");
+    expect(core.calls).toEqual(["new iPhone", "approve C1 save as u1", "new iPhone", "approve C2 save as u2", "poll C2 p2"]);
+    expect(heldSaveCode()).toBe("kd_C2");
+    // The first asking is answered after all: it gives nothing, collects nothing and changes nothing.
+    go();
+    expect(await first).toMatchObject({ status: 0 });
+    expect(core.calls.some((c) => c.startsWith("poll C1"))).toBe(false);
+    expect(await saveCode("iPhone")).toBe("kd_C2");
+    expect(core.made).toBe(2);
+    core.user = "u1";
+    expect(heldSaveCode()).toBeNull();
+  });
+
+  it("the account changed before the code was allowed: it is not allowed in the other account's name", async () => {
+    const first = saveCode("iPhone").then((code) => code, (err) => err);
+    // The code has been asked for and is not answered yet.
+    expect(core.calls).toEqual(["new iPhone"]);
+    core.user = "u2";
+    expect(await first).toMatchObject({ status: 0 });
+    expect(core.calls).toEqual(["new iPhone"]);
+    expect(heldSaveCode()).toBeNull();
+    core.user = "u1";
+    expect(heldSaveCode()).toBeNull();
+  });
+
+  it("the first account comes back while its asking is still on its way: the answer of the older asking is not kept over the newer one's", async () => {
+    let go = () => {};
+    core.approve = () => new Promise<void>((r) => (go = r));
+    const first = saveCode("iPhone").then((code) => code, (err) => err);
+    await vi.waitFor(() => expect(core.calls.length).toBe(2));
+    core.approve = null;
+    core.user = "u2";
+    await saveCode("iPhone");
+    core.user = "u1";
+    expect(await saveCode("iPhone")).toBe("kd_C3");
+    go();
+    expect(await first).toMatchObject({ status: 0 });
+    expect(heldSaveCode()).toBe("kd_C3");
+  });
+
+  // Asked for by Ke 复核 reading web#294 (c7671998935): the two looks after a collecting, each with a case of its own.
+  it("the account changed while the grant was being collected: the first account's code is not kept and not given, and the next account's own stays", async () => {
+    // Collecting hangs: the code is made and allowed in the first account's name.
+    let go = () => {};
+    core.poll = () => new Promise((r) => (go = () => r({ status: "approved", grant: { credential: "kd_C1", device: { tier: "save" } } })));
+    const first = saveCode("iPhone").then((code) => code, (err) => err);
+    await vi.waitFor(() => expect(core.calls).toEqual(["new iPhone", "approve C1 save as u1", "poll C1 p1"]));
+    core.user = "u2";
+    core.poll = null;
+    expect(await saveCode("iPhone")).toBe("kd_C2");
+    // The first account's grant arrives after all.
+    go();
+    expect(await first).toMatchObject({ status: 0 });
+    expect(heldSaveCode()).toBe("kd_C2");
+    core.user = "u1";
+    expect(heldSaveCode()).toBeNull();
+  });
+
+  it("the account changed while an earlier code was being collected again: the first account's code is not kept and not given, and the next account's own stays", async () => {
+    // The first try is cut off after the code was allowed: it is left to be collected.
+    core.poll = () => {
+      throw new ApiError(0, "offline", "");
+    };
+    await expect(saveCode("iPhone")).rejects.toMatchObject({ status: 0 });
+    // Pressed again: the same code is collected, and that hangs.
+    let go = () => {};
+    core.poll = () => new Promise((r) => (go = () => r({ status: "approved", grant: { credential: "kd_C1", device: { tier: "save" } } })));
+    const again = saveCode("iPhone").then((code) => code, (err) => err);
+    await vi.waitFor(() => expect(core.calls).toEqual(["new iPhone", "approve C1 save as u1", "poll C1 p1", "poll C1 p1"]));
+    core.user = "u2";
+    core.poll = null;
+    expect(await saveCode("iPhone")).toBe("kd_C2");
+    go();
+    expect(await again).toMatchObject({ status: 0 });
+    // Nothing more was made or allowed in the first account's name after it left.
+    expect(core.calls).toEqual(["new iPhone", "approve C1 save as u1", "poll C1 p1", "poll C1 p1", "new iPhone", "approve C2 save as u2", "poll C2 p2"]);
+    expect(heldSaveCode()).toBe("kd_C2");
+    core.user = "u1";
+    expect(heldSaveCode()).toBeNull();
+  });
+
+  it("what was granted is more than saving: it is not a code", async () => {
+    core.tier = "manage";
     await expect(saveCode("iPhone")).rejects.toMatchObject({ status: 0 });
     expect(heldSaveCode()).toBeNull();
   });

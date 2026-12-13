@@ -14,7 +14,9 @@ import { session } from "./session";
 let held: { user: string; code: string } | null = null;
 /** A device code that was made and perhaps allowed, whose grant has not been collected: asked for again before a new one is made. */
 let open: { user: string; code: string; poll_secret: string } | null = null;
-let coming: Promise<string> | null = null;
+/** One asking that is on its way, and whose it is: an account is only ever handed the answer to its own asking. */
+interface Asking { user: string; done: Promise<string> }
+let coming: Asking | null = null;
 
 const owner = () => session.get().user?.id ?? "";
 
@@ -23,39 +25,54 @@ export function heldSaveCode(): string | null {
   return held && held.user === owner() ? held.code : null;
 }
 
+/** What the core granted, when it is a code for saving only; else null. The core grants no more than was asked: this is one more look. */
 async function collect(code: string, poll_secret: string): Promise<string | null> {
   const got = await api.pollCode(code, poll_secret);
-  return got.status === "approved" && got.grant ? got.grant.credential : null;
+  if (got.status !== "approved" || !got.grant) return null;
+  return got.grant.device.tier === "save" ? got.grant.credential : null;
 }
 
-async function issue(name: string): Promise<string> {
-  const user = owner();
+/** The account changed on this page while an asking was on its way: that asking gives nothing and keeps nothing. */
+const left = () => new ApiError(0, "offline", "");
+
+async function issue(name: string, mine: Asking): Promise<string> {
+  const user = mine.user;
+  // Looked at after every wait: is the account still the one that asked, and is this still the asking the page goes
+  // by? If not, nothing is allowed in the other account's name, nothing is kept, and nothing is given.
+  const still = () => owner() === user && coming === mine;
   // An earlier try was cut off after the code was allowed: what was granted is collected, not made a second time.
   if (open && open.user === user) {
     const { code, poll_secret } = open;
     try {
       const got = await collect(code, poll_secret);
-      if (got) {
+      if (got && still()) {
         open = null;
         held = { user, code: got };
         return got;
       }
     } catch (err) {
+      if (!still()) throw left();
       // No answer: it may still be collected at the next try. Any answer of the core's: that code is over.
       if (err instanceof ApiError && err.status === 0) throw err;
       open = null;
     }
+    if (!still()) throw left();
   }
   const made = await api.newShortcutCode(name);
+  // Allowing is done with the credential of whoever is signed in at that moment: it is not sent for another account.
+  if (!still()) throw left();
   open = { user, code: made.code, poll_secret: made.poll_secret };
   try {
     await api.approveCode(made.code, "save");
   } catch (err) {
+    if (!still()) throw left();
     // Refused by the core: nothing was made. With no answer it is not known, and the next try asks.
     if (err instanceof ApiError && err.status !== 0) open = null;
     throw err;
   }
+  if (!still()) throw left();
   const got = await collect(made.code, made.poll_secret);
+  if (!still()) throw left();
   if (!got) throw new ApiError(0, "offline", "");
   open = null;
   held = { user, code: got };
@@ -64,13 +81,20 @@ async function issue(name: string): Promise<string> {
 
 /**
  * The save code for the account signed in: the one this page holds, else a new one. `name` is what the new device is
- * called in the account's list of devices. Two presses at once are one request.
+ * called in the account's list of devices. Two presses at once are one request when they are the same account's: an
+ * asking that another account began on this page is not shared, and its answer is not kept.
  */
 export function saveCode(name: string): Promise<string> {
   const have = heldSaveCode();
   if (have) return Promise.resolve(have);
-  coming ??= issue(name).finally(() => void (coming = null));
-  return coming;
+  const user = owner();
+  if (coming && coming.user === user) return coming.done;
+  const mine: Asking = { user, done: Promise.resolve("") };
+  coming = mine;
+  mine.done = issue(name, mine).finally(() => {
+    if (coming === mine) coming = null;
+  });
+  return mine.done;
 }
 
 /**
