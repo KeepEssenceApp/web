@@ -14,5 +14,15 @@ user agent. Real devices were not looked at.
 4-paste-wait-*       the sentence about the system's Paste with the gold ring: iPhone, iPad, and an iPod touch
                      (no device is named)
 5-settings-foot      the three rows at the foot of the settings
-5-getting-started-phone  Getting started's first step on a phone
+5-getting-started-phone  Getting started's first step on a phone (taken again on head 16513c8, see below)
 6-signed-out-a/b     a notice up on the account page; signed out: the sign-in page has none
+
+
+Added 2026-12-14 on head 16513c80f8f5f1d6e99ee3bf295b9a4cad14691c, after the words of KE v2 用户体验 in web#318 c7679009817 (same Mac, same
+Chromium, fake core, 390 x 844, an empty stand-in for the clipboard). The other pictures are as they were taken on
+0b86590; of those, the notices of a save still show the button's old Chinese word 另写一段, which is 写一段 now.
+
+5-getting-started-phone            taken again: the first step now tells of "Choose files" in the layer
+5-getting-started-phone-ways       new: the same page lower down, the ways to save ("on this page" as a phone
+                                   says it, and the iPhone's sentence)
+5-write-layer-phone-choose-files   new: the layer that "Write something" opens on a phone, with "Choose files"
