@@ -60,9 +60,14 @@ export async function swipe(page: Page, selector: string, dx: number) {
  * and with nothing there it says so and offers "写一段", which opens the layer.
  *
  * So that the "+" never asks the machine this runs on for its clipboard, a stand-in with nothing on it is put in its
- * place in the open document first, it is checked to be there before anything is pressed, and it is taken away again
+ * place in the open document first, it is checked to be there before anything is pressed and again once the press
+ * has been taken (a page that had changed in between would have its own clipboard back), and it is taken away again
  * once the layer is open. A case that presses the "+" itself is another matter: its file names the clipboard and is
- * left out on a Mac (tests/e2e-clipboard.test.ts).
+ * left out on a Mac.
+ *
+ * tests/e2e-clipboard.test.ts lets four lines of this function through, word for word and one after the other: the
+ * stand-in put, seen, the press, seen again. Nothing may be put between them, and every other line here is held to
+ * the rule the other shared files are held to. Change those four lines and that test has to be changed with them.
  */
 export async function openInbox(page: Page) {
   const sheet = page.getByTestId("inbox-sheet");
@@ -75,6 +80,7 @@ export async function openInbox(page: Page) {
     await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { standIn: true, read: async () => [], readText: async () => "" } }));
     expect(await page.evaluate(() => (navigator.clipboard as unknown as { standIn?: boolean }).standIn)).toBe(true);
     await plus.click();
+    expect(await page.evaluate(() => (navigator.clipboard as unknown as { standIn?: boolean }).standIn)).toBe(true);
     await page.getByTestId("said-write").click();
     await expect(sheet).toBeVisible();
     // The navigator's own is on its prototype: taking the stand-in off the object gives it back.
