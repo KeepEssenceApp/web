@@ -191,7 +191,8 @@ export function App() {
         </Shell>
       );
     } else {
-      const item = page === "item" ? seg[1] : undefined;
+      // `/?item=…` is the address of the card that comes up on a phone (web#284): here the item is beside the list.
+      const item = page === "item" ? seg[1] : (query.get("item") ?? undefined);
       body = (
         <Shell current="today">
           <Split
@@ -210,7 +211,7 @@ export function App() {
   // The same address on a narrow screen: the item as its page, with Notes as the way back.
   else if (page === "notes" && query.get("item")) body = <Shell current="notes"><ItemPage key={query.get("item")!} id={query.get("item")!} back="/notes" /></Shell>;
   else if (page === "notes") body = <Shell current="notes"><NotesPage /></Shell>;
-  else body = <Shell current="today"><Today /></Shell>;
+  else body = <Shell current="today"><Today open={query.get("item") ?? undefined} /></Shell>;
 
   return (
     <div class="app" key={lang} onClick={onLinkClick}>

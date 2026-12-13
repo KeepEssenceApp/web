@@ -3,7 +3,7 @@
 // with each: a marked card stays where it stands and says the mark. Nothing on the list is a button: the three actions
 // and the way back are on the item a card opens (beside the list on a wide screen, a page of its own on a phone).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, openInbox } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, openInbox, pressCard } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -21,7 +21,7 @@ const listHead = (page: Page) => page.getByTestId("today-list-head");
 const order = (page: Page) => page.locator(".page.today li.today-row").evaluateAll((els) => els.map((e) => e.getAttribute("data-item")));
 /** Presses a card: the item opens (beside the list on a wide screen, as its own page on a phone). Gives the open item. */
 async function open(page: Page, id: string) {
-  await row(page, id).locator("a.tcard").click();
+  await pressCard(page, row(page, id).locator("a.tcard"));
   await expect(page).toHaveURL(new RegExp(`/item/${id}$`));
   return page.locator(`[data-open-item="${id}"]`);
 }
@@ -89,20 +89,20 @@ test("QA #8: the item page always shows the current state, the way back and the 
   const state = page.getByTestId("item-state");
   const actions = page.locator("article .actions button");
   await expect(state).toHaveCount(0);
-  await expect(actions).toHaveText(["深挖", "不感兴趣", "看过了"]);
+  await expect(actions).toHaveText(["不感兴趣", "看过了", "深挖"]);
 
   await actions.filter({ hasText: "看过了" }).click();
   await expect(state).toContainText("看过了");
-  await expect(actions).toHaveText(["深挖", "不感兴趣"]);
+  await expect(actions).toHaveText(["不感兴趣", "深挖"]);
   // It can be changed from here.
   await actions.filter({ hasText: "不感兴趣" }).click();
   await expect(state).toContainText("不感兴趣");
-  await expect(actions).toHaveText(["深挖", "看过了"]);
+  await expect(actions).toHaveText(["看过了", "深挖"]);
   await page.reload();
   await expect(state).toContainText("不感兴趣");
   await state.getByRole("button", { name: "挽回" }).click();
   await expect(state).toHaveCount(0);
-  await expect(actions).toHaveText(["深挖", "不感兴趣", "看过了"]);
+  await expect(actions).toHaveText(["不感兴趣", "看过了", "深挖"]);
 
   // The deep-dive queue is a state too, with its own way back.
   await actions.filter({ hasText: "深挖" }).click();
@@ -293,7 +293,7 @@ test("QA #12: a verdict action shows and says its result at once, and is taken b
   // web#245: the action is pressed on the item the card opens; the item shows the new state at once, and so does
   // the card beside it on a wide screen (before, the card left the list at once).
   let item = await open(page, "it_know");
-  await expect(item.locator(".actions button")).toHaveText(["深挖", "不感兴趣", "看过了"]);
+  await expect(item.locator(".actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
   await request.post("/__test/delay", { data: { ms: 1500 } });
   const answered = page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/items/it_know/signal");
   await item.locator(".actions button", { hasText: "看过了" }).click();
@@ -312,7 +312,7 @@ test("QA #12: a verdict action shows and says its result at once, and is taken b
   await expect(page.locator(".said.bad")).toBeVisible();
   // Taken back: the item has no state again and all three actions, and its card says its verdict as before.
   await expect(item.getByTestId("item-state")).toHaveCount(0);
-  await expect(item.locator(".actions button")).toHaveText(["深挖", "不感兴趣", "看过了"]);
+  await expect(item.locator(".actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
   await page.goto("/");
   await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "skippable");
   await expect(row(page, "it_skip")).not.toHaveAttribute("data-handled", "");

@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 export const FAKE = !process.env.BASE_URL || process.env.FAKE === "1";
 export const EMAIL = process.env.LOGIN_EMAIL ?? "reader@example.com";
@@ -79,3 +79,16 @@ export const publishedAs = (page: Page, change: Record<string, unknown> = {}) =>
     const { way: _way, ...rest } = (await res.json()) as Record<string, unknown>;
     await route.fulfill({ response: res, json: { ...rest, ...change } });
   });
+
+/**
+ * Presses a card of Today and gets to the item's whole page. On a phone the card first brings the item's
+ * sheet up over the list (web#284), and the sheet's last row leads on to the whole page; on a wider screen
+ * the card opens the item itself.
+ */
+export async function pressCard(page: Page, card: Locator, how: "click" | "tap" = "click") {
+  await card[how]();
+  if ((page.viewportSize()?.width ?? 1280) > 760) return;
+  const whole = page.getByTestId("item-sheet-full");
+  await expect(whole).toBeVisible();
+  await whole[how]();
+}

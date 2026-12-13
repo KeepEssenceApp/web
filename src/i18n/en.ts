@@ -156,6 +156,8 @@ export const en: Record<keyof typeof zh, string> = {
   "kind.image": "Image",
   "kind.file": "File",
 
+  "sheet.full": "Key facts, original and chat ›",
+  "action.open_page": "View original",
   "field.summary": "Summary",
   "field.key_fact": "Key fact",
   "field.points": "Key points",

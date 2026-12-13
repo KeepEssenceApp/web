@@ -3,7 +3,7 @@
 // Since web#245 Today is one list of like cards (`li.today-row` > `a.tcard`), newest saved first: the whole card is the
 // link that opens the item, nothing on the list is a button, and the three actions are on the item (the panel here).
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, state, openInbox, swipe } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, state, openInbox, swipe, pressCard } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -54,7 +54,7 @@ test.describe("QA #17 at 1440 × 900", () => {
     await expect(list(page).getByTestId("inbox-open")).toBeVisible();
     await expect(row(page, "it_know")).toBeVisible();
     // The same content and controls as the item page.
-    await expect(panel(page).locator(".actions button")).toHaveText(["深挖", "不感兴趣", "看过了"]);
+    await expect(panel(page).locator(".actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
     await expect(panel(page).getByTestId("kept-for")).toHaveValue("30");
     await expect(panel(page).getByTestId("analysed-by")).toBeVisible();
     await expect(panel(page).getByRole("button", { name: "删除" })).toBeVisible();
@@ -509,7 +509,7 @@ test.describe("QA #19: titles", () => {
     expect(clip).toEqual({ nowrap: true, overflow: "hidden", ellipsis: "ellipsis", cut: true, lines: 1 });
 
     // On the item: the full title, wrapped, never clipped.
-    await title.click();
+    await pressCard(page, title);
     await expect(page).toHaveURL(new RegExp(`/item/${id}$`));
     const heading = page.locator("h1.item-title");
     await expect(heading).toContainText(LONG);
@@ -535,7 +535,7 @@ test.describe("QA #19: titles", () => {
     await expect(page.locator(".said")).toHaveText("已存入。");
     const saved = page.locator(".page.today li.today-row", { hasText: "Mixed language test" });
     await expect(saved.locator(".tcard-title")).toHaveText("Mixed language test 混合语言测试 — Please review the Q3 report 第三季度报告 before Friday…");
-    await saved.locator("a.tcard").click();
+    await pressCard(page, saved.locator("a.tcard"));
     await expect(page.locator("h1.item-title")).toContainText("before Friday…");
     // Nothing is lost: the whole text is under Original.
     await expect(page.locator(".original-body")).toHaveText(text);
@@ -559,7 +559,7 @@ test("QA #20: an analysis the assistant gave up on says so in its own words", as
   await page.reload();
   await expect(row(page, "it_triaged")).toHaveAttribute("data-mark", "unreadable");
   await expect(row(page, "it_triaged").getByTestId("mark")).toHaveText("没能解读");
-  await link(page, "it_triaged").click();
+  await pressCard(page, link(page, "it_triaged"));
   await expect(page).toHaveURL(/\/item\/it_triaged$/);
   const reading = page.locator("section.read");
   await expect(reading.locator(".summary")).toHaveText("内容读不出来");

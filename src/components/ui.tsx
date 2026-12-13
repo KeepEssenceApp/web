@@ -74,16 +74,35 @@ export function KindIcon({ kind }: { kind: ItemKind }) {
   );
 }
 
+/** How far down a bottom card is pulled before letting go closes it. */
+const PULL_SHUT = 80;
+
 /**
  * A dialog, centred on wide screens. On a phone it is one of the two layers of web#280:
  * - nothing is typed in it (a confirmation, details, a choice): a card that comes up from the bottom, its handle on
  *   top (pressed, it closes), its title in the middle;
  * - `typing`: something is typed in it: a layer that comes down from the top and stays in the upper part of the
  *   screen, its handle at the bottom, so that the keyboard does not cover it and does not move the page.
+ *
+ * `under`: what stands under the title and stays there. `foot`: what stays at the bottom of the card (its buttons); with
+ * a foot, only what is between the head and the foot scrolls when the card is as high as it may be.
  */
-export function Sheet({ title, onClose, children, wide, typing }: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean; typing?: boolean }) {
+export function Sheet({ title, onClose, children, wide, typing, under, foot, testid }: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean; typing?: boolean; under?: ComponentChildren; foot?: ComponentChildren; testid?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const phone = useMedia(PHONE);
+  // A bottom card is pulled down to close it (web#284): it follows the finger, and let go more than `PULL_SHUT` px
+  // down it closes; let go sooner, it goes back. Only a pull that starts where nothing inside can be scrolled up any
+  // more, and that goes more down than across.
+  const pull = useRef<{ x: number; y: number; on: boolean | null } | null>(null);
+  const [down, setDown] = useState(0);
+  const pulled = useRef(0);
+  const pulls = phone && !typing;
+  const letGo = (shut: boolean) => {
+    pull.current = null;
+    pulled.current = 0;
+    setDown(0);
+    if (shut) onClose();
+  };
   const vv = useVisualViewport(!!typing && phone);
   // The layer comes down where a notice stands: one said before it opened would lie over its head.
   useEffect(() => {
@@ -101,7 +120,45 @@ export function Sheet({ title, onClose, children, wide, typing }: { title: strin
   }, []);
   return (
     <div class="scrim" onClick={(ev) => ev.target === ev.currentTarget && onClose()}>
-      <div class={`sheet${wide ? " wide" : ""}${typing ? " toplayer" : ""}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref} style={typing && phone ? viewportVars(vv) : undefined}>
+      <div
+        class={`sheet${wide ? " wide" : ""}${typing ? " toplayer" : ""}${foot ? " ends" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
+        ref={ref}
+        data-testid={testid}
+        style={typing && phone ? viewportVars(vv) : down ? { translate: `0 ${down}px`, transition: "none" } : undefined}
+        onTouchStart={
+          pulls
+            ? (ev) => {
+                const p = ev.touches[0];
+                // Inside something that is scrolled down, the finger scrolls it back up first.
+                let el = ev.target as HTMLElement | null;
+                for (; el && el !== ev.currentTarget; el = el.parentElement) if (el.scrollTop > 0) return;
+                if (ev.currentTarget.scrollTop > 0) return;
+                pull.current = { x: p.clientX, y: p.clientY, on: null };
+              }
+            : undefined
+        }
+        onTouchMove={
+          pulls
+            ? (ev) => {
+                const s = pull.current;
+                if (!s) return;
+                const p = ev.touches[0];
+                const dy = p.clientY - s.y;
+                const dx = p.clientX - s.x;
+                if (s.on === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) s.on = dy > 0 && Math.abs(dy) > Math.abs(dx);
+                if (!s.on) return;
+                pulled.current = Math.max(0, dy);
+                setDown(pulled.current);
+              }
+            : undefined
+        }
+        onTouchEnd={pulls ? () => letGo(pulled.current > PULL_SHUT) : undefined}
+        onTouchCancel={pulls ? () => letGo(false) : undefined}
+      >
         {/* Shown on a phone only, where it is the way to close a bottom card; the words "Close" are the way elsewhere. */}
         {!typing && <button class="sheet-handle" type="button" aria-label={t("common.close")} data-testid="sheet-handle" onClick={onClose} />}
         <div class="sheet-head">
@@ -110,7 +167,10 @@ export function Sheet({ title, onClose, children, wide, typing }: { title: strin
             {t("common.close")}
           </button>
         </div>
-        {children}
+        {under}
+        {/* With a foot the card has three parts: the head and the foot stay, what is between them scrolls. */}
+        {foot ? <div class="sheet-body">{children}</div> : children}
+        {foot && <div class="sheet-foot">{foot}</div>}
         {typing && <div class="sheet-handle" aria-hidden="true" />}
       </div>
     </div>

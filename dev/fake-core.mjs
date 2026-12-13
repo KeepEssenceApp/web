@@ -1193,7 +1193,7 @@ on("POST", "/__test/today-items", null, (c) => {
     const id = b.id ?? rid("it", 6), kind = b.kind ?? "link", age = Number(b.age_ms ?? 0);
     const an = !b.analysis ? null : b.analysis.unavailable
       ? { unavailable: true, summary: SHARED_RULES.content_unavailable[S.user.lang] ?? SHARED_RULES.content_unavailable.zh, assistant: said, created_at: ago(Math.max(0, age - 60e3)) }
-      : analysis(a, b.analysis.summary ?? "编的一句概述。", "文章 · 约 1000 字", ["第一条要点。"], b.analysis.verdict === null ? undefined : b.analysis.verdict ?? "good_to_know", null, Math.max(0, age - 60e3));
+      : analysis(a, b.analysis.summary ?? "编的一句概述。", "文章 · 约 1000 字", b.analysis.points ?? ["第一条要点。"], b.analysis.verdict === null ? undefined : b.analysis.verdict ?? "good_to_know", null, Math.max(0, age - 60e3));
     S.items.set(id, { id, kind, title: b.title ?? "", site: b.site !== undefined ? b.site : b.url ? hostOf(b.url) : null, url: b.url ?? null, created_at: ago(age), stage: b.stage ?? (an ? "analysed" : "triaged"),
       content_unavailable: !!b.content_unavailable, video_state: b.video_state ?? null, dispatch_to: said, expiry_days: b.expiry_days ?? 30, pinned: !!b.pinned, signal: b.signal ?? null, analysis: an, working: !!b.working,
       body: kind === "text" ? (b.body ?? b.title ?? "") : null, asset_id: null, digest_day: null, source: "web" });

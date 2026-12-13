@@ -87,6 +87,32 @@ export function backToToday(ev: MouseEvent) {
   history.back();
 }
 
+/**
+ * The card that comes up for an item on a phone (web#284) has an entry of its own, at `/?item=…`, so that the phone's
+ * back closes it. Made by pressing a card of Today it says so (`history.state.sheet`), and the entry before it is that
+ * Today, which stays on the page under the card.
+ */
+export const sheetFromToday = (): boolean => {
+  const state: unknown = history.state;
+  return !!state && typeof state === "object" && (state as { sheet?: unknown }).sheet === true;
+};
+
+/** A card of Today is pressed on a phone: the item's card comes up over Today, which stays where it stands. */
+export const openSheet = (id: string) => go(`/?item=${encodeURIComponent(id)}`, false, { sheet: true }, true);
+
+/**
+ * The item's card is closed (pressed outside, pulled down, its handle, a mark made in it). Entered from Today, that is
+ * one entry back, as the phone's back is; however many things close it at once, it goes back once. Entered by its
+ * address, there is no Today before it: the address becomes Today's.
+ */
+export function closeSheet() {
+  if (location.pathname !== "/" || !new URLSearchParams(location.search).has("item")) return;
+  if (!sheetFromToday()) return go("/", true, null, true);
+  if (leaving) return;
+  leaving = true;
+  history.back();
+}
+
 /** How many entries back Today is from this entry of the calendar, when the entry says so. */
 const todayBack = (): number | null => {
   const state: unknown = history.state;
@@ -167,6 +193,9 @@ export function useLeftAsItWas(on: boolean, drawn: boolean, page: RefObject<HTML
     };
     const scrolled = () => keep({ y: window.scrollY });
     const pressed = (ev: MouseEvent) => {
+      // A press while the item's card is up (web#284) is on the card, not on the list under it: the row that brought
+      // the card up stays the one the page is put back by.
+      if (sheetFromToday()) return;
       const row = ev.target instanceof Element ? ev.target.closest<HTMLElement>("[data-open]") : null;
       const href = row && page.current?.contains(row) ? row.dataset.open : undefined;
       keep({ y: window.scrollY, row: row && href ? { href, top: row.getBoundingClientRect().top } : null });
