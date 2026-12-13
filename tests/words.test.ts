@@ -35,34 +35,16 @@ function banned() {
 }
 
 const { zhWords, enWords } = banned();
-// "设置 / settings" is banned as the name of an entry; 助手设置 is the glossary's own term,
-// and the connect guides quote another product's menu ("Settings → Connected Apps").
-// The browser's own settings are not an entry of ours either: the sentences that send the user there to allow
-// notifications again say 浏览器的设置 / browser settings (user experience's words, 2026-12-07), and only that is let through.
-// So is the system's own name for the phone's main screen, written as the system writes it, "Home Screen" (the same day:
-// "add KeepEssence to your Home Screen", as in the system's "Add to Home Screen"); "home" in any other writing is not.
-// Nor is the line that takes the place of such a sentence once the user is back from there with notifications allowed
-// (`notify.one_more`, user experience's words, 2026-12-07, web#187): 设置里已经打开了 / It's on in settings. It speaks of
-// those same settings and names nobody's on purpose. Only these very words are let through: the word list bans
-// 设置 / settings "as the name of an entry" (作入口名), and any other use of the bare word is still caught here.
-// The installed copy on a phone does not say whose settings they are (web#188, user experience's words the same day):
-// 这台设备的设置 / this device's settings. The device's own settings are not an entry of ours either.
-const entryOnly = new Set(["设置", "settings"]);
-const notOurs = (text: string) =>
-  text
-    .replace(/助手设置/g, "")
-    .replace(/浏览器的设置/g, "")
-    .replace(/设置里已经打开了/g, "")
-    .replace(/这台设备的设置/g, "")
-    .replace(/\bbrowser settings\b/gi, "")
-    .replace(/\bthis device's settings\b/g, "")
-    .replace(/\bIt's on in settings\b/g, "")
-    .replace(/\bHome Screen\b/g, "");
+// 设置 / Settings is the name of the fourth entry since spec 612719d (web#283), so the bare word is no longer banned,
+// and the sentences about the browser's or this device's settings need no exemption. `home` still is banned. Only the
+// system's own name for the phone's main screen is let through, written as the system writes it, "Home Screen" ("add
+// KeepEssence to your Home Screen", as in the system's "Add to Home Screen"); "home" in any other writing is caught.
+const notOurs = (text: string) => text.replace(/\bHome Screen\b/g, "");
 
 describe("words", () => {
   it("reads a real list of banned words", () => {
     for (const w of ["书签", "知识库", "搜索", "首页", "喜欢", "钥匙", "蜂巢", "token"]) expect(zhWords.has(w) || enWords.has(w)).toBe(true);
-    for (const w of ["bookmark", "search", "home", "settings", "api key", "like"]) expect(enWords.has(w)).toBe(true);
+    for (const w of ["bookmark", "search", "home", "api key", "like"]) expect(enWords.has(w)).toBe(true);
   });
 
   it("has no banned Chinese word in the Chinese dictionary", () => {
@@ -70,7 +52,7 @@ describe("words", () => {
     for (const [key, value] of Object.entries(zh)) {
       const text = notOurs(value);
       for (const w of zhWords) if (text.includes(w)) hits.push(`${key}: ${w}`);
-      for (const w of enWords) if (!entryOnly.has(w) && new RegExp(`\\b${w}s?\\b`, "i").test(text)) hits.push(`${key}: ${w}`);
+      for (const w of enWords) if (new RegExp(`\\b${w}s?\\b`, "i").test(text)) hits.push(`${key}: ${w}`);
     }
     expect(hits).toEqual([]);
   });
@@ -79,10 +61,7 @@ describe("words", () => {
     const hits: string[] = [];
     for (const [key, raw] of Object.entries(en)) {
       const value = notOurs(raw);
-      for (const w of enWords) {
-        if (entryOnly.has(w) && key.startsWith("connect.")) continue;
-        if (new RegExp(`\\b${w}s?\\b`, "i").test(value)) hits.push(`${key}: ${w}`);
-      }
+      for (const w of enWords) if (new RegExp(`\\b${w}s?\\b`, "i").test(value)) hits.push(`${key}: ${w}`);
       for (const w of zhWords) if (value.includes(w)) hits.push(`${key}: ${w}`);
     }
     expect(hits).toEqual([]);
@@ -115,9 +94,10 @@ describe("words", () => {
   });
 
   it("names the four entries exactly as the term table does", () => {
-    expect([zh["nav.today"], zh["nav.digest"], zh["nav.notes"], zh["nav.assistants"]]).toEqual(["今天", "每日摘要", "笔记", "助手设置"]);
-    expect([en["nav.today"], en["nav.digest"], en["nav.notes"], en["nav.assistants"]]).toEqual(["Today", "Daily digest", "Notes", "Assistants"]);
+    expect([zh["nav.today"], zh["nav.digest"], zh["nav.notes"], zh["nav.assistants"]]).toEqual(["今天", "每日摘要", "笔记", "设置"]);
+    expect([en["nav.today"], en["nav.digest"], en["nav.notes"], en["nav.assistants"]]).toEqual(["Today", "Daily digest", "Notes", "Settings"]);
     const table = read("design/terms.md");
+    for (const row of ["| 设置 | Settings |", "| 摘要 | Digest |"]) expect(table).toContain(row);
     for (const [a, b] of [["读了，晚安", "Read. Good night"], ["加入深挖队列", "Add to the deep-dive queue"], ["把结果贴回来", "Paste the result back"], ["移出队列", "Remove from the queue"], ["看精读", "See the deep read"], ["接入一个助手", "Connect an assistant"], ["总用我的语言", "Always use my language"]]) {
       expect(table).toContain(`| ${a} | ${b} |`);
       expect(Object.values(zh)).toContain(a);
