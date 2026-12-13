@@ -1,0 +1,18 @@
+web#283 / PR #318, head 0b865902455a85dca48c8737582f301db13d805a: the pictures KE v2 用户体验 asked for (c7677262456).
+
+Taken 2026-12-14 on a Mac, Chromium (Playwright 1.65.1), against the fake core (dev/fake-core.mjs) and its seed:
+no real account and no real data is in them. zh/ in Chinese, en/ in English; 390 x 844 unless the name says 360x600.
+The clipboard in every page is a stand-in; an iPhone, an iPad and an iPod touch are Chromium with that device's
+user agent. Real devices were not looked at.
+
+1-today-*            Today at 390 x 844 and 360 x 600: an ordinary day; and the trouble's row with the sentence that
+                     the last save was saved before. On a Mac the trouble's row takes two lines.
+2-saved-*            the five notices of a save: a link, a text, a picture, saved before, no connection
+3-undo-a..d          before (the card is first in the list); undone within ten seconds (the card is gone);
+                     undone after ten seconds; an undo that did not go through
+4-nothing-to-save-*  nothing on the clipboard, and a clipboard that may not be read: the same quiet sentence
+4-paste-wait-*       the sentence about the system's Paste with the gold ring: iPhone, iPad, and an iPod touch
+                     (no device is named)
+5-settings-foot      the three rows at the foot of the settings
+5-getting-started-phone  Getting started's first step on a phone
+6-signed-out-a/b     a notice up on the account page; signed out: the sign-in page has none
