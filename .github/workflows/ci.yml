@@ -83,6 +83,15 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npx playwright install --only-shell chromium
+      # Today's first screen on a phone, counted (web#282): gate 2 of e2e/web-245.spec.ts (390 x 844 and 360 x 800,
+      # a row under the title and the line about the last save above the list) and the cases of
+      # e2e/web-282.spec.ts that count whole cards (390 x 844, 360 x 600). At 390 x 844 the fourth card ends 2.7 px
+      # above the bar that saves, so a few px of another machine's fonts decide it: the four are held to what is
+      # measured here as well as on our own machines (KE v2 用户体验, web#282 c7676437849). What is measured is
+      # printed. Red here because the fourth card's foot lost those px, its words still clear of the bar: ask
+      # 用户体验, do not squeeze something else.
+      - name: Today's first screen on a phone, whole cards counted
+        run: npx playwright test e2e/web-245.spec.ts e2e/web-282.spec.ts --project=phone -g "gate 2|390 x 844|360 x 600"
       - name: install pages in a browser
         run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts
       - if: failure()
