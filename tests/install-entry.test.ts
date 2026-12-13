@@ -386,7 +386,10 @@ describe("install entry: the words", () => {
       // press again is about the file that is already downloaded. Where the Shortcuts app has several copies, the
       // English says "once more" of the one install that comes after "Delete them all" (KE Market's words, web#143):
       // that one phrase is let through, nothing else of the sentence.
-      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && k !== ALLOWED_LATE)) {
+      // Nor the two lines that say to press "Copy save code" again (web#289 c7671470051): that button is not the one
+      // that installs. Pressed again it copies the code already held, or asks for the one that did not come.
+      const COPY_AGAIN = ["install.code_retap", "install.code_failed"];
+      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && k !== ALLOWED_LATE && !COPY_AGAIN.includes(k))) {
         expect(k === "install.several" ? v.replace("Delete them all, then install it once more", "") : v, k).not.toMatch(/还没看到|不会丢|做错|再点一次|nothing is lost|nothing you did|once more/i);
       }
     }

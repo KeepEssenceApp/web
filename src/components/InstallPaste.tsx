@@ -2,12 +2,28 @@
 // (`"way": "paste"` in /ios/latest.json, internal-qa#196). The rest of the entry is `InstallEntry.tsx`.
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
+import { ApiError } from "../api";
 import { t } from "../i18n";
 import { HELP_SHARE_MENU, SHORTCUT_NAME, notePressed } from "../install-entry";
 import { errText } from "../lib";
 import { copyNow, copyWhenHere, heldSaveCode, saveCode } from "../save-code";
 import { canManage } from "../session";
-import { Asks, CarryOn, Download, HaveIt, Help, HelpPart, Several } from "./InstallEntry";
+import { Asks, CarryOn, Download, Help, HelpPart, Several } from "./InstallEntry";
+
+/**
+ * In the place of "no need to install it again": where the shortcut is given a save code, the one someone has from
+ * before is the old one, and adding this one beside it leaves two (no "Replace" is offered). So: delete the old, then add.
+ */
+const HaveIt = () => <p class="small" data-testid="install-have-it">{t("install.code_have_it")}</p>;
+
+/**
+ * What a failed asking for the code says. The core's own sentence where it gave one (too many, say). With none (no
+ * answer, a 5xx), "try later" names nothing to press: the way on is the same button, at once, and the line says so.
+ */
+function failedText(err: unknown): string {
+  const said = err instanceof ApiError && err.status > 0 && err.status < 500 ? errText(err) : "";
+  return said && said !== t("common.failed") ? said : t("install.code_failed");
+}
 
 /**
  * Installing where the published shortcut is given a save code when it is added (`way` "paste", internal-qa#196): two
@@ -36,7 +52,7 @@ function PasteSteps({ link, small = false, onAdd }: { link: string | null; small
     try {
       setPhase((await copyWhenHere(saveCode(t("install.code_device")))) ? "copied" : "held");
     } catch (err) {
-      setFailed(errText(err) || t("install.code_failed"));
+      setFailed(failedText(err));
       setPhase("idle");
     }
   };

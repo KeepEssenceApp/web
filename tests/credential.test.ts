@@ -43,7 +43,8 @@ describe("credential", () => {
     expect(page).toContain("copyWhenHere(saveCode(t(\"install.code_device\")))");
     expect(page).toContain("const have = heldSaveCode();");
     expect(page).toContain("await copyNow(have)");
-    expect(page.match(/\bhave\b/g)!.length).toBe(3);
+    // (The word alone: `install-have-it` is a line's name, not the code.)
+    expect(page.match(/(?<![-\w])have(?![-\w])/g)!.length).toBe(3);
   });
 
   it("has no field where a credential could be typed or pasted", () => {

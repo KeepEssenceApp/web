@@ -2,8 +2,8 @@
 // is added (`"way": "paste"` in /ios/latest.json). The signed-in owner gets the code on the install page itself, in the
 // browser they are in: one button copies it (a new device of the account that may only save; its credential goes to the
 // clipboard and is never drawn), and only then is there a button that adds the shortcut. Someone not signed in signs in
-// on that page and is at the same step. Nothing sends them to another browser or another page. The wording is a
-// placeholder until user experience sets it, so the sentences are read from the dictionary and not typed again here.
+// on that page and is at the same step. Nothing sends them to another browser or another page. The wording was
+// set by user experience (web#289 c7671470051); the sentences are read from the dictionary and not typed again here.
 // Synthetic data only.
 import { expect, test, type Page } from "@playwright/test";
 import { FAKE, credentialOf, publishedAs, reset, signIn } from "./helpers";
@@ -111,6 +111,20 @@ test.describe("on an iPhone, the site says `way: paste`", () => {
     // Still signed in: a refusal on the code is not this device signed out.
     expect(await credentialOf(page)).toMatch(/^kd_/);
     refuse = false;
+    await part.getByTestId("install-code-copy").click();
+    await expect(part.getByTestId("install-code-copied")).toBeVisible();
+  });
+
+  test("the core gives no sentence (a 5xx): the page says to press the same button again, not to try later; pressed again, the code is copied", async ({ page }) => {
+    await signIn(page, "/account");
+    let down = true;
+    await page.route("**/v1/device-codes/*/approve", (route) => (down ? route.fulfill({ status: 503, body: "" }) : route.continue()));
+    const part = section(page);
+    await expect(part.getByTestId("install-have-it")).toHaveText(zh["install.code_have_it"]);
+    await part.getByTestId("install-code-copy").click();
+    await expect(part.getByTestId("install-code-failed")).toHaveText(zh["install.code_failed"]);
+    await expect(part.getByTestId("install-code-copy")).toBeEnabled();
+    down = false;
     await part.getByTestId("install-code-copy").click();
     await expect(part.getByTestId("install-code-copied")).toBeVisible();
   });
