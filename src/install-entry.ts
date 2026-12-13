@@ -75,11 +75,15 @@ export function icloudOf(latest: unknown): string | null {
  * How the published shortcut saves, by the optional `way` of latest.json. "web": it opens this site's `/save` page
  * with what was shared, and the browser's own session saves it; it is no device of the account, asks for no approval
  * and keeps nothing on the phone. "device": the shortcut there has always been, which saves by itself as a device of
- * the account once it was allowed. Only the exact word "web" is the first; no field, or anything else, is the second.
+ * the account once it was allowed. "paste": it saves by itself too, but is allowed where it is installed: the install
+ * page hands the signed-in owner a save code (the credential of a new device that may only save), and the shortcut asks
+ * for it once, when it is added (internal-qa#196). Only the exact words "web" and "paste" are the first and the last; no
+ * field, or anything else, is the second.
  */
-export type SavesBy = "web" | "device";
+export type SavesBy = "web" | "device" | "paste";
 export function wayOf(latest: unknown): SavesBy {
-  return (latest as { way?: unknown } | null)?.way === "web" ? "web" : "device";
+  const way = (latest as { way?: unknown } | null)?.way;
+  return way === "web" || way === "paste" ? way : "device";
 }
 
 /** What the entry reads of what the site published: Apple's share link, when there is one, and how the shortcut saves. */

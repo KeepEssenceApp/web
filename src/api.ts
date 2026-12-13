@@ -27,6 +27,8 @@ interface Opts {
   key?: string;
   accept?: string;
   anonymous?: boolean;
+  /** Another bearer value than this device's credential: the `poll_secret` of a device code. A 401 on it is not this device signed out. */
+  bearer?: string;
   /**
    * How long the whole answer may take, in milliseconds. Past it the request itself is taken back (aborted), not merely
    * no longer waited for, and it fails as a request that got no answer does (`ApiError` with status 0). Without it a
@@ -37,7 +39,7 @@ interface Opts {
 
 async function call(path: string, o: Opts = {}, signal?: AbortSignal): Promise<Response> {
   const headers: Record<string, string> = { "Accept-Language": lang(), Accept: o.accept ?? "application/json" };
-  const cred = credential();
+  const cred = o.bearer ?? credential();
   if (cred && !o.anonymous) headers.Authorization = `Bearer ${cred}`;
   if (o.body !== undefined) headers["Content-Type"] = "application/json";
   if (o.idempotent) headers["Idempotency-Key"] = o.key ?? crypto.randomUUID();
@@ -66,7 +68,7 @@ async function call(path: string, o: Opts = {}, signal?: AbortSignal): Promise<R
     /* not JSON */
   }
   // A credential the core no longer knows: this device is signed out.
-  if (res.status === 401 && cred && !o.anonymous) dropSession();
+  if (res.status === 401 && cred && !o.anonymous && !o.bearer) dropSession();
   throw new ApiError(res.status, code, message, stated);
 }
 
@@ -139,6 +141,11 @@ export const api = {
   approveCode: (code: string, tier: T.Tier) =>
     json<T.Device>(`/v1/device-codes/${e(code)}/approve`, { method: "POST", body: { tier } }),
   denyCode: (code: string) => json<void>(`/v1/device-codes/${e(code)}/deny`, { method: "POST" }),
+  /** A code for a shortcut that only saves; asked for as anyone may, with no credential. `save-code.ts` is its one caller. */
+  newShortcutCode: (device_name: string) =>
+    json<T.DeviceCode>("/v1/device-codes", { method: "POST", body: { device_name, client: "shortcut", requested_tier: "save" }, anonymous: true }),
+  /** What became of a code, asked with its `poll_secret`. The grant comes once, on the first asking after it was allowed. */
+  pollCode: (code: string, poll_secret: string) => json<T.DeviceCodePoll>(`/v1/device-codes/${e(code)}`, { bearer: poll_secret }),
 
   /**
    * `key` is this save's Idempotency-Key. The caller keeps it for as long as it does not know that the save went through,
