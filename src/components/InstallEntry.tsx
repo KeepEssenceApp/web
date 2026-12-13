@@ -23,6 +23,7 @@ import {
   closeCard,
   dayOf,
   hasPublished,
+  noteSavedWithCode,
   published,
   publishedNow,
   shortcutUsedSince,
@@ -719,8 +720,21 @@ export function InstallSection({ heading = "h2" }: { heading?: "h2" | "h3" }) {
   const here = where === "iphone" && out && (site ? hasPublished(site.way) : savedOnce());
   // The time of the last save is the account's shortcut's; it is only said on a phone that has seen it work.
   const web = site?.way === "web";
+  // Where the published shortcut is given a save code and this phone is not known to have it: once the button that
+  // adds it was pressed here, this part looks itself whether a shortcut of the account was used since, each time the
+  // page comes to the front. Today's card does the same, but it is not on every iPhone, and without this the part
+  // would show the two steps for good to someone who has it (internal-qa#196). Drawn anew at a press.
+  useStore(pressed);
+  const press = where === "iphone" && out && site?.way === "paste" && !here ? pressedAt() : null;
   // Not asked for while it is not known how the published shortcut saves, nor when it saves through the web page: the time is not said then.
-  const devices = useDevices(here && canManage() && !!site && !web);
+  const devices = useDevices((here || !!press) && canManage() && !!site && !web);
+  const [, drawAgain] = useState(0);
+  const has = !!press && !!devices && shortcutUsedSince(devices, press);
+  useEffect(() => {
+    if (!has) return;
+    noteSavedWithCode();
+    drawAgain((n) => n + 1);
+  }, [has]);
   if (!out) return null;
   return (
     <section class="stack tight install-section" data-part="install" data-testid="install-section" data-platform={where}>

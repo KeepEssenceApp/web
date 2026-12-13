@@ -1,7 +1,7 @@
 // What the "install on your phone" entry decides without drawing anything: which device this is,
 // where its links lead, and what Today shows in its place. The pure parts take what they
 // need as arguments, so they are tested alone.
-import { keep, keptText, noteSaved, savedOnce, savedWithCode, unsaidSince } from "./install-saved";
+import { keep, keptText, noteSaved, noteSavedWithCode, savedOnce, savedWithCode, unsaidSince } from "./install-saved";
 import { createStore } from "./store";
 import type { Device } from "./types";
 
@@ -448,7 +448,7 @@ export function nameOf(item: { title?: string | null; site?: string | null; url?
 
 // That this device has seen an item come in through the shortcut is kept in install-saved.ts, which the page at `/save`
 // shares: `savedOnce`, `noteSaved`.
-export { noteSaved, savedOnce };
+export { noteSaved, noteSavedWithCode, savedOnce };
 /**
  * Whether this phone has the shortcut that is published, as far as the page has seen. Where that one is given a save
  * code (`way` "paste"), a phone that was seen to save before has the older one: it is shown the two steps like a phone

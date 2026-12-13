@@ -187,6 +187,38 @@ test.describe("on an iPhone, the site says `way: paste`", () => {
     await part.getByTestId("install-code-copy").click();
     await expect(part.getByTestId("install-main")).toBeVisible();
   });
+  test("Account's part sees for itself that the new one is on the phone: after the button that adds it was pressed, once a shortcut of the account has been used and the page is in front again, it says this phone has it, with the two steps in a closed fold", async ({ page }) => {
+    for (const older of [false, true]) {
+      await page.evaluate(() => localStorage.clear()).catch(() => {});
+      await signIn(page, "/account");
+      if (older) {
+        await page.evaluate(() => localStorage.setItem("ke.install.saved", "1"));
+        await page.reload();
+      }
+      const part = section(page);
+      await part.getByTestId("install-code-copy").click();
+      await expect(part.getByTestId("install-code-copied")).toBeVisible();
+      const code = await clipboard(page);
+      await page.evaluate(() => document.addEventListener("click", (e) => (e.target as Element).closest?.("a[download], a[href*='icloud.com']") && e.preventDefault(), true));
+      await part.getByTestId("install-main").click();
+      // Back in front with nothing used yet: still the steps.
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await expect(part.getByTestId("install-ready")).toHaveCount(0);
+      // The shortcut saves with its code; the owner comes back to the page.
+      await page.waitForTimeout(5200);
+      const saved = await page.request.post("/v1/items", { headers: { Authorization: `Bearer ${code}`, "Idempotency-Key": `acc-${older}-${Date.now()}` }, data: { kind: "link", url: `https://example.com/account-has-${older}`, entry: "shortcut" } });
+      expect(saved.ok()).toBe(true);
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await expect(part.getByTestId("install-ready")).toBeVisible();
+      await expect(part.getByTestId("install-code-copy")).toBeHidden();
+      await expect(part.locator("details")).not.toHaveAttribute("open", "");
+      expect(await page.evaluate(() => [localStorage.getItem("ke.install.saved"), localStorage.getItem("ke.install.saved.code")])).toEqual(["1", "1"]);
+      // And it stays so on a page loaded anew.
+      await page.reload();
+      await expect(section(page).getByTestId("install-ready")).toBeVisible();
+      await shot(page, `paste-account-has-${older ? "older" : "new"}`);
+    }
+  });
 });
 
 test.describe("on an iPhone, the site says nothing of `way`", () => {
