@@ -5,24 +5,30 @@ the page (ios/build_web.py), and this script does not write latest.json.
 
 It is the personal piece of web `59b5d4f3` (r8.0, ios/build_inplace.py as it was at that commit), whole:
 what is looked at, what is saved, the requests, the one notification and every sentence of that piece,
-action for action. Two things are not that piece's, and nothing else is:
+action for action. Three things are not that piece's, and nothing else is:
 
   1. The credential. The personal piece was built for one person, with that person's credential written
      into its first action. This file is the same for everybody, so its first action, a Text, is EMPTY,
      and the file asks one question when it is added to a library (an import question on that action's
      text): the save code of the person's own account, which the install page puts on the clipboard, to
-     be pasted once. What was pasted stays in that person's copy of the shortcut and goes to one place
-     only, the Authorization header of the requests to this site. No build of this script holds a
-     credential, and none can be given to it.
+     be pasted once. A paste sometimes brings a blank or a line end with it: those are taken off the two
+     ends, and what is left is what the piece goes by. What was pasted stays in that person's copy of the
+     shortcut and goes to one place only, the Authorization header of the requests to this site. No build
+     of this script holds a credential, and none can be given to it.
   2. Without a credential. A copy that was added without the code (the question passed over, or something
-     pasted that is not a credential by its shape) says so in one notification and does nothing else: it
-     does not look at what was handed over, does not read the clipboard or take the screen, sends
-     nothing, saves nothing, opens no page.
+     pasted that is not a credential by its shape: a blank inside it, too short or too long, a second
+     line, other words) says so in one notification and does nothing else: it does not look at what was
+     handed over, does not read the clipboard or take the screen, sends nothing, saves nothing, opens no
+     page.
+  3. One sentence. When the credential no longer works, the old piece asked the person to tell us. Whoever
+     got this file from the site has nowhere to tell: this piece says to copy the save code and add the
+     shortcut again (KE v2 用户体验, 2026-12-13).
 
 What the piece does, top to bottom (as the old piece's builder says it):
 
-  1. The first action is the Text that holds the credential once the question was answered. Nothing else
-     in the piece holds it.
+  1. The first action is the Text that holds what was pasted once the question was answered. The third, a
+     Text too, is that without the blanks and line ends at its two ends: the credential as the piece uses
+     it. Nothing else in the piece holds it.
   2. What is saved. Something was handed over (the share sheet, or the page on the screen at a direct
      press): that address, and nothing else is looked at. Nothing was handed over: the clipboard, when
      it is one web address, or one web address with at most BESIDE_MAX characters around it (the
@@ -88,11 +94,13 @@ OLD_PIECE_SHA256 = "fd5420d9a49798f3df2db646c0b0caa9ac7e64a6668b6fcbdd285916ed02
 OLD_PLACEHOLDER = "【这里不是凭据：出件时由 build_inplace.py 填入】"
 ADDED = "public"
 
-# A device credential and nothing else: what the first action must hold for the piece to go on. Blanks
-# around it, a second line, a web address, an empty text: not a credential, and nothing of it is sent.
+# A device credential and nothing else: what the piece must hold, once the blanks and line ends at the two
+# ends of what was pasted are off (TRIM), to go on. A blank inside it, a second line, a web address, an
+# empty text: not a credential, and nothing of it is sent.
 CREDENTIAL_WHOLE = rf"\A{CREDENTIAL}\z"
-# The one question the file asks when it is added. A stand-in: the words are KE v2 用户体验's to settle.
-QUESTION = "粘贴存入码。存入码在安装页上点「复制存入码」拿到。"
+# The one question the file asks when it is added. KE v2 用户体验's words (2026-12-13); what that screen
+# looks like on a phone has not been seen yet, and the words may change once more when it has.
+QUESTION = "点一下输入框，选「粘贴」。存入码在安装页点「复制存入码」时已经复制好了。只这一次，以后存东西不用再管它。"
 # Asked for the asset, the upload, the completion, the item: the most one run sends.
 TURNS = 4
 
@@ -103,17 +111,14 @@ SAVED = {"page": "网页链接已存入", "copied-link": "剪贴板里的链接�
          "screen": "截屏已存入",
          # The screen, taken because what was copied looks like a password or a code: one notification says both.
          "screen-not-secret": "剪贴板里的像是密码或验证码，没有存它。截屏已存入"}
-# A copy that holds no credential. KE v2 用户体验's words (2026-12-13, a stand-in: only the words may still
-# change). The piece speaks Chinese only, as the old one does: the English sentence is kept for the day it
-# speaks both, and is not in the file.
-NOT_CONNECTED = {
-    "zh": "还没接上你的 KeepEssence。回到安装页，点「复制存入码」，再装一次。",
-    "en": 'Not connected to your KeepEssence yet. Go back to the install page, tap "Copy save code", and add the shortcut again.',
-}
+# A copy that holds no credential. KE v2 用户体验's words (2026-12-13). Chinese only, as every sentence of
+# the old piece: a piece that speaks two languages is another ticket.
+NOT_CONNECTED = "还没接上你的 KeepEssence。回到安装页，点「复制存入码」，再装一次。"
 SAY = {
     "duplicate": "这个之前已经存过了。",
-    # The credential no longer works: the device was removed, or it was not used for 90 days.
-    "unauthorized": "和 KeepEssence 的连接断开了，这次没存上。告诉我们一声，我们帮你重新接上。",
+    # The credential no longer works: the device was removed, or it was not used for 90 days. Not the old
+    # piece's sentence (WAS): KE v2 用户体验's words (2026-12-13).
+    "unauthorized": "和 KeepEssence 的连接断开了，这次没存上。回到安装页，点「复制存入码」，再装一次就好。",
     # `over_quota`: the same wording as the site's `install.no_room`.
     "no-room": "空间满了，这次没存上。删掉一些带图片或文件的条目，再存一次。",
     # 400 `bad_request`: the core's final no to this one thing.
@@ -129,8 +134,12 @@ SAY = {
     # More than TEXT_MAX characters. Not cut: a text is saved whole or not at all.
     "too-long": "剪贴板里的文字太长，这次没有存。",
     # Not the old piece's: the copy was added without a credential.
-    "not-connected": NOT_CONNECTED["zh"],
+    "not-connected": NOT_CONNECTED,
 }
+# What the old piece says where this one says otherwise, by the key in SAY. One sentence: the old one asks
+# the person to tell us ("…告诉我们一声，我们帮你重新接上。"), and whoever got the file from the site has
+# nowhere to tell.
+WAS = {"unauthorized": "和 KeepEssence 的连接断开了，这次没存上。告诉我们一声，我们帮你重新接上。"}
 # The old piece's sentences for a build without the screen ("nothing", "secret") are not here: this piece
 # is always built with the screen.
 SENTENCES = tuple(SAVED.values()) + tuple(SAY.values())
@@ -169,10 +178,16 @@ def build():
     base = PRODUCTION
     anywhere, short = secret_patterns()
     too_many = over(picture_limit())
-    # 1. The credential: the first action, a Text, empty in the file; the answer to question() is written
-    # into it when the file is added. Named twice below: where its shape is asked, and for the
-    # Authorization header.
-    held = b.val("")
+    # 1. The credential. The first action, a Text, is empty in the file: the answer to question() is written
+    # into it when the file is added. A paste sometimes brings a blank or a line end with it, and a copy
+    # that says "not connected" for that makes the person add it again without knowing why: the two ends
+    # are trimmed (as the old piece trims what was handed over and what was copied), and nothing inside.
+    # The Text after that is the old piece's first action, under its UUID, and holds what is left: it is
+    # named twice below, where its shape is asked and for the Authorization header.
+    with b.added(ADDED):
+        pasted = b.val("")
+        bare = b.replace(pasted, TRIM, "")
+    held = b.val(text("\ufffc", bare))
     b.add("comment", WFCommentActionText=f"KeepEssence {MARK} {REVISION}\n"
           "在哪儿按就在哪儿存，存完只在屏幕顶上说一句。屏幕上的网页、分享来的链接 → 剪贴板里的链接 → 剪贴板里的文字 → 都没有就截屏，取到第一样就停。"
           "不读写文件、不打开网页、不切 App。第一行是这部手机存入用的凭据，不要改、不要给别人。")
@@ -182,9 +197,10 @@ def build():
 
     @contextmanager
     def with_a_credential():
-        """The actions of the block run only in a copy whose first action holds a credential. Any other
-        copy says that it is not connected and looks at nothing: 种类 stays "—", so nothing is sent
-        either. The If, its Otherwise and the sentence there are this piece's own (ADDED)."""
+        """The actions of the block run only in a copy that holds a credential (what was pasted, its two
+        ends trimmed). Any other copy says that it is not connected and looks at nothing: 种类 stays "—",
+        so nothing is sent either. The If, its Otherwise and the sentence there are this piece's own
+        (ADDED)."""
         with b.added(ADDED):
             holds = b.when(b.match(held, CREDENTIAL_WHOLE))
             otherwise = holds.__enter__()
@@ -480,9 +496,26 @@ def check(workflow):
             wrong.append(f"action {index} ({kinds[index]}) holds what is a credential by its shape")
     if any(re.search(CREDENTIAL, words) for words in literals(workflow["WFWorkflowImportQuestions"])):
         wrong.append("the question holds what is a credential by its shape")
-    # The first action is named in two kinds of place only: the Match Text that asks its shape, and a Text
-    # that is "Bearer " and the credential, put into 权.
-    held = parameters[0]["UUID"]
+    # What was pasted goes one way. The first action is named by one action, the second: a Replace Text that
+    # takes the blanks and line ends off its two ends and nothing else. That one is named by one action, the
+    # third: a Text that is it and nothing more, the credential as the piece uses it.
+    def named_by(uuid):
+        return [index for index, p in enumerate(parameters) if any(ref.get("OutputUUID") == uuid for ref in references(_rest(p)))]
+
+    def only(parameter):
+        """The one reference a text is, when it is one reference and nothing else."""
+        inner = parameter.get("Value", {}) if isinstance(parameter, dict) else {}
+        return list(inner.get("attachmentsByRange", {}).values())[0].get("OutputUUID") if inner.get("string") == "\ufffc" else None
+
+    trim, holder = (parameters[1], parameters[2]) if len(parameters) > 2 else ({}, {})
+    if kinds[1:3] != ["text.replace", "gettext"] or named_by(parameters[0]["UUID"]) != [1] or named_by(trim.get("UUID")) != [2] \
+            or only(trim.get("WFInput")) != parameters[0]["UUID"] or only(holder.get("WFTextActionText")) != trim.get("UUID") \
+            or (trim.get("WFReplaceTextFind"), trim.get("WFReplaceTextReplace"), trim.get("WFReplaceTextRegularExpression")) != (TRIM, "", True):
+        wrong.append("what was pasted must go one way: the second action takes the blanks off its two ends and nothing else, "
+                     "and the third, a Text, is that and nothing more")
+    # That Text is named in two kinds of place only: the Match Text that asks its shape, and a Text that is
+    # "Bearer " and the credential, put into 权.
+    held = holder.get("UUID")
     bearers, shapes = set(), []
     for index, (kind, p) in enumerate(zip(kinds, parameters)):
         named = [ref for ref in references(_rest(p)) if ref.get("OutputUUID") == held]
@@ -536,7 +569,7 @@ def check(workflow):
     body = parameters[-1].get("WFNotificationActionBody", {}).get("Value", {})
     if body.get("string") != "\ufffc" or [ref.get("VariableName") for ref in body.get("attachmentsByRange", {}).values()] != ["话"]:
         wrong.append("the notification must say 话 and nothing else")
-    # The Ifs. The first asks whether the first action holds a credential, and nothing else asks that. All
+    # The Ifs. The first asks whether the piece holds a credential, and nothing else asks that. All
     # that looks at what was handed over, at the clipboard or at the screen is in its first part: there the
     # next If asks nothing but whether anything was handed over, the clipboard is read and the screen taken
     # only in that If's Otherwise, and what was handed over is looked at only in its first part. The
@@ -557,7 +590,7 @@ def check(workflow):
 
     if len(shapes) != 1 or not gate or gate["if"] != shapes[0] + 1 or parameters[gate["if"]].get("WFCondition") != 100 \
             or looks(gate["if"]).get("OutputUUID") != parameters[shapes[0]]["UUID"]:
-        wrong.append("the first If must ask whether the first action holds a credential, of the one Match Text that asks its shape")
+        wrong.append("the first If must ask whether the piece holds a credential, of the one Match Text that asks its shape")
     else:
         if any(ref.get("OutputUUID") == parameters[shapes[0]]["UUID"] for index, p in enumerate(parameters) if index != gate["if"] for ref in references(_rest(p))):
             wrong.append("the answer to \"is it a credential\" is read outside the first If")
@@ -792,12 +825,16 @@ def old_piece():
 
 def differences(old, new):
     """Where `new` is not `old`, each as one line; an empty list when `new` is the old piece but for the
-    credential's step and the part for a copy without a credential. What may differ, and nothing else:
-      - the first action's text (there the credential, here empty) and the import question that fills it;
+    credential's step, the part for a copy without a credential, and one sentence. What may differ, and
+    nothing else:
+      - the old piece's first action, a Text: there it is the credential, here it is what was pasted with
+        its two ends trimmed (one reference, to the Replace Text in front of it);
       - the comment's first line (the revision's name; a comment does nothing);
-      - six actions of this piece's own, in two places: a Match Text on the first action and an If on it,
-        in front of the If on what was handed over; behind that If's End, the Otherwise, the two actions
-        that take the sentence, and the End.
+      - the sentence for a credential that no longer works (WAS → SAY), in the Texts that hold it;
+      - eight actions of this piece's own, in three places: in front of the old first action, the empty
+        Text the import question fills and the Replace Text that trims it; in front of the If on what was
+        handed over, a Match Text on the old first action and an If on it; behind that If's End, the
+        Otherwise, the two actions that take the sentence, and the End.
     Every other action is the old piece's, in the old order, under the UUID it had."""
     found = []
     old_actions, new_actions = old["WFWorkflowActions"], new["WFWorkflowActions"]
@@ -807,34 +844,44 @@ def differences(old, new):
     kept = [action for action in new_actions if uuid(action) in theirs]
     if len(kept) != len(old_actions):
         found.append(f"{len(old_actions)} actions in the old piece, {len(kept)} of them in the new one")
+    trimmed = text("\ufffc", {"Type": "ActionOutput", "OutputUUID": uuid(new_actions[1]), "OutputName": "Updated Text"}) if len(new_actions) > 1 else None
+    resaid = {WAS[key]: SAY[key] for key in WAS}
     for index, (was, now) in enumerate(zip(old_actions, kept)):
         if was == now:
             continue
         before, after = was["WFWorkflowActionParameters"], now["WFWorkflowActionParameters"]
         if index == 0 and was["WFWorkflowActionIdentifier"] == now["WFWorkflowActionIdentifier"] and _rest(before).keys() == {"WFTextActionText"} \
-                and {**before, "WFTextActionText": ""} == after and before["WFTextActionText"] == OLD_PLACEHOLDER:
+                and {**before, "WFTextActionText": trimmed} == after and before["WFTextActionText"] == OLD_PLACEHOLDER:
             continue
         if was["WFWorkflowActionIdentifier"] == now["WFWorkflowActionIdentifier"] == "is.workflow.actions.comment" \
                 and {**before, "WFCommentActionText": before["WFCommentActionText"].replace(
                     f"KeepEssence {MARK} {FROM_REVISION}\n", f"KeepEssence {MARK} {REVISION}\n", 1)} == after:
             continue
+        if was["WFWorkflowActionIdentifier"] == now["WFWorkflowActionIdentifier"] == "is.workflow.actions.gettext" \
+                and before.get("WFTextActionText") in list(resaid) and {**before, "WFTextActionText": resaid[before["WFTextActionText"]]} == after:
+            continue
         found.append(f"old action {index} ({was['WFWorkflowActionIdentifier']}) is not as it was")
+    # A sentence that was to change is said nowhere any more.
+    for index, action in enumerate(new_actions):
+        if action["WFWorkflowActionParameters"].get("WFTextActionText") in list(resaid):
+            found.append(f"action {index} still holds the old piece's sentence {action['WFWorkflowActionParameters']['WFTextActionText']!r}")
     for key in sorted(set(old) | set(new)):
         if key not in ("WFWorkflowActions", "WFWorkflowImportQuestions") and old.get(key) != new.get(key):
             found.append(f"{key} is not as it was")
     if old["WFWorkflowImportQuestions"] != [] or new["WFWorkflowImportQuestions"] != [question()]:
         found.append("the questions on import are not: none in the old piece, the one in the new")
-    # The six of its own: where they stand and what they are.
+    # The eight of its own: where they stand and what they are.
     kinds = _kinds(new)
     modes = [action["WFWorkflowActionParameters"].get("WFControlFlowMode") for action in new_actions]
     shape = [(kinds[index], modes[index]) for index in own]
-    if shape != [("text.match", None), ("conditional", 0), ("conditional", 1), ("gettext", None), ("setvariable", None), ("conditional", 2)]:
-        found.append(f"the actions that are not the old piece's are not the six they must be: {shape}")
-    elif own[1] != own[0] + 1 or own[3:] != [own[2] + 1, own[2] + 2, own[2] + 3]:
-        found.append(f"the actions that are not the old piece's stand in more than two places: {own}")
+    if shape != [("gettext", None), ("text.replace", None),
+                 ("text.match", None), ("conditional", 0), ("conditional", 1), ("gettext", None), ("setvariable", None), ("conditional", 2)]:
+        found.append(f"the actions that are not the old piece's are not the eight they must be: {shape}")
+    elif own[:2] != [0, 1] or own[3] != own[2] + 1 or own[5:] != [own[4] + 1, own[4] + 2, own[4] + 3]:
+        found.append(f"the actions that are not the old piece's stand in more than three places, or not at the start: {own}")
     else:
-        # Between the two places: one If of the old piece, from its If to its End, and nothing else.
-        inner = new_actions[own[1] + 1:own[2]]
+        # Between the second place and the third: one If of the old piece, from its If to its End, and nothing else.
+        inner = new_actions[own[3] + 1:own[4]]
         opens, closes = inner[0]["WFWorkflowActionParameters"], inner[-1]["WFWorkflowActionParameters"]
         if not (opens.get("WFControlFlowMode") == 0 and closes.get("WFControlFlowMode") == 2
                 and opens.get("GroupingIdentifier") == closes.get("GroupingIdentifier")
@@ -859,7 +906,8 @@ def self_test():
     template = old_piece()
     found = differences(template, piece)
     line(not found, f"the {len(template['WFWorkflowActions'])} actions of the old piece ({FROM_REVISION}, {FROM_COMMIT[:8]}) are in this one, each as it was "
-         "under its own UUID, but for the first action's text and the comment's first line; six actions are this piece's own", found)
+         "under its own UUID, but for its first action's text, the comment's first line and the sentence for a credential that no longer works; "
+         "eight actions are this piece's own", found)
     old = copy.deepcopy(template)
     old["WFWorkflowActions"][0]["WFWorkflowActionParameters"]["WFTextActionText"] = credential
 
@@ -998,16 +1046,25 @@ def self_test():
         said, touched, looked = run(which, core, handed, clipboard, screen)
         return core, said, touched, looked
 
+    def screen_of(name):
+        return none if name == "no screen to be had" else large if "even when made smaller" in name else small
+
+    # The one sentence the two pieces say differently: the old piece's for this one's, and back.
+    resaid = {WAS[key]: SAY[key] for key in WAS}
+    said_then = {now: then for then, now in resaid.items()}
     for name, handed, clipboard, mood, sentence, touch, saved in cases:
-        screen = none if name == "no screen to be had" else large if "even when made smaller" in name else small
+        screen = screen_of(name)
         was, said_before, touched_before, _ = once(old, handed, clipboard, mood, screen)
         core, said, touched, _ = once(new, handed, clipboard, mood, screen)
         problems = []
-        # The new piece against the old one: the same sentence, the same things touched, the same requests
-        # (address, method, every header, body) in the same order, the same things saved.
-        if (said, touched, core.requests, core.saved) != (said_before, touched_before, was.requests, was.saved):
+        # The new piece against the old one: the same sentence (but for the one in WAS), the same things
+        # touched, the same requests (address, method, every header, body) in the same order, the same
+        # things saved.
+        if (said, touched, core.requests, core.saved) != ([resaid.get(words, words) for words in said_before], touched_before, was.requests, was.saved):
             problems.append(f"not as the old piece: it said {said_before}, touched {touched_before}, sent {len(was.requests)}; "
                             f"this one said {said}, touched {touched}, sent {len(core.requests)}")
+        if said_before != [said_then.get(sentence, sentence)]:
+            problems.append(f"the old piece said {said_before}, not [{said_then.get(sentence, sentence)!r}]")
         # And both against what the old self-test asked of the old piece.
         if said != [sentence]:
             problems.append(f"said {said}, not [{sentence!r}]")
@@ -1044,10 +1101,15 @@ def self_test():
     without = [
         ("the question passed over (empty)", ""),
         ("a blank", " "),
-        ("a credential with a blank after it", credential + " "),
+        ("blanks and line ends only", " \n\t \r\n"),
+        ("a credential with a blank inside it", credential[:20] + " " + credential[20:]),
+        ("a credential with a line end inside it", credential[:20] + "\n" + credential[20:]),
         ("a credential with a line under it", credential + "\nmore"),
         ("a credential with a line above it", "KE3D\n" + credential),
+        ("two credentials, a blank between them", credential + " " + credential),
         ("too short for a credential", "kd_short"),
+        ("a credential one character short", "kd_" + "f" * 31),
+        ("a credential one character long", "kd_" + "f" * 65),
         ("the old piece's placeholder", OLD_PLACEHOLDER),
         ("a web address", "https://keepessence.app/assistants"),
         ("a credential of another kind", "ghp_" + "a1B2" * 9),
@@ -1069,6 +1131,27 @@ def self_test():
     # With a credential the same piece looks and sends: the five inputs above are not what holds it back.
     busy = [once(new, handed, clipboard, "ok", small) for _, handed, clipboard in inputs]
     line(all(core.requests and said != [SAY["not-connected"]] for core, said, _, _ in busy), "added with a credential: the same five go on to the save")
+
+    # ---- 3b. A code pasted with a blank or a line end around it is the code. The paste sometimes brings
+    # one, and the person cannot see it: such a copy is connected, and every one of the cases above goes as
+    # it does with the code alone, down to each header of each request (the Authorization header is the
+    # code without what was around it: the stand-in core takes nothing else).
+    around = [
+        ("a blank in front of it", " " + credential),
+        ("a line end after it", credential + "\n"),
+        ("blanks, a tab and line ends on both sides", " \t\r\n" + credential + "\r\n \n"),
+    ]
+    for label, answer in around:
+        problems = []
+        pasted = added_with(piece, answer)
+        for name, handed, clipboard, mood, sentence, touch, saved in cases:
+            alone, said_alone, touched_alone, _ = once(new, handed, clipboard, mood, screen_of(name))
+            core, said, touched, _ = once(pasted, handed, clipboard, mood, screen_of(name))
+            if (said, touched, core.requests, core.saved) != (said_alone, touched_alone, alone.requests, alone.saved):
+                problems.append(f"{name}: said {said}, touched {touched}, sent {len(core.requests)}; with the code alone {said_alone}, {touched_alone}, {len(alone.requests)}")
+            if any(request["headers"]["Authorization"] not in (f"Bearer {credential}", "none") for request in core.requests):
+                problems.append(f"{name}: the Authorization header is not the code alone")
+        line(not problems, f"added with the code and {label}: connected; all {len(cases)} cases go as with the code alone", problems)
 
     # ---- 4. The file as it is written: nothing in it is a credential, and the question is the one.
     said_of_it = describe(plistlib.loads(plistlib.dumps(piece, fmt=plistlib.FMT_BINARY)))
@@ -1093,26 +1176,37 @@ def self_test():
 
     gate = next(index for index, kind in enumerate(_kinds(piece)) if kind == "conditional")
     clip = _kinds(piece).index("getclipboard")
+    note = _kinds(piece).index("comment")
+    one_way = "what was pasted must go one way"
     for label, change, words in [
         ("a credential in the first action", lambda w: parameters_of(w, 0).__setitem__("WFTextActionText", credential), "empty"),
-        ("a credential in a comment", lambda w: parameters_of(w, 1).__setitem__("WFCommentActionText", "see " + credential), "by its shape"),
+        ("a credential in a comment", lambda w: parameters_of(w, note).__setitem__("WFCommentActionText", "see " + credential), "by its shape"),
         ("a credential proposed as the answer", lambda w: w["WFWorkflowImportQuestions"][0].__setitem__("DefaultValue", credential), "one thing on import"),
         ("no question", lambda w: w.__setitem__("WFWorkflowImportQuestions", []), "one thing on import"),
         ("a second question", lambda w: w["WFWorkflowImportQuestions"].append({**question(), "ActionIndex": 1}), "one thing on import"),
         ("the question on another action", lambda w: w["WFWorkflowImportQuestions"][0].__setitem__("ActionIndex", 2), "one thing on import"),
+        ("what was pasted used as it is, its ends not trimmed",
+         lambda w: parameters_of(w, 2).__setitem__("WFTextActionText", text("\ufffc", {"Type": "ActionOutput", "OutputUUID": parameters_of(w, 0)["UUID"], "OutputName": "Text"})),
+         one_way),
+        ("blanks taken off inside what was pasted too", lambda w: parameters_of(w, 1).__setitem__("WFReplaceTextFind", r"\s+"), one_way),
+        ("something put where the trimmed ends were", lambda w: parameters_of(w, 1).__setitem__("WFReplaceTextReplace", "kd_"), one_way),
+        ("what was pasted named by one more action",
+         lambda w: actions_of(w).insert(note + 1, {"WFWorkflowActionIdentifier": "is.workflow.actions.gettext", "WFWorkflowActionParameters": {
+             "UUID": "X", "WFTextActionText": text("\ufffc", {"Type": "ActionOutput", "OutputUUID": parameters_of(w, 0)["UUID"], "OutputName": "Text"})}}),
+         one_way),
         ("no If on the credential (the old piece's actions alone)",
          lambda w: w.__setitem__("WFWorkflowActions", [a for a in actions_of(w) if a["WFWorkflowActionParameters"]["UUID"] in
                                                        {b["WFWorkflowActionParameters"]["UUID"] for b in template["WFWorkflowActions"]}]),
-         "the first If must ask whether the first action holds a credential"),
+         "the first If must ask whether the piece holds a credential"),
         ("the If asks for any text, not for a credential's shape", lambda w: parameters_of(w, gate - 1).__setitem__("WFMatchTextPattern", r"\A[\s\S]"),
          "names the credential outside"),
         ("the clipboard read in front of the If on the credential", lambda w: actions_of(w).insert(gate - 1, actions_of(w).pop(clip)), "getclipboard is not in the Otherwise"),
         ("another sentence without a credential", lambda w: parameters_of(w, next(
             i for i, a in enumerate(actions_of(w)) if a["WFWorkflowActionParameters"].get("WFTextActionText") == SAY["not-connected"])).__setitem__(
                 "WFTextActionText", SAY["failed"]), "must do one thing"),
-        ("a page opened", lambda w: actions_of(w).insert(2, {"WFWorkflowActionIdentifier": "is.workflow.actions.openurl",
+        ("a page opened", lambda w: actions_of(w).insert(note + 1, {"WFWorkflowActionIdentifier": "is.workflow.actions.openurl",
                                                              "WFWorkflowActionParameters": {"UUID": "X", "WFInput": "https://keepessence.app/save"}}), "openurl is not one"),
-        ("the notification not last", lambda w: actions_of(w).append(actions_of(w)[1]), "the notification must be the last action"),
+        ("the notification not last", lambda w: actions_of(w).append(actions_of(w)[note]), "the notification must be the last action"),
     ]:
         try:
             check(spoiled(change))
@@ -1126,7 +1220,11 @@ def self_test():
             i for i, a in enumerate(actions_of(w)) if a["WFWorkflowActionParameters"].get("WFTextActionText") == SAY["duplicate"])).__setitem__(
                 "WFTextActionText", "这个之前已经存过了")),
         ("an old action left out", lambda w: actions_of(w).pop(_kinds(w).index("getclipboard"))),
-        ("one more action of its own", lambda w: actions_of(w).insert(3, {"WFWorkflowActionIdentifier": "is.workflow.actions.comment",
+        ("the old sentence for a credential that no longer works, in one place", lambda w: parameters_of(w, next(
+            i for i, a in enumerate(actions_of(w)) if a["WFWorkflowActionParameters"].get("WFTextActionText") == SAY["unauthorized"])).__setitem__(
+                "WFTextActionText", WAS["unauthorized"])),
+        ("the old first action empty, not what was pasted", lambda w: parameters_of(w, 2).__setitem__("WFTextActionText", "")),
+        ("one more action of its own", lambda w: actions_of(w).insert(note + 1, {"WFWorkflowActionIdentifier": "is.workflow.actions.comment",
                                                                           "WFWorkflowActionParameters": {"UUID": "X", "WFCommentActionText": "—"}})),
         ("the icon changed", lambda w: w["WFWorkflowIcon"].__setitem__("WFWorkflowIconGlyphNumber", 1)),
     ]:
