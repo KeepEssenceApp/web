@@ -61,3 +61,10 @@ the way a phone turned on its side crosses 760 px.
 9-wider-<size>-mains-own-sentence-over-the-item    (zh only) a sentence main makes itself, "seen" with its way back,
                                                    over the item's "Close" in the same way; nothing of this PR's
 9-wider-measured-a992eab.log                       where each of those lies
+
+10-s23-1-notice-and-top-<size>             the notice of a save ("+", a link) at the top of Today at 360 x 780 and
+                                           390 x 844: it lies over the title, the search and the calendar. Not
+                                           changed by this head (web#318 c7681475118, point 1)
+10-s23-2-last-card-and-bottom-row-<size>   Today scrolled to its end, the card that offers to install closed: the
+                                           last card ends 24.1 px above the bottom row (point 2)
+10-s23-two-points-a992eab.log              where each of those lies

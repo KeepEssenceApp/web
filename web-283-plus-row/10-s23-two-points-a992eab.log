@@ -1,0 +1,16 @@
+web#318 head a992eab6bf30c278e71a8620775f84cfed7b937b. Mac, Chromium's phone (the Pixel 7 project with the viewport set), fake core, a stand-in for the clipboard. No real phone.
+Asked by KE v2 用户体验 in web#318 c7681475118 (an S23 on v1.48.0, internal-qa#200).
+2 is measured with the card that offers to install closed, so that the list's last card is the last thing in the page.
+
+zh 360x780 1: notice x 8-352, y 8-92.4; title x 16-68, y 23.8-56.3, under the notice: true; search x 266-310, y 18-62, its middle is the notice's: true; calendar x 310-354, y 18-62, its middle is the notice's: true
+zh 360x780 1: bottom row x 12-284, y 712-768; the notice does not touch it: true
+zh 360x780 2: at the end of the list the last card x 16-344, y 569.9-687.9; bottom row x 12-284, y 712-768; "+" x 292-348, y 712-768; the card is under the row or the "+": false; clear by 24.1 px; the lowest words in the page end at y 678.9 ("可以略过"), 33.1 px above the row
+zh 390x844 1: notice x 8-382, y 8-92.4; title x 16-68, y 23.8-56.3, under the notice: true; search x 296-340, y 18-62, its middle is the notice's: true; calendar x 340-384, y 18-62, its middle is the notice's: true
+zh 390x844 1: bottom row x 12-314, y 776-832; the notice does not touch it: true
+zh 390x844 2: at the end of the list the last card x 16-374, y 633.9-751.9; bottom row x 12-314, y 776-832; "+" x 322-378, y 776-832; the card is under the row or the "+": false; clear by 24.1 px; the lowest words in the page end at y 742.9 ("可以略过"), 33.1 px above the row
+en 360x780 1: notice x 8-352, y 8-92.4; title x 16-87.1, y 23.8-56.3, under the notice: true; search x 266-310, y 18-62, its middle is the notice's: true; calendar x 310-354, y 18-62, its middle is the notice's: true
+en 360x780 1: bottom row x 12-284, y 712-768; the notice does not touch it: true
+en 360x780 2: at the end of the list the last card x 16-344, y 569.9-687.9; bottom row x 12-284, y 712-768; "+" x 292-348, y 712-768; the card is under the row or the "+": false; clear by 24.1 px; the lowest words in the page end at y 678.9 ("Skippable"), 33.1 px above the row
+en 390x844 1: notice x 8-382, y 8-92.4; title x 16-87.1, y 23.8-56.3, under the notice: true; search x 296-340, y 18-62, its middle is the notice's: true; calendar x 340-384, y 18-62, its middle is the notice's: true
+en 390x844 1: bottom row x 12-314, y 776-832; the notice does not touch it: true
+en 390x844 2: at the end of the list the last card x 16-374, y 633.9-751.9; bottom row x 12-314, y 776-832; "+" x 322-378, y 776-832; the card is under the row or the "+": false; clear by 24.1 px; the lowest words in the page end at y 742.9 ("Skippable"), 33.1 px above the row
