@@ -183,6 +183,13 @@ function seed(opts = {}) {
   S.oauth.set("req_agent", { client_name: "My Agent", client_uri: null, redirect_host: "agent.example.com", steps_requested: ["analysis", "digest", "deep_read", "deep_dive"], state: "xyz" });
   // A new service: no assistant has come yet (what a real new account shows).
   if (opts.never_came) for (const a of [builtin, adu, ashen]) a.last_seen_at = null;
+  // The assistants are in trouble (web#282): every one of them last came more than a day ago, and the seed has items
+  // waiting; nothing else of the seed changes (`no_assistants`, below, also takes the analyses away and sets why
+  // there is no digest). `none_connected`: no assistant is on the list at all, not even a built-in one, and nobody
+  // holds a role. `analysis_role`: who holds the analysis role (an assistant's id, or null for nobody).
+  if (opts.all_quiet) for (const a of [builtin, adu, ashen]) a.last_seen_at = ago(2 * DAY);
+  if (opts.none_connected) { S.assistants = []; for (const role of Object.keys(S.settings.roles)) S.settings.roles[role] = null; }
+  if (opts.analysis_role !== undefined) S.settings.roles.analysis = opts.analysis_role;
   // An empty account is a new one: this is its first month, as the core would say.
   if (opts.empty) { S.firstMonth = true; return; }
 

@@ -1,6 +1,6 @@
 // The only way the app talks to the core: the contract, at the same origin.
 import type * as T from "./types";
-import { credential, dropSession } from "./session";
+import { credential, dropSession, statusSeen } from "./session";
 import { lang } from "./i18n";
 import { allDigestDays, DIGEST_PAGE, type DigestsPage } from "./digest-days";
 import { allItems, ITEM_PAGE, type ItemsPage } from "./item-pages";
@@ -237,7 +237,8 @@ export const api = {
 
   sendFeedback: (body: { where?: string; doing?: string; wrong: string; wish?: string }) =>
     json<{ id: string }>("/v1/feedback", { method: "POST", body }),
-  status: () => json<T.Status>("/v1/status"),
+  /** Every answer is kept where the whole app reads the assistants' trouble from (`statusSeen`, web#282). */
+  status: () => json<T.Status>("/v1/status").then((s) => (statusSeen.set(s), s)),
   calendar: (month?: string) => json<T.Calendar>(`/v1/calendar${q({ month })}`),
   /** The last `days` days, today included, as numbers. */
   stats: (days: number) => json<{ days: T.DayCounts[] }>(`/v1/stats${q({ days })}`),

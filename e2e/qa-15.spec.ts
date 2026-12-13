@@ -48,6 +48,8 @@ test("QA #15: the month under Notes and the faint month on Today draw every day 
   await signIn(page, "/notes");
   await expect((isMobile ? page.locator(".month-card") : page.getByTestId("month-panel")).locator(".cal-day")).toHaveCount(daysInMonth());
   await page.goto("/");
-  await expect(page.locator(".today-cal .cal-day")).toHaveCount(daysInMonth());
+  // Since web#282 a phone's Today has an icon that opens the month in the faint month's place.
+  if (isMobile) await expect(page.locator("a.today-cal svg")).toBeVisible();
+  await expect(page.locator(".today-cal .cal-day")).toHaveCount(isMobile ? 0 : daysInMonth());
   await expect(page.locator("nav.nav .nav-entry")).toHaveCount(4);
 });

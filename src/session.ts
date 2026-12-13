@@ -2,7 +2,7 @@
 // interface shows it, copies it or asks for it (rule B8).
 import type { OpenDigest } from "./digest-days";
 import { createStore } from "./store";
-import type { Device, Meta, User } from "./types";
+import type { Device, Meta, Status, User } from "./types";
 
 const KEY = "ke.credential";
 
@@ -31,6 +31,12 @@ export const digestUnread = createStore(false);
 export const openDigest = createStore<OpenDigest | null>(null);
 /** Bumped when something saved or handled elsewhere should make lists reload. */
 export const refresh = createStore(0);
+/**
+ * The status as the core last answered it, whoever asked (`api.status`): the mark on the settings' entry, the one line
+ * under Today's title on a phone and the settings page read the assistants' trouble from it (web#282). Null until the
+ * first answer of this session.
+ */
+export const statusSeen = createStore<Status | null>(null);
 
 /** True right after the user deleted their account: the sign-in page says so, once. */
 export const accountDeleted = createStore(false);
@@ -52,6 +58,7 @@ export function dropSession() {
     /* storage unavailable */
   }
   digestUnread.set(false);
+  statusSeen.set(null);
   openDigest.set(null);
   accountEmail.set(null);
   session.set({ signedIn: false, device: null, user: null });

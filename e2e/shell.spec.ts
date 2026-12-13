@@ -30,7 +30,7 @@ test("W1: four entries in a fixed order, rail on wide screens, bottom bar on pho
   }
 });
 
-test("W1/W5: a device with the read tier has no Assistants entry at all", async ({ page, request }) => {
+test("W1/W5: a device with the read tier has no Assistants entry at all", async ({ page, request, isMobile }) => {
   test.skip(!FAKE, "needs the fake's set-tier hook");
   await signIn(page);
   const cred = await credentialOf(page);
@@ -38,8 +38,9 @@ test("W1/W5: a device with the read tier has no Assistants entry at all", async 
   await page.goto("/");
   await expect(page.locator("nav.nav .nav-entry")).toHaveText(["今天", "每日摘要", "笔记"]);
   await expect(page.locator('[data-entry="assistants"]')).toHaveCount(0);
-  // The status bar is read-only for this tier.
-  await expect(page.locator(".status").first()).toBeVisible();
+  // The status bar is read-only for this tier. A phone has no bar at all (web#282).
+  if (isMobile) await expect(page.locator(".status")).toHaveCount(0);
+  else await expect(page.locator(".status").first()).toBeVisible();
   await expect(page.locator("a.status-press")).toHaveCount(0);
   // Typing the address does not get there either.
   await page.goto("/assistants/devices");

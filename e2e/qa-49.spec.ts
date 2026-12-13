@@ -8,18 +8,19 @@ test.beforeEach(async ({ request }) => {
   await reset(request);
 });
 
-const count = async (text: string) => Number(/今天存入了 (\d+) 条/.exec(text)?.[1] ?? NaN);
 
-test("QA #49: the header count follows a save at once", async ({ page }) => {
+test("QA #49: the header count follows a save at once", async ({ page, isMobile }) => {
   await signIn(page, "/");
-  const head = page.locator('[role="status"]').first();
-  await expect(head).toContainText("今天存入了");
-  const before = await count((await head.textContent()) ?? "");
+  // A phone has no status bar since web#282: the count there is the one above the list, of the items on it.
+  const head = isMobile ? page.getByTestId("today-list-head") : page.locator('[role="status"]').first();
+  const said = isMobile ? /共 (\d+) 条/ : /今天存入了 (\d+) 条/;
+  await expect(head).toContainText(said);
+  const before = Number(said.exec((await head.textContent()) ?? "")?.[1] ?? NaN);
   for (let i = 1; i <= 3; i++) {
     await openInbox(page);
     await page.locator(".inbox-box").fill(`第 ${i} 条，用来数数 ${Date.now()}`);
     await page.locator(".inbox-box").press("Meta+Enter");
-    await expect(head).toContainText(`今天存入了 ${before + i} 条`, { timeout: 3000 });
+    await expect(head).toContainText(isMobile ? `共 ${before + i} 条` : `今天存入了 ${before + i} 条`, { timeout: 3000 });
   }
 });
 

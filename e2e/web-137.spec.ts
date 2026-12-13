@@ -92,9 +92,11 @@ const watch = (page: Page) =>
 const watched = (page: Page) => page.evaluate(() => (window as unknown as { web137?: { loading: number; error: number; stayed: boolean } }).web137);
 const QUIET = { loading: 0, error: 0, stayed: true };
 
-/** The status line's "N waiting", and on a wide screen the same number in the column beside the list. */
+/** A phone has no status line since web#282: what it says of the day is the list itself. */
+const onPhone = () => test.info().project.name === "phone";
+/** The status line's "N waiting" (not on a phone), and on a wide screen the same number in the column beside the list. */
 async function expectWaiting(page: Page, n: number, wide: boolean) {
-  await expect(page.locator(".status").first()).toContainText(`${n} 条在等`);
+  if (!onPhone()) await expect(page.locator(".status").first()).toContainText(`${n} 条在等`);
   if (wide) await expect(page.getByTestId("today-counts").locator('[data-stat="waiting"] .stat-n')).toHaveText(String(n));
 }
 
@@ -280,7 +282,8 @@ async function onlyFirstListRead(page: Page) {
 
 test("web#137 (QA on web#140): the list a coming back has read is not read again for the refresh it raises; a read of the list that fails right after it takes nothing away, shows no error and starts no asking", async ({ page, request, isMobile }) => {
   await open(page, request, 2, 0);
-  const savedBefore = Number((await page.locator(".status").first().innerText()).match(/今天存入了 (\d+) 条/)?.[1]);
+  // The count of today's saves, as the core says it: the status line shows it, and a phone has no status line.
+  const savedBefore = Number((await (await request.get("/v1/status", { headers: { Authorization: `Bearer ${await credentialOf(page)}` } })).json()).saved_today);
   expect(savedBefore).toBeGreaterThan(0);
   await watch(page);
   const seen = asks(page);
@@ -300,7 +303,7 @@ test("web#137 (QA on web#140): the list a coming back has read is not read again
   await expect(row(page, id)).toHaveAttribute("data-mark", "good_to_know");
   await expect(rows(page).first()).toHaveAttribute("data-item", id);
   await expect(cards(page)).toHaveCount(3);
-  await expect(page.locator(".status").first()).toContainText(`今天存入了 ${savedBefore + 1} 条`);
+  if (!onPhone()) await expect(page.locator(".status").first()).toContainText(`今天存入了 ${savedBefore + 1} 条`);
   if (!isMobile) {
     const counts = page.getByTestId("today-counts");
     await expect(counts.locator('[data-stat="saved_today"] .stat-n')).toHaveText(String(savedBefore + 1));

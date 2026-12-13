@@ -12,7 +12,7 @@ import { Start } from "./StartPage";
 import { Loading } from "../components/ui";
 import { listReadFor } from "../front";
 import { langStore, shared, t } from "../i18n";
-import { WIDE, useFront, useLoad, useMedia, useWatch } from "../lib";
+import { PHONE, WIDE, useFront, useLoad, useMedia, useWatch } from "../lib";
 import { go, useRoute } from "../router";
 import { partOf, usePart, wantedPart } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
@@ -192,16 +192,29 @@ export function Today({ selected }: { selected?: string }) {
   // web#230). Nothing on the list opens and shuts any more (web#245). Beside the panel the list stays.
   const pageBox = useRef<HTMLDivElement>(null);
   useLeftAsItWas(!useMedia(WIDE), !!items.data, pageBox);
+  const phone = useMedia(PHONE);
 
   return (
     <div class="page today" ref={pageBox}>
       <PageHead title={t("nav.today")} page="today">
         {/* With nothing on the list there is nothing to look through, and no magnifier; a box that is open stays. */}
         {(list.length > 0 || search.open) && <TodaySearchButton search={search} />}
-        {cal.data && (
-          <a class="today-cal" href={calendarHref("today")} aria-label={t("calendar.open")} onClick={enterCalendar}>
-            <CalendarDots cal={cal.data} size="faint" />
+        {/* The way to the month. On a phone it is an icon beside the search's (web#282): the month's faint dots are
+            gone from there, and with them the wait for the calendar's answer. A wider screen keeps the dots. */}
+        {phone ? (
+          <a class="today-cal today-cal-icon" href={calendarHref("today")} aria-label={t("calendar.open")} title={t("calendar.open")} onClick={enterCalendar}>
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3.5" y="5" width="17" height="15.5" rx="3" />
+              <path d="M8 3v4M16 3v4M3.5 10h17" />
+              <circle cx="15.5" cy="15.5" r="1.1" fill="currentColor" stroke="none" />
+            </svg>
           </a>
+        ) : (
+          cal.data && (
+            <a class="today-cal" href={calendarHref("today")} aria-label={t("calendar.open")} onClick={enterCalendar}>
+              <CalendarDots cal={cal.data} size="faint" />
+            </a>
+          )
         )}
       </PageHead>
       {/* What became of the last save sent from another device: the first line of the page (web#224). */}

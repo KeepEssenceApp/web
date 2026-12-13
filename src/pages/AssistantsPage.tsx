@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { InstallSection } from "../components/InstallEntry";
 import { ConnectButton, NotOnYet, offSentences, settingsSentence, useTurnOn } from "../components/NotifyStrip";
-import { PageHead } from "../components/Shell";
+import { PageHead, TroubleMark } from "../components/Shell";
 import { Split, opens } from "../components/Split";
 import { StorageUsed } from "../components/StorageUsed";
 import { Loading, State, Switch } from "../components/ui";
@@ -10,7 +10,8 @@ import { ago, lang, setLang, t, type Key } from "../i18n";
 import { exportFileName, localDate, notesFileName, notesMarkdown } from "../export";
 import { copyText, downloadText, errText, say, sayError, unsayError, useBusy, useLoad } from "../lib";
 import { go } from "../router";
-import { accountDeleted, dropSession, refresh, session } from "../session";
+import { troubledAssistant } from "../assistant-trouble";
+import { accountDeleted, dropSession, refresh, session, statusSeen } from "../session";
 import type { Assistant, AssistantUsage, Device, ExportDoc, Lang, Role, Settings, Step, Tier } from "../types";
 import { isIpad, platformOf, runsInstalled } from "../install-entry";
 import { iphoneTooOld, tabBrowserOf } from "../notify-iphone";
@@ -230,9 +231,15 @@ function AssistantList() {
   const used = useLoad(() => api.usage(USAGE_DAYS), []);
   const settings = useLoad(api.settings, []);
   const [busy, run] = useBusy();
+  // The status as it was last read: by the status bar beside this page's title, or by the shell on a phone.
+  const status = useStore(statusSeen);
   if (!list.data || !settings.data) return <Loading error={list.error ?? settings.error} />;
-  const assistants = list.data.assistants;
   const roles = settings.data.roles;
+  // The assistants are in trouble (items wait and nobody comes for them): the one that holds the analysis role is the
+  // one it is about. Its card is the first of the list, carries the red "!" the settings' entry carries, and a way to
+  // connect again, which for now is the page that connects an assistant (web#282). Nothing else on the card changes.
+  const troubled = troubledAssistant(status, roles.analysis, list.data.assistants.map((a) => a.id));
+  const assistants = troubled ? [...list.data.assistants].sort((a, b) => Number(b.id === troubled) - Number(a.id === troubled)) : list.data.assistants;
 
   const able = (role: Role) => assistants.filter((a) => a.steps.includes(role) && (a.kind !== "chat" || role === "deep_dive"));
   const setRole = (role: Role, id: string) =>
@@ -261,13 +268,14 @@ function AssistantList() {
         <p class="quiet small" data-testid="connect-intro">{t("assistant.connect_intro")}</p>
         <ul class="rows">
           {assistants.map((a) => (
-            <li key={a.id} class="stack tight" data-assistant={a.id}>
+            <li key={a.id} class="stack tight" data-assistant={a.id} data-troubled={a.id === troubled ? "" : undefined}>
               {/* The row opens in place: every assistant, the built-in one too, says what it is (QA #30). */}
               <details class="about-row">
                 <summary>
                   <span class="stack tight">
                     <span class="row spread wrap">
                       <span class="row wrap">
+                        {a.id === troubled && <TroubleMark place="card" />}
                         <b>{a.name}</b>
                         {kindName(a) !== a.name && <span class="quiet small">{kindName(a)}</span>}
                       </span>
@@ -282,6 +290,15 @@ function AssistantList() {
                 </summary>
                 <AssistantAbout a={a} usage={{ rows: used.data?.assistants, error: used.error }} />
               </details>
+              {/* The built-in assistant is the service's own and cannot be connected again: its card says what the
+                  page it leads to is called. */}
+              {a.id === troubled && (
+                <div class="row wrap">
+                  <a class="btn" href="/assistants/connect" data-testid="reconnect">
+                    {t(a.built_in ? "assistant.connect" : "assistant.reconnect")}
+                  </a>
+                </div>
+              )}
               {!a.built_in && (
                 <>
                   {a.kind === "scheduled" && (
