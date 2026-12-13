@@ -10,7 +10,7 @@ import { createStore, useStore } from "../store";
 import { isHandledMark, isStandInTitle, labelOf, markOf, secondOf, untitledKey, whenOf, whereOf, type Mark, type PendingChange } from "../today-list";
 import type { Analysis, Item, Signal } from "../types";
 import { opens } from "./Split";
-import { KindIcon, VerdictMark } from "./ui";
+import { VerdictMark } from "./ui";
 
 /** What an action changes on an item, as the lists and the item page see it. */
 export interface Change {
@@ -312,12 +312,71 @@ export const TodayCards = still(function TodayCards({ list, now, act, selected }
   );
 });
 
+/** The five labels that have a colour (`--ke-st-*`); every other label is words alone. */
+export type Tone = "received" | "working" | "known" | "worth" | "failed";
+
+/** Which colour a mark's label has, if any. "Skippable", "analysed" and what the user handled have none. */
+export const toneOf = (mark: Mark): Tone | undefined =>
+  mark === "received" || mark === "working" ? mark : mark === "unreadable" ? "failed" : mark === "good_to_know" ? "known" : mark === "worth_deep_dive" ? "worth" : undefined;
+
+/** The label's icon, 12 px, in the label's colour. "Being analysed" has the moving mark in its place. */
+function ToneIcon({ tone }: { tone: Tone }) {
+  // The moving mark: still when the system asks for less motion; the words stay.
+  if (tone === "working") return <i class="tlabel-run" aria-hidden="true" />;
+  return (
+    <svg class="tlabel-icon" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      {/* Received: an arrow down into a tray. */}
+      {tone === "received" && <path d="M6 1.5v6M3.5 5.25L6 7.75l2.5-2.5M1.75 8.5v2h8.5v-2" />}
+      {/* Good to know: a tick in a circle. */}
+      {tone === "known" && <path d="M6 1a5 5 0 100 10A5 5 0 006 1zM3.75 6.25l1.5 1.5 3-3.25" />}
+      {/* Worth a deep dive: an arrow that digs down to a line. */}
+      {tone === "worth" && <path d="M6 1.25v6.5M3.25 5L6 7.75 8.75 5M2 10.75h8" />}
+      {/* Could not be analysed: "!" in a circle. */}
+      {tone === "failed" && <path d="M6 1a5 5 0 100 10A5 5 0 006 1zM6 3.5v3M6 8.5v.01" />}
+    </svg>
+  );
+}
+
 /**
- * One item of Today (web#245): the same card for every item, whatever became of it. Line 1 is the title, cut with an
- * ellipsis, and at its right end one label that says how far the item got (the title gives way to it); line 2 the site
- * and when it was saved; line 3 what it is about, at most two lines and always two lines high, so every card is the same
- * height. The whole card is the link to the item; nothing else on it is pressed. What each line says is decided in
- * `today-list.ts`.
+ * The label at the right end of a list card's last line. With a `tone` it is an icon, the words and a faint fill in
+ * that colour; without one it is the words alone. `done`: a tick before the words (what the user handled).
+ */
+export function CardLabel({ tone, done, children }: { tone?: Tone; done?: boolean; children: ComponentChildren }) {
+  return (
+    <span class="tlabel" data-tone={tone} data-testid="mark">
+      {tone && <ToneIcon tone={tone} />}
+      {done && <i class="tlabel-done" aria-hidden="true" />}
+      {children}
+    </span>
+  );
+}
+
+/**
+ * The list card (web#281): four blocks, the same wherever a list has cards (Today, the notes, the deep-dive queue).
+ * The title, one line, cut with an ellipsis; what it is about, at most two lines and always two lines high; and the last
+ * line, `meta` at the left (when, where) and `label` at the right. Every card is the same height. The whole card is the
+ * link; nothing else on it is pressed.
+ *
+ * `selected`: the card is open beside the list (a wide screen): a dark frame. `edge`: the thin gold line of "worth a
+ * deep dive". A card can have both. `aboutIs` names what the second block holds, for the checks.
+ */
+export function ListCard({ href, title, about, aboutIs, meta, label, selected = false, edge = false }: { href: string; title: string; about: ComponentChildren; aboutIs?: string; meta: ComponentChildren; label: ComponentChildren; selected?: boolean; edge?: boolean }) {
+  return (
+    <a class="tcard" href={href} draggable={false} data-edge={edge ? "" : undefined} {...opens(href, selected)}>
+      <span class="tcard-title" title={title}>{title}</span>
+      <span class="tcard-about" data-second={aboutIs}>{about}</span>
+      <span class="tcard-foot">
+        <span class="tcard-meta">{meta}</span>
+        {label}
+      </span>
+    </a>
+  );
+}
+
+/**
+ * One item of Today (web#245, web#281): the same card for every item, whatever became of it: the list card, with the
+ * time of saving and the site on its last line and, at the right end, one label that says how far the item got. What
+ * each block says is decided in `today-list.ts`.
  *
  * `now` is the moment the list is drawn for: the time of saving is read against it.
  * `act` is there for a card that can be swiped (an analysis nobody handled yet): right into the deep-dive queue, left
@@ -337,37 +396,38 @@ const TodayCardFace = still(function TodayCardFace({ item, now, act, selected }:
   const about = useStore(meta);
   const rules = about?.shared_rules;
   const mark = markOf(item);
-  const label = labelOf(mark);
   // A title that only stands in for one (the host, the kind's name) is said the way a notification says it.
   const title = (isStandInTitle(item, rules?.content_unavailable) && shared(rules?.notifications[untitledKey(item.kind)])) || item.title;
   // The sentence about a video being read is the core's; a core that does not read videos has none, and no such item.
   const video = shared(rules?.video?.reading);
   const second = secondOf(video ? item : { ...item, video_state: null });
-  const line3 = second.is === "summary" || second.is === "address" ? second.text : second.is === "video" ? video : t(`today.${second.is}`);
+  const line2 = second.is === "summary" || second.is === "address" ? second.text : second.is === "video" ? video : t(`today.${second.is}`);
   const where = whereOf(item);
   const whereWords = !where ? null : where.is === "site" ? where.text : t(where.life.key, where.life.vars);
   const when = whenOf(item.created_at, now, session.get().user?.timezone, lang() === "zh" ? "zh-CN" : "en-GB");
   const whenWords =
     when.is === "just_now" ? t("common.just_now") : when.is === "minutes" ? t("today.when.minutes", { n: when.n }) : when.is === "date" ? when.date : t(`today.when.${when.is}`, { time: when.time });
   const card = (
-    <a class="tcard" href={`/item/${item.id}`} draggable={false} {...opens(`/item/${item.id}`, selected)}>
-      <span class="tcard-1">
-        <KindIcon kind={item.kind} />
-        <span class="tcard-title" title={title}>{title}</span>
-        <span class="tlabel" data-testid="mark">
-          {/* The moving mark of an item being analysed: still when the system asks for less motion; the words stay. */}
-          {mark === "working" && <i class="tlabel-run" aria-hidden="true" />}
-          {label === "handled" && <i class="tlabel-done" aria-hidden="true" />}
+    <ListCard
+      href={`/item/${item.id}`}
+      title={title}
+      about={line2}
+      aboutIs={second.is}
+      selected={selected}
+      edge={mark === "worth_deep_dive"}
+      meta={
+        <>
+          <span class="tcard-when">{whenWords}</span>
+          {whereWords && <span class="tcard-sep" aria-hidden="true">·</span>}
+          {whereWords && <span class="tcard-where" data-where={where!.is}>{whereWords}</span>}
+        </>
+      }
+      label={
+        <CardLabel tone={toneOf(mark)} done={isHandledMark(mark)}>
           {labelWordsOf(mark, about)}
-        </span>
-      </span>
-      <span class="tcard-meta">
-        {whereWords && <span class="tcard-where" data-where={where!.is}>{whereWords}</span>}
-        {whereWords && <span class="tcard-sep" aria-hidden="true">·</span>}
-        <span class="tcard-when">{whenWords}</span>
-      </span>
-      <span class="tcard-about" data-second={second.is}>{line3}</span>
-    </a>
+        </CardLabel>
+      }
+    />
   );
   // Only an analysis nobody handled yet is swiped, as before: an item not analysed has nothing to judge by, and a
   // handled one is taken back on its own page.
