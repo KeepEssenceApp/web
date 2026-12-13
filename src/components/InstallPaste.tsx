@@ -136,19 +136,22 @@ function PasteSteps({ link, small = false, added = false, onAdd }: { link: strin
  * it says and when; what differs is that nothing on it adds the shortcut before the save code was copied on this page.
  */
 export function IPhonePaste({ link, ready, waits, late, back, close, asks }: { link: string | null; ready?: string; waits?: boolean; late?: boolean; back?: boolean; close?: ComponentChildren; asks?: boolean }) {
-  // Whether the button that adds it was pressed in the fold of a phone that has it: then the fold stays open. A press
-  // made before that was seen of this phone (the part in Account sees it for itself) does not open the fold.
+  // Whether the button that adds it was pressed on this page: then the steps say where the file is. And whether it was
+  // pressed in the fold of a phone that has it: then the fold stays open, with that line in it. A press made before that
+  // was seen of this phone (the part in Account sees it for itself) does not open the fold, and the fold, opened later,
+  // does not say where a file is that was pressed for before.
   const [added, setAdded] = useState(false);
+  const [again, setAgain] = useState(false);
   const has = !!ready;
   // Heard just after the browser has acted on the tap, as for the lines of the fold in `IPhone`: the card is drawn anew at a press.
-  const add = () => void window.setTimeout(() => { notePressed(); setAdded(has); });
+  const add = () => void window.setTimeout(() => { notePressed(); setAdded(true); setAgain(has); });
   if (ready) {
     return (
       <>
         <p class="small install-ready" data-testid="install-ready">{ready}</p>
-        <Help title={t("install.ready_help")} open={added} close={close}>
+        <Help title={t("install.ready_help")} open={again} close={close}>
           <p class="small" data-testid="install-reinstall">{t("install.ready_again", { name: SHORTCUT_NAME })}</p>
-          <PasteSteps link={link} small added={added} onAdd={add} />
+          <PasteSteps link={link} small added={again} onAdd={add} />
           <a key="more" class="link small install-help-more" href="/feedback" data-testid="install-ready-more">{t("install.ready_more")}</a>
         </Help>
       </>
