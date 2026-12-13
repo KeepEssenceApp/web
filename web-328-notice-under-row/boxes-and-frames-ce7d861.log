@@ -1,0 +1,198 @@
+e2e: all 96 case files are taken, the 13 name the clipboard too (KE_E2E_CLIPBOARD=1)
+
+Running 12 tests using 1 worker
+
+BOXES zh 360x780, Today, the notice of a save up
+  the first row: x 16–344, y 18–62
+  the title: x 16–68, y 23.8–56.3
+  the search: x 266–310, y 18–62
+  the calendar: x 310–354, y 18–62
+  the notice: x 8–352, y 70–154.4
+  its sentence: x 27–333, y 83–105.4
+  button 撤销: x 213–261, y 105.4–149.4
+  button 写一段: x 269–333, y 105.4–149.4
+  the bottom row: x 12–284, y 712–768
+  the +: x 292–348, y 712–768
+READINGS zh 360x780: the + pressed, the notice comes down; then a tap at the search's middle (288, 40) with the notice up
+      5 ms  frame   1  no notice; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    258 ms  touchstart on path at (320, 740)
+    258 ms  touchend   on path at (320, 740)
+    259 ms  click      on path at (320, 740)
+    289 ms  frame  18  notice box y -30.4–54.0, drawn from y 70.0; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    305 ms  frame  19  notice box y -19.0–65.4, drawn from y 69.1; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    324 ms  frame  20  notice box y -8.4–76.0, drawn from y 68.2; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    339 ms  frame  21  notice box y 1.8–86.1, drawn from y 67.4; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    354 ms  frame  22  notice box y 11.4–95.8, drawn from y 66.7; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    372 ms  frame  23  notice box y 20.4–104.8, drawn from y 65.9; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    389 ms  frame  24  notice box y 28.9–113.3, drawn from y 65.3; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    404 ms  frame  25  notice box y 36.8–121.2, drawn from y 64.6; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    421 ms  frame  26  notice box y 44.1–128.5, drawn from y 64.1; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    439 ms  frame  27  notice box y 50.7–135.1, drawn from y 63.5; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    455 ms  frame  28  notice box y 56.6–141.0, drawn from y 63.1; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    472 ms  frame  29  notice box y 61.6–145.9, drawn from y 62.7; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    488 ms  frame  30  notice box y 65.5–149.9, drawn from y 65.5; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    506 ms  frame  31  notice box y 68.4–152.8, drawn from y 68.4; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    521 ms  frame  32  notice box y 69.9–154.2, drawn from y 69.9; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    539 ms  frame  33  notice box y 70.0–154.4, drawn from y 70.0; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+   1121 ms  touchstart on the search at (288, 40)
+   1121 ms  touchend   on the search at (288, 40)
+   1122 ms  click      on the search at (288, 40)
+   1136 ms  frame  68  notice box y 70.0–154.4, drawn from y 70.0; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search open
+  ✓   1 [phone] › scratch-283/evidence-328.spec.ts:105:7 › zh 360 › Today: where it stands, and the search pressed with the notice up, frame by frame (2.0s)
+BOXES zh 360x780, item: the way back x 16–344, y 18–40.4; the notice x 8–352, y 48.4–132.8
+BOXES zh 360x780, digest: the page's name x 16–344, y 18–58; the notice x 8–352, y 66–150.4
+BOXES zh 360x780, notes: the page's name x 16–344, y 18–58; the notice x 8–352, y 66–150.4
+BOXES zh 360x780, queue: the page's name (under the way back) x 16–344, y 74.4–114.4; the notice x 8–352, y 122.4–206.8
+BOXES zh 360x780, settings: the page's name x 16–344, y 18–58; the notice x 8–352, y 66–150.4
+BOXES zh 360x780, calendar: the way back x 16–344, y 18–40.4; the notice x 8–352, y 48.4–132.8
+  ✓   2 [phone] › scratch-283/evidence-328.spec.ts:134:7 › zh 360 › the other pages of a phone (8.6s)
+BOXES zh 390x844, Today, the notice of a save up
+  the first row: x 16–374, y 18–62
+  the title: x 16–68, y 23.8–56.3
+  the search: x 296–340, y 18–62
+  the calendar: x 340–384, y 18–62
+  the notice: x 8–382, y 70–154.4
+  its sentence: x 27–363, y 83–105.4
+  button 撤销: x 243–291, y 105.4–149.4
+  button 写一段: x 299–363, y 105.4–149.4
+  the bottom row: x 12–314, y 776–832
+  the +: x 322–378, y 776–832
+READINGS zh 390x844: the + pressed, the notice comes down; then a tap at the search's middle (318, 40) with the notice up
+      9 ms  frame   1  no notice; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    243 ms  touchstart on path at (350, 804)
+    243 ms  touchend   on path at (350, 804)
+    243 ms  click      on path at (350, 804)
+    275 ms  frame  17  notice box y -30.4–54.0, drawn from y 70.0; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    293 ms  frame  18  notice box y -19.1–65.3, drawn from y 69.1; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    308 ms  frame  19  notice box y -8.4–76.0, drawn from y 68.2; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    325 ms  frame  20  notice box y 1.7–86.1, drawn from y 67.4; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    342 ms  frame  21  notice box y 11.4–95.8, drawn from y 66.7; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    358 ms  frame  22  notice box y 20.4–104.8, drawn from y 66.0; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    375 ms  frame  23  notice box y 28.9–113.3, drawn from y 65.3; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    392 ms  frame  24  notice box y 36.8–121.2, drawn from y 64.6; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    409 ms  frame  25  notice box y 44.1–128.5, drawn from y 64.1; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    425 ms  frame  26  notice box y 50.7–135.1, drawn from y 63.5; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    442 ms  frame  27  notice box y 56.6–141.0, drawn from y 63.1; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    458 ms  frame  28  notice box y 61.5–145.9, drawn from y 62.7; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    476 ms  frame  29  notice box y 65.5–149.9, drawn from y 65.5; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    492 ms  frame  30  notice box y 68.4–152.8, drawn from y 68.4; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    509 ms  frame  31  notice box y 69.9–154.2, drawn from y 69.9; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    525 ms  frame  32  notice box y 70.0–154.4, drawn from y 70.0; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+   1092 ms  touchstart on the search at (318, 40)
+   1092 ms  touchend   on the search at (318, 40)
+   1093 ms  click      on the search at (318, 40)
+   1108 ms  frame  67  notice box y 70.0–154.4, drawn from y 70.0; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search open
+  ✓   3 [phone] › scratch-283/evidence-328.spec.ts:105:7 › zh 390 › Today: where it stands, and the search pressed with the notice up, frame by frame (2.0s)
+BOXES zh 390x844, item: the way back x 16–374, y 18–40.4; the notice x 8–382, y 48.4–132.8
+BOXES zh 390x844, digest: the page's name x 16–374, y 18–58; the notice x 8–382, y 66–150.4
+BOXES zh 390x844, notes: the page's name x 16–374, y 18–58; the notice x 8–382, y 66–150.4
+BOXES zh 390x844, queue: the page's name (under the way back) x 16–374, y 74.4–114.4; the notice x 8–382, y 122.4–206.8
+BOXES zh 390x844, settings: the page's name x 16–374, y 18–58; the notice x 8–382, y 66–150.4
+BOXES zh 390x844, calendar: the way back x 16–374, y 18–40.4; the notice x 8–382, y 48.4–132.8
+  ✓   4 [phone] › scratch-283/evidence-328.spec.ts:134:7 › zh 390 › the other pages of a phone (8.7s)
+BOXES en 360x780, Today, the notice of a save up
+  the first row: x 16–344, y 18–62
+  the title: x 16–87.1, y 23.8–56.3
+  the search: x 266–310, y 18–62
+  the calendar: x 310–354, y 18–62
+  the notice: x 8–352, y 70–154.4
+  its sentence: x 27–333, y 83–105.4
+  button Undo: x 127.5–184.1, y 105.4–149.4
+  button Write something: x 192.1–333, y 105.4–149.4
+  the bottom row: x 12–284, y 712–768
+  the +: x 292–348, y 712–768
+READINGS en 360x780: the + pressed, the notice comes down; then a tap at the search's middle (288, 40) with the notice up
+      5 ms  frame   1  no notice; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    255 ms  touchstart on path at (320, 740)
+    255 ms  touchend   on path at (320, 740)
+    255 ms  click      on path at (320, 740)
+    288 ms  frame  18  notice box y -30.4–54.0, drawn from y 70.0; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    306 ms  frame  19  notice box y -19.1–65.3, drawn from y 69.1; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    321 ms  frame  20  notice box y -8.4–76.0, drawn from y 68.2; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    337 ms  frame  21  notice box y 1.7–86.1, drawn from y 67.4; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    354 ms  frame  22  notice box y 11.3–95.7, drawn from y 66.7; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    370 ms  frame  23  notice box y 20.4–104.8, drawn from y 66.0; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    386 ms  frame  24  notice box y 28.9–113.3, drawn from y 65.3; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    405 ms  frame  25  notice box y 36.8–121.2, drawn from y 64.6; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    421 ms  frame  26  notice box y 44.1–128.5, drawn from y 64.1; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    437 ms  frame  27  notice box y 50.7–135.1, drawn from y 63.5; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    454 ms  frame  28  notice box y 56.5–140.9, drawn from y 63.1; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    472 ms  frame  29  notice box y 61.5–145.9, drawn from y 62.7; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    489 ms  frame  30  notice box y 65.5–149.9, drawn from y 65.5; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    504 ms  frame  31  notice box y 68.4–152.8, drawn from y 68.4; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    521 ms  frame  32  notice box y 69.9–154.2, drawn from y 69.9; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    537 ms  frame  33  notice box y 70.0–154.4, drawn from y 70.0; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+   1154 ms  touchstart on the search at (288, 40)
+   1154 ms  touchend   on the search at (288, 40)
+   1154 ms  click      on the search at (288, 40)
+   1170 ms  frame  71  notice box y 70.0–154.4, drawn from y 70.0; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search open
+  ✓   5 [phone] › scratch-283/evidence-328.spec.ts:105:7 › en 360 › Today: where it stands, and the search pressed with the notice up, frame by frame (2.0s)
+BOXES en 360x780, item: the way back x 16–344, y 18–40.4; the notice x 8–352, y 48.4–132.8
+BOXES en 360x780, digest: the page's name x 16–344, y 18–58; the notice x 8–352, y 66–150.4
+BOXES en 360x780, notes: the page's name x 16–344, y 18–58; the notice x 8–352, y 66–150.4
+BOXES en 360x780, queue: the page's name (under the way back) x 16–344, y 74.4–114.4; the notice x 8–352, y 122.4–206.8
+BOXES en 360x780, settings: the page's name x 16–344, y 18–58; the notice x 8–352, y 66–150.4
+BOXES en 360x780, calendar: the way back x 16–344, y 18–40.4; the notice x 8–352, y 48.4–132.8
+  ✓   6 [phone] › scratch-283/evidence-328.spec.ts:134:7 › en 360 › the other pages of a phone (8.7s)
+BOXES en 390x844, Today, the notice of a save up
+  the first row: x 16–374, y 18–62
+  the title: x 16–87.1, y 23.8–56.3
+  the search: x 296–340, y 18–62
+  the calendar: x 340–384, y 18–62
+  the notice: x 8–382, y 70–154.4
+  its sentence: x 27–363, y 83–105.4
+  button Undo: x 157.5–214.1, y 105.4–149.4
+  button Write something: x 222.1–363, y 105.4–149.4
+  the bottom row: x 12–314, y 776–832
+  the +: x 322–378, y 776–832
+READINGS en 390x844: the + pressed, the notice comes down; then a tap at the search's middle (318, 40) with the notice up
+      8 ms  frame   1  no notice; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    240 ms  touchstart on path at (350, 804)
+    240 ms  touchend   on path at (350, 804)
+    241 ms  click      on path at (350, 804)
+    273 ms  frame  17  notice box y -30.4–54.0, drawn from y 70.0; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    290 ms  frame  18  notice box y -18.9–65.4, drawn from y 69.1; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    308 ms  frame  19  notice box y -8.3–76.1, drawn from y 68.2; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    323 ms  frame  20  notice box y 1.8–86.2, drawn from y 67.4; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    341 ms  frame  21  notice box y 11.4–95.8, drawn from y 66.7; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    357 ms  frame  22  notice box y 20.4–104.8, drawn from y 65.9; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    373 ms  frame  23  notice box y 28.9–113.3, drawn from y 65.3; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    390 ms  frame  24  notice box y 36.9–121.3, drawn from y 64.6; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    408 ms  frame  25  notice box y 44.1–128.5, drawn from y 64.1; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    423 ms  frame  26  notice box y 50.8–135.2, drawn from y 63.5; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    439 ms  frame  27  notice box y 56.6–141.0, drawn from y 63.1; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    458 ms  frame  28  notice box y 61.6–145.9, drawn from y 62.7; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    474 ms  frame  29  notice box y 65.5–149.9, drawn from y 65.5; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    489 ms  frame  30  notice box y 68.4–152.8, drawn from y 68.4; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    507 ms  frame  31  notice box y 69.9–154.3, drawn from y 69.9; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+    523 ms  frame  32  notice box y 70.0–154.4, drawn from y 70.0; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search shut
+   1090 ms  touchstart on the search at (318, 40)
+   1090 ms  touchend   on the search at (318, 40)
+   1090 ms  click      on the search at (318, 40)
+   1104 ms  frame  66  notice box y 70.0–154.4, drawn from y 70.0; at the title's middle: the title; at the search's middle: the search; at the calendar's middle: the calendar; search open
+  ✓   7 [phone] › scratch-283/evidence-328.spec.ts:105:7 › en 390 › Today: where it stands, and the search pressed with the notice up, frame by frame (1.9s)
+BOXES en 390x844, item: the way back x 16–374, y 18–40.4; the notice x 8–382, y 48.4–132.8
+BOXES en 390x844, digest: the page's name x 16–374, y 18–58; the notice x 8–382, y 66–150.4
+BOXES en 390x844, notes: the page's name x 16–374, y 18–58; the notice x 8–382, y 66–150.4
+BOXES en 390x844, queue: the page's name (under the way back) x 16–374, y 74.4–114.4; the notice x 8–382, y 122.4–206.8
+BOXES en 390x844, settings: the page's name x 16–374, y 18–58; the notice x 8–382, y 66–150.4
+BOXES en 390x844, calendar: the way back x 16–374, y 18–40.4; the notice x 8–382, y 48.4–132.8
+  ✓   8 [phone] › scratch-283/evidence-328.spec.ts:134:7 › en 390 › the other pages of a phone (8.4s)
+BOXES zh 768x1024, Today at its top: the notice x 209.9–558.1, y 100–170; the item slid in from x 422.4; the words "关闭" x 447.4–473.4, y 26–42; at the middle of those words: "Close" itself; Today's first row x 248–732, y 28–92
+BOXES zh 768x1024, Today moved up by 240: the notice x 209.9–558.1, y 52.8–122.8; the item slid in from x 422.4; the words "关闭" x 447.4–473.4, y 26–42; at the middle of those words: "Close" itself; Today's first row x 248–732, y -212–-148
+  "Close" pressed at the middle of its words with the notice up, both times: the item is shut; the notice is still up: true
+  ✓   9 [phone] › scratch-283/evidence-328.spec.ts:160:5 › zh 768: an item slid in with the notice of a save up (2.7s)
+BOXES zh 1023x768, Today at its top: the notice x 337.4–685.6, y 100–170; the item slid in from x 562.7; the words "关闭" x 587.7–613.7, y 26–42; at the middle of those words: "Close" itself; Today's first row x 248–987, y 28–92
+BOXES zh 1023x768, Today moved up by 240: the notice x 337.4–685.6, y 52.8–122.8; the item slid in from x 562.7; the words "关闭" x 587.7–613.7, y 26–42; at the middle of those words: "Close" itself; Today's first row x 248–987, y -653–-589
+  "Close" pressed at the middle of its words with the notice up, both times: the item is shut; the notice is still up: true
+  ✓  10 [phone] › scratch-283/evidence-328.spec.ts:160:5 › zh 1023: an item slid in with the notice of a save up (2.7s)
+BOXES en 768x1024, Today at its top: the notice x 175.6–592.4, y 100–170; the item slid in from x 422.4; the words "Close" x 447.4–481.5, y 26–42; at the middle of those words: "Close" itself; Today's first row x 248–732, y 28–92
+BOXES en 768x1024, Today moved up by 240: the notice x 175.6–592.4, y 52.8–122.8; the item slid in from x 422.4; the words "Close" x 447.4–481.5, y 26–42; at the middle of those words: "Close" itself; Today's first row x 248–732, y -212–-148
+  "Close" pressed at the middle of its words with the notice up, both times: the item is shut; the notice is still up: true
+  ✓  11 [phone] › scratch-283/evidence-328.spec.ts:160:5 › en 768: an item slid in with the notice of a save up (2.7s)
+BOXES en 1023x768, Today at its top: the notice x 303.1–719.9, y 100–170; the item slid in from x 562.7; the words "Close" x 587.7–621.8, y 26–42; at the middle of those words: "Close" itself; Today's first row x 248–987, y 28–92
+BOXES en 1023x768, Today moved up by 240: the notice x 303.1–719.9, y 52.8–122.8; the item slid in from x 562.7; the words "Close" x 587.7–621.8, y 26–42; at the middle of those words: "Close" itself; Today's first row x 248–987, y -653–-589
+  "Close" pressed at the middle of its words with the notice up, both times: the item is shut; the notice is still up: true
+  ✓  12 [phone] › scratch-283/evidence-328.spec.ts:160:5 › en 1023: an item slid in with the notice of a save up (2.7s)
+
+  12 passed (54.0s)
