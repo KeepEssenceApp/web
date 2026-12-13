@@ -224,12 +224,22 @@ test("the box opens from the small button on a wide screen, a popover beside it;
   await expect(sheet).toHaveCount(0);
 });
 
-test("Escape pressed the moment the box is on the page shuts it (web#330)", async ({ page }) => {
+test("Escape pressed the moment the box is on the page shuts it (web#330)", async ({ page, isMobile }) => {
   await signIn(page);
-  const opener = page.getByTestId("inbox-open");
+  // The small round button on a wide screen. A phone has none (web#283): there the box is opened by "Write something"
+  // on the notice that the bottom row's "+" raises over an empty clipboard (a stand-in, as in `openInbox`), and the
+  // "+" is the one the focus comes back to.
+  const opener = saveControl(page);
   const sheet = page.getByTestId("inbox-sheet");
   await expect(opener).toBeVisible();
   await expect(sheet).toHaveCount(0);
+  if (isMobile) {
+    await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { standIn: true, read: async () => [], readText: async () => "" } }));
+    expect(await page.evaluate(() => (navigator.clipboard as unknown as { standIn?: boolean }).standIn)).toBe(true);
+    await opener.click();
+  }
+  const press = isMobile ? page.getByTestId("said-write") : opener;
+  await expect(press).toBeVisible();
   // One Escape, from inside the page, as soon as the box is there: sooner than a frame, sooner than any hand.
   await page.evaluate(() => {
     new MutationObserver((_, watch) => {
@@ -239,12 +249,12 @@ test("Escape pressed the moment the box is on the page shuts it (web#330)", asyn
       (window as unknown as { web330: boolean }).web330 = true;
     }).observe(document.body, { childList: true, subtree: true });
   });
-  await opener.click();
+  await press.click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { web330?: boolean }).web330 === true)).toBe(true);
   await expect(sheet).toHaveCount(0);
   await expect(opener).toBeFocused();
-  // The same button opens it again, and it takes the keyboard.
-  await opener.click();
+  // The same button opens it again (on a phone, the same way in), and it takes the keyboard.
+  await (isMobile ? openInbox(page) : opener.click());
   await expect(sheet).toBeVisible();
   await expect(page.locator(".inbox-box")).toBeFocused();
 });
