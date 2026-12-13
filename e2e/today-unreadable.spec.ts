@@ -79,7 +79,7 @@ test("Today: what could not be read is a card of the one list that says so in it
   await expect(markOf(unavail)).toHaveText("没能解读");
   // A card like any other: its second block is the sentence of its label (web#281), and nothing on it is pressed but
   // the card itself.
-  await expect(unavail.locator(".tcard-about")).toHaveText("没读出来，你存的东西还在。");
+  await expect(unavail.locator(".tcard-about")).toHaveText("没读出来。点开看看存下了什么。");
   await expect(unavail).not.toContainText("没取到内容");
   await expect(list(page).locator("button")).toHaveCount(0);
   // It stands where its time of saving puts it (the oldest of the seed, so last), not in a group below the analyses.

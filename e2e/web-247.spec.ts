@@ -161,14 +161,14 @@ for (const lang of ["zh", "en"] as const) {
 
     // The words a card says in a title's place are not the item's: the page hands them to the sieve (`cardWords` in
     // `Today.tsx`). Without them the sieve looks through the title the item carries, which the card does not show.
-    test("every word a card shows is found: the words that stand in a title's place (the item's own title is its host, or the core's sentence for a page not fetched) and line 3's address; what a card does not show is not: an address under a summary, a title the stand-in replaced", async ({ page, request }) => {
+    test("every word a card shows is found, and the address always: the words that stand in a title's place (the item's own title is its host), the address on line 1 of a page not fetched, line 3's address, an address under a summary; a title the card replaced is not", async ({ page, request }) => {
       const items = [
         { id: "s_meet", title: "为什么越来越多的小团队不再开周会", url: "https://longform.example/essays/no-weekly-meetings", age_ms: 2 * MIN, stage: "saved" },
         // Its title is its own host: the card says the stand-in, and line 3 is the address.
         { id: "s_host", title: "makerlog.example", url: "https://makerlog.example/posts/eink-terminal-build", age_ms: 12 * MIN, signal: "seen" },
-        // Line 3 is the summary: the address is not on the card.
+        // Line 3 is the summary: the address is not on the card, and is looked through all the same.
         { id: "s_llm", title: "本地跑大模型的三种省内存办法", url: "https://devnotes.example/llm-memory", age_ms: 50 * MIN, analysis: { verdict: "worth_deep_dive", summary: "比较了三种做法各省多少，附可照抄的参数。" } },
-        // Not fetched: its title is the core's sentence for that, in the account's language.
+        // Not fetched: its title is the core's sentence for that, in the account's language. Line 1 is its address.
         { id: "s_gone", title: w.unfetched, url: "https://members.example/article/2291", age_ms: 2 * HOUR, content_unavailable: true, analysis: { unavailable: true } },
         { id: "s_text", kind: "text", title: "下周跟物业确认：车位续租要在 15 号之前交表", age_ms: 3 * HOUR },
       ];
@@ -176,29 +176,36 @@ for (const lang of ["zh", "en"] as const) {
       await closeInstallCard(page);
       await signIn(page);
       await open(page, items.length);
-      // What the cards say: the stand-in on two of them, the address on line 3 of one and the summary on another.
-      for (const id of ["s_host", "s_gone"]) await expect(row(page, id).locator(".tcard-title")).toHaveText(w.page);
+      // What the cards say: the stand-in on one, the address on line 1 of another, on line 3 of one, and a summary.
+      await expect(row(page, "s_host").locator(".tcard-title")).toHaveText(w.page);
+      await expect(row(page, "s_gone").locator(".tcard-title")).toHaveText("members.example/article/2291");
       await expect(row(page, "s_host").locator(".tcard-about")).toHaveText("makerlog.example/posts/eink-terminal-build");
       await expect(row(page, "s_llm").locator(".tcard-about")).toHaveText("比较了三种做法各省多少，附可照抄的参数。");
       await expect(page.locator(".page.today .today-list")).not.toContainText(w.unfetched);
-      // Words of the stand-in: the two cards that say it, and no other.
+      // Words of the stand-in: the card that says it, and no other.
       await box(page).fill(w.ofPage);
-      await expect(shown(page)).toHaveCount(2);
-      expect(await shownIds(page)).toEqual(["s_host", "s_gone"]);
-      await expect(head(page)).toHaveText(w.found(2, 5));
+      await expect(shown(page)).toHaveCount(1);
+      expect(await shownIds(page)).toEqual(["s_host"]);
+      await expect(head(page)).toHaveText(w.found(1, 5));
+      // The address on line 1 of the page not fetched.
+      await box(page).fill("article/2291");
+      await expect(shown(page)).toHaveCount(1);
+      expect(await shownIds(page)).toEqual(["s_gone"]);
       // A word of the address line 3 shows, then a stretch of its path.
       for (const typed of ["eink", "posts/eink-terminal"]) {
         await box(page).fill(typed);
         await expect(shown(page)).toHaveCount(1);
         expect(await shownIds(page)).toEqual(["s_host"]);
       }
-      // The path of the card whose line 3 is the summary, and the title the stand-in replaced: on no card, so in no result.
-      for (const typed of ["llm-memory", w.ofUnfetched]) {
-        await box(page).fill(typed);
-        await expect(shown(page)).toHaveCount(0);
-        await expect(page.getByTestId("today-search-none")).toHaveText(w.none);
-        await expect(head(page)).toHaveText(w.found(0, 5));
-      }
+      // The path of the card whose line 3 is the summary: the card does not show it, and it finds the card.
+      await box(page).fill("llm-memory");
+      await expect(shown(page)).toHaveCount(1);
+      expect(await shownIds(page)).toEqual(["s_llm"]);
+      // The title the card replaced is on no card, so in no result.
+      await box(page).fill(w.ofUnfetched);
+      await expect(shown(page)).toHaveCount(0);
+      await expect(page.getByTestId("today-search-none")).toHaveText(w.none);
+      await expect(head(page)).toHaveText(w.found(0, 5));
       // The site is on the card (line 2), so the host still finds both.
       await box(page).fill("makerlog");
       await expect(shown(page)).toHaveCount(1);
