@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useRoute } from "../router";
 import { shared, t } from "../i18n";
-import { looksSecret, PHONE, said, say, useMedia, useVisualViewport } from "../lib";
+import { looksSecret, PHONE, said, say, useMedia, useVisualViewport, viewportVars } from "../lib";
 import { combine, imageLongEdge, PICKER_ACCEPT, saveFile, saveText, type Outcome } from "../save";
 import { meta } from "../session";
 import { useStore } from "../store";
@@ -10,8 +10,8 @@ const ext = (type: string) => (type.split("/")[1] ?? "png").replace(/[^a-z0-9]/g
 
 /**
  * The web inbox: two controls at the foot of Today. The big one saves what is on the clipboard in one press;
- * the small round one opens a box to type or paste into (a sheet from the bottom on a phone, a popover beside the
- * button on a wide screen). One sentence back, at the top. What looks like a password is asked about first (B4),
+ * the small round one opens a box to type or paste into (on a phone the layer that comes down from the top, where the
+ * keyboard does not cover it, web#280; a popover beside the button on a wide screen). One sentence back, at the top. What looks like a password is asked about first (B4),
  * whichever way it came in.
  */
 export function Inbox() {
@@ -34,8 +34,8 @@ export function Inbox() {
   const picker = useRef<HTMLInputElement>(null);
   const typer = useRef<HTMLButtonElement>(null);
   const [anchor, setAnchor] = useState<{ left: number; bottom: number; origin: number } | null>(null);
-  // On a phone the sheet is pinned to the visible part of the screen: above the keyboard, and not left behind when the
-  // visible part moves sideways.
+  // On a phone the layer is pinned to the top of the visible part of the screen and is no higher than it: the keyboard
+  // comes up under it, and it is not left behind when the visible part moves.
   const vv = useVisualViewport(open && phone);
   // The sentence answers one save. It goes when the user moves on to something else (opens an item, comes back): later it
   // would speak of a save long past (QA #76). Other sentences, said for other things, stay.
@@ -64,7 +64,11 @@ export function Inbox() {
       const width = Math.min(420, window.innerWidth - 24);
       const left = Math.min(Math.max(12, b.left + b.width / 2 - width / 2), window.innerWidth - width - 12);
       setAnchor({ left, bottom: Math.round(window.innerHeight - b.top + 10), origin: Math.max(24, Math.min(width - 24, b.left + b.width / 2 - left)) });
-    } else setAnchor(null);
+    } else {
+      setAnchor(null);
+      // The layer comes down where a notice stands: one said before it opened would lie over its head (web#280).
+      said.set(null);
+    }
     setOpen(true);
   };
   const closeBox = () => {
@@ -211,7 +215,7 @@ export function Inbox() {
       {open && (
         <div class="compose-scrim" onClick={closeBox}>
           <div
-            class="compose"
+            class="compose toplayer"
             role="dialog"
             aria-modal="true"
             aria-label={t("inbox.label")}
@@ -220,11 +224,10 @@ export function Inbox() {
             style={
               {
                 ...(anchor ? { "--pop-left": `${anchor.left}px`, "--pop-bottom": `${anchor.bottom}px`, "--pop-origin": `${anchor.origin}px` } : {}),
-                ...(phone && vv ? { "--vv-bottom": `${vv.bottom}px`, "--vv-height": `${vv.height}px`, "--vv-left": `${vv.left}px`, "--vv-width": `${vv.width}px` } : {}),
+                ...(phone ? viewportVars(vv) : {}),
               } as Record<string, string>
             }
           >
-            <div class="sheet-handle" aria-hidden="true" />
             <div class="sheet-head">
               <h2>{t("inbox.label")}</h2>
               <button class="btn quiet small" type="button" onClick={closeBox}>
@@ -326,6 +329,7 @@ export function Inbox() {
                 </button>
               </div>
             )}
+            <div class="sheet-handle" aria-hidden="true" />
           </div>
         </div>
       )}

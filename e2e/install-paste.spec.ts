@@ -53,10 +53,8 @@ test.describe("on an iPhone, the site says `way: paste`", () => {
     expect(code).toMatch(/^kd_[A-Za-z0-9_-]{32,64}$/);
     // Not this browser's own credential, and a device that may only save.
     expect(code).not.toBe(await credentialOf(page));
-    const me = await (await page.request.get("/v1/devices/me", { headers: { Authorization: `Bearer ${code}` } })).json();
-    expect(me.device.tier).toBe("save");
-    expect(me.device.client).toBe("shortcut");
-    expect(me.device.name).toBe(zh["install.code_device"]);
+    // (What device the code is of is asked at the end: asking with the code is the device being used, which is what
+    // this part takes for the shortcut having saved.)
     expect((await shortcuts(page)).length).toBe(before.length + 1);
     // Never drawn, never kept in the browser's storage, never in the address.
     expect(await page.content()).not.toContain(code);
@@ -93,6 +91,12 @@ test.describe("on an iPhone, the site says `way: paste`", () => {
     await expect(part.getByTestId("install-code-again")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await shot(page, "paste-3-added");
+
+    // The code is the credential of a device that may only save, named as the shortcut's.
+    const me = await (await page.request.get("/v1/devices/me", { headers: { Authorization: `Bearer ${code}` } })).json();
+    expect(me.device.tier).toBe("save");
+    expect(me.device.client).toBe("shortcut");
+    expect(me.device.name).toBe(zh["install.code_device"]);
   });
 
   test("the site names Apple's share link: the button opens it, and nothing is said of a downloaded file", async ({ page }) => {
