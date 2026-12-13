@@ -307,7 +307,7 @@ test("'Deep dive' on an item leads to its conversation; nothing is registered by
 // at `can_chat` itself. These are the two that read for themselves.
 const DIVE_FROM = [
   { where: "a daily digest's card", id: "d1_w1", path: "/digest", open: (page: Page) => page.locator('[data-part="worth"] [data-item="d1_w1"] .actions button', { hasText: "深挖" }).click(), other: "加入深挖队列" },
-  { where: "the queue's 'Start a deep dive'", id: "it_queued", path: "/notes", open: (page: Page) => page.locator('.queue-row[data-item="it_queued"]').getByRole("button", { name: "开始深挖" }).click(), other: "开始深挖" },
+  { where: "the queue's 'Start a deep dive'", id: "it_queued", path: "/notes/queue", open: (page: Page) => page.locator('.queue-row[data-item="it_queued"]').getByRole("button", { name: "开始深挖" }).click(), other: "开始深挖" },
 ] as const;
 
 for (const from of DIVE_FROM) {

@@ -99,7 +99,7 @@ test.describe("on a phone, 360×600", () => {
   });
 
   test("a card that is not typed into comes up from the bottom: 8px clear of the screen's edges, four round corners, its handle on top and its title in the middle; the handle pressed closes it", async ({ page }) => {
-    await signIn(page, "/notes");
+    await signIn(page, "/notes/queue");
     await page.getByRole("button", { name: "深挖" }).first().click();
     const card = page.getByRole("dialog");
     await expect(card).toBeVisible();
@@ -125,7 +125,7 @@ test.describe("on a phone, 360×600", () => {
   });
 
   test("a form is typed into: it comes down from the top like the box that saves, no higher than the screen above the keyboard, with its handle at its foot", async ({ page }) => {
-    await signIn(page, "/notes");
+    await signIn(page, "/notes/queue");
     await keyboardUp(page, 310);
     await page.getByRole("button", { name: "把结果贴回来" }).first().click();
     const form = page.getByRole("dialog");
@@ -153,7 +153,7 @@ test.describe("on a phone, 360×600", () => {
       await page.getByTestId("inbox-save").click();
       await expect(page.locator(".said")).toBeVisible();
       expect(await cameIn(page, ".said")).toBe(reduce ? "ke-fade 0.16s" : "ke-drop 0.24s");
-      await page.goto("/notes");
+      await page.goto("/notes/queue");
       await page.getByRole("button", { name: "深挖" }).first().click();
       expect(await cameIn(page, ".sheet")).toBe(reduce ? "ke-fade 0.16s" : "ke-rise 0.24s");
     }
@@ -207,8 +207,8 @@ test("where a notice stands is the component's to say: one marked for the panel 
 
 test("on a wide screen a dialog is in the middle with “close” in words at its head, and no handle", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "a wide screen");
-  await signIn(page, "/notes?item=none");
-  await page.goto("/notes");
+  await signIn(page, "/notes/queue?item=none");
+  await page.goto("/notes/queue");
   const paste = page.getByRole("button", { name: "把结果贴回来" }).first();
   await paste.click();
   const form = page.getByRole("dialog");

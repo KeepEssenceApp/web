@@ -72,8 +72,8 @@ test("real core: an assistant connects through the allow page and saves a note",
   await page.goto("/notes");
   await page.locator(".find").fill(title);
   // Quick find matches by words, newest first.
-  await expect(page.locator(".note-row b").first()).toHaveText(title);
-  await page.locator(".note-row").first().click();
+  await expect(page.locator("li.note-item .tcard-title").first()).toHaveText(title);
+  await page.locator("li.note-item a.tcard").first().click();
   await expect(page.locator(".note-title")).toHaveText(title);
   await expect(page.locator(".prose li")).toHaveCount(2);
   await expect(page.locator("article header")).toContainText(name);

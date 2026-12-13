@@ -199,7 +199,7 @@ test("deep dive: add to the queue, or go now with a choice of assistant", async 
   await page.goto("/");
   await expect(row(page, "it_worth")).toHaveAttribute("data-mark", "queued");
   expect(await order(page)).toEqual(SEED);
-  await page.goto("/notes");
+  await page.goto("/notes/queue");
   await expect(page.locator('.queue-row[data-item="it_worth"]')).toBeVisible();
 });
 

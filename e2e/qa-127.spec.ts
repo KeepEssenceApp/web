@@ -83,8 +83,8 @@ async function throughTheQueue(page: Page, w: typeof ZH) {
     await expect(page.locator(`.rest-line[data-item="${id}"]`).getByTestId("rest-state")).toHaveText(w.inQueue);
   }
 
-  // Where the sentence sends the user: the queue in Notes tells the two apart.
-  await page.goto("/notes");
+  // Where the sentence sends the user: the queue in Notes, on its own page, tells the two apart.
+  await page.goto("/notes/queue");
   await expect(page.locator('.queue-row[data-item="d2_w1"] .state')).toHaveText(w.waiting);
   await expect(page.locator('.queue-row[data-item="d2_w2"] .state')).toHaveText(w.waiting);
   await expect(page.locator('.queue-row[data-item="d2_q1"] .state')).toHaveText(w.ready);

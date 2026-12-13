@@ -150,7 +150,7 @@ for (const [width, height] of [
       await expectFilled(page, ".panel-grid > *");
       // The summary's line opens that deep read in the panel.
       await queue.locator('[data-item="d2_q1"] a').click();
-      await expect(page).toHaveURL(/\/notes\?read=d2_q1$/);
+      await expect(page).toHaveURL(/\/notes\/queue\?read=d2_q1$/);
       await expect(panel(page).getByRole("dialog")).toContainText("作者的结论是按内容去重最省事");
       // A note open: the frame is the same, the text within 720 px.
       await page.goto("/notes/n1");

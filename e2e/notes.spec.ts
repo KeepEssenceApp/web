@@ -5,19 +5,40 @@ import { FAKE, reset, signIn, state } from "./helpers";
 test.skip(!FAKE, "these rely on the fake's seed");
 test.beforeEach(async ({ request }) => reset(request));
 
-test("W4: quick find, the deep-dive queue, notes newest first, the calendar card", async ({ page, isMobile }) => {
+test("W4: quick find, the line to the deep-dive queue, notes newest first, the month only beside the list; the queue's rows on its own page", async ({ page, isMobile }) => {
   await signIn(page, "/notes");
-  // Order on the page: quick find, queue, notes, calendar card.
-  await expect(page.locator(".month-card")).toBeVisible();
-  const tops = await Promise.all([".find", ".queue", ".note-list"].map(async (s) => (await page.locator(s).boundingBox())!.y));
+  // Order on the page: quick find, the line to the queue, notes.
+  await expect(page.locator(".note-groups li.note-item")).toHaveCount(4);
+  const tops = await Promise.all([".find", '[data-testid="notes-queue-row"]', ".note-groups"].map(async (s) => (await page.locator(s).boundingBox())!.y));
   expect([...tops].sort((a, b) => a - b)).toEqual(tops);
-  // The calendar card is under the notes on a narrow screen; on a wide one (from 1100 px) it is
+  await expect(page.getByTestId("notes-queue-row")).toHaveText("在等深挖3 条 ›");
+  // The notes are under the names of their groups; the queue itself is not on this page.
+  await expect(page.locator(".note-group > h2.label").first()).toHaveText(/^(本周|更早)$/);
+  await expect(page.locator(".page.notes .queue-row")).toHaveCount(0);
+  // The calendar card is not on the page on a narrow screen (web#281); on a wide one (from 1100 px) it is
   // in the panel beside the list (QA #17).
-  const list = (await page.locator(".note-list").boundingBox())!;
-  const card = (await page.locator(".month-card").boundingBox())!;
-  if (isMobile) expect(card.y).toBeGreaterThan(list.y);
-  else expect(card.x).toBeGreaterThanOrEqual(list.x + list.width);
+  if (isMobile) await expect(page.locator(".month-card")).toHaveCount(0);
+  else {
+    const list = (await page.locator(".note-groups").boundingBox())!;
+    const card = (await page.locator(".month-card").boundingBox())!;
+    expect(card.x).toBeGreaterThanOrEqual(list.x + list.width);
+  }
 
+  // Notes newest first.
+  const hrefs = await page.locator("li.note-item a.tcard").evaluateAll((els) => els.map((e) => e.getAttribute("href")));
+  expect(hrefs).toEqual(["/notes/n1", "/notes/n2", "/notes/n3", "/notes/n4"]);
+
+  // Quick find looks only at notes.
+  await page.locator(".find").fill("租约");
+  await expect(page.locator("li.note-item a.tcard")).toHaveCount(1);
+  await expect(page.locator("li.note-item a.tcard")).toHaveAttribute("href", "/notes/n1");
+  await page.locator(".find").fill("没有这样的字眼zzz");
+  await expect(page.getByTestId("notes-empty")).toHaveText("没有找到笔记。");
+  await page.locator(".find").fill("");
+
+  // The line leads to the queue's own page.
+  await page.getByTestId("notes-queue-row").click();
+  await expect(page).toHaveURL(/\/notes\/queue$/);
   // Queue: the deep-read state as a dot plus words, and what can be done.
   const ready = page.locator('.queue-row[data-item="d2_q1"]');
   await expect(ready.locator(".state")).toHaveText("精读好了");
@@ -34,21 +55,10 @@ test("W4: quick find, the deep-dive queue, notes newest first, the calendar card
   await ready.getByRole("button", { name: "看精读" }).click();
   await expect(page.getByRole("dialog").locator(".label")).toHaveText(["读出来的", "另外查到的", "可以接着问的"]);
   await page.getByRole("dialog").getByRole("button", { name: "关闭" }).click();
-
-  // Notes newest first.
-  const hrefs = await page.locator(".note-row").evaluateAll((els) => els.map((e) => e.getAttribute("href")));
-  expect(hrefs).toEqual(["/notes/n1", "/notes/n2", "/notes/n3", "/notes/n4"]);
-
-  // Quick find looks only at notes.
-  await page.locator(".find").fill("租约");
-  await expect(page.locator(".note-row")).toHaveCount(1);
-  await expect(page.locator(".note-row")).toHaveAttribute("href", "/notes/n1");
-  await page.locator(".find").fill("没有这样的字眼zzz");
-  await expect(page.getByTestId("notes-empty")).toHaveText("没有找到笔记。");
 });
 
 test("W4: start a deep dive from the queue; remove from the queue", async ({ page }) => {
-  await signIn(page, "/notes");
+  await signIn(page, "/notes/queue");
   const row = page.locator('.queue-row[data-item="it_queued"]');
   await row.getByRole("button", { name: "开始深挖" }).click();
   const sheet = page.getByRole("dialog");
@@ -64,7 +74,7 @@ test("W4: start a deep dive from the queue; remove from the queue", async ({ pag
 });
 
 test("W4: paste the result back saves a note", async ({ page, request }) => {
-  await signIn(page, "/notes");
+  await signIn(page, "/notes/queue");
   const before = (await state(request)).counts.notes;
   await page.locator('.queue-row[data-item="d2_q1"]').getByRole("button", { name: "把结果贴回来" }).click();
   const sheet = page.getByRole("dialog");
@@ -78,15 +88,17 @@ test("W4: paste the result back saves a note", async ({ page, request }) => {
   await expect(page.locator("article header")).toContainText("你存的");
   expect((await state(request)).counts.notes).toBe(before + 1);
   // It left the queue and is first in the list.
-  await page.goto("/notes");
+  await page.goto("/notes/queue");
+  await expect(page.locator(".queue-row")).toHaveCount(2);
   await expect(page.locator('.queue-row[data-item="d2_q1"]')).toHaveCount(0);
-  await expect(page.locator(".note-row b").first()).toHaveText("贴回来的结论");
+  await page.goto("/notes");
+  await expect(page.locator("li.note-item .tcard-title").first()).toHaveText("贴回来的结论");
 });
 
 test("W4: a note opens as a readable page with download and share", async ({ page, context, isMobile }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await signIn(page, "/notes");
-  await page.locator('.note-row[href="/notes/n1"]').click();
+  await page.locator('li.note-item a.tcard[href="/notes/n1"]').click();
   await expect(page.locator(".note-title")).toBeVisible();
   await expect(page.locator(".prose")).toBeVisible();
   const title = await page.locator(".note-title").innerText();
@@ -115,13 +127,18 @@ test("W4: a note opens as a readable page with download and share", async ({ pag
   expect(isMobile).toBeDefined();
 });
 
-test("W4: the calendar card opens the large month; paging; a day opens its digest", async ({ page, isMobile }) => {
+test("W4: the month opens the large month, from the panel beside the notes or, on a phone, at its address; paging; a day opens its digest", async ({ page, isMobile }) => {
   await signIn(page, "/notes");
-  // Under the notes the card says the month's numbers in one sentence; in the panel of a wide
-  // screen (QA #24) the same four numbers stand beside the dots.
-  if (isMobile) await expect(page.locator(".month-card .cal-counts")).toContainText(/存入了 \d+ 条 · 出了 \d+ 份每日摘要 · 读了 \d+ 份 · 留下 \d+ 篇笔记/);
-  else await expect(page.locator(".month-card").getByTestId("month-counts").locator(".stat-label")).toHaveText(["存入", "每日摘要", "读了的摘要", "笔记"]);
-  await page.locator(".month-card").click();
+  await expect(page.locator("li.note-item")).toHaveCount(4);
+  // A phone's notes have no month card any more (web#281): the large month is opened at its address. In the panel of
+  // a wide screen (QA #24) the month's four numbers stand beside the dots, and the card opens the month.
+  if (isMobile) {
+    await expect(page.locator(".month-card")).toHaveCount(0);
+    await page.goto("/calendar");
+  } else {
+    await expect(page.locator(".month-card").getByTestId("month-counts").locator(".stat-label")).toHaveText(["存入", "每日摘要", "读了的摘要", "笔记"]);
+    await page.locator(".month-card").click();
+  }
   await expect(page).toHaveURL(/\/calendar$/);
   const month = await page.locator("[data-month]").getAttribute("data-month");
   // One dot a day, as many as the month has days (the days to come are neutral dots, QA #15); today has the thin square frame.
