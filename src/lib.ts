@@ -425,6 +425,24 @@ export const releaseSaid = () => {
   const now = said.get();
   if (now && timed) arm(now.id, 6000);
 };
+/**
+ * On a phone the notice lies over the page's title and what stands beside it (Today's search and calendar), so there it
+ * is also taken away by hand (web#283 c7679248461): by a tap on it, or by a finger moved up on it. What is pressed in
+ * it (Undo, Write something, Try again, the group's name) does what it does and is not a tap on the notice. A finger
+ * held on it is not a tap either: that keeps it (`holdSaid`), as before.
+ */
+export const SAID_HOLD_MS = 500;
+export const SAID_SWIPE_PX = 24;
+/** `onButton`: the press was on something of the notice's own to press. `heldMs`: how long it lasted; null when that is not known. */
+export const tapEndsSaid = (onButton: boolean, heldMs: number | null) => !onButton && (heldMs === null || heldMs < SAID_HOLD_MS);
+/** How far the finger has moved since it was put on the notice: up by `SAID_SWIPE_PX` or more, and more up than across. */
+export const swipeEndsSaid = (dx: number, dy: number) => -dy >= SAID_SWIPE_PX && -dy > Math.abs(dx);
+/** The notice goes now, if it is still the one that was pressed. */
+export const endSaid = (id: number) => {
+  if (said.get()?.id !== id) return;
+  clearTimeout(sayTimer);
+  said.set(null);
+};
 export const sayError = (err: unknown) => say(errText(err), undefined, true);
 /** The user is correcting what was refused: the sentence that said so goes (QA #33). Other sentences stay. */
 export const unsayError = () => {

@@ -537,6 +537,207 @@ test("the notice of a save stays six seconds and more, stays while it is held, a
   await expect(said(page)).toHaveCount(0);
 });
 
+// ---------------------------------------------------------------- a notice taken away by hand
+// web#283 c7679248461 (from a Galaxy S23, web#282 c7679209469): at the top of a phone the notice lies over Today's
+// title, search and calendar for its five or eight seconds, and a tap on it did nothing. Now a tap on it, or a finger
+// moved up on it, takes it away; with "Undo" in it, a tap anywhere but on what is pressed in it. Where it stands, what
+// it says and how long it stays by itself are as they were.
+
+type Point = { x: number; y: number };
+const middle = async (l: Locator): Promise<Point> => {
+  const b = (await l.boundingBox())!;
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+};
+/** Whether what is at that point of the screen is the notice. */
+const noticeAt = (page: Page, p: Point) => page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-testid="said"]'), p);
+/**
+ * The notice went with the press, not by its own clock: let go, it would go by itself six seconds later, and a case
+ * that waited that long for it would pass with nothing taking it away.
+ */
+const gone = (page: Page) => expect(said(page)).toHaveCount(0, { timeout: 1500 });
+/** The notice has come down: nothing of it is measured or pressed while it slides. */
+const settled = (page: Page) => expect.poll(() => said(page).evaluate((el) => el.getAnimations().length)).toBe(0);
+/** A finger put down at a point and moved, through the browser's touch input; `holdMs`: how long it rests before it lifts. */
+async function finger(page: Page, from: Point, dx: number, dy: number, holdMs = 0) {
+  const cdp = await page.context().newCDPSession(page);
+  const point = (i: number) => [{ x: from.x + (dx * i) / 8, y: from.y + (dy * i) / 8, id: 1 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point(0) });
+  if (dx || dy) for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: point(i) });
+  if (holdMs) await page.waitForTimeout(holdMs);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
+
+test.describe("a notice is taken away by hand (360 wide, a Galaxy S23's width)", () => {
+  test.use({ viewport: { width: 360, height: 780 } });
+  const search = (page: Page) => page.getByTestId("today-search-open");
+  const sentence = (page: Page) => said(page).locator("> span").first();
+  /** A point of the notice on the line of its buttons, left of them: in the notice, on nothing that is pressed. */
+  const besideButtons = async (page: Page): Promise<Point> => {
+    const box = (await said(page).boundingBox())!;
+    const first = (await said(page).locator(".said-act").first().boundingBox())!;
+    return { x: box.x + (first.x - box.x) / 2, y: first.y + first.height / 2 };
+  };
+
+  test("a tap on the notice of a save takes it away and undoes nothing; the search it lay over is pressed with the next tap", async ({ page, request }) => {
+    await start(page, request, { text: LINK });
+    const id = await saveByPlus(page);
+    await expect(sentence(page)).toHaveText("已存入：链接 mp.example.org");
+    await settled(page);
+    // The notice lies over the search: where the search is, a finger meets the notice.
+    const onSearch = await middle(search(page));
+    expect(await noticeAt(page, onSearch)).toBe(true);
+    // The tap is on the notice's sentence, straight above the search's middle: on the notice, over the search, and on
+    // nothing the notice has to press. (Not on the search's very middle: at this width "Write something" lies over the
+    // lower half of the search, and the browser gives a touch that close to a button to the button.)
+    const on = { x: onSearch.x, y: (await middle(sentence(page))).y };
+    expect(await noticeAt(page, on)).toBe(true);
+    const under = (await search(page).boundingBox())!;
+    expect(on.y).toBeGreaterThan(under.y);
+    expect(on.y).toBeLessThan(under.y + under.height);
+    let deletes = 0;
+    page.on("request", (r) => void (isDelete(r) && deletes++));
+    await page.touchscreen.tap(on.x, on.y);
+    await gone(page);
+    // That tap was the notice's: nothing under it was pressed by it, and no layer opened.
+    await expect(search(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(sheet(page)).toHaveCount(0);
+    expect(await noticeAt(page, onSearch)).toBe(false);
+    // The next tap, at once, is the search's.
+    await page.touchscreen.tap(onSearch.x, onSearch.y);
+    await expect(search(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(sheet(page)).toHaveCount(0);
+    expect(deletes).toBe(0);
+    expect(await coreHas(page, id)).toBe(true);
+    await expect(page.locator(`[data-item="${id}"]`)).toHaveCount(1);
+  });
+
+  test("a tap on Undo is Undo's: the notice stands while the delete is on its way, also under a tap on the waiting Undo; a tap beside the buttons takes it away, and the answer is said all the same", async ({ page, request }) => {
+    await start(page, request, { text: LINK });
+    const id = await saveByPlus(page);
+    await settled(page);
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    let deletes = 0;
+    await page.route(/\/v1\/items\/[^/?]+$/, async (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback();
+      deletes++;
+      await held;
+      await route.fallback();
+    });
+    const onUndo = await middle(undo(page));
+    await page.touchscreen.tap(onUndo.x, onUndo.y);
+    await expect(undo(page)).toHaveAttribute("aria-busy", "true");
+    await expect(sentence(page)).toHaveText("已存入：链接 mp.example.org");
+    await page.touchscreen.tap(onUndo.x, onUndo.y);
+    await page.waitForTimeout(300);
+    await expect(undo(page)).toHaveAttribute("aria-busy", "true");
+    expect(deletes).toBe(1);
+    const beside = await besideButtons(page);
+    expect(await noticeAt(page, beside)).toBe(true);
+    await page.touchscreen.tap(beside.x, beside.y);
+    await gone(page);
+    release();
+    await expect(said(page)).toHaveText("已撤销，这一条删掉了，还没被读过。");
+    expect(await coreHas(page, id)).toBe(false);
+    // A notice with nothing to press: a tap on it takes it away too.
+    await settled(page);
+    const plain = await middle(said(page));
+    await page.touchscreen.tap(plain.x, plain.y);
+    await gone(page);
+  });
+
+  test("a tap on Write something is that button's: the layer opens", async ({ page, request }) => {
+    await start(page, request, { text: LINK });
+    await saveByPlus(page);
+    await settled(page);
+    const onWrite = await middle(write(page));
+    await page.touchscreen.tap(onWrite.x, onWrite.y);
+    await expect(sheet(page)).toBeVisible();
+  });
+
+  test("a finger moved up on it takes it away, also from where Undo is, and undoes nothing; moved down or across it stays", async ({ page, request }) => {
+    await start(page, request, { text: LINK });
+    const id = await saveByPlus(page);
+    await settled(page);
+    let deletes = 0;
+    page.on("request", (r) => void (isDelete(r) && deletes++));
+    const on = await middle(sentence(page));
+    await finger(page, on, 0, 60);
+    await finger(page, on, 90, -30);
+    await finger(page, on, -90, 0);
+    await page.waitForTimeout(200);
+    await expect(said(page)).toBeVisible();
+    await expect(sheet(page)).toHaveCount(0);
+    await finger(page, on, 0, -40);
+    await gone(page);
+    // The page under it has more below and did not move with the finger.
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeGreaterThan(40);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    // Once more, with the finger put down on Undo.
+    await plus(page).click();
+    await expect(sentence(page)).toHaveText("这个之前已经存过了。");
+    await onBoard(page, { text: TEXT });
+    await plus(page).click();
+    await expect(undo(page)).toBeVisible();
+    await settled(page);
+    await finger(page, await middle(undo(page)), 0, -40);
+    await gone(page);
+    await page.waitForTimeout(200);
+    expect(deletes).toBe(0);
+    expect(await coreHas(page, id)).toBe(true);
+  });
+
+  test("a finger held on it and let go is not a tap: it stays; so does a mouse button held, and a short click takes it away", async ({ page, request }) => {
+    await start(page, request, { text: LINK });
+    await saveByPlus(page);
+    await settled(page);
+    const on = await middle(sentence(page));
+    await finger(page, on, 0, 0, 700);
+    await page.waitForTimeout(200);
+    await expect(said(page)).toBeVisible();
+    await page.mouse.move(on.x, on.y);
+    await page.mouse.down();
+    await page.waitForTimeout(700);
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+    await expect(said(page)).toBeVisible();
+    await page.mouse.click(on.x, on.y);
+    await gone(page);
+  });
+
+  test("wider than a phone a click on the notice leaves it", async ({ page, request }) => {
+    await start(page, request, { text: LINK });
+    await saveByPlus(page);
+    await settled(page);
+    await page.setViewportSize({ width: 915, height: 412 });
+    await expect(page.locator(".savebar")).toBeVisible();
+    const on = await middle(sentence(page));
+    await page.mouse.click(on.x, on.y);
+    await page.waitForTimeout(300);
+    await expect(said(page)).toBeVisible();
+  });
+
+  test.describe("an iPhone", () => {
+    test.use({ userAgent: IPHONE });
+
+    test("the sentence about the system's Paste is taken away by a tap; the read goes on, and what it brings is saved and said", async ({ page, request }) => {
+      await start(page, request, { text: LINK, pending: true });
+      await plus(page).click();
+      await expect(page.locator(".said.waiting")).toBeVisible();
+      await settled(page);
+      const on = await middle(sentence(page));
+      await page.touchscreen.tap(on.x, on.y);
+      await gone(page);
+      await expect(plus(page)).toHaveAttribute("aria-busy", "true");
+      await page.evaluate(() => (window as unknown as { __board: { release: () => void } }).__board.release());
+      await expect(sentence(page)).toHaveText("已存入：链接 mp.example.org");
+      await expect(plus(page)).not.toHaveAttribute("aria-busy", "true");
+    });
+  });
+});
+
 // ---------------------------------------------------------------- waiting for the clipboard
 
 test("while the clipboard is awaited the + says so; pressed again it lets the read go and opens the layer, and what the read brings later is not saved", async ({ page, request }) => {

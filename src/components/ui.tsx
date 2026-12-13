@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useStore } from "../store";
-import { holdSaid, PHONE, releaseSaid, said, useMedia, useVisualViewport, viewportVars } from "../lib";
+import { endSaid, holdSaid, PHONE, releaseSaid, said, swipeEndsSaid, tapEndsSaid, useMedia, useVisualViewport, viewportVars } from "../lib";
 import { meta } from "../session";
 import { shared, t } from "../i18n";
 import type { ItemKind, Verdict } from "../types";
@@ -185,10 +185,20 @@ export function Sheet({ title, onClose, children, wide, typing, under, foot, tes
  *
  * It does not go while it is held (web#283): a finger on it, a press under way, the focus inside it. Let go, it counts
  * again from the start (`holdSaid`, `releaseSaid`).
+ *
+ * On a phone, at the top, it is also taken away by hand (web#283 c7679248461): a tap on it anywhere but on what is
+ * pressed in it, or a finger moved up on it. It goes on the click and not when the finger lifts: taken away sooner,
+ * the click that follows would land on what was under it (Today's search).
  */
 export function Said({ at = "top" }: { at?: "top" | "panel" }) {
   const s = useStore(said);
+  const phone = useMedia(PHONE);
+  /** When the press under way began, to tell a tap from a finger held on the notice. */
+  const pressed = useRef<number | null>(null);
+  /** Where the finger was put down, while one finger is on the notice. */
+  const finger = useRef<{ x: number; y: number } | null>(null);
   if (!s) return null;
+  const byHand = phone && at === "top";
   // The group the sentence names is pressed where it stands in the sentence; the sentence stays, with its way back.
   const place = s.place && s.text.startsWith(s.place.label, s.place.at) ? s.place : null;
   return (
@@ -198,12 +208,46 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
       data-testid="said"
       role="status"
       aria-live="polite"
-      onPointerDown={holdSaid}
+      onPointerDown={(ev) => {
+        pressed.current = ev.timeStamp;
+        holdSaid();
+      }}
       onPointerUp={releaseSaid}
       onPointerCancel={releaseSaid}
       onPointerLeave={releaseSaid}
       onFocusCapture={holdSaid}
       onBlurCapture={releaseSaid}
+      onClick={
+        byHand
+          ? (ev) => {
+              const began = pressed.current;
+              pressed.current = null;
+              const onButton = !!(ev.target as Element).closest("button, a");
+              if (tapEndsSaid(onButton, began === null ? null : ev.timeStamp - began)) endSaid(s.id);
+            }
+          : undefined
+      }
+      onTouchStart={
+        byHand
+          ? (ev) => {
+              const p = ev.touches[0];
+              finger.current = ev.touches.length === 1 && p ? { x: p.clientX, y: p.clientY } : null;
+            }
+          : undefined
+      }
+      onTouchMove={
+        byHand
+          ? (ev) => {
+              const from = finger.current;
+              const p = ev.touches[0];
+              if (!from || !p || !swipeEndsSaid(p.clientX - from.x, p.clientY - from.y)) return;
+              finger.current = null;
+              endSaid(s.id);
+            }
+          : undefined
+      }
+      onTouchEnd={byHand ? () => (finger.current = null) : undefined}
+      onTouchCancel={byHand ? () => (finger.current = null) : undefined}
     >
       {s.waiting && <i class="said-turn" aria-hidden="true" />}
       {place ? (

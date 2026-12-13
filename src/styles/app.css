@@ -940,8 +940,9 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
   .actionbar .actions > .btn { flex: 1 1 0; min-width: max-content; }
   .sheet:not(.toplayer) .sheet-close { display: none; }
   /* A notice is as wide as the screen allows; what is pressed in it goes to the right, on a line of its own when the
-     words are long. */
-  .said { width: calc(100% - 16px); max-width: none; flex-wrap: wrap; row-gap: 4px; }
+     words are long. A finger moved up on it takes it away (web#283 c7679248461; `Said` in ui.tsx), and does not move
+     the page under it (`touch-action`). */
+  .said { width: calc(100% - 16px); max-width: none; flex-wrap: wrap; row-gap: 4px; touch-action: none; }
   .said > .link { margin-left: auto; }
   /* Several things to press stand on a line of their own, at the right (web#283). */
   .said-acts { flex-basis: 100%; margin: -4px -8px -8px 0; }

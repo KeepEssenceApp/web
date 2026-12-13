@@ -344,6 +344,52 @@ describe("the notice", () => {
     vi.advanceTimersByTime(1);
     expect(lib.said.get()).toBeNull();
   });
+
+  // web#283 c7679248461: on a phone the notice lies over Today's title, search and calendar, and is taken away by hand.
+  it("a tap takes it away: not one on what is pressed in it, and not a finger held on it", () => {
+    expect(lib.tapEndsSaid(false, 80)).toBe(true);
+    // A click that came without a press before it (a screen reader's): there is no hold to tell it from.
+    expect(lib.tapEndsSaid(false, null)).toBe(true);
+    expect(lib.tapEndsSaid(true, 80)).toBe(false);
+    expect(lib.tapEndsSaid(true, null)).toBe(false);
+    expect(lib.SAID_HOLD_MS).toBe(500);
+    expect(lib.tapEndsSaid(false, 499)).toBe(true);
+    expect(lib.tapEndsSaid(false, 500)).toBe(false);
+    expect(lib.tapEndsSaid(false, 30000)).toBe(false);
+  });
+
+  it("a finger moved up on it takes it away: 24 px or more, and more up than across", () => {
+    expect(lib.SAID_SWIPE_PX).toBe(24);
+    expect(lib.swipeEndsSaid(0, -24)).toBe(true);
+    expect(lib.swipeEndsSaid(0, -23)).toBe(false);
+    expect(lib.swipeEndsSaid(10, -40)).toBe(true);
+    expect(lib.swipeEndsSaid(-39, -40)).toBe(true);
+    // Across, or as much across as up; down; not moved.
+    expect(lib.swipeEndsSaid(40, -40)).toBe(false);
+    expect(lib.swipeEndsSaid(-80, -30)).toBe(false);
+    expect(lib.swipeEndsSaid(0, 60)).toBe(false);
+    expect(lib.swipeEndsSaid(0, 0)).toBe(false);
+  });
+
+  it("taken away by hand it is gone at once, with its clock; the one that came after it is not taken with it", () => {
+    const first = lib.notice({ text: "已存入：一张图片", actions: [{ id: "undo", label: "撤销", run: () => undefined }] });
+    vi.advanceTimersByTime(3000);
+    lib.endSaid(first);
+    expect(lib.said.get()).toBeNull();
+    // The finger was on the first when the second came (an undo's answer): the press that ends is the first's.
+    const second = lib.notice({ text: "已撤销，这一条删掉了，还没被读过。" });
+    lib.endSaid(first);
+    expect(lib.said.get()?.id).toBe(second);
+    // The first's eight seconds are over; the second has its own.
+    vi.advanceTimersByTime(7999);
+    expect(lib.said.get()?.id).toBe(second);
+    vi.advanceTimersByTime(1);
+    expect(lib.said.get()).toBeNull();
+    // One that waits for something is taken away the same way.
+    const waits = lib.notice({ text: "…", waiting: true }, null);
+    lib.endSaid(waits);
+    expect(lib.said.get()).toBeNull();
+  });
 });
 
 describe("the sentences, as they were ruled (web#283, 用户体验 12-14; core#141 for the undo)", () => {
