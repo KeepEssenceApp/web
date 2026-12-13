@@ -8,17 +8,17 @@ import type { Device, User } from "../src/types";
 const KEY = "ke.credential";
 const kept = new Map<string, string>();
 /** The requests the stand-in core holds, by the bearer value each came with, and the way to answer each. */
-const held: { bearer: string | null; answer: (status: number) => void }[] = [];
+const held: { bearer: string | null; answer: (status: number, body?: unknown) => void }[] = [];
 const standIn = (_path: string, init: { headers: Record<string, string> }) =>
   new Promise<Response>((resolve) => {
     const sent = init.headers.Authorization;
     held.push({
       bearer: sent ? sent.replace(/^Bearer /, "") : null,
-      answer: (status) =>
+      answer: (status, body = { devices: [] }) =>
         resolve(
           status === 401
             ? new Response(JSON.stringify({ error: { code: "unauthorized", message: "" } }), { status, headers: { "Content-Type": "application/json" } })
-            : new Response(JSON.stringify({ devices: [] }), { status, headers: { "Content-Type": "application/json" } }),
+            : new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }),
         ),
     });
   });
@@ -96,5 +96,55 @@ describe("a 401 signs out the credential it answers, not the one held now (web#2
     held[1].answer(200);
     await expect(now).resolves.toEqual({ devices: [] });
     expect(session.session.get().signedIn).toBe(true);
+  });
+});
+
+// web#282: every status answer is kept for the whole app (the red mark on the settings entry, the line on Today). The
+// same rule holds for it: an answer to a request sent before the page signed out or in is not this account's to show.
+describe("a status answer is kept only by the session that asked for it (web#282)", () => {
+  const status = (waiting: number) => ({ assistants: [], saved_today: 0, waiting, oldest_waiting_deleted_on: null, no_digest_reason: null });
+
+  it("the account's own answer is kept", async () => {
+    session.keepSession("cred-a", device("dev-a"), user("user-a"));
+    const own = app.api.status();
+
+    held[0].answer(200, status(2));
+    await expect(own).resolves.toEqual(status(2));
+    expect(session.statusSeen.get()).toEqual(status(2));
+  });
+
+  it("account A's answer arrives after B signed in: the caller gets it, the app does not keep it", async () => {
+    session.keepSession("cred-a", device("dev-a"), user("user-a"));
+    const late = app.api.status();
+    session.dropSession();
+    session.keepSession("cred-b", device("dev-b"), user("user-b"));
+
+    held[0].answer(200, status(5));
+    await expect(late).resolves.toEqual(status(5));
+    expect(session.statusSeen.get()).toBeNull();
+  });
+
+  it("account A's answer arrives after B's own: B's stays", async () => {
+    session.keepSession("cred-a", device("dev-a"), user("user-a"));
+    const late = app.api.status();
+    session.dropSession();
+    session.keepSession("cred-b", device("dev-b"), user("user-b"));
+    const now = app.api.status();
+
+    held[1].answer(200, status(0));
+    await now;
+    held[0].answer(200, status(5));
+    await late;
+    expect(session.statusSeen.get()).toEqual(status(0));
+  });
+
+  it("signing out forgets what was kept", async () => {
+    session.keepSession("cred-a", device("dev-a"), user("user-a"));
+    const own = app.api.status();
+    held[0].answer(200, status(2));
+    await own;
+
+    session.dropSession();
+    expect(session.statusSeen.get()).toBeNull();
   });
 });

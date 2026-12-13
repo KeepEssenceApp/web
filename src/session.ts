@@ -46,12 +46,21 @@ export const accountEmail = createStore<string | null>(null);
 
 export const credential = read;
 
+let turn = 0;
+/**
+ * A number that changes each time this page signs in or out. An answer to something asked before the change belongs
+ * to the session that asked: what the whole app shows (`statusSeen`) is kept only from the session that is here now.
+ */
+export const sessionTurn = () => turn;
+
 export function keepSession(cred: string, device: Device, user: User) {
+  turn += 1;
   localStorage.setItem(KEY, cred);
   session.set({ signedIn: true, device, user });
 }
 
 export function dropSession() {
+  turn += 1;
   try {
     localStorage.removeItem(KEY);
   } catch {
