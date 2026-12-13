@@ -425,6 +425,24 @@ test("the ten seconds run to the delete's answer: pressed in time and answered l
   expect(await coreHas(page, id)).toBe(false);
 });
 
+// Found in review (web#318): counted from when the notice came up instead, every case here still passed. The save's own
+// answer is what stands between the two moments, so it is made slow.
+test("the ten seconds are counted from before the save left, not from its notice: a save answered after six seconds and undone five seconds later is the second sentence", async ({ page, request }) => {
+  await page.clock.install();
+  await start(page, request, { text: LINK });
+  await page.route(/\/v1\/items$/, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await page.clock.fastForward(6000);
+    await route.fallback();
+  });
+  const id = await saveByPlus(page);
+  await undo(page).focus();
+  await page.clock.fastForward(5000);
+  await undo(page).click();
+  await expect(said(page)).toHaveText("已撤销，这一条删掉了。它存进来超过 10 秒，可能已经被读过。");
+  expect(await coreHas(page, id)).toBe(false);
+});
+
 test("pressed at eight and a half seconds and answered at once is still the first sentence", async ({ page, request }) => {
   await page.clock.install();
   await start(page, request, { text: LINK });
@@ -665,6 +683,146 @@ test.describe("a phone turned on its side crosses the width where the row gives 
     await page.waitForTimeout(300);
     await expect(sheet(page)).toHaveCount(0);
   });
+});
+
+// ---------------------------------------------------------------- one sign-in's
+// Found in review (web#318, Ke 复核): the notice of a save, and a read or a save still on its way, outlived the sign-in
+// they belonged to. The notice stood on the sign-in page with "Undo", and before whoever signed in next, where a
+// delete answered "not there" was said to be an undo; a read answered after the next sign-in saved what was on the
+// clipboard into that account. Each of them now ends with the sign-in: nothing is said, nothing more is sent.
+
+test.describe("the notice, and a read or a save still on its way, are the sign-in's that asked", () => {
+  const signedOut = (page: Page) => page.locator('input[type="email"]');
+  /** Signs out on the account page, where the row and its "+" are too. No load: the page that was open is the page that goes on. */
+  const signOut = async (page: Page) => {
+    await page.getByTestId("account").locator('[data-part="session"] button').click();
+    await expect(signedOut(page)).toBeVisible();
+  };
+  const signInAgain = async (page: Page) => {
+    await signedOut(page).fill(EMAIL);
+    await page.locator('button[type="submit"]').click();
+    await expect(page.locator('input[name="code"]')).toBeVisible();
+    await page.locator('input[name="code"]').fill(await loginCode(page.request));
+    await page.locator('button[type="submit"]').click();
+    await expect(plus(page)).toBeVisible();
+  };
+  const onAccount = async (page: Page, request: Parameters<typeof reset>[0], what: Board) => {
+    await start(page, request, what);
+    await page.goto("/assistants/account");
+    await expect(page.getByTestId("account")).toBeVisible();
+    await expect(plus(page)).toBeVisible();
+  };
+  /** Requests of one kind are held back until `release` is called, then go on to the core as they are. */
+  const hold = async (page: Page, path: RegExp, method: string) => {
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    await page.route(path, async (route) => {
+      if (route.request().method() !== method) return route.fallback();
+      await held;
+      await route.fallback();
+    });
+    return release;
+  };
+
+  test("signed out, the notice of a save and what it had to press are not on the sign-in page, nor there after the next sign-in; the item is where it was saved", async ({ page, request }) => {
+    await onAccount(page, request, { text: LINK });
+    const id = await saveByPlus(page);
+    await expect(undo(page)).toBeVisible();
+    await signOut(page);
+    // At once, not once its eight seconds are over.
+    expect(await said(page).count()).toBe(0);
+    await signInAgain(page);
+    expect(await said(page).count()).toBe(0);
+    expect(await coreHas(page, id)).toBe(true);
+  });
+
+  test("a session the core has ended takes the notice with it as well", async ({ page, request }) => {
+    await start(page, request, { text: LINK });
+    // The list is read again after a save, and that read is told the credential no longer holds.
+    await page.route(/\/v1\/items\?/, (route) => route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: { code: "unauthorized", message: "" } }) }));
+    await saveByPlus(page);
+    await expect(signedOut(page)).toBeVisible();
+    expect(await said(page).count()).toBe(0);
+  });
+
+  test("Undo pressed, and its delete unanswered when the page signs out: nothing is said on the sign-in page when the answer comes", async ({ page, request }) => {
+    await onAccount(page, request, { text: LINK });
+    await saveByPlus(page);
+    const release = await hold(page, /\/v1\/items\/[^/?]+$/, "DELETE");
+    const asked = page.waitForRequest(isDelete);
+    await undo(page).click();
+    await asked;
+    await signOut(page);
+    const answer = page.waitForResponse((r) => isDelete(r.request()));
+    release();
+    await answer;
+    await page.waitForTimeout(300);
+    expect(await said(page).count()).toBe(0);
+  });
+
+  test("a read that still waits when the page signs out saves nothing when it answers, and says nothing on the sign-in page", async ({ page, request }) => {
+    await onAccount(page, request, { text: LINK, pending: true });
+    const before = (await state(request)).counts.items;
+    const saves: string[] = [];
+    page.on("request", (r) => isSave(r) && saves.push(r.url()));
+    await plus(page).click();
+    await expect(plus(page)).toHaveAttribute("aria-busy", "true");
+    await signOut(page);
+    await page.evaluate(() => (window as unknown as { __board: { release: () => void } }).__board.release());
+    await page.waitForTimeout(400);
+    expect(saves).toEqual([]);
+    expect(await said(page).count()).toBe(0);
+    expect((await state(request)).counts.items).toBe(before);
+  });
+
+  test("answered after the next sign-in, that read saves nothing into it: no request, no notice, and the + is at rest", async ({ page, request }) => {
+    await onAccount(page, request, { text: LINK, pending: true });
+    const before = (await state(request)).counts.items;
+    const saves: string[] = [];
+    page.on("request", (r) => isSave(r) && saves.push(r.url()));
+    await plus(page).click();
+    await expect(plus(page)).toHaveAttribute("aria-busy", "true");
+    await signOut(page);
+    await signInAgain(page);
+    await expect(plus(page)).not.toHaveAttribute("aria-busy", "true");
+    await page.evaluate(() => (window as unknown as { __board: { release: () => void } }).__board.release());
+    await page.waitForTimeout(400);
+    expect(saves).toEqual([]);
+    expect(await said(page).count()).toBe(0);
+    expect((await state(request)).counts.items).toBe(before);
+    // The "+" of this sign-in is its own: pressed, it reads and saves as ever.
+    await onBoard(page, { pending: false });
+    await saveByPlus(page);
+    await expect(said(page).locator("> span").first()).toHaveText("已存入：链接 mp.example.org");
+  });
+
+  // One thing to save, and two (a text and a picture go one after the other): the first is held back on its way.
+  for (const [what, name] of [
+    [{ text: LINK }, "a save unanswered when the page signs out: nothing is said on the sign-in page when the answer comes, and there is no Try again"],
+    [{ text: LINK, image: true }, "of two things to save, the one not yet sent when the page signs out is not sent, and nothing is said of the other"],
+  ] as const) {
+    test(name, async ({ page, request }) => {
+      await onAccount(page, request, what);
+      const release = await hold(page, /\/v1\/items$/, "POST");
+      const asked = page.waitForRequest(isSave);
+      await plus(page).click();
+      await asked;
+      await signOut(page);
+      // From here on: whatever the page sends to the core that is not a read and not the sign-in's own.
+      const sent: string[] = [];
+      page.on("request", (r) => {
+        const path = new URL(r.url()).pathname;
+        if (r.method() !== "GET" && path.startsWith("/v1/") && !path.startsWith("/v1/auth/")) sent.push(`${r.method()} ${path}`);
+      });
+      const answer = page.waitForResponse((r) => isSave(r.request()));
+      release();
+      await answer;
+      await page.waitForTimeout(400);
+      expect(sent).toEqual([]);
+      expect(await said(page).count()).toBe(0);
+      await expect(page.getByTestId("said-retry")).toHaveCount(0);
+    });
+  }
 });
 
 // ---------------------------------------------------------------- Today with nothing in it

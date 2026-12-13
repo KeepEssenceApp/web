@@ -25,6 +25,8 @@ let calls: string[];
 let dropped: { name: RegExp; once: boolean }[];
 /** Requests the core carries out and whose answer is lost on its way back. */
 let lost: RegExp[];
+/** Called with a request's name once the core has answered it, before the page is given the answer. */
+let answered: ((name: string) => void) | null;
 const kept = new Map<string, string>();
 
 async function upstream(method: string, url: URL, headers: Headers, body: Uint8Array | null): Promise<Response> {
@@ -57,6 +59,7 @@ async function standIn(input: RequestInfo | URL, init: RequestInit = {}): Promis
   }
   const body = typeof init.body === "string" ? new TextEncoder().encode(init.body) : init.body instanceof ArrayBuffer ? new Uint8Array(init.body) : null;
   const res = await upstream(method, url, new Headers(init.headers), body);
+  answered?.(name);
   const gone = lost.findIndex((l) => l.test(name));
   if (gone >= 0) {
     lost.splice(gone, 1);
@@ -92,6 +95,7 @@ beforeEach(async () => {
   calls = [];
   dropped = [];
   lost = [];
+  answered = null;
   online = true;
   kept.clear();
   expect((await hook("POST", "/__test/reset", {})).status).toBe(200);
@@ -214,6 +218,30 @@ describe("undo", () => {
   it("the core holds a new item for ten seconds: the page's line between the two sentences is the same", () => {
     expect(save.HOLD_MS).toBe(10000);
   });
+
+  // Found in review (web#318): asked of another account the core answers "not there", and that counted as done.
+  it("is the sign-in's that saved them: the page signed out between two deletes, the second is not sent and nothing counts as gone", async () => {
+    const ids = await two();
+    const tick = session.refresh.get();
+    const cred = kept.get("ke.credential")!;
+    answered = (name) => name === `DELETE /v1/items/${ids[0]}` && session.dropSession();
+    expect(await save.undoSaved(ids)).toBe(false);
+    expect(calls.filter((c) => c.startsWith("DELETE "))).toEqual([`DELETE /v1/items/${ids[0]}`]);
+    expect(session.undone.get().size).toBe(0);
+    expect(session.refresh.get()).toBe(tick);
+    // The second is where it was, asked with the credential that saved it.
+    kept.set("ke.credential", cred);
+    expect(await has(ids[1])).toBe(true);
+  });
+
+  it("signed in again while the last delete was on its way: not said to be undone to whoever is here now", async () => {
+    const [id] = await two();
+    const tick = session.refresh.get();
+    answered = (name) => name === `DELETE /v1/items/${id}` && session.keepSession("another", {} as never, {} as never);
+    expect(await save.undoSaved([id])).toBe(false);
+    expect(session.undone.get().size).toBe(0);
+    expect(session.refresh.get()).toBe(tick);
+  });
 });
 
 describe("the notice", () => {
@@ -262,6 +290,30 @@ describe("the notice", () => {
     vi.advanceTimersByTime(3000);
     expect(lib.said.get()).toBeNull();
     lib.renotice(id, { text: "不该出现" });
+    expect(lib.said.get()).toBeNull();
+  });
+
+  // Found in review (web#318): the notice of a save stood on the sign-in page, and before the next account, with "Undo".
+  it("is said to one sign-in: signed out or signed in it goes, with what it had to press, and its clock takes no later one away", () => {
+    const press = { id: "undo", label: "撤销", run: () => undefined };
+    lib.notice({ text: "已存入：链接 mp.example.org", actions: [press] });
+    session.dropSession();
+    expect(lib.said.get()).toBeNull();
+    lib.notice({ text: "没存入：现在没有网络。", bad: true, actions: [{ ...press, id: "retry" }] });
+    session.keepSession("another", {} as never, {} as never);
+    expect(lib.said.get()).toBeNull();
+    // One that waits for something (the system's own "Paste") goes too.
+    lib.notice({ text: "…", waiting: true }, null);
+    session.dropSession();
+    expect(lib.said.get()).toBeNull();
+    // What is said after the change is its own: the eight seconds of the one that went do not end it early.
+    lib.notice({ text: "一", actions: [press] });
+    vi.advanceTimersByTime(7000);
+    session.keepSession("another", {} as never, {} as never);
+    const later = lib.notice({ text: "二" });
+    vi.advanceTimersByTime(7999);
+    expect(lib.said.get()?.id).toBe(later);
+    vi.advanceTimersByTime(1);
     expect(lib.said.get()).toBeNull();
   });
 

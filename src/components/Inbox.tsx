@@ -126,6 +126,9 @@ export function Inbox({ dock = false, pair = dock }: { dock?: boolean; pair?: bo
     () => () => {
       // A sentence that waits for the system's "Paste" has nobody left to take it away.
       endPasteNote();
+      // And a read that still waits has nobody left to answer to: whatever it brings later, nothing is saved. This
+      // one is taken away when the page signs out, and the next to press a "+" may be somebody else.
+      readId.current++;
       const now = inBox.current;
       if (pair && now.open && (now.text || now.files.length) && window.matchMedia(PHONE).matches !== dock) carried.set({ text: now.text, files: now.files, turn: sessionTurn() });
     },
@@ -152,10 +155,14 @@ export function Inbox({ dock = false, pair = dock }: { dock?: boolean; pair?: bo
    * is the page's to work out, and it errs towards "may have been read": the span runs from before the first request
    * that could have saved them to the moment the delete was answered, which is never shorter than what the core counts.
    */
-  const undo = async (ids: string[], since: number) => {
-    const again = { id: "undo", label: t("saved.undo"), run: () => void undo(ids, since) };
+  const undo = async (ids: string[], since: number, turn: number) => {
+    // The items are those of the sign-in that saved them. The notice goes with that sign-in, so this is not reached
+    // from another; held all the same, before the delete and after its answer, which may come once the page signed out.
+    if (sessionTurn() !== turn) return;
+    const again = { id: "undo", label: t("saved.undo"), run: () => void undo(ids, since, turn) };
     renotice(noteId.current, { actions: said.get()?.actions?.map((a) => (a.id === "undo" ? { ...a, busy: true } : a)) });
     const gone = await undoSaved(ids);
+    if (sessionTurn() !== turn) return;
     noteId.current = gone
       ? notice({ text: t(performance.now() - since < HOLD_MS ? "undo.fresh" : "undo.late") })
       : notice({ text: t("undo.failed"), bad: true, actions: [again] });
@@ -180,9 +187,10 @@ export function Inbox({ dock = false, pair = dock }: { dock?: boolean; pair?: bo
                 ? t("saved.image")
                 : sentence;
     const since = Math.min(...made.map((m) => m.since));
+    const turn = sessionTurn();
     const write = { id: "write", label: t("saved.write"), run: openBoxByUser };
     // Deleting an item takes the manage tier (the contract): a device without it is not offered an undo the core would refuse.
-    const acts = ids.length && canManage() ? [{ id: "undo", label: t("saved.undo"), run: () => void undo(ids, since) }, write] : [write];
+    const acts = ids.length && canManage() ? [{ id: "undo", label: t("saved.undo"), run: () => void undo(ids, since, turn) }, write] : [write];
     noteId.current = notice({ text: words, actions: acts });
   };
   useEffect(() => {
@@ -209,12 +217,21 @@ export function Inbox({ dock = false, pair = dock }: { dock?: boolean; pair?: bo
     setAsking(false);
     setBusy(true);
     setProblem(null);
+    // What is saved is saved for the sign-in that asked. Once the page has signed out or in, the parts not yet sent
+    // are not sent (they would go with no credential, or into the next account), and nothing is said of the parts
+    // that were: the notice would stand on the sign-in page, or before somebody else, with buttons that are not theirs.
+    const turn = sessionTurn();
+    const mine = () => sessionTurn() === turn;
     // The text and each file are saved one by one, and each has its own answer.
     const typed = body ? await saveText(body, "web-inbox") : null;
     const chosen: Outcome[] = [];
-    for (const f of list) chosen.push(await saveFile(f, "web-inbox"));
-    const all = combine([...(typed ? [typed] : []), ...chosen]);
+    for (const f of list) {
+      if (!mine()) break;
+      chosen.push(await saveFile(f, "web-inbox"));
+    }
     setBusy(false);
+    if (!mine()) return;
+    const all = combine([...(typed ? [typed] : []), ...chosen]);
     if (all.ok) {
       setText("");
       setFiles([]);
@@ -230,7 +247,7 @@ export function Inbox({ dock = false, pair = dock }: { dock?: boolean; pair?: bo
       noteId.current = notice({
         text: failures.every((o) => o.offline) ? t("saved.offline") : all.sentence,
         bad: true,
-        actions: [{ id: "retry", label: t("saved.retry"), run: () => void send(left, leftFiles, true, "clipboard") }],
+        actions: [{ id: "retry", label: t("saved.retry"), run: () => mine() && void send(left, leftFiles, true, "clipboard") }],
       });
     } else {
       // The sentence speaks of every part. In the box stays only what the core has not confirmed, refused or not known,
@@ -250,7 +267,8 @@ export function Inbox({ dock = false, pair = dock }: { dock?: boolean; pair?: bo
   async function fromClipboard() {
     if (busy || reading) return;
     const mine = ++readId.current;
-    // False once this read was let go (abandonRead) or a newer one began: from then on nothing below may touch the page.
+    // False once this read was let go (abandonRead), a newer one began, or this "+" was taken off the page (a sign-out
+    // does that): from then on nothing below may touch the page, and nothing it brings is saved.
     const live = () => readId.current === mine;
     setReading(true);
     // An iPhone puts its own "Paste" beside the button and hands nothing over until that is pressed (web#283). The

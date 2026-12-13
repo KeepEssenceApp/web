@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError } from "./api";
 import { sameComingBack, type FrontReport } from "./front";
 import { createStore } from "./store";
+import { onSessionTurn } from "./session";
 import { t } from "./i18n";
 import { createTodayReading, useReading } from "./today-reading";
 
@@ -381,6 +382,13 @@ const arm = (id: number, ms: number) => {
   clearTimeout(sayTimer);
   sayTimer = window.setTimeout(() => said.get()?.id === id && said.set(null), ms);
 };
+// A notice is said to the sign-in that is here. Signed out or in, it goes, and what it had to press goes with it:
+// "Undo" holds the items of the account that was here, "Try again" what that account's clipboard had (web#283,
+// found in review: the notice stood on the sign-in page, and was still there for the next account).
+onSessionTurn(() => {
+  clearTimeout(sayTimer);
+  said.set(null);
+});
 /** Two notices of one millisecond are still two notices. */
 const nextId = () => (lastId = Math.max(Date.now(), lastId + 1));
 export function say(text: string, action?: Said["action"], bad = false, place?: Said["place"]): number {

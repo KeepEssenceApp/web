@@ -57,15 +57,25 @@ let turn = 0;
  * to the session that asked: what the whole app shows (`statusSeen`) is kept only from the session that is here now.
  */
 export const sessionTurn = () => turn;
+const turned: (() => void)[] = [];
+/**
+ * `fn` is called each time this page signs in or out, once the number has changed. For what stands on the screen
+ * whoever is signed in and was said to the session before: the notice at the top and what it has to press (web#283).
+ */
+export const onSessionTurn = (fn: () => void) => void turned.push(fn);
+const nextTurn = () => {
+  turn += 1;
+  for (const fn of turned) fn();
+};
 
 export function keepSession(cred: string, device: Device, user: User) {
-  turn += 1;
+  nextTurn();
   localStorage.setItem(KEY, cred);
   session.set({ signedIn: true, device, user });
 }
 
 export function dropSession() {
-  turn += 1;
+  nextTurn();
   try {
     localStorage.removeItem(KEY);
   } catch {

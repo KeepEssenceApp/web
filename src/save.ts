@@ -1,6 +1,6 @@
 // Saving from the web inbox and the share target. The sentence shown is the core's.
 import { api, ApiError } from "./api";
-import { meta, refresh, undone } from "./session";
+import { meta, refresh, sessionTurn, undone } from "./session";
 import { shared, t } from "./i18n";
 import { imageFrames } from "./frames";
 import { mib } from "./size";
@@ -211,14 +211,18 @@ export async function saveFile(file: File, entry: string): Promise<Outcome> {
  * at least one of them is still there.
  */
 export async function undoSaved(ids: readonly string[]): Promise<boolean> {
+  // The items are one sign-in's. Asked of another account the core answers "not there", which would count as done.
+  const turn = sessionTurn();
   let all = true;
   for (const id of ids) {
+    if (sessionTurn() !== turn) return false;
     try {
       await api.deleteItem(id);
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 404)) all = false;
     }
   }
+  if (sessionTurn() !== turn) return false;
   if (all) {
     undone.set(new Set([...undone.get(), ...ids]));
     refresh.set((n) => n + 1);
