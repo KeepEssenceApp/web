@@ -23,42 +23,51 @@ const dayAgo = (n: number) => new Date(Date.now() + 8 * 3600e3 - n * 86400e3).to
 
 // ---------------------------------------------------------------- QA #24
 
-/** The app's outer box: at most 1440 px wide, the same margin on both sides, nothing scrolling sideways. */
+/**
+ * The app's outer box. Since web#285 it has no widest width (QA #24's 1440 px, centred, is gone): it is as wide as
+ * the screen, the rail and the list keep the left, and the panel takes all the rest. Nothing scrolls sideways.
+ */
 async function expectFrame(page: Page, viewport: number) {
   const shell = await box(page.locator(".shell"));
-  const width = Math.min(viewport, 1440);
-  expect(Math.round(shell.width)).toBe(width);
-  expect(Math.round(shell.x)).toBe((viewport - width) / 2);
-  expect(Math.round(viewport - (shell.x + shell.width))).toBe((viewport - width) / 2);
+  expect(Math.round(shell.width)).toBe(viewport);
+  expect(Math.round(shell.x)).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  // Rail, list and panel sit inside it, in that order, with nothing left over to the right of the panel.
-  const edge = viewport > 1440 ? 1 : 0; // the line that closes the app off from the margin
+  // Rail, list and panel, in that order, with nothing left over to the right of the panel.
   const nav = await box(page.locator(".nav"));
   const l = await box(list(page));
   const p = await box(panel(page));
-  expect(Math.round(nav.x)).toBe(Math.round(shell.x) + edge);
+  expect(Math.round(nav.x)).toBe(0);
   expect(Math.round(l.x)).toBe(Math.round(nav.x + nav.width));
+  // The list's column: 420 px, 480 px past 1920 (web#285).
+  expect(Math.round(l.width)).toBe(viewport > 1920 ? 480 : 420);
   expect(Math.round(p.x)).toBe(Math.round(l.x + l.width));
-  expect(Math.round(p.x + p.width)).toBe(Math.round(shell.x + shell.width) - edge);
+  expect(Math.round(p.x + p.width)).toBe(viewport);
   return { shell, list: l, panel: p };
 }
 
+/** How wide what is read in the panel may be (web#285), and the room above it. */
+const READ = 640;
+const PANEL_TOP = 32;
 /**
- * What the panel shows starts at its top-left (36 px in, 28 px down: the page's own padding), and
- * the elements named by `inside` together reach across it (at least `share` of its inner width).
+ * What the panel shows is a column of at most 640 px in the middle of the panel, starting 32 px down, and the
+ * elements named by `inside` together reach across that column (at least `share` of it).
  */
-async function expectFilled(page: Page, inside: string, share = 0.9) {
+async function expectFilled(page: Page, inside: string, share = 0.9, read = READ) {
   const p = await box(panel(page));
   const reach = await panel(page).evaluate((el, selector) => {
     const of = (q: string) => [...el.querySelectorAll(q)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
-    const first = of(".page > *");
+    const first = of(".page > *:not(.panel-foot)");
     const rects = of(selector);
-    return { left: Math.min(...first.map((r) => r.left)), top: Math.min(...first.map((r) => r.top)), from: Math.min(...rects.map((r) => r.left)), to: Math.max(...rects.map((r) => r.right)) };
+    return { left: Math.min(...first.map((r) => r.left)), top: Math.min(...first.map((r) => r.top)), from: Math.min(...rects.map((r) => r.left)), to: Math.max(...rects.map((r) => r.right)), width: el.clientWidth };
   }, inside);
-  expect(Math.round(reach.left - p.x)).toBe(36);
-  expect(Math.round(reach.top - p.y)).toBe(28);
-  expect(Math.round(reach.from - p.x)).toBe(36);
-  expect(reach.to - reach.from).toBeGreaterThanOrEqual((p.width - 72) * share);
+  // The room at each side: what the column leaves, 24 px at least (a scroll bar's width is the panel's, not the column's).
+  const column = Math.min(read, reach.width - 48);
+  const side = (p.width - column) / 2;
+  expect(Math.abs(reach.left - p.x - side)).toBeLessThanOrEqual(9);
+  expect(Math.round(reach.top - p.y)).toBe(PANEL_TOP);
+  expect(Math.abs(reach.from - p.x - side)).toBeLessThanOrEqual(9);
+  expect(reach.to - reach.from).toBeGreaterThanOrEqual((column - 16) * share);
+  expect(reach.to - reach.from).toBeLessThanOrEqual(column + 1);
 }
 
 /** Elements that stand side by side: the same top, each to the right of the one before. */
@@ -79,59 +88,43 @@ for (const [width, height] of [
     test.use({ viewport: { width, height } });
     test.skip(({ isMobile }) => isMobile, "the panel is for wide screens");
 
-    test(`QA #24: Today — the app is at most 1440 px wide and centred; idle, the panel shows today's counts and the month, and what was handled is listed once, in the list; open, the item`, async ({ page, request }) => {
+    test(`QA #24: Today — the app is as wide as the screen; the panel shows the newest item with no item named, and what was handled is listed once, in the list; the text of the open item is no wider than 640 px`, async ({ page, request }) => {
       await signIn(page);
-      const rest = panel(page).getByTestId("panel-rest");
-      await expect(rest.getByTestId("today-counts")).toBeVisible();
+      // No item named: the newest is open beside the list (web#285). The four counts and the month card that stood
+      // here are gone; the status line and the month in the list's head say them.
+      await expect(panel(page).locator("[data-open-item]")).toBeVisible();
+      await expect(panel(page).getByTestId("panel-rest")).toHaveCount(0);
+      await expect(panel(page).getByTestId("today-counts")).toHaveCount(0);
       await expectFrame(page, width);
-      // Today's counts: four numbers in one row across the panel.
-      await expect(rest.getByTestId("today-counts").locator(".stat-label")).toHaveText(["今天存入", "在等解读", "解读待看", "今天处理过的"]);
-      // Analyses to read: the three that say something. The one that could not be read is not among them.
-      await expect(rest.getByTestId("today-counts").locator(".stat-n")).toHaveText(["7", "2", "3", "1"]);
-      await expectInARow(rest.getByTestId("today-counts").locator("> div"), 4);
-      await expectFilled(page, '[data-testid="today-counts"] > div', 0.8);
-      // The month: the dots, and beside them its four numbers; the card is as wide as the panel's content.
-      const month = rest.getByTestId("month-panel");
-      await expect(month.locator(".cal-day").first()).toBeVisible();
-      await expect(month.getByTestId("month-counts").locator(".stat-label")).toHaveText(["存入", "每日摘要", "读了的摘要", "笔记"]);
-      expect((await box(month)).width).toBeGreaterThanOrEqual((await box(panel(page))).width - 73);
-      expect((await box(month.getByTestId("month-counts"))).x).toBeGreaterThan((await box(month.locator(".cal"))).x + 150);
-      // "Handled today", when there is something, is counted in the panel and listed once, in the list beside it
-      // (internal-qa#146: listed in the panel too, every handled item stood on the page twice). Since web#245 that is
-      // the one list itself, where a handled card stays in its place, and no folded group. The seed has one item in
-      // the deep-dive queue.
+      // What was handled is listed once, in the list (internal-qa#146). Since web#245 that is the one list itself,
+      // where a handled card stays in its place. The seed has one item in the deep-dive queue.
       const handled = list(page).locator("li.today-row[data-handled]");
-      await expect(rest.getByTestId("rest-handled")).toHaveCount(0);
-      await expect(rest.locator("[data-handled]")).toHaveCount(0);
+      await expect(panel(page).locator("[data-handled]")).toHaveCount(0);
       await expect(handled).toHaveCount(1);
       await expect(list(page).getByTestId("today-list-head")).toHaveText("新的在前 · 共 7 条");
       const before = await order(page);
-      // Marking one (web#245: on the item its card opens, here in the panel) shows on its card at once; with the
-      // panel idle again, its count has followed.
+      // Marking one (web#245: on the item its card opens, here in the panel) shows on its card at once.
       await row(page, "it_skip").locator("a.tcard").click();
       await panel(page).locator(".actions button", { hasText: "看过了" }).click();
       await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "seen");
       await expect(handled).toHaveCount(2);
-      await panel(page).getByTestId("panel-close").click();
-      await expect(rest.getByTestId("today-counts").locator('[data-stat="handled"] .stat-n')).toHaveText("2");
-      await expect(handled).toHaveCount(2);
       expect(await order(page)).toEqual(before);
       await expect(row(page, "it_queued")).toContainText("durable-harness");
       await expect(row(page, "it_queued").getByTestId("mark")).toHaveText("在深挖队列里");
-      // Once on the whole page, idle panel included.
+      // Once on the whole page.
       await expect(page.locator('[data-item="it_queued"]')).toHaveCount(1);
-      await expect(rest.locator("[data-handled]")).toHaveCount(0);
-      // A handled card opens its item, and the text of an open item is no wider than 720 px.
+      // A handled card opens its item, and what is read of an open item is no wider than 640 px, in the middle of the panel.
       await row(page, "it_queued").locator("a.tcard").click();
       await expect(page).toHaveURL(/\/item\/it_queued$/);
       await expect(panel(page).locator(".item-title")).toContainText("durable-harness");
       await expectFrame(page, width);
-      expect((await box(panel(page).locator("article"))).width).toBeLessThanOrEqual(720);
-      await expectFilled(page, "article");
-      // With nothing handled nothing on the page is marked as handled.
+      expect((await box(panel(page).locator("section.read"))).width).toBeLessThanOrEqual(640);
+      // From 1680 the narrow column stands beside the reading: the two together are what is in the middle (640 + 32 + 240).
+      await expectFilled(page, "article > *:not(.panel-foot)", 0.9, width >= 1680 ? READ + 32 + 240 : READ);
+      // With nothing saved the panel has one sentence, and nothing on the page is marked as handled.
       await reset(request, { empty: true });
       await signIn(page);
-      await expect(panel(page).getByTestId("today-counts")).toBeVisible();
+      await expect(panel(page).getByTestId("panel-none")).toHaveText("存进来的东西，点开会在这里看。");
       await expect(page.locator("[data-handled]")).toHaveCount(0);
     });
 
@@ -152,11 +145,11 @@ for (const [width, height] of [
       await queue.locator('[data-item="d2_q1"] a').click();
       await expect(page).toHaveURL(/\/notes\/queue\?read=d2_q1$/);
       await expect(panel(page).getByRole("dialog")).toContainText("作者的结论是按内容去重最省事");
-      // A note open: the frame is the same, the text within 720 px.
+      // A note open: the frame is the same, the text within 640 px.
       await page.goto("/notes/n1");
       await expect(panel(page).locator("article.note")).toBeVisible();
       await expectFrame(page, width);
-      expect((await box(panel(page).locator("article.note"))).width).toBeLessThanOrEqual(720);
+      expect((await box(panel(page).locator("article.note"))).width).toBeLessThanOrEqual(640);
       await expectFilled(page, "article.note");
     });
 
@@ -171,7 +164,7 @@ for (const [width, height] of [
       await expect(page).toHaveURL(/\/digest\?item=d1_w1$/);
       await expect(panel(page).locator("[data-open-item]")).toBeVisible();
       await expectFrame(page, width);
-      expect((await box(panel(page).locator("article"))).width).toBeLessThanOrEqual(720);
+      expect((await box(panel(page).locator("section.read"))).width).toBeLessThanOrEqual(640);
     });
 
     test("QA #24: Calendar — the month with paging is on the left; the panel shows today, a chosen day with its counts and its daily digest, or the month's counts", async ({ page }) => {
@@ -278,7 +271,7 @@ for (const [width, height] of [
       await page.goto("/assistants/rules");
       await expect(panel(page).locator("textarea")).toBeVisible();
       await expectFrame(page, width);
-      expect((await box(panel(page).locator("textarea"))).width).toBeLessThanOrEqual(720);
+      expect((await box(panel(page).locator("textarea"))).width).toBeLessThanOrEqual(640);
 
       // Notifications: the switch for all devices beside this device's state.
       await page.goto("/assistants/notify");
@@ -302,8 +295,9 @@ for (const [width, height] of [
       expect(del.y).toBeGreaterThan(Math.max(prefs.y + prefs.height, data.y + data.height));
       expect(Math.round(del.x)).toBe(Math.round(prefs.x));
       await expectFilled(page, '[data-part="delete"], .cols > *');
-      const p = await box(panel(page));
-      expect(data.x + data.width).toBeGreaterThanOrEqual(p.x + p.width - 37);
+      // The right-hand column of the two ends where the panel's column of 640 px ends (web#285), not at the panel's edge.
+      expect(Math.abs(data.x + data.width - (del.x + del.width))).toBeLessThanOrEqual(1);
+      expect(del.width).toBeLessThanOrEqual(640);
       expect((await box(account.getByTestId("delete-what"))).width).toBeLessThanOrEqual(520);
       expect((await box(account.getByTestId("language"))).width).toBeLessThanOrEqual(360);
       // The panel just ends: nothing is stretched to the bottom, and the section fits without an empty box under it.
@@ -741,7 +735,7 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     await expect(item.locator(".summary")).toHaveText(SUMMARY);
   });
 
-  test("QA #26: Today's card of a waiting item says its analysis when it lands, where it stands; what is typed in the inbox stays", async ({ page, request, isMobile }) => {
+  test("QA #26: Today's card of a waiting item says its analysis when it lands, where it stands; what is typed in the inbox stays", async ({ page, request }) => {
     await page.clock.install();
     const reads = readsOf(page, "/v1/items");
     await signIn(page);
@@ -769,8 +763,6 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     expect(await order(page)).toEqual(before);
     await expect(inbox).toHaveValue("写到一半的话");
     expect(await page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed)).toBe(true);
-    // The numbers beside the list follow (wide screens: the panel's counts).
-    if (!isMobile) await expect(page.getByTestId("today-counts").locator('[data-stat="waiting"] .stat-n')).toHaveText("1");
 
     // With nothing waiting the list no longer asks.
     expect((await request.post("/__test/analyse", { data: { item_id: "it_saved" } })).ok()).toBe(true);

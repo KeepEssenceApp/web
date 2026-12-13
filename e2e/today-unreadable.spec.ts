@@ -18,7 +18,7 @@
 // repository holds ("没取到内容"); the core's new sentence comes with the contract copy, and nothing here is written
 // against either wording except where a case hands in a sentence of its own.
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, state } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, state, actionBar } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -44,8 +44,6 @@ const markOf = (c: Locator) => c.getByTestId("mark");
 const unread = (page: Page) => list(page).locator('li.today-row[data-mark="unreadable"]');
 /** The cards of analyses that say something and that nobody handled: what a notification about analyses counts. */
 const analysed = (page: Page) => list(page).locator('li.today-row:not([data-handled]):is([data-mark="worth_deep_dive"], [data-mark="good_to_know"], [data-mark="skippable"])');
-/** The number of analyses in the column beside the list (a wide screen), counted with the same sieve as before. */
-const counted = (page: Page) => page.getByTestId("today-counts").locator('[data-stat="analyses"] .stat-n');
 /**
  * One of the three actions, pressed where they are since web#245: on the item's own page (beside Today on a wide
  * screen). Returns once the core has answered, so that Today can be opened and reads what the core has.
@@ -53,7 +51,7 @@ const counted = (page: Page) => page.getByTestId("today-counts").locator('[data-
 async function press(page: Page, id: string, name: string) {
   await page.goto(`/item/${id}`);
   const answered = page.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname === `/v1/items/${id}/signal`);
-  await page.locator(".actionbar .actions").getByRole("button", { name, exact: true }).click();
+  await actionBar(page).locator(".actions").getByRole("button", { name, exact: true }).click();
   await answered;
 }
 const top = async (l: Locator) => (await l.boundingBox())!.y;
@@ -64,7 +62,7 @@ const pressed = (page: Page, url: string) =>
 /** The page comes back to the front: a list with something waiting asks the core again. */
 const comesBack = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
 
-test("Today: what could not be read is a card of the one list that says so in its mark, and is not counted among the analyses", async ({ page, request, isMobile }) => {
+test("Today: what could not be read is a card of the one list that says so in its mark, and is not counted among the analyses", async ({ page, request }) => {
   await signIn(page);
   // The seed: three analyses that say something, one that could not be read, two items nobody has analysed, one in the queue.
   const order = ["it_saved", "it_triaged", "it_worth", "it_queued", "it_know", "it_skip", "it_unavail"];
@@ -83,13 +81,11 @@ test("Today: what could not be read is a card of the one list that says so in it
   await expect(unavail).not.toContainText("没取到内容");
   await expect(list(page).locator("button")).toHaveCount(0);
   // It stands where its time of saving puts it (the oldest of the seed, so last), not in a group below the analyses.
-  // The column beside the list counts the analyses with the same sieve: the one that could not be read is not among them.
-  if (!isMobile) await expect(counted(page)).toHaveText("3");
   // The item's page is the same as an analysis's: the one sentence the analysis says, no field, and the three actions.
   await page.goto("/item/it_unavail");
   await expect(page.locator("section.read .summary")).toHaveText("没取到内容");
   await expect(page.locator("section.read dt")).toHaveCount(0);
-  await expect(page.locator(".actionbar .actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
+  await expect(actionBar(page).locator(".actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
 
   // A second one could not be read: its card says so too, and the analyses' number does not move.
   await unreadable(request, "it_saved");
@@ -101,7 +97,6 @@ test("Today: what could not be read is a card of the one list that says so in it
   // One item is left that nobody has analysed, and the list is as long and in the same order as before.
   await expect(list(page).locator('li.today-row:is([data-mark="working"], [data-mark="received"])')).toHaveCount(1);
   expect(await ids(page)).toEqual(order);
-  if (!isMobile) await expect(counted(page)).toHaveText("3");
   // The sentence the core wrote for it is said on the item's page, as it was on the old card.
   await page.goto("/item/it_saved");
   await expect(page.locator("section.read .summary")).toHaveText(NEW_SENTENCE.zh);
@@ -173,7 +168,7 @@ test("Today: with no analysis left and something that could not be read, nothing
 // Since web#245 the page has no heading that says either number. The numbers are the cards themselves: those whose mark
 // is a verdict and that nobody handled, and those whose mark says "could not be read"; and, on a wide screen, the
 // number of analyses in the column beside the list.
-test("a Today longer than one page: the cards that say a verdict and the cards that say “could not be read” are as many as a notification says", async ({ page, request, isMobile }) => {
+test("a Today longer than one page: the cards that say a verdict and the cards that say “could not be read” are as many as a notification says", async ({ page, request }) => {
   expect((await request.post("/__test/today-list", { data: { analysed: 150, unreadable: 60, waiting: 20 } })).ok()).toBe(true);
   await signIn(page);
   const headers = { Authorization: `Bearer ${await credentialOf(page)}` };
@@ -197,8 +192,6 @@ test("a Today longer than one page: the cards that say a verdict and the cards t
   await expect(cards(page)).toHaveCount(230);
   await expect(analysed(page)).toHaveCount(sent.analysis);
   await expect(unread(page)).toHaveCount(sent.unreadable);
-  // The column beside the list says the same number of analyses.
-  if (!isMobile) await expect(counted(page)).toHaveText(String(sent.analysis));
   // The four that were handled say what was done with them, the one that could not be read too (ruled in web#245).
   await expect(list(page).locator("li.today-row[data-handled]")).toHaveCount(4);
   await expect(card(page, "it_u0058")).toHaveAttribute("data-mark", "seen");
@@ -214,7 +207,6 @@ test("a Today longer than one page: the cards that say a verdict and the cards t
   await expect(cards(page)).toHaveCount(230);
   await expect(analysed(page)).toHaveCount(146);
   await expect(unread(page)).toHaveCount(59);
-  if (!isMobile) await expect(counted(page)).toHaveText("146");
 });
 
 test("the item's page says once that the content could not be read: before the analysis the page, after it the analysis", async ({ page, request }) => {

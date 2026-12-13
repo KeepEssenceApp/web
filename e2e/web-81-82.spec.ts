@@ -13,14 +13,14 @@
 // `/__test/item-age`, so the `days_left` the list gets is the fake's own answer. The two Sydney moments are the
 // exception: the fake has no clock to set, so there the item's answer is the one the core gives at that moment.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, actionBar } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's hooks");
 
 const ZH = {
-  noReader: (days: number) => `还没有精读助手，所以没有人会先替你精读。在队列里期间，普通到期清理会先暂缓，这一条排在笔记页最上面等你；${days} 天没有动静会自动移出队列。`,
-  nobody: (days: number) => `还没有能精读或深挖的助手。现在加入队列只是暂缓它的普通到期清理，并让它排在笔记页最上面；${days} 天没有动静会自动移出队列。接入能精读的助手之前，没有人会读它。`,
-  reader: "精读助手下次来时先精读这一条，读好了在笔记页最上面等你。",
+  noReader: (days: number) => `还没有精读助手，所以没有人会先替你精读。在队列里期间，普通到期清理会先暂缓，这一条排在笔记页的「在等深挖」里等你；${days} 天没有动静会自动移出队列。`,
+  nobody: (days: number) => `还没有能精读或深挖的助手。现在加入队列只是暂缓它的普通到期清理，并让它排在笔记页的「在等深挖」里；${days} 天没有动静会自动移出队列。接入能精读的助手之前，没有人会读它。`,
+  reader: "精读助手下次来时先精读这一条，读好了在笔记页的「在等深挖」里等你。",
   // What the dialog must not say any more, in any of its sentences.
   promise: /不会删除|留住|一定保留/,
   dive: "深挖",
@@ -34,10 +34,10 @@ const ZH = {
 };
 const EN: typeof ZH = {
   noReader: (days: number) =>
-    `No assistant does the deep read yet, so nothing is read ahead of you. While it is in the queue its usual clean-up is put on hold, and it waits for you at the top of Notes; after ${days} day${days === 1 ? "" : "s"} with no activity it leaves the queue.`,
+    `No assistant does the deep read yet, so nothing is read ahead of you. While it is in the queue its usual clean-up is put on hold, and it waits for you under “Waiting for a deep dive” in Notes; after ${days} day${days === 1 ? "" : "s"} with no activity it leaves the queue.`,
   nobody: (days: number) =>
-    `No assistant can deep read or deep dive yet. Adding it to the queue now only puts its usual clean-up on hold and places it at the top of Notes; after ${days} day${days === 1 ? "" : "s"} with no activity it leaves the queue. Nothing reads it until you connect an assistant that does deep reads.`,
-  reader: "The deep-read assistant reads it on its next visit. It then waits for you at the top of Notes.",
+    `No assistant can deep read or deep dive yet. Adding it to the queue now only puts its usual clean-up on hold and places it under “Waiting for a deep dive” in Notes; after ${days} day${days === 1 ? "" : "s"} with no activity it leaves the queue. Nothing reads it until you connect an assistant that does deep reads.`,
+  reader: "The deep-read assistant reads it on its next visit. It then waits for you under “Waiting for a deep dive” in Notes.",
   promise: /not deleted|keeps the item|\bkept\b/i,
   dive: "Deep dive",
   inQueue: "In the deep-dive queue",
@@ -57,7 +57,7 @@ const fits = (page: Page) => page.evaluate(() => document.documentElement.scroll
  */
 async function dialogHint(page: Page, dive: string) {
   await page.goto("/item/it_worth");
-  await page.locator(".actionbar .actions").getByRole("button", { name: dive, exact: true }).click();
+  await actionBar(page).locator(".actions").getByRole("button", { name: dive, exact: true }).click();
   return page.getByRole("dialog").getByTestId("queue-hint");
 }
 /** The item's card in Today's one list (web#245). Nothing is folded away any more, so every sample is on the page. */

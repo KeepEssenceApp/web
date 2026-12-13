@@ -1,8 +1,9 @@
 import { useEffect, useState } from "preact/hooks";
 import { api } from "./api";
-import { DeepReadPanel, DigestDates, NotesRest, TodayRest } from "./components/Panels";
+import { DeepReadPanel, DigestDates, NotesRest, TodayNone } from "./components/Panels";
 import { Shell } from "./components/Shell";
-import { Split } from "./components/Split";
+import { Split, splitsOn } from "./components/Split";
+import { restOf, todayRows } from "./desk";
 import { Loading, Said } from "./components/ui";
 import { lang as currentLang, langStore, setLang, t } from "./i18n";
 import { WIDE, errText, say, useFront, useMedia } from "./lib";
@@ -69,6 +70,9 @@ export function App() {
   const route = useRoute();
   // Wide screens show a list and, beside it, what is open. Narrower ones show one thing at a time.
   const wide = useMedia(WIDE);
+  // What Today's list shows, for the column beside it; and whether a list with a column beside it is on the screen.
+  const deskRows = useStore(todayRows);
+  const beside = useStore(splitsOn) > 0;
   const [bootError, setBootError] = useState<string | null>(null);
 
   // The shared rules come from the core, once.
@@ -178,6 +182,7 @@ export function App() {
         <Shell current="digest">
           <Split
             label={t("panel.digest")}
+            anywhere
             at={at}
             close={base}
             list={<DigestPage day={day} beside selected={item} />}
@@ -193,6 +198,7 @@ export function App() {
         <Shell current="notes">
           <Split
             label={t("panel.note")}
+            anywhere
             at={at}
             close={QUEUE_PATH}
             list={<QueuePage beside reading={read ?? item} />}
@@ -205,6 +211,7 @@ export function App() {
         <Shell current="notes">
           <Split
             label={t("panel.note")}
+            anywhere
             at={at}
             close="/notes"
             list={<NotesPage selected={seg[1]} />}
@@ -214,15 +221,20 @@ export function App() {
       );
     } else {
       // `/?item=…` is the address of the card that comes up on a phone (web#284): here the item is beside the list.
-      const item = page === "item" ? seg[1] : (query.get("item") ?? undefined);
+      // With no item named the newest one is open (web#285); its card is marked, and the address stays as it is, so
+      // nothing is opened that was not asked for when the window is made narrow. An empty list, or one whose items
+      // were all dealt with, opens nothing and says so in one sentence.
+      const named = page === "item" ? seg[1] : (query.get("item") ?? undefined);
+      const rest = named ? null : restOf(deskRows);
+      const item = named ?? (rest && "open" in rest ? rest.open : undefined);
       body = (
         <Shell current="today">
           <Split
             label={t("panel.item")}
-            at={at}
-            close="/"
+            anywhere
+            at={item ? `/item/${item}` : at}
             list={<Today selected={item} />}
-            panel={item ? <ItemPage key={item} id={item} back="/" panel /> : <TodayRest />}
+            panel={item ? <ItemPage key={item} id={item} back="/" panel /> : <TodayNone why={rest && "none" in rest ? rest.none : "wait"} />}
           />
         </Shell>
       );
@@ -239,7 +251,8 @@ export function App() {
   return (
     <div class="app" key={lang} onClick={onLinkClick}>
       {body}
-      <Said />
+      {/* Beside a list the sentence stands at the foot of the column beside it (`Split`), not at the top of the screen. */}
+      {!beside && <Said />}
     </div>
   );
 }

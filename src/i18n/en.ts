@@ -261,7 +261,7 @@ export const en: Record<keyof typeof zh, string> = {
   "dive.ask_hint": "Ask on this item's page, and ask again. No assistant needs to be connected.",
   "dive.title": "Deep dive",
   "dive.queue": "Add to the deep-dive queue",
-  "dive.queue_hint": "The deep-read assistant reads it on its next visit. It then waits for you at the top of Notes.",
+  "dive.queue_hint": "The deep-read assistant reads it on its next visit. It then waits for you under “Waiting for a deep dive” in Notes.",
   "dive.now": "Start a deep dive",
   "dive.now_hint": "Go to an assistant now.",
   "dive.pick": "Which assistant",
@@ -270,8 +270,8 @@ export const en: Record<keyof typeof zh, string> = {
   "dive.open": "Open {name}",
   "dive.entry": "Entry given by {name}",
   "dive.no_assistant": "No assistant can deep dive yet.",
-  "dive.queue_no_reader": "No assistant does the deep read yet, so nothing is read ahead of you. While it is in the queue its usual clean-up is put on hold, and it waits for you at the top of Notes; after {days} day{s:days} with no activity it leaves the queue.",
-  "dive.queue_nobody": "No assistant can deep read or deep dive yet. Adding it to the queue now only puts its usual clean-up on hold and places it at the top of Notes; after {days} day{s:days} with no activity it leaves the queue. Nothing reads it until you connect an assistant that does deep reads.",
+  "dive.queue_no_reader": "No assistant does the deep read yet, so nothing is read ahead of you. While it is in the queue its usual clean-up is put on hold, and it waits for you under “Waiting for a deep dive” in Notes; after {days} day{s:days} with no activity it leaves the queue.",
+  "dive.queue_nobody": "No assistant can deep read or deep dive yet. Adding it to the queue now only puts its usual clean-up on hold and places it under “Waiting for a deep dive” in Notes; after {days} day{s:days} with no activity it leaves the queue. Nothing reads it until you connect an assistant that does deep reads.",
 
   "digest.header": "{saved} in this daily digest. {worth} worth a deep dive not dealt with yet.",
   "digest.scope": "What a daily digest covers",
@@ -819,4 +819,13 @@ export const en: Record<keyof typeof zh, string> = {
   "today.last_day": "Ends today",
   "item.unavailable_hint": "Some sites only show their content inside their own app or after a check, so it cannot be read from outside. To get an analysis, copy the text there and save it here as text, or save a screenshot.",
   "digest.read_done": "You have read this daily digest.",
+  // web#285: the two columns of a desktop.
+  "desk.all_done": "All caught up for today.",
+  "desk.none": "What you save opens here.",
+  "desk.source": "Source",
+  "desk.saved": "Saved",
+  "desk.life": "Kept",
+  "action.read_original": "View original",
+  "thread.open_short": "Chat",
+  "thread.continue_short": "Chat",
 };

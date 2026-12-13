@@ -3,7 +3,7 @@
 // with each: a marked card stays where it stands and says the mark. Nothing on the list is a button: the three actions
 // and the way back are on the item a card opens (beside the list on a wide screen, a page of its own on a phone).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, saidSentence, saveControl, signIn, openInbox, pressCard } from "./helpers";
+import { FAKE, credentialOf, reset, saidSentence, saveControl, signIn, openInbox, pressCard, openAgain, wide } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -92,10 +92,12 @@ test("QA #8: the item page always shows the current state, the way back and the 
   await expect(actions).toHaveText(["不感兴趣", "看过了", "深挖"]);
 
   await actions.filter({ hasText: "看过了" }).click();
+  await openAgain(page, "it_know");
   await expect(state).toContainText("看过了");
   await expect(actions).toHaveText(["不感兴趣", "深挖"]);
   // It can be changed from here.
   await actions.filter({ hasText: "不感兴趣" }).click();
+  await openAgain(page, "it_know");
   await expect(state).toContainText("不感兴趣");
   await expect(actions).toHaveText(["看过了", "深挖"]);
   await page.reload();
@@ -297,9 +299,12 @@ test("QA #12: a verdict action shows and says its result at once, and is taken b
   await request.post("/__test/delay", { data: { ms: 1500 } });
   const answered = page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/items/it_know/signal");
   await item.locator(".actions button", { hasText: "看过了" }).click();
-  await expect(item.getByTestId("item-state")).toContainText("看过了", { timeout: 700 });
+  if (!wide(page)) await expect(item.getByTestId("item-state")).toContainText("看过了", { timeout: 700 });
   await expect(page.locator(".said")).toContainText("标了看过了。", { timeout: 700 });
   if (!isMobile) await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen", { timeout: 700 });
+  // web#285: on a wide screen the column has moved on to the next one; the marked item says its state when opened again.
+  await openAgain(page, "it_know");
+  await expect(item.getByTestId("item-state")).toContainText("看过了");
   await request.post("/__test/delay", { data: { ms: 0 } });
   // The core's slow answer is waited for before the page is left, so the mark is not lost on the way.
   await answered;

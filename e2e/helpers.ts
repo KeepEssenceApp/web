@@ -126,3 +126,25 @@ export async function pressCard(page: Page, card: Locator, how: "click" | "tap" 
   await expect(whole).toBeVisible();
   await whole[how]();
 }
+
+/** From this width a list has a column beside it (the app's `WIDE`), and Today's column always has an item open (web#285). */
+export const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1100;
+/**
+ * The row of an item's actions with what stands around it: the bar at the foot of the item's own page, or, beside a
+ * list on a wide screen, the foot of the column (web#285).
+ */
+export const actionBar = (page: Page) => page.locator('.actionbar, [data-testid="panel-foot"]');
+/** The card of Today's list that is open in the column beside it (a wide screen). */
+export const openCard = (page: Page) => page.locator('li.today-row:has(a.tcard[aria-current="true"])');
+/** The page as a list has it: on a wide screen the list's own column, since the column beside it shows an item (web#285). */
+export const listColumn = (page: Page) => page.locator(wide(page) ? '[data-testid="split-list"]' : "main");
+
+/** web#285: on a wide screen an item marked seen or not interested in the column beside Today's list gives the column to
+ *  the next one. A case that goes on looking at the marked item opens it again from its card; on a narrow screen the
+ *  item is a page of its own and stays. */
+export async function openAgain(page: Page, id: string) {
+  if (!wide(page)) return;
+  await expect(page.locator(`[data-open-item="${id}"]`)).toHaveCount(0);
+  await page.locator(`li.today-row[data-item="${id}"] a.tcard`).click();
+  await expect(page.locator(`[data-open-item="${id}"]`)).toBeVisible();
+}

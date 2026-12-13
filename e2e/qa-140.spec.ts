@@ -184,7 +184,9 @@ test.describe("QA #140 in English", () => {
     expect(found, "the month heading's row").toEqual([]);
   });
 
-  test("at 1280 px the heading is one line between the two controls, in every month", async ({ page }, info) => {
+  // Since web#285 the list's column is 420 px on a wide screen (it was up to 560): the row is narrower than 460 px there,
+  // so the heading has a line of its own above the two controls, as on a phone. Nothing is split and nothing is cut.
+  test("at 1280 px, in the list's column of 420 px, the heading is one whole line above the two controls, in every month", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "the wide screen");
     const found: string[] = [];
     for (const [i, month] of year().entries()) {
@@ -193,9 +195,8 @@ test.describe("QA #140 in English", () => {
       const l = await look(page);
       const [prev, next] = l.steps;
       if (l.lines.length !== 1 || l.lines[0] !== nameOf(month, "en")) found.push(`${l.heading}: ${l.lines.join(" / ")}`);
-      if (!(prev.right <= l.h1.left + 0.5 && l.h1.right <= next.left + 0.5)) found.push(`${l.heading}: not between the controls`);
-      // One row: the heading's line lies within the controls' height.
-      if (!(l.h1.top >= prev.top - 0.5 && l.h1.bottom <= prev.bottom + 0.5 && prev.top === next.top)) found.push(`${l.heading}: not on the controls' row`);
+      if (!(l.h1.bottom <= Math.min(prev.top, next.top) + 0.5)) found.push(`${l.heading}: not above the controls`);
+      if (prev.top !== next.top) found.push(`${l.heading}: the two controls do not share a row`);
       found.push(...problems(l, 1280).map((p) => `${l.heading}: ${p}`));
     }
     expect(found).toEqual([]);

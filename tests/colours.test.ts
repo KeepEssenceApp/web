@@ -36,7 +36,10 @@ describe("colours", () => {
       // is set from a token.
       "--tbg", "--lbg", "--mc", "--ring",
       // The width over the height of an item's only picture, set by the page once the picture has arrived (web#276).
-      "--shape"]);
+      "--shape",
+      // The two columns of a desktop (web#285): the rail's width, how wide what stands in the column beside the list
+      // may be, and the room left at each side of it.
+      "--rail-w", "--read-w", "--read-pad"]);
     const missing: string[] = [];
     for (const file of sources) for (const m of read(file).matchAll(/var\((--[a-z0-9-]+)/g)) if (!names.has(m[1]) && !local.has(m[1])) missing.push(`${file}: ${m[1]}`);
     expect(missing).toEqual([]);

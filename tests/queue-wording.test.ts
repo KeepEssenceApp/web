@@ -22,13 +22,13 @@ const words = (dict: typeof zh, life: ReturnType<typeof waitingLifeOf>) => life 
 
 // The four sentences of the issue, word for word.
 const ZH_NO_READER = (days: number) =>
-  `还没有精读助手，所以没有人会先替你精读。在队列里期间，普通到期清理会先暂缓，这一条排在笔记页最上面等你；${days} 天没有动静会自动移出队列。`;
+  `还没有精读助手，所以没有人会先替你精读。在队列里期间，普通到期清理会先暂缓，这一条排在笔记页的「在等深挖」里等你；${days} 天没有动静会自动移出队列。`;
 const ZH_NOBODY = (days: number) =>
-  `还没有能精读或深挖的助手。现在加入队列只是暂缓它的普通到期清理，并让它排在笔记页最上面；${days} 天没有动静会自动移出队列。接入能精读的助手之前，没有人会读它。`;
+  `还没有能精读或深挖的助手。现在加入队列只是暂缓它的普通到期清理，并让它排在笔记页的「在等深挖」里；${days} 天没有动静会自动移出队列。接入能精读的助手之前，没有人会读它。`;
 const EN_NO_READER = (days: number, s = "s") =>
-  `No assistant does the deep read yet, so nothing is read ahead of you. While it is in the queue its usual clean-up is put on hold, and it waits for you at the top of Notes; after ${days} day${s} with no activity it leaves the queue.`;
+  `No assistant does the deep read yet, so nothing is read ahead of you. While it is in the queue its usual clean-up is put on hold, and it waits for you under “Waiting for a deep dive” in Notes; after ${days} day${s} with no activity it leaves the queue.`;
 const EN_NOBODY = (days: number, s = "s") =>
-  `No assistant can deep read or deep dive yet. Adding it to the queue now only puts its usual clean-up on hold and places it at the top of Notes; after ${days} day${s} with no activity it leaves the queue. Nothing reads it until you connect an assistant that does deep reads.`;
+  `No assistant can deep read or deep dive yet. Adding it to the queue now only puts its usual clean-up on hold and places it under “Waiting for a deep dive” in Notes; after ${days} day${s} with no activity it leaves the queue. Nothing reads it until you connect an assistant that does deep reads.`;
 
 const about = (limits: Meta["limits"]): Meta => ({ contract_version: "1.0.0", limits, shared_rules: {} as Meta["shared_rules"] });
 /** What the dialog says: somebody does the deep read or not, somebody can deep dive or not. */
@@ -57,8 +57,8 @@ describe("what the Add-to-queue dialog says when nobody does the deep read (web#
   it("somebody does the deep read: the sentence that was there, unchanged, whoever can deep dive", () => {
     for (const canDive of [true, false]) {
       expect(queueHintOf(true, canDive, 7)).toEqual({ key: "dive.queue_hint" });
-      expect(hint(zh, true, canDive)).toBe("精读助手下次来时先精读这一条，读好了在笔记页最上面等你。");
-      expect(hint(en, true, canDive)).toBe("The deep-read assistant reads it on its next visit. It then waits for you at the top of Notes.");
+      expect(hint(zh, true, canDive)).toBe("精读助手下次来时先精读这一条，读好了在笔记页的「在等深挖」里等你。");
+      expect(hint(en, true, canDive)).toBe("The deep-read assistant reads it on its next visit. It then waits for you under “Waiting for a deep dive” in Notes.");
     }
   });
 

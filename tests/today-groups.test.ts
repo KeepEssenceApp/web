@@ -96,9 +96,10 @@ describe("Today's list in its groups", () => {
 });
 
 describe("every place that shows or counts the analyses goes through the one sieve", () => {
-  it("the list and the column beside it both call it, and no other file of the app sorts the list by `analysis` itself", () => {
+  it("the list calls it, and no other file of the app sorts the list by `analysis` itself", () => {
     expect(read("src/pages/Today.tsx")).toContain("todayGroups(all)");
-    expect(read("src/components/Panels.tsx")).toContain("todayGroups(items.data)");
+    // The column beside the list counted the analyses too, until it became the open item (web#285): it counts nothing now.
+    expect(read("src/components/Panels.tsx")).not.toContain("todayGroups(");
     // A filter over items that looks at `analysis` together with `signal` or `in_queue` is a sieve of its own.
     const own = walk("src", [".ts", ".tsx"])
       .filter((file) => file !== "src/today-groups.ts")

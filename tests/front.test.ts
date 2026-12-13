@@ -116,7 +116,7 @@ describe("web#137: how the page hears of it, and what Today asks", () => {
     expect(today).toContain("useWatch(!!items.error, askAgain);");
   });
 
-  it("the list is not read a second time for the refresh that ask raises, by Today or by the column beside it (QA on web#140)", () => {
+  it("the list is not read a second time for the refresh that ask raises, and the column beside Today does not read it at all (QA on web#140, web#285)", () => {
     // Today: the refreshes it raised itself for a list it had just read are taken off what makes the list be read.
     expect(today).toContain("const items = useLoad(readToday, [tick - own.current]);");
     const told = today.slice(today.indexOf("const told = (next: Item[]) => {"), today.indexOf("useFront("));
@@ -128,8 +128,9 @@ describe("web#137: how the page hears of it, and what Today asks", () => {
     // The calendar and the day's count are asked for at every refresh, that one too.
     expect(today).toContain("const calLoad = useLoad(async () => ({ tick, calendar: await api.calendar() }), [tick]);");
     expect(today).toContain("const savedLoad = useLoad(async () => ({ tick, status: await api.status() }), [tick]);");
-    // The column: handed that list for that refresh, and never for the read it starts with.
-    expect(panels).toContain("const items = useLoad(async () => (tick === opened.current ? undefined : listOf(tick)) ?? api.today(), [tick]);");
-    expect(panels).toContain("const opened = useRef(tick);");
+    // The column beside the list does not read the list at all any more (web#285): it is told the list's rows by
+    // Today (`todayRows`), so there is no second read to keep from happening.
+    expect(panels).not.toContain("api.today()");
+    expect(today).toContain("todayRows.set(");
   });
 });

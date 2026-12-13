@@ -218,8 +218,11 @@ export function Actions({ itemId, act, onSheet, was, lead }: { itemId: string; a
   );
 }
 
-/** The four fixed fields of an analysis, in their fixed order, and the related hint. */
-export function AnalysisFields({ a }: { a: Analysis }) {
+/**
+ * The four fixed fields of an analysis, in their fixed order, and the related hint. `beside`: the verdict and the key
+ * fact stand in the narrow column beside the reading (a very wide screen, web#285) and are left out here.
+ */
+export function AnalysisFields({ a, beside = false }: { a: Analysis; beside?: boolean }) {
   const rules = useStore(meta)?.shared_rules;
   return (
     <>
@@ -231,7 +234,7 @@ export function AnalysisFields({ a }: { a: Analysis }) {
             <dt>{t("field.summary")}</dt>
             <dd class="summary">{a.summary}</dd>
           </div>
-          {a.key_fact && (
+          {a.key_fact && !beside && (
             <div>
               <dt>{t("field.key_fact")}</dt>
               <dd>{a.key_fact}</dd>
@@ -254,7 +257,7 @@ export function AnalysisFields({ a }: { a: Analysis }) {
               )}
             </dd>
           </div>
-          {a.verdict && (
+          {a.verdict && !beside && (
             <div>
               <dt>{t("field.verdict")}</dt>
               <dd>
