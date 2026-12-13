@@ -34,8 +34,13 @@ function failedText(err: unknown): string {
  * does not manage the account cannot hand one out, and says so in place of the button.
  *
  * `small`: inside a fold (installing again), where the buttons are not the card's large ones.
+ *
+ * `added`: the button that adds it was pressed. Where that button downloads the file (the site names no share link),
+ * the press leaves the owner on this page with a file somewhere: the page then says, above the line about pasting,
+ * where the file is and what to tap, and where it is when there is no download arrow (the Files app). Not before the
+ * press, and not where the button opens Apple's share link: that one goes to Shortcuts by itself.
  */
-function PasteSteps({ link, small = false, onAdd }: { link: string | null; small?: boolean; onAdd: () => void }) {
+function PasteSteps({ link, small = false, added = false, onAdd }: { link: string | null; small?: boolean; added?: boolean; onAdd: () => void }) {
   type Phase = "idle" | "busy" | "held" | "copied";
   const [phase, setPhase] = useState<Phase>("idle");
   const [failed, setFailed] = useState<string | null>(null);
@@ -68,6 +73,12 @@ function PasteSteps({ link, small = false, onAdd }: { link: string | null; small
             <Download cls={btn} id="install-main" label={t("install.code_add")} onPress={onAdd} />
           )}
         </div>
+        {added && !link && (
+          <>
+            <p class="small" role="status" data-testid="install-code-file">{t("install.help_tap_only")}</p>
+            <p class="small" data-testid="install-code-files-app">{t("install.code_files_app", { name: SHORTCUT_NAME })}</p>
+          </>
+        )}
         <p class="small" data-testid="install-code-paste">{t("install.code_paste_hint")}</p>
         <div class="row">
           <button class="link small" type="button" data-testid="install-code-again" onClick={() => void copy()}>{t("install.code_again")}</button>
@@ -102,7 +113,7 @@ export function IPhonePaste({ link, ready, waits, late, back, close, asks }: { l
         <p class="small install-ready" data-testid="install-ready">{ready}</p>
         <Help title={t("install.ready_help")} open={added} close={close}>
           <p class="small" data-testid="install-reinstall">{t("install.ready_again", { name: SHORTCUT_NAME })}</p>
-          <PasteSteps link={link} small onAdd={add} />
+          <PasteSteps link={link} small added={added} onAdd={add} />
           <a key="more" class="link small install-help-more" href="/feedback" data-testid="install-ready-more">{t("install.ready_more")}</a>
         </Help>
       </>
@@ -117,7 +128,7 @@ export function IPhonePaste({ link, ready, waits, late, back, close, asks }: { l
         <HaveIt />
         <Help key="late" close={close}>
           <p class="small" data-testid="install-again">{t("install.again")}</p>
-          <PasteSteps link={link} small onAdd={add} />
+          <PasteSteps link={link} small added={added} onAdd={add} />
         </Help>
       </>
     );
@@ -129,7 +140,7 @@ export function IPhonePaste({ link, ready, waits, late, back, close, asks }: { l
       ) : (
         <p class="install-pitch" data-testid="install-code-pitch">{t("install.code_pitch")}</p>
       )}
-      <PasteSteps link={link} onAdd={add} />
+      <PasteSteps link={link} added={added} onAdd={add} />
       {!waits && <HaveIt />}
       {asks && <Asks />}
       <Help open={back} still={back} close={close}>
