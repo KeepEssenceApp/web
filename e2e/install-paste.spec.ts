@@ -121,8 +121,9 @@ test.describe("on an iPhone, the site says `way: paste`", () => {
     await expect(page.getByTestId("install-code-copy")).toHaveCount(0);
     expect(new URL(page.url()).pathname).toBe("/account");
     await signIn(page, "/account");
-    // Account, where they were going (under this address for a device that manages), and not Today.
-    expect(new URL(page.url()).pathname).toBe("/assistants/account");
+    // Account, where they were going (under this address for a device that manages), and not Today. The address
+    // changes once the page knows the device manages, a moment after the code field has gone: waited for.
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/assistants/account");
     await expect(section(page).getByTestId("install-code-copy")).toBeVisible();
     await section(page).getByTestId("install-code-copy").click();
     await expect(section(page).getByTestId("install-main")).toBeVisible();
