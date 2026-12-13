@@ -1,6 +1,9 @@
-// Internal QA #108: an item's own page has the status bar (rule A5). Below 1100 px an item opens on a page of its own
-// (on a phone always), and without the bar the user never sees whether the assistant is at work. On a wide screen the
-// item sits beside its list, whose page carries the bar, and the item must not add a second one.
+// Internal QA #108: an item's own page has the status bar (rule A5). Where an item opens on a page of its own, without
+// the bar the user never sees whether the assistant is at work. On a wide screen the item sits beside its list, whose
+// page carries the bar, and the item must not add a second one.
+// Since web#285 an item of Today, between a phone and a wide screen (761 to 1023 px), is slid in over Today from the
+// right: Today is under it with its bar, and the item adds none. An item opened from the deep-dive queue is still a
+// page of its own at that width, with the bar.
 // Since web#282 a phone has no status bar on any page, and no mark that opens one: an item's page there has the way
 // back alone, and the red mark on the settings' entry says when the assistants are in trouble (`web-282.spec.ts`). The
 // width between a phone and a wide screen keeps the one line.
@@ -23,16 +26,19 @@ test.describe("QA #108: the item page has the status bar", () => {
       await narrowScreen(page, isMobile);
       await signIn(page, `/item/${id}`);
       await expect(page.locator("[data-open-item]")).toBeVisible();
-      const top = page.locator(".item-top");
-      await expect(top.locator("a.back")).toBeVisible();
       if (isMobile) {
+        const top = page.locator(".item-top");
+        await expect(top.locator("a.back")).toBeVisible();
         await expect(page.locator(".status, .status-mark, .status-pop, .status-press")).toHaveCount(0);
         await expect(top.locator("> *")).toHaveCount(1);
       } else {
-        const bar = top.locator(".status");
-        await expect(bar).toHaveAttribute("data-layout", "narrow");
+        // Slid in over Today: one bar on the screen, Today's, and none in the item.
+        await expect(page.getByTestId("slide").locator("[data-open-item]")).toBeVisible();
+        const bar = page.locator(".status");
+        await expect(bar).toHaveCount(1);
         await expect(bar).toHaveAttribute("aria-label", "助手的状态");
         await expect(bar).toContainText("2 个助手在干活");
+        await expect(page.getByTestId("slide").locator(".status, .status-press")).toHaveCount(0);
       }
     });
   }
@@ -42,10 +48,10 @@ test.describe("QA #108: the item page has the status bar", () => {
     await reset(request, { account_lang: "en" });
     await narrowScreen(page, isMobile);
     await signIn(page, "/item/it_triaged");
-    await expect(page.locator("[data-open-item]")).toBeVisible();
-    const top = page.locator(".item-top");
-    await expect(top.locator(".status")).toHaveAttribute("aria-label", "Assistant status");
-    await expect(top.locator(".status")).toContainText(/working/);
+    await expect(page.getByTestId("slide").locator("[data-open-item]")).toBeVisible();
+    await expect(page.locator(".status")).toHaveCount(1);
+    await expect(page.locator(".status")).toHaveAttribute("aria-label", "Assistant status");
+    await expect(page.locator(".status")).toContainText(/working/);
   });
 
   test("the manage tier goes from the bar to Assistants", async ({ page, request, isMobile }) => {
@@ -53,8 +59,11 @@ test.describe("QA #108: the item page has the status bar", () => {
     await reset(request);
     await narrowScreen(page, isMobile);
     await signIn(page, "/item/it_triaged");
-    await expect(page.locator("[data-open-item]")).toBeVisible();
-    await page.locator(".item-top a.status-press").click();
+    await expect(page.getByTestId("slide").locator("[data-open-item]")).toBeVisible();
+    // The bar is Today's, under the item that slid in: the item is closed first.
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("slide")).toHaveCount(0);
+    await page.locator("a.status-press").click();
     await expect(page).toHaveURL(/\/assistants$/);
   });
 

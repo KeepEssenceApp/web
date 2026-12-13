@@ -1003,13 +1003,14 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
 }
 
 /* ---------------------------------------------------------------- wide screens: a list, and beside it what is open
-   From 1100 px (web#285): the rail, then the list in a column of its own width (`--ke-list-width`: 420, 360 below
+   From 1024 px (web#285): the rail, then the list in a column of its own width (`--ke-list-width`: 420, 360 below
    1180, 480 past 1920) against the rail, then the column that shows what is open, which takes the rest. What is read
    there is at most `--ke-read-width` (640) wide and stands in the middle of its column, however wide the screen is;
    from 1680 an item has a narrow column beside its reading, and the two stand in the middle together. One line
    separates list and column; each scrolls on its own. The page as a whole has no widest width.
-   Below 1100 px none of this applies: one column, and an item opens as its own page. */
-@media (min-width: 1100px) {
+   Below 1024 px none of this applies: one column. From 761 an item of Today slides in over it from the right;
+   anything else that opens, and everything on a phone, is a page of its own. */
+@media (min-width: 1024px) {
   :root { --rail-w: 212px; }
   .split { display: grid; grid-template-columns: var(--ke-list-width) minmax(0, 1fr); height: calc(100vh - var(--strip-h, 0px)); height: calc(100dvh - var(--strip-h, 0px)); }
   .split-list, .split-panel { min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -1031,21 +1032,6 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
   /* With nothing open the column says one quiet sentence, where the reading would start. */
   .panel-none .sentence { padding: 0; font-size: var(--ke-size-secondary); }
 
-  /* The item in the column: what it is from and when above its title; the reading; and a foot that stays at the
-     bottom of the column while the reading scrolls: the sentence about what just happened, then one row of buttons. */
-  .split-panel .page.reading > article { flex: 1 0 auto; }
-  .split-panel .item-head > p { order: -1; }
-  .split-panel .item-title { font-size: var(--ke-size-title); line-height: var(--ke-lh-title); }
-  .panel-foot { position: sticky; bottom: 0; z-index: 5; display: flex; flex-direction: column; gap: var(--ke-space-3); margin: auto calc(-1 * var(--read-pad)) 0; padding: var(--ke-space-3) var(--read-pad); border-top: 1px solid var(--ke-line); background: var(--ke-bg); }
-  .panel-foot:empty { display: none; }
-  .panel-foot .item-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
-  .panel-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ke-space-2); }
-  .panel-row:empty { display: none; }
-  .panel-row .btn { min-height: var(--ke-control-height); }
-  /* The two ways out at the left are words alone; the three actions keep the right end of the row. */
-  .panel-row .btn.plain { border-color: transparent; padding-inline: var(--ke-space-2); font-weight: 600; }
-  .panel-row .btn.plain:hover { text-decoration: underline; text-underline-offset: 3px; }
-  .panel-row .actions { margin-left: auto; flex-wrap: nowrap; }
   /* The sentence at the foot of a column whose content has no foot of its own. */
   .split-said { position: sticky; bottom: 0; z-index: 5; margin-top: auto; padding: var(--ke-space-3) var(--read-pad); background: var(--ke-bg); }
   .split-said:empty { display: none; }
@@ -1062,10 +1048,35 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
   }
   .split-list [data-open]:focus-visible, .split-list [data-open] a:focus-visible { outline-offset: 1px; }
 
-  /* Assistants: the sections are the list. */
-  .split-list .tabs { flex-direction: column; gap: 0; border-bottom: 0; overflow: visible; }
-  .split-list .tabs a { margin: 0; padding: 12px 0; border-bottom: 0; border-top: 1px solid var(--ke-line); }
-  .split-list .tabs a[aria-current="page"] { background: var(--ke-quiet); box-shadow: -10px 0 0 var(--ke-quiet), 10px 0 0 var(--ke-quiet); }
+  /* Settings: the sections are rows of one card, and the account's rows are a card under it. The open one has the
+     main text colour, a bolder word and a short dark line at its left edge. No "›". */
+  .set-list { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--ke-line); border-radius: var(--ke-radius-card); background: var(--ke-card); }
+  .set-list a { position: relative; display: block; min-height: var(--ke-control-height); padding: var(--ke-space-3) var(--ke-space-4); line-height: 20px; color: var(--ke-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .set-list a + a { border-top: 1px solid var(--ke-line); }
+  .set-list a[aria-current="page"] { font-weight: 600; }
+  .set-list a[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 50%; width: 2px; height: 24px; margin-top: -12px; background: var(--ke-text); }
+  .set-list a:focus-visible { outline-offset: -2px; }
+
+  /* The daily digest beside its column: the summary is three lines here (the column has it whole), and the rest is
+     not folded: a line each, its title on one line. */
+  .split-list .clip3 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .split-list .rest > summary { cursor: default; list-style: none; }
+  .split-list .rest > summary::-webkit-details-marker { display: none; }
+  .split-list .rest-line { flex-wrap: nowrap; align-items: center; min-height: var(--ke-control-height); }
+  .split-list .rest-title { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+  .split-list .rest-line > :not(.rest-title) { flex: none; white-space: nowrap; }
+  /* What stands at the right of a column's foot when it is words and not a button. */
+  .panel-row .actions > .state { min-height: var(--ke-control-height); }
+
+  /* What can be pressed is at least 28 px high on a desktop (web#285, measured by e2e/web-285-gates.spec.ts): the
+     links and small buttons that stand on a line of their own, in the two columns and on the rail. Where a line
+     must not grow (the status line above a list, the address of an item) the room is added around it and taken
+     back from its margin. A link inside a sentence keeps its line's height. */
+  .split-panel .sources a, .split-panel .note p > a.link:only-child { display: inline-flex; align-items: center; min-height: 28px; }
+  .help-links-rail a { padding-block: 4px; margin-block: -4px; }
+  .status-press { padding-block: 4px; margin-block: -4px; }
+  .split-panel a.link.break { display: inline-block; padding-block: 2px; margin-block: -2px; }
+  :is(.split-list, .split-panel) button.link, .split-panel label.check { min-height: 28px; }
 
   /* Nothing open: the panel's content starts at its top-left and is laid out across its width. */
   .panel-rest { gap: 28px; }
@@ -1091,12 +1102,62 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
   .digest-dates a[aria-current="true"] { font-weight: 600; }
   .digest-dates a:hover span:first-child { text-decoration: underline; text-underline-offset: 3px; }
 }
-/* From 1680 px: the item in the column has a narrow column beside its reading (web#285). */
+/* The item in the column beside a list, and the one slid in over Today (below): what it is from and when above its title; the reading; and a foot that stays at the
+   bottom of the column while the reading scrolls: the sentence about what just happened, then one row of buttons. */
+:is(.split-panel, .slide) .page.reading > article { flex: 1 0 auto; }
+:is(.split-panel, .slide) .item-head > p { order: -1; }
+:is(.split-panel, .slide) .item-title { font-size: var(--ke-size-title); line-height: var(--ke-lh-title); }
+.panel-foot { position: sticky; bottom: 0; z-index: 5; display: flex; flex-direction: column; gap: var(--ke-space-3); margin: auto calc(-1 * var(--read-pad)) 0; padding: var(--ke-space-3) var(--read-pad); border-top: 1px solid var(--ke-line); background: var(--ke-bg); }
+.panel-foot:empty { display: none; }
+.panel-foot .item-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.panel-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ke-space-2); }
+.panel-row:empty { display: none; }
+.panel-row .btn { min-height: var(--ke-control-height); }
+/* The two ways out at the left are words alone; the three actions keep the right end of the row. */
+.panel-row .btn.plain { border-color: transparent; padding-inline: var(--ke-space-2); font-weight: 600; }
+.panel-row .btn.plain:hover { text-decoration: underline; text-underline-offset: 3px; }
+.panel-row .actions { margin-left: auto; flex-wrap: nowrap; }
+
+/* ---------------------------------------------------------------- 761 to 1023 px: an item of Today slides in from the right
+   One column (web#285). The item is over Today, min(560 px, 45 %) wide, against the right edge; Today stays under
+   it where it stood. A press on what is left of Today closes it. Its foot is the column's: the row of buttons, which
+   goes to two lines where one has no room. */
+.slide-scrim { position: fixed; inset: 0; z-index: 40; background: color-mix(in srgb, var(--ke-black) 18%, transparent); animation: ke-fade 160ms ease-out; }
+.slide { position: absolute; top: 0; right: 0; bottom: 0; width: min(560px, 45%); display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; border-left: 1px solid var(--ke-line); background: var(--ke-bg); box-shadow: var(--ke-shadow); animation: ke-slide 200ms ease-out; }
+.slide:focus-visible { outline: none; }
+.slide > .page { --read-pad: var(--ke-space-5); flex: 1 0 auto; width: 100%; max-width: none; padding: var(--ke-space-5) var(--read-pad) 0; }
+.slide .panel-row .actions { flex-wrap: wrap; justify-content: flex-end; }
+@keyframes ke-slide { from { translate: 100% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .slide { animation: ke-fade 160ms ease-out; }
+}
+
+/* 1024 to 1099 px: the rail is narrow, each entry its picture with its word under it, so that the column beside the
+   list has room for its row of buttons on one line (with the rail at 212 the column is 452 and the row needs 417 in
+   Chinese, 458 in English). The rail goes when the bar at the foot of the list is there (web#283); until then this. */
+@media (min-width: 1024px) and (max-width: 1099px) {
+  :root { --rail-w: 72px; }
+  .shell { grid-template-columns: var(--rail-w) minmax(0, 1fr); }
+  .nav { padding: 24px 4px; align-items: stretch; }
+  .nav-logo { display: flex; justify-content: center; padding: 0 0 22px; }
+  .nav-entry { flex-direction: column; gap: 4px; padding: 8px 2px; font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); text-align: center; }
+  .account-link-rail, .help-links-rail { padding-inline: 4px; font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); text-align: center; }
+  .help-links-rail { flex-direction: column; align-items: center; gap: 4px; }
+}
+/* From 1680 px: the item in the column has a narrow column beside its reading (web#285).
+   The article is a grid of two columns. Its rows are written out, since the foot has to be in a row that is known:
+   forty for what is read, each as tall as what is in it (an empty one has no height, and there is no gap between
+   rows: the 14 px between two parts is a margin here); then one that takes what is left of the column's height; then
+   the foot's. So the foot is at the bottom of the column whatever the length of the reading, as it is below 1680,
+   and does not move when the item changes. (With rows made as they come, the foot's row came straight after the
+   reading and the foot stood in the middle of the column.) The narrow column reaches down through the row that
+   takes what is left, so a narrow column longer than the reading makes that row taller, not the reading's. */
 @media (min-width: 1680px) {
-  .split-panel .page.reading[data-aside] > article { display: grid; grid-template-columns: minmax(0, var(--ke-read-width)) var(--ke-aside-width); column-gap: var(--ke-space-6); align-content: start; grid-auto-rows: max-content; }
+  .split-panel .page.reading[data-aside] > article { display: grid; grid-template-columns: minmax(0, var(--ke-read-width)) var(--ke-aside-width); grid-template-rows: repeat(40, max-content) minmax(0, 1fr) max-content; column-gap: var(--ke-space-6); row-gap: 0; }
   .split-panel .page.reading[data-aside] > article > * { grid-column: 1; }
-  .split-panel .page.reading[data-aside] > article > .item-aside { grid-column: 2; grid-row: 1 / span 12; align-self: start; }
-  .split-panel .page.reading[data-aside] > article > .panel-foot { grid-column: 1 / -1; align-self: end; }
+  .split-panel .page.reading[data-aside] > article > * + * { margin-top: 14px; }
+  .split-panel .page.reading[data-aside] > article > .item-aside { grid-column: 2; grid-row: 1 / 42; align-self: start; margin-top: 0; }
+  .split-panel .page.reading[data-aside] > article > .panel-foot { grid-column: 1 / -1; grid-row: 42; }
   .item-aside dl { display: flex; flex-direction: column; gap: var(--ke-space-4); font-size: var(--ke-size-secondary); line-height: var(--ke-lh-secondary); }
   .item-aside dt { margin-bottom: var(--ke-space-1); font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); color: var(--ke-text-3); }
 }

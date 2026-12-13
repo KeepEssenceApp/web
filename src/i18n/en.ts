@@ -283,6 +283,7 @@ export const en: Record<keyof typeof zh, string> = {
   "digest.rest": "The rest",
   "digest.rest_n": "The rest · {n}",
   "digest.question": "A question to sleep on",
+  "digest.title_day": "Daily digest for {day}",
   "digest.read": "Read. Good night",
   "digest.is_read": "Read",
   "digest.unread": "Unread",

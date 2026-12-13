@@ -38,8 +38,14 @@ test.describe("on a phone, 360×600", () => {
 
   test("the box that saves comes down from the top: with the keyboard up (its top at 310) the box and the button that saves are whole above it, the layer ends above it, and the page behind has not moved", async ({ page }) => {
     await signIn(page);
+    // The page is whole before it is moved and measured: the list is drawn and whatever stands under the title has
+    // answered. Measured sooner, it was a page with no list yet, too short to be moved 240 down, and the list that
+    // came afterwards made it longer (web#326).
+    await expect(page.locator("li.today-row").first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
     await page.evaluate(() => window.scrollTo(0, 240));
     const before = await page.evaluate(() => [window.scrollY, document.documentElement.scrollHeight]);
+    expect(before[0]).toBe(240);
     await keyboardUp(page, 310);
     await openInbox(page);
     await expect(page.locator(".inbox-box")).toBeFocused();

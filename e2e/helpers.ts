@@ -134,7 +134,7 @@ export async function pressCard(page: Page, card: Locator, how: "click" | "tap" 
 }
 
 /** From this width a list has a column beside it (the app's `WIDE`), and Today's column always has an item open (web#285). */
-export const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1100;
+export const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 /**
  * The row of an item's actions with what stands around it: the bar at the foot of the item's own page, or, beside a
  * list on a wide screen, the foot of the column (web#285).

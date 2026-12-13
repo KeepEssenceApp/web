@@ -4,7 +4,7 @@ import { FAKE, reset, signIn } from "./helpers";
 test.skip(!FAKE, "these rely on the fake's seed");
 test.beforeEach(async ({ request }) => reset(request));
 
-test("W3: opens on the latest; four parts in order; unread dot; Read. Good night", async ({ page }) => {
+test("W3: opens on the latest; four parts in order; unread dot; Read. Good night", async ({ page, isMobile }) => {
   await signIn(page);
   // One dot on the entry while the latest digest is unread.
   await expect(page.getByTestId("digest-unread")).toHaveCount(1);
@@ -18,8 +18,15 @@ test("W3: opens on the latest; four parts in order; unread dot; Read. Good night
   const worth = page.locator('[data-part="worth"] .card');
   await expect(worth).toHaveCount(2);
   await expect(worth.first().locator(".actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
-  await expect(page.locator('[data-part="rest"] details')).not.toHaveAttribute("open", "");
-  await expect(page.locator(".rest-line").first()).toBeHidden();
+  // Beside a column (web#285) the rest is not folded, and the question and the button are in the column.
+  if (isMobile) {
+    await expect(page.locator('[data-part="rest"] details')).not.toHaveAttribute("open", "");
+    await expect(page.locator(".rest-line").first()).toBeHidden();
+  } else {
+    await expect(page.locator('[data-part="rest"] details')).toHaveAttribute("open", "");
+    await expect(page.locator(".rest-line").first()).toBeVisible();
+    await expect(page.getByTestId("digest-beside").locator('[data-part="question"]')).toBeVisible();
+  }
   // Plain text: no images, no tags.
   await expect(page.locator("article img")).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText(/\b(assistant|expiry|source):/);

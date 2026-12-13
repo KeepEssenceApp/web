@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { useStore } from "../store";
 import { endSaid, holdSaid, PHONE, releaseSaid, said, swipeEndsSaid, tapEndsSaid, useMedia, useVisualViewport, viewportVars } from "../lib";
 import { meta } from "../session";
@@ -108,7 +108,9 @@ export function Sheet({ title, onClose, children, wide, typing, under, foot, tes
   useEffect(() => {
     if (typing && phone) said.set(null);
   }, [typing, phone]);
-  useEffect(() => {
+  // Escape and the focus are the card's from the moment it is on the page, not from a frame later (web#326): a key
+  // pressed in between went to nobody and the card stayed.
+  useLayoutEffect(() => {
     const onKey = (ev: KeyboardEvent) => ev.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
     const prev = document.activeElement as HTMLElement | null;

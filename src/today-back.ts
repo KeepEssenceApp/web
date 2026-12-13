@@ -113,6 +113,20 @@ export function closeSheet() {
   history.back();
 }
 
+/**
+ * The item that slid in over Today (761 to 1023 px wide, web#285) is closed: Escape, a press outside it, its "Close",
+ * a mark made in it. Entered from a row of Today, that is one entry back, as the browser's back is, and however many
+ * things close it at once it goes back once. Entered by its address there is no Today before it: the address becomes
+ * Today's. Either way Today, which stayed on the page under it, is left where it stands.
+ */
+export function closeSlide() {
+  if (location.pathname.split("/")[1] !== "item") return;
+  if (!fromToday()) return go("/", true, null, true);
+  if (leaving) return;
+  leaving = true;
+  history.back();
+}
+
 /** How many entries back Today is from this entry of the calendar, when the entry says so. */
 const todayBack = (): number | null => {
   const state: unknown = history.state;
@@ -160,9 +174,11 @@ const SETTLE_MS = 1500;
 
 /**
  * `on`: this is the layout that takes Today off the page for an item (not the wide one, where the list stays).
+ * `stays`: the item slides in over Today from the right (761 to 1023 px, web#285): Today stays on the page under it,
+ * and is left where it stands when the item's entry is made.
  * `drawn`: the list is on the page. `page` is Today.
  */
-export function useLeftAsItWas(on: boolean, drawn: boolean, page: RefObject<HTMLElement>) {
+export function useLeftAsItWas(on: boolean, drawn: boolean, page: RefObject<HTMLElement>, stays = false) {
   const route = useRoute();
   const name = useRef<string | null>(null);
   // What this entry kept, until it is put back; while it waits, nothing of the page as it is being drawn is kept over it.
@@ -210,7 +226,7 @@ export function useLeftAsItWas(on: boolean, drawn: boolean, page: RefObject<HTML
       const href = a && !a.target && !a.hasAttribute("download") ? a.getAttribute("href") : null;
       if (!href || !href.startsWith("/item/") || a!.closest<HTMLElement>("[data-open]")?.dataset.open !== href) return;
       ev.preventDefault();
-      go(href, false, { fromToday: true });
+      go(href, false, { fromToday: true }, stays);
     };
     const el = page.current;
     window.addEventListener("scroll", scrolled, { passive: true });
@@ -221,7 +237,7 @@ export function useLeftAsItWas(on: boolean, drawn: boolean, page: RefObject<HTML
       document.removeEventListener("click", pressed, true);
       el?.removeEventListener("click", entered);
     };
-  }, [on]);
+  }, [on, stays]);
 
   // Come back to: once the list is drawn the page is put where it stood, by the row that was pressed when that row is
   // still listed (it is then where the finger left it), else by how far down.

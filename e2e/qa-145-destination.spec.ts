@@ -15,7 +15,7 @@
 //
 // Synthetic data only: the fake core's seed, its `/__test/digest-today`, `/__test/delay` and `/__test/fail-next` hooks.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, actionBar } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, actionBar, wide } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => {
@@ -351,14 +351,15 @@ test.describe("the daily digest of the same day", () => {
   test("pressed on the card: the sentence names The rest; the name opens the rest at the item's line; it is found again after a reload and comes back on Restore", async ({ page }) => {
     await signIn(page, "/digest");
     await expect(card(page, "it_worth")).toBeVisible();
-    expect(await isOpen(restBox(page))).toBe(false);
+    // Beside a column (a wide screen, web#285) the rest is never folded; on one column it is, until it is asked for.
+    expect(await isOpen(restBox(page))).toBe(wide(page));
 
     await press(card(page, "it_worth"), "不感兴趣");
     await expect(card(page, "it_worth")).toHaveCount(0);
     await expect(sentence(page)).toHaveText("标了不感兴趣，已移到「其余的」。");
     await expect(place(page)).toHaveText("其余的");
     await expect(restore(page)).toBeVisible();
-    expect(await isOpen(restBox(page))).toBe(false);
+    expect(await isOpen(restBox(page))).toBe(wide(page));
 
     await place(page).click();
     await expectFound(restRow(page, "it_worth"));

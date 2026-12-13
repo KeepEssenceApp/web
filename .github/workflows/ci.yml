@@ -108,6 +108,13 @@ jobs:
       # 360 x 600 and four at 390 x 844 are a Mac's numbers; the 390 x 844 case is not run here (see above).
       - name: Today's first screen on a phone, whole cards counted
         run: npx playwright test e2e/web-245.spec.ts e2e/web-282.spec.ts --project=phone -g "gate 2|360 x 600 with the digest|left unsaid"
+      # The desktop's two columns, three lines measured (web#285, e2e/web-285-gates.spec.ts): whole cards on the first
+      # screen of the list's column, what can be pressed at least 28 px high, words at 4.5 to 1 or more in light and
+      # in dark. Each case prints what it measured ("[web#285 gates] ..."). The cards are counted with the status
+      # line that stands above the list today, which is 160 px high: at 1440 x 900 that leaves four whole cards, not
+      # the drawing's five, and four is what is held until that line is the one line of a phone (then: five).
+      - name: the desktop's two columns, three lines measured
+        run: npx playwright test e2e/web-285-gates.spec.ts --project=desktop
       - name: install pages in a browser
         run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts
       # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names

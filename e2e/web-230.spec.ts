@@ -58,6 +58,9 @@ async function scrollTo(page: Page, y: number) {
 /** The page is moved until the card is `top` below the top of the screen: far from where a page starts. */
 async function bring(page: Page, id: string, top = 200) {
   await expect(cards(page)).toHaveCount(CARDS);
+  // The row under the title comes with the status, which may answer after the list is drawn. It is 64 px with the
+  // room under it, and a page moved before it came is moved again by it. So everything has answered first (web#326).
+  await page.waitForLoadState("networkidle");
   const y = Math.round((await topOf(page, at(id))) + (await scrollY(page)) - top);
   expect(y).toBeGreaterThan(400);
   await scrollTo(page, y);

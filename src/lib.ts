@@ -349,7 +349,9 @@ export function useMedia(query: string): boolean {
 }
 export const PHONE = "(max-width: 760px)";
 /** From this width the signed-in pages show a list and, beside it, what is open. */
-export const WIDE = "(min-width: 1100px)";
+export const WIDE = "(min-width: 1024px)";
+/** Between a phone and the two columns: one column, and an item of Today slides in over it from the right (web#285). */
+export const MID = "(min-width: 761px) and (max-width: 1023px)";
 /** Swiping exists on touch screens only. */
 export const isTouch = () => matchMedia("(pointer: coarse)").matches || (navigator.maxTouchPoints > 0 && matchMedia("(hover: none)").matches);
 
