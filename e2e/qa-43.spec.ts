@@ -9,7 +9,7 @@ test.beforeEach(async ({ request }) => reset(request));
 const back = (page: Page) => page.getByTestId("calendar-back");
 const marked = (page: Page) => page.locator("nav.nav .nav-entry[aria-current=page]");
 
-test("QA #43: opened from Today the calendar leads back to Today and Today is marked; opened from Notes, Notes", async ({ page }) => {
+test("QA #43: opened from Today the calendar leads back to Today and Today is marked; opened from Notes (the month beside the list; a phone's notes have no month), Notes", async ({ page, isMobile }) => {
   await signIn(page);
   await page.locator("a.today-cal").click();
   await expect(page).toHaveURL(/\/calendar\?from=today$/);
@@ -18,7 +18,12 @@ test("QA #43: opened from Today the calendar leads back to Today and Today is ma
   await expect(marked(page)).toHaveAttribute("data-entry", "today");
 
   await page.goto("/notes");
-  await page.locator("a.month-card").click();
+  await expect(page.locator("li.note-item")).toHaveCount(4);
+  // A phone's notes have no month card since web#281: the month is opened at the address the card had.
+  if (isMobile) {
+    await expect(page.locator("a.month-card")).toHaveCount(0);
+    await page.goto("/calendar");
+  } else await page.locator("a.month-card").click();
   await expect(page).toHaveURL(/\/calendar$/);
   await expect(back(page)).toHaveText("‹ 笔记");
   await expect(back(page)).toHaveAttribute("href", "/notes");

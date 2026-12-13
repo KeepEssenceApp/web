@@ -58,14 +58,14 @@ test.describe("QA #108: the item page has the status bar", () => {
     await expect(page).toHaveURL(/\/assistants$/);
   });
 
-  test("an item opened from Notes has it as well (not on a phone), and the way back still goes to Notes", async ({ page, request, isMobile }) => {
+  test("an item opened from the deep-dive queue of Notes has it as well (not on a phone), and the way back still goes to the queue", async ({ page, request, isMobile }) => {
     await reset(request);
     await narrowScreen(page, isMobile);
-    await signIn(page, "/notes?item=it_triaged");
+    await signIn(page, "/notes/queue?item=it_triaged");
     await expect(page.locator("[data-open-item]")).toBeVisible();
     await expect(page.locator(".item-top .status-mark, .item-top .status")).toHaveCount(isMobile ? 0 : 1);
     await page.locator(".item-top a.back").click();
-    await expect(page).toHaveURL(/\/notes$/);
+    await expect(page).toHaveURL(/\/notes\/queue$/);
   });
 
   test("beside a list (wide screen) there is one status bar, not two", async ({ page, request, isMobile }) => {

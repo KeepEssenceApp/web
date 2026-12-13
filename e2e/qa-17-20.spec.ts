@@ -259,7 +259,7 @@ test.describe("QA #17 at 1440 × 900", () => {
     await expect(list(page).locator(".month-card")).toHaveCount(0);
 
     // A note opens in the panel; the list stays.
-    const row = list(page).locator('.note-row[href="/notes/n2"]');
+    const row = list(page).locator('li.note-item a.tcard[href="/notes/n2"]');
     await row.click();
     await expect(page).toHaveURL(/\/notes\/n2$/);
     await expect(panel(page).locator(".note-title")).toHaveText("评审意见的写法");
@@ -269,29 +269,36 @@ test.describe("QA #17 at 1440 × 900", () => {
     await page.reload();
     await expect(page).toHaveURL(/\/notes\/n2$/);
     await expect(panel(page).locator(".note-title")).toHaveText("评审意见的写法");
-    await expect(list(page).locator('.note-row[href="/notes/n2"]')).toHaveAttribute("aria-current", "true");
+    await expect(row).toHaveAttribute("aria-current", "true");
     // Down moves to the next note.
-    await list(page).locator('.note-row[href="/notes/n2"]').focus();
+    await row.focus();
     await page.keyboard.press("ArrowDown");
     await expect(page).toHaveURL(/\/notes\/n3$/);
     await expect(panel(page).locator(".note-title")).toHaveText("向量检索的边界");
 
-    // A queue entry's deep read opens in the panel, not over the page.
+    // A queue entry's deep read opens in the panel, not over the page. The queue is a page of its own (web#281):
+    // the line in the notes' list leads there.
+    await list(page).getByTestId("notes-queue-row").click();
+    expect(await path(page)).toBe("/notes/queue");
     const ready = list(page).locator('.queue-row[data-item="d2_q1"]');
     await ready.getByRole("button", { name: "看精读" }).click();
-    expect(await path(page)).toBe("/notes?read=d2_q1");
+    expect(await path(page)).toBe("/notes/queue?read=d2_q1");
     await expect(page.locator(".scrim")).toHaveCount(0);
     await expect(panel(page).locator("[data-read] .label")).toHaveText(["读出来的", "另外查到的", "可以接着问的"]);
     await expect(panel(page).locator("[data-read] h1")).toHaveText("认领过期之后：重放安全的三种做法");
     await expect(ready).toHaveAttribute("aria-current", "true");
     await page.reload();
-    expect(await path(page)).toBe("/notes?read=d2_q1");
+    expect(await path(page)).toBe("/notes/queue?read=d2_q1");
     await expect(panel(page).locator("[data-read] .label")).toHaveCount(3);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/notes\/queue$/);
     await page.goBack();
     await expect(page).toHaveURL(/\/notes\/n3$/);
     await page.goForward();
+    await page.goForward();
+    // Close leads to the queue, with the sentence and the month beside it.
     await panel(page).getByTestId("panel-close").click();
-    expect(await path(page)).toBe("/notes");
+    expect(await path(page)).toBe("/notes/queue");
     await expect(panel(page).getByTestId("panel-rest")).toBeVisible();
   });
 
@@ -378,17 +385,21 @@ test.describe("QA #17 at 1000 × 800", () => {
     await page.keyboard.press("ArrowDown");
     await expect(page).toHaveURL(/\/$/);
 
-    // Notes: the month card under the list; a note is its own page; the deep read is a dialog.
+    // Notes: no month card on the page (web#281); a note is its own page; the queue is a page of its own, where the
+    // deep read is a dialog.
     await page.goto("/notes");
-    const notes = await box(page.locator(".note-list"));
-    const card = await box(page.locator(".month-card"));
-    expect(card.y).toBeGreaterThan(notes.y);
+    await expect(page.locator("li.note-item")).toHaveCount(4);
+    await expect(page.locator(".month-card")).toHaveCount(0);
+    await page.getByTestId("notes-queue-row").click();
+    await expect(page).toHaveURL(/\/notes\/queue$/);
     await page.locator('.queue-row[data-item="d2_q1"]').getByRole("button", { name: "看精读" }).click();
     await expect(page.locator(".scrim [role=dialog][aria-modal=true] .label")).toHaveCount(3);
     await expect(page.locator(".scrim [role=dialog]")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(page.locator(".scrim")).toHaveCount(0);
-    await page.locator('.note-row[href="/notes/n1"]').click();
+    await page.locator("a.back").click();
+    await expect(page).toHaveURL(/\/notes$/);
+    await page.locator('li.note-item a.tcard[href="/notes/n1"]').click();
     await expect(page.locator(".note-title")).toBeVisible();
     await expect(page.locator(".find")).toHaveCount(0);
     await expect(page.locator("a.back")).toHaveText("‹ 笔记");
@@ -409,8 +420,10 @@ test.describe("QA #17 at 1000 × 800", () => {
     await signIn(page, "/digest?item=d1_w1");
     await expect(page.getByTestId("digest-header")).toBeVisible();
     await expect(page.getByTestId("panel")).toHaveCount(0);
+    // The address a deep read had before the queue was a page of its own leads to that page (web#281).
     await page.goto("/notes?read=d2_q1");
-    await expect(page.locator(".note-list")).toBeVisible();
+    await expect(page).toHaveURL(/\/notes\/queue\?read=d2_q1$/);
+    await expect(page.getByTestId("queue-page").locator(".queue-row")).toHaveCount(3);
     // Growing the window past 1100 px brings the panel and the selection it names.
     await page.setViewportSize({ width: 1300, height: 800 });
     await expect(page.getByTestId("panel").locator("[data-read] .label")).toHaveCount(3);
@@ -543,7 +556,8 @@ test.describe("QA #19: titles", () => {
 
   test("QA #19: other list titles carry their full title too", async ({ page }) => {
     await signIn(page, "/notes");
-    await expect(page.locator('.note-row[href="/notes/n1"] b.title-clip')).toHaveAttribute("title", "一份活只归一个人：认领、租约、重放");
+    await expect(page.locator('li.note-item a.tcard[href="/notes/n1"] .tcard-title')).toHaveAttribute("title", "一份活只归一个人：认领、租约、重放");
+    await page.goto("/notes/queue");
     await expect(page.locator('.queue-row[data-item="d2_q1"] a.title-clip')).toHaveAttribute("title", "认领过期之后：重放安全的三种做法");
     await page.goto("/digest");
     await expect(page.locator('.card.worth[data-item="d1_w1"] a.title-clip')).toHaveAttribute("title", "把评审意见写成可以执行的句子");

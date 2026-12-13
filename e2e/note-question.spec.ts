@@ -143,31 +143,31 @@ for (const lang of ["zh", "en"] as const) {
     const a = await keep(page, lang, "这个结论根据原文哪一段？", null);
     await keep(page, lang, LONG, a);
     await page.goto("/notes");
-    const rows = page.locator(".note-row");
+    const rows = page.locator("li.note-item a.tcard");
     await expect(rows.first()).toBeVisible();
     // The two kept answers, newest first: the title stays the item's (it says which item), the second line is the question.
     for (const [i, question] of [[0, LONG], [1, "这个结论根据原文哪一段？"]] as const) {
-      await expect(rows.nth(i).locator("b")).toHaveText(TITLE);
+      await expect(rows.nth(i).locator(".tcard-title")).toHaveText(TITLE);
       await expect(rows.nth(i).locator("[data-second]")).toHaveText(question);
       await expect(rows.nth(i).locator("[data-second]")).toHaveAttribute("data-second", "question");
-      // Three lines as before: the title, one second line, the moment. The question did not add a line.
-      await expect(rows.nth(i).locator(".stack > *")).toHaveCount(3);
+      // Three blocks as before: the title, one second block, the line with the moment. The question did not add one.
+      await expect(rows.nth(i).locator("> *")).toHaveCount(3);
       await expect(rows.nth(i)).not.toContainText(/问：|Question:/);
     }
     expect(await shown(rows.nth(0).locator("[data-second]"))).toEqual({ lines: 2, cut: true });
     // A note that was not kept from a conversation is as it was: its excerpt.
-    await expect(rows.nth(2).locator("b")).toHaveText("评审时记下的三条");
+    await expect(rows.nth(2).locator(".tcard-title")).toHaveText("评审时记下的三条");
     await expect(rows.nth(2).locator("[data-second]")).toHaveText("三条都和租约有关。");
     await expect(rows.nth(2).locator("[data-second]")).toHaveAttribute("data-second", "excerpt");
     // Every row, the seeded ones too, says its moment to the minute.
-    const whens = await rows.locator(".stack > .small:last-child").allInnerTexts();
+    const whens = await rows.locator(".tcard-when").allInnerTexts();
     expect(whens.length).toBeGreaterThanOrEqual(7);
     for (const when of whens) expect(when).toMatch(WHEN[lang]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
 
-test("a core that names no question: a kept answer is shown by its excerpt as the core gave it, on both pages, and nothing is cut out of it", async ({ page, request }) => {
+test("a core that names no question: a kept answer is shown by its excerpt, as the core gave it on the item and as plain words on the Notes page, and no word is cut out of it", async ({ page, request }) => {
   await reset(request, { no_question: true });
   await signIn(page, `/item/${ITEM}`);
   await expect(page.locator(".read")).toBeVisible();
@@ -180,8 +180,12 @@ test("a core that names no question: a kept answer is shown by its excerpt as th
   expect(excerpt).toContain("这个结论根据原文哪一段？");
   expect(excerpt.startsWith("> 问：")).toBe(true);
   await page.goto("/notes");
-  const row = page.locator(".note-row").first();
-  await expect(row.locator("b")).toHaveText(TITLE);
+  const row = page.locator("li.note-item a.tcard").first();
+  await expect(row.locator(".tcard-title")).toHaveText(TITLE);
   await expect(row.locator("[data-second]")).toHaveAttribute("data-second", "excerpt");
-  await expect(row.locator("[data-second]")).toHaveText(excerpt);
+  // A note's card says its excerpt as plain words (web#281): the marks of Markdown go (the ">" of the quote, the "-" of
+  // the list), every word stays, the question among them.
+  const plain = excerpt.replace(/(^|\s)[>-](?=\s)/g, "$1").replace(/\s+/g, " ").trim();
+  expect(plain).toContain("问：这个结论根据原文哪一段？");
+  await expect(row.locator("[data-second]")).toHaveText(plain);
 });

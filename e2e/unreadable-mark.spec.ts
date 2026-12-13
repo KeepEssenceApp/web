@@ -149,7 +149,7 @@ for (const lang of ["zh", "en"] as const) {
       await expect(page.locator("section.read dt")).toHaveCount(0);
     });
 
-    test("the deep-read queue: a row whose item could not be read says so, in Notes and in the short list beside it", async ({ page, request }) => {
+    test("the deep-read queue: a row whose item could not be read says so, on the queue's page and in the short list beside the notes", async ({ page, request }) => {
       await signIn(page);
       await emptyToday(request);
       const s = await samples(request, lang);
@@ -159,7 +159,7 @@ for (const lang of ["zh", "en"] as const) {
       const row = (id: string) => page.locator(`.queue-row[data-item="${id}"]`);
       const short = (id: string) => page.locator(`[data-testid="queue-summary"] .queue-line[data-item="${id}"]`);
       const wide = (page.viewportSize()?.width ?? 0) >= 1100;
-      await page.goto("/notes");
+      await page.goto("/notes/queue");
       await expect(page.locator(".queue-row")).toHaveCount(6);
       // What a row says of its state, read from a row that has no mark: the others say the same, and the mark after it.
       const state = await textOf(row(s.readTitled).locator(".state"));
@@ -180,6 +180,10 @@ for (const lang of ["zh", "en"] as const) {
       // Words, not a colour: the mark is drawn like any quiet words.
       expect(await colourOf(mark(row(s.fetchTitled)))).toBe(await quietColour(page));
       expect(await fits(page)).toBe(true);
+      // The notes' own page has one line that leads to the queue, and no row of it.
+      await page.goto("/notes");
+      await expect(page.getByTestId("notes-queue-row")).toBeVisible();
+      await expect(page.locator(".queue-row")).toHaveCount(0);
       if (wide) {
         // Beside Notes with nothing open: the queue in short. One run of small text, the mark after the state.
         await expect(page.locator('[data-testid="queue-summary"] .queue-line')).toHaveCount(6);
@@ -200,13 +204,16 @@ for (const lang of ["zh", "en"] as const) {
       // A core older than the field: no row is marked, and every row is as it was before.
       await olderCore(request);
       await page.reload();
+      if (wide) {
+        await expect(page.locator('[data-testid="queue-summary"] .queue-line')).toHaveCount(6);
+        await expect(page.getByTestId("unreadable-mark")).toHaveCount(0);
+        for (const id of [...notRead(s), ...wasRead(s)]) expect(await textOf(short(id).locator("a > span.small"))).toBe(state);
+      }
+      await page.goto("/notes/queue");
       await expect(page.locator(".queue-row")).toHaveCount(6);
       await expect(page.getByTestId("unreadable-mark")).toHaveCount(0);
       await expect(page.locator("main")).not.toContainText(w.mark);
-      for (const id of [...notRead(s), ...wasRead(s)]) {
-        expect(await textOf(row(id).locator("p.small"))).toBe(state);
-        if (wide) expect(await textOf(short(id).locator("a > span.small"))).toBe(state);
-      }
+      for (const id of [...notRead(s), ...wasRead(s)]) expect(await textOf(row(id).locator("p.small"))).toBe(state);
     });
 
     test("a daily digest: a line worth a deep dive and a line of the rest say when their item could not be read", async ({ page, request }) => {
