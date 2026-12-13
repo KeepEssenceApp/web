@@ -8,7 +8,7 @@ import { StatusBar } from "../components/StatusBar";
 import { KindIcon, Loading, State } from "../components/ui";
 import { dateTime, endDay, shared, t } from "../i18n";
 import { leadOfItemNote } from "../note-line";
-import { say, useBusy, useLoad, useWatch } from "../lib";
+import { PHONE, say, useBusy, useLoad, useMedia, useWatch } from "../lib";
 import { lifeOf, queueIdleDays } from "../item-life";
 import { go } from "../router";
 import { canManage, meta, refresh, session } from "../session";
@@ -423,17 +423,19 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
 }
 
 /**
- * The top of the page: the way back, and the status bar (rule A5, QA #108). On a phone an item opens on a page of its
- * own, and that is where the user would otherwise never see whether the assistant is at work: a small mark that opens
- * the wide bar, as on the other pages. Beside a list the list's column already carries the bar, so there is only the way
- * back here (a second one would be the same bar twice).
+ * The top of the page: the way back, and the status bar (rule A5, QA #108). Below the width where an item opens beside
+ * a list it has a page of its own, and that page would otherwise never show whether the assistant is at work: one line,
+ * as on the other pages. A phone has no bar on any page (web#282): there is only the way back, and the mark on the
+ * settings' entry says when the assistants are in trouble. Beside a list the list's column already carries the bar, so
+ * there is only the way back here too (a second one would be the same bar twice).
  */
 function Top({ to, panel }: { to: string; panel: boolean }) {
+  const phone = useMedia(PHONE);
   if (panel) return <BackLink to={to} panel />;
   return (
     <div class="item-top">
       <BackLink to={to} panel={false} />
-      <StatusBar page="other" />
+      {!phone && <StatusBar page="other" />}
     </div>
   );
 }

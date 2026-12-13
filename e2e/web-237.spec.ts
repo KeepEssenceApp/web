@@ -16,11 +16,12 @@ const cards = (page: Page) => page.locator('.page.today [data-part="list"] li.to
 /** A card of the list, to tell where the page stands. */
 const CARD = '.page.today [data-part="list"] li.today-row[data-item="it_w0004"]';
 /**
- * Where the page is put before Today is left. cto's cases say 180; on this screen the row of dots that opens the
- * calendar is in the page's heading and is off the screen from about 106 on, so a finger cannot press it there. At 60
- * its lower half is still on the screen, and the press below is made on that half, at its place on the screen.
+ * Where the page is put before Today is left. cto's cases say 180; on this screen the link that opens the calendar is
+ * in the page's heading, so a finger cannot press it there. Since web#282 that link is an icon 44 px high in the
+ * title's line (it was a month of dots, 106 px high, and the page stood at 60): it is off the screen from about 54 on.
+ * At 24 most of it is still on the screen, and the press below is made on that part, at its place on the screen.
  */
-const DOWN = 60;
+const DOWN = 24;
 /**
  * The link is pressed where it is on the screen, as a finger presses it: at the middle of the part of it that shows.
  * The page is not moved to bring it there (a `click()` of the test would move it, and Today would be left elsewhere).
@@ -83,7 +84,7 @@ async function atCalendar(page: Page, address: RegExp = /\/calendar\?from=today$
   await expect(page).toHaveURL(address);
   await expect(page.locator(".calendar-page [data-month]")).toHaveCount(1);
 }
-/** The calendar is opened by the row of dots in Today's heading; its entry says Today is the one before it. */
+/** The calendar is opened by the icon in Today's heading; its entry says Today is the one before it. */
 async function openCalendar(page: Page) {
   expect(await press(page, "a.today-cal")).toBe(DOWN);
   await atCalendar(page);

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import { api } from "../api";
 import { ago, shortDay, t } from "../i18n";
-import { PHONE, WIDE, todaysReading, useLoad, useMedia, useTodayReading } from "../lib";
+import { WIDE, todaysReading, useLoad, useMedia, useTodayReading } from "../lib";
+import { assistantTrouble } from "../assistant-trouble";
 import { canManage, refresh } from "../session";
 import { useStore } from "../store";
 import type { AssistantState, Status } from "../types";
@@ -28,15 +29,16 @@ export function useDigestWriter(s: Status | undefined): Status["assistants"][num
 }
 
 /** Why there is no daily digest today, in one line that never says no assistant has come. */
-function noDigest(s: Status, writer: Status["assistants"][number] | null) {
+export function noDigest(s: Status, writer: Status["assistants"][number] | null) {
   if (!s.no_digest_reason) return null;
   if (s.no_digest_reason === "waiting_for_assistant" && writer) return t("status.no_digest.waiting_for", { name: writer.name });
   return t(`status.no_digest.${s.no_digest_reason}`);
 }
 
 /**
- * Always there on every main page. Three layouts:
- * wide (Today on wide screens), narrow (one line), narrowest (a count and a dot that opens the wide one).
+ * On every main page of a screen wider than a phone. Two layouts: wide (Today), narrow (one line, the other pages).
+ * A phone has no bar (web#282): its pages have nothing beside their title, Today has one line under it and only when
+ * there is something to say (`TodayLine`), and the settings' entry carries a mark while the assistants are in trouble.
  */
 export function StatusBar({ page }: { page: "today" | "other" }) {
   // On a wide screen Today has a column beside the list that shows the same numbers: there the bar shows the page's one
@@ -76,8 +78,6 @@ function SharedStatus() {
 }
 
 function StatusLine({ s, page }: { s: Status | undefined; page: "today" | "other" }) {
-  const phone = useMedia(PHONE);
-  const [open, setOpen] = useState(false);
   const writer = useDigestWriter(s);
   if (!s) return <div class="status status-narrow" aria-label={t("status.label")} aria-busy="true" />;
 
@@ -86,7 +86,7 @@ function StatusLine({ s, page }: { s: Status | undefined; page: "today" | "other
   const first = s.assistants.find((a) => a.state === "never");
   const expected = !!first;
   // Red only when something will be lost: items are waiting and nobody is coming for them.
-  const losing = s.waiting > 0 && active === 0 && !expected;
+  const losing = assistantTrouble(s);
   const dot: DotKind = losing ? "danger" : active > 0 ? "solid" : "ring";
   // Nothing waiting and nothing saved today: the assistant is not late, there is nothing for it
   // yet. Say the next step instead (QA #98), the way Getting started says it; the counts would
@@ -102,7 +102,7 @@ function StatusLine({ s, page }: { s: Status | undefined; page: "today" | "other
           : t("status.none_working");
   const counts = nothingYet ? [] : [t("status.saved_today", { n: s.saved_today }), t("status.waiting", { n: s.waiting })];
   const manage = canManage();
-  const layout = phone ? (page === "today" ? "narrow" : "narrowest") : page === "today" ? "wide" : "narrow";
+  const layout = page === "today" ? "wide" : "narrow";
 
   const wide = (
     <div class={`status status-wide${losing ? " losing" : ""}`} role="status" aria-label={t("status.label")} data-layout="wide">
@@ -131,11 +131,6 @@ function StatusLine({ s, page }: { s: Status | undefined; page: "today" | "other
           {s.no_digest_reason && <span class="quiet" data-testid="status-no-digest">{noDigest(s, writer)}</span>}
         </p>
       ) : null}
-      {manage && layout !== "wide" && (
-        <a class="link" href="/assistants">
-          {t("status.open")}
-        </a>
-      )}
     </div>
   );
 
@@ -148,27 +143,16 @@ function StatusLine({ s, page }: { s: Status | undefined; page: "today" | "other
       wide
     );
   }
-  if (layout === "narrow") {
-    const line = (
-      <div class={`status status-narrow${losing ? " losing" : ""}`} role="status" aria-label={t("status.label")} data-layout="narrow" title={t("status.saved_today_hint")}>
-        <State dot={dot}>{[headline, ...counts].join(" · ")}</State>
-      </div>
-    );
-    return manage ? (
-      <a class="status-press" href="/assistants" aria-label={t("status.open")}>
-        {line}
-      </a>
-    ) : (
-      line
-    );
-  }
-  return (
-    <div class="status-narrowest" data-layout="narrowest">
-      <button class="status-mark" type="button" aria-expanded={open} aria-label={t("status.label")} onClick={() => setOpen(!open)}>
-        <span>{active}</span>
-        <i class={`dot ${dot}`} aria-hidden="true" />
-      </button>
-      {open && <div class="status-pop">{wide}</div>}
+  const line = (
+    <div class={`status status-narrow${losing ? " losing" : ""}`} role="status" aria-label={t("status.label")} data-layout="narrow" title={t("status.saved_today_hint")}>
+      <State dot={dot}>{[headline, ...counts].join(" · ")}</State>
     </div>
+  );
+  return manage ? (
+    <a class="status-press" href="/assistants" aria-label={t("status.open")}>
+      {line}
+    </a>
+  ) : (
+    line
   );
 }

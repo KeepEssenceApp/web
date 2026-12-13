@@ -208,8 +208,9 @@ test("QA #10: handled analyses stay listed on Today, each saying how it was hand
 
 test("QA #11: every action gives one sentence, and counts follow at once; cumulative counts say so", async ({ page, isMobile }) => {
   await signIn(page);
+  // The counts of the status bar. A phone has no bar since web#282: there the list alone follows.
   const status = page.locator(".page-head .status");
-  await expect(status).toContainText("2 条在等");
+  if (!isMobile) await expect(status).toContainText("2 条在等");
   await expect(unanalysedRows(page)).toHaveCount(2);
   // web#245: the line above the list counts every item of today, whatever was done with it: the seed's seven. (The
   // heading it replaces counted the analyses not handled yet.) What says how many are handled is the cards themselves.
@@ -241,12 +242,13 @@ test("QA #11: every action gives one sentence, and counts follow at once; cumula
   await page.locator(".confirm").getByRole("button", { name: "删除" }).click();
   await expect(page.locator(".said")).toHaveText("已删除。");
   await expect(page).toHaveURL(/\/$/);
-  await expect(status).toContainText("1 条在等");
-  await expect(status).toContainText("今天存入了 7 条");
+  if (!isMobile) {
+    await expect(status).toContainText("1 条在等");
+    await expect(status).toContainText("今天存入了 7 条");
+  }
   await expect(unanalysedRows(page)).toHaveCount(1);
   await expect(listHead(page)).toHaveText("新的在前 · 共 6 条");
-  const hint = isMobile ? status : status.locator(".status-cell .quiet").first();
-  await expect(hint).toHaveAttribute("title", "今天存入过几条。之后删除条目，这个数不变。");
+  if (!isMobile) await expect(status.locator(".status-cell .quiet").first()).toHaveAttribute("title", "今天存入过几条。之后删除条目，这个数不变。");
 
   // The calendar states the same rule in words.
   await page.goto("/calendar");

@@ -1,9 +1,12 @@
 import type { ComponentChildren } from "preact";
 import { t, type Key } from "../i18n";
-import { accountEmail, canManage, digestUnread, session } from "../session";
+import { assistantTrouble } from "../assistant-trouble";
+import { PHONE, useMedia } from "../lib";
+import { accountEmail, canManage, digestUnread, session, statusSeen } from "../session";
 import { useStore } from "../store";
 import { NotifyStrip } from "./NotifyStrip";
 import { StatusBar } from "./StatusBar";
+import { TodayLine, useStatusWatch } from "./TodayLine";
 import { Logo } from "./ui";
 import todayIcon from "../icons/tabbar/today.svg?raw";
 import digestIcon from "../icons/tabbar/digest.svg?raw";
@@ -68,6 +71,11 @@ export function HelpLinks({ place }: { place: "rail" | "today" }) {
  */
 export function Shell({ current, account = false, strip = true, children }: { current: Entry | null; account?: boolean; strip?: boolean; children: ComponentChildren }) {
   const unread = useStore(digestUnread);
+  // The assistants are in trouble: a red "!" on the settings' entry, on every page, the way the gold dot hangs on the
+  // digest's (web#282). It is told from the dot by its shape and its character, not by its colour alone. A phone has
+  // no status bar that asks for the status, so there the shell asks.
+  const trouble = assistantTrouble(useStore(statusSeen));
+  useStatusWatch(useMedia(PHONE));
   // A device without the manage tier has no Assistants entry at all.
   const entries = ENTRIES.filter((e) => e.id !== "assistants" || canManage());
   return (
@@ -81,6 +89,7 @@ export function Shell({ current, account = false, strip = true, children }: { cu
             <span class="nav-icon">
               <span class="nav-glyph" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[e.id] }} />
               {e.id === "digest" && unread && <i class="dot gold nav-dot" role="img" aria-label={t("nav.unread")} data-testid="digest-unread" />}
+              {e.id === "assistants" && trouble && <TroubleMark place="nav" />}
             </span>
             <span class="nav-text">{t(e.label)}</span>
           </a>
@@ -96,16 +105,30 @@ export function Shell({ current, account = false, strip = true, children }: { cu
   );
 }
 
-/** The top of a main page: its name and the status bar, which is always there. */
+/** The red "!" that says the assistants are in trouble: on the settings' entry, and on the card of the one it is about. */
+export function TroubleMark({ place }: { place: "nav" | "card" }) {
+  return (
+    <i class={`trouble-mark trouble-mark-${place}`} role="img" aria-label={t("nav.trouble")} data-testid={`${place}-trouble`}>
+      !
+    </i>
+  );
+}
+
+/**
+ * The top of a main page: its name, and on a screen wider than a phone the status bar, which is always there. A phone
+ * has no bar (web#282): nothing stands beside the name, and Today has one line under it, only when there is something
+ * to say (`TodayLine`).
+ */
 export function PageHead({ title, page = "other", children }: { title: string; page?: "today" | "other"; children?: ComponentChildren }) {
+  const phone = useMedia(PHONE);
   return (
     <div class={`page-head page-head-${page}`}>
       <div class="page-title">
         <h1>{title}</h1>
-        {page === "other" && <StatusBar page="other" />}
+        {page === "other" && !phone && <StatusBar page="other" />}
         {children}
       </div>
-      {page === "today" && <StatusBar page="today" />}
+      {page === "today" && (phone ? <TodayLine /> : <StatusBar page="today" />)}
     </div>
   );
 }

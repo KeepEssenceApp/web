@@ -1,6 +1,6 @@
 // The only way the app talks to the core: the contract, at the same origin.
 import type * as T from "./types";
-import { credential, dropSession } from "./session";
+import { credential, dropSession, sessionTurn, statusSeen } from "./session";
 import { lang } from "./i18n";
 import { allDigestDays, DIGEST_PAGE, type DigestsPage } from "./digest-days";
 import { allItems, ITEM_PAGE, type ItemsPage } from "./item-pages";
@@ -239,7 +239,15 @@ export const api = {
 
   sendFeedback: (body: { where?: string; doing?: string; wrong: string; wish?: string }) =>
     json<{ id: string }>("/v1/feedback", { method: "POST", body }),
-  status: () => json<T.Status>("/v1/status"),
+  /** Every answer is kept where the whole app reads the assistants' trouble from (`statusSeen`, web#282). An answer to
+   *  a request sent before this page signed out or in is handed back and not kept (as web#299 does for a 401): after
+   *  signing out and in again on the same page, one account never sees the state of another's assistants. */
+  status: async () => {
+    const asked = sessionTurn();
+    const s = await json<T.Status>("/v1/status");
+    if (sessionTurn() === asked) statusSeen.set(s);
+    return s;
+  },
   calendar: (month?: string) => json<T.Calendar>(`/v1/calendar${q({ month })}`),
   /** The last `days` days, today included, as numbers. */
   stats: (days: number) => json<{ days: T.DayCounts[] }>(`/v1/stats${q({ days })}`),
