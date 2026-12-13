@@ -33,7 +33,7 @@ test.describe("QA #98 (1): an empty account", () => {
       await expect(status(page)).not.toContainText("还没来过");
     }
     // The same words as Getting started's first step: of the "+" on a phone (web#283), of the two buttons on a wide screen.
-    await expect(page.getByTestId("start")).toContainText(isMobile ? "复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，点「+」后选「写一段」。" : "点「今天」底部的「从剪贴板存入」");
+    await expect(page.getByTestId("start")).toContainText(isMobile ? "复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，点「+」后选「写一段」；在那里点「选择文件」，还能加入图片、PDF 和文本文件。" : "点「今天」底部的「从剪贴板存入」");
     await expect(page.locator(".status-cell").filter({ hasText: "还没来过" })).toHaveCount(0);
   });
 
@@ -46,7 +46,7 @@ test.describe("QA #98 (1): an empty account", () => {
       await expect(status(page)).toContainText("Nothing saved today yet. Press “Save from clipboard” at the bottom, or the round button beside it to type.");
       await expect(status(page)).not.toContainText(/has not come yet/i);
     }
-    await expect(page.getByTestId("start")).toContainText(isMobile ? "Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, tap “+” and choose “Write something”." : "Press “Save from clipboard” at the bottom of Today");
+    await expect(page.getByTestId("start")).toContainText(isMobile ? "Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, tap “+” and choose “Write something”; “Choose files” there adds images, PDFs and text files." : "Press “Save from clipboard” at the bottom of Today");
   });
 
   test("once something is waiting for an assistant that has never come, that is said, as it is true (the status bar says it; a phone has none)", async ({ page, request, isMobile }) => {

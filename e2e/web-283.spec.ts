@@ -283,7 +283,7 @@ test("a link on the clipboard: saved, and the notice names it by its host alone,
   await expect(said(page)).toContainText("已存入：链接 mp.example.org");
   await expect(said(page).locator("> span").first()).toHaveText("已存入：链接 mp.example.org");
   await expect(said(page)).not.toHaveClass(/bad/);
-  await expect(said(page).locator(".said-act")).toHaveText(["撤销", "另写一段"]);
+  await expect(said(page).locator(".said-act")).toHaveText(["撤销", "写一段"]);
   for (const b of await said(page).locator(".said-act").all()) expect(await high(b)).toBeGreaterThanOrEqual(44);
   // The card is in the list, and the notice does not lie over the row.
   await expect(page.locator(`[data-item="${id}"]`)).toBeVisible();
@@ -317,7 +317,7 @@ test("what was saved before: said so, with no Undo; the item that was there is n
   expect((await (await again).json()).status).toBe("duplicate");
   await expect(said(page).locator("> span").first()).toHaveText("这个之前已经存过了。");
   await expect(undo(page)).toHaveCount(0);
-  await expect(said(page).locator(".said-act")).toHaveText(["另写一段"]);
+  await expect(said(page).locator(".said-act")).toHaveText(["写一段"]);
   expect(await coreHas(page, first)).toBe(true);
 });
 
@@ -489,7 +489,7 @@ test("a device that may not delete is not offered Undo: only Write something", a
   await expect(plus(page)).toBeVisible();
   await saveByPlus(page);
   await expect(said(page).locator("> span").first()).toHaveText("已存入：链接 mp.example.org");
-  await expect(said(page).locator(".said-act")).toHaveText(["另写一段"]);
+  await expect(said(page).locator(".said-act")).toHaveText(["写一段"]);
 });
 
 // ---------------------------------------------------------------- a save that failed
@@ -715,22 +715,42 @@ test.describe("a phone turned on its side crosses the width where the row gives 
 });
 
 // ---------------------------------------------------------------- Getting started
-// KE v2 用户体验 (web#318 c7677262456): the first step spoke of the two buttons at the foot of Today, which a phone no
-// longer has. On a phone it speaks of the "+"; a wide screen's sentence is as it was.
+// KE v2 用户体验 (web#318 c7677262456, then c7679009817): the first step spoke of the two buttons at the foot of Today,
+// which a phone no longer has. On a phone it speaks of the "+", and of "选择文件" in the layer "写一段" opens; a wide
+// screen's sentence is as it was. Of the ways to save, the one on this page names what this width has and then what
+// the other has, and the iPhone's speaks of the "+" at either width.
 const START_STEP = (page: Page) => page.getByTestId("start").locator(".start-steps > li").first().locator("p");
+/** The sentence of a way to save, by its place: 0 on this page, 2 the iPhone. */
+const START_WAY = (page: Page, n: number) => page.getByTestId("start").locator(".start-ways dd").nth(n);
 
 test("Getting started's first step speaks of the + on a phone, and of the two buttons on a wide screen", async ({ page, request }) => {
   await start(page, request);
   await page.goto("/start");
-  await expect(START_STEP(page)).toHaveText("复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，点「+」后选「写一段」。");
+  await expect(START_STEP(page)).toHaveText("复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，点「+」后选「写一段」；在那里点「选择文件」，还能加入图片、PDF 和文本文件。");
   // The same page made wide: the bar with its two buttons is what is there, and the sentence is the one it had.
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(START_STEP(page)).toContainText("点「今天」底部的「从剪贴板存入」");
   await expect(START_STEP(page)).not.toContainText("「+」");
-  // Back at a phone's width, the word in quotes is the button's own: with nothing to save, the + offers it.
+  // Back at a phone's width, the words in quotes are the buttons' own: with nothing to save, the + offers "写一段",
+  // and the layer that opens has "选择文件", which asks the system for files.
   await page.setViewportSize({ width: 390, height: 844 });
   await plus(page).click();
   await expect(write(page)).toHaveText("写一段");
+  await write(page).click();
+  await expect(sheet(page).getByTestId("inbox-pick")).toHaveText("选择文件");
+  const asked = page.waitForEvent("filechooser");
+  await sheet(page).getByTestId("inbox-pick").click();
+  expect((await asked).isMultiple()).toBe(true);
+});
+
+test("of the ways to save, the one on this page names this width's first and the other's after; the iPhone's speaks of the +", async ({ page, request }) => {
+  await start(page, request);
+  await page.goto("/start");
+  await expect(START_WAY(page, 0)).toHaveText("每一页右下角的「+」。电脑上是「今天」底部的两个按钮。");
+  await expect(START_WAY(page, 2)).toHaveText("现在先用 Safari 打开 keepessence.app，点页面右下角的「+」。带分享菜单的 iPhone App 还不能下载。");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(START_WAY(page, 0)).toHaveText("「今天」底部的两个按钮。手机上是每一页右下角的「+」。");
+  await expect(START_WAY(page, 2)).toHaveText("现在先用 Safari 打开 keepessence.app，点页面右下角的「+」。带分享菜单的 iPhone App 还不能下载。");
 });
 
 test("on an account that has saved nothing, Today shows that step with the same words", async ({ page, request }) => {
@@ -738,7 +758,7 @@ test("on an account that has saved nothing, Today shows that step with the same 
   await board(page);
   await signIn(page);
   await expect(page.getByTestId("start")).toBeVisible();
-  await expect(START_STEP(page)).toHaveText("复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，点「+」后选「写一段」。");
+  await expect(START_STEP(page)).toHaveText("复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，点「+」后选「写一段」；在那里点「选择文件」，还能加入图片、PDF 和文本文件。");
 });
 
 test.describe("in English", () => {
@@ -746,10 +766,18 @@ test.describe("in English", () => {
   test("Getting started's first step on a phone", async ({ page, request }) => {
     await start(page, request);
     await page.goto("/start");
-    await expect(START_STEP(page)).toHaveText("Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, tap “+” and choose “Write something”.");
-    // The words in quotes are the button's own.
+    await expect(START_STEP(page)).toHaveText("Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, tap “+” and choose “Write something”; “Choose files” there adds images, PDFs and text files.");
+    await expect(START_WAY(page, 0)).toHaveText("The “+” at the bottom right of every page. On a computer, the two buttons at the bottom of Today.");
+    await expect(START_WAY(page, 2)).toHaveText("For now, open keepessence.app in Safari and tap “+” at the bottom right. The iPhone app with its Share menu entry is not available for download yet.");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(START_WAY(page, 0)).toHaveText("The two buttons at the bottom of Today. On a phone, the “+” at the bottom right of every page.");
+    await expect(START_WAY(page, 2)).toHaveText("For now, open keepessence.app in Safari and tap “+” at the bottom right. The iPhone app with its Share menu entry is not available for download yet.");
+    // The words in quotes are the buttons' own.
+    await page.setViewportSize({ width: 390, height: 844 });
     await plus(page).click();
     await expect(write(page)).toHaveText("Write something");
+    await write(page).click();
+    await expect(sheet(page).getByTestId("inbox-pick")).toHaveText("Choose files");
   });
 });
 

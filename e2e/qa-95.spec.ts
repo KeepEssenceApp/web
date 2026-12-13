@@ -161,9 +161,7 @@ test("QA #95: files chosen and text typed go together; the text is saved once to
   expect(await items(request)).toBe(before + 2);
 });
 
-// On a phone Getting started's first step speaks of the "+" alone (web#283; the words are KE v2 用户体验's, web#318
-// c7677262456): it says nothing of files there, so there is no drag for it to promise. A wide screen's step is as it was.
-test("QA #95: in English the button, the placeholder and Getting started tell what can really be done", async ({ page, isMobile }) => {
+test("QA #95: in English the button, the placeholder and Getting started tell what can really be done", async ({ page }) => {
   await signIn(page, "/assistants/account");
   await page.getByTestId("language").selectOption("en");
   await expect(page.locator("nav.nav .nav-entry").first()).toHaveText("Today");
@@ -173,16 +171,16 @@ test("QA #95: in English the button, the placeholder and Getting started tell wh
   await expect(pick(page)).toHaveText("Choose files");
   await expect(page.locator(".inbox-box")).toHaveAttribute("placeholder", "Paste a link or text, or choose images and files");
   await page.goto("/start");
-  await expect(page.locator("main")).toContainText(isMobile ? "tap “+” and choose “Write something”" : "Choose files");
+  await expect(page.locator("main")).toContainText("Choose files");
   await expect(page.locator("main")).not.toContainText(/drop an image or a file/i);
 });
 
-test("QA #95: in Chinese the placeholder and Getting started no longer promise a drag", async ({ page, isMobile }) => {
+test("QA #95: in Chinese the placeholder and Getting started no longer promise a drag", async ({ page }) => {
   await signIn(page);
   await openInbox(page);
   await expect(page.locator(".inbox-box")).toHaveAttribute("placeholder", "粘贴链接或文字，或者选择图片、文件");
   await page.goto("/start");
-  await expect(page.locator("main")).toContainText(isMobile ? "点「+」后选「写一段」" : "选择文件");
+  await expect(page.locator("main")).toContainText("选择文件");
   await expect(page.locator("main")).not.toContainText("把图片、文件拖进去");
 });
 

@@ -357,12 +357,16 @@ describe("the sentences, as they were ruled (web#283, 用户体验 12-14; core#1
     ["saved.nothing", "剪贴板里没有能存的东西。", "Nothing to save on the clipboard."],
     ["saved.before", "这个之前已经存过了。", "You saved this before."],
     ["saved.undo", "撤销", "Undo"],
-    ["saved.write", "另写一段", "Write something"],
+    ["saved.write", "写一段", "Write something"],
     ["inbox.write", "写一段", "Write something"],
     ["saved.paste_wait", "再点一下旁边的「粘贴」，就存进来了。{device} 每次都要你点这一下。", "Tap “Paste” next to it and it’s saved. {device} asks for this tap every time."],
     ["saved.paste_wait_plain", "再点一下旁边的「粘贴」，就存进来了。", "Tap “Paste” next to it and it’s saved."],
-    // Getting started's first step on a phone (用户体验, web#318 c7677262456): the wide screen's sentence is as it was.
-    ["start.save_body_phone", "复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，点「+」后选「写一段」。", "Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, tap “+” and choose “Write something”."],
+    // Getting started on a phone (用户体验, web#318 c7677262456, then c7679009817): the first step's sentence for a
+    // phone (a wide screen's is as it was), the way "on this page" at each width, and the iPhone's at both.
+    ["start.save_body_phone", "复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，点「+」后选「写一段」；在那里点「选择文件」，还能加入图片、PDF 和文本文件。", "Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, tap “+” and choose “Write something”; “Choose files” there adds images, PDFs and text files."],
+    ["start.way_web_body", "「今天」底部的两个按钮。手机上是每一页右下角的「+」。", "The two buttons at the bottom of Today. On a phone, the “+” at the bottom right of every page."],
+    ["start.way_web_body_phone", "每一页右下角的「+」。电脑上是「今天」底部的两个按钮。", "The “+” at the bottom right of every page. On a computer, the two buttons at the bottom of Today."],
+    ["start.way_iphone_body", "现在先用 Safari 打开 keepessence.app，点页面右下角的「+」。带分享菜单的 iPhone App 还不能下载。", "For now, open keepessence.app in Safari and tap “+” at the bottom right. The iPhone app with its Share menu entry is not available for download yet."],
     ["undo.fresh", "已撤销，这一条删掉了，还没被读过。", "Undone. It’s deleted, and nothing had read it yet."],
     ["undo.late", "已撤销，这一条删掉了。它存进来超过 10 秒，可能已经被读过。", "Undone. It’s deleted. It was in for more than 10 seconds, so it may already have been read."],
     ["undo.failed", "没撤销成，这一条还在。再点一次，或到「今天」里删掉它。", "Couldn’t undo. It’s still there. Try again, or delete it from Today."],

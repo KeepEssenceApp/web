@@ -11,8 +11,9 @@ const STEPS: { title: Key; body: Key; phone?: Key }[] = [
   { title: "start.digest", body: "start.digest_body" },
   { title: "start.notes", body: "start.notes_body" },
 ];
-const WAYS: { title: Key; body: Key; href?: string; link?: Key }[] = [
-  { title: "start.way_web", body: "start.way_web_body" },
+/** `phone`, as for a step: on this page a phone has the "+" and a wide screen the two buttons, and each names the other after itself. */
+const WAYS: { title: Key; body: Key; phone?: Key; href?: string; link?: Key }[] = [
+  { title: "start.way_web", body: "start.way_web_body", phone: "start.way_web_body_phone" },
   { title: "start.way_android", body: "start.way_android_body" },
   { title: "start.way_iphone", body: "start.way_iphone_body" },
   { title: "start.way_extension", body: "start.way_extension_body", href: "https://github.com/KeepEssenceApp/extension/releases/latest", link: "start.way_extension_link" },
@@ -46,7 +47,7 @@ export function Start({ inline = false }: { inline?: boolean }) {
             <div key={w.title}>
               <dt>{t(w.title)}</dt>
               <dd class="quiet">
-                {t(w.body)}{" "}
+                {t(phone && w.phone ? w.phone : w.body)}{" "}
                 {w.href && w.link && (
                   <a class="link" href={w.href} target="_blank" rel="noopener noreferrer">
                     {t(w.link)}
