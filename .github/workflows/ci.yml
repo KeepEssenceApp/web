@@ -57,3 +57,37 @@ jobs:
           test "$first" = "$(cat keepessence-web-v99.0.0.tar.gz.sha256)"
           tar -xzOf keepessence-web-v99.0.0.tar.gz version.json | grep -qxF "{\"name\":\"keepessence-web\",\"version\":\"99.0.0\",\"commit\":\"$(git rev-parse HEAD)\"}"
           if node dev/release-tarball.mjs --check keepessence-web-v99.0.0.tar.gz 99.0.1; then echo "a package of 99.0.0 passed as 99.0.1"; exit 1; fi
+
+  # The install pages in a browser: e2e/install.spec.ts, install-entry.spec.ts and install-paste.spec.ts, on the
+  # desktop and the phone sizes, against the in-memory stand-in of the core (dev/fake-core.mjs; Playwright builds
+  # the app and starts it). Only these three, not the whole of e2e/. A change that goes in on green checks alone
+  # is looked at by nobody before it is merged, so these are the look: web#292 and web#296 were each green and
+  # together took a line off the install page, and nothing here ran to say so (web#305).
+  # The browser is Playwright's own headless Chromium, the one the cases are written and run against on our own
+  # machines; it is kept between runs (the key is the lock file, which pins Playwright and so the browser). Not
+  # the Chrome the runner has: naming a browser makes Playwright run the full browser, and there a press on a
+  # phone-size page that has been scrolled does not reach the page, so nine phone cases fail that say nothing
+  # about the app (tried on this change's first run, Chrome 158; the same with Playwright's own full Chromium).
+  install-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npx playwright install --only-shell chromium
+      - name: install pages in a browser
+        run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: install-e2e-traces
+          path: test-results
+          retention-days: 7
