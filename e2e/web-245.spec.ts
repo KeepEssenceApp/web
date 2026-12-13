@@ -1,7 +1,9 @@
 // web#245: Today is one list. Every item of today is a card of the same size, newest saved first, whatever was done
 // with it; nothing is grouped, nothing is folded away, and the three actions are on the item's own page.
-// A card: the title with one label at its right end (received, analysing, couldn't analyse, the verdict alone
-// when the analysis has one and "analysed" when it has none (user experience on web#249), or how the user handled it); the site and the time of saving; what it is about, two lines high.
+// A card (four blocks since web#281, which goes before the layout of c7515332768): the title, one line; what it is about,
+// two lines high; and the last line, the time of saving and the site at the left and at the right one label (received,
+// analysing, couldn't analyse, the verdict alone when the analysis has one and "analysed" when it has none (user
+// experience on web#249), or how the user handled it). Five labels have a colour, an icon and a faint fill.
 // The look, the words and the gates are KE v2 用户体验's (web#245, 2026-12-08, as re-set that evening in c7515332768,
 // which goes before the earlier comments); which field each part reads is KE v2 cto's (same comment). "Analysing" is
 // the item's own `working` (core#129), which the fake core gives and `/__test/item-working` sets. The gates are named
@@ -87,8 +89,10 @@ const list = (page: Page) => page.locator('.page.today [data-part="list"]');
 const cards = (page: Page) => list(page).locator("li.today-row");
 const card = (page: Page, id: string) => list(page).locator(`li.today-row[data-item="${id}"]`);
 const ids = (page: Page) => cards(page).evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.item));
-/** Line 1: the title and the label. Line 2: the site and the time. Line 3: what it is about. */
-const LINES = { 1: ".tcard-1", 2: ".tcard-meta", 3: ".tcard-about" } as const;
+/** The card's three lines of words, by the numbers the cases have always called them: 1 the title; 2 the time and the site (the last line, the label beside it); 3 what it is about (between the two). */
+const LINES = { 1: ".tcard-title", 2: ".tcard-meta", 3: ".tcard-about" } as const;
+/** How high every card is, whatever its state (web#281: about 120 in the drawings, 118 as they measure). */
+const CARD_HEIGHT = 118;
 const line = (c: Locator, n: 1 | 2 | 3) => c.locator(LINES[n]);
 const NOT_ANALYSED = (id: string) => MIXED_MARKS[id] === "received" || MIXED_MARKS[id] === "working";
 const markOf = (c: Locator) => c.getByTestId("mark");
@@ -141,6 +145,8 @@ for (const lang of ["zh", "en"] as const) {
       // Gate 3: one height, to the pixel, whatever the mark, the script and the length of the title.
       const hs = await heights(page);
       expect(Math.max(...hs) - Math.min(...hs)).toBeLessThanOrEqual(1);
+      // web#281: that height is the drawings', in every state.
+      expect(Math.abs(hs[0] - CARD_HEIGHT)).toBeLessThanOrEqual(1);
       // Gate 7: a finger has at least 44 px of it.
       expect(Math.min(...hs)).toBeGreaterThanOrEqual(44);
       for (const it of items) {
@@ -158,13 +164,16 @@ for (const lang of ["zh", "en"] as const) {
             metaOneLine: getComputedStyle(meta).whiteSpace === "nowrap" && r(meta).height <= 22,
             // Line 3 keeps two lines' height whether it fills them or not, and shows no third.
             aboutHeight: r(about).height, aboutLine: parseFloat(getComputedStyle(about).lineHeight),
-            // The label is whole, inside the card, at the right end of line 1, on the title's line.
-            labelWhole: label.scrollWidth <= label.clientWidth && r(label).right <= r(link).right - 8 && r(label).left >= r(title).right,
-            labelOnLine1: r(label).top >= r(q(".tcard-1")).top - 1 && r(label).bottom <= r(q(".tcard-1")).bottom + 1,
-            order: r(q(".tcard-1")).bottom <= r(meta).top + 1 && r(meta).bottom <= r(about).top + 1,
+            // The label is whole, inside the card, at the right end of the last line, level with the time and the site.
+            labelWhole: label.scrollWidth <= label.clientWidth && r(label).right <= r(link).right - 8 && r(label).left >= r(meta).right && r(label).bottom <= r(link).bottom - 4,
+            labelOnLastLine: Math.abs((r(label).top + r(label).bottom) / 2 - (r(meta).top + r(meta).bottom) / 2) <= 1,
+            // The four blocks, from the top: the title, what it is about, then the time and the site.
+            order: r(title).bottom <= r(about).top + 1 && r(about).bottom <= r(meta).top + 1,
+            // Nothing on the card is pressed but the card.
+            nothingElse: el.querySelectorAll("button, a").length === 1,
           };
         });
-        expect(laid, it.id).toMatchObject({ titleOneLine: true, metaOneLine: true, labelWhole: true, labelOnLine1: true, order: true });
+        expect(laid, it.id).toMatchObject({ titleOneLine: true, metaOneLine: true, labelWhole: true, labelOnLastLine: true, order: true, nothingElse: true });
         expect(laid.aboutHeight, it.id).toBe(2 * laid.aboutLine);
       }
       // The long titles are cut, not wrapped: the title gives way to the label.
@@ -199,9 +208,9 @@ for (const lang of ["zh", "en"] as const) {
       await expect(line(card(page, "m_miss"), 3)).toHaveText("members.example/article/2291");
       // Handled cards keep their summary.
       await expect(line(card(page, "m_seen"), 3)).toHaveText("全程 11 公里，中段没有补水点。");
-      // Line 2: the site, then the time. Text, images and files have no site: the time alone, with no dot before it.
+      // Line 2: the time, then the site (web#281). Text, images and files have no site: the time alone, with no dot after it.
       await expect(card(page, "m_new").locator(".tcard-where")).toHaveText("longform.example");
-      await expect(line(card(page, "m_new"), 2)).toHaveText(`longform.example·${w.minutes(2)}`);
+      await expect(line(card(page, "m_new"), 2)).toHaveText(`${w.minutes(2)}·longform.example`);
       for (const id of ["m_text", "m_image", "m_file"]) {
         await expect(card(page, id).locator(".tcard-where")).toHaveCount(0);
         await expect(line(card(page, id), 2)).toHaveText(await card(page, id).locator(".tcard-when").innerText());
@@ -383,9 +392,14 @@ for (const lang of ["zh", "en"] as const) {
 for (const [width, height] of [[390, 844], [360, 800]] as const) {
   test.describe(`web#245 on a phone, gate 2 at ${width}×${height}`, () => {
   test.use({ viewport: { width, height } });
+  // web#281: the card is four blocks, 118 high where it was 106 (Cheney, 2026-12-12), under the page's head and above
+  // the two bars as they still are: at 360×800 three whole cards stand on the first screen, at 390×844 four. The head
+  // (web#282) and the one floating bar (web#283) give the room back; the line they are held to is theirs (three whole
+  // cards at 360×600).
+  const WHOLE = width === 360 ? 3 : 4;
   test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's screen and its touch"));
 
-  test("gate 2, no install card: the first screen holds at least four whole cards, with the line about the last save above them, and the first is the one saved last", async ({ page, request }) => {
+  test("gate 2, no install card: the first screen holds its whole cards (four, three at 360 wide), with the line about the last save above them, and the first is the one saved last", async ({ page, request }) => {
     await seed(request, "zh", mixed("zh"));
     expect((await request.post("/__test/last-save", { data: { last_save: { result: "saved", kind: "link" }, ago_ms: 2 * MIN } })).ok()).toBe(true);
     await closeInstallCard(page);
@@ -394,19 +408,19 @@ for (const [width, height] of [[390, 844], [360, 800]] as const) {
     await expect(page.getByTestId("last-save")).toBeVisible();
     await expect(page.getByTestId("install-card")).toHaveCount(0);
     expect(await page.evaluate(() => scrollY)).toBe(0);
-    expect(await wholeOnScreen(page)).toBeGreaterThanOrEqual(4);
+    expect(await wholeOnScreen(page)).toBeGreaterThanOrEqual(WHOLE);
     expect((await ids(page))[0]).toBe("m_new");
     expect(await cards(page).first().evaluate((el) => el.getBoundingClientRect().top < innerHeight / 2)).toBe(true);
   });
 
-  test("gate 2, with the install card: the list stands above the card, so the first screen still holds four whole cards and the one saved last is first", async ({ page, request }) => {
+  test("gate 2, with the install card: the list stands above the card, so the first screen still holds as many whole cards and the one saved last is first", async ({ page, request }) => {
     await seed(request, "zh", mixed("zh"));
     expect((await request.post("/__test/last-save", { data: { last_save: { result: "saved", kind: "link" }, ago_ms: 2 * MIN } })).ok()).toBe(true);
     await signIn(page);
     await expect(cards(page)).toHaveCount(17);
     const install = page.getByTestId("install-card");
     await expect(install).toHaveCount(1);
-    expect(await wholeOnScreen(page)).toBeGreaterThanOrEqual(4);
+    expect(await wholeOnScreen(page)).toBeGreaterThanOrEqual(WHOLE);
     expect((await ids(page))[0]).toBe("m_new");
     // The card is still on the page, below the last card of the list.
     const tops = await page.evaluate(() => [document.querySelector('.page.today [data-part="list"]')!.getBoundingClientRect().bottom, document.querySelector('[data-testid="install-card"]')!.getBoundingClientRect().top]);
@@ -550,11 +564,14 @@ test.describe("web#245 beside the panel (a wide screen)", () => {
   });
 });
 
-// Gate 5: every label has words; read in grey the four are still told apart by more than their words (an outline, a
-// turning mark, a fill, a dashed outline) and the handled ones by their tick and words; every word keeps 4.5:1 against
-// what is behind it.
+// Gate 5, as web#281 has it: every label has words. Five have a colour (received, analysing, good to know, worth a deep
+// dive, couldn't analyse): the words in it on its faint fill, both from the tokens, and an icon of its own, so read in
+// grey they are still told apart by the icon and the words. "Skippable", "analysed" and the handled ones are words
+// alone (the handled ones with a tick). The card has no colour of its own; "worth a deep dive" has the thin gold line
+// at its left edge and nothing else has. Every word keeps 4.5:1 against what is behind it.
+const TONES: Record<string, string> = { received: "received", working: "working", unreadable: "failed", good_to_know: "known", worth_deep_dive: "worth" };
 for (const scheme of ["light", "dark"] as const) {
-  test(`gate 5 (${scheme}): the four labels and the three handled ones each have words and differ in grey, not only in hue; the card's background comes from the page's own colours; and every line of every card has a contrast of 4.5:1 or more`, async ({ page, request }) => {
+  test(`gate 5 (${scheme}): five labels have their colour, a faint fill and an icon each, the rest are words alone; no two look alike without the hue; the card has no colour of its own; only “worth a deep dive” has the gold line; and every line of every card has a contrast of 4.5:1 or more`, async ({ page, request }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await seed(request, "zh", mixed("zh"));
     await closeInstallCard(page);
@@ -586,21 +603,25 @@ for (const scheme of ["light", "dark"] as const) {
         probe.remove();
         return c;
       };
-      const allowed = ["--ke-bg", "--ke-card", "--ke-quiet"].map(token);
       return els.map((el) => {
-        const label = el.querySelector(".tlabel") as HTMLElement, s = getComputedStyle(label), tick = el.querySelector(".tlabel-done");
-        const bg = getComputedStyle(el.querySelector("a.tcard")!).backgroundColor;
+        const label = el.querySelector(".tlabel") as HTMLElement, s = getComputedStyle(label), tick = el.querySelector(".tlabel-done"), link = el.querySelector("a.tcard")!;
+        const tone = label.dataset.tone ?? "";
+        const edge = getComputedStyle(link, "::before");
         return {
           mark: (el as HTMLElement).dataset.mark!,
-          label: (el as HTMLElement).dataset.label!,
           handled: el.hasAttribute("data-handled"),
           words: label.innerText.trim(),
-          // How the label looks with the hue taken away: its outline's style, whether it is filled, the turning mark, the tick.
-          // The label's own background, as the browser has it (transparent when it has none).
+          tone,
+          // The label's own colours, as the browser has them, and what the tokens say they are.
           fill: s.backgroundColor,
           empty: clear(s.backgroundColor),
-          look: [clear(s.borderTopColor) ? "no-outline" : s.borderTopStyle, clear(s.backgroundColor) ? "empty" : "filled", el.querySelector(".tlabel-run") ? "turning" : "", tick && getComputedStyle(tick, "::before").content !== "none" ? "tick" : ""].join(":"),
-          ownBackground: clear(bg) || allowed.includes(bg),
+          ink: s.color,
+          tokens: tone ? [token(`--ke-st-${tone}`), token(`--ke-st-${tone}-bg`)] : [],
+          // What the label is drawn with besides its words: the turning mark, an icon (its outline), a tick.
+          shape: label.querySelector(".tlabel-run") ? "turning" : (label.querySelector("svg.tlabel-icon path")?.getAttribute("d") ?? (tick && getComputedStyle(tick, "::before").content !== "none" ? "tick" : "")),
+          weight: s.fontWeight,
+          cardIsCard: getComputedStyle(link).backgroundColor === token("--ke-card"),
+          goldLine: edge.content !== "none" && edge.backgroundColor === token("--ke-gold") && parseFloat(edge.width) === 2,
           contrast: [".tcard-title", ".tcard-about", ".tlabel", ".tcard-when", ".tcard-where"].map((q) => el.querySelector(q)).filter((n): n is Element => !!n).map(ratio),
         };
       });
@@ -610,35 +631,65 @@ for (const scheme of ["light", "dark"] as const) {
     const wordsOf = new Map(read.map((c) => [c.mark, c.words]));
     expect([...wordsOf.keys()].sort()).toEqual(["good_to_know", "not_interested", "queued", "received", "seen", "skippable", "unreadable", "working", "worth_deep_dive"]);
     expect(new Set(wordsOf.values()).size).toBe(wordsOf.size);
-    // The four labels are four looks without colour. Every card is in it, the three verdicts too: all of one label look alike.
+    // The five with a colour: the words and the fill are the tokens', the fill is there, and each has an icon.
     const live = read.filter((c) => !c.handled);
-    const looks = new Map(live.map((c) => [c.label, c.look]));
-    expect([...looks.keys()].sort()).toEqual(["analysed", "received", "unreadable", "working"]);
-    expect(new Set(looks.values()).size).toBe(4);
-    for (const c of live) expect(c.look, c.mark).toBe(looks.get(c.label));
-    // Filled says analysed: the three verdicts and the plain “analysed” are filled, “received” is not. The gold of
-    // “worth a deep dive” comes on top of the fill; its label's background is not transparent and is not “received”'s.
-    const received = live.find((c) => c.mark === "received")!;
-    expect(received.empty).toBe(true);
-    for (const mark of ["worth_deep_dive", "good_to_know", "skippable", "analysed"]) {
-      const of = live.filter((c) => c.mark === mark);
-      if (mark !== "analysed") expect(of.length, mark).toBeGreaterThan(0);
-      for (const c of of) {
-        expect(c.empty, mark).toBe(false);
-        expect(c.fill, mark).not.toBe(received.fill);
-        expect(c.look, mark).toContain(":filled:");
-      }
+    for (const c of live.filter((c) => TONES[c.mark])) {
+      expect(c.tone, c.mark).toBe(TONES[c.mark]);
+      expect([c.ink, c.fill], c.mark).toEqual(c.tokens);
+      expect(c.empty, c.mark).toBe(false);
+      expect(c.shape, c.mark).not.toBe("");
     }
-    expect(looks.get("working")).toContain("turning");
-    // The handled ones: a tick, no outline, told apart by their words.
-    for (const c of read.filter((c) => c.handled)) expect(c.look, c.mark).toBe("no-outline:empty::tick");
+    const coloured = new Map(live.filter((c) => TONES[c.mark]).map((c) => [c.mark, c]));
+    expect([...coloured.keys()].sort()).toEqual(Object.keys(TONES).sort());
+    // Five fills, and without the hue five shapes: no two of them are told apart by colour alone.
+    expect(new Set([...coloured.values()].map((c) => c.fill)).size).toBe(5);
+    expect(new Set([...coloured.values()].map((c) => c.shape)).size).toBe(5);
+    expect(coloured.get("working")!.shape).toBe("turning");
+    // "Skippable" has no colour: words alone, no fill, no icon.
+    for (const c of live.filter((c) => !TONES[c.mark])) expect([c.tone, c.empty, c.shape], c.mark).toEqual(["", true, ""]);
+    expect(live.some((c) => c.mark === "skippable")).toBe(true);
+    // The handled ones: a tick, no fill, told apart by their words.
+    for (const c of read.filter((c) => c.handled)) expect([c.tone, c.empty, c.shape], c.mark).toEqual(["", true, "tick"]);
     expect(new Set(read.filter((c) => c.handled).map((c) => c.words)).size).toBe(3);
-    // No colour of the card's own: its background is the page's, the card's or the quiet grey.
-    for (const c of read) expect(c.ownBackground, c.mark).toBe(true);
-    // 4.5:1 for the title, line 3, the label's words, the site and the time, on every card.
+    // The label's words are the heavier of the two weights, on every card.
+    for (const c of read) expect(c.weight, c.mark).toBe("600");
+    // No colour of the card's own: every card has the card's surface, whatever its state.
+    for (const c of read) expect(c.cardIsCard, c.mark).toBe(true);
+    // The thin gold line is "worth a deep dive" and nothing else: not what is in the queue, not what was handled.
+    for (const c of read) expect(c.goldLine, c.mark).toBe(c.mark === "worth_deep_dive");
+    // 4.5:1 for the title, what it is about, the label's words, the time and the site, on every card.
     for (const c of read) for (const r of c.contrast) expect(r, `${c.mark}: ${c.contrast.map((x) => x.toFixed(2)).join(" ")}`).toBeGreaterThanOrEqual(4.5);
   });
 }
+
+// web#281: the card open beside the list has a dark frame, 2 px, not gold; on "worth a deep dive" the frame and the gold
+// line are there together.
+test("the card open beside the list has a 2 px frame in the text's colour, never gold, and “worth a deep dive” keeps its gold line under it", async ({ page, request }, info) => {
+  test.skip(info.project.name !== "desktop", "the list and the panel side by side");
+  await seed(request, "zh", mixed("zh"));
+  await closeInstallCard(page);
+  await signIn(page);
+  await expect(cards(page)).toHaveCount(17);
+  await card(page, "m_worth").locator("a.tcard").click();
+  await expect(card(page, "m_worth").locator("a.tcard")).toHaveAttribute("aria-current", "true");
+  // The pointer and the keyboard leave the card: what is read is the frame of the open card, not a ring of focus.
+  await page.locator(".split-panel").first().click({ position: { x: 5, y: 5 } });
+  const frame = (id: string) =>
+    card(page, id).locator("a.tcard").evaluate((el) => {
+      const probe = document.createElement("i");
+      probe.style.color = "var(--ke-text)";
+      document.body.append(probe);
+      const text = getComputedStyle(probe).color;
+      probe.remove();
+      const s = getComputedStyle(el), edge = getComputedStyle(el, "::before");
+      return { framed: s.outlineStyle === "solid" && s.outlineWidth === "2px" && s.outlineColor === text, inside: parseFloat(s.outlineOffset) < 0, goldLine: edge.content !== "none" };
+    });
+  expect(await frame("m_worth")).toEqual({ framed: true, inside: true, goldLine: true });
+  expect((await frame("m_know")).framed).toBe(false);
+  // The frame does not change the card's size.
+  const hs = await heights(page);
+  expect(Math.max(...hs) - Math.min(...hs)).toBeLessThanOrEqual(1);
+});
 
 // New with c7515332768: the mark on “analysing” moves, and stands still when the system asks for less motion; the words stay.
 for (const motion of ["no-preference", "reduce"] as const) {

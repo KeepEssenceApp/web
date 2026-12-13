@@ -219,8 +219,15 @@ export function Today({ selected }: { selected?: string }) {
             </p>
           )}
           {/* While words sift the list, the line says how many they leave, out of how many. */}
-          <h2 class="label" data-testid="today-list-head" aria-live={sifting ? "polite" : undefined}>
-            {sifting ? t("today.search.found", { n: shown.length, total: list.length }) : t("today.list_n", { n: list.length })}
+          <h2 class="label tlist-head" data-testid="today-list-head" aria-live={sifting ? "polite" : undefined}>
+            {sifting ? (
+              t("today.search.found", { n: shown.length, total: list.length })
+            ) : (
+              // One sentence, laid out as its two halves: the order at the left, how many at the right.
+              t("today.list_n", { n: list.length })
+                .split(" · ")
+                .flatMap((part, n) => [n > 0 && <span class="tlist-dot"> · </span>, <span>{part}</span>])
+            )}
           </h2>
           {/* No card has the words: a sentence of its own, not the one of a day with nothing saved. */}
           {sifting && shown.length === 0 && (
