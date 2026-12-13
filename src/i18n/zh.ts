@@ -244,7 +244,7 @@ export const zh = {
   "dive.ask_hint": "就在这一条的页面上问，可以接着追问。不用接入助手。",
   "dive.title": "深挖",
   "dive.queue": "加入深挖队列",
-  "dive.queue_hint": "精读助手下次来时先精读这一条，读好了在笔记页最上面等你。",
+  "dive.queue_hint": "精读助手下次来时先精读这一条，读好了在笔记页的「在等深挖」里等你。",
   "dive.now": "开始深挖",
   "dive.now_hint": "现在就去助手那边。",
   "dive.pick": "找哪个助手",
@@ -253,8 +253,8 @@ export const zh = {
   "dive.open": "打开 {name}",
   "dive.entry": "{name} 给的入口",
   "dive.no_assistant": "还没有能深挖的助手。",
-  "dive.queue_no_reader": "还没有精读助手，所以没有人会先替你精读。在队列里期间，普通到期清理会先暂缓，这一条排在笔记页最上面等你；{days} 天没有动静会自动移出队列。",
-  "dive.queue_nobody": "还没有能精读或深挖的助手。现在加入队列只是暂缓它的普通到期清理，并让它排在笔记页最上面；{days} 天没有动静会自动移出队列。接入能精读的助手之前，没有人会读它。",
+  "dive.queue_no_reader": "还没有精读助手，所以没有人会先替你精读。在队列里期间，普通到期清理会先暂缓，这一条排在笔记页的「在等深挖」里等你；{days} 天没有动静会自动移出队列。",
+  "dive.queue_nobody": "还没有能精读或深挖的助手。现在加入队列只是暂缓它的普通到期清理，并让它排在笔记页的「在等深挖」里；{days} 天没有动静会自动移出队列。接入能精读的助手之前，没有人会读它。",
 
   "digest.header": "这份每日摘要里有 {saved} 条。{worth} 条值得深挖的还没处理。",
   "digest.scope": "每日摘要收哪些条目",
@@ -790,4 +790,13 @@ export const zh = {
   "today.last_day": "今天到期",
   "item.unavailable_hint": "有些网站的内容只在它自己的应用里、或者通过验证之后才显示，从外面读不到。想要解读的话，在那边把正文复制下来当文字存入，或者存一张截图。",
   "digest.read_done": "这份每日摘要你读过了。",
+  // web#285: the two columns of a desktop.
+  "desk.all_done": "今天的都看过了。",
+  "desk.none": "存进来的东西，点开会在这里看。",
+  "desk.source": "来源",
+  "desk.saved": "存入",
+  "desk.life": "保留",
+  "action.read_original": "看原文",
+  "thread.open_short": "聊聊这一条",
+  "thread.continue_short": "继续聊",
 };

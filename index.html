@@ -2,6 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <!-- No `interactive-widget=overlays-content` here, on purpose: when the keyboard comes up on Android the visible
+         area has to get shorter with it. The input layer at the top, Today's search and the item's dialogs all read
+         the visible area to stay in view above the keyboard; with the keyboard drawn over the page they would not. -->
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>KeepEssence</title>
     <meta name="theme-color" content="#0B0B0B" />

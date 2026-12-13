@@ -5,7 +5,7 @@
 // are behind one line; a read of the notes that fails leaves the rest of the page as it is; the note's last line is a link
 // while its item is there and plain words once the item is gone.
 import { expect, test, type Page } from "@playwright/test";
-import { credentialOf, FAKE, reset, signIn } from "./helpers";
+import { credentialOf, FAKE, reset, signIn, actionBar, wide } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 
@@ -85,8 +85,9 @@ for (const lang of ["zh", "en"] as const) {
     await expect(lines(page).first().locator(".small")).toHaveText(WHEN[lang]);
     await expect(block(page).locator("li button, li a a")).toHaveCount(0);
     await expect(more(page)).toHaveCount(0);
-    // Under the way into the conversation, above the original (point 1).
-    const [open, notes, original] = [await top(page, '[data-testid="chat-open"]'), await top(page, '[data-testid="item-notes"]'), await top(page, ".original")];
+    // Under the way into the conversation, above the original (point 1). Beside a list (a wide screen, web#285) the
+    // way into the conversation is in the row at the foot of the column: the block is under the reading there.
+    const [open, notes, original] = [await top(page, wide(page) ? ".read" : '[data-testid="chat-open"]'), await top(page, '[data-testid="item-notes"]'), await top(page, ".original")];
     expect(open).toBeLessThan(notes);
     expect(notes).toBeLessThan(original);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -190,7 +191,7 @@ test("the read of the notes answers with an error: no block, no error said, and 
   await expect(page.locator(".read")).toBeVisible();
   await expect(page.getByTestId("chat-open")).toBeVisible();
   await expect(page.locator("details.original")).toBeVisible();
-  await expect(page.locator(".actionbar")).toBeVisible();
+  await expect(actionBar(page)).toBeVisible();
   await expect(block(page)).toHaveCount(0);
   await expect(page.locator('[role="alert"]')).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText("读不到时不该出现的一篇");
@@ -206,7 +207,7 @@ test("beside a list on a wide screen: the moment the item is read again, a note 
   test.skip(info.project.name !== "desktop", "the item sits beside its list on a wide screen only");
   await signIn(page, `/item/${ITEM}`);
   await expect(page.locator(`[data-open-item="${ITEM}"] .read`)).toBeVisible();
-  await expect(page.getByTestId("panel-close")).toBeVisible();
+  await expect(page.getByTestId("panel").locator(`[data-open-item="${ITEM}"]`)).toBeVisible();
   await expect(block(page)).toHaveCount(0);
   await paste(page, "别处刚存的一篇");
   // Something done on the page tells the lists to look again, and the item beside them is read again with them.

@@ -78,7 +78,7 @@ async function askedOnce(page: Page, request: APIRequestContext) {
 }
 /** How many times each page was asked for. */
 const perPage = (log: string[]) => log.reduce<Record<string, number>>((m, c) => ({ ...m, [c]: (m[c] ?? 0) + 1 }), {});
-/** One read of the list is `pages` requests, from the first page to the one with no next cursor; a wide screen reads it twice (the list, and the column beside it). */
+/** One read of the list is `pages` requests, from the first page to the one with no next cursor; on every screen the list is read by Today alone (the column beside it on a wide screen shows an item and reads no list, web#285). */
 const reads = (pages: number, sweeps: number) =>
   Object.fromEntries(Array.from({ length: pages }, (_, p) => [p === 0 ? "first" : String(p * 100), sweeps]));
 
@@ -94,7 +94,7 @@ for (const lang of ["zh", "en"] as const) {
     // language changes), which would ask for the list twice for a reason that has nothing to do with this.
     test.use({ locale: lang === "zh" ? "zh-CN" : "en-US" });
 
-    test("499 handled + 1 waiting (the control): the waiting item is listed, nothing says it is done, 499 handled, five requests", async ({ page, request, isMobile }) => {
+    test("499 handled + 1 waiting (the control): the waiting item is listed, nothing says it is done, 499 handled, five requests", async ({ page, request }) => {
       await today(request, lang, 499, 1);
       await signIn(page, "/");
       await expect(waitingRows(page)).toHaveCount(1);
@@ -102,11 +102,10 @@ for (const lang of ["zh", "en"] as const) {
       await expect(listHead(page)).toHaveText(w.all(500));
       await expect(handledRows(page)).toHaveCount(499);
       await expect(done(page)).toHaveCount(0);
-      if (!isMobile) await expect(page.getByTestId("today-counts")).toBeVisible();
-      expect(perPage(await asked(request))).toEqual(reads(5, isMobile ? 1 : 2));
+      expect(perPage(await asked(request))).toEqual(reads(5, 1));
     });
 
-    test("500 handled + 1 waiting: the 501st, the waiting one, is listed and nothing says it is done; 500 handled; six requests, the sixth with the fifth page's cursor", async ({ page, request, isMobile }) => {
+    test("500 handled + 1 waiting: the 501st, the waiting one, is listed and nothing says it is done; 500 handled; six requests, the sixth with the fifth page's cursor", async ({ page, request }) => {
       await today(request, lang, 500, 1);
       await signIn(page, "/");
       await expect(waitingRows(page)).toHaveCount(1);
@@ -114,16 +113,15 @@ for (const lang of ["zh", "en"] as const) {
       await expect(listHead(page)).toHaveText(w.all(501));
       await expect(handledRows(page)).toHaveCount(500);
       await expect(done(page)).toHaveCount(0);
-      if (!isMobile) await expect(page.getByTestId("today-counts")).toBeVisible();
       await quiet(request);
       const log = await asked(request);
-      expect(perPage(log)).toEqual(reads(6, isMobile ? 1 : 2));
+      expect(perPage(log)).toEqual(reads(6, 1));
       // The page after the 500th item is asked with the cursor the fifth page gave, and nothing is asked beyond it.
       expect(log).toContain("500");
       expect(log).not.toContain("600");
     });
 
-    test("501 handled, none waiting: the done sentence, 501 handled and 501 rows, read to the page with no cursor", async ({ page, request, isMobile }) => {
+    test("501 handled, none waiting: the done sentence, 501 handled and 501 rows, read to the page with no cursor", async ({ page, request }) => {
       await today(request, lang, 501, 0);
       await signIn(page, "/");
       await expect(done(page)).toHaveText(w.done);
@@ -131,25 +129,25 @@ for (const lang of ["zh", "en"] as const) {
       await expect(handledRows(page)).toHaveCount(501);
       await expect(waitingRows(page)).toHaveCount(0);
       await quiet(request);
-      expect(perPage(await asked(request))).toEqual(reads(6, isMobile ? 1 : 2));
+      expect(perPage(await asked(request))).toEqual(reads(6, 1));
     });
 
-    test("exactly 500 handled: done, 500 rows, five requests: the fifth page has no cursor, so there is no sixth", async ({ page, request, isMobile }) => {
+    test("exactly 500 handled: done, 500 rows, five requests: the fifth page has no cursor, so there is no sixth", async ({ page, request }) => {
       await today(request, lang, 500, 0);
       await signIn(page, "/");
       await expect(done(page)).toHaveText(w.done);
       await expect(handledRows(page)).toHaveCount(500);
       await quiet(request);
-      expect(perPage(await asked(request))).toEqual(reads(5, isMobile ? 1 : 2));
+      expect(perPage(await asked(request))).toEqual(reads(5, 1));
     });
 
-    test("fewer than 100, all handled: done, one request", async ({ page, request, isMobile }) => {
+    test("fewer than 100, all handled: done, one request", async ({ page, request }) => {
       await today(request, lang, 37, 0);
       await signIn(page, "/");
       await expect(done(page)).toHaveText(w.done);
       await expect(handledRows(page)).toHaveCount(37);
       await quiet(request);
-      expect(perPage(await asked(request))).toEqual(reads(1, isMobile ? 1 : 2));
+      expect(perPage(await asked(request))).toEqual(reads(1, 1));
     });
 
     test("analyses that are not handled are all listed too, past the 500th: 501 analyses, no waiting row, no done sentence", async ({ page, request }) => {
@@ -182,20 +180,19 @@ for (const lang of ["zh", "en"] as const) {
     // ---- Today's quiet ask is not silent when it fails (#116, item 11). A read that fails on any page, or is void three times
     // over, is no list: the list from before, its counts and a "done" that came with it are taken away, the load error is shown,
     // the page keeps asking (the error's own ask, every 15 seconds), and the first read that holds brings the list back, clears
-    // the error and has the column beside Today ask again. Only Today's own list is read by the ask (the column beside it does
-    // not ask by itself), so a quiet ask is one read in both layouts. The other pages' quiet asks stay silent (qa-24-26.spec.ts).
+    // the error. Only Today reads the list (the column beside it on a wide screen shows an item, web#285), so a quiet ask is one
+    // read in both layouts. The other pages' quiet asks stay silent (qa-24-26.spec.ts).
     const todayColumn = (page: Page) => page.locator(".page.today");
     for (const at of [
       { name: "sixth", url: /\/v1\/items\?.*cursor=500/, reached: 5 },
       { name: "first", url: /\/v1\/items\?(?!.*cursor=)/, reached: 0 },
     ] as const) {
-      test(`Today asks again quietly (501 items, one waiting) and the ${at.name} page fails (503): the load error replaces the list, the counts and the sentences; it keeps asking; when a read holds, 501 items are back (500 handled, 1 waiting), the error is gone and the column beside Today asks again`, async ({ page, request, isMobile }) => {
+      test(`Today asks again quietly (501 items, one waiting) and the ${at.name} page fails (503): the load error replaces the list, the counts and the sentences; it keeps asking; when a read holds, 501 items are back (500 handled, 1 waiting), the error is gone and the column beside Today asks again`, async ({ page, request }) => {
         await page.clock.install();
         await today(request, lang, 500, 1);
         await signIn(page, "/");
         await expect(waitingRows(page)).toHaveCount(1);
         await expect(handledRows(page)).toHaveCount(500);
-        if (!isMobile) await expect(page.getByTestId("today-counts").locator(".stat-n").nth(1)).toHaveText("1");
         await quiet(request);
 
         const failing = { n: 0, fail: true };
@@ -220,9 +217,8 @@ for (const lang of ["zh", "en"] as const) {
         await quiet(request);
         expect((await asked(request)).length).toBe(before + at.reached);
 
-        // While it is down the item is analysed. The column beside Today does not ask by itself: it still has the old count.
+        // While it is down the item is analysed.
         expect((await request.post("/__test/analyse", { data: { item_id: "it_w0001" } })).ok()).toBe(true);
-        if (!isMobile) await expect(page.getByTestId("today-counts").locator(".stat-n").nth(1)).toHaveText("1");
 
         // The page asks again on its own (the timer is made in the effect that follows the render of the error: wind the clock on
         // until the page has asked, not once) and while the read fails it stays the error.
@@ -236,7 +232,7 @@ for (const lang of ["zh", "en"] as const) {
         await expect(done(page)).toHaveCount(0);
         await expect(waitingRows(page)).toHaveCount(0);
 
-        // A read holds: the whole list is back, the error is gone, nothing says done, and the column beside Today asked again.
+        // A read holds: the whole list is back, the error is gone, nothing says done.
         failing.fail = false;
         await expect
           .poll(async () => {
@@ -250,22 +246,15 @@ for (const lang of ["zh", "en"] as const) {
         await expect(handledRows(page)).toHaveCount(500);
         await expect(waitingRows(page)).toHaveCount(0);
         await expect(done(page)).toHaveCount(0);
-        if (!isMobile) {
-          const counts = page.getByTestId("today-counts");
-          await expect(counts.locator(".stat-n").nth(1)).toHaveText("0");
-          await expect(counts.locator(".stat-n").nth(2)).toHaveText("1");
-          await expect(counts.locator(".stat-n").nth(3)).toHaveText("500");
-        }
       });
     }
 
-    test("Today asks again quietly and the list is void three times over (it moves under every read): 18 requests and no more, then the load error with no list and no count; it keeps asking; when the list holds still it is whole again", async ({ page, request, isMobile }) => {
+    test("Today asks again quietly and the list is void three times over (it moves under every read): 18 requests and no more, then the load error with no list and no count; it keeps asking; when the list holds still it is whole again", async ({ page, request }) => {
       await page.clock.install();
       await today(request, lang, 500, 12);
       await signIn(page, "/");
       await expect(waitingRows(page)).toHaveCount(12);
       await expect(handledRows(page)).toHaveCount(500);
-      if (!isMobile) await expect(page.getByTestId("today-counts").locator(".stat-n").nth(1)).toHaveText("12");
       await quiet(request);
 
       // From now every read of the sixth page is preceded by a shift (the first waiting item is analysed, not seen).
@@ -279,8 +268,6 @@ for (const lang of ["zh", "en"] as const) {
       await expect(handledRows(page)).toHaveCount(0);
       await expect(analysisCards(page)).toHaveCount(0);
       await expect(todayColumn(page).locator("h2.label")).toHaveCount(0);
-      // The column beside Today did not ask: it has the count from before the shifts.
-      if (!isMobile) await expect(page.getByTestId("today-counts").locator(".stat-n").nth(1)).toHaveText("12");
 
       // It keeps asking, and the list is still moving: the next ask is another three rounds and the page stays the error.
       expect(await askedOnce(page, request)).toBe(18);
@@ -302,17 +289,14 @@ for (const lang of ["zh", "en"] as const) {
       await expect(analysisCards(page)).toHaveCount(6);
       await expect(handledRows(page)).toHaveCount(500);
       await expect(done(page)).toHaveCount(0);
-      // The column beside Today asked again with it.
-      if (!isMobile) await expect(page.getByTestId("today-counts").locator(".stat-n").nth(1)).toHaveText("6");
     });
 
     // ---- The list moves while it is read (#116, items 7–9). The core's cursor is a position: an analysis that lands between two
     // pages puts its item first and moves the ones before it back, so the next page starts with the last item of the one before.
-    // `/__test/today-drift` makes that happen just before the page with the given cursor is served. A phone reads the list once
-    // (a read of 501 items is six requests); a wide screen reads it twice (the list, and the column beside it), so there the
-    // number of requests is the phone's times two, and the same bound.
+    // `/__test/today-drift` makes that happen just before the page with the given cursor is served. Every screen reads the list once
+    // (a read of 501 items is six requests): on a wide screen the column beside it reads no list any more (web#285).
 
-    test("QA's counter-example: the only waiting item is analysed between the fifth and the sixth page: no done sentence; the read starts over; in the end 501 items, 500 handled, the new analysis not seen", async ({ page, request, isMobile }) => {
+    test("QA's counter-example: the only waiting item is analysed between the fifth and the sixth page: no done sentence; the read starts over; in the end 501 items, 500 handled, the new analysis not seen", async ({ page, request }) => {
       await today(request, lang, 500, 1);
       expect((await request.post("/__test/today-drift", { data: { cursor: "500", times: 1 } })).ok()).toBe(true);
       await signIn(page, "/");
@@ -328,16 +312,11 @@ for (const lang of ["zh", "en"] as const) {
       await quiet(request);
       expect((await state(request)).item_list_drifts).toBe(1);
       const log = await asked(request);
-      if (isMobile) {
-        // Round one stops at the sixth page (the repeat is seen there); round two reads all six.
-        expect(perPage(log)).toEqual(reads(6, 2));
-      } else {
-        expect(log.length).toBeLessThanOrEqual(36);
-        expect(Object.keys(perPage(log)).sort()).toEqual(["100", "200", "300", "400", "500", "first"]);
-      }
+      // Round one stops at the sixth page (the repeat is seen there); round two reads all six.
+      expect(perPage(log)).toEqual(reads(6, 2));
     });
 
-    test("a list that moves in every read: after three reads and no more the load error, no done sentence, no list, no count", async ({ page, request, isMobile }) => {
+    test("a list that moves in every read: after three reads and no more the load error, no done sentence, no list, no count", async ({ page, request }) => {
       await page.clock.install();
       await today(request, lang, 500, 12);
       // Every request for the sixth page is preceded by a shift (12 waiting, so there is always one to analyse).
@@ -350,23 +329,16 @@ for (const lang of ["zh", "en"] as const) {
       await expect(handledRows(page)).toHaveCount(0);
       await expect(analysisCards(page)).toHaveCount(0);
       await expect(page.locator("h2.label")).toHaveCount(0);
-      // Three reads of six pages (each stops at the sixth) and the core is asked nothing more by itself: 18 requests on a phone.
-      // A wide screen has two readers, 36 at most: each one's shift can end the other's read on an earlier page, so how many
-      // pages each read got to is not fixed, only that it is three reads each and no more.
+      // Three reads of six pages (each stops at the sixth) and the core is asked nothing more by itself: 18 requests.
       const log = await asked(request);
       const drifts = (await state(request)).item_list_drifts as number;
-      if (isMobile) {
-        expect(perPage(log)).toEqual(reads(6, 3));
-        expect(drifts).toBe(3);
-      } else {
-        expect(log.length).toBeLessThanOrEqual(36);
-        expect(drifts).toBeGreaterThanOrEqual(3);
-      }
+      expect(perPage(log)).toEqual(reads(6, 3));
+      expect(drifts).toBe(3);
       await quiet(request);
       expect((await asked(request)).length).toBe(log.length);
     });
 
-    test("the read before said done, the next read fails (503): the load error replaces the sentence; the page keeps asking; when the read works it shows the item that is waiting", async ({ page, request, isMobile }) => {
+    test("the read before said done, the next read fails (503): the load error replaces the sentence; the page keeps asking; when the read works it shows the item that is waiting", async ({ page, request }) => {
       await page.clock.install();
       await today(request, lang, 501, 0);
       await signIn(page, "/");
@@ -411,15 +383,9 @@ for (const lang of ["zh", "en"] as const) {
       await expect(handledRows(page)).toHaveCount(500);
       await expect(done(page)).toHaveCount(0);
       await expect(page.getByRole("alert")).toHaveCount(0);
-      if (!isMobile) {
-        // The column beside Today does not ask again by itself: it asked again with the page when the list came back.
-        const counts = page.getByTestId("today-counts");
-        await expect(counts.locator(".stat-n").nth(1)).toHaveText("1");
-        await expect(counts.locator(".stat-n").nth(3)).toHaveText("500");
-      }
     });
 
-    test("the read before said done, the next read is void three times over: the load error replaces the sentence, at most three reads; the page keeps asking; when the list holds still it is the whole list", async ({ page, request, isMobile }) => {
+    test("the read before said done, the next read is void three times over: the load error replaces the sentence, at most three reads; the page keeps asking; when the list holds still it is the whole list", async ({ page, request }) => {
       await page.clock.install();
       await today(request, lang, 500, 0);
       await signIn(page, "/");
@@ -437,12 +403,8 @@ for (const lang of ["zh", "en"] as const) {
       await expect(page.locator("h2.label")).toHaveCount(0);
       const log = await asked(request);
       const drifted = (await state(request)).item_list_drifts as number;
-      if (isMobile) {
-        expect(perPage(log)).toEqual(reads(6, 3));
-        expect(drifted).toBe(3);
-      } else {
-        expect(log.length).toBeLessThanOrEqual(36);
-      }
+      expect(perPage(log)).toEqual(reads(6, 3));
+      expect(drifted).toBe(3);
 
       // It keeps asking: the list is quiet now (no more shifts), the next ask is whole. The shifts analysed `drifted` of the 12
       // (not seen), the rest wait.
@@ -455,12 +417,11 @@ for (const lang of ["zh", "en"] as const) {
       await expect(done(page)).toHaveCount(0);
     });
 
-    test("every quiet ask is the whole list again (six requests for 501 items); the 501st's analysis, when it lands, moves up with no reload", async ({ page, request, isMobile }) => {
+    test("every quiet ask is the whole list again (six requests for 501 items); the 501st's analysis, when it lands, moves up with no reload", async ({ page, request }) => {
       await page.clock.install();
       await today(request, lang, 500, 1);
       await signIn(page, "/");
       await expect(waitingRows(page)).toHaveCount(1);
-      if (!isMobile) await expect(page.getByTestId("today-counts")).toBeVisible();
       await quiet(request);
       await page.evaluate(() => ((window as unknown as { __kept: number }).__kept = 1));
 
@@ -518,7 +479,7 @@ for (const lang of ["zh", "en"] as const) {
         { older: "fail", newer: "fail", first: "newer", name: "both fail, the newer first" },
         { older: "fail", newer: "fail", first: "older", name: "both fail, the older first: no load error until the newer ask answers" },
       ] as const) {
-      test(`${kinds.label} overlap (${row.name}): no done sentence at any moment; only the newer ask's answer shows; a stable read after it shows the one waiting item`, async ({ page, request, isMobile }) => {
+      test(`${kinds.label} overlap (${row.name}): no done sentence at any moment; only the newer ask's answer shows; a stable read after it shows the one waiting item`, async ({ page, request }) => {
         await page.clock.install();
         await today(request, lang, 500, 1);
         await signIn(page, "/");
@@ -526,9 +487,7 @@ for (const lang of ["zh", "en"] as const) {
         await expect(handledRows(page)).toHaveCount(500);
         await quiet(request);
 
-        // Watch the page from inside: one entry for each different thing it shows, in order. Only Today's own list: on a wide
-        // screen the column beside it reads the list too (and a refresh makes it read again), and what it shows is not what is
-        // under test.
+        // Watch the page from inside: one entry for each different thing it shows, in order. Only Today's own list.
         await page.evaluate(() => {
           const log: string[] = [];
           (window as unknown as { __shows: string[] }).__shows = log;
@@ -557,9 +516,8 @@ for (const lang of ["zh", "en"] as const) {
           const wait = new Promise<void>((r) => (open = r));
           return { wait, open };
         };
-        // An ask reads the list from the first page; on a wide screen a refresh is two reads (Today's list, and the column beside
-        // it), so the sixth pages that arrive while an ask is the one in flight are all that ask's: they are told apart by the
-        // time they came (`phase`), not by their number.
+        // An ask reads the list from the first page: the sixth pages that arrive while an ask is the one in flight are all
+        // that ask's, and they are told apart by the time they came (`phase`), not by their number.
         const holds = { older: gate(), newer: gate() };
         const arrived = { older: 0, newer: 0 };
         let phase: "older" | "newer" | "later" = "older";
@@ -574,7 +532,7 @@ for (const lang of ["zh", "en"] as const) {
             : route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "unavailable", message: "" } }) });
         });
         // What starts an ask: the timer (a tab that comes back is the same call), or the app's refresh.
-        const readers = (kind: "poll" | "load") => (kind === "load" && !isMobile ? 2 : 1);
+        const readers = (_kind: "poll" | "load") => 1;
         const start = async (kind: "poll" | "load") => (kind === "poll" ? page.clock.fastForward(15500) : refreshApp(page));
         const settle = () => new Promise((r) => setTimeout(r, 400));
         // The older ask, its sixth page held.
@@ -626,29 +584,6 @@ for (const lang of ["zh", "en"] as const) {
         expect((await shows()).at(-1)).toBe(state2);
       });
     }
-
-    test("the wide column beside Today counts the whole list: 500 handled + 1 waiting is 1 waiting, 500 handled; 501 handled is 501", async ({ page, request, isMobile }) => {
-      test.skip(isMobile, "the column is for wide screens");
-      await today(request, lang, 500, 1);
-      await signIn(page, "/");
-      const counts = page.getByTestId("today-counts");
-      // saved today, waiting, analyses to read, handled.
-      await expect(counts.locator(".stat-n")).toHaveCount(4);
-      await expect(counts.locator(".stat-n").nth(1)).toHaveText("1");
-      await expect(counts.locator(".stat-n").nth(2)).toHaveText("0");
-      await expect(counts.locator(".stat-n").nth(3)).toHaveText("500");
-      // The column lists no handled item (internal-qa#146): the group in the list says how many there are.
-      await expect(page.getByTestId("rest-handled")).toHaveCount(0);
-      await expect(handledRows(page)).toHaveCount(500);
-
-      // The same account, now with all 501 handled.
-      expect((await request.post("/__test/today-list", { data: { analysed: 501, waiting: 0, handled: true } })).ok()).toBe(true);
-      await page.reload();
-      await expect(counts.locator(".stat-n").nth(1)).toHaveText("0");
-      await expect(counts.locator(".stat-n").nth(3)).toHaveText("501");
-      await expect(handledRows(page)).toHaveCount(501);
-      await expect(done(page)).toHaveText(w.done);
-    });
   });
 }
 

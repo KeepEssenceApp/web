@@ -24,25 +24,26 @@ test.describe("QA #17 at 1440 × 900", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
   test.skip(({ isMobile }) => isMobile, "the panel is for wide screens");
 
-  test("QA #17: Today — rail, a list of about 560 px, one line, the panel; an item opens beside the list and survives reload and back/forward", async ({ page }) => {
+  test("QA #17: Today — rail, a list of 420 px (web#285), one line, the panel; an item opens beside the list and survives reload and back/forward", async ({ page }) => {
     await signIn(page);
-    // Rail 212, list 560, then the panel takes the rest; one line between list and panel.
+    // Rail 212, list 420, then the panel takes the rest; one line between list and panel.
     const l = await box(list(page));
     const p = await box(panel(page));
     expect(Math.round(l.x)).toBe(212);
-    expect(Math.round(l.width)).toBe(560);
-    expect(Math.round(p.x)).toBe(772);
+    expect(Math.round(l.width)).toBe(420);
+    expect(Math.round(p.x)).toBe(632);
     expect(Math.round(p.x + p.width)).toBe(1440);
     expect(await colour(list(page), "border-right-width")).toBe("1px");
     expect(await colour(list(page), "border-right-style")).toBe("solid");
 
-    // Nothing open: today's counts and the month (laid out across the panel since QA #24).
-    const rest = panel(page).getByTestId("panel-rest");
-    await expect(rest.getByTestId("today-counts").locator('[data-stat="saved_today"]')).toHaveText("今天存入7");
-    await expect(rest.getByTestId("today-counts").locator('[data-stat="waiting"]')).toHaveText("在等解读2");
-    await expect(rest.locator(".month-card .cal-day").first()).toBeVisible();
-    await expect(rest.locator(".month-card").getByTestId("month-counts").locator('[data-stat="saved"]')).toContainText("存入");
-    await expect(list(page).locator("[aria-current]")).toHaveCount(0);
+    // No item named in the address: the newest one is open beside the list, and its card is the marked one (web#285).
+    // The counts and the month that stood here are gone: the status line and the month in the list's head say them.
+    const newest = ((await rows(page))[0] as string).split("/").pop()!;
+    await expect(panel(page).locator("[data-open-item]")).toHaveAttribute("data-open-item", newest);
+    await expect(list(page).locator('[aria-current="true"]')).toHaveCount(1);
+    await expect(link(page, newest)).toHaveAttribute("aria-current", "true");
+    await expect(panel(page).getByTestId("panel-rest")).toHaveCount(0);
+    expect(await path(page)).toBe("/");
 
     // An analysis opens in the panel. The list stays; the address changes.
     const card = link(page, "it_worth");
@@ -93,15 +94,13 @@ test.describe("QA #17 at 1440 × 900", () => {
     await expect(panel(page).locator(".item-title")).toContainText("租约与认领");
     await page.goBack();
     await expect(page).toHaveURL(/\/$/);
-    await expect(panel(page).getByTestId("panel-rest")).toBeVisible();
+    await expect(link(page, newest)).toHaveAttribute("aria-current", "true");
     await page.goForward();
     await expect(page).toHaveURL(/\/item\/it_worth$/);
     await expect(link(page, "it_worth")).toHaveAttribute("aria-current", "true");
 
-    // "Close" in the panel clears the selection.
-    await panel(page).getByTestId("panel-close").click();
-    await expect(page).toHaveURL(/\/$/);
-    await expect(list(page).locator("[aria-current]")).toHaveCount(0);
+    // The column always has an item open: it has no "Close" (web#285).
+    await expect(panel(page).getByTestId("panel-close")).toHaveCount(0);
   });
 
   test("QA #17: Today — what is done in the panel shows in the list", async ({ page }) => {
@@ -111,18 +110,21 @@ test.describe("QA #17 at 1440 × 900", () => {
     await expect(panel(page).locator(".item-title")).toContainText("十分钟看懂向量检索");
     await expect(row(page, "it_know")).toHaveAttribute("data-mark", "good_to_know");
     // Marked in the panel: the card says so where it stands (web#245: a marked card does not leave the list or move
-    // in it; only its mark changes), and the panel says the state.
+    // in it; only its mark changes), and the panel moves on to the next item (web#285); opened again, it says the state.
     await panel(page).locator(".actions button", { hasText: "看过了" }).click();
-    await expect(panel(page).getByTestId("item-state")).toContainText("看过了");
     await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
     await expect(row(page, "it_know").getByTestId("mark")).toHaveText("看过了");
     await expect(row(page, "it_know")).toHaveAttribute("data-handled", "");
+    await expect(link(page, "it_know")).not.toHaveAttribute("aria-current", "true");
     expect(await rows(page)).toEqual(order);
-    // Deleting the open item clears the selection.
+    await link(page, "it_know").click();
+    await expect(panel(page).getByTestId("item-state")).toContainText("看过了");
+    // Deleting the open item: its card is gone, and the column opens the newest item, as with no item named.
     await panel(page).getByRole("button", { name: "删除" }).click();
     await panel(page).locator(".confirm").getByRole("button", { name: "删除" }).click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(panel(page).getByTestId("panel-rest")).toBeVisible();
+    await expect(row(page, "it_know")).toHaveCount(0);
+    await expect(panel(page).locator("[data-open-item]")).toHaveAttribute("data-open-item", (order[0] as string).split("/").pop()!);
   });
 
   test.describe("with a finger on the list (a wide touch screen)", () => {
@@ -139,13 +141,14 @@ test.describe("QA #17 at 1440 × 900", () => {
       // Marked in the list: the card changes its mark where it stands, and the open item in the panel follows.
       await swipe(page, '.page.today li.today-row[data-item="it_skip"] .swipe-top', -160);
       await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "not_interested");
+      // A mark made on the list does not move the column on: only one made in the column does (web#285).
       await expect(panel(page).getByTestId("item-state")).toContainText("不感兴趣");
       expect(await rows(page)).toEqual(order);
       await expect(page).toHaveURL(/\/item\/it_skip$/);
     });
   });
 
-  test("QA #17: keyboard — up and down move the selection while the list has focus; Escape clears it", async ({ page }) => {
+  test("QA #17: keyboard — up and down move the selection; on Today there is always an item open, so Escape leaves it (web#285)", async ({ page }) => {
     await signIn(page);
     await expect(row(page, "it_worth")).toBeVisible();
     const order = (await rows(page)) as string[];
@@ -169,11 +172,10 @@ test.describe("QA #17 at 1440 × 900", () => {
     // Focus stays in the list, on the selected row.
     expect(await page.evaluate(() => !!document.activeElement?.closest('[data-testid="split-list"] [aria-current="true"]'))).toBe(true);
 
+    // Escape closes nothing here: the column always shows an item.
     await page.keyboard.press("Escape");
-    await expect(page).toHaveURL(/\/$/);
-    await expect(list(page).locator("[aria-current]")).toHaveCount(0);
-    await expect(panel(page).getByTestId("panel-rest")).toBeVisible();
-    // From there the keys pick the list up again.
+    await expect(page).toHaveURL(new RegExp(`${order[0]}$`));
+    await expect(list(page).locator('[aria-current="true"]')).toHaveCount(1);
     await page.keyboard.press("ArrowDown");
     await expect(page).toHaveURL(new RegExp(`${order[1]}$`));
 
@@ -335,21 +337,25 @@ test.describe("QA #17 at 1920 × 1080", () => {
   test.use({ viewport: { width: 1920, height: 1080 } });
   test.skip(({ isMobile }) => isMobile, "the panel is for wide screens");
 
-  test("QA #17: on a very wide screen the panel takes what the list leaves of the app, and its text stays within 720 px", async ({ page }) => {
+  test("QA #17: on a very wide screen the panel takes what the list leaves of the screen, and its text stays within 640 px (web#285)", async ({ page }) => {
     await signIn(page, "/item/it_worth");
     const l = await box(list(page));
     const p = await box(panel(page));
-    // Since QA #24 the app itself stops at 1440 px and sits in the middle: one line on each side.
+    // Since web#285 the app has no widest width (QA #24's 1440 is gone): the rail and the list keep the left, and the
+    // panel takes the rest of the screen, with what is read in the middle of it.
     const shell = await box(page.locator(".shell"));
-    expect(Math.round(shell.width)).toBe(1440);
-    expect(Math.round(l.width)).toBe(560);
-    expect(Math.round(p.x + p.width)).toBe(Math.round(shell.x + shell.width) - 1);
-    expect(Math.round(p.width)).toBe(1440 - 2 - 212 - 560);
+    expect(Math.round(shell.width)).toBe(1920);
+    expect(Math.round(l.width)).toBe(420);
+    expect(Math.round(p.x + p.width)).toBe(1920);
+    expect(Math.round(p.width)).toBe(1920 - 212 - 420);
+    // The reading is 640 at most; from 1680 the narrow column stands beside it (240, one gap of 32 between them).
+    const read = await box(panel(page).locator("section.read"));
+    expect(read.width).toBeLessThanOrEqual(640);
+    expect(read.width).toBeGreaterThan(560);
     const article = await box(panel(page).locator("article"));
-    expect(article.width).toBeLessThanOrEqual(720);
-    expect(article.width).toBeGreaterThan(560);
+    expect(article.width).toBeLessThanOrEqual(640 + 32 + 240);
     await page.goto("/notes/n1");
-    expect((await box(panel(page).locator("article.note"))).width).toBeLessThanOrEqual(720);
+    expect((await box(panel(page).locator("article.note"))).width).toBeLessThanOrEqual(640);
     // Nothing scrolls sideways.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });

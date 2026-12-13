@@ -14,12 +14,13 @@ import { Loading } from "../components/ui";
 import { listReadFor } from "../front";
 import { langStore, shared, t } from "../i18n";
 import { PHONE, WIDE, useFront, useLoad, useMedia, useWatch } from "../lib";
+import { setLeftOut, todayRows } from "../desk";
 import { go, useRoute } from "../router";
 import { partOf, usePart, wantedPart } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
 import { closeSheet, enterCalendar, openSheet, useLeftAsItWas } from "../today-back";
 import { todayGroups } from "../today-groups";
-import { markOf, todayList, untitledKey, withPending } from "../today-list";
+import { isHandledMark, markOf, todayList, untitledKey, withPending } from "../today-list";
 import { siftToday, type CardWords } from "../today-search";
 import { meta, refresh } from "../session";
 import type { Item } from "../types";
@@ -146,6 +147,47 @@ export function Today({ selected, open }: { selected?: string; open?: string }) 
     const kept = sifting ? new Set(shown) : null;
     for (let n = 0; n < rows.length; n++) rows[n].toggleAttribute("data-out", !!kept && !kept.has(list[n]));
   }, [list, shown]);
+  // The column beside the list (a wide screen, web#285) opens the newest card by itself and moves on after a mark: it
+  // is told which cards are on the screen, in their order, and which of them were dealt with. A list that could not
+  // be read is no list.
+  const wideNow = useMedia(WIDE);
+  useEffect(() => {
+    todayRows.set(wideNow && items.data ? list.map((i) => ({ id: i.id, handled: isHandledMark(markOf(i)) })) : null);
+  }, [wideNow, list, !!items.data]);
+  // The cards a search leaves out are told apart from the rows: a key typed changes them and draws nothing beside the list.
+  useEffect(() => {
+    const kept = new Set(shown);
+    setLeftOut(new Set(shown === list ? [] : list.filter((i) => !kept.has(i)).map((i) => i.id)));
+  }, [list, shown]);
+  useEffect(() => () => todayRows.set(null), []);
+  // The card that is open beside the list is on the screen: when the column moves on by itself, when the page is
+  // opened at an item far down the list, and when a narrow window is made wide again. A card already in view does
+  // not move, so pressing one leaves the list where it is. What stands above the list (the status line, the last
+  // save) arrives after the list and pushes it down: for a moment after the card is opened it is brought back into
+  // view when that happens, until the list is moved by hand.
+  useEffect(() => {
+    if (!wideNow || !selected || !items.data) return;
+    // A card that was asked for by name (a notification pressed: `usePart` below) keeps the list where it was put.
+    const show = () => {
+      const box = listBox.current;
+      if (!box || box.querySelector("[data-found]")) return;
+      box.querySelector<HTMLElement>(`[data-item="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: "nearest" });
+    };
+    show();
+    const page = pageBox.current;
+    if (!page || typeof ResizeObserver === "undefined") return;
+    const grown = new ResizeObserver(show);
+    grown.observe(page);
+    const stop = () => grown.disconnect();
+    const BY_HAND = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+    for (const name of BY_HAND) page.addEventListener(name, stop, { passive: true, once: true });
+    const timer = setTimeout(stop, 3000);
+    return () => {
+      stop();
+      clearTimeout(timer);
+      for (const name of BY_HAND) page.removeEventListener(name, stop);
+    };
+  }, [wideNow, selected, !!items.data]);
   const firstUnreadable = shown.find((i) => markOf(i) === "unreadable");
   usePart("unreadable", items.data, !!firstUnreadable, () => listBox.current?.querySelector<HTMLElement>(`[data-item="${CSS.escape(firstUnreadable?.id ?? "")}"]`) ?? null);
   // Once today's daily digest is written, what was saved today is in it and no longer listed

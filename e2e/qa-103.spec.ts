@@ -2,7 +2,7 @@
 // analysed; what was recognized is shown apart from the author's words, with its note; a video that was not
 // read is said once; none of it reaches the lists. The sentences are the core's (shared_rules.video).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, state, openOriginal } from "./helpers";
+import { FAKE, reset, signIn, state, openOriginal, listColumn } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -77,9 +77,10 @@ test("QA #103: the recognized text is nowhere in the lists: not Today, not the c
   const id = await video(request, { title: "阳台上的薄荷", state: "recognized", recognized_text: SAID, body: AUTHOR, stage: "analysed" });
   await page.goto("/");
   await expect(page.locator(`[data-item="${id}"]`).first()).toBeVisible();
-  await expect(page.locator("main")).not.toContainText("这是视频里说的话");
-  await expect(page.locator("main")).not.toContainText("识别出来的文字");
-  await expect(page.locator("main")).not.toContainText(NOTE);
+  // The list: on a wide screen the item that is open beside it shows its own original, as its page does.
+  await expect(listColumn(page)).not.toContainText("这是视频里说的话");
+  await expect(listColumn(page)).not.toContainText("识别出来的文字");
+  await expect(listColumn(page)).not.toContainText(NOTE);
 });
 
 test("QA #103: the page that is open when the words are ready follows: the text and then the analysis appear in place", async ({ page, request }) => {

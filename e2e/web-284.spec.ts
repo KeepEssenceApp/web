@@ -5,7 +5,7 @@
 // Measured at 360×600, the smallest screen the gates are written for, and 360×520 for the card that scrolls inside.
 // Chromium with a phone's viewport and the fake core: not a real phone. Synthetic data only.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { FAKE, reset, signIn, actionBar } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-items hook");
 
@@ -293,7 +293,7 @@ test.describe("web#284: one order for the three actions", () => {
     await expect(openPage).toHaveText("打开原网页");
     await expect(openPage).toHaveAttribute("href", "https://xhslink.com/a/8fK2");
     await expect(openPage).toHaveAttribute("target", "_blank");
-    expect(await panel.locator(".actions > *").first().getAttribute("data-testid")).toBe("open-page");
+    expect(await panel.locator(".panel-row > *").first().getAttribute("data-testid")).toBe("open-page");
     expect((await openPage.boundingBox())!.x).toBeLessThan((await panel.locator(".actions > button").first().boundingBox())!.x);
     await page.goto("/?item=s_worth");
     await expect(panel.locator('[data-open-item="s_worth"]')).toBeVisible();
@@ -305,7 +305,7 @@ test.describe("web#284: one order for the three actions", () => {
     test.skip(info.project.name !== "phone", "a phone's layout");
     await start(page, request, "en");
     await page.goto("/item/s_know");
-    const acts = page.locator(".actionbar .actions > button");
+    const acts = actionBar(page).locator(".actions > button");
     await expect(acts).toHaveText([...WORDS.en.acts]);
     await expect(page.getByTestId("open-page")).toHaveCount(0);
     const boxes = await acts.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }));

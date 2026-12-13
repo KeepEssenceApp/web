@@ -10,11 +10,12 @@
 // the list on a wide screen). So there is nowhere to lead to: a mark made beside Today's list is said with the plain
 // sentence, which names no group, and what these cases hold for Today now is that the card says the mark at once, keeps
 // it while the core has not answered, takes it back when the core refuses, and that a handled item still stands on the
-// page once (the column beside the list counts them and lists none).
+// page once (the column beside the list shows the item that is open and lists none). Since web#285 that column moves
+// on to the next item not dealt with after a mark made in it; the marked card stays in the list.
 //
 // Synthetic data only: the fake core's seed, its `/__test/digest-today`, `/__test/delay` and `/__test/fail-next` hooks.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, actionBar } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => {
@@ -40,6 +41,17 @@ const link = (page: Page, id: string) => row(page, id).locator("a.tcard");
 const order = (page: Page) => page.locator("li.today-row").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.item));
 const panel = (page: Page) => page.getByTestId("panel");
 const press = (within: Locator, name: string) => within.locator(".actions button", { hasText: name }).click();
+/**
+ * Where the column beside the list goes after `id` is marked there (web#285): the first card below it that was not
+ * dealt with, or with none below the first such card from the top. Read off the list as it stands before the mark.
+ */
+const nextAfter = (page: Page, id: string) =>
+  page.locator("li.today-row").evaluateAll((els, id) => {
+    const rows = els.map((el) => ({ id: (el as HTMLElement).dataset.item!, handled: el.hasAttribute("data-handled") }));
+    const at = rows.findIndex((r) => r.id === id);
+    const open = (r: { id: string; handled: boolean }) => !r.handled && r.id !== id;
+    return (rows.slice(at + 1).find(open) ?? rows.slice(0, Math.max(at, 0)).find(open))?.id ?? null;
+  }, id);
 const NO_COLUMN = "the three actions are beside the list only on a wide screen; on a narrow one they are on the item's own page, which no list is beside";
 
 /** The row the sentence led to: on the screen, marked, and holding the keyboard. */
@@ -86,37 +98,42 @@ async function answered(seen: { status: number | null; reread: number }, status:
 test.describe("Today on a wide screen, pressed in the column beside the list", () => {
   test.skip(({ viewport }) => (viewport?.width ?? 0) < 1100, NO_COLUMN);
 
-  test("Seen, then Not interested, then Restore: the item stays open beside the list with what was done and its way back; its card stays where it stands and says each mark; the sentence names no group", async ({ page }) => {
+  test("Seen, then Not interested, then Restore: the column moves on to the next item not dealt with (web#285); the marked card stays where it stands and says each mark; opened again it shows what was done and its way back; the sentence names no group", async ({ page }) => {
     await signIn(page, "/item/it_know");
     await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
     await expect(link(page, "it_know")).toHaveAttribute("aria-current", "true");
     await expect(row(page, "it_know")).toHaveAttribute("data-mark", "good_to_know");
     const before = await order(page);
+    const next = (await nextAfter(page, "it_know"))!;
+    expect(next).toBeTruthy();
 
     await press(panel(page), "看过了");
     await expect(sentence(page)).toHaveText("标了看过了。");
     await expect(place(page)).toHaveCount(0);
     await expect(restore(page)).toBeVisible();
-    // The column still shows the same item, now with what was done and the way back.
-    await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
-    await expect(panel(page).getByTestId("item-state")).toContainText("看过了");
-    await expect(panel(page).getByTestId("item-state").getByRole("button", { name: "挽回" })).toBeVisible();
-    // The card is where it was, is still the open one, and says the mark; it is the only card of this item (internal-qa#146).
+    // The column has moved on, and the list's frame with it.
+    await expect(panel(page).locator(`[data-open-item="${next}"]`)).toBeVisible();
+    await expect(link(page, next)).toHaveAttribute("aria-current", "true");
+    await expect(link(page, "it_know")).not.toHaveAttribute("aria-current", "true");
+    await expect(page).toHaveURL(new RegExp(`/item/${next}$`));
+    // The card is where it was and says the mark; it is the only card of this item (internal-qa#146).
     await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
     await expect(row(page, "it_know").getByTestId("mark")).toHaveText("看过了");
-    await expect(link(page, "it_know")).toHaveAttribute("aria-current", "true");
     await expect(row(page, "it_know")).toHaveCount(1);
     expect(await order(page)).toEqual(before);
-    await expect(page).toHaveURL(/\/item\/it_know$/);
 
-    // Marked the other way.
+    // A card that was dealt with is opened again: it shows what was done and the way back, and can be marked the other way.
+    await link(page, "it_know").click();
+    await expect(panel(page).getByTestId("item-state")).toContainText("看过了");
+    await expect(panel(page).getByTestId("item-state").getByRole("button", { name: "挽回" })).toBeVisible();
     await press(panel(page), "不感兴趣");
     await expect(sentence(page)).toHaveText("标了不感兴趣。");
     await expect(place(page)).toHaveCount(0);
     await expect(row(page, "it_know")).toHaveAttribute("data-mark", "not_interested");
     await expect(row(page, "it_know").getByTestId("mark")).toHaveText("不感兴趣");
 
-    // The way back, in the column: the card says its verdict again, still the open one, in the same place.
+    // The way back, in the column: the card says its verdict again, stays the open one, in the same place.
+    await link(page, "it_know").click();
     await panel(page).getByTestId("item-state").getByRole("button", { name: "挽回" }).click();
     await expect(page.locator(".said")).toHaveText("已挽回。");
     await expect(row(page, "it_know")).toHaveAttribute("data-mark", "good_to_know");
@@ -128,7 +145,20 @@ test.describe("Today on a wide screen, pressed in the column beside the list", (
     expect(await order(page)).toEqual(before);
   });
 
-  test("the mark is found again after a reload, on the card and beside it, and comes back on Restore", async ({ page }) => {
+  test("the way back in the sentence brings the column back to the item the mark was made on (web#285)", async ({ page }) => {
+    await signIn(page, "/item/it_know");
+    await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
+    const next = (await nextAfter(page, "it_know"))!;
+    await press(panel(page), "看过了");
+    await expect(panel(page).locator(`[data-open-item="${next}"]`)).toBeVisible();
+    await restore(page).click();
+    await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
+    await expect(link(page, "it_know")).toHaveAttribute("aria-current", "true");
+    await expect(row(page, "it_know")).toHaveAttribute("data-mark", "good_to_know");
+    await expect(page).toHaveURL(/\/item\/it_know$/);
+  });
+
+  test("the mark is found again after a reload, on the card and beside it when the card is opened, and comes back on Restore", async ({ page }) => {
     await signIn(page, "/item/it_skip");
     await expect(panel(page).locator('[data-open-item="it_skip"]')).toBeVisible();
     await press(panel(page), "不感兴趣");
@@ -139,6 +169,7 @@ test.describe("Today on a wide screen, pressed in the column beside the list", (
 
     await page.reload();
     await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "not_interested");
+    await link(page, "it_skip").click();
     await expect(panel(page).getByTestId("item-state")).toContainText("不感兴趣");
 
     await panel(page).getByTestId("item-state").getByRole("button", { name: "挽回" }).click();
@@ -146,6 +177,7 @@ test.describe("Today on a wide screen, pressed in the column beside the list", (
     await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "skippable");
     await page.reload();
     await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "skippable");
+    await expect(panel(page).locator('[data-open-item="it_skip"]')).toBeVisible();
     await expect(panel(page).getByTestId("item-state")).toHaveCount(0);
   });
 
@@ -161,7 +193,7 @@ test.describe("Today on a wide screen, pressed in the column beside the list", (
     await page.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname === "/v1/items/it_know/signal");
   });
 
-  test("the core refuses: the reason is said, no group is named, the column offers the three actions again and the card says its verdict again", async ({ page, request }) => {
+  test("the core refuses: the reason is said, no group is named, the column comes back to the item and offers the three actions again, and the card says its verdict again", async ({ page, request }) => {
     await signIn(page, "/item/it_know");
     await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
     const before = await order(page);
@@ -171,8 +203,11 @@ test.describe("Today on a wide screen, pressed in the column beside the list", (
     await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
     await expect(page.locator(".said.bad")).toBeVisible();
     await expect(place(page)).toHaveCount(0);
-    // Rolled back.
+    // Rolled back, and the column is on the item the reason is about again.
+    await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
+    await expect(link(page, "it_know")).toHaveAttribute("aria-current", "true");
     await expect(panel(page).getByTestId("item-state")).toHaveCount(0);
+    await expect(panel(page).locator(".actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
     await expect(row(page, "it_know")).toHaveAttribute("data-mark", "good_to_know");
     expect(await order(page)).toEqual(before);
     await expect(page.locator("[data-found]")).toHaveCount(0);
@@ -209,6 +244,7 @@ test.describe("the core answers after the sentence has gone (9.5 s)", () => {
     await expect(panel(page).locator('[data-open-item="it_know"]')).toBeVisible();
     await page.waitForLoadState("networkidle");
     const before = await order(page);
+    const next = (await nextAfter(page, "it_know"))!;
     await watchMark(page, "it_know");
     const mark = await holdMark(page, "it_know", 9500);
     await press(panel(page), "看过了");
@@ -221,13 +257,14 @@ test.describe("the core answers after the sentence has gone (9.5 s)", () => {
 
     await answered(mark, 204);
     await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
-    await expect(link(page, "it_know")).toHaveAttribute("aria-current", "true");
-    await expect(panel(page).getByTestId("item-state")).toContainText("看过了");
-    // It was never anything else in between, it did not move, and nothing was led to.
+    // The column moved on at the press (web#285) and the answer does not move it again.
+    await expect(link(page, next)).toHaveAttribute("aria-current", "true");
+    await expect(panel(page).locator(`[data-open-item="${next}"]`)).toBeVisible();
+    // The card was never anything else in between, it did not move, and nothing was led to.
     expect(await marksSeen(page)).toEqual(["seen"]);
     expect(await order(page)).toEqual(before);
     await expect(page.locator("[data-found]")).toHaveCount(0);
-    await expect(page).toHaveURL(/\/item\/it_know$/);
+    await expect(page).toHaveURL(new RegExp(`/item/${next}$`));
   });
 
   test("the mark is refused: rolled back on the card and beside it, and the reason is said", async ({ page, request }) => {
@@ -376,7 +413,7 @@ test.describe("where no list holds the item", () => {
   test("the item's own page on a narrow screen says what was done and names no group", async ({ page }) => {
     test.skip(isWide(page), "on a wide screen the item is open beside a list");
     await signIn(page, "/item/it_know");
-    await press(page.locator(".actionbar"), "看过了");
+    await press(actionBar(page), "看过了");
     await expect(sentence(page)).toHaveText("标了看过了。");
     await expect(place(page)).toHaveCount(0);
     await expect(restore(page)).toBeVisible();
@@ -395,7 +432,7 @@ test.describe("in English", () => {
     if (isWide(page)) {
       await panel(page).locator(".actions button", { hasText: "Seen" }).click();
       await expect(row(page, "it_know").getByTestId("mark")).toHaveText("Seen");
-    } else await page.locator(".actionbar .actions button", { hasText: "Seen" }).click();
+    } else await actionBar(page).locator(".actions button", { hasText: "Seen" }).click();
     await expect(sentence(page)).toHaveText("Marked seen.");
     await expect(place(page)).toHaveCount(0);
 
@@ -433,21 +470,19 @@ test.describe("handled items are listed once", () => {
     await page.reload();
   }
 
-  test("wide, nothing open: one card an item, in the list; the column beside it counts them and lists none, also after a reload", async ({ page }) => {
+  test("wide: one card an item, in the list; the column beside it shows the open item and lists none, also after a reload", async ({ page }) => {
     test.skip(!isWide(page), "the column beside the list is for wide screens");
     await signIn(page);
     await markTwo(page);
 
-    const handledCount = panel(page).getByTestId("today-counts").locator('[data-stat="handled"] .stat-n');
     const check = async () => {
-      await expect(handledCount).toHaveText("3");
       await expect(page.locator('[data-part="list"] li.today-row[data-handled]')).toHaveCount(3);
       expect(await rows(page)).toEqual(once);
       await expect(panel(page).locator("[data-handled], [data-item]")).toHaveCount(0);
       await expect(page.getByTestId("rest-handled")).toHaveCount(0);
-      // The column keeps its four numbers and the month.
-      await expect(panel(page).getByTestId("today-counts").locator(".stat-label")).toHaveText(["今天存入", "在等解读", "解读待看", "今天处理过的"]);
-      await expect(panel(page).getByTestId("month-panel")).toBeVisible();
+      // The column is the one item that is open (web#285): it counts nothing and lists nothing.
+      await expect(panel(page).locator("[data-open-item]")).toHaveCount(1);
+      await expect(panel(page).getByTestId("today-counts")).toHaveCount(0);
     };
     await check();
     await expect(row(page, "it_skip").getByTestId("mark")).toHaveText("不感兴趣");

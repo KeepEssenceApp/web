@@ -4,7 +4,7 @@
 // never a model): what is checked is what the page sends, shows, finds again and clears, and how it reads what the core
 // answers (what came of a question is read from the conversation, 409 is read again, 404 is "this item is gone").
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { credentialOf, FAKE, reset, signIn, state } from "./helpers";
+import { credentialOf, FAKE, reset, signIn, state, actionBar, wide } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 
@@ -113,10 +113,16 @@ test("from the item, the conversation opens on its own screen; two questions, a 
   const paths: string[] = [];
   page.on("request", (r) => paths.push(new URL(r.url()).pathname));
   await signIn(page, "/item/it_worth");
-  // The way in is on the item's page, under its reading and above the original.
-  const [read, open, original] = await Promise.all([".read", '[data-testid="chat-open"]', ".original"].map(async (s) => (await page.locator(s).boundingBox())!.y));
-  expect(read).toBeLessThan(open);
-  expect(open).toBeLessThan(original);
+  if (wide(page)) {
+    // Beside a list (a wide screen, web#285) the way in is in the row at the foot of the column, left of the three actions.
+    await expect(page.getByTestId("panel-foot").getByTestId("chat-open")).toBeVisible();
+    await expect(page.getByTestId("chat-open")).toHaveCount(1);
+  } else {
+    // The way in is on the item's page, under its reading and above the original.
+    const [read, open, original] = await Promise.all([".read", '[data-testid="chat-open"]', ".original"].map(async (s) => (await page.locator(s).boundingBox())!.y));
+    expect(read).toBeLessThan(open);
+    expect(open).toBeLessThan(original);
+  }
   await page.getByTestId("chat-open").click();
   await expect(page).toHaveURL(/\/item\/it_worth\/chat$/);
   const chat = page.getByTestId("ask");
@@ -741,7 +747,7 @@ test("an answer kept as a note: the note is of this item, signed, and the conver
 // page says what the core says after it.
 test("an item in the deep-dive queue: asked, answered, the answer kept as a note, and back on the item's page nothing says it is in the queue", async ({ page, request }) => {
   await signIn(page, "/item/it_queued");
-  const bar = page.locator(".actionbar");
+  const bar = actionBar(page);
   // In the queue: the mark, the way out of the queue, and the line about what the queue does for its days.
   await expect(bar).toContainText("在深挖队列里");
   await expect(bar.getByRole("button", { name: "移出队列" })).toBeVisible();

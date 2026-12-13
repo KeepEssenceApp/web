@@ -2,7 +2,7 @@
 // original, what can be done at the foot and only what is true, gold ink for the one hint, no explaining paragraphs on
 // the daily screens. The save controls and the notice have their tests in inbox.spec.ts; the width of the page in overflow.spec.ts.
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { FAKE, reset, signIn, actionBar, openAgain } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -33,11 +33,12 @@ test("an item nobody has read yet: the original is open, and it says where the i
   await expect(page.locator("details.original")).toHaveAttribute("open", "");
   await expect(page.locator(".original-body")).toBeVisible();
   await expect(page.getByTestId("item-stage")).toHaveText("等 阿读 解读");
-  // Nothing to decide yet: no bar of actions.
-  await expect(page.locator(".actionbar")).toHaveCount(0);
+  // Nothing to decide yet: no action is offered. (On a wide screen the foot of the column is there all the same, with
+  // the way to the original: web#285.)
+  await expect(actionBar(page).locator(".actions button")).toHaveCount(0);
   await page.goto("/item/it_saved");
   await expect(page.getByTestId("item-stage")).toHaveText("已收到，正在处理");
-  await expect(page.locator(".actionbar")).toHaveCount(0);
+  await expect(actionBar(page).locator(".actions button")).toHaveCount(0);
 });
 
 test("when the reading arrives while the page is open, the original stays as the user left it", async ({ page, request }) => {
@@ -46,7 +47,7 @@ test("when the reading arrives while the page is open, the original stays as the
   expect((await request.post("/__test/analyse", { data: { item_id: "it_triaged" } })).ok()).toBe(true);
   await expect(page.locator("section.read dl.fields")).toBeVisible({ timeout: 20000 });
   await expect(page.locator("details.original")).toHaveAttribute("open", "");
-  await expect(page.locator(".actionbar")).toBeVisible();
+  await expect(actionBar(page)).toBeVisible();
 });
 
 test("what the page could not read is said where the reading would be, whatever the original does", async ({ page }) => {
@@ -58,7 +59,7 @@ test("what the page could not read is said where the reading would be, whatever 
 
 test("the actions are at the foot, only for an item that has a reading, and follow what is true of it", async ({ page, isMobile }) => {
   await signIn(page, "/item/it_worth");
-  const bar = page.locator(".actionbar");
+  const bar = actionBar(page);
   await expect(bar).toBeVisible();
   await expect(bar.locator(".actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
   const vh = page.viewportSize()!.height;
@@ -73,10 +74,11 @@ test("the actions are at the foot, only for an item that has a reading, and foll
   await page.keyboard.press("Escape");
   // Marked seen: the bar says so, with the way back, and no longer offers what was done.
   await bar.getByRole("button", { name: "看过了" }).click();
+  await openAgain(page, "it_worth");
   await expect(page.getByTestId("item-state")).toContainText("看过了");
-  await expect(bar.getByRole("button", { name: "挽回" })).toBeVisible();
+  await expect(page.getByTestId("item-state").getByRole("button", { name: "挽回" })).toBeVisible();
   await expect(bar.locator(".actions button")).toHaveText(["不感兴趣", "深挖"]);
-  await bar.getByRole("button", { name: "挽回" }).click();
+  await page.getByTestId("item-state").getByRole("button", { name: "挽回" }).click();
   await expect(page.getByTestId("item-state")).toHaveCount(0);
 });
 

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, state, openInbox } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, state, openInbox, wide } from "./helpers";
 
 test.beforeEach(async ({ request }) => reset(request));
 
@@ -135,9 +135,15 @@ test("the big button saves what is on the clipboard in one press; the sentence i
   if (FAKE) expect((await state(request)).last_saved).toMatchObject({ kind: "link", url, entry: "web-inbox" });
   await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);
   // Where they are: the sentence in the top of the screen, the two controls in its lower half, above the phone's own bar.
+  // Beside a list (a wide screen, web#285) the sentence is not at the top: it stands at the foot of the column beside
+  // the list, above that column's row of buttons.
   const vh = page.viewportSize()!.height;
   const top = await said.boundingBox();
-  expect(top!.y).toBeLessThan(80);
+  if (wide(page)) {
+    await expect(said).toHaveAttribute("data-at", "panel");
+    await expect(page.getByTestId("panel").locator(".said")).toHaveCount(1);
+    expect(top!.y).toBeGreaterThan(vh / 2);
+  } else expect(top!.y).toBeLessThan(80);
   const bar = (await page.locator(".savebar").boundingBox())!;
   expect(bar.y).toBeGreaterThan(vh / 2);
   if (isMobile) {

@@ -53,15 +53,17 @@ test("QA #43: the place holds through a reload, a month change and a chosen day"
   }
 });
 
-test("QA #43: an address with nothing said belongs to Notes, and the month panel beside Today opens it from Today", async ({ page, isMobile }) => {
+test("QA #43: an address with nothing said belongs to Notes, and the month in the head of Today opens it from Today", async ({ page, isMobile }) => {
   await signIn(page, "/calendar");
   await expect(back(page)).toHaveText("‹ 笔记");
   await expect(marked(page)).toHaveAttribute("data-entry", "notes");
   await page.goto("/calendar?day=2026-01-01&from=nonsense");
   await expect(back(page)).toHaveText("‹ 笔记");
   if (!isMobile) {
+    // Beside Today there is no month card any more (the column shows an item, web#285): the month's dots in Today's
+    // head are the way to the calendar from Today.
     await page.goto("/");
-    await expect(page.getByTestId("month-panel")).toHaveAttribute("href", "/calendar?from=today");
+    await expect(page.locator("a.today-cal")).toHaveAttribute("href", "/calendar?from=today");
     await page.goto("/notes");
     await expect(page.getByTestId("month-panel")).toHaveAttribute("href", "/calendar");
   }
