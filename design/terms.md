@@ -6,10 +6,11 @@
 |---|---|
 | 今天 | Today |
 | 每日摘要 | Daily digest |
+| 摘要 | Digest |
 | 识别出来的文字 | Recognized text |
 | 自动查找 | Found automatically |
 | 笔记 | Notes |
-| 助手设置 | Assistants |
+| 设置 | Settings |
 | 存入 | Save |
 | 已存入 | Saved |
 | 条目 | Item |
@@ -74,4 +75,9 @@
 | 开始用 | Getting started |
 | 反馈 | Feedback |
 
-不用的词（中英都不用）：书签 bookmark、知识库 knowledge base、存档 archive、搜索 search、分类 category、文件夹 folder、主题 topic、喜欢 like、首页 home、设置 settings（作入口名）、token、API key、转写 / 转录 / 语音转文字（用「识别出来的文字」），以及任何比喻。
+不用的词（中英都不用）：书签 bookmark、知识库 knowledge base、存档 archive、搜索 search、分类 category、文件夹 folder、主题 topic、喜欢 like、首页 home、token、API key、转写 / 转录 / 语音转文字（用「识别出来的文字」），以及任何比喻。
+
+两处要分清：
+
+- 「摘要 / Digest」只是「每日摘要」在手机底部那一排上的短名（那里放不下四个字和 Daily digest）。别处，包括电脑的左栏、页面标题和句子里，都写「每日摘要 / Daily digest」。
+- 第四个入口叫「设置 / Settings」，手机底部那一排、电脑的左栏和页面标题都这样写。「助手设置」不再作入口名；它在[词表](../product/glossary.md)里仍指一个用户的全部助手加他的规则。

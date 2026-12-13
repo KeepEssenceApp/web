@@ -451,7 +451,7 @@ test("QA #16: each reason has its own sentence, and earlier digests can be reach
   await reset(request, { empty: true, no_digest_reason: "no_assistant" });
   await signIn(page, "/digest");
   await expect(page.getByTestId("digest-why")).toContainText("没有指定出每日摘要的助手");
-  await expect(page.locator(".digest [data-reason]").getByRole("link", { name: "去助手设置" })).toHaveAttribute("href", "/assistants");
+  await expect(page.locator(".digest [data-reason]").getByRole("link", { name: "去设置" })).toHaveAttribute("href", "/assistants");
 
   await reset(request, { empty: true, no_digest_reason: "nothing_analysed" });
   await signIn(page, "/digest");
