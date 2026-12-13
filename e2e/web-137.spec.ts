@@ -52,6 +52,21 @@ function asks(page: Page) {
   return seen;
 }
 
+/**
+ * What the page has asked the core for from now on and has no answer to yet. `none()` waits until there is nothing.
+ * `waitForLoadState("networkidle")` does not say that on this page: the page was idle once, when it was loaded, and
+ * from then on that wait is over at once, whatever is on its way (web#326).
+ */
+function onTheirWay(page: Page) {
+  const going = new Set<unknown>();
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname.startsWith("/v1/")) going.add(r);
+  });
+  page.on("requestfinished", (r) => going.delete(r));
+  page.on("requestfailed", (r) => going.delete(r));
+  return { none: () => expect.poll(() => going.size).toBe(0) };
+}
+
 /** The page goes behind another app (`hidden`) or comes back to the front, as the browser tells it. */
 const hide = (page: Page, hidden: boolean) =>
   page.evaluate((h) => {
@@ -287,6 +302,7 @@ test("web#137 (QA on web#140): the list a coming back has read is not read again
   expect(savedBefore).toBeGreaterThan(0);
   await watch(page);
   const seen = asks(page);
+  const going = onTheirWay(page);
 
   // Behind another app. A link is saved there and its analysis lands: three analyses on the core, nothing waiting.
   await hide(page, true);
@@ -304,7 +320,11 @@ test("web#137 (QA on web#140): the list a coming back has read is not read again
   await expect(rows(page).first()).toHaveAttribute("data-item", id);
   await expect(cards(page)).toHaveCount(3);
   if (!onPhone()) await expect(page.locator(".status").first()).toContainText(`今天存入了 ${savedBefore + 1} 条`);
-  await page.waitForLoadState("networkidle");
+  // The refresh the list raised comes a frame after the cards, and a phone has no status line to wait on: wait for the
+  // refresh's own asks, and for every answer, before saying what it did not do (it was counted too soon, web#326).
+  await expect.poll(() => seen.status).toBeGreaterThan(0);
+  await expect.poll(() => seen.calendar).toBeGreaterThan(0);
+  await going.none();
   // The list that was read is still there, and nothing on the page says a read failed.
   await expect(cards(page)).toHaveCount(3);
   await expect(page.locator('[role="alert"]')).toHaveCount(0);
@@ -318,7 +338,7 @@ test("web#137 (QA on web#140): the list a coming back has read is not read again
 
   // In front for 16 seconds: nothing asks for the list again by itself, and the page is as it was.
   await page.clock.fastForward(16000);
-  await page.waitForLoadState("networkidle");
+  await going.none();
   expect(reads.n).toBe(1);
   await expect(cards(page)).toHaveCount(3);
   await expect(page.locator('[role="alert"]')).toHaveCount(0);
