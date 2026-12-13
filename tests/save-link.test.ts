@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveLinkEn, saveLinkZh } from "../src/i18n/save-link";
 import { notePressed, pressedBefore, showsCard, stillToSay } from "../src/install-entry";
-import { noteSaved, noteSavedByPage, noteSavedWithCode, savedOnce, savedWithCode, unsaidSince } from "../src/install-saved";
-import { hasPublished, shortcutUsedSince } from "../src/install-entry";
+import { codeDevices, noteCodeDevice, noteSaved, noteSavedByPage, noteSavedWithCode, savedOnce, savedWithCode, unsaidSince } from "../src/install-saved";
+import { codeShortcutUsed, hasPublished, shortcutUsedSince } from "../src/install-entry";
 import { answered, byShortcut, cameEmpty, copiedOf, entryOf, fromClipboard, HOLD_AFTER, hostOf, lastSent, LEAVE_AFTER, leaveByItself, markOf, markSent, nameOf, OWN_HOSTS, ownAddress, ownPage, readLink, readRecord, recordFor, RECORD_KEY, released, resultOf, savedBack, SENT_KEY, sentOrHeld, shownAddress, TEXT_MAX, textCut, TOUCHES, webAddress, writeRecord, type Keep, type Record } from "../src/save-link/link";
 import { read } from "./helpers";
 
@@ -682,6 +682,51 @@ describe("save by link: a save the shortcut handed over says this phone has it",
     expect(shortcutUsedSince([d("2026-12-13T10:00:03.000Z")], "2026-12-13T10:00:05.000Z")).toBe(true);
     expect(shortcutUsedSince([d("2026-12-13T09:00:00.000Z")], "2026-12-13T10:00:05.000Z")).toBe(false);
     expect(shortcutUsedSince([d(null)], "2026-12-13T10:00:05.000Z")).toBe(false);
+  });
+
+  it("the ids of the devices this browser was handed a save code of are kept by account, the newest eight, each once; what else is kept there is as nothing (web#297)", () => {
+    expect(codeDevices("u1")).toEqual([]);
+    noteCodeDevice("u1", "dev_a");
+    noteCodeDevice("u2", "dev_b");
+    noteCodeDevice("u1", "dev_c");
+    noteCodeDevice("u1", "dev_a");
+    expect(codeDevices("u1")).toEqual(["dev_c", "dev_a"]);
+    expect(codeDevices("u2")).toEqual(["dev_b"]);
+    expect(codeDevices("")).toEqual([]);
+    // Nothing that could be a credential is kept: ids and account ids only.
+    expect(held.get("ke.install.code.devices")).toBe('[["u2","dev_b"],["u1","dev_c"],["u1","dev_a"]]');
+    noteCodeDevice("", "dev_x");
+    noteCodeDevice("u1", "");
+    expect(codeDevices("u1")).toEqual(["dev_c", "dev_a"]);
+    for (let n = 0; n < 10; n++) noteCodeDevice("u3", `dev_${n}`);
+    expect(codeDevices("u3")).toEqual(["dev_2", "dev_3", "dev_4", "dev_5", "dev_6", "dev_7", "dev_8", "dev_9"]);
+    expect(codeDevices("u1")).toEqual([]);
+    for (const kept of ["", "1", "{}", '[["u1"]]', '[["u1",7]]', "[[", '["u1","dev_a"]']) {
+      held.set("ke.install.code.devices", kept);
+      expect(codeDevices("u1"), kept).toEqual([]);
+    }
+    held.set("ke.install.code.devices", '[["u1","dev_a"],null,["u1",""]]');
+    expect(codeDevices("u1")).toEqual(["dev_a"]);
+  });
+
+  it("whether the shortcut given a save code was used from this phone: by the device the code belongs to, with no time limit, where this browser keeps it; else by the press, as before (web#297)", () => {
+    const d = (id: string, last_used_at: string | null) => ({ id, name: "n", category: "client", client: "shortcut", tier: "save", created_at: "2026-12-01T00:00:00.000Z", last_used_at }) as never;
+    const press = "2026-12-13T10:00:00.000Z";
+    // The code's own device was used: it counts without a press, and however long before or after one.
+    expect(codeShortcutUsed([d("dev_a", "2026-12-13T15:00:00.000Z")], ["dev_a"], null)).toBe(true);
+    expect(codeShortcutUsed([d("dev_a", "2026-12-01T00:00:00.000Z")], ["dev_a"], press)).toBe(true);
+    // Made and never used.
+    expect(codeShortcutUsed([d("dev_a", null)], ["dev_a"], press)).toBe(false);
+    // Another phone of the account saved with its own, inside the half hour: not this phone.
+    expect(codeShortcutUsed([d("dev_a", null), d("dev_other", "2026-12-13T10:01:00.000Z")], ["dev_a"], press)).toBe(false);
+    // Any of the codes this browser was handed.
+    expect(codeShortcutUsed([d("dev_a", null), d("dev_b", "2026-12-13T10:01:00.000Z")], ["dev_a", "dev_b"], null)).toBe(true);
+    // The device was removed from the account.
+    expect(codeShortcutUsed([], ["dev_a"], press)).toBe(false);
+    // No device kept here: the press, as before, and nothing without one.
+    expect(codeShortcutUsed([d("dev_other", "2026-12-13T10:01:00.000Z")], [], press)).toBe(true);
+    expect(codeShortcutUsed([d("dev_other", "2026-12-13T09:00:00.000Z")], [], press)).toBe(false);
+    expect(codeShortcutUsed([d("dev_other", "2026-12-13T10:01:00.000Z")], [], null)).toBe(false);
   });
 
   it("Account's part saw a shortcut of the account used since the press: this phone has the one given a save code, and Today has still to say so once; seen again, nothing changes", () => {

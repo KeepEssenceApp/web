@@ -1,7 +1,7 @@
 // What the "install on your phone" entry decides without drawing anything: which device this is,
 // where its links lead, and what Today shows in its place. The pure parts take what they
 // need as arguments, so they are tested alone.
-import { keep, keptText, noteSaved, noteSavedWithCode, savedOnce, savedWithCode, unsaidSince } from "./install-saved";
+import { codeDevices, keep, keptText, noteSaved, noteSavedWithCode, savedOnce, savedWithCode, unsaidSince } from "./install-saved";
 import { createStore } from "./store";
 import type { Device } from "./types";
 
@@ -448,7 +448,7 @@ export function nameOf(item: { title?: string | null; site?: string | null; url?
 
 // That this device has seen an item come in through the shortcut is kept in install-saved.ts, which the page at `/save`
 // shares: `savedOnce`, `noteSaved`.
-export { noteSaved, noteSavedWithCode, savedOnce };
+export { codeDevices, noteSaved, noteSavedWithCode, savedOnce };
 /**
  * Whether this phone has the shortcut that is published, as far as the page has seen. Where that one is given a save
  * code (`way` "paste"), a phone that was seen to save before has the older one: it is shown the two steps like a phone
@@ -458,6 +458,18 @@ export const hasPublished = (way: SavesBy): boolean => (way === "paste" ? savedW
 /** Whether a shortcut of the account was used since the press at `at` (the clocks may differ a little). */
 export const shortcutUsedSince = (devices: Device[], at: string): boolean =>
   shortcutSince(devices, new Date(Date.parse(at) - CLOCK_SLACK_MS).toISOString()) === "used";
+/**
+ * Whether the shortcut that is given a save code was seen to be used from this phone (web#297). `mine`: the ids of the
+ * save-only devices this browser was handed a code of (`codeDevices`). With any, it is exact and has no time limit:
+ * one of those devices was used, so the code is in a shortcut that saved with it; another phone of the account saving
+ * with its own does not count. With none (the code was got in another browser of this phone, or the browser keeps
+ * nothing), it is as before: a shortcut of the account was used since the press at `press`, which counts for
+ * `PRESS_TTL_MS` and cannot tell this phone from another of the account.
+ */
+export function codeShortcutUsed(devices: Device[], mine: string[], press: string | null): boolean {
+  if (mine.length) return devices.some((d) => mine.includes(d.id) && !!d.last_used_at);
+  return !!press && shortcutUsedSince(devices, press);
+}
 /**
  * Whether a press was already waited on when the page the shortcut opens saw the first item in: the press is not later
  * than that moment. Both are this device's own clock. A press after it is someone installing again on a phone that has

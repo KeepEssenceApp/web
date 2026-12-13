@@ -206,7 +206,6 @@ test.describe("on an iPhone, the site says `way: paste`", () => {
       await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
       await expect(part.getByTestId("install-ready")).toHaveCount(0);
       // The shortcut saves with its code; the owner comes back to the page.
-      await page.waitForTimeout(5200);
       const saved = await page.request.post("/v1/items", { headers: { Authorization: `Bearer ${code}`, "Idempotency-Key": `acc-${older}-${Date.now()}` }, data: { kind: "link", url: `https://example.com/account-has-${older}`, entry: "shortcut" } });
       expect(saved.ok()).toBe(true);
       await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
@@ -219,6 +218,86 @@ test.describe("on an iPhone, the site says `way: paste`", () => {
       await expect(section(page).getByTestId("install-ready")).toBeVisible();
       await shot(page, `paste-account-has-${older ? "older" : "new"}`);
     }
+  });
+
+  // web#297: the part goes by the device the code belongs to, whose id this browser keeps, not by half an hour from the press.
+  const stop = (page: Page) => page.evaluate(() => document.addEventListener("click", (e) => (e.target as Element).closest?.("a[download], a[href*='icloud.com']") && e.preventDefault(), true));
+  const front = (page: Page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  const saveWith = (page: Page, code: string, tag: string) =>
+    page.request.post("/v1/items", { headers: { Authorization: `Bearer ${code}`, "Idempotency-Key": `w297-${tag}-${Date.now()}` }, data: { kind: "link", url: `https://example.com/w297-${tag}`, entry: "shortcut" } });
+
+  test("the first save with the code comes more than half an hour after the button that adds the shortcut was pressed: back in front, Account's part says this phone has it, with the two steps in a closed fold; also on a page loaded anew in between", async ({ page }) => {
+    for (const reloaded of [false, true]) {
+      await page.evaluate(() => localStorage.clear()).catch(() => {});
+      await signIn(page, "/account");
+      const part = section(page);
+      await part.getByTestId("install-code-copy").click();
+      await expect(part.getByTestId("install-code-copied")).toBeVisible();
+      const code = await clipboard(page);
+      await stop(page);
+      await part.getByTestId("install-main").click();
+      // What is kept of the code is the id of its device: not the code, anywhere in what the browser keeps.
+      const mine = (await shortcuts(page) as { id?: string }[]).map((d) => d.id);
+      const keptIds: string[] = JSON.parse((await page.evaluate(() => localStorage.getItem("ke.install.code.devices")))!).map((e: string[]) => e[1]);
+      expect(keptIds.length).toBe(1);
+      expect(mine).toContain(keptIds[0]);
+      expect(await page.evaluate((c) => Object.values({ ...localStorage, ...sessionStorage }).some((v) => String(v).includes(c)), code)).toBe(false);
+      // The press was 45 minutes ago: it no longer counts.
+      await page.evaluate(() => localStorage.setItem("ke.install.pressed", new Date(Date.now() - 45 * 60 * 1000).toISOString()));
+      if (reloaded) await page.reload();
+      // In front with nothing saved yet: still the two steps, not "installed".
+      await front(page);
+      await expect(section(page).locator('[data-testid="install-code-copy"], [data-testid="install-main"]').first()).toBeVisible();
+      await expect(section(page).getByTestId("install-ready")).toHaveCount(0);
+      // The first save with the code; the owner comes back to the page.
+      expect((await saveWith(page, code, `late-${reloaded}`)).ok()).toBe(true);
+      await front(page);
+      await expect(section(page).getByTestId("install-ready")).toBeVisible();
+      await expect(section(page).getByTestId("install-code-copy")).toBeHidden();
+      await expect(section(page).locator("details")).not.toHaveAttribute("open", "");
+      expect(await page.evaluate(() => [localStorage.getItem("ke.install.saved"), localStorage.getItem("ke.install.saved.code")])).toEqual(["1", "1"]);
+      await shot(page, `paste-account-late-${reloaded ? "reloaded" : "same-page"}`);
+    }
+  });
+
+  test("another phone of the same account saves with its own shortcut straight after the press here: this phone is not taken to have it; its own code used, it is", async ({ page }) => {
+    await signIn(page, "/account");
+    const part = section(page);
+    await part.getByTestId("install-code-copy").click();
+    await expect(part.getByTestId("install-code-copied")).toBeVisible();
+    const code = await clipboard(page);
+    await stop(page);
+    await part.getByTestId("install-main").click();
+    // The other phone's shortcut is a device of the account too, used now.
+    expect((await page.request.post("/__test/last-save", { data: { device_id: "dev_other_phone", name: "另一台 iPhone", last_save: null } })).ok()).toBe(true);
+    expect((await shortcuts(page)).length).toBe(2);
+    const asked = page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/devices" && r.request().method() === "GET");
+    await front(page);
+    await asked;
+    await page.waitForTimeout(300);
+    await expect(part.getByTestId("install-ready")).toHaveCount(0);
+    await expect(part.getByTestId("install-main")).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.saved.code"))).toBeNull();
+    // This phone's own.
+    expect((await saveWith(page, code, "own")).ok()).toBe(true);
+    await front(page);
+    await expect(part.getByTestId("install-ready")).toBeVisible();
+  });
+
+  test("a browser that keeps no device of a code (the code was got elsewhere on this phone): the press is gone by, as before", async ({ page }) => {
+    await signIn(page, "/account");
+    const part = section(page);
+    await part.getByTestId("install-code-copy").click();
+    await expect(part.getByTestId("install-code-copied")).toBeVisible();
+    const code = await clipboard(page);
+    await page.evaluate(() => localStorage.removeItem("ke.install.code.devices"));
+    await stop(page);
+    await part.getByTestId("install-main").click();
+    await front(page);
+    await expect(part.getByTestId("install-ready")).toHaveCount(0);
+    expect((await saveWith(page, code, "press")).ok()).toBe(true);
+    await front(page);
+    await expect(part.getByTestId("install-ready")).toBeVisible();
   });
 });
 
