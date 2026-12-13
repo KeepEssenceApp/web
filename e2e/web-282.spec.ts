@@ -31,6 +31,54 @@ const wholeCards = (page: Page) =>
     }).length;
   });
 
+const MIN = 60_000;
+/** Six items of today, saved one after another. */
+const SIX = Array.from({ length: 6 }, (_, n) => ({ id: `w_${n}`, title: `第 ${n + 1} 条`, url: `https://read.example/posts/${n}`, age_ms: (n * 47 + 2) * MIN }));
+const tenth = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * Today as it opens on the fake put back to `seed`, with six items of today and, when asked, a last save to tell of.
+ * `row`: which row stands under the title, if any. Answers what stands where on the first screen, in px: how many
+ * cards are whole, how high the row is, where the second and the fourth card end, where the foot begins, and how far
+ * under the line about the last save the list and its first card begin.
+ */
+async function openToday(page: Page, request: Parameters<typeof reset>[0], seed: Record<string, unknown>, row: "digest" | "trouble" | null, lastSave: boolean) {
+  const rows = page.locator(".page.today li.today-row");
+  await reset(request, seed);
+  if (!row) await allRead(request);
+  expect((await request.post("/__test/today-items", { data: { items: SIX } })).ok()).toBe(true);
+  if (lastSave) expect((await request.post("/__test/last-save", { data: { last_save: { result: "saved", kind: "link" }, ago_ms: 2 * MIN } })).ok()).toBe(true);
+  // A page that was open on the fake before signs in anew: its devices went with the rest.
+  if (page.url() !== "about:blank") await page.evaluate(() => localStorage.clear());
+  await signIn(page);
+  await expect(rows).toHaveCount(SIX.length);
+  if (row) await expect(line(page)).toHaveAttribute("data-line", row);
+  await expect(page.getByTestId("last-save")).toHaveCount(lastSave ? 1 : 0);
+  // The row waits for an answer (how many items the digest has): with none asked for, the page is given the time to show one it should not.
+  if (!row) await expect(page.getByTestId("digest-unread")).toHaveCount(0);
+  if (!row) await expect(line(page)).toHaveCount(0);
+  const ends = await rows.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().bottom));
+  const under = await page.evaluate(() => {
+    const said = document.querySelector('[data-testid="last-save"]');
+    if (!said) return null;
+    // What comes next in the page and takes room: the list, which begins with its own heading.
+    let next = said.nextElementSibling;
+    while (next && next.getBoundingClientRect().height === 0) next = next.nextElementSibling;
+    const from = said.getBoundingClientRect().bottom;
+    return { list: next!.getBoundingClientRect().top - from, card: document.querySelector(".page.today li.today-row")!.getBoundingClientRect().top - from };
+  });
+  return {
+    whole: await wholeCards(page),
+    row: row ? Math.round((await line(page).boundingBox())!.height) : 0,
+    secondEnds: tenth(ends[1]),
+    fourthEnds: tenth(ends[3]),
+    // Whatever stands at the foot (the bar that saves, while there is one, and the entries), as `wholeCards` reads it.
+    footBegins: tenth(await page.evaluate(() => Math.min(innerHeight, ...[...document.querySelectorAll(".savebar, nav.nav")].map((el) => el.getBoundingClientRect().top)))),
+    lastSaveToList: under ? tenth(under.list) : null,
+    lastSaveToFirstCard: under ? tenth(under.card) : null,
+  };
+}
+
 test.describe("a phone", () => {
   test.skip(({ isMobile }) => !isMobile, "the phone's head");
 
@@ -293,6 +341,62 @@ test.describe("a phone", () => {
     expect((await ends())[1]).toBeLessThanOrEqual(DOCK);
     expect(await wholeCards(page)).toBeGreaterThanOrEqual(2);
     console.log(`web#282 at 360x600: ${JSON.stringify(seen)}`);
+  });
+
+  // 390 x 844, the screen gate 2 of web#245 counts four whole cards on. This file looked at 360 wide only, and the
+  // nightly run found what the row does there (2026-12-14, internal-qa#195): the row is 48 high, 25 more than the
+  // status line it took the place of, and when the line about the last save was above the list as well, the fourth
+  // card ended 17 px under the bar that saves. KE v2 用户体验 (web#282): the row stays as high as can be pressed, and
+  // so do the title's line and the gap between cards (c7676153220); the line about the last save stood 34 above the
+  // list where the style sheet has 16 between blocks, and that is put right, with Today's blocks 16 apart on a phone
+  // (c7676437849). So, held here beside the head it belongs to:
+  // - no row under the title: four, with the line about the last save or without it;
+  // - the digest's row (one line), alone or with the line about the last save, which is what gate 2 of web#245
+  //   opens: four. With that line the fourth card ends 2.7 px above the bar that saves, and no more room is to be
+  //   made for it elsewhere: if another machine's fonts take those px, 用户体验 is asked, nothing is squeezed;
+  // - the trouble's row (two lines at this width) alone: four. With the line about the last save: three, the fourth
+  //   card ends 19 px under the bar that saves. The PR of web#283 makes that four as well: its one bar is what the
+  //   four were counted on.
+  // What was measured is printed: where the fourth card ends and where the foot begins.
+  test("390 x 844: four whole cards, with the digest's row under the title and the line about the last save too; three with the trouble's row and that line (four again with web#283); the row is at least 44 high", async ({ page, request }) => {
+    const TROUBLE_AND_LAST_SAVE = 3; // 4 again in the PR of web#283
+    await page.setViewportSize({ width: 390, height: 844 });
+    const seen: Record<string, Awaited<ReturnType<typeof openToday>>> = {};
+    seen.plain = await openToday(page, request, { no_digest_reason: "not_yet_time" }, null, false);
+    seen.plainLastSave = await openToday(page, request, { no_digest_reason: "not_yet_time" }, null, true);
+    seen.digest = await openToday(page, request, { no_digest_reason: "not_yet_time" }, "digest", false);
+    await expect(line(page)).not.toHaveAttribute("data-wrapped", "");
+    seen.digestLastSave = await openToday(page, request, { no_digest_reason: "not_yet_time" }, "digest", true);
+    seen.trouble = await openToday(page, request, { all_quiet: true }, "trouble", false);
+    await expect(line(page)).toHaveAttribute("data-wrapped", "");
+    seen.troubleLastSave = await openToday(page, request, { all_quiet: true }, "trouble", true);
+    console.log(`web#282 at 390x844: ${JSON.stringify(seen)}`);
+    for (const at of [seen.digest, seen.digestLastSave, seen.trouble, seen.troubleLastSave]) expect(at.row).toBeGreaterThanOrEqual(44);
+    for (const at of [seen.plain, seen.plainLastSave, seen.digest, seen.digestLastSave, seen.trouble]) expect(at.whole).toBeGreaterThanOrEqual(4);
+    expect(seen.troubleLastSave.whole).toBeGreaterThanOrEqual(TROUBLE_AND_LAST_SAVE);
+  });
+
+  // 360 x 600 with a row under the title and the line about the last save above the list as well: the cases above
+  // open the smallest screen without that line. KE v2 用户体验 (web#282 c7676437849): at least two whole cards, the
+  // same line as "two with a line under the title"; one more sentence is not to take a card. With the digest's row
+  // there are two since the line about the last save stands 16 above the list (the second card ends 447, the bar
+  // that saves begins at 458; it was 467). With the trouble's row (two lines, 90 high) the second card ends 489: one
+  // whole card until the one bar of web#283 is at the foot (it begins at 532). That cell is printed, not held, and
+  // said on the ticket.
+  test("360 x 600 with the digest's row under the title and the line about the last save: two whole cards, and that line stands 16 px above the list, not on the first card", async ({ page, request }) => {
+    await page.setViewportSize({ width: 360, height: 600 });
+    const seen: Record<string, Awaited<ReturnType<typeof openToday>>> = {};
+    seen.digestLastSave = await openToday(page, request, { no_digest_reason: "not_yet_time" }, "digest", true);
+    await expect(line(page)).not.toHaveAttribute("data-wrapped", "");
+    seen.troubleLastSave = await openToday(page, request, { all_quiet: true }, "trouble", true);
+    console.log(`web#282 at 360x600 with the line about the last save: ${JSON.stringify(seen)}`);
+    expect(seen.digestLastSave.whole).toBeGreaterThanOrEqual(2);
+    // One sentence and the list under it: 16 px, the style sheet's gap between blocks, to the list's own heading,
+    // and the first card comes after that heading.
+    for (const at of [seen.digestLastSave, seen.troubleLastSave]) {
+      expect(at.lastSaveToList).toBe(16);
+      expect(at.lastSaveToFirstCard).toBeGreaterThan(at.lastSaveToList!);
+    }
   });
 });
 
