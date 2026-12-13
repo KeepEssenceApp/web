@@ -39,7 +39,10 @@ describe("colours", () => {
       "--shape",
       // The two columns of a desktop (web#285): the rail's width, how wide what stands in the column beside the list
       // may be, and the room left at each side of it.
-      "--rail-w", "--read-w", "--read-pad"]);
+      "--rail-w", "--read-w", "--read-pad",
+      // How far down the screen the page's first row reaches, which a notice at the top stands under (web#328): read
+      // from the screen by the notice itself.
+      "--said-under"]);
     const missing: string[] = [];
     for (const file of sources) for (const m of read(file).matchAll(/var\((--[a-z0-9-]+)/g)) if (!names.has(m[1]) && !local.has(m[1])) missing.push(`${file}: ${m[1]}`);
     expect(missing).toEqual([]);

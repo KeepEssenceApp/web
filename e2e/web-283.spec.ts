@@ -538,10 +538,11 @@ test("the notice of a save stays six seconds and more, stays while it is held, a
 });
 
 // ---------------------------------------------------------------- a notice taken away by hand
-// web#283 c7679248461 (from a Galaxy S23, web#282 c7679209469): at the top of a phone the notice lies over Today's
+// web#283 c7679248461 (from a Galaxy S23, web#282 c7679209469): at the top of a phone the notice lay over Today's
 // title, search and calendar for its five or eight seconds, and a tap on it did nothing. Now a tap on it, or a finger
-// moved up on it, takes it away; with "Undo" in it, a tap anywhere but on what is pressed in it. Where it stands, what
-// it says and how long it stays by itself are as they were.
+// moved up on it, takes it away; with "Undo" in it, a tap anywhere but on what is pressed in it. What it says and how
+// long it stays by itself are as they were. Since web#328 it stands under that row (the cases after these), so what
+// lies under it is the top of the list: a tap on the notice must not reach the card under it.
 
 type Point = { x: number; y: number };
 const middle = async (l: Locator): Promise<Point> => {
@@ -570,7 +571,6 @@ async function finger(page: Page, from: Point, dx: number, dy: number, holdMs = 
 
 test.describe("a notice is taken away by hand (360 wide, a Galaxy S23's width)", () => {
   test.use({ viewport: { width: 360, height: 780 } });
-  const search = (page: Page) => page.getByTestId("today-search-open");
   const sentence = (page: Page) => said(page).locator("> span").first();
   /** A point of the notice on the line of its buttons, left of them: in the notice, on nothing that is pressed. */
   const besideButtons = async (page: Page): Promise<Point> => {
@@ -579,34 +579,37 @@ test.describe("a notice is taken away by hand (360 wide, a Galaxy S23's width)",
     return { x: box.x + (first.x - box.x) / 2, y: first.y + first.height / 2 };
   };
 
-  test("a tap on the notice of a save takes it away and undoes nothing; the search it lay over is pressed with the next tap", async ({ page, request }) => {
+  test("a tap on the notice of a save takes it away and undoes nothing; the card it lay over is not opened by that tap, and is by the next", async ({ page, request }) => {
     await start(page, request, { text: LINK });
     const id = await saveByPlus(page);
     await expect(sentence(page)).toHaveText("已存入：链接 mp.example.org");
     await settled(page);
-    // The notice lies over the search: where the search is, a finger meets the notice.
-    const onSearch = await middle(search(page));
-    expect(await noticeAt(page, onSearch)).toBe(true);
-    // The tap is on the notice's sentence, straight above the search's middle: on the notice, over the search, and on
-    // nothing the notice has to press. (Not on the search's very middle: at this width "Write something" lies over the
-    // lower half of the search, and the browser gives a touch that close to a button to the button.)
-    const on = { x: onSearch.x, y: (await middle(sentence(page))).y };
+    // The list is moved up until its second card begins at the top of the screen: the notice, at the top now that the
+    // page's first row is gone from the screen, lies over that card.
+    const card = page.locator(".page.today li.today-row").nth(1);
+    await page.evaluate((y) => scrollTo(0, y), (await card.boundingBox())!.y + (await page.evaluate(() => scrollY)) - 4);
+    await expect.poll(async () => Math.round((await said(page).boundingBox())!.y)).toBe(8);
+    // The tap is on the notice's sentence: on the notice, over the card, and on nothing the notice has to press.
+    const on = await middle(sentence(page));
     expect(await noticeAt(page, on)).toBe(true);
-    const under = (await search(page).boundingBox())!;
+    const under = (await card.boundingBox())!;
     expect(on.y).toBeGreaterThan(under.y);
     expect(on.y).toBeLessThan(under.y + under.height);
+    expect(on.x).toBeGreaterThan(under.x);
+    expect(on.x).toBeLessThan(under.x + under.width);
     let deletes = 0;
     page.on("request", (r) => void (isDelete(r) && deletes++));
     await page.touchscreen.tap(on.x, on.y);
     await gone(page);
-    // That tap was the notice's: nothing under it was pressed by it, and no layer opened.
-    await expect(search(page)).toHaveAttribute("aria-expanded", "false");
+    // That tap was the notice's: the card under it was not pressed by it, and no layer opened.
+    await page.waitForTimeout(300);
+    await expect(page.getByTestId("item-sheet-full")).toHaveCount(0);
     await expect(sheet(page)).toHaveCount(0);
-    expect(await noticeAt(page, onSearch)).toBe(false);
-    // The next tap, at once, is the search's.
-    await page.touchscreen.tap(onSearch.x, onSearch.y);
-    await expect(search(page)).toHaveAttribute("aria-expanded", "true");
-    await expect(sheet(page)).toHaveCount(0);
+    expect(new URL(page.url()).search).toBe("");
+    expect(await noticeAt(page, on)).toBe(false);
+    // The next tap, at once and at the same place, is the card's: its item comes up.
+    await page.touchscreen.tap(on.x, on.y);
+    await expect(page.getByTestId("item-sheet-full")).toBeVisible();
     expect(deletes).toBe(0);
     expect(await coreHas(page, id)).toBe(true);
     await expect(page.locator(`[data-item="${id}"]`)).toHaveCount(1);
@@ -737,6 +740,236 @@ test.describe("a notice is taken away by hand (360 wide, a Galaxy S23's width)",
     });
   });
 });
+
+// ---------------------------------------------------------------- where a notice stands (web#328)
+// internal-qa#200 (a Galaxy S23) and web#318 c7679879453: the notice of a save lay over Today's title, search and
+// calendar, and at 360 wide a tap on the middle of the search opened "Write something". A notice at the top of the
+// screen now stands under the page's first row and never over it: on Today under the title, the search and the
+// calendar; on a page that has no such row, under its way back; from 761 to 1023 wide under the "Close" of the item
+// that slid in as well. What it says, what is pressed in it and how long it stays are as they were.
+
+/** The edges of something on the screen. */
+const edges = async (l: Locator) => {
+  const b = (await l.boundingBox())!;
+  return { top: b.y, bottom: b.y + b.height, left: b.x, right: b.x + b.width };
+};
+/** What stands in the page's first row, by what a finger at its middle meets: itself, and not the notice. */
+async function clear(page: Page, l: Locator) {
+  const at = await middle(l);
+  expect(await noticeAt(page, at)).toBe(false);
+  expect(await l.evaluate((el, { x, y }) => el.contains(document.elementFromPoint(x, y)), at)).toBe(true);
+}
+/** The notice is kept where it stands, as under a finger held on it, so that a slow machine cannot let its eight seconds run out under a case. */
+const keep = (page: Page) => said(page).dispatchEvent("pointerdown");
+
+for (const size of [{ width: 360, height: 780 }, { width: 390, height: 844 }])
+  test.describe(`a notice stands under the page's first row (${size.width} wide)`, () => {
+    test.use({ viewport: size });
+    const row = (page: Page) => page.locator(".page-head-today .page-title");
+    const title = (page: Page) => page.locator(".page-head-today h1");
+    const search = (page: Page) => page.getByTestId("today-search-open");
+    const calendar = (page: Page) => page.locator(".today-cal-icon");
+
+    test("Today: the notice of a save begins 8 under the title, the search and the calendar, from its first frame on; it is clear of the bottom row, and the search is pressed with the notice up", async ({ page, request }) => {
+      await start(page, request, { text: LINK });
+      const head = await edges(row(page));
+      await saveByPlus(page);
+      await expect(undo(page)).toBeVisible();
+      // While it comes down: at each of these moments of its 240 ms the three are what a finger meets.
+      for (const ms of [0, 60, 120, 180, 239]) {
+        await said(page).evaluate((el, at) => el.getAnimations().forEach((a) => (a.pause(), (a.currentTime = at))), ms);
+        for (const l of [title(page), search(page), calendar(page)]) await clear(page, l);
+      }
+      await said(page).evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
+      await settled(page);
+      const note = await edges(said(page));
+      expect(note.top).toBeGreaterThan(head.bottom);
+      expect(Math.round(note.top - head.bottom)).toBe(8);
+      for (const l of [title(page), search(page), calendar(page)]) {
+        expect(note.top).toBeGreaterThan((await edges(l)).bottom);
+        await clear(page, l);
+      }
+      expect(note.bottom).toBeLessThan((await edges(page.locator("nav.nav"))).top);
+      expect(note.bottom).toBeLessThan((await edges(plus(page))).top);
+      // The search is pressed at its middle with the notice up: it opens, the notice stays, and no layer opens.
+      const onSearch = await middle(search(page));
+      await page.touchscreen.tap(onSearch.x, onSearch.y);
+      await expect(search(page)).toHaveAttribute("aria-expanded", "true");
+      await expect(said(page).locator("> span").first()).toHaveText("已存入：链接 mp.example.org");
+      await expect(sheet(page)).toHaveCount(0);
+    });
+
+    test("Today: the calendar is pressed with the notice up; on the month, which has no such row, a notice is under the way back", async ({ page, request }) => {
+      await start(page, request, { text: LINK });
+      await saveByPlus(page);
+      await expect(undo(page)).toBeVisible();
+      await settled(page);
+      await keep(page);
+      const onCalendar = await middle(calendar(page));
+      await page.touchscreen.tap(onCalendar.x, onCalendar.y);
+      const back = page.getByTestId("calendar-back");
+      await expect(back).toBeVisible();
+      // The notice of a save goes when the page is left, as it always did (QA #76). The "+" is on this page too.
+      await expect(said(page)).toHaveCount(0);
+      await plus(page).click();
+      await expect(said(page).locator("> span").first()).toHaveText("这个之前已经存过了。");
+      await settled(page);
+      await keep(page);
+      await expect.poll(async () => Math.round((await edges(said(page))).top - (await edges(back)).bottom)).toBe(8);
+      await clear(page, back);
+    });
+
+    test("the page moved up: the notice follows the row to the top of the screen, and comes back down with it", async ({ page, request }) => {
+      await start(page, request, { text: LINK });
+      const head = await edges(row(page));
+      await saveByPlus(page);
+      await expect(undo(page)).toBeVisible();
+      await settled(page);
+      await keep(page);
+      const top = async () => Math.round((await edges(said(page))).top);
+      expect(await top()).toBe(Math.round(head.bottom) + 8);
+      // Moved up by 30: the row has 30 less of the screen, and the notice is 8 under it still.
+      await page.evaluate(() => scrollTo(0, 30));
+      await expect.poll(top).toBe(Math.round(head.bottom) - 30 + 8);
+      // The row is off the screen: the notice is at the top, where it always was.
+      await page.evaluate(() => scrollTo(0, 300));
+      await expect.poll(top).toBe(8);
+      await page.evaluate(() => scrollTo(0, 0));
+      await expect.poll(top).toBe(Math.round(head.bottom) + 8);
+      // Something comes in above the row (the strip that says notifications stopped comes in like that, late): the
+      // row is lower by its height, and so is the notice. Here nothing is scrolled, the window keeps its size, the
+      // page keeps its height and nothing of the app is drawn again: no event tells of it, the notice has to look.
+      const high = () => page.evaluate(() => document.documentElement.scrollHeight);
+      const before = await high();
+      await page.evaluate(() => {
+        const main = document.querySelector<HTMLElement>("main.main")!;
+        // The page is held at the height it has, so that what comes in does not make it higher.
+        main.style.height = `${main.getBoundingClientRect().height}px`;
+        main.style.overflow = "hidden";
+        const strip = document.createElement("div");
+        strip.style.height = "40px";
+        main.prepend(strip);
+      });
+      expect(await high()).toBe(before);
+      await expect.poll(top).toBe(Math.round(head.bottom) + 40 + 8);
+    });
+
+    test("a notice carried on to a conversation's page is under that page's head, which gets its height after the page is drawn", async ({ page, request }) => {
+      await reset(request);
+      expect((await request.post("/__test/today-items", { data: { items: [{ id: "w328_talk", title: "要聊的这一条", url: "https://talk.example/p", age_ms: 3_600_000, analysis: { verdict: "worth_deep_dive", summary: "一句概述。" } }] } })).ok()).toBe(true);
+      await board(page);
+      await signIn(page);
+      await page.goto("/item/w328_talk");
+      await page.getByRole("button", { name: "看过了" }).click();
+      await expect(said(page)).toContainText("标了看过了。");
+      await keep(page);
+      await page.getByTestId("chat-open").click();
+      const headOf = page.locator(".chat-header");
+      await expect(headOf).toBeVisible();
+      await expect(said(page)).toBeVisible();
+      await expect.poll(async () => Math.round((await edges(said(page))).top - (await edges(headOf)).bottom)).toBe(8);
+      await clear(page, page.getByTestId("ask-back"));
+    });
+
+    test("a page with a name: the notice is under the name; an item's page, which has none: under the way back, which is pressed with the notice up", async ({ page, request }) => {
+      await start(page, request, { text: LINK });
+      const item = await page.locator(".page.today li.today-row").first().getAttribute("data-item");
+      for (const path of ["/digest", "/notes", "/notes/queue", "/assistants"]) {
+        await page.goto(path);
+        const name = page.locator(".page-title h1");
+        await expect(name).toBeVisible();
+        await plus(page).click();
+        await expect(said(page)).toBeVisible();
+        await settled(page);
+        await keep(page);
+        // What the page shows above its name comes a moment after the name (the status asked of the core): the notice follows.
+        await expect.poll(async () => Math.round((await edges(said(page))).top - (await edges(page.locator(".page-title"))).bottom), { message: path }).toBe(8);
+        await clear(page, name);
+      }
+      await page.goto(`/item/${item}`);
+      const back = page.locator(".item-top .back");
+      await expect(back).toBeVisible();
+      await plus(page).click();
+      await expect(said(page)).toBeVisible();
+      await settled(page);
+      await keep(page);
+      await expect.poll(async () => Math.round((await edges(said(page))).top - (await edges(page.locator(".item-top"))).bottom)).toBe(8);
+      await clear(page, back);
+      const onBack = await middle(back);
+      await page.touchscreen.tap(onBack.x, onBack.y);
+      await expect(page.locator(".page.today")).toBeVisible();
+    });
+  });
+
+for (const size of [{ width: 768, height: 1024 }, { width: 1023, height: 768 }])
+  test(`${size.width} wide, an item slid in from the right with a notice up: the notice is under its "Close", with Today at its top and with Today moved up, and "Close" is pressed`, async ({ page, request }) => {
+    // The notice with the two buttons comes from the "+", which only a phone has: the save is made at a phone's width
+    // and the window is made wider while the notice stands (a phone turned on its side does that). A list long enough
+    // to be moved up at these sizes.
+    await page.setViewportSize({ width: 760, height: size.height });
+    await reset(request);
+    const many = Array.from({ length: 14 }, (_, n) => ({ id: `w328_${n}`, title: `第 ${n + 1} 条`, url: `https://more${n}.example/p`, age_ms: (n + 1) * 3_600_000, analysis: { verdict: "good_to_know", summary: "一句概述。" } }));
+    expect((await request.post("/__test/today-items", { data: { items: many } })).ok()).toBe(true);
+    await board(page, { text: LINK });
+    await signIn(page);
+    await expect(page.locator(".page.today li.today-row").first()).toBeVisible();
+    await saveByPlus(page);
+    await expect(undo(page)).toBeVisible();
+    await settled(page);
+    await keep(page);
+    await page.setViewportSize(size);
+    const slide = page.getByTestId("slide");
+    const close = slide.getByTestId("panel-close");
+    const row = page.locator(".page-head-today .page-title");
+    /** The words of "Close" themselves, where a finger would aim. */
+    const words = () =>
+      close.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const r = range.getBoundingClientRect();
+        return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+      });
+    /** A card pressed, its item has slid in, and the notice is still up. */
+    const slideIn = async (id: string) => {
+      await page.locator(`li.today-row[data-item="${id}"] a.tcard`).click();
+      await expect(slide).toBeVisible();
+      await expect.poll(() => slide.evaluate((el) => el.getAnimations().length)).toBe(0);
+      await expect(undo(page)).toBeVisible();
+    };
+    /** What is at the middle of the words of "Close" is "Close", not the notice; pressed there, the item is shut and the notice stays. */
+    const pressClose = async () => {
+      const at = await words();
+      expect(await noticeAt(page, at)).toBe(false);
+      expect(await close.evaluate((el, { x, y }) => el.contains(document.elementFromPoint(x, y)), at)).toBe(true);
+      await page.mouse.click(at.x, at.y);
+      await expect(slide).toHaveCount(0);
+      await expect(page.locator(".page.today")).toBeVisible();
+      await expect(undo(page)).toBeVisible();
+    };
+
+    // Today at its top: the notice is under Today's first row, which is lower than "Close", and so under both.
+    await slideIn("w328_1");
+    let note = await edges(said(page));
+    expect(Math.round(note.top - (await edges(row)).bottom)).toBe(8);
+    expect(note.top).toBeGreaterThan((await edges(close)).bottom);
+    await pressClose();
+
+    // Today moved up until its first row is off the screen: the notice would be at the top of the screen, where the
+    // words of "Close" are; with the item slid in it is 8 under "Close".
+    await page.evaluate(() => scrollTo(0, 240));
+    await expect.poll(async () => (await edges(row)).bottom).toBeLessThan(0);
+    await expect.poll(async () => Math.round((await edges(said(page))).top)).toBe(8);
+    await slideIn("w328_5");
+    await expect.poll(async () => Math.round((await edges(said(page))).top - (await edges(close)).bottom)).toBe(8);
+    note = await edges(said(page));
+    // It is the notice that would have been over them: it reaches across where the words are.
+    const at = await words();
+    expect(note.left).toBeLessThan(at.x);
+    expect(note.right).toBeGreaterThan(at.x);
+    await pressClose();
+    // The item shut, nothing is left on the screen to stand under: the notice is at the top again.
+    await expect.poll(async () => Math.round((await edges(said(page))).top)).toBe(8);
+  });
 
 // ---------------------------------------------------------------- waiting for the clipboard
 

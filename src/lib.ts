@@ -428,10 +428,20 @@ export const releaseSaid = () => {
   if (now && timed) arm(now.id, 6000);
 };
 /**
- * On a phone the notice lies over the page's title and what stands beside it (Today's search and calendar), so there it
- * is also taken away by hand (web#283 c7679248461): by a tap on it, or by a finger moved up on it. What is pressed in
- * it (Undo, Write something, Try again, the group's name) does what it does and is not a tap on the notice. A finger
- * held on it is not a tap either: that keeps it (`holdSaid`), as before.
+ * A notice at the top of the screen stands under the first row of what is on the screen, and never over it (web#328):
+ * a page's name with what stands beside it (Today's search and calendar); on a page that has no such row, its way back
+ * (an item's page, a note, the month, and the item slid in from the right, whose way back is its "Close"); the head of
+ * a conversation. With more than one on the screen (the item slid in over Today) it is under the lowest of them. A row
+ * that has moved off the top of the screen leaves the notice at the top, where it always was.
+ */
+export const SAID_UNDER = ".page-title, .page > .back, .item-top, .chat-header";
+/** How far down the screen those rows reach: the lowest bottom edge of the ones that are drawn; 0 with none of them on it. */
+export const saidUnder = (rows: { height: number; bottom: number }[]) => rows.reduce((low, r) => (r.height > 0 ? Math.max(low, r.bottom) : low), 0);
+/**
+ * On a phone the notice lies over the top of the page (under the page's name since web#328, over the first of what
+ * follows it), so there it is also taken away by hand (web#283 c7679248461): by a tap on it, or by a finger moved up on
+ * it. What is pressed in it (Undo, Write something, Try again, the group's name) does what it does and is not a tap on
+ * the notice. A finger held on it is not a tap either: that keeps it (`holdSaid`), as before.
  */
 export const SAID_HOLD_MS = 500;
 export const SAID_SWIPE_PX = 24;

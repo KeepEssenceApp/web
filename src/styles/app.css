@@ -726,10 +726,14 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
 .isheet-verdict .tlabel { font-size: var(--ke-size-caption); }
 
 /* The one sentence about what just happened: at the top, where the eye already is, and never over
-   what has to be pressed (that is at the bottom). Quiet card, no solid fill. */
+   what has to be pressed (that is at the bottom). Quiet card, no solid fill.
+   It stands under the page's first row, not over it (web#328): the page's name and what stands beside it (Today's
+   search and calendar), the way back of a page without such a row, the "Close" of the item that slid in. How far
+   down that row reaches is `--said-under`, read from the screen by `Said` (ui.tsx); the notice begins 8 under it.
+   With no such row on the screen (the page was moved up, or it has none) it is at the top, as it was. */
 .said {
   position: fixed;
-  top: calc(8px + env(safe-area-inset-top));
+  top: max(calc(8px + env(safe-area-inset-top)), calc(var(--said-under, 0px) + 8px));
   left: 0;
   right: 0;
   margin-inline: auto;
@@ -747,7 +751,7 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
   font-size: var(--ke-size-secondary);
   box-shadow: var(--ke-shadow);
   overflow-wrap: anywhere;
-  animation: ke-drop 240ms ease-out;
+  animation: ke-drop-under 240ms ease-out;
 }
 .said .link { color: var(--ke-text); text-decoration-color: currentColor; font-weight: 600; white-space: nowrap; }
 /* Something went wrong: a red "!" and red words. The frame is every notice's. */
@@ -769,6 +773,11 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
 /* web#280: a layer or a notice comes in over 240ms, from the edge it belongs to: a bottom card up, the top input
    layer and a notice down. With "reduce motion" on, all of them fade in over 160ms and nothing slides. */
 @keyframes ke-drop { from { translate: 0 calc(-100% - 16px); } }
+/* A notice comes down the same way, and not across the row it stands under (web#328): while it slides, what of it is
+   still above its place is not drawn and cannot be pressed, so the row is clear from the first frame. The cut moves
+   with the notice and so stays where the notice's top will be; it ends 8 above that, inside the room left under the
+   row, for the shadow. */
+@keyframes ke-drop-under { from { translate: 0 calc(-100% - 16px); clip-path: inset(calc(100% + 16px) -32px -32px -32px); } to { clip-path: inset(-8px -32px -32px -32px); } }
 @keyframes ke-rise { from { translate: 0 calc(100% + 16px); } }
 @keyframes ke-fade { from { opacity: 0; } }
 
