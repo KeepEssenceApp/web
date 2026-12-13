@@ -165,7 +165,7 @@ for (const lang of ["zh", "en"] as const) {
       const items = [
         { id: "s_meet", title: "为什么越来越多的小团队不再开周会", url: "https://longform.example/essays/no-weekly-meetings", age_ms: 2 * MIN, stage: "saved" },
         // Its title is its own host: the card says the stand-in, and line 3 is the address.
-        { id: "s_host", title: "makerlog.example", url: "https://makerlog.example/posts/eink-terminal-build", age_ms: 12 * MIN },
+        { id: "s_host", title: "makerlog.example", url: "https://makerlog.example/posts/eink-terminal-build", age_ms: 12 * MIN, signal: "seen" },
         // Line 3 is the summary: the address is not on the card.
         { id: "s_llm", title: "本地跑大模型的三种省内存办法", url: "https://devnotes.example/llm-memory", age_ms: 50 * MIN, analysis: { verdict: "worth_deep_dive", summary: "比较了三种做法各省多少，附可照抄的参数。" } },
         // Not fetched: its title is the core's sentence for that, in the account's language.

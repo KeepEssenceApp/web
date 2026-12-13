@@ -14,6 +14,8 @@ const LIST: Item[] = [
   item("meet", { title: "Why Small Teams Stopped Holding a Weekly Meeting", site: "longform.example", url: "https://www.longform.example/essays/no-weekly-meetings" }),
   item("note", { kind: "text", title: "下周跟物业确认：车位续租要在 15 号之前交表", site: null, url: null }),
   item("gone", { title: "members.example", site: "members.example", url: "https://members.example/article/2291", content_unavailable: true, stage: "analysed", analysis: analysis({ unavailable: true, summary: "这个页面的内容取不到。", verdict: undefined }) }),
+  // Put aside before it was read: no label of "received" or "analysing", so its line 3 is still its address (web#245).
+  item("aside", { title: "Notes on Soil", site: "garden.example", url: "https://garden.example/beds/raised-compost", signal: "not_interested" }),
   item("hike", { title: "周末徒步路线", site: "trails.example", url: "https://trails.example/coast", stage: "analysed", signal: "seen", analysis: analysis({ summary: "全程 11 公里，中段没有补水点。Bring water." }) }),
 ];
 const found = (typed: string) => siftToday(LIST, typed).map((i) => i.id);
@@ -53,13 +55,21 @@ describe("gate 2: what is looked through", () => {
   });
 
   it("the address, whole, where the card shows it in line 3: a word of its path finds the card", () => {
-    // "meet" is not analysed: its line 3 is its address, without the scheme.
-    expect(found("essays")).toEqual(["meet"]);
-    expect(found("no-weekly-meetings")).toEqual(["meet"]);
-    expect(found("longform.example/essays")).toEqual(["meet"]);
-    // "gone" could not be analysed: its line 3 is its address too.
-    expect(found("2291")).toEqual(["gone"]);
-    expect(found("article")).toEqual(["gone"]);
+    // "aside" was put aside before it was read: its line 3 is its address, without the scheme.
+    expect(found("beds")).toEqual(["aside"]);
+    expect(found("raised-compost")).toEqual(["aside"]);
+    expect(found("garden.example/beds")).toEqual(["aside"]);
+  });
+
+  it("a card labelled “received” or “couldn't analyse” shows a sentence about that in line 3, not its address: the path is not looked through (web#281)", () => {
+    // "meet" is received, "gone" could not be analysed.
+    expect(found("essays")).toEqual([]);
+    expect(found("no-weekly-meetings")).toEqual([]);
+    expect(found("2291")).toEqual([]);
+    // The host is still found, by the last line.
+    expect(found("longform.example")).toEqual(["meet"]);
+    // The sentence itself is every such card's, and is not looked through.
+    expect(found("正在处理")).toEqual([]);
   });
 
   it("what the card does not show is not looked through: the scheme, and the path of a card whose line 3 is its summary", () => {
@@ -85,7 +95,7 @@ describe("the title is looked through as the card shows it", () => {
   const en: CardWords = { ...zh, untitled: { link: "A page you saved", text: "A note you saved", image: "An image you saved", file: "A file you saved" } };
   const BARE: Item[] = [
     // The core named it by its host: the card says "你存的网页" in its place.
-    item("host", { title: "shop.example", site: "shop.example", url: "https://shop.example/orders/kettle-return?step=2" }),
+    item("host", { title: "shop.example", site: "shop.example", url: "https://shop.example/orders/kettle-return?step=2", signal: "seen" }),
     // Nothing was fetched: the core's sentence is its title, and the card says the same stand-in.
     item("none", { title: "内容暂不可用", site: "paywall.example", url: "https://paywall.example/a/77", content_unavailable: true }),
     item("own", { title: "网页设计里的留白", site: "design.example", url: "https://design.example/space", stage: "analysed", analysis: analysis() }),
@@ -131,7 +141,7 @@ describe("the title is looked through as the card shows it", () => {
   });
 
   it("while a video is being read the card shows that sentence in line 3, not the address", () => {
-    const video = [item("v", { title: "video.example", site: "video.example", url: "https://video.example/watch/abc123", video_state: "reading" })];
+    const video = [item("v", { title: "video.example", site: "video.example", url: "https://video.example/watch/abc123", video_state: "reading", signal: "seen" })];
     expect(siftToday(video, "abc123", zh)).toEqual([]);
     // A core that reads no videos has no such sentence: the card shows the address.
     expect(siftToday(video, "abc123", { ...zh, video: false })).toEqual(video);
@@ -177,8 +187,8 @@ describe("how a match is decided", () => {
 
 describe("the order is the list's own", () => {
   it("what is sifted keeps its place among the rest", () => {
-    expect(found("example")).toEqual(["llm", "meet", "gone", "hike"]);
-    expect(siftToday([...LIST].reverse(), "example").map((i) => i.id)).toEqual(["hike", "gone", "meet", "llm"]);
+    expect(found("example")).toEqual(["llm", "meet", "gone", "aside", "hike"]);
+    expect(siftToday([...LIST].reverse(), "example").map((i) => i.id)).toEqual(["hike", "aside", "gone", "meet", "llm"]);
   });
 
   it("the list handed in is not changed", () => {

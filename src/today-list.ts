@@ -107,22 +107,31 @@ export const untitledKey = (kind: ItemKind) => `one_untitled_${kind}` as const;
 
 // ---------------------------------------------------------------- line 3: what it is about
 
-/** `summary`: the analysis's; `address`: the link without its scheme; `video`: the video is being read; the rest: one sentence by kind. */
-export type Second = { is: "summary" | "address"; text: string } | { is: "video" } | { is: "open_text" | "open_image" | "open_file" };
+/**
+ * `summary`: the analysis's; `video`: the video is being read; `about_…`: the sentence of a card labelled "received",
+ * "analysing" or "couldn't analyse"; `address`: the link without its scheme; the rest: one sentence by kind.
+ */
+export type Second =
+  | { is: "summary" | "address"; text: string }
+  | { is: "video" }
+  | { is: "about_received" | "about_working" | "about_unreadable" }
+  | { is: "open_text" | "open_image" | "open_file" };
 
 /** The address as line 3 shows it: no scheme, no slash at the end of a bare host. */
 export const addressOf = (url: string) => url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/^([^/?#]+)\/$/, "$1");
 
 /**
- * Line 3. An analysed item: its summary. Otherwise (not analysed, or could not be analysed) the item says what it is: a
- * link its address, so that thirty links without a title are told apart; text, an image and a file a sentence each.
- * While the item's video is being read, the sentence about that. An item labelled "couldn't analyse" follows the same
- * rule as one not analysed, whatever its analysis holds.
+ * Line 3. An analysed item: its summary. While the item's video is being read, the sentence about that. A card whose
+ * label is "received", "analysing" or "couldn't analyse" says one sentence about that state (web#281), whatever its
+ * analysis holds. Any other card without a summary (handled before it was analysed, or an analysis that says nothing)
+ * says what it is, as before (web#245): a link its address, text, an image and a file a sentence each.
  */
-export function secondOf(i: Pick<Item, "kind" | "url" | "analysis" | "video_state" | "content_unavailable">): Second {
+export function secondOf(i: Pick<Item, "kind" | "url" | "analysis" | "video_state" | "content_unavailable" | "signal" | "in_queue" | "working">): Second {
   const summary = i.analysis && !itemUnreadable(i) ? (i.analysis.summary ?? "").trim() : "";
   if (summary) return { is: "summary", text: summary };
   if (i.video_state === "reading") return { is: "video" };
+  const mark = markOf(i);
+  if (mark === "received" || mark === "working" || mark === "unreadable") return { is: `about_${mark}` };
   if (i.kind === "link" && i.url) return { is: "address", text: addressOf(i.url) };
   return { is: i.kind === "image" ? "open_image" : i.kind === "file" ? "open_file" : "open_text" };
 }

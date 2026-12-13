@@ -25,7 +25,7 @@ const WORDS = {
     head: (n: number) => `新的在前 · 共 ${n} 条`,
     mark: { received: "已收到", working: "解读中", analysed: "已解读", unreadable: "没能解读", worth_deep_dive: "值得深挖", good_to_know: "知道就行", skippable: "可以略过", seen: "看过了", not_interested: "不感兴趣", queued: "在深挖队列里" },
     untitled: { link: "你存的网页", text: "你存的文字", image: "你存的图片", file: "你存的文件" },
-    open: { text: "点开看全文", image: "点开看这张图", file: "点开看这个文件" },
+    about: { received: "已收到，正在处理。", working: "已收到，正在解读。", unreadable: "没读出来，你存的东西还在。" },
     video: "正在读视频里的话，读好了会接着解读。",
     justNow: "刚刚", minutes: (n: number) => `${n} 分钟前`, today: /^今天 \d\d:\d\d$/, yesterday: /^昨天 \d\d:\d\d$/, date: /^\d{1,2}月\d{1,2}日$/, dateYear: /^\d{4}年\d{1,2}月\d{1,2}日$/,
     daysLeft: (n: number) => `还剩 ${n} 天`, lastDay: "今天到期",
@@ -35,7 +35,7 @@ const WORDS = {
     head: (n: number) => `Newest first · ${n} item${n === 1 ? "" : "s"}`,
     mark: { received: "Received", working: "Analysing", analysed: "Analysed", unreadable: "Couldn't analyse", worth_deep_dive: "Worth a deep dive", good_to_know: "Good to know", skippable: "Skippable", seen: "Seen", not_interested: "Not interested", queued: "In the deep-dive queue" },
     untitled: { link: "A page you saved", text: "Text you saved", image: "An image you saved", file: "A file you saved" },
-    open: { text: "Open to read it all", image: "Open to see the image", file: "Open to see the file" },
+    about: { received: "Received. Working on it.", working: "Received. Reading it now.", unreadable: "Couldn’t read this one. What you saved is still here." },
     video: "Reading what is said in the video. The analysis follows when it is done.",
     justNow: "just now", minutes: (n: number) => `${n} min ago`, today: /^Today \d\d:\d\d$/, yesterday: /^Yesterday \d\d:\d\d$/, date: /^\d{1,2} [A-Z][a-z]{2}$/, dateYear: /^\d{1,2} [A-Z][a-z]{2} \d{4}$/,
     daysLeft: (n: number) => `${n} day${n === 1 ? "" : "s"} left`, lastDay: "Ends today",
@@ -185,7 +185,7 @@ for (const lang of ["zh", "en"] as const) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     });
 
-    test("the three lines: a title that only stands in for one is said as a notification says it; line 2 is the site (or the days left) and when, the time alone for an item without a site; line 3 is the summary, the address, or one sentence by kind", async ({ page, request }) => {
+    test("the three lines: a title that only stands in for one is said as a notification says it; line 2 is the site (or the days left) and when, the time alone for an item without a site; line 3 is the summary, or the sentence of a card labelled received, analysing or couldn't analyse", async ({ page, request }) => {
       await seed(request, lang, mixed(lang));
       await closeInstallCard(page);
       await signIn(page);
@@ -198,14 +198,12 @@ for (const lang of ["zh", "en"] as const) {
       await expect(card(page, "m_know").locator(".tcard-title")).toHaveText("某手机系统下个月的更新里有什么");
       // Line 3.
       await expect(line(card(page, "m_know"), 3)).toHaveText("主要是界面小改动和两处隐私开关。");
-      await expect(line(card(page, "m_new"), 3)).toHaveText("longform.example/essays/no-weekly-meetings");
-      await expect(line(card(page, "m_work"), 3)).toHaveText("slow.example/long-read");
+      // Received, analysing, couldn't analyse: one sentence each, whatever the kind (web#281). The video being read
+      // keeps the core's own sentence.
+      for (const id of ["m_new", "m_text", "m_image", "m_file"]) await expect(line(card(page, id), 3)).toHaveText(w.about.received);
+      await expect(line(card(page, "m_work"), 3)).toHaveText(w.about.working);
       await expect(line(card(page, "m_video"), 3)).toHaveText(w.video);
-      await expect(line(card(page, "m_text"), 3)).toHaveText(w.open.text);
-      await expect(line(card(page, "m_image"), 3)).toHaveText(w.open.image);
-      await expect(line(card(page, "m_file"), 3)).toHaveText(w.open.file);
-      // Could not be analysed: the address, not the sentence every such card would share.
-      await expect(line(card(page, "m_miss"), 3)).toHaveText("members.example/article/2291");
+      await expect(line(card(page, "m_miss"), 3)).toHaveText(w.about.unreadable);
       // Handled cards keep their summary.
       await expect(line(card(page, "m_seen"), 3)).toHaveText("全程 11 公里，中段没有补水点。");
       // Line 2: the time, then the site (web#281). Text, images and files have no site: the time alone, with no dot after it.
@@ -242,7 +240,7 @@ for (const lang of ["zh", "en"] as const) {
       expect((await page.request.get("/v1/assistants", { headers: await auth(page) }).then((r) => r.text()))).toMatch(/内置助手/);
     });
 
-    test("gate 1: thirty items and not one analysed: every card has its three lines, none is empty, none is larger, every label says received or couldn't analyse, and thirty links without a title are told apart by their address", async ({ page, request }) => {
+    test("gate 1: thirty items and not one analysed: every card has its three lines, none is empty, none is larger, every label says received or couldn't analyse, and line 3 is the sentence of that label", async ({ page, request }) => {
       const items = noneAnalysed();
       await seed(request, lang, items);
       await closeInstallCard(page);
@@ -260,11 +258,12 @@ for (const lang of ["zh", "en"] as const) {
       await expect(list(page).locator('li[data-mark="unreadable"]')).toHaveCount(5);
       await expect(list(page).locator('li[data-mark="received"]')).toHaveCount(25);
       await expect(list(page).locator('li[data-mark="working"], .tlabel-run')).toHaveCount(0);
-      // The five links without a title carry one name and five addresses.
+      // Line 3 goes by the label (web#281): the same sentence on every "received" card, another on every "couldn't
+      // analyse" one. The ten links without a title carry one name; the time and the site on the last line are theirs.
+      await expect(list(page).locator('li[data-mark="received"] .tcard-about')).toHaveText(Array(25).fill(w.about.received));
+      await expect(list(page).locator('li[data-mark="unreadable"] .tcard-about')).toHaveText(Array(5).fill(w.about.unreadable));
       const untitled = list(page).locator("li.today-row").filter({ has: page.locator(".tcard-title", { hasText: new RegExp(`^${w.untitled.link}$`) }) });
       await expect(untitled).toHaveCount(10);
-      const second = await untitled.locator(".tcard-about").allInnerTexts();
-      expect(new Set(second).size).toBe(10);
     });
 
     test("gate 4: an analysis lands and a card is marked: each card changes its label where it stands, the order is the same, and the page was not loaded again", async ({ page, request }) => {
@@ -384,7 +383,7 @@ for (const lang of ["zh", "en"] as const) {
       await expect(line(card(page, "v_none"), 3)).toHaveText("一句概述。");
       await expect(card(page, "v_both")).toHaveAttribute("data-mark", "unreadable");
       await expect(markOf(card(page, "v_both"))).toHaveText(w.mark.unreadable);
-      await expect(line(card(page, "v_both"), 3)).toHaveText("b.example/2");
+      await expect(line(card(page, "v_both"), 3)).toHaveText(w.about.unreadable);
     });
   });
 }

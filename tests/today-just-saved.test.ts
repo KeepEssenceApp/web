@@ -8,7 +8,7 @@ import { zh } from "../src/i18n/zh";
 import { read } from "./helpers";
 
 const PAGE_KEYS = ["today.received_working", "today.received_reading"] as const;
-const CARD_KEYS = ["today.list_n", "today.label.received", "today.label.working", "today.label.analysed", "today.label.unreadable", "today.open_text", "today.open_image", "today.open_file", "today.when.minutes", "today.when.today", "today.when.yesterday"] as const;
+const CARD_KEYS = ["today.list_n", "today.label.received", "today.label.working", "today.label.analysed", "today.label.unreadable", "today.open_text", "today.open_image", "today.open_file", "today.about_received", "today.about_working", "today.about_unreadable", "today.when.minutes", "today.when.today", "today.when.yesterday"] as const;
 
 describe("what was just saved, on Today's cards and on the item's page: the words", () => {
   it("the item page's two sentences are the settled ones in Chinese, and each has an English one", () => {
@@ -20,8 +20,8 @@ describe("what was just saved, on Today's cards and on the item's page: the word
   });
 
   it("the cards' new words are user experience's (web#245), in both languages", () => {
-    expect(CARD_KEYS.map((k) => zh[k])).toEqual(["新的在前 · 共 {n} 条", "已收到", "解读中", "已解读", "没能解读", "点开看全文", "点开看这张图", "点开看这个文件", "{n} 分钟前", "今天 {time}", "昨天 {time}"]);
-    expect(CARD_KEYS.map((k) => en[k])).toEqual(["Newest first · {n} item{s:n}", "Received", "Analysing", "Analysed", "Couldn't analyse", "Open to read it all", "Open to see the image", "Open to see the file", "{n} min ago", "Today {time}", "Yesterday {time}"]);
+    expect(CARD_KEYS.map((k) => zh[k])).toEqual(["新的在前 · 共 {n} 条", "已收到", "解读中", "已解读", "没能解读", "点开看全文", "点开看这张图", "点开看这个文件", "已收到，正在处理。", "已收到，正在解读。", "没读出来，你存的东西还在。", "{n} 分钟前", "今天 {time}", "昨天 {time}"]);
+    expect(CARD_KEYS.map((k) => en[k])).toEqual(["Newest first · {n} item{s:n}", "Received", "Analysing", "Analysed", "Couldn't analyse", "Open to read it all", "Open to see the image", "Open to see the file", "Received. Working on it.", "Received. Reading it now.", "Couldn’t read this one. What you saved is still here.", "{n} min ago", "Today {time}", "Yesterday {time}"]);
     // "Couldn't analyse" is this page's label only: elsewhere the same thing keeps its name (cto's default 5).
     expect(zh["today.unreadable"]).toBe("没读出来");
     expect(en["today.unreadable"]).toBe("Couldn't read");

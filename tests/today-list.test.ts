@@ -146,28 +146,35 @@ describe("line 3: never empty", () => {
     expect(secondOf(item("i", { url: "https://a.example/x", analysis: analysis({ summary: " 比较了三种做法。 " }) }))).toEqual({ is: "summary", text: "比较了三种做法。" });
   });
 
-  it("not analysed: a link its address without the scheme, the rest one sentence by kind", () => {
-    expect(secondOf(item("i", { url: "https://video.example/watch?v=8fK2mQx71&t=42s" }))).toEqual({ is: "address", text: "video.example/watch?v=8fK2mQx71&t=42s" });
-    expect(secondOf(item("i", { kind: "text" }))).toEqual({ is: "open_text" });
-    expect(secondOf(item("i", { kind: "image" }))).toEqual({ is: "open_image" });
-    expect(secondOf(item("i", { kind: "file" }))).toEqual({ is: "open_file" });
-    // A link that came without an address still says something.
-    expect(secondOf(item("i", { kind: "link", url: null }))).toEqual({ is: "open_text" });
+  it("received, analysing, couldn't analyse: one sentence about that state each, whatever the kind (web#281)", () => {
+    expect(secondOf(item("i", { url: "https://video.example/watch?v=8fK2mQx71&t=42s" }))).toEqual({ is: "about_received" });
+    expect(secondOf(item("i", { kind: "image" }))).toEqual({ is: "about_received" });
+    expect(secondOf(item("i", { url: "https://a.example/x", working: true }))).toEqual({ is: "about_working" });
+    expect(secondOf(item("i", { kind: "file", working: true }))).toEqual({ is: "about_working" });
+    const notRead = analysis({ unavailable: true, summary: "没取到内容", verdict: undefined });
+    expect(secondOf(item("i", { url: "https://members.example/article/2291", analysis: notRead }))).toEqual({ is: "about_unreadable" });
+    expect(secondOf(item("i", { kind: "image", analysis: notRead }))).toEqual({ is: "about_unreadable" });
+    // Nothing was fetched and an analysis that says something: the label is "couldn't analyse", and the line follows it.
+    expect(secondOf(item("i", { url: "https://members.example/a", content_unavailable: true, analysis: analysis({ summary: "讲了三件事。" }) }))).toEqual({ is: "about_unreadable" });
   });
 
-  it("could not be analysed: as one not analysed, not the sentence every such card would share", () => {
-    const notRead = analysis({ unavailable: true, summary: "没取到内容", verdict: undefined });
-    expect(secondOf(item("i", { url: "https://members.example/article/2291", analysis: notRead }))).toEqual({ is: "address", text: "members.example/article/2291" });
-    expect(secondOf(item("i", { kind: "image", analysis: notRead }))).toEqual({ is: "open_image" });
-    // Nothing was fetched and an analysis that says something: the label is "couldn't analyse", and the line follows it.
-    expect(secondOf(item("i", { url: "https://members.example/a", content_unavailable: true, analysis: analysis({ summary: "讲了三件事。" }) }))).toEqual({ is: "address", text: "members.example/a" });
-    // An analysis with no summary is not an empty line either.
+  it("any other card without a summary says what it is, as before: a link its address without the scheme, the rest one sentence by kind", () => {
+    // Handled before it was read: the label is what the user did, not "received".
+    expect(secondOf(item("i", { url: "https://video.example/watch?v=8fK2mQx71&t=42s", signal: "seen" }))).toEqual({ is: "address", text: "video.example/watch?v=8fK2mQx71&t=42s" });
+    expect(secondOf(item("i", { kind: "text", signal: "not_interested" }))).toEqual({ is: "open_text" });
+    expect(secondOf(item("i", { kind: "image", in_queue: true }))).toEqual({ is: "open_image" });
+    expect(secondOf(item("i", { kind: "file", signal: "seen" }))).toEqual({ is: "open_file" });
+    // A link that came without an address still says something.
+    expect(secondOf(item("i", { kind: "link", url: null, signal: "seen" }))).toEqual({ is: "open_text" });
+    // Could not be analysed, then handled: the label is the user's, the line is the address.
+    expect(secondOf(item("i", { url: "https://members.example/article/2291", signal: "seen", analysis: analysis({ unavailable: true, summary: "没取到内容", verdict: undefined }) }))).toEqual({ is: "address", text: "members.example/article/2291" });
+    // An analysis with no summary (labelled "analysed") is not an empty line either.
     expect(secondOf(item("i", { url: "https://a.example/x", analysis: analysis({ summary: "" }) }))).toEqual({ is: "address", text: "a.example/x" });
   });
 
   it("while the item's video is being read: the sentence about that, until an analysis says something", () => {
     expect(secondOf(item("i", { url: "https://video.example/1", video_state: "reading" }))).toEqual({ is: "video" });
-    expect(secondOf(item("i", { url: "https://video.example/1", video_state: "recognized" }))).toEqual({ is: "address", text: "video.example/1" });
+    expect(secondOf(item("i", { url: "https://video.example/1", video_state: "recognized" }))).toEqual({ is: "about_received" });
     expect(secondOf(item("i", { url: "https://video.example/1", video_state: "reading", analysis: analysis({ summary: "讲了三件事。" }) }))).toEqual({ is: "summary", text: "讲了三件事。" });
   });
 
