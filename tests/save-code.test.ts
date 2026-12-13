@@ -173,6 +173,47 @@ describe("the save code", () => {
     expect(heldSaveCode()).toBe("kd_C3");
   });
 
+  // Asked for by Ke 复核 reading web#294 (c7671998935): the two looks after a collecting, each with a case of its own.
+  it("the account changed while the grant was being collected: the first account's code is not kept and not given, and the next account's own stays", async () => {
+    // Collecting hangs: the code is made and allowed in the first account's name.
+    let go = () => {};
+    core.poll = () => new Promise((r) => (go = () => r({ status: "approved", grant: { credential: "kd_C1", device: { tier: "save" } } })));
+    const first = saveCode("iPhone").then((code) => code, (err) => err);
+    await vi.waitFor(() => expect(core.calls).toEqual(["new iPhone", "approve C1 save as u1", "poll C1 p1"]));
+    core.user = "u2";
+    core.poll = null;
+    expect(await saveCode("iPhone")).toBe("kd_C2");
+    // The first account's grant arrives after all.
+    go();
+    expect(await first).toMatchObject({ status: 0 });
+    expect(heldSaveCode()).toBe("kd_C2");
+    core.user = "u1";
+    expect(heldSaveCode()).toBeNull();
+  });
+
+  it("the account changed while an earlier code was being collected again: the first account's code is not kept and not given, and the next account's own stays", async () => {
+    // The first try is cut off after the code was allowed: it is left to be collected.
+    core.poll = () => {
+      throw new ApiError(0, "offline", "");
+    };
+    await expect(saveCode("iPhone")).rejects.toMatchObject({ status: 0 });
+    // Pressed again: the same code is collected, and that hangs.
+    let go = () => {};
+    core.poll = () => new Promise((r) => (go = () => r({ status: "approved", grant: { credential: "kd_C1", device: { tier: "save" } } })));
+    const again = saveCode("iPhone").then((code) => code, (err) => err);
+    await vi.waitFor(() => expect(core.calls).toEqual(["new iPhone", "approve C1 save as u1", "poll C1 p1", "poll C1 p1"]));
+    core.user = "u2";
+    core.poll = null;
+    expect(await saveCode("iPhone")).toBe("kd_C2");
+    go();
+    expect(await again).toMatchObject({ status: 0 });
+    // Nothing more was made or allowed in the first account's name after it left.
+    expect(core.calls).toEqual(["new iPhone", "approve C1 save as u1", "poll C1 p1", "poll C1 p1", "new iPhone", "approve C2 save as u2", "poll C2 p2"]);
+    expect(heldSaveCode()).toBe("kd_C2");
+    core.user = "u1";
+    expect(heldSaveCode()).toBeNull();
+  });
+
   it("what was granted is more than saving: it is not a code", async () => {
     core.tier = "manage";
     await expect(saveCode("iPhone")).rejects.toMatchObject({ status: 0 });
