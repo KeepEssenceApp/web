@@ -401,10 +401,17 @@ for (const [width, height] of [[390, 844], [360, 800]] as const) {
   // the two bars as they still are: at 360×800 three whole cards stand on the first screen, at 390×844 four. The head
   // (web#282) and the one floating bar (web#283) give the room back; the line they are held to is theirs (three whole
   // cards at 360×600).
-  const WHOLE = width === 360 ? 3 : 4;
+  // Three at 390×844 too, for now. What these two cases open has an unread daily digest and a last save to tell of:
+  // the row under the title (web#282) and the line about the last save are both above the list. The row is 48 high,
+  // 25 more than the status line it took the place of, and the fourth card ends 17 px under the bar that saves (found
+  // by the nightly run of 2026-12-14, internal-qa#195). KE v2 用户体验 (web#282, c7676153220): the row is not made
+  // lower than can be pressed and nothing else is moved for it; until web#283 three whole cards are enough there with
+  // a row. The PR of web#283 puts the 3 of 390 wide back to 4: its one floating bar is what the four were counted on,
+  // and that PR does not pass without it. With no row under the title it is four today: e2e/web-282.spec.ts holds that.
+  const WHOLE = width === 360 ? 3 : /* 4 again in the PR of web#283 */ 3;
   test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's screen and its touch"));
 
-  test("gate 2, no install card: the first screen holds its whole cards (four, three at 360 wide), with the line about the last save above them, and the first is the one saved last", async ({ page, request }) => {
+  test("gate 2, no install card: the first screen holds its whole cards (three; four again at 390 wide with web#283), with the line about the last save above them, and the first is the one saved last", async ({ page, request }) => {
     await seed(request, "zh", mixed("zh"));
     expect((await request.post("/__test/last-save", { data: { last_save: { result: "saved", kind: "link" }, ago_ms: 2 * MIN } })).ok()).toBe(true);
     await closeInstallCard(page);
