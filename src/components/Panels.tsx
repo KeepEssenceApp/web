@@ -4,6 +4,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { api } from "../api";
 import { markedDay, needsReread, type DigestHistory } from "../digest-days";
 import { listOf } from "../front";
+import { QUEUE_PATH } from "../notes-list";
 import { dayName, monthName, t } from "../i18n";
 import { useLoad, useTodayReading } from "../lib";
 import { go } from "../router";
@@ -112,10 +113,13 @@ export const queueTitle = (e: QueueEntry) => (e.title ?? "").trim() || t("queue.
  * What a queue entry opens beside Notes on a wide screen: its deep read when there is one,
  * otherwise the item itself. Every entry opens something.
  */
-export const queueHref = (e: QueueEntry) => `/notes?${e.report ? "read" : "item"}=${encodeURIComponent(e.item_id)}`;
+export const queueHref = (e: QueueEntry) => `${QUEUE_PATH}?${e.report ? "read" : "item"}=${encodeURIComponent(e.item_id)}`;
 
-/** Notes with nothing open: one sentence, the deep-dive queue in short, and the month. */
-export function NotesRest() {
+/**
+ * Notes with nothing open: one sentence, the deep-dive queue in short, and the month. Beside the queue's own page
+ * (`queue: false`) the queue is not listed a second time.
+ */
+export function NotesRest({ queue: listed = true }: { queue?: boolean }) {
   const tick = useStore(refresh);
   const cal = useLoad(() => api.calendar(), [tick]);
   const queue = useLoad(api.queue, [tick]);
@@ -125,7 +129,7 @@ export function NotesRest() {
     <div class="page panel-rest" data-testid="panel-rest">
       <p class="sentence">{t("notes.pick")}</p>
       <div class="panel-grid">
-        <section aria-label={t("notes.queue")} data-testid="queue-summary">
+        {listed && <section aria-label={t("notes.queue")} data-testid="queue-summary">
           {/* The count is of the rows below, from the same answer; an empty queue has its sentence instead. */}
           <h2 class="label">{entries.length === 0 ? t("notes.queue") : t("rest.queue_n", { n: entries.length })}</h2>
           {entries.length === 0 ? (
@@ -147,7 +151,7 @@ export function NotesRest() {
               ))}
             </ul>
           )}
-        </section>
+        </section>}
         <MonthPanel cal={cal.data} from="notes" />
       </div>
     </div>
@@ -256,7 +260,7 @@ export function DeepReadPanel({ itemId }: { itemId: string }) {
   if (!queue.data) return <div class="page reading"><Loading error={queue.error} /></div>;
   const entry = queue.data.entries.find((e) => e.item_id === itemId);
   const close = (
-    <button class="btn quiet small" type="button" data-testid="panel-close" onClick={() => go("/notes")}>
+    <button class="btn quiet small" type="button" data-testid="panel-close" onClick={() => go(QUEUE_PATH)}>
       {t("common.close")}
     </button>
   );

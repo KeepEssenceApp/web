@@ -19,7 +19,8 @@ import { ItemThreadPage } from "./pages/ItemThreadPage";
 import { StartPage } from "./pages/StartPage";
 import { FeedbackPage } from "./pages/FeedbackPage";
 import { NotePage } from "./pages/NotePage";
-import { NotesPage } from "./pages/NotesPage";
+import { NotesPage, QueuePage } from "./pages/NotesPage";
+import { QUEUE_PATH } from "./notes-list";
 import { SaveOnly, SharePage } from "./pages/SharePage";
 import { SignIn } from "./pages/SignIn";
 import { Today } from "./pages/Today";
@@ -135,6 +136,15 @@ export function App() {
   const page = seg[0] ?? "";
   const query = new URLSearchParams(moveTo ? "" : route.search);
 
+  // The deep-dive queue has a page of its own, `/notes/queue` (web#281). What a queue entry opened used to be an
+  // address of the notes' page (`/notes?read=…`, `/notes?item=…`): such an address, in a page left open, in the
+  // browser's history or in a link someone kept, is drawn as the queue's at once and its address follows.
+  const oldQueue = page === "notes" && !seg[1] && (query.has("read") || query.has("item"));
+  const inQueue = oldQueue || (page === "notes" && seg[1] === "queue" && !seg[2]);
+  useEffect(() => {
+    if (oldQueue) go(`${QUEUE_PATH}${route.search}`, true);
+  }, [oldQueue, route.search]);
+
   let body;
   if (!s.signedIn) body = <SignIn returning={page === "approve" || page === "authorize"} />;
   else if (!s.device || !m) body = <main class="standalone"><Loading error={bootError} /></main>;
@@ -175,18 +185,30 @@ export function App() {
           />
         </Shell>
       );
+    } else if (page === "notes" && inQueue) {
+      // The deep-dive queue on its own page: an entry's deep read, or the item itself when it has none yet, is beside it.
+      const read = query.get("read");
+      const item = read ? null : query.get("item");
+      body = (
+        <Shell current="notes">
+          <Split
+            label={t("panel.note")}
+            at={at}
+            close={QUEUE_PATH}
+            list={<QueuePage beside reading={read ?? item} />}
+            panel={read ? <DeepReadPanel key={read} itemId={read} /> : item ? <ItemPage key={item} id={item} back={QUEUE_PATH} panel /> : <NotesRest queue={false} />}
+          />
+        </Shell>
+      );
     } else if (page === "notes") {
-      const read = seg[1] ? null : query.get("read");
-      // A queue entry with no deep read yet opens as the item itself, still beside Notes.
-      const item = seg[1] || read ? null : query.get("item");
       body = (
         <Shell current="notes">
           <Split
             label={t("panel.note")}
             at={at}
             close="/notes"
-            list={<NotesPage beside selected={seg[1]} reading={read ?? item} />}
-            panel={seg[1] ? <NotePage key={seg[1]} id={seg[1]} panel /> : read ? <DeepReadPanel key={read} itemId={read} /> : item ? <ItemPage key={item} id={item} back="/notes" panel /> : <NotesRest />}
+            list={<NotesPage selected={seg[1]} />}
+            panel={seg[1] ? <NotePage key={seg[1]} id={seg[1]} panel /> : <NotesRest />}
           />
         </Shell>
       );
@@ -206,9 +228,10 @@ export function App() {
     }
   } else if (page === "item" && seg[1]) body = <Shell current="today"><ItemPage key={seg[1]} id={seg[1]} /></Shell>;
   else if (page === "digest") body = <Shell current="digest"><DigestPage day={seg[1] ?? "latest"} /></Shell>;
+  // The same address on a narrow screen: the item as its page, with the queue as the way back.
+  else if (page === "notes" && inQueue && query.get("item")) body = <Shell current="notes"><ItemPage key={query.get("item")!} id={query.get("item")!} back={QUEUE_PATH} /></Shell>;
+  else if (page === "notes" && inQueue) body = <Shell current="notes"><QueuePage /></Shell>;
   else if (page === "notes" && seg[1]) body = <Shell current="notes"><NotePage key={seg[1]} id={seg[1]} /></Shell>;
-  // The same address on a narrow screen: the item as its page, with Notes as the way back.
-  else if (page === "notes" && query.get("item")) body = <Shell current="notes"><ItemPage key={query.get("item")!} id={query.get("item")!} back="/notes" /></Shell>;
   else if (page === "notes") body = <Shell current="notes"><NotesPage /></Shell>;
   else body = <Shell current="today"><Today /></Shell>;
 

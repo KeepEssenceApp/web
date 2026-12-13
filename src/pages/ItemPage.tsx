@@ -10,6 +10,7 @@ import { dateTime, endDay, shared, t } from "../i18n";
 import { leadOfItemNote } from "../note-line";
 import { say, useBusy, useLoad, useWatch } from "../lib";
 import { lifeOf, queueIdleDays } from "../item-life";
+import { QUEUE_PATH } from "../notes-list";
 import { go } from "../router";
 import { canManage, meta, refresh, session } from "../session";
 import { useStore } from "../store";
@@ -445,7 +446,7 @@ function Top({ to, panel }: { to: string; panel: boolean }) {
 function BackLink({ to, panel }: { to: string; panel: boolean }) {
   return (
     <a class="link back" href={to} data-testid={panel ? "panel-close" : undefined} onClick={!panel && to === "/" ? backToToday : undefined}>
-      {panel ? t("common.close") : `‹ ${t(to.startsWith("/digest") ? "nav.digest" : to.startsWith("/notes") ? "nav.notes" : "nav.today")}`}
+      {panel ? t("common.close") : `‹ ${t(to.startsWith("/digest") ? "nav.digest" : to === QUEUE_PATH ? "notes.waiting" : to.startsWith("/notes") ? "nav.notes" : "nav.today")}`}
     </a>
   );
 }
