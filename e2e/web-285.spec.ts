@@ -187,6 +187,27 @@ test.describe("web#285: two columns on a desktop", () => {
     await expect(page.locator("li.today-row[data-handled]")).toHaveCount(3);
   });
 
+  test("\"deep dive\": Escape pressed the moment its question is on the page shuts it (web#326)", async ({ page, request }) => {
+    await start(page, request, { list: items(0) });
+    await expect(current(page)).toHaveAttribute("data-item", "d_new");
+    // One Escape, from inside the page, as soon as the card is there: sooner than a frame, sooner than any hand.
+    await page.evaluate(() => {
+      new MutationObserver((_, watch) => {
+        if (!document.querySelector(".scrim")) return;
+        watch.disconnect();
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        (window as unknown as { web326: boolean }).web326 = true;
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await panel(page).locator('[data-act="deep_dive"]').click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { web326?: boolean }).web326 === true)).toBe(true);
+    await expect(page.locator(".scrim")).toHaveCount(0);
+    // The column is where it was, and takes a press.
+    await expect(current(page)).toHaveAttribute("data-item", "d_new");
+    await panel(page).locator('[data-act="seen"]').click();
+    await expect(current(page)).toHaveAttribute("data-item", "d_two");
+  });
+
   test("an empty list: the column has one quiet sentence, and is not blank", async ({ page, request }) => {
     await start(page, request, { list: [] });
     await expect(page.getByTestId("panel-none")).toHaveText("存进来的东西，点开会在这里看。");
