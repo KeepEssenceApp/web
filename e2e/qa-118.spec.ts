@@ -32,7 +32,8 @@ test("#118: the entry says the built-in assistant already does the analysis and 
   const intro = page.getByTestId("connect-intro");
   await expect(intro).toHaveText("内置助手已经在做解读和每日摘要，不接也能用。要和助手聊着深挖，或要自己的定时助手，才需要接入一个。");
   // Beside the entry: right under the link that opens the connect page, not elsewhere on the page.
-  const link = (await page.getByRole("link", { name: "接入一个助手" }).boundingBox())!;
+  // The link of the section itself: beside a column the sections' list has a row of the same name (web#285).
+  const link = (await page.locator("a.btn").filter({ hasText: "接入一个助手" }).boundingBox())!;
   const note = (await intro.boundingBox())!;
   expect(note.y).toBeGreaterThanOrEqual(link.y + link.height - 1);
   expect(note.y - (link.y + link.height)).toBeLessThan(40);

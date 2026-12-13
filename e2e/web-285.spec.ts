@@ -1,5 +1,6 @@
 // web#285: the two columns of a desktop. The list is in a column of its own width against the rail; the column
-// beside it shows the item that is open: the one the address names, the newest with none named. After "seen" or
+// beside it shows the item that is open: the one the address names; with none named, the newest that has a reading
+// and was not dealt with (the newest, with none such). After "seen" or
 // "not interested" it moves on to the next item not dealt with; with none left it says today is done. The up and down
 // keys change the item without the list having been pressed, and do not fill the browser's history.
 // Chromium with a desktop's viewport and the fake core: no real screen was looked at. Synthetic data only.
@@ -170,7 +171,11 @@ test.describe("web#285: two columns on a desktop", () => {
     // Deep dive: its question comes up, and the column has not moved.
     await panel(page).locator('[data-act="deep_dive"]').click();
     await expect(page.locator(".scrim")).toBeVisible();
+    // The question has the keyboard before a key is pressed: it listens for Escape from the moment it takes it, and a
+    // key pressed in the instant between its being drawn and that is nobody's (this case timed out on that).
+    await expect(page.locator(".scrim [role=dialog]")).toBeFocused();
     await page.keyboard.press("Escape");
+    await expect(page.locator(".scrim")).toHaveCount(0);
     await expect(current(page)).toHaveAttribute("data-item", "d_new");
     for (const id of ["d_new", "d_two", "d_three"]) {
       await expect(current(page)).toHaveAttribute("data-item", id);
@@ -214,22 +219,22 @@ test.describe("web#285: two columns on a desktop", () => {
     await shot(page, "empty-zh-1280");
   });
 
-  test("the window made narrower than 1100 and wide again: the item that was open is open again, by the card and by the keys alike", async ({ page, request }) => {
+  test("the window made narrower than 1024 and wide again: the item that was open is open again, by the card and by the keys alike (narrower, it is the one slid in over the list)", async ({ page, request }) => {
     await start(page, request);
     await card(page, "d_three").locator("a.tcard").click();
     await expect(current(page)).toHaveAttribute("data-item", "d_three");
     await page.setViewportSize({ width: 1000, height: 860 });
     await expect(page.getByTestId("panel")).toHaveCount(0);
-    await expect(page.locator('[data-open-item="d_three"]')).toBeVisible();
+    await expect(page.getByTestId("slide").locator('[data-open-item="d_three"]')).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 860 });
     await expect(current(page)).toHaveAttribute("data-item", "d_three");
     await expect(panel(page).locator("h1")).toContainText("第三条");
     // Reached with the keys.
     await page.keyboard.press("ArrowUp");
     await expect(current(page)).toHaveAttribute("data-item", "d_two");
-    await page.setViewportSize({ width: 1099, height: 860 });
-    await expect(page.locator('[data-open-item="d_two"]')).toBeVisible();
-    await page.setViewportSize({ width: 1100, height: 860 });
+    await page.setViewportSize({ width: 1023, height: 860 });
+    await expect(page.getByTestId("slide").locator('[data-open-item="d_two"]')).toBeVisible();
+    await page.setViewportSize({ width: 1024, height: 860 });
     await expect(current(page)).toHaveAttribute("data-item", "d_two");
     await expect(card(page, "d_two")).toBeInViewport({ ratio: 1 });
   });
@@ -274,6 +279,96 @@ test.describe("web#285: two columns on a desktop", () => {
     expect((await side.locator("dd").last().textContent())!.trim().length).toBeGreaterThan(0);
     await expect(panel(page).locator("section.read dt")).toHaveText(["内容概述", "要点"]);
     await expect(page.getByTestId("item-meta")).toHaveCount(0);
+  });
+
+  // Looked at on 1.47.0 afterwards (web#325, comment 7679023171): from 1680 wide the row of buttons stood in the middle
+  // of the column, under the reading, and went up 57 px when "seen" was pressed.
+  for (const size of [{ width: 1680, height: 1050 }, { width: 1728, height: 1117 }, { width: 1920, height: 1080 }]) {
+    test(`at ${size.width} by ${size.height}, with the narrow column, the foot of a short item ends at the bottom of the window, and "seen" pressed twice leaves the "seen" button where it was to the pixel`, async ({ page, request }) => {
+      // Readings of three lengths, none of them as tall as the window.
+      const list = [
+        { id: "s_one", title: "第一条：短的", url: "https://one.example/1", age_ms: 2 * MIN, analysis: { verdict: "good_to_know", summary: "一句。", points: ["一条要点。"] } },
+        { id: "s_two", title: "第二条：长一些的", url: "https://two.example/2", age_ms: 3 * HOUR, analysis: { verdict: "worth_deep_dive", summary: "第二条的概述，写得长一些：".repeat(6), points: Array.from({ length: 5 }, (_, n) => `要点 ${n + 1}：${"说得细一点。".repeat(4)}`) } },
+        { id: "s_three", title: "第三条：不长不短", url: "https://three.example/3", age_ms: 5 * HOUR, analysis: an("skippable", 3) },
+        { id: "s_four", title: "第四条", url: "https://four.example/4", age_ms: 7 * HOUR, analysis: an("good_to_know", 4) },
+      ];
+      await start(page, request, { size, list });
+      await expect(current(page)).toHaveAttribute("data-item", "s_one");
+      await expect(page.getByTestId("item-aside")).toBeVisible();
+      const foot = page.getByTestId("panel-foot");
+      const seen = panel(page).locator('[data-act="seen"]');
+      const bottom = async () => {
+        const b = (await foot.boundingBox())!;
+        return b.y + b.height;
+      };
+      const at = async () => {
+        const b = (await seen.boundingBox())!;
+        return [b.x, b.y, b.width, b.height];
+      };
+      expect(await bottom()).toBe(size.height);
+      // The reading is short: it ends well above the foot, which is not under it but at the bottom.
+      const read = (await panel(page).locator("section.read").boundingBox())!;
+      expect((await foot.boundingBox())!.y - (read.y + read.height)).toBeGreaterThan(200);
+      const first = await at();
+      await shot(page, `foot-${size.width}-1`);
+      for (const next of ["s_two", "s_three"]) {
+        await seen.click();
+        await expect(current(page)).toHaveAttribute("data-item", next);
+        await expect(panel(page).locator(`[data-open-item="${next}"] section.read`)).toBeVisible();
+        expect(await bottom()).toBe(size.height);
+        expect(await at()).toEqual(first);
+        await shot(page, `foot-${size.width}-${next}`);
+      }
+      // The narrow column is still beside the reading, at its top.
+      const [side, head] = [(await page.getByTestId("item-aside").boundingBox())!, (await panel(page).locator(".item-head").boundingBox())!];
+      expect(Math.round(side.y)).toBe(Math.round(head.y));
+    });
+  }
+
+  test("with no item named, the newest one that has a reading and was not dealt with is open, not one that is still being worked on, could not be read or was dealt with; the address is left as it is and the keys go on from that card", async ({ page, request }) => {
+    const list: Record<string, unknown>[] = [
+      { id: "w_new", title: "刚存的，还在处理", url: "https://new.example/1", age_ms: 1 * MIN, analysis: null, working: true },
+      { id: "w_unread", title: "读不了的", url: "https://unread.example/2", age_ms: 20 * MIN, analysis: { unavailable: true } },
+      { id: "w_seen", title: "看过了的", url: "https://seen.example/3", age_ms: 1 * HOUR, analysis: an("good_to_know", 3), signal: "seen" },
+      { id: "w_read", title: "有解读、还没处理的", url: "https://read.example/4", age_ms: 2 * HOUR, analysis: an("worth_deep_dive", 4) },
+      { id: "w_older", title: "更早的一条", url: "https://older.example/5", age_ms: 4 * HOUR, analysis: an("good_to_know", 5) },
+    ];
+    await start(page, request, { list });
+    await expect(current(page)).toHaveAttribute("data-item", "w_read");
+    await expect(current(page)).toHaveCount(1);
+    await expect(panel(page).locator("h1")).toContainText("有解读、还没处理的");
+    // A reading, and the three actions under it.
+    await expect(panel(page).locator("section.read")).toBeVisible();
+    await expect(panel(page).locator('[data-act="seen"]')).toBeVisible();
+    expect(await here(page)).toBe("/");
+    await shot(page, "default-zh-1280");
+    // The reading of the newest one arrives while this one is being read: this one stays.
+    list[0] = { ...list[0], analysis: an("good_to_know", 1), working: false };
+    expect((await request.post("/__test/today-items", { data: { items: list } })).ok()).toBe(true);
+    // (The list asks again when the page comes to the front; the 15 seconds between two asks are not waited for.)
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(card(page, "w_new")).toContainText("第 1 条的概述");
+    await expect(current(page)).toHaveAttribute("data-item", "w_read");
+    await expect(panel(page).locator("h1")).toContainText("有解读、还没处理的");
+    // The keys go on from the open card.
+    await page.keyboard.press("ArrowDown");
+    await expect(current(page)).toHaveAttribute("data-item", "w_older");
+    // Opened anew, the newest one has a reading now and is the one.
+    await page.goto("/");
+    await expect(current(page)).toHaveAttribute("data-item", "w_new");
+  });
+
+  test("with no item that has a reading and was not dealt with, the newest one is open as before", async ({ page, request }) => {
+    const list = [
+      { id: "w_new", title: "刚存的，还在处理", url: "https://new.example/1", age_ms: 1 * MIN, analysis: null, working: true },
+      { id: "w_seen", title: "看过了的", url: "https://seen.example/3", age_ms: 1 * HOUR, analysis: an("good_to_know", 3), signal: "seen" },
+    ];
+    await start(page, request, { list });
+    await expect(current(page)).toHaveAttribute("data-item", "w_new");
+    expect(await here(page)).toBe("/");
+    // The keys go on from it.
+    await page.keyboard.press("ArrowDown");
+    await expect(current(page)).toHaveAttribute("data-item", "w_seen");
   });
 
   test("in English at 1100 wide the row of buttons is on one line and uncut, with the conversation's way in said short", async ({ page, request }) => {

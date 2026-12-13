@@ -15,14 +15,11 @@ test("W4: quick find, the line to the deep-dive queue, notes newest first, the m
   // The notes are under the names of their groups; the queue itself is not on this page.
   await expect(page.locator(".note-group > h2.label").first()).toHaveText(/^(本周|更早)$/);
   await expect(page.locator(".page.notes .queue-row")).toHaveCount(0);
-  // The calendar card is not on the page on a narrow screen (web#281); on a wide one (from 1100 px) it is
-  // in the panel beside the list (QA #17).
-  if (isMobile) await expect(page.locator(".month-card")).toHaveCount(0);
-  else {
-    const list = (await page.locator(".note-groups").boundingBox())!;
-    const card = (await page.locator(".month-card").boundingBox())!;
-    expect(card.x).toBeGreaterThanOrEqual(list.x + list.width);
-  }
+  // The calendar card is not on the page (web#281). On a wide screen (from 1024 px) the column beside the list has
+  // the newest note open (web#285), not the month it had with nothing open (QA #17): that is still what the column
+  // shows when there is no note, and beside the deep-dive queue.
+  await expect(page.locator(".month-card")).toHaveCount(0);
+  if (!isMobile) await expect(page.getByTestId("panel").locator('article[data-note="n1"]')).toBeVisible();
 
   // Notes newest first.
   const hrefs = await page.locator("li.note-item a.tcard").evaluateAll((els) => els.map((e) => e.getAttribute("href")));
@@ -130,12 +127,13 @@ test("W4: a note opens as a readable page with download and share", async ({ pag
 test("W4: the month opens the large month, from the panel beside the notes or, on a phone, at its address; paging; a day opens its digest", async ({ page, isMobile }) => {
   await signIn(page, "/notes");
   await expect(page.locator("li.note-item")).toHaveCount(4);
-  // A phone's notes have no month card any more (web#281): the large month is opened at its address. In the panel of
-  // a wide screen (QA #24) the month's four numbers stand beside the dots, and the card opens the month.
-  if (isMobile) {
-    await expect(page.locator(".month-card")).toHaveCount(0);
-    await page.goto("/calendar");
-  } else {
+  // A phone's notes have no month card any more (web#281): the large month is opened at its address. On a wide screen
+  // the column beside the notes has a note open (web#285); the month's card (QA #24: its four numbers beside the dots,
+  // and it opens the month) is in the column beside the deep-dive queue, with nothing of the queue open.
+  await expect(page.locator(".month-card")).toHaveCount(0);
+  if (isMobile) await page.goto("/calendar");
+  else {
+    await page.getByTestId("notes-queue-row").click();
     await expect(page.locator(".month-card").getByTestId("month-counts").locator(".stat-label")).toHaveText(["存入", "每日摘要", "读了的摘要", "笔记"]);
     await page.locator(".month-card").click();
   }

@@ -15,6 +15,16 @@ const box = async (l: Locator) => (await l.boundingBox())!;
 /** The rows of the list that open beside it, in the order they are shown. */
 const rows = (page: Page) =>
   list(page).locator("[data-open]").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent !== null).map((e) => e.getAttribute("data-open")));
+/**
+ * The item the column opens when the address names none (web#285, as set on web#325): the newest card that has a
+ * reading and was not dealt with; the newest card, with none such.
+ */
+const opensUnasked = (page: Page) =>
+  page.locator(".page.today li.today-row").evaluateAll((els) => {
+    const cards = els as HTMLElement[];
+    const read = (c: HTMLElement) => !c.hasAttribute("data-handled") && !["received", "working", "unreadable"].includes(c.dataset.mark ?? "");
+    return (cards.find(read) ?? cards[0]).dataset.item!;
+  });
 const colour = (l: Locator, prop: string) => l.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
 /** One card of Today's one list (web#245), and the link it is: the link carries the address it opens and the selection. */
 const row = (page: Page, id: string) => page.locator(`.page.today li.today-row[data-item="${id}"]`);
@@ -36,9 +46,12 @@ test.describe("QA #17 at 1440 × 900", () => {
     expect(await colour(list(page), "border-right-width")).toBe("1px");
     expect(await colour(list(page), "border-right-style")).toBe("solid");
 
-    // No item named in the address: the newest one is open beside the list, and its card is the marked one (web#285).
+    // No item named in the address: the newest one with a reading that was not dealt with is open beside the list,
+    // not the one saved a moment ago that nobody has read yet, and its card is the marked one (web#285, web#325).
     // The counts and the month that stood here are gone: the status line and the month in the list's head say them.
-    const newest = ((await rows(page))[0] as string).split("/").pop()!;
+    const newest = await opensUnasked(page);
+    expect(newest).not.toBe(((await rows(page))[0] as string).split("/").pop()!);
+    await expect(panel(page).locator(".actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
     await expect(panel(page).locator("[data-open-item]")).toHaveAttribute("data-open-item", newest);
     await expect(list(page).locator('[aria-current="true"]')).toHaveCount(1);
     await expect(link(page, newest)).toHaveAttribute("aria-current", "true");
@@ -119,12 +132,12 @@ test.describe("QA #17 at 1440 × 900", () => {
     expect(await rows(page)).toEqual(order);
     await link(page, "it_know").click();
     await expect(panel(page).getByTestId("item-state")).toContainText("看过了");
-    // Deleting the open item: its card is gone, and the column opens the newest item, as with no item named.
+    // Deleting the open item: its card is gone, and the column opens what it opens with no item named.
     await panel(page).getByRole("button", { name: "删除" }).click();
     await panel(page).locator(".confirm").getByRole("button", { name: "删除" }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(row(page, "it_know")).toHaveCount(0);
-    await expect(panel(page).locator("[data-open-item]")).toHaveAttribute("data-open-item", (order[0] as string).split("/").pop()!);
+    await expect(panel(page).locator("[data-open-item]")).toHaveAttribute("data-open-item", await opensUnasked(page));
   });
 
   test.describe("with a finger on the list (a wide touch screen)", () => {
@@ -252,13 +265,14 @@ test.describe("QA #17 at 1440 × 900", () => {
     expect(await path(page)).toMatch(new RegExp(`^/digest/${days[2]}\\?item=d3_w1$`));
   });
 
-  test("QA #17: Notes — the opened note or a queue entry's deep read shows beside the list; with nothing open, one sentence and the month card", async ({ page }) => {
+  test("QA #17: Notes — the opened note or a queue entry's deep read shows beside the list; with no note named, the newest one (web#285); beside the queue with nothing open, one sentence and the month card", async ({ page }) => {
     await signIn(page, "/notes");
-    await expect(panel(page).getByTestId("panel-rest").locator(".sentence:not([aria-busy])")).toHaveText("打开一篇笔记或一份精读，在这里看。");
-    await expect(panel(page).locator(".month-card").getByTestId("month-counts").locator(".stat-label")).toHaveText(["存入", "每日摘要", "读了的摘要", "笔记"]);
-    // The month card is in the panel only.
-    await expect(page.locator(".month-card")).toHaveCount(1);
-    await expect(list(page).locator(".month-card")).toHaveCount(0);
+    // Since web#285 the column beside the notes is never without a note while there is one: the newest is open, its
+    // card marked, and the address is left as it is. The sentence and the month card stand beside the queue (below).
+    await expect(panel(page).locator(".note-title")).toHaveText("一份活只归一个人：认领、租约、重放");
+    await expect(list(page).locator('li.note-item a.tcard[href="/notes/n1"]')).toHaveAttribute("aria-current", "true");
+    expect(await path(page)).toBe("/notes");
+    await expect(page.locator(".month-card")).toHaveCount(0);
 
     // A note opens in the panel; the list stays.
     const row = list(page).locator('li.note-item a.tcard[href="/notes/n2"]');
@@ -298,16 +312,21 @@ test.describe("QA #17 at 1440 × 900", () => {
     await expect(page).toHaveURL(/\/notes\/n3$/);
     await page.goForward();
     await page.goForward();
-    // Close leads to the queue, with the sentence and the month beside it.
+    // Close leads to the queue, with the sentence and the month beside it, and the month card nowhere else.
     await panel(page).getByTestId("panel-close").click();
     expect(await path(page)).toBe("/notes/queue");
-    await expect(panel(page).getByTestId("panel-rest")).toBeVisible();
+    await expect(panel(page).getByTestId("panel-rest").locator(".sentence:not([aria-busy])")).toHaveText("打开一篇笔记或一份精读，在这里看。");
+    await expect(panel(page).locator(".month-card").getByTestId("month-counts").locator(".stat-label")).toHaveText(["存入", "每日摘要", "读了的摘要", "笔记"]);
+    await expect(page.locator(".month-card")).toHaveCount(1);
+    await expect(list(page).locator(".month-card")).toHaveCount(0);
   });
 
   test("QA #17: Assistants — the sections are the list, the section's content is in the panel", async ({ page }) => {
     await signIn(page, "/assistants");
-    const tabs = list(page).locator(".tabs a");
-    await expect(tabs).toHaveText(["助手", "规则", "设备", "我的月历", "通知", "账户"]);
+    // Since web#285 the list is rows of a card (not the tab bar on its side): the sections, "Connect an assistant"
+    // among them, and under them the account's rows.
+    const tabs = list(page).locator(".set-list a");
+    await expect(tabs).toHaveText(["助手", "接入一个助手", "规则", "设备", "我的月历", "通知", "reader@example.com", "开始用", "反馈"]);
     // One under the other, in the list column.
     const boxes = await tabs.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: Math.round(r.x), y: Math.round(r.y) })));
     expect(new Set(boxes.map((b) => b.x)).size).toBe(1);
@@ -316,18 +335,20 @@ test.describe("QA #17 at 1440 × 900", () => {
     await expect(panel(page).locator("[data-assistant]")).toHaveCount(3);
     await expect(list(page).locator("[data-assistant]")).toHaveCount(0);
 
-    await tabs.nth(1).click();
+    await tabs.nth(2).click();
     await expect(page).toHaveURL(/\/assistants\/rules$/);
     await expect(panel(page).locator('[data-section="rules"] textarea')).toBeVisible();
-    await expect(tabs.nth(1)).toHaveAttribute("aria-current", "page");
+    await expect(tabs.nth(2)).toHaveAttribute("aria-current", "page");
     await page.reload();
     await expect(panel(page).locator('[data-section="rules"]')).toBeVisible();
     // The keys move between sections.
-    await list(page).locator(".tabs a").nth(1).focus();
+    await tabs.nth(2).focus();
     await page.keyboard.press("ArrowDown");
     await expect(page).toHaveURL(/\/assistants\/devices$/);
     await expect(panel(page).locator('[data-section="devices"]')).toBeVisible();
     await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await expect(page).toHaveURL(/\/assistants\/connect$/);
     await page.keyboard.press("ArrowUp");
     await expect(page).toHaveURL(/\/assistants$/);
   });
@@ -365,7 +386,7 @@ test.describe("QA #17 at 1000 × 800", () => {
   test.use({ viewport: { width: 1000, height: 800 } });
   test.skip(({ isMobile }) => isMobile, "the phone layout has its own tests");
 
-  test("QA #17: below 1100 px nothing changes — one column, and a click opens the item as its own page", async ({ page }) => {
+  test("QA #17: below 1024 px there is one column; an item of Today slides in over it from the right (web#285), and the other pages are as they were", async ({ page }) => {
     await signIn(page);
     await expect(page.getByTestId("inbox-open")).toBeVisible();
     await expect(page.getByTestId("panel")).toHaveCount(0);
@@ -377,12 +398,14 @@ test.describe("QA #17 at 1000 × 800", () => {
 
     await link(page, "it_worth").click();
     await expect(page).toHaveURL(/\/item\/it_worth$/);
-    await expect(page.locator(".item-title")).toContainText("租约与认领");
-    // The item is the page: Today's list is gone, and a link leads back to it.
-    await expect(page.locator(".savebar")).toHaveCount(0);
-    await expect(page.locator("a.back")).toHaveText("‹ 今天");
-    await page.locator("a.back").click();
+    // Since web#285 the item is over Today, slid in from the right, and Today is still under it; "Close" leads back.
+    const slide = page.getByTestId("slide");
+    await expect(slide.locator(".item-title")).toContainText("租约与认领");
+    await expect(page.locator(".savebar")).toHaveCount(1);
+    await expect(slide.locator("a.back")).toHaveText("关闭");
+    await slide.locator("a.back").click();
     await expect(page).toHaveURL(/\/$/);
+    await expect(slide).toHaveCount(0);
     // web#245: "a click beside the title does not open anything here" was checked at this place. On Today the whole
     // card is the link now, at every width, so there is no "beside the title" left on it to press; the daily digest's
     // line of the rest, further down, is still only a line here.

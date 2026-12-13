@@ -472,10 +472,16 @@ for (const lang of ["zh", "en"] as Lang[]) {
       }
     });
 
-    test(`web#190: ${name} on a computer is as it was — at 1280 px the sections are a list, one under the other, at 800 px a row, and each has the shape the rules before gave it`, async ({ page }, info) => {
+    test(`web#190: ${name} on a computer is as it was — at 800 px the sections are a row, with the shape the rules before gave it; at 1280 px they are not the tab bar any more (web#285)`, async ({ page }, info) => {
       test.skip(info.project.name !== "desktop", "the computer");
       await signIn(page, "/assistants");
-      for (const [width, kind] of [[1280, "list"], [800, "row"]] as [number, Kind][]) {
+      // Since web#285 the sections beside a column are not the tab bar on its side: they are rows of a card, with
+      // rules of their own (`.set-list`; e2e/web-285-stage2.spec.ts). The bar is the row of one column, as it was.
+      await page.setViewportSize({ width: 1280, height: 860 });
+      await page.goto("/assistants");
+      await expect(page.locator("nav.set-list")).toHaveCount(2);
+      await expect(page.locator("nav.tabs")).toHaveCount(0);
+      for (const [width, kind] of [[800, "row"]] as [number, Kind][]) {
         await page.setViewportSize({ width, height: 860 });
         for (const p of PAGES) {
           await page.goto(p.path);

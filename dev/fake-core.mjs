@@ -263,6 +263,8 @@ function seed(opts = {}) {
   note("n2", 4, "评审意见的写法", "评审意见写给要改的人看，不是写给自己看。\n\n## 三条\n\n- 说**哪里**，引用原句。\n- 说**为什么**，一句话。\n- 说**怎么改**，给一个可以直接用的版本。\n\n> 一条意见如果对方看完不知道下一步做什么，就等于没写。", [{ title: "把评审意见写成可以执行的句子", url: "https://read.example.com/d4_w1" }], "d4_w1");
   note("n3", 12, "向量检索的边界", "向量检索擅长「意思相近」，不擅长「一字不差」。\n\n## 什么时候不用它\n\n- 找编号、人名、报错原文：用关键词。\n- 数据不到一万条：直接全扫，`cosine` 算一遍也很快。\n\n## 什么时候用\n\n问题和答案的用词不一样的时候。", [{ title: "十分钟看懂向量检索", url: "https://video.example.com/watch/vec-10min" }], null);
   note("n4", 31, "设计文档的开头只回答三个问题", "开头不写背景，写这三句：\n\n1. 要解决什么。\n2. **不**解决什么。\n3. 怎么算做完。\n\n背景放到后面，给需要的人看。", [{ title: "写好一份设计文档的开头", url: null }], null);
+  // `no_notes`: an account that has kept no note yet (the queue and everything else as seeded).
+  if (opts.no_notes) S.notes = [];
 
   // Days further back: some saved, some empty.
   for (let n = 6; n <= 75; n++) { const k = (n * 7) % 5; if (k) S.saved.set(dayN(n), k + 2); }
@@ -1088,6 +1090,8 @@ on("POST", "/v1/oauth/requests/:id/decision", "manage", (c) => {
 });
 
 // ---------------------------------------------------------------- test hooks
+// The account's notes are taken away, the rest as it is: beside the notes a wide screen then has nothing open (web#285).
+on("POST", "/__test/no-notes", null, () => { S.notes = []; return [200, { ok: true }]; });
 on("POST", "/__test/reset", null, (c) => { seed(c.body ?? {}); DELETED = null; return [200, { ok: true }]; });
 // An item with a video (#103), made or changed: `state` is its `video_state`, `recognized_text` what was recognized, `body` the author's words.
 // `stage: "analysed"` gives it an analysis. Without an `item_id` a new item is made (a Xiaohongshu note, just saved).

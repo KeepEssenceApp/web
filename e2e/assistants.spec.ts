@@ -11,7 +11,9 @@ test("W5: the assistant list, who does which step, and the status bar opens it",
     await page.locator("a.status-press").click();
     await expect(page).toHaveURL(/\/assistants$/);
   } else await page.goto("/assistants");
-  await expect(page.locator(".tabs a")).toHaveText(["助手", "规则", "设备", "我的月历", "通知", "账户"]);
+  // A phone has the tab bar; beside a column the sections are rows of a card, with the account's rows under it (web#285).
+  if (isMobile) await expect(page.locator(".tabs a")).toHaveText(["助手", "规则", "设备", "我的月历", "通知", "账户"]);
+  else await expect(page.locator(".set-list a")).toHaveText(["助手", "接入一个助手", "规则", "设备", "我的月历", "通知", "reader@example.com", "开始用", "反馈"]);
   await expect(page.locator("[data-assistant]")).toHaveCount(3);
   await expect(page.locator('[data-assistant="as_builtin"]')).toContainText("内置助手");
   await expect(page.locator('[data-assistant="as_adu"]')).toContainText("定时型");
@@ -44,7 +46,7 @@ test("W5: the assistant list, who does which step, and the status bar opens it",
 test("W5: connect an assistant shows the address and the steps for each product", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await signIn(page, "/assistants");
-  await page.getByRole("link", { name: "接入一个助手" }).click();
+  await page.getByRole("link", { name: "接入一个助手" }).first().click();
   const address = page.getByTestId("connect-address");
   await expect(address).toHaveText(/\/mcp$/);
   await page.locator(".connect").getByRole("button", { name: "复制" }).first().click();

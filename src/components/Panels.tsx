@@ -2,6 +2,7 @@
 // note, or when nothing is open.
 import { useEffect, useRef } from "preact/hooks";
 import { api } from "../api";
+import { digestBeside } from "../desk";
 import { markedDay, needsReread, type DigestHistory } from "../digest-days";
 import { QUEUE_PATH } from "../notes-list";
 import { dayName, monthName, t } from "../i18n";
@@ -14,7 +15,8 @@ import type { Calendar, QueueEntry } from "../types";
 import { calendarHref, type CalendarFrom } from "../calendar-link";
 import { rowUnreadable } from "../unreadable";
 import { CalendarCounts, CalendarDots } from "./CalendarDots";
-import { Loading, State, Stats, Unreadable, type DotKind } from "./ui";
+import { usePanelFoot } from "./Split";
+import { Loading, Said, State, Stats, Unreadable, type DotKind } from "./ui";
 
 /**
  * The card opens the month. Pressed on one of its days, it opens the month with that day
@@ -145,7 +147,7 @@ export function NotesRest({ queue: listed = true }: { queue?: boolean }) {
  * was read) or has it read or unread the other way, the history is read once more, so that the open row
  * is there, marked, and the counts are of the same history the page is from.
  */
-export function DigestDates({ day }: { day: string }) {
+export function DigestDates({ day, inner = false }: { day: string; inner?: boolean }) {
   const tick = useStore(refresh);
   const shown = useStore(openDigest);
   // `at`: the refresh this answer was asked for.
@@ -164,11 +166,11 @@ export function DigestDates({ day }: { day: string }) {
     tried.current = key;
     list.reload();
   }, [answer, shown, tick]);
-  if (!answer) return <div class="page"><Loading error={list.error} /></div>;
+  if (!answer) return inner ? <Loading error={list.error} /> : <div class="page"><Loading error={list.error} /></div>;
   const days = answer.days;
   const open = markedDay(day, shown, days);
   return (
-    <div class="page panel-rest" data-testid="panel-rest">
+    <div class={inner ? "stack panel-rest" : "page panel-rest"} data-testid="panel-rest">
       {days.length > 0 && (
         <Stats
           testid="digest-counts"
@@ -197,6 +199,56 @@ export function DigestDates({ day }: { day: string }) {
           </ul>
         )}
       </section>
+    </div>
+  );
+}
+
+/**
+ * The column beside a daily digest with no line of it open (web#285): the day's summary whole and the question to
+ * sleep on, and at the foot of the column "Read. Good night". Under the question, the digests there are by date, as
+ * they stood in this column before. A day with no digest has the dates alone: the list beside it says why.
+ */
+export function DigestBeside({ day }: { day: string }) {
+  // The digest is the one the list beside this column has read: nothing is read a second time here.
+  const shown = useStore(digestBeside);
+  usePanelFoot(true);
+  const d = shown?.digest;
+  const busy = shown?.busy ? "read" : null;
+  const markRead = () => shown?.read();
+  return (
+    <div class="page reading beside digest-beside" data-testid="digest-beside" data-day={d?.day}>
+      <article class="stack loose">
+        {d && (
+          <>
+            <header class="stack tight">
+              <p class="quiet small" data-testid="beside-header">{t("digest.header", { saved: d.counts?.saved ?? d.worth.length + d.rest.length, worth: d.counts?.worth ?? d.worth.length })}</p>
+              <h1 class="item-title">{t("digest.title_day", { day: dayName(d.day) })}</h1>
+            </header>
+            <p class="digest-summary" data-testid="beside-summary">{d.summary}</p>
+            <section class="stack tight" data-part="question">
+              <h2 class="label">{t("digest.question")}</h2>
+              <p class="digest-question">{d.question}</p>
+            </section>
+          </>
+        )}
+        <DigestDates day={day} inner />
+        <div class="panel-foot" data-testid="panel-foot">
+          <Said at="panel" />
+          {d && (
+            <div class="panel-row">
+              <div class="actions">
+                {d.read ? (
+                  <State dot="solid"><span data-testid="digest-read-done">{t("digest.read_done")}</span></State>
+                ) : (
+                  <button class="btn" type="button" disabled={busy === "read"} aria-busy={busy === "read"} onClick={markRead}>
+                    {t("digest.read")}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </article>
     </div>
   );
 }
