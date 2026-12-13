@@ -81,6 +81,9 @@ async function start(page: Page, request: Parameters<typeof reset>[0], what: Boa
 const LINK = "https://mp.example.org/s/MMAOkaBWHBrWBwxGsF4GXQ?from=share#top";
 const TEXT = "明天上午十点开会，带上合同。";
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+const IPAD = "Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+/** An iPod touch: it has the system's Paste too, and is neither of the two the sentence can name. */
+const IPOD = "Mozilla/5.0 (iPod touch; CPU iPhone OS 15_8 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.6 Mobile/15E148 Safari/604.1";
 
 // ---------------------------------------------------------------- the row
 
@@ -606,6 +609,32 @@ test.describe("an iPhone", () => {
   });
 });
 
+// KE v2 用户体验 (web#318 c7677262456): on an iPad the sentence says iPad; where it cannot be told which of the two it
+// is, neither is named and the half that names one is left out.
+for (const [device, userAgent, inChinese, inEnglish] of [
+  ["an iPad", IPAD, "再点一下旁边的「粘贴」，就存进来了。iPad 每次都要你点这一下。", "Tap “Paste” next to it and it’s saved. iPad asks for this tap every time."],
+  ["an iPod touch, which is neither", IPOD, "再点一下旁边的「粘贴」，就存进来了。", "Tap “Paste” next to it and it’s saved."],
+] as const) {
+  test.describe(device, () => {
+    test.use({ userAgent });
+    test("the sentence about the system's Paste", async ({ page, request }) => {
+      await start(page, request, { text: LINK, pending: true });
+      await plus(page).click();
+      await expect(page.locator(".said.waiting")).toHaveText(inChinese);
+      await page.evaluate(() => (window as unknown as { __board: { release: () => void } }).__board.release());
+      await expect(said(page).locator("> span").first()).toHaveText("已存入：链接 mp.example.org");
+    });
+    test.describe("in English", () => {
+      test.use({ locale: "en-US" });
+      test("the sentence about the system's Paste", async ({ page, request }) => {
+        await start(page, request, { text: LINK, pending: true });
+        await plus(page).click();
+        await expect(page.locator(".said.waiting")).toHaveText(inEnglish);
+      });
+    });
+  });
+}
+
 // ---------------------------------------------------------------- a phone turned on its side
 
 test.describe("a phone turned on its side crosses the width where the row gives way to the wide screen's bar", () => {
@@ -682,6 +711,45 @@ test.describe("a phone turned on its side crosses the width where the row gives 
     await expect(plus(page)).toBeVisible();
     await page.waitForTimeout(300);
     await expect(sheet(page)).toHaveCount(0);
+  });
+});
+
+// ---------------------------------------------------------------- Getting started
+// KE v2 用户体验 (web#318 c7677262456): the first step spoke of the two buttons at the foot of Today, which a phone no
+// longer has. On a phone it speaks of the "+"; a wide screen's sentence is as it was.
+const START_STEP = (page: Page) => page.getByTestId("start").locator(".start-steps > li").first().locator("p");
+
+test("Getting started's first step speaks of the + on a phone, and of the two buttons on a wide screen", async ({ page, request }) => {
+  await start(page, request);
+  await page.goto("/start");
+  await expect(START_STEP(page)).toHaveText("复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，点「+」后选「写一段」。");
+  // The same page made wide: the bar with its two buttons is what is there, and the sentence is the one it had.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(START_STEP(page)).toContainText("点「今天」底部的「从剪贴板存入」");
+  await expect(START_STEP(page)).not.toContainText("「+」");
+  // Back at a phone's width, the word in quotes is the button's own: with nothing to save, the + offers it.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await plus(page).click();
+  await expect(write(page)).toHaveText("写一段");
+});
+
+test("on an account that has saved nothing, Today shows that step with the same words", async ({ page, request }) => {
+  await reset(request, { empty: true });
+  await board(page);
+  await signIn(page);
+  await expect(page.getByTestId("start")).toBeVisible();
+  await expect(START_STEP(page)).toHaveText("复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，点「+」后选「写一段」。");
+});
+
+test.describe("in English", () => {
+  test.use({ locale: "en-US" });
+  test("Getting started's first step on a phone", async ({ page, request }) => {
+    await start(page, request);
+    await page.goto("/start");
+    await expect(START_STEP(page)).toHaveText("Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, tap “+” and choose “Write something”.");
+    // The words in quotes are the button's own.
+    await plus(page).click();
+    await expect(write(page)).toHaveText("Write something");
   });
 });
 

@@ -1,9 +1,11 @@
 import { PageHead } from "../components/Shell";
 import { t, type Key } from "../i18n";
+import { PHONE, useMedia } from "../lib";
 import { canManage } from "../session";
 
-const STEPS: { title: Key; body: Key }[] = [
-  { title: "start.save", body: "start.save_body" },
+/** `phone`: what the step says where the screen is a phone's (web#283: one "+" at the foot, no two buttons). */
+const STEPS: { title: Key; body: Key; phone?: Key }[] = [
+  { title: "start.save", body: "start.save_body", phone: "start.save_body_phone" },
   { title: "start.wait", body: "start.wait_body" },
   { title: "start.act", body: "start.act_body" },
   { title: "start.digest", body: "start.digest_body" },
@@ -21,6 +23,7 @@ const WAYS: { title: Key; body: Key; href?: string; link?: Key }[] = [
  * never saved anything (`inline`), and always reachable as a page of its own.
  */
 export function Start({ inline = false }: { inline?: boolean }) {
+  const phone = useMedia(PHONE);
   return (
     <div class="start stack loose" data-testid="start">
       {inline && <h2>{t("start.title")}</h2>}
@@ -31,7 +34,7 @@ export function Start({ inline = false }: { inline?: boolean }) {
             <span class="start-n" aria-hidden="true">{i + 1}</span>
             <div class="stack tight">
               <h3>{t(s.title)}</h3>
-              <p class="quiet">{t(s.body)}</p>
+              <p class="quiet">{t(phone && s.phone ? s.phone : s.body)}</p>
             </div>
           </li>
         ))}

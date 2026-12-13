@@ -346,7 +346,10 @@ describe("the sentences, as they were ruled (web#283, 用户体验 12-14; core#1
     ["saved.undo", "撤销", "Undo"],
     ["saved.write", "另写一段", "Write something"],
     ["inbox.write", "写一段", "Write something"],
-    ["saved.paste_wait", "再点一下旁边的「粘贴」，就存进来了。iPhone 每次都要你点这一下。", "Tap “Paste” next to it and it’s saved. iPhone asks for this tap every time."],
+    ["saved.paste_wait", "再点一下旁边的「粘贴」，就存进来了。{device} 每次都要你点这一下。", "Tap “Paste” next to it and it’s saved. {device} asks for this tap every time."],
+    ["saved.paste_wait_plain", "再点一下旁边的「粘贴」，就存进来了。", "Tap “Paste” next to it and it’s saved."],
+    // Getting started's first step on a phone (用户体验, web#318 c7677262456): the wide screen's sentence is as it was.
+    ["start.save_body_phone", "复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，点「+」后选「写一段」。", "Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, tap “+” and choose “Write something”."],
     ["undo.fresh", "已撤销，这一条删掉了，还没被读过。", "Undone. It’s deleted, and nothing had read it yet."],
     ["undo.late", "已撤销，这一条删掉了。它存进来超过 10 秒，可能已经被读过。", "Undone. It’s deleted. It was in for more than 10 seconds, so it may already have been read."],
     ["undo.failed", "没撤销成，这一条还在。再点一次，或到「今天」里删掉它。", "Couldn’t undo. It’s still there. Try again, or delete it from Today."],
@@ -354,6 +357,33 @@ describe("the sentences, as they were ruled (web#283, 用户体验 12-14; core#1
   it.each(RULED)("%s", (key, inChinese, inEnglish) => {
     expect((zh as Record<string, string>)[key]).toBe(inChinese);
     expect((en as Record<string, string>)[key]).toBe(inEnglish);
+  });
+
+  // 用户体验, web#318 c7677262456: an iPad is called an iPad; where it cannot be told which it is, no device is named.
+  it("the sentence about the system's Paste names the device it is on, and none where that is not known", async () => {
+    const { iosDevice } = await import("../src/install-entry");
+    const { t, setLang } = await import("../src/i18n");
+    const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+    const IPAD = "Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+    // An iPad that asks for the desktop site says it is a Mac; a Mac has no touch points.
+    const AS_MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15";
+    const IPOD = "Mozilla/5.0 (iPod touch; CPU iPhone OS 15_8 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.6 Mobile/15E148 Safari/604.1";
+    expect(iosDevice(IPHONE, 5)).toBe("iPhone");
+    expect(iosDevice(IPAD, 5)).toBe("iPad");
+    expect(iosDevice(AS_MAC, 5)).toBe("iPad");
+    expect(iosDevice(AS_MAC, 0)).toBeNull();
+    // An iPod touch says "iPhone OS" of its system, and is not an iPhone: no device is named.
+    expect(iosDevice(IPOD, 5)).toBeNull();
+    expect(iosDevice("Mozilla/5.0 (Linux; Android 14; Pixel 7)", 5)).toBeNull();
+    expect(t("saved.paste_wait", { device: "iPad" })).toBe("再点一下旁边的「粘贴」，就存进来了。iPad 每次都要你点这一下。");
+    expect(t("saved.paste_wait", { device: "iPhone" })).toBe("再点一下旁边的「粘贴」，就存进来了。iPhone 每次都要你点这一下。");
+    setLang("en");
+    expect(t("saved.paste_wait", { device: "iPad" })).toBe("Tap “Paste” next to it and it’s saved. iPad asks for this tap every time.");
+    expect(t("saved.paste_wait", { device: "iPhone" })).toBe("Tap “Paste” next to it and it’s saved. iPhone asks for this tap every time.");
+    for (const words of [zh, en] as Record<string, string>[]) {
+      expect(words["saved.paste_wait"].match(/\{(\w+)\}/g)).toEqual(["{device}"]);
+      expect(words["saved.paste_wait_plain"]).not.toMatch(/\{|iPhone|iPad/);
+    }
   });
 
   it("the notice of a save shows a host or a length, never a place for the words themselves", () => {

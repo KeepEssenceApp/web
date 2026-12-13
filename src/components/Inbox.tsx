@@ -3,7 +3,7 @@ import { useRoute } from "../router";
 import { shared, t } from "../i18n";
 import { looksSecret, notice, PHONE, renotice, said, say, useMedia, useVisualViewport, viewportVars } from "../lib";
 import { combine, HOLD_MS, imageLongEdge, PICKER_ACCEPT, saveFile, saveText, undoSaved, type Outcome } from "../save";
-import { platformOf } from "../install-entry";
+import { iosDevice, platformOf } from "../install-entry";
 import { canManage, meta, sessionTurn } from "../session";
 import { createStore, useStore } from "../store";
 
@@ -276,8 +276,10 @@ export function Inbox({ dock = false, pair = dock }: { dock?: boolean; pair?: bo
     // shows no "Paste" and needs no sentence.
     const iphone = dock && platformOf(navigator.userAgent, navigator.maxTouchPoints) === "iphone";
     if (iphone) {
+      // The sentence names the device this is, an iPhone or an iPad; where that cannot be told it names neither.
+      const device = iosDevice(navigator.userAgent, navigator.maxTouchPoints);
       pasteTimer.current = window.setTimeout(() => {
-        if (live()) pasteNote.current = notice({ text: t("saved.paste_wait"), waiting: true }, null);
+        if (live()) pasteNote.current = notice({ text: device ? t("saved.paste_wait", { device }) : t("saved.paste_wait_plain"), waiting: true }, null);
       }, 200);
     }
     let body = "";
