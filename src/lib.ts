@@ -458,6 +458,7 @@ export function downloadBlob(filename: string, blob: Blob) {
  * Null where the browser has no visual viewport: the sheet then keeps its CSS place.
  */
 export interface Viewport {
+  top: number;
   bottom: number;
   height: number;
   left: number;
@@ -476,12 +477,13 @@ export function useVisualViewport(on: boolean): Viewport | null {
       frame = 0;
       const root = document.documentElement;
       const next = {
+        top: Math.max(0, Math.round(vv.offsetTop)),
         bottom: Math.max(0, Math.round(root.clientHeight - vv.height - vv.offsetTop)),
         height: Math.max(160, Math.round(vv.height - 12)),
         left: Math.max(0, Math.round(vv.offsetLeft)),
         width: Math.round(vv.width),
       };
-      setV((p) => (p && p.bottom === next.bottom && p.height === next.height && p.left === next.left && p.width === next.width ? p : next));
+      setV((p) => (p && p.top === next.top && p.bottom === next.bottom && p.height === next.height && p.left === next.left && p.width === next.width ? p : next));
     };
     // One read a frame: the events come in bursts while the keyboard slides.
     const schedule = () => {
@@ -498,6 +500,10 @@ export function useVisualViewport(on: boolean): Viewport | null {
   }, [on]);
   return v;
 }
+
+/** The visible part of the screen, handed to the style sheet: where a layer pinned to it stands (the top input layer, web#280). */
+export const viewportVars = (v: Viewport | null): Record<string, string> =>
+  v ? { "--vv-top": `${v.top}px`, "--vv-bottom": `${v.bottom}px`, "--vv-height": `${v.height}px`, "--vv-left": `${v.left}px`, "--vv-width": `${v.width}px` } : {};
 
 /**
  * A part of the page that is drawn again only when what it is given changes (each thing compared as it is, not looked

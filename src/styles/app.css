@@ -685,14 +685,17 @@ a.cal-day:hover { border-color: var(--ke-text); }
 .sheet.wide { width: min(640px, 100%); }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .sheet-head h2 { font-size: var(--ke-size-item); overflow-wrap: anywhere; }
-/* The handle of a bottom sheet: phones only. */
-.sheet-handle { display: none; width: 40px; height: 5px; margin: 0 auto -4px; border-radius: var(--ke-radius-control); background: var(--ke-text-3); opacity: 0.35; }
+/* The handle of a layer: phones only. On a bottom card it is on top and is a button (pressed, the card closes): the
+   bar is drawn in the middle of a 44px strip. On the top input layer it is at the bottom and is only drawn. */
+.sheet-handle { display: none; flex: none; width: 100%; height: 20px; padding: 0; border: 0; background: none; cursor: default; }
+.sheet-handle::before { content: ""; display: block; width: 36px; height: 5px; margin: 0 auto; border-radius: var(--ke-radius-control); background: var(--ke-text-3); opacity: 0.35; }
+button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cursor: pointer; }
 
 /* The one sentence about what just happened: at the top, where the eye already is, and never over
    what has to be pressed (that is at the bottom). Quiet card, no solid fill. */
 .said {
   position: fixed;
-  top: calc(12px + env(safe-area-inset-top));
+  top: calc(8px + env(safe-area-inset-top));
   left: 0;
   right: 0;
   margin-inline: auto;
@@ -704,18 +707,28 @@ a.cal-day:hover { border-color: var(--ke-text); }
   max-width: min(520px, calc(100% - 32px));
   padding: 12px 18px;
   border: 1px solid var(--ke-line);
-  border-radius: var(--ke-radius-card);
-  background: var(--ke-card);
+  border-radius: var(--ke-radius);
+  background: var(--ke-raised);
   color: var(--ke-text);
   font-size: var(--ke-size-secondary);
-  box-shadow: 0 8px 28px color-mix(in srgb, var(--ke-black) 14%, transparent);
+  box-shadow: var(--ke-shadow);
   overflow-wrap: anywhere;
-  animation: ke-notice 0.2s ease-out;
+  animation: ke-drop 240ms ease-out;
 }
 .said .link { color: var(--ke-text); text-decoration-color: currentColor; font-weight: 600; white-space: nowrap; }
-.said.bad { border-color: var(--ke-danger); color: var(--ke-danger); }
+/* Something went wrong: a red "!" and red words. The frame is every notice's. */
+.said.bad { color: var(--ke-danger); }
 .said.bad .link { color: var(--ke-danger); }
-@keyframes ke-notice { from { opacity: 0; translate: 0 -10px; } }
+.said.bad::before { content: "!"; flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--ke-danger); color: var(--ke-on-solid); font-size: 12px; line-height: 16px; font-weight: 700; text-align: center; }
+/* Standing in the page (the right-hand column of the two-column desktop, web#285): as wide as what is around it,
+   one line, the words at the left and the way back at the right; it fades in and does not slide. */
+.said[data-at="panel"] { position: static; width: auto; max-width: none; margin: 0; justify-content: space-between; box-shadow: none; animation: ke-fade 160ms ease-out; }
+.said[data-at="panel"] > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* web#280: a layer or a notice comes in over 240ms, from the edge it belongs to: a bottom card up, the top input
+   layer and a notice down. With "reduce motion" on, all of them fade in over 160ms and nothing slides. */
+@keyframes ke-drop { from { translate: 0 calc(-100% - 16px); } }
+@keyframes ke-rise { from { translate: 0 calc(100% + 16px); } }
+@keyframes ke-fade { from { opacity: 0; } }
 
 /* ---------------------------------------------------------------- pages outside the shell */
 .standalone { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 32px 16px; }
@@ -787,34 +800,61 @@ a.cal-day:hover { border-color: var(--ke-text); }
   .digest-day, .note-title { font-size: var(--ke-size-title); }
   input[type="text"], input[type="email"], textarea, select { font-size: 16px; }
   html { --nav-h: 64px; }
-  /* The box to type into is a bottom sheet. Its place follows the visual viewport (the keyboard, a pinch zoom), set by
-     Compose from visualViewport: it sits above the keyboard, and the button that saves stays in view. */
-  .compose {
-    left: var(--vv-left, 0px);
-    bottom: var(--vv-bottom, 0px);
-    width: var(--vv-width, 100%);
-    max-width: 100%;
-    max-height: var(--vv-height, 88dvh);
-    padding: 12px 20px calc(16px + env(safe-area-inset-bottom));
-    border-width: 1px 0 0;
-    border-radius: var(--ke-radius-sheet) var(--ke-radius-sheet) 0 0;
-    animation: ke-sheet 0.2s ease-out;
+  /* web#280, the two layers of a phone.
+     What is typed into (the box that saves, a form): a layer that comes down from the top and stays there. Its place
+     follows the visible part of the screen (the keyboard, a pinch zoom), read from visualViewport by the component:
+     it starts at the top of it and is never higher than it, so the keyboard comes up under the layer, the box and the
+     button that saves stay in view, and the page behind does not move. What does not fit scrolls inside it. */
+  .toplayer, .sheet.toplayer, .sheet.wide.toplayer {
+    position: fixed;
+    z-index: 51;
+    left: calc(var(--vv-left, 0px) + 8px);
+    top: calc(var(--vv-top, 0px) + 8px + env(safe-area-inset-top));
+    bottom: auto;
+    width: calc(var(--vv-width, 100vw) - 16px);
+    max-width: none;
+    max-height: calc(var(--vv-height, 100dvh) - 8px - env(safe-area-inset-top));
+    padding: 12px 16px 0;
+    gap: 12px;
+    background: var(--ke-raised);
+    border: 1px solid var(--ke-line);
+    border-radius: var(--ke-radius-sheet);
+    box-shadow: var(--ke-shadow);
+    transform-origin: 50% 0;
+    animation: ke-drop 240ms ease-out;
   }
-  .compose .sheet-handle { display: block; }
-  .scrim { align-items: flex-end; padding: 0; }
+  .toplayer .sheet-handle { display: block; margin-top: -4px; }
+  .toplayer .sheet-head { min-height: var(--ke-control-height); }
+  /* "Close" at the head of the layer is words alone, as high as anything that is pressed. */
+  .toplayer .sheet-head .btn { min-height: var(--ke-control-height); padding-inline: 8px; margin-right: -8px; border-color: transparent; background: none; color: var(--ke-text); font-weight: 600; }
+  /* The box stands in the layer itself, with no grey group around it. */
+  .toplayer .compose-box { padding: 0; background: none; }
+  .toplayer .inbox-result:empty { display: none; }
+  /* What is not typed into (a confirmation, details, a choice): a card that comes up from the bottom, clear of the
+     screen's edges, its handle on top and its title in the middle. */
+  .scrim { align-items: flex-end; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
   .sheet, .sheet.wide {
     width: 100%;
-    max-height: 88dvh;
-    border-radius: var(--ke-radius-sheet) var(--ke-radius-sheet) 0 0;
-    border-width: 1px 0 0;
-    padding: 12px 20px calc(20px + env(safe-area-inset-bottom));
+    max-height: calc(88dvh - 16px);
+    padding: 0 16px 20px;
+    background: var(--ke-raised);
+    border-radius: var(--ke-radius-sheet);
+    box-shadow: var(--ke-shadow);
+    animation: ke-rise 240ms ease-out;
   }
   .sheet-handle { display: block; }
+  .sheet:not(.toplayer) .sheet-head { justify-content: center; text-align: center; }
+  .sheet:not(.toplayer) .sheet-close { display: none; }
+  /* A notice is as wide as the screen allows; what is pressed in it goes to the right, on a line of its own when the
+     words are long. */
+  .said { width: calc(100% - 16px); max-width: none; flex-wrap: wrap; row-gap: 4px; }
+  .said > .link { margin-left: auto; }
   .cal-large { --cell: 32px; --gap: 10px; --dot: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .swipe-top, .switch-knob, .about-row > summary::before { transition: none; }
-  .said, .compose { animation: none; }
+  /* web#280: nothing slides; a layer or a notice fades in over 160ms. */
+  .said, .compose, .sheet, .toplayer, .sheet.toplayer { animation: ke-fade 160ms ease-out; }
 }
 
 /* ---------------------------------------------------------------- waiting on the core

@@ -67,8 +67,10 @@ async function call(path: string, o: Opts = {}, signal?: AbortSignal): Promise<R
   } catch {
     /* not JSON */
   }
-  // A credential the core no longer knows: this device is signed out.
-  if (res.status === 401 && cred && !o.anonymous && !o.bearer) dropSession();
+  // A credential the core no longer knows: this device is signed out. Only when it is still the credential this device
+  // holds: a request sent under an earlier account that answers after another has signed in fails on its own and leaves
+  // the session alone (web#299).
+  if (res.status === 401 && cred && !o.anonymous && !o.bearer && credential() === cred) dropSession();
   throw new ApiError(res.status, code, message, stated);
 }
 
