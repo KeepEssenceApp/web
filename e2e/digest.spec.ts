@@ -17,7 +17,7 @@ test("W3: opens on the latest; four parts in order; unread dot; Read. Good night
   // Worth a deep dive: cards with the three actions. The rest: collapsed title lines.
   const worth = page.locator('[data-part="worth"] .card');
   await expect(worth).toHaveCount(2);
-  await expect(worth.first().locator(".actions button")).toHaveText(["深挖", "不感兴趣", "看过了"]);
+  await expect(worth.first().locator(".actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
   await expect(page.locator('[data-part="rest"] details')).not.toHaveAttribute("open", "");
   await expect(page.locator(".rest-line").first()).toBeHidden();
   // Plain text: no images, no tags.

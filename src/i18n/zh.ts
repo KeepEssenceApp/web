@@ -154,6 +154,8 @@ export const zh = {
   "kind.image": "图片",
   "kind.file": "文件",
 
+  "sheet.full": "看关键事实、原文和对话 ›",
+  "action.open_page": "打开原网页",
   "field.summary": "内容概述",
   "field.key_fact": "关键事实",
   "field.points": "要点",

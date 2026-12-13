@@ -448,7 +448,7 @@ test.describe("web#245 on a phone, 390×844", () => {
     expect(tops[0]).toBeLessThan(tops[1]);
   });
 
-  test("gate 7: the whole card is pressed, wherever the finger lands on it, and opens the item's page, where the three actions are", async ({ page, request }) => {
+  test("gate 7: the whole card is pressed, wherever the finger lands on it, and opens the item, where the three actions are", async ({ page, request }) => {
     await seed(request, "zh", mixed("zh"));
     await closeInstallCard(page);
     await signIn(page);
@@ -465,8 +465,14 @@ test.describe("web#245 on a phone, 390×844", () => {
     expect(hit.all).toBe(true);
     // Pressed at its far right end, on the label.
     await markOf(card(page, "m_know")).tap();
+    // web#284: on a phone the item comes up as a sheet over the list, with the three actions in it; its last row
+    // leads on to the item's page, where they are too.
+    await expect(page).toHaveURL(/\/\?item=m_know$/);
+    const sheet = page.getByTestId("item-sheet");
+    for (const name of ["不感兴趣", "看过了", "深挖"]) await expect(sheet.getByRole("button", { name, exact: true })).toBeVisible();
+    await page.getByTestId("item-sheet-full").tap();
     await expect(page).toHaveURL(/\/item\/m_know$/);
-    for (const name of ["深挖", "不感兴趣", "看过了"]) await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+    for (const name of ["不感兴趣", "看过了", "深挖"]) await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
   });
 
   test("a swipe is as before on a card with an analysis nobody handled: left is not interested, right is the deep-dive queue; the card stays where it is and only its label changes, and the sentence names no group", async ({ page, request }) => {

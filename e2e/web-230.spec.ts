@@ -9,7 +9,7 @@
 //
 // Not covered here: a real phone, and Safari's swipe back from the left edge (web#230 keeps those for the devices).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { FAKE, reset, signIn, pressCard } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-list and last-save hooks");
 
@@ -66,7 +66,7 @@ async function bring(page: Page, id: string, top = 200) {
 }
 /** The card is pressed; the item's own page is what is on the screen: Today is not drawn. */
 async function openItem(page: Page, id: string) {
-  await page.locator(`${at(id)} a.tcard`).click();
+  await pressCard(page, page.locator(`${at(id)} a.tcard`));
   await expect(page).toHaveURL(new RegExp(`/item/${id}$`));
   await expect(page.locator(".page.today")).toHaveCount(0);
 }

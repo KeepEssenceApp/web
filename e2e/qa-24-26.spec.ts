@@ -214,7 +214,7 @@ for (const [width, height] of [
       await expect(digest).toHaveAttribute("data-day", yesterday);
       await expect(digest.getByTestId("digest-header")).toHaveText("这份每日摘要里有 8 条。2 条值得深挖的还没处理。");
       await expect(digest.locator('[data-part="worth"] .card')).toHaveCount(2);
-      await expect(digest.locator(".card").first().locator(".actions button")).toHaveText(["深挖", "不感兴趣", "看过了"]);
+      await expect(digest.locator(".card").first().locator(".actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
       await expect(digest.locator('[data-part="question"]')).toContainText("如果只能留下今天读到的一句话");
       await expectFrame(page, width);
       await expectFilled(page, "article[data-day] > *");
@@ -653,7 +653,7 @@ test.describe("QA #26: an analysis that lands shows without a reload", () => {
     await page.clock.fastForward(11000);
     await expect(item.locator(".summary")).toHaveText(SUMMARY);
     await expect(item).not.toContainText("还没解读");
-    await expect(item.locator(".actions button")).toHaveText(["深挖", "不感兴趣", "看过了"]);
+    await expect(item.locator(".actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
     // The same page: not reloaded, the delete question still open, still scrolled down.
     expect(await page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed)).toBe(true);
     await expect(item.locator(".confirm")).toBeVisible();

@@ -10,7 +10,7 @@
 // Synthetic data only: the fake core's `/__test/today-items` makes the list, a save "from elsewhere" is a POST made with
 // the page's own credential, and `/__test/analyse` does what an assistant does.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, swipe } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, swipe, pressCard } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-items and analyse hooks");
 
@@ -635,7 +635,7 @@ test.describe("web#247 on a phone, 390×844: an item opened and come back from (
     }), y);
     const top = await row(page, "s_week").evaluate((el) => el.getBoundingClientRect().top);
     await stamp(page);
-    await row(page, "s_week").locator("a.tcard").click();
+    await pressCard(page, row(page, "s_week").locator("a.tcard"));
     await expect(page).toHaveURL(/\/item\/s_week$/);
     await expect(page.locator(".page.today")).toHaveCount(0);
     return top;
@@ -920,7 +920,9 @@ test.describe("web#247: a finger dragged while the keyboard is up puts the keybo
       await page.waitForTimeout(300);
       await asSifted(page);
       await row(page, "s_eink").locator("a.tcard").tap();
-      await expect(page).toHaveURL(/\/item\/s_eink$/);
+      // On a phone the card brings the item's sheet up over the list (web#284).
+      await expect(page).toHaveURL(/\/\?item=s_eink$/);
+      await expect(page.getByTestId("item-sheet")).toBeVisible();
     });
 
     // Ke 复核's finding on this fix's first head (web#259 c7561240530): the hold on the click outlived the finger it
@@ -935,7 +937,9 @@ test.describe("web#247: a finger dragged while the keyboard is up puts the keybo
       const card = row(page, "s_eink").locator("a.tcard");
       await lift();
       await card.tap();
-      await expect(page).toHaveURL(/\/item\/s_eink$/);
+      // On a phone the card brings the item's sheet up over the list (web#284).
+      await expect(page).toHaveURL(/\/\?item=s_eink$/);
+      await expect(page.getByTestId("item-sheet")).toBeVisible();
       // And the card the finger dragged on was not opened on the way.
       await page.goBack();
       await asSifted(page);
@@ -986,7 +990,7 @@ test.describe("web#247: a finger dragged while the keyboard is up puts the keybo
       // The one that can stop the page is gone with the finger; the watch for that finger's click goes a moment later.
       await expect.poll(async () => (await touchListeners(page)).filter((l) => l.startsWith("touchmove"))).toEqual([]);
       await expect.poll(() => touchListeners(page)).toEqual([]);
-      await row(page, "s_eink").locator("a.tcard").tap();
+      await pressCard(page, row(page, "s_eink").locator("a.tcard"), "tap");
       await expect(page).toHaveURL(/\/item\/s_eink$/);
       expect(await touchListeners(page)).toEqual([]);
     });
@@ -1045,7 +1049,9 @@ test.describe("web#247: a finger dragged while the keyboard is up puts the keybo
       await sifted(page, request);
       await keyboardUp(page);
       await row(page, "s_eink").locator("a.tcard").tap();
-      await expect(page).toHaveURL(/\/item\/s_eink$/);
+      // On a phone the card brings the item's sheet up over the list (web#284).
+      await expect(page).toHaveURL(/\/\?item=s_eink$/);
+      await expect(page.getByTestId("item-sheet")).toBeVisible();
       await page.goBack();
       await expect(box(page)).toHaveValue("example");
       await expect(shown(page)).toHaveCount(11);
