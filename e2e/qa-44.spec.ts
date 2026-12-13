@@ -7,7 +7,8 @@ import { noSavesToday } from "./today-empty";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 
-const NOTHING = /今天还没有存入|Nothing saved today yet/;
+// On a phone the sentence is another one since web#283 (it speaks of the bottom row's "+"); in English both begin alike.
+const NOTHING = /今天还没有存入|今天还没存东西|Nothing saved today yet/;
 const IN_DIGEST = /每日摘要已经出了|daily digest is written/;
 
 /** Every text the empty-list sentences take, from the first paint on: nothing may ever say "nothing saved" wrongly. */
@@ -71,7 +72,7 @@ test("QA #44: items and status finish first, the calendar is still pending, then
   expect(texts.some((x) => x.startsWith("today-empty-pending"))).toBe(true);
 });
 
-test("QA #44: a calendar that answered and says no digest: 'nothing saved today yet' is shown, and only after the answer", async ({ page, request }) => {
+test("QA #44: a calendar that answered and says no digest: 'nothing saved today yet' is shown, and only after the answer", async ({ page, request, isMobile }) => {
   await signIn(page);
   await emptyTodayList(page, request);
   // The day's count is not lowered by deleting, and with saves counted today the sentence is another one (web#66):
@@ -86,7 +87,12 @@ test("QA #44: a calendar that answered and says no digest: 'nothing saved today 
   await expect(page.getByTestId("today-empty-pending")).toBeVisible();
   await expect(page.getByTestId("today-empty")).toHaveCount(0);
   calendar.release();
-  await expect(page.getByTestId("today-empty")).toHaveText(/今天还没有存入。点底部的「从剪贴板存入」，或点旁边的圆形按钮输入。|Nothing saved today yet\. Press “Save from clipboard”/);
+  // A wide screen names the two controls at the foot of Today. A phone has neither (web#283) and names the bottom row's "+".
+  await expect(page.getByTestId("today-empty")).toHaveText(
+    isMobile
+      ? /今天还没存东西。复制一个链接或一段话，再点下面的「\+」，就存进来了。|Nothing saved today yet\. Copy a link or some text, then tap “\+” below/
+      : /今天还没有存入。点底部的「从剪贴板存入」，或点旁边的圆形按钮输入。|Nothing saved today yet\. Press “Save from clipboard”/,
+  );
   await expect(page.getByTestId("today-empty-pending")).toHaveCount(0);
   await expect(page.getByTestId("today-empty-unknown")).toHaveCount(0);
   // The sentence came once the calendar had answered, not before.

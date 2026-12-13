@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { InstallSection } from "../components/InstallEntry";
 import { ConnectButton, NotOnYet, offSentences, settingsSentence, useTurnOn } from "../components/NotifyStrip";
-import { PageHead, TroubleMark } from "../components/Shell";
+import { PageFoot, PageHead, TroubleMark } from "../components/Shell";
 import { Split, opens } from "../components/Split";
 import { StorageUsed } from "../components/StorageUsed";
 import { Loading, State, Switch } from "../components/ui";
@@ -99,6 +99,8 @@ export function AssistantsPage({ section, wide = false }: { section: Section; wi
     <div class="page assistants">
       {head}
       {content}
+      {/* A phone has no rail: the account's line and the two quiet links are at the foot of the settings (web#283). */}
+      <PageFoot place="settings" />
     </div>
   );
 }

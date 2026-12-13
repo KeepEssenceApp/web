@@ -55,10 +55,12 @@ export function TodayLine() {
 }
 
 /**
- * The row. While the sentence and the words that lead on fit on one line, those words follow the sentence; when they
- * do not, they have a line of their own, at the right. Which of the two it is cannot be said in the style sheet (it
- * depends on the words and the width), so it is measured: with the words laid out after the sentence, are they still
- * on the sentence's first line? Measured again whenever the row's width or its words change.
+ * The row. The words that lead on follow the sentence, on the line the sentence ends on, be that its first or a later
+ * one; when they do not fit there, they go to the next line as a whole, at the right (web#282 c7679023497: a sentence
+ * of two lines used to send them to a third, whatever room its second line had left). Which of the two it is cannot
+ * be said in the style sheet (it depends on the words and the width), so it is measured: with the words laid out
+ * after the sentence, are they still on the line the sentence ends on? Measured again whenever the row's width or
+ * its words change.
  */
 function Row({ kind, href, text, go }: { kind: "trouble" | "digest"; href: string | null; text: string; go: string }) {
   const row = useRef<HTMLElement>(null);
@@ -69,10 +71,11 @@ function Row({ kind, href, text, go }: { kind: "trouble" | "digest"; href: strin
     const sentence = el.querySelector<HTMLElement>(".today-line-text")!;
     const measure = () => {
       el.removeAttribute("data-wrapped");
-      // The sentence's first line, and where the words that lead on were put after it.
-      const first = sentence.getClientRects()[0];
+      // The line the sentence ends on, and where the words that lead on were put after it.
+      const lines = sentence.getClientRects();
+      const last = lines[lines.length - 1];
       const put = words.getBoundingClientRect();
-      el.toggleAttribute("data-wrapped", !!first && put.top + put.height / 2 > first.bottom);
+      el.toggleAttribute("data-wrapped", !!last && put.top + put.height / 2 > last.bottom);
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;

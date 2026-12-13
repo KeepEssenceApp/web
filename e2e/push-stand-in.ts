@@ -4,7 +4,7 @@
 // origin's storage, which the pages of a test share). Nothing asks the real browser, reaches a push service, or shows a
 // notification. What a real browser and a real push service do is not shown by these files.
 import { expect, type BrowserContext, type Page } from "@playwright/test";
-import { credentialOf, signIn, state } from "./helpers";
+import { credentialOf, saveControl, signIn, state } from "./helpers";
 
 export type Permission = "default" | "granted" | "denied";
 
@@ -265,13 +265,13 @@ export const reopen = (page: Page) => page.getByRole("button", { name: "重新�
 export const strip = (page: Page) => page.getByTestId("notify-strip");
 
 /**
- * A load of the page that takes no key: the page is up (Today's and the save-only page's round button, or the sentence
- * of Notifications), so the device is known; then a while passes, and whatever the page does about notifications by
- * itself is over (its lock is free).
+ * A load of the page that takes no key: the page is up (Today's and the save-only page's round button, on a phone the
+ * bottom row's, web#283; or the sentence of Notifications), so the device is known; then a while passes, and whatever
+ * the page does about notifications by itself is over (its lock is free).
  */
 export async function openQuietly(page: Page, path: string) {
   await page.goto(path);
-  await expect(path === "/" ? page.getByTestId("inbox-open") : sentence(page)).toBeVisible();
+  await expect(path === "/" ? saveControl(page) : sentence(page)).toBeVisible();
   await page.waitForTimeout(700);
   await page.evaluate(() => navigator.locks.request("ke-push", () => undefined));
 }

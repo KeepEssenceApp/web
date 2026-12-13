@@ -20,6 +20,14 @@ export function platformOf(userAgent: string, maxTouchPoints = 0): Platform {
 }
 
 /**
+ * Which of the two an "iphone" is, where the browser says: an iPad says so, or says it is a Mac and has touch points.
+ * Null where it says neither: an iPod touch, whose "iPhone OS" is the name of its system and not of the device.
+ * For a sentence that names the device (web#283).
+ */
+export const iosDevice = (userAgent: string, maxTouchPoints = 0): "iPhone" | "iPad" | null =>
+  /iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1) ? "iPad" : /iPhone(?! OS)/.test(userAgent) ? "iPhone" : null;
+
+/**
  * Whether an iPhone's (or iPad's) browser is one other than Safari: Chrome, Firefox, Edge and the like say so by a
  * word of their own in place of Safari's "Version/". There a downloaded shortcut lands in the Files app and not in
  * Shortcuts, so where the shortcut is given a save code the install page sends such a browser to Safari before its

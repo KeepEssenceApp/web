@@ -32,6 +32,11 @@ export const openDigest = createStore<OpenDigest | null>(null);
 /** Bumped when something saved or handled elsewhere should make lists reload. */
 export const refresh = createStore(0);
 /**
+ * The items a save's "Undo" has deleted (web#283). A list that was read before the delete leaves them out at once,
+ * without waiting to be read again; one read after it does not have them anyway.
+ */
+export const undone = createStore<ReadonlySet<string>>(new Set());
+/**
  * The status as the core last answered it, whoever asked (`api.status`): the mark on the settings' entry, the one line
  * under Today's title on a phone and the settings page read the assistants' trouble from it (web#282). Null until the
  * first answer of this session.
@@ -52,15 +57,25 @@ let turn = 0;
  * to the session that asked: what the whole app shows (`statusSeen`) is kept only from the session that is here now.
  */
 export const sessionTurn = () => turn;
+const turned: (() => void)[] = [];
+/**
+ * `fn` is called each time this page signs in or out, once the number has changed. For what stands on the screen
+ * whoever is signed in and was said to the session before: the notice at the top and what it has to press (web#283).
+ */
+export const onSessionTurn = (fn: () => void) => void turned.push(fn);
+const nextTurn = () => {
+  turn += 1;
+  for (const fn of turned) fn();
+};
 
 export function keepSession(cred: string, device: Device, user: User) {
-  turn += 1;
+  nextTurn();
   localStorage.setItem(KEY, cred);
   session.set({ signedIn: true, device, user });
 }
 
 export function dropSession() {
-  turn += 1;
+  nextTurn();
   try {
     localStorage.removeItem(KEY);
   } catch {

@@ -4,7 +4,7 @@
 //  3 the Devices page says what each permission is, as the core really treats it;
 //  4 Account says the interface language changed, and promises nothing about later analyses (QA #18 is open).
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, openInbox } from "./helpers";
+import { FAKE, reset, saidSentence, signIn, openInbox } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 
@@ -32,8 +32,8 @@ test.describe("QA #98 (1): an empty account", () => {
       await expect(status(page)).toContainText("今天还没有存入。点底部的「从剪贴板存入」，或点旁边的圆形按钮输入。");
       await expect(status(page)).not.toContainText("还没来过");
     }
-    // The same words as Getting started's first step.
-    await expect(page.getByTestId("start")).toContainText("点「今天」底部的「从剪贴板存入」");
+    // The same words as Getting started's first step: of the "+" on a phone (web#283), of the two buttons on a wide screen.
+    await expect(page.getByTestId("start")).toContainText(isMobile ? "复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，点「+」后选「写一段」；在那里点「选择文件」，还能加入图片、PDF 和文本文件。" : "点「今天」底部的「从剪贴板存入」");
     await expect(page.locator(".status-cell").filter({ hasText: "还没来过" })).toHaveCount(0);
   });
 
@@ -46,7 +46,7 @@ test.describe("QA #98 (1): an empty account", () => {
       await expect(status(page)).toContainText("Nothing saved today yet. Press “Save from clipboard” at the bottom, or the round button beside it to type.");
       await expect(status(page)).not.toContainText(/has not come yet/i);
     }
-    await expect(page.getByTestId("start")).toContainText("Press “Save from clipboard” at the bottom of Today");
+    await expect(page.getByTestId("start")).toContainText(isMobile ? "Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, tap “+” and choose “Write something”; “Choose files” there adds images, PDFs and text files." : "Press “Save from clipboard” at the bottom of Today");
   });
 
   test("once something is waiting for an assistant that has never come, that is said, as it is true (the status bar says it; a phone has none)", async ({ page, request, isMobile }) => {
@@ -55,7 +55,8 @@ test.describe("QA #98 (1): an empty account", () => {
     await openInbox(page);
     await page.locator(".inbox-box").fill("https://example.com/first-thing-98");
     await saveButton(page).click();
-    await expect(page.locator(".said")).toHaveText("已存入。");
+    // A wide screen says the core's sentence; a phone says what was saved, a link by its host (web#283).
+    await expect(saidSentence(page)).toHaveText(isMobile ? "已存入：链接 example.com" : "已存入。");
     if (isMobile) {
       // An assistant expected on its first visit is not trouble: no row, no mark, and the card says it was received.
       await expect(page.locator(".page.today li.today-row")).toHaveCount(1);

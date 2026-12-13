@@ -92,13 +92,15 @@ describe("web#282: the one line under Today's title on a phone", () => {
 
 describe("web#282: the words", () => {
   it("are the ticket's, in both languages", () => {
-    expect(zh["today.line.trouble"]).toBe("现在没有助手在干活。存入的内容都收着，不会丢");
+    // The trouble's sentence is two sentences, and ends with a full stop (KE v2 用户体验, web#282 c7679023497). The
+    // digest's has none: the words that lead on come straight after it.
+    expect(zh["today.line.trouble"]).toBe("现在没有助手在干活。存入的内容都收着，不会丢。");
     expect(zh["today.line.trouble_go"]).toBe("去看看");
     expect(zh["today.line.digest"]).toBe("新的每日摘要出了，共 {n} 条");
     expect(zh["today.line.digest_go"]).toBe("去看");
     expect(zh["nav.trouble"]).toBe("助手出问题了");
     expect(zh["assistant.reconnect"]).toBe("重新接入");
-    expect(en["today.line.trouble"]).toBe("No assistant is working right now. Everything you save is kept, nothing is lost");
+    expect(en["today.line.trouble"]).toBe("No assistant is working right now. Everything you save is kept, nothing is lost.");
     expect(en["today.line.trouble_go"]).toBe("Take a look");
     expect(en["today.line.digest"]).toBe("A new daily digest is out, {n} item{s:n}");
     expect(en["today.line.digest_go"]).toBe("Read it");

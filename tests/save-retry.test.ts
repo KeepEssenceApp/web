@@ -215,6 +215,12 @@ beforeEach(async () => {
 /** The inbox with a text typed and no file, or with one chosen file and nothing typed: what its box shows. */
 const typed = async (text = NOTE) => save.combine([await save.saveText(text, "web-inbox")]);
 const chosen = async (file = markdown()) => save.combine([await save.saveFile(file, "web-inbox")]);
+/**
+ * What a save that went through says of what it made, beside its sentence (web#283): the item, which a second try
+ * under the same key names again; what it was, a link by its host alone; that the core's sentence was its plain
+ * "saved"; and when the first try under its key was about to leave the page.
+ */
+const made = (item: string | null, what: { kind: "file" } | { kind: "link"; host: string }) => ({ item_id: item, duplicate: false, what, plain: true, since: expect.any(Number) });
 
 /** Nothing of the machinery is in the sentence: no code, no status, none of the browser's words, nothing of a page, and in Chinese no Latin letter at all. */
 function plain(sentence: string, lang: Lang) {
@@ -418,7 +424,7 @@ describe.each(["zh", "en"] as const)("web#49 in %s", (lang) => {
       expect(seen[1].key).not.toBe(seen[0].key);
       expect(seen[1].item).not.toBe(seen[0].item);
 
-      expect(await save.saveFile(a, entry)).toEqual({ ok: true, sentence: w.saved });
+      expect(await save.saveFile(a, entry)).toEqual({ ok: true, sentence: w.saved, saved: made(seen[0].item, { kind: "file" }) });
       expect(seen.map((s) => s.key)).toEqual([seen[0].key, seen[1].key, seen[0].key]);
       expect(seen[2].item).toBe(seen[0].item);
       expect((await fileEntries()).sort((x, y) => x.title.localeCompare(y.title))).toEqual([
@@ -441,7 +447,7 @@ describe.each(["zh", "en"] as const)("web#49 in %s", (lang) => {
       expect(seen[1].key).not.toBe(seen[0].key);
       expect(seen[1].item).not.toBe(seen[0].item);
 
-      expect(await save.saveFile(b, entry)).toEqual({ ok: true, sentence: w.saved });
+      expect(await save.saveFile(b, entry)).toEqual({ ok: true, sentence: w.saved, saved: made(seen[1].item, { kind: "file" }) });
       expect(seen.map((s) => s.key)).toEqual([seen[0].key, seen[1].key, seen[1].key]);
       expect(seen[2].item).toBe(seen[1].item);
       expect((await fileEntries()).sort((x, y) => x.title.localeCompare(y.title))).toEqual([
@@ -456,7 +462,7 @@ describe.each(["zh", "en"] as const)("web#49 in %s", (lang) => {
       const [a, b] = pair(true, true);
       faults = [{ after: HTML_200 }, null];
       expect([(await save.saveFile(a, entry)).ok, (await save.saveFile(b, entry)).ok]).toEqual([false, true]);
-      expect(await save.saveFile(a, entry)).toEqual({ ok: true, sentence: w.saved });
+      expect(await save.saveFile(a, entry)).toEqual({ ok: true, sentence: w.saved, saved: made(seen[0].item, { kind: "file" }) });
       expect(seen.map((s) => s.key)).toEqual([seen[0].key, seen[1].key, seen[0].key]);
       expect(seen[1].key).not.toBe(seen[0].key);
       expect((await fileEntries()).map((f) => f.id).sort()).toEqual([seen[0].item, seen[1].item].sort());
@@ -480,7 +486,7 @@ describe.each(["zh", "en"] as const)("web#49 in %s", (lang) => {
       const [c, d] = pair(false);
       faults = [{ after: HTML_200 }, null];
       expect([(await save.saveFile(c, entry)).ok, (await save.saveFile(d, entry)).ok]).toEqual([false, true]);
-      expect(await save.saveFile(c, entry)).toEqual({ ok: true, sentence: w.saved });
+      expect(await save.saveFile(c, entry)).toEqual({ ok: true, sentence: w.saved, saved: made(seen[0].item, { kind: "file" }) });
       expect(seen.map((s) => s.key)).toEqual([seen[0].key, seen[1].key, seen[0].key]);
       expect(seen[1].key).not.toBe(seen[0].key);
       expect((await fileEntries()).sort((x, y) => x.title.localeCompare(y.title))).toEqual([
@@ -600,13 +606,14 @@ describe.each(["zh", "en"] as const)("web#49 in %s", (lang) => {
     const before = (await state()).counts.items;
     faults = [{ after: HTML_200 }];
     expect(await save.saveText(ADDRESS, "share", "一个标题")).toEqual({ ok: false, sentence: w.unsure });
-    expect(await save.saveText(ADDRESS, "share", "一个标题")).toEqual({ ok: true, sentence: w.saved });
+    expect(await save.saveText(ADDRESS, "share", "一个标题")).toEqual({ ok: true, sentence: w.saved, saved: made(seen[0].item, { kind: "link", host: "example.com" }) });
     expect((await state()).counts.items).toBe(before + 1);
     expect(seen.map((s) => s.upstream)).toEqual([201, 201]);
     expect(seen[1].key).toBe(seen[0].key);
     expect(seen[1].item).toBe(seen[0].item);
     // The sentence for an address that was there already belongs to a new save of it, under a new key.
-    expect(await save.saveText(ADDRESS, "share", "一个标题")).toEqual({ ok: true, sentence: w.duplicate });
+    // The core had it: no item is named as made by this save, and its sentence is not the plain "saved" (web#283).
+    expect(await save.saveText(ADDRESS, "share", "一个标题")).toEqual({ ok: true, sentence: w.duplicate, saved: { duplicate: true, what: { kind: "link", host: "example.com" }, plain: false, since: expect.any(Number) } });
     expect(seen[2].key).not.toBe(seen[1].key);
     expect(seen[2].upstream).toBe(200);
     expect((await state()).counts.items).toBe(before + 1);

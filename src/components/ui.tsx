@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { useStore } from "../store";
-import { PHONE, said, useMedia, useVisualViewport, viewportVars } from "../lib";
+import { endSaid, holdSaid, PHONE, releaseSaid, said, swipeEndsSaid, tapEndsSaid, useMedia, useVisualViewport, viewportVars } from "../lib";
 import { meta } from "../session";
 import { shared, t } from "../i18n";
 import type { ItemKind, Verdict } from "../types";
@@ -184,14 +184,74 @@ export function Sheet({ title, onClose, children, wide, typing, under, foot, tes
  * today): it floats at the top of the screen and slides down into place. "panel": it stands in the page where it is
  * drawn, as wide as what is around it, the words at the left and the way back at the right, and fades in; that is for
  * the right-hand column of the two-column desktop (web#285), above its row of buttons.
+ *
+ * It does not go while it is held (web#283): a finger on it, a press under way, the focus inside it. Let go, it counts
+ * again from the start (`holdSaid`, `releaseSaid`).
+ *
+ * On a phone, at the top, it is also taken away by hand (web#283 c7679248461): a tap on it anywhere but on what is
+ * pressed in it, or a finger moved up on it. It goes on the click and not when the finger lifts: taken away sooner,
+ * the click that follows would land on what was under it (Today's search).
  */
 export function Said({ at = "top" }: { at?: "top" | "panel" }) {
   const s = useStore(said);
+  const phone = useMedia(PHONE);
+  /** When the press under way began, to tell a tap from a finger held on the notice. */
+  const pressed = useRef<number | null>(null);
+  /** Where the finger was put down, while one finger is on the notice. */
+  const finger = useRef<{ x: number; y: number } | null>(null);
   if (!s) return null;
+  const byHand = phone && at === "top";
   // The group the sentence names is pressed where it stands in the sentence; the sentence stays, with its way back.
   const place = s.place && s.text.startsWith(s.place.label, s.place.at) ? s.place : null;
   return (
-    <div class={`said${s.bad ? " bad" : ""}`} data-at={at} role="status" aria-live="polite">
+    <div
+      class={`said${s.bad ? " bad" : ""}${s.waiting ? " waiting" : ""}${s.actions?.length ? " acts" : ""}`}
+      data-at={at}
+      data-testid="said"
+      role="status"
+      aria-live="polite"
+      onPointerDown={(ev) => {
+        pressed.current = ev.timeStamp;
+        holdSaid();
+      }}
+      onPointerUp={releaseSaid}
+      onPointerCancel={releaseSaid}
+      onPointerLeave={releaseSaid}
+      onFocusCapture={holdSaid}
+      onBlurCapture={releaseSaid}
+      onClick={
+        byHand
+          ? (ev) => {
+              const began = pressed.current;
+              pressed.current = null;
+              const onButton = !!(ev.target as Element).closest("button, a");
+              if (tapEndsSaid(onButton, began === null ? null : ev.timeStamp - began)) endSaid(s.id);
+            }
+          : undefined
+      }
+      onTouchStart={
+        byHand
+          ? (ev) => {
+              const p = ev.touches[0];
+              finger.current = ev.touches.length === 1 && p ? { x: p.clientX, y: p.clientY } : null;
+            }
+          : undefined
+      }
+      onTouchMove={
+        byHand
+          ? (ev) => {
+              const from = finger.current;
+              const p = ev.touches[0];
+              if (!from || !p || !swipeEndsSaid(p.clientX - from.x, p.clientY - from.y)) return;
+              finger.current = null;
+              endSaid(s.id);
+            }
+          : undefined
+      }
+      onTouchEnd={byHand ? () => (finger.current = null) : undefined}
+      onTouchCancel={byHand ? () => (finger.current = null) : undefined}
+    >
+      {s.waiting && <i class="said-turn" aria-hidden="true" />}
       {place ? (
         <span>
           {s.text.slice(0, place.at)}
@@ -214,6 +274,27 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
         >
           {s.action.label}
         </button>
+      )}
+      {s.actions && s.actions.length > 0 && (
+        <span class="said-acts">
+          {s.actions.map((a) => (
+            <button
+              key={a.id}
+              class="said-act"
+              type="button"
+              data-testid={`said-${a.id}`}
+              aria-busy={a.busy || undefined}
+              disabled={a.busy}
+              onClick={() => {
+                a.run();
+                // What it did may have put another notice here, or changed this one: then that is what stands.
+                if (said.get() === s) said.set(null);
+              }}
+            >
+              {a.label}
+            </button>
+          ))}
+        </span>
       )}
     </div>
   );

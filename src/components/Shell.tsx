@@ -4,6 +4,7 @@ import { assistantTrouble } from "../assistant-trouble";
 import { PHONE, useMedia } from "../lib";
 import { accountEmail, canManage, digestUnread, session, statusSeen } from "../session";
 import { useStore } from "../store";
+import { Inbox } from "./Inbox";
 import { NotifyStrip } from "./NotifyStrip";
 import { StatusBar } from "./StatusBar";
 import { TodayLine, useStatusWatch } from "./TodayLine";
@@ -14,9 +15,10 @@ import notesIcon from "../icons/tabbar/notes.svg?raw";
 import assistantsIcon from "../icons/tabbar/assistants.svg?raw";
 
 type Entry = "today" | "digest" | "notes" | "assistants";
-const ENTRIES: { id: Entry; href: string; label: Key }[] = [
+/** `short`: the entry's name on a phone's bottom row, where its own does not fit (the word list: 摘要 / Digest, there only). */
+const ENTRIES: { id: Entry; href: string; label: Key; short?: Key }[] = [
   { id: "today", href: "/", label: "nav.today" },
-  { id: "digest", href: "/digest", label: "nav.digest" },
+  { id: "digest", href: "/digest", label: "nav.digest", short: "nav.digest_short" },
   { id: "notes", href: "/notes", label: "nav.notes" },
   { id: "assistants", href: "/assistants", label: "nav.assistants" },
 ];
@@ -32,7 +34,7 @@ export const accountHref = () => (canManage() ? "/assistants/account" : "/accoun
  * The way in to Account, for every tier (QA #28): one quiet line, not an entry. It names the
  * account by its email, which only the manage tier is told; other devices see their own name.
  */
-export function AccountLink({ place, current = false }: { place: "rail" | "today"; current?: boolean }) {
+export function AccountLink({ place, current = false }: { place: "rail" | "today" | "settings"; current?: boolean }) {
   const email = useStore(accountEmail);
   const device = useStore(session).device;
   const who = (canManage() ? email : device?.name) || null;
@@ -45,7 +47,7 @@ export function AccountLink({ place, current = false }: { place: "rail" | "today
       aria-current={current ? "page" : undefined}
       title={who ?? undefined}
     >
-      {who ?? t("set.account")}
+      {place === "settings" ? <span>{who ?? t("set.account")}</span> : who ?? t("set.account")}
     </a>
   );
 }
@@ -61,7 +63,36 @@ export function HelpLinks({ place }: { place: "rail" | "today" }) {
 }
 
 /**
- * Four entries in a fixed order: a left rail on wide screens, a bottom bar on phones.
+ * The way in to Account and the two quiet links, at the foot of a page on a phone, which has no rail (QA #28). With
+ * the manage tier they stand at the foot of the settings, three rows to press (web#283); a device without that tier
+ * has no settings to put them in, and keeps them as one quiet line at the foot of Today. Drawn on a phone only (the
+ * style sheet).
+ */
+export function PageFoot({ place }: { place: "today" | "settings" }) {
+  if (place === "settings")
+    return (
+      <div class="foot-rows" data-testid="settings-foot">
+        <AccountLink place="settings" />
+        <a href="/start" data-testid="settings-start">
+          <span>{t("start.link")}</span>
+        </a>
+        <a href="/feedback" data-testid="settings-feedback">
+          <span>{t("feedback.title")}</span>
+        </a>
+      </div>
+    );
+  return (
+    <p class="today-foot">
+      <AccountLink place="today" />
+      <HelpLinks place="today" />
+    </p>
+  );
+}
+
+/**
+ * Four entries in a fixed order: a left rail on wide screens; on a phone one floating row at the foot of every page
+ * (web#283): the entries in a capsule, each with its word, and beside it the round "+" that saves what is on the
+ * clipboard (`Inbox`, `dock`). The row takes the place of the two layers there were, the bar and the two ways to save.
  * `current` is null on a page that belongs to none of them; `account` marks the Account page.
  * The strip that says notifications stopped on this device hangs here, above whatever page is shown, with one
  * exception (`strip` false): Notifications in settings. That page says the same sentence itself, with the same
@@ -75,7 +106,8 @@ export function Shell({ current, account = false, strip = true, children }: { cu
   // digest's (web#282). It is told from the dot by its shape and its character, not by its colour alone. A phone has
   // no status bar that asks for the status, so there the shell asks.
   const trouble = assistantTrouble(useStore(statusSeen));
-  useStatusWatch(useMedia(PHONE));
+  const phone = useMedia(PHONE);
+  useStatusWatch(phone);
   // A device without the manage tier has no Assistants entry at all.
   const entries = ENTRIES.filter((e) => e.id !== "assistants" || canManage());
   return (
@@ -91,12 +123,15 @@ export function Shell({ current, account = false, strip = true, children }: { cu
               {e.id === "digest" && unread && <i class="dot gold nav-dot" role="img" aria-label={t("nav.unread")} data-testid="digest-unread" />}
               {e.id === "assistants" && trouble && <TroubleMark place="nav" />}
             </span>
-            <span class="nav-text">{t(e.label)}</span>
+            <span class="nav-text">{t(phone && e.short ? e.short : e.label)}</span>
           </a>
         ))}
         <AccountLink place="rail" current={account} />
         <HelpLinks place="rail" />
       </nav>
+      {/* Beside the capsule, not in it: the round "+". Its layer and its notices stand above everything, so it is not
+          wrapped in anything that is laid over the page. */}
+      {phone && <Inbox dock />}
       <main class="main">
         {strip && <NotifyStrip />}
         {children}

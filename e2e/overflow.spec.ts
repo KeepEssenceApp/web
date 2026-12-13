@@ -3,7 +3,7 @@
 // at each phone width, on each main page, with the box to type into open and with a very long word in the content,
 // the document is no wider than the window, and nothing in it sticks out past either edge. It does not clip anything.
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { FAKE, openInbox, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }, info) => {
@@ -50,8 +50,9 @@ for (const width of WIDTHS) {
   test(`W14: at ${width}px no page can be dragged sideways, and a very long word in the content does not widen it`, async ({ page, request }) => {
     await page.setViewportSize({ width, height: 800 });
     await signIn(page);
-    // A saved text that is one long word, analysed, with a long word among its key points.
-    await page.getByTestId("inbox-open").click();
+    // A saved text that is one long word, analysed, with a long word among its key points. At a phone's width the box
+    // is reached from the bottom row (web#283), which is how `openInbox` opens it.
+    await openInbox(page);
     await page.getByTestId("inbox-sheet").locator("textarea").fill(LONG);
     expect(await overflow(page), "the box with a long word typed in it").toEqual([]);
     await page.getByTestId("inbox-save").click();
@@ -74,7 +75,7 @@ for (const width of WIDTHS) {
     expect(await overflow(page), `the item with its original open at ${width}px`).toEqual([]);
     await page.goto("/");
     await expect(page.locator("li.today-row").first()).toBeVisible();
-    await page.getByTestId("inbox-open").click();
+    await openInbox(page);
     await expect(page.getByTestId("inbox-sheet")).toBeVisible();
     expect(await overflow(page), `the box open at ${width}px`).toEqual([]);
     // The sheet itself stands inside the screen, on both sides.
@@ -87,7 +88,7 @@ for (const width of WIDTHS) {
 test("W14: the layer to type into follows the visible part of the screen, sideways as well as down, and is not left behind by a zoom (at its top since web#280)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await signIn(page);
-  await page.getByTestId("inbox-open").click();
+  await openInbox(page);
   const sheet = page.getByTestId("inbox-sheet");
   await expect(sheet).toBeVisible();
   await expect(page.locator(".inbox-box")).toBeFocused();
@@ -99,7 +100,8 @@ test("W14: the layer to type into follows the visible part of the screen, sidewa
   });
   // The hook reads the viewport it was given when it started; a fresh open reads the moved one.
   await page.keyboard.press("Escape");
-  await page.getByTestId("inbox-open").click();
+  await expect(sheet).toHaveCount(0);
+  await openInbox(page);
   await expect(sheet).toBeVisible();
   await expect(page.locator(".inbox-box")).toBeFocused();
   // 8px clear of the visible part's edges, on the left, the right and the top.

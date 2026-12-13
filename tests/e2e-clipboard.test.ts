@@ -101,7 +101,8 @@ describe("which files a run takes", () => {
 
 /**
  * What in a file's text reaches for the clipboard: the permission, the browser's own clipboard, or a press on
- * "Copy", "Share" or the big "Save from clipboard" button. A press through a name the locator was given first
+ * "Copy", "Share", the big "Save from clipboard" button or the "+" of a phone's bottom row, the last two also when
+ * they are found by their name (it is one name for both). A press through a name the locator was given first
  * (`const big = (page) => page.getByTestId("inbox-paste")` ... `big(page).click()`) counts too.
  */
 function reaches(text: string): string[] {
@@ -111,6 +112,14 @@ function reaches(text: string): string[] {
   const LOCATORS: [string, string][] = [
     ["a button named Copy or Share", String.raw`getByRole\(\s*["'\`]button["'\`]\s*,\s*\{[^{}]*\bname\s*:\s*["'\`/][^"'\`\n]*(?:复制|分享|Copy|Share)[^{}]*\}\s*\)`],
     ["the Save-from-clipboard button", String.raw`getByTestId\(\s*["'\`]inbox-paste["'\`]\s*\)`],
+    // The same button, and a phone's "+", found by the name they share (found in review, web#318).
+    ["a button named Save from clipboard", String.raw`getByRole\(\s*["'\`]button["'\`]\s*,\s*\{[^{}]*\bname\s*:\s*["'\`/][^"'\`\n]*(?:从剪贴板存入|Save from clipboard)[^{}]*\}\s*\)`],
+    // A phone's bottom row (web#283): its round "+" reads the clipboard the moment it is pressed.
+    ["the bottom row's +", String.raw`getByTestId\(\s*["'\`]dock-plus["'\`]\s*\)`],
+    // The same button found by its attribute, and through the helper that finds "what saves" at either width: on a
+    // phone that is the "+", so a press on it is a press on the "+" whichever project runs the case.
+    ["the bottom row's + (by its attribute)", String.raw`locator\(\s*(?:'[^'\n]*dock-plus[^'\n]*'|"[^"\n]*dock-plus[^"\n]*"|\`[^\`\n]*dock-plus[^\`\n]*\`)\s*\)`],
+    ["what saves, which on a phone is the +", String.raw`saveControl\(\s*\w*\s*\)`],
   ];
   const PRESS = String.raw`(?:\s*\.\s*(?:first|last|nth|filter|locator)\([^()]*\))*\s*\.\s*(?:click|tap|press|dblclick|dispatchEvent)\s*\(`;
   for (const [what, locator] of LOCATORS) {
@@ -132,6 +141,20 @@ describe("what reaches for the clipboard is found (the check itself)", () => {
     ['await page.getByRole("button", { name: /分享/ }).tap();', true],
     ['await page.getByRole("button", { name: "Share" }).click();', true],
     ['await page.getByTestId("inbox-paste").click();', true],
+    ['await page.getByRole("button", { name: "从剪贴板存入" }).click();', true],
+    ['await page.getByRole("button", { name: /Save from clipboard/ }).tap();', true],
+    ['const big = (page: Page) => page.getByRole("button", { name: "Save from clipboard" });\nawait big(page).click();', true],
+    ['await expect(plus(page)).toHaveAccessibleName("从剪贴板存入");', false],
+    ['await expect(page.getByRole("button", { name: "从剪贴板存入" })).toBeVisible();', false],
+    ['await page.getByTestId("dock-plus").click();', true],
+    ['const plus = (page: Page) => page.getByTestId("dock-plus");\nawait plus(page).tap();', true],
+    ['await expect(page.getByTestId("dock-plus")).toBeVisible();', false],
+    [`await page.locator('[data-testid="dock-plus"]').click();`, true],
+    [`await page.locator('[data-testid="inbox-open"], [data-testid="dock-plus"]').first().click();`, true],
+    ["await saveControl(page).click();", true],
+    ["const opener = saveControl(page);\nawait opener.click();", true],
+    ["await expect(saveControl(page)).toBeVisible();", false],
+    ["expect(nav.x + nav.width).toBeLessThanOrEqual((await saveControl(page).boundingBox())!.x);", false],
     ['const big = (page: Page) => page.getByTestId("inbox-paste");\nawait big(page).click();', true],
     ['const copy = page.getByRole("button", { name: "复制" });\nawait copy.click();', true],
     // Looked at, not pressed; and words that only have "share" in them.
@@ -171,12 +194,83 @@ describe("the cases in e2e/", () => {
     expect(missed).toEqual([]);
   });
 
-  it("what the cases share (the files in e2e/ that are not case files) does not reach for the clipboard", () => {
+  /**
+   * The one place in the shared files that presses something which reads the clipboard: `openInbox` in helpers.ts
+   * (web#283). On a phone the only way to the box is the bottom row's "+", and that reads the clipboard first; the
+   * cases that only want the box open are in many files, and leaving them all out on a Mac would leave the phone's
+   * box untested there. So the helper puts a stand-in with nothing on it in the clipboard's place, checks that it is
+   * there, presses, and checks that it is there still.
+   *
+   * What is let through is those four lines, word for word and one after the other, not the function they are in:
+   * nothing can be put between them (the stand-in taken away again, the page loaded anew), and every other line of
+   * the function is held to the rule like any other shared text. Found in review (web#318): with the whole function
+   * let through, a second press of the "+" written another way, a press on another thing that reads the clipboard,
+   * and the stand-in taken away before the press all went unnoticed.
+   */
+  const OPEN_INBOX = "export async function openInbox(page: Page) {";
+  const openInbox = (helpers: string) => helpers.slice(helpers.indexOf(OPEN_INBOX), helpers.indexOf("\n}\n", helpers.indexOf(OPEN_INBOX)) + 3);
+  const SEEN = "    expect(await page.evaluate(() => (navigator.clipboard as unknown as { standIn?: boolean }).standIn)).toBe(true);";
+  const PUT = '    await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { standIn: true, read: async () => [], readText: async () => "" } }));';
+  const PRESS = "    await plus.click();";
+  const LET_THROUGH = [PUT, SEEN, PRESS, SEEN].join("\n");
+  /** The name those lines press, as the function has to have given it: the bottom row's "+", once. */
+  const PLUS = '  const plus = page.getByTestId("dock-plus");';
+
+  /** What is wrong with the text of helpers.ts, if anything. */
+  function helpersProblems(helpers: string): string[] {
+    const problems: string[] = [];
+    const fn = openInbox(helpers);
+    if (!fn.startsWith(OPEN_INBOX)) problems.push("openInbox is not there");
+    if (helpers.split(LET_THROUGH).length !== 2) problems.push("the four lines let through are not there exactly once, word for word and one after the other");
+    else if (!fn.includes(LET_THROUGH)) problems.push("the four lines let through are not in openInbox");
+    if (fn.split(/\b(?:const|let|var)\s+plus\b/).length !== 2 || !fn.includes(PLUS) || fn.indexOf(PLUS) > fn.indexOf(LET_THROUGH)) problems.push("the name the lines press is not given once, before them, to the bottom row's +");
+    const rest = helpers.replace(LET_THROUGH, "");
+    // Nothing of the machine's is asked for in what is left of the function, and nothing in the file reaches for the clipboard.
+    if (/clipboard-(?:read|write)|grantPermissions|\.(?:readText|writeText|read|write)\(/.test(openInbox(rest))) problems.push("openInbox asks for the clipboard itself");
+    return [...problems, ...reaches(rest)];
+  }
+
+  it("what the cases share (the files in e2e/ that are not case files) does not reach for the clipboard, but for four lines of openInbox", () => {
     // A press hidden in a helper would be in none of the files the rule looks at.
     const shared = readdirSync(E2E, { recursive: true, encoding: "utf8" }).filter((file) => /\.[cm]?[jt]sx?$/.test(file) && !caseFiles(E2E).includes(file.split("\\").join("/")));
     expect(shared.length).toBeGreaterThan(0);
-    const reaching = shared.filter((file) => file !== "clipboard-files.ts").map((file) => `${file}: ${reaches(read(file)).join("; ")}`).filter((line) => !line.endsWith(": "));
+    expect(shared).toContain("helpers.ts");
+    const problems = (file: string) => (file === "helpers.ts" ? helpersProblems(read(file)) : reaches(read(file)));
+    const reaching = shared.filter((file) => file !== "clipboard-files.ts").map((file) => `${file}: ${problems(file).join("; ")}`).filter((line) => !line.endsWith(": "));
     expect(reaching).toEqual([]);
+  });
+
+  describe("openInbox broken in a way that could reach the machine's clipboard is found (the check itself)", () => {
+    const real = read("helpers.ts");
+    const before = (line: string) => (text: string) => text.replace(LET_THROUGH, `${line}\n${LET_THROUGH}`);
+    const between = (line: string) => (text: string) => text.replace(LET_THROUGH, [PUT, SEEN, line, PRESS, SEEN].join("\n"));
+    const BROKEN: [string, (text: string) => string][] = [
+      ["the + pressed once more before the stand-in is there, found by its test id", before('    await page.getByTestId("dock-plus").click();')],
+      ["the same, through the name it was given", before("    await plus.tap();")],
+      ["the same, through the helper that finds what saves", before("    await saveControl(page).click();")],
+      ["the big Save-from-clipboard button pressed in the function", before('    await page.getByTestId("inbox-paste").click();')],
+      ["Copy pressed in the function", before('    await page.getByRole("button", { name: "复制" }).click();')],
+      ["the stand-in taken away between the look and the press", between("    await page.evaluate(() => delete (navigator as unknown as { clipboard?: unknown }).clipboard);")],
+      ["the page loaded anew between the look and the press", between("    await page.reload();")],
+      ["the look before the press left out", (text) => text.replace(LET_THROUGH, [PUT, PRESS, SEEN].join("\n"))],
+      ["the look after the press left out", (text) => text.replace(LET_THROUGH, [PUT, SEEN, PRESS].join("\n"))],
+      ["a stand-in that hands on what the machine has", (text) => text.replace("read: async () => [], readText: async () => \"\" } }));", "read: () => real.read(), readText: () => real.readText() } }));")],
+      ["the + pressed a second time after the four lines", (text) => text.replace(LET_THROUGH, `${LET_THROUGH}\n${PRESS}`)],
+      ["the name given to something else first", (text) => text.replace(PLUS, `  const plus = page.getByTestId("inbox-paste");`)],
+      ["the four lines a second time, in another function", (text) => `${text}\nexport async function other(page: Page) {\n  const plus = page.getByTestId("dock-plus");\n${LET_THROUGH}\n}\n`],
+      ["the four lines moved out of openInbox", (text) => `${text.replace(LET_THROUGH, "")}\nexport async function other(page: Page) {\n  const plus = page.getByTestId("dock-plus");\n${LET_THROUGH}\n}\n`],
+      ["another shared function that presses the button by its name", (text) => `${text}\nexport const pasteIn = (page: Page) => page.getByRole("button", { name: "从剪贴板存入" }).click();\n`],
+      ["another shared function that asks for the permission", (text) => `${text}\nexport const allow = (context: BrowserContext) => context.grantPermissions(["clipboard-read"]);\n`],
+    ];
+    it("as it is, nothing is wrong with it", () => expect(helpersProblems(real)).toEqual([]));
+    for (const [name, broken] of BROKEN) {
+      it(name, () => {
+        const text = broken(real);
+        // The change was made: a table entry that changed nothing would pass for the wrong reason.
+        expect(text).not.toBe(real);
+        expect(helpersProblems(text).length).toBeGreaterThan(0);
+      });
+    }
   });
 
   it("the configuration carries the guard: it works the files out, leaves them out with testIgnore, and reads KE_E2E_CLIPBOARD", () => {

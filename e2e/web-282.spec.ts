@@ -8,7 +8,7 @@
 // put on the page, at any width, and counts as shown (KE v2 用户体验, web#282 c7676979305): the row says that what is
 // saved is kept, and the item is the first card of the list. The rule itself is in `tests/last-save.test.ts`.
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { FAKE, reset, saveControl, signIn } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and its hooks");
 
@@ -24,14 +24,50 @@ async function seedAgain(page: Page, request: Parameters<typeof reset>[0], seed:
   await signIn(page, path);
 }
 
-/** How many cards of Today's list are whole on the first screen: below the head, above the bar that saves. */
+/** How many cards of Today's list are whole on the first screen: below the head, above the row at the foot (web#283: one row, no bar that saves above it). */
 const wholeCards = (page: Page) =>
   page.evaluate(() => {
-    const foot = Math.min(innerHeight, ...[...document.querySelectorAll(".savebar, nav.nav")].map((el) => el.getBoundingClientRect().top));
+    const foot = Math.min(innerHeight, document.querySelector("nav.nav")!.getBoundingClientRect().top);
     return [...document.querySelectorAll(".page.today li.today-row")].filter((el) => {
       const r = el.getBoundingClientRect();
       return r.height > 0 && r.top >= 0 && r.bottom <= foot;
     }).length;
+  });
+
+/**
+ * The row under the title with no more than two lines of words in it, in px: its padding and line (26), two lines
+ * of 20, and the 4 above the words that lead on when they have a line of their own. Three lines are 86 or more.
+ */
+const TWO_LINES = 70;
+
+/**
+ * How the row under the title is laid out, in px: the lines its sentence takes and where the last of them ends, where
+ * the words that lead on stand (the words themselves, not the box they are in, which is the row's width when they
+ * have a line of their own), and where the room inside the row ends at the right. `gap`: what the style sheet puts
+ * between the sentence and those words when they follow it. `frame`, `least`: what the row has around its words,
+ * top and bottom, and the least it is high.
+ */
+const laidOut = (page: Page) =>
+  line(page).evaluate((row) => {
+    const lines = [...row.querySelector(".today-line-text")!.getClientRects()];
+    const last = lines[lines.length - 1];
+    const style = getComputedStyle(row);
+    const box = row.getBoundingClientRect();
+    const words = document.createRange();
+    words.selectNodeContents(row.querySelector(".today-line-go")!);
+    const go = words.getBoundingClientRect();
+    return {
+      wrapped: row.hasAttribute("data-wrapped"),
+      lines: lines.length,
+      lineHeight: parseFloat(style.lineHeight),
+      height: box.height,
+      frame: parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth),
+      least: parseFloat(style.minHeight),
+      right: box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight),
+      last: { top: last.top, bottom: last.bottom, right: last.right },
+      go: { left: go.left, right: go.right, top: go.top, bottom: go.bottom, width: go.width, height: go.height },
+      gap: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ke-space-2")),
+    };
   });
 
 const MIN = 60_000;
@@ -190,7 +226,7 @@ test.describe("a phone", () => {
     await signIn(page);
     const row = line(page);
     await expect(row).toHaveAttribute("data-line", "trouble");
-    await expect(row.locator(".today-line-text")).toHaveText("现在没有助手在干活。存入的内容都收着，不会丢");
+    await expect(row.locator(".today-line-text")).toHaveText("现在没有助手在干活。存入的内容都收着，不会丢。");
     await expect(row.locator(".today-line-go")).toHaveText("去看看 ›");
     await expect(row).toHaveAttribute("href", "/assistants");
     // One line at a time, the trouble first: the sentence about the digest is not there with it. No dot in front.
@@ -261,7 +297,7 @@ test.describe("a phone", () => {
     const cred = await page.evaluate(() => localStorage.getItem("ke.credential") ?? "");
     expect((await request.post("/__test/set-tier", { data: { tier: "read" }, headers: { Authorization: `Bearer ${cred}` } })).ok()).toBe(true);
     await page.goto("/");
-    await expect(line(page).locator(".today-line-text")).toHaveText("现在没有助手在干活。存入的内容都收着，不会丢");
+    await expect(line(page).locator(".today-line-text")).toHaveText("现在没有助手在干活。存入的内容都收着，不会丢。");
     expect(await line(page).evaluate((el) => el.tagName)).toBe("P");
     await expect(line(page).locator(".today-line-go")).toHaveCount(0);
     await expect(page.locator('[data-entry="assistants"]')).toHaveCount(0);
@@ -272,7 +308,8 @@ test.describe("a phone", () => {
     await reset(request, { all_quiet: true, empty: true, no_digest_reason: "not_yet_time" });
     await signIn(page);
     await expect(page.locator(".page-head h1")).toHaveText("今天");
-    await expect(page.locator(".savebar")).toBeVisible();
+    // Today is up: what it is saved from is there (on a phone the bottom row's round button, web#283).
+    await expect(saveControl(page)).toBeVisible();
     await expect(line(page)).toHaveCount(0);
     await expect(page.getByTestId("nav-trouble")).toHaveCount(0);
     await reset(request, { never_came: true, no_digest_reason: "not_yet_time" });
@@ -305,34 +342,81 @@ test.describe("a phone", () => {
     await expect(line(page)).toHaveCount(0);
   });
 
-  test("the words that lead on follow the sentence on one line, and have a line of their own at the right when they do not fit", async ({ page, request }) => {
+  test("the words that lead on follow the sentence on one line at 360 px when both fit there: the digest's row", async ({ page, request }) => {
     await page.setViewportSize({ width: 360, height: 600 });
-    // The digest's row fits on one line at 360 px: the words follow the sentence.
     await reset(request, { no_digest_reason: "not_yet_time" });
     await signIn(page);
     const row = line(page);
     await expect(row).toHaveAttribute("data-line", "digest");
     await expect(row).not.toHaveAttribute("data-wrapped", "");
-    const put = async () => ({ text: (await row.locator(".today-line-text").boundingBox())!, go: (await row.locator(".today-line-go").boundingBox())!, row: (await row.boundingBox())! });
-    let at = await put();
+    const at = { text: (await row.locator(".today-line-text").boundingBox())!, go: (await row.locator(".today-line-go").boundingBox())! };
     expect(at.go.y).toBeLessThan(at.text.y + at.text.height);
     expect(at.go.x).toBeGreaterThan(at.text.x + at.text.width);
     expect(at.go.x).toBeLessThan(at.text.x + at.text.width + 24);
-    // The trouble's sentence does not: the words are on a line of their own, ending where the row's words end.
-    await seedAgain(page, request, { all_quiet: true });
-    await expect(row).toHaveAttribute("data-line", "trouble");
-    await expect(row).toHaveAttribute("data-wrapped", "");
-    at = await put();
-    expect(at.go.y).toBeGreaterThanOrEqual(at.text.y + at.text.height - 1);
-    expect(Math.abs(at.go.x + at.go.width - (at.row.x + at.row.width - 17))).toBeLessThanOrEqual(2);
-    // Wide enough for both on one line, the same row lays them out that way again.
-    await page.setViewportSize({ width: 700, height: 600 });
-    await expect(row).not.toHaveAttribute("data-wrapped", "");
-    at = await put();
-    expect(at.go.y).toBeLessThan(at.text.y + at.text.height);
-    await page.setViewportSize({ width: 360, height: 600 });
-    await expect(row).toHaveAttribute("data-wrapped", "");
   });
+
+  // KE v2 用户体验, web#282 c7679023497 (production 1.47.0): the trouble's row was three lines and 90 high at 360 px
+  // in Chinese, the width of an S23 ("…都收着，不会" / "丢" / "去看看 ›"), and in English at 390 px too. The words that
+  // lead on had a line of their own whenever the sentence took more than one, whatever room its last line had left.
+  // The rule now, the one the digest's row has: they follow the sentence, on the line it ends on; where they do not
+  // fit there, they go to the next line as a whole, at the right. They are never broken in two.
+  // Which widths give which of the three is the typeface's doing, so no width is named here: every 10 px from 300 to
+  // 740 the row is held to the rule, by what room the sentence's last line has left, and all three have to be met on
+  // the way. A row that sends the words to a line of their own under a sentence that has room for them is red here
+  // at every such width.
+  for (const lang of ["zh", "en"] as const) {
+    test(`the trouble's row, ${lang}: the words that lead on follow the sentence on the line it ends on, and go to the next line as a whole, at the right, only where they do not fit there`, async ({ page, request }) => {
+      if (lang === "en") await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
+      await page.setViewportSize({ width: 300, height: 700 });
+      await reset(request, { all_quiet: true });
+      await signIn(page);
+      const row = line(page);
+      await expect(row).toHaveAttribute("data-line", "trouble");
+      await expect(row.locator(".today-line-go")).toHaveText(lang === "zh" ? "去看看 ›" : "Take a look ›");
+      type Shape = "follows on the one line" | "follows on the sentence's last line" | "a line of their own";
+      const seen = new Map<Shape, number[]>();
+      /** The row at this width, once it is as the rule has it: the row measures itself after the width has changed. */
+      const held = async (width: number) => {
+        await page.setViewportSize({ width, height: 700 });
+        let shape: Shape | undefined;
+        await expect(async () => {
+          const at = await laidOut(page);
+          // In one piece, whichever way.
+          expect(at.go.height).toBeLessThan(at.lineHeight * 1.5);
+          // What the sentence's last line has left for them: 0 or more and they fit.
+          const room = at.right - (at.last.right + at.gap + at.go.width);
+          if (at.wrapped) {
+            // A line of their own, under the sentence, ending where the row's words end; and there was no room.
+            expect(at.go.top).toBeGreaterThanOrEqual(at.last.bottom - 1);
+            expect(Math.abs(at.go.right - at.right)).toBeLessThanOrEqual(2);
+            expect(room).toBeLessThan(0.5);
+            shape = "a line of their own";
+          } else {
+            // On the line the sentence ends on, after it, and inside the row.
+            const middle = (at.go.top + at.go.bottom) / 2;
+            expect(middle).toBeGreaterThan(at.last.top);
+            expect(middle).toBeLessThan(at.last.bottom);
+            expect(at.go.left).toBeGreaterThan(at.last.right);
+            expect(at.go.left).toBeLessThan(at.last.right + 24);
+            expect(at.go.right).toBeLessThanOrEqual(at.right + 0.5);
+            // No more lines than the sentence takes.
+            expect(at.height).toBeLessThanOrEqual(Math.max(at.least, at.frame + at.lines * at.lineHeight) + 0.5);
+            shape = at.lines === 1 ? "follows on the one line" : "follows on the sentence's last line";
+          }
+        }).toPass({ timeout: 5000 });
+        return shape!;
+      };
+      const at360 = await held(360);
+      for (let width = 300; width <= 740; width += 10) {
+        const shape = await held(width);
+        seen.set(shape, [...(seen.get(shape) ?? []), width]);
+      }
+      console.log(`web#282, the trouble's row, ${lang}: ${JSON.stringify(Object.fromEntries(seen))}`);
+      for (const shape of ["follows on the one line", "follows on the sentence's last line", "a line of their own"] as const) expect(seen.get(shape)?.length ?? 0, shape).toBeGreaterThan(0);
+      // Narrow again, the row is what it was at that width.
+      expect(await held(360)).toBe(at360);
+    });
+  }
 
   // The sentence each reason has is the one the status bar had (`status.no_digest.*`), word for word.
   for (const [reason, said] of [
@@ -367,9 +451,9 @@ test.describe("a phone", () => {
 
   // The qualifying line of the ticket (web#282, update of 12-12) is for the smallest screen, 360 x 600: at least three
   // whole cards with no line under the title, at least two with one. It is drawn with the one bar of web#283 at the
-  // foot (56 px, 12 px from the foot: it begins at 532). Until that bar is there the foot is two bars (the bar that
-  // saves begins at 458), and the third card ends 15 px below it: two whole cards at 600 px, three from 615 px. So
-  // what is held here is what this ticket decides: where the cards end.
+  // foot (56 px, 12 px from the foot: it begins at 532). That bar is there now, and the bar that saves is gone from
+  // above it (it began at 458, and left two whole cards at 600 px): the whole cards are counted against the one bar,
+  // three at 600 px, and where the cards end is held beside it, which is what this ticket decides.
   test("360 x 600: three cards end above where the one bar of web#283 begins, two with a line under the title; three whole cards at 360 x 691", async ({ page, request }) => {
     const DOCK = 600 - 12 - 56;
     const ends = () => page.locator(".page.today li.today-row").evaluateAll((els) => els.slice(0, 3).map((el) => Math.round(el.getBoundingClientRect().bottom)));
@@ -381,7 +465,7 @@ test.describe("a phone", () => {
     await expect(line(page)).toHaveCount(0);
     const seen: Record<string, unknown> = { plain: { whole: await wholeCards(page), ends: await ends() } };
     expect((await ends())[2]).toBeLessThanOrEqual(DOCK);
-    expect(await wholeCards(page)).toBeGreaterThanOrEqual(2);
+    expect(await wholeCards(page)).toBeGreaterThanOrEqual(3);
     await page.setViewportSize({ width: 360, height: 691 });
     seen.plain691 = { whole: await wholeCards(page) };
     expect(await wholeCards(page)).toBeGreaterThanOrEqual(3);
@@ -395,8 +479,11 @@ test.describe("a phone", () => {
     seen.reason = { whole: await wholeCards(page), ends: await ends() };
     expect((await ends())[1]).toBeLessThanOrEqual(DOCK);
     await seedAgain(page, request, { all_quiet: true });
-    await expect(line(page)).toHaveAttribute("data-wrapped", "");
-    seen.trouble = { whole: await wholeCards(page), ends: await ends() };
+    await expect(line(page)).toHaveAttribute("data-line", "trouble");
+    // Two lines of words, not three (web#282 c7679023497): the words that lead on are on the line the sentence ends on.
+    const row = Math.round((await line(page).boundingBox())!.height);
+    expect(row).toBeLessThanOrEqual(TWO_LINES);
+    seen.trouble = { whole: await wholeCards(page), row, ends: await ends() };
     expect((await ends())[1]).toBeLessThanOrEqual(DOCK);
     expect(await wholeCards(page)).toBeGreaterThanOrEqual(2);
     console.log(`web#282 at 360x600: ${JSON.stringify(seen)}`);
@@ -411,16 +498,17 @@ test.describe("a phone", () => {
   // (c7676437849). So, held here beside the head it belongs to:
   // - no row under the title: four, with the line about the last save or without it;
   // - the digest's row (one line), alone or with the line about the last save, which is what gate 2 of web#245
-  //   opens: four. With that line the fourth card ends 2.7 px above the bar that saves, and no more room is to be
-  //   made for it elsewhere: if another machine's fonts take those px, 用户体验 is asked, nothing is squeezed;
+  //   opens: four. With that line the fourth card ended 2.7 px above the bar that saves (699.3, the bar from 702);
   // - the trouble's row (two lines at this width) alone: four. After a save from another device as well: with that
   //   row and the line about the last save the fourth card ended 19 px under the bar that saves (three), and
   //   用户体验 took the sentence away there instead of waiting for web#283 (c7676979305): while the row is there, the
-  //   sentence that says "saved" is not put on the page, so the page is the one with the row alone, to the px.
-  //   The sentences that are still said with the row (already saved, a picture added) come seldom: those two cells
-  //   are printed here and not held; web#283, whose one bar gives them the room, holds them at four.
+  //   sentence that says "saved" is not put on the page, so the page is the one with the row alone, to the px;
+  // - the trouble's row with a sentence that is still said under it (already saved, a picture added): four, held
+  //   since web#283 (用户体验, web#283 c7676987576). Its fourth card ends 721.3, which was 19 px under the bar that
+  //   saves, and that bar is gone from a phone: the foot is the one row of web#283, which begins at 776.
+  // So every cell here is four against that one row, and the fullest of them has 54 px to spare. No cell is three.
   // What was measured is printed: where the fourth card ends and where the foot begins.
-  test("390 x 844: four whole cards, with the digest's row under the title and the line about the last save too, and with the trouble's row, alone or after a save (no sentence about it then); the row is at least 44 high", async ({ page, request }) => {
+  test("390 x 844: four whole cards, with the digest's row under the title and the line about the last save too, and with the trouble's row, alone, after a save (no sentence about it then), and with the sentence that it was saved before or that a picture was added; the row is at least 44 high", async ({ page, request }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const seen: Record<string, Awaited<ReturnType<typeof openToday>>> = {};
     seen.plain = await openToday(page, request, { no_digest_reason: "not_yet_time" }, null, false);
@@ -429,14 +517,18 @@ test.describe("a phone", () => {
     await expect(line(page)).not.toHaveAttribute("data-wrapped", "");
     seen.digestLastSave = await openToday(page, request, { no_digest_reason: "not_yet_time" }, "digest", "saved");
     seen.trouble = await openToday(page, request, { all_quiet: true }, "trouble", false);
-    await expect(line(page)).toHaveAttribute("data-wrapped", "");
     seen.troubleLastSave = await openToday(page, request, { all_quiet: true }, "trouble", "saved");
-    // Printed, not held (web#283 holds them): the trouble's row with a sentence that is still said.
+    // The trouble's row with a sentence that is still said under it: the fullest head a phone has (web#283 c7676987576).
     seen.troubleDuplicate = await openToday(page, request, { all_quiet: true }, "trouble", "duplicate");
     seen.troubleAttached = await openToday(page, request, { all_quiet: true }, "trouble", "attached");
     console.log(`web#282 at 390x844: ${JSON.stringify(seen)}`);
-    for (const at of [seen.digest, seen.digestLastSave, seen.trouble, seen.troubleLastSave]) expect(at.row).toBeGreaterThanOrEqual(44);
-    for (const at of [seen.plain, seen.plainLastSave, seen.digest, seen.digestLastSave, seen.trouble, seen.troubleLastSave]) expect(at.whole).toBeGreaterThanOrEqual(4);
+    for (const at of [seen.digest, seen.digestLastSave, seen.trouble, seen.troubleLastSave, seen.troubleDuplicate, seen.troubleAttached]) expect(at.row).toBeGreaterThanOrEqual(44);
+    // Two lines of words in the trouble's row, whichever two: the sentence and under it the words that lead on (a
+    // Mac: the sentence ends 2 px short of the row's end), or the sentence on two with those words after it.
+    for (const at of [seen.trouble, seen.troubleLastSave, seen.troubleDuplicate, seen.troubleAttached]) expect(at.row).toBeLessThanOrEqual(TWO_LINES);
+    for (const at of Object.values(seen)) expect(at.whole).toBeGreaterThanOrEqual(4);
+    // The sentence is on the page in those two, above the list: they are not the page with the row alone.
+    for (const at of [seen.troubleDuplicate, seen.troubleAttached]) expect(at.fourthEnds).toBeGreaterThan(seen.trouble.fourthEnds);
     // The save that is not spoken of moves nothing: the page is the one with the row alone.
     expect(seen.troubleLastSave.fourthEnds).toBe(seen.trouble.fourthEnds);
   });
@@ -445,31 +537,62 @@ test.describe("a phone", () => {
   // open the smallest screen without that line. KE v2 用户体验 (web#282 c7676437849): at least two whole cards, the
   // same line as "two with a line under the title"; one more sentence is not to take a card. With the digest's row
   // there are two since the line about the last save stands 16 above the list (the second card ends 447, the bar
-  // that saves begins at 458; it was 467). With the trouble's row (two lines, 90 high) and that line the second card
-  // ended 489, one whole card. 用户体验 (c7676979305): while that row is there the sentence that says "saved" is not
-  // put on the page, so after a save the page is the one with the row alone, two whole cards (the second ends 451).
-  // The sentences still said with the row (already saved, a picture added) are printed, not held: one whole card
-  // until the one bar of web#283 is at the foot (it begins at 532), and that ticket holds them at two.
+  // that saves begins at 458; it was 467). With the trouble's row (90 high then: the sentence on two lines and the
+  // words that lead on under it) and that line the second card ended 489, one whole card. 用户体验 (c7676979305):
+  // while that row is there the sentence that says "saved" is not put on the page, so after a save the page is the
+  // one with the row alone, two whole cards (the second ended 451).
+  // The sentences still said with the row (already saved, a picture added): two whole cards as well, held since
+  // web#283 (用户体验, web#283 c7676987576). The second card ended 489, which was under the bar that saves: one whole
+  // card. That bar is gone from a phone, and the one row of web#283 at the foot begins at 532.
+  // Since web#282 c7679023497 the words that lead on are on the line the sentence ends on: the row is two lines of
+  // words, 66 high, which is held, and those second cards end 24 px higher (427 after a save, 465 under a sentence).
   // Where the runner sets the row on one line (the CI step that runs this case) the cells with the row are another
   // page, with more room: the numbers that count are those of a machine that sets it on two.
-  test("360 x 600 with the digest's row under the title and the line about the last save: two whole cards, and that line stands 16 px above the list, not on the first card; two as well with the trouble's row after a save (no sentence about it then)", async ({ page, request }) => {
+  test("360 x 600 with the digest's row under the title and the line about the last save: two whole cards, and that line stands 16 px above the list, not on the first card; two as well with the trouble's row, after a save (no sentence about it then) and with the sentence that it was saved before or that a picture was added", async ({ page, request }) => {
     await page.setViewportSize({ width: 360, height: 600 });
     const seen: Record<string, Awaited<ReturnType<typeof openToday>>> = {};
     seen.digestLastSave = await openToday(page, request, { no_digest_reason: "not_yet_time" }, "digest", "saved");
     await expect(line(page)).not.toHaveAttribute("data-wrapped", "");
     seen.troubleLastSave = await openToday(page, request, { all_quiet: true }, "trouble", "saved");
-    // Printed, not held (web#283 holds them): the trouble's row with a sentence that is still said.
+    // The trouble's row with a sentence that is still said under it: the fullest head a phone has (web#283 c7676987576).
     seen.troubleDuplicate = await openToday(page, request, { all_quiet: true }, "trouble", "duplicate");
     seen.troubleAttached = await openToday(page, request, { all_quiet: true }, "trouble", "attached");
     console.log(`web#282 at 360x600 with the line about the last save: ${JSON.stringify(seen)}`);
-    expect(seen.digestLastSave.whole).toBeGreaterThanOrEqual(2);
-    expect(seen.troubleLastSave.whole).toBeGreaterThanOrEqual(2);
+    for (const at of Object.values(seen)) expect(at.whole).toBeGreaterThanOrEqual(2);
+    for (const at of [seen.troubleLastSave, seen.troubleDuplicate, seen.troubleAttached]) expect(at.row).toBeLessThanOrEqual(TWO_LINES);
     // One sentence and the list under it: 16 px, the style sheet's gap between blocks, to the list's own heading,
     // and the first card comes after that heading. Under the trouble's row too, for the sentences said there.
     for (const at of [seen.digestLastSave, seen.troubleDuplicate, seen.troubleAttached]) {
       expect(at.lastSaveToList).toBe(16);
       expect(at.lastSaveToFirstCard).toBeGreaterThan(at.lastSaveToList!);
     }
+  });
+
+  // 360 x 780, the screen of an S23, and English: the cells KE v2 用户体验 asked to be measured again (web#282
+  // c7679023497), where the trouble's row was three lines and 90 high on production 1.47.0.
+  // Chinese at 360 wide: the sentence ends on its second line ("丢。") and the words that lead on follow it there. Two
+  // lines of words, 66 high on a Mac, and that is held. English is the typeface's doing more than Chinese is, so it
+  // is printed and not held: on a Mac the row is two lines (66) at 390 wide, and still three (90) at 360, where
+  // "Take a look ›" is 3.9 px wider than what the sentence's second line has left.
+  // Whole cards: the ticket's lines are 390 x 844 (four) and 360 x 600 (two), held above. At 360 x 780 用户体验 asks
+  // for four, and for the number where that cannot be done. A Mac counts four in both languages with the row alone
+  // (the fourth card ends 679 in Chinese and 703 in English, the foot begins at 712). The machine that looked at
+  // production sets its words wider and counted three there, so three is what is held here, and the number is printed.
+  test("360 x 780, the width of an S23: the trouble's row is two lines of words in Chinese, not three, with three whole cards or more; what it measures in English there and at 390 x 844 is printed", async ({ page, request }) => {
+    const seen: Record<string, Awaited<ReturnType<typeof openToday>>> = {};
+    await page.setViewportSize({ width: 360, height: 780 });
+    seen.zh360x780 = await openToday(page, request, { all_quiet: true }, "trouble", false);
+    expect(seen.zh360x780.row).toBeLessThanOrEqual(TWO_LINES);
+    expect(seen.zh360x780.whole).toBeGreaterThanOrEqual(3);
+    // English from here on: the choice is put back on every page that is opened.
+    await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
+    seen.en360x780 = await openToday(page, request, { all_quiet: true }, "trouble", false);
+    await expect(line(page).locator(".today-line-go")).toHaveText("Take a look ›");
+    expect(seen.en360x780.whole).toBeGreaterThanOrEqual(3);
+    await page.setViewportSize({ width: 390, height: 844 });
+    seen.en390x844 = await openToday(page, request, { all_quiet: true }, "trouble", false);
+    expect(seen.en390x844.whole).toBeGreaterThanOrEqual(3);
+    console.log(`web#282, the trouble's row at 360x780 and in English: ${JSON.stringify(seen)}`);
   });
 
   test("in trouble, the sentence that the last save is saved is left unsaid, and stays unsaid once the trouble is over; a later save is said", async ({ page, request }) => {

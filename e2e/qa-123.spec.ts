@@ -24,15 +24,27 @@
 //   13. a share with two files of equal bytes and other names: as 12, with "Try again".
 // The core's own refusal of a save is e2e/qa-46.spec.ts (1 and 4, the JSON 502).
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
-import { FAKE, credentialOf, openInbox, reset, signIn, state } from "./helpers";
+import { FAKE, credentialOf, openInbox, reset, saidSentence, signIn, state } from "./helpers";
 
 test.skip(!FAKE, "counts what was saved through the fake, and uses its seed");
 
+// `saved` and `duplicate` are the core's sentences. `text` and `before` are what a phone's notice says in their place
+// when one text was saved from the inbox, where it names what was saved (web#283).
 const WORDS = {
-  zh: { saved: "已存入。", duplicate: "之前存过了，没有重复存。", unsure: "不确定有没有存入，再存一次不会重复。", offline: "没存入：连不上，请稍后再试。", again: "再试一次", nothing: "没有收到可以存入的东西。", fileLost: "没存入：文件没有传过来" },
+  zh: {
+    saved: "已存入。",
+    duplicate: "之前存过了，没有重复存。",
+    text: (n: number) => `已存入：一段文字（${n} 字）`,
+    before: "这个之前已经存过了。",
+    unsure: "不确定有没有存入，再存一次不会重复。", offline: "没存入：连不上，请稍后再试。", again: "再试一次",
+    nothing: "没有收到可以存入的东西。",
+    fileLost: "没存入：文件没有传过来",
+  },
   en: {
     saved: "Saved.",
     duplicate: "Already saved. Nothing was added.",
+    text: (n: number) => `Saved: text (${n} characters)`,
+    before: "You saved this before.",
     unsure: "Not sure whether this was saved. Saving it again will not add it twice.",
     offline: "Not saved: No connection. Try again later.",
     again: "Try again",
@@ -189,6 +201,14 @@ for (const lang of ["zh", "en"] as const) {
     const files = (page: Page) => page.locator(".inbox-files li");
     const saveButton = (page: Page) => page.getByTestId("inbox-save");
     const said = (page: Page) => page.locator(".said");
+    /**
+     * The notice's sentence once this text alone was saved from the inbox: the core's on a wide screen, and on a phone
+     * what was saved, a piece of text and how many characters it has (web#283). A file, or a text and a file together,
+     * keeps the core's sentence on a phone too.
+     */
+    const savedText = (words: string) => (test.info().project.name === "phone" ? w.text([...words].length) : w.saved);
+    /** The same for a text the core had already: the core's sentence for it, or the phone's. */
+    const savedBefore = () => (test.info().project.name === "phone" ? w.before : w.duplicate);
     const result = (page: Page) => page.getByTestId("share-result");
     const again = (page: Page) => page.getByTestId("share-again");
     const chooseMarkdown = (page: Page) => page.getByTestId("inbox-file").setInputFiles({ name: "note.md", mimeType: "text/markdown", buffer: Buffer.from(MARKDOWN) });
@@ -227,7 +247,7 @@ for (const lang of ["zh", "en"] as const) {
         await expect(saveButton(page)).toBeEnabled();
 
         await saveButton(page).click();
-        await expect(said(page)).toHaveText(w.saved);
+        await expect(saidSentence(page)).toHaveText(savedText(TYPED));
         await expect(sheet(page)).toHaveCount(0);
         expect(await gained(page, request, before)).toEqual({ text: 1 });
         expect(lost.keys).toHaveLength(2);
@@ -251,7 +271,7 @@ for (const lang of ["zh", "en"] as const) {
       await expect(box(page)).toHaveValue(TYPED);
 
       await saveButton(page).click();
-      await expect(said(page)).toHaveText(w.saved);
+      await expect(saidSentence(page)).toHaveText(savedText(TYPED));
       expect(await gained(page, request, before)).toEqual({ text: 1 });
       expect(lost.keys).toHaveLength(2);
       expect(lost.keys[1]).toBe(lost.keys[0]);
@@ -272,7 +292,7 @@ for (const lang of ["zh", "en"] as const) {
       await expect(files(page)).toHaveCount(1);
 
       await saveButton(page).click();
-      await expect(said(page)).toHaveText(w.saved);
+      await expect(saidSentence(page)).toHaveText(w.saved);
       expect(await gained(page, request, before)).toEqual({ file: 1, stored: 1 });
       expect(lost.keys).toHaveLength(2);
       expect(lost.keys[1]).toBe(lost.keys[0]);
@@ -293,8 +313,9 @@ for (const lang of ["zh", "en"] as const) {
         // The second time the core says that it has these words already, and adds nothing: the contract swallows a text
         // saved again with the same words (`POST /v1/items`), the core does, and so does the fake core. That sentence is
         // the answer to a save of its own. Under the first key the core would give its first answer again, "saved": so
-        // the sentence shows on the page what the keys below show on the wire, that the second save had a new key.
-        await expect(said(page)).toHaveText(n === 1 ? w.saved : w.duplicate);
+        // the sentence shows on the page what the keys below show on the wire, that the second save had a new key. A
+        // phone says both in its own words (web#283): what was saved, and then that it was saved before.
+        await expect(saidSentence(page)).toHaveText(n === 1 ? savedText(TYPED) : savedBefore());
         await expect(sheet(page)).toHaveCount(0);
         expect(await gained(page, request, before)).toEqual({ text: 1 });
       }
@@ -321,7 +342,7 @@ for (const lang of ["zh", "en"] as const) {
         expect(await gained(page, request, before)).toEqual(i ? { text: i } : {});
 
         await saveButton(page).click();
-        await expect(said(page)).toHaveText(w.saved);
+        await expect(saidSentence(page)).toHaveText(savedText(words));
         await expect(sheet(page)).toHaveCount(0);
         expect(await gained(page, request, before)).toEqual({ text: i + 1 });
         expect(lost.keys).toHaveLength(2);
@@ -346,7 +367,7 @@ for (const lang of ["zh", "en"] as const) {
       expect(await gained(page, request, before)).toEqual({});
 
       await saveButton(page).click();
-      await expect(said(page)).toHaveText(w.saved);
+      await expect(saidSentence(page)).toHaveText(savedText(TYPED));
       expect(await gained(page, request, before)).toEqual({ text: 1 });
     });
 
@@ -368,7 +389,7 @@ for (const lang of ["zh", "en"] as const) {
       await context.setOffline(false);
 
       await saveButton(page).click();
-      await expect(said(page)).toHaveText(w.saved);
+      await expect(saidSentence(page)).toHaveText(savedText(TYPED));
       expect(await gained(page, request, before)).toEqual({ text: 1 });
       expect(new Set(lost.keys).size).toBe(1);
     });
@@ -390,7 +411,7 @@ for (const lang of ["zh", "en"] as const) {
       await expect(saveButton(page)).toBeEnabled();
 
       await saveButton(page).click();
-      await expect(said(page)).toHaveText(w.saved);
+      await expect(saidSentence(page)).toHaveText(w.saved);
       await expect(sheet(page)).toHaveCount(0);
       expect(await gained(page, request, before)).toEqual({ text: 1, file: 1, stored: 1 });
       expect(text.keys).toHaveLength(1);
@@ -414,7 +435,7 @@ for (const lang of ["zh", "en"] as const) {
       await expect(files(page)).toHaveCount(0);
 
       await saveButton(page).click();
-      await expect(said(page)).toHaveText(w.saved);
+      await expect(saidSentence(page)).toHaveText(savedText(TYPED));
       await expect(sheet(page)).toHaveCount(0);
       expect(await gained(page, request, before)).toEqual({ text: 1, file: 1, stored: 1 });
       expect(file.keys).toHaveLength(1);
@@ -430,7 +451,7 @@ for (const lang of ["zh", "en"] as const) {
       await box(page).fill(TYPED);
       await chooseMarkdown(page);
       await saveButton(page).click();
-      await expect(said(page)).toHaveText(w.saved);
+      await expect(saidSentence(page)).toHaveText(w.saved);
       await expect(sheet(page)).toHaveCount(0);
       expect(await gained(page, request, before)).toEqual({ text: 1, file: 1, stored: 1 });
       await openInbox(page);
@@ -545,7 +566,7 @@ for (const lang of ["zh", "en"] as const) {
         await expect(files(page)).toContainText(lostName);
 
         await saveButton(page).click();
-        await expect(said(page)).toHaveText(w.saved);
+        await expect(saidSentence(page)).toHaveText(w.saved);
         await expect(sheet(page)).toHaveCount(0);
         await oneOfEach(page, request, before, lost);
       });

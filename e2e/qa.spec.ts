@@ -3,7 +3,7 @@
 // with each: a marked card stays where it stands and says the mark. Nothing on the list is a button: the three actions
 // and the way back are on the item a card opens (beside the list on a wide screen, a page of its own on a phone).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, openInbox, pressCard, openAgain, wide } from "./helpers";
+import { FAKE, credentialOf, reset, saidSentence, saveControl, signIn, openInbox, pressCard, openAgain, wide } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -430,7 +430,7 @@ test("QA #15: the calendar pages by month with the month named, digest days open
   await expect(page).toHaveURL(new RegExp(isMobile ? `/digest/${date}$` : `/calendar/${month}\\?day=${date}$`));
 });
 
-test("QA #16: with no daily digest the page says when one comes, what it needs, how today stands, and where to read meanwhile", async ({ page, request }) => {
+test("QA #16: with no daily digest the page says when one comes, what it needs, how today stands, and where to read meanwhile", async ({ page, request, isMobile }) => {
   await reset(request, { empty: true, no_digest_reason: "not_yet_time" });
   await signIn(page, "/digest");
   await expect(page.getByTestId("digest-none")).toHaveText("还没有每日摘要。");
@@ -443,10 +443,12 @@ test("QA #16: with no daily digest the page says when one comes, what it needs, 
 
   // The count is the current one.
   await page.goto("/");
+  await expect(saveControl(page)).toBeVisible();
   await openInbox(page);
   await page.locator(".inbox-box").fill("https://example.com/for-tonight");
   await page.getByTestId("inbox-save").click();
-  await expect(page.locator(".said")).toHaveText("已存入。");
+  // A wide screen says the core's sentence; a phone says what was saved, a link by its host (web#283).
+  await expect(saidSentence(page)).toHaveText(isMobile ? "已存入：链接 example.com" : "已存入。");
   await request.post("/__test/analyse", { data: {} });
   await page.goto("/digest");
   await expect(page.getByTestId("digest-why")).toHaveText("今天的还没到时间。今天到现在有 1 条解读。");

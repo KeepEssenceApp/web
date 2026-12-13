@@ -118,11 +118,14 @@ const stamp = (page: Page) => page.evaluate(() => ((window as unknown as { web24
 const stamped = (page: Page) => page.evaluate(() => (window as unknown as { web245?: boolean }).web245 === true);
 /** The heights of every card, as the browser lays them out. */
 const heights = (page: Page) => cards(page).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
-/** How many cards stand whole on the first screen: below the top, above the bar the two ways to save are on. */
+/**
+ * How many cards stand whole on a phone's first screen: below the top, above what lies over the foot of the page.
+ * Since web#283 that is the one floating row (the entries and the round button that saves); the bar the two ways to
+ * save were on is gone from a phone.
+ */
 const wholeOnScreen = (page: Page) =>
   page.evaluate(() => {
-    const bar = document.querySelector(".savebar")?.getBoundingClientRect();
-    const limit = Math.min(innerHeight, bar && bar.height > 0 ? bar.top : innerHeight);
+    const limit = Math.min(innerHeight, document.querySelector("nav.nav")!.getBoundingClientRect().top);
     return [...document.querySelectorAll('.page.today [data-part="list"] li.today-row')].filter((el) => {
       const r = el.getBoundingClientRect();
       return r.top >= 0 && r.bottom <= limit;
@@ -406,12 +409,14 @@ for (const [width, height] of [[390, 844], [360, 800]] as const) {
   // line it took the place of, and at 390×844 the fourth card ended 17 px under the bar that saves (found by the
   // nightly run of 2026-12-14, internal-qa#195; the gate stood at three for a day). The line about the last save
   // stood 34 above the list where the style sheet has 16 between blocks; that is put right and Today's blocks are 16
-  // apart on a phone (KE v2 用户体验, web#282 c7676437849), and the fourth card ends 2.7 px above the bar that saves.
-  // Four it is again, as measured on our own machines and in CI (ci.yml runs these). No more room is to be made for
-  // those px elsewhere: if another machine's fonts take them, 用户体验 is asked, nothing is squeezed. Printed: where
-  // the fourth card ends and where the bar that saves begins.
+  // apart on a phone (KE v2 用户体验, web#282 c7676437849), and the fourth card ended 2.7 px above the bar that saves:
+  // four again, as measured on our own machines and in CI (ci.yml runs these).
+  // Since web#283 the bar that saves is gone from a phone and the foot is one row, 56 high and 12 from the foot: at
+  // 390×844 it begins at 776 and the fourth card ends at 699.3, so the four no longer hang on 2.7 px. They stay four
+  // (用户体验, web#283 c7676164194); at 360×800 the same four cards are whole above a row that begins at 732, and the
+  // gate there stays at the three it was set to. Printed: where the fourth card ends and where the foot begins.
   const WHOLE = width === 360 ? 3 : 4;
-  /** Where the fourth card ends and where the foot begins (the bar that saves, while there is one; else the entries). */
+  /** Where the fourth card ends and where the foot begins (the one row of web#283; the bar that saves too, where a page still has one). */
   const fourthAndFoot = (page: Page) =>
     page.evaluate(() => {
       const tenth = (n: number) => Math.round(n * 10) / 10;

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError } from "./api";
 import { sameComingBack, type FrontReport } from "./front";
 import { createStore } from "./store";
+import { onSessionTurn } from "./session";
 import { t } from "./i18n";
 import { createTodayReading, useReading } from "./today-reading";
 
@@ -360,21 +361,90 @@ export interface Said {
   text: string;
   action?: { label: string; run: () => void };
   /**
+   * More than one thing to press, in the order they are shown (web#283: "Undo" and "Write something" after a save).
+   * Pressing one takes the notice away unless what it does has put another in its place, or changed this one (`busy`:
+   * the press was taken and its answer is awaited; it cannot be pressed again meanwhile).
+   */
+  actions?: { id: string; label: string; run: () => void; busy?: boolean }[];
+  /**
    * The group the sentence says the thing is in now (internal-qa#145). Its name stands in `text` from `at` on and can be
    * pressed there: `show` opens the group and brings the thing's row into view.
    */
   place?: { label: string; at: number; show: () => void };
   bad?: boolean;
+  /** Something is awaited that is not ours to hurry (the system's own "Paste" on an iPhone): a turning mark stands before the words. */
+  waiting?: boolean;
 }
 export const said = createStore<Said | null>(null);
 let sayTimer = 0;
-export function say(text: string, action?: Said["action"], bad = false, place?: Said["place"]): number {
-  const id = Date.now();
-  said.set({ id, text, action, place, bad });
+let lastId = 0;
+/** Whether the notice that stands goes by itself. One that waits for something (`notice(…, null)`) does not. */
+let timed = false;
+const arm = (id: number, ms: number) => {
   clearTimeout(sayTimer);
-  sayTimer = window.setTimeout(() => said.get()?.id === id && said.set(null), action ? 8000 : 5000);
+  sayTimer = window.setTimeout(() => said.get()?.id === id && said.set(null), ms);
+};
+// A notice is said to the sign-in that is here. Signed out or in, it goes, and what it had to press goes with it:
+// "Undo" holds the items of the account that was here, "Try again" what that account's clipboard had (web#283,
+// found in review: the notice stood on the sign-in page, and was still there for the next account).
+onSessionTurn(() => {
+  clearTimeout(sayTimer);
+  said.set(null);
+});
+/** Two notices of one millisecond are still two notices. */
+const nextId = () => (lastId = Math.max(Date.now(), lastId + 1));
+export function say(text: string, action?: Said["action"], bad = false, place?: Said["place"]): number {
+  const id = nextId();
+  said.set({ id, text, action, place, bad });
+  timed = true;
+  arm(id, action ? 8000 : 5000);
   return id;
 }
+/**
+ * A notice with more to it than `say` gives (web#283): several things to press, a turning mark. `ms`: how long it
+ * stays; null: until it is replaced or taken away by whoever put it there.
+ */
+export function notice(n: Omit<Said, "id">, ms: number | null = 8000): number {
+  const id = nextId();
+  said.set({ ...n, id });
+  clearTimeout(sayTimer);
+  timed = ms !== null;
+  if (ms !== null) arm(id, ms);
+  return id;
+}
+/** The notice that stands, changed where it stands: the same notice, with the time it has left (a button of it now waits). */
+export function renotice(id: number, change: Partial<Omit<Said, "id">>) {
+  const now = said.get();
+  if (now?.id === id) said.set({ ...now, ...change });
+}
+/**
+ * A notice does not go while it is being touched (a finger held on it, a press under way) or while the keyboard's or a
+ * screen reader's focus is in it; let go, it counts again, six seconds from then (web#283). A page cannot ask whether a
+ * screen reader is on: what it can see is that something in the notice has the focus.
+ */
+export const holdSaid = () => clearTimeout(sayTimer);
+export const releaseSaid = () => {
+  const now = said.get();
+  if (now && timed) arm(now.id, 6000);
+};
+/**
+ * On a phone the notice lies over the page's title and what stands beside it (Today's search and calendar), so there it
+ * is also taken away by hand (web#283 c7679248461): by a tap on it, or by a finger moved up on it. What is pressed in
+ * it (Undo, Write something, Try again, the group's name) does what it does and is not a tap on the notice. A finger
+ * held on it is not a tap either: that keeps it (`holdSaid`), as before.
+ */
+export const SAID_HOLD_MS = 500;
+export const SAID_SWIPE_PX = 24;
+/** `onButton`: the press was on something of the notice's own to press. `heldMs`: how long it lasted; null when that is not known. */
+export const tapEndsSaid = (onButton: boolean, heldMs: number | null) => !onButton && (heldMs === null || heldMs < SAID_HOLD_MS);
+/** How far the finger has moved since it was put on the notice: up by `SAID_SWIPE_PX` or more, and more up than across. */
+export const swipeEndsSaid = (dx: number, dy: number) => -dy >= SAID_SWIPE_PX && -dy > Math.abs(dx);
+/** The notice goes now, if it is still the one that was pressed. */
+export const endSaid = (id: number) => {
+  if (said.get()?.id !== id) return;
+  clearTimeout(sayTimer);
+  said.set(null);
+};
 export const sayError = (err: unknown) => say(errText(err), undefined, true);
 /** The user is correcting what was refused: the sentence that said so goes (QA #33). Other sentences stay. */
 export const unsayError = () => {

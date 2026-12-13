@@ -542,7 +542,7 @@ for (const [width, height] of [[390, 844], [360, 800]] as const) {
     test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's screen and its touch"));
 
     for (const lang of ["zh", "en"] as const) {
-      test(`(${lang}) the magnifier is in the head beside the title and the way into the calendar, none over another and none off the screen; the open box is whole on the screen, above the bar the two ways to save are on`, async ({ page, request }) => {
+      test(`(${lang}) the magnifier is in the head beside the title and the way into the calendar, none over another and none off the screen; the open box is whole on the screen, above the row at the foot of it`, async ({ page, request }) => {
         await seed(request, lang);
         await closeInstallCard(page);
         await signIn(page);
@@ -554,7 +554,9 @@ for (const [width, height] of [[390, 844], [360, 800]] as const) {
               const b = document.querySelector(sel)!.getBoundingClientRect();
               return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height };
             };
-            return { title: r(".page-head h1"), open: r('[data-testid="today-search-open"]'), cal: r(".today-cal"), bar: r(".savebar"), box: r('[data-testid="today-search"]'), wide: innerWidth, over: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+            // `bar`: what stands at the foot of a phone's screen. Since web#283 that is the one floating row (the
+            // entries and the round button that saves); before, it was the bar the two ways to save were on.
+            return { title: r(".page-head h1"), open: r('[data-testid="today-search-open"]'), cal: r(".today-cal"), bar: r("nav.nav"), box: r('[data-testid="today-search"]'), wide: innerWidth, over: document.documentElement.scrollWidth > document.documentElement.clientWidth };
           });
         const apart = (a: { left: number; right: number; top: number; bottom: number }, b: { left: number; right: number; top: number; bottom: number }) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
         const shut = await laid();
