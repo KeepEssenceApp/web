@@ -4,7 +4,7 @@
 // the four fields of an analysis, the three actions and the way back are on the item's own page, which a card opens
 // (beside the list on a wide screen, as a page of its own on a phone).
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, state, openInbox, pressCard } from "./helpers";
+import { FAKE, reset, saidSentence, signIn, state, openInbox, pressCard } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed");
 test.beforeEach(async ({ request }) => reset(request));
@@ -125,7 +125,7 @@ test("W2: the three actions, each said in one sentence and restorable", async ({
   expect(await order(page)).toEqual(SEED);
 });
 
-test("W2: when everything is handled the page says so in one sentence, above the handled card", async ({ page, request }) => {
+test("W2: when everything is handled the page says so in one sentence, above the handled card", async ({ page, request, isMobile }) => {
   await reset(request, { empty: true });
   await signIn(page);
   // A new account with nothing saved is shown how a day goes (QA #79), in words only.
@@ -137,7 +137,8 @@ test("W2: when everything is handled the page says so in one sentence, above the
   await openInbox(page);
   await page.locator(".inbox-box").fill("https://example.com/one-thing");
   await page.getByTestId("inbox-save").click();
-  await expect(page.locator(".said")).toHaveText("已存入。");
+  // A wide screen says the core's sentence; a phone says what was saved, a link by its host (web#283).
+  await expect(saidSentence(page)).toHaveText(isMobile ? "已存入：链接 example.com" : "已存入。");
   const saved = page.locator(".page.today li.today-row");
   await expect(saved).toHaveCount(1);
   await expect(saved).toHaveAttribute("data-mark", "received");

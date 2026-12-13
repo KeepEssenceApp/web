@@ -33,7 +33,7 @@
 // notification. What a real browser does with its permission box, and with a gesture, is not shown by this file.
 // Not here yet: the core saying that its last notification was refused (waits for the core and the contract).
 import { expect, test, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { FAKE, reset, saveControl, signIn } from "./helpers";
 import { BEFORE, CAN, KEY, NOT_YET, PUSH, STOPPED, answers, askedIn, awayAndBack, before, behind, count, did, flag, gives, heldBy, notifyMe, open, openQuietly, permit, reopen, rows, sentence, standIn, strip, tells, unreached } from "./push-stand-in";
 
 test.skip(!FAKE, "these rely on the fake's push row and hooks");
@@ -338,7 +338,7 @@ test("3. had them on, the browser now says not allowed: the core is told to stop
   // The user went and allowed them, as the strip said: the load connects, and says so where the strip was.
   await permit(page, "granted");
   await open(page, "/");
-  await expect(page.getByTestId("inbox-open")).toBeVisible();
+  await expect(saveControl(page)).toBeVisible();
   await expect(strip(page)).toHaveAttribute("data-says", "back");
   await expect(stripText(page)).toHaveText(BACK);
   await expect(strip(page).getByRole("button")).toHaveCount(0);
@@ -360,7 +360,7 @@ test("3. had them on, the browser now says not allowed: the core is told to stop
 test("4. had them on, the browser allows them, the core holds nothing: a load subscribes and hands in without a word, and Notifications says can receive", async ({ page, context }) => {
   const { calls, present } = await before(page, context, { row: false, sub: false, kept: true });
   await open(page, "/");
-  await expect(page.getByTestId("inbox-open")).toBeVisible();
+  await expect(saveControl(page)).toBeVisible();
   await silentNow(page);
 
   expect(await did(page)).toMatchObject({ ask: 0, subscribe: 1, unsubscribe: 0 });
@@ -1483,7 +1483,7 @@ test("20b. not asked, then allowed in the browser with no press here: the next o
   await expect(stripText(page)).toHaveText(STOPPED);
   await permit(page, "granted");
   await open(page, "/");
-  await expect(page.getByTestId("inbox-open")).toBeVisible();
+  await expect(saveControl(page)).toBeVisible();
   await silentNow(page);
   expect(await rows(page)).toEqual([(await heldBy(page))!.endpoint]);
 });
@@ -1507,7 +1507,7 @@ test("21. the same as 20, and the hand-in fails at that opening: the strip says 
   // The time before, the browser allowed them and the strip said "stopped": this opening is not the one that follows a "not allowed".
   await context.unroute(`**${PUSH}`);
   await open(page, "/");
-  await expect(page.getByTestId("inbox-open")).toBeVisible();
+  await expect(saveControl(page)).toBeVisible();
   await silentNow(page);
   expect(await rows(page)).toEqual([(await heldBy(page))!.endpoint]);
 });
@@ -2172,7 +2172,7 @@ for (const [what, start] of [
   test(`45. ${what}, and what the browser says does not change: away and back five times makes not one call, and nothing on the screen moves`, async ({ page, context }) => {
     const { calls } = await before(page, context, start);
     await (what.startsWith("notifications on") ? open(page, "/") : openQuietly(page, "/"));
-    await expect(page.getByTestId("inbox-open")).toBeVisible();
+    await expect(saveControl(page)).toBeVisible();
     await sameLoad(page);
     const had = await strip(page).count();
     if (had) await strip(page).evaluate((el) => el.setAttribute("data-seen", "1"));
@@ -2551,7 +2551,9 @@ for (const which of BUTTONS) {
       await expect(page).toHaveURL(/\/digest/);
       await expect(said).toHaveText(NOT_ON_YET);
       await page.locator('.nav-entry[data-entry="today"]').click();
-      await expect(page.getByTestId("inbox-open")).toBeVisible();
+      // A phone's round button is on every page of the shell (web#283), so Today itself is looked for with it.
+      await expect(page.locator(".page.today")).toBeVisible();
+      await expect(saveControl(page)).toBeVisible();
     } else {
       await toRules(page);
       await toNotify(page);

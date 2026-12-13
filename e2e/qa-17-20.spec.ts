@@ -3,7 +3,7 @@
 // Since web#245 Today is one list of like cards (`li.today-row` > `a.tcard`), newest saved first: the whole card is the
 // link that opens the item, nothing on the list is a button, and the three actions are on the item (the panel here).
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, state, openInbox, swipe, pressCard } from "./helpers";
+import { FAKE, credentialOf, reset, saidSentence, signIn, state, openInbox, swipe, pressCard } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -539,13 +539,14 @@ test.describe("QA #19: titles", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 
-  test("QA #19: a title the core made from a long first sentence ends with its ellipsis, in the list and on the item", async ({ page }) => {
+  test("QA #19: a title the core made from a long first sentence ends with its ellipsis, in the list and on the item", async ({ page, isMobile }) => {
     await signIn(page);
     const text = "Mixed language test 混合语言测试 — Please review the Q3 report 第三季度报告 before Friday 周五之前。";
     await openInbox(page);
     await page.locator(".inbox-box").fill(text);
     await page.getByTestId("inbox-save").click();
-    await expect(page.locator(".said")).toHaveText("已存入。");
+    // A wide screen says the core's sentence; a phone names the text by its length, 83 characters, and shows none of it (web#283).
+    await expect(saidSentence(page)).toHaveText(isMobile ? "已存入：一段文字（83 字）" : "已存入。");
     const saved = page.locator(".page.today li.today-row", { hasText: "Mixed language test" });
     await expect(saved.locator(".tcard-title")).toHaveText("Mixed language test 混合语言测试 — Please review the Q3 report 第三季度报告 before Friday…");
     await pressCard(page, saved.locator("a.tcard"));

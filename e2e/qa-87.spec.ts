@@ -1,8 +1,10 @@
 // Internal QA #87: what happens to a picture is said once, beside the files that wait (not after each save, not as a
-// question), and a GIF that was an animation says that one picture was kept. The success sentence stays the core's.
+// question), and a GIF that was an animation says that one picture was kept. The success sentence stays the core's;
+// on a phone a picture saved plainly is said as what it was, 「已存入：一张图片」 (web#283), and every sentence the core
+// had more to say in (one frame kept, the quota) is the core's there too, with what can be pressed beside it.
 import { deflateSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
-import { reset, signIn, state, openInbox } from "./helpers";
+import { reset, saidSentence, signIn, state, openInbox } from "./helpers";
 
 test.beforeEach(async ({ request }) => reset(request));
 
@@ -127,7 +129,7 @@ async function drop(page: Page, kind: Kind) {
 const note = (page: Page) => page.getByTestId("inbox-image-note");
 const longEdge = async (page: Page) => ((await (await page.request.get("/v1/meta")).json()).limits.image_long_edge_px as number);
 
-test("QA #87: a picture waiting in the inbox comes with one quiet sentence about what happens to it; the limit it names is the contract's", async ({ page }) => {
+test("QA #87: a picture waiting in the inbox comes with one quiet sentence about what happens to it; the limit it names is the contract's", async ({ page, isMobile }) => {
   await signIn(page);
   await expect(note(page)).toHaveCount(0);
   await drop(page, "png");
@@ -137,10 +139,11 @@ test("QA #87: a picture waiting in the inbox comes with one quiet sentence about
   await expect(note(page)).toHaveClass(/quiet/);
   // Only what is known: no promise about small text, no "original saved", "HD" or "lossless".
   for (const never of ["原图保存", "高清", "无损", "读得清", "不影响"]) await expect(note(page)).not.toContainText(never);
-  // A sentence beside the files, not a question: saving needs no second press, and the success sentence is the core's, alone.
+  // A sentence beside the files, not a question: saving needs no second press, and the success sentence is the core's,
+  // alone; on a phone it is the one that names a picture (web#283), and nothing about how it was processed either.
   await openInbox(page);
   await page.getByTestId("inbox-save").click();
-  await expect(page.locator(".said")).toHaveText("已存入。");
+  await expect(saidSentence(page)).toHaveText(isMobile ? "已存入：一张图片" : "已存入。");
   await expect(page.locator("[role=alertdialog]")).toHaveCount(0);
   await expect(note(page)).toHaveCount(0);
 });
@@ -164,19 +167,19 @@ test("QA #87: the sentence is in English too", async ({ page }) => {
   await expect(note(page)).toHaveText("Images are processed on your device before saving; anything over 1600 px on the long edge is scaled down. The original isn't uploaded.");
 });
 
-test("QA #87: a GIF that was an animation says that one picture was kept, and does not say which; a still GIF says nothing", async ({ page }) => {
+test("QA #87: a GIF that was an animation says that one picture was kept, and does not say which; a still GIF says nothing", async ({ page, isMobile }) => {
   await signIn(page);
   await drop(page, { gif: gif(3) });
   await expect(note(page)).toBeVisible();
   await openInbox(page);
   await page.getByTestId("inbox-save").click();
-  await expect(page.locator(".said")).toHaveText("已存入。 动图只保留了一帧。");
+  await expect(saidSentence(page)).toHaveText("已存入。 动图只保留了一帧。");
   await expect(page.locator(".said")).not.toContainText("第一");
 
   await drop(page, { gif: gif(1) });
   await openInbox(page);
   await page.getByTestId("inbox-save").click();
-  await expect(page.locator(".said")).toHaveText("已存入。");
+  await expect(saidSentence(page)).toHaveText(isMobile ? "已存入：一张图片" : "已存入。");
 });
 
 test("QA #87: what the system share sheet sends is told the same way, only when a picture came", async ({ page }) => {
@@ -288,7 +291,7 @@ test("QA #87: an animation whose picture was not stored (over the storage quota)
   await drop(page, { gif: gif(3) });
   await openInbox(page);
   await page.getByTestId("inbox-save").click();
-  await expect(page.locator(".said")).toHaveText("已存入。图片没存入：超出存储配额。");
+  await expect(saidSentence(page)).toHaveText("已存入。图片没存入：超出存储配额。");
   await expect(page.locator(".said")).not.toContainText("动图");
 });
 
@@ -306,13 +309,14 @@ const frameCases: [string, (page: Page) => Promise<Kind>, boolean][] = [
   ["a WebP with the animation flag and one frame", async (page) => file(animatedWebp(await webpPicture(page), 1), "one.webp", "image/webp"), false],
 ];
 for (const [name, make, says] of frameCases) {
-  test(`QA #87: ${name} ${says ? "says that one picture was kept, and not which" : "says nothing about frames"}`, async ({ page }) => {
+  test(`QA #87: ${name} ${says ? "says that one picture was kept, and not which" : "says nothing about frames"}`, async ({ page, isMobile }) => {
     await signIn(page);
     const before = (await state(page.request)).counts.items;
     await drop(page, await make(page));
     await openInbox(page);
     await page.getByTestId("inbox-save").click();
-    await expect(page.locator(".said")).toHaveText(says ? "已存入。 动图只保留了一帧。" : "已存入。");
+    // A still picture is saved plainly: the core's sentence on a wide screen, the one that names a picture on a phone (web#283).
+    await expect(saidSentence(page)).toHaveText(says ? "已存入。 动图只保留了一帧。" : isMobile ? "已存入：一张图片" : "已存入。");
     await expect(page.locator(".said")).not.toContainText("第一");
     expect((await state(page.request)).counts.items).toBe(before + 1);
   });
@@ -325,7 +329,7 @@ for (const [name, make] of frameCases.filter(([, , says]) => says)) {
     await drop(page, await make(page));
     await openInbox(page);
     await page.getByTestId("inbox-save").click();
-    await expect(page.locator(".said")).toHaveText("已存入。图片没存入：超出存储配额。");
+    await expect(saidSentence(page)).toHaveText("已存入。图片没存入：超出存储配额。");
     await expect(page.locator(".said")).not.toContainText("动图");
   });
 }
@@ -348,7 +352,8 @@ for (const lang of ["zh", "en"] as const) {
       await drop(page, "pdf");
       await openInbox(page);
       await page.getByTestId("inbox-save").click();
-      await expect(page.locator(".said")).toHaveText(said.saved);
+      // A file keeps the core's sentence on a phone too (web#283 names a link, a text and a picture).
+      await expect(saidSentence(page)).toHaveText(said.saved);
       const after = await state(request);
       expect(after.last_saved).toMatchObject({ kind: "file", asset_content_type: "application/pdf" });
       expect(after.counts.items).toBe(before.items + 1);
@@ -362,7 +367,7 @@ for (const lang of ["zh", "en"] as const) {
       await drop(page, "pdf");
       await openInbox(page);
       await page.getByTestId("inbox-save").click();
-      await expect(page.locator(".said")).toHaveText(said.file);
+      await expect(saidSentence(page)).toHaveText(said.file);
       await expect(page.locator(".said")).not.toContainText(lang === "zh" ? "图片" : "image");
       const after = await state(request);
       expect(after.last_saved).toMatchObject({ kind: "file", asset_content_type: "application/pdf" });
@@ -377,7 +382,7 @@ for (const lang of ["zh", "en"] as const) {
       await drop(page, "png");
       await openInbox(page);
       await page.getByTestId("inbox-save").click();
-      await expect(page.locator(".said")).toHaveText(said.image);
+      await expect(saidSentence(page)).toHaveText(said.image);
       await expect(page.locator(".said")).not.toContainText(lang === "zh" ? "文件" : "file");
       const after = await state(request);
       expect(after.last_saved).toMatchObject({ kind: "image" });

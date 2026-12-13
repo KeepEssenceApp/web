@@ -10,6 +10,9 @@ import { FAKE, openInbox, reset, signIn, state } from "./helpers";
 // page's state while read() is unresolved; it is NOT the native Paste menu of any browser, which a headless run has not seen.
 
 test.beforeEach(async ({ request }) => reset(request));
+// Every case here presses the big button, which a phone no longer has (web#283): its bottom row's "+" reads the
+// clipboard there, and what that does while a read waits is for the cases of web-283.spec.ts.
+test.skip(({ isMobile }) => isMobile, "a phone has no big button (web#283)");
 
 interface Held {
   reads: number;

@@ -118,11 +118,14 @@ const stamp = (page: Page) => page.evaluate(() => ((window as unknown as { web24
 const stamped = (page: Page) => page.evaluate(() => (window as unknown as { web245?: boolean }).web245 === true);
 /** The heights of every card, as the browser lays them out. */
 const heights = (page: Page) => cards(page).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
-/** How many cards stand whole on the first screen: below the top, above the bar the two ways to save are on. */
+/**
+ * How many cards stand whole on a phone's first screen: below the top, above what lies over the foot of the page.
+ * Since web#283 that is the one floating row (the entries and the round button that saves); the bar the two ways to
+ * save were on is gone from a phone.
+ */
 const wholeOnScreen = (page: Page) =>
   page.evaluate(() => {
-    const bar = document.querySelector(".savebar")?.getBoundingClientRect();
-    const limit = Math.min(innerHeight, bar && bar.height > 0 ? bar.top : innerHeight);
+    const limit = Math.min(innerHeight, document.querySelector("nav.nav")!.getBoundingClientRect().top);
     return [...document.querySelectorAll('.page.today [data-part="list"] li.today-row')].filter((el) => {
       const r = el.getBoundingClientRect();
       return r.top >= 0 && r.bottom <= limit;

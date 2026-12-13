@@ -20,7 +20,7 @@
 // Since web#49 the save itself (1 and 4) is worded apart when what comes back is not the core's answer: the page does
 // not know that the save failed, and says that instead of "not saved" with a reason (e2e/qa-123.spec.ts has the rest).
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
-import { EMAIL, FAKE, credentialOf, loginCode, openInbox, reset, signIn, state } from "./helpers";
+import { EMAIL, FAKE, credentialOf, loginCode, openInbox, reset, saidSentence, signIn, state } from "./helpers";
 
 test.skip(!FAKE, "counts what was saved through the fake, and uses its seed and its set-tier hook");
 
@@ -37,6 +37,12 @@ const WORDS = {
 const ADDRESS = "https://example.com/web-46";
 const NOTE = "一段文字，作为文件分享。\n";
 const TYPED = "一段文字，从收件区存入。";
+/**
+ * What the notice says once TYPED is saved from the inbox. A wide screen has the core's sentence. A phone names what
+ * was saved, a piece of text and how many characters it has (web#283).
+ */
+const savedTyped = (lang: Lang, phone: boolean) =>
+  !phone ? WORDS[lang].saved : lang === "zh" ? `已存入：一段文字（${[...TYPED].length} 字）` : `Saved: text (${[...TYPED].length} characters)`;
 /** What a gateway in front of the core sends when it cannot reach it. */
 const GATEWAY_PAGE = "<html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body>\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n";
 /**
@@ -184,7 +190,7 @@ for (const lang of ["zh", "en"] as const) {
       ["json", "the core's JSON 429 with its own sentence", w.core, w.notSaved(w.core)],
       ["failed", "the core's JSON 500 with the sentence it has for a failure of its own", w.plain, w.notSaved(w.plain)],
     ] as const) {
-      test(`1. the inbox, text, creating the item answered by ${name}: what is known of it, nothing saved, and what was typed waits to be tried again`, async ({ page, request }) => {
+      test(`1. the inbox, text, creating the item answered by ${name}: what is known of it, nothing saved, and what was typed waits to be tried again`, async ({ page, request, isMobile }) => {
         await signIn(page);
         const before = await held(page, request);
         const tried = await failing(page, POINTS.text, how);
@@ -198,7 +204,7 @@ for (const lang of ["zh", "en"] as const) {
         await expect(page.locator(".inbox-box")).toHaveValue(TYPED);
         await page.unroute(POINTS.text.url);
         await page.getByTestId("inbox-save").click();
-        await expect(page.locator(".said")).toHaveText(w.saved);
+        await expect(saidSentence(page)).toHaveText(savedTyped(lang, isMobile));
         expect(await gained(page, request, before)).toEqual({ link: 0, text: 1, file: 0, entries: 1, stored: 0 });
       });
 
@@ -293,7 +299,7 @@ for (const lang of ["zh", "en"] as const) {
       await expect(alert).toHaveCount(0);
     });
 
-    test("10. the inbox, text, the core's JSON 429 with a message that is only a code, a status or an exception's words: the plain sentence as the reason; a sentence with a figure and Latin words: as it came; nothing saved", async ({ page, request }) => {
+    test("10. the inbox, text, the core's JSON 429 with a message that is only a code, a status or an exception's words: the plain sentence as the reason; a sentence with a figure and Latin words: as it came; nothing saved", async ({ page, request, isMobile }) => {
       await signIn(page);
       const before = await held(page, request);
       await openInbox(page);
@@ -317,7 +323,7 @@ for (const lang of ["zh", "en"] as const) {
       expect(await gained(page, request, before)).toEqual({ link: 0, text: 0, file: 0, entries: 0, stored: 0 });
       // Once the core answers, Save saves the words: one text entry, once.
       await page.getByTestId("inbox-save").click();
-      await expect(page.locator(".said")).toHaveText(w.saved);
+      await expect(saidSentence(page)).toHaveText(savedTyped(lang, isMobile));
       expect(await gained(page, request, before)).toEqual({ link: 0, text: 1, file: 0, entries: 1, stored: 0 });
     });
 

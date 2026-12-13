@@ -1,8 +1,25 @@
 // QA #78: feedback from inside the app. QA #79: a new account is shown how to use it.
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { FAKE, reset, signIn, state, openInbox } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed and state");
+
+/**
+ * The two quiet links, "Getting started" and "Feedback". A wide screen has them at the foot of the rail, on every page.
+ * A phone has no rail: for a device with the manage tier they are rows at the foot of the settings, with the account's
+ * (web#283; before that they were one line at the foot of Today). This goes to where they are and gives the link.
+ */
+async function quietLink(page: Page, isMobile: boolean, which: "start" | "feedback") {
+  if (!isMobile) return page.getByTestId("rail-help").getByRole("link", { name: which === "start" ? "开始用" : "反馈" });
+  // Today has no such line any more for this device.
+  await expect(page.locator(".page.today")).toBeVisible();
+  await expect(page.getByTestId("today-help")).toHaveCount(0);
+  await page.locator('nav.nav .nav-entry[data-entry="assistants"]').click();
+  await expect(page).toHaveURL(/\/assistants$/);
+  const link = page.getByTestId("settings-foot").getByTestId(`settings-${which}`);
+  await expect(link).toHaveText(which === "start" ? "开始用" : "反馈");
+  return link;
+}
 
 test("QA #79: an account that has never saved anything sees how a day goes, with the ways to save", async ({ page, request }) => {
   await reset(request, { empty: true });
@@ -23,7 +40,7 @@ test("QA #79: the guide stays reachable, and an account with items is not shown 
   await reset(request);
   await signIn(page, "/");
   await expect(page.getByTestId("start")).toHaveCount(0);
-  await page.getByTestId(isMobile ? "today-help" : "rail-help").getByRole("link", { name: "开始用" }).click();
+  await (await quietLink(page, isMobile, "start")).click();
   await expect(page).toHaveURL(/\/start$/);
   await expect(page.getByRole("heading", { level: 1, name: "开始用" })).toBeVisible();
   await expect(page.getByTestId("start").locator(".start-steps li")).toHaveCount(5);
@@ -34,7 +51,7 @@ test("QA #79: the guide stays reachable, and an account with items is not shown 
 test("QA #78: feedback is sent from inside the app with what was written, and says so", async ({ page, request, isMobile }) => {
   await reset(request);
   await signIn(page, "/");
-  await page.getByTestId(isMobile ? "today-help" : "rail-help").getByRole("link", { name: "反馈" }).click();
+  await (await quietLink(page, isMobile, "feedback")).click();
   await expect(page).toHaveURL(/\/feedback$/);
   const send = page.getByRole("button", { name: "发送" });
   await expect(send).toBeDisabled();

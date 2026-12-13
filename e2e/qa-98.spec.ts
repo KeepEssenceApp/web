@@ -4,7 +4,7 @@
 //  3 the Devices page says what each permission is, as the core really treats it;
 //  4 Account says the interface language changed, and promises nothing about later analyses (QA #18 is open).
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, openInbox } from "./helpers";
+import { FAKE, reset, saidSentence, signIn, openInbox } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 
@@ -55,7 +55,8 @@ test.describe("QA #98 (1): an empty account", () => {
     await openInbox(page);
     await page.locator(".inbox-box").fill("https://example.com/first-thing-98");
     await saveButton(page).click();
-    await expect(page.locator(".said")).toHaveText("已存入。");
+    // A wide screen says the core's sentence; a phone says what was saved, a link by its host (web#283).
+    await expect(saidSentence(page)).toHaveText(isMobile ? "已存入：链接 example.com" : "已存入。");
     if (isMobile) {
       // An assistant expected on its first visit is not trouble: no row, no mark, and the card says it was received.
       await expect(page.locator(".page.today li.today-row")).toHaveCount(1);

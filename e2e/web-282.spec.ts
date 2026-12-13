@@ -5,7 +5,7 @@
 // settings' entry carries a red "!", and the card of the assistant it is about is first on the settings page.
 // A screen wider than a phone keeps its status bar and the month's dots (web#285 lays that screen out).
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { FAKE, reset, saveControl, signIn } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and its hooks");
 
@@ -21,10 +21,10 @@ async function seedAgain(page: Page, request: Parameters<typeof reset>[0], seed:
   await signIn(page, path);
 }
 
-/** How many cards of Today's list are whole on the first screen: below the head, above the bar that saves. */
+/** How many cards of Today's list are whole on the first screen: below the head, above the row at the foot (web#283: one row, no bar that saves above it). */
 const wholeCards = (page: Page) =>
   page.evaluate(() => {
-    const foot = Math.min(innerHeight, ...[...document.querySelectorAll(".savebar, nav.nav")].map((el) => el.getBoundingClientRect().top));
+    const foot = Math.min(innerHeight, document.querySelector("nav.nav")!.getBoundingClientRect().top);
     return [...document.querySelectorAll(".page.today li.today-row")].filter((el) => {
       const r = el.getBoundingClientRect();
       return r.height > 0 && r.top >= 0 && r.bottom <= foot;
@@ -165,7 +165,8 @@ test.describe("a phone", () => {
     await reset(request, { all_quiet: true, empty: true, no_digest_reason: "not_yet_time" });
     await signIn(page);
     await expect(page.locator(".page-head h1")).toHaveText("今天");
-    await expect(page.locator(".savebar")).toBeVisible();
+    // Today is up: what it is saved from is there (on a phone the bottom row's round button, web#283).
+    await expect(saveControl(page)).toBeVisible();
     await expect(line(page)).toHaveCount(0);
     await expect(page.getByTestId("nav-trouble")).toHaveCount(0);
     await reset(request, { never_came: true, no_digest_reason: "not_yet_time" });
@@ -260,9 +261,9 @@ test.describe("a phone", () => {
 
   // The qualifying line of the ticket (web#282, update of 12-12) is for the smallest screen, 360 x 600: at least three
   // whole cards with no line under the title, at least two with one. It is drawn with the one bar of web#283 at the
-  // foot (56 px, 12 px from the foot: it begins at 532). Until that bar is there the foot is two bars (the bar that
-  // saves begins at 458), and the third card ends 15 px below it: two whole cards at 600 px, three from 615 px. So
-  // what is held here is what this ticket decides: where the cards end.
+  // foot (56 px, 12 px from the foot: it begins at 532). That bar is there now, and the bar that saves is gone from
+  // above it (it began at 458, and left two whole cards at 600 px): the whole cards are counted against the one bar,
+  // three at 600 px, and where the cards end is held beside it, which is what this ticket decides.
   test("360 x 600: three cards end above where the one bar of web#283 begins, two with a line under the title; three whole cards at 360 x 691", async ({ page, request }) => {
     const DOCK = 600 - 12 - 56;
     const ends = () => page.locator(".page.today li.today-row").evaluateAll((els) => els.slice(0, 3).map((el) => Math.round(el.getBoundingClientRect().bottom)));
@@ -274,7 +275,7 @@ test.describe("a phone", () => {
     await expect(line(page)).toHaveCount(0);
     const seen: Record<string, unknown> = { plain: { whole: await wholeCards(page), ends: await ends() } };
     expect((await ends())[2]).toBeLessThanOrEqual(DOCK);
-    expect(await wholeCards(page)).toBeGreaterThanOrEqual(2);
+    expect(await wholeCards(page)).toBeGreaterThanOrEqual(3);
     await page.setViewportSize({ width: 360, height: 691 });
     seen.plain691 = { whole: await wholeCards(page) };
     expect(await wholeCards(page)).toBeGreaterThanOrEqual(3);

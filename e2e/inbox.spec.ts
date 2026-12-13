@@ -1,16 +1,17 @@
 import { expect, test } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, state, openInbox } from "./helpers";
+import { FAKE, credentialOf, reset, saidSentence, saveControl, signIn, state, openInbox } from "./helpers";
 
 test.beforeEach(async ({ request }) => reset(request));
 
-test("W6: paste a link or text, one action saves, one sentence from the core", async ({ page, request }) => {
+test("W6: paste a link or text, one action saves, one sentence back: the core's on a wide screen, what was saved on a phone (web#283)", async ({ page, request, isMobile }) => {
   await signIn(page);
   const box = page.locator(".inbox-box");
   const url = `https://example.com/articles/leases-${Date.now()}`;
   await openInbox(page);
   await box.fill(url);
   await page.getByTestId("inbox-save").click();
-  await expect(page.locator(".said")).toHaveText("已存入。");
+  // A wide screen says the core's sentence. A phone says what was saved and none of its words: a link by its host alone (web#283).
+  await expect(saidSentence(page)).toHaveText(isMobile ? "已存入：链接 example.com" : "已存入。");
   // The box shuts when what was in it is saved, and is empty when it is opened again.
   await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);
   await openInbox(page);
@@ -21,16 +22,17 @@ test("W6: paste a link or text, one action saves, one sentence from the core", a
   await openInbox(page);
   await box.fill(url);
   await page.getByTestId("inbox-save").click();
-  await expect(page.locator(".said")).toHaveText("之前存过了，没有重复存。");
+  await expect(saidSentence(page)).toHaveText(isMobile ? "这个之前已经存过了。" : "之前存过了，没有重复存。");
 
   await openInbox(page);
   await box.fill("今天读到一句话：一份活同时只归一个人。");
   await box.press("ControlOrMeta+Enter");
-  await expect(page.locator(".said")).toHaveText("已存入。");
+  // A text is named by its length on a phone: these are 19 characters.
+  await expect(saidSentence(page)).toHaveText(isMobile ? "已存入：一段文字（19 字）" : "已存入。");
   if (FAKE) expect((await state(request)).last_saved).toMatchObject({ kind: "text", text: "今天读到一句话：一份活同时只归一个人。" });
 });
 
-test("W6: content that looks like a password asks first", async ({ page, request }) => {
+test("W6: content that looks like a password asks first", async ({ page, request, isMobile }) => {
   test.skip(!FAKE, "counts items through the fake");
   await signIn(page);
   const before = (await state(request)).counts.items;
@@ -50,12 +52,15 @@ test("W6: content that looks like a password asks first", async ({ page, request
   await page.getByTestId("inbox-save").click();
   await openInbox(page);
   await page.locator(".inbox-ask").getByRole("button", { name: "存入", exact: true }).click();
-  await expect(page.locator(".said")).toHaveText("已存入。");
+  // On a phone the notice names the text by its length, 33 characters, and shows none of it (web#283).
+  await expect(saidSentence(page)).toHaveText(isMobile ? "已存入：一段文字（33 字）" : "已存入。");
   expect((await state(request)).counts.items).toBe(before + 1);
 });
 
-test("W6: a dropped image is compressed to WebP at 1600 px, hashed and uploaded", async ({ page, request }) => {
+test("W6: a dropped image is compressed to WebP at 1600 px, hashed and uploaded", async ({ page, request, isMobile }) => {
   await signIn(page);
+  // What takes a drop is on the page with the control that saves (on a phone it is the bottom row's, web#283).
+  await expect(saveControl(page)).toBeVisible();
   // A made-up 3000 x 2000 picture, dropped on the inbox as a PNG file.
   await page.evaluate(async () => {
     const canvas = document.createElement("canvas");
@@ -74,7 +79,7 @@ test("W6: a dropped image is compressed to WebP at 1600 px, hashed and uploaded"
   await openInbox(page);
   await expect(page.locator(".inbox-files li")).toContainText("diagram.png");
   await page.getByTestId("inbox-save").click();
-  await expect(page.locator(".said")).toHaveText("已存入。");
+  await expect(saidSentence(page)).toHaveText(isMobile ? "已存入：一张图片" : "已存入。");
 
   if (FAKE) {
     const s = await state(request);
@@ -102,7 +107,7 @@ test("W6: a dropped image is compressed to WebP at 1600 px, hashed and uploaded"
   if (FAKE) expect((await state(request)).counts.assets).toBe(1);
 });
 
-test("W6: an image pasted from the clipboard is taken too", async ({ page }) => {
+test("W6: an image pasted from the clipboard is taken too", async ({ page, isMobile }) => {
   await signIn(page);
   await openInbox(page);
   await page.evaluate(async () => {
@@ -117,14 +122,17 @@ test("W6: an image pasted from the clipboard is taken too", async ({ page }) => 
   });
   await expect(page.locator(".inbox-files li")).toHaveCount(1);
   await page.getByTestId("inbox-save").click();
-  await expect(page.locator(".said")).toHaveText("已存入。");
+  await expect(saidSentence(page)).toHaveText(isMobile ? "已存入：一张图片" : "已存入。");
 });
 
 // ---------------------------------------------------------------- the two controls at the foot of Today
+// A phone has neither since web#283: its bottom row's "+" saves what is on the clipboard, and the cases about that
+// come with web#283. The two cases about the big button are for a wide screen.
 const CLIPBOARD = ["clipboard-read", "clipboard-write"];
 const clip = (page: import("@playwright/test").Page, text: string) => page.evaluate((v) => navigator.clipboard.writeText(v), text);
 
 test("the big button saves what is on the clipboard in one press; the sentence is at the top, the bar at the foot, and the box stays shut", async ({ page, request, context, isMobile }) => {
+  test.skip(isMobile, "a phone has no big button (web#283)");
   await context.grantPermissions(CLIPBOARD);
   await signIn(page);
   const url = `https://example.com/from-clipboard-${Date.now()}`;
@@ -134,22 +142,19 @@ test("the big button saves what is on the clipboard in one press; the sentence i
   await expect(said).toHaveText("已存入。");
   if (FAKE) expect((await state(request)).last_saved).toMatchObject({ kind: "link", url, entry: "web-inbox" });
   await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);
-  // Where they are: the sentence in the top of the screen, the two controls in its lower half, above the phone's own bar.
+  // Where they are: the sentence in the top of the screen, the two controls in its lower half.
   const vh = page.viewportSize()!.height;
   const top = await said.boundingBox();
   expect(top!.y).toBeLessThan(80);
   const bar = (await page.locator(".savebar").boundingBox())!;
   expect(bar.y).toBeGreaterThan(vh / 2);
-  if (isMobile) {
-    const nav = (await page.locator("nav.nav").boundingBox())!;
-    expect(bar.y + bar.height).toBeLessThanOrEqual(nav.y + 0.5);
-  }
   // Each control is a finger's size.
   for (const id of ["inbox-paste", "inbox-open"]) expect((await page.getByTestId(id).boundingBox())!.height).toBeGreaterThanOrEqual(44);
 });
 
-test("the big button asks before it saves what looks like a password, and says so when the clipboard holds nothing", async ({ page, context }) => {
+test("the big button asks before it saves what looks like a password, and says so when the clipboard holds nothing", async ({ page, context, isMobile }) => {
   test.skip(!FAKE, "counts items through the fake");
+  test.skip(isMobile, "a phone has no big button (web#283)");
   await context.grantPermissions(CLIPBOARD);
   await signIn(page);
   await clip(page, "sk-" + "abcdefghij".repeat(3)); // a made-up look-alike
@@ -166,10 +171,13 @@ test("the big button asks before it saves what looks like a password, and says s
   await expect(page.locator(".inbox-result")).toHaveText("剪贴板里没有文字，也没有图片。");
 });
 
-test("the small button opens the box: a layer that comes down from the top on a phone (web#280), a popover beside the button on a wide screen; Escape shuts it and the button has the focus again", async ({ page, isMobile }) => {
+test("the box opens from the small button on a wide screen, a popover beside it; on a phone, which has no such button (web#283), from the bottom row, a layer that comes down from the top (web#280); Escape shuts it and the button has the focus again", async ({ page, isMobile }) => {
   await signIn(page);
-  const opener = page.getByTestId("inbox-open");
-  await opener.click();
+  // The small round button on a wide screen. A phone has none (web#283): the layer is reached from the bottom row's
+  // "+", the way `openInbox` goes, and that button is the one the focus comes back to.
+  const opener = saveControl(page);
+  const open = () => (isMobile ? openInbox(page) : opener.click());
+  await open();
   const sheet = page.getByTestId("inbox-sheet");
   await expect(sheet).toBeVisible();
   // It was opened by the press, and only then does it take the keyboard (B5).
@@ -201,7 +209,7 @@ test("the small button opens the box: a layer that comes down from the top on a 
   await expect(sheet).toHaveCount(0);
   await expect(opener).toBeFocused();
   // Pressing outside shuts it as well.
-  await opener.click();
+  await open();
   await expect(sheet).toBeVisible();
   await page.mouse.click(5, 5);
   await expect(sheet).toHaveCount(0);

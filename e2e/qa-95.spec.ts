@@ -1,7 +1,7 @@
 // Internal QA #95 (public issue: web #3): the inbox has a way to choose files, for a phone where
 // nothing can be dragged or pasted. Drop and paste stay (W6 in inbox.spec.ts).
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, state, openInbox } from "./helpers";
+import { FAKE, reset, saidSentence, saveControl, signIn, state, openInbox } from "./helpers";
 
 test.skip(!FAKE, "these count what was saved through the fake");
 test.beforeEach(async ({ request }) => reset(request));
@@ -14,7 +14,8 @@ const NOTE = Buffer.from("# a made-up note\n\nnothing real in here\n");
 const pick = (page: Page) => page.getByTestId("inbox-pick");
 const save = (page: Page) => page.getByTestId("inbox-save");
 // The sentence of a save that went through is the notice at the top; one that did not stays in the box, to be put right.
-const result = (page: Page) => page.locator(".said, .inbox-result");
+// On a phone the notice of a save also has what can be pressed beside its sentence (web#283): the sentence is what is read here.
+const result = (page: Page) => saidSentence(page).or(page.locator(".inbox-result"));
 const items = async (request: Parameters<typeof state>[0]) => (await state(request)).counts.items as number;
 
 /** Press the button the way a keyboard does, and take the file chooser it opens. */
@@ -58,6 +59,7 @@ test("QA #95: a PNG, a PDF and a Markdown file chosen together wait in the list,
   // Choosing sends nothing: that is what Save is for.
   expect(await items(request)).toBe(before);
   await save(page).click();
+  // Several things saved at once keep the core's sentence, on a phone too (web#283).
   await expect(result(page)).toHaveText("已存入。");
   await expect(page.locator(".inbox-files li")).toHaveCount(0);
   expect(await items(request)).toBe(before + 3);
@@ -120,6 +122,8 @@ test("QA #95: a dropped file, a pasted file and a chosen file wait in the same l
   await signIn(page);
   const before = await items(request);
   // Drop and paste are the old ways (W6 in inbox.spec.ts); here they and the new button share the list.
+  // What takes a drop is on the page with the control that saves (on a phone it is the bottom row's, web#283).
+  await expect(saveControl(page)).toBeVisible();
   await page.evaluate(() => {
     const drop = new DataTransfer();
     drop.items.add(new File(["made-up"], "dropped.txt", { type: "text/plain" }));
@@ -162,6 +166,7 @@ test("QA #95: in English the button, the placeholder and Getting started tell wh
   await page.getByTestId("language").selectOption("en");
   await expect(page.locator("nav.nav .nav-entry").first()).toHaveText("Today");
   await page.goto("/");
+  await expect(saveControl(page)).toBeVisible();
   await openInbox(page);
   await expect(pick(page)).toHaveText("Choose files");
   await expect(page.locator(".inbox-box")).toHaveAttribute("placeholder", "Paste a link or text, or choose images and files");
@@ -182,6 +187,10 @@ test("QA #95: in Chinese the placeholder and Getting started no longer promise a
 test("QA #95: the button fits the row beside Save and is big enough to press, on a narrow screen too", async ({ page }) => {
   await signIn(page);
   await page.setViewportSize({ width: 360, height: 740 });
+  // At this width the page is a phone's, whichever project runs it: the bar with the small button is gone, and the
+  // box opens from the bottom row (web#283).
+  await expect(page.getByTestId("inbox-open")).toHaveCount(0);
+  await expect(saveControl(page)).toBeVisible();
   await openInbox(page);
   // Measure when the sheet has come to rest.
   await page.waitForTimeout(400);

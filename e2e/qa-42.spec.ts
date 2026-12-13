@@ -5,7 +5,7 @@
 // the upload address failing in the core (500, with the core's sentence), whose reason is the interface's own sentence
 // and not the one that came (web#212). Then the upload that gets no answer at all.
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, openInbox, reset, signIn, state } from "./helpers";
+import { FAKE, credentialOf, openInbox, reset, saidSentence, saveControl, signIn, state } from "./helpers";
 
 test.skip(!FAKE, "counts what was saved through the fake, and uses its fail-next hook");
 
@@ -81,6 +81,8 @@ async function share(page: Page) {
 
 /** A text file chosen in the inbox, nothing typed, and Save pressed. */
 async function saveFromInbox(page: Page) {
+  // Today is there to save from first: right after a load a phone's row at the foot is not drawn yet (web#283).
+  await expect(saveControl(page)).toBeVisible();
   await openInbox(page);
   await page.getByTestId("inbox-file").setInputFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from(NOTE) });
   await expect(page.locator(".inbox-files li")).toHaveCount(1);
@@ -163,7 +165,8 @@ for (const lang of ["zh", "en"] as const) {
       await expect(page.locator(".inbox-files li")).toHaveCount(1);
       await page.unroute(UPLOAD);
       await page.getByTestId("inbox-save").click();
-      await expect(page.locator(".said")).toHaveText(w.saved);
+      // A file keeps the core's sentence on a phone too; there the notice also holds what can be pressed (web#283).
+      await expect(saidSentence(page)).toHaveText(w.saved);
       expect(await gained(page, request, before)).toEqual({ link: 0, file: 1, entries: 1, stored: 1 });
     });
 

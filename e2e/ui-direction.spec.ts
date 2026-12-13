@@ -2,7 +2,7 @@
 // original, what can be done at the foot and only what is true, gold ink for the one hint, no explaining paragraphs on
 // the daily screens. The save controls and the notice have their tests in inbox.spec.ts; the width of the page in overflow.spec.ts.
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { FAKE, reset, saveControl, signIn } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -104,22 +104,32 @@ test("the daily screens carry no paragraph of instructions: the calendar page ha
   await expect(page.locator(".calendar-page")).not.toContainText("选中一个圆点，右边显示那一天");
 });
 
-test("controls are as big as the tokens say, buttons are pills, cards are rounded by the scale, and nothing uses the old 6px", async ({ page }) => {
+test("controls are as big as the tokens say, buttons are pills, cards are rounded by the scale, and nothing uses the old 6px", async ({ page, isMobile }) => {
   await signIn(page);
   // Today's cards are the small ones of web#245 (three lines each); a card that holds a whole analysis is on the daily digest.
   await expect(page.locator("a.tcard").first()).toBeVisible();
-  const sizes = await page.evaluate(() => {
-    const px = (v: string) => parseFloat(v);
-    const get = (sel: string) => {
-      const el = document.querySelector<HTMLElement>(sel)!;
-      const cs = getComputedStyle(el);
-      return { h: el.getBoundingClientRect().height, radius: px(cs.borderTopLeftRadius) };
-    };
-    return { paste: get('[data-testid="inbox-paste"]'), card: get("a.tcard"), type: get('[data-testid="inbox-open"]') };
-  });
-  expect(sizes.paste.h).toBeGreaterThanOrEqual(44);
-  expect(sizes.paste.radius).toBeGreaterThanOrEqual(sizes.paste.h / 2 - 1);
-  expect(sizes.type.h).toBeGreaterThanOrEqual(44);
+  // What saves: the big button and the small round one at the foot of Today on a wide screen. A phone has neither
+  // (web#283): there it is the one round button of the bottom row.
+  await expect(saveControl(page)).toBeVisible();
+  const measure = (el: HTMLElement | SVGElement) => {
+    const box = el.getBoundingClientRect();
+    // A radius given as a share of the box ("50%") is worked out in px, as one given in px is read.
+    const r = getComputedStyle(el).borderTopLeftRadius;
+    return { h: box.height, w: box.width, radius: r.endsWith("%") ? (parseFloat(r) / 100) * box.height : parseFloat(r) };
+  };
+  const sizes = { card: await page.locator("a.tcard").first().evaluate(measure) };
+  if (isMobile) {
+    const plus = await saveControl(page).evaluate(measure);
+    expect(plus.h).toBeGreaterThanOrEqual(44);
+    expect(plus.w).toBe(plus.h);
+    expect(plus.radius).toBeGreaterThanOrEqual(plus.h / 2 - 1);
+  } else {
+    const paste = await page.locator('[data-testid="inbox-paste"]').evaluate(measure);
+    const type = await page.locator('[data-testid="inbox-open"]').evaluate(measure);
+    expect(paste.h).toBeGreaterThanOrEqual(44);
+    expect(paste.radius).toBeGreaterThanOrEqual(paste.h / 2 - 1);
+    expect(type.h).toBeGreaterThanOrEqual(44);
+  }
   // The scale has two steps for a block: 14 for a small one, which a card of Today's list is since web#245, and 20
   // for a card, which the daily digest's cards still are. Neither is the old 6.
   expect(sizes.card.radius).toBe(14);

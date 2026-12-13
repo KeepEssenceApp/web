@@ -2,7 +2,7 @@
 // real authorization server, real short codes and a note saved by a real assistant credential.
 import { expect, test } from "@playwright/test";
 import crypto from "node:crypto";
-import { FAKE, credentialOf, signIn, openInbox } from "./helpers";
+import { FAKE, credentialOf, saidSentence, signIn, openInbox } from "./helpers";
 
 test.skip(FAKE, "needs a real core");
 
@@ -14,11 +14,12 @@ test("real core: save, see it in Today, status bar, calendar", async ({ page }) 
   await openInbox(page);
   await page.locator(".inbox-box").fill(url);
   await page.getByTestId("inbox-save").click();
-  await expect(page.locator(".said")).toHaveText("已存入。");
+  const phone = test.info().project.name === "phone";
+  // A wide screen says the core's sentence; a phone says what was saved, a link by its host (web#283).
+  await expect(saidSentence(page)).toHaveText(phone ? "已存入：链接 example.com" : "已存入。");
   // Not analysed yet: the first card of Today's one list, newest saved first (web#245).
   await expect(page.locator(".page.today li.today-row").first()).toBeVisible();
   // A phone has no status bar and no faint month since web#282: the way to the month there is an icon.
-  const phone = test.info().project.name === "phone";
   if (!phone) await expect(page.locator(".page-head .status")).toContainText(/今天存入了 \d+ 条/);
   await expect(page.locator(phone ? "a.today-cal svg" : ".today-cal .cal-day").first()).toBeVisible();
   await page.locator(".page.today li.today-row a.tcard").first().click();

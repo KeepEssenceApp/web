@@ -7,8 +7,10 @@
 // - each comes in over 240ms; with "reduce motion" on each fades in over 160ms and nothing slides.
 // The keyboard is stood in for by a visual viewport as short as the screen above it (360×600, the keyboard's top at
 // 310, as drawn). Chromium, not a phone in the hand: the line is held to on the test phones by typing.
+// Since web#283 a phone has no small button that opens the box: it is reached from the bottom row, the way
+// `openInbox` goes (the "+", then "写一段" in the notice it gives when it finds nothing to save).
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { FAKE, openInbox, reset, saveControl, signIn } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's seed");
 test.beforeEach(async ({ request }) => reset(request));
@@ -39,7 +41,7 @@ test.describe("on a phone, 360×600", () => {
     await page.evaluate(() => window.scrollTo(0, 240));
     const before = await page.evaluate(() => [window.scrollY, document.documentElement.scrollHeight]);
     await keyboardUp(page, 310);
-    await page.getByTestId("inbox-open").click();
+    await openInbox(page);
     await expect(page.locator(".inbox-box")).toBeFocused();
     const layer = await settled(page, '[data-testid="inbox-sheet"]');
     // 8px clear of the top and both sides; it ends above the keyboard.
@@ -76,7 +78,7 @@ test.describe("on a phone, 360×600", () => {
   test("more in the box than the screen above the keyboard holds (files, a refusal): the layer is no higher than that part, what does not fit scrolls inside it, and the button that saves is reached there", async ({ page }) => {
     await signIn(page);
     await keyboardUp(page, 310);
-    await page.getByTestId("inbox-open").click();
+    await openInbox(page);
     await page.getByTestId("inbox-file").setInputFiles(Array.from({ length: 6 }, (_, n) => ({ name: `笔记-${n}.txt`, mimeType: "text/plain", buffer: Buffer.from(`n${n}`) })));
     const layer = await settled(page, '[data-testid="inbox-sheet"]');
     expect(layer.y + layer.height).toBeLessThanOrEqual(310);
@@ -89,11 +91,12 @@ test.describe("on a phone, 360×600", () => {
 
   test("a notice said before the layer was opened does not lie over its head: it goes when the layer comes down", async ({ page }) => {
     await signIn(page);
-    await page.getByTestId("inbox-open").click();
+    await openInbox(page);
     await page.locator(".inbox-box").fill("先存一条");
     await page.getByTestId("inbox-save").click();
     await expect(page.locator(".said")).toBeVisible();
-    await page.getByTestId("inbox-open").click();
+    await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);
+    await openInbox(page);
     await expect(page.getByTestId("inbox-sheet")).toBeVisible();
     await expect(page.locator(".said")).toHaveCount(0);
   });
@@ -147,7 +150,8 @@ test.describe("on a phone, 360×600", () => {
     for (const reduce of [false, true]) {
       await page.emulateMedia({ reducedMotion: reduce ? "reduce" : "no-preference" });
       await page.goto("/");
-      await page.getByTestId("inbox-open").click();
+      await expect(saveControl(page)).toBeVisible();
+      await openInbox(page);
       expect(await cameIn(page, '[data-testid="inbox-sheet"]')).toBe(reduce ? "ke-fade 0.16s" : "ke-drop 0.24s");
       await page.locator(".inbox-box").fill(`动效 ${reduce}`);
       await page.getByTestId("inbox-save").click();

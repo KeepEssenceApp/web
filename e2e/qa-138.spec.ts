@@ -13,6 +13,8 @@ const COPY = {
   zh: {
     noneLeft: "现在这里没有等着处理的条目。",
     nothing: /^今天还没有存入。/,
+    // A phone's sentence is another one since web#283: it names the bottom row's "+", not the two controls a phone no longer has.
+    nothingPhone: /^今天还没存东西。复制一个链接或一段话，再点下面的「\+」，就存进来了。$/,
     inDigest: /^今天的每日摘要已经出了。/,
     openDigest: "看每日摘要",
     unknown: /没读到今天的每日摘要/,
@@ -21,14 +23,16 @@ const COPY = {
   en: {
     noneLeft: "Nothing here is waiting to be dealt with right now.",
     nothing: /^Nothing saved today yet\./,
+    nothingPhone: /^Nothing saved today yet\. Copy a link or some text, then tap “\+” below, and it’s saved\.$/,
     inDigest: /^Today's daily digest is written\./,
     openDigest: "Open the daily digest",
     unknown: /could not be read/,
     saved: (n: number) => `${n} saved today`,
   },
 } as const;
-// What must not be said on a day with saves, in either language.
-const NOTHING_SAVED = /今天还没有存入|Nothing saved today yet/;
+// What must not be said on a day with saves, in either language, on a wide screen or on a phone (web#283: the phone's
+// Chinese sentence begins otherwise; in English both begin alike).
+const NOTHING_SAVED = /今天还没有存入|今天还没存东西|Nothing saved today yet/;
 // The fake's seed: seven saves counted for today.
 const SEEDED = 7;
 
@@ -110,7 +114,7 @@ for (const lang of ["zh", "en"] as const) {
       await emptyTodayList(page, request);
       await noSavesToday(page, request, { calendar: true });
       await page.goto("/");
-      await expect(sentence(page)).toHaveText(copy.nothing);
+      await expect(sentence(page)).toHaveText(test.info().project.name === "phone" ? copy.nothingPhone : copy.nothing);
       await totalsSay(page, copy.saved(0));
       await expect(page.locator("main")).not.toContainText(copy.noneLeft);
       await shot(page, `${lang}-b-nothing-saved`);

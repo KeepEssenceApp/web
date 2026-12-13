@@ -1,18 +1,24 @@
 import { expect, test } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, openInbox } from "./helpers";
+import { FAKE, credentialOf, reset, saveControl, signIn, openInbox } from "./helpers";
 
 test.beforeEach(async ({ request }) => reset(request));
 
 test("W1: four entries in a fixed order, rail on wide screens, bottom bar on phones", async ({ page, isMobile }) => {
   await signIn(page);
   const entries = page.locator("nav.nav .nav-entry");
-  await expect(entries).toHaveText(["今天", "每日摘要", "笔记", "设置"]);
+  // On a phone's row the digest's entry goes by its short name (web#283); the rail has the whole one.
+  await expect(entries).toHaveText(["今天", isMobile ? "摘要" : "每日摘要", "笔记", "设置"]);
   const nav = (await page.locator("nav.nav").boundingBox())!;
   const view = page.viewportSize()!;
   if (isMobile) {
-    expect(nav.y + nav.height).toBeGreaterThan(view.height - 2);
-    expect(nav.width).toBeGreaterThan(view.width - 2);
-    expect(nav.height).toBeLessThan(100);
+    // web#283: the bar floats over the foot of the page. A capsule 56 high, 12 above the foot of the screen, and not
+    // as wide as the screen: it ends before the round button that saves, which stands beside it.
+    expect(await page.locator("nav.nav").evaluate((el) => getComputedStyle(el).position)).toBe("fixed");
+    expect(Math.round(nav.height)).toBe(56);
+    expect(Math.round(view.height - (nav.y + nav.height))).toBe(12);
+    expect(nav.x).toBeGreaterThan(0);
+    expect(nav.width).toBeLessThan(view.width - 2);
+    expect(nav.x + nav.width).toBeLessThanOrEqual((await saveControl(page).boundingBox())!.x);
   } else {
     expect(nav.x).toBe(0);
     expect(nav.width).toBeLessThan(260);
@@ -35,7 +41,7 @@ test("W1/W5: a device with the read tier has no Assistants entry at all", async 
   const cred = await credentialOf(page);
   await request.post("/__test/set-tier", { data: { tier: "read" }, headers: { Authorization: `Bearer ${cred}` } });
   await page.goto("/");
-  await expect(page.locator("nav.nav .nav-entry")).toHaveText(["今天", "每日摘要", "笔记"]);
+  await expect(page.locator("nav.nav .nav-entry")).toHaveText(["今天", isMobile ? "摘要" : "每日摘要", "笔记"]);
   await expect(page.locator('[data-entry="assistants"]')).toHaveCount(0);
   // The status bar is read-only for this tier. A phone has no bar at all (web#282).
   if (isMobile) await expect(page.locator(".status")).toHaveCount(0);
@@ -61,14 +67,15 @@ test("a save-only device has no reading interface, only the inbox", async ({ pag
   await expect(page.locator(".said")).toHaveText("已存入。");
 });
 
-test("two languages: follows the browser, changeable in Account", async ({ browser, baseURL }) => {
+test("two languages: follows the browser, changeable in Account", async ({ browser, baseURL, isMobile }) => {
   const ctx = await browser.newContext({ locale: "en-US", baseURL });
   const page = await ctx.newPage();
   await signIn(page);
-  await expect(page.locator("nav.nav .nav-entry")).toHaveText(["Today", "Daily digest", "Notes", "Settings"]);
+  // The digest's entry has a short name on a phone's row, in both languages (web#283).
+  await expect(page.locator("nav.nav .nav-entry")).toHaveText(["Today", isMobile ? "Digest" : "Daily digest", "Notes", "Settings"]);
   await page.goto("/assistants/account");
   await page.getByTestId("language").selectOption("zh");
-  await expect(page.locator("nav.nav .nav-entry")).toHaveText(["今天", "每日摘要", "笔记", "设置"]);
+  await expect(page.locator("nav.nav .nav-entry")).toHaveText(["今天", isMobile ? "摘要" : "每日摘要", "笔记", "设置"]);
   await page.reload();
   await expect(page.locator("nav.nav .nav-entry").first()).toHaveText("今天");
   await ctx.close();
