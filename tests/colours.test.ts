@@ -64,11 +64,28 @@ describe("colours", () => {
     expect(manifest.background_color.toUpperCase()).toBe("#0B0B0B");
   });
 
-  it("has no green and no yellow among the tokens it relies on", () => {
+  it("has no colour among the tokens beyond the greys, gold, red and the five label pairs", () => {
     // Red is the only functional colour; gold is the only accent.
     // The greys, the paper, black and white; gold and its darker ink (#795600, #F2D27D: a gold word only); red and its dark-theme twin.
-    expect([...tokenColours()].sort()).toEqual(
-      ["#0B0B0B", "#191817", "#252321", "#292725", "#343231", "#383532", "#45403D", "#605B59", "#625C57", "#795600", "#B3261E", "#BDB5AF", "#C5A229", "#D7D1CF", "#DDD7D2", "#EEECEC", "#EFEBE7", "#F2877B", "#F2D27D", "#F5F5F3", "#F6F3F0", "#F9F6F4", "#FFFDFC", "#FFFFFF"].sort(),
-    );
+    const base = ["#0B0B0B", "#191817", "#252321", "#292725", "#343231", "#383532", "#45403D", "#605B59", "#625C57", "#795600", "#B3261E", "#BDB5AF", "#C5A229", "#D7D1CF", "#DDD7D2", "#EEECEC", "#EFEBE7", "#F2877B", "#F2D27D", "#F5F5F3", "#F6F3F0", "#F9F6F4", "#FFFDFC", "#FFFFFF"];
+    // The label of a list card (--ke-st-*, web#279): words and the fill under them, light then dark. "Worth a deep dive" takes
+    // its words from the gold ink, and the fill of "received" in the light theme is a grey that was already there.
+    const labels = ["#5A544F", "#2F5873", "#E5EDF2", "#3B5E44", "#E4EEE5", "#F5EDD5", "#973A2E", "#F6E6E2", "#D2CBC5", "#3A3633", "#A8C6DB", "#24323C", "#AECFB4", "#26342B", "#3B3220", "#F0A89C", "#3E2824"];
+    expect([...tokenColours()].sort()).toEqual([...base, ...labels].sort());
+  });
+
+  it("gives the dark theme the same values whether the system or the switch chose it", () => {
+    const css = read("design/tokens.css");
+    const body = (from: string) => { const at = css.indexOf(from); return css.slice(css.indexOf("{", at) + 1, css.indexOf("}", at)).split("\n").map((l) => l.trim()).filter(Boolean); };
+    expect(body(':root[data-theme="dark"]')).toEqual(body(':root:not([data-theme="light"])'));
+  });
+
+  it("has the tokens of the first interface cut, each label with its words and its fill", () => {
+    const names = tokenNames();
+    const want = ["--ke-raised", "--ke-scrim", "--ke-shadow", "--ke-field-height", "--ke-dock-height", "--ke-list-width", "--ke-read-width", "--ke-aside-width",
+      ...[1, 2, 3, 4, 5, 6].map((n) => `--ke-space-${n}`),
+      ...["title", "item", "body", "secondary", "caption"].map((n) => `--ke-lh-${n}`),
+      ...["received", "working", "known", "worth", "failed"].flatMap((n) => [`--ke-st-${n}`, `--ke-st-${n}-bg`])];
+    expect(want.filter((n) => !names.has(n))).toEqual([]);
   });
 });

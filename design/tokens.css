@@ -11,7 +11,10 @@
  *     Where a gold WORD is needed (the "worth a deep dive" hint) it is set in --ke-gold-ink, the
  *     darker gold that keeps the contrast (4.5:1 and more); never in --ke-gold itself.
  *     The icons and the mark come from design/brand/.
- *   - Red is the only functional colour, for things that lose data. There is no green or yellow.
+ *   - Red is the only functional colour, for things that fail or lose data.
+ *   - The five --ke-st-* pairs (words on a faint fill) colour the label of a list card and nothing else: the
+ *     card itself carries no colour, and each label is an icon plus words, so the colour is never the only
+ *     sign (Cheney, 2026-12-12). "Worth a deep dive" is the gold ink, not a sixth colour.
  *   - Only things you can press have a fill or a border. A state is a dot plus words.
  *   - Radii, one scale for every client: marks 0, tags 8, fields and small blocks 14, cards 20,
  *     bottom sheets (the top corners) 28, and pills (buttons, chips) fully round. A control is 44 px
@@ -36,6 +39,23 @@
   --ke-on-solid: #FFFFFF;      /* text on a solid button */
   --ke-solid: #343231;         /* button fill */
 
+  /* The first interface cut (2026-12-12), added ahead of the components that use them. */
+  --ke-raised: #FFFFFF;                     /* the third surface: what floats (dock, sheets, notices, the detail panel) */
+  --ke-scrim: rgb(0 0 0 / 40%);             /* behind a sheet */
+  --ke-shadow: 0 8px 24px rgb(0 0 0 / 16%); /* the one shadow, for what floats; a card has none */
+
+  /* The label of a list card: words, then the fill under them. */
+  --ke-st-received: #5A544F;
+  --ke-st-received-bg: #EFEBE7;
+  --ke-st-working: #2F5873;
+  --ke-st-working-bg: #E5EDF2;
+  --ke-st-known: #3B5E44;
+  --ke-st-known-bg: #E4EEE5;
+  --ke-st-worth: var(--ke-gold-ink);
+  --ke-st-worth-bg: #F5EDD5;
+  --ke-st-failed: #973A2E;
+  --ke-st-failed-bg: #F6E6E2;
+
   --ke-radius-mark: 0;
   --ke-radius-tag: 8px;
   --ke-radius: 14px;           /* fields and small blocks */
@@ -43,6 +63,21 @@
   --ke-radius-sheet: 28px;
   --ke-radius-control: 999px;  /* pills */
   --ke-control-height: 44px;
+  --ke-field-height: 48px;     /* a field, a row you can press */
+  --ke-dock-height: 56px;      /* the floating bar */
+
+  /* Spacing: these six and no other. */
+  --ke-space-1: 4px;
+  --ke-space-2: 8px;
+  --ke-space-3: 12px;
+  --ke-space-4: 16px;
+  --ke-space-5: 24px;
+  --ke-space-6: 32px;
+
+  /* Desktop, two columns: the list on the left, the reading column and the column beside it. */
+  --ke-list-width: 420px;
+  --ke-read-width: 640px;
+  --ke-aside-width: 240px;
 
   /* System fonts only. No web font is loaded: what a developer sees is then what a phone shows,
      and Chinese text, which a Latin web font never covers, is set in the same family as the rest. */
@@ -54,6 +89,20 @@
   --ke-size-body: 15px;
   --ke-size-secondary: 13px;
   --ke-size-caption: 12px;
+  /* One line height for each size that stays (title, item, body, secondary, caption), on phones and desktop alike. */
+  --ke-lh-title: 32px;
+  --ke-lh-item: 24px;
+  --ke-lh-body: 24px;
+  --ke-lh-secondary: 20px;
+  --ke-lh-caption: 16px;
+}
+
+/* The list column: narrower on a small desktop, wider past 1920. */
+@media (min-width: 1024px) and (max-width: 1179px) {
+  :root { --ke-list-width: 360px; }
+}
+@media (min-width: 1921px) {
+  :root { --ke-list-width: 480px; }
 }
 
 /* Phones: text that has to be read is larger. Chinese at 12 to 13 px is hard to read on a phone. */
@@ -78,6 +127,17 @@
     --ke-danger: #F2877B;
     --ke-on-solid: #252321;
     --ke-solid: #EFEBE7;
+    --ke-raised: #383532;
+    --ke-scrim: rgb(0 0 0 / 60%);
+    --ke-st-received: #D2CBC5;
+    --ke-st-received-bg: #3A3633;
+    --ke-st-working: #A8C6DB;
+    --ke-st-working-bg: #24323C;
+    --ke-st-known: #AECFB4;
+    --ke-st-known-bg: #26342B;
+    --ke-st-worth-bg: #3B3220;
+    --ke-st-failed: #F0A89C;
+    --ke-st-failed-bg: #3E2824;
   }
 }
 
@@ -93,4 +153,15 @@
   --ke-danger: #F2877B;
   --ke-on-solid: #252321;
   --ke-solid: #EFEBE7;
+  --ke-raised: #383532;
+  --ke-scrim: rgb(0 0 0 / 60%);
+  --ke-st-received: #D2CBC5;
+  --ke-st-received-bg: #3A3633;
+  --ke-st-working: #A8C6DB;
+  --ke-st-working-bg: #24323C;
+  --ke-st-known: #AECFB4;
+  --ke-st-known-bg: #26342B;
+  --ke-st-worth-bg: #3B3220;
+  --ke-st-failed: #F0A89C;
+  --ke-st-failed-bg: #3E2824;
 }
