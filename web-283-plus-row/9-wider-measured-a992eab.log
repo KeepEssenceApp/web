@@ -1,0 +1,43 @@
+web#318 head a992eab6bf30c278e71a8620775f84cfed7b937b (= 124ff7b + main ebe26a3: web#325, web#327). Mac, Chromium, a desktop's viewport, fake core, a stand-in for the clipboard.
+The notice is made by the "+" at 760 px wide; the window is then made wider (1024 x 768, 1023 x 768, 768 x 1024).
+
+zh 1024x768: no "+" and no bottom row; the entries are a rail at x 0, 72 wide, 768 high
+zh 1024x768: Today's bar of two buttons at y 690-756, x 144.5-358.5
+zh 1024x768: column beside the list x 432-1024; notice x 456-1000, y 630-700; Undo x 866-912 (44 high); Write x 920-981 (44 high)
+zh 1024x768: the row of the notice's buttons cut: false; the sentence: "已存入：链接 reading.example", cut: false
+zh 1024x768: 132 ms after the notice came
+zh 1024x768: after Undo the notice says "已撤销，这一条删掉了，还没被读过。"; the item is gone from the core
+zh 1023x768: no "+" and no bottom row; the entries are a rail at x 0, 212 wide, 768 high
+zh 1023x768: Today's bar of two buttons at y 690-756, x 510.5-724.5
+zh 1023x768: item slid in x 562.7-1023 (460.3 wide); notice x 337.4-685.6, y 8-78; Undo x 551.6-597.6 (44 high); Write x 605.6-666.6 (44 high)
+zh 1023x768: the item's "Close" x 587.7-999, y 24-44.8; under the notice: true
+zh 1023x768: 850 ms after the notice came
+zh 1023x768: after Undo the notice says "已撤销，这一条删掉了，还没被读过。"; the item is gone from the core
+zh 768x1024: no "+" and no bottom row; the entries are a rail at x 0, 212 wide, 1024 high
+zh 768x1024: Today's bar of two buttons at y 946-1012, x 383-597
+zh 768x1024: item slid in x 422.4-768 (345.6 wide); notice x 209.9-558.1, y 8-78; Undo x 424.1-470.1 (44 high); Write x 478.1-539.1 (44 high)
+zh 768x1024: the item's "Close" x 447.4-744, y 24-44.8; under the notice: true
+zh 768x1024: 843 ms after the notice came
+zh 768x1024: after Undo the notice says "已撤销，这一条删掉了，还没被读过。"; the item is gone from the core
+en 1024x768: no "+" and no bottom row; the entries are a rail at x 0, 72 wide, 768 high
+en 1024x768: Today's bar of two buttons at y 690-756, x 117.9-385.1
+en 1024x768: column beside the list x 432-1024; notice x 456-1000, y 630-700; Undo x 784.7-839 (44 high); Write x 847-981 (44 high)
+en 1024x768: the row of the notice's buttons cut: false; the sentence: "Saved: link reading.example", cut: false
+en 1024x768: 117 ms after the notice came
+en 1024x768: after Undo the notice says "Undone. It’s deleted, and nothing had read it yet."; the item is gone from the core
+en 1023x768: no "+" and no bottom row; the entries are a rail at x 0, 212 wide, 768 high
+en 1023x768: Today's bar of two buttons at y 690-756, x 483.9-751.1
+en 1023x768: item slid in x 562.7-1023 (460.3 wide); notice x 303.1-719.9, y 8-78; Undo x 504.6-558.9 (44 high); Write x 566.9-700.9 (44 high)
+en 1023x768: the item's "Close" x 587.7-999, y 24-44.8; under the notice: true
+en 1023x768: 842 ms after the notice came
+en 1023x768: after Undo the notice says "Undone. It’s deleted, and nothing had read it yet."; the item is gone from the core
+en 768x1024: no "+" and no bottom row; the entries are a rail at x 0, 212 wide, 1024 high
+en 768x1024: Today's bar of two buttons at y 946-1012, x 356.4-623.6
+en 768x1024: item slid in x 422.4-768 (345.6 wide); notice x 175.6-592.4, y 8-78; Undo x 377.1-431.4 (44 high); Write x 439.4-573.4 (44 high)
+en 768x1024: the item's "Close" x 447.4-744, y 24-44.8; under the notice: true
+en 768x1024: 805 ms after the notice came
+en 768x1024: after Undo the notice says "Undone. It’s deleted, and nothing had read it yet."; the item is gone from the core
+
+A sentence main makes itself ("seen" in the item that slid in), and the next card pressed under it; no "+" pressed:
+1023x768: main's sentence "标了看过了。 挽回" x 433.5-589.5, y 8-54.8; item slid in from x 562.7; its "Close" link x 587.7-999, y 24-44.8; the words "关闭" x 587.7-613.7, y 26-42; on top at the middle of those words: a.link back
+768x1024: main's sentence "标了看过了。 挽回" x 306-462, y 8-54.8; item slid in from x 422.4; its "Close" link x 447.4-744, y 24-44.8; the words "关闭" x 447.4-473.4, y 26-42; on top at the middle of those words: div.said

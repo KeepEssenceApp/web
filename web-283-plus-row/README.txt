@@ -44,3 +44,20 @@ of those, 1-today-*-trouble-row-and-saved-before show the trouble's row as it wa
 8-trouble-row-<size>-attached      with the sentence that a picture was added to it
 8-trouble-row-measured-124ff7b.log what each of those eighteen measured: the row's height, the sentence's lines,
                                    whether the words that lead on are on its last line, whole cards
+
+
+Added 2026-12-14 on head a992eab6bf30c278e71a8620775f84cfed7b937b (= 124ff7b + main ebe26a3, which brought web#325,
+the two columns from 1024 px and the item that slides in from 761 to 1023 px, and web#327). Same Mac, same Chromium,
+a desktop's viewport, fake core, a stand-in for the clipboard. Real devices were not looked at. A notice with "Undo"
+and "Write something" is made by a phone's "+" alone: it is made at 760 px wide and the window is then made wider,
+the way a phone turned on its side crosses 760 px.
+
+9-wider-1024x768-two-columns-notice-with-buttons   two columns; no bottom row and no "+"; the notice stands at the
+                                                   foot of the column beside the list, above the item's buttons
+9-wider-1023x768-item-slid-in-notice-with-buttons  one column, the item slid in from the right; the notice is at
+                                                   the top of the screen and lies over the item's "Close"
+9-wider-768x1024-item-slid-in-notice-with-buttons  the same at 768 wide
+9-wider-<size>-after-undo                          "Undo" pressed there: the second sentence
+9-wider-<size>-mains-own-sentence-over-the-item    (zh only) a sentence main makes itself, "seen" with its way back,
+                                                   over the item's "Close" in the same way; nothing of this PR's
+9-wider-measured-a992eab.log                       where each of those lies
