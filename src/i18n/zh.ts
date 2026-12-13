@@ -742,7 +742,7 @@ export const zh = {
   "install.code_no_manage": "这台设备没有「管理」权限，领不了存入码。请在有「管理」权限的设备上打开这一页。",
   "install.code_device": "iPhone 快捷指令",
   "install.code_have_it": "以前装过？先到「快捷指令」里把旧的「存入 KeepEssence」删掉，再装这一个，只留一条。",
-  "install.code_files_app": "没有下载箭头？打开「文件」App，在「最近项目」里点「{name}」。",
+  "install.code_files_app": "没看到下载的箭头？打开「文件」App，在「最近项目」里点「{name}」。",
   "feedback.title": "反馈",
   "feedback.lead": "哪里不对劲、哪里看不懂、缺了什么，都可以写在这里。它直接发给运营这个服务的人。",
   "feedback.where": "在哪个端",

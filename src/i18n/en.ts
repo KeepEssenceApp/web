@@ -756,7 +756,7 @@ export const en: Record<keyof typeof zh, string> = {
   "install.code_no_manage": "This device doesn’t have Manage permission, so it can’t get a save code. Open this page on a device that does.",
   "install.code_device": "iPhone Shortcut",
   "install.code_have_it": "Installed it before? First delete the old “存入 KeepEssence” in the Shortcuts app, then add this one, so there’s just one.",
-  "install.code_files_app": "No download arrow? Open the Files app and tap “{name}” under Recents.",
+  "install.code_files_app": "Don’t see the download arrow? Open the Files app and tap “{name}” under Recents.",
   "feedback.title": "Feedback",
   "feedback.lead": "Tell us what went wrong, what is confusing or what is missing. It goes straight to the people who run this service.",
   "feedback.where": "Where",
