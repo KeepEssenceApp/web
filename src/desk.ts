@@ -12,7 +12,7 @@ export interface DeskRow {
   id: string;
   /** Dealt with by the user: seen, not interested, or in the deep-dive queue. */
   handled: boolean;
-  /** Has a reading: an analysis that says something, not one that says only that the content could not be read. */
+  /** Has a reading: the card's label is "analysed" (`today-list.ts`), not received, being worked on or could not be read. */
   read: boolean;
 }
 

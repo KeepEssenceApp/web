@@ -20,7 +20,7 @@ import { partOf, usePart, wantedPart } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
 import { closeSheet, enterCalendar, openSheet, useLeftAsItWas } from "../today-back";
 import { todayGroups } from "../today-groups";
-import { isHandledMark, markOf, todayList, untitledKey, withPending } from "../today-list";
+import { isHandledMark, labelOf, markOf, todayList, untitledKey, withPending } from "../today-list";
 import { siftToday, type CardWords } from "../today-search";
 import { meta, refresh } from "../session";
 import type { Item } from "../types";
@@ -153,7 +153,7 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
   // be read is no list.
   const wideNow = useMedia(WIDE);
   useEffect(() => {
-    todayRows.set(wideNow && items.data ? list.map((i) => ({ id: i.id, handled: isHandledMark(markOf(i)), read: !!i.analysis && !i.analysis.unavailable })) : null);
+    todayRows.set(wideNow && items.data ? list.map((i) => ({ id: i.id, handled: isHandledMark(markOf(i)), read: labelOf(markOf(i)) === "analysed" })) : null);
   }, [wideNow, list, !!items.data]);
   // The cards a search leaves out are told apart from the rows: a key typed changes them and draws nothing beside the list.
   useEffect(() => {

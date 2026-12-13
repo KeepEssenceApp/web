@@ -168,8 +168,8 @@ test.describe("phone", () => {
     await link.click();
     await expect(page).toHaveURL(/\/assistants\/account$/);
     await expect(page.getByTestId("account")).toBeVisible();
-    // Account is still a section of Assistants: its row in the list beside it is the open one (web#285: the row is the email).
-    await expect(page.locator('.set-list a[aria-current="page"]')).toHaveText(EMAIL);
+    // Account is still a section of Assistants.
+    await expect(page.locator('.tabs a[aria-current="page"]')).toHaveText("账户");
   });
 
   test("QA #28: on a phone with the read tier, Today's link shows the device's name and opens its account page", async ({ page, request }) => {

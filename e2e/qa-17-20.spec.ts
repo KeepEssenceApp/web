@@ -15,6 +15,16 @@ const box = async (l: Locator) => (await l.boundingBox())!;
 /** The rows of the list that open beside it, in the order they are shown. */
 const rows = (page: Page) =>
   list(page).locator("[data-open]").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent !== null).map((e) => e.getAttribute("data-open")));
+/**
+ * The item the column opens when the address names none (web#285, as set on web#325): the newest card that has a
+ * reading and was not dealt with; the newest card, with none such.
+ */
+const opensUnasked = (page: Page) =>
+  page.locator(".page.today li.today-row").evaluateAll((els) => {
+    const cards = els as HTMLElement[];
+    const read = (c: HTMLElement) => !c.hasAttribute("data-handled") && !["received", "working", "unreadable"].includes(c.dataset.mark ?? "");
+    return (cards.find(read) ?? cards[0]).dataset.item!;
+  });
 const colour = (l: Locator, prop: string) => l.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
 /** One card of Today's one list (web#245), and the link it is: the link carries the address it opens and the selection. */
 const row = (page: Page, id: string) => page.locator(`.page.today li.today-row[data-item="${id}"]`);
@@ -36,9 +46,12 @@ test.describe("QA #17 at 1440 × 900", () => {
     expect(await colour(list(page), "border-right-width")).toBe("1px");
     expect(await colour(list(page), "border-right-style")).toBe("solid");
 
-    // No item named in the address: the newest one is open beside the list, and its card is the marked one (web#285).
+    // No item named in the address: the newest one with a reading that was not dealt with is open beside the list,
+    // not the one saved a moment ago that nobody has read yet, and its card is the marked one (web#285, web#325).
     // The counts and the month that stood here are gone: the status line and the month in the list's head say them.
-    const newest = ((await rows(page))[0] as string).split("/").pop()!;
+    const newest = await opensUnasked(page);
+    expect(newest).not.toBe(((await rows(page))[0] as string).split("/").pop()!);
+    await expect(panel(page).locator(".actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
     await expect(panel(page).locator("[data-open-item]")).toHaveAttribute("data-open-item", newest);
     await expect(list(page).locator('[aria-current="true"]')).toHaveCount(1);
     await expect(link(page, newest)).toHaveAttribute("aria-current", "true");
@@ -119,12 +132,12 @@ test.describe("QA #17 at 1440 × 900", () => {
     expect(await rows(page)).toEqual(order);
     await link(page, "it_know").click();
     await expect(panel(page).getByTestId("item-state")).toContainText("看过了");
-    // Deleting the open item: its card is gone, and the column opens the newest item, as with no item named.
+    // Deleting the open item: its card is gone, and the column opens what it opens with no item named.
     await panel(page).getByRole("button", { name: "删除" }).click();
     await panel(page).locator(".confirm").getByRole("button", { name: "删除" }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(row(page, "it_know")).toHaveCount(0);
-    await expect(panel(page).locator("[data-open-item]")).toHaveAttribute("data-open-item", (order[0] as string).split("/").pop()!);
+    await expect(panel(page).locator("[data-open-item]")).toHaveAttribute("data-open-item", await opensUnasked(page));
   });
 
   test.describe("with a finger on the list (a wide touch screen)", () => {
