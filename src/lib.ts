@@ -358,21 +358,65 @@ export interface Said {
   text: string;
   action?: { label: string; run: () => void };
   /**
+   * More than one thing to press, in the order they are shown (web#283: "Undo" and "Write something" after a save).
+   * Pressing one takes the notice away unless what it does has put another in its place, or changed this one (`busy`:
+   * the press was taken and its answer is awaited; it cannot be pressed again meanwhile).
+   */
+  actions?: { id: string; label: string; run: () => void; busy?: boolean }[];
+  /**
    * The group the sentence says the thing is in now (internal-qa#145). Its name stands in `text` from `at` on and can be
    * pressed there: `show` opens the group and brings the thing's row into view.
    */
   place?: { label: string; at: number; show: () => void };
   bad?: boolean;
+  /** Something is awaited that is not ours to hurry (the system's own "Paste" on an iPhone): a turning mark stands before the words. */
+  waiting?: boolean;
 }
 export const said = createStore<Said | null>(null);
 let sayTimer = 0;
-export function say(text: string, action?: Said["action"], bad = false, place?: Said["place"]): number {
-  const id = Date.now();
-  said.set({ id, text, action, place, bad });
+let lastId = 0;
+/** Whether the notice that stands goes by itself. One that waits for something (`notice(…, null)`) does not. */
+let timed = false;
+const arm = (id: number, ms: number) => {
   clearTimeout(sayTimer);
-  sayTimer = window.setTimeout(() => said.get()?.id === id && said.set(null), action ? 8000 : 5000);
+  sayTimer = window.setTimeout(() => said.get()?.id === id && said.set(null), ms);
+};
+/** Two notices of one millisecond are still two notices. */
+const nextId = () => (lastId = Math.max(Date.now(), lastId + 1));
+export function say(text: string, action?: Said["action"], bad = false, place?: Said["place"]): number {
+  const id = nextId();
+  said.set({ id, text, action, place, bad });
+  timed = true;
+  arm(id, action ? 8000 : 5000);
   return id;
 }
+/**
+ * A notice with more to it than `say` gives (web#283): several things to press, a turning mark. `ms`: how long it
+ * stays; null: until it is replaced or taken away by whoever put it there.
+ */
+export function notice(n: Omit<Said, "id">, ms: number | null = 8000): number {
+  const id = nextId();
+  said.set({ ...n, id });
+  clearTimeout(sayTimer);
+  timed = ms !== null;
+  if (ms !== null) arm(id, ms);
+  return id;
+}
+/** The notice that stands, changed where it stands: the same notice, with the time it has left (a button of it now waits). */
+export function renotice(id: number, change: Partial<Omit<Said, "id">>) {
+  const now = said.get();
+  if (now?.id === id) said.set({ ...now, ...change });
+}
+/**
+ * A notice does not go while it is being touched (a finger held on it, a press under way) or while the keyboard's or a
+ * screen reader's focus is in it; let go, it counts again, six seconds from then (web#283). A page cannot ask whether a
+ * screen reader is on: what it can see is that something in the notice has the focus.
+ */
+export const holdSaid = () => clearTimeout(sayTimer);
+export const releaseSaid = () => {
+  const now = said.get();
+  if (now && timed) arm(now.id, 6000);
+};
 export const sayError = (err: unknown) => say(errText(err), undefined, true);
 /** The user is correcting what was refused: the sentence that said so goes (QA #33). Other sentences stay. */
 export const unsayError = () => {

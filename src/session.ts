@@ -32,6 +32,11 @@ export const openDigest = createStore<OpenDigest | null>(null);
 /** Bumped when something saved or handled elsewhere should make lists reload. */
 export const refresh = createStore(0);
 /**
+ * The items a save's "Undo" has deleted (web#283). A list that was read before the delete leaves them out at once,
+ * without waiting to be read again; one read after it does not have them anyway.
+ */
+export const undone = createStore<ReadonlySet<string>>(new Set());
+/**
  * The status as the core last answered it, whoever asked (`api.status`): the mark on the settings' entry, the one line
  * under Today's title on a phone and the settings page read the assistants' trouble from it (web#282). Null until the
  * first answer of this session.

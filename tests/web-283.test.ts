@@ -1,0 +1,314 @@
+// web#283: what the "+" of a phone's bottom row rests on, below the page. The shipped save functions run here against
+// the fake core of this repository (`dev/fake-core.mjs`) in this process, as in `save-retry.test.ts`: what a save
+// tells the notice about itself (a link by its host alone, a text by its length, never the words), which items an
+// undo may take back, what counts as undone, and from when the ten seconds are counted. Then the notice itself: how
+// long it stays, and that it stays while it is held. And the sentences, word for word as they were ruled.
+import { Readable } from "node:stream";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { en } from "../src/i18n/en";
+import { zh } from "../src/i18n/zh";
+
+type Handler = (req: unknown, res: unknown) => Promise<void>;
+const fake = vi.hoisted(() => ({ handler: null as null | ((req: unknown, res: unknown) => Promise<void>) }));
+vi.mock("node:http", () => {
+  const createServer = (handler: Handler) => {
+    fake.handler = handler;
+    return { listen: () => undefined };
+  };
+  return { default: { createServer }, createServer };
+});
+
+const ORIGIN = "http://core.test";
+/** Every request the page made: `"METHOD /path"`. */
+let calls: string[];
+/** Requests that get no answer at all, by the same name; `once`: only the next one. */
+let dropped: { name: RegExp; once: boolean }[];
+/** Requests the core carries out and whose answer is lost on its way back. */
+let lost: RegExp[];
+const kept = new Map<string, string>();
+
+async function upstream(method: string, url: URL, headers: Headers, body: Uint8Array | null): Promise<Response> {
+  if (!fake.handler) throw new Error("the fake core is not loaded");
+  const req = Object.assign(Readable.from(body ? [Buffer.from(body)] : []), { method, url: url.pathname + url.search, headers: { ...Object.fromEntries(headers.entries()), host: url.host } });
+  return new Promise<Response>((resolve, reject) => {
+    let status = 200;
+    let out: Record<string, string> = {};
+    const res = {
+      writeHead(s: number, h: Record<string, string | number> = {}) {
+        status = s;
+        out = Object.fromEntries(Object.entries(h).map(([k, v]) => [k, String(v)]));
+      },
+      end(data?: Buffer) {
+        resolve(new Response(data && status !== 204 ? new Uint8Array(data) : null, { status, headers: out }));
+      },
+    };
+    fake.handler!(req, res).catch(reject);
+  });
+}
+async function standIn(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const url = new URL(String(input), ORIGIN);
+  const method = init.method ?? "GET";
+  const name = `${method} ${url.pathname}`;
+  calls.push(name);
+  const drop = dropped.findIndex((d) => d.name.test(name));
+  if (drop >= 0) {
+    if (dropped[drop].once) dropped.splice(drop, 1);
+    throw new TypeError("Failed to fetch");
+  }
+  const body = typeof init.body === "string" ? new TextEncoder().encode(init.body) : init.body instanceof ArrayBuffer ? new Uint8Array(init.body) : null;
+  const res = await upstream(method, url, new Headers(init.headers), body);
+  const gone = lost.findIndex((l) => l.test(name));
+  if (gone >= 0) {
+    lost.splice(gone, 1);
+    throw new TypeError("Failed to fetch");
+  }
+  return res;
+}
+const hook = (method: string, path: string, body?: unknown) =>
+  upstream(method, new URL(path, ORIGIN), new Headers(body === undefined ? {} : { "content-type": "application/json" }), body === undefined ? null : new TextEncoder().encode(JSON.stringify(body)));
+const has = async (id: string) => (await upstream("GET", new URL(`/v1/items/${id}`, ORIGIN), new Headers({ authorization: `Bearer ${kept.get("ke.credential")}` }), null)).status !== 404;
+const count = async () => ((await (await hook("GET", "/__test/state")).json()) as { counts: { items: number } }).counts.items;
+
+let save: typeof import("../src/save");
+let session: typeof import("../src/session");
+let lib: typeof import("../src/lib");
+let online = true;
+
+beforeAll(async () => {
+  vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+  vi.stubGlobal("document", { documentElement: { lang: "" } });
+  vi.stubGlobal("fetch", standIn);
+  vi.stubGlobal("navigator", {
+    get onLine() {
+      return online;
+    },
+  });
+  const script = "../dev/fake-core.mjs";
+  await import(/* @vite-ignore */ script);
+  expect(fake.handler, "the fake core did not hand over its request handler").toBeTypeOf("function");
+});
+
+beforeEach(async () => {
+  calls = [];
+  dropped = [];
+  lost = [];
+  online = true;
+  kept.clear();
+  expect((await hook("POST", "/__test/reset", {})).status).toBe(200);
+  const res = await hook("POST", "/v1/auth/sessions", { email: "reader@example.com", code: "246810", device_name: "web#283", client: "web", timezone: "Asia/Shanghai" });
+  expect(res.status).toBe(201);
+  kept.set("ke.credential", ((await res.json()) as { credential: string }).credential);
+  // A page opened anew: nothing a page keeps in memory is carried over from the case before.
+  vi.resetModules();
+  const i18n = await import("../src/i18n");
+  save = await import("../src/save");
+  session = await import("../src/session");
+  lib = await import("../src/lib");
+  session.meta.set(await (await upstream("GET", new URL("/v1/meta", ORIGIN), new Headers(), null)).json());
+  i18n.setLang("zh");
+});
+afterEach(() => vi.useRealTimers());
+
+describe("what a save tells the notice", () => {
+  it("a link: its host and nothing else of the address (no path, no query, no name or password, no port)", async () => {
+    const out = await save.saveText("  https://reader:hunter2@mp.example.org:8443/s/MMAOkaBWHBrW?token=abc#part\n", "web-inbox");
+    expect(out.ok).toBe(true);
+    expect(out.saved).toMatchObject({ duplicate: false, plain: true, what: { kind: "link", host: "mp.example.org" } });
+    expect(out.saved!.item_id).toMatch(/^it_/);
+    expect(JSON.stringify(out.saved)).not.toMatch(/hunter2|token|MMAOka|8443/);
+  });
+
+  it("a text: its length as a person counts it, after the blanks around it are cut; none of its words", async () => {
+    const out = await save.saveText("\n  密码是 hunter2 🙂  \n", "web-inbox");
+    // 密 码 是 space h u n t e r 2 space 🙂: thirteen, the face counted once.
+    expect(out.saved).toMatchObject({ duplicate: false, plain: true, what: { kind: "text", n: 13 } });
+    expect(JSON.stringify(out.saved)).not.toMatch(/hunter2|密码/);
+  });
+
+  it("what the core had already: no item of this press to take back", async () => {
+    const first = await save.saveText("https://example.com/web-283", "web-inbox");
+    const again = await save.saveText("https://example.com/web-283", "web-inbox");
+    expect(first.saved!.item_id).toBeTruthy();
+    expect(again.ok).toBe(true);
+    expect(again.saved).toMatchObject({ duplicate: true, plain: false, what: { kind: "link", host: "example.com" } });
+    // The item the core named is the one that was there before: it is not handed on as something to undo.
+    expect(again.saved!.item_id).toBeUndefined();
+  });
+
+  it("the ten seconds are counted from before the first request left, also when that try's answer was lost", async () => {
+    const before = performance.now();
+    lost = [/^POST \/v1\/items$/];
+    const first = await save.saveText("一段合成的文字。", "web-inbox");
+    expect(first.ok).toBe(false);
+    expect(first.saved).toBeUndefined();
+    const between = performance.now();
+    await new Promise((r) => setTimeout(r, 20));
+    const second = await save.saveText("一段合成的文字。", "web-inbox");
+    expect(second.ok).toBe(true);
+    // The second press found the item the first one made: one item, and its span starts at the first press.
+    expect(second.saved!.since).toBeGreaterThanOrEqual(before);
+    expect(second.saved!.since).toBeLessThanOrEqual(between);
+  });
+
+  it("no connection: not saved, and said to be so because nothing left; a try whose answer was lost is not that", async () => {
+    online = false;
+    dropped = [{ name: /^POST \/v1\/items$/, once: true }];
+    const cut = await save.saveText("https://example.com/offline", "web-inbox");
+    expect(cut).toMatchObject({ ok: false, offline: true });
+    expect(cut.saved).toBeUndefined();
+    online = true;
+    lost = [/^POST \/v1\/items$/];
+    const unsure = await save.saveText("https://example.com/lost", "web-inbox");
+    expect(unsure.ok).toBe(false);
+    expect(unsure.offline).toBeFalsy();
+  });
+});
+
+describe("undo", () => {
+  const two = async () => {
+    const a = (await save.saveText("https://example.com/a", "web-inbox")).saved!.item_id!;
+    const b = (await save.saveText("第二段合成的文字。", "web-inbox")).saved!.item_id!;
+    return [a, b];
+  };
+
+  it("deletes the items of that press, and only those; the lists are read again and the cards are known to be gone", async () => {
+    const before = await count();
+    const ids = await two();
+    const other = (await save.saveText("https://example.com/kept", "web-inbox")).saved!.item_id!;
+    const tick = session.refresh.get();
+    expect(await save.undoSaved(ids)).toBe(true);
+    expect(await has(ids[0])).toBe(false);
+    expect(await has(ids[1])).toBe(false);
+    expect(await has(other)).toBe(true);
+    expect(await count()).toBe(before + 1);
+    expect([...session.undone.get()].sort()).toEqual([...ids].sort());
+    expect(session.refresh.get()).toBe(tick + 1);
+    expect(calls.filter((c) => c.startsWith("DELETE "))).toEqual(ids.map((id) => `DELETE /v1/items/${id}`));
+  });
+
+  it("an item that is not there any more is undone: the delete's answer was lost, and the second try finds it gone", async () => {
+    const [id] = await two();
+    lost = [/^DELETE \/v1\/items\//];
+    expect(await save.undoSaved([id])).toBe(false);
+    expect(session.undone.get().size).toBe(0);
+    // The core did delete it; the page does not know. Pressed again, the core says 404, which is what was asked for.
+    expect(await has(id)).toBe(false);
+    expect(await save.undoSaved([id])).toBe(true);
+    expect([...session.undone.get()]).toEqual([id]);
+  });
+
+  it("a delete the core refused leaves the item, says so, and marks nothing as gone; of two, the one that went is not hidden either", async () => {
+    const ids = await two();
+    const tick = session.refresh.get();
+    expect((await hook("POST", "/__test/fail-next", { method: "DELETE", path: `^/v1/items/${ids[1]}$` })).status).toBe(200);
+    expect(await save.undoSaved(ids)).toBe(false);
+    expect(await has(ids[0])).toBe(false);
+    expect(await has(ids[1])).toBe(true);
+    expect(session.undone.get().size).toBe(0);
+    expect(session.refresh.get()).toBe(tick);
+    // Pressed again: the first is gone already (404), the second goes now.
+    expect(await save.undoSaved(ids)).toBe(true);
+    expect(await has(ids[1])).toBe(false);
+  });
+
+  it("the core holds a new item for ten seconds: the page's line between the two sentences is the same", () => {
+    expect(save.HOLD_MS).toBe(10000);
+  });
+});
+
+describe("the notice", () => {
+  // The notice's clock is the window's. It is put there for these cases only, after the app's modules are loaded: with
+  // a window in place while they load, some of them would take this for a page and reach for more of it.
+  beforeEach(() => {
+    vi.useFakeTimers();
+    (globalThis as { window?: unknown }).window = { setTimeout: (run: () => void, ms: number) => setTimeout(run, ms) };
+  });
+  afterEach(() => {
+    delete (globalThis as { window?: unknown }).window;
+  });
+
+  it("stays eight seconds by itself; one that waits for something stays until it is replaced", () => {
+    const id = lib.notice({ text: "已存入：一张图片", actions: [{ id: "undo", label: "撤销", run: () => undefined }] });
+    vi.advanceTimersByTime(7999);
+    expect(lib.said.get()?.id).toBe(id);
+    vi.advanceTimersByTime(1);
+    expect(lib.said.get()).toBeNull();
+    const waits = lib.notice({ text: "…", waiting: true }, null);
+    vi.advanceTimersByTime(600000);
+    expect(lib.said.get()?.id).toBe(waits);
+    lib.releaseSaid();
+    vi.advanceTimersByTime(600000);
+    expect(lib.said.get()?.id).toBe(waits);
+  });
+
+  it("does not go while it is held, and counts six seconds from when it is let go", () => {
+    const id = lib.notice({ text: "已存入：一张图片" });
+    vi.advanceTimersByTime(7000);
+    lib.holdSaid();
+    vi.advanceTimersByTime(60000);
+    expect(lib.said.get()?.id).toBe(id);
+    lib.releaseSaid();
+    vi.advanceTimersByTime(5999);
+    expect(lib.said.get()?.id).toBe(id);
+    vi.advanceTimersByTime(1);
+    expect(lib.said.get()).toBeNull();
+  });
+
+  it("changed where it stands it is the same notice with the time it had; a notice that has gone is not brought back", () => {
+    const id = lib.notice({ text: "已存入：一张图片", actions: [{ id: "undo", label: "撤销", run: () => undefined }] });
+    vi.advanceTimersByTime(5000);
+    lib.renotice(id, { actions: [{ id: "undo", label: "撤销", run: () => undefined, busy: true }] });
+    expect(lib.said.get()).toMatchObject({ id, text: "已存入：一张图片", actions: [{ id: "undo", busy: true }] });
+    vi.advanceTimersByTime(3000);
+    expect(lib.said.get()).toBeNull();
+    lib.renotice(id, { text: "不该出现" });
+    expect(lib.said.get()).toBeNull();
+  });
+
+  it("a newer notice is not taken away by the clock of the one before, and two of one moment are two", () => {
+    const first = lib.notice({ text: "一" });
+    vi.advanceTimersByTime(7000);
+    const second = lib.notice({ text: "二" });
+    expect(second).not.toBe(first);
+    vi.advanceTimersByTime(7999);
+    expect(lib.said.get()?.id).toBe(second);
+    // `say` is as it was: five seconds, eight with something to press.
+    const plain = lib.say("三");
+    vi.advanceTimersByTime(4999);
+    expect(lib.said.get()?.id).toBe(plain);
+    vi.advanceTimersByTime(1);
+    expect(lib.said.get()).toBeNull();
+  });
+});
+
+describe("the sentences, as they were ruled (web#283, 用户体验 12-14; core#141 for the undo)", () => {
+  const RULED: [string, string, string][] = [
+    ["nav.assistants", "设置", "Settings"],
+    ["nav.digest", "每日摘要", "Daily digest"],
+    ["nav.digest_short", "摘要", "Digest"],
+    ["saved.link", "已存入：链接 {host}", "Saved: link {host}"],
+    ["saved.text", "已存入：一段文字（{n} 字）", "Saved: text ({n} characters)"],
+    ["saved.image", "已存入：一张图片", "Saved: an image"],
+    ["saved.nothing", "剪贴板里没有能存的东西。", "Nothing to save on the clipboard."],
+    ["saved.before", "这个之前已经存过了。", "You saved this before."],
+    ["saved.undo", "撤销", "Undo"],
+    ["saved.write", "另写一段", "Write something"],
+    ["inbox.write", "写一段", "Write something"],
+    ["saved.paste_wait", "再点一下旁边的「粘贴」，就存进来了。iPhone 每次都要你点这一下。", "Tap “Paste” next to it and it’s saved. iPhone asks for this tap every time."],
+    ["undo.fresh", "已撤销，这一条删掉了，还没被读过。", "Undone. It’s deleted, and nothing had read it yet."],
+    ["undo.late", "已撤销，这一条删掉了。它存进来超过 10 秒，可能已经被读过。", "Undone. It’s deleted. It was in for more than 10 seconds, so it may already have been read."],
+    ["undo.failed", "没撤销成，这一条还在。再点一次，或到「今天」里删掉它。", "Couldn’t undo. It’s still there. Try again, or delete it from Today."],
+  ];
+  it.each(RULED)("%s", (key, inChinese, inEnglish) => {
+    expect((zh as Record<string, string>)[key]).toBe(inChinese);
+    expect((en as Record<string, string>)[key]).toBe(inEnglish);
+  });
+
+  it("the notice of a save shows a host or a length, never a place for the words themselves", () => {
+    for (const words of [zh, en] as Record<string, string>[]) {
+      expect(words["saved.link"].match(/\{(\w+)\}/g)).toEqual(["{host}"]);
+      expect(words["saved.text"].match(/\{(\w+)\}/g)).toEqual(["{n}"]);
+      expect(words["saved.image"]).not.toMatch(/\{/);
+    }
+  });
+});

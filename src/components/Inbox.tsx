@@ -1,20 +1,39 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useRoute } from "../router";
 import { shared, t } from "../i18n";
-import { looksSecret, PHONE, said, say, useMedia, useVisualViewport, viewportVars } from "../lib";
-import { combine, imageLongEdge, PICKER_ACCEPT, saveFile, saveText, type Outcome } from "../save";
-import { meta } from "../session";
-import { useStore } from "../store";
+import { looksSecret, notice, PHONE, renotice, said, say, useMedia, useVisualViewport, viewportVars } from "../lib";
+import { combine, HOLD_MS, imageLongEdge, PICKER_ACCEPT, saveFile, saveText, undoSaved, type Outcome } from "../save";
+import { platformOf } from "../install-entry";
+import { canManage, meta, sessionTurn } from "../session";
+import { createStore, useStore } from "../store";
 
 const ext = (type: string) => (type.split("/")[1] ?? "png").replace(/[^a-z0-9]/gi, "").slice(0, 5) || "png";
+
+/**
+ * What was in the open box when the screen went from a phone's row to a wide screen's bar, or back (web#283). The two
+ * are two components, the one taken away as the other is put up, and a phone turned on its side crosses that width:
+ * without this, what was being typed would go with the one that is taken away. The next of the two to be there opens
+ * with it. It belongs to one sign-in: after a sign-out it is nobody's and is dropped.
+ */
+const carried = createStore<{ text: string; files: File[]; turn: number } | null>(null);
 
 /**
  * The web inbox: two controls at the foot of Today. The big one saves what is on the clipboard in one press;
  * the small round one opens a box to type or paste into (on a phone the layer that comes down from the top, where the
  * keyboard does not cover it, web#280; a popover beside the button on a wide screen). One sentence back, at the top. What looks like a password is asked about first (B4),
  * whichever way it came in.
+ *
+ * `dock` (a phone's bottom row, web#283): one round "+" beside the four entries, on every page. It saves what is on
+ * the clipboard and says at the top what it read, never the words themselves: a link by its host, a text by its length,
+ * a picture as a picture. With it, "Undo" (the items this press made are deleted; one that was there before never is)
+ * and "Write something", which opens the layer. Nothing is opened unasked: an empty or unreadable clipboard is one
+ * quiet sentence with the way to the layer in it, and a save that failed is said at the top with "Try again", which
+ * sends what was read once more, under the same key.
+ *
+ * `pair`: this one has the other of the two at the other width (the shell's "+" and the bar at the foot of a wide
+ * screen's Today), and an open box goes over to it when the width changes. The page that only saves has no other.
  */
-export function Inbox() {
+export function Inbox({ dock = false, pair = dock }: { dock?: boolean; pair?: boolean }) {
   const rules = useStore(meta)?.shared_rules;
   const phone = useMedia(PHONE);
   const [open, setOpen] = useState(false);
@@ -42,12 +61,20 @@ export function Inbox() {
   const route = useRoute();
   const at = `${route.path}${route.search}`;
   const firstAt = useRef(at);
-  const notice = useRef(0);
+  const noteId = useRef(0);
   useEffect(() => {
     if (firstAt.current === at) return;
     firstAt.current = at;
-    if (notice.current && said.get()?.id === notice.current) said.set(null);
+    if (noteId.current && said.get()?.id === noteId.current) said.set(null);
   }, [at]);
+  /** The sentence that asks for the system's "Paste" while a read waits (an iPhone), and the wait before it is said. */
+  const pasteNote = useRef(0);
+  const pasteTimer = useRef(0);
+  const endPasteNote = () => {
+    clearTimeout(pasteTimer.current);
+    if (pasteNote.current && said.get()?.id === pasteNote.current) said.set(null);
+    pasteNote.current = 0;
+  };
 
   const add = (list: FileList | File[] | null | undefined) => {
     const next = [...(list ?? [])];
@@ -85,15 +112,78 @@ export function Inbox() {
   const abandonRead = () => {
     readId.current++;
     setReading(false);
+    endPasteNote();
   };
   const openBoxByUser = () => {
     abandonRead();
     openBox();
   };
+  // The width changed while the box was open with something in it: this one is taken away, and what was in the box
+  // is left for the other. Taken away for any other reason (the user went to another page, signed out) nothing is left.
+  const inBox = useRef({ open, text, files });
+  inBox.current = { open, text, files };
+  useEffect(
+    () => () => {
+      // A sentence that waits for the system's "Paste" has nobody left to take it away.
+      endPasteNote();
+      const now = inBox.current;
+      if (pair && now.open && (now.text || now.files.length) && window.matchMedia(PHONE).matches !== dock) carried.set({ text: now.text, files: now.files, turn: sessionTurn() });
+    },
+    [],
+  );
+  // What the other left, whenever it is left (the other may be taken away after this one is put up): the box opens with it.
+  const left = useStore(carried);
+  useEffect(() => {
+    if (!left || !pair || window.matchMedia(PHONE).matches !== dock) return;
+    carried.set(null);
+    if (left.turn !== sessionTurn()) return;
+    setText(left.text);
+    setFiles(left.files);
+    openBox();
+  }, [left]);
   /** Save, from the box: the user's own hand. What is in it is what is saved; a read still waiting is let go first. */
   const saveByHand = (confirmed = false) => {
     if (text.trim() || files.length) abandonRead();
     void send(text.trim(), files, confirmed);
+  };
+
+  /**
+   * "Undo" on the notice of a save (web#283): the items that press made are deleted. Which of the two sentences is said
+   * is the page's to work out, and it errs towards "may have been read": the span runs from before the first request
+   * that could have saved them to the moment the delete was answered, which is never shorter than what the core counts.
+   */
+  const undo = async (ids: string[], since: number) => {
+    const again = { id: "undo", label: t("saved.undo"), run: () => void undo(ids, since) };
+    renotice(noteId.current, { actions: said.get()?.actions?.map((a) => (a.id === "undo" ? { ...a, busy: true } : a)) });
+    const gone = await undoSaved(ids);
+    noteId.current = gone
+      ? notice({ text: t(performance.now() - since < HOLD_MS ? "undo.fresh" : "undo.late") })
+      : notice({ text: t("undo.failed"), bad: true, actions: [again] });
+  };
+  /** What a save from the bottom row came to, said at the top: what it was, and what can be done next. */
+  const noteSaved = (outcomes: Outcome[], sentence: string) => {
+    const made = outcomes.flatMap((o) => (o.saved ? [o.saved] : []));
+    const ids = made.flatMap((m) => (m.item_id ? [m.item_id] : []));
+    // One thing, saved plainly, is named. Several at once, a file, or a save the core had more to say about keep the core's sentence.
+    const one = outcomes.length === 1 && made.length === 1 ? made[0] : null;
+    const words = !one
+      ? sentence
+      : one.duplicate
+        ? t("saved.before")
+        : !one.plain
+          ? sentence
+          : one.what.kind === "link"
+            ? t("saved.link", { host: one.what.host })
+            : one.what.kind === "text"
+              ? t("saved.text", { n: one.what.n })
+              : one.what.kind === "image"
+                ? t("saved.image")
+                : sentence;
+    const since = Math.min(...made.map((m) => m.since));
+    const write = { id: "write", label: t("saved.write"), run: openBoxByUser };
+    // Deleting an item takes the manage tier (the contract): a device without it is not offered an undo the core would refuse.
+    const acts = ids.length && canManage() ? [{ id: "undo", label: t("saved.undo"), run: () => void undo(ids, since) }, write] : [write];
+    noteId.current = notice({ text: words, actions: acts });
   };
   useEffect(() => {
     if (!open) return;
@@ -103,8 +193,11 @@ export function Inbox() {
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
-  /** Sends what is given. Nothing is sent, and nothing is dropped, before a password-looking text has been asked about. */
-  async function send(body: string, list: File[], confirmed = false) {
+  /**
+   * Sends what is given. Nothing is sent, and nothing is dropped, before a password-looking text has been asked about.
+   * `via`: read off the clipboard by the bottom row's "+", or put into the box by hand.
+   */
+  async function send(body: string, list: File[], confirmed = false, via: "clipboard" | "box" = "box") {
     if (busy || (!body && !list.length)) return;
     if (body && !confirmed && looksSecret(body, rules)) {
       setText(body);
@@ -125,8 +218,20 @@ export function Inbox() {
     if (all.ok) {
       setText("");
       setFiles([]);
-      notice.current = say(all.sentence);
+      if (dock) noteSaved([...(typed ? [typed] : []), ...chosen], all.sentence);
+      else noteId.current = say(all.sentence);
       if (open) closeBox();
+    } else if (dock && via === "clipboard" && !open) {
+      // Read off the clipboard and not saved: said at the top, and what the core has not confirmed is kept for "Try
+      // again", which sends it under the key it had (nothing is saved twice). What it confirmed is not sent again.
+      const left = typed && !typed.ok ? body : "";
+      const leftFiles = list.filter((_, i) => !chosen[i].ok);
+      const failures = [...(typed ? [typed] : []), ...chosen].filter((o) => !o.ok);
+      noteId.current = notice({
+        text: failures.every((o) => o.offline) ? t("saved.offline") : all.sentence,
+        bad: true,
+        actions: [{ id: "retry", label: t("saved.retry"), run: () => void send(left, leftFiles, true, "clipboard") }],
+      });
     } else {
       // The sentence speaks of every part. In the box stays only what the core has not confirmed, refused or not known,
       // so that it can be tried again. What it confirmed leaves the box: whatever is in the box is what Save sends, and
@@ -148,9 +253,19 @@ export function Inbox() {
     // False once this read was let go (abandonRead) or a newer one began: from then on nothing below may touch the page.
     const live = () => readId.current === mine;
     setReading(true);
+    // An iPhone puts its own "Paste" beside the button and hands nothing over until that is pressed (web#283). The
+    // sentence that says so comes after a moment: a read that is answered at once (what was copied on this very page)
+    // shows no "Paste" and needs no sentence.
+    const iphone = dock && platformOf(navigator.userAgent, navigator.maxTouchPoints) === "iphone";
+    if (iphone) {
+      pasteTimer.current = window.setTimeout(() => {
+        if (live()) pasteNote.current = notice({ text: t("saved.paste_wait"), waiting: true }, null);
+      }, 200);
+    }
     let body = "";
     const pictures: File[] = [];
     let readable = false;
+    let refused = false;
     try {
       if (navigator.clipboard?.read) {
         try {
@@ -163,11 +278,15 @@ export function Inbox() {
           readable = true;
         } catch {
           /* read() is refused or missing a type: readText() below may still answer */
+          refused = true;
         }
       }
       // A read that was let go does not ask the browser again: readText() could put a second Paste menu in front of the user.
       if (!live()) return;
-      if (!body && !pictures.length && navigator.clipboard?.readText) {
+      // Nor does the "+" on an iPhone once read() was refused: there both go through the same "Paste", and a second
+      // one after the first was not pressed would ask again for what the user has just declined. A read that was
+      // allowed and brought nothing this page takes is as before: readText() may still have the words.
+      if (!body && !pictures.length && navigator.clipboard?.readText && !(iphone && refused)) {
         body = (await navigator.clipboard.readText()).trim();
         readable = true;
       }
@@ -176,17 +295,29 @@ export function Inbox() {
     }
     if (!live()) return;
     setReading(false);
+    endPasteNote();
     if (!body && !pictures.length) {
+      if (dock) {
+        // Nothing there, or nothing this page may read (the system's "Paste" was not pressed): not an error and no red.
+        // One sentence, with the way to write instead; the layer is opened by the user's press, not by this.
+        noteId.current = notice({ text: t("saved.nothing"), actions: [{ id: "write", label: t("inbox.write"), run: openBoxByUser }] });
+        return;
+      }
       setProblem(t(readable ? "inbox.clipboard_empty" : "inbox.clipboard_blocked"));
       openBox();
       return;
     }
-    await send(body, pictures);
+    await send(body, pictures, false, "clipboard");
   }
+  /** The "+" of the bottom row. Pressed again while a read still waits, it lets that read go and opens the layer: the way out of a wait that may never end. */
+  const plus = () => {
+    if (reading) openBoxByUser();
+    else void fromClipboard();
+  };
 
   return (
     <section
-      class={`inbox${over ? " over" : ""}`}
+      class={`inbox${over ? " over" : ""}${dock ? " inbox-dock" : ""}`}
       aria-label={t("inbox.label")}
       onDragOver={(ev) => {
         ev.preventDefault();
@@ -202,16 +333,24 @@ export function Inbox() {
         if (ev.dataTransfer?.files.length || dropped) openBoxByUser();
       }}
     >
-      <div class="savebar">
-        <button class="btn" type="button" data-testid="inbox-paste" aria-busy={reading || (busy && !open)} disabled={busy || reading} onClick={() => void fromClipboard()}>
-          {t("inbox.paste")}
-        </button>
-        <button class="savebar-type" type="button" ref={typer} data-testid="inbox-open" aria-label={t("inbox.type")} title={t("inbox.type")} aria-haspopup="dialog" aria-expanded={open} onClick={openBoxByUser}>
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-            <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" />
+      {dock ? (
+        <button class="dock-plus" type="button" ref={typer} data-testid="dock-plus" aria-label={t("inbox.paste")} aria-busy={reading || (busy && !open)} disabled={busy} onClick={plus}>
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
           </svg>
         </button>
-      </div>
+      ) : (
+        <div class="savebar">
+          <button class="btn" type="button" data-testid="inbox-paste" aria-busy={reading || (busy && !open)} disabled={busy || reading} onClick={() => void fromClipboard()}>
+            {t("inbox.paste")}
+          </button>
+          <button class="savebar-type" type="button" ref={typer} data-testid="inbox-open" aria-label={t("inbox.type")} title={t("inbox.type")} aria-haspopup="dialog" aria-expanded={open} onClick={openBoxByUser}>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+      )}
       {open && (
         <div class="compose-scrim" onClick={closeBox}>
           <div

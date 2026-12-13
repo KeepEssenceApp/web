@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useStore } from "../store";
-import { PHONE, said, useMedia, useVisualViewport, viewportVars } from "../lib";
+import { holdSaid, PHONE, releaseSaid, said, useMedia, useVisualViewport, viewportVars } from "../lib";
 import { meta } from "../session";
 import { shared, t } from "../i18n";
 import type { ItemKind, Verdict } from "../types";
@@ -182,6 +182,9 @@ export function Sheet({ title, onClose, children, wide, typing, under, foot, tes
  * today): it floats at the top of the screen and slides down into place. "panel": it stands in the page where it is
  * drawn, as wide as what is around it, the words at the left and the way back at the right, and fades in; that is for
  * the right-hand column of the two-column desktop (web#285), above its row of buttons.
+ *
+ * It does not go while it is held (web#283): a finger on it, a press under way, the focus inside it. Let go, it counts
+ * again from the start (`holdSaid`, `releaseSaid`).
  */
 export function Said({ at = "top" }: { at?: "top" | "panel" }) {
   const s = useStore(said);
@@ -189,7 +192,20 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
   // The group the sentence names is pressed where it stands in the sentence; the sentence stays, with its way back.
   const place = s.place && s.text.startsWith(s.place.label, s.place.at) ? s.place : null;
   return (
-    <div class={`said${s.bad ? " bad" : ""}`} data-at={at} role="status" aria-live="polite">
+    <div
+      class={`said${s.bad ? " bad" : ""}${s.waiting ? " waiting" : ""}${s.actions?.length ? " acts" : ""}`}
+      data-at={at}
+      data-testid="said"
+      role="status"
+      aria-live="polite"
+      onPointerDown={holdSaid}
+      onPointerUp={releaseSaid}
+      onPointerCancel={releaseSaid}
+      onPointerLeave={releaseSaid}
+      onFocusCapture={holdSaid}
+      onBlurCapture={releaseSaid}
+    >
+      {s.waiting && <i class="said-turn" aria-hidden="true" />}
       {place ? (
         <span>
           {s.text.slice(0, place.at)}
@@ -212,6 +228,27 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
         >
           {s.action.label}
         </button>
+      )}
+      {s.actions && s.actions.length > 0 && (
+        <span class="said-acts">
+          {s.actions.map((a) => (
+            <button
+              key={a.id}
+              class="said-act"
+              type="button"
+              data-testid={`said-${a.id}`}
+              aria-busy={a.busy || undefined}
+              disabled={a.busy}
+              onClick={() => {
+                a.run();
+                // What it did may have put another notice here, or changed this one: then that is what stands.
+                if (said.get() === s) said.set(null);
+              }}
+            >
+              {a.label}
+            </button>
+          ))}
+        </span>
       )}
     </div>
   );

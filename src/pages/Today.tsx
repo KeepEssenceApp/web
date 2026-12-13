@@ -8,7 +8,7 @@ import { ItemSheet } from "../components/ItemSheet";
 import { InstallCard } from "../components/InstallEntry";
 import { LastSaveLine } from "../components/LastSaveLine";
 import { TodaySearchBox, TodaySearchButton, useTodaySearch } from "../components/TodaySearch";
-import { AccountLink, HelpLinks, PageHead } from "../components/Shell";
+import { PageFoot, PageHead } from "../components/Shell";
 import { Start } from "./StartPage";
 import { Loading } from "../components/ui";
 import { listReadFor } from "../front";
@@ -21,7 +21,7 @@ import { closeSheet, enterCalendar, openSheet, useLeftAsItWas } from "../today-b
 import { todayGroups } from "../today-groups";
 import { markOf, todayList, untitledKey, withPending } from "../today-list";
 import { siftToday, type CardWords } from "../today-search";
-import { meta, refresh } from "../session";
+import { canManage, meta, refresh, undone } from "../session";
 import type { Item } from "../types";
 import { useStore } from "../store";
 
@@ -84,10 +84,12 @@ export function Today({ selected, open }: { selected?: string; open?: string }) 
   // while the write was on its way (the quiet ask) cannot put the old mark back for a moment (web#245, gate 4).
   const pending = useStore(pendingChanges);
   const read = items.data;
-  const all = read ? withPending(read, pending, readFor.current.get(read) ?? -1) : [];
+  // What a save's "Undo" has just deleted is off the page at once, before the list is read again (web#283).
+  const gone = useStore(undone);
+  const all = read ? withPending(read, pending, readFor.current.get(read) ?? -1).filter((i) => !gone.has(i.id)) : [];
   // The page is one list (web#245): every item of today, newest saved first, each a card of the same size. The
   // order is the moment of saving alone, so nothing moves when an analysis lands or a card is marked.
-  const list = useMemo(() => todayList(all), [read, pending]);
+  const list = useMemo(() => todayList(all), [read, pending, gone]);
   // The search (web#247): the cards that have every word typed, in the same order. It is worked out from the list as
   // it is now at every drawing, so a list read again (the quiet ask, a save) is sifted by the same words, and the box,
   // its words and the caret are not touched. With nothing typed it is the list.
@@ -302,18 +304,16 @@ export function Today({ selected, open }: { selected?: string; open?: string }) 
                 <>
                   {t("today.in_digest")} <a href="/digest">{t("today.open_digest")}</a>
                 </>
-              ) : empty === "none_left" ? t("today.none_left") : t("today.nothing")}
+              ) : empty === "none_left" ? t("today.none_left") : t(phone ? "today.nothing_phone" : "today.nothing")}
             </p>
           )}
         </>
       )}
-      {/* Phones have no rail: the way in to Account is here, below the lists (QA #28). */}
-      <p class="today-foot">
-        <AccountLink place="today" />
-        <HelpLinks place="today" />
-      </p>
-      {/* The two ways to save stay at the foot of the screen, where a thumb is: a bar of its own, above the phone's. */}
-      <Inbox />
+      {/* A phone has no rail. A device with the settings has the way in to Account at their foot (web#283); one without
+          them (it may read, not manage) has no such page, and keeps the line here, below the lists (QA #28). */}
+      {!canManage() && <PageFoot place="today" />}
+      {/* The two ways to save stay at the foot of a wide screen's Today. On a phone the "+" of the bottom row is on every page (the shell). */}
+      {!phone && <Inbox pair />}
       {opened && <ItemSheet key={opened.id} item={opened} now={now} act={act} onClose={closeSheet} />}
     </div>
   );

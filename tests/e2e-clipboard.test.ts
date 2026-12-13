@@ -101,7 +101,7 @@ describe("which files a run takes", () => {
 
 /**
  * What in a file's text reaches for the clipboard: the permission, the browser's own clipboard, or a press on
- * "Copy", "Share" or the big "Save from clipboard" button. A press through a name the locator was given first
+ * "Copy", "Share", the big "Save from clipboard" button or the "+" of a phone's bottom row. A press through a name the locator was given first
  * (`const big = (page) => page.getByTestId("inbox-paste")` ... `big(page).click()`) counts too.
  */
 function reaches(text: string): string[] {
@@ -111,6 +111,12 @@ function reaches(text: string): string[] {
   const LOCATORS: [string, string][] = [
     ["a button named Copy or Share", String.raw`getByRole\(\s*["'\`]button["'\`]\s*,\s*\{[^{}]*\bname\s*:\s*["'\`/][^"'\`\n]*(?:复制|分享|Copy|Share)[^{}]*\}\s*\)`],
     ["the Save-from-clipboard button", String.raw`getByTestId\(\s*["'\`]inbox-paste["'\`]\s*\)`],
+    // A phone's bottom row (web#283): its round "+" reads the clipboard the moment it is pressed.
+    ["the bottom row's +", String.raw`getByTestId\(\s*["'\`]dock-plus["'\`]\s*\)`],
+    // The same button found by its attribute, and through the helper that finds "what saves" at either width: on a
+    // phone that is the "+", so a press on it is a press on the "+" whichever project runs the case.
+    ["the bottom row's + (by its attribute)", String.raw`locator\(\s*(?:'[^'\n]*dock-plus[^'\n]*'|"[^"\n]*dock-plus[^"\n]*"|\`[^\`\n]*dock-plus[^\`\n]*\`)\s*\)`],
+    ["what saves, which on a phone is the +", String.raw`saveControl\(\s*\w*\s*\)`],
   ];
   const PRESS = String.raw`(?:\s*\.\s*(?:first|last|nth|filter|locator)\([^()]*\))*\s*\.\s*(?:click|tap|press|dblclick|dispatchEvent)\s*\(`;
   for (const [what, locator] of LOCATORS) {
@@ -132,6 +138,15 @@ describe("what reaches for the clipboard is found (the check itself)", () => {
     ['await page.getByRole("button", { name: /分享/ }).tap();', true],
     ['await page.getByRole("button", { name: "Share" }).click();', true],
     ['await page.getByTestId("inbox-paste").click();', true],
+    ['await page.getByTestId("dock-plus").click();', true],
+    ['const plus = (page: Page) => page.getByTestId("dock-plus");\nawait plus(page).tap();', true],
+    ['await expect(page.getByTestId("dock-plus")).toBeVisible();', false],
+    [`await page.locator('[data-testid="dock-plus"]').click();`, true],
+    [`await page.locator('[data-testid="inbox-open"], [data-testid="dock-plus"]').first().click();`, true],
+    ["await saveControl(page).click();", true],
+    ["const opener = saveControl(page);\nawait opener.click();", true],
+    ["await expect(saveControl(page)).toBeVisible();", false],
+    ["expect(nav.x + nav.width).toBeLessThanOrEqual((await saveControl(page).boundingBox())!.x);", false],
     ['const big = (page: Page) => page.getByTestId("inbox-paste");\nawait big(page).click();', true],
     ['const copy = page.getByRole("button", { name: "复制" });\nawait copy.click();', true],
     // Looked at, not pressed; and words that only have "share" in them.
@@ -171,12 +186,37 @@ describe("the cases in e2e/", () => {
     expect(missed).toEqual([]);
   });
 
-  it("what the cases share (the files in e2e/ that are not case files) does not reach for the clipboard", () => {
+  /**
+   * The one place in the shared files that presses something which reads the clipboard: `openInbox` in helpers.ts
+   * (web#283). On a phone the only way to the box is the bottom row's "+", and that reads the clipboard first; the
+   * cases that only want the box open are in many files, and leaving them all out on a Mac would leave the phone's
+   * box untested there. So the helper puts a stand-in with nothing on it in the clipboard's place, checks that it is
+   * there, and only then presses. The text of the helper outside that function is held to the rule like any other.
+   */
+  const OPEN_INBOX = "export async function openInbox(page: Page) {";
+  const openInbox = (helpers: string) => helpers.slice(helpers.indexOf(OPEN_INBOX), helpers.indexOf("\n}\n", helpers.indexOf(OPEN_INBOX)) + 3);
+
+  it("what the cases share (the files in e2e/ that are not case files) does not reach for the clipboard, but for openInbox", () => {
     // A press hidden in a helper would be in none of the files the rule looks at.
     const shared = readdirSync(E2E, { recursive: true, encoding: "utf8" }).filter((file) => /\.[cm]?[jt]sx?$/.test(file) && !caseFiles(E2E).includes(file.split("\\").join("/")));
     expect(shared.length).toBeGreaterThan(0);
-    const reaching = shared.filter((file) => file !== "clipboard-files.ts").map((file) => `${file}: ${reaches(read(file)).join("; ")}`).filter((line) => !line.endsWith(": "));
+    const text = (file: string) => (file === "helpers.ts" ? read(file).replace(openInbox(read(file)), "") : read(file));
+    expect(openInbox(read("helpers.ts")).startsWith(OPEN_INBOX)).toBe(true);
+    const reaching = shared.filter((file) => file !== "clipboard-files.ts").map((file) => `${file}: ${reaches(text(file)).join("; ")}`).filter((line) => !line.endsWith(": "));
     expect(reaching).toEqual([]);
+  });
+
+  it("openInbox presses the + only after a stand-in is in the clipboard's place and has been seen there", () => {
+    const body = openInbox(read("helpers.ts"));
+    const put = body.indexOf('Object.defineProperty(navigator, "clipboard", { configurable: true, value: { standIn: true, read: async () => [], readText: async () => "" } })');
+    const seen = body.indexOf(".standIn)).toBe(true);");
+    const pressed = body.indexOf("await plus.click();");
+    expect(put).toBeGreaterThan(-1);
+    expect(seen).toBeGreaterThan(put);
+    expect(pressed).toBeGreaterThan(seen);
+    // One press of it, and nothing of the machine's is asked for anywhere in the function.
+    expect(body.split("plus.click()").length).toBe(2);
+    expect(body).not.toMatch(/clipboard-(?:read|write)|grantPermissions|\.(?:readText|writeText|read|write)\(/);
   });
 
   it("the configuration carries the guard: it works the files out, leaves them out with testIgnore, and reads KE_E2E_CLIPBOARD", () => {

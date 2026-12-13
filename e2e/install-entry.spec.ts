@@ -3,7 +3,7 @@
 // one list, newest saved first, and it stands above this card).
 import { createHash } from "node:crypto";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, openInbox, publishedAs, reset, signIn } from "./helpers";
+import { FAKE, credentialOf, openInbox, publishedAs, reset, saidSentence, signIn } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's seed and its set-tier hook");
 test.beforeEach(async ({ request }) => reset(request));
@@ -109,8 +109,8 @@ test.describe("on an iPhone", () => {
     await expect(card(page)).toHaveAttribute("data-platform", "iphone");
     // Where it stands. Since web#245 Today is one list, and a list with anything in it stands whole above this card:
     // what was saved last is the first thing on the page, card or no card. (Before, the card was above the analyses
-    // and below the group "just saved", web#139.) The card is the next thing after the list, above the foot of the
-    // page. With an empty list the card is first, as it was: that is a case of web-245.spec.ts.
+    // and below the group "just saved", web#139.) The card is the next thing after the list, and the last thing on
+    // the page. With an empty list the card is first, as it was: that is a case of web-245.spec.ts.
     await todayShown(page);
     const todayList = page.locator('.page.today section[data-part="list"]');
     await expect(todayList.locator("li.today-row").first()).toBeVisible();
@@ -118,7 +118,10 @@ test.describe("on an iPhone", () => {
     const listBox = (await todayList.boundingBox())!;
     expect(listBox.y + listBox.height).toBeLessThanOrEqual(top);
     expect(await card(page).evaluate((el) => el.previousElementSibling?.getAttribute("data-part"))).toBe("list");
-    expect(top).toBeLessThan((await page.locator(".page.today .today-foot").boundingBox())!.y);
+    // The foot of the page was the quiet line that leads to Account. For a device with the manage tier that line is
+    // at the foot of the settings since web#283, and nothing of Today stands under the card.
+    await expect(page.locator(".page.today .today-foot")).toHaveCount(0);
+    expect(await card(page).evaluate((el) => el.nextElementSibling === null)).toBe(true);
 
     // What is in view: the heading, the sentence, the button, a small line for someone who has it already, "not now" and "can't install it?". Nothing else.
     await expect(card(page).locator(".install-title")).toHaveText(TITLE);
@@ -578,7 +581,8 @@ test.describe("on an iPhone", () => {
     await openInbox(page);
     await page.locator(".inbox-box").fill(`https://example.com/saved-by-the-page-itself-${Date.now()}`);
     await page.getByTestId("inbox-save").click();
-    await expect(page.locator(".said")).toHaveText("已存入。");
+    // This is a phone's screen: the notice says what was saved, a link by its host (web#283), not the core's sentence.
+    await expect(saidSentence(page)).toHaveText("已存入：链接 example.com");
     await expect.poll(() => page.evaluate(() => localStorage.getItem("ke.install.own"))).toMatch(/\S/);
     await comeBack(page);
     await page.goto("/");
