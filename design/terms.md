@@ -7,6 +7,7 @@
 | 今天 | Today |
 | 每日摘要 | Daily digest |
 | 识别出来的文字 | Recognized text |
+| 自动查找 | Found automatically |
 | 笔记 | Notes |
 | 助手设置 | Assistants |
 | 存入 | Save |
