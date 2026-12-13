@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { nextOf, restOf, type DeskRow } from "../src/desk";
 
-const rows = (spec: string): DeskRow[] => spec.split(" ").map((s) => ({ id: s.replace("*", ""), handled: s.endsWith("*") }));
+// "a" has a reading, "a*" was dealt with, "a?" has no reading (still worked on, or could not be read).
+const rows = (spec: string): DeskRow[] => spec.split(" ").map((s) => ({ id: s.replace(/[*?]/g, ""), handled: s.includes("*"), read: !s.includes("?") }));
 
 describe("the item after a mark", () => {
   it("is the first one below that was not dealt with", () => {
@@ -34,9 +35,23 @@ describe("with no item named in the address", () => {
   });
   it("waits for the list", () => expect(restOf(null)).toEqual({ none: "wait" }));
   it("an empty list opens nothing", () => expect(restOf([])).toEqual({ none: "empty" }));
-  it("the newest item is opened, dealt with or not, while any is left", () => {
+  it("the newest item with a reading that was not dealt with is opened", () => {
     expect(restOf(rows("a b c"))).toEqual({ open: "a" });
-    expect(restOf(rows("a* b c"))).toEqual({ open: "a" });
+    expect(restOf(rows("a? b c"))).toEqual({ open: "b" });
+    expect(restOf(rows("a? b* c"))).toEqual({ open: "c" });
+    expect(restOf(rows("a* b c"))).toEqual({ open: "b" });
+  });
+  it("with no such item the newest one is opened, as before", () => {
+    expect(restOf(rows("a? b?"))).toEqual({ open: "a" });
+    expect(restOf(rows("a? b* c?"))).toEqual({ open: "a" });
+    expect(restOf(rows("a* b?"))).toEqual({ open: "a" });
+  });
+  it("what was opened the last time stays open while it is in the list and not dealt with, whatever arrives above it", () => {
+    expect(restOf(rows("a b c"), "b")).toEqual({ open: "b" });
+    expect(restOf(rows("n a? b"), "a")).toEqual({ open: "a" });
+    expect(restOf(rows("a b* c"), "b")).toEqual({ open: "a" });
+    expect(restOf(rows("a b"), "gone")).toEqual({ open: "a" });
+    expect(restOf(rows("a* b*"), "a")).toEqual({ none: "done" });
   });
   it("with every item dealt with nothing is opened", () => expect(restOf(rows("a* b*"))).toEqual({ none: "done" }));
 });

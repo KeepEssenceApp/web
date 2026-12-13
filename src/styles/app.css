@@ -1088,12 +1088,20 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
   .account-link-rail, .help-links-rail { padding-inline: 4px; font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); text-align: center; }
   .help-links-rail { flex-direction: column; align-items: center; gap: 4px; }
 }
-/* From 1680 px: the item in the column has a narrow column beside its reading (web#285). */
+/* From 1680 px: the item in the column has a narrow column beside its reading (web#285).
+   The article is a grid of two columns. Its rows are written out, since the foot has to be in a row that is known:
+   forty for what is read, each as tall as what is in it (an empty one has no height, and there is no gap between
+   rows: the 14 px between two parts is a margin here); then one that takes what is left of the column's height; then
+   the foot's. So the foot is at the bottom of the column whatever the length of the reading, as it is below 1680,
+   and does not move when the item changes. (With rows made as they come, the foot's row came straight after the
+   reading and the foot stood in the middle of the column.) The narrow column reaches down through the row that
+   takes what is left, so a narrow column longer than the reading makes that row taller, not the reading's. */
 @media (min-width: 1680px) {
-  .split-panel .page.reading[data-aside] > article { display: grid; grid-template-columns: minmax(0, var(--ke-read-width)) var(--ke-aside-width); column-gap: var(--ke-space-6); align-content: start; grid-auto-rows: max-content; }
+  .split-panel .page.reading[data-aside] > article { display: grid; grid-template-columns: minmax(0, var(--ke-read-width)) var(--ke-aside-width); grid-template-rows: repeat(40, max-content) minmax(0, 1fr) max-content; column-gap: var(--ke-space-6); row-gap: 0; }
   .split-panel .page.reading[data-aside] > article > * { grid-column: 1; }
-  .split-panel .page.reading[data-aside] > article > .item-aside { grid-column: 2; grid-row: 1 / span 12; align-self: start; }
-  .split-panel .page.reading[data-aside] > article > .panel-foot { grid-column: 1 / -1; align-self: end; }
+  .split-panel .page.reading[data-aside] > article > * + * { margin-top: 14px; }
+  .split-panel .page.reading[data-aside] > article > .item-aside { grid-column: 2; grid-row: 1 / 42; align-self: start; margin-top: 0; }
+  .split-panel .page.reading[data-aside] > article > .panel-foot { grid-column: 1 / -1; grid-row: 42; }
   .item-aside dl { display: flex; flex-direction: column; gap: var(--ke-space-4); font-size: var(--ke-size-secondary); line-height: var(--ke-lh-secondary); }
   .item-aside dt { margin-bottom: var(--ke-space-1); font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); color: var(--ke-text-3); }
 }

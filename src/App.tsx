@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "./api";
 import { DeepReadPanel, DigestBeside, NotesRest, TodayNone } from "./components/Panels";
 import { Shell } from "./components/Shell";
@@ -77,6 +77,8 @@ export function App() {
   const deskRows = useStore(todayRows);
   const beside = useStore(splitsOn) > 0;
   const newestNote = useStore(notesNewest);
+  // The item the column beside Today opened by itself the last time (`restOf`).
+  const restWas = useRef<string | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
 
   // The shared rules come from the core, once.
@@ -227,12 +229,16 @@ export function App() {
       );
     } else {
       // `/?item=…` is the address of the card that comes up on a phone (web#284): here the item is beside the list.
-      // With no item named the newest one is open (web#285); its card is marked, and the address stays as it is, so
+      // With no item named the newest one with a reading that was not dealt with is open (web#285; the newest, with
+      // none such); its card is marked, and the address stays as it is, so
       // nothing is opened that was not asked for when the window is made narrow. An empty list, or one whose items
       // were all dealt with, opens nothing and says so in one sentence.
       const named = page === "item" ? seg[1] : (query.get("item") ?? undefined);
-      const rest = named ? null : restOf(deskRows);
+      const rest = named ? null : restOf(deskRows, restWas.current);
       const item = named ?? (rest && "open" in rest ? rest.open : undefined);
+      // What was opened unasked stays while the address names nothing; an item named, or no list yet, starts it anew.
+      if (named || !deskRows) restWas.current = null;
+      else if (rest && "open" in rest) restWas.current = rest.open;
       body = (
         <Shell current="today">
           <Split

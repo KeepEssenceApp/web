@@ -1,7 +1,7 @@
 // The two columns of a desktop (web#285): what the column beside Today's list has to know of the list.
 //
 // The list is read and drawn by Today, in the left column. The right column shows one item of it: the one the address
-// names, or with none named the newest. After "seen" or "not interested" it moves on to the next item that was not
+// names, or with none named the newest that has a reading and was not dealt with (the newest, with none such). After "seen" or "not interested" it moves on to the next item that was not
 // dealt with. Which item is first and which is next is decided here, from the rows the list says it is showing, so
 // that the checks can go through every case without a browser.
 import { createStore } from "./store";
@@ -12,6 +12,8 @@ export interface DeskRow {
   id: string;
   /** Dealt with by the user: seen, not interested, or in the deep-dive queue. */
   handled: boolean;
+  /** Has a reading: an analysis that says something, not one that says only that the content could not be read. */
+  read: boolean;
 }
 
 /**
@@ -36,14 +38,20 @@ export function nextOf(rows: readonly DeskRow[], id: string, out: ReadonlySet<st
 }
 
 /**
- * What the right column shows when the address names no item: the newest item, or nothing when the list is empty
- * ("empty") or every item of it was dealt with ("done"). "wait": the list has not been read.
+ * What the right column shows when the address names no item: the newest item that has a reading and was not dealt
+ * with, since what was saved a moment ago is mostly still being worked on and has nothing to read; with no such item,
+ * the newest one. Nothing when the list is empty ("empty") or every item of it was dealt with ("done"). "wait": the
+ * list has not been read.
+ *
+ * `was` is the item this opened the last time: while it is in the list and not dealt with it stays open, so that a
+ * reading which arrives on a newer item does not take away the one being read.
  */
-export function restOf(rows: readonly DeskRow[] | null): { open: string } | { none: "wait" | "empty" | "done" } {
+export function restOf(rows: readonly DeskRow[] | null, was: string | null = null): { open: string } | { none: "wait" | "empty" | "done" } {
   if (!rows) return { none: "wait" };
   if (rows.length === 0) return { none: "empty" };
   if (rows.every((r) => r.handled)) return { none: "done" };
-  return { open: rows[0].id };
+  if (was !== null && rows.some((r) => r.id === was && !r.handled)) return { open: was };
+  return { open: (rows.find((r) => r.read && !r.handled) ?? rows[0]).id };
 }
 
 /**

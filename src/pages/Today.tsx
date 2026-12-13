@@ -148,12 +148,12 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
     const kept = sifting ? new Set(shown) : null;
     for (let n = 0; n < rows.length; n++) rows[n].toggleAttribute("data-out", !!kept && !kept.has(list[n]));
   }, [list, shown]);
-  // The column beside the list (a wide screen, web#285) opens the newest card by itself and moves on after a mark: it
-  // is told which cards are on the screen, in their order, and which of them were dealt with. A list that could not
+  // The column beside the list (a wide screen, web#285) opens a card by itself and moves on after a mark: it is told
+  // which cards are on the screen, in their order, which of them were dealt with and which have a reading. A list that could not
   // be read is no list.
   const wideNow = useMedia(WIDE);
   useEffect(() => {
-    todayRows.set(wideNow && items.data ? list.map((i) => ({ id: i.id, handled: isHandledMark(markOf(i)) })) : null);
+    todayRows.set(wideNow && items.data ? list.map((i) => ({ id: i.id, handled: isHandledMark(markOf(i)), read: !!i.analysis && !i.analysis.unavailable })) : null);
   }, [wideNow, list, !!items.data]);
   // The cards a search leaves out are told apart from the rows: a key typed changes them and draws nothing beside the list.
   useEffect(() => {
