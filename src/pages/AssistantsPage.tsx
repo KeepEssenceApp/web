@@ -11,7 +11,7 @@ import { exportFileName, localDate, notesFileName, notesMarkdown } from "../expo
 import { copyText, downloadText, errText, say, sayError, unsayError, useBusy, useLoad } from "../lib";
 import { go } from "../router";
 import { troubledAssistant } from "../assistant-trouble";
-import { accountDeleted, dropSession, refresh, session, statusSeen } from "../session";
+import { accountDeleted, accountEmail, dropSession, refresh, session, statusSeen } from "../session";
 import type { Assistant, AssistantUsage, Device, ExportDoc, Lang, Role, Settings, Step, Tier } from "../types";
 import { isIpad, platformOf, runsInstalled } from "../install-entry";
 import { iphoneTooOld, tabBrowserOf } from "../notify-iphone";
@@ -49,6 +49,32 @@ export function AssistantsPage({ section, wide = false }: { section: Section; wi
       </nav>
     </>
   );
+  // On a wide screen (web#285) the sections are not the tab bar: they are rows of one card (`.set-list`), "Connect an assistant" among them, and under it
+  // the account's: its email, which opens Account, then how to start and where to say what is wrong. No "›".
+  const email = useStore(accountEmail);
+  const row = (id: Section, href: string, words: string) => (
+    <a key={id} href={href} data-section={id} {...opens(href, false)} aria-current={id === section ? "page" : undefined}>
+      {words}
+    </a>
+  );
+  const list = (
+    <>
+      <PageHead title={t("nav.assistants")} />
+      <nav class="set-list" aria-label={t("nav.assistants")}>
+        {row("assistants", "/assistants", t("set.assistants"))}
+        {row("connect", "/assistants/connect", t("assistant.connect"))}
+        {TABS.filter((x) => x.id !== "assistants" && x.id !== "account").map((x) => row(x.id, `/assistants/${x.id}`, t(x.label)))}
+      </nav>
+      <section class="stack tight">
+        <h2 class="label">{t("set.account")}</h2>
+        <nav class="set-list" aria-label={t("set.account")} data-testid="set-account-rows">
+          {row("account", "/assistants/account", email || t("set.account"))}
+          <a href="/start">{t("start.link")}</a>
+          <a href="/feedback">{t("feedback.title")}</a>
+        </nav>
+      </section>
+    </>
+  );
   const content = (
     <>
       {section === "assistants" && <AssistantList />}
@@ -65,7 +91,7 @@ export function AssistantsPage({ section, wide = false }: { section: Section; wi
       <Split
         label={t(TABS.find((x) => x.id === tab)!.label)}
         at={section}
-        list={<div class="page assistants">{head}</div>}
+        list={<div class="page assistants">{list}</div>}
         panel={<div class="page assistants-section" data-section={section}>{content}</div>}
       />
     );

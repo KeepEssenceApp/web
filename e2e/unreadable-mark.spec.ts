@@ -158,7 +158,7 @@ for (const lang of ["zh", "en"] as const) {
 
       const row = (id: string) => page.locator(`.queue-row[data-item="${id}"]`);
       const short = (id: string) => page.locator(`[data-testid="queue-summary"] .queue-line[data-item="${id}"]`);
-      const wide = (page.viewportSize()?.width ?? 0) >= 1100;
+      const wide = (page.viewportSize()?.width ?? 0) >= 1024;
       await page.goto("/notes/queue");
       await expect(page.locator(".queue-row")).toHaveCount(6);
       // What a row says of its state, read from a row that has no mark: the others say the same, and the mark after it.
@@ -186,6 +186,9 @@ for (const lang of ["zh", "en"] as const) {
       await expect(page.locator(".queue-row")).toHaveCount(0);
       if (wide) {
         // Beside Notes with nothing open: the queue in short. One run of small text, the mark after the state.
+        // Since web#285 nothing is open there only for an account with no note: the notes are taken away.
+        expect((await request.post("/__test/no-notes")).ok()).toBe(true);
+        await page.reload();
         await expect(page.locator('[data-testid="queue-summary"] .queue-line')).toHaveCount(6);
         for (const id of notRead(s)) {
           await expect(mark(short(id))).toHaveCount(1);

@@ -19,7 +19,7 @@ async function asReadDevice(page: Page, request: APIRequestContext): Promise<str
   return (await res.json()).name;
 }
 
-test("QA #28: with the manage tier, /account, /settings, /devices and /rules lead to their section of Assistants", async ({ page }) => {
+test("QA #28: with the manage tier, /account, /settings, /devices and /rules lead to their section of Assistants", async ({ page, isMobile }) => {
   await signIn(page);
   for (const [from, to, section] of [
     ["/account", "/assistants/account", "账户"],
@@ -29,7 +29,8 @@ test("QA #28: with the manage tier, /account, /settings, /devices and /rules lea
   ]) {
     await page.goto(from);
     await expect(page).toHaveURL(new RegExp(`${to}$`));
-    await expect(page.locator('.tabs a[aria-current="page"]')).toHaveText(section);
+    // Beside a column (web#285) the sections are rows of a card, and Account's row is the account's email.
+    await expect(page.locator('.tabs a[aria-current="page"], .set-list a[aria-current="page"]')).toHaveText(!isMobile && section === "账户" ? EMAIL : section);
     await expect(page.locator('[data-entry="assistants"]')).toHaveAttribute("aria-current", "page");
     // These are real places: nothing says the page does not exist.
     await expect(said(page)).toHaveCount(0);

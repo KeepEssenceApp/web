@@ -3,8 +3,12 @@
 // is empty"; every row opens something; and the count in the heading is the number of rows.
 // Since web#281 the queue's rows are on a page of their own (`/notes/queue`); the queue in short is
 // still in the panel beside the notes (`/notes`), and one line of the notes' page leads to the queue.
+// Since web#285 that panel has the newest note open whenever there is a note, and the queue in short only with no
+// note at all: the account of these cases has kept no note (`no_notes`), so that the panel is the one they are about.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn } from "./helpers";
+import { FAKE, credentialOf, reset as seed, signIn } from "./helpers";
+
+const reset = (request: APIRequestContext, body: Record<string, unknown> = {}) => seed(request, { no_notes: true, ...body });
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -257,7 +261,9 @@ test("QA #34: in English no state reads as an empty queue", async ({ browser, ba
   await ctx.close();
 });
 
-test("QA #41: while something is typed in quick find the line to the queue is not on the page, whatever the word", async ({ page }) => {
+test("QA #41: while something is typed in quick find the line to the queue is not on the page, whatever the word", async ({ page, request }) => {
+  // Quick find is there when there are notes: the seeded account, with its notes.
+  await seed(request);
   await signIn(page, "/notes");
   const queue = page.locator(".page.notes").getByTestId("notes-queue-row");
   await expect(queue).toHaveCount(1);

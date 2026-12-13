@@ -334,7 +334,8 @@ test.describe("web#237, 1280 wide", () => {
 
   test("the calendar opened from Notes is as it was: nothing is written on its entries, and “‹ 笔记” enters Notes anew", async ({ page, request }) => {
     await list(request);
-    await signIn(page, "/notes");
+    // The month's card of Notes is beside the deep-dive queue (web#285: beside the notes a note is open).
+    await signIn(page, "/notes/queue");
     await page.locator('.split-panel a.month-card').click();
     await atCalendar(page, /\/calendar$/);
     expect(await page.evaluate(() => history.state)).toBeNull();

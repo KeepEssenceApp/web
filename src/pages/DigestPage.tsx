@@ -5,6 +5,7 @@ import { DeepDive } from "../components/DeepDive";
 import { PageHead } from "../components/Shell";
 import { opens } from "../components/Split";
 import { Loading, State, Unreadable } from "../components/ui";
+import { digestBeside } from "../desk";
 import { inDigest } from "../destination";
 import { ago, dayName, shared, t } from "../i18n";
 import { useDigestWriter } from "../components/StatusBar";
@@ -239,6 +240,14 @@ function DayDigest({ day, beside = false, selected, embedded = false, status, pa
       refresh.set((n) => n + 1);
     });
 
+  // The column beside the digest (a wide screen, web#285) shows the summary whole, the question and "Read. Good
+  // night": it is handed the digest this page has read, and the way to mark it, and reads nothing itself.
+  const reading = busy === "read";
+  useEffect(() => {
+    if (beside) digestBeside.set(d ? { digest: d, busy: reading, read: () => void markRead(d) } : null);
+  }, [beside, d, reading]);
+  useEffect(() => (beside ? () => digestBeside.set(null) : undefined), [beside]);
+
   return (
     <div class={embedded ? "digest digest-embedded" : "page reading digest"}>
       {!embedded && <PageHead title={t("nav.digest")} />}
@@ -274,7 +283,8 @@ function DayDigest({ day, beside = false, selected, embedded = false, status, pa
 
           <section data-part="summary">
             <h3 class="label">{t("digest.summary")}</h3>
-            <p class="digest-summary">{d.summary}</p>
+            {/* Beside it (a wide screen, web#285) the column has the whole summary: here it is three lines. */}
+            <p class={`digest-summary${beside ? " clip3" : ""}`}>{d.summary}</p>
           </section>
 
           <section data-part="worth">
@@ -294,8 +304,9 @@ function DayDigest({ day, beside = false, selected, embedded = false, status, pa
           </section>
 
           <section data-part="rest">
-            <details class="rest" ref={restRef}>
-              <summary class="label">{t("digest.rest_n", { n: d.rest.length })}</summary>
+            {/* On a wide screen the rest is not folded: a line each, and its name does not shut it. */}
+            <details class="rest" ref={restRef} open={beside || undefined}>
+              <summary class="label" onClick={beside ? (ev) => ev.preventDefault() : undefined}>{t("digest.rest_n", { n: d.rest.length })}</summary>
               <ul>
                 {d.rest.map((r) => (
                   <RestLine key={r.item_id} r={r} onRestore={() => restore(r)} beside={base} selected={r.item_id === selected} />
@@ -304,12 +315,13 @@ function DayDigest({ day, beside = false, selected, embedded = false, status, pa
             </details>
           </section>
 
-          <section data-part="question">
+          {/* On a wide screen the question and "Read. Good night" are in the column beside the digest (`DigestBeside`). */}
+          {!beside && <section data-part="question">
             <h3 class="label">{t("digest.question")}</h3>
             <p class="digest-question">{d.question}</p>
-          </section>
+          </section>}
 
-          <div class="row">
+          {!beside && <div class="row">
             {d.read ? (
               // Where the "Read. Good night" button was: a whole sentence, so it does not read as a stray label (QA #89).
               <State dot="solid"><span data-testid="digest-read-done">{t("digest.read_done")}</span></State>
@@ -318,7 +330,7 @@ function DayDigest({ day, beside = false, selected, embedded = false, status, pa
                 {t("digest.read")}
               </button>
             )}
-          </div>
+          </div>}
 
           {!embedded && <nav class="row spread pager" aria-label={t("nav.digest")}>
             {d.previous_day ? (

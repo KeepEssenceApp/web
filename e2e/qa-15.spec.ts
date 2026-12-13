@@ -47,9 +47,13 @@ test("QA #15: pressing a day to come does nothing; the day under the pointer is 
 test("QA #15: the month beside Notes and the faint month on Today draw every day too (a phone's notes have no month), and the four entries are as they were", async ({ page, isMobile }) => {
   await signIn(page, "/notes");
   await expect(page.locator("li.note-item")).toHaveCount(4);
-  // Since web#281 there is no month under a phone's notes; on a wide screen it is in the panel beside them.
-  if (isMobile) await expect(page.locator(".month-card")).toHaveCount(0);
-  else await expect(page.getByTestId("month-panel").locator(".cal-day")).toHaveCount(daysInMonth());
+  // Since web#281 there is no month under a phone's notes. On a wide screen the panel beside the notes has a note
+  // open (web#285), and the month is in the panel beside the deep-dive queue.
+  await expect(page.locator(".month-card")).toHaveCount(0);
+  if (!isMobile) {
+    await page.goto("/notes/queue");
+    await expect(page.getByTestId("month-panel").locator(".cal-day")).toHaveCount(daysInMonth());
+  }
   await page.goto("/");
   // Since web#282 a phone's Today has an icon that opens the month in the faint month's place.
   if (isMobile) await expect(page.locator("a.today-cal svg")).toBeVisible();

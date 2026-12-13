@@ -20,7 +20,7 @@ import { partOf, usePart, wantedPart } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
 import { closeSheet, enterCalendar, openSheet, useLeftAsItWas } from "../today-back";
 import { todayGroups } from "../today-groups";
-import { isHandledMark, markOf, todayList, untitledKey, withPending } from "../today-list";
+import { isHandledMark, labelOf, markOf, todayList, untitledKey, withPending } from "../today-list";
 import { siftToday, type CardWords } from "../today-search";
 import { meta, refresh } from "../session";
 import type { Item } from "../types";
@@ -37,9 +37,10 @@ const CLOCK_EVERY_MS = 20_000;
 
 /**
  * `selected` is the item open in the panel beside the list (wide screens). `open` is the item whose card is up over
- * the list (`/?item=…`, a screen with no panel, web#284).
+ * the list (`/?item=…`, a screen with no panel, web#284). `slides`: between a phone and the two columns an item slides
+ * in over this page from the right (`SlideOver`), and `selected` is that item: the page stays where it stands.
  */
-export function Today({ selected, open }: { selected?: string; open?: string }) {
+export function Today({ selected, open, slides = false }: { selected?: string; open?: string; slides?: boolean }) {
   const tick = useStore(refresh);
   // How many refreshes of the page this list raised itself for a list it had just read at a coming back (`told`, below).
   // The list is not read again for those: the read that raised it is the list, and a second read that failed took it away
@@ -147,12 +148,12 @@ export function Today({ selected, open }: { selected?: string; open?: string }) 
     const kept = sifting ? new Set(shown) : null;
     for (let n = 0; n < rows.length; n++) rows[n].toggleAttribute("data-out", !!kept && !kept.has(list[n]));
   }, [list, shown]);
-  // The column beside the list (a wide screen, web#285) opens the newest card by itself and moves on after a mark: it
-  // is told which cards are on the screen, in their order, and which of them were dealt with. A list that could not
+  // The column beside the list (a wide screen, web#285) opens a card by itself and moves on after a mark: it is told
+  // which cards are on the screen, in their order, which of them were dealt with and which have a reading. A list that could not
   // be read is no list.
   const wideNow = useMedia(WIDE);
   useEffect(() => {
-    todayRows.set(wideNow && items.data ? list.map((i) => ({ id: i.id, handled: isHandledMark(markOf(i)) })) : null);
+    todayRows.set(wideNow && items.data ? list.map((i) => ({ id: i.id, handled: isHandledMark(markOf(i)), read: labelOf(markOf(i)) === "analysed" })) : null);
   }, [wideNow, list, !!items.data]);
   // The cards a search leaves out are told apart from the rows: a key typed changes them and draws nothing beside the list.
   useEffect(() => {
@@ -237,7 +238,7 @@ export function Today({ selected, open }: { selected?: string; open?: string }) 
   // A phone takes Today off the page for an item: coming back to it, the page is where it stood (`today-back.ts`,
   // web#230). Nothing on the list opens and shuts any more (web#245). Beside the panel the list stays.
   const pageBox = useRef<HTMLDivElement>(null);
-  useLeftAsItWas(!useMedia(WIDE), !!items.data, pageBox);
+  useLeftAsItWas(!useMedia(WIDE), !!items.data, pageBox, slides);
   // On a phone a card of the list does not leave Today: the item comes up as a card from the bottom (web#284), under
   // an address and an entry of its own, so the phone's back closes it. The press is answered here, before the page's
   // own way to the item's page sees it (`useLeftAsItWas`).
