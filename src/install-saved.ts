@@ -60,6 +60,28 @@ export function noteSavedWithCode(now = new Date()) {
   keep(SAVED, "1");
   keep(WITH_CODE, "1");
 }
+const CODE_DEVICES = "ke.install.code.devices";
+/** How many of them are kept: the newest ones. A page loaded anew makes a new device at the next asking. */
+const CODE_DEVICES_KEPT = 8;
+const codeDevicesKept = (): [string, string][] => {
+  try {
+    const kept: unknown = JSON.parse(keptText(CODE_DEVICES) ?? "[]");
+    return Array.isArray(kept) ? kept.filter((e): e is [string, string] => Array.isArray(e) && e.length === 2 && e.every((v) => typeof v === "string" && v !== "")) : [];
+  } catch {
+    return [];
+  }
+};
+/**
+ * The ids of the save-only devices this browser was handed a save code of, for the account `user` (web#297). An id is
+ * no credential: it names the device in the account's list, where it is seen whether the code was ever used.
+ */
+export const codeDevices = (user: string): string[] => (user ? codeDevicesKept().filter(([u]) => u === user).map(([, id]) => id) : []);
+/** This browser was handed the save code of the device `id` of the account `user`. */
+export function noteCodeDevice(user: string, id: string) {
+  if (!user || !id) return;
+  const kept = codeDevicesKept().filter(([u, d]) => !(u === user && d === id));
+  keep(CODE_DEVICES, JSON.stringify([...kept, [user, id]].slice(-CODE_DEVICES_KEPT)));
+}
 /**
  * When this phone was seen to have it by the page the shortcut opens, as an ISO time, where Today has not said "saved"
  * since; null when there is nothing left to say.

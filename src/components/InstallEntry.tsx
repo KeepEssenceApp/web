@@ -26,7 +26,8 @@ import {
   noteSavedWithCode,
   published,
   publishedNow,
-  shortcutUsedSince,
+  codeDevices,
+  codeShortcutUsed,
   type Published,
   type SavesBy,
   installPrompt,
@@ -114,7 +115,7 @@ function useFirstSave(on: boolean, since: () => string | null = waitingSince, ag
         // saves through the web page is no device, so an item that came in by an older one is not taken for the new.
         let withCode = false;
         if ((await published()).way === "paste" && canManage()) {
-          withCode = shortcutUsedSince(devices ?? (await api.devices()).devices, at);
+          withCode = codeShortcutUsed(devices ?? (await api.devices()).devices, codeDevices(session.get().user?.id ?? ""), at);
           if (!alive) return;
         }
         done = true;
@@ -720,16 +721,22 @@ export function InstallSection({ heading = "h2" }: { heading?: "h2" | "h3" }) {
   const here = where === "iphone" && out && (site ? hasPublished(site.way) : savedOnce());
   // The time of the last save is the account's shortcut's; it is only said on a phone that has seen it work.
   const web = site?.way === "web";
-  // Where the published shortcut is given a save code and this phone is not known to have it: once the button that
-  // adds it was pressed here, this part looks itself whether a shortcut of the account was used since, each time the
-  // page comes to the front. Today's card does the same, but it is not on every iPhone, and without this the part
-  // would show the two steps for good to someone who has it (internal-qa#196). Drawn anew at a press.
+  // Where the published shortcut is given a save code and this phone is not known to have it: once this browser was
+  // handed a save code, this part looks itself whether the device that code belongs to was used, each time the page
+  // comes to the front, however long ago the code was handed out (web#297). Today's card looks too, but it is not on
+  // every iPhone and looks for half an hour at most, and without this the part would show the two steps for good to
+  // someone who has it (internal-qa#196). Where this browser keeps no such device, the press of the button that adds
+  // the shortcut is gone by, as before. Drawn anew at a press.
   useStore(pressed);
-  const press = where === "iphone" && out && site?.way === "paste" && !here ? pressedAt() : null;
+  const user = useStore(session).user?.id ?? "";
+  const looks = where === "iphone" && out && site?.way === "paste" && !here;
+  const mine = looks ? codeDevices(user) : [];
+  const press = looks ? pressedAt() : null;
+  const asks = mine.length > 0 || !!press;
   // Not asked for while it is not known how the published shortcut saves, nor when it saves through the web page: the time is not said then.
-  const devices = useDevices((here || !!press) && canManage() && !!site && !web);
+  const devices = useDevices((here || asks) && canManage() && !!site && !web);
   const [, drawAgain] = useState(0);
-  const has = !!press && !!devices && shortcutUsedSince(devices, press);
+  const has = asks && !!devices && codeShortcutUsed(devices, mine, press);
   useEffect(() => {
     if (!has) return;
     noteSavedWithCode();

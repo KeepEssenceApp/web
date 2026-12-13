@@ -7,7 +7,11 @@
 // (`session.ts`): it is a save-tier one, made for the shortcut. It is never drawn on the page and never written to the
 // browser's storage; it is held in memory for as long as this page lives, so that pressing the button again copies the
 // same code and does not make one more device.
+//
+// What is kept on the device is the id of the device that was made (`noteCodeDevice`), which is no credential: by it the
+// install page sees later whether the code was used, that is, whether this phone has the shortcut (web#297).
 import { ApiError, api } from "./api";
+import { noteCodeDevice } from "./install-saved";
 import { session } from "./session";
 
 /** The code held by this page, and whose it is: another account signing in on this page is not handed it. */
@@ -26,10 +30,19 @@ export function heldSaveCode(): string | null {
 }
 
 /** What the core granted, when it is a code for saving only; else null. The core grants no more than was asked: this is one more look. */
-async function collect(code: string, poll_secret: string): Promise<string | null> {
+async function collect(code: string, poll_secret: string): Promise<Granted | null> {
   const got = await api.pollCode(code, poll_secret);
   if (got.status !== "approved" || !got.grant) return null;
-  return got.grant.device.tier === "save" ? got.grant.credential : null;
+  return got.grant.device.tier === "save" ? { code: got.grant.credential, device: got.grant.device.id } : null;
+}
+/** A save code, and the id of the device it is the credential of. */
+interface Granted { code: string; device: string }
+
+/** The code is this account's on this page from now on; which device it belongs to is kept on the device, the code is not. */
+function keepCode(user: string, got: Granted): string {
+  held = { user, code: got.code };
+  noteCodeDevice(user, got.device);
+  return got.code;
 }
 
 /** The account changed on this page while an asking was on its way: that asking gives nothing and keeps nothing. */
@@ -47,8 +60,7 @@ async function issue(name: string, mine: Asking): Promise<string> {
       const got = await collect(code, poll_secret);
       if (got && still()) {
         open = null;
-        held = { user, code: got };
-        return got;
+        return keepCode(user, got);
       }
     } catch (err) {
       if (!still()) throw left();
@@ -75,8 +87,7 @@ async function issue(name: string, mine: Asking): Promise<string> {
   if (!still()) throw left();
   if (!got) throw new ApiError(0, "offline", "");
   open = null;
-  held = { user, code: got };
-  return got;
+  return keepCode(user, got);
 }
 
 /**

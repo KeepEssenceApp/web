@@ -12,6 +12,8 @@ const core = vi.hoisted(() => ({
   poll: null as null | (() => unknown),
 }));
 
+const kept = vi.hoisted(() => [] as string[]);
+vi.mock("../src/install-saved", () => ({ noteCodeDevice: (user: string, id: string) => void kept.push(`${user} ${id}`) }));
 vi.mock("../src/session", () => ({ session: { get: () => ({ user: { id: core.user } }) } }));
 vi.mock("../src/api", () => {
   class ApiError extends Error {
@@ -32,7 +34,7 @@ vi.mock("../src/api", () => {
     pollCode: async (code: string, secret: string) => {
       core.calls.push(`poll ${code} ${secret}`);
       if (core.poll) return core.poll();
-      return { status: "approved", grant: { credential: `kd_${code}`, device: { tier: core.tier } } };
+      return { status: "approved", grant: { credential: `kd_${code}`, device: { id: `dev_${code}`, tier: core.tier } } };
     },
   };
   return { ApiError, api };
@@ -49,6 +51,7 @@ beforeEach(() => {
   core.tier = "save";
   core.approve = null;
   core.poll = null;
+  kept.length = 0;
 });
 
 describe("the save code", () => {
@@ -214,9 +217,40 @@ describe("the save code", () => {
     expect(heldSaveCode()).toBeNull();
   });
 
+  it("which device a code belongs to is kept, for the account it was handed to and only when it was handed: the id, never the code (web#297)", async () => {
+    await saveCode("iPhone");
+    await saveCode("iPhone");
+    expect(kept).toEqual(["u1 dev_C1"]);
+    core.user = "u2";
+    await saveCode("iPhone");
+    expect(kept).toEqual(["u1 dev_C1", "u2 dev_C2"]);
+    // An asking that is given nothing keeps nothing: refused, not granted, granted more than saving, the account gone.
+    forgetSaveCode();
+    kept.length = 0;
+    core.approve = () => {
+      throw new ApiError(429, "rate_limited", "");
+    };
+    await expect(saveCode("iPhone")).rejects.toMatchObject({ status: 429 });
+    core.approve = null;
+    core.tier = "manage";
+    await expect(saveCode("iPhone")).rejects.toMatchObject({ status: 0 });
+    core.tier = "save";
+    forgetSaveCode();
+    let go = () => {};
+    core.poll = () => new Promise((r) => (go = () => r({ status: "approved", grant: { credential: "kd_X", device: { id: "dev_X", tier: "save" } } })));
+    const first = saveCode("iPhone").then((code) => code, (err) => err);
+    await vi.waitFor(() => expect(core.calls.at(-1)).toMatch(/^poll /));
+    core.user = "u1";
+    go();
+    expect(await first).toMatchObject({ status: 0 });
+    expect(kept).toEqual([]);
+    expect(kept.join()).not.toContain("kd_");
+  });
+
   it("what was granted is more than saving: it is not a code", async () => {
     core.tier = "manage";
     await expect(saveCode("iPhone")).rejects.toMatchObject({ status: 0 });
     expect(heldSaveCode()).toBeNull();
+    expect(kept).toEqual([]);
   });
 });
