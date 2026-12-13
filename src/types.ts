@@ -283,6 +283,8 @@ export interface SettingsChange {
   calendar_image_enabled?: boolean;
 }
 
+export interface DeviceCode { code: string; poll_secret: string; expires_at: string; approve_url: string }
+export interface DeviceCodePoll { status: "pending" | "approved" | "denied"; grant?: DeviceGrant }
 export interface DeviceCodeRequest { device_name: string; client: ClientKind; requested_tier: Tier; expires_at: string }
 export interface AuthorizationRequest {
   client_name: string;

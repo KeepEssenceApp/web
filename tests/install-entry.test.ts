@@ -59,6 +59,9 @@ describe("install entry: the two links", () => {
     expect(wayOf(undefined)).toBe("device");
     expect(wayOf("web")).toBe("device");
     for (const other of ["Web", "WEB", " web", "web ", "", "device", "code", 1, true, null, ["web"], { web: true }]) expect(wayOf({ way: other })).toBe("device");
+    // internal-qa#196: the shortcut that is given a save code when it is added says exactly "paste".
+    expect(wayOf({ schema: 1, way: "paste" })).toBe("paste");
+    for (const other of ["Paste", "PASTE", " paste", "paste ", ["paste"], { paste: true }]) expect(wayOf({ way: other })).toBe("device");
     // The sentence about what the phone asks the first time has one for the other kind, in both languages.
     for (const file of ["src/i18n/zh.ts", "src/i18n/en.ts"]) {
       expect(read(file)).toContain('"install.first_asks": ');

@@ -1,0 +1,128 @@
+// The iPhone's part of the install entry where the published shortcut is given a save code when it is added
+// (`"way": "paste"` in /ios/latest.json, internal-qa#196). The rest of the entry is `InstallEntry.tsx`.
+import type { ComponentChildren } from "preact";
+import { useState } from "preact/hooks";
+import { t } from "../i18n";
+import { HELP_SHARE_MENU, SHORTCUT_NAME, notePressed } from "../install-entry";
+import { errText } from "../lib";
+import { copyNow, copyWhenHere, heldSaveCode, saveCode } from "../save-code";
+import { canManage } from "../session";
+import { Asks, CarryOn, Download, HaveIt, Help, HelpPart, Several } from "./InstallEntry";
+
+/**
+ * Installing where the published shortcut is given a save code when it is added (`way` "paste", internal-qa#196): two
+ * steps on this page, in this browser. First one button, "copy the save code": the page makes a device of the account
+ * that may only save and puts its credential on the clipboard (`save-code.ts`); it is never drawn. Only then the button
+ * that adds the shortcut, with one sentence on where to paste. The code is asked for at the press and copied when it
+ * arrives; a browser that will not take it that late is given it at one more press of the same button. A device that
+ * does not manage the account cannot hand one out, and says so in place of the button.
+ *
+ * `small`: inside a fold (installing again), where the buttons are not the card's large ones.
+ */
+function PasteSteps({ link, small = false, onAdd }: { link: string | null; small?: boolean; onAdd: () => void }) {
+  type Phase = "idle" | "busy" | "held" | "copied";
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!canManage()) return <p class="small" data-testid="install-code-no-manage">{t("install.code_no_manage")}</p>;
+  const copy = async () => {
+    if (phase === "busy") return;
+    setFailed(null);
+    const have = heldSaveCode();
+    if (have) {
+      setPhase((await copyNow(have)) ? "copied" : "held");
+      return;
+    }
+    setPhase("busy");
+    try {
+      setPhase((await copyWhenHere(saveCode(t("install.code_device")))) ? "copied" : "held");
+    } catch (err) {
+      setFailed(errText(err) || t("install.code_failed"));
+      setPhase("idle");
+    }
+  };
+  const btn = small ? "btn quiet small" : "btn install-button";
+  if (phase === "copied") {
+    return (
+      <div class="stack tight" data-testid="install-code" data-phase="copied">
+        <p class="small" role="status" data-testid="install-code-copied">{t("install.code_copied")}</p>
+        <div class="row wrap">
+          {link ? (
+            <a class={btn} href={link} data-testid="install-main" data-way="icloud" onClick={onAdd}>{t("install.code_add")}</a>
+          ) : (
+            <Download cls={btn} id="install-main" label={t("install.code_add")} onPress={onAdd} />
+          )}
+        </div>
+        <p class="small" data-testid="install-code-paste">{t("install.code_paste_hint")}</p>
+        <div class="row">
+          <button class="link small" type="button" data-testid="install-code-again" onClick={() => void copy()}>{t("install.code_again")}</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div class="stack tight" data-testid="install-code" data-phase={phase}>
+      {failed && <p class="small" role="alert" data-testid="install-code-failed">{failed}</p>}
+      {phase === "held" && <p class="small" role="status" data-testid="install-code-held">{t("install.code_retap")}</p>}
+      <div class="row wrap">
+        <button class={btn} type="button" disabled={phase === "busy"} data-testid="install-code-copy" onClick={() => void copy()}>
+          {t(phase === "busy" ? "install.code_busy" : "install.code_copy")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The iPhone's part where the shortcut is given a save code when it is added (`way` "paste"). As `IPhone` below in what
+ * it says and when; what differs is that nothing on it adds the shortcut before the save code was copied on this page.
+ */
+export function IPhonePaste({ link, ready, waits, late, back, close, asks }: { link: string | null; ready?: string; waits?: boolean; late?: boolean; back?: boolean; close?: ComponentChildren; asks?: boolean }) {
+  const [added, setAdded] = useState(false);
+  // Heard just after the browser has acted on the tap, as for the lines of the fold in `IPhone`: the card is drawn anew at a press.
+  const add = () => void window.setTimeout(() => { notePressed(); setAdded(true); });
+  if (ready) {
+    return (
+      <>
+        <p class="small install-ready" data-testid="install-ready">{ready}</p>
+        <Help title={t("install.ready_help")} open={added} close={close}>
+          <p class="small" data-testid="install-reinstall">{t("install.ready_again", { name: SHORTCUT_NAME })}</p>
+          <PasteSteps link={link} small onAdd={add} />
+          <a key="more" class="link small install-help-more" href="/feedback" data-testid="install-ready-more">{t("install.ready_more")}</a>
+        </Help>
+      </>
+    );
+  }
+  if (late) {
+    return (
+      <>
+        <p class="install-pitch" role="status" data-testid="install-late">{t("install.next")}</p>
+        <CarryOn id="install-late-carry-on" />
+        <Several id="install-late-several" />
+        <HaveIt />
+        <Help key="late" close={close}>
+          <p class="small" data-testid="install-again">{t("install.again")}</p>
+          <PasteSteps link={link} small onAdd={add} />
+        </Help>
+      </>
+    );
+  }
+  return (
+    <>
+      {waits ? (
+        <p class="install-pitch" data-testid="install-next">{t("install.next")}</p>
+      ) : (
+        <p class="install-pitch" data-testid="install-code-pitch">{t("install.code_pitch")}</p>
+      )}
+      <PasteSteps link={link} onAdd={add} />
+      {!waits && <HaveIt />}
+      {asks && <Asks />}
+      <Help open={back} still={back} close={close}>
+        <HelpPart id="empty" title={t("install.help_empty_title")}>{t("install.help_empty", { name: SHORTCUT_NAME })}</HelpPart>
+        {HELP_SHARE_MENU && (
+          <HelpPart id="share" title={t("install.help_share_title", { name: SHORTCUT_NAME })}>{t("install.help_share", { name: SHORTCUT_NAME })}</HelpPart>
+        )}
+        <a class="link small install-help-more" href="/feedback" data-testid="install-help-more">{t("install.help_more")}</a>
+      </Help>
+    </>
+  );
+}

@@ -47,6 +47,7 @@ import {
   type Found,
 } from "../install-entry";
 import { canManage, refresh, session } from "../session";
+import { IPhonePaste } from "./InstallPaste";
 import { useStore } from "../store";
 import type { Device, Item } from "../types";
 
@@ -335,6 +336,8 @@ function Download({ cls, id, label, onPress }: { cls: string; id: string; label:
 function IPhone({ link, way, ready, waits, late, back, close, asks }: { link: string | null; way: SavesBy; ready?: string; waits?: boolean; late?: boolean; back?: boolean; close?: ComponentChildren; asks?: boolean }) {
   const label = t("install.button");
   const [downloaded, setDownloaded] = useState(false);
+  // Given a save code when it is added: its own part, above. (After the hooks: `way` arrives with the site's answer.)
+  if (way === "paste") return <IPhonePaste link={link} ready={ready} waits={waits} late={late} back={back} close={close} asks={asks} />;
   // When the button was pressed is kept on this device: what comes in after it is the first save.
   const press = () => notePressed();
   const download = () => {
@@ -770,3 +773,6 @@ export function SavedAfterAllow({ since, title, children }: { since: string; tit
     </div>
   );
 }
+
+// For the part that installs with a save code (`InstallPaste.tsx`), which says the same small lines and has the same fold.
+export { Asks, CarryOn, Download, HaveIt, Help, HelpPart, Several };
