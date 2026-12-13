@@ -161,8 +161,23 @@ test.describe("on an iPhone, the site says `way: paste`", () => {
     expect(await clipboard(page)).toMatch(/^kd_/);
   });
 
-  test("a phone that has seen it work: no button; installing again is inside the fold, and it too starts with the save code", async ({ page }) => {
+  test("a phone that saved with an older shortcut (seen before this one was out): the two steps are in view, not in a fold, with the line that says to delete the old one first", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("ke.install.saved", "1"));
+    await signIn(page, "/account");
+    const part = section(page);
+    await expect(part.getByTestId("install-code-pitch")).toHaveText(zh["install.code_pitch"]);
+    await expect(part.getByTestId("install-ready")).toHaveCount(0);
+    await expect(part.getByTestId("install-code-copy")).toBeVisible();
+    await expect(part.getByTestId("install-have-it")).toHaveText(zh["install.code_have_it"]);
+    await part.getByTestId("install-code-copy").click();
+    await expect(part.getByTestId("install-main")).toBeVisible();
+  });
+
+  test("a phone that has seen the shortcut given a save code work: no button; installing again is inside the fold, and it too starts with the save code", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("ke.install.saved", "1");
+      localStorage.setItem("ke.install.saved.code", "1");
+    });
     await signIn(page, "/account");
     const part = section(page);
     await expect(part.getByTestId("install-ready")).toBeVisible();
