@@ -18,10 +18,6 @@ const clipboard = clipboardGuard(fileURLToPath(new URL("e2e", import.meta.url)),
 // Said once, by the process that starts the run: the workers load this file too.
 if (!process.env.TEST_WORKER_INDEX) console.error(clipboard.line);
 
-// KE_E2E_CHANNEL names a browser that is already on the machine ("chrome"), so that a run does not download
-// Playwright's own. The checks on GitHub set it: the runner has Chrome. Unset, Playwright's Chromium is used as before.
-const channel = process.env.KE_E2E_CHANNEL || undefined;
-
 export default defineConfig({
   testDir: "e2e",
   testIgnore: clipboard.ignore,
@@ -32,7 +28,7 @@ export default defineConfig({
   timeout: fake ? 30000 : 60000,
   expect: { timeout: fake ? 7000 : 15000 },
   reporter: [["list"]],
-  use: { baseURL, locale: "zh-CN", timezoneId: "Asia/Shanghai", trace: "retain-on-failure", channel },
+  use: { baseURL, locale: "zh-CN", timezoneId: "Asia/Shanghai", trace: "retain-on-failure" },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } } },
     { name: "phone", use: { ...devices["Pixel 7"] } },
