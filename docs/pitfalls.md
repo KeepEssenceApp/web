@@ -190,6 +190,8 @@
 ## 端到端
 
 - **几个会话同时跑端到端时，会共用 8803 这个端口。** `playwright.config.ts` 的 `reuseExistingServer` 在本机是真，第二个会话不会起自己的假核心，而是连到第一个会话的（那个会话的 `dist`）。结果是不相干的用例莫名其妙挂掉，而你改的功能「没生效」。跑之前看一眼 `lsof -nP -iTCP:8803 -sTCP:LISTEN`；有占用就用一份临时配置，换一个端口（`PORT=8815 node dev/fake-core.mjs`，`baseURL` 同步改），别提交这份配置。
+- **「按住 Control 点」在 Mac 上不是「在另一个标签页打开」。** Mac 上的 Chromium 把按住 Control 的点击当成右键，不开新标签页（那里是 Command）；用例里写 `click({ modifiers: ["Control"] })` 再等 `context.waitForEvent("page")`，在 Linux 的 CI 上过，在 Mac 上等满 30 秒不过。`e2e/web-230.spec.ts` 的两条就是这样在 Mac 上一直不过的（两个项目共 4 条），看起来像是手上的改动弄坏的，其实合并前的 `main` 上一样。写 `modifiers: ["ControlOrMeta"]`：Playwright 在 Mac 上换成 Command，别处是 Control。页面自己两个键都认（`router.ts`、`today-back.ts` 等处 `metaKey`、`ctrlKey` 都查）。
+- **整套端到端可以分几份同时跑，每份要有自己的假核心和结果目录。** 一个假核心只有一个人的状态，所以配置里 `workers: 1`，两千五百多条一份跑完，按前 16 分钟的速度算要一个半小时左右。分份：先 `npm run build` 一次，再起几份 `npx playwright test --shard=i/6`，每份用一份不提交的配置，端口各不相同、`webServer.command` 只起假核心（不再各自构建，不然几份同时写 `dist`）、`outputDir` 各不相同（共用 `test-results` 的话，每份开跑时都会把它清掉）。六份同时跑，最长的一份 11.5 分钟，没有因为挤在一起多出不过的用例（Mac 上不过的只有上一条说的那 4 条）。
 - **等着的按钮别按名字精确去找。** `button.btn[aria-busy="true"]::after` 给等着的按钮名字后面添一个「…」，`getByRole("button", { name, exact: true })` 这时就找不到它了（web#183 的用例 48 第一次就败在这里，败的是用例不是页面）。要等「按钮正在等」，找 `button[aria-busy="true"]`；要点它，在它开始等之前按名字找。
 
 ## 工作区
