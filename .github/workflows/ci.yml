@@ -83,6 +83,19 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npx playwright install --only-shell chromium
+      # Today's first screen on a phone, counted (web#282): gate 2 of e2e/web-245.spec.ts (390 x 844 and 360 x 800,
+      # the digest's row under the title and the line about the last save above the list) and the same cell at
+      # 360 x 600 in e2e/web-282.spec.ts. At 390 x 844 the fourth card ends 2.7 px above the bar that saves, so a
+      # few px of another machine decide it: the four are held to what is measured here as well as on our own
+      # machines (KE v2 用户体验, web#282 c7676437849). What is measured is printed. Red here because the fourth
+      # card's foot lost those px, its words still clear of the bar: ask 用户体验, do not squeeze something else.
+      # Only these five. This runner sets the words narrower than our own machines do, and the trouble's row,
+      # which is two lines at these widths there, is one line here: the cases of e2e/web-282.spec.ts that say it
+      # is two lines ("360 x 600: three cards…", "390 x 844: four whole cards…") do not pass here and are not run
+      # (this change's first run). How high a block is does not turn on that: the five measure here, to the
+      # tenth of a px, what they measure on a Mac.
+      - name: Today's first screen on a phone, whole cards counted
+        run: npx playwright test e2e/web-245.spec.ts e2e/web-282.spec.ts --project=phone -g "gate 2|360 x 600 with the digest"
       - name: install pages in a browser
         run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts
       - if: failure()

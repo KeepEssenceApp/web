@@ -401,17 +401,26 @@ for (const [width, height] of [[390, 844], [360, 800]] as const) {
   // the two bars as they still are: at 360×800 three whole cards stand on the first screen, at 390×844 four. The head
   // (web#282) and the one floating bar (web#283) give the room back; the line they are held to is theirs (three whole
   // cards at 360×600).
-  // Three at 390×844 too, for now. What these two cases open has an unread daily digest and a last save to tell of:
-  // the row under the title (web#282) and the line about the last save are both above the list. The row is 48 high,
-  // 25 more than the status line it took the place of, and the fourth card ends 17 px under the bar that saves (found
-  // by the nightly run of 2026-12-14, internal-qa#195). KE v2 用户体验 (web#282, c7676153220): the row is not made
-  // lower than can be pressed and nothing else is moved for it; until web#283 three whole cards are enough there with
-  // a row. The PR of web#283 puts the 3 of 390 wide back to 4: its one floating bar is what the four were counted on,
-  // and that PR does not pass without it. With no row under the title it is four today: e2e/web-282.spec.ts holds that.
-  const WHOLE = width === 360 ? 3 : /* 4 again in the PR of web#283 */ 3;
+  // What these two cases open has an unread daily digest and a last save to tell of: the row under the title
+  // (web#282) and the line about the last save are both above the list. The row is 48 high, 25 more than the status
+  // line it took the place of, and at 390×844 the fourth card ended 17 px under the bar that saves (found by the
+  // nightly run of 2026-12-14, internal-qa#195; the gate stood at three for a day). The line about the last save
+  // stood 34 above the list where the style sheet has 16 between blocks; that is put right and Today's blocks are 16
+  // apart on a phone (KE v2 用户体验, web#282 c7676437849), and the fourth card ends 2.7 px above the bar that saves.
+  // Four it is again, as measured on our own machines and in CI (ci.yml runs these). No more room is to be made for
+  // those px elsewhere: if another machine's fonts take them, 用户体验 is asked, nothing is squeezed. Printed: where
+  // the fourth card ends and where the bar that saves begins.
+  const WHOLE = width === 360 ? 3 : 4;
+  /** Where the fourth card ends and where the foot begins (the bar that saves, while there is one; else the entries). */
+  const fourthAndFoot = (page: Page) =>
+    page.evaluate(() => {
+      const tenth = (n: number) => Math.round(n * 10) / 10;
+      const foot = [...document.querySelectorAll(".savebar, nav.nav")].map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => r.top);
+      return { fourthEnds: tenth(document.querySelectorAll('.page.today [data-part="list"] li.today-row')[3].getBoundingClientRect().bottom), footBegins: tenth(Math.min(innerHeight, ...foot)) };
+    });
   test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's screen and its touch"));
 
-  test("gate 2, no install card: the first screen holds its whole cards (three; four again at 390 wide with web#283), with the line about the last save above them, and the first is the one saved last", async ({ page, request }) => {
+  test("gate 2, no install card: the first screen holds its whole cards (four, three at 360 wide), with the line about the last save above them, and the first is the one saved last", async ({ page, request }) => {
     await seed(request, "zh", mixed("zh"));
     expect((await request.post("/__test/last-save", { data: { last_save: { result: "saved", kind: "link" }, ago_ms: 2 * MIN } })).ok()).toBe(true);
     await closeInstallCard(page);
@@ -420,6 +429,7 @@ for (const [width, height] of [[390, 844], [360, 800]] as const) {
     await expect(page.getByTestId("last-save")).toBeVisible();
     await expect(page.getByTestId("install-card")).toHaveCount(0);
     expect(await page.evaluate(() => scrollY)).toBe(0);
+    console.log(`web#245 gate 2 at ${width}x${height}, no install card: ${JSON.stringify({ whole: await wholeOnScreen(page), ...(await fourthAndFoot(page)) })}`);
     expect(await wholeOnScreen(page)).toBeGreaterThanOrEqual(WHOLE);
     expect((await ids(page))[0]).toBe("m_new");
     expect(await cards(page).first().evaluate((el) => el.getBoundingClientRect().top < innerHeight / 2)).toBe(true);
@@ -432,6 +442,7 @@ for (const [width, height] of [[390, 844], [360, 800]] as const) {
     await expect(cards(page)).toHaveCount(17);
     const install = page.getByTestId("install-card");
     await expect(install).toHaveCount(1);
+    console.log(`web#245 gate 2 at ${width}x${height}, with the install card: ${JSON.stringify({ whole: await wholeOnScreen(page), ...(await fourthAndFoot(page)) })}`);
     expect(await wholeOnScreen(page)).toBeGreaterThanOrEqual(WHOLE);
     expect((await ids(page))[0]).toBe("m_new");
     // The card is still on the page, below the last card of the list.
