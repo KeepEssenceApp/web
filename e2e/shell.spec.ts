@@ -6,7 +6,7 @@ test.beforeEach(async ({ request }) => reset(request));
 test("W1: four entries in a fixed order, rail on wide screens, bottom bar on phones", async ({ page, isMobile }) => {
   await signIn(page);
   const entries = page.locator("nav.nav .nav-entry");
-  await expect(entries).toHaveText(["今天", "每日摘要", "笔记", "助手设置"]);
+  await expect(entries).toHaveText(["今天", "每日摘要", "笔记", "设置"]);
   const nav = (await page.locator("nav.nav").boundingBox())!;
   const view = page.viewportSize()!;
   if (isMobile) {
@@ -19,8 +19,7 @@ test("W1: four entries in a fixed order, rail on wide screens, bottom bar on pho
     expect(nav.height).toBeGreaterThan(view.height - 2);
   }
   const text = await page.locator("nav.nav").innerText();
-  for (const word of ["首页", "搜索", "Home", "Search", "Settings"]) expect(text).not.toContain(word);
-  expect(text.replace("助手设置", "")).not.toContain("设置");
+  for (const word of ["首页", "搜索", "Home", "Search"]) expect(text).not.toContain(word);
 
   // Each entry opens its page and is marked as the current one.
   for (const [i, path] of [[1, "/digest"], [2, "/notes"], [3, "/assistants"], [0, "/"]] as const) {
@@ -66,10 +65,10 @@ test("two languages: follows the browser, changeable in Account", async ({ brows
   const ctx = await browser.newContext({ locale: "en-US", baseURL });
   const page = await ctx.newPage();
   await signIn(page);
-  await expect(page.locator("nav.nav .nav-entry")).toHaveText(["Today", "Daily digest", "Notes", "Assistants"]);
+  await expect(page.locator("nav.nav .nav-entry")).toHaveText(["Today", "Daily digest", "Notes", "Settings"]);
   await page.goto("/assistants/account");
   await page.getByTestId("language").selectOption("zh");
-  await expect(page.locator("nav.nav .nav-entry")).toHaveText(["今天", "每日摘要", "笔记", "助手设置"]);
+  await expect(page.locator("nav.nav .nav-entry")).toHaveText(["今天", "每日摘要", "笔记", "设置"]);
   await page.reload();
   await expect(page.locator("nav.nav .nav-entry").first()).toHaveText("今天");
   await ctx.close();

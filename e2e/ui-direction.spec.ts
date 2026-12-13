@@ -60,7 +60,7 @@ test("the actions are at the foot, only for an item that has a reading, and foll
   await signIn(page, "/item/it_worth");
   const bar = page.locator(".actionbar");
   await expect(bar).toBeVisible();
-  await expect(bar.locator(".actions button")).toHaveText(["深挖", "不感兴趣", "看过了"]);
+  await expect(bar.locator(".actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
   const vh = page.viewportSize()!.height;
   const box = (await bar.boundingBox())!;
   expect(box.y).toBeGreaterThan(vh / 2);
@@ -75,7 +75,7 @@ test("the actions are at the foot, only for an item that has a reading, and foll
   await bar.getByRole("button", { name: "看过了" }).click();
   await expect(page.getByTestId("item-state")).toContainText("看过了");
   await expect(bar.getByRole("button", { name: "挽回" })).toBeVisible();
-  await expect(bar.locator(".actions button")).toHaveText(["深挖", "不感兴趣"]);
+  await expect(bar.locator(".actions button")).toHaveText(["不感兴趣", "深挖"]);
   await bar.getByRole("button", { name: "挽回" }).click();
   await expect(page.getByTestId("item-state")).toHaveCount(0);
 });

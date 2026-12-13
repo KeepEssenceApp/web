@@ -6,7 +6,7 @@ import { EMAIL, FAKE, credentialOf, reset, signIn, state } from "./helpers";
 test.skip(!FAKE, "needs the fake's seed and its set-tier hook");
 test.beforeEach(async ({ request }) => reset(request));
 
-const ENTRIES = ["今天", "每日摘要", "笔记", "助手设置"];
+const ENTRIES = ["今天", "每日摘要", "笔记", "设置"];
 const UNKNOWN = "没有这个页面。这里是今天。";
 const said = (page: Page) => page.locator(".said");
 

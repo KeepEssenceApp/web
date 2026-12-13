@@ -46,7 +46,7 @@ test("QA #29: no_assistant — nobody is set to write the digest; the sentences 
   await reset(request, { no_digest_reason: "no_assistant" });
   await signIn(page, "/digest/2020-01-01");
   await expect(why(page)).toContainText("没有指定出每日摘要的助手，所以不会出。");
-  await expect(page.locator(".digest [data-reason]").getByRole("link", { name: "去助手设置" })).toHaveAttribute("href", "/assistants");
+  await expect(page.locator(".digest [data-reason]").getByRole("link", { name: "去设置" })).toHaveAttribute("href", "/assistants");
   await expect(page.getByTestId("digest-writer")).toHaveCount(0);
   await clean(page);
   if (!isMobile) {

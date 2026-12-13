@@ -189,25 +189,29 @@ export function Swipeable({ onRight, onLeft, children }: { onRight: () => void; 
 }
 
 /**
- * The three actions. `was` is the item's current state on the item page: the action that led to
- * it is left out there (the state itself is shown next to its way back), the others stay.
+ * The three actions, in one order wherever they stand (web#284): not interested, seen, deep dive. The one to press,
+ * "Deep dive", is last: at the right end of a row, and on a line of its own, the whole width, where a row cannot hold
+ * the three. `was` is the item's current state on the item page: the action that led to it is left out there (the state
+ * itself is shown next to its way back), the others stay. `lead` stands at the left end of the row, before the three
+ * (the way to the original page, in the panel beside a list).
  */
-export function Actions({ itemId, act, onSheet, was }: { itemId: string; act: ItemActions; onSheet: () => void; was?: Change }) {
+export function Actions({ itemId, act, onSheet, was, lead }: { itemId: string; act: ItemActions; onSheet: () => void; was?: Change; lead?: ComponentChildren }) {
   return (
     <div class="actions">
-      {!was?.in_queue && (
-        <button class="btn small" type="button" onClick={onSheet}>
-          {t("action.deep_dive")}
-        </button>
-      )}
+      {lead}
       {was?.signal !== "not_interested" && (
-        <button class="btn quiet small" type="button" onClick={() => act.notInterested(itemId, was)}>
+        <button class="btn quiet small" type="button" data-act="not_interested" onClick={() => act.notInterested(itemId, was)}>
           {t("action.not_interested")}
         </button>
       )}
       {was?.signal !== "seen" && (
-        <button class="btn quiet small" type="button" onClick={() => act.seen(itemId, was)}>
+        <button class="btn quiet small" type="button" data-act="seen" onClick={() => act.seen(itemId, was)}>
           {t("action.seen")}
+        </button>
+      )}
+      {!was?.in_queue && (
+        <button class="btn small" type="button" data-act="deep_dive" onClick={onSheet}>
+          {t("action.deep_dive")}
         </button>
       )}
     </div>
@@ -276,7 +280,7 @@ export function AnalysisFields({ a }: { a: Analysis }) {
  * "Analysed" before it: a verdict is only there once the item is analysed, and the title needs the room (user
  * experience on web#249, gate 9). "Analysed" is for an analysis without a verdict.
  */
-function labelWordsOf(mark: Mark, rules: ReturnType<typeof meta.get>): string {
+export function labelWordsOf(mark: Mark, rules: ReturnType<typeof meta.get>): string {
   switch (mark) {
     case "queued":
       return t("digest.in_queue");
@@ -391,9 +395,11 @@ export function TodayCard({ item, now, act, selected = false }: { item: Item; no
   );
 }
 
-/** What is on the card. Drawn again only when the item, the moment, the actions or "open beside the list" change. */
-const TodayCardFace = still(function TodayCardFace({ item, now, act, selected }: { item: Item; now: number; act: ItemActions; selected: boolean }) {
-  const about = useStore(meta);
+/**
+ * What a card of Today says, in words: the card draws them, and the card that comes up for the item on a phone says
+ * the same ones (web#284). `about` is what the core says of itself (its rules), `now` the moment the list is drawn for.
+ */
+export function cardWordsOf(item: Item, now: number, about: ReturnType<typeof meta.get>) {
   const rules = about?.shared_rules;
   const mark = markOf(item);
   // A title that only stands in for one (the host, the kind's name): a link that waits or could not be read shows its
@@ -409,6 +415,13 @@ const TodayCardFace = still(function TodayCardFace({ item, now, act, selected }:
   const when = whenOf(item.created_at, now, session.get().user?.timezone, lang() === "zh" ? "zh-CN" : "en-GB");
   const whenWords =
     when.is === "just_now" ? t("common.just_now") : when.is === "minutes" ? t("today.when.minutes", { n: when.n }) : when.is === "date" ? when.date : t(`today.when.${when.is}`, { time: when.time });
+  return { mark, title, address, second, line2, where, whereWords, whenWords };
+}
+
+/** What is on the card. Drawn again only when the item, the moment, the actions or "open beside the list" change. */
+const TodayCardFace = still(function TodayCardFace({ item, now, act, selected }: { item: Item; now: number; act: ItemActions; selected: boolean }) {
+  const about = useStore(meta);
+  const { mark, title, address, second, line2, where, whereWords, whenWords } = cardWordsOf(item, now, about);
   const card = (
     <ListCard
       href={`/item/${item.id}`}

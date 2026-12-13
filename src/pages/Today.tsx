@@ -4,6 +4,7 @@ import { TodayCards, itemActions, pendingChanges } from "../components/Cards";
 import { calendarHref } from "../calendar-link";
 import { CalendarDots } from "../components/CalendarDots";
 import { Inbox } from "../components/Inbox";
+import { ItemSheet } from "../components/ItemSheet";
 import { InstallCard } from "../components/InstallEntry";
 import { LastSaveLine } from "../components/LastSaveLine";
 import { TodaySearchBox, TodaySearchButton, useTodaySearch } from "../components/TodaySearch";
@@ -16,7 +17,7 @@ import { PHONE, WIDE, useFront, useLoad, useMedia, useWatch } from "../lib";
 import { go, useRoute } from "../router";
 import { partOf, usePart, wantedPart } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
-import { enterCalendar, useLeftAsItWas } from "../today-back";
+import { closeSheet, enterCalendar, openSheet, useLeftAsItWas } from "../today-back";
 import { todayGroups } from "../today-groups";
 import { markOf, todayList, untitledKey, withPending } from "../today-list";
 import { siftToday, type CardWords } from "../today-search";
@@ -33,8 +34,11 @@ const LONG_LIST = 100;
 /** How often the page is drawn again for the clock alone: "5 min ago" turns into 6. */
 const CLOCK_EVERY_MS = 20_000;
 
-/** `selected` is the item open in the panel beside the list (wide screens). */
-export function Today({ selected }: { selected?: string }) {
+/**
+ * `selected` is the item open in the panel beside the list (wide screens). `open` is the item whose card is up over
+ * the list (`/?item=…`, a screen with no panel, web#284).
+ */
+export function Today({ selected, open }: { selected?: string; open?: string }) {
   const tick = useStore(refresh);
   // How many refreshes of the page this list raised itself for a list it had just read at a coming back (`told`, below).
   // The list is not read again for those: the read that raised it is the list, and a second read that failed took it away
@@ -192,7 +196,23 @@ export function Today({ selected }: { selected?: string }) {
   // web#230). Nothing on the list opens and shuts any more (web#245). Beside the panel the list stays.
   const pageBox = useRef<HTMLDivElement>(null);
   useLeftAsItWas(!useMedia(WIDE), !!items.data, pageBox);
+  // On a phone a card of the list does not leave Today: the item comes up as a card from the bottom (web#284), under
+  // an address and an entry of its own, so the phone's back closes it. The press is answered here, before the page's
+  // own way to the item's page sees it (`useLeftAsItWas`).
   const phone = useMedia(PHONE);
+  const pressCard = (ev: MouseEvent) => {
+    if (!phone || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    const id = ev.target instanceof Element ? ev.target.closest<HTMLElement>("li.today-row")?.dataset.item : undefined;
+    if (!id || !(ev.target as Element).closest("a.tcard")) return;
+    ev.preventDefault();
+    openSheet(id);
+  };
+  const opened = open ? list.find((i) => i.id === open) : undefined;
+  // The address names an item today's list does not hold (an older one, one deleted): its own page says what it is.
+  const strayed = !!open && !!items.data && !opened;
+  useEffect(() => {
+    if (strayed) go(`/item/${encodeURIComponent(open!)}`, true);
+  }, [strayed, open]);
 
   return (
     <div class="page today" ref={pageBox}>
@@ -248,7 +268,7 @@ export function Today({ selected }: { selected?: string }) {
               {t("today.search.none")}
             </p>
           )}
-          <ul class="today-list" ref={listBox} data-long={list.length > LONG_LIST ? "" : undefined}>
+          <ul class="today-list" ref={listBox} data-long={list.length > LONG_LIST ? "" : undefined} onClick={pressCard}>
             <TodayCards list={list} now={now} act={act} selected={selected} />
           </ul>
         </section>
@@ -294,6 +314,7 @@ export function Today({ selected }: { selected?: string }) {
       </p>
       {/* The two ways to save stay at the foot of the screen, where a thumb is: a bar of its own, above the phone's. */}
       <Inbox />
+      {opened && <ItemSheet key={opened.id} item={opened} now={now} act={act} onClose={closeSheet} />}
     </div>
   );
 }

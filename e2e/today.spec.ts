@@ -4,7 +4,7 @@
 // the four fields of an analysis, the three actions and the way back are on the item's own page, which a card opens
 // (beside the list on a wide screen, as a page of its own on a phone).
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, state, openInbox } from "./helpers";
+import { FAKE, reset, signIn, state, openInbox, pressCard } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed");
 test.beforeEach(async ({ request }) => reset(request));
@@ -17,7 +17,7 @@ const order = (page: Page) => page.locator(".page.today li.today-row").evaluateA
 const SEED = ["it_saved", "it_triaged", "it_worth", "it_queued", "it_know", "it_skip", "it_unavail"];
 /** Presses a card: the item opens (beside the list on a wide screen, as its own page on a phone). Gives the open item. */
 async function open(page: Page, id: string) {
-  await row(page, id).locator("a.tcard").click();
+  await pressCard(page, row(page, id).locator("a.tcard"));
   await expect(page).toHaveURL(new RegExp(`/item/${id}$`));
   return page.locator(`[data-open-item="${id}"]`);
 }
@@ -88,7 +88,7 @@ test("W2: status bar, one list of like cards newest first, the four fields and t
   await expect(item.locator(".related")).toContainText("关联提示");
   // QA #52: the label and its text are two lines, never run together.
   expect(await item.locator(".related").innerText()).toMatch(/^关联提示\n+\S/);
-  await expect(item.locator(".actions button")).toHaveText(["深挖", "不感兴趣", "看过了"]);
+  await expect(item.locator(".actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
   await expect(item.locator("details.original > summary")).toHaveText("原文");
   await expect(item.locator("details.original a.link")).toHaveAttribute("href", /^https?:\/\//);
 
@@ -145,7 +145,7 @@ test("W2: when everything is handled the page says so in one sentence, above the
   await page.reload();
   await expect(saved).toHaveAttribute("data-mark", "good_to_know");
   // web#245: "seen" is pressed on the item the card opens.
-  await saved.locator("a.tcard").click();
+  await pressCard(page, saved.locator("a.tcard"));
   await page.locator("[data-open-item] .actions button", { hasText: "看过了" }).click();
   await expect(page.locator(".said")).toContainText("标了看过了。");
   await page.goto("/");
@@ -205,7 +205,7 @@ test("deep dive: add to the queue, or go now with a choice of assistant", async 
 
 test("opening an item: original, analysis; manage can change who and how long, and delete", async ({ page, request }) => {
   await signIn(page);
-  await page.locator('[data-item="it_triaged"] a').first().click();
+  await pressCard(page, page.locator('[data-item="it_triaged"] a').first());
   await expect(page).toHaveURL(/\/item\/it_triaged$/);
   // No tag strings (A6, QA #94); the two controls below are how the user sees them.
   await expect(page.locator("[data-open-item]")).not.toContainText(/\b(assistant|expiry|source):/);

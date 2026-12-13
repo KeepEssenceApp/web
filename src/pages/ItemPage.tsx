@@ -414,7 +414,20 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
                 </button>
               </p>
             )}
-            <Actions itemId={id} act={act} was={was} onSheet={() => setSheet(true)} />
+            <Actions
+              itemId={id}
+              act={act}
+              was={was}
+              onSheet={() => setSheet(true)}
+              // Beside a list (a wide screen) the way to the page the item was saved from is at the left end of the row (web#284).
+              lead={
+                panel && it.url ? (
+                  <a class="btn quiet small" href={it.url} target="_blank" rel="noopener noreferrer" data-testid="open-page">
+                    {t("action.open_page")}
+                  </a>
+                ) : undefined
+              }
+            />
           </div>
         )}
       </article>

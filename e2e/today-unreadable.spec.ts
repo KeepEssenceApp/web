@@ -89,7 +89,7 @@ test("Today: what could not be read is a card of the one list that says so in it
   await page.goto("/item/it_unavail");
   await expect(page.locator("section.read .summary")).toHaveText("没取到内容");
   await expect(page.locator("section.read dt")).toHaveCount(0);
-  await expect(page.locator(".actionbar .actions button")).toHaveText(["深挖", "不感兴趣", "看过了"]);
+  await expect(page.locator(".actionbar .actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
 
   // A second one could not be read: its card says so too, and the analyses' number does not move.
   await unreadable(request, "it_saved");

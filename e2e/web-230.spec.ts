@@ -9,7 +9,7 @@
 //
 // Not covered here: a real phone, and Safari's swipe back from the left edge (web#230 keeps those for the devices).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { FAKE, reset, signIn, pressCard } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-list and last-save hooks");
 
@@ -66,7 +66,7 @@ async function bring(page: Page, id: string, top = 200) {
 }
 /** The card is pressed; the item's own page is what is on the screen: Today is not drawn. */
 async function openItem(page: Page, id: string) {
-  await page.locator(`${at(id)} a.tcard`).click();
+  await pressCard(page, page.locator(`${at(id)} a.tcard`));
   await expect(page).toHaveURL(new RegExp(`/item/${id}$`));
   await expect(page.locator(".page.today")).toHaveCount(0);
 }
@@ -356,8 +356,11 @@ test.describe("web#230, 390×844", () => {
     await expect(page).toHaveURL(/\/notes$/);
   });
 
-  for (const key of ["Control", "Shift"] as const) {
-    test(`(m) the item's own way back pressed with ${key} held is the browser's: Today opens apart, and this page stays at the item`, async ({ page, request }) => {
+  // "ControlOrMeta" is Control on Linux and Windows and Command on a Mac: there Chromium takes a press with Control held
+  // for the secondary button, and nothing opens apart (docs/pitfalls.md, "端到端").
+  for (const key of ["ControlOrMeta", "Shift"] as const) {
+    const held = key === "Shift" ? "Shift" : "Control (Command on a Mac)";
+    test(`(m) the item's own way back pressed with ${held} held is the browser's: Today opens apart, and this page stays at the item`, async ({ page, request }) => {
       await list(request);
       await signIn(page);
       await fromNotes(page);
@@ -376,7 +379,7 @@ test.describe("web#230, 390×844", () => {
       expect(await entriesOf(page)).toBe(entries);
     });
 
-    test(`(m) a card pressed with ${key} held is the browser's: the item opens apart with no mark, and this page stays at Today where it stood`, async ({ page, request }) => {
+    test(`(m) a card pressed with ${held} held is the browser's: the item opens apart with no mark, and this page stays at Today where it stood`, async ({ page, request }) => {
       await list(request);
       await signIn(page);
       const { y } = await bring(page, FAR);
