@@ -137,13 +137,16 @@ test("the big button saves what is on the clipboard in one press; the sentence i
   // Where they are: the sentence in the top of the screen, the two controls in its lower half, above the phone's own bar.
   // Beside a list (a wide screen, web#285) the sentence is not at the top: it stands at the foot of the column beside
   // the list, above that column's row of buttons.
+  // Beside a list the column goes over to the item that was just saved, and the sentence is taken off the page and
+  // drawn again with it, more than once within a fraction of a second. Asked where it is in between, there is no
+  // sentence to measure. So it is asked until there is one (web#326).
   const vh = page.viewportSize()!.height;
-  const top = await said.boundingBox();
+  const top = async () => (await said.boundingBox())?.y ?? NaN;
   if (wide(page)) {
     await expect(said).toHaveAttribute("data-at", "panel");
     await expect(page.getByTestId("panel").locator(".said")).toHaveCount(1);
-    expect(top!.y).toBeGreaterThan(vh / 2);
-  } else expect(top!.y).toBeLessThan(80);
+    await expect.poll(top).toBeGreaterThan(vh / 2);
+  } else await expect.poll(top).toBeLessThan(80);
   const bar = (await page.locator(".savebar").boundingBox())!;
   expect(bar.y).toBeGreaterThan(vh / 2);
   if (isMobile) {
