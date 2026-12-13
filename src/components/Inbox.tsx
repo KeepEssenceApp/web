@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { useRoute } from "../router";
 import { shared, t } from "../i18n";
 import { looksSecret, notice, PHONE, renotice, said, say, useMedia, useVisualViewport, viewportVars } from "../lib";
@@ -193,7 +193,9 @@ export function Inbox({ dock = false, pair = dock }: { dock?: boolean; pair?: bo
     const acts = ids.length && canManage() ? [{ id: "undo", label: t("saved.undo"), run: () => void undo(ids, since, turn) }, write] : [write];
     noteId.current = notice({ text: words, actions: acts });
   };
-  useEffect(() => {
+  // Escape and the keyboard are the box's from the moment it is on the page, not from a frame later (as the card of
+  // `Sheet`, web#326, and the item that slides in, web#325): a key pressed in between went to nobody (web#330).
+  useLayoutEffect(() => {
     if (!open) return;
     box.current?.focus();
     const onKey = (ev: KeyboardEvent) => ev.key === "Escape" && closeBox();

@@ -224,6 +224,31 @@ test("the box opens from the small button on a wide screen, a popover beside it;
   await expect(sheet).toHaveCount(0);
 });
 
+test("Escape pressed the moment the box is on the page shuts it (web#330)", async ({ page }) => {
+  await signIn(page);
+  const opener = page.getByTestId("inbox-open");
+  const sheet = page.getByTestId("inbox-sheet");
+  await expect(opener).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+  // One Escape, from inside the page, as soon as the box is there: sooner than a frame, sooner than any hand.
+  await page.evaluate(() => {
+    new MutationObserver((_, watch) => {
+      if (!document.querySelector('[data-testid="inbox-sheet"]')) return;
+      watch.disconnect();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      (window as unknown as { web330: boolean }).web330 = true;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await opener.click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { web330?: boolean }).web330 === true)).toBe(true);
+  await expect(sheet).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  // The same button opens it again, and it takes the keyboard.
+  await opener.click();
+  await expect(sheet).toBeVisible();
+  await expect(page.locator(".inbox-box")).toBeFocused();
+});
+
 test("nothing opens by itself: Today loads with the box shut and the keyboard not taken", async ({ page }) => {
   await signIn(page);
   await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);

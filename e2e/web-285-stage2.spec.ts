@@ -257,6 +257,63 @@ test.describe("web#285, second part: 1024 px, the item that slides in, and the o
     await expect(page.getByTestId("digest-beside").getByTestId("digest-read-done")).toBeVisible();
   });
 
+  test("the daily digest: Escape pressed the moment an item is back in the column, after Today and the browser's back, shuts the item (web#330)", async ({ page, request }) => {
+    await start(page, request, { size: { width: 1440, height: 900 }, path: "/digest" });
+    const beside = page.getByTestId("digest-beside");
+    await page.getByTestId("split-list").locator("details.rest li.rest-line").first().locator("a").click();
+    await expect(panel(page).locator("[data-open-item]")).toBeVisible();
+    await expect(beside).toHaveCount(0);
+    expect(await here(page)).toMatch(/^\/digest\?item=/);
+    // Today, then the browser's back: the two columns stay on the page and only now have somewhere to close to.
+    await page.evaluate(() => {
+      history.pushState(null, "", "/");
+      dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await expect(page.locator("li.today-row").first()).toBeVisible();
+    // One Escape, from inside the page, as soon as the digest's item is in the column again: sooner than a frame,
+    // sooner than any hand.
+    await page.evaluate(() => {
+      new MutationObserver((_, watch) => {
+        if (!document.querySelector('[data-testid="panel"] a.back[href="/digest"]')) return;
+        watch.disconnect();
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        (window as unknown as { web330: boolean }).web330 = true;
+      }).observe(document.body, { childList: true, subtree: true, attributes: true });
+    });
+    await page.goBack();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { web330?: boolean }).web330 === true)).toBe(true);
+    await expect(beside).toBeVisible();
+    expect(await here(page)).toBe("/digest");
+    await expect(panel(page).locator("[data-open-item]")).toHaveCount(0);
+  });
+
+  test("the calendar: Escape pressed the moment the calendar is back on the page with a day chosen, after Today and the browser's back, clears the choice (web#330)", async ({ page, request }) => {
+    await start(page, request, { size: { width: 1440, height: 900 }, path: "/calendar" });
+    const yesterday = new Date(Date.now() + 8 * 3600e3 - 86400e3).toISOString().slice(0, 10);
+    await page.getByTestId("split-list").locator(`.cal-large [data-day="${yesterday}"]`).click();
+    await expect(page.getByTestId("day-panel")).toHaveAttribute("data-day", yesterday);
+    expect(await here(page)).toBe(`/calendar?day=${yesterday}`);
+    // Today, then the browser's back: the calendar's two columns are put on the page anew, with a day in the address.
+    await page.evaluate(() => {
+      history.pushState(null, "", "/");
+      dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await expect(page.locator("li.today-row").first()).toBeVisible();
+    // One Escape, from inside the page, as soon as they are there: sooner than a frame, sooner than any hand.
+    await page.evaluate(() => {
+      new MutationObserver((_, watch) => {
+        if (!document.querySelector('[data-testid="split-list"] .calendar-page')) return;
+        watch.disconnect();
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        (window as unknown as { web330: boolean }).web330 = true;
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await page.goBack();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { web330?: boolean }).web330 === true)).toBe(true);
+    await expect(page).toHaveURL(/\/calendar$/);
+    await expect(page.getByTestId("split-list").locator(".cal-large [aria-current]")).toHaveCount(0);
+  });
+
   test("Settings: the sections are rows of one card with no \"›\", \"Connect an assistant\" among them, and under it the account's rows; the open one is marked, and a row pressed opens beside the list", async ({ page, request }) => {
     await start(page, request, { size: { width: 1440, height: 900 }, path: "/assistants" });
     const list = page.getByTestId("split-list");
