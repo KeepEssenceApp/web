@@ -12,21 +12,32 @@ test.skip(!FAKE, "relies on the fake's today-items hook");
 const MIN = 60_000, HOUR = 60 * MIN;
 type Lang = "zh" | "en";
 const WORDS = {
-  zh: { meta: /^xhslink\.com · 今天 \d\d:\d\d · 还剩 30 天$/, acts: ["不感兴趣", "看过了", "深挖"], full: "看关键事实、原文和对话 ›", close: "关闭", known: "知道就行", back: "‹ 今天", seen: "看过了", notInterested: "不感兴趣", queued: "在深挖队列里", received: "已收到，正在处理。", receivedLabel: "已收到", restore: "挽回" },
-  en: { meta: /^xhslink\.com · Today \d\d:\d\d · 30 days left$/, acts: ["Not interested", "Seen", "Deep dive"], full: "Key facts, original and chat ›", close: "Close", known: "Good to know", back: "‹ Today", seen: "Seen", notInterested: "Not interested", queued: "In the deep-dive queue", received: "Received. Working on it.", receivedLabel: "Received", restore: "Restore" },
+  zh: { meta: /^xhslink\.com · 今天 (08|20):00 · 还剩 30 天$/, acts: ["不感兴趣", "看过了", "深挖"], full: "看关键事实、原文和对话 ›", close: "关闭", known: "知道就行", back: "‹ 今天", seen: "看过了", notInterested: "不感兴趣", queued: "在深挖队列里", received: "已收到，正在处理。", receivedLabel: "已收到", restore: "挽回" },
+  en: { meta: /^xhslink\.com · Today (08|20):00 · 30 days left$/, acts: ["Not interested", "Seen", "Deep dive"], full: "Key facts, original and chat ›", close: "Close", known: "Good to know", back: "‹ Today", seen: "Seen", notInterested: "Not interested", queued: "In the deep-dive queue", received: "Received. Working on it.", receivedLabel: "Received", restore: "Restore" },
 } as const;
 const LONG = ["视频称十条原则依次为：系统状态可见性、贴近真实世界、用户控制与自由、一致性与标准、防错、识别优于回忆、灵活性与效率、审美与极简、帮助用户识别和恢复错误、帮助与文档。", "视频强调不要死记理论，而是在交稿前或做体验走查时逐条对照界面，借此提前发现大部分体验问题；并澄清“极简”是去掉与任务无关的干扰，而不是把功能砍掉。"];
-const items = () => [
+// `older`: every item was saved that much longer ago than its line says (see `start`).
+const items = (older = 0) => [
   { id: "s_wait", title: "为什么越来越多的小团队不再开周会", url: "https://longform.example/essays/no-weekly-meetings", age_ms: 2 * MIN, stage: "saved" },
   { id: "s_know", title: "尼尔森10大原则别死背！这样自查超好用", url: "https://xhslink.com/a/8fK2", age_ms: 3 * HOUR, analysis: { verdict: "good_to_know", summary: "小红书视频讲解尼尔森十大可用性原则，并建议当作设计自查清单使用。", points: LONG } },
   { id: "s_worth", title: "Three ways to run a large model locally", url: "https://devnotes.example/llm-memory", age_ms: 5 * HOUR, analysis: { verdict: "worth_deep_dive", summary: "比较了三种做法各省多少内存、慢多少，附可照抄的参数。" } },
   // Enough cards under them that the page can stand some way down.
   ...Array.from({ length: 12 }, (_, n) => ({ id: `s_more${n}`, title: `再往下的第 ${n + 1} 条`, url: `https://more${n}.example/p`, age_ms: (7 + n) * HOUR, analysis: { verdict: "skippable", summary: "一句概述。" } })),
-];
+].map((it) => ({ ...it, age_ms: it.age_ms + older }));
+/** The last 11:00 or 23:00 of the account's zone (Asia/Shanghai: 03:00 and 15:00 UTC the year round) that is not after now. */
+const lastEleven = () => Math.floor((Date.now() - 3 * HOUR) / (12 * HOUR)) * 12 * HOUR + 3 * HOUR;
 
-async function start(page: Page, request: APIRequestContext, lang: Lang, size = { width: 360, height: 600 }) {
+// `pinned` (web#322): for a case that reads the day and the hour an item was saved. The page's clock stands at the
+// last 11:00 or 23:00 in Shanghai, and every item is as old as its line says counted from then, so the one saved three
+// hours before was saved at 08:00 or 20:00 of the same day at whatever hour the case runs. Without it "three hours
+// ago" was yesterday between 00:00 and 03:00 in Shanghai, and the card rightly said so. The fake keeps the real
+// clock: the items are older to it, by less than twelve hours, so the days it counts as left do not change (at the
+// last noon alone they would, in the hour before noon). Only the page's `Date` stands still; its timers run.
+async function start(page: Page, request: APIRequestContext, lang: Lang, size = { width: 360, height: 600 }, pinned = false) {
   await reset(request, lang === "en" ? { account_lang: "en" } : {});
-  expect((await request.post("/__test/today-items", { data: { items: items() } })).ok()).toBe(true);
+  const at = lastEleven();
+  if (pinned) await page.clock.setFixedTime(at);
+  expect((await request.post("/__test/today-items", { data: { items: items(pinned ? Date.now() - at : 0) } })).ok()).toBe(true);
   await page.addInitScript(() => localStorage.setItem("ke.install.closed", "1"));
   await page.setViewportSize(size);
   await signIn(page);
@@ -58,7 +69,7 @@ test.describe("web#284: the item's card on a phone", () => {
   for (const lang of ["zh", "en"] as const) {
     const w = WORDS[lang];
     test(`(${lang}) a card pressed: the item comes up over Today as a card, no higher than the screen at 360×600, with its title, one line of where, when and how long, the summary, the key points three lines each at most, the verdict, the three actions in their order and the way to the whole page`, async ({ page, request }) => {
-      await start(page, request, lang);
+      await start(page, request, lang, undefined, true);
       await page.evaluate(() => window.scrollTo(0, 140));
       const before = await page.evaluate(() => window.scrollY);
       await open(page, "s_know");
