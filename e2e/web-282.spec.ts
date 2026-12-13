@@ -412,16 +412,17 @@ test.describe("a phone", () => {
   // (c7676437849). So, held here beside the head it belongs to:
   // - no row under the title: four, with the line about the last save or without it;
   // - the digest's row (one line), alone or with the line about the last save, which is what gate 2 of web#245
-  //   opens: four. With that line the fourth card ends 2.7 px above the bar that saves, and no more room is to be
-  //   made for it elsewhere: if another machine's fonts take those px, 用户体验 is asked, nothing is squeezed;
+  //   opens: four. With that line the fourth card ended 2.7 px above the bar that saves (699.3, the bar from 702);
   // - the trouble's row (two lines at this width) alone: four. After a save from another device as well: with that
   //   row and the line about the last save the fourth card ended 19 px under the bar that saves (three), and
   //   用户体验 took the sentence away there instead of waiting for web#283 (c7676979305): while the row is there, the
-  //   sentence that says "saved" is not put on the page, so the page is the one with the row alone, to the px.
-  //   The sentences that are still said with the row (already saved, a picture added) come seldom: those two cells
-  //   are printed here and not held; web#283, whose one bar gives them the room, holds them at four.
+  //   sentence that says "saved" is not put on the page, so the page is the one with the row alone, to the px;
+  // - the trouble's row with a sentence that is still said under it (already saved, a picture added): four, held
+  //   since web#283 (用户体验, web#283 c7676987576). Its fourth card ends 721.3, which was 19 px under the bar that
+  //   saves, and that bar is gone from a phone: the foot is the one row of web#283, which begins at 776.
+  // So every cell here is four against that one row, and the fullest of them has 54 px to spare. No cell is three.
   // What was measured is printed: where the fourth card ends and where the foot begins.
-  test("390 x 844: four whole cards, with the digest's row under the title and the line about the last save too, and with the trouble's row, alone or after a save (no sentence about it then); the row is at least 44 high", async ({ page, request }) => {
+  test("390 x 844: four whole cards, with the digest's row under the title and the line about the last save too, and with the trouble's row, alone, after a save (no sentence about it then), and with the sentence that it was saved before or that a picture was added; the row is at least 44 high", async ({ page, request }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const seen: Record<string, Awaited<ReturnType<typeof openToday>>> = {};
     seen.plain = await openToday(page, request, { no_digest_reason: "not_yet_time" }, null, false);
@@ -432,12 +433,16 @@ test.describe("a phone", () => {
     seen.trouble = await openToday(page, request, { all_quiet: true }, "trouble", false);
     await expect(line(page)).toHaveAttribute("data-wrapped", "");
     seen.troubleLastSave = await openToday(page, request, { all_quiet: true }, "trouble", "saved");
-    // Printed, not held (web#283 holds them): the trouble's row with a sentence that is still said.
+    // The trouble's row with a sentence that is still said under it: the fullest head a phone has (web#283 c7676987576).
     seen.troubleDuplicate = await openToday(page, request, { all_quiet: true }, "trouble", "duplicate");
+    await expect(line(page)).toHaveAttribute("data-wrapped", "");
     seen.troubleAttached = await openToday(page, request, { all_quiet: true }, "trouble", "attached");
+    await expect(line(page)).toHaveAttribute("data-wrapped", "");
     console.log(`web#282 at 390x844: ${JSON.stringify(seen)}`);
-    for (const at of [seen.digest, seen.digestLastSave, seen.trouble, seen.troubleLastSave]) expect(at.row).toBeGreaterThanOrEqual(44);
-    for (const at of [seen.plain, seen.plainLastSave, seen.digest, seen.digestLastSave, seen.trouble, seen.troubleLastSave]) expect(at.whole).toBeGreaterThanOrEqual(4);
+    for (const at of [seen.digest, seen.digestLastSave, seen.trouble, seen.troubleLastSave, seen.troubleDuplicate, seen.troubleAttached]) expect(at.row).toBeGreaterThanOrEqual(44);
+    for (const at of Object.values(seen)) expect(at.whole).toBeGreaterThanOrEqual(4);
+    // The sentence is on the page in those two, above the list: they are not the page with the row alone.
+    for (const at of [seen.troubleDuplicate, seen.troubleAttached]) expect(at.fourthEnds).toBeGreaterThan(seen.trouble.fourthEnds);
     // The save that is not spoken of moves nothing: the page is the one with the row alone.
     expect(seen.troubleLastSave.fourthEnds).toBe(seen.trouble.fourthEnds);
   });
@@ -449,22 +454,22 @@ test.describe("a phone", () => {
   // that saves begins at 458; it was 467). With the trouble's row (two lines, 90 high) and that line the second card
   // ended 489, one whole card. 用户体验 (c7676979305): while that row is there the sentence that says "saved" is not
   // put on the page, so after a save the page is the one with the row alone, two whole cards (the second ends 451).
-  // The sentences still said with the row (already saved, a picture added) are printed, not held: one whole card
-  // until the one bar of web#283 is at the foot (it begins at 532), and that ticket holds them at two.
+  // The sentences still said with the row (already saved, a picture added): two whole cards as well, held since
+  // web#283 (用户体验, web#283 c7676987576). The second card ends 489, which was under the bar that saves: one whole
+  // card. That bar is gone from a phone, and the one row of web#283 at the foot begins at 532.
   // Where the runner sets the row on one line (the CI step that runs this case) the cells with the row are another
   // page, with more room: the numbers that count are those of a machine that sets it on two.
-  test("360 x 600 with the digest's row under the title and the line about the last save: two whole cards, and that line stands 16 px above the list, not on the first card; two as well with the trouble's row after a save (no sentence about it then)", async ({ page, request }) => {
+  test("360 x 600 with the digest's row under the title and the line about the last save: two whole cards, and that line stands 16 px above the list, not on the first card; two as well with the trouble's row, after a save (no sentence about it then) and with the sentence that it was saved before or that a picture was added", async ({ page, request }) => {
     await page.setViewportSize({ width: 360, height: 600 });
     const seen: Record<string, Awaited<ReturnType<typeof openToday>>> = {};
     seen.digestLastSave = await openToday(page, request, { no_digest_reason: "not_yet_time" }, "digest", "saved");
     await expect(line(page)).not.toHaveAttribute("data-wrapped", "");
     seen.troubleLastSave = await openToday(page, request, { all_quiet: true }, "trouble", "saved");
-    // Printed, not held (web#283 holds them): the trouble's row with a sentence that is still said.
+    // The trouble's row with a sentence that is still said under it: the fullest head a phone has (web#283 c7676987576).
     seen.troubleDuplicate = await openToday(page, request, { all_quiet: true }, "trouble", "duplicate");
     seen.troubleAttached = await openToday(page, request, { all_quiet: true }, "trouble", "attached");
     console.log(`web#282 at 360x600 with the line about the last save: ${JSON.stringify(seen)}`);
-    expect(seen.digestLastSave.whole).toBeGreaterThanOrEqual(2);
-    expect(seen.troubleLastSave.whole).toBeGreaterThanOrEqual(2);
+    for (const at of Object.values(seen)) expect(at.whole).toBeGreaterThanOrEqual(2);
     // One sentence and the list under it: 16 px, the style sheet's gap between blocks, to the list's own heading,
     // and the first card comes after that heading. Under the trouble's row too, for the sentences said there.
     for (const at of [seen.digestLastSave, seen.troubleDuplicate, seen.troubleAttached]) {

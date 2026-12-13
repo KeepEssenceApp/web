@@ -85,10 +85,12 @@ jobs:
       - run: npx playwright install --only-shell chromium
       # Today's first screen on a phone, counted (web#282): gate 2 of e2e/web-245.spec.ts (390 x 844 and 360 x 800,
       # the digest's row under the title and the line about the last save above the list) and the same cell at
-      # 360 x 600 in e2e/web-282.spec.ts. At 390 x 844 the fourth card ends 2.7 px above the bar that saves, so a
-      # few px of another machine decide it: the four are held to what is measured here as well as on our own
-      # machines (KE v2 用户体验, web#282 c7676437849). What is measured is printed. Red here because the fourth
-      # card's foot lost those px, its words still clear of the bar: ask 用户体验, do not squeeze something else.
+      # 360 x 600 in e2e/web-282.spec.ts. At 390 x 844 the fourth card ended 2.7 px above the bar that saves, so a
+      # few px of another machine decided it, and the four are held to what is measured here as well as on our own
+      # machines (KE v2 用户体验, web#282 c7676437849). Since web#283 a phone has one row at its foot and no bar
+      # that saves above it: the row begins at 776 and the fourth card ends at 699.3, so it is no longer a matter
+      # of a few px. What is measured is printed. Red here: something took a card's room from Today's first
+      # screen; ask 用户体验, do not squeeze something else.
       # Only these six. This runner sets the words narrower than our own machines do, and the trouble's row,
       # which is two lines at these widths there, is one line here: the cases of e2e/web-282.spec.ts that say it
       # is two lines ("360 x 600: three cards…", "390 x 844: four whole cards…") do not pass here and are not run
@@ -100,6 +102,10 @@ jobs:
       # room than a phone, so what the 360 x 600 case prints and holds here for those cells (two whole cards after
       # a save) is not the number that counts. That one is measured on a machine that sets the row on two lines
       # (a Mac: four at 390 x 844, two at 360 x 600), and is in the pull request.
+      # The same goes for the two cells web#283 holds in that case (c7676987576): the trouble's row with the
+      # sentence that the last save was saved before, or that a picture was added to it. Two whole cards at
+      # 360 x 600 and four at 390 x 844 are a Mac's numbers; the 390 x 844 case says the row is two lines and is
+      # not run here.
       - name: Today's first screen on a phone, whole cards counted
         run: npx playwright test e2e/web-245.spec.ts e2e/web-282.spec.ts --project=phone -g "gate 2|360 x 600 with the digest|left unsaid"
       - name: install pages in a browser
