@@ -4,7 +4,7 @@ import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { ApiError } from "../api";
 import { t } from "../i18n";
-import { HELP_SHARE_MENU, SHORTCUT_NAME, notePressed } from "../install-entry";
+import { HELP_SHARE_MENU, SHORTCUT_NAME, notePressed, otherIosBrowser, safariAddress } from "../install-entry";
 import { errText } from "../lib";
 import { copyNow, copyWhenHere, heldSaveCode, saveCode } from "../save-code";
 import { canManage } from "../session";
@@ -23,6 +23,36 @@ const HaveIt = () => <p class="small" data-testid="install-have-it">{t("install.
 function failedText(err: unknown): string {
   const said = err instanceof ApiError && err.status > 0 && err.status < 500 ? errText(err) : "";
   return said && said !== t("common.failed") ? said : t("install.code_failed");
+}
+
+/** Whether this browser is an iPhone's other than Safari. */
+const elsewhere = () => otherIosBrowser(navigator.userAgent, navigator.maxTouchPoints);
+
+/**
+ * In the place of the two steps, in an iPhone's browser other than Safari (cto, internal-qa#196 c7671444399; the words
+ * are user experience's, web#289 c7671488453): one sentence and one button that opens this page, at this step, in
+ * Safari. The address carries no code and nothing is copied before the jump: Safari holds no code of this page's, so a
+ * code copied here would be a device made for nothing. Whether the jump works is not known to the page, so the way out
+ * stands under it from the start: one sentence, the address drawn so it can be held and copied, and a button that
+ * copies it.
+ */
+function ToSafari({ small = false }: { small?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const at = safariAddress(location);
+  return (
+    <div class="stack tight" data-testid="install-safari">
+      <p class={small ? "small" : "install-pitch"} data-testid="install-safari-pitch">{t("install.safari_pitch")}</p>
+      <div class="row wrap">
+        <a class={small ? "btn quiet small" : "btn install-button"} href={at.open} data-testid="install-safari-open">{t("install.safari_open")}</a>
+      </div>
+      <p class="small" data-testid="install-safari-stuck">{t("install.safari_stuck")}</p>
+      <p class="small install-address" data-testid="install-safari-address">{at.plain}</p>
+      <div class="row">
+        <button class="link small" type="button" data-testid="install-safari-copy" onClick={() => void copyNow(at.plain).then(setCopied)}>{t("install.safari_copy")}</button>
+      </div>
+      {copied && <p class="small" role="status" data-testid="install-safari-copied">{t("install.safari_copied")}</p>}
+    </div>
+  );
 }
 
 /**
@@ -44,6 +74,8 @@ function PasteSteps({ link, small = false, added = false, onAdd }: { link: strin
   type Phase = "idle" | "busy" | "held" | "copied";
   const [phase, setPhase] = useState<Phase>("idle");
   const [failed, setFailed] = useState<string | null>(null);
+  // Before the first step, and before a device that cannot hand out a code is told so: Safari may be signed in as another.
+  if (elsewhere()) return <ToSafari small={small} />;
   if (!canManage()) return <p class="small" data-testid="install-code-no-manage">{t("install.code_no_manage")}</p>;
   const copy = async () => {
     if (phase === "busy") return;
@@ -136,6 +168,8 @@ export function IPhonePaste({ link, ready, waits, late, back, close, asks }: { l
       </>
     );
   }
+  // Another browser than Safari: the way to Safari alone, with none of the lines about the two steps.
+  if (elsewhere()) return <ToSafari />;
   return (
     <>
       {waits ? (
