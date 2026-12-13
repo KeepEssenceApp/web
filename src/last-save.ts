@@ -13,6 +13,8 @@
 // What this line cannot say (web#224): a save whose request never reached the core (no network, the system's box
 // answered "don't allow", a credential that no longer holds) wrote no `last_save`; and a refusal followed by a save of
 // something else is covered by the later one, since only the latest is kept.
+//
+// While the assistants are in trouble `saved` is not said, and counts as shown (web#282, `sayLastSave` below).
 import type { Device, ItemKind, LastSave } from "./types";
 
 export const DONE_FOR_MS = 10 * 60000;
@@ -80,6 +82,27 @@ export function lastSaveLine(devices: readonly Device[] | undefined, now: number
   const age = now - time(s.at);
   if (age > (done ? DONE_FOR_MS : REFUSED_FOR_MS) && s.at !== showing) return null;
   return line;
+}
+
+/** What the page does with a line: says it; leaves it unsaid and counts it as shown; or waits, neither said nor counted. */
+export type LastSaveSaid = "say" | "unsaid" | "wait";
+
+/**
+ * Whether a line is said (web#282, KE v2 用户体验 c7676979305). `trouble`: the assistants are in trouble (a phone has
+ * the row for it under Today's title, a wider screen its red bar; `assistantTrouble`), or null while no status has
+ * answered yet.
+ * - `saved` is left unsaid while they are. The row says itself that what is saved is kept, and the item just saved is
+ *   the first card of the list: the sentence would say it a third time, and on a small phone it cost a whole card.
+ *   It counts as shown all the same, so it does not come once the trouble is over. Until the status has answered it
+ *   is not known which of the two it is, and the sentence waits: said and then taken away, it would move the list twice.
+ * - Every other line is said as before, at its place: `duplicate` and `attached` put no new card at the top of the
+ *   list, so without the sentence the save would look lost; a refusal and the sentence that claims nothing ask the
+ *   reader to do something.
+ * A screen of any width goes by this, so that a phone and a desk do not say different things of the same save.
+ */
+export function sayLastSave(line: LastSaveLine, trouble: boolean | null): LastSaveSaid {
+  if (line.says !== "saved") return "say";
+  return trouble === null ? "wait" : trouble ? "unsaid" : "say";
 }
 
 const KEY = "ke.last_save.handled";

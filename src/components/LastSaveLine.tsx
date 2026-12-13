@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { t } from "../i18n";
-import { handledLastSave, isQuiet, keepHandledLastSave, lastSaveLine } from "../last-save";
+import { assistantTrouble } from "../assistant-trouble";
+import { handledLastSave, isQuiet, keepHandledLastSave, lastSaveLine, sayLastSave } from "../last-save";
 import { useFront, useLoad } from "../lib";
-import { canManage } from "../session";
+import { canManage, statusSeen } from "../session";
+import { useStore } from "../store";
 import { accountHref } from "./Shell";
 
 /**
@@ -12,6 +14,8 @@ import { accountHref } from "./Shell";
  * (`tick`) and each time the page comes back to the front; a read that fails, a core that sends no `last_save` and a
  * device that may not list the devices (only the manage tier may) all show nothing. There is nothing here that sends
  * the save again: neither the core nor the place it was sent from kept what was sent.
+ * While the assistants are in trouble the sentence that says "saved" is not put on the page, and counts as shown
+ * (web#282, `sayLastSave`): the status is the one every place of the app reads (`statusSeen`), nothing more is asked.
  */
 export function LastSaveLine({ tick }: { tick: number }) {
   const may = canManage();
@@ -20,14 +24,18 @@ export function LastSaveLine({ tick }: { tick: number }) {
   const [handled, setHandled] = useState(handledLastSave);
   // The `at` of the quiet line on the page: it was recorded as shown when it was drawn, and stays while this page does.
   const showing = useRef<string | null>(null);
-  const line = lastSaveLine(devices.data, Date.now(), handled, showing.current);
-  const once = !!line && isQuiet(line);
-  showing.current = once ? line.at : null;
+  const found = lastSaveLine(devices.data, Date.now(), handled, showing.current);
+  const status = useStore(statusSeen);
+  const said = found ? sayLastSave(found, status ? assistantTrouble(status) : null) : "say";
+  const line = said === "say" ? found : null;
+  // Recorded as shown: the quiet line that is on the page, and the one left unsaid for the trouble. Not the one that waits.
+  const once = !!found && isQuiet(found) && said !== "wait";
+  showing.current = line && once ? line.at : null;
   useEffect(() => {
-    if (!line || !once || line.at === handled) return;
-    keepHandledLastSave(line.at);
-    setHandled(line.at);
-  }, [line?.at, once]);
+    if (!found || !once || found.at === handled) return;
+    keepHandledLastSave(found.at);
+    setHandled(found.at);
+  }, [found?.at, once]);
   if (!line) return null;
   const gotIt = () => {
     keepHandledLastSave(line.at);

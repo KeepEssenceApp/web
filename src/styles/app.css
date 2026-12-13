@@ -879,6 +879,12 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
   .today-search-open { width: var(--ke-control-height); height: var(--ke-control-height); margin: 0 0 0 auto; }
   .today-cal-icon { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: var(--ke-control-height); height: var(--ke-control-height); margin-right: -10px; padding: 0; border-radius: 50%; opacity: 1; color: var(--ke-text-2); }
   .today-cal-icon svg { display: block; }
+  /* Today's blocks on a phone stand 16 apart, as the style sheet has block and block (the page's 18 is older than
+     it), and the line about the last save has no margin of its own under it: with the page's gap it stood 34 above
+     the list, which nobody meant (KE v2 用户体验, web#282 c7676437849). The title's line, the row under the title
+     and the gap between cards are as they were. Wider than a phone nothing changes. */
+  .page.today { gap: var(--ke-space-4); }
+  .page.today .last-save { margin-bottom: 0; }
   .fields > div { grid-template-columns: 64px minmax(0, 1fr); gap: 8px; }
   .card { padding: 16px; }
   .digest-day, .note-title { font-size: var(--ke-size-title); }

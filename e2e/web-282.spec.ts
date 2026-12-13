@@ -4,6 +4,9 @@
 // and is not there (why, in one sentence), or a daily digest is unread. While the assistants are in trouble the
 // settings' entry carries a red "!", and the card of the assistant it is about is first on the settings page.
 // A screen wider than a phone keeps its status bar and the month's dots (web#285 lays that screen out).
+// While the assistants are in trouble, the sentence that says the last save sent from another device is saved is not
+// put on the page, at any width, and counts as shown (KE v2 用户体验, web#282 c7676979305): the row says that what is
+// saved is kept, and the item is the first card of the list. The rule itself is in `tests/last-save.test.ts`.
 import { expect, test, type Page } from "@playwright/test";
 import { FAKE, reset, saveControl, signIn } from "./helpers";
 
@@ -30,6 +33,110 @@ const wholeCards = (page: Page) =>
       return r.height > 0 && r.top >= 0 && r.bottom <= foot;
     }).length;
   });
+
+const MIN = 60_000;
+/** Six items of today, saved one after another. */
+const SIX = Array.from({ length: 6 }, (_, n) => ({ id: `w_${n}`, title: `第 ${n + 1} 条`, url: `https://read.example/posts/${n}`, age_ms: (n * 47 + 2) * MIN }));
+const tenth = (n: number) => Math.round(n * 10) / 10;
+
+/** What the last save became, of those the page has a quiet sentence for. */
+type Said = "saved" | "duplicate" | "attached";
+/** Another device's last save, as the fake's hook writes it, two minutes ago unless said: its `at`. */
+async function lastSaved(request: Parameters<typeof reset>[0], result: Said, agoMs = 2 * MIN): Promise<string> {
+  const res = await request.post("/__test/last-save", { data: { last_save: { result, kind: "link" }, ago_ms: agoMs } });
+  expect(res.ok()).toBe(true);
+  return (await res.json()).last_save.at;
+}
+/** The `at` of the last save this browser has shown, or counts as shown. */
+const shownLastSave = (page: Page) => page.evaluate(() => localStorage.getItem("ke.last_save.handled"));
+/** The sentence that says the last save is saved ("上次存入的链接已存好。"), wherever on the page it might be. */
+const savedSentence = (page: Page) => page.getByText("已存好");
+
+/**
+ * Today as it opens on the fake put back to `seed`, with six items of today and, when asked, a last save to tell of
+ * (`lastSave`: what it became). `row`: which row stands under the title, if any. Answers what stands where on the
+ * first screen, in px: how many cards are whole, how high the row is, where the second and the fourth card end, where
+ * the foot begins, and how far under the line about the last save the list and its first card begin.
+ * With the trouble's row a save that is `saved` has no line (web#282 c7676979305), and that is looked at here, in
+ * every cell that is measured: the page has read the save (it has recorded its `at`), and the sentence is not on it.
+ */
+async function openToday(page: Page, request: Parameters<typeof reset>[0], seed: Record<string, unknown>, row: "digest" | "trouble" | null, lastSave: Said | false) {
+  const rows = page.locator(".page.today li.today-row");
+  await reset(request, seed);
+  if (!row) await allRead(request);
+  expect((await request.post("/__test/today-items", { data: { items: SIX } })).ok()).toBe(true);
+  const at = lastSave ? await lastSaved(request, lastSave) : null;
+  // A page that was open on the fake before signs in anew: its devices went with the rest.
+  if (page.url() !== "about:blank") await page.evaluate(() => localStorage.clear());
+  await signIn(page);
+  await expect(rows).toHaveCount(SIX.length);
+  if (row) await expect(line(page)).toHaveAttribute("data-line", row);
+  const unsaid = row === "trouble" && lastSave === "saved";
+  // Shown or left unsaid, the page records the save's `at` once it has read it: from then on it is known what it made of it.
+  if (at) await expect.poll(() => shownLastSave(page)).toBe(at);
+  if (lastSave && !unsaid) await expect(page.getByTestId("last-save")).toHaveAttribute("data-says", lastSave);
+  else await expect(page.getByTestId("last-save")).toHaveCount(0);
+  if (unsaid) await expect(savedSentence(page)).toHaveCount(0);
+  // The row waits for an answer (how many items the digest has): with none asked for, the page is given the time to show one it should not.
+  if (!row) await expect(page.getByTestId("digest-unread")).toHaveCount(0);
+  if (!row) await expect(line(page)).toHaveCount(0);
+  const ends = await rows.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().bottom));
+  const under = await page.evaluate(() => {
+    const said = document.querySelector('[data-testid="last-save"]');
+    if (!said) return null;
+    // What comes next in the page and takes room: the list, which begins with its own heading.
+    let next = said.nextElementSibling;
+    while (next && next.getBoundingClientRect().height === 0) next = next.nextElementSibling;
+    const from = said.getBoundingClientRect().bottom;
+    return { list: next!.getBoundingClientRect().top - from, card: document.querySelector(".page.today li.today-row")!.getBoundingClientRect().top - from };
+  });
+  return {
+    whole: await wholeCards(page),
+    row: row ? Math.round((await line(page).boundingBox())!.height) : 0,
+    secondEnds: tenth(ends[1]),
+    fourthEnds: tenth(ends[3]),
+    // Whatever stands at the foot (the bar that saves, while there is one, and the entries), as `wholeCards` reads it.
+    footBegins: tenth(await page.evaluate(() => Math.min(innerHeight, ...[...document.querySelectorAll(".savebar, nav.nav")].map((el) => el.getBoundingClientRect().top)))),
+    lastSaveToList: under ? tenth(under.list) : null,
+    lastSaveToFirstCard: under ? tenth(under.card) : null,
+  };
+}
+
+/**
+ * web#282 (c7676979305), at any width: the assistants are in trouble and another device's last save is `saved`. The
+ * sentence about it is not on the page, and the page counts it as shown: with the trouble over (every item has its
+ * analysis, nothing waits) and Today opened anew it is still not there. A save after that one is said as ever.
+ * `inTrouble` and `troubleOver`: what the page shows of the assistants at this width, then and afterwards.
+ */
+async function savedLeftUnsaid(page: Page, request: Parameters<typeof reset>[0], inTrouble: () => Promise<void>, troubleOver: () => Promise<void>) {
+  const devicesRead = () => page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/devices" && r.request().method() === "GET" && r.status() === 200);
+  await reset(request, { all_quiet: true, no_digest_reason: "not_yet_time" });
+  expect((await request.post("/__test/today-items", { data: { items: SIX } })).ok()).toBe(true);
+  const at = await lastSaved(request, "saved");
+  await signIn(page);
+  await expect(page.locator(".page.today li.today-row")).toHaveCount(SIX.length);
+  await inTrouble();
+  // The page has read the save: it has recorded its `at`. The sentence is not on it.
+  await expect.poll(() => shownLastSave(page)).toBe(at);
+  await expect(page.getByTestId("last-save")).toHaveCount(0);
+  await expect(savedSentence(page)).toHaveCount(0);
+  for (const it of SIX) expect((await request.post("/__test/analyse", { data: { item_id: it.id } })).ok()).toBe(true);
+  let read = devicesRead();
+  await page.goto("/");
+  await read;
+  await troubleOver();
+  await expect(page.getByTestId("last-save")).toHaveCount(0);
+  await expect(savedSentence(page)).toHaveCount(0);
+  expect(await shownLastSave(page)).toBe(at);
+  // The next save is its own, and nothing is in its way now.
+  const next = await lastSaved(request, "saved", 0);
+  read = devicesRead();
+  await page.goto("/");
+  await read;
+  await expect(page.getByTestId("last-save")).toHaveAttribute("data-says", "saved");
+  await expect(savedSentence(page)).toHaveCount(1);
+  await expect.poll(() => shownLastSave(page)).toBe(next);
+}
 
 test.describe("a phone", () => {
   test.skip(({ isMobile }) => !isMobile, "the phone's head");
@@ -295,6 +402,86 @@ test.describe("a phone", () => {
     expect(await wholeCards(page)).toBeGreaterThanOrEqual(2);
     console.log(`web#282 at 360x600: ${JSON.stringify(seen)}`);
   });
+
+  // 390 x 844, the screen gate 2 of web#245 counts four whole cards on. This file looked at 360 wide only, and the
+  // nightly run found what the row does there (2026-12-14, internal-qa#195): the row is 48 high, 25 more than the
+  // status line it took the place of, and when the line about the last save was above the list as well, the fourth
+  // card ended 17 px under the bar that saves. KE v2 用户体验 (web#282): the row stays as high as can be pressed, and
+  // so do the title's line and the gap between cards (c7676153220); the line about the last save stood 34 above the
+  // list where the style sheet has 16 between blocks, and that is put right, with Today's blocks 16 apart on a phone
+  // (c7676437849). So, held here beside the head it belongs to:
+  // - no row under the title: four, with the line about the last save or without it;
+  // - the digest's row (one line), alone or with the line about the last save, which is what gate 2 of web#245
+  //   opens: four. With that line the fourth card ends 2.7 px above the bar that saves, and no more room is to be
+  //   made for it elsewhere: if another machine's fonts take those px, 用户体验 is asked, nothing is squeezed;
+  // - the trouble's row (two lines at this width) alone: four. After a save from another device as well: with that
+  //   row and the line about the last save the fourth card ended 19 px under the bar that saves (three), and
+  //   用户体验 took the sentence away there instead of waiting for web#283 (c7676979305): while the row is there, the
+  //   sentence that says "saved" is not put on the page, so the page is the one with the row alone, to the px.
+  //   The sentences that are still said with the row (already saved, a picture added) come seldom: those two cells
+  //   are printed here and not held; web#283, whose one bar gives them the room, holds them at four.
+  // What was measured is printed: where the fourth card ends and where the foot begins.
+  test("390 x 844: four whole cards, with the digest's row under the title and the line about the last save too, and with the trouble's row, alone or after a save (no sentence about it then); the row is at least 44 high", async ({ page, request }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const seen: Record<string, Awaited<ReturnType<typeof openToday>>> = {};
+    seen.plain = await openToday(page, request, { no_digest_reason: "not_yet_time" }, null, false);
+    seen.plainLastSave = await openToday(page, request, { no_digest_reason: "not_yet_time" }, null, "saved");
+    seen.digest = await openToday(page, request, { no_digest_reason: "not_yet_time" }, "digest", false);
+    await expect(line(page)).not.toHaveAttribute("data-wrapped", "");
+    seen.digestLastSave = await openToday(page, request, { no_digest_reason: "not_yet_time" }, "digest", "saved");
+    seen.trouble = await openToday(page, request, { all_quiet: true }, "trouble", false);
+    await expect(line(page)).toHaveAttribute("data-wrapped", "");
+    seen.troubleLastSave = await openToday(page, request, { all_quiet: true }, "trouble", "saved");
+    // Printed, not held (web#283 holds them): the trouble's row with a sentence that is still said.
+    seen.troubleDuplicate = await openToday(page, request, { all_quiet: true }, "trouble", "duplicate");
+    seen.troubleAttached = await openToday(page, request, { all_quiet: true }, "trouble", "attached");
+    console.log(`web#282 at 390x844: ${JSON.stringify(seen)}`);
+    for (const at of [seen.digest, seen.digestLastSave, seen.trouble, seen.troubleLastSave]) expect(at.row).toBeGreaterThanOrEqual(44);
+    for (const at of [seen.plain, seen.plainLastSave, seen.digest, seen.digestLastSave, seen.trouble, seen.troubleLastSave]) expect(at.whole).toBeGreaterThanOrEqual(4);
+    // The save that is not spoken of moves nothing: the page is the one with the row alone.
+    expect(seen.troubleLastSave.fourthEnds).toBe(seen.trouble.fourthEnds);
+  });
+
+  // 360 x 600 with a row under the title and the line about the last save above the list as well: the cases above
+  // open the smallest screen without that line. KE v2 用户体验 (web#282 c7676437849): at least two whole cards, the
+  // same line as "two with a line under the title"; one more sentence is not to take a card. With the digest's row
+  // there are two since the line about the last save stands 16 above the list (the second card ends 447, the bar
+  // that saves begins at 458; it was 467). With the trouble's row (two lines, 90 high) and that line the second card
+  // ended 489, one whole card. 用户体验 (c7676979305): while that row is there the sentence that says "saved" is not
+  // put on the page, so after a save the page is the one with the row alone, two whole cards (the second ends 451).
+  // The sentences still said with the row (already saved, a picture added) are printed, not held: one whole card
+  // until the one bar of web#283 is at the foot (it begins at 532), and that ticket holds them at two.
+  // Where the runner sets the row on one line (the CI step that runs this case) the cells with the row are another
+  // page, with more room: the numbers that count are those of a machine that sets it on two.
+  test("360 x 600 with the digest's row under the title and the line about the last save: two whole cards, and that line stands 16 px above the list, not on the first card; two as well with the trouble's row after a save (no sentence about it then)", async ({ page, request }) => {
+    await page.setViewportSize({ width: 360, height: 600 });
+    const seen: Record<string, Awaited<ReturnType<typeof openToday>>> = {};
+    seen.digestLastSave = await openToday(page, request, { no_digest_reason: "not_yet_time" }, "digest", "saved");
+    await expect(line(page)).not.toHaveAttribute("data-wrapped", "");
+    seen.troubleLastSave = await openToday(page, request, { all_quiet: true }, "trouble", "saved");
+    // Printed, not held (web#283 holds them): the trouble's row with a sentence that is still said.
+    seen.troubleDuplicate = await openToday(page, request, { all_quiet: true }, "trouble", "duplicate");
+    seen.troubleAttached = await openToday(page, request, { all_quiet: true }, "trouble", "attached");
+    console.log(`web#282 at 360x600 with the line about the last save: ${JSON.stringify(seen)}`);
+    expect(seen.digestLastSave.whole).toBeGreaterThanOrEqual(2);
+    expect(seen.troubleLastSave.whole).toBeGreaterThanOrEqual(2);
+    // One sentence and the list under it: 16 px, the style sheet's gap between blocks, to the list's own heading,
+    // and the first card comes after that heading. Under the trouble's row too, for the sentences said there.
+    for (const at of [seen.digestLastSave, seen.troubleDuplicate, seen.troubleAttached]) {
+      expect(at.lastSaveToList).toBe(16);
+      expect(at.lastSaveToFirstCard).toBeGreaterThan(at.lastSaveToList!);
+    }
+  });
+
+  test("in trouble, the sentence that the last save is saved is left unsaid, and stays unsaid once the trouble is over; a later save is said", async ({ page, request }) => {
+    await savedLeftUnsaid(
+      page,
+      request,
+      () => expect(line(page)).toHaveAttribute("data-line", "trouble"),
+      // No row for the trouble, and the status has answered: the digest's row, which waits for it, is there.
+      () => expect(line(page)).toHaveAttribute("data-line", "digest"),
+    );
+  });
 });
 
 test.describe("a screen wider than a phone", () => {
@@ -314,5 +501,19 @@ test.describe("a screen wider than a phone", () => {
     await page.goto("/assistants");
     await expect(page.locator("ul.rows > li[data-assistant]").first()).toHaveAttribute("data-assistant", "as_adu");
     await expect(page.locator("li[data-troubled]").getByTestId("reconnect")).toHaveText("重新接入");
+  });
+
+  // The same rule as on a phone, so that the two do not say different things of one save: here the trouble is the red bar.
+  test("in trouble, the sentence that the last save is saved is left unsaid, and stays unsaid once the trouble is over; a later save is said", async ({ page, request }) => {
+    const bar = page.locator(".page-head .status");
+    await savedLeftUnsaid(
+      page,
+      request,
+      () => expect(bar).toHaveClass(/losing/),
+      async () => {
+        await expect(bar).toHaveAttribute("data-layout", "wide");
+        await expect(bar).not.toHaveClass(/losing/);
+      },
+    );
   });
 });
