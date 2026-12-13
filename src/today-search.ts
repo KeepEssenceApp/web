@@ -14,7 +14,7 @@
 import { hostOf, isStandInTitle, secondOf } from "./today-list";
 import type { Item, ItemKind, LangText } from "./types";
 
-type Sifted = Pick<Item, "title" | "kind" | "site" | "url" | "analysis" | "content_unavailable" | "video_state">;
+type Sifted = Pick<Item, "title" | "kind" | "site" | "url" | "analysis" | "content_unavailable" | "video_state" | "signal" | "in_queue" | "working">;
 
 /**
  * The words the card says that are not the item's own, as the page has them now (the core's rules, in the language

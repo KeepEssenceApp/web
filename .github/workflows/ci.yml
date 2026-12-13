@@ -21,14 +21,28 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      # The builder of the personal shortcut, the script that gets its credential and the builder of the published
-      # shortcut test themselves against stand-ins (a phone, a core, another host, `shortcuts`, `openssl`): no Mac,
-      # nothing online, no credential.
+      # The builder of the personal shortcut, the script that gets its credential, the builder of the published
+      # shortcut and the builder of the one that is to be published next test themselves against stand-ins (a
+      # phone, a core, another host, `shortcuts`, `openssl`): no Mac, nothing online, no credential.
       - name: ios scripts self-test
         run: |
           python3 ios/build_inplace.py --self-test
           python3 ios/save_credential.py --self-test
           python3 ios/build_web.py --self-test
+          python3 ios/build_public.py --self-test
+      # ios/build_public.py holds its build against the old piece, action by action and case by case
+      # (internal-qa#196). That old piece, ios/in-place-r8.0.template.shortcut, is what the builder of 59b5d4f3
+      # writes: the commit's ios/ and contract/ are fetched, its builder is run with the placeholder, and the
+      # two are compared as property lists (how the bytes of one are laid out is Python's own).
+      - name: the old piece is the one 59b5d4f3 builds
+        run: |
+          old=59b5d4f3b62e2bddc89fa030c1bd9ed8ee3ea7bd
+          git fetch --depth=1 origin "$old"
+          mkdir "$RUNNER_TEMP/old"
+          git archive "$old" ios contract | tar -x -C "$RUNNER_TEMP/old"
+          python3 "$RUNNER_TEMP/old/ios/build_inplace.py" --template "$RUNNER_TEMP/old-piece"
+          sha256sum "$RUNNER_TEMP/old-piece/KeepEssence.unsigned.shortcut" ios/in-place-r8.0.template.shortcut
+          python3 -c 'import plistlib, sys; built, kept = (plistlib.load(open(file, "rb")) for file in sys.argv[1:]); sys.exit(0 if built == kept and len(built["WFWorkflowActions"]) == 450 else "the old piece in ios/ is not what 59b5d4f3 builds")' "$RUNNER_TEMP/old-piece/KeepEssence.unsigned.shortcut" ios/in-place-r8.0.template.shortcut
       # The release run builds the app as the version semantic-release has just worked out, packs it and checks
       # the package (dev/release-tarball.mjs). Rehearse that with a made-up version, so a broken build, pack or
       # check shows here and not on a release; and twice over, so a package that is not the same when it is

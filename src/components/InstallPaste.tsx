@@ -4,7 +4,7 @@ import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { ApiError } from "../api";
 import { t } from "../i18n";
-import { HELP_SHARE_MENU, SHORTCUT_NAME, notePressed } from "../install-entry";
+import { HELP_SHARE_MENU, SHORTCUT_NAME, notePressed, otherIosBrowser, safariAddress } from "../install-entry";
 import { errText } from "../lib";
 import { copyNow, copyWhenHere, heldSaveCode, saveCode } from "../save-code";
 import { canManage } from "../session";
@@ -25,6 +25,36 @@ function failedText(err: unknown): string {
   return said && said !== t("common.failed") ? said : t("install.code_failed");
 }
 
+/** Whether this browser is an iPhone's other than Safari. */
+const elsewhere = () => otherIosBrowser(navigator.userAgent, navigator.maxTouchPoints);
+
+/**
+ * In the place of the two steps, in an iPhone's browser other than Safari (cto, internal-qa#196 c7671444399; the words
+ * are user experience's, web#289 c7671488453): one sentence and one button that opens this page, at this step, in
+ * Safari. The address carries no code and nothing is copied before the jump: Safari holds no code of this page's, so a
+ * code copied here would be a device made for nothing. Whether the jump works is not known to the page, so the way out
+ * stands under it from the start: one sentence, the address drawn so it can be held and copied, and a button that
+ * copies it.
+ */
+function ToSafari({ small = false }: { small?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const at = safariAddress(location);
+  return (
+    <div class="stack tight" data-testid="install-safari">
+      <p class={small ? "small" : "install-pitch"} data-testid="install-safari-pitch">{t("install.safari_pitch")}</p>
+      <div class="row wrap">
+        <a class={small ? "btn quiet small" : "btn install-button"} href={at.open} data-testid="install-safari-open">{t("install.safari_open")}</a>
+      </div>
+      <p class="small" data-testid="install-safari-stuck">{t("install.safari_stuck")}</p>
+      <p class="small install-address" data-testid="install-safari-address">{at.plain}</p>
+      <div class="row">
+        <button class="link small" type="button" data-testid="install-safari-copy" onClick={() => void copyNow(at.plain).then(setCopied)}>{t("install.safari_copy")}</button>
+      </div>
+      {copied && <p class="small" role="status" data-testid="install-safari-copied">{t("install.safari_copied")}</p>}
+    </div>
+  );
+}
+
 /**
  * Installing where the published shortcut is given a save code when it is added (`way` "paste", internal-qa#196): two
  * steps on this page, in this browser. First one button, "copy the save code": the page makes a device of the account
@@ -34,11 +64,18 @@ function failedText(err: unknown): string {
  * does not manage the account cannot hand one out, and says so in place of the button.
  *
  * `small`: inside a fold (installing again), where the buttons are not the card's large ones.
+ *
+ * `added`: the button that adds it was pressed. Where that button downloads the file (the site names no share link),
+ * the press leaves the owner on this page with a file somewhere: the page then says, above the line about pasting,
+ * where the file is and what to tap, and where it is when there is no download arrow (the Files app). Not before the
+ * press, and not where the button opens Apple's share link: that one goes to Shortcuts by itself.
  */
-function PasteSteps({ link, small = false, onAdd }: { link: string | null; small?: boolean; onAdd: () => void }) {
+function PasteSteps({ link, small = false, added = false, onAdd }: { link: string | null; small?: boolean; added?: boolean; onAdd: () => void }) {
   type Phase = "idle" | "busy" | "held" | "copied";
   const [phase, setPhase] = useState<Phase>("idle");
   const [failed, setFailed] = useState<string | null>(null);
+  // Before the first step, and before a device that cannot hand out a code is told so: Safari may be signed in as another.
+  if (elsewhere()) return <ToSafari small={small} />;
   if (!canManage()) return <p class="small" data-testid="install-code-no-manage">{t("install.code_no_manage")}</p>;
   const copy = async () => {
     if (phase === "busy") return;
@@ -68,6 +105,12 @@ function PasteSteps({ link, small = false, onAdd }: { link: string | null; small
             <Download cls={btn} id="install-main" label={t("install.code_add")} onPress={onAdd} />
           )}
         </div>
+        {added && !link && (
+          <>
+            <p class="small" role="status" data-testid="install-code-file">{t("install.help_tap_only")}</p>
+            <p class="small" data-testid="install-code-files-app">{t("install.code_files_app", { name: SHORTCUT_NAME })}</p>
+          </>
+        )}
         <p class="small" data-testid="install-code-paste">{t("install.code_paste_hint")}</p>
         <div class="row">
           <button class="link small" type="button" data-testid="install-code-again" onClick={() => void copy()}>{t("install.code_again")}</button>
@@ -105,7 +148,7 @@ export function IPhonePaste({ link, ready, waits, late, back, close, asks }: { l
         <p class="small install-ready" data-testid="install-ready">{ready}</p>
         <Help title={t("install.ready_help")} open={added} close={close}>
           <p class="small" data-testid="install-reinstall">{t("install.ready_again", { name: SHORTCUT_NAME })}</p>
-          <PasteSteps link={link} small onAdd={add} />
+          <PasteSteps link={link} small added={added} onAdd={add} />
           <a key="more" class="link small install-help-more" href="/feedback" data-testid="install-ready-more">{t("install.ready_more")}</a>
         </Help>
       </>
@@ -120,11 +163,13 @@ export function IPhonePaste({ link, ready, waits, late, back, close, asks }: { l
         <HaveIt />
         <Help key="late" close={close}>
           <p class="small" data-testid="install-again">{t("install.again")}</p>
-          <PasteSteps link={link} small onAdd={add} />
+          <PasteSteps link={link} small added={added} onAdd={add} />
         </Help>
       </>
     );
   }
+  // Another browser than Safari: the way to Safari alone, with none of the lines about the two steps.
+  if (elsewhere()) return <ToSafari />;
   return (
     <>
       {waits ? (
@@ -132,7 +177,7 @@ export function IPhonePaste({ link, ready, waits, late, back, close, asks }: { l
       ) : (
         <p class="install-pitch" data-testid="install-code-pitch">{t("install.code_pitch")}</p>
       )}
-      <PasteSteps link={link} onAdd={add} />
+      <PasteSteps link={link} added={added} onAdd={add} />
       {!waits && <HaveIt />}
       {asks && <Asks />}
       <Help open={back} still={back} close={close}>

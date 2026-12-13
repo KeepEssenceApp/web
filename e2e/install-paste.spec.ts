@@ -66,9 +66,11 @@ test.describe("on an iPhone, the site says `way: paste`", () => {
     await expect(add).toHaveText(zh["install.code_add"]);
     await expect(add).toHaveAttribute("href", `/ios/${NAME}.shortcut`);
     await expect(part.getByTestId("install-code-paste")).toHaveText(zh["install.code_paste_hint"]);
+    // Where the file is, is said once there is a file: not before the press.
+    await expect(part.getByTestId("install-code-file")).toHaveCount(0);
     // Still the page they were on (Account is under this address for a device that manages).
     expect(new URL(page.url()).pathname).toBe("/assistants/account");
-    // No word that sends them to another browser.
+    // In Safari, no word that sends them to another browser.
     await expect(part).not.toContainText("Safari");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await shot(page, "paste-2-copied");
@@ -82,6 +84,31 @@ test.describe("on an iPhone, the site says `way: paste`", () => {
     // Adding: the file comes down, and the press is kept on the device as for any install.
     await Promise.all([page.waitForEvent("download"), add.click()]);
     await expect.poll(() => page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toMatch(/^\d{4}-\d\d-\d\dT/);
+    // The press left them on this page with a file: the page says where it is and what to tap, then (as before) what
+    // the Shortcuts app asks. The button and the way to copy again stay.
+    await expect(part.getByTestId("install-code-file")).toHaveText(zh["install.help_tap_only"]);
+    await expect(part.getByTestId("install-code-files-app")).toHaveText(zh["install.code_files_app"].replace("{name}", NAME));
+    expect(await part.locator("[data-testid=install-code] p").evaluateAll((ps) => ps.map((p) => (p as HTMLElement).dataset.testid))).toEqual(["install-code-copied", "install-code-file", "install-code-files-app", "install-code-paste"]);
+    await expect(part.getByTestId("install-main")).toBeVisible();
+    await expect(part.getByTestId("install-code-again")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await shot(page, "paste-3-added");
+  });
+
+  test("the site names Apple's share link: the button opens it, and nothing is said of a downloaded file", async ({ page }) => {
+    await page.unroute("**/ios/latest.json");
+    await publishedAs(page, { way: "paste", icloud: "https://www.icloud.com/shortcuts/abc123" });
+    await page.route("https://www.icloud.com/**", (route) => route.fulfill({ status: 204, body: "" }));
+    await signIn(page, "/account");
+    const part = section(page);
+    await part.getByTestId("install-code-copy").click();
+    const add = part.getByTestId("install-main");
+    await expect(add).toHaveAttribute("href", "https://www.icloud.com/shortcuts/abc123");
+    await add.evaluate((a) => a.addEventListener("click", (e) => e.preventDefault()));
+    await add.click();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toMatch(/^\d{4}-\d\d-\d\dT/);
+    await expect(part.getByTestId("install-code-paste")).toBeVisible();
+    await expect(part.getByTestId("install-code-file")).toHaveCount(0);
   });
 
   test("not signed in: they sign in on that page and are at the same step, at the same address", async ({ page }) => {
@@ -298,6 +325,50 @@ test.describe("on an iPhone, the site says `way: paste`", () => {
     expect((await saveWith(page, code, "press")).ok()).toBe(true);
     await front(page);
     await expect(part.getByTestId("install-ready")).toBeVisible();
+  });
+});
+
+const CHROME = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1";
+test.describe("on an iPhone in Chrome, the site says `way: paste`", () => {
+  test.use({ userAgent: CHROME, permissions: ["clipboard-read", "clipboard-write"] });
+  test.beforeEach(async ({ page }, info) => {
+    test.skip(info.project.name !== "phone", "a phone's screen");
+    await publishedAs(page, { way: "paste" });
+  });
+
+  test("in the place of the two steps: one sentence and a button that opens this page in Safari, with no code in the address and none made; under it the way out, the address drawn and a button that copies it", async ({ page }) => {
+    await signIn(page, "/account?install-entry=on#x");
+    const part = section(page);
+    const before = (await shortcuts(page)).length;
+    await expect(part.getByTestId("install-safari-pitch")).toHaveText(zh["install.safari_pitch"]);
+    // Nothing of the two steps, and nothing that adds the shortcut here.
+    await expect(part.getByTestId("install-code")).toHaveCount(0);
+    await expect(part.getByTestId("install-code-pitch")).toHaveCount(0);
+    await expect(part.getByTestId("install-have-it")).toHaveCount(0);
+    await expect(part.locator("a[href$='.shortcut'], a[href*='icloud.com']")).toHaveCount(0);
+    const here = new URL(page.url());
+    const open = part.getByTestId("install-safari-open");
+    await expect(open).toHaveText(zh["install.safari_open"]);
+    // This page, this step: host and path, and nothing else of the address.
+    await expect(open).toHaveAttribute("href", `x-safari-http://${here.host}/assistants/account`);
+    await expect(part.getByTestId("install-safari-stuck")).toHaveText(zh["install.safari_stuck"]);
+    await expect(part.getByTestId("install-safari-address")).toHaveText(`http://${here.host}/assistants/account`);
+    await expect(part.getByTestId("install-safari-copied")).toHaveCount(0);
+    await part.getByTestId("install-safari-copy").click();
+    await expect(part.getByTestId("install-safari-copied")).toHaveText(zh["install.safari_copied"]);
+    expect(await clipboard(page)).toBe(`http://${here.host}/assistants/account`);
+    // No device was made for a code nobody could use.
+    expect((await shortcuts(page)).length).toBe(before);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await shot(page, "paste-other-browser");
+  });
+
+  test("the card on Today, and the fold of a phone that has it: the same way to Safari, no step", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ke.install.entry", "1"));
+    await signIn(page);
+    const card = page.getByTestId("install-card");
+    await expect(card.getByTestId("install-safari-open")).toBeVisible();
+    await expect(card.getByTestId("install-code-copy")).toHaveCount(0);
   });
 });
 

@@ -20,6 +20,24 @@ export function platformOf(userAgent: string, maxTouchPoints = 0): Platform {
 }
 
 /**
+ * Whether an iPhone's (or iPad's) browser is one other than Safari: Chrome, Firefox, Edge and the like say so by a
+ * word of their own in place of Safari's "Version/". There a downloaded shortcut lands in the Files app and not in
+ * Shortcuts, so where the shortcut is given a save code the install page sends such a browser to Safari before its
+ * first step (internal-qa#196). An app's built-in browser that names nothing is taken for Safari: no reading says otherwise.
+ */
+export const otherIosBrowser = (userAgent: string, maxTouchPoints = 0): boolean =>
+  platformOf(userAgent, maxTouchPoints) === "iphone" && /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|DuckDuckGo|GSA\/|YaBrowser/.test(userAgent);
+/**
+ * This page's address as Safari is asked to open it (`x-safari-https://`, iOS 17 on), and as plain https for copying.
+ * Host and path only: nothing of the query or the fragment goes along, so nothing a page was opened with is carried
+ * to the other browser. (A page on plain http, a test machine's, is opened the same way under `x-safari-http://`.)
+ */
+export function safariAddress(at: { protocol: string; host: string; pathname: string }): { open: string; plain: string } {
+  const plain = `${at.protocol === "http:" ? "http" : "https"}://${at.host}${at.pathname}`;
+  return { open: `x-safari-${plain}`, plain };
+}
+
+/**
  * Which of the two an "iphone" platform is, for a sentence that names the device: an iPad says so, or says it is a
  * Mac and has touch points. A Mac has none, and is not an iPad.
  */
