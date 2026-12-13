@@ -2,7 +2,7 @@
 // interface shows it, copies it or asks for it (rule B8).
 import type { OpenDigest } from "./digest-days";
 import { createStore } from "./store";
-import type { Device, Meta, User } from "./types";
+import type { Device, Meta, Status, User } from "./types";
 
 const KEY = "ke.credential";
 
@@ -31,6 +31,12 @@ export const digestUnread = createStore(false);
 export const openDigest = createStore<OpenDigest | null>(null);
 /** Bumped when something saved or handled elsewhere should make lists reload. */
 export const refresh = createStore(0);
+/**
+ * The status as the core last answered it, whoever asked (`api.status`): the mark on the settings' entry, the one line
+ * under Today's title on a phone and the settings page read the assistants' trouble from it (web#282). Null until the
+ * first answer of this session.
+ */
+export const statusSeen = createStore<Status | null>(null);
 
 /** True right after the user deleted their account: the sign-in page says so, once. */
 export const accountDeleted = createStore(false);
@@ -40,18 +46,28 @@ export const accountEmail = createStore<string | null>(null);
 
 export const credential = read;
 
+let turn = 0;
+/**
+ * A number that changes each time this page signs in or out. An answer to something asked before the change belongs
+ * to the session that asked: what the whole app shows (`statusSeen`) is kept only from the session that is here now.
+ */
+export const sessionTurn = () => turn;
+
 export function keepSession(cred: string, device: Device, user: User) {
+  turn += 1;
   localStorage.setItem(KEY, cred);
   session.set({ signedIn: true, device, user });
 }
 
 export function dropSession() {
+  turn += 1;
   try {
     localStorage.removeItem(KEY);
   } catch {
     /* storage unavailable */
   }
   digestUnread.set(false);
+  statusSeen.set(null);
   openDigest.set(null);
   accountEmail.set(null);
   session.set({ signedIn: false, device: null, user: null });

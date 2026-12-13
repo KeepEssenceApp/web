@@ -24,13 +24,14 @@ async function open(page: Page, id: string) {
 
 test("W2: status bar, one list of like cards newest first, the four fields and three actions on the item's page, the calendar behind", async ({ page, isMobile }) => {
   await signIn(page);
-  // The status bar is always there: wide on wide screens, one line on phones.
+  // The status bar is always there on a screen wider than a phone. A phone has none since web#282 (`web-282.spec.ts`).
   const status = page.locator(".page-head .status");
-  await expect(status).toHaveAttribute("data-layout", isMobile ? "narrow" : "wide");
-  await expect(status).toContainText("2 个助手在干活");
-  await expect(status).toContainText("今天存入了 7 条");
-  await expect(status).toContainText("2 条在等");
-  if (!isMobile) {
+  if (isMobile) await expect(status).toHaveCount(0);
+  else {
+    await expect(status).toHaveAttribute("data-layout", "wide");
+    await expect(status).toContainText("2 个助手在干活");
+    await expect(status).toContainText("今天存入了 7 条");
+    await expect(status).toContainText("2 条在等");
     await expect(status.locator(".status-cell")).toHaveCount(4);
     await expect(status).toContainText("阿深");
     // Quiet is a hollow ring, recent a solid dot; no chip.
@@ -70,10 +71,10 @@ test("W2: status bar, one list of like cards newest first, the four fields and t
   // web#245: an unanalysed item is a card like any other, so "lighter: a row with no card behind it" is gone, and
   // the days left are on the card only when fewer than three are left (`e2e/web-245.spec.ts`), not "30 days left".
 
-  // The month sits faint in the top-right background.
+  // The month sits faint in the top-right background. On a phone its place is an icon, not faint (web#282).
   const cal = page.locator(".today-cal");
   await expect(cal).toBeVisible();
-  expect(Number(await cal.evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(1);
+  if (!isMobile) expect(Number(await cal.evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(1);
   const box = (await cal.boundingBox())!;
   expect(box.x + box.width / 2).toBeGreaterThan(page.viewportSize()!.width / 2);
   expect(box.y).toBeLessThan(120);
@@ -157,14 +158,19 @@ test("W2: when everything is handled the page says so in one sentence, above the
 test("W2: with no assistant working it shows, in red, what will be lost", async ({ page, request, isMobile }) => {
   await reset(request, { no_assistants: true });
   await signIn(page);
+  // A phone has no status bar since web#282: one row under the title says it, and the settings' entry carries the mark.
+  if (isMobile) {
+    await expect(page.getByTestId("today-line")).toHaveAttribute("data-line", "trouble");
+    await expect(page.getByTestId("today-line")).toContainText("现在没有助手在干活");
+    await expect(page.getByTestId("nav-trouble")).toBeVisible();
+    return;
+  }
   const status = page.locator(".page-head .status");
   await expect(status).toContainText("没有助手在干活");
   await expect(status.locator(".dot.danger")).toHaveCount(1);
-  if (!isMobile) {
-    await expect(status.locator(".bad")).toContainText("删除");
-    // The reason is about who is set to write the digest, never "no assistant came" (QA #29).
-    await expect(status).toContainText("没有指定出每日摘要的助手");
-  }
+  await expect(status.locator(".bad")).toContainText("删除");
+  // The reason is about who is set to write the digest, never "no assistant came" (QA #29).
+  await expect(status).toContainText("没有指定出每日摘要的助手");
 });
 
 test("deep dive: add to the queue, or go now with a choice of assistant", async ({ page, context }) => {
@@ -225,21 +231,14 @@ test("opening an item: original, analysis; manage can change who and how long, a
   expect((await state(request)).counts.items).toBe(before - 1);
 });
 
-test("status bar: one line on other wide pages; on a phone a small mark that opens the wide one", async ({ page, isMobile }) => {
+test("status bar: one line on other wide pages; on a phone nothing beside the title", async ({ page, isMobile }) => {
   await signIn(page, "/notes");
   if (!isMobile) {
     await expect(page.locator(".page-head .status")).toHaveAttribute("data-layout", "narrow");
     await expect(page.locator(".page-head .status")).toContainText("2 个助手在干活 · 今天存入了 7 条 · 2 条在等");
     return;
   }
-  const mark = page.locator(".status-mark");
-  await expect(mark).toHaveText("2");
-  await expect(mark.locator(".dot")).toHaveCount(1);
-  await expect(page.locator(".status-pop")).toHaveCount(0);
-  await mark.click();
-  await expect(page.locator(".status-pop .status-cell")).toHaveCount(4);
-  await expect(page.locator(".status-pop")).toContainText("阿深");
-  // Manage tier: from here to Assistants.
-  await page.locator(".status-pop a").click();
-  await expect(page).toHaveURL(/\/assistants$/);
+  // The small mark with a number and a dot is gone from phones (web#282), and nothing opens a bar there.
+  await expect(page.locator(".page-head h1")).toBeVisible();
+  await expect(page.locator(".status, .status-mark, .status-pop")).toHaveCount(0);
 });

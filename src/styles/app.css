@@ -304,6 +304,12 @@ h1.install-saved { font-size: var(--ke-size-title); }
 .nav-glyph { display: inline-flex; }
 .nav-glyph svg { display: block; }
 .nav-dot { position: absolute; top: -3px; right: -5px; width: 8px; height: 8px; }
+/* The assistants are in trouble (web#282): a red disc with "!" in it, on the settings' entry and on the card of the
+   assistant it is about. Twice the gold dot's size and with a character in it, so the two are told apart without
+   colour. The character is the colour a solid button's words have, in light and in dark. */
+.trouble-mark { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--ke-danger); color: var(--ke-on-solid); font: 600 11px/16px var(--ke-font); font-style: normal; }
+.trouble-mark-nav { position: absolute; top: -6px; right: -9px; }
+.trouble-mark-card { align-self: center; }
 /* The way in to Account: a quiet line at the foot of the rail, not an entry. */
 .account-link { color: var(--ke-text-3); font-size: var(--ke-size-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account-link:hover, .account-link[aria-current="page"] { color: var(--ke-text); }
@@ -384,33 +390,16 @@ h1.install-saved { font-size: var(--ke-size-title); }
 .status-cell { display: flex; flex-direction: column; gap: 2px; font-size: var(--ke-size-secondary); min-width: 0; }
 .status-notes { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: var(--ke-size-secondary); }
 .status-narrow { font-size: var(--ke-size-secondary); color: var(--ke-text-2); min-height: 20px; text-align: right; }
-.status-narrowest { position: relative; }
-.status-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 4px 14px;
-  border: 1px solid var(--ke-line);
-  border-radius: var(--ke-radius-control);
-  background: transparent;
-  color: var(--ke-text);
-  font: 600 var(--ke-size-secondary) var(--ke-font);
-  cursor: pointer;
-}
-.status-pop {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 6px);
-  z-index: 20;
-  width: min(320px, calc(100vw - 32px));
-  padding: 4px 16px 12px;
-  background: var(--ke-card);
-  border: 1px solid var(--ke-line);
-  border-radius: var(--ke-radius-card);
-}
-.status-pop .status-wide { border: 0; }
-.status-pop .status-cells { flex-direction: column; gap: 10px; }
+
+/* ---------------------------------------------------------------- the one line under Today's title, on a phone (web#282)
+   A row that is pressed as a whole: the card's ground and line, at least as tall as a row you can press. The words
+   that lead on follow the sentence while both fit on one line; when they do not (`data-wrapped`, measured by the row
+   itself), they have a line of their own, at the right. */
+.today-line { display: block; align-content: center; min-height: var(--ke-field-height); margin: 0; padding: var(--ke-space-3) var(--ke-space-4); border: 1px solid var(--ke-line); border-radius: var(--ke-radius); background: var(--ke-card); color: var(--ke-text); font-size: var(--ke-size-secondary); line-height: var(--ke-lh-secondary); }
+.today-line-go { display: inline-block; margin-left: var(--ke-space-2); font-weight: 600; white-space: nowrap; }
+.today-line[data-wrapped] .today-line-go { display: block; margin: var(--ke-space-1) 0 0; text-align: right; }
+/* Why today's daily digest is not there: a sentence in that row's place, not a row. */
+.today-why { margin: 0; padding: 0 var(--ke-space-1); color: var(--ke-text-3); font-size: var(--ke-size-secondary); line-height: var(--ke-lh-secondary); }
 
 /* ---------------------------------------------------------------- web inbox
    Two controls at the foot of Today: a big one that saves what is on the clipboard, and a small
@@ -812,8 +801,13 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
      height, is not drawn and is not read out. */
   .tabs a::after { content: attr(data-label); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
   .notify-strip { padding: 10px 16px; }
-  .page-head-today .page-title { min-height: 52px; }
-  .page-head-today .status-narrow { text-align: left; }
+  /* Today's head on a phone (web#282): the title, then the search's icon and the calendar's, each a round 44 px to
+     press, side by side at the right. The calendar's stands in the line (the month's dots it replaces lay behind the
+     head), and its drawing ends where the page's content does. */
+  .page-head-today .page-title { min-height: var(--ke-control-height); align-items: center; gap: 0; }
+  .today-search-open { width: var(--ke-control-height); height: var(--ke-control-height); margin: 0 0 0 auto; }
+  .today-cal-icon { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: var(--ke-control-height); height: var(--ke-control-height); margin-right: -10px; padding: 0; border-radius: 50%; opacity: 1; color: var(--ke-text-2); }
+  .today-cal-icon svg { display: block; }
   .fields > div { grid-template-columns: 64px minmax(0, 1fr); gap: 8px; }
   .card { padding: 16px; }
   .digest-day, .note-title { font-size: var(--ke-size-title); }

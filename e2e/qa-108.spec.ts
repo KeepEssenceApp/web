@@ -1,6 +1,9 @@
 // Internal QA #108: an item's own page has the status bar (rule A5). Below 1100 px an item opens on a page of its own
 // (on a phone always), and without the bar the user never sees whether the assistant is at work. On a wide screen the
 // item sits beside its list, whose page carries the bar, and the item must not add a second one.
+// Since web#282 a phone has no status bar on any page, and no mark that opens one: an item's page there has the way
+// back alone, and the red mark on the settings' entry says when the assistants are in trouble (`web-282.spec.ts`). The
+// width between a phone and a wide screen keeps the one line.
 import { expect, test, type Page } from "@playwright/test";
 import { FAKE, reset, signIn } from "./helpers";
 
@@ -15,7 +18,7 @@ async function narrowScreen(page: Page, isMobile: boolean) {
 
 test.describe("QA #108: the item page has the status bar", () => {
   for (const id of ITEMS) {
-    test(`${id}, in Chinese: a mark on a phone that opens the bar, one line on a tablet width`, async ({ page, request, isMobile }) => {
+    test(`${id}, in Chinese: the way back alone on a phone, one line on a tablet width`, async ({ page, request, isMobile }) => {
       await reset(request);
       await narrowScreen(page, isMobile);
       await signIn(page, `/item/${id}`);
@@ -23,14 +26,8 @@ test.describe("QA #108: the item page has the status bar", () => {
       const top = page.locator(".item-top");
       await expect(top.locator("a.back")).toBeVisible();
       if (isMobile) {
-        const mark = top.locator(".status-mark");
-        await expect(mark).toHaveCount(1);
-        await expect(mark).toHaveAttribute("aria-label", "助手的状态");
-        await expect(mark).toHaveText("2");
-        await expect(page.locator(".status-pop")).toHaveCount(0);
-        await mark.click();
-        await expect(page.locator(".status-pop .status-cell")).toHaveCount(4);
-        await expect(page.locator(".status-pop")).toContainText("阿深");
+        await expect(page.locator(".status, .status-mark, .status-pop, .status-press")).toHaveCount(0);
+        await expect(top.locator("> *")).toHaveCount(1);
       } else {
         const bar = top.locator(".status");
         await expect(bar).toHaveAttribute("data-layout", "narrow");
@@ -41,42 +38,32 @@ test.describe("QA #108: the item page has the status bar", () => {
   }
 
   test("in English the bar is there too", async ({ page, request, isMobile }) => {
+    test.skip(isMobile, "a phone has no bar (web#282)");
     await reset(request, { account_lang: "en" });
     await narrowScreen(page, isMobile);
     await signIn(page, "/item/it_triaged");
     await expect(page.locator("[data-open-item]")).toBeVisible();
     const top = page.locator(".item-top");
-    if (isMobile) {
-      const mark = top.locator(".status-mark");
-      await expect(mark).toHaveAttribute("aria-label", "Assistant status");
-      await mark.click();
-      await expect(page.locator(".status-pop .status-cell")).toHaveCount(4);
-    } else {
-      await expect(top.locator(".status")).toHaveAttribute("aria-label", "Assistant status");
-      await expect(top.locator(".status")).toContainText(/working/);
-    }
+    await expect(top.locator(".status")).toHaveAttribute("aria-label", "Assistant status");
+    await expect(top.locator(".status")).toContainText(/working/);
   });
 
   test("the manage tier goes from the bar to Assistants", async ({ page, request, isMobile }) => {
+    test.skip(isMobile, "a phone has no bar (web#282)");
     await reset(request);
     await narrowScreen(page, isMobile);
     await signIn(page, "/item/it_triaged");
     await expect(page.locator("[data-open-item]")).toBeVisible();
-    if (isMobile) {
-      await page.locator(".item-top .status-mark").click();
-      await page.locator(".status-pop a").click();
-    } else {
-      await page.locator(".item-top a.status-press").click();
-    }
+    await page.locator(".item-top a.status-press").click();
     await expect(page).toHaveURL(/\/assistants$/);
   });
 
-  test("an item opened from Notes has it as well, and the way back still goes to Notes", async ({ page, request, isMobile }) => {
+  test("an item opened from Notes has it as well (not on a phone), and the way back still goes to Notes", async ({ page, request, isMobile }) => {
     await reset(request);
     await narrowScreen(page, isMobile);
     await signIn(page, "/notes?item=it_triaged");
     await expect(page.locator("[data-open-item]")).toBeVisible();
-    await expect(page.locator(".item-top .status-mark, .item-top .status")).toHaveCount(1);
+    await expect(page.locator(".item-top .status-mark, .item-top .status")).toHaveCount(isMobile ? 0 : 1);
     await page.locator(".item-top a.back").click();
     await expect(page).toHaveURL(/\/notes$/);
   });
@@ -92,14 +79,19 @@ test.describe("QA #108: the item page has the status bar", () => {
     await expect(page.getByTestId("panel-close")).toBeVisible();
   });
 
-  test("a phone: the mark sits inside the top line and nothing sticks out at the sides", async ({ page, request, isMobile }) => {
+  test("a phone: the top line is the way back, and nothing sticks out at the sides", async ({ page, request, isMobile }) => {
     test.skip(!isMobile, "phone only");
     await reset(request);
     await signIn(page, "/item/it_triaged");
-    await expect(page.locator(".item-top .status-mark")).toBeVisible();
+    await expect(page.locator(".item-top a.back")).toBeVisible();
+    await expect(page.locator(".item-top .status-mark")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-    const box = (await page.locator(".item-top").boundingBox())!;
-    const mark = (await page.locator(".item-top .status-mark").boundingBox())!;
-    expect(mark.x + mark.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
+    // With the assistants in trouble the page still has no bar: the mark on the settings' entry says so.
+    await reset(request, { all_quiet: true });
+    await page.evaluate(() => localStorage.clear());
+    await signIn(page, "/item/it_triaged");
+    await expect(page.locator(".item-top a.back")).toBeVisible();
+    await expect(page.locator(".status, .status-mark")).toHaveCount(0);
+    await expect(page.getByTestId("nav-trouble")).toBeVisible();
   });
 });

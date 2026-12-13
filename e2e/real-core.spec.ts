@@ -17,8 +17,10 @@ test("real core: save, see it in Today, status bar, calendar", async ({ page }) 
   await expect(page.locator(".said")).toHaveText("已存入。");
   // Not analysed yet: the first card of Today's one list, newest saved first (web#245).
   await expect(page.locator(".page.today li.today-row").first()).toBeVisible();
-  await expect(page.locator(".page-head .status")).toContainText(/今天存入了 \d+ 条/);
-  await expect(page.locator(".today-cal .cal-day").first()).toBeVisible();
+  // A phone has no status bar and no faint month since web#282: the way to the month there is an icon.
+  const phone = test.info().project.name === "phone";
+  if (!phone) await expect(page.locator(".page-head .status")).toContainText(/今天存入了 \d+ 条/);
+  await expect(page.locator(phone ? "a.today-cal svg" : ".today-cal .cal-day").first()).toBeVisible();
   await page.locator(".page.today li.today-row a.tcard").first().click();
   await expect(page).toHaveURL(/\/item\//);
   await expect(page.locator(".item-title")).toBeVisible();
