@@ -640,6 +640,10 @@ test("the delete of 'new conversation' gets no answer, and neither does the read
   });
   const box = page.getByTestId("ask-box");
   const send = page.getByTestId("ask-send");
+  // The page's clock stands still from here and moves only when this case moves it. Left running, real time was
+  // added to every step: "just short of ten seconds" had about half a second to spare, and a busy machine used it up
+  // (web#316).
+  await page.clock.pauseAt(Date.now() + 1_000);
   await page.getByTestId("ask-new").click();
   await page.getByTestId("ask-new-yes").click();
   await expect.poll(() => heldCalls).toEqual(["DELETE"]);
