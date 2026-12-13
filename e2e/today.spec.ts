@@ -4,7 +4,7 @@
 // the four fields of an analysis, the three actions and the way back are on the item's own page, which a card opens
 // (beside the list on a wide screen, as a page of its own on a phone).
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, state, openInbox, pressCard } from "./helpers";
+import { FAKE, reset, signIn, state, openInbox, pressCard, listColumn } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed");
 test.beforeEach(async ({ request }) => reset(request));
@@ -76,7 +76,9 @@ test("W2: status bar, one list of like cards newest first, the four fields and t
   await expect(cal).toBeVisible();
   if (!isMobile) expect(Number(await cal.evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(1);
   const box = (await cal.boundingBox())!;
-  expect(box.x + box.width / 2).toBeGreaterThan(page.viewportSize()!.width / 2);
+  // web#285: on a wide screen that is the top right of the list's column, not of the window.
+  const column = (await listColumn(page).boundingBox())!;
+  expect(box.x + box.width / 2).toBeGreaterThan(column.x + column.width / 2);
   expect(box.y).toBeLessThan(120);
 
   // The card opens the item, where the analysis is whole: four fields in their order, at most three points, the

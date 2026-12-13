@@ -445,7 +445,7 @@ test.describe("web#230, 390×844", () => {
 test.describe("web#230, 1280 wide", () => {
   test.use({ viewport: { width: 1280, height: 860 } });
 
-  test("beside the panel the list is not taken away, and nothing is written on the history entries: a card opened, Close, the browser's back", async ({ page, request }) => {
+  test("beside the panel the list is not taken away, and nothing is written on the history entries: a card opened, the browser's back", async ({ page, request }) => {
     await list(request);
     await signIn(page);
     await expect(cards(page)).toHaveCount(CARDS);
@@ -455,14 +455,9 @@ test.describe("web#230, 1280 wide", () => {
     await expect(cards(page)).toHaveCount(CARDS);
     // Nothing is written on the history entries of this layout.
     expect(await page.evaluate(() => history.state)).toBeNull();
-    // "Close" in the panel is as it was: a new entry at Today, nothing read from or written on the entries.
-    const entries = await entriesOf(page);
-    await page.getByTestId("panel-close").click();
-    await expect(page).toHaveURL(/\/$/);
-    expect(await entriesOf(page)).toBe(entries + 1);
-    expect(await page.evaluate(() => history.state)).toBeNull();
-    await page.goBack();
-    await expect(page).toHaveURL(new RegExp(`/item/${FAR}$`));
+    // web#285: the column beside Today's list always shows an item, so it has no "Close". The card made one entry, and
+    // the browser's back takes it away.
+    await expect(page.getByTestId("panel-close")).toHaveCount(0);
     await page.goBack();
     await expect(page).toHaveURL(/\/$/);
     await expect(cards(page)).toHaveCount(CARDS);

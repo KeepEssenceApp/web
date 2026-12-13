@@ -263,29 +263,31 @@ const waysToCalendar = (page: Page) => calendarLinks(page).evaluateAll((as) => a
 test.describe("web#237, 1280 wide", () => {
   test.use({ viewport: { width: 1280, height: 860 } });
 
-  /** Today with the month's card in the column beside it, entered from Notes, with a mark a reload would wipe. */
+  /** Today on a wide screen, entered from Notes, with a mark a reload would wipe. Until web#285 the column beside the
+   *  list had the month's card, a second way to the calendar; the column shows the open item now, and the one way is
+   *  the row of dots in Today's heading. */
   async function wideToday(page: Page, request: APIRequestContext) {
     await list(request);
     await signIn(page);
     await fromNotes(page);
-    await expect(page.getByTestId("month-panel")).toBeVisible();
+    await expect(calendarLinks(page).first()).toBeVisible();
     await mark(page);
   }
+  const toCalendar = (page: Page) => calendarLinks(page).first().click({ position: { x: 4, y: 4 } });
   /** "‹ 今天" is pressed: Today at its own address, not loaded again, and no entry added. */
   async function backToToday(page: Page) {
     const entries = await entriesOf(page);
     await backLink(page).click();
     await atToday(page);
-    await expect(page.getByTestId("month-panel")).toBeVisible();
+    await expect(calendarLinks(page).first()).toBeVisible();
     expect(await marked(page)).toBe(true);
     expect(await entriesOf(page)).toBe(entries);
   }
   const chosenDay = /\/calendar(\/\d{4}-\d{2})?\?day=\d{4}-\d{2}-\d{2}&from=today$/;
 
-  test("(g) the calendar opened from the month's card, a day chosen, “‹ 今天”: Today at `/`, no entry added; the browser's back does not lead to the calendar", async ({ page, request }) => {
+  test("(g) the calendar opened from Today's heading, a day chosen, “‹ 今天”: Today at `/`, no entry added; the browser's back does not lead to the calendar", async ({ page, request }) => {
     await wideToday(page, request);
-    // The card itself, not one of its days: its label.
-    await page.getByTestId("month-panel").locator(".label").click();
+    await toCalendar(page);
     await atCalendar(page);
     expect(await todayBack(page)).toBe(1);
     await page.locator(".calendar-page a.cal-day[data-open]").first().click();
@@ -298,7 +300,7 @@ test.describe("web#237, 1280 wide", () => {
 
   test("(g) days chosen with the keyboard, the panel closed, a month turned: every entry the calendar made is counted", async ({ page, request }) => {
     await wideToday(page, request);
-    await page.getByTestId("month-panel").locator(".label").click();
+    await toCalendar(page);
     await atCalendar(page);
     const first = page.locator(".calendar-page a.cal-day[data-open]").first();
     await first.click();
@@ -317,25 +319,17 @@ test.describe("web#237, 1280 wide", () => {
     await expect(page).toHaveURL(/\/notes$/);
   });
 
-  test("(h) every way to the calendar on Today, and a day of the month's card: each says Today is the entry before it, and “‹ 今天” leads back to `/`", async ({ page, request }) => {
+  test("(h) every way to the calendar on Today: each says Today is the entry before it, and “‹ 今天” leads back to `/`", async ({ page, request }) => {
     await wideToday(page, request);
     const ways = await waysToCalendar(page);
     expect(ways).toContain("/calendar?from=today");
-    // The row of dots in Today's heading and the month's card are both on this screen.
-    expect(ways.length).toBeGreaterThanOrEqual(2);
-    const ways2 = [
-      ...ways.map((href, n) => ({ what: `link ${n}: ${href}`, go: () => calendarLinks(page).nth(n).click({ position: { x: 4, y: 4 } }) })),
-      { what: "a day of the month's card", go: () => page.getByTestId("month-panel").locator("[data-day]").first().click() },
-    ];
+    const ways2 = ways.map((href, n) => ({ what: `link ${n}: ${href}`, go: () => calendarLinks(page).nth(n).click({ position: { x: 4, y: 4 } }) }));
     for (const { what, go } of ways2) {
       await go();
       await atCalendar(page, /\/calendar(\/\d{4}-\d{2})?\?(day=[\d-]+&)?from=today$/);
       expect(await todayBack(page), what).toBe(1);
       await backToToday(page);
     }
-    // The day of the card was pressed as a day: the calendar opened with it chosen.
-    await page.getByTestId("month-panel").locator("[data-day]").first().click();
-    await atCalendar(page, chosenDay);
   });
 
   test("the calendar opened from Notes is as it was: nothing is written on its entries, and “‹ 笔记” enters Notes anew", async ({ page, request }) => {

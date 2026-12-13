@@ -3,14 +3,12 @@
 import { useEffect, useRef } from "preact/hooks";
 import { api } from "../api";
 import { markedDay, needsReread, type DigestHistory } from "../digest-days";
-import { listOf } from "../front";
 import { QUEUE_PATH } from "../notes-list";
 import { dayName, monthName, t } from "../i18n";
-import { useLoad, useTodayReading } from "../lib";
+import { useLoad } from "../lib";
 import { go } from "../router";
 import { enterCalendar, toCalendar } from "../today-back";
 import { openDigest, refresh } from "../session";
-import { todayGroups } from "../today-groups";
 import { useStore } from "../store";
 import type { Calendar, QueueEntry } from "../types";
 import { calendarHref, type CalendarFrom } from "../calendar-link";
@@ -68,39 +66,18 @@ export function MonthPanel({ cal, from }: { cal: Calendar; from: CalendarFrom })
 }
 
 /**
- * Today with nothing open: today's numbers and the month. What was handled today is counted here and listed once, in the
- * list's own group beside this column: listed here too, every handled item stood on the screen twice (internal-qa#146).
- *
- * How many were saved today, how many wait, and the month are the page's one reading of them, the one the status line
- * shows as well: after a save the line, these numbers and the month change in the same drawing (internal-qa#49).
+ * The column beside Today's list with no item open in it (web#285): one sentence, never a blank. "empty": nothing is
+ * on the list. "done": every item of it was dealt with. "wait": the list is not read yet; when it could not be read
+ * the list's own column says so, and this one says nothing a second time.
  */
-export function TodayRest() {
-  const tick = useStore(refresh);
-  const { status, calendar: cal } = useTodayReading(tick);
-  // The list is read here at every refresh but one: the refresh Today raises for a list it has just read at a coming back
-  // (web#137) comes with that list, and a second read of it that failed put an error in this column's place (QA on
-  // web#140). Only a refresh that comes while this column is on the page: the read it starts with is always its own.
-  const opened = useRef(tick);
-  const items = useLoad(async () => (tick === opened.current ? undefined : listOf(tick)) ?? api.today(), [tick]);
-  if (!status?.data || !cal?.data || !items.data) return <div class="page"><Loading error={status?.error ?? cal?.error ?? items.error} /></div>;
-  const s = status.data;
-  // The same sieve as the list beside this column: what could not be read is not among the analyses to read.
-  const { analyses, handled } = todayGroups(items.data);
+export function TodayNone({ why }: { why: "wait" | "empty" | "done" }) {
   return (
-    <div class="page panel-rest" data-testid="panel-rest">
-      <section aria-label={t("nav.today")}>
-        <h2 class="label">{t("nav.today")}</h2>
-        <Stats
-          testid="today-counts"
-          cells={[
-            { id: "saved_today", n: s.saved_today, label: t("rest.saved_today") },
-            { id: "waiting", n: s.waiting, label: t("rest.waiting") },
-            { id: "analyses", n: analyses.length, label: t("rest.analyses") },
-            { id: "handled", n: handled.length, label: t("rest.handled") },
-          ]}
-        />
-      </section>
-      <MonthPanel cal={cal.data} from="today" />
+    <div class="page panel-none" data-testid="panel-none" data-why={why}>
+      {why === "wait" ? (
+        <p class="sentence quiet" aria-busy="true">{t("common.loading")}</p>
+      ) : (
+        <p class="sentence quiet">{t(why === "done" ? "desk.all_done" : "desk.none")}</p>
+      )}
     </div>
   );
 }

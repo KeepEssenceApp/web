@@ -790,4 +790,13 @@ export const zh = {
   "today.last_day": "今天到期",
   "item.unavailable_hint": "有些网站的内容只在它自己的应用里、或者通过验证之后才显示，从外面读不到。想要解读的话，在那边把正文复制下来当文字存入，或者存一张截图。",
   "digest.read_done": "这份每日摘要你读过了。",
+  // web#285: the two columns of a desktop.
+  "desk.all_done": "今天的都看过了。",
+  "desk.none": "存进来的东西，点开会在这里看。",
+  "desk.source": "来源",
+  "desk.saved": "存入",
+  "desk.life": "保留",
+  "action.read_original": "看原文",
+  "thread.open_short": "聊聊这一条",
+  "thread.continue_short": "继续聊",
 };

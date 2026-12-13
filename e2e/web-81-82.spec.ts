@@ -13,7 +13,7 @@
 // `/__test/item-age`, so the `days_left` the list gets is the fake's own answer. The two Sydney moments are the
 // exception: the fake has no clock to set, so there the item's answer is the one the core gives at that moment.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, actionBar } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's hooks");
 
@@ -57,7 +57,7 @@ const fits = (page: Page) => page.evaluate(() => document.documentElement.scroll
  */
 async function dialogHint(page: Page, dive: string) {
   await page.goto("/item/it_worth");
-  await page.locator(".actionbar .actions").getByRole("button", { name: dive, exact: true }).click();
+  await actionBar(page).locator(".actions").getByRole("button", { name: dive, exact: true }).click();
   return page.getByRole("dialog").getByTestId("queue-hint");
 }
 /** The item's card in Today's one list (web#245). Nothing is folded away any more, so every sample is on the page. */

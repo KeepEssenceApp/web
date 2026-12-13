@@ -75,8 +75,9 @@ test.describe("QA #108: the item page has the status bar", () => {
     await expect(page.locator("[data-open-item]")).toBeVisible();
     await expect(page.locator(".status")).toHaveCount(1);
     await expect(page.locator(".item-top")).toHaveCount(0);
-    // The panel still has its own "Close".
-    await expect(page.getByTestId("panel-close")).toBeVisible();
+    // Beside Today's list there is always an item open (web#285): the column has nothing to close.
+    await expect(page.getByTestId("panel").locator("[data-open-item]")).toBeVisible();
+    await expect(page.getByTestId("panel-close")).toHaveCount(0);
   });
 
   test("a phone: the top line is the way back, and nothing sticks out at the sides", async ({ page, request, isMobile }) => {

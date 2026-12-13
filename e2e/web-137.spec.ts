@@ -94,10 +94,10 @@ const QUIET = { loading: 0, error: 0, stayed: true };
 
 /** A phone has no status line since web#282: what it says of the day is the list itself. */
 const onPhone = () => test.info().project.name === "phone";
-/** The status line's "N waiting" (not on a phone), and on a wide screen the same number in the column beside the list. */
-async function expectWaiting(page: Page, n: number, wide: boolean) {
+/** The status line's "N waiting" (not on a phone). Until web#285 a wide screen said the same number in the column beside
+ *  the list too; that column shows the open item now. */
+async function expectWaiting(page: Page, n: number, _wide: boolean) {
   if (!onPhone()) await expect(page.locator(".status").first()).toContainText(`${n} 条在等`);
-  if (wide) await expect(page.getByTestId("today-counts").locator('[data-stat="waiting"] .stat-n')).toHaveText(String(n));
 }
 
 test("web#137: Today is open with nothing waiting, a link is saved from another app, and coming back shows it: no reload, nothing says “loading”, what was typed stays", async ({ page, request, isMobile }) => {
@@ -183,7 +183,7 @@ test("web#137: a core that answers the ask with an error changes nothing on the 
   expect(await watched(page)).toEqual(QUIET);
 });
 
-test("web#137: one coming back is one ask for the list and nothing else when the list is the same; a page loaded again asks as a page that opens does", async ({ page, request, isMobile }) => {
+test("web#137: one coming back is one ask for the list and nothing else when the list is the same; a page loaded again asks as a page that opens does", async ({ page, request }) => {
   await open(page, request, 2, 0);
   await watch(page);
   const seen = asks(page);
@@ -237,14 +237,14 @@ test("web#137: one coming back is one ask for the list and nothing else when the
   expect(await watched(page)).toEqual(QUIET);
   await expect(cards(page)).toHaveCount(2);
 
-  // The system took the page away and it is opened again: it loads as it always did, one read of the list (and one more for
-  // the column beside it on a wide screen), no ask on top of it.
+  // The system took the page away and it is opened again: it loads as it always did, one read of the list, no ask on top
+  // of it. (Until web#285 the column beside the list on a wide screen read the list a second time; it shows the open item now.)
   seen.list = 0;
   await page.reload();
   await expect(cards(page)).toHaveCount(2);
   await page.waitForLoadState("networkidle");
   await page.clock.fastForward(500);
-  expect(seen.list).toBe(isMobile ? 1 : 2);
+  expect(seen.list).toBe(1);
 });
 
 test("web#137: with an item waiting, the list's own ask at a coming back is the only one, and a read that fails is shown as before (QA #116)", async ({ page, request }) => {
@@ -304,11 +304,6 @@ test("web#137 (QA on web#140): the list a coming back has read is not read again
   await expect(rows(page).first()).toHaveAttribute("data-item", id);
   await expect(cards(page)).toHaveCount(3);
   if (!onPhone()) await expect(page.locator(".status").first()).toContainText(`今天存入了 ${savedBefore + 1} 条`);
-  if (!isMobile) {
-    const counts = page.getByTestId("today-counts");
-    await expect(counts.locator('[data-stat="saved_today"] .stat-n')).toHaveText(String(savedBefore + 1));
-    await expect(counts.locator('[data-stat="analyses"] .stat-n')).toHaveText("3");
-  }
   await page.waitForLoadState("networkidle");
   // The list that was read is still there, and nothing on the page says a read failed.
   await expect(cards(page)).toHaveCount(3);
@@ -328,7 +323,7 @@ test("web#137 (QA on web#140): the list a coming back has read is not read again
   await expect(cards(page)).toHaveCount(3);
   await expect(page.locator('[role="alert"]')).toHaveCount(0);
   expect(await watched(page)).toEqual(QUIET);
-  if (!isMobile) await expect(page.getByTestId("panel-rest")).toBeVisible();
+  if (!isMobile) await expect(page.getByTestId("panel")).toBeVisible();
 });
 
 test("web#137 (QA on web#140): behind another app and back again 650 ms after the last coming back is a coming back of its own: what was saved meanwhile shows at that one, not at the one after", async ({ page, request, isMobile }) => {

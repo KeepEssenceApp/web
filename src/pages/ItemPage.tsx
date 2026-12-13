@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
-import { Actions, AnalysisFields, itemActions } from "../components/Cards";
+import { Actions, AnalysisFields, itemActions, type Change, type ItemActions } from "../components/Cards";
 import { DeepDive } from "../components/DeepDive";
 import { ItemPictures } from "../components/ItemPictures";
 import { SavedFile } from "../components/SavedFile";
 import { StatusBar } from "../components/StatusBar";
-import { KindIcon, Loading, State } from "../components/ui";
+import { usePanelFoot } from "../components/Split";
+import { KindIcon, Loading, Said, State, VerdictMark } from "../components/ui";
+import { ASIDE, TIGHT, deskHref, movedOnFrom } from "../desk";
 import { dateTime, endDay, shared, t } from "../i18n";
 import { leadOfItemNote } from "../note-line";
-import { PHONE, say, useBusy, useLoad, useMedia, useWatch } from "../lib";
+import { PHONE, said, say, useBusy, useLoad, useMedia, useWatch } from "../lib";
 import { lifeOf, queueIdleDays } from "../item-life";
 import { QUEUE_PATH } from "../notes-list";
 import { go } from "../router";
@@ -83,6 +85,7 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
   // The original is shut when there is a reading to start from and open when there is none yet; it keeps what the user chose
   // when the reading arrives in place (QA #26), and is decided again for another item.
   const original = useRef({ id, decided: false, open: true });
+  const originalBox = useRef<HTMLDetailsElement>(null);
   const mine = useRef({ id, retention: false, assistant: false });
   if (mine.current.id !== id) mine.current = { id, retention: false, assistant: false };
   const manage = canManage();
@@ -111,13 +114,49 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
   // answered the control shows what the item has: the new value, or after a refusal the old one, and the refusal is said.
   const picked = useRef("");
   // An action shows at once here too: the state line changes before the core has answered.
-  const act = itemActions(item.reload, (_, change) => {
+  const plain = itemActions(item.reload, (_, change) => {
     if (item.data) item.set({ ...item.data, ...change });
   });
+  // Beside Today's list (a wide screen, web#285): after "seen" or "not interested" the column moves on to the next
+  // item that was not dealt with, and with none left it says that today is done. The card that was marked stays in
+  // the list, fainter, with its mark. The sentence about the mark stands above the buttons, and taking the mark back
+  // there brings the column back to the item it was made on, as a mark the core refuses does. "Deep dive" stays on
+  // the item.
+  const desk = panel && back === "/";
+  const moveOn = (mark: (itemId: string, was?: Change) => Promise<boolean>) => (itemId: string, was?: Change) => {
+    const next = movedOnFrom(itemId);
+    const sent = mark(itemId, was);
+    const s = said.get();
+    const undo = s?.action;
+    if (s && undo) said.set({ ...s, action: { label: undo.label, run: () => (undo.run(), go(deskHref(itemId), true)) } });
+    const to = next ? deskHref(next) : "/";
+    go(to, true);
+    // The core refused the mark: the card says what it said before, the reason is said, and the column goes back to
+    // the item the reason is about, unless something else was opened meanwhile.
+    void sent.then((ok) => !ok && location.pathname + location.search === to && go(deskHref(itemId), true));
+    return sent;
+  };
+  const act: ItemActions = desk ? { ...plain, notInterested: moveOn(plain.notInterested), seen: moveOn(plain.seen) } : plain;
+  // In the column the sentence about what just happened stands at this item's foot, above its buttons.
+  usePanelFoot(panel);
+  // From 1680 wide the column has a narrow one beside the reading: where from, when, how long, verdict, key fact.
+  const roomy = useMedia(ASIDE);
+  const tight = useMedia(TIGHT);
   const it = item.data;
   if (original.current.id !== id) original.current = { id, decided: false, open: true };
   if (it && !original.current.decided) original.current = { id, decided: true, open: !it.analysis };
-  if (!it) return <div class="page reading"><Top to={back} panel={panel} /><Loading error={item.error} /></div>;
+  if (!it)
+    return (
+      <div class={`page reading${panel ? " beside" : ""}`}>
+        {!desk && <Top to={back} panel={panel} />}
+        <Loading error={item.error} />
+        {panel && (
+          <div class="panel-foot">
+            <Said at="panel" />
+          </div>
+        )}
+      </div>
+    );
   const zone = session.get().user?.timezone;
 
   /** After any change the core's answer replaces what is shown, and one sentence says what is true now. */
@@ -196,20 +235,77 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
   // The analysis itself says that the content could not be read.
   const unreadSaid = !!it.analysis?.unavailable;
   const written = listed.current?.of === id ? listed.current.notes : [];
+  const aside = panel && roomy;
+  const savedAt = t("item.saved_at", { when: dateTime(it.created_at, zone) });
+  const stateLine = state && (
+    <p class="item-state" data-testid="item-state" aria-label={t("item.state")}>
+      <State dot="solid">{state}</State>
+      <button class="link" type="button" onClick={() => act.restore(id, was)} title={it.in_queue ? undefined : t("action.restore_hint", { what: state })}>
+        {it.in_queue ? t("queue.remove") : t("action.restore")}
+      </button>
+    </p>
+  );
+  // An item with no page to go to (words, a picture, a file): its original is further down this column.
+  const showOriginal = () => {
+    const box = originalBox.current;
+    if (!box) return;
+    box.open = true;
+    original.current.open = true;
+    box.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
   const unavailableHint = it.content_unavailable && it.kind === "link" && <p class="quiet small" data-testid="unavailable-hint">{t("item.unavailable_hint")}</p>;
 
   return (
-    <div class="page reading" data-open-item={id}>
-      <Top to={back} panel={panel} />
+    <div class={`page reading${panel ? " beside" : ""}`} data-open-item={id} data-aside={aside ? "" : undefined}>
+      {/* Beside Today's list there is always an item open, so there is nothing to close. */}
+      {!desk && <Top to={back} panel={panel} />}
       <article class="stack">
-        <header class="stack tight">
+        <header class="stack tight item-head">
           <h1 class="item-title">
             <KindIcon kind={it.kind} /> {it.title}
           </h1>
-          <p class="quiet small">
-            {[it.site, t("item.saved_at", { when: dateTime(it.created_at, session.get().user?.timezone) }), life].filter(Boolean).join(" · ")}
-          </p>
+          {!aside && (
+            <p class="quiet small" data-testid="item-meta">
+              {[it.site, savedAt, life].filter(Boolean).join(" · ")}
+            </p>
+          )}
         </header>
+
+        {/* From 1680 wide, beside a list: the narrow column beside the reading. */}
+        {aside && (
+          <aside class="item-aside" data-testid="item-aside">
+            <dl>
+              <div>
+                <dt>{t("desk.source")}</dt>
+                <dd class="break">{it.site || t(`kind.${it.kind}`)}</dd>
+              </div>
+              <div>
+                <dt>{t("desk.saved")}</dt>
+                <dd>{dateTime(it.created_at, zone)}</dd>
+              </div>
+              {life && (
+                <div>
+                  <dt>{t("desk.life")}</dt>
+                  <dd>{life}</dd>
+                </div>
+              )}
+              {it.analysis?.verdict && !it.analysis.unavailable && (
+                <div>
+                  <dt>{t("field.verdict")}</dt>
+                  <dd>
+                    <VerdictMark verdict={it.analysis.verdict} />
+                  </dd>
+                </div>
+              )}
+              {it.analysis?.key_fact && !it.analysis.unavailable && (
+                <div>
+                  <dt>{t("field.key_fact")}</dt>
+                  <dd>{it.analysis.key_fact}</dd>
+                </div>
+              )}
+            </dl>
+          </aside>
+        )}
 
         {/* The reading comes first (the analysis, then what it rests on). What the page could not give is said here, where the
             reading would be, and never as a fragment of the page (A13). */}
@@ -222,7 +318,7 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
           {!unreadSaid && unavailableHint}
           {it.analysis ? (
             <>
-              <AnalysisFields a={it.analysis} />
+              <AnalysisFields a={it.analysis} beside={aside} />
               {unreadSaid && unavailableHint}
               <p class="quiet small">{t("today.signed", { name: it.analysis.assistant.name })}</p>
             </>
@@ -243,7 +339,7 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
 
         {/* The conversation about this item, under its reading: it opens on its own full screen and is found again there. Only
             when the core says the conversation is on (`can_chat` true; false or absent: no way in, and nothing in its place). */}
-        {it.can_chat === true && (
+        {it.can_chat === true && !panel && (
           <div>
             <a class="btn" href={`/item/${encodeURIComponent(id)}/chat`} data-testid="chat-open">
               {t(entryWord(chatted.data))}
@@ -283,7 +379,7 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
         )}
 
         {/* The original, on request: shut when there is a reading to start from, open when there is nothing else to read yet. */}
-        <details class="original" open={original.current.open} aria-label={t("action.original")}>
+        <details class="original" ref={originalBox} open={original.current.open} aria-label={t("action.original")}>
           <summary>{t("action.original")}</summary>
           <div class="stack tight">
             {it.url && (
@@ -404,30 +500,36 @@ export function ItemPage({ id, back = "/", panel = false }: { id: string; back?:
 
         {/* What the user can do now, at the foot where a thumb is, and only what is true of this item: an item nobody has read yet has
             nothing to decide; one that was dealt with shows how and the way back. */}
-        {it.analysis && (
+        {!panel && it.analysis && (
           <div class="actionbar" role="group" aria-label={t("item.state")}>
-            {state && (
-              <p class="item-state" data-testid="item-state" aria-label={t("item.state")}>
-                <State dot="solid">{state}</State>
-                <button class="link" type="button" onClick={() => act.restore(id, was)} title={it.in_queue ? undefined : t("action.restore_hint", { what: state })}>
-                  {it.in_queue ? t("queue.remove") : t("action.restore")}
+            {stateLine}
+            <Actions itemId={id} act={act} was={was} onSheet={() => setSheet(true)} />
+          </div>
+        )}
+        {/* Beside a list (web#285): the foot of the column, which stays while the reading scrolls. The sentence about
+            what just happened, with its way back, and under it one row: at the left the way to the original and to the
+            conversation, at the right the three actions, "Deep dive" last. */}
+        {panel && (
+          <div class="panel-foot" data-testid="panel-foot">
+            <Said at="panel" />
+            {it.analysis && stateLine}
+            <div class="panel-row" role="group" aria-label={t("item.state")}>
+              {it.url ? (
+                <a class="btn quiet small plain" href={it.url} target="_blank" rel="noopener noreferrer" data-testid="open-page">
+                  {t("action.open_page")}
+                </a>
+              ) : (
+                <button class="btn quiet small plain" type="button" data-testid="read-original" onClick={showOriginal}>
+                  {t("action.read_original")}
                 </button>
-              </p>
-            )}
-            <Actions
-              itemId={id}
-              act={act}
-              was={was}
-              onSheet={() => setSheet(true)}
-              // Beside a list (a wide screen) the way to the page the item was saved from is at the left end of the row (web#284).
-              lead={
-                panel && it.url ? (
-                  <a class="btn quiet small" href={it.url} target="_blank" rel="noopener noreferrer" data-testid="open-page">
-                    {t("action.open_page")}
-                  </a>
-                ) : undefined
-              }
-            />
+              )}
+              {it.can_chat === true && (
+                <a class="btn quiet small plain panel-chat" href={`/item/${encodeURIComponent(id)}/chat`} data-testid="chat-open">
+                  {t(tight ? `${entryWord(chatted.data)}_short` : entryWord(chatted.data))}
+                </a>
+              )}
+              {it.analysis && <Actions itemId={id} act={act} was={was} onSheet={() => setSheet(true)} />}
+            </div>
           </div>
         )}
       </article>
