@@ -92,9 +92,10 @@ jobs:
       # of a few px. What is measured is printed. Red here: something took a card's room from Today's first
       # screen; ask 用户体验, do not squeeze something else.
       # Only these six. This runner sets the words narrower than our own machines do, and the trouble's row,
-      # which is two lines at these widths there, is one line here: the cases of e2e/web-282.spec.ts that say it
-      # is two lines ("360 x 600: three cards…", "390 x 844: four whole cards…") do not pass here and are not run
-      # (this change's first run). How high a block is does not turn on that: the five measure here, to the
+      # which is two lines at these widths there, is one line here: the cases of e2e/web-282.spec.ts that said it
+      # is two lines ("360 x 600: three cards…", "390 x 844: four whole cards…") did not pass here and are not run
+      # (this change's first run; since web#282 c7679023497 they say no more than two lines, and have not been
+      # tried here). How high a block is does not turn on that: the five measure here, to the
       # tenth of a px, what they measure on a Mac.
       # The sixth (web#282 c7676979305): while the assistants are in trouble the sentence that says the last save
       # is saved is not put on the page, and does not come once the trouble is over. That is the same on every
@@ -104,8 +105,7 @@ jobs:
       # (a Mac: four at 390 x 844, two at 360 x 600), and is in the pull request.
       # The same goes for the two cells web#283 holds in that case (c7676987576): the trouble's row with the
       # sentence that the last save was saved before, or that a picture was added to it. Two whole cards at
-      # 360 x 600 and four at 390 x 844 are a Mac's numbers; the 390 x 844 case says the row is two lines and is
-      # not run here.
+      # 360 x 600 and four at 390 x 844 are a Mac's numbers; the 390 x 844 case is not run here (see above).
       - name: Today's first screen on a phone, whole cards counted
         run: npx playwright test e2e/web-245.spec.ts e2e/web-282.spec.ts --project=phone -g "gate 2|360 x 600 with the digest|left unsaid"
       - name: install pages in a browser

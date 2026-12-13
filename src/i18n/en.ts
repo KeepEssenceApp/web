@@ -120,7 +120,7 @@ export const en: Record<keyof typeof zh, string> = {
   "today.last.kind.image": "image",
   "today.last.kind.file": "file",
   "today.list_n": "Newest first · {n} item{s:n}",
-  "today.line.trouble": "No assistant is working right now. Everything you save is kept, nothing is lost",
+  "today.line.trouble": "No assistant is working right now. Everything you save is kept, nothing is lost.",
   "today.line.trouble_go": "Take a look",
   "today.line.digest": "A new daily digest is out, {n} item{s:n}",
   "today.line.digest_go": "Read it",

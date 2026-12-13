@@ -118,7 +118,7 @@ export const zh = {
   "today.last.kind.image": "图片",
   "today.last.kind.file": "文件",
   "today.list_n": "新的在前 · 共 {n} 条",
-  "today.line.trouble": "现在没有助手在干活。存入的内容都收着，不会丢",
+  "today.line.trouble": "现在没有助手在干活。存入的内容都收着，不会丢。",
   "today.line.trouble_go": "去看看",
   "today.line.digest": "新的每日摘要出了，共 {n} 条",
   "today.line.digest_go": "去看",
