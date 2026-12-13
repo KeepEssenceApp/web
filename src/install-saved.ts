@@ -50,6 +50,17 @@ export function noteSavedByPage(now = new Date()) {
   keep(SAVED, "1");
 }
 /**
+ * Account's part saw that a shortcut of the account was used since the button was pressed on this phone, where the
+ * published one is given a save code: this phone has it (internal-qa#196). As with the page the shortcut opens, Today
+ * has not said so: when that was is kept, and Today says it once to someone who was waiting with it by then.
+ */
+export function noteSavedWithCode(now = new Date()) {
+  if (savedWithCode()) return;
+  keep(UNSAID, now.toISOString());
+  keep(SAVED, "1");
+  keep(WITH_CODE, "1");
+}
+/**
  * When this phone was seen to have it by the page the shortcut opens, as an ISO time, where Today has not said "saved"
  * since; null when there is nothing left to say.
  */

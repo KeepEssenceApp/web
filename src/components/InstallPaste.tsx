@@ -93,9 +93,12 @@ function PasteSteps({ link, small = false, onAdd }: { link: string | null; small
  * it says and when; what differs is that nothing on it adds the shortcut before the save code was copied on this page.
  */
 export function IPhonePaste({ link, ready, waits, late, back, close, asks }: { link: string | null; ready?: string; waits?: boolean; late?: boolean; back?: boolean; close?: ComponentChildren; asks?: boolean }) {
+  // Whether the button that adds it was pressed in the fold of a phone that has it: then the fold stays open. A press
+  // made before that was seen of this phone (the part in Account sees it for itself) does not open the fold.
   const [added, setAdded] = useState(false);
+  const has = !!ready;
   // Heard just after the browser has acted on the tap, as for the lines of the fold in `IPhone`: the card is drawn anew at a press.
-  const add = () => void window.setTimeout(() => { notePressed(); setAdded(true); });
+  const add = () => void window.setTimeout(() => { notePressed(); setAdded(has); });
   if (ready) {
     return (
       <>
