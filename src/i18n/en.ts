@@ -744,6 +744,11 @@ export const en: Record<keyof typeof zh, string> = {
   "install.several": "More than one “存入 KeepEssence” in Shortcuts? Delete them all, then install it once more so there’s just one.",
   "install.desktop": "Open {host} on your phone to install.",
   // internal-qa#196: the save code on the install page. Placeholder wording, to be set by user experience.
+  "install.safari_pitch": "It installs most smoothly in Safari. Tap the button below to carry on there. If Safari asks you to log in, do it once and you’ll be right back at this step.",
+  "install.safari_open": "Continue in Safari",
+  "install.safari_stuck": "Didn’t switch to Safari? Copy this page’s address, open Safari, and paste it into the address bar to carry on.",
+  "install.safari_copy": "Copy this page’s address",
+  "install.safari_copied": "Address copied. Open Safari and paste it into the address bar.",
   "install.code_pitch": "Tap the button below to copy your save code, then paste it once when you add the shortcut. That’s how what you save lands in your account. Just this once. After that, sharing saves right away.",
   "install.code_copy": "Copy save code",
   "install.code_busy": "Getting your save code…",

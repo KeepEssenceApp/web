@@ -730,6 +730,11 @@ export const zh = {
   "install.several": "「快捷指令」里有不止一条「存入 KeepEssence」？全部删掉，再装一次，只留一条。",
   "install.desktop": "用手机打开 {host} 安装。",
   // internal-qa#196: the save code on the install page. Placeholder wording, to be set by user experience.
+  "install.safari_pitch": "在 Safari 里装最顺。点下面的按钮换过去接着装；那边要是让你登录，登一次就回到这一步。",
+  "install.safari_open": "在 Safari 里接着装",
+  "install.safari_stuck": "没换到 Safari？复制这一页的地址，打开 Safari，粘贴到地址栏再打开，就能接着装。",
+  "install.safari_copy": "复制这一页的地址",
+  "install.safari_copied": "地址复制好了。打开 Safari，粘贴到地址栏。",
   "install.code_pitch": "点下面的按钮复制存入码，添加快捷指令时粘贴一下，存的东西才会进你的账户。只这一次，以后点分享就直接存好。",
   "install.code_copy": "复制存入码",
   "install.code_busy": "正在准备存入码…",

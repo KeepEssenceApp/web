@@ -67,7 +67,7 @@ test.describe("on an iPhone, the site says `way: paste`", () => {
     await expect(part.getByTestId("install-code-paste")).toHaveText(zh["install.code_paste_hint"]);
     // Still the page they were on (Account is under this address for a device that manages).
     expect(new URL(page.url()).pathname).toBe("/assistants/account");
-    // No word that sends them to another browser.
+    // In Safari, no word that sends them to another browser.
     await expect(part).not.toContainText("Safari");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await shot(page, "paste-2-copied");
@@ -171,6 +171,50 @@ test.describe("on an iPhone, the site says `way: paste`", () => {
     await expect(part.getByTestId("install-main")).toHaveCount(0);
     await part.getByTestId("install-code-copy").click();
     await expect(part.getByTestId("install-main")).toBeVisible();
+  });
+});
+
+const CHROME = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1";
+test.describe("on an iPhone in Chrome, the site says `way: paste`", () => {
+  test.use({ userAgent: CHROME, permissions: ["clipboard-read", "clipboard-write"] });
+  test.beforeEach(async ({ page }, info) => {
+    test.skip(info.project.name !== "phone", "a phone's screen");
+    await publishedAs(page, { way: "paste" });
+  });
+
+  test("in the place of the two steps: one sentence and a button that opens this page in Safari, with no code in the address and none made; under it the way out, the address drawn and a button that copies it", async ({ page }) => {
+    await signIn(page, "/account?install-entry=on#x");
+    const part = section(page);
+    const before = (await shortcuts(page)).length;
+    await expect(part.getByTestId("install-safari-pitch")).toHaveText(zh["install.safari_pitch"]);
+    // Nothing of the two steps, and nothing that adds the shortcut here.
+    await expect(part.getByTestId("install-code")).toHaveCount(0);
+    await expect(part.getByTestId("install-code-pitch")).toHaveCount(0);
+    await expect(part.getByTestId("install-have-it")).toHaveCount(0);
+    await expect(part.locator("a[href$='.shortcut'], a[href*='icloud.com']")).toHaveCount(0);
+    const here = new URL(page.url());
+    const open = part.getByTestId("install-safari-open");
+    await expect(open).toHaveText(zh["install.safari_open"]);
+    // This page, this step: host and path, and nothing else of the address.
+    await expect(open).toHaveAttribute("href", `x-safari-http://${here.host}/assistants/account`);
+    await expect(part.getByTestId("install-safari-stuck")).toHaveText(zh["install.safari_stuck"]);
+    await expect(part.getByTestId("install-safari-address")).toHaveText(`http://${here.host}/assistants/account`);
+    await expect(part.getByTestId("install-safari-copied")).toHaveCount(0);
+    await part.getByTestId("install-safari-copy").click();
+    await expect(part.getByTestId("install-safari-copied")).toHaveText(zh["install.safari_copied"]);
+    expect(await clipboard(page)).toBe(`http://${here.host}/assistants/account`);
+    // No device was made for a code nobody could use.
+    expect((await shortcuts(page)).length).toBe(before);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await shot(page, "paste-other-browser");
+  });
+
+  test("the card on Today, and the fold of a phone that has it: the same way to Safari, no step", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ke.install.entry", "1"));
+    await signIn(page);
+    const card = page.getByTestId("install-card");
+    await expect(card.getByTestId("install-safari-open")).toBeVisible();
+    await expect(card.getByTestId("install-code-copy")).toHaveCount(0);
   });
 });
 
