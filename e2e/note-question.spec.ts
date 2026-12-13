@@ -115,8 +115,13 @@ for (const lang of ["zh", "en"] as const) {
       );
     // At the size of the run, and at the width of a small phone (360, where a moment beside the question took the most).
     for (const width of [null, 360]) {
-      if (width) await page.setViewportSize({ width, height: 780 });
-      // Going from a wide window to a narrow one the page is laid out anew and reads its notes again.
+      if (width) {
+        await page.setViewportSize({ width, height: 780 });
+        // Going from a wide window to a narrow one the page is laid out anew and reads its notes again. The old lines
+        // stay for a moment after the window has its new size (seen on a Mac: counted as three, then gone before they
+        // were measured), so first the column beside the list, which a narrow window does not have, has to be gone.
+        await expect(page.getByTestId("panel")).toHaveCount(0);
+      }
       await expect(lines(page)).toHaveCount(3);
       const rows = await measure();
       expect(rows).toHaveLength(3);
