@@ -424,7 +424,7 @@ describe("the sentences, as they were ruled (web#283, 用户体验 12-14; core#1
     ["saved.paste_wait_plain", "再点一下旁边的「粘贴」，就存进来了。", "Tap “Paste” next to it and it’s saved."],
     // Getting started on a phone (用户体验, web#318 c7677262456, then c7679009817): the first step's sentence for a
     // phone (a wide screen's is as it was), the way "on this page" at each width, and the iPhone's at both.
-    ["start.save_body_phone", "复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，点「+」后选「写一段」；在那里点「选择文件」，还能加入图片、PDF 和文本文件。", "Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, tap “+” and choose “Write something”; “Choose files” there adds images, PDFs and text files."],
+    ["start.save_body_phone", "复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，按住「+」。", "Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, press and hold “+”."],
     ["start.way_web_body", "「今天」底部的两个按钮。手机上是每一页右下角的「+」。", "The two buttons at the bottom of Today. On a phone, the “+” at the bottom right of every page."],
     ["start.way_web_body_phone", "每一页右下角的「+」。电脑上是「今天」底部的两个按钮。", "The “+” at the bottom right of every page. On a computer, the two buttons at the bottom of Today."],
     ["start.way_iphone_body", "现在先用 Safari 打开 keepessence.app，点页面右下角的「+」。带分享菜单的 iPhone App 还不能下载。", "For now, open keepessence.app in Safari and tap “+” at the bottom right. The iPhone app with its Share menu entry is not available for download yet."],
