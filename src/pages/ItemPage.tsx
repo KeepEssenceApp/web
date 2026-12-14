@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { Actions, AnalysisFields, itemActions, type Change, type ItemActions } from "../components/Cards";
@@ -37,7 +38,7 @@ export function retentionSentence(it: ItemDetail, timeZone?: string): string {
  * wide screen the same thing sits in the panel beside the list it was opened from (`panel`),
  * and `back` is that list.
  */
-export function ItemPage({ id, back = "/", panel = false, slide = false, nav }: { id: string; back?: string; panel?: boolean; slide?: boolean; nav?: DeskNav }) {
+export function ItemPage({ id, back = "/", panel = false, slide = false, nav, above }: { id: string; back?: string; panel?: boolean; slide?: boolean; nav?: DeskNav; above?: ComponentChildren }) {
   const about = useStore(meta);
   const rules = about?.shared_rules;
   const tick = useStore(refresh);
@@ -274,6 +275,8 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav }: 
     <div class={`page reading${panel ? " beside" : ""}`} data-open-item={id} data-aside={aside ? "" : undefined}>
       {/* Beside Today's list there is always an item open, so there is nothing to close. */}
       {!desk && <Top to={back} panel={panel} slide={slide} />}
+      {/* What the list it was opened from says of it (a daily digest's sentence, web#352), over the title. */}
+      {above}
       <article class="stack">
         <header class="stack tight item-head">
           <h1 class="item-title">

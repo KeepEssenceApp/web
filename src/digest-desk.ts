@@ -101,6 +101,15 @@ export function rowsOf(d: Pick<Digest, "worth" | "rest">): Picked[] {
   return [{ part: "summary" }, ...d.worth.flatMap(item), ...d.rest.flatMap(item), { part: "question" }];
 }
 
+/**
+ * What the day's digest says of the item `id`, one of those worth a deep dive (`worth[].line`): shown over the item
+ * when its row is the open one (web#352). Null when the item is not among them or the digest has no sentence for it.
+ */
+export function worthLine(d: Pick<Digest, "worth"> | null | undefined, id: string): string | null {
+  const line = d?.worth.find((x) => x.item_id === id)?.line;
+  return typeof line === "string" && line.trim() ? line.trim() : null;
+}
+
 /** The row under the item `id`, as the rows stand now (before a mark moves the item): where the column goes after the mark. */
 export function rowAfter(rows: readonly Picked[], id: string): Picked | null {
   const at = rows.findIndex((r) => r.part === "item" && r.id === id);

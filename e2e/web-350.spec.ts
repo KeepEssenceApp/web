@@ -123,6 +123,71 @@ test.describe("web#350: the daily digest's list and what is beside it", () => {
     await expect(openRow(page)).toHaveAttribute("data-row", "question");
   });
 
+  // web#352: what the digest says of an item worth a deep dive (`worth[].line`) is over the item, above its title.
+  test("an item worth a deep dive: the digest's sentence about it is over its title, under a small heading; an item of the rest has no such block, nor has the question", async ({ page, request }) => {
+    const answered = page.waitForResponse((r) => /\/v1\/digests\/[^/?]+$/.test(new URL(r.url()).pathname) && r.request().method() === "GET" && r.ok());
+    await start(page, request, { size: [1440, 900] });
+    const digest = (await (await answered).json()) as { worth: { item_id: string; line: string }[]; rest: { item_id: string }[] };
+    expect(digest.worth.length).toBeGreaterThan(0);
+    expect(digest.rest.length).toBeGreaterThan(0);
+    const said = page.getByTestId("digest-said");
+    // The summary is open: no block.
+    await expect(beside(page)).toHaveAttribute("data-shows", "summary");
+    await expect(said).toHaveCount(0);
+    const { item_id: id, line } = digest.worth[0];
+    expect(line.trim()).not.toBe("");
+    await rows(page).locator(`a.drow[data-item="${id}"]`).click();
+    const open = page.locator(`[data-open-item="${id}"]`);
+    await expect(open.locator("h1.item-title")).toBeVisible();
+    await expect(said).toHaveCount(1);
+    await expect(said.locator("h2.label")).toHaveText("每日摘要里这样说");
+    await expect(said.locator("p")).toHaveText(line.trim());
+    // Inside the item's column, and over the title.
+    expect(await said.evaluate((el, id) => !!el.closest(`[data-open-item="${id}"]`), id)).toBe(true);
+    const block = await box(page, '[data-testid="digest-said"]');
+    const title = await box(page, `[data-open-item="${id}"] h1.item-title`);
+    expect(block.bottom).toBeLessThanOrEqual(title.top);
+    expect(block.top).toBeGreaterThanOrEqual(0);
+    await shot(page, "said-zh-1440x900");
+    // An item of the rest: the digest has no sentence for it.
+    const other = digest.rest[0].item_id;
+    await rows(page).locator(`a.drow[data-item="${other}"]`).click();
+    await expect(page.locator(`[data-open-item="${other}"] h1.item-title`)).toBeVisible();
+    await expect(said).toHaveCount(0);
+    await rows(page).locator('a.drow[data-row="question"]').click();
+    await expect(beside(page)).toHaveAttribute("data-shows", "question");
+    await expect(said).toHaveCount(0);
+    // Marked, the item is one of the rest: back on its row the block is gone, here and after a reload.
+    await rows(page).locator(`a.drow[data-item="${id}"]`).click();
+    await expect(said).toHaveCount(1);
+    await page.getByTestId("panel-foot").getByRole("button", { name: "看过了" }).click();
+    await expect(rows(page).locator(`[data-part="rest"] a.drow[data-item="${id}"]`)).toBeVisible();
+    await rows(page).locator(`a.drow[data-item="${id}"]`).click();
+    await expect(page.locator(`[data-open-item="${id}"] h1.item-title`)).toBeVisible();
+    await expect(said).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator(`[data-open-item="${id}"] h1.item-title`)).toBeVisible();
+    await expect(said).toHaveCount(0);
+  });
+
+  test("the digest's sentence in English, and at 900 wide in what slides in: under the way to close it, over the title", async ({ page, request }) => {
+    const answered = page.waitForResponse((r) => /\/v1\/digests\/[^/?]+$/.test(new URL(r.url()).pathname) && r.request().method() === "GET" && r.ok());
+    await start(page, request, { size: [900, 800], seed: { account_lang: "en" } });
+    const digest = (await (await answered).json()) as { worth: { item_id: string; line: string }[] };
+    const { item_id: id, line } = digest.worth[0];
+    await rows(page).locator(`a.drow[data-item="${id}"]`).click();
+    const said = page.getByTestId("slide").getByTestId("digest-said");
+    await expect(said.locator("h2.label")).toHaveText("From the daily digest");
+    await expect(said.locator("p")).toHaveText(line.trim());
+    await expect(page.locator(`[data-open-item="${id}"] h1.item-title`)).toBeVisible();
+    const shut = await box(page, '[data-testid="slide"] [data-testid="panel-close"]');
+    const block = await box(page, '[data-testid="slide"] [data-testid="digest-said"]');
+    const title = await box(page, `[data-open-item="${id}"] h1.item-title`);
+    expect(shut.bottom).toBeLessThanOrEqual(block.top);
+    expect(block.bottom).toBeLessThanOrEqual(title.top);
+    await shot(page, "said-en-900x800");
+  });
+
   test("a mark made beside the rows: the row goes to the rest and says the mark, and the row under it is the open one; after the last item, the question", async ({ page, request }) => {
     await start(page, request, { size: [1440, 900] });
     const items = await rows(page).locator("a.drow[data-item]").evaluateAll((all) => all.map((a) => (a as HTMLElement).dataset.item!));
