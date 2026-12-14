@@ -120,10 +120,17 @@ const fail = (status, code, message) => { throw new HttpError(status, code, mess
 
 // ---------------------------------------------------------------- helpers
 const iso = (ms) => new Date(ms).toISOString();
-const ago = (ms) => iso(Date.now() - ms);
+// What time it is for the account: the real clock, or the one `/__test/reset` was given (`now`, an ISO time; it
+// runs on from there). The day, the hour the daily digest is due at (21:00 where the user lives), how long ago
+// things were saved and when the assistants last came all read this one, so a case can stand at a named minute
+// (web#353: a case was red from 21:00 to 24:00 in Shanghai, whatever the tree). The ten-minute and download
+// clocks are not moved by it.
+let SHIFT = 0;
+const clock = () => Date.now() + SHIFT;
+const ago = (ms) => iso(clock() - ms);
 const dayOf = (ms) => new Date(ms + TZ_OFFSET_MS).toISOString().slice(0, 10);
-const today = () => dayOf(Date.now());
-const dayN = (n) => dayOf(Date.now() - n * DAY); // n days ago
+const today = () => dayOf(clock());
+const dayN = (n) => dayOf(clock() - n * DAY); // n days ago
 const rid = (p, n = 8) => `${p}_${crypto.randomBytes(n).toString("hex")}`;
 const rank = (t) => TIERS.indexOf(t);
 const hostOf = (u) => { try { return new URL(u).host.replace(/^www\./, ""); } catch { return null; } };
@@ -294,7 +301,7 @@ const assistantById = (id) => S.assistants.find((a) => a.id === id);
 const termStart = (it) => it.term_from ?? Date.parse(it.created_at);
 function daysLeft(it) {
   if (it.pinned) return null;
-  return Math.max(0, it.expiry_days - Math.floor((Date.now() - termStart(it)) / DAY));
+  return Math.max(0, it.expiry_days - Math.floor((clock() - termStart(it)) / DAY));
 }
 function itemOut(it, detail = false) {
   const o = { id: it.id, kind: it.kind, title: it.title, site: it.site, url: it.url, created_at: it.created_at, stage: it.stage, content_unavailable: it.content_unavailable, video_state: it.video_state ?? null,
@@ -366,7 +373,7 @@ function calendarOut(month) {
   }
   counts.notes = S.notes.filter((x) => dayOf(Date.parse(x.created_at)).startsWith(month)).length;
   const shift = (k) => new Date(Date.UTC(y, m - 1 + k, 1)).toISOString().slice(0, 7);
-  const floor = new Date(Date.now() + TZ_OFFSET_MS); floor.setUTCMonth(floor.getUTCMonth() - 12);
+  const floor = new Date(clock() + TZ_OFFSET_MS); floor.setUTCMonth(floor.getUTCMonth() - 12);
   return { month, today: today(), days, counts, previous_month: !S.firstMonth && shift(-1) >= floor.toISOString().slice(0, 7) ? shift(-1) : null, next_month: month < cur ? shift(1) : null };
 }
 function statusOut() {
@@ -375,12 +382,12 @@ function statusOut() {
   let reason = S.noDigestReason;
   if (reason === undefined) {
     if (S.digests.has(today())) reason = null;
-    else if (new Date(Date.now() + TZ_OFFSET_MS).getUTCHours() < 21) reason = "not_yet_time";
+    else if (new Date(clock() + TZ_OFFSET_MS).getUTCHours() < 21) reason = "not_yet_time";
     else reason = [...S.items.values()].some((i) => !i.digest_day && i.analysis) ? "waiting_for_assistant" : "nothing_analysed";
   }
   return {
     assistants: S.assistants.map((a) => ({ id: a.id, name: a.name, last_seen_at: a.last_seen_at,
-      state: a.working ? "working" : !a.last_seen_at ? "never" : Date.now() - Date.parse(a.last_seen_at) < DAY ? "recent" : "quiet" })),
+      state: a.working ? "working" : !a.last_seen_at ? "never" : clock() - Date.parse(a.last_seen_at) < DAY ? "recent" : "quiet" })),
     saved_today: S.saved.get(today()) ?? 0, waiting: waiting.length,
     oldest_waiting_deleted_on: oldest ? dayOf(Date.parse(oldest.created_at) + oldest.expiry_days * DAY) : null, no_digest_reason: reason,
   };
@@ -682,7 +689,7 @@ on("PATCH", "/v1/items/:id", "manage", (c) => {
   if (c.body.expiry_days !== undefined) {
     need(Number.isInteger(c.body.expiry_days) && c.body.expiry_days >= 1 && c.body.expiry_days <= 365); it.expiry_days = c.body.expiry_days;
     // Days chosen on a kept item give it an end date again, counted from now.
-    if (it.pinned) { it.pinned = false; it.term_from = Date.now(); }
+    if (it.pinned) { it.pinned = false; it.term_from = clock(); }
   }
   if (c.body.dispatch_to !== undefined) { const a = assistantById(c.body.dispatch_to); need(a && a.steps.includes("analysis")); it.dispatch_to = { id: a.id, name: a.name }; it.user_assistant = true; }
   // Any edit by the user protects the retention (and the assistant, when there is one) from triage.
@@ -1092,7 +1099,12 @@ on("POST", "/v1/oauth/requests/:id/decision", "manage", (c) => {
 // ---------------------------------------------------------------- test hooks
 // The account's notes are taken away, the rest as it is: beside the notes a wide screen then has nothing open (web#285).
 on("POST", "/__test/no-notes", null, () => { S.notes = []; return [200, { ok: true }]; });
-on("POST", "/__test/reset", null, (c) => { seed(c.body ?? {}); DELETED = null; return [200, { ok: true }]; });
+on("POST", "/__test/reset", null, (c) => {
+  const at = c.body?.now === undefined ? null : Date.parse(c.body.now);
+  need(at === null || Number.isFinite(at));
+  SHIFT = at === null ? 0 : at - Date.now();
+  seed(c.body ?? {}); DELETED = null; return [200, { ok: true }];
+});
 // An item with a video (#103), made or changed: `state` is its `video_state`, `recognized_text` what was recognized, `body` the author's words.
 // `stage: "analysed"` gives it an analysis. Without an `item_id` a new item is made (a Xiaohongshu note, just saved).
 on("POST", "/__test/video", null, (c) => {
