@@ -38,8 +38,22 @@ describe("the lines of an entry", () => {
     expect(lookupLines([{ ...FULL, source: "  " }])[0]).toMatchObject({ title: "keep/essence", source: "github.com" });
   });
 
-  it("an entry that is only an address: the host as the link and as the source, no other line", () => {
-    expect(lookupLines([{ url: "https://mp.weixin.qq.com/s/abc" }])).toEqual([{ url: "https://mp.weixin.qq.com/s/abc", title: "mp.weixin.qq.com", source: "mp.weixin.qq.com", reason: null, summary: null }]);
+  it("an entry that is only an address: the host is the link, and no line says it again (web#360)", () => {
+    expect(lookupLines([{ url: "https://mp.weixin.qq.com/s/abc" }])).toEqual([{ url: "https://mp.weixin.qq.com/s/abc", title: "mp.weixin.qq.com", source: null, reason: null, summary: null }]);
+  });
+
+  it("where it was found is left out when the link says the same words, whatever is around them and whatever their case (web#360)", () => {
+    // No title, and a source that is the host.
+    expect(lookupLines([{ ...FULL, title: "", source: "github.com" }])[0]).toMatchObject({ title: "github.com", source: null });
+    expect(lookupLines([{ ...FULL, title: undefined, source: "  GitHub.COM \n" }])[0]).toMatchObject({ title: "github.com", source: null });
+    // The host of an address is lower case whatever the address says.
+    expect(lookupLines([{ url: "HTTPS://Blog.Example.DEV/a", source: "Blog.Example.dev" }])[0]).toMatchObject({ title: "blog.example.dev", source: null });
+    // A title of its own that repeats the source word for word: one of the two is enough.
+    expect(lookupLines([{ ...FULL, title: " GITHUB ", source: "GitHub" }])[0]).toMatchObject({ title: "GITHUB", source: null });
+    // Anything else stays: a title with its source, a title with the host under it, a source that only holds the host.
+    expect(lookupLines([FULL])[0].source).toBe("GitHub");
+    expect(lookupLines([{ ...FULL, source: "" }])[0]).toMatchObject({ title: "keep/essence", source: "github.com" });
+    expect(lookupLines([{ ...FULL, title: "", source: "github.com 上的一个仓库" }])[0]).toMatchObject({ title: "github.com", source: "github.com 上的一个仓库" });
   });
 
   it("a kind nobody knows is an entry like any other, and null for how sure changes nothing", () => {

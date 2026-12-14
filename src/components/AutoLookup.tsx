@@ -7,7 +7,8 @@ import type { AutoLookupRules, ItemDetail } from "../types";
  * What an automatic lookup found for this item (web#358): a card of its own under the reading, never inside
  * "Original", because none of it is the post's. Always open: the title and the sentence under it are what tells the
  * user that these are not the item's content, so they are never cut and never behind a press. Each entry is four
- * lines: its title (the link), where it was found, why it is taken to be related, and how it begins. How sure the
+ * lines: its title (the link), where it was found (left out when the link says the same word, web#360), why it is
+ * taken to be related, and how it begins. How sure the
  * lookup is and what kind of thing it found are not shown. Three entries at first, and one line that shows them all
  * in place. Nothing is drawn for an item without entries, for a core without the two sentences, or when no entry
  * has an http or https address (`src/auto-lookup.ts`).
@@ -35,7 +36,7 @@ export function AutoLookup({ found, rules }: { found: ItemDetail["auto_lookup"];
             <a class="lookup-link" href={e.url} target="_blank" rel="noopener noreferrer" title={e.title}>
               <span class="title-clip">{e.title}</span>
             </a>
-            <p class="lookup-source quiet small">{e.source}</p>
+            {e.source && <p class="lookup-source quiet small">{e.source}</p>}
             {e.reason && <p class="lookup-reason" title={e.reason}>{e.reason}</p>}
             {e.summary && <p class="lookup-summary quiet" title={e.summary}>{e.summary}</p>}
           </li>
