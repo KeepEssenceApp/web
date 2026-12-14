@@ -115,6 +115,58 @@ test.describe("on an iPhone, the site says `way: paste`", () => {
     await expect(part.getByTestId("install-code-file")).toHaveCount(0);
   });
 
+  test("the late card on Today, \"can't install it?\" opened: the code copied and the button that adds pressed in the fold; the card drawn after that press has its two steps in view as they stood, the code copied and the button that adds, with where the file is, not the first step over again", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ke.install.entry", "1"));
+    await page.clock.install();
+    await signIn(page);
+    await page.evaluate(() => localStorage.setItem("ke.install.pressed", new Date().toISOString()));
+    await page.reload();
+    const card = page.getByTestId("install-card");
+    await expect(card).toHaveAttribute("data-step", "try");
+    await page.clock.runFor(70000);
+    await expect(card.getByTestId("install-late")).toHaveText(zh["install.next"]);
+    await card.locator("summary").click();
+    await expect(card.getByTestId("install-again")).toHaveText(zh["install.again"]);
+    const before = (await shortcuts(page)).length;
+    await card.getByTestId("install-code-copy").click();
+    await expect(card.getByTestId("install-code-copied")).toBeVisible();
+    const code = await clipboard(page);
+    expect(code).toMatch(/^kd_[A-Za-z0-9_-]{32,64}$/);
+    const small = card.getByTestId("install-main");
+    await expect(small).not.toHaveClass(/install-button/);
+    // Where the file is, is said once there is a file: not before the press.
+    await expect(card.getByTestId("install-code-file")).toHaveCount(0);
+
+    const [download] = await Promise.all([page.waitForEvent("download"), small.click()]);
+    expect(download.suggestedFilename()).toBe(`${NAME}.shortcut`);
+    await expect(card.getByTestId("install-late")).toHaveCount(0);
+    await expect(card).toHaveAttribute("data-step", "install");
+    await expect(card.getByTestId("install-next")).toHaveText(zh["install.next"]);
+    // The steps in view are that press's: no "copy the save code" to press over again.
+    await expect(card.getByTestId("install-code")).toHaveCount(1);
+    await expect(card.getByTestId("install-code")).toHaveAttribute("data-phase", "copied");
+    await expect(card.getByTestId("install-code-copy")).toHaveCount(0);
+    const main = card.getByTestId("install-main");
+    await expect(main).toHaveText(zh["install.code_add"]);
+    await expect(main).toHaveAttribute("href", `/ios/${NAME}.shortcut`);
+    await expect(main).toHaveClass(/install-button/);
+    await expect(card.getByTestId("install-code-file")).toHaveText(zh["install.help_tap_only"]);
+    await expect(card.getByTestId("install-code-files-app")).toHaveText(zh["install.code_files_app"].replace("{name}", NAME));
+    expect(await card.locator("[data-testid=install-code] p").evaluateAll((ps) => ps.map((p) => (p as HTMLElement).dataset.testid))).toEqual(["install-code-copied", "install-code-file", "install-code-files-app", "install-code-paste"]);
+    // The fold under them is a new one, shut, and installing again is no longer a line of it.
+    await expect(card.getByTestId("install-help")).not.toHaveAttribute("open", "");
+    await expect(card.getByTestId("install-again")).toHaveCount(0);
+    expect(await clipboard(page)).toBe(code);
+    expect(await page.content()).not.toContain(code);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/paste-late-fold-pressed.png`, fullPage: true });
+    // Copied again from there: the same code, and no further device.
+    await page.evaluate(() => navigator.clipboard.writeText("something else"));
+    await card.getByTestId("install-code-again").click();
+    await expect.poll(() => clipboard(page)).toBe(code);
+    expect((await shortcuts(page)).length).toBe(before + 1);
+  });
+
   test("not signed in: they sign in on that page and are at the same step, at the same address", async ({ page }) => {
     await page.goto("/account");
     await expect(page.locator('input[type="email"]')).toBeVisible();

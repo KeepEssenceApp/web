@@ -5,7 +5,7 @@
 // The way to hand it the code again is one small button, "Connect", which copies the code and runs the shortcut by its
 // name. What is drawn before any press is in `install-connect-view.spec.ts`. The sentences are read from the
 // dictionary and not typed again here. Synthetic data only.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { FAKE, credentialOf, publishedAs, reset, signIn } from "./helpers";
 import { zh } from "../src/i18n/zh";
 
@@ -226,6 +226,139 @@ test.describe("on an iPhone, the site says `way: connect`", () => {
       "install-code-files-app",
     ]);
     await shot(page, "connect-2-card-added", card);
+  });
+
+  // The card's small steps inside "can't install it?", once a minute went by with nothing seen. A press there starts
+  // over, as any press of the button that adds does: the card is drawn anew with its steps in view, and those are the
+  // steps of a button that was pressed, not of one nobody pressed (internal-qa#196 c7691524203, point 4).
+  const pressedSteps = ["install-code-file", "install-connect-next", "install-asks", "install-connect-again", "install-code-files-app"];
+  const stepsOf = (card: Locator) => card.locator("[data-testid=install-code] p").evaluateAll((ps) => ps.map((p) => (p as HTMLElement).dataset.testid));
+  /** The card after a press in its fold: the link that downloads, large, and under it where the file is and the rest, once each. */
+  const pressedLook = async (card: Locator) => {
+    await expect(card.getByTestId("install-late")).toHaveCount(0);
+    await expect(card.getByTestId("install-code")).toHaveAttribute("data-phase", "copied");
+    await expect(card.getByTestId("install-code")).toHaveCount(1);
+    const main = card.getByTestId("install-main");
+    await expect(main).toHaveText(zh["install.code_add"]);
+    await expect(main).toHaveAttribute("href", `/ios/${NAME}.shortcut`);
+    await expect(main).toHaveClass(/install-button/);
+    await expect(card.getByTestId("install-connect-add")).toHaveCount(0);
+    await expect(card.getByTestId("install-code-file")).toHaveText(zh["install.connect_file"]);
+    await expect(card.getByTestId("install-code-files-app")).toHaveText(zh["install.code_files_app"].replace("{name}", NAME));
+    expect(await stepsOf(card)).toEqual(pressedSteps);
+    await expect(card.getByTestId("install-asks")).toHaveCount(1);
+    await expect(card.getByTestId("install-next")).toHaveText(zh["install.connect_waits"]);
+    await expect(card.getByTestId("install-connect-lead")).toHaveText(zh["install.connect_stuck"]);
+    await expect(card.getByTestId("install-connect-run")).toHaveCount(1);
+    // The fold under them is a new one, shut, and installing again is no longer a line of it.
+    await expect(card.getByTestId("install-help")).not.toHaveAttribute("open", "");
+    await expect(card.getByTestId("install-again")).toHaveCount(0);
+  };
+
+  test("the late card on Today, pressed on a page since left: \"can't install it?\" opened and the button that adds pressed in it; the file comes down, the code is on the clipboard, and the card drawn after it is the one whose button was pressed, with where the file is", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ke.install.entry", "1"));
+    await page.clock.install();
+    await signIn(page);
+    await page.evaluate(() => localStorage.setItem("ke.install.pressed", new Date().toISOString()));
+    await page.reload();
+    const card = page.getByTestId("install-card");
+    await expect(card.getByTestId("install-next")).toBeVisible();
+    await page.clock.runFor(70000);
+    await expect(card.getByTestId("install-late")).toHaveText(zh["install.connect_waits"]);
+    // In the fold: the line that says whom it is for, and the small button that adds. Shut until asked for.
+    const add = card.getByTestId("install-connect-add");
+    await expect(add).toBeHidden();
+    await card.locator("summary").click();
+    await expect(card.getByTestId("install-again")).toHaveText(zh["install.again"]);
+    await expect(add).toHaveText(zh["install.code_add"]);
+    await expect(add).not.toHaveClass(/install-button/);
+    await expect(card.getByTestId("install-main")).toHaveCount(0);
+    await expect(card.getByTestId("install-code-file")).toHaveCount(0);
+    const before = (await shortcuts(page)).length;
+    await page.evaluate(() => navigator.clipboard.writeText("what was there"));
+    await shot(page, "connect-late-fold-open", card);
+
+    const [download] = await Promise.all([page.waitForEvent("download"), add.click()]);
+    expect(download.suggestedFilename()).toBe(`${NAME}.shortcut`);
+    const code = await clipboard(page);
+    expect(code).toMatch(CODE);
+    expect((await shortcuts(page)).length).toBe(before + 1);
+    await pressedLook(card);
+    await expect(card.locator(".install-title")).toHaveText(zh["install.wait_title"]);
+    expect(await page.content()).not.toContain(code);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await shot(page, "connect-late-fold-pressed", card);
+
+    // It stays so: the page comes to the front again, and a few seconds go by.
+    await page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await page.clock.runFor(5000);
+    await pressedLook(card);
+    // The link pressed again: the file once more, the same code, no further device.
+    await Promise.all([page.waitForEvent("download"), card.getByTestId("install-main").click()]);
+    expect(await clipboard(page)).toBe(code);
+    expect((await shortcuts(page)).length).toBe(before + 1);
+    await pressedLook(card);
+  });
+
+  test("the same, on the page the first press was made on: the fold's button is one that hands the code over again (something else was copied since), not a link that only downloads; then the card whose button was pressed", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ke.install.entry", "1"));
+    await page.clock.install();
+    await signIn(page);
+    const card = page.getByTestId("install-card");
+    await Promise.all([page.waitForEvent("download"), card.getByTestId("install-connect-add").click()]);
+    const code = await clipboard(page);
+    expect(code).toMatch(CODE);
+    await expect(card.getByTestId("install-code-file")).toBeVisible();
+    const before = (await shortcuts(page)).length;
+    // Away to the Shortcuts app, where the shortcut emptied the clipboard or something else was copied; then back.
+    await page.evaluate(() => navigator.clipboard.writeText("something else"));
+    await page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await page.clock.runFor(70000);
+    await expect(card.getByTestId("install-late")).toHaveText(zh["install.connect_waits"]);
+    await card.locator("summary").click();
+    // Not the link of the card before it: a press here is to put the code on the clipboard first.
+    await expect(card.getByTestId("install-main")).toHaveCount(0);
+    await expect(card.getByTestId("install-code")).toHaveAttribute("data-phase", "idle");
+    await expect(card.getByTestId("install-code-file")).toHaveCount(0);
+    const add = card.getByTestId("install-connect-add");
+    await expect(add).toBeVisible();
+    await Promise.all([page.waitForEvent("download"), add.click()]);
+    expect(await clipboard(page)).toBe(code);
+    expect((await shortcuts(page)).length).toBe(before);
+    await pressedLook(card);
+  });
+
+  test("the late card where the core refuses the press in the fold: the card stays the late one, with the core's sentence in the fold and the same button; pressed again, it goes through and the card is the pressed one", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ke.install.entry", "1"));
+    await page.clock.install();
+    await signIn(page);
+    await page.evaluate(() => localStorage.setItem("ke.install.pressed", new Date().toISOString()));
+    await page.reload();
+    const card = page.getByTestId("install-card");
+    await expect(card.getByTestId("install-next")).toBeVisible();
+    await page.clock.runFor(70000);
+    await expect(card.getByTestId("install-late")).toBeVisible();
+    await card.locator("summary").click();
+    let refuse = true;
+    await page.route("**/v1/device-codes/*/approve", (route) =>
+      refuse ? route.fulfill({ status: 429, json: { error: { code: "rate_limited", message: "操作太频繁，请稍后再试。" } } }) : route.continue(),
+    );
+    let downloads = 0;
+    page.on("download", () => downloads++);
+    await page.evaluate(() => navigator.clipboard.writeText("what was there"));
+    const add = card.getByTestId("install-connect-add");
+    await add.click();
+    await expect(card.getByTestId("install-code-failed")).toHaveText("操作太频繁，请稍后再试。");
+    await expect(card.getByTestId("install-late")).toBeVisible();
+    await expect(card.getByTestId("install-help")).toHaveAttribute("open", "");
+    await expect(add).toBeEnabled();
+    await expect(card.getByTestId("install-main")).toHaveCount(0);
+    expect(downloads).toBe(0);
+    expect(await clipboard(page)).toBe("what was there");
+    refuse = false;
+    await Promise.all([page.waitForEvent("download"), add.click()]);
+    expect(await clipboard(page)).toMatch(CODE);
+    await pressedLook(card);
   });
 
   test("a phone that has it, told by the shortcut that it is not connected: \"Connect\" in the fold makes a code (this page holds none), copies it, and only then opens the address that runs the shortcut", async ({ page }) => {

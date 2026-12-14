@@ -70,6 +70,10 @@ function ToSafari({ small = false }: { small?: boolean }) {
   );
 }
 
+/** Where the steps stand: nothing pressed; the code asked for; the code here, and one more press needed to copy it; the code on the clipboard. */
+type Phase = "idle" | "busy" | "held" | "copied";
+interface StepsProps { link: string | null; small?: boolean; added?: boolean; begun?: boolean; onAdd: () => void }
+
 /**
  * Installing where the published shortcut is given a save code when it is added (`way` "paste", internal-qa#196): two
  * steps on this page, in this browser. First one button, "copy the save code": the page makes a device of the account
@@ -84,10 +88,14 @@ function ToSafari({ small = false }: { small?: boolean }) {
  * the press leaves the owner on this page with a file somewhere: the page then says, above the line about pasting,
  * where the file is and what to tap, and where it is when there is no download arrow (the Files app). Not before the
  * press, and not where the button opens Apple's share link: that one goes to Shortcuts by itself.
+ *
+ * `begun`: these steps are drawn for the first time on a card whose button that adds was pressed a moment ago, in its
+ * fold (at that press the late card gives way to the card with its steps in view). They are the steps of that press:
+ * the code is on the clipboard and the file on its way, so they begin where pressed ones stand, and say where the file
+ * is. Looked at only when they are first drawn.
  */
-function PasteSteps({ link, small = false, added = false, onAdd }: { link: string | null; small?: boolean; added?: boolean; onAdd: () => void }) {
-  type Phase = "idle" | "busy" | "held" | "copied";
-  const [phase, setPhase] = useState<Phase>("idle");
+function PasteSteps({ link, small = false, added = false, begun = false, onAdd }: StepsProps) {
+  const [phase, setPhase] = useState<Phase>(begun ? "copied" : "idle");
   const [failed, setFailed] = useState<string | null>(null);
   // Before the first step, and before a device that cannot hand out a code is told so: Safari may be signed in as another.
   if (elsewhere()) return <ToSafari small={small} />;
@@ -239,11 +247,10 @@ const ConnectAsks = () => <p class="small" data-testid="install-asks" data-way="
  * not begin, there is no download arrow. The last of those, the shortcut did not say that it is connected, is the way
  * to hand it the code again (`Reconnect`), drawn once by the part these steps are in, right under them.
  *
- * `small`, `added`: as for `PasteSteps`.
+ * `small`, `added`, `begun`: as for `PasteSteps`.
  */
-function ConnectSteps({ link, small = false, added = false, onAdd }: { link: string | null; small?: boolean; added?: boolean; onAdd: () => void }) {
-  type Phase = "idle" | "busy" | "held" | "copied";
-  const [phase, setPhase] = useState<Phase>("idle");
+function ConnectSteps({ link, small = false, added = false, begun = false, onAdd }: StepsProps) {
+  const [phase, setPhase] = useState<Phase>(begun ? "copied" : "idle");
   const [failed, setFailed] = useState<string | null>(null);
   if (elsewhere()) return <ToSafari small={small} />;
   if (!canManage()) return <p class="small" data-testid="install-code-no-manage">{t("install.connect_no_manage")}</p>;
@@ -323,7 +330,9 @@ export function IPhonePaste({ link, connect = false, ready, waits, late, back, c
   const [again, setAgain] = useState(false);
   const has = !!ready;
   // Heard just after the browser has acted on the tap, as for the lines of the fold in `IPhone`: the card is drawn anew at a press.
-  const add = () => void window.setTimeout(() => { notePressed(); setAdded(true); setAgain(has); });
+  // That it was pressed is set before the press is told: the late card gives way at once, and the steps that come into
+  // view then are to find it set (`begun`).
+  const add = () => void window.setTimeout(() => { setAdded(true); setAgain(has); notePressed(); });
   if (ready) {
     return (
       <>
@@ -347,6 +356,7 @@ export function IPhonePaste({ link, connect = false, ready, waits, late, back, c
         {!connect && <HaveIt />}
         <Help key="late" close={close}>
           <p class="small" data-testid="install-again">{t("install.again")}</p>
+          {/* Not `begun`, whatever was pressed before this card: a minute or more went by, and a press here is to put the code on the clipboard again. */}
           <Steps link={link} small added={added} onAdd={add} />
         </Help>
       </>
@@ -364,7 +374,8 @@ export function IPhonePaste({ link, connect = false, ready, waits, late, back, c
       ) : (
         <p class="install-pitch" data-testid="install-code-pitch">{t("install.code_pitch")}</p>
       )}
-      <Steps link={link} added={added} onAdd={add} />
+      {/* Pressed in the late card's fold, which this card is drawn in the place of: these steps are that press's (`begun`). */}
+      <Steps link={link} added={added} begun={added} onAdd={add} />
       {connect && <Reconnect lead={added || waits ? "install.connect_stuck" : "install.connect_broken"} />}
       {!waits && <HaveIt />}
       {/* Once the button that adds was pressed here, the steps say it, among what is done next. */}
