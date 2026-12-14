@@ -1224,6 +1224,24 @@ button.item-picture[aria-busy="true"] { opacity: 0.6; }
    once it has arrived. Until then, and for one that does not reach the limit, the frame is the whole line. */
 .item-pictures.one button.item-picture { aspect-ratio: auto; width: min(100%, calc((70vh - 2px) * var(--shape, 1000) + 2px)); }
 .item-pictures.one .item-picture > img { height: auto; max-height: 70vh; object-fit: contain; }
+/* What an automatic lookup found (web#358): a card with the border of "Original", always open. Its entries stand one
+   under the other at every width, a thin line between them, and none has the bar at the left that the original's
+   words have. The title is the link, two lines at most, and on a phone never lower than a finger needs; then where it was found,
+   why it is related (two lines), how it begins (two lines, three from 761 px). */
+.lookup { min-width: 0; padding: 16px 22px; border: 1px solid var(--ke-line); border-radius: var(--ke-radius-card); background: var(--ke-card); }
+.lookup > .label { margin-bottom: 4px; }
+.lookup-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; }
+.lookup-list > li { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 2px 0 12px; border-top: 1px solid var(--ke-line); }
+.lookup-list > li:first-child { border-top: 0; }
+.lookup-list > li:last-child { padding-bottom: 0; }
+.lookup-link { display: flex; align-items: center; padding: 6px 0 2px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--ke-text-3); text-underline-offset: 3px; }
+.lookup-link:hover { text-decoration-color: currentColor; }
+.lookup-source { overflow-wrap: anywhere; line-height: var(--ke-lh-secondary); }
+.lookup-reason, .lookup-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.lookup-summary { font-size: var(--ke-size-secondary); line-height: var(--ke-lh-secondary); }
+.lookup-all { min-height: var(--ke-control-height); margin-top: 4px; }
+@media (min-width: 761px) { .lookup-summary { -webkit-line-clamp: 3; line-clamp: 3; } }
+@media (max-width: 760px), (pointer: coarse) { .lookup-link { min-height: var(--ke-control-height); padding: 0; } }
 /* The notes of an item, on the item: what tells the note apart on the whole width, its moment on a line of its own under it
    (as on the Notes page); the whole of it opens the note. */
 .item-notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }

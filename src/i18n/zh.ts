@@ -181,6 +181,7 @@ export const zh = {
   "item.analysis": "解读",
   "item.notes": "这一条的笔记",
   "item.notes_all": "看全部 {n} 篇",
+  "item.lookup_all": "看全部 {n} 项",
   "item.not_analysed": "还没解读。",
   "item.analysed_by": "交给哪个助手",
   "item.kept_for": "保留多久",

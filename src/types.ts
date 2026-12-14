@@ -20,6 +20,22 @@ export interface VideoRules {
 }
 export type VideoState = "reading" | "recognized" | "no_speech" | "too_long" | "unavailable";
 
+/** What goes with an item's `auto_lookup`: the title of the block and the sentence under it. */
+export interface AutoLookupRules {
+  label: LangText;
+  note: LangText;
+}
+/** One entry an automatic lookup found. Only `url` is always there. `kind` and `confidence` are never shown. */
+export interface AutoLookupEntry {
+  url: string;
+  kind?: string;
+  title?: string;
+  source?: string;
+  reason?: string;
+  confidence?: number | null;
+  summary?: string;
+}
+
 export interface SharedRules {
   secret_like: { max_length_checked: number; patterns: { name: string; regex: string; flags?: string }[] };
   save_messages: Record<string, LangText>;
@@ -27,6 +43,8 @@ export interface SharedRules {
   content_unavailable: LangText;
   /** What an item says about its video (#103). Absent from a core that does not read videos. */
   video?: VideoRules;
+  /** The words for what an automatic lookup found (web#358). Absent from an older core: the block is then not shown at all. */
+  auto_lookup?: AutoLookupRules;
   notifications: Record<string, LangText>;
   opening_line: LangText;
 }
@@ -95,6 +113,8 @@ export interface ItemDetail extends Item {
   body?: string | null;
   /** What was recognized from the sound of the video. Not the author's words, and it may hold mistakes: shown apart from `body`, with the note. */
   recognized_text?: string | null;
+  /** What an automatic lookup found for a post that says little about itself. Not the item's content: shown apart from `body` and `recognized_text`. */
+  auto_lookup?: { items: AutoLookupEntry[] } | null;
   asset_id?: string | null;
   tags?: string[];
   expiry_days?: number | null;

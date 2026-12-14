@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
+import { AutoLookup } from "../components/AutoLookup";
 import { Actions, AnalysisFields, itemActions, type Change, type ItemActions } from "../components/Cards";
 import { DeepDive } from "../components/DeepDive";
 import { ItemPictures } from "../components/ItemPictures";
@@ -354,6 +355,10 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
           {/* A video that was not read is said once, beside the reading (#103). */}
           {videoLine && <p class="quiet small" data-testid="video-state">{videoLine}</p>}
         </section>
+
+        {/* What an automatic lookup found (web#358): under the reading and above the way into the conversation, a card of its
+            own, and never inside "Original": it is not the post's. Shown whether or not the item has a reading. */}
+        <AutoLookup found={it.auto_lookup} rules={rules?.auto_lookup} />
 
         {/* The conversation about this item, under its reading: it opens on its own full screen and is found again there. Only
             when the core says the conversation is on (`can_chat` true; false or absent: no way in, and nothing in its place). */}

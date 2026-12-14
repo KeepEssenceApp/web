@@ -74,6 +74,11 @@ const SHARED_RULES = {
     recognized_text_label: { zh: "识别出来的文字", en: "Recognized text" },
     recognized_text_note: { zh: "从视频的声音识别出来的，可能有错字。", en: "Recognized from the video's sound. It may contain mistakes." },
   },
+  auto_lookup: {
+    label: { zh: "自动查找，不是视频内容", en: "Found automatically, not from the video" },
+    note: { zh: "根据这条帖子上的文字、作者和话题自动找到的。不是视频里说的，也不是帖子里写的，可能找错。", en: "Found automatically from this post's caption, author and topics. Not what the video says, and not written in the post. It may be wrong." },
+    point_prefix: { zh: "自动查找（不是视频内容）：", en: "Found automatically (not from the video): " },
+  },
   notifications: {
     one_analysis: { zh: "「{title}」的解读好了，可以看判定。", en: "The analysis of “{title}” is ready. You can see the verdict." },
     one_deep_read: { zh: "「{title}」的精读好了，可以去深挖队列看精读。", en: "The deep read of “{title}” is ready. See it in the deep-dive queue." },
@@ -314,7 +319,8 @@ function itemOut(it, detail = false) {
   // A kept item has no end date, so no expiry tag is listed for it.
   if ((it.stage !== "saved" || it.user_set) && !it.pinned) tags.push(`expiry:${it.expiry_days}`);
   tags.push(`source:${it.source}`);
-  return { ...o, body: it.body, recognized_text: it.recognized_text ?? null, asset_id: it.asset_id, clip_text: it.clip_text ?? null, tags, expiry_days: it.pinned ? null : it.expiry_days,
+  // What an automatic lookup found: only in the detail, and absent when there is none (the contract's `AutoLookup`).
+  return { ...o, body: it.body, recognized_text: it.recognized_text ?? null, asset_id: it.asset_id, clip_text: it.clip_text ?? null, ...(it.auto_lookup ? { auto_lookup: it.auto_lookup } : {}), tags, expiry_days: it.pinned ? null : it.expiry_days,
     expires_at: it.pinned ? null : iso(termStart(it) + it.expiry_days * DAY),
     // Whether the conversation is on in this core, and nothing about this very item (that is `unavailable` of its conversation).
     ...(S.noCanChat ? {} : { can_chat: S.askPerDay > 0 }) };
@@ -472,7 +478,11 @@ function pendingCode(code) {
   return rec;
 }
 
-on("GET", "/v1/meta", null, () => [200, { contract_version: "1.0.0", limits: LIMITS, shared_rules: SHARED_RULES }]);
+// An older core has no `auto_lookup` in its shared rules (`/__test/auto-lookup` with `rules: false`).
+on("GET", "/v1/meta", null, () => {
+  const { auto_lookup, ...older } = SHARED_RULES;
+  return [200, { contract_version: "1.0.0", limits: LIMITS, shared_rules: S.noLookupRules ? older : SHARED_RULES }];
+});
 
 on("POST", "/v1/auth/email-codes", null, (c) => {
   need(typeof c.body.email === "string" && /^\S+@\S+\.\S+$/.test(c.body.email));
@@ -1126,6 +1136,20 @@ on("POST", "/__test/video", null, (c) => {
 });
 // Today's daily digest is written (#44): everything that was not in a digest goes into it, so Today's list is empty and
 // the calendar says today has a digest. As the core does when the digest is built.
+// What an automatic lookup found for an item (web#358): `items` are given as they are, so a case can hand over an entry no
+// core would (an address that is not http or https); `items: null` takes the field away. `rules: false` makes this an
+// older core, whose shared rules have no `auto_lookup`; `rules: true` puts them back.
+on("POST", "/__test/auto-lookup", null, (c) => {
+  const b = c.body ?? {};
+  if ("rules" in b) S.noLookupRules = b.rules === false;
+  if (b.item_id) {
+    const it = getItem(b.item_id);
+    need(it);
+    if (Array.isArray(b.items)) it.auto_lookup = { items: b.items };
+    else delete it.auto_lookup;
+  }
+  return [200, { ok: true }];
+});
 on("POST", "/__test/digest-today", null, () => {
   const day = today(), a = S.assistants[0];
   const ids = [...S.items.values()].filter((i) => !i.digest_day).map((i) => { i.digest_day = day; return i.id; });
