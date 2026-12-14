@@ -22,6 +22,7 @@ import {
   cardClosed,
   closeCard,
   dayOf,
+  givenCode,
   hasPublished,
   noteSavedWithCode,
   published,
@@ -114,7 +115,7 @@ function useFirstSave(on: boolean, since: () => string | null = waitingSince, ag
         // Where the published shortcut is given a save code: whether a shortcut of the account did this. One that
         // saves through the web page is no device, so an item that came in by an older one is not taken for the new.
         let withCode = false;
-        if ((await published()).way === "paste" && canManage()) {
+        if (givenCode((await published()).way) && canManage()) {
           withCode = codeShortcutUsed(devices ?? (await api.devices()).devices, codeDevices(session.get().user?.id ?? ""), at);
           if (!alive) return;
         }
@@ -356,7 +357,7 @@ function IPhone({ link, way, ready, waits, late, back, close, asks }: { link: st
   const label = t("install.button");
   const [downloaded, setDownloaded] = useState(false);
   // Given a save code when it is added: its own part, above. (After the hooks: `way` arrives with the site's answer.)
-  if (way === "paste") return <IPhonePaste link={link} ready={ready} waits={waits} late={late} back={back} close={close} asks={asks} />;
+  if (givenCode(way)) return <IPhonePaste link={link} connect={way === "connect"} ready={ready} waits={waits} late={late} back={back} close={close} asks={asks} />;
   // When the button was pressed is kept on this device: what comes in after it is the first save.
   const press = () => notePressed();
   const download = () => {
@@ -510,10 +511,12 @@ function Done({ found, onOk }: { found: Found<Item>; onOk: () => void }) {
 /**
  * The card's heading: what it is for, in view; to someone who has just pressed the install button
  * and is still here (`waits`), what to do once it is installed; to someone who pressed it, came
- * back and saw a minute pass (`late`), what comes next.
+ * back and saw a minute pass (`late`), what comes next. `connect`: where the shortcut takes its save
+ * code by its own first run, what comes next is that run, before any save, and the late heading says
+ * so, as the sentence under it does.
  */
-const Title = ({ late = false, waits = false }: { late?: boolean; waits?: boolean }) => (
-  <h2 class="install-title">{t(late ? "install.late_title" : waits ? "install.wait_title" : "install.card_title")}</h2>
+const Title = ({ late = false, waits = false, connect = false }: { late?: boolean; waits?: boolean; connect?: boolean }) => (
+  <h2 class="install-title">{t(late ? (connect ? "install.connect_late_title" : "install.late_title") : waits ? "install.wait_title" : "install.card_title")}</h2>
 );
 
 /**
@@ -521,7 +524,10 @@ const Title = ({ late = false, waits = false }: { late?: boolean; waits?: boolea
  * large button that saves a first item for them, so that they need not find the Share menu to see
  * it work. Under it, the way back to the first step. After a minute with nothing seen it gives way
  * to the card that says to share something from any app. Not drawn where the published shortcut
- * saves through the web page (`way` "web"): the card there stays at its first step.
+ * saves through the web page (`way` "web"): the card there stays at its first step. Nor where it
+ * takes its save code by its own first run (`way` "connect"): until that run the shortcut saves
+ * nothing, the page cannot see whether it was made, and a save begun from here would only be told
+ * that it is not connected; the card there stays at what to tap next, with the way to connect.
  */
 function TryFirst({ onBack }: { onBack: () => void }) {
   const [shared, setShared] = useState(false);
@@ -675,6 +681,8 @@ export function InstallCard() {
   // Where the published shortcut saves through the web page there is no second step: its button runs a shortcut by the
   // name it was published under, and the one on this phone may be under another (a second download gets a number).
   const web = site?.way === "web";
+  // Where it takes its save code by its own first run, there is no second step either: connecting comes first.
+  const connect = site?.way === "connect";
   // "Not installed yet?" was pressed: the first step again, until the install button is pressed anew.
   const [first, setFirst] = useState(false);
   useEffect(() => pressed.subscribe(() => setFirst(false)), []);
@@ -691,13 +699,13 @@ export function InstallCard() {
   // Which button it is waits for the site's answer (not for the account's devices), so that it does not show and then change.
   if (link === undefined) return null;
   // Pressed the install button and came back: the second step. Back from it by "not installed yet?", the card is where it was (web#236).
-  if (iphone && came && !late && !first && !web && waitingSince()) return <TryFirst onBack={() => { keepInPlace(); setFirst(true); }} />;
+  if (iphone && came && !late && !first && !web && !connect && waitingSince()) return <TryFirst onBack={() => { keepInPlace(); setFirst(true); }} />;
   const isLate = iphone && late && !first;
   // Pressed the install button and still here: the sentence is what to do next, and the heading says when.
   const waits = iphone && !!pressedAt() && !first;
   return (
     <section class="card install-card stack tight" data-testid="install-card" data-platform={where} data-step="install">
-      <Title late={isLate} waits={waits} />
+      <Title late={isLate} waits={waits} connect={connect} />
       {where === "iphone" ? <IPhone link={link} way={site!.way} waits={waits} late={isLate} back={iphone && first} close={<Close late={isLate} />} /> : <Android close={<Close />} />}
     </section>
   );
@@ -729,7 +737,7 @@ export function InstallSection({ heading = "h2" }: { heading?: "h2" | "h3" }) {
   // the shortcut is gone by, as before. Drawn anew at a press.
   useStore(pressed);
   const user = useStore(session).user?.id ?? "";
-  const looks = where === "iphone" && out && site?.way === "paste" && !here;
+  const looks = where === "iphone" && out && !!site && givenCode(site.way) && !here;
   const mine = looks ? codeDevices(user) : [];
   const press = looks ? pressedAt() : null;
   const asks = mine.length > 0 || !!press;

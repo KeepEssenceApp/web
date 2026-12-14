@@ -58,9 +58,10 @@ jobs:
           tar -xzOf keepessence-web-v99.0.0.tar.gz version.json | grep -qxF "{\"name\":\"keepessence-web\",\"version\":\"99.0.0\",\"commit\":\"$(git rev-parse HEAD)\"}"
           if node dev/release-tarball.mjs --check keepessence-web-v99.0.0.tar.gz 99.0.1; then echo "a package of 99.0.0 passed as 99.0.1"; exit 1; fi
 
-  # The install pages in a browser: e2e/install.spec.ts, install-entry.spec.ts and install-paste.spec.ts, on the
-  # desktop and the phone sizes, against the in-memory stand-in of the core (dev/fake-core.mjs; Playwright builds
-  # the app and starts it). Only these three, not the whole of e2e/. A change that goes in on green checks alone
+  # The install pages in a browser: e2e/install.spec.ts, install-entry.spec.ts, install-paste.spec.ts and the two
+  # of the shortcut that takes its save code by itself (install-connect.spec.ts, install-connect-view.spec.ts;
+  # internal-qa#196), on the desktop and the phone sizes, against the in-memory stand-in of the core
+  # (dev/fake-core.mjs; Playwright builds the app and starts it). Only these, not the whole of e2e/. A change that goes in on green checks alone
   # is looked at by nobody before it is merged, so these are the look: web#292 and web#296 were each green and
   # together took a line off the install page, and nothing here ran to say so (web#305).
   # The browser is Playwright's own headless Chromium, the one the cases are written and run against on our own
@@ -120,7 +121,7 @@ jobs:
       - name: the desktop's two columns, three lines measured
         run: npx playwright test e2e/web-285-gates.spec.ts e2e/web-285-stage3.spec.ts --project=desktop
       - name: install pages in a browser
-        run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts
+        run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts e2e/install-connect.spec.ts e2e/install-connect-view.spec.ts
       # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names
       # it, and a file that names it is left out of every run on a Mac (playwright.config.ts): without this step no
       # run a developer makes by default would take it. Each case puts a stand-in in the clipboard's place first.

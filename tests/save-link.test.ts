@@ -666,12 +666,12 @@ describe("save by link: a save the shortcut handed over says this phone has it",
     // Saved by the older one, through the page it opens.
     noteSavedByPage();
     expect([savedOnce(), savedWithCode()]).toEqual([true, false]);
-    expect([hasPublished("web"), hasPublished("device"), hasPublished("paste")]).toEqual([true, true, false]);
+    expect([hasPublished("web"), hasPublished("device"), hasPublished("paste"), hasPublished("connect")]).toEqual([true, true, false, false]);
     // Today sees an item come in that no shortcut of the account brought: still the older one.
     noteSaved();
     expect(hasPublished("paste")).toBe(false);
     noteSaved(true);
-    expect([hasPublished("web"), hasPublished("paste")]).toEqual([true, true]);
+    expect([hasPublished("web"), hasPublished("paste"), hasPublished("connect")]).toEqual([true, true, true]);
     // Seen once, it stays seen.
     noteSaved();
     expect(hasPublished("paste")).toBe(true);
