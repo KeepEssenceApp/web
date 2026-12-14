@@ -72,7 +72,7 @@ test("QA #44: items and status finish first, the calendar is still pending, then
   expect(texts.some((x) => x.startsWith("today-empty-pending"))).toBe(true);
 });
 
-test("QA #44: a calendar that answered and says no digest: 'nothing saved today yet' is shown, and only after the answer", async ({ page, request, isMobile }) => {
+test("QA #44: a calendar that answered and says no digest: 'nothing saved today yet' is shown, and only after the answer", async ({ page, request }) => {
   await signIn(page);
   await emptyTodayList(page, request);
   // The day's count is not lowered by deleting, and with saves counted today the sentence is another one (web#66):
@@ -87,12 +87,8 @@ test("QA #44: a calendar that answered and says no digest: 'nothing saved today 
   await expect(page.getByTestId("today-empty-pending")).toBeVisible();
   await expect(page.getByTestId("today-empty")).toHaveCount(0);
   calendar.release();
-  // A wide screen names the two controls at the foot of Today. A phone has neither (web#283) and names the bottom row's "+".
-  await expect(page.getByTestId("today-empty")).toHaveText(
-    isMobile
-      ? /今天还没存东西。复制一个链接或一段话，再点下面的「\+」，就存进来了。|Nothing saved today yet\. Copy a link or some text, then tap “\+” below/
-      : /今天还没有存入。点底部的「从剪贴板存入」，或点旁边的圆形按钮输入。|Nothing saved today yet\. Press “Save from clipboard”/,
-  );
+  // The sentence names the "+" of the row at the foot: a phone since web#283, every width since web#285.
+  await expect(page.getByTestId("today-empty")).toHaveText(/今天还没存东西。复制一个链接或一段话，再点下面的「\+」，就存进来了。|Nothing saved today yet\. Copy a link or some text, then tap “\+” below/);
   await expect(page.getByTestId("today-empty-pending")).toHaveCount(0);
   await expect(page.getByTestId("today-empty-unknown")).toHaveCount(0);
   // The sentence came once the calendar had answered, not before.

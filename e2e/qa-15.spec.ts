@@ -44,7 +44,7 @@ test("QA #15: pressing a day to come does nothing; the day under the pointer is 
   expect((await page.getByTestId("day-panel").getAttribute("data-day"))! <= now().toISOString().slice(0, 10)).toBe(true);
 });
 
-test("QA #15: the month beside Notes and the faint month on Today draw every day too (a phone's notes have no month), and the four entries are as they were", async ({ page, isMobile }) => {
+test("QA #15: the month beside Notes draws every day too (a phone's notes have no month); Today has an icon that opens the month and no faint month, and the four entries are as they were", async ({ page, isMobile }) => {
   await signIn(page, "/notes");
   await expect(page.locator("li.note-item")).toHaveCount(4);
   // Since web#281 there is no month under a phone's notes. On a wide screen the panel beside the notes has a note
@@ -55,8 +55,8 @@ test("QA #15: the month beside Notes and the faint month on Today draw every day
     await expect(page.getByTestId("month-panel").locator(".cal-day")).toHaveCount(daysInMonth());
   }
   await page.goto("/");
-  // Since web#282 a phone's Today has an icon that opens the month in the faint month's place.
-  if (isMobile) await expect(page.locator("a.today-cal svg")).toBeVisible();
-  await expect(page.locator(".today-cal .cal-day")).toHaveCount(isMobile ? 0 : daysInMonth());
+  // Today has an icon that opens the month in the faint month's place: a phone since web#282, every width since web#285.
+  await expect(page.locator("a.today-cal.today-cal-icon svg")).toBeVisible();
+  await expect(page.locator(".today-cal .cal-day")).toHaveCount(0);
   await expect(page.locator("nav.nav .nav-entry")).toHaveCount(4);
 });

@@ -1,28 +1,34 @@
 import { expect, test } from "@playwright/test";
-import { FAKE, credentialOf, reset, saveControl, signIn, openInbox } from "./helpers";
+import { FAKE, credentialOf, reset, saveControl, signIn, openInbox, wide } from "./helpers";
 
 test.beforeEach(async ({ request }) => reset(request));
 
-test("W1: four entries in a fixed order, rail on wide screens, bottom bar on phones", async ({ page, isMobile }) => {
+test("W1: four entries in a fixed order, one floating row at the foot at every width, and no rail", async ({ page, isMobile }) => {
   await signIn(page);
   const entries = page.locator("nav.nav .nav-entry");
-  // On a phone's row the digest's entry goes by its short name (web#283); the rail has the whole one.
+  // On a phone's row the digest's entry goes by its short name (web#283); a wider screen's row has the whole one.
   await expect(entries).toHaveText(["今天", isMobile ? "摘要" : "每日摘要", "笔记", "设置"]);
   const nav = (await page.locator("nav.nav").boundingBox())!;
   const view = page.viewportSize()!;
-  if (isMobile) {
-    // web#283: the bar floats over the foot of the page. A capsule 56 high, 12 above the foot of the screen, and not
-    // as wide as the screen: it ends before the round button that saves, which stands beside it.
-    expect(await page.locator("nav.nav").evaluate((el) => getComputedStyle(el).position)).toBe("fixed");
-    expect(Math.round(nav.height)).toBe(56);
-    expect(Math.round(view.height - (nav.y + nav.height))).toBe(12);
-    expect(nav.x).toBeGreaterThan(0);
-    expect(nav.width).toBeLessThan(view.width - 2);
-    expect(nav.x + nav.width).toBeLessThanOrEqual((await saveControl(page).boundingBox())!.x);
-  } else {
-    expect(nav.x).toBe(0);
-    expect(nav.width).toBeLessThan(260);
-    expect(nav.height).toBeGreaterThan(view.height - 2);
+  // web#283 on a phone, every width since web#285: the row floats over the foot of the page. A capsule 56 high, 12
+  // above the foot of the screen, and not as wide as the screen: it ends before the round button that saves, which
+  // stands beside it.
+  expect(await page.locator("nav.nav").evaluate((el) => getComputedStyle(el).position)).toBe("fixed");
+  expect(Math.round(nav.height)).toBe(56);
+  expect(Math.round(view.height - (nav.y + nav.height))).toBe(12);
+  expect(nav.x).toBeGreaterThan(0);
+  expect(nav.width).toBeLessThan(view.width - 2);
+  const plus = (await saveControl(page).boundingBox())!;
+  expect(nav.x + nav.width).toBeLessThanOrEqual(plus.x);
+  // There is no rail and no logo. Beside a list the row and the "+" stand at the foot of the list's column, which
+  // starts at the screen's left edge.
+  await expect(page.locator(".nav-logo")).toHaveCount(0);
+  await expect(page.getByTestId("rail-account")).toHaveCount(0);
+  await expect(page.getByTestId("rail-help")).toHaveCount(0);
+  if (wide(page)) {
+    const list = (await page.getByTestId("split-list").boundingBox())!;
+    expect(list.x).toBe(0);
+    expect(plus.x + plus.width).toBeLessThanOrEqual(list.width);
   }
   const text = await page.locator("nav.nav").innerText();
   for (const word of ["首页", "搜索", "Home", "Search"]) expect(text).not.toContain(word);
@@ -43,10 +49,12 @@ test("W1/W5: a device with the read tier has no Assistants entry at all", async 
   await page.goto("/");
   await expect(page.locator("nav.nav .nav-entry")).toHaveText(["今天", isMobile ? "摘要" : "每日摘要", "笔记"]);
   await expect(page.locator('[data-entry="assistants"]')).toHaveCount(0);
-  // The status bar is read-only for this tier. A phone has no bar at all (web#282).
-  if (isMobile) await expect(page.locator(".status")).toHaveCount(0);
-  else await expect(page.locator(".status").first()).toBeVisible();
+  // No width has a status bar (a phone since web#282, the rest since web#285). This tier keeps the way to its
+  // account and to help at Today's foot.
+  await expect(page.locator(".status")).toHaveCount(0);
   await expect(page.locator("a.status-press")).toHaveCount(0);
+  await expect(page.getByTestId("today-account")).toBeVisible();
+  await expect(page.getByTestId("today-help")).toBeVisible();
   // Typing the address does not get there either.
   await page.goto("/assistants/devices");
   await expect(page).toHaveURL(/\/$/);

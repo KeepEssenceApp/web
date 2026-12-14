@@ -113,9 +113,10 @@ describe("web#66: with no digest today, the day's saved count says whether nothi
       expect(text).not.toMatch(/标签|tag/i);
     }
     // A key of its own: the sentence for a day with nothing saved is another one, and is not this PR's to reword.
-    expect(zh["today.none_left"]).not.toBe(zh["today.nothing"]);
-    expect(en["today.none_left"]).not.toBe(en["today.nothing"]);
-    expect(zh["today.nothing"]).toMatch(/^今天还没有存入。/);
-    expect(en["today.nothing"]).toMatch(/^Nothing saved today yet\./);
+    // (That one speaks of the "+" at the foot, at every width since web#285: `today.nothing_phone`.)
+    expect(zh["today.none_left"]).not.toBe(zh["today.nothing_phone"]);
+    expect(en["today.none_left"]).not.toBe(en["today.nothing_phone"]);
+    expect(zh["today.nothing_phone"]).toMatch(/^今天还没存东西。/);
+    expect(en["today.nothing_phone"]).toMatch(/^Nothing saved today yet\./);
   });
 });

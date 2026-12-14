@@ -112,11 +112,15 @@ jobs:
         run: npx playwright test e2e/web-245.spec.ts e2e/web-282.spec.ts --project=phone -g "gate 2|360 x 600 with the digest|left unsaid"
       # The desktop's two columns, three lines measured (web#285, e2e/web-285-gates.spec.ts): whole cards on the first
       # screen of the list's column, what can be pressed at least 28 px high, words at 4.5 to 1 or more in light and
-      # in dark. Each case prints what it measured ("[web#285 gates] ..."). The cards are counted with the status
-      # line that stands above the list today, which is 160 px high: at 1440 x 900 that leaves four whole cards, not
-      # the drawing's five, and four is what is held until that line is the one line of a phone (then: five).
+      # in dark. Each case prints what it measured ("[web#285 gates] ..."). The cards are counted above the row at
+      # the column's foot (the four entries and the "+"), with and without the one line under Today's title: at
+      # 1440 x 900 that is five whole cards either way, the drawing's five, and five is what is held.
+      # With them, where that row stands (e2e/web-285-stage3.spec.ts): inside the list's column at 1024, 1280 and
+      # 1440 wide, in Chinese and in English, each word whole and on one line; 24 px clear of the last card; no line
+      # under the title when there is nothing to say; and what is being written stays in the box while the window
+      # is drawn from 1024 down past 760 and back.
       - name: the desktop's two columns, three lines measured
-        run: npx playwright test e2e/web-285-gates.spec.ts --project=desktop
+        run: npx playwright test e2e/web-285-gates.spec.ts e2e/web-285-stage3.spec.ts --project=desktop
       - name: install pages in a browser
         run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts
       # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names

@@ -55,9 +55,9 @@ export async function swipe(page: Page, selector: string, dx: number) {
 }
 
 /**
- * The box to type or paste into. On a wide screen (and on the save-only page) it opens from the small round button
- * beside "Save from clipboard". On a phone there is no such button (web#283): the bottom row's "+" reads the clipboard,
- * and with nothing there it says so and offers "写一段", which opens the layer.
+ * The box to type or paste into. The row at the foot of every page has one "+" (web#283 on a phone; every width since
+ * web#285): it reads the clipboard, and with nothing there it says so and offers "写一段", which opens the box. Only
+ * the page that only saves has the small round button beside "Save from clipboard", which opens it at once.
  *
  * So that the "+" never asks the machine this runs on for its clipboard, a stand-in with nothing on it is put in its
  * place in the open document first, it is checked to be there before anything is pressed and again once the press
@@ -91,7 +91,7 @@ export async function openInbox(page: Page) {
   await expect(sheet).toBeVisible();
 }
 
-/** Today is on the screen and ready to save from: the bar's small button on a wide screen, the bottom row's "+" on a phone (web#283). */
+/** The page is on the screen and ready to save from: the "+" of the row at its foot (web#283, web#285); the bar's small button on the page that only saves. */
 export const saveControl = (page: Page) => page.locator('[data-testid="inbox-open"], [data-testid="dock-plus"]');
 
 /**

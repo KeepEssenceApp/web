@@ -8,13 +8,12 @@ import { FAKE, reset, saidSentence, signIn, openInbox } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 
-const status = (page: Page) => page.locator(".status").first();
 /**
- * A phone has no status bar since web#282, and no line under Today's title for an account that has saved nothing or
- * whose assistant is expected on its first visit: the next step is said by Getting started, on the same page. What
- * is still held there is that nothing says the assistant has not come.
+ * No screen has a status bar (web#282 a phone, web#285 every other width), and Today has no line under its title for an
+ * account that has saved nothing or whose assistant is expected on its first visit: the next step is said by Getting
+ * started, on the same page. What is still held is that nothing says the assistant has not come.
  */
-async function phoneSaysNothingOfIt(page: Page) {
+async function saysNothingOfIt(page: Page) {
   await expect(page.locator(".status")).toHaveCount(0);
   await expect(page.getByTestId("today-line")).toHaveCount(0);
   await expect(page.getByTestId("nav-trouble")).toHaveCount(0);
@@ -23,50 +22,36 @@ async function phoneSaysNothingOfIt(page: Page) {
 const saveButton = (page: Page) => page.locator(".inbox").getByRole("button", { name: /^(存入|Save)$/ });
 
 test.describe("QA #98 (1): an empty account", () => {
-  test("in Chinese the status bar gives the next step, and does not say the assistant has not come", async ({ page, request, isMobile }) => {
+  test("in Chinese Getting started gives the next step, and nothing says the assistant has not come", async ({ page, request }) => {
     await reset(request, { empty: true, never_came: true });
     await signIn(page);
     await expect(page.getByTestId("start")).toBeVisible();
-    if (isMobile) await phoneSaysNothingOfIt(page);
-    else {
-      await expect(status(page)).toContainText("今天还没有存入。点底部的「从剪贴板存入」，或点旁边的圆形按钮输入。");
-      await expect(status(page)).not.toContainText("还没来过");
-    }
-    // The same words as Getting started's first step: of the "+" on a phone (web#283), of the two buttons on a wide screen.
-    await expect(page.getByTestId("start")).toContainText(isMobile ? "复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，按住「+」。" : "点「今天」底部的「从剪贴板存入」");
-    await expect(page.locator(".status-cell").filter({ hasText: "还没来过" })).toHaveCount(0);
+    await saysNothingOfIt(page);
+    // Getting started's first step speaks of the "+" at the foot, at every width (web#283, web#285).
+    await expect(page.getByTestId("start")).toContainText("复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，按住「+」。");
   });
 
-  test("in English the status bar gives the next step, and does not say the assistant has not come", async ({ page, request, isMobile }) => {
+  test("in English Getting started gives the next step, and nothing says the assistant has not come", async ({ page, request }) => {
     await reset(request, { empty: true, never_came: true, account_lang: "en" });
     await signIn(page);
     await expect(page.getByTestId("start")).toBeVisible();
-    if (isMobile) await phoneSaysNothingOfIt(page);
-    else {
-      await expect(status(page)).toContainText("Nothing saved today yet. Press “Save from clipboard” at the bottom, or the round button beside it to type.");
-      await expect(status(page)).not.toContainText(/has not come yet/i);
-    }
-    await expect(page.getByTestId("start")).toContainText(isMobile ? "Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, press and hold “+”." : "Press “Save from clipboard” at the bottom of Today");
+    await saysNothingOfIt(page);
+    await expect(page.getByTestId("start")).toContainText("Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, press and hold “+”.");
   });
 
-  test("once something is waiting for an assistant that has never come, that is said, as it is true (the status bar says it; a phone has none)", async ({ page, request, isMobile }) => {
+  test("once something is waiting for an assistant that has never come, that is not trouble: no line, no mark, and the card says it was received", async ({ page, request }) => {
     await reset(request, { empty: true, never_came: true });
     await signIn(page);
     await openInbox(page);
     await page.locator(".inbox-box").fill("https://example.com/first-thing-98");
     await saveButton(page).click();
-    // A wide screen says the core's sentence; a phone says what was saved, a link by its host (web#283).
-    await expect(saidSentence(page)).toHaveText(isMobile ? "已存入：链接 example.com" : "已存入。");
-    if (isMobile) {
-      // An assistant expected on its first visit is not trouble: no row, no mark, and the card says it was received.
-      await expect(page.locator(".page.today li.today-row")).toHaveCount(1);
-      await expect(page.locator(".status")).toHaveCount(0);
-      await expect(page.getByTestId("today-line")).toHaveCount(0);
-      await expect(page.getByTestId("nav-trouble")).toHaveCount(0);
-      return;
-    }
-    await expect(status(page)).toContainText("内置助手还没来过");
-    await expect(status(page)).not.toContainText("今天还没有存入");
+    // The notice says what was saved, a link by its host (web#283, web#285).
+    await expect(saidSentence(page)).toHaveText("已存入：链接 example.com");
+    // An assistant expected on its first visit is not trouble: no row, no mark, and the card says it was received.
+    const cards = page.locator(".page.today li.today-row");
+    await expect(cards).toHaveCount(1);
+    await expect(cards.getByTestId("mark")).toHaveText("已收到");
+    await saysNothingOfIt(page);
   });
 });
 

@@ -8,7 +8,7 @@
 //   2. the control: the same page comes back before the core wrote anything;
 //   3. a Markdown file whose answer is lost after the core wrote it;
 //   4. a text saved (the genuine answer: the box clears and closes), and saved again on purpose: a new key, and the
-//      core's sentence for a thing saved before;
+//      sentence for a thing saved before;
 //   5. JSON under 200 that is not a save's answer (`{}`, only a message, an error object) confirms nothing;
 //   6. no connection at all (the browser says so) is still "not saved", with its reason;
 //   7. after an answer was lost, a try with no connection does not turn the entry that is there into "not saved";
@@ -28,12 +28,11 @@ import { FAKE, credentialOf, openInbox, reset, saidSentence, signIn, state } fro
 
 test.skip(!FAKE, "counts what was saved through the fake, and uses its seed");
 
-// `saved` and `duplicate` are the core's sentences. `text` and `before` are what a phone's notice says in their place
-// when one text was saved from the inbox, where it names what was saved (web#283).
+// `saved` is the core's sentence. `text` and `before` are what the notice says in their place when
+// one text was saved from the inbox, where it names what was saved (web#283 on a phone, every width since web#285).
 const WORDS = {
   zh: {
     saved: "已存入。",
-    duplicate: "之前存过了，没有重复存。",
     text: (n: number) => `已存入：一段文字（${n} 字）`,
     before: "这个之前已经存过了。",
     unsure: "不确定有没有存入，再存一次不会重复。", offline: "没存入：连不上，请稍后再试。", again: "再试一次",
@@ -42,7 +41,6 @@ const WORDS = {
   },
   en: {
     saved: "Saved.",
-    duplicate: "Already saved. Nothing was added.",
     text: (n: number) => `Saved: text (${n} characters)`,
     before: "You saved this before.",
     unsure: "Not sure whether this was saved. Saving it again will not add it twice.",
@@ -202,13 +200,13 @@ for (const lang of ["zh", "en"] as const) {
     const saveButton = (page: Page) => page.getByTestId("inbox-save");
     const said = (page: Page) => page.locator(".said");
     /**
-     * The notice's sentence once this text alone was saved from the inbox: the core's on a wide screen, and on a phone
-     * what was saved, a piece of text and how many characters it has (web#283). A file, or a text and a file together,
-     * keeps the core's sentence on a phone too.
+     * The notice's sentence once this text alone was saved from the inbox: what was saved, a piece of text and how many
+     * characters it has (web#283, every width since web#285). A file, or a text and a file together, keeps the core's
+     * sentence.
      */
-    const savedText = (words: string) => (test.info().project.name === "phone" ? w.text([...words].length) : w.saved);
-    /** The same for a text the core had already: the core's sentence for it, or the phone's. */
-    const savedBefore = () => (test.info().project.name === "phone" ? w.before : w.duplicate);
+    const savedText = (words: string) => w.text([...words].length);
+    /** The same for a text the core had already: the notice's own sentence for it. */
+    const savedBefore = () => w.before;
     const result = (page: Page) => page.getByTestId("share-result");
     const again = (page: Page) => page.getByTestId("share-again");
     const chooseMarkdown = (page: Page) => page.getByTestId("inbox-file").setInputFiles({ name: "note.md", mimeType: "text/markdown", buffer: Buffer.from(MARKDOWN) });
@@ -299,7 +297,7 @@ for (const lang of ["zh", "en"] as const) {
       expect(await added(page, request, before, "file")).toEqual([lost.items[0]]);
     });
 
-    test("4. a text saved with the core's own answer: the box clears and closes; the same text saved again on purpose: a new key, the core's sentence for a thing saved before, and no second entry", async ({ page, request }) => {
+    test("4. a text saved with the core's own answer: the box clears and closes; the same text saved again on purpose: a new key, the sentence for a thing saved before, and no second entry", async ({ page, request }) => {
       await signIn(page);
       const before = await held(page, request);
       // Nothing is lost here: the keys are read off the requests.
@@ -313,8 +311,8 @@ for (const lang of ["zh", "en"] as const) {
         // The second time the core says that it has these words already, and adds nothing: the contract swallows a text
         // saved again with the same words (`POST /v1/items`), the core does, and so does the fake core. That sentence is
         // the answer to a save of its own. Under the first key the core would give its first answer again, "saved": so
-        // the sentence shows on the page what the keys below show on the wire, that the second save had a new key. A
-        // phone says both in its own words (web#283): what was saved, and then that it was saved before.
+        // the sentence shows on the page what the keys below show on the wire, that the second save had a new key. The
+        // notice says both in its own words (web#283): what was saved, and then that it was saved before.
         await expect(saidSentence(page)).toHaveText(n === 1 ? savedText(TYPED) : savedBefore());
         await expect(sheet(page)).toHaveCount(0);
         expect(await gained(page, request, before)).toEqual({ text: 1 });

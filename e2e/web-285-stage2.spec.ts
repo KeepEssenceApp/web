@@ -43,17 +43,17 @@ async function oneLine(page: Page) {
 test.describe("web#285, second part: 1024 px, the item that slides in, and the other three columns", () => {
   test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "a desktop's layout"));
 
-  test("at 1024 wide there are two columns: the list is 360 against a narrow rail, the column beside it reaches the right edge, and its row of buttons is on one line", async ({ page, request }) => {
+  test("at 1024 wide there are two columns: the list is 360 against the screen's left edge, the column beside it reaches the right edge, and its row of buttons is on one line", async ({ page, request }) => {
     await start(page, request, { size: { width: 1024, height: 768 } });
     await expect(current(page)).toHaveAttribute("data-item", "s_new");
     const col = (await page.getByTestId("split-list").boundingBox())!;
     expect(Math.round(col.width)).toBe(360);
-    // The rail is 72 here (212 from 1100): with it at 212 the row of buttons has no room for one line.
-    expect(Math.round(col.x)).toBe(72);
+    // No rail (the third part): the list starts at the screen's edge, and the column beside it is 664 wide.
+    expect(Math.round(col.x)).toBe(0);
     const p = (await panel(page).boundingBox())!;
     expect(Math.round(p.x + p.width)).toBe(1024);
     await oneLine(page);
-    // Every entry of the rail still says its word.
+    // Every entry of the row at the list's foot says its word.
     await expect(page.locator(".nav-entry .nav-text")).toHaveText(["今天", "每日摘要", "笔记", "设置"]);
     for (const text of await page.locator(".nav-entry .nav-text").all()) await expect(text).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);

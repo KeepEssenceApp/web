@@ -1,4 +1,4 @@
-// W2: Today, the status bar above it and the item behind each of its cards.
+// W2: Today, the one line under its title and the item behind each of its cards.
 // Since web#245 Today is one list of like cards (`li.today-row` > `a.tcard`), newest saved first, whatever was done
 // with each: three lines (title; summary or address; mark, site, time of saving). Nothing on the list is a button:
 // the four fields of an analysis, the three actions and the way back are on the item's own page, which a card opens
@@ -22,22 +22,19 @@ async function open(page: Page, id: string) {
   return page.locator(`[data-open-item="${id}"]`);
 }
 
-test("W2: status bar, one list of like cards newest first, the four fields and three actions on the item's page, the calendar behind", async ({ page, isMobile }) => {
+test("W2: no status bar and one line under the title, one list of like cards newest first, the four fields and three actions on the item's page, the calendar's icon", async ({ page }) => {
   await signIn(page);
-  // The status bar is always there on a screen wider than a phone. A phone has none since web#282 (`web-282.spec.ts`).
-  const status = page.locator(".page-head .status");
-  if (isMobile) await expect(status).toHaveCount(0);
-  else {
-    await expect(status).toHaveAttribute("data-layout", "wide");
-    await expect(status).toContainText("2 个助手在干活");
-    await expect(status).toContainText("今天存入了 7 条");
-    await expect(status).toContainText("2 条在等");
-    await expect(status.locator(".status-cell")).toHaveCount(4);
-    await expect(status).toContainText("阿深");
-    // Quiet is a hollow ring, recent a solid dot; no chip.
-    await expect(status.locator(".status-cell", { hasText: "阿深" }).locator(".dot")).toHaveClass(/ring/);
-    await expect(status.locator(".status-cell", { hasText: "阿读" }).locator(".dot")).toHaveClass(/solid/);
-  }
+  // No screen has a status bar (web#282 a phone, web#285 every other width). Under the title there is one line, only
+  // when there is something to say: with the seed, that a daily digest is unread. Nothing is wrong with the assistants,
+  // so nothing says so.
+  await expect(page.locator(".page.today li.today-row").first()).toBeVisible();
+  await expect(page.locator(".status, .status-mark, .status-pop")).toHaveCount(0);
+  const line = page.locator(".page-head").getByTestId("today-line");
+  await expect(line).toHaveCount(1);
+  await expect(line).toHaveAttribute("data-line", "digest");
+  await expect(line.locator(".today-line-text")).toHaveText(/^新的每日摘要出了，共 \d+ 条$/);
+  await expect(page.getByTestId("today-no-digest")).toHaveCount(0);
+  await expect(page.getByTestId("nav-trouble")).toHaveCount(0);
 
   // An analysis on the list (web#245): its verdict is the card's mark, its summary the second line, its site beside the mark.
   const card = row(page, "it_worth");
@@ -71,10 +68,11 @@ test("W2: status bar, one list of like cards newest first, the four fields and t
   // web#245: an unanalysed item is a card like any other, so "lighter: a row with no card behind it" is gone, and
   // the days left are on the card only when fewer than three are left (`e2e/web-245.spec.ts`), not "30 days left".
 
-  // The month sits faint in the top-right background. On a phone its place is an icon, not faint (web#282).
-  const cal = page.locator(".today-cal");
+  // The way to the month is an icon at the top right, at every width (web#282, web#285): the faint month is gone.
+  const cal = page.locator("a.today-cal.today-cal-icon");
   await expect(cal).toBeVisible();
-  if (!isMobile) expect(Number(await cal.evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(1);
+  await expect(cal.locator("svg")).toBeVisible();
+  await expect(page.locator(".today-cal .cal-day")).toHaveCount(0);
   const box = (await cal.boundingBox())!;
   // web#285: on a wide screen that is the top right of the list's column, not of the window.
   const column = (await listColumn(page).boundingBox())!;
@@ -127,7 +125,7 @@ test("W2: the three actions, each said in one sentence and restorable", async ({
   expect(await order(page)).toEqual(SEED);
 });
 
-test("W2: when everything is handled the page says so in one sentence, above the handled card", async ({ page, request, isMobile }) => {
+test("W2: when everything is handled the page says so in one sentence, above the handled card", async ({ page, request }) => {
   await reset(request, { empty: true });
   await signIn(page);
   // A new account with nothing saved is shown how a day goes (QA #79), in words only.
@@ -139,8 +137,8 @@ test("W2: when everything is handled the page says so in one sentence, above the
   await openInbox(page);
   await page.locator(".inbox-box").fill("https://example.com/one-thing");
   await page.getByTestId("inbox-save").click();
-  // A wide screen says the core's sentence; a phone says what was saved, a link by its host (web#283).
-  await expect(saidSentence(page)).toHaveText(isMobile ? "已存入：链接 example.com" : "已存入。");
+  // The notice says what was saved, a link by its host (web#283, web#285).
+  await expect(saidSentence(page)).toHaveText("已存入：链接 example.com");
   const saved = page.locator(".page.today li.today-row");
   await expect(saved).toHaveCount(1);
   await expect(saved).toHaveAttribute("data-mark", "received");
@@ -158,22 +156,18 @@ test("W2: when everything is handled the page says so in one sentence, above the
   await expect(saved).toHaveAttribute("data-handled", "");
 });
 
-test("W2: with no assistant working it shows, in red, what will be lost", async ({ page, request, isMobile }) => {
+test("W2: with no assistant working one line under the title says so, and the settings' entry carries the red mark", async ({ page, request }) => {
   await reset(request, { no_assistants: true });
   await signIn(page);
-  // A phone has no status bar since web#282: one row under the title says it, and the settings' entry carries the mark.
-  if (isMobile) {
-    await expect(page.getByTestId("today-line")).toHaveAttribute("data-line", "trouble");
-    await expect(page.getByTestId("today-line")).toContainText("现在没有助手在干活");
-    await expect(page.getByTestId("nav-trouble")).toBeVisible();
-    return;
-  }
-  const status = page.locator(".page-head .status");
-  await expect(status).toContainText("没有助手在干活");
-  await expect(status.locator(".dot.danger")).toHaveCount(1);
-  await expect(status.locator(".bad")).toContainText("删除");
-  // The reason is about who is set to write the digest, never "no assistant came" (QA #29).
-  await expect(status).toContainText("没有指定出每日摘要的助手");
+  // No screen has a status bar (web#282, web#285): one row under the title says it, and the settings' entry carries the mark.
+  await expect(page.getByTestId("today-line")).toHaveAttribute("data-line", "trouble");
+  await expect(page.getByTestId("today-line")).toContainText("现在没有助手在干活");
+  await expect(page.getByTestId("nav-trouble")).toBeVisible();
+  await expect(page.locator(".status")).toHaveCount(0);
+  // One line at a time: why there is no digest is not said beside it, and nothing says "no assistant came" (QA #29).
+  await expect(page.getByTestId("today-line")).toHaveCount(1);
+  await expect(page.getByTestId("today-no-digest")).toHaveCount(0);
+  await expect(page.locator(".page-head")).not.toContainText(/没有助手来|助手还没来/);
 });
 
 test("deep dive: add to the queue, or go now with a choice of assistant", async ({ page, context }) => {
@@ -234,14 +228,13 @@ test("opening an item: original, analysis; manage can change who and how long, a
   expect((await state(request)).counts.items).toBe(before - 1);
 });
 
-test("status bar: one line on other wide pages; on a phone nothing beside the title", async ({ page, isMobile }) => {
+test("no status bar: other pages say nothing of the assistants at their title, at any width", async ({ page }) => {
   await signIn(page, "/notes");
-  if (!isMobile) {
-    await expect(page.locator(".page-head .status")).toHaveAttribute("data-layout", "narrow");
-    await expect(page.locator(".page-head .status")).toContainText("2 个助手在干活 · 今天存入了 7 条 · 2 条在等");
-    return;
-  }
-  // The small mark with a number and a dot is gone from phones (web#282), and nothing opens a bar there.
+  // The status bar is gone from every screen (web#282 a phone, web#285 the others), and nothing opens one; the line
+  // under the title is Today's alone.
   await expect(page.locator(".page-head h1")).toBeVisible();
   await expect(page.locator(".status, .status-mark, .status-pop")).toHaveCount(0);
+  await expect(page.locator(".page-head > *")).toHaveCount(1);
+  await expect(page.getByTestId("today-line")).toHaveCount(0);
+  await expect(page.getByTestId("today-no-digest")).toHaveCount(0);
 });

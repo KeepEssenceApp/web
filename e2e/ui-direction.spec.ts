@@ -106,12 +106,11 @@ test("the daily screens carry no paragraph of instructions: the calendar page ha
   await expect(page.locator(".calendar-page")).not.toContainText("选中一个圆点，右边显示那一天");
 });
 
-test("controls are as big as the tokens say, buttons are pills, cards are rounded by the scale, and nothing uses the old 6px", async ({ page, isMobile }) => {
+test("controls are as big as the tokens say, buttons are pills, cards are rounded by the scale, and nothing uses the old 6px", async ({ page }) => {
   await signIn(page);
   // Today's cards are the small ones of web#245 (three lines each); a card that holds a whole analysis is on the daily digest.
   await expect(page.locator("a.tcard").first()).toBeVisible();
-  // What saves: the big button and the small round one at the foot of Today on a wide screen. A phone has neither
-  // (web#283): there it is the one round button of the bottom row.
+  // What saves: the one round button of the row at the foot (web#283 on a phone, every width since web#285).
   await expect(saveControl(page)).toBeVisible();
   const measure = (el: HTMLElement | SVGElement) => {
     const box = el.getBoundingClientRect();
@@ -120,18 +119,10 @@ test("controls are as big as the tokens say, buttons are pills, cards are rounde
     return { h: box.height, w: box.width, radius: r.endsWith("%") ? (parseFloat(r) / 100) * box.height : parseFloat(r) };
   };
   const sizes = { card: await page.locator("a.tcard").first().evaluate(measure) };
-  if (isMobile) {
-    const plus = await saveControl(page).evaluate(measure);
-    expect(plus.h).toBeGreaterThanOrEqual(44);
-    expect(plus.w).toBe(plus.h);
-    expect(plus.radius).toBeGreaterThanOrEqual(plus.h / 2 - 1);
-  } else {
-    const paste = await page.locator('[data-testid="inbox-paste"]').evaluate(measure);
-    const type = await page.locator('[data-testid="inbox-open"]').evaluate(measure);
-    expect(paste.h).toBeGreaterThanOrEqual(44);
-    expect(paste.radius).toBeGreaterThanOrEqual(paste.h / 2 - 1);
-    expect(type.h).toBeGreaterThanOrEqual(44);
-  }
+  const plus = await saveControl(page).evaluate(measure);
+  expect(plus.h).toBeGreaterThanOrEqual(44);
+  expect(plus.w).toBe(plus.h);
+  expect(plus.radius).toBeGreaterThanOrEqual(plus.h / 2 - 1);
   // The scale has two steps for a block: 14 for a small one, which a card of Today's list is since web#245, and 20
   // for a card, which the daily digest's cards still are. Neither is the old 6.
   expect(sizes.card.radius).toBe(14);

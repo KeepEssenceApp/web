@@ -3,7 +3,7 @@
 // a text by its length, a picture as a picture; never the words themselves), with "Undo" and "Write something". An
 // undo deletes the items that press made and nothing else, and which of its two sentences is said goes by ten seconds
 // counted from before the save left to the delete's answer. An empty or unreadable clipboard is one quiet sentence
-// with the way to the box in it. A wide screen is as it was.
+// with the way to the box in it. A wide screen was as it was until web#285, which gave every width this row.
 //
 // Every case here puts a stand-in in the clipboard's place before the page loads (`board`), so the clipboard of the
 // machine this runs on is never read and never written. The file names the clipboard all the same, and so is left
@@ -232,12 +232,12 @@ test.describe("the row on the smallest screen (360 × 600)", () => {
   });
 });
 
-test("a wide screen keeps its rail's name for the digest: only the row has the short one", async ({ page, request }) => {
+test("a wide screen's row has the digest's own name: only a phone's row has the short one (the row and its + are there at every width, web#285)", async ({ page, request }) => {
   await start(page, request);
   await page.setViewportSize({ width: 1280, height: 860 });
   await expect(page.locator("nav.nav .nav-entry")).toHaveText(["今天", "每日摘要", "笔记", "设置"]);
-  await expect(plus(page)).toHaveCount(0);
-  await expect(page.locator(".savebar")).toBeVisible();
+  await expect(plus(page)).toBeVisible();
+  await expect(page.locator(".savebar")).toHaveCount(0);
 });
 
 // ---------------------------------------------------------------- the foot
@@ -780,7 +780,7 @@ test.describe("a notice is taken away by hand (360 wide, a Galaxy S23's width)",
     await saveByPlus(page);
     await settled(page);
     await page.setViewportSize({ width: 915, height: 412 });
-    await expect(page.locator(".savebar")).toBeVisible();
+    await expect(plus(page)).toBeVisible();
     const on = await middle(sentence(page));
     await page.mouse.click(on.x, on.y);
     await page.waitForTimeout(300);
@@ -979,21 +979,17 @@ for (const size of [{ width: 360, height: 780 }, { width: 390, height: 844 }])
 
 for (const size of [{ width: 768, height: 1024 }, { width: 1023, height: 768 }])
   test(`${size.width} wide, an item slid in from the right with a notice up: the notice is under its "Close", with Today at its top and with Today moved up, and "Close" is pressed`, async ({ page, request }) => {
-    // The notice with the two buttons comes from the "+", which only a phone has: the save is made at a phone's width
-    // and the window is made wider while the notice stands (a phone turned on its side does that). A list long enough
-    // to be moved up at these sizes.
-    await page.setViewportSize({ width: 760, height: size.height });
+    // Since web#285 the row with its "+" is at these widths too, so a save's notice is this width's own and goes when
+    // an item is opened (QA #76), and with an item slid in the row is under the dimming and cannot be pressed. The
+    // notice that can stand beside a slid-in item is one said from the item itself: it is set to be kept. It stays
+    // when the item is shut. A list long enough to be moved up at these sizes.
+    await page.setViewportSize(size);
     await reset(request);
     const many = Array.from({ length: 14 }, (_, n) => ({ id: `w328_${n}`, title: `第 ${n + 1} 条`, url: `https://more${n}.example/p`, age_ms: (n + 1) * 3_600_000, analysis: { verdict: "good_to_know", summary: "一句概述。" } }));
     expect((await request.post("/__test/today-items", { data: { items: many } })).ok()).toBe(true);
     await board(page, { text: LINK });
     await signIn(page);
     await expect(page.locator(".page.today li.today-row").first()).toBeVisible();
-    await saveByPlus(page);
-    await expect(undo(page)).toBeVisible();
-    await settled(page);
-    await keep(page);
-    await page.setViewportSize(size);
     const slide = page.getByTestId("slide");
     const close = slide.getByTestId("panel-close");
     const row = page.locator(".page-head-today .page-title");
@@ -1005,12 +1001,15 @@ for (const size of [{ width: 768, height: 1024 }, { width: 1023, height: 768 }])
         const r = range.getBoundingClientRect();
         return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
       });
-    /** A card pressed, its item has slid in, and the notice is still up. */
-    const slideIn = async (id: string) => {
+    /** A card pressed, its item has slid in; `press`: it is set to be kept for good, which says a sentence. The notice is up. */
+    const slideIn = async (id: string, press = false) => {
       await page.locator(`li.today-row[data-item="${id}"] a.tcard`).click();
       await expect(slide).toBeVisible();
       await expect.poll(() => slide.evaluate((el) => el.getAnimations().length)).toBe(0);
-      await expect(undo(page)).toBeVisible();
+      if (press) await slide.getByTestId("kept-for").selectOption("never");
+      await expect(said(page)).toBeVisible();
+      await settled(page);
+      await keep(page);
     };
     /** What is at the middle of the words of "Close" is "Close", not the notice; pressed there, the item is shut and the notice stays. */
     const pressClose = async () => {
@@ -1020,11 +1019,11 @@ for (const size of [{ width: 768, height: 1024 }, { width: 1023, height: 768 }])
       await page.mouse.click(at.x, at.y);
       await expect(slide).toHaveCount(0);
       await expect(page.locator(".page.today")).toBeVisible();
-      await expect(undo(page)).toBeVisible();
+      await expect(said(page)).toBeVisible();
     };
 
     // Today at its top: the notice is under Today's first row, which is lower than "Close", and so under both.
-    await slideIn("w328_1");
+    await slideIn("w328_1", true);
     let note = await edges(said(page));
     expect(Math.round(note.top - (await edges(row)).bottom)).toBe(8);
     expect(note.top).toBeGreaterThan((await edges(close)).bottom);
@@ -1037,11 +1036,8 @@ for (const size of [{ width: 768, height: 1024 }, { width: 1023, height: 768 }])
     await expect.poll(async () => Math.round((await edges(said(page))).top)).toBe(8);
     await slideIn("w328_5");
     await expect.poll(async () => Math.round((await edges(said(page))).top - (await edges(close)).bottom)).toBe(8);
-    note = await edges(said(page));
-    // It is the notice that would have been over them: it reaches across where the words are.
-    const at = await words();
-    expect(note.left).toBeLessThan(at.x);
-    expect(note.right).toBeGreaterThan(at.x);
+    // (This sentence is shorter than a save's and ends just left of the words of "Close"; a longer one would have
+    // been over them, which is why it stands under "Close" and not at the top.)
     await pressClose();
     // The item shut, nothing is left on the screen to stand under: the notice is at the top again.
     await expect.poll(async () => Math.round((await edges(said(page))).top)).toBe(8);
@@ -1147,7 +1143,10 @@ for (const [device, userAgent, inChinese, inEnglish] of [
 
 // ---------------------------------------------------------------- a phone turned on its side
 
-test.describe("a phone turned on its side crosses the width where the row gives way to the wide screen's bar", () => {
+// Until web#285 a screen wider than a phone had a bar at the foot of Today in the row's place, another component, and
+// what was being typed had to be carried from the one to the other. The row is one and the same at every width now:
+// turned on its side the phone still has its row and its "+", and the box that was open stays open, on every page.
+test.describe("a phone turned on its side crosses the width of a phone: the row stays, and the box with what is in it", () => {
   const TYPED = "写到一半的一段话";
   const SIDEWAYS = { width: 915, height: 412 };
   const typing = async (page: Page) => {
@@ -1156,49 +1155,61 @@ test.describe("a phone turned on its side crosses the width where the row gives 
     await sheet(page).locator("textarea").fill(TYPED);
   };
 
-  test("on Today what was being typed goes over to the bar's box, and back to the layer when the phone is upright again; saved from there", async ({ page, request }) => {
+  test("on Today what was being typed stays in the box when the phone is turned, and when it is upright again; saved from there", async ({ page, request }) => {
     await start(page, request);
     const upright = page.viewportSize()!;
     await typing(page);
     await page.setViewportSize(SIDEWAYS);
-    await expect(plus(page)).toHaveCount(0);
-    await expect(page.locator(".savebar")).toBeVisible();
+    await expect(plus(page)).toBeVisible();
+    await expect(page.locator(".savebar")).toHaveCount(0);
     await expect(sheet(page).locator("textarea")).toHaveValue(TYPED);
+    // The box is whole on the lower screen: nothing of it is off the screen's edges.
+    await expect
+      .poll(() => sheet(page).evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }))
+      .toBe(true);
     await page.setViewportSize(upright);
     await expect(plus(page)).toBeVisible();
     await expect(sheet(page).locator("textarea")).toHaveValue(TYPED);
     await page.getByTestId("inbox-save").click();
     await expect(said(page).locator("> span").first()).toHaveText(`已存入：一段文字（${[...TYPED].length} 字）`);
     await expect(sheet(page)).toHaveCount(0);
-    // Saved once it is nobody's any more: another turn brings no box.
+    // Saved, it is nobody's any more: another turn brings no box.
     await page.setViewportSize(SIDEWAYS);
-    await expect(page.locator(".savebar")).toBeVisible();
+    await expect(plus(page)).toBeVisible();
     await expect(sheet(page)).toHaveCount(0);
   });
 
-  test("on a page whose wide screen has no bar it waits, and the layer is back with it when the phone is upright again", async ({ page, request }) => {
+  test("on another page too it stays where it is, turned and upright again", async ({ page, request }) => {
     await start(page, request);
     const upright = page.viewportSize()!;
     await page.goto("/notes");
     await typing(page);
     await page.setViewportSize(SIDEWAYS);
-    await expect(plus(page)).toHaveCount(0);
-    await expect(sheet(page)).toHaveCount(0);
+    await expect(plus(page)).toBeVisible();
+    await expect(sheet(page).locator("textarea")).toHaveValue(TYPED);
     await page.setViewportSize(upright);
     await expect(sheet(page).locator("textarea")).toHaveValue(TYPED);
   });
 
-  test("a box that was shut, or an empty one, is not opened by the turn", async ({ page, request }) => {
+  test("a box that is open and empty stays open through the turn, and one that was shut is not opened by it", async ({ page, request }) => {
     await start(page, request);
     const upright = page.viewportSize()!;
     await plus(page).click();
     await page.getByTestId("said-write").click();
     await expect(sheet(page)).toBeVisible();
     await page.setViewportSize(SIDEWAYS);
-    await expect(page.locator(".savebar")).toBeVisible();
+    await expect(sheet(page)).toBeVisible();
+    await expect(sheet(page).locator("textarea")).toHaveValue("");
+    await page.setViewportSize(upright);
+    await expect(sheet(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet(page)).toHaveCount(0);
+    await page.setViewportSize(SIDEWAYS);
+    await expect(plus(page)).toBeVisible();
+    await page.waitForTimeout(300);
     await expect(sheet(page)).toHaveCount(0);
     await page.setViewportSize(upright);
-    await expect(plus(page)).toBeVisible();
+    await page.waitForTimeout(300);
     await expect(sheet(page)).toHaveCount(0);
   });
 
@@ -1208,6 +1219,9 @@ test.describe("a phone turned on its side crosses the width where the row gives 
     await page.goto("/assistants/account");
     await typing(page);
     await page.setViewportSize(SIDEWAYS);
+    await expect(sheet(page).locator("textarea")).toHaveValue(TYPED);
+    // The box is shut by hand with its words still in it (they are kept for the next opening), then the page signs out.
+    await sheet(page).getByRole("button", { name: "关闭" }).click();
     await expect(sheet(page)).toHaveCount(0);
     await page.getByTestId("account").locator('[data-part="session"] button').click();
     // Signed in again on the same page, with no load in between.
@@ -1221,6 +1235,10 @@ test.describe("a phone turned on its side crosses the width where the row gives 
     await expect(plus(page)).toBeVisible();
     await page.waitForTimeout(300);
     await expect(sheet(page)).toHaveCount(0);
+    // And the box the next sign-in opens has none of those words.
+    await plus(page).click();
+    await page.getByTestId("said-write").click();
+    await expect(sheet(page).locator("textarea")).toHaveValue("");
   });
 });
 
@@ -1233,14 +1251,15 @@ const START_STEP = (page: Page) => page.getByTestId("start").locator(".start-ste
 /** The sentence of a way to save, by its place: 0 on this page, 2 the iPhone. */
 const START_WAY = (page: Page, n: number) => page.getByTestId("start").locator(".start-ways dd").nth(n);
 
-test("Getting started's first step speaks of the + on a phone, and of the two buttons on a wide screen", async ({ page, request }) => {
+test("Getting started's first step speaks of the +, on a phone and on a wide screen alike (no screen has the two buttons, web#285)", async ({ page, request }) => {
   await start(page, request);
   await page.goto("/start");
   await expect(START_STEP(page)).toHaveText("复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，按住「+」。");
-  // The same page made wide: the bar with its two buttons is what is there, and the sentence is the one it had.
+  // The same page made wide: the row with its "+" is what is there too, and the sentence is the same one.
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(START_STEP(page)).toContainText("点「今天」底部的「从剪贴板存入」");
-  await expect(START_STEP(page)).not.toContainText("「+」");
+  await expect(plus(page)).toBeVisible();
+  await expect(START_STEP(page)).toHaveText("复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，按住「+」。");
+  await expect(START_STEP(page)).not.toContainText("从剪贴板存入");
   // Back at a phone's width, what the sentence says is so: the + held opens the layer (web#335), and "选择文件" in
   // it asks the system for files.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1252,13 +1271,13 @@ test("Getting started's first step speaks of the + on a phone, and of the two bu
   expect((await asked).isMultiple()).toBe(true);
 });
 
-test("of the ways to save, the one on this page names this width's first and the other's after; the iPhone's speaks of the +", async ({ page, request }) => {
+test("of the ways to save, the one on this page is the + at the foot of every page, at every width; the iPhone's speaks of the +", async ({ page, request }) => {
   await start(page, request);
   await page.goto("/start");
-  await expect(START_WAY(page, 0)).toHaveText("每一页右下角的「+」。电脑上是「今天」底部的两个按钮。");
+  await expect(START_WAY(page, 0)).toHaveText("每一页底部的「+」。");
   await expect(START_WAY(page, 2)).toHaveText("现在先用 Safari 打开 keepessence.app，点页面右下角的「+」。带分享菜单的 iPhone App 还不能下载。");
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(START_WAY(page, 0)).toHaveText("「今天」底部的两个按钮。手机上是每一页右下角的「+」。");
+  await expect(START_WAY(page, 0)).toHaveText("每一页底部的「+」。");
   await expect(START_WAY(page, 2)).toHaveText("现在先用 Safari 打开 keepessence.app，点页面右下角的「+」。带分享菜单的 iPhone App 还不能下载。");
 });
 
@@ -1276,10 +1295,10 @@ test.describe("in English", () => {
     await start(page, request);
     await page.goto("/start");
     await expect(START_STEP(page)).toHaveText("Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, press and hold “+”.");
-    await expect(START_WAY(page, 0)).toHaveText("The “+” at the bottom right of every page. On a computer, the two buttons at the bottom of Today.");
+    await expect(START_WAY(page, 0)).toHaveText("The “+” at the bottom of every page.");
     await expect(START_WAY(page, 2)).toHaveText("For now, open keepessence.app in Safari and tap “+” at the bottom right. The iPhone app with its Share menu entry is not available for download yet.");
     await page.setViewportSize({ width: 1280, height: 800 });
-    await expect(START_WAY(page, 0)).toHaveText("The two buttons at the bottom of Today. On a phone, the “+” at the bottom right of every page.");
+    await expect(START_WAY(page, 0)).toHaveText("The “+” at the bottom of every page.");
     await expect(START_WAY(page, 2)).toHaveText("For now, open keepessence.app in Safari and tap “+” at the bottom right. The iPhone app with its Share menu entry is not available for download yet.");
     // What the sentence says is so: the + held opens the layer.
     await page.setViewportSize({ width: 390, height: 844 });

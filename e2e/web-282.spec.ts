@@ -3,7 +3,7 @@
 // there is one line only when there is something to say: the assistants are in trouble, today's daily digest is due
 // and is not there (why, in one sentence), or a daily digest is unread. While the assistants are in trouble the
 // settings' entry carries a red "!", and the card of the assistant it is about is first on the settings page.
-// A screen wider than a phone keeps its status bar and the month's dots (web#285 lays that screen out).
+// A screen wider than a phone kept its status bar and the month's dots until web#285; it has the same one line now.
 // While the assistants are in trouble, the sentence that says the last save sent from another device is saved is not
 // put on the page, at any width, and counts as shown (KE v2 用户体验, web#282 c7676979305): the row says that what is
 // saved is kept, and the item is the first card of the list. The rule itself is in `tests/last-save.test.ts`.
@@ -607,35 +607,43 @@ test.describe("a phone", () => {
 });
 
 test.describe("a screen wider than a phone", () => {
-  test.skip(({ isMobile }) => isMobile, "the wide screen's bar");
+  test.skip(({ isMobile }) => isMobile, "the wide screen");
 
-  test("keeps its status bar and the month's dots, and the settings' entry carries the mark too", async ({ page, request }) => {
+  // Until web#285 a wide screen kept its status bar and the month's dots. It has neither now: the same one line as a phone.
+  test("has no status bar and no dots of the month either: the one line under the title, the month's icon, and the settings' entry carries the mark", async ({ page, request }) => {
     await reset(request, { all_quiet: true, analysis_role: "as_adu" });
     await signIn(page);
-    await expect(page.locator(".page-head .status")).toHaveAttribute("data-layout", "wide");
-    await expect(page.locator(".page-head .status")).toHaveClass(/losing/);
-    await expect(page.locator(".today-cal .cal-day").first()).toBeVisible();
-    await expect(line(page)).toHaveCount(0);
+    await expect(line(page)).toHaveAttribute("data-line", "trouble");
+    await expect(line(page)).toHaveAttribute("href", "/assistants");
     await expect(why(page)).toHaveCount(0);
+    await expect(page.locator(".status, .status-mark, .status-press")).toHaveCount(0);
+    await expect(page.locator(".today-cal .cal-day")).toHaveCount(0);
+    await expect(page.locator("a.today-cal svg")).toBeVisible();
+    // The line is in the list's column, under the title.
+    const row = (await line(page).boundingBox())!;
+    const list = (await page.getByTestId("split-list").boundingBox())!;
+    const title = (await page.locator(".page-head-today .page-title").boundingBox())!;
+    expect(row.x).toBeGreaterThanOrEqual(list.x);
+    expect(row.x + row.width).toBeLessThanOrEqual(list.x + list.width);
+    expect(row.y).toBeGreaterThanOrEqual(title.y + title.height);
     await expect(page.locator('nav.nav [data-entry="assistants"]').getByTestId("nav-trouble")).toHaveAttribute("aria-label", "助手出问题了");
     await page.goto("/notes");
-    await expect(page.locator(".page-head .status")).toHaveAttribute("data-layout", "narrow");
+    await expect(page.locator(".status, .status-mark, .status-press")).toHaveCount(0);
+    await expect(line(page)).toHaveCount(0);
+    await expect(page.locator('nav.nav [data-entry="assistants"]').getByTestId("nav-trouble")).toBeVisible();
     await page.goto("/assistants");
     await expect(page.locator("ul.rows > li[data-assistant]").first()).toHaveAttribute("data-assistant", "as_adu");
     await expect(page.locator("li[data-troubled]").getByTestId("reconnect")).toHaveText("重新接入");
   });
 
-  // The same rule as on a phone, so that the two do not say different things of one save: here the trouble is the red bar.
+  // The same rule as on a phone, so that the two do not say different things of one save: here too the trouble is the row under the title.
   test("in trouble, the sentence that the last save is saved is left unsaid, and stays unsaid once the trouble is over; a later save is said", async ({ page, request }) => {
-    const bar = page.locator(".page-head .status");
     await savedLeftUnsaid(
       page,
       request,
-      () => expect(bar).toHaveClass(/losing/),
-      async () => {
-        await expect(bar).toHaveAttribute("data-layout", "wide");
-        await expect(bar).not.toHaveClass(/losing/);
-      },
+      () => expect(line(page)).toHaveAttribute("data-line", "trouble"),
+      // No row for the trouble, and the status has answered: the digest's row, which waits for it, is there.
+      () => expect(line(page)).toHaveAttribute("data-line", "digest"),
     );
   });
 });

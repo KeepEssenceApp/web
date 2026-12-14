@@ -8,20 +8,22 @@ test.skip(FAKE, "needs a real core");
 
 const b64url = (b: Buffer) => b.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-test("real core: save, see it in Today, status bar, calendar", async ({ page }) => {
+test("real core: save, see it in Today, no status bar, the calendar's icon", async ({ page }) => {
   await signIn(page);
   const url = `https://example.com/real/${Date.now()}-${Math.random().toString(36).slice(2)}`;
   await openInbox(page);
   await page.locator(".inbox-box").fill(url);
   await page.getByTestId("inbox-save").click();
-  const phone = test.info().project.name === "phone";
-  // A wide screen says the core's sentence; a phone says what was saved, a link by its host (web#283).
-  await expect(saidSentence(page)).toHaveText(phone ? "已存入：链接 example.com" : "已存入。");
+  // The notice says what was saved, a link by its host (web#283 on a phone, web#285 at every width).
+  await expect(saidSentence(page)).toHaveText("已存入：链接 example.com");
   // Not analysed yet: the first card of Today's one list, newest saved first (web#245).
   await expect(page.locator(".page.today li.today-row").first()).toBeVisible();
-  // A phone has no status bar and no faint month since web#282: the way to the month there is an icon.
-  if (!phone) await expect(page.locator(".page-head .status")).toContainText(/今天存入了 \d+ 条/);
-  await expect(page.locator(phone ? "a.today-cal svg" : ".today-cal .cal-day").first()).toBeVisible();
+  // No screen has a status bar or the faint month (web#282 a phone, web#285 every other width): the count is the one
+  // above the list, and the way to the month is an icon.
+  await expect(page.locator(".page-head .status")).toHaveCount(0);
+  await expect(page.getByTestId("today-list-head")).toContainText(/共 \d+ 条/);
+  await expect(page.locator("a.today-cal.today-cal-icon svg")).toBeVisible();
+  await expect(page.locator(".today-cal .cal-day")).toHaveCount(0);
   await page.locator(".page.today li.today-row a.tcard").first().click();
   await expect(page).toHaveURL(/\/item\//);
   await expect(page.locator(".item-title")).toBeVisible();

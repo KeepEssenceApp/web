@@ -6,7 +6,7 @@ import { EMAIL, FAKE, credentialOf, reset, signIn, state } from "./helpers";
 test.skip(!FAKE, "needs the fake's seed and its set-tier hook");
 test.beforeEach(async ({ request }) => reset(request));
 
-/** The four entries. A phone's row at the foot has a shorter word for the digest (web#283); the rail has the long one. */
+/** The four entries of the row at the foot. A phone has a shorter word for the digest (web#283); wider screens have the long one. */
 const entries = (phone: boolean) => ["今天", phone ? "摘要" : "每日摘要", "笔记", "设置"];
 const UNKNOWN = "没有这个页面。这里是今天。";
 const said = (page: Page) => page.locator(".said");
@@ -102,59 +102,59 @@ test("QA #28: an unknown address says its sentence in English on an English acco
 });
 
 test.describe("wide screen", () => {
-  test.skip(({ isMobile }) => isMobile, "the rail is for wide screens");
+  test.skip(({ isMobile }) => isMobile, "the settings' list beside a column is for wide screens");
 
-  test("QA #28: the foot of the rail has a quiet line with the account's email that opens Account", async ({ page }) => {
+  test("QA #28: the settings' list has a row with the account's email that opens Account (web#285: no rail)", async ({ page }) => {
     await signIn(page);
-    const link = page.getByTestId("rail-account");
-    await expect(link).toBeVisible();
-    await expect(link).toHaveText(EMAIL);
-    // Not a fifth entry: the entries are the same four, and the line sits below them at the foot.
+    // No rail and no line of it; the row at the foot keeps its four entries, and the way in to Account is not one of them.
+    await expect(page.getByTestId("rail-account")).toHaveCount(0);
     await expect(page.locator("nav.nav .nav-entry")).toHaveText(entries(false));
+    await expect(page.locator(".today .today-list li.today-row").first()).toBeVisible();
+    // The line on Today is for a device that has no settings.
+    await expect(page.getByTestId("today-account")).toHaveCount(0);
+
+    await page.locator('nav.nav .nav-entry[data-entry="assistants"]').click();
+    await expect(page).toHaveURL(/\/assistants$/);
+    // The account's rows: its email, then how to start and where to say what is wrong. They are rows of the list,
+    // below the sections, and the three rows a narrower screen has at the foot of the settings are not drawn.
+    const rows = page.getByTestId("split-list").getByTestId("set-account-rows").locator("a");
+    await expect(rows).toHaveText([EMAIL, "开始用", "反馈"]);
+    const link = rows.first();
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute("href", "/assistants/account");
     await expect(link).not.toHaveClass(/nav-entry/);
-    const nav = (await page.locator("nav.nav").boundingBox())!;
+    await expect(page.getByTestId("settings-foot")).toBeHidden();
+    const sections = (await page.locator(".set-list").first().boundingBox())!;
     const box = (await link.boundingBox())!;
-    const last = (await page.locator("nav.nav .nav-entry").last().boundingBox())!;
-    expect(box.y).toBeGreaterThan(last.y + last.height);
-    expect(box.y + box.height).toBeGreaterThan(nav.y + nav.height - 60);
-    expect(box.x + box.width).toBeLessThanOrEqual(nav.x + nav.width);
-    // Quieter than an entry.
-    const colour = (l: typeof link) => l.evaluate((el) => getComputedStyle(el).color);
-    expect(await colour(link)).not.toBe(await colour(page.locator('[data-entry="digest"]')));
-    // The link on Today is for phones only.
-    await expect(page.getByTestId("today-account")).toBeHidden();
+    expect(box.y).toBeGreaterThanOrEqual(sections.y + sections.height);
+    // Clear of the row at the foot.
+    const bar = (await page.locator("nav.nav").boundingBox())!;
+    const last = (await rows.last().boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual(bar.y);
 
     await link.click();
     await expect(page).toHaveURL(/\/assistants\/account$/);
     await expect(page.getByTestId("account")).toBeVisible();
     await expect(link).toHaveAttribute("aria-current", "page");
-    // It is there on every page of the shell.
-    await page.goto("/notes");
+    await expect(page.locator('[data-entry="assistants"]')).toHaveAttribute("aria-current", "page");
+    // Another section: the row is still there, and is not the current one.
+    await page.goto("/assistants/rules");
     await expect(link).toHaveText(EMAIL);
     await expect(link).not.toHaveAttribute("aria-current", "page");
   });
-
-  test("QA #28: with the read tier the rail's line shows the device's name and opens its account page", async ({ page, request }) => {
-    const name = await asReadDevice(page, request);
-    await page.goto("/");
-    const link = page.getByTestId("rail-account");
-    await expect(link).toHaveText(name);
-    await expect(page.locator("nav.nav")).not.toContainText(EMAIL);
-    await link.click();
-    await expect(page).toHaveURL(/\/account$/);
-    await expect(page.getByTestId("device-account")).toBeVisible();
-    await expect(link).toHaveAttribute("aria-current", "page");
-  });
 });
 
-test.describe("phone", () => {
-  test.skip(({ isMobile }) => !isMobile, "the phone project");
+test.describe("below 1024 px", () => {
+  // A phone is the phone project; the other project is made as narrow as a tablet, where the settings are one column too.
+  test.beforeEach(async ({ page, isMobile }) => {
+    if (!isMobile) await page.setViewportSize({ width: 900, height: 900 });
+  });
 
-  test("QA #28: on a phone with the manage tier the same way in to Account is at the foot of the settings, below everything else (web#283)", async ({ page }) => {
+  test("QA #28: with the manage tier the way in to Account is at the foot of the settings, below everything else (web#283)", async ({ page, isMobile }) => {
     await signIn(page);
     // The row at the foot keeps its four entries; the way in to Account is not one of them.
-    await expect(page.locator("nav.nav .nav-entry")).toHaveText(entries(true));
-    await expect(page.getByTestId("rail-account")).toBeHidden();
+    await expect(page.locator("nav.nav .nav-entry")).toHaveText(entries(isMobile));
+    await expect(page.getByTestId("rail-account")).toHaveCount(0);
     // The list is drawn: Today's one list of cards (web#245: no groups any more).
     await expect(page.locator(".today .today-list li.today-row").first()).toBeVisible();
     // It was a quiet line at the end of Today. A device with the manage tier has the settings, and has it there
@@ -178,16 +178,20 @@ test.describe("phone", () => {
     // Account is still a section of Assistants.
     await expect(page.locator('.tabs a[aria-current="page"]')).toHaveText("账户");
   });
+});
 
-  test("QA #28: on a phone with the read tier, Today's link shows the device's name and opens its account page", async ({ page, request }) => {
-    const name = await asReadDevice(page, request);
-    await page.goto("/");
-    const link = page.getByTestId("today-account");
-    await expect(link).toHaveText(name);
-    await link.click();
-    await expect(page).toHaveURL(/\/account$/);
-    await expect(page.getByTestId("device-account")).toBeVisible();
-  });
+// A device without the manage tier has no settings: at every width it keeps one quiet line at the foot of Today (web#285).
+test("QA #28: with the read tier, Today's line at its foot shows the device's name and opens its account page", async ({ page, request }) => {
+  const name = await asReadDevice(page, request);
+  await page.goto("/");
+  const link = page.getByTestId("today-account");
+  await expect(link).toHaveText(name);
+  await expect(page.getByTestId("rail-account")).toHaveCount(0);
+  // The account's email is told to the manage tier only: nothing on the page says it.
+  await expect(page.locator("body")).not.toContainText(EMAIL);
+  await link.click();
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByTestId("device-account")).toBeVisible();
 });
 
 test("QA #28: a device with the read tier can sign out", async ({ page, request }) => {
