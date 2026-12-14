@@ -1,0 +1,133 @@
+{
+  "label": "main-undo",
+  "facts": {
+    "ua": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+    "w": 412,
+    "h": 784,
+    "dpr": 2.625,
+    "lang": "en",
+    "asset": "http://localhost:8837/assets/index-BLRjyuGd.js"
+  },
+  "at": {
+    "x": 216.62500190734863,
+    "y": 127.16071319580078,
+    "word": "(the Undo button)",
+    "text": "Saved: link mp.example.org",
+    "notice": [
+      8,
+      70,
+      404.19049072265625,
+      153.92262268066406
+    ],
+    "userSelect": "auto"
+  },
+  "finger": [
+    569,
+    613
+  ],
+  "holdMs": 4000,
+  "events": [
+    {
+      "ms": 187,
+      "event": "pointerdown",
+      "type": "touch",
+      "tag": "BUTTON",
+      "prevented": false,
+      "sel": "Caret"
+    },
+    {
+      "ms": 188,
+      "event": "touchstart",
+      "type": null,
+      "tag": "BUTTON",
+      "prevented": false,
+      "sel": "Caret"
+    },
+    {
+      "ms": 688,
+      "event": "contextmenu",
+      "type": "touch",
+      "tag": "BUTTON",
+      "prevented": false,
+      "sel": "Range"
+    },
+    {
+      "ms": 692,
+      "event": "selectionchange",
+      "sel": "Range",
+      "text": "Undo"
+    },
+    {
+      "ms": 711,
+      "event": "pointercancel",
+      "type": "touch",
+      "tag": "BUTTON",
+      "prevented": false,
+      "sel": "Range"
+    },
+    {
+      "ms": 711,
+      "event": "pointerleave",
+      "type": "touch",
+      "tag": "BUTTON",
+      "prevented": false,
+      "sel": "Range"
+    },
+    {
+      "ms": 711,
+      "event": "pointerleave",
+      "type": "touch",
+      "tag": "SPAN",
+      "prevented": false,
+      "sel": "Range"
+    },
+    {
+      "ms": 711,
+      "event": "pointerleave",
+      "type": "touch",
+      "tag": "DIV",
+      "prevented": false,
+      "sel": "Range"
+    },
+    {
+      "ms": 711,
+      "event": "touchcancel",
+      "type": null,
+      "tag": "BUTTON",
+      "prevented": false,
+      "sel": "Range"
+    }
+  ],
+  "samples": [
+    {
+      "name": "held 2 s",
+      "sinceFinger": 2001,
+      "notice": 1,
+      "selection": "Range"
+    },
+    {
+      "name": "held, 2400 ms asked",
+      "sinceFinger": 2402,
+      "notice": 1,
+      "selection": "Range"
+    },
+    {
+      "name": "lifted",
+      "sinceFinger": 4024,
+      "notice": 1,
+      "selection": "Range"
+    },
+    {
+      "name": "3 s after the lift",
+      "sinceFinger": 7030,
+      "notice": 0,
+      "selection": "Caret"
+    },
+    {
+      "name": "7.5 s after the lift",
+      "sinceFinger": 11710,
+      "notice": 0,
+      "selection": "Caret"
+    }
+  ]
+}

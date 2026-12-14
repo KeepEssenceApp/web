@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hold probe</title>
+<style>
+  html, body { margin: 0; height: 100%; font: 16px/1.5 sans-serif; }
+  #box { position: fixed; inset: 0; padding: 24px; background: #f4efe4; touch-action: none; overflow: hidden; }
+  .noselect { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  button { font: inherit; min-height: 44px; }
+</style>
+<div id="box" role="status">
+  <span id="words"></span>
+  <button type="button" id="b">撤销</button>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const v = q.get("v") || "A";
+  const box = document.getElementById("box");
+  const en = q.get("en") === "1";
+  document.getElementById("words").textContent = ((en ? "Saved: a piece of text with fifty one words in it, variant " : "已存入：一段文字（51 字） variant ") + v + " ").repeat(40);
+  if (q.get("ta") === "0") box.style.touchAction = "auto";
+  if (v === "C" || v === "D") box.classList.add("noselect");
+  const t0 = performance.now();
+  let down = null;
+  const tag = v + (q.get("en") === "1" ? "+en" : "") + (q.get("ta") === "0" ? "+ta-auto" : "");
+  const send = (name, ev) => {
+    const now = performance.now();
+    const line = { v: tag, event: name, ms: Math.round(now - t0), sinceDown: down === null ? null : Math.round(now - down), type: ev && ev.pointerType || null, cancelable: ev ? ev.cancelable : null, prevented: ev ? ev.defaultPrevented : null, target: ev && ev.target && ev.target.tagName || null, sel: String(getSelection()).length, selType: getSelection().type };
+    navigator.sendBeacon("/log", JSON.stringify(line));
+  };
+  for (const name of ["pointerdown", "pointerup", "pointercancel", "pointerleave", "touchstart", "touchend", "touchcancel", "click"])
+    box.addEventListener(name, (ev) => { if (name === "pointerdown") down = performance.now(); send(name, ev); });
+  box.addEventListener("contextmenu", (ev) => { if (v === "B" || v === "D") ev.preventDefault(); send("contextmenu", ev); });
+  document.addEventListener("selectionchange", () => send("selectionchange", null));
+  send("loaded", null);
+</script>

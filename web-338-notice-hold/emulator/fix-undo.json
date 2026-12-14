@@ -1,0 +1,127 @@
+{
+  "label": "fix-undo",
+  "facts": {
+    "ua": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+    "w": 412,
+    "h": 784,
+    "dpr": 2.625,
+    "lang": "en",
+    "asset": "http://localhost:8838/assets/index-BWeOgTwu.js"
+  },
+  "at": {
+    "x": 216.62500190734863,
+    "y": 127.16071319580078,
+    "word": "(the Undo button)",
+    "text": "Saved: link mp.example.org",
+    "notice": [
+      8,
+      70,
+      404.19049072265625,
+      153.92262268066406
+    ],
+    "userSelect": "none"
+  },
+  "finger": [
+    569,
+    613
+  ],
+  "holdMs": 4000,
+  "events": [
+    {
+      "ms": 184,
+      "event": "pointerdown",
+      "type": "touch",
+      "tag": "BUTTON",
+      "prevented": false,
+      "sel": "Caret"
+    },
+    {
+      "ms": 185,
+      "event": "touchstart",
+      "type": null,
+      "tag": "BUTTON",
+      "prevented": false,
+      "sel": "Caret"
+    },
+    {
+      "ms": 686,
+      "event": "contextmenu",
+      "type": "touch",
+      "tag": "BUTTON",
+      "prevented": false,
+      "sel": "Caret"
+    },
+    {
+      "ms": 4184,
+      "event": "pointerup",
+      "type": "touch",
+      "tag": "BUTTON",
+      "prevented": false,
+      "sel": "Caret"
+    },
+    {
+      "ms": 4184,
+      "event": "pointerleave",
+      "type": "touch",
+      "tag": "BUTTON",
+      "prevented": false,
+      "sel": "Caret"
+    },
+    {
+      "ms": 4184,
+      "event": "pointerleave",
+      "type": "touch",
+      "tag": "SPAN",
+      "prevented": false,
+      "sel": "Caret"
+    },
+    {
+      "ms": 4184,
+      "event": "pointerleave",
+      "type": "touch",
+      "tag": "DIV",
+      "prevented": false,
+      "sel": "Caret"
+    },
+    {
+      "ms": 4184,
+      "event": "touchend",
+      "type": null,
+      "tag": "BUTTON",
+      "prevented": false,
+      "sel": "Caret"
+    }
+  ],
+  "samples": [
+    {
+      "name": "held 2 s",
+      "sinceFinger": 2003,
+      "notice": 1,
+      "selection": "Caret"
+    },
+    {
+      "name": "held, 2400 ms asked",
+      "sinceFinger": 2402,
+      "notice": 1,
+      "selection": "Caret"
+    },
+    {
+      "name": "lifted",
+      "sinceFinger": 4022,
+      "notice": 1,
+      "selection": "Caret"
+    },
+    {
+      "name": "3 s after the lift",
+      "sinceFinger": 7028,
+      "notice": 1,
+      "selection": "Caret"
+    },
+    {
+      "name": "7.5 s after the lift",
+      "sinceFinger": 11716,
+      "notice": 0,
+      "selection": "Caret"
+    }
+  ]
+}

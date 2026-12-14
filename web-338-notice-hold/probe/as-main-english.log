@@ -1,0 +1,17 @@
+{"v":"A+en","event":"loaded","ms":0,"sinceDown":null,"type":null,"cancelable":null,"prevented":null,"target":null,"sel":0,"selType":"None"}
+{"v":"A+en","event":"pointerdown","ms":3998,"sinceDown":0,"type":"touch","cancelable":true,"prevented":false,"target":"SPAN","sel":0,"selType":"None"}
+{"v":"A+en","event":"touchstart","ms":3998,"sinceDown":1,"type":null,"cancelable":true,"prevented":false,"target":"SPAN","sel":0,"selType":"None"}
+{"v":"A+en","event":"contextmenu","ms":4498,"sinceDown":500,"type":"touch","cancelable":true,"prevented":false,"target":"SPAN","sel":5,"selType":"Range"}
+{"v":"A+en","event":"selectionchange","ms":4508,"sinceDown":510,"type":null,"cancelable":null,"prevented":null,"target":null,"sel":5,"selType":"Range"}
+{"v":"A+en","event":"pointercancel","ms":4540,"sinceDown":542,"type":"touch","cancelable":false,"prevented":false,"target":"SPAN","sel":5,"selType":"Range"}
+{"v":"A+en","event":"pointerleave","ms":4540,"sinceDown":543,"type":"touch","cancelable":false,"prevented":false,"target":"DIV","sel":5,"selType":"Range"}
+{"v":"A+en","event":"touchcancel","ms":4541,"sinceDown":543,"type":null,"cancelable":false,"prevented":false,"target":"SPAN","sel":5,"selType":"Range"}
+{"v":"A+en","event":"selectionchange","ms":11410,"sinceDown":7413,"type":null,"cancelable":null,"prevented":null,"target":null,"sel":0,"selType":"Caret"}
+{"v":"A+en+ta-auto","event":"loaded","ms":0,"sinceDown":null,"type":null,"cancelable":null,"prevented":null,"target":null,"sel":0,"selType":"None"}
+{"v":"A+en+ta-auto","event":"pointerdown","ms":3983,"sinceDown":0,"type":"touch","cancelable":true,"prevented":false,"target":"SPAN","sel":0,"selType":"None"}
+{"v":"A+en+ta-auto","event":"touchstart","ms":3983,"sinceDown":0,"type":null,"cancelable":true,"prevented":false,"target":"SPAN","sel":0,"selType":"None"}
+{"v":"A+en+ta-auto","event":"contextmenu","ms":4484,"sinceDown":501,"type":"touch","cancelable":true,"prevented":false,"target":"SPAN","sel":5,"selType":"Range"}
+{"v":"A+en+ta-auto","event":"selectionchange","ms":4488,"sinceDown":504,"type":null,"cancelable":null,"prevented":null,"target":null,"sel":5,"selType":"Range"}
+{"v":"A+en+ta-auto","event":"pointercancel","ms":4500,"sinceDown":517,"type":"touch","cancelable":false,"prevented":false,"target":"SPAN","sel":5,"selType":"Range"}
+{"v":"A+en+ta-auto","event":"pointerleave","ms":4501,"sinceDown":518,"type":"touch","cancelable":false,"prevented":false,"target":"DIV","sel":5,"selType":"Range"}
+{"v":"A+en+ta-auto","event":"touchcancel","ms":4501,"sinceDown":518,"type":null,"cancelable":false,"prevented":false,"target":"SPAN","sel":5,"selType":"Range"}

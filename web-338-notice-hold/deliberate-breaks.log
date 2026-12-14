@@ -1,0 +1,104 @@
+=== 0 nothing changed (the fix as it is)
+  e2e ✓  1 :523:1 › the notice of a save stays six seconds and more, stays while it is held, and counts six seconds again when let go (4
+  e2e ✓  2 :696:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it and let go is not a tap: it st
+  e2e ✓  3 :725:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › held, nothing of the notice is selected and the sy
+  e2e ✓  4 :755:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it through the browser's touch in
+  e2e ✓  5 :778:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › wider than a phone a click on the notice leaves it
+  e2e 5 passed (8.6s)
+  unit Tests  48 passed (48)
+=== 1 the notice's words can be selected again (both user-select lines gone)
+  e2e ✓  1 :523:1 › the notice of a save stays six seconds and more, stays while it is held, and counts six seconds again when let go (3
+  e2e ✓  2 :696:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it and let go is not a tap: it st
+  e2e ✘  3 :725:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › held, nothing of the notice is selected and the sy
+  e2e ✓  4 :755:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it through the browser's touch in
+  e2e ✓  5 :778:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › wider than a phone a click on the notice leaves it
+  e2e 1 failed, 4 passed (8.1s)
+  unit Tests  1 failed | 47 passed (48)
+=== 2 only the prefixed user-select line is gone
+  e2e ✓  1 :523:1 › the notice of a save stays six seconds and more, stays while it is held, and counts six seconds again when let go (3
+  e2e ✓  2 :696:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it and let go is not a tap: it st
+  e2e ✓  3 :725:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › held, nothing of the notice is selected and the sy
+  e2e ✓  4 :755:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it through the browser's touch in
+  e2e ✓  5 :778:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › wider than a phone a click on the notice leaves it
+  e2e 5 passed (8.4s)
+  unit Tests  1 failed | 47 passed (48)
+=== 3 the callout line is gone
+  e2e ✓  1 :523:1 › the notice of a save stays six seconds and more, stays while it is held, and counts six seconds again when let go (3
+  e2e ✓  2 :696:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it and let go is not a tap: it st
+  e2e ✓  3 :725:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › held, nothing of the notice is selected and the sy
+  e2e ✓  4 :755:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it through the browser's touch in
+  e2e ✓  5 :778:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › wider than a phone a click on the notice leaves it
+  e2e 5 passed (8.4s)
+  unit Tests  1 failed | 47 passed (48)
+=== 4 the words cannot be selected at any width
+  e2e ✓  1 :523:1 › the notice of a save stays six seconds and more, stays while it is held, and counts six seconds again when let go (3
+  e2e ✓  2 :696:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it and let go is not a tap: it st
+  e2e ✓  3 :725:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › held, nothing of the notice is selected and the sy
+  e2e ✓  4 :755:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it through the browser's touch in
+  e2e ✘  5 :778:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › wider than a phone a click on the notice leaves it
+  e2e 1 failed, 4 passed (8.5s)
+  unit Tests  1 failed | 47 passed (48)
+=== 5 the system's menu for a long press is shown again
+  e2e ✓  1 :523:1 › the notice of a save stays six seconds and more, stays while it is held, and counts six seconds again when let go (3
+  e2e ✓  2 :696:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it and let go is not a tap: it st
+  e2e ✘  3 :725:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › held, nothing of the notice is selected and the sy
+  e2e ✓  4 :755:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it through the browser's touch in
+  e2e ✓  5 :778:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › wider than a phone a click on the notice leaves it
+  e2e 1 failed, 4 passed (8.8s)
+  unit Tests  48 passed (48)
+=== 6 the mouse's other button loses its menu too
+  e2e ✓  1 :523:1 › the notice of a save stays six seconds and more, stays while it is held, and counts six seconds again when let go (3
+  e2e ✓  2 :696:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it and let go is not a tap: it st
+  e2e ✘  3 :725:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › held, nothing of the notice is selected and the sy
+  e2e ✓  4 :755:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it through the browser's touch in
+  e2e ✓  5 :778:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › wider than a phone a click on the notice leaves it
+  e2e 1 failed, 4 passed (8.9s)
+  unit Tests  48 passed (48)
+=== 7 the menu is kept back wider than a phone too
+  e2e ✓  1 :523:1 › the notice of a save stays six seconds and more, stays while it is held, and counts six seconds again when let go (4
+  e2e ✓  2 :696:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it and let go is not a tap: it st
+  e2e ✓  3 :725:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › held, nothing of the notice is selected and the sy
+  e2e ✓  4 :755:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it through the browser's touch in
+  e2e ✘  5 :778:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › wider than a phone a click on the notice leaves it
+  e2e 1 failed, 4 passed (8.5s)
+  unit Tests  48 passed (48)
+=== 8 a browser that does not say what pressed keeps its menu
+  e2e ✓  1 :523:1 › the notice of a save stays six seconds and more, stays while it is held, and counts six seconds again when let go (3
+  e2e ✓  2 :696:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it and let go is not a tap: it st
+  e2e ✘  3 :725:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › held, nothing of the notice is selected and the sy
+  e2e ✓  4 :755:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it through the browser's touch in
+  e2e ✓  5 :778:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › wider than a phone a click on the notice leaves it
+  e2e 1 failed, 4 passed (8.9s)
+  unit Tests  48 passed (48)
+=== 9 a finger put down does not stop the clock
+  e2e ✘  1 :523:1 › the notice of a save stays six seconds and more, stays while it is held, and counts six seconds again when let go (7
+  e2e ✓  2 :696:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it and let go is not a tap: it st
+  e2e ✓  3 :725:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › held, nothing of the notice is selected and the sy
+  e2e ✘  4 :755:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it through the browser's touch in
+  e2e ✓  5 :778:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › wider than a phone a click on the notice leaves it
+  e2e 2 failed, 3 passed (23.4s)
+  unit Tests  1 failed | 47 passed (48)
+=== 10 let go, it does not count again
+  e2e ✘  1 :523:1 › the notice of a save stays six seconds and more, stays while it is held, and counts six seconds again when let go (7
+  e2e ✓  2 :696:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it and let go is not a tap: it st
+  e2e ✓  3 :725:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › held, nothing of the notice is selected and the sy
+  e2e ✘  4 :755:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it through the browser's touch in
+  e2e ✓  5 :778:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › wider than a phone a click on the notice leaves it
+  e2e 2 failed, 3 passed (23.5s)
+  unit Tests  1 failed | 47 passed (48)
+=== 11 let go, it counts one second
+  e2e ✘  1 :523:1 › the notice of a save stays six seconds and more, stays while it is held, and counts six seconds again when let go (7
+  e2e ✓  2 :696:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it and let go is not a tap: it st
+  e2e ✓  3 :725:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › held, nothing of the notice is selected and the sy
+  e2e ✘  4 :755:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it through the browser's touch in
+  e2e ✓  5 :778:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › wider than a phone a click on the notice leaves it
+  e2e 2 failed, 3 passed (23.2s)
+  unit Tests  1 failed | 47 passed (48)
+=== 12 a finger held and lifted is a tap
+  e2e ✓  1 :523:1 › the notice of a save stays six seconds and more, stays while it is held, and counts six seconds again when let go (3
+  e2e ✘  2 :696:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it and let go is not a tap: it st
+  e2e ✘  3 :725:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › held, nothing of the notice is selected and the sy
+  e2e ✘  4 :755:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › a finger held on it through the browser's touch in
+  e2e ✓  5 :778:3 › a notice is taken away by hand (360 wide, a Galaxy S23's width) › wider than a phone a click on the notice leaves it
+  e2e 3 failed, 2 passed (51.3s)
+  unit Tests  1 failed | 47 passed (48)

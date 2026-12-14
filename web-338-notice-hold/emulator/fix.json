@@ -1,0 +1,119 @@
+{
+  "label": "fix",
+  "facts": {
+    "ua": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+    "w": 412,
+    "h": 784,
+    "dpr": 2.625,
+    "lang": "en",
+    "asset": "http://localhost:8838/assets/index-BWeOgTwu.js"
+  },
+  "at": {
+    "x": 45.68154716491699,
+    "y": 93.61904907226562,
+    "word": "Saved",
+    "text": "Saved: link mp.example.org",
+    "notice": [
+      8,
+      70,
+      404.19049072265625,
+      153.92262268066406
+    ],
+    "userSelect": "none"
+  },
+  "finger": [
+    120,
+    525
+  ],
+  "holdMs": 9900,
+  "events": [
+    {
+      "ms": 187,
+      "event": "pointerdown",
+      "type": "touch",
+      "tag": "SPAN",
+      "prevented": false,
+      "sel": "Caret"
+    },
+    {
+      "ms": 187,
+      "event": "touchstart",
+      "type": null,
+      "tag": "SPAN",
+      "prevented": false,
+      "sel": "Caret"
+    },
+    {
+      "ms": 687,
+      "event": "contextmenu",
+      "type": "touch",
+      "tag": "SPAN",
+      "prevented": false,
+      "sel": "Caret"
+    },
+    {
+      "ms": 10085,
+      "event": "pointerup",
+      "type": "touch",
+      "tag": "SPAN",
+      "prevented": false,
+      "sel": "Caret"
+    },
+    {
+      "ms": 10085,
+      "event": "pointerleave",
+      "type": "touch",
+      "tag": "SPAN",
+      "prevented": false,
+      "sel": "Caret"
+    },
+    {
+      "ms": 10085,
+      "event": "pointerleave",
+      "type": "touch",
+      "tag": "DIV",
+      "prevented": false,
+      "sel": "Caret"
+    },
+    {
+      "ms": 10085,
+      "event": "touchend",
+      "type": null,
+      "tag": "SPAN",
+      "prevented": false,
+      "sel": "Caret"
+    }
+  ],
+  "samples": [
+    {
+      "name": "held 2 s",
+      "sinceFinger": 2002,
+      "notice": 1,
+      "selection": "Caret"
+    },
+    {
+      "name": "held, 8300 ms asked",
+      "sinceFinger": 8301,
+      "notice": 1,
+      "selection": "Caret"
+    },
+    {
+      "name": "lifted",
+      "sinceFinger": 9924,
+      "notice": 1,
+      "selection": "Caret"
+    },
+    {
+      "name": "3 s after the lift",
+      "sinceFinger": 12929,
+      "notice": 1,
+      "selection": "Caret"
+    },
+    {
+      "name": "7.5 s after the lift",
+      "sinceFinger": 17599,
+      "notice": 0,
+      "selection": "Caret"
+    }
+  ]
+}
