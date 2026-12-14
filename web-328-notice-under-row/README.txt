@@ -1,8 +1,11 @@
 web#328 (internal-qa#200): a notice at the top of the screen stands under the page's first row, not over it.
-Pictures and readings of commit ce7d861855dd3f0465d6941c32cbb82adf6904cb (branch fix/notice-under-head-328,
-= web#318's head a992eab + this one change).
+Pictures and readings of commit 8192e38d2e66a92e07cef4709a7ff1fcf00c12c5 (branch fix/notice-under-head-328,
+= the one change ce7d861 + main aa40676, which has web#318, web#332 and web#334 in it). They replace the ones taken
+on ce7d861 (this branch's commit 2b23198 has those); every number measured is the same as there.
 
-Taken 2026-12-14 on a Mac, Chromium (Playwright 1.65.1, its phone: touch input, a Pixel 7's user agent) against the
+Taken 2026-12-14 on a Mac with the browser Playwright 1.65.1 brings (no simulator, no real device):
+/Users/cheney/Library/Caches/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-mac-arm64/chrome-headless-shell
+(Chromium 159.0.8154.6), as its phone (touch input, a Pixel 7's user agent), against the
 fake core (dev/fake-core.mjs) and its seed: no real account and no real data is in them. zh/ in Chinese, en/ in
 English. The clipboard in every page is a stand-in. Real devices were not looked at.
 
@@ -26,7 +29,7 @@ that slid in).
 4-slid-in-<size>-today-moved-up                the same with Today moved up by 240, its row off the screen: the
                                                notice is 8 under "Close"
 
-boxes-and-frames-ce7d861.log   what was measured, in CSS px:
+boxes-and-frames-8192e38.log   what was measured, in CSS px:
   BOXES     where the first row, the title, the search, the calendar, the notice, its sentence and its buttons, the
             bottom row and the "+" lie in each picture; for the item slid in, where the words of "Close" lie and
             what is at their middle (it is "Close" itself), and that pressing there shut the item both times
