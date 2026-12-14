@@ -294,8 +294,10 @@ for (const size of SIZES)
             await expect(all(page)).toHaveCount(0);
             expect(page.url()).toBe(before.url);
             expect((await card(page).boundingBox())!.y).toBeCloseTo(before.top, 0);
-            // The keyboard is on the first entry that came, and goes on from there.
-            expect(await page.evaluate(() => document.activeElement?.getAttribute("href"))).toBe((given[3] as { url: string }).url);
+            // The keyboard is on the first entry that came, and goes on from there. The page hands it over in the
+            // frame after the entries are drawn, so it is waited for: read once, right after the count, it was
+            // still on nothing now and then (null on a loaded runner).
+            await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("href"))).toBe((given[3] as { url: string }).url);
             await page.keyboard.press("Tab");
             expect(await page.evaluate(() => document.activeElement?.getAttribute("href"))).toBe((given[4] as { url: string }).url);
             lines = await count();
