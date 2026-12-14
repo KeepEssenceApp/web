@@ -345,7 +345,22 @@ describe("the notice", () => {
     expect(lib.said.get()).toBeNull();
   });
 
-  // web#283 c7679248461: on a phone the notice lies over Today's title, search and calendar, and is taken away by hand.
+  // web#328: at the top of the screen it stands under the page's first row, wherever that row is on the screen.
+  it("stands under the lowest of the first rows that are drawn; with none on the screen it is at the top", () => {
+    expect(lib.SAID_UNDER).toBe(".page-title, .page > .back, .item-top, .chat-header");
+    expect(lib.saidUnder([])).toBe(0);
+    // Today on a phone: the row of the title, the search and the calendar.
+    expect(lib.saidUnder([{ height: 44, bottom: 62 }])).toBe(62);
+    // An item slid in over Today (761 to 1023 wide): its "Close" and Today's row; the lower of the two.
+    expect(lib.saidUnder([{ height: 64, bottom: 92 }, { height: 20.8, bottom: 44.8 }])).toBe(92);
+    expect(lib.saidUnder([{ height: 20.8, bottom: 44.8 }, { height: 64, bottom: 92 }])).toBe(92);
+    // A row that is not drawn (its page is hidden) does not count, wherever it says it is.
+    expect(lib.saidUnder([{ height: 0, bottom: 300 }, { height: 40, bottom: 58 }])).toBe(58);
+    // Moved off the top of the screen: nothing to stand under.
+    expect(lib.saidUnder([{ height: 44, bottom: -238 }])).toBe(0);
+  });
+
+  // web#283 c7679248461: on a phone the notice lies over the top of the page, and is taken away by hand.
   it("a tap takes it away: not one on what is pressed in it, and not a finger held on it", () => {
     expect(lib.tapEndsSaid(false, 80)).toBe(true);
     // A click that came without a press before it (a screen reader's): there is no hold to tell it from.

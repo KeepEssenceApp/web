@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { useStore } from "../store";
-import { endSaid, holdSaid, PHONE, releaseSaid, said, swipeEndsSaid, tapEndsSaid, useMedia, useVisualViewport, viewportVars } from "../lib";
+import { endSaid, holdSaid, PHONE, releaseSaid, said, SAID_UNDER, saidUnder, swipeEndsSaid, tapEndsSaid, useMedia, useVisualViewport, viewportVars } from "../lib";
 import { meta } from "../session";
 import { shared, t } from "../i18n";
 import type { ItemKind, Verdict } from "../types";
@@ -190,7 +190,14 @@ export function Sheet({ title, onClose, children, wide, typing, under, foot, tes
  *
  * On a phone, at the top, it is also taken away by hand (web#283 c7679248461): a tap on it anywhere but on what is
  * pressed in it, or a finger moved up on it. It goes on the click and not when the finger lifts: taken away sooner,
- * the click that follows would land on what was under it (Today's search).
+ * the click that follows would land on what was under it.
+ *
+ * At the top it stands under the page's first row, not over it (web#328; `SAID_UNDER`): how far down that row reaches
+ * is read here and given to the style sheet as `--said-under`. It is read when the notice comes, before it is first
+ * drawn, and again with every frame the browser draws for as long as the notice stands: the row moves when the page is
+ * scrolled, when another page or an item that slides in takes its place, when the window changes size, and when
+ * something above it arrives late or grows (the strip about notifications, a conversation's title). None of these
+ * tells the notice, and some tell nobody, so it looks. It stands for seconds, and a look is a few rows measured.
  */
 export function Said({ at = "top" }: { at?: "top" | "panel" }) {
   const s = useStore(said);
@@ -199,6 +206,21 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
   const pressed = useRef<number | null>(null);
   /** Where the finger was put down, while one finger is on the notice. */
   const finger = useRef<{ x: number; y: number } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const shown = !!s;
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || at !== "top") return;
+    let frame = 0;
+    let was = NaN;
+    const place = () => {
+      const under = saidUnder([...document.querySelectorAll(SAID_UNDER)].map((row) => row.getBoundingClientRect()));
+      if (under !== was) el.style.setProperty("--said-under", `${(was = under)}px`);
+      frame = requestAnimationFrame(place);
+    };
+    place();
+    return () => cancelAnimationFrame(frame);
+  }, [shown, at]);
   if (!s) return null;
   const byHand = phone && at === "top";
   // The group the sentence names is pressed where it stands in the sentence; the sentence stays, with its way back.
@@ -208,6 +230,7 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
       class={`said${s.bad ? " bad" : ""}${s.waiting ? " waiting" : ""}${s.actions?.length ? " acts" : ""}`}
       data-at={at}
       data-testid="said"
+      ref={box}
       role="status"
       aria-live="polite"
       onPointerDown={(ev) => {

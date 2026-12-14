@@ -162,7 +162,8 @@ test.describe("on a phone, 360×600", () => {
       await page.locator(".inbox-box").fill(`动效 ${reduce}`);
       await page.getByTestId("inbox-save").click();
       await expect(page.locator(".said")).toBeVisible();
-      expect(await cameIn(page, ".said")).toBe(reduce ? "ke-fade 0.16s" : "ke-drop 0.24s");
+      // A notice comes down as the layer does, cut where its place begins so that it does not cross the row it stands under (web#328).
+      expect(await cameIn(page, ".said")).toBe(reduce ? "ke-fade 0.16s" : "ke-drop-under 0.24s");
       await page.goto("/notes/queue");
       await page.getByRole("button", { name: "深挖" }).first().click();
       expect(await cameIn(page, ".sheet")).toBe(reduce ? "ke-fade 0.16s" : "ke-rise 0.24s");
