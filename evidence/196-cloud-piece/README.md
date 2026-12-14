@@ -9,8 +9,9 @@
 2. **件里三句是用户体验的定稿**（下面）。
 3. **接上成功后清空剪贴板**：只在文件真写成、说「接上了」的那一支里。
 
-构建器：`ios/build_public.py`，web `759bfff`（这个文件自 `1bb620b` 起没再动）。macOS 27.2。没签名的那份造了两遍，逐字节相同
-（页面那条线在 `2951427` 上自己又造了两遍，也是这个 sha256，#196 c7691524203）。
+构建器：`ios/build_public.py`，自 web `1bb620b` 起没再动；web#348 已经合进 `main`（头 `0b76cb1`，合并提交 `c32ba75`），在那上面又造了一遍，
+还是这个 sha256。macOS 27.2。没签名的那份前后造了多遍，逐字节相同（页面那条线在 `2951427` 上自己也造了两遍，#196 c7691524203）。
+放出的那一半（`public/ios`、`latest.json`）在 web#349，开着，没合：下面签好的那一份和 web#349 里的逐字节相同。
 
 | 文件 | 字节 | sha256 |
 | --- | --- | --- |
@@ -64,9 +65,14 @@
 
 ## 页面各状态的图（`page/`，都是替身数据）
 
-9 张，是 web `2951427` 的页面（用户体验定稿的字和排法），由 KE coder 做页面那一半的那条线在 Linux 容器里拍的
-（Playwright `v1.65.1-noble`，Chromium，手机尺寸，带 iPhone 的 UA；不是 iPhone 的 Safari），拍的是什么以它的回执为准：#196 c7691524203。
-我这边只打开看过 `connect-2-added.png` 一张。上一份里的 8 张是 `e1d04c1` 的页面，已经换掉。
+12 张，由 KE coder 做页面那一半的那条线在 Linux 容器里拍的（Playwright `v1.65.1-noble`，Chromium，手机尺寸，带 iPhone 的 UA；
+不是 iPhone 的 Safari），拍的是什么以它的回执为准。上一份里的 8 张是 `e1d04c1` 的页面，已经换掉。
+
+- 9 张是 web `2951427` 的页面（用户体验定稿的字和排法），#196 c7691524203。这 9 张在 `0b76cb1` 上没有重拍。
+- 3 张是 web `0b76cb1` 的页面（「装不上？」里按了「添加快捷指令」之后卡不再跳回没按过的样子），#196 c7692137505：
+  `connect-late-fold-open`、`connect-late-fold-pressed`、`paste-late-fold-pressed`（最后一张是 `way: "paste"` 的同一条路）。
+
+我这边只打开看过两张：`connect-2-added.png` 和 `connect-late-fold-pressed.png`。
 
 `connect-1-first`、`connect-1-card`（按之前：「账户」里那一段、「今天」上的卡）、`connect-2-added`、`connect-2-card-added`（按了「添加快捷指令」之后：
 「账户」里、卡上；后一张是新加的）、`connect-3-run`（再按了「接上」之后）、`connect-held`、`connect-late`、`connect-has-it-fold`、`connect-no-manage`。
