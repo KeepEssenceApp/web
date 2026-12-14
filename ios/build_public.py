@@ -14,16 +14,23 @@ action for action. Four things are not that piece's, and nothing else is:
 
   1. Where the credential is. The personal piece was built for one person, with that person's credential
      written into its first action. This file is the same for everybody and holds none: each run reads
-     the save code of the person's own account from one small file, FILE, in the Shortcuts folder of
-     iCloud Drive (no location is named, which is that folder: the way r5 to r7.4 read and wrote there).
+     the save code of the person's own account from one small file in the Shortcuts folder of iCloud
+     Drive (no location is named, which is that folder: the way r5 to r7.4 read and wrote there).
+     The file is this device's own: its name is FILE_STEM, the device's name and FILE_END. That folder
+     is one for all the devices of an Apple account, and two of them may be signed in to two
+     KeepEssence accounts: with one file for all, the second device would save into the first one's
+     account (KE v2 cto, 2026-12-14). So each device is connected once, and a device that has no file
+     of its own is not connected: no other device's file is read. (r5 to r7.4 named their files after
+     the device for the same reason, with the same two actions.)
      A shortcut that is run where the person is reads a file in that folder without coming to the front
-     (12 Pro, iOS 27.0, twice: internal-qa#196 c7689053810); a file in "On My iPhone" it does not
-     (internal-qa#132 c7458356677). Blanks and line ends at the two ends of what the file holds are
-     taken off. The code goes to one place only, the Authorization header of the requests to this site.
+     (12 Pro, iOS 27.0, twice: internal-qa#196 c7689053810; a file whose name was written out, not one
+     named after the device); a file in "On My iPhone" it does not (internal-qa#132 c7458356677).
+     Blanks and line ends at the two ends of what the file holds are taken off. The code goes to one
+     place only, the Authorization header of the requests to this site.
   2. How the code gets there. The install page puts the save code on the clipboard. A run that was handed
      nothing reads the clipboard, as the old piece does; when what was copied is a save code by its
-     shape, and not the one the file holds, the run writes it to FILE and says so in the one
-     notification, and does nothing else: nothing is sent, and the screen is not taken. That is the run
+     shape, and not the one the file holds, the run writes it to this device's file and says so in the
+     one notification, and does nothing else: nothing is sent, and the screen is not taken. That is the run
      the page asks for after the shortcut was added (a tap on it in the Shortcuts app, where nothing is
      handed over). A save code on the clipboard is never saved as a text: when it is the one the file
      holds already, it is passed over as the old piece passes over what looks like a password, and the
@@ -45,8 +52,9 @@ asks for that when the shortcut is added, and the install page does not ask for 
 What the piece does, top to bottom:
 
   1. The box, and what is left of it without the blanks at its two ends. A save code there: that is the
-     credential. Else: the file is read, and what it holds, its two ends trimmed, is the credential (or
-     is not one). The old piece's first action, a Text, holds it; nothing else in the piece does.
+     credential. Else: the device's name is asked for, the file named after it is read, and what it
+     holds, its two ends trimmed, is the credential (or is not one). The old piece's first action, a
+     Text, holds it; nothing else in the piece does.
   2. What is saved. Something was handed over (the share sheet, or the page on the screen at a direct
      press): that address, and nothing else is looked at. Nothing was handed over: the clipboard, when
      it is one web address, or one web address with at most BESIDE_MAX characters around it (the
@@ -61,8 +69,8 @@ What the piece does, top to bottom:
   4. One notification, the last action: which kind was saved, that the piece is connected now, or that
      nothing was saved and why.
 
-It reads one file and writes that one file, never runs itself, opens no page and no other app, and shows
-no box or menu of its own. Every operation it calls is `x-tier: save` in the contract.
+It reads one file and writes that one file, the device's own, never runs itself, opens no page and no
+other app, and shows no box or menu of its own. Every operation it calls is `x-tier: save` in the contract.
 
     python3.11 ios/build_public.py --self-test          # the old piece and this one, case by case
     python3.11 ios/build_public.py <folder>             # the unsigned build, to read: it holds no credential
@@ -84,6 +92,7 @@ import re
 import secrets
 import subprocess
 import sys
+import unicodedata
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -118,11 +127,33 @@ OBJ = chr(0xFFFC)
 # The one file the piece reads and writes: the save code, alone, as text. No location goes with the name in
 # either action, which is the Shortcuts folder of iCloud Drive (as r5 to r7.4 read and wrote there, web
 # `35aa221c`, and as the measuring piece 「KE 量 3」 was read on the 12 Pro). The person can see it in the
-# Files app; the name is plain letters so that no version of the system writes it another way. A stand-in
-# until KE v2 用户体验 has said what it is called: a new name is a new file, and a new signature.
-FILE = "KeepEssence-save-code.txt"
+# Files app.
+# One file for each device, never one for all (KE v2 cto, 2026-12-14, internal-qa#196 c7691041691): that
+# folder is the same folder on every device of one Apple account, and the 12 Pro that is tested with and
+# its owner's own phone are two such devices signed in to two KeepEssence accounts. The file's name is
+# FILE_STEM, the name of the device as the system gives it (Get Device Details, "Device Name"), and
+# FILE_END. In the device's name every character that is not a letter, a digit, ".", "_" or "-" becomes
+# "_" (NOT_IN_A_NAME): a "/" would name a folder. Both, the action and the pattern, are the ones r5 to r7.4
+# named their files with, on phones (web `35aa221c`, ios/build.py). The name is put together once, into
+# the variable 档, and the three actions that name the file (reading it, naming what is written, writing
+# it) are handed 档 and nothing else. Known, and left: two devices of one Apple account that have the
+# same name share the file; a device that is given another name has no file under it and is connected
+# again (the file under the old name stays where it is).
+FILE_STEM, FILE_END = "KeepEssence-save-code-", ".txt"
+NOT_IN_A_NAME, IN_ITS_PLACE = r"[^\p{L}\p{N}._-]", "_"
+# What the piece asks the system for: one detail, the name. Parameter for parameter as r5 to r7.4 wrote it.
+DEVICE = {"WFDeviceDetail": "Device Name"}
+
+
+def file_of(device):
+    """The name of the file of the device that is called `device`, as the piece puts it together. (Python's
+    `re` does not know the pattern's classes: the same is asked here of each character's category.)"""
+    kept = "".join(c if unicodedata.category(c)[0] in "LN" or c in "._-" else IN_ITS_PLACE for c in device)
+    return f"{FILE_STEM}{kept}{FILE_END}"
+
+
 # A device credential and nothing else: what the piece must hold, once the blanks and line ends at the two
-# ends are off (TRIM), to go on; and what the clipboard must be to be written to FILE. A blank inside it, a
+# ends are off (TRIM), to go on; and what the clipboard must be to be written to the file. A blank inside it, a
 # second line, a web address, an empty text: not a credential, nothing of it is sent, and it is not kept.
 CREDENTIAL_WHOLE = rf"\A{CREDENTIAL}\z"
 # Asked of one text that is the credential the piece holds, a line end, and what was copied: the two are
@@ -138,21 +169,22 @@ SAVED = {"page": "网页链接已存入", "copied-link": "剪贴板里的链接�
          "screen": "截屏已存入",
          # The screen, taken because what was copied looks like a password or a code: one notification says both.
          "screen-not-secret": "剪贴板里的像是密码或验证码，没有存它。截屏已存入"}
-# The sentences below name no button of the install page, only the page: the page's words can change
-# without this file being signed again.
-# A run without a credential. KE v2 用户体验's draft (internal-qa#196 c7689046822), but for where it sends
-# the person: the draft says the 「开始用」 page, which has no install part; "the install page" is what the
-# sentence before it said. Chinese only, as every sentence of the old piece. A stand-in until 用户体验 has
-# seen the screens.
-NOT_CONNECTED = "还没接上 KeepEssence，这次没存上。你要存的东西还在原处。回到安装页，照着接一次，再存就行。"
-# The save code was written to FILE. 用户体验's draft (the same comment).
-CONNECTED = "接上了。以后在哪儿都能直接存。"
+# The three sentences below are KE v2 用户体验's, final (internal-qa#196 c7691112777), word for word. They
+# name no button of the site, only where to go: 「设置」 and 「账户」 are names in the site's navigation, and
+# a change to either of those two names is a new signature of this file first (用户体验, the same comment).
+# No page of the product is called "the install page", which is what the draft before said.
+# Chinese only, as every sentence of the old piece.
+# A run without a credential.
+NOT_CONNECTED = "还没接上 KeepEssence，这次没存上。你要存的东西还在原处。打开 KeepEssence，在「设置」的「账户」里接一次，再存就行。"
+# The save code was written to this device's file. "这部手机": the file is this device's own, and the
+# shortcut reaches the person's other devices by itself, not connected.
+CONNECTED = "接上了。这部手机以后在哪儿都能直接存。"
 SAY = {
     "duplicate": "这个之前已经存过了。",
     # The credential no longer works: the device was removed, or it was not used for 90 days. Not the old
-    # piece's sentence (WAS). Its first half is 用户体验's (2026-12-13); the way out is this piece's, the same
-    # as NOT_CONNECTED's: the one before named a button and "add it again", which this piece does not need.
-    "unauthorized": "和 KeepEssence 的连接断开了，这次没存上。回到安装页，照着接一次，再存就行。",
+    # piece's sentence (WAS). From "你要存的东西" on it is NOT_CONNECTED's, word for word (用户体验, the same
+    # comment): the one before named a button and "add it again", which this piece does not need.
+    "unauthorized": "和 KeepEssence 的连接断开了，这次没存上。你要存的东西还在原处。打开 KeepEssence，在「设置」的「账户」里接一次，再存就行。",
     # `over_quota`: the same wording as the site's `install.no_room`.
     "no-room": "空间满了，这次没存上。删掉一些带图片或文件的条目，再存一次。",
     # 400 `bad_request`: the core's final no to this one thing.
@@ -182,18 +214,24 @@ SENTENCES = tuple(SAVED.values()) + tuple(SAY.values())
 # The old piece's said that it touches no file and that its first line is the credential; neither is so here.
 COMMENT = (f"KeepEssence {MARK} {REVISION}\n"
            "在哪儿按就在哪儿存，存完只在屏幕顶上说一句。屏幕上的网页、分享来的链接 → 剪贴板里的链接 → 剪贴板里的文字 → 都没有就截屏，取到第一样就停。"
-           f"不打开网页、不切 App。存入码放在 iCloud 云盘「快捷指令」文件夹的 {FILE} 里，只读写这一个文件；不要改它、不要给别人。最上面那一格平时是空的。")
+           f"不打开网页、不切 App。存入码放在 iCloud 云盘「快捷指令」文件夹里，一台设备一个文件：{FILE_STEM}（这台设备的名字）{FILE_END}。"
+           "只读写这一个文件；不要改它、不要给别人。最上面那一格平时是空的。")
 
-# The actions a piece that opens nothing and asks nothing while it runs is made of. The three at the end
-# are the file's: one reads FILE, the other two name a text FILE and write it there.
+# The actions a piece that opens nothing and asks nothing while it runs is made of. The five at the end
+# are this piece's own: one asks for the device's name, one reads the device's file, two name a text as
+# that file and write it there, and one empties the clipboard once the save code that was on it is kept.
 ALLOWED = {"comment", "gettext", "setvariable", "conditional", "repeat.count", "text.match", "text.replace",
            "getclipboard", "takescreenshot", "image.resize", "image.convert", "properties.files", "format.filesize", "hash",
            "number.random", "detect.dictionary", "getvalueforkey", "downloadurl", "notification",
-           "documentpicker.open", "setitemname", "documentpicker.save"}
+           "getdevicedetails", "documentpicker.open", "setitemname", "documentpicker.save", "setclipboard"}
+# The file's name where an action is handed it: 档, and nothing beside it.
+NAMED = text(OBJ, variable("档"))
 # What the two file actions are, parameter for parameter (but for what the second is handed): as the
-# measuring piece wrote them. No picker, no error when the file is not there yet, no question where to save.
-READS = {"WFGetFilePath": FILE, "WFShowFilePicker": False, "WFFileErrorIfNotFound": False}
-WRITES = {"WFFileDestinationPath": FILE, "WFAskWhereToSave": False, "WFSaveFileOverwrite": True}
+# measuring piece wrote them, with 档 where that piece wrote a name out (as r5 to r7.4 handed theirs a
+# name put together from the device's). No picker, no error when the file is not there yet, no question
+# where to save.
+READS = {"WFGetFilePath": NAMED, "WFShowFilePicker": False, "WFFileErrorIfNotFound": False}
+WRITES = {"WFFileDestinationPath": NAMED, "WFAskWhereToSave": False, "WFSaveFileOverwrite": True}
 
 
 def secret_patterns():
@@ -220,12 +258,15 @@ def build():
     too_many = over(picture_limit())
     # 1. The credential. The first action, a Text, is the box: empty in the file, and nothing asks for it
     # when the file is added. Only where a save code was put into it by hand (a phone without iCloud Drive)
-    # does it hold one, and then the piece goes by it and touches no file: 盒 is "1", and the action that
-    # reads the file stands in the Otherwise of that If. Everywhere else the file is read (no error when it
-    # is not there yet: the action then gives nothing), and what it holds, without the blanks and line ends
-    # at its two ends, is the credential. The Text after the End If is the old piece's first action, under
-    # its UUID: it is named below where its shape is asked, for the Authorization header, and beside what
-    # was copied where the two are asked to be the same.
+    # does it hold one, and then the piece goes by it and touches no file: 盒 is "1", and the actions that
+    # name and read the file stand in the Otherwise of that If. Everywhere else the device's name is asked
+    # for, the file's name is put together from it into 档 (FILE_STEM, the name without what does not go
+    # into a file's name, FILE_END), and that file is read (no error when it is not there yet: the action
+    # then gives nothing): what it holds, without the blanks and line ends at its two ends, is the
+    # credential. No other file is read: a device without a file of its own is not connected. The Text
+    # after the End If is the old piece's first action, under its UUID: it is named below where its shape
+    # is asked, for the Authorization header, and beside what was copied where the two are asked to be the
+    # same.
     with b.added(ADDED):
         box = b.val("")
         boxed = b.replace(box, TRIM, "")
@@ -234,6 +275,8 @@ def build():
             b.assign("盒", "1")
             b.set("凭", boxed)
             no_code_in_it()
+            device = b.add("getdevicedetails", "Device Details", **DEVICE)
+            b.set("档", b.val(text(FILE_STEM + OBJ + FILE_END, b.replace(device, NOT_IN_A_NAME, IN_ITS_PLACE))))
             kept = b.add("documentpicker.open", "File", **READS)
             b.set("凭", b.replace(b.val(text(OBJ, kept)), TRIM, ""))
     held = b.val(text(OBJ, variable("凭")))
@@ -259,10 +302,13 @@ def build():
     @contextmanager
     def unless_a_code_to_keep(copied):
         """What was copied is a save code by its shape (码 is "1"), and one to keep (新 is "1"): the piece does
-        not go by the box, and the code is not the one it holds already. Then it is written to the file, the
-        run says that it is connected, and that is all the run does. The sentence is the one for a run that is
-        not connected until the action that writes has given the file back. The actions of the block run in
-        every other run. All of it is this piece's own (ADDED)."""
+        not go by the box, and the code is not the one it holds already. Then it is written to the device's
+        file (档: the piece does not go by the box, so the name was put together), the run says that it is
+        connected, the clipboard is emptied, and that is all the run does. The sentence is the one for a run
+        that is not connected until the action that writes has given the file back, and only then is the
+        clipboard emptied (KE v2 cto, internal-qa#196 c7691126385): the save code does not stay on it, and
+        a press right after this one does not find it there. Emptied: a Text that holds nothing is copied.
+        The actions of the block run in every other run. All of it is this piece's own (ADDED)."""
         with b.added(ADDED):
             b.assign("码", "0")
             b.assign("新", "0")
@@ -275,10 +321,11 @@ def build():
             keeps = b.when(variable("新"), 4, "1")
             otherwise = keeps.__enter__()
             say("not-connected")
-            named = b.add("setitemname", "Renamed Item", WFInput=attachment(b.val(text(OBJ, copied))), WFName=FILE)
+            named = b.add("setitemname", "Renamed Item", WFInput=attachment(b.val(text(OBJ, copied))), WFName=NAMED)
             written = b.add("documentpicker.save", "Saved File", WFInput=attachment(named), **WRITES)
             with b.when(written):
                 say("connected")
+                b.add("setclipboard", WFInput=attachment(b.val("")))
             otherwise()
         yield
         with b.added(ADDED):
@@ -591,10 +638,10 @@ def _ifs(kinds, parameters):
 
 def check(workflow):
     """Refuse a build that holds a credential, asks anything when it is added, touches a file other than
-    the one, or that one in another way than this script says, opens anything, sends anything without a
-    credential, keeps as the save code anything that is not one by its shape, or lets the credential, what
-    was copied or what was handed over go anywhere but where this script says. Raises ValueError with what
-    is wrong."""
+    the device's own, or that one in another way than this script says, opens anything, sends anything
+    without a credential, keeps as the save code anything that is not one by its shape, puts anything on
+    the clipboard but nothing, or lets the credential, what was copied or what was handed over go anywhere
+    but where this script says. Raises ValueError with what is wrong."""
     wrong = []
     origin = PRODUCTION
     actions = workflow["WFWorkflowActions"]
@@ -603,8 +650,8 @@ def check(workflow):
     for kind in sorted(set(kinds) - ALLOWED):
         wrong.append(f"action {kind} is not one this piece may hold")
     for kind, count in (("downloadurl", 1), ("notification", 1), ("getclipboard", 1), ("takescreenshot", 1),
-                        ("image.resize", 1), ("image.convert", 1), ("hash", 1),
-                        ("documentpicker.open", 1), ("setitemname", 1), ("documentpicker.save", 1)):
+                        ("image.resize", 1), ("image.convert", 1), ("hash", 1), ("getdevicedetails", 1),
+                        ("documentpicker.open", 1), ("setitemname", 1), ("documentpicker.save", 1), ("setclipboard", 1)):
         if kinds.count(kind) != count:
             wrong.append(f"{kind} = {kinds.count(kind)}, must be {count}")
     if kinds[-1] != "notification":
@@ -706,9 +753,31 @@ def check(workflow):
             or named_by(uuid_of(box_shape)) != [box_if] or around[box_kept[0]] != ((box_if, "then"),):
         wrong.append("what is in the box must go one way: the second action takes the blanks off its two ends and nothing else, "
                      "one Match Text asks its shape, and where it is a credential it is what the piece goes by")
-    # ---- The file is read once, in the Otherwise of that If (a piece that goes by the box reads no file),
-    # by the name and nothing else. What it holds goes one way too: a Text of it, the blanks off its two
-    # ends, into 凭.
+    # ---- The file is the device's own. The device's name is asked for once, in the Otherwise of that If,
+    # and goes one way: every character that does not go into a file's name becomes "_", the file's name is
+    # FILE_STEM, that, FILE_END, and it is put into 档 there and nowhere else. 档 is read by the three
+    # actions that name the file, each handed 档 and nothing beside it, and by no other action. So no run
+    # names a file that is not this device's, and none names one written out for all.
+    asks = kinds.index("getdevicedetails") if "getdevicedetails" in kinds else -1
+    if asks >= 0:
+        cleaned = one(named_by(uuid_of(asks)), "the device's name must be read by one action")
+        p = parameters[cleaned] if cleaned >= 0 else {}
+        put = one(named_by(uuid_of(cleaned)), "the device's name, made fit for a file's name, must be read by one action")
+        words = parameters[put].get("WFTextActionText", {}) if put >= 0 and kinds[put] == "gettext" else {}
+        whole = words.get("Value", {}) if isinstance(words, dict) else {}
+        filed = sets("档")
+        if _rest(parameters[asks]) != DEVICE or around[asks] != ((box_if, "otherwise"),) or cleaned < 0 or kinds[cleaned] != "text.replace" \
+                or not is_only(p.get("WFInput"), uuid_of(asks)) \
+                or (p.get("WFReplaceTextFind"), p.get("WFReplaceTextReplace"), p.get("WFReplaceTextRegularExpression")) != (NOT_IN_A_NAME, IN_ITS_PLACE, True) \
+                or whole.get("string") != FILE_STEM + OBJ + FILE_END \
+                or [ref.get("OutputUUID") for ref in whole.get("attachmentsByRange", {}).values()] != [uuid_of(cleaned)] \
+                or len(filed) != 1 or named_by(uuid_of(put)) != filed or not handed_to(parameters[filed[0]].get("WFInput"), uuid_of(put)) \
+                or around[filed[0]] != ((box_if, "otherwise"),) or not asks < cleaned < put < filed[0]:
+            wrong.append(f"the file's name must be {FILE_STEM}, the device's name with every character that does not go into a file's name as "
+                         f"{IN_ITS_PLACE!r}, and {FILE_END}: put together once, where the box holds no credential, into 档")
+        name_read = sorted(index for index, q in enumerate(parameters) if any(ref == variable("档") for ref in references(_rest(q))))
+        if name_read != sorted(index for index, kind in enumerate(kinds) if kind in ("documentpicker.open", "setitemname", "documentpicker.save")):
+            wrong.append("档 must be read by the three actions that name the file, and by no other")
     opens = kinds.index("documentpicker.open") if "documentpicker.open" in kinds else -1
     if opens >= 0:
         as_text = one([index for index in named_by(uuid_of(opens)) if kinds[index] == "gettext" and is_only(parameters[index].get("WFTextActionText"), uuid_of(opens))],
@@ -716,9 +785,9 @@ def check(workflow):
         trimmed = one([index for index in named_by(uuid_of(as_text)) if trims(index, uuid_of(as_text))], "what the file holds must have its two ends trimmed")
         file_kept = [index for index in sets("凭") if handed_to(parameters[index].get("WFInput"), uuid_of(trimmed))]
         if _rest(parameters[opens]) != READS:
-            wrong.append(f"the file must be read by its name alone ({FILE} in the Shortcuts folder), with no picker and no error when it is not there")
-        if around[opens] != ((box_if, "otherwise"),):
-            wrong.append("the file must be read only where the box holds no credential")
+            wrong.append("the file must be read by its name alone (档, in the Shortcuts folder), with no picker and no error when it is not there")
+        if around[opens] != ((box_if, "otherwise"),) or not (sets("档") and sets("档")[0] < opens):
+            wrong.append("the file must be read only where the box holds no credential, after its name was put together")
         if named_by(uuid_of(opens)) != [as_text] or named_by(uuid_of(as_text)) != [trimmed] or named_by(uuid_of(trimmed)) != file_kept or len(file_kept) != 1 \
                 or around[file_kept[0]] != ((box_if, "otherwise"),):
             wrong.append("what the file holds must go one way: a text of it, the blanks off its two ends, and that is what the piece goes by")
@@ -853,24 +922,33 @@ def check(workflow):
                 wrong.append(f"action {index} ({kind}) looks at what was handed over without a credential, or outside the first part of that If")
     # ---- What was copied is written to the file only where it is a save code to keep, as it is, under the
     # file's name, by the name alone; and the run says that it is connected only where the action that
-    # writes gave the file back. That part of the If holds nothing else.
+    # writes gave the file back, and there, right after the sentence, empties the clipboard: a Text that
+    # holds nothing is copied. Nothing else is ever put on the clipboard. That part of the If holds nothing else.
     writes = kinds.index("documentpicker.save") if "documentpicker.save" in kinds else -1
     names = kinds.index("setitemname") if "setitemname" in kinds else -1
     if writes >= 0 and names >= 0:
         source = uuid_of(names - 1) if kinds[names - 1] == "gettext" and is_only(parameters[names - 1].get("WFTextActionText"), copied) else None
-        if _rest(parameters[names]) != {"WFInput": attachment({"Type": "ActionOutput", "OutputUUID": source, "OutputName": "Text"}), "WFName": FILE} \
+        if _rest(parameters[names]) != {"WFInput": attachment({"Type": "ActionOutput", "OutputUUID": source, "OutputName": "Text"}), "WFName": NAMED} \
                 or _rest(parameters[writes]) != {"WFInput": attachment({"Type": "ActionOutput", "OutputUUID": uuid_of(names), "OutputName": "Renamed Item"}), **WRITES} \
                 or named_by(source) != [names] or named_by(uuid_of(names)) != [writes]:
-            wrong.append(f"what is written must be what was copied, as it is, under the name {FILE}, by that name alone and without a question")
+            wrong.append("what is written must be what was copied, as it is, under the file's name (档), by that name alone and without a question")
         written_if = one(if_on_output(uuid_of(writes)), "one If must ask whether the file was written")
         kept = part(keep_if, "then")
+        done = part(written_if, "then")
         if kept is None or [kind for kind, _ in kept] != ["gettext", "setvariable", "gettext", "setitemname", "documentpicker.save", "conditional", "gettext",
-                                                         "setvariable", "conditional"] \
-                or not says(kept[:2], NOT_CONNECTED) or not says(part(written_if, "then"), CONNECTED) or "otherwise" in ifs.get(written_if, {}) \
+                                                         "setvariable", "gettext", "setclipboard", "conditional"] \
+                or not says(kept[:2], NOT_CONNECTED) or done is None or not says(done[:2], CONNECTED) or "otherwise" in ifs.get(written_if, {}) \
                 or named_by(uuid_of(writes)) != [written_if] or around[writes] != in_otherwise + ((keep_if, "then"),):
             wrong.append("the file must be written only where what was copied is a save code to keep, and the run must say that it is connected only when it was written")
-        if [index for index in sets("话") if parameters[index - 1].get("WFTextActionText") == CONNECTED] != [ifs.get(written_if, {}).get("end", 0) - 1]:
+        if [index for index in sets("话") if parameters[index - 1].get("WFTextActionText") == CONNECTED] != [ifs.get(written_if, {}).get("end", 0) - 3]:
             wrong.append("the run says that it is connected somewhere else than after the file was written")
+        # The clipboard is emptied there, and only there: the one action that puts anything on the clipboard
+        # is handed a Text that holds nothing, the action right in front of it, which no other action reads.
+        clears = kinds.index("setclipboard") if "setclipboard" in kinds else -1
+        if clears >= 0 and (clears != ifs.get(written_if, {}).get("end", 0) - 1 or kinds[clears - 1] != "gettext" or parameters[clears - 1].get("WFTextActionText") != ""
+                            or _rest(parameters[clears]) != {"WFInput": attachment({"Type": "ActionOutput", "OutputUUID": uuid_of(clears - 1), "OutputName": "Text"})}
+                            or named_by(uuid_of(clears - 1)) != [clears] or named_by(uuid_of(clears))):
+            wrong.append("the clipboard must be emptied, and nothing else put on it, in one place: right after the run says that it is connected")
     # ---- A save code that was copied goes nowhere else. What was copied is named by three actions of this
     # piece's own (the question of its shape, the comparison, the text that is written), and by the old
     # piece's look at what was copied, which stands in the Otherwise of the If on 码: there a save code is
@@ -889,6 +967,49 @@ def check(workflow):
     return {kind: kinds.count(kind) for kind in sorted(set(kinds))}
 
 
+def _written_out(workflow, handed):
+    """The text an action is handed, when what it is handed is the output of a Text that is written out; else None."""
+    if not isinstance(handed, dict) or handed.get("WFSerializationType") != "WFTextTokenAttachment":
+        return None
+    for action in workflow["WFWorkflowActions"]:
+        p = action["WFWorkflowActionParameters"]
+        if p.get("UUID") == handed["Value"].get("OutputUUID") and action["WFWorkflowActionIdentifier"].endswith(".gettext"):
+            return p.get("WFTextActionText") if isinstance(p.get("WFTextActionText"), str) else None
+    return None
+
+
+def _name_in(workflow, named):
+    """How a file action names its file, read from the build: a name that is written out, in quotes; or,
+    where the action is handed one variable, what that variable is given, with ‹…› where the name of the
+    device stands (and what is done to it). Anything else: as it is, in capitals."""
+    if isinstance(named, str):
+        return repr(named) + " (WRITTEN OUT: one file for every device)"
+    actions = workflow["WFWorkflowActions"]
+    parameters = [a["WFWorkflowActionParameters"] for a in actions]
+    by_uuid = {p.get("UUID"): (a["WFWorkflowActionIdentifier"].removeprefix("is.workflow.actions."), p) for a, p in zip(actions, parameters)}
+
+    def one_reference(value):
+        inner = value.get("Value", {}) if isinstance(value, dict) else {}
+        refs = list(inner.get("attachmentsByRange", {}).values())
+        return (inner.get("string"), refs[0]) if len(refs) == 1 else (None, None)
+
+    template, ref = one_reference(named)
+    if template != OBJ or ref.get("Type") != "Variable":
+        return "NOT ONE VARIABLE"
+    given = [p for p in parameters if p.get("WFVariableName") == ref.get("VariableName") and "WFInput" in p and "WFCondition" not in p]
+    if len(given) != 1:
+        return f"THE VARIABLE {ref.get('VariableName')} IS GIVEN {len(given)} TIMES"
+    kind, source = by_uuid.get(given[0]["WFInput"]["Value"].get("OutputUUID"), (None, {}))
+    words, part = one_reference(source.get("WFTextActionText")) if kind == "gettext" else (None, None)
+    kind, cleaned = by_uuid.get((part or {}).get("OutputUUID"), (None, {}))
+    _, asked = one_reference(cleaned.get("WFInput")) if kind == "text.replace" else (None, None)
+    kind, device = by_uuid.get((asked or {}).get("OutputUUID"), (None, {}))
+    if words is None or kind != "getdevicedetails":
+        return "NOT A NAME MADE OF THE DEVICE'S"
+    how = f"{cleaned.get('WFReplaceTextFind')} as {cleaned.get('WFReplaceTextReplace')!r}"
+    return "'" + words.replace(OBJ, f"‹{device.get('WFDeviceDetail')}; {how}›") + "'"
+
+
 def describe(workflow):
     """What a build asks when it is added, what it holds where a credential could be, and which file it
     reads and writes, read from the build itself and not from this script: one line each."""
@@ -902,7 +1023,10 @@ def describe(workflow):
         for p in (p for k, p in zip(kinds, parameters) if k == kind):
             where = "A PLACE IS NAMED" if any(name in p for name in ("WFFile", "WFFolder")) else "no place named (the Shortcuts folder of iCloud Drive)"
             asks = "ASKS" if p.get("WFShowFilePicker") or p.get("WFAskWhereToSave") else "asks nothing"
-            lines.append(f"{does} a file: {p.get(key)!r}; {where}; {asks}")
+            lines.append(f"{does} a file: {_name_in(workflow, p.get(key))}; {where}; {asks}")
+    put = [p.get("WFInput") for k, p in zip(kinds, parameters) if k == "setclipboard"]
+    lines.append("puts on the clipboard: " + ("nothing, ever" if not put else ", ".join(
+        "an empty text (the clipboard is emptied)" if _written_out(workflow, handed) == "" else "SOMETHING" for handed in put)))
     shaped = sum(bool(re.search(CREDENTIAL, words)) for words in literals(workflow))
     lines.append(f"texts in the file that are a credential by their shape: {shaped}")
     return lines
@@ -967,8 +1091,9 @@ class Core:
 def run(workflow, core, handed="", clipboard="", screen=None, phone=None):
     """Run the piece once. Returns what the notification said, what was touched on the way (the clipboard,
     the screen), and whether what was handed over was read (an If that asks whether anything was handed
-    over does not read it). `phone`: the files the piece may read and write (Phone); what it did with them
-    is counted there, and a run that the system ended at a file action returns what was done until then."""
+    over does not read it). `phone`: the device's name and the files the piece may read and write (Phone);
+    what it did with them, and what it put on the clipboard, is counted there, and a run that the system
+    ended at a file action returns what was done until then."""
     actions = workflow["WFWorkflowActions"]
     outputs, variables, touched, said, looked_at = {}, {}, [], [], []
 
@@ -1050,6 +1175,9 @@ def run(workflow, core, handed="", clipboard="", screen=None, phone=None):
         elif kind == "text.match":
             found = re.search(_python(p["WFMatchTextPattern"]), value(p["text"]))
             outputs[uid] = (found[0] or "\x00") if found else None
+        elif kind == "text.replace" and p["WFReplaceTextFind"] == NOT_IN_A_NAME:
+            # The one pattern Python's `re` cannot read: asked of each character as file_of() asks it.
+            outputs[uid] = file_of(value(p["WFInput"])).removeprefix(FILE_STEM).removesuffix(FILE_END)
         elif kind == "text.replace":
             replacement = re.sub(r"\$(\d)", r"\\\1", p["WFReplaceTextReplace"])
             outputs[uid] = re.sub(_python(p["WFReplaceTextFind"]), replacement, value(p["WFInput"]))
@@ -1080,42 +1208,56 @@ def run(workflow, core, handed="", clipboard="", screen=None, phone=None):
             outputs[uid] = core(value(p["WFURL"]), value(p["WFHTTPMethod"]), headers, value(p["WFRequestVariable"]))
         elif kind == "notification":
             said.append(value(p["WFNotificationActionBody"]))
+        elif kind == "getdevicedetails":
+            if p["WFDeviceDetail"] != "Device Name":
+                raise AssertionError(f"the self-test's phone is asked for {p['WFDeviceDetail']!r}")
+            outputs[uid] = phone.name
         elif kind == "documentpicker.open":
             phone.read += 1
             if not phone.drive:
                 phone.stopped = kind
                 break
             # Nothing when the file is not there: the action is told not to end the run for that.
-            outputs[uid] = phone.files.get(p["WFGetFilePath"])
+            phone.asked.append(value(p["WFGetFilePath"]))
+            outputs[uid] = phone.files.get(phone.asked[-1])
         elif kind == "setitemname":
-            outputs[uid] = (p["WFName"], value(p["WFInput"]))
+            outputs[uid] = (value(p["WFName"]), value(p["WFInput"]))
         elif kind == "documentpicker.save":
             if not phone.drive:
                 phone.stopped = kind
                 break
             name, content = value(p["WFInput"])
-            if name != p["WFFileDestinationPath"]:
+            if name != value(p["WFFileDestinationPath"]):
                 raise AssertionError("a file is written under another name than the one it was given")
             outputs[uid] = None
             if phone.takes:
                 phone.files[name] = outputs[uid] = content
                 phone.written.append(content)
+        elif kind == "setclipboard":
+            phone.copied.append(value(p["WFInput"]))
         else:
             raise AssertionError(f"the self-test does not know {kind}")
         index += 1
     return said, touched, bool(looked_at)
 
 
-class Phone:
-    """A stand-in for what the piece keeps on the phone: the files in the Shortcuts folder of iCloud Drive,
-    and whether there is an iCloud Drive at all. Without one, the first action that names a file ends the
-    run with a box of the system's own (iOS 27.0 simulator: "Location Doesn't Exist"); `stopped` is then
-    that action. `takes`: whether a file that is written is taken; when not, the action that writes gives
-    nothing back. What the piece read and wrote is counted here."""
+# What the self-test's phone is called where a case says nothing else: a name as the system makes one up,
+# with a blank and a mark in it that do not go into a file's name. And its file, the name written out.
+THIS, ITS_FILE = "Kim’s iPhone", "KeepEssence-save-code-Kim_s_iPhone.txt"
 
-    def __init__(self, files=None, drive=True, takes=True):
-        self.files, self.drive, self.takes = dict(files or {}), drive, takes
-        self.read, self.written, self.stopped = 0, [], None
+
+class Phone:
+    """A stand-in for what the piece has of the phone: its name, the files in the Shortcuts folder of
+    iCloud Drive, and whether there is an iCloud Drive at all. Without one, the first action that names a
+    file ends the run with a box of the system's own (iOS 27.0 simulator: "Location Doesn't Exist");
+    `stopped` is then that action. `takes`: whether a file that is written is taken; when not, the action
+    that writes gives nothing back. `folder`: the folder itself, not a copy of it, for two devices of one
+    Apple account, which have the one folder between them. What the piece read (`asked`: under which
+    names) and wrote, and what it put on the clipboard (`copied`), is counted here."""
+
+    def __init__(self, files=None, drive=True, takes=True, name=THIS, folder=None):
+        self.files, self.drive, self.takes, self.name = (folder if folder is not None else dict(files or {})), drive, takes, name
+        self.read, self.asked, self.written, self.copied, self.stopped = 0, [], [], [], None
 
 
 def boxed_with(workflow, pasted):
@@ -1139,10 +1281,11 @@ def old_piece():
 _SET = [("gettext", None), ("setvariable", None)]
 OWN = {
     # In front of the old first action: the box and its trimmed ends, 盒, the If on the box's shape (the box
-    # into 凭; Otherwise the file, as text, trimmed, into 凭).
+    # into 凭; Otherwise the device's name, made fit for a file's name, the file's name into 档, and the
+    # file, as text, trimmed, into 凭).
     "the box and the file": [("gettext", None), ("text.replace", None), *_SET, ("text.match", None), ("conditional", 0), *_SET, ("setvariable", None),
-                             ("conditional", 1), ("documentpicker.open", None), ("gettext", None), ("text.replace", None), ("setvariable", None),
-                             ("conditional", 2)],
+                             ("conditional", 1), ("getdevicedetails", None), ("text.replace", None), *_SET,
+                             ("documentpicker.open", None), ("gettext", None), ("text.replace", None), ("setvariable", None), ("conditional", 2)],
     # In front of the If on what was handed over: 通, and the If on the credential's shape.
     "is it connected": [*_SET, ("text.match", None), ("conditional", 0), *_SET, ("conditional", 2)],
     # Right after that If: the If on 通 around what is done with what was handed over …
@@ -1151,11 +1294,12 @@ OWN = {
     "handed over, not connected": [("conditional", 1), *_SET, ("conditional", 2)],
     # After the clipboard was read and trimmed: 码 and 新; the If on its shape (码; where the piece does not
     # go by the box, the comparison with the credential and 新); the If on 新 (the sentence, the text, its
-    # name, the file written, the If on that and the sentence); its Otherwise; the If on 通.
+    # name, the file written, the If on that, the sentence and the clipboard emptied); its Otherwise; the
+    # If on 通.
     "a save code copied": [*_SET, *_SET, ("text.match", None), ("conditional", 0), *_SET, ("conditional", 0), ("gettext", None), ("text.match", None),
                            ("conditional", 0), ("conditional", 1), *_SET, ("conditional", 2), ("conditional", 2), ("conditional", 2),
                            ("conditional", 0), *_SET, ("gettext", None), ("setitemname", None), ("documentpicker.save", None), ("conditional", 0), *_SET,
-                           ("conditional", 2), ("conditional", 1), ("conditional", 0)],
+                           ("gettext", None), ("setclipboard", None), ("conditional", 2), ("conditional", 1), ("conditional", 0)],
     # After 无物 and 像密码 were set: the If on 码 (像密码), and its Otherwise around the old look at what was copied …
     "a save code passed over": [("conditional", 0), *_SET, ("conditional", 1)],
     # … and after that look: its End.
@@ -1246,8 +1390,8 @@ def self_test():
         print(("ok   " if ok else "FAIL ") + words + "".join(f"\n       {problem}" for problem in problems))
 
     def phone(holds=credential, drive=True):
-        """A phone whose file holds `holds`; None: the file is not there (yet)."""
-        return Phone({} if holds is None else {FILE: holds}, drive)
+        """A phone (called THIS) whose own file holds `holds`; None: the file is not there (yet)."""
+        return Phone({} if holds is None else {ITS_FILE: holds}, drive)
 
     # ---- 1. The old piece is in the new one.
     template = old_piece()
@@ -1415,9 +1559,9 @@ def self_test():
                             f"this one said {said}, touched {touched}, sent {len(core.requests)}")
         if said_before != [said_then.get(sentence, sentence)]:
             problems.append(f"the old piece said {said_before}, not [{said_then.get(sentence, sentence)!r}]")
-        # The file: read once, and never written.
-        if (there.read, there.written, there.stopped) != (1, [], None):
-            problems.append(f"the file was read {there.read} time(s), written {len(there.written)} time(s)")
+        # The file: the device's own, read once, and never written. Nothing is put on the clipboard.
+        if (there.asked, there.written, there.copied, there.stopped) != ([ITS_FILE], [], [], None):
+            problems.append(f"read {there.asked}, wrote {len(there.written)} time(s), put {there.copied} on the clipboard")
         # And both against what the old self-test asked of the old piece.
         if said != [sentence]:
             problems.append(f"said {said}, not [{sentence!r}]")
@@ -1473,8 +1617,8 @@ def self_test():
         ("blanks, a tab and line ends on both sides of the code", " \t\r\n" + credential + "\r\n \n"),
     ]:
         label, problems, phones = as_with_the_file(label, piece, lambda kept=kept: phone(kept))
-        if any((on.read, on.written, on.stopped) != (1, [], None) for on in phones):
-            problems.append("the file was not read once, or was written")
+        if any((on.asked, on.written, on.copied, on.stopped) != ([ITS_FILE], [], [], None) for on in phones):
+            problems.append("the file was not read once, or was written, or something was put on the clipboard")
         line(not problems, f"the file holds {label}: connected; all {len(cases)} cases go as with the code alone", problems)
 
     # ---- 2c. The box, for a phone without iCloud Drive. With a save code in it (and whatever a paste
@@ -1484,13 +1628,82 @@ def self_test():
     for label, pasted in [("a save code", credential), ("a save code, a blank in front of it and a line end after it", " " + credential + "\n")]:
         for drive in (False, True):
             label_, problems, phones = as_with_the_file(label, boxed_with(piece, pasted), lambda drive=drive: phone(None, drive))
-            if any((on.read, on.written, on.stopped) != (0, [], None) for on in phones):
-                problems.append("an action that names a file ran")
+            if any((on.read, on.written, on.copied, on.stopped) != (0, [], [], None) for on in phones):
+                problems.append("an action that names a file ran, or something was put on the clipboard")
             line(not problems, f"the box holds {label}, {'no ' if not drive else ''}iCloud Drive: all {len(cases)} cases go as with the file; no file is read or written",
                  problems)
     label, problems, phones = as_with_the_file("", boxed_with(piece, "这里随手写了几个字"), phone)
     line(not problems and all((on.read, on.written) == (1, []) for on in phones),
          f"the box holds words that are no save code, the file holds the code: all {len(cases)} cases go as with an empty box", problems)
+
+    # ---- 2d. The file is the device's own (KE v2 cto, internal-qa#196 c7691041691). Its name, for the
+    # names a device may have: each written out here, not put together by this script. On a phone of that
+    # name with nothing in the folder the save code is kept under exactly that name, and the run after it
+    # reads that name and no other.
+    another = "kd_" + "aB3-" * 10 + "_9"
+    for device, name in [
+        ("iPhone", "KeepEssence-save-code-iPhone.txt"),
+        ("Kim’s iPhone", "KeepEssence-save-code-Kim_s_iPhone.txt"),
+        ("Kim's iPhone 12 Pro", "KeepEssence-save-code-Kim_s_iPhone_12_Pro.txt"),
+        ("小明的 iPhone", "KeepEssence-save-code-小明的_iPhone.txt"),
+        ("iPad_2-mini.5", "KeepEssence-save-code-iPad_2-mini.5.txt"),
+        ("a/b:c\\d", "KeepEssence-save-code-a_b_c_d.txt"),
+        ("../../x", "KeepEssence-save-code-.._.._x.txt"),
+        ("📱 Phone\n", "KeepEssence-save-code-__Phone_.txt"),
+        ("", "KeepEssence-save-code-.txt"),
+    ]:
+        there = Phone(name=device)
+        _, said, _, _ = once(piece, "", credential, "ok", small, there)
+        core, then, _, _ = once(piece, "", link, "ok", small, there)
+        line((said, sorted(there.files), there.files.get(name), there.asked) == ([SAY["connected"]], [name], credential, [name, name])
+             and then == [SAVED["copied-link"]] and file_of(device) == name, f"a device called {device!r}: its file is {name}")
+    # Two devices of one Apple account: one folder between them, a file each. The second is not connected
+    # by the first one's file: it reads its own name, finds nothing, says so, and nothing is sent. Once it
+    # is connected, to another account, each saves with its own code and neither file was touched by the
+    # other device.
+    folder = {}
+    first, second = Phone(name="Kim’s iPhone 12 Pro", folder=folder), Phone(name="Kim’s iPhone 17 Pro", folder=folder)
+    its, others = "KeepEssence-save-code-Kim_s_iPhone_12_Pro.txt", "KeepEssence-save-code-Kim_s_iPhone_17_Pro.txt"
+    problems = []
+    _, said, _, _ = once(piece, "", credential, "ok", small, first)
+    if said != [SAY["connected"]] or folder != {its: credential}:
+        problems.append(f"the first device said {said}; the folder holds {sorted(folder)}")
+    presses = [("a page handed over", link, "", []), ("a link copied", "", link, ["clipboard"]), ("nothing copied", "", "", ["clipboard"])]
+    for given, handed, clipboard, touch in presses:
+        core, said, touched, looked = once(piece, handed, clipboard, "ok", small, second)
+        if said != [SAY["not-connected"]] or touched != touch or looked or core.requests or second.written or second.copied:
+            problems.append(f"the second device, {given}: said {said}, touched {touched}, sent {len(core.requests)}")
+    if second.asked != [others] * len(presses) or folder != {its: credential}:
+        problems.append(f"the second device read {second.asked}; the folder holds {sorted(folder)}")
+    _, said, _, _ = once(piece, "", another, "ok", small, second, holds=another)
+    if said != [SAY["connected"]] or folder != {its: credential, others: another}:
+        problems.append(f"the second device, its own save code copied: said {said}; the folder holds {sorted(folder)}")
+    for on, code in ((first, credential), (second, another)):
+        core, said, _, _ = once(piece, link, "", "ok", small, on, holds=code)
+        if said != [SAVED["page"]] or [request["headers"]["Authorization"] for request in core.requests] != [f"Bearer {code}"]:
+            problems.append(f"{on.name} said {said}, and did not save with its own code")
+    if set(first.asked) != {its} or set(second.asked) != {others} or (first.written, second.written) != ([credential], [another]):
+        problems.append(f"a device named another device's file: {sorted(set(first.asked + second.asked))}")
+    line(not problems, "two devices of one Apple account: a file each; the second is not connected by the first one's file and sends nothing; "
+         "connected to another account, each saves with its own code", problems)
+    # The name the piece was first built with, one file for every device: never read, whatever it holds.
+    there = Phone({"KeepEssence-save-code.txt": credential})
+    core, said, _, _ = once(piece, link, "", "ok", small, there)
+    line(said == [SAY["not-connected"]] and not core.requests and there.asked == [ITS_FILE],
+         "a file under the name without a device's (KeepEssence-save-code.txt) holds a save code: not read; the run says it is not connected")
+    # Known, and left as it is: the name is all the piece has to tell two devices apart.
+    folder = {}
+    first, second = Phone(name="iPhone", folder=folder), Phone(name="iPhone", folder=folder)
+    once(piece, "", credential, "ok", small, first)
+    core, said, _, _ = once(piece, link, "", "ok", small, second)
+    line(said == [SAVED["page"]] and [request["headers"]["Authorization"] for request in core.requests] == [f"Bearer {credential}"],
+         "two devices of one Apple account that have the same name: the second saves with the first one's code (known)")
+    there = Phone({ITS_FILE: credential})
+    there.name = "Kim’s old iPhone"
+    core, said, _, _ = once(piece, link, "", "ok", small, there)
+    _, again, _, _ = once(piece, "", credential, "ok", small, there)
+    line((said, again, sorted(there.files)) == ([SAY["not-connected"]], [SAY["connected"]], [ITS_FILE, "KeepEssence-save-code-Kim_s_old_iPhone.txt"]) and not core.requests,
+         "a device that was given another name: not connected until it is connected again; the file under the old name stays (known)")
 
     # ---- 3. A run without a credential: one sentence. What was handed over is not read, the screen is not
     # taken, nothing is sent, nothing is written. Handed nothing, the run reads the clipboard (it may hold
@@ -1525,7 +1738,7 @@ def self_test():
         for given, handed, clipboard, touch in inputs:
             there = phone(kept)
             core, said, touched, looked = once(piece, handed, clipboard, "ok", small, there)
-            if said != [SAY["not-connected"]] or touched != touch or looked or core.requests or there.written or there.read != 1:
+            if said != [SAY["not-connected"]] or touched != touch or looked or core.requests or there.written or there.copied or there.asked != [ITS_FILE]:
                 problems.append(f"{given}: said {said}, touched {touched}, read what was handed over: {looked}, sent {len(core.requests)}, wrote {len(there.written)}")
         line(not problems, f"{label}: says it is not connected; reads nothing of what was handed over, takes no screen, sends nothing, writes nothing", problems)
     # With the code in the file the same piece goes on: the inputs above are not what holds it back.
@@ -1533,8 +1746,9 @@ def self_test():
     line(all(core.requests and said != [SAY["not-connected"]] for core, said, _, _ in busy), "the file holds the code: the same inputs go on to the save")
 
     # ---- 4. The save code is kept. Handed nothing, with a save code on the clipboard that is not the one
-    # the file holds: the code is written to the file, as it is and without what was around it, the run
-    # says that it is connected, and nothing else happens. The run after it saves with that code.
+    # the file holds: the code is written to the device's file, as it is and without what was around it,
+    # the run says that it is connected and empties the clipboard, and nothing else happens. The run after
+    # it saves with that code; a press right after it, the clipboard empty now, saves the screen.
     other = "kd_" + "aB3-" * 10 + "_9"
     plain = "kd_" + "abcdefghij" * 4
     for label, kept, clipboard, code in [
@@ -1548,18 +1762,29 @@ def self_test():
         there = phone(kept)
         problems = []
         core, said, touched, looked = once(piece, "", clipboard, "ok", small, there, holds=code)
-        if (said, touched, looked, core.requests, there.written, there.files.get(FILE)) != ([SAY["connected"]], ["clipboard"], False, [], [code], code):
-            problems.append(f"said {said}, touched {touched}, sent {len(core.requests)}, wrote {len(there.written)} time(s)")
-        # The run after it, a link copied: saved, with the code that was kept.
+        if (said, touched, looked, core.requests, there.written, there.files.get(ITS_FILE), there.copied) != ([SAY["connected"]], ["clipboard"], False, [], [code], code, [""]):
+            problems.append(f"said {said}, touched {touched}, sent {len(core.requests)}, wrote {len(there.written)} time(s), put {there.copied} on the clipboard")
+        if sorted(there.files) != [ITS_FILE]:
+            problems.append(f"the files in the folder are {sorted(there.files)}")
+        # A press right after it, the clipboard as the run left it (empty): the screen is saved, with the
+        # code that was kept, and the run does not say that what was copied looks like a password.
+        core, said, touched, _ = once(piece, "", there.copied[-1] if there.copied else clipboard, "ok", small, there, holds=code)
+        if said != [SAVED["screen"]] or [item["kind"] for item in core.saved] != ["image"] or any(r["headers"]["Authorization"] not in (f"Bearer {code}", "none") for r in core.requests):
+            problems.append(f"a press right after it said {said}, saved {core.saved}")
+        # And a link copied after that: saved, with the code that was kept.
         core, said, touched, _ = once(piece, "", link, "ok", small, there, holds=code)
-        if said != [SAVED["copied-link"]] or [request["headers"]["Authorization"] for request in core.requests] != [f"Bearer {code}"] or len(there.written) != 1:
+        if said != [SAVED["copied-link"]] or [request["headers"]["Authorization"] for request in core.requests] != [f"Bearer {code}"] or len(there.written) != 1 \
+                or there.copied != [""]:
             problems.append(f"the run after it said {said}, sent {len(core.requests)}")
-        line(not problems, f"{label}: written to the file, says it is connected, nothing sent; the run after it saves with that code", problems)
-    # The action that writes gave nothing back: the run does not say that it is connected.
+        line(not problems, f"{label}: written to the device's file, says it is connected, the clipboard emptied, nothing sent; "
+             "a press right after it saves the screen, and the run after that saves with that code", problems)
+    # The action that writes gave nothing back: the run does not say that it is connected, and the save
+    # code stays on the clipboard for the next try.
     there = Phone({}, takes=False)
     core, said, touched, _ = once(piece, "", credential, "ok", small, there)
-    line(said == [SAY["not-connected"]] and not core.requests and not there.files,
-         "the action that writes gives nothing back: the run says it is not connected, not that it is", [] if said == [SAY["not-connected"]] else [f"said {said}"])
+    line(said == [SAY["not-connected"]] and not core.requests and not there.files and not there.copied,
+         "the action that writes gives nothing back: the run says it is not connected, not that it is, and leaves the clipboard as it is",
+         [] if said == [SAY["not-connected"]] else [f"said {said}"])
     # The code the file holds already, still on the clipboard at a later press: not kept again, never
     # saved as a text, never sent: passed over as what looks like a password, and the screen is taken.
     # Whatever characters the code is made of (the contract's rule for a dense string wants a capital, a
@@ -1571,7 +1796,7 @@ def self_test():
         for around in ("{}", " {}\n"):
             there = phone(code)
             core, said, touched, _ = once(piece, "", around.format(code), "ok", small, there, holds=code)
-            if (said, touched, there.written) != ([SAVED["screen-not-secret"]], ["clipboard", "screen"], []) or [item["kind"] for item in core.saved] != ["image"]:
+            if (said, touched, there.written, there.copied) != ([SAVED["screen-not-secret"]], ["clipboard", "screen"], [], []) or [item["kind"] for item in core.saved] != ["image"]:
                 problems.append(f"said {said}, touched {touched}, saved {core.saved}, wrote {len(there.written)} time(s)")
             if any(code in request["url"] or (isinstance(request["body"], str) and code in request["body"]) for request in core.requests):
                 problems.append("the save code in an address or a body")
@@ -1579,13 +1804,13 @@ def self_test():
     # Handed something, a run looks at nothing else: a save code on the clipboard is not read and not kept.
     there = phone(other)
     core, said, touched, _ = once(piece, link, credential, "ok", small, there, holds=other)
-    line((said, touched, there.written) == ([SAVED["page"]], [], []) and [item.get("url") for item in core.saved] == [link],
+    line((said, touched, there.written, there.copied) == ([SAVED["page"]], [], [], []) and [item.get("url") for item in core.saved] == [link],
          "a page handed over, another save code copied: the page is saved with the code the file holds; the clipboard is not read, the file not written")
     # A piece that goes by the box keeps nothing: a save code that was copied is passed over, the file untouched.
     for drive in (False, True):
         there = phone(None, drive)
         core, said, touched, _ = once(boxed_with(piece, credential), "", other, "ok", small, there)
-        line((said, touched, there.read, there.written, there.stopped) == ([SAVED["screen-not-secret"]], ["clipboard", "screen"], 0, [], None)
+        line((said, touched, there.read, there.written, there.copied, there.stopped) == ([SAVED["screen-not-secret"]], ["clipboard", "screen"], 0, [], [], None)
              and not any(other in str(request["body"]) + request["url"] for request in core.requests),
              f"the box holds a save code, another one copied, {'no ' if not drive else ''}iCloud Drive: passed over, the screen is taken; no file is read or written")
 
@@ -1604,11 +1829,12 @@ def self_test():
     said_of_it = describe(plistlib.loads(plistlib.dumps(piece, fmt=plistlib.FMT_BINARY)))
     wanted = [f"{len(piece['WFWorkflowActions'])} actions", "import questions: 0",
               "the first action, a Text (the box): empty (0 characters)",
-              f"reads a file: {FILE!r}; no place named (the Shortcuts folder of iCloud Drive); asks nothing",
-              f"writes a file: {FILE!r}; no place named (the Shortcuts folder of iCloud Drive); asks nothing",
+              r"reads a file: 'KeepEssence-save-code-‹Device Name; [^\p{L}\p{N}._-] as '_'›.txt'; no place named (the Shortcuts folder of iCloud Drive); asks nothing",
+              r"writes a file: 'KeepEssence-save-code-‹Device Name; [^\p{L}\p{N}._-] as '_'›.txt'; no place named (the Shortcuts folder of iCloud Drive); asks nothing",
+              "puts on the clipboard: an empty text (the clipboard is emptied)",
               "texts in the file that are a credential by their shape: 0"]
-    line(said_of_it == wanted, "the build read back: no question on import; the box empty; one file read and written, by its name alone; no credential in it",
-         [] if said_of_it == wanted else said_of_it)
+    line(said_of_it == wanted, "the build read back: no question on import; the box empty; one file read and written, named after the device, by its name alone; "
+         "the clipboard only ever emptied; no credential in it", [] if said_of_it == wanted else said_of_it)
 
     # ---- 7. The checks themselves: each of these builds must be refused.
     def spoiled(change):
@@ -1644,6 +1870,15 @@ def self_test():
         group = parameters_of(w, start)["GroupingIdentifier"]
         w["WFWorkflowActions"] = [a for a in actions_of(w) if a["WFWorkflowActionParameters"].get("GroupingIdentifier") != group]
 
+    def emptying(w, after_the_if=False):
+        """The two actions that empty the clipboard (the Text that holds nothing, and the action that copies
+        it) are taken out; `after_the_if`: and put back after the End of the If they stand in."""
+        index = at(w, "setclipboard")
+        pair = actions_of(w)[index - 1:index + 1]
+        del actions_of(w)[index - 1:index + 1]
+        if after_the_if:
+            actions_of(w)[index:index] = pair
+
     def if_on(w, name, nth=0):
         """Where the `nth` If that asks of the variable `name` stands."""
         return [index for index, action in enumerate(actions_of(w)) if action["WFWorkflowActionIdentifier"].endswith(".conditional")
@@ -1670,10 +1905,30 @@ def self_test():
         ("the file read from a place named in the action", lambda w: parameters_of(w, at(w, "documentpicker.open")).__setitem__("WFFile", {"fileLocation": {}}),
          "by its name alone"),
         ("another file read", lambda w: parameters_of(w, at(w, "documentpicker.open")).__setitem__("WFGetFilePath", "other.txt"), "by its name alone"),
+        ("the file read under a name that is written out, the same on every device",
+         lambda w: parameters_of(w, at(w, "documentpicker.open")).__setitem__("WFGetFilePath", "KeepEssence-save-code.txt"), "by its name alone"),
+        ("the file read under its name and something more", lambda w: parameters_of(w, at(w, "documentpicker.open")).__setitem__(
+            "WFGetFilePath", text("../" + OBJ, variable("档"))), "by its name alone"),
+        ("the file's name without the device's name", lambda w: parameters_of(w, at(w, "setvariable", 3) - 1).__setitem__("WFTextActionText", "KeepEssence-save-code.txt"),
+         "the device's name, made fit for a file's name, must be read by one action"),
+        ("the file's name with something else of the device than what was made fit", lambda w: parameters_of(w, at(w, "setvariable", 3) - 1).__setitem__(
+            "WFTextActionText", text(FILE_STEM + OBJ + FILE_END, output(w, at(w, "getdevicedetails"), "Device Details"))), "the device's name must be read by one action"),
+        ("the file's name under another stem", lambda w: parameters_of(w, at(w, "setvariable", 3) - 1).__setitem__(
+            "WFTextActionText", text("ke-" + OBJ + FILE_END, output(w, at(w, "getdevicedetails") + 1, "Updated Text"))), "the file's name must be"),
+        ("a / of the device's name let into the file's name",
+         lambda w: parameters_of(w, at(w, "getdevicedetails") + 1).__setitem__("WFReplaceTextFind", r"[^\p{L}\p{N}._/-]"), "the file's name must be"),
+        ("the file named after the device's model, not its name", lambda w: parameters_of(w, at(w, "getdevicedetails")).__setitem__("WFDeviceDetail", "Device Model"),
+         "the file's name must be"),
+        ("the device's name asked for where the piece goes by the box too", lambda w: move(w, at(w, "getdevicedetails"), at(w, "conditional")), "the file's name must be"),
+        ("the file's name given a second time", lambda w: actions_of(w).insert(note + 1, {"WFWorkflowActionIdentifier": "is.workflow.actions.setvariable", "WFWorkflowActionParameters": {
+            "UUID": "X", "WFVariableName": "档", "WFInput": attachment(output(w, note - 1, "Text"))}}), "the file's name must be"),
+        ("the file's name read by one more action",
+         lambda w: actions_of(w).insert(note + 1, {"WFWorkflowActionIdentifier": "is.workflow.actions.gettext", "WFWorkflowActionParameters": {
+             "UUID": "X", "WFTextActionText": text(OBJ, variable("档"))}}), "档 must be read by the three actions"),
         ("a second file read", lambda w: actions_of(w).insert(at(w, "documentpicker.open"), copy.deepcopy(actions_of(w)[at(w, "documentpicker.open")])),
          "documentpicker.open = 2"),
         ("what the file holds used as it is, its ends not trimmed",
-         lambda w: parameters_of(w, at(w, "setvariable", 3)).__setitem__("WFInput", attachment(output(w, at(w, "documentpicker.open") + 1, "Text"))), file_way),
+         lambda w: parameters_of(w, at(w, "setvariable", 4)).__setitem__("WFInput", attachment(output(w, at(w, "documentpicker.open") + 1, "Text"))), file_way),
         ("what the file holds named by one more action",
          lambda w: actions_of(w).insert(note + 1, {"WFWorkflowActionIdentifier": "is.workflow.actions.gettext", "WFWorkflowActionParameters": {
              "UUID": "X", "WFTextActionText": text(OBJ, output(w, at(w, "documentpicker.open"), "File"))}}), file_way),
@@ -1695,16 +1950,27 @@ def self_test():
                                           and p["text"]["Value"]["attachmentsByRange"]["{0, 1}"].get("OutputUUID") == parameters_of(w, at(w, "getclipboard") + 1)["UUID"])
                                  ).__setitem__("WFMatchTextPattern", r"\A\S+\z"), "asked for a save code's shape once"),
         ("the file written under another name", lambda w: parameters_of(w, at(w, "setitemname")).__setitem__("WFName", "other.txt"), "what is written must be"),
-        ("the file written somewhere else", lambda w: parameters_of(w, at(w, "documentpicker.save")).__setitem__("WFFileDestinationPath", "elsewhere/" + FILE),
-         "what is written must be"),
+        ("the file written under a name that is written out, the same on every device",
+         lambda w: parameters_of(w, at(w, "documentpicker.save")).__setitem__("WFFileDestinationPath", "KeepEssence-save-code.txt"), "what is written must be"),
+        ("the file written somewhere else", lambda w: parameters_of(w, at(w, "documentpicker.save")).__setitem__(
+            "WFFileDestinationPath", text("elsewhere/" + OBJ, variable("档"))), "what is written must be"),
         ("the file written to a place named in the action", lambda w: parameters_of(w, at(w, "documentpicker.save")).__setitem__("WFFolder", {"fileLocation": {}}),
          "what is written must be"),
         ("asked where to save", lambda w: parameters_of(w, at(w, "documentpicker.save")).__setitem__("WFAskWhereToSave", True), "what is written must be"),
         ("the credential written to the file, not what was copied",
          lambda w: parameters_of(w, at(w, "setitemname") - 1).__setitem__("WFTextActionText", text(OBJ, output(w, note - 1, "Text"))), "names the credential outside"),
-        ("connected is said before the file is written", lambda w: move(w, at(w, "documentpicker.save"), holding(w, CONNECTED) + 3),
+        ("connected is said before the file is written", lambda w: move(w, at(w, "documentpicker.save"), holding(w, CONNECTED) + 5),
          "the file must be written only where"),
         ("connected is said whether the file was written or not", lambda w: unwrap(w, at(w, "documentpicker.save") + 1), "one If must ask whether the file was written"),
+        ("the clipboard is not emptied", emptying, "setclipboard = 0"),
+        ("the clipboard emptied whether the file was written or not", lambda w: emptying(w, after_the_if=True), "the clipboard must be emptied"),
+        ("a blank put on the clipboard, not nothing", lambda w: parameters_of(w, at(w, "setclipboard") - 1).__setitem__("WFTextActionText", " "),
+         "the clipboard must be emptied"),
+        ("the save code put on the clipboard again", lambda w: parameters_of(w, at(w, "setclipboard")).__setitem__(
+            "WFInput", attachment(output(w, at(w, "setitemname") - 1, "Text"))), "the clipboard must be emptied"),
+        ("the clipboard written a second time", lambda w: actions_of(w).insert(note + 1, {"WFWorkflowActionIdentifier": "is.workflow.actions.setclipboard",
+                                                                                 "WFWorkflowActionParameters": {"UUID": "X", "WFInput": attachment(variable("话"))}}),
+         "setclipboard = 2"),
         ("a save code that was copied is looked at as any text", lambda w: unwrap(w, if_on(w, "码")), "one If must ask whether what was copied is a save code that was not kept"),
         ("a save code is kept though the piece goes by the box", lambda w: unwrap(w, if_on(w, "盒")), "one If must ask whether the piece goes by the box"),
         ("a save code is kept though it is the one held", lambda w: unwrap(w, where(w, lambda p: p.get("WFMatchTextPattern") == SAME) + 1),
