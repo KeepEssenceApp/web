@@ -238,6 +238,8 @@ test("a wide screen's row has the digest's own name: only a phone's row has the 
   await expect(page.locator("nav.nav .nav-entry")).toHaveText(["今天", "每日摘要", "笔记", "设置"]);
   await expect(plus(page)).toBeVisible();
   await expect(page.locator(".savebar")).toHaveCount(0);
+  // And there its "+" is named for what a press does from 1024 px: it opens the box.
+  await expect(plus(page)).toHaveAccessibleName("存入链接、文字或文件");
 });
 
 // ---------------------------------------------------------------- the foot
@@ -1251,14 +1253,19 @@ const START_STEP = (page: Page) => page.getByTestId("start").locator(".start-ste
 /** The sentence of a way to save, by its place: 0 on this page, 2 the iPhone. */
 const START_WAY = (page: Page, n: number) => page.getByTestId("start").locator(".start-ways dd").nth(n);
 
-test("Getting started's first step speaks of the +, on a phone and on a wide screen alike (no screen has the two buttons, web#285)", async ({ page, request }) => {
+test("Getting started's first step speaks of the + at every width (no screen has the two buttons, web#285), in the phone's words below 1024 px and the desktop's from there", async ({ page, request }) => {
   await start(page, request);
   await page.goto("/start");
   await expect(START_STEP(page)).toHaveText("复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，按住「+」。");
-  // The same page made wide: the row with its "+" is what is there too, and the sentence is the same one.
+  // The same page made wide: the row with its "+" is what is there too. From 1024 px a press on it opens the box and
+  // reads nothing, so the sentence there is the desktop's (no copying first, no holding).
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(plus(page)).toBeVisible();
+  await expect(START_STEP(page)).toHaveText("点左下角的「+」，把链接或文字贴进去，或者直接写。");
+  // Between the two (761 to 1023 px) the "+" is the phone's, and so is the sentence.
+  await page.setViewportSize({ width: 1000, height: 800 });
   await expect(START_STEP(page)).toHaveText("复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，按住「+」。");
+  await page.setViewportSize({ width: 1280, height: 800 });
   await expect(START_STEP(page)).not.toContainText("从剪贴板存入");
   // Back at a phone's width, what the sentence says is so: the + held opens the layer (web#335), and "选择文件" in
   // it asks the system for files.
@@ -1271,13 +1278,16 @@ test("Getting started's first step speaks of the +, on a phone and on a wide scr
   expect((await asked).isMultiple()).toBe(true);
 });
 
-test("of the ways to save, the one on this page is the + at the foot of every page, at every width; the iPhone's speaks of the +", async ({ page, request }) => {
+test("of the ways to save, the one on this page is the + at the foot of every page, in the desktop's words from 1024 px; the iPhone's speaks of the +", async ({ page, request }) => {
   await start(page, request);
   await page.goto("/start");
   await expect(START_WAY(page, 0)).toHaveText("每一页底部的「+」。");
   await expect(START_WAY(page, 2)).toHaveText("现在先用 Safari 打开 keepessence.app，点页面右下角的「+」。带分享菜单的 iPhone App 还不能下载。");
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setViewportSize({ width: 1000, height: 800 });
   await expect(START_WAY(page, 0)).toHaveText("每一页底部的「+」。");
+  // From 1024 px the way on this page is said in the desktop's words.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(START_WAY(page, 0)).toHaveText("点左下角的「+」，把链接或文字贴进去，或者直接写。");
   await expect(START_WAY(page, 2)).toHaveText("现在先用 Safari 打开 keepessence.app，点页面右下角的「+」。带分享菜单的 iPhone App 还不能下载。");
 });
 
@@ -1298,7 +1308,8 @@ test.describe("in English", () => {
     await expect(START_WAY(page, 0)).toHaveText("The “+” at the bottom of every page.");
     await expect(START_WAY(page, 2)).toHaveText("For now, open keepessence.app in Safari and tap “+” at the bottom right. The iPhone app with its Share menu entry is not available for download yet.");
     await page.setViewportSize({ width: 1280, height: 800 });
-    await expect(START_WAY(page, 0)).toHaveText("The “+” at the bottom of every page.");
+    await expect(START_STEP(page)).toHaveText("Click “+” at the bottom left, then paste a link or some text, or just write.");
+    await expect(START_WAY(page, 0)).toHaveText("Click “+” at the bottom left, then paste a link or some text, or just write.");
     await expect(START_WAY(page, 2)).toHaveText("For now, open keepessence.app in Safari and tap “+” at the bottom right. The iPhone app with its Share menu entry is not available for download yet.");
     // What the sentence says is so: the + held opens the layer.
     await page.setViewportSize({ width: 390, height: 844 });
