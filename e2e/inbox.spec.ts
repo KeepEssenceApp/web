@@ -125,15 +125,139 @@ test("W6: an image pasted from the clipboard is taken too", async ({ page }) => 
   await expect(saidSentence(page)).toHaveText("已存入：一张图片");
 });
 
-// ---------------------------------------------------------------- the "+" of the row at the foot, on a wide screen
-// Every width has the one row at its foot since web#285, and its "+" is the phone's (web#283): what that "+" does is
-// held case by case in e2e/web-283.spec.ts, on the phone project. These two hold it where the row stands at the foot
-// of the list's column: the same press, the same sentences, and the notice at the foot of the column beside the list.
+// ---------------------------------------------------------------- the "+" of the row at the foot, wider than a phone
+// Every width has the one row at its foot since web#285. What its "+" does on a phone is held case by case in
+// e2e/web-283.spec.ts, on the phone project. From 761 to 1023 px it does the same (the first case below). From
+// 1024 px, told by the width alone, a press opens the box and reads nothing: whoever is at a keyboard pastes with it,
+// and only the box's first button, "Save from clipboard", reads the clipboard.
 const CLIPBOARD = ["clipboard-read", "clipboard-write"];
-const clip = (page: import("@playwright/test").Page, text: string) => page.evaluate((v) => navigator.clipboard.writeText(v), text);
+type P = import("@playwright/test").Page;
+const clip = (page: P, text: string) => page.evaluate((v) => navigator.clipboard.writeText(v), text);
+/** Counts every time the page asks the browser for the clipboard, from now on. */
+const countReads = (page: P) =>
+  page.evaluate(() => {
+    const w = window as unknown as { reads: number };
+    w.reads = 0;
+    const c = navigator.clipboard;
+    const read = c.read.bind(c), readText = c.readText.bind(c);
+    Object.defineProperty(c, "read", { configurable: true, value: () => (w.reads++, read()) });
+    Object.defineProperty(c, "readText", { configurable: true, value: () => (w.reads++, readText()) });
+  });
+const reads = (page: P) => page.evaluate(() => (window as unknown as { reads: number }).reads);
 
-test("the + of the row saves what is on the clipboard in one press; beside a list the notice is at the foot of the column, with Undo and Write something, and the box stays shut", async ({ page, request, context, isMobile }) => {
+test("761 to 1023 px: the + of the row saves what is on the clipboard in one press, as on a phone, and the box stays shut", async ({ page, request, context, isMobile }) => {
   test.skip(isMobile, "a phone's + is held in e2e/web-283.spec.ts");
+  await context.grantPermissions(CLIPBOARD);
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await signIn(page);
+  await expect(page.getByTestId("dock-plus")).toHaveAccessibleName("从剪贴板存入。想自己写，按住。");
+  const url = `https://example.com/from-clipboard-${Date.now()}`;
+  await clip(page, url);
+  await page.getByTestId("dock-plus").click();
+  await expect(saidSentence(page)).toHaveText("已存入：链接 example.com");
+  await expect(page.getByTestId("said-undo")).toBeVisible();
+  await expect(page.getByTestId("said-write")).toBeVisible();
+  if (FAKE) expect((await state(request)).last_saved).toMatchObject({ kind: "link", url, entry: "web-inbox" });
+  await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);
+  // The box, when it is asked for, has no "Save from clipboard" here: the "+" is that.
+  await page.getByTestId("said-write").click();
+  await expect(page.getByTestId("inbox-sheet")).toBeVisible();
+  await expect(page.getByTestId("inbox-clipboard")).toHaveCount(0);
+});
+
+for (const [width, height] of [[1024, 768], [1280, 860]] as const) {
+  test(`${width} px: a press on the + opens the box beside it with the keyboard in it and reads nothing; what is pasted with the keyboard is saved by Save`, async ({ page, request, context, isMobile }) => {
+    test.skip(isMobile, "a desktop, told by its width");
+    await context.grantPermissions(CLIPBOARD);
+    await page.setViewportSize({ width, height });
+    await signIn(page);
+    const plus = page.getByTestId("dock-plus");
+    await expect(plus).toHaveAccessibleName("存入链接、文字或文件");
+    await expect(plus).toHaveAttribute("title", "存入链接、文字或文件");
+    const before = FAKE ? (await state(request)).counts.items : 0;
+    const url = `https://example.com/pasted-${Date.now()}`;
+    await clip(page, url);
+    await countReads(page);
+    await plus.click();
+    const sheet = page.getByTestId("inbox-sheet");
+    await expect(sheet).toBeVisible();
+    await expect(page.locator(".inbox-box")).toBeFocused();
+    await expect(page.locator(".inbox-box")).toHaveValue("");
+    // The box's buttons, in their order: the one that reads the clipboard first.
+    await expect(sheet.locator(".inbox-actions button")).toHaveText(["从剪贴板存入", "选择文件", "存入"]);
+    // Nothing was read, nothing was said and nothing was saved.
+    await page.waitForTimeout(400);
+    expect(await reads(page)).toBe(0);
+    await expect(page.locator(".said")).toHaveCount(0);
+    if (FAKE) expect((await state(request)).counts.items).toBe(before);
+    // Beside the "+": just above it.
+    const o = (await plus.boundingBox())!;
+    await expect.poll(async () => { const b = (await sheet.boundingBox())!; return b.y + b.height <= o.y && b.y + b.height > o.y - 40; }).toBe(true);
+    // The keyboard's paste goes into the box, and still the page has asked for nothing.
+    await page.keyboard.press("ControlOrMeta+V");
+    await expect(page.locator(".inbox-box")).toHaveValue(url);
+    expect(await reads(page)).toBe(0);
+    // With something in the box, Save is what sends it: "Save from clipboard" is not offered.
+    await expect(page.getByTestId("inbox-clipboard")).toBeDisabled();
+    await page.getByTestId("inbox-save").click();
+    await expect(saidSentence(page)).toHaveText("已存入：链接 example.com");
+    await expect(page.getByTestId("said-undo")).toBeVisible();
+    await expect(page.getByTestId("said-write")).toBeVisible();
+    await expect(sheet).toHaveCount(0);
+    if (FAKE) expect((await state(request)).last_saved).toMatchObject({ kind: "link", url, entry: "web-inbox" });
+  });
+}
+
+test("1024 px, in English: the box's three buttons are whole inside the box, none cut by its edge", async ({ page, request, isMobile }) => {
+  test.skip(!FAKE, "the account's language is set through the fake");
+  test.skip(isMobile, "a desktop, told by its width");
+  await reset(request, { account_lang: "en" });
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await signIn(page);
+  await expect(page.getByTestId("dock-plus")).toHaveAccessibleName("Save a link, text or a file");
+  await page.getByTestId("dock-plus").click();
+  const sheet = page.getByTestId("inbox-sheet");
+  await expect(sheet.locator(".inbox-actions button")).toHaveText(["Save from clipboard", "Choose files", "Save"]);
+  const edges = await sheet.evaluate((el) => {
+    const s = el.getBoundingClientRect();
+    return [...el.querySelectorAll(".inbox-actions button")].map((b) => {
+      const r = b.getBoundingClientRect();
+      return { inside: r.left >= s.left && r.right <= s.right && r.bottom <= s.bottom, cut: b.scrollWidth > b.clientWidth };
+    });
+  });
+  expect(edges).toEqual([{ inside: true, cut: false }, { inside: true, cut: false }, { inside: true, cut: false }]);
+});
+
+test("1280 px: the mouse's other button on the + and a held press open the same box, and read nothing", async ({ page, context, isMobile }) => {
+  test.skip(isMobile, "a desktop, told by its width");
+  await context.grantPermissions(CLIPBOARD);
+  await signIn(page);
+  const plus = page.getByTestId("dock-plus");
+  const sheet = page.getByTestId("inbox-sheet");
+  await clip(page, "https://example.com/not-read");
+  await countReads(page);
+  await plus.click({ button: "right" });
+  await expect(sheet).toBeVisible();
+  await expect(page.locator(".inbox-box")).toBeFocused();
+  await expect(page.getByTestId("inbox-clipboard")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  // Held for longer than half a second.
+  const o = (await plus.boundingBox())!;
+  await page.mouse.move(o.x + o.width / 2, o.y + o.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await expect(sheet).toBeVisible();
+  await expect(page.locator(".inbox-box")).toBeFocused();
+  await page.waitForTimeout(500);
+  await expect(sheet).toBeVisible();
+  expect(await reads(page)).toBe(0);
+  await expect(page.locator(".said")).toHaveCount(0);
+});
+
+test("1280 px: Save from clipboard, in the box, reads the clipboard and saves it; beside a list the notice is at the foot of the column, with Undo and Write something", async ({ page, request, context, isMobile }) => {
+  test.skip(isMobile, "a desktop, told by its width");
   await context.grantPermissions(CLIPBOARD);
   await signIn(page);
   await expect(page.locator(".savebar")).toHaveCount(0);
@@ -141,6 +265,7 @@ test("the + of the row saves what is on the clipboard in one press; beside a lis
   const url = `https://example.com/from-clipboard-${Date.now()}`;
   await clip(page, url);
   await page.getByTestId("dock-plus").click();
+  await page.getByTestId("inbox-clipboard").click();
   const said = page.locator(".said");
   await expect(saidSentence(page)).toHaveText("已存入：链接 example.com");
   await expect(page.getByTestId("said-undo")).toBeVisible();
@@ -163,31 +288,96 @@ test("the + of the row saves what is on the clipboard in one press; beside a lis
   expect(plus.y).toBeGreaterThan(vh / 2);
   expect(plus.x + plus.width).toBeLessThanOrEqual(list.x + list.width);
   expect(plus.height).toBeGreaterThanOrEqual(44);
+  // The "+" pressed for the next save: the sentence about this one goes, and the box says nothing yet.
+  await page.getByTestId("dock-plus").click();
+  await expect(page.getByTestId("inbox-sheet")).toBeVisible();
+  await expect(said).toHaveCount(0);
+  await expect(page.locator(".inbox-result")).toHaveText("");
 });
 
-test("the + of the row asks before it saves what looks like a password, and says so when the clipboard holds nothing, with the way to write", async ({ page, context, isMobile }) => {
+test("1280 px: Undo on the notice of a save from the box's Save from clipboard deletes what it saved", async ({ page, request, context, isMobile }) => {
   test.skip(!FAKE, "counts items through the fake");
-  test.skip(isMobile, "a phone's + is held in e2e/web-283.spec.ts");
+  test.skip(isMobile, "a desktop, told by its width");
   await context.grantPermissions(CLIPBOARD);
   await signIn(page);
+  await clip(page, `https://example.com/undone-${Date.now()}`);
+  const before = (await state(request)).counts.items;
+  await page.getByTestId("dock-plus").click();
+  await page.getByTestId("inbox-clipboard").click();
+  await expect(saidSentence(page)).toHaveText("已存入：链接 example.com");
+  expect((await state(request)).counts.items).toBe(before + 1);
+  await page.getByTestId("said-undo").click();
+  await expect.poll(async () => (await state(request)).counts.items).toBe(before);
+});
+
+test("1280 px: Save from clipboard asks before it saves what looks like a password, and says in the box when the clipboard holds nothing", async ({ page, request, context, isMobile }) => {
+  test.skip(!FAKE, "counts items through the fake");
+  test.skip(isMobile, "a desktop, told by its width");
+  await context.grantPermissions(CLIPBOARD);
+  await signIn(page);
+  const before = (await state(request)).counts.items;
   await clip(page, "sk-" + "abcdefghij".repeat(3)); // a made-up look-alike
   await page.getByTestId("dock-plus").click();
-  // Nothing was sent: the box opened with the question and the text still there.
+  await page.getByTestId("inbox-clipboard").click();
+  // Nothing was sent: the box has the question and the text.
   await expect(page.getByTestId("inbox-sheet")).toBeVisible();
   await expect(page.locator(".inbox-ask")).toContainText("这段内容看起来像密码或凭据，还要存入吗？");
   await expect(page.locator(".inbox-box")).toHaveValue("sk-" + "abcdefghij".repeat(3));
   await page.locator(".inbox-ask").getByRole("button", { name: "不存入" }).click();
   await expect(page.locator(".said")).toHaveText("没存入。");
+  await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);
 
-  // Nothing on the clipboard: one sentence, not red, and the box is not opened unasked; "Write something" opens it.
+  // Nothing on the clipboard: one sentence in the box, where the way to write already is; no notice, and the box stays.
   await clip(page, "");
   await page.getByTestId("dock-plus").click();
-  await expect(saidSentence(page)).toHaveText("剪贴板里没有能存的东西。");
-  await expect(page.locator(".said.bad")).toHaveCount(0);
-  await expect(page.getByTestId("inbox-sheet")).toHaveCount(0);
-  await page.getByTestId("said-write").click();
+  await expect(page.locator(".said")).toHaveCount(0);
+  await page.getByTestId("inbox-clipboard").click();
+  await expect(page.locator(".inbox-result")).toHaveText("剪贴板里没有文字，也没有图片。");
+  // Not red: nothing was done wrong. The colour of the box's other explanations.
+  await expect(page.locator(".inbox-result")).toHaveClass("inbox-result quiet");
+  await expect(page.locator(".said")).toHaveCount(0);
   await expect(page.getByTestId("inbox-sheet")).toBeVisible();
   await expect(page.locator(".inbox-box")).toBeFocused();
+  // Typing takes the sentence away, and what is typed is saved by Save.
+  await page.locator(".inbox-box").fill("自己写的一句。");
+  await expect(page.locator(".inbox-result")).toHaveText("");
+  await page.getByTestId("inbox-save").click();
+  await expect(saidSentence(page)).toHaveText("已存入：一段文字（7 字）");
+  expect((await state(request)).counts.items).toBe(before + 1);
+});
+
+test("1280 px: a read asked for in the box that has not answered is let go when the box is shut or written in: nothing is saved later", async ({ page, request, isMobile }) => {
+  test.skip(!FAKE, "counts items through the fake");
+  test.skip(isMobile, "a desktop, told by its width");
+  // The clipboard answers only when the case says so (a browser's own question about the clipboard may wait for ever).
+  await page.addInitScript(() => {
+    const w = window as unknown as { answer: ((text: string) => void)[] };
+    w.answer = [];
+    const give = (text: string) => [{ types: ["text/plain"], getType: async () => new Blob([text], { type: "text/plain" }) }];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { read: () => new Promise((done) => w.answer.push((text) => done(give(text)))), readText: async () => "" } });
+  });
+  await signIn(page);
+  const before = (await state(request)).counts.items;
+  const sheet = page.getByTestId("inbox-sheet");
+  const fromClipboard = page.getByTestId("inbox-clipboard");
+  // Shut while it waits.
+  await page.getByTestId("dock-plus").click();
+  await fromClipboard.click();
+  await expect(fromClipboard).toHaveAttribute("aria-busy", "true");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await page.evaluate(() => (window as unknown as { answer: ((text: string) => void)[] }).answer[0]("https://example.com/late-one"));
+  // Written in while it waits.
+  await page.getByTestId("dock-plus").click();
+  await fromClipboard.click();
+  await expect(fromClipboard).toHaveAttribute("aria-busy", "true");
+  await page.locator(".inbox-box").fill("我自己写的");
+  await expect(fromClipboard).not.toHaveAttribute("aria-busy", "true");
+  await page.evaluate(() => (window as unknown as { answer: ((text: string) => void)[] }).answer[1]("https://example.com/late-two"));
+  await page.waitForTimeout(500);
+  await expect(page.locator(".inbox-box")).toHaveValue("我自己写的");
+  await expect(page.locator(".said")).toHaveCount(0);
+  expect((await state(request)).counts.items).toBe(before);
 });
 
 test("the box opens from the row's +: a popover beside it on a wide screen, a layer that comes down from the top on a phone (web#280); Escape shuts it and the + has the focus again", async ({ page, isMobile }) => {
@@ -235,6 +425,8 @@ test("the box opens from the row's +: a popover beside it on a wide screen, a la
 });
 
 test("Escape pressed the moment the box is on the page shuts it (web#330)", async ({ page }) => {
+  // From 1024 px the press on the "+" is what opens the box; below, "Write something" on the notice is.
+  const byPlus = wide(page);
   await signIn(page);
   // The box is opened by "Write something" on the notice that the row's "+" raises over an empty clipboard (a
   // stand-in, as in `openInbox`), and the "+" is the one the focus comes back to (web#283; every width since web#285).
@@ -244,8 +436,8 @@ test("Escape pressed the moment the box is on the page shuts it (web#330)", asyn
   await expect(sheet).toHaveCount(0);
   await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { standIn: true, read: async () => [], readText: async () => "" } }));
   expect(await page.evaluate(() => (navigator.clipboard as unknown as { standIn?: boolean }).standIn)).toBe(true);
-  await opener.click();
-  const press = page.getByTestId("said-write");
+  if (!byPlus) await opener.click();
+  const press = byPlus ? opener : page.getByTestId("said-write");
   await expect(press).toBeVisible();
   // One Escape, from inside the page, as soon as the box is there: sooner than a frame, sooner than any hand.
   await page.evaluate(() => {

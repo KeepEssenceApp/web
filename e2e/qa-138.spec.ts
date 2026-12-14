@@ -14,8 +14,10 @@ test.skip(!FAKE, "these rely on the fake's seed and hooks");
 const COPY = {
   zh: {
     noneLeft: "现在这里没有等着处理的条目。",
-    // The sentence names the bottom row's "+" (web#283 on a phone, every width since web#285).
+    // The sentence names the bottom row's "+" (web#283 on a phone, every width since web#285). From 1024 px, where a
+    // press on it opens the box, it has words of its own (`nothingDesk`).
     nothing: /^今天还没存东西。复制一个链接或一段话，再点下面的「\+」，就存进来了。$/,
+    nothingDesk: /^今天还没存东西。点左下角的「\+」，贴一个链接或写一段。$/,
     inDigest: /^今天的每日摘要已经出了。/,
     openDigest: "看每日摘要",
     unknown: /没读到今天的每日摘要/,
@@ -23,6 +25,7 @@ const COPY = {
   en: {
     noneLeft: "Nothing here is waiting to be dealt with right now.",
     nothing: /^Nothing saved today yet\. Copy a link or some text, then tap “\+” below, and it’s saved\.$/,
+    nothingDesk: /^Nothing saved today yet\. Click “\+” at the bottom left to paste a link or write something\.$/,
     inDigest: /^Today's daily digest is written\./,
     openDigest: "Open the daily digest",
     unknown: /could not be read/,
@@ -103,14 +106,14 @@ for (const lang of ["zh", "en"] as const) {
       await shot(page, `${lang}-a-saved-list-empty`);
     });
 
-    test("(b) nothing saved today, earlier saves, no digest: 'nothing saved today yet' stays", async ({ page, request }) => {
+    test("(b) nothing saved today, earlier saves, no digest: 'nothing saved today yet' stays", async ({ page, request, isMobile }) => {
       await signIn(page);
       await emptyTodayList(page, request);
       await noSavesToday(page, request, { calendar: true });
       await page.goto("/");
-      await expect(sentence(page)).toHaveText(copy.nothing);
+      await expect(sentence(page)).toHaveText(isMobile ? copy.nothing : copy.nothingDesk);
       await countAnswered(page);
-      await expect(sentence(page)).toHaveText(copy.nothing);
+      await expect(sentence(page)).toHaveText(isMobile ? copy.nothing : copy.nothingDesk);
       await expect(page.locator("main")).not.toContainText(copy.noneLeft);
       await shot(page, `${lang}-b-nothing-saved`);
     });

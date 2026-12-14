@@ -1,7 +1,7 @@
 // Internal QA #95 (public issue: web #3): the inbox has a way to choose files, for a phone where
 // nothing can be dragged or pasted. Drop and paste stay (W6 in inbox.spec.ts).
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, saidSentence, saveControl, signIn, state, openInbox } from "./helpers";
+import { FAKE, reset, saidSentence, saveControl, signIn, state, openInbox, wide } from "./helpers";
 
 test.skip(!FAKE, "these count what was saved through the fake");
 test.beforeEach(async ({ request }) => reset(request));
@@ -184,7 +184,8 @@ test("QA #95: in English the button, the placeholder and Getting started tell wh
   await page.goto("/start");
   // The step is the "+" alone since web#335 (every width since web#285): a press saves what was copied, a hold opens
   // the box, and the button is met in the box, so the step does not name it.
-  await expect(page.locator("main")).toContainText("Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, press and hold “+”.");
+  await expect(page.locator("main")).toContainText(wide(page) ? "Click “+” at the bottom left, then paste a link or some text, or just write." : "Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, press and hold “+”.");
+  if (wide(page)) await expect(page.locator("main .start-steps")).not.toContainText(/\btap\b/i);
   await expect(page.locator("main")).not.toContainText(/drop an image or a file/i);
 });
 
@@ -194,7 +195,7 @@ test("QA #95: in Chinese the placeholder and Getting started no longer promise a
   await expect(page.locator(".inbox-box")).toHaveAttribute("placeholder", "粘贴链接或文字，或者选择图片、文件");
   await page.goto("/start");
   // As in English: the step is the "+" alone (web#335).
-  await expect(page.locator("main")).toContainText("复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，按住「+」。");
+  await expect(page.locator("main")).toContainText(wide(page) ? "点左下角的「+」，把链接或文字贴进去，或者直接写。" : "复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，按住「+」。");
   await expect(page.locator("main")).not.toContainText("把图片、文件拖进去");
 });
 

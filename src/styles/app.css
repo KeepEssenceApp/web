@@ -482,6 +482,10 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .inbox-result { overflow-wrap: anywhere; }
 .inbox-actions { display: flex; gap: 8px; }
 .inbox-actions .btn { flex: 1; }
+/* A desktop's box has three buttons, the first "Save from clipboard": where the words are too long for one row
+   (English), Save goes to a row of its own, whole, and is never cut by the box's edge. */
+.inbox-actions-desk { flex-wrap: wrap; }
+.inbox-actions-desk .btn { flex: 1 1 auto; }
 .inbox-ask { display: flex; flex-direction: column; gap: 10px; }
 
 /* ---------------------------------------------------------------- analyses and items */

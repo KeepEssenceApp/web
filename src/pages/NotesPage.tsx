@@ -9,7 +9,7 @@ import { Loading, Sheet, State, Unreadable } from "../components/ui";
 import { ago, dateTime, t } from "../i18n";
 import { questionOf, secondOfNote } from "../note-line";
 import { QUEUE_PATH, emptyNotesKey, groupNotes, nobodyReadAhead, noteTitleOf, plainExcerpt } from "../notes-list";
-import { errText, say, sayError, useBusy, useLoad } from "../lib";
+import { WIDE, errText, say, sayError, useBusy, useLoad, useMedia } from "../lib";
 import { go } from "../router";
 import { notesNewest } from "../desk";
 import { refresh, session } from "../session";
@@ -206,6 +206,7 @@ function NoteCard({ n, selected }: { n: NoteSummary; selected: boolean }) {
  */
 export function NotesPage({ selected }: { selected?: string }) {
   const tick = useStore(refresh);
+  const wideNow = useMedia(WIDE);
   const [find, setFind] = useState("");
   const [query, setQuery] = useState("");
   useEffect(() => {
@@ -280,7 +281,7 @@ export function NotesPage({ selected }: { selected?: string }) {
           // says nothing about whether there are notes.
           <Loading error={null} />
         ) : list.length === 0 ? (
-          <p class="sentence" data-testid="notes-empty">{searching ? t("notes.no_match") : t(emptyNotesKey(queued))}</p>
+          <p class="sentence" data-testid="notes-empty">{searching ? t("notes.no_match") : t(emptyNotesKey(queued, wideNow))}</p>
         ) : (
           ([["this_week", groups.week], ["earlier", groups.earlier]] as const).map(
             ([name, group]) =>

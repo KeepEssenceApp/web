@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { useRoute } from "../router";
 import { shared, t } from "../i18n";
-import { looksSecret, notice, PHONE, renotice, said, say, useMedia, useVisualViewport, viewportVars } from "../lib";
+import { looksSecret, notice, PHONE, renotice, said, say, useMedia, useVisualViewport, viewportVars, WIDE } from "../lib";
 import { combine, HOLD_MS, imageLongEdge, PICKER_ACCEPT, saveFile, saveText, undoSaved, type Outcome } from "../save";
 import { iosDevice, platformOf } from "../install-entry";
 import { canManage, meta, sessionTurn } from "../session";
@@ -29,10 +29,18 @@ const ext = (type: string) => (type.split("/")[1] ?? "png").replace(/[^a-z0-9]/g
  * The row is one and the same at every width (web#285), so its "+" and the box it opened stay where they are in the
  * page when a window is made narrower or wider, with what was being written in it: only the box's place on the
  * screen changes (the layer at the top on a phone, beside the "+" otherwise).
+ *
+ * From 1024 px, by the width alone and not by whether there is a touch screen, a press on the "+" opens the box and
+ * reads nothing: whoever is at a keyboard pastes with it, a hold or the other button is not looked for, and a press
+ * that saved the clipboard unasked would also bring the browser's question about it. Holding it and the mouse's other
+ * button open the same box. The box's first button there is "Save from clipboard", the only thing that reads it.
+ * Below 1024 px nothing is changed.
  */
 export function Inbox({ dock = false }: { dock?: boolean }) {
   const rules = useStore(meta)?.shared_rules;
   const phone = useMedia(PHONE);
+  /** The bottom row's "+" opens the box instead of reading the clipboard: a desktop, told by its width. */
+  const desk = useMedia(WIDE) && dock;
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -46,6 +54,9 @@ export function Inbox({ dock = false }: { dock?: boolean }) {
   const [over, setOver] = useState(false);
   /** An answer that has to stay where the user can read it and put it right: a refusal, an empty clipboard. */
   const [problem, setProblem] = useState<string | null>(null);
+  // The sentence about the clipboard (nothing on it, or not readable here) is not something the user did wrong: it is
+  // said in the colour of the box's other explanations, not in red.
+  const [plain, setPlain] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const typer = useRef<HTMLButtonElement>(null);
@@ -76,6 +87,8 @@ export function Inbox({ dock = false }: { dock?: boolean }) {
   const add = (list: FileList | File[] | null | undefined) => {
     const next = [...(list ?? [])];
     if (next.length) {
+      // What the user puts in the box is theirs: a read of the clipboard asked for in the box and not answered is let go.
+      abandonRead();
       setFiles((f) => [...f, ...next]);
       setProblem(null);
     }
@@ -100,6 +113,8 @@ export function Inbox({ dock = false }: { dock?: boolean }) {
     setOpen(true);
   };
   const closeBox = () => {
+    // A read asked for in the box (a desktop's "Save from clipboard") goes with the box: nothing is saved after it shut.
+    abandonRead();
     setOpen(false);
     setAsking(false);
     setProblem(null);
@@ -117,6 +132,9 @@ export function Inbox({ dock = false }: { dock?: boolean }) {
   };
   const openBoxByUser = () => {
     abandonRead();
+    // A desktop's "+" opens the box for the next save: the sentence about the one before goes, as it does below
+    // 1024 px, where the press that leads here says a new one. It would stand beside what the box says of this save.
+    if (desk && noteId.current && said.get()?.id === noteId.current) said.set(null);
     openBox();
   };
   const inBox = useRef({ open, text, files });
@@ -255,6 +273,7 @@ export function Inbox({ dock = false }: { dock?: boolean }) {
       // a confirmed part sent again would be saved a second time (web#49).
       setText(typed && !typed.ok ? body : "");
       setFiles(list.filter((_, i) => !chosen[i].ok));
+      setPlain(false);
       setProblem(all.sentence);
       if (!open) openBox();
     }
@@ -317,12 +336,20 @@ export function Inbox({ dock = false }: { dock?: boolean }) {
     setReading(false);
     endPasteNote();
     if (!body && !pictures.length) {
+      if (dock && inBox.current.open) {
+        // Asked for in the box (a desktop): said in the box, where the way to write already is.
+        setPlain(true);
+        setProblem(t(readable ? "inbox.clipboard_empty" : "inbox.clipboard_blocked"));
+        box.current?.focus();
+        return;
+      }
       if (dock) {
         // Nothing there, or nothing this page may read (the system's "Paste" was not pressed): not an error and no red.
         // One sentence, with the way to write instead; the layer is opened by the user's press, not by this.
         noteId.current = notice({ text: t("saved.nothing"), actions: [{ id: "write", label: t("inbox.write"), run: openBoxByUser }] });
         return;
       }
+      setPlain(true);
       setProblem(t(readable ? "inbox.clipboard_empty" : "inbox.clipboard_blocked"));
       openBox();
       return;
@@ -402,7 +429,7 @@ export function Inbox({ dock = false }: { dock?: boolean }) {
   /** The "+" of the bottom row. Pressed again while a read still waits, it lets that read go and opens the layer: the way out of a wait that may never end. */
   const plus = () => {
     if (ofTheHold()) return;
-    if (reading) openBoxByUser();
+    if (desk || reading) openBoxByUser();
     else void fromClipboard();
   };
 
@@ -430,9 +457,11 @@ export function Inbox({ dock = false }: { dock?: boolean }) {
           type="button"
           ref={typer}
           data-testid="dock-plus"
-          aria-label={t("inbox.plus_name")}
-          // What a mouse resting on it is told: the same words, since nothing else on a wide screen says that holding it writes.
-          title={t("inbox.plus_name")}
+          aria-label={t(desk ? "inbox.plus_name_desk" : "inbox.plus_name")}
+          // What a mouse resting on it is told: the same words.
+          title={t(desk ? "inbox.plus_name_desk" : "inbox.plus_name")}
+          aria-haspopup={desk ? "dialog" : undefined}
+          aria-expanded={desk ? open : undefined}
           aria-busy={reading || (busy && !open)}
           disabled={busy}
           onClick={plus}
@@ -511,6 +540,7 @@ export function Inbox({ dock = false }: { dock?: boolean }) {
                 placeholder={over ? t("inbox.drop") : t("inbox.placeholder")}
                 aria-label={t("inbox.placeholder")}
                 onInput={(ev) => {
+                  abandonRead();
                   setText(ev.currentTarget.value);
                   setProblem(null);
                   setAsking(false);
@@ -561,7 +591,7 @@ export function Inbox({ dock = false }: { dock?: boolean }) {
                 </p>
               )}
             </div>
-            <p class={`inbox-result${problem ? " bad" : ""}`} role="status" aria-live="polite">
+            <p class={`inbox-result${busy || !problem ? "" : plain ? " quiet" : " bad"}`} role="status" aria-live="polite">
               {busy ? t("inbox.saving") : problem}
             </p>
             {asking ? (
@@ -587,7 +617,21 @@ export function Inbox({ dock = false }: { dock?: boolean }) {
                 </div>
               </div>
             ) : (
-              <div class="inbox-actions">
+              <div class={`inbox-actions${desk ? " inbox-actions-desk" : ""}`}>
+                {/* A desktop: the one thing that reads the clipboard, and only when pressed. What is read is saved as
+                    it is, so it is not offered once something is in the box: that is what Save sends. */}
+                {desk && (
+                  <button
+                    class="btn quiet"
+                    type="button"
+                    data-testid="inbox-clipboard"
+                    aria-busy={reading}
+                    disabled={busy || reading || !!text.trim() || files.length > 0}
+                    onClick={() => void fromClipboard()}
+                  >
+                    {t("inbox.paste")}
+                  </button>
+                )}
                 {/* The way to add a file where nothing can be dragged (QA #95). The chosen files wait in the list; Save sends them. */}
                 <button class="btn quiet" type="button" data-testid="inbox-pick" disabled={busy} onClick={() => picker.current?.click()}>
                   {t("inbox.pick")}

@@ -4,7 +4,7 @@
 //  3 the Devices page says what each permission is, as the core really treats it;
 //  4 Account says the interface language changed, and promises nothing about later analyses (QA #18 is open).
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, saidSentence, signIn, openInbox } from "./helpers";
+import { FAKE, reset, saidSentence, signIn, openInbox, wide } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 
@@ -28,7 +28,7 @@ test.describe("QA #98 (1): an empty account", () => {
     await expect(page.getByTestId("start")).toBeVisible();
     await saysNothingOfIt(page);
     // Getting started's first step speaks of the "+" at the foot, at every width (web#283, web#285).
-    await expect(page.getByTestId("start")).toContainText("复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，按住「+」。");
+    await expect(page.getByTestId("start")).toContainText(wide(page) ? "点左下角的「+」，把链接或文字贴进去，或者直接写。" : "复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，按住「+」。");
   });
 
   test("in English Getting started gives the next step, and nothing says the assistant has not come", async ({ page, request }) => {
@@ -36,7 +36,7 @@ test.describe("QA #98 (1): an empty account", () => {
     await signIn(page);
     await expect(page.getByTestId("start")).toBeVisible();
     await saysNothingOfIt(page);
-    await expect(page.getByTestId("start")).toContainText("Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, press and hold “+”.");
+    await expect(page.getByTestId("start")).toContainText(wide(page) ? "Click “+” at the bottom left, then paste a link or some text, or just write." : "Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, press and hold “+”.");
   });
 
   test("once something is waiting for an assistant that has never come, that is not trouble: no line, no mark, and the card says it was received", async ({ page, request }) => {

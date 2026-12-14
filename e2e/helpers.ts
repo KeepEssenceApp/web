@@ -81,7 +81,11 @@ export async function openInbox(page: Page) {
     expect(await page.evaluate(() => (navigator.clipboard as unknown as { standIn?: boolean }).standIn)).toBe(true);
     await plus.click();
     expect(await page.evaluate(() => (navigator.clipboard as unknown as { standIn?: boolean }).standIn)).toBe(true);
-    await page.getByTestId("said-write").click();
+    // Below 1024 px the press read the (empty) clipboard and said so, with "Write something"; from 1024 px the press
+    // itself opened the box and read nothing.
+    // Which of the two it is is told by the width, not by what is on the screen: a notice of an earlier save has a
+    // "Write something" of its own, and it would be pressed in the moment before the box is drawn.
+    if (!wide(page)) await page.getByTestId("said-write").click();
     await expect(sheet).toBeVisible();
     // The navigator's own is on its prototype: taking the stand-in off the object gives it back.
     await page.evaluate(() => delete (navigator as unknown as { clipboard?: unknown }).clipboard);
