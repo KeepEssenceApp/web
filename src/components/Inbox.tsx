@@ -129,6 +129,9 @@ export function Inbox({ dock = false }: { dock?: boolean }) {
   };
   const openBoxByUser = () => {
     abandonRead();
+    // A desktop's "+" opens the box for the next save: the sentence about the one before goes, as it does below
+    // 1024 px, where the press that leads here says a new one. It would stand beside what the box says of this save.
+    if (desk && noteId.current && said.get()?.id === noteId.current) said.set(null);
     openBox();
   };
   const inBox = useRef({ open, text, files });

@@ -288,12 +288,26 @@ test("1280 px: Save from clipboard, in the box, reads the clipboard and saves it
   expect(plus.y).toBeGreaterThan(vh / 2);
   expect(plus.x + plus.width).toBeLessThanOrEqual(list.x + list.width);
   expect(plus.height).toBeGreaterThanOrEqual(44);
-  // Undo takes back what that press saved, as it does after any save.
-  if (FAKE) {
-    const count = (await state(request)).counts.items;
-    await page.getByTestId("said-undo").click();
-    await expect.poll(async () => (await state(request)).counts.items).toBe(count - 1);
-  }
+  // The "+" pressed for the next save: the sentence about this one goes, and the box says nothing yet.
+  await page.getByTestId("dock-plus").click();
+  await expect(page.getByTestId("inbox-sheet")).toBeVisible();
+  await expect(said).toHaveCount(0);
+  await expect(page.locator(".inbox-result")).toHaveText("");
+});
+
+test("1280 px: Undo on the notice of a save from the box's Save from clipboard deletes what it saved", async ({ page, request, context, isMobile }) => {
+  test.skip(!FAKE, "counts items through the fake");
+  test.skip(isMobile, "a desktop, told by its width");
+  await context.grantPermissions(CLIPBOARD);
+  await signIn(page);
+  await clip(page, `https://example.com/undone-${Date.now()}`);
+  const before = (await state(request)).counts.items;
+  await page.getByTestId("dock-plus").click();
+  await page.getByTestId("inbox-clipboard").click();
+  await expect(saidSentence(page)).toHaveText("已存入：链接 example.com");
+  expect((await state(request)).counts.items).toBe(before + 1);
+  await page.getByTestId("said-undo").click();
+  await expect.poll(async () => (await state(request)).counts.items).toBe(before);
 });
 
 test("1280 px: Save from clipboard asks before it saves what looks like a password, and says in the box when the clipboard holds nothing", async ({ page, request, context, isMobile }) => {
