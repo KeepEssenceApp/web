@@ -120,11 +120,12 @@ MARK = "in-place"
 # Named by KE v2 cto (internal-qa#196 c7691041691): r8.3, which latest.json says as 803.
 REVISION = "r8.3"
 # The day it goes out: the day the change that puts it in public/ios is merged.
-RELEASED = "2026-12-14"
-# A stand-in until KE v2 用户体验 has set them (no page shows them today; latest.json carries them).
+RELEASED = "2026-12-15"
+# As KE v2 用户体验 set them (internal-qa#196 c7692350033), word for word. No page shows them today
+# (latest.json carries them): the day a page is to draw them, 用户体验 sees that screen first.
 NOTES = {
-    "zh": ["原地存，不再跳网页。添加以后在「快捷指令」里点它一下，接上你的账户。"],
-    "en": ["Saves in place, no web page. After adding it, tap it once in the Shortcuts app to connect it to your account."],
+    "zh": ["存完不再打开网页，你在哪儿存就留在哪儿。添加好以后，在「快捷指令」里点它一下，接上你的账户，这部手机只接这一次。"],
+    "en": ["Saving no longer opens a web page; you stay where you are. Once it’s added, tap it once in the Shortcuts app to connect it to your account. You do this once on this iPhone."],
 }
 # How latest.json says that the published shortcut saves by itself and takes its save code by itself, from the
 # clipboard, at a run in the Shortcuts app (read by src/install-entry.ts: the install page then puts the code there).

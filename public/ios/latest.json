@@ -2,7 +2,7 @@
   "schema": 1,
   "revision": "r8.3",
   "seq": 803,
-  "released": "2026-12-14",
+  "released": "2026-12-15",
   "release": {
     "path": "/ios/存入 KeepEssence.shortcut",
     "bytes": 57227,
@@ -11,10 +11,10 @@
   "way": "connect",
   "notes": {
     "zh": [
-      "原地存，不再跳网页。添加以后在「快捷指令」里点它一下，接上你的账户。"
+      "存完不再打开网页，你在哪儿存就留在哪儿。添加好以后，在「快捷指令」里点它一下，接上你的账户，这部手机只接这一次。"
     ],
     "en": [
-      "Saves in place, no web page. After adding it, tap it once in the Shortcuts app to connect it to your account."
+      "Saving no longer opens a web page; you stay where you are. Once it’s added, tap it once in the Shortcuts app to connect it to your account. You do this once on this iPhone."
     ]
   }
 }
