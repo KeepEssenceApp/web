@@ -10,7 +10,7 @@
 // Since web#283 a phone has no small button that opens the box: it is reached from the bottom row, the way
 // `openInbox` goes (the "+", then "写一段" in the notice it gives when it finds nothing to save).
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, openInbox, reset, saveControl, signIn } from "./helpers";
+import { FAKE, allAnswered, openInbox, reset, saveControl, signIn } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's seed");
 test.beforeEach(async ({ request }) => reset(request));
@@ -42,7 +42,7 @@ test.describe("on a phone, 360×600", () => {
     // answered. Measured sooner, it was a page with no list yet, too short to be moved 240 down, and the list that
     // came afterwards made it longer (web#326).
     await expect(page.locator("li.today-row").first()).toBeVisible();
-    await page.waitForLoadState("networkidle");
+    await allAnswered(page);
     await page.evaluate(() => window.scrollTo(0, 240));
     const before = await page.evaluate(() => [window.scrollY, document.documentElement.scrollHeight]);
     expect(before[0]).toBe(240);
