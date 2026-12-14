@@ -103,14 +103,19 @@ export function icloudOf(latest: unknown): string | null {
  * and keeps nothing on the phone. "device": the shortcut there has always been, which saves by itself as a device of
  * the account once it was allowed. "paste": it saves by itself too, but is allowed where it is installed: the install
  * page hands the signed-in owner a save code (the credential of a new device that may only save), and the shortcut asks
- * for it once, when it is added (internal-qa#196). Only the exact words "web" and "paste" are the first and the last; no
- * field, or anything else, is the second.
+ * for it once, when it is added (internal-qa#196). "connect": as "paste" in everything but how the shortcut comes by
+ * the save code: it asks nothing when it is added; the page puts the code on the clipboard at the press that adds the
+ * shortcut, and the shortcut takes it from there the first time it is run with nothing handed to it (a tap on it in the
+ * Shortcuts app) and keeps it in a small file of its own. Only the exact words "web", "paste" and "connect" are those
+ * three; no field, or anything else, is "device".
  */
-export type SavesBy = "web" | "device" | "paste";
+export type SavesBy = "web" | "device" | "paste" | "connect";
 export function wayOf(latest: unknown): SavesBy {
   const way = (latest as { way?: unknown } | null)?.way;
-  return way === "web" || way === "paste" ? way : "device";
+  return way === "web" || way === "paste" || way === "connect" ? way : "device";
 }
+/** Whether the published shortcut is one that is given a save code on the install page, whichever way it takes it. */
+export const givenCode = (way: SavesBy): boolean => way === "paste" || way === "connect";
 
 /** What the entry reads of what the site published: Apple's share link, when there is one, and how the shortcut saves. */
 export interface Published {
@@ -395,9 +400,15 @@ export const TRIAL_URL = "https://www.keepessence.app/";
  */
 export type FirstSaveWay = "run" | "share";
 export const FIRST_SAVE_WAY: FirstSaveWay = "run";
+/**
+ * The address that runs the published shortcut, by its name, with nothing handed to it. Where the shortcut takes its
+ * save code by itself (`way` "connect"), this is how the page asks it to: such a run reads the clipboard, where the
+ * page has just put the code. Safari asks before it opens the Shortcuts app.
+ */
+export const SHORTCUT_RUN = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}`;
 /** The address that runs the shortcut with `url` as what was shared to it. `url` is escaped once. */
 export const firstSaveUrl = (url: string = TRIAL_URL) =>
-  `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}&input=text&text=${encodeURIComponent(url)}`;
+  `${SHORTCUT_RUN}&input=text&text=${encodeURIComponent(url)}`;
 
 /** Whether two addresses are the same page: host, path (a slash at the end aside) and query. */
 export function sameAddress(a: string | null | undefined, b: string): boolean {
@@ -477,10 +488,10 @@ export function nameOf(item: { title?: string | null; site?: string | null; url?
 export { codeDevices, noteSaved, noteSavedWithCode, savedOnce };
 /**
  * Whether this phone has the shortcut that is published, as far as the page has seen. Where that one is given a save
- * code (`way` "paste"), a phone that was seen to save before has the older one: it is shown the two steps like a phone
+ * code (`way` "paste" or "connect"), a phone that was seen to save before has the older one: it is shown the two steps like a phone
  * that has none, with the line that says to delete the old one first, and not "installed" with the steps in a fold.
  */
-export const hasPublished = (way: SavesBy): boolean => (way === "paste" ? savedWithCode() : savedOnce());
+export const hasPublished = (way: SavesBy): boolean => (givenCode(way) ? savedWithCode() : savedOnce());
 /** Whether a shortcut of the account was used since the press at `at` (the clocks may differ a little). */
 export const shortcutUsedSince = (devices: Device[], at: string): boolean =>
   shortcutSince(devices, new Date(Date.parse(at) - CLOCK_SLACK_MS).toISOString()) === "used";

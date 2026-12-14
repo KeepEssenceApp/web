@@ -1,10 +1,11 @@
-// The iPhone's part of the install entry where the published shortcut is given a save code when it is added
-// (`"way": "paste"` in /ios/latest.json, internal-qa#196). The rest of the entry is `InstallEntry.tsx`.
+// The iPhone's part of the install entry where the published shortcut is given a save code: when it is added
+// (`"way": "paste"` in /ios/latest.json), or by its own first run (`"way": "connect"`); internal-qa#196. The rest of the
+// entry is `InstallEntry.tsx`.
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { ApiError } from "../api";
 import { t } from "../i18n";
-import { HELP_SHARE_MENU, SHORTCUT_NAME, notePressed, otherIosBrowser, safariAddress } from "../install-entry";
+import { HELP_SHARE_MENU, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, SHORTCUT_RUN, notePressed, otherIosBrowser, safariAddress } from "../install-entry";
 import { errText } from "../lib";
 import { copyNow, copyWhenHere, heldSaveCode, saveCode } from "../save-code";
 import { canManage } from "../session";
@@ -18,15 +19,29 @@ const HaveIt = () => <p class="small" data-testid="install-have-it">{t("install.
 
 /**
  * What a failed asking for the code says. The core's own sentence where it gave one (too many, say). With none (no
- * answer, a 5xx), "try later" names nothing to press: the way on is the same button, at once, and the line says so.
+ * answer, a 5xx), "try later" names nothing to press: the way on is the same button, at once, and the line (`none`)
+ * says so, naming the button that was pressed.
  */
-function failedText(err: unknown): string {
+function failedText(err: unknown, none: "install.code_failed" | "install.connect_failed" | "install.connect_run_failed" = "install.code_failed"): string {
   const said = err instanceof ApiError && err.status > 0 && err.status < 500 ? errText(err) : "";
-  return said && said !== t("common.failed") ? said : t("install.code_failed");
+  return said && said !== t("common.failed") ? said : t(none);
 }
 
 /** Whether this browser is an iPhone's other than Safari. */
 const elsewhere = () => otherIosBrowser(navigator.userAgent, navigator.maxTouchPoints);
+
+/**
+ * The save code on its way to the clipboard, which is the one place it goes: the code this page holds, written at
+ * this press; else a new one, asked for now and written when it arrives (`asking` is told so first). True: it is on
+ * the clipboard. False: the browser would not take it without a press of its own; the page then holds the code, and
+ * one more press writes it. Fails as the asking fails.
+ */
+async function codeToClipboard(asking?: () => void): Promise<boolean> {
+  const have = heldSaveCode();
+  if (have) return await copyNow(have);
+  asking?.();
+  return copyWhenHere(saveCode(t("install.code_device")));
+}
 
 /**
  * In the place of the two steps, in an iPhone's browser other than Safari (cto, internal-qa#196 c7671444399; the words
@@ -80,14 +95,8 @@ function PasteSteps({ link, small = false, added = false, onAdd }: { link: strin
   const copy = async () => {
     if (phase === "busy") return;
     setFailed(null);
-    const have = heldSaveCode();
-    if (have) {
-      setPhase((await copyNow(have)) ? "copied" : "held");
-      return;
-    }
-    setPhase("busy");
     try {
-      setPhase((await copyWhenHere(saveCode(t("install.code_device")))) ? "copied" : "held");
+      setPhase((await codeToClipboard(() => setPhase("busy"))) ? "copied" : "held");
     } catch (err) {
       setFailed(failedText(err));
       setPhase("idle");
@@ -132,10 +141,165 @@ function PasteSteps({ link, small = false, added = false, onAdd }: { link: strin
 }
 
 /**
+ * The download of the published file, or Apple's share link, begun by the page and not by a press on a link: after the
+ * press that asked for the save code, once the code is on the clipboard. Where a browser does not begin it so, the
+ * button that is drawn then is a link that does it at a press.
+ */
+function begin(link: string | null) {
+  if (link) {
+    location.assign(link);
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = SHORTCUT_PATH;
+  a.download = SHORTCUT_FILE;
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+/**
+ * The way to hand the shortcut its save code once more, where it takes the code by itself (`way` "connect"): one
+ * sentence and one button, "Connect". A press puts the save code on the clipboard (the one this page holds, else a new
+ * one) and runs the shortcut by its name with nothing handed to it; the shortcut reads the clipboard, keeps the code and
+ * says that it is connected. Safari asks before it opens the Shortcuts app: after a press the line under the button
+ * says to press again and choose "Open". The button is a link to the address that runs the shortcut: with the code
+ * held by this page the browser follows it at the press itself; with none, the press waits for the code first.
+ *
+ * `lead`: the sentence over the button, which says when to press it. Nothing is drawn on a device that cannot hand out
+ * a code: the steps say so in their own place.
+ */
+function Reconnect({ lead, id = "install-connect" }: { lead: "install.connect_have" | "install.connect_stuck" | "install.connect_broken"; id?: string }) {
+  type State = "idle" | "busy" | "held" | "sent";
+  const [state, setState] = useState<State>("idle");
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!canManage()) return null;
+  const run = (ev: Event) => {
+    if (state === "busy") {
+      ev.preventDefault();
+      return;
+    }
+    setFailed(null);
+    // With the code held by this page, the write begins at this press and the browser follows the link at once: the
+    // code is on the clipboard before the owner has answered Safari. With none, the press waits for the code, and
+    // the page opens the address itself once the code is there.
+    let waited = false;
+    const done = codeToClipboard(() => {
+      waited = true;
+      ev.preventDefault();
+      setState("busy");
+    });
+    done.then(
+      (ok) => {
+        setState(ok || !waited ? "sent" : "held");
+        if (ok && waited) location.assign(SHORTCUT_RUN);
+      },
+      (err) => {
+        setFailed(failedText(err, "install.connect_run_failed"));
+        setState("idle");
+      },
+    );
+  };
+  return (
+    <div class="stack tight" data-testid={id} data-state={state}>
+      <p class="small" data-testid={`${id}-lead`}>{t(lead)}</p>
+      <div class="row">
+        <a class="btn quiet small" href={SHORTCUT_RUN} aria-disabled={state === "busy"} data-testid={`${id}-run`} onClick={run}>
+          {t(state === "busy" ? "install.connect_busy" : "install.connect_run")}
+        </a>
+      </div>
+      {failed && <p class="small" role="alert" data-testid={`${id}-failed`}>{failed}</p>}
+      {state === "held" && <p class="small" role="status" data-testid={`${id}-held`}>{t("install.connect_run_retap")}</p>}
+      {state === "sent" && <p class="small" role="status" data-testid={`${id}-sent`}>{t("install.connect_run_sent")}</p>}
+    </div>
+  );
+}
+
+/**
+ * Installing where the published shortcut takes the save code by itself (`way` "connect", internal-qa#196): one button
+ * on this page, "add the shortcut". Nobody pastes anything. The press asks for the save code and puts it on the
+ * clipboard (as the first step of `PasteSteps` does; it is never drawn), and only when it is there does the download
+ * begin, by the page: nobody goes on to the Shortcuts app without the code on the clipboard. A browser that will not
+ * take the code that late is given it at one more press of the same button. From then on the button is the link that
+ * downloads the file (pressed again, it downloads again), and under it the page says where the file is and what to do
+ * once the shortcut is added (tap it once in the Shortcuts app: it takes the code and says that it is connected). The
+ * way to hand it the code again when that did not happen (`Reconnect`) is drawn by the part these steps are in, once.
+ *
+ * `small`, `added`: as for `PasteSteps`.
+ */
+function ConnectSteps({ link, small = false, added = false, onAdd }: { link: string | null; small?: boolean; added?: boolean; onAdd: () => void }) {
+  type Phase = "idle" | "busy" | "held" | "copied";
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [failed, setFailed] = useState<string | null>(null);
+  if (elsewhere()) return <ToSafari small={small} />;
+  if (!canManage()) return <p class="small" data-testid="install-code-no-manage">{t("install.connect_no_manage")}</p>;
+  const go = () => {
+    setPhase("copied");
+    begin(link);
+    onAdd();
+  };
+  const add = async () => {
+    if (phase === "busy") return;
+    setFailed(null);
+    try {
+      if (await codeToClipboard(() => setPhase("busy"))) go();
+      else setPhase("held");
+    } catch (err) {
+      setFailed(failedText(err, "install.connect_failed"));
+      setPhase("idle");
+    }
+  };
+  const btn = small ? "btn quiet small" : "btn install-button";
+  if (phase === "copied") {
+    return (
+      <div class="stack tight" data-testid="install-code" data-way="connect" data-phase="copied">
+        <div class="row wrap">
+          {link ? (
+            <a class={btn} href={link} data-testid="install-main" data-way="icloud" onClick={onAdd}>{t("install.code_add")}</a>
+          ) : (
+            <Download cls={btn} id="install-main" label={t("install.code_add")} onPress={onAdd} />
+          )}
+        </div>
+        {added && !link && (
+          <>
+            <p class="small" role="status" data-testid="install-code-file">{t("install.help_tap_only")}</p>
+            <p class="small" data-testid="install-code-files-app">{t("install.code_files_app", { name: SHORTCUT_NAME })}</p>
+          </>
+        )}
+        <p class="small" data-testid="install-connect-again">{t("install.connect_again")}</p>
+        <p class="small" data-testid="install-connect-next">{t("install.connect_next", { name: SHORTCUT_NAME })}</p>
+      </div>
+    );
+  }
+  return (
+    <div class="stack tight" data-testid="install-code" data-way="connect" data-phase={phase}>
+      {failed && <p class="small" role="alert" data-testid="install-code-failed">{failed}</p>}
+      {phase === "held" && <p class="small" role="status" data-testid="install-code-held">{t("install.connect_retap")}</p>}
+      <div class="row wrap">
+        <button class={btn} type="button" disabled={phase === "busy"} data-testid="install-connect-add" onClick={() => void add()}>
+          {t(phase === "busy" ? "install.connect_busy" : "install.code_add")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
  * The iPhone's part where the shortcut is given a save code when it is added (`way` "paste"). As `IPhone` below in what
  * it says and when; what differs is that nothing on it adds the shortcut before the save code was copied on this page.
+ *
+ * `connect`: the shortcut takes the code by itself (`way` "connect"). The steps are `ConnectSteps`, the sentences say
+ * what to tap after it was added and nothing of pasting; where the other says that running the shortcut carries on
+ * with a save, this one has the way to hand it the code again; a phone that has it finds that way first in its fold
+ * (the shortcut sends its owner to this page when the code no longer works); and the fold names the one thing that
+ * stops it on a phone, iCloud Drive being off. That way is on the part in every state of it, once: the shortcut says
+ * "go back to the install page and connect" to someone who added it long ago, perhaps, on a page loaded anew, so it is
+ * there before any press too (for someone who has added it and has not connected), under the button that adds.
  */
-export function IPhonePaste({ link, ready, waits, late, back, close, asks }: { link: string | null; ready?: string; waits?: boolean; late?: boolean; back?: boolean; close?: ComponentChildren; asks?: boolean }) {
+export function IPhonePaste({ link, connect = false, ready, waits, late, back, close, asks }: { link: string | null; connect?: boolean; ready?: string; waits?: boolean; late?: boolean; back?: boolean; close?: ComponentChildren; asks?: boolean }) {
+  const Steps = connect ? ConnectSteps : PasteSteps;
+  const next = t(connect ? "install.connect_waits" : "install.next");
   // Whether the button that adds it was pressed on this page: then the steps say where the file is. And whether it was
   // pressed in the fold of a phone that has it: then the fold stays open, with that line in it. A press made before that
   // was seen of this phone (the part in Account sees it for itself) does not open the fold, and the fold, opened later,
@@ -150,8 +314,9 @@ export function IPhonePaste({ link, ready, waits, late, back, close, asks }: { l
       <>
         <p class="small install-ready" data-testid="install-ready">{ready}</p>
         <Help title={t("install.ready_help")} open={again} close={close}>
+          {connect && <Reconnect lead="install.connect_broken" id="install-reconnect" />}
           <p class="small" data-testid="install-reinstall">{t("install.ready_again", { name: SHORTCUT_NAME })}</p>
-          <PasteSteps link={link} small added={again} onAdd={add} />
+          <Steps link={link} small added={again} onAdd={add} />
           <a key="more" class="link small install-help-more" href="/feedback" data-testid="install-ready-more">{t("install.ready_more")}</a>
         </Help>
       </>
@@ -160,13 +325,13 @@ export function IPhonePaste({ link, ready, waits, late, back, close, asks }: { l
   if (late) {
     return (
       <>
-        <p class="install-pitch" role="status" data-testid="install-late">{t("install.next")}</p>
-        <CarryOn id="install-late-carry-on" />
+        <p class="install-pitch" role="status" data-testid="install-late">{next}</p>
+        {connect ? <Reconnect lead="install.connect_stuck" id="install-late-connect" /> : <CarryOn id="install-late-carry-on" />}
         <Several id="install-late-several" />
         <HaveIt />
         <Help key="late" close={close}>
           <p class="small" data-testid="install-again">{t("install.again")}</p>
-          <PasteSteps link={link} small added={added} onAdd={add} />
+          <Steps link={link} small added={added} onAdd={add} />
         </Help>
       </>
     );
@@ -176,14 +341,16 @@ export function IPhonePaste({ link, ready, waits, late, back, close, asks }: { l
   return (
     <>
       {waits ? (
-        <p class="install-pitch" data-testid="install-next">{t("install.next")}</p>
+        <p class="install-pitch" data-testid="install-next">{next}</p>
       ) : (
-        <p class="install-pitch" data-testid="install-code-pitch">{t("install.code_pitch")}</p>
+        <p class="install-pitch" data-testid="install-code-pitch">{t(connect ? "install.connect_pitch" : "install.code_pitch")}</p>
       )}
-      <PasteSteps link={link} added={added} onAdd={add} />
+      <Steps link={link} added={added} onAdd={add} />
+      {connect && <Reconnect lead={added || waits ? "install.connect_stuck" : "install.connect_have"} />}
       {!waits && <HaveIt />}
       {asks && <Asks />}
       <Help open={back} still={back} close={close}>
+        {connect && <HelpPart id="drive" title={t("install.connect_drive_title", { name: SHORTCUT_NAME })}>{t("install.connect_drive")}</HelpPart>}
         <HelpPart id="empty" title={t("install.help_empty_title")}>{t("install.help_empty", { name: SHORTCUT_NAME })}</HelpPart>
         {HELP_SHARE_MENU && (
           <HelpPart id="share" title={t("install.help_share_title", { name: SHORTCUT_NAME })}>{t("install.help_share", { name: SHORTCUT_NAME })}</HelpPart>

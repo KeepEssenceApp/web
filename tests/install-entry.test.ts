@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, firstSaveUrl, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, IPHONE_SECTION_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, dayOf, gateOf, hasShortcut, icloudOf, wayOf, iphoneEntryOn, iphoneSectionOn, lastUsed, newestSince, platformOf, savedScreen, pictureLeftOut, shortcutSince, showsCard } from "../src/install-entry";
+import { HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, firstSaveUrl, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, IPHONE_SECTION_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, SHORTCUT_RUN, givenCode, dayOf, gateOf, hasShortcut, icloudOf, wayOf, iphoneEntryOn, iphoneSectionOn, lastUsed, newestSince, platformOf, savedScreen, pictureLeftOut, shortcutSince, showsCard } from "../src/install-entry";
 import { zh } from "../src/i18n/zh";
 import { en } from "../src/i18n/en";
 import type { Device } from "../src/types";
@@ -62,6 +62,14 @@ describe("install entry: the two links", () => {
     // internal-qa#196: the shortcut that is given a save code when it is added says exactly "paste".
     expect(wayOf({ schema: 1, way: "paste" })).toBe("paste");
     for (const other of ["Paste", "PASTE", " paste", "paste ", ["paste"], { paste: true }]) expect(wayOf({ way: other })).toBe("device");
+    // internal-qa#196: the shortcut that takes its save code by itself, from the clipboard, says exactly "connect".
+    expect(wayOf({ schema: 1, way: "connect" })).toBe("connect");
+    for (const other of ["Connect", "CONNECT", " connect", "connect ", "file", "cloud", ["connect"], { connect: true }]) expect(wayOf({ way: other })).toBe("device");
+    // Both are given a save code on the install page; the two older ways are not.
+    expect([givenCode("paste"), givenCode("connect"), givenCode("web"), givenCode("device")]).toEqual([true, true, false, false]);
+    // The address that runs it for its code hands it nothing: the name, and no `input`, no `text`.
+    expect(SHORTCUT_RUN).toBe(`shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}`);
+    expect(firstSaveUrl("https://example.com/")).toBe(`${SHORTCUT_RUN}&input=text&text=${encodeURIComponent("https://example.com/")}`);
     // The sentence about what the phone asks the first time has one for the other kind, in both languages.
     for (const file of ["src/i18n/zh.ts", "src/i18n/en.ts"]) {
       expect(read(file)).toContain('"install.first_asks": ');
@@ -389,7 +397,13 @@ describe("install entry: the words", () => {
       // Nor the two lines that say to press "Copy save code" again (web#289 c7671470051): that button is not the one
       // that installs. Pressed again it copies the code already held, or asks for the one that did not come.
       const COPY_AGAIN = ["install.code_retap", "install.code_failed"];
-      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && k !== ALLOWED_LATE && !COPY_AGAIN.includes(k))) {
+      // Nor, where the shortcut takes its save code by itself (`way` "connect", internal-qa#196), the lines of a press
+      // that makes no further copy. Of the button that adds it: the press that only got the code ready, or got none
+      // (nothing was downloaded yet), and the line for a download that did not begin. Of "Connect", which installs
+      // nothing: it puts the code on the clipboard and runs the shortcut that is there (the sentence after a press
+      // is user experience's, internal-qa#196 c7689046822).
+      const CONNECT_AGAIN = ["install.connect_retap", "install.connect_failed", "install.connect_again", "install.connect_run_sent", "install.connect_run_retap", "install.connect_run_failed"];
+      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && k !== ALLOWED_LATE && !COPY_AGAIN.includes(k) && !CONNECT_AGAIN.includes(k))) {
         expect(k === "install.several" ? v.replace("Delete them all, then install it once more", "") : v, k).not.toMatch(/还没看到|不会丢|做错|再点一次|nothing is lost|nothing you did|once more/i);
       }
     }
@@ -739,8 +753,11 @@ describe("install entry: the first save by a button, and the item it puts in", (
     // How the shortcut saves is read as the standing part reads it: only the exact word "web" in what the site published.
     expect(stretch(...CARD_PART)).toContain('const web = site?.way === "web";');
     expect(stretch(...SECTION_PART)).toContain('const web = site?.way === "web";');
-    // The step is drawn in one place, and not there when it is "web"; with no `way`, or any other, as it was.
-    expect(stretch(...CARD_PART)).toContain("if (iphone && came && !late && !first && !web && waitingSince()) return <TryFirst onBack={() => { keepInPlace(); setFirst(true); }} />;");
+    // The step is drawn in one place, and not there when it is "web"; nor when it is "connect" (internal-qa#196: a
+    // shortcut that takes its save code by its own first run saves nothing before that run, so a save begun from the
+    // card would only be told that it is not connected). With no `way`, or any other, as it was.
+    expect(stretch(...CARD_PART)).toContain('const connect = site?.way === "connect";');
+    expect(stretch(...CARD_PART)).toContain("if (iphone && came && !late && !first && !web && !connect && waitingSince()) return <TryFirst onBack={() => { keepInPlace(); setFirst(true); }} />;");
     expect(entry().match(/<TryFirst /g)).toHaveLength(1);
     // The address that runs the shortcut is written into that step alone.
     expect(entry().match(/firstSaveUrl\(\)/g)).toHaveLength(1);
