@@ -297,6 +297,7 @@ export const en: Record<keyof typeof zh, string> = {
   "digest.item_deleted": "This item was deleted",
   "digest.in_queue": "In the deep-dive queue",
   "digest.signed": "Daily digest by {name}",
+  "digest.said": "From the daily digest",
   "digest.worth_none": "Everything worth a deep dive is handled. For anything you added to the deep-dive queue, see the deep-dive queue in Notes to check whether its deep read is ready.",
 
   "notes.find": "Quick find",

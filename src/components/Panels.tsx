@@ -2,6 +2,7 @@
 // note, or when nothing is open.
 import { api } from "../api";
 import { digestBeside } from "../desk";
+import { worthLine } from "../digest-desk";
 import { QUEUE_PATH } from "../notes-list";
 import { dayName, monthName, t } from "../i18n";
 import { useLoad } from "../lib";
@@ -132,6 +133,23 @@ export function NotesRest({ queue: listed = true }: { queue?: boolean }) {
         <MonthPanel cal={cal.data} from="notes" />
       </div>
     </div>
+  );
+}
+
+/**
+ * Over an item opened from a daily digest's row (web#352): the sentence the digest has for it, when it is one of
+ * those worth a deep dive. Nothing at all without the sentence: an item of the rest has none, nor has one that a
+ * mark has moved there.
+ */
+export function DigestSaid({ day, id }: { day: string; id: string }) {
+  const held = useStore(digestBeside);
+  const line = held && held.asked === day ? worthLine(held.digest, id) : null;
+  if (!line) return null;
+  return (
+    <section class="stack tight digest-said" data-testid="digest-said">
+      <h2 class="label">{t("digest.said")}</h2>
+      <p>{line}</p>
+    </section>
   );
 }
 

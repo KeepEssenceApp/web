@@ -1,6 +1,6 @@
 // The daily digest's list from 761 px (web#350): what is decided without a browser.
 import { describe, expect, it } from "vitest";
-import { afterChange, dayIn, digestBase, monthGrid, monthSpan, neighbours, pickedOf, rowAfter, rowHref, rowsOf, shiftMonth, weekdaysFrom } from "../src/digest-desk";
+import { afterChange, dayIn, digestBase, monthGrid, monthSpan, neighbours, pickedOf, rowAfter, rowHref, rowsOf, shiftMonth, weekdaysFrom, worthLine } from "../src/digest-desk";
 
 const days = (...all: string[]) => all.map((day) => ({ day, read: true }));
 const digest = {
@@ -128,5 +128,22 @@ describe("a mark made beside the rows", () => {
   it("an item the digest does not have, or one that was deleted, changes nothing", () => {
     expect(afterChange(digest, "nobody", { signal: "seen" })).toBeNull();
     expect(afterChange(digest, "gone", { signal: "seen" })).toBeNull();
+  });
+});
+
+describe("what the digest says of an item (web#352)", () => {
+  it("an item worth a deep dive has its sentence, without the space around it", () => {
+    expect(worthLine(digest, "w2")).toBe("l2");
+    expect(worthLine({ worth: [{ item_id: "a", line: "  said  " }] }, "a")).toBe("said");
+  });
+  it("an item of the rest, an item the digest does not have, an empty sentence, a core that sends none, no digest: nothing", () => {
+    expect(worthLine(digest, "r1")).toBeNull();
+    expect(worthLine(digest, "nope")).toBeNull();
+    expect(worthLine({ worth: [{ item_id: "a", line: "   " }] }, "a")).toBeNull();
+    expect(worthLine({ worth: [{ item_id: "a" } as never] }, "a")).toBeNull();
+    expect(worthLine(null, "a")).toBeNull();
+  });
+  it("marked, the item is one of the rest and has no sentence any more", () => {
+    expect(worthLine(afterChange(digest, "w1", { signal: "seen" }), "w1")).toBeNull();
   });
 });

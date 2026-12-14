@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "./api";
-import { DeepReadPanel, DigestPanel, NotesRest, TodayNone } from "./components/Panels";
+import { DeepReadPanel, DigestPanel, DigestSaid, NotesRest, TodayNone } from "./components/Panels";
 import { Shell } from "./components/Shell";
 import { SlideOver } from "./components/SlideOver";
 import { Split, splitsOn } from "./components/Split";
@@ -196,7 +196,7 @@ export function App() {
             at={at}
             close={base}
             list={<DigestDesk day={day} picked={picked} />}
-            panel={picked?.part === "item" ? <ItemPage key={picked.id} id={picked.id} back={base} panel nav={digestNav(base)} /> : <DigestPanel key={day} day={day} part={picked?.part === "question" ? "question" : "summary"} />}
+            panel={picked?.part === "item" ? <ItemPage key={picked.id} id={picked.id} back={base} panel nav={digestNav(base)} above={<DigestSaid day={day} id={picked.id} />} /> : <DigestPanel key={day} day={day} part={picked?.part === "question" ? "question" : "summary"} />}
           />
         </Shell>
       );
@@ -281,7 +281,7 @@ export function App() {
         <DigestDesk day={day} picked={picked} slides />
         {picked && (
           <SlideOver label={t("panel.digest")}>
-            {picked.part === "item" ? <ItemPage key={picked.id} id={picked.id} back={base} panel slide /> : <DigestPanel key={day} day={day} part={picked.part} slide />}
+            {picked.part === "item" ? <ItemPage key={picked.id} id={picked.id} back={base} panel slide above={<DigestSaid day={day} id={picked.id} />} /> : <DigestPanel key={day} day={day} part={picked.part} slide />}
           </SlideOver>
         )}
       </Shell>
