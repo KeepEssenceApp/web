@@ -22,7 +22,10 @@ async function open(page: Page, id: string) {
   return page.locator(`[data-open-item="${id}"]`);
 }
 
-test("W2: no status bar and one line under the title, one list of like cards newest first, the four fields and three actions on the item's page, the calendar's icon", async ({ page }) => {
+test("W2: no status bar and one line under the title, one list of like cards newest first, the four fields and three actions on the item's page, the calendar's icon", async ({ page, request }) => {
+  // Today's digest is not due yet, whatever the hour of the run: from 21:00 in Asia/Shanghai the fake would say it is
+  // due and missing, and that sentence stands in place of the line about the unread one.
+  await reset(request, { no_digest_reason: "not_yet_time" });
   await signIn(page);
   // No screen has a status bar (web#282 a phone, web#285 every other width). Under the title there is one line, only
   // when there is something to say: with the seed, that a daily digest is unread. Nothing is wrong with the assistants,

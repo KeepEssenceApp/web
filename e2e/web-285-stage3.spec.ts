@@ -14,12 +14,16 @@ const MIN = 60_000, HOUR = 60 * MIN;
 const an = (n: number) => ({ verdict: n % 2 ? "good_to_know" : "worth_deep_dive", summary: `第 ${n} 条的概述：一句话说它讲了什么，再多说半句好让它排到第二行去。`, key_fact: "文本，共47词。", points: ["要点一：先说结论。"] });
 /** `bare`: nobody has analysed them yet, so they wait. */
 const items = (count: number, bare = false) => Array.from({ length: count }, (_, i) => ({ id: `s3_${i + 1}`, title: `第 ${i + 1} 条：存入的一条`, url: `https://more.example/${i + 1}`, age_ms: (i + 1) * HOUR + 2 * MIN, ...(bare ? {} : { analysis: an(i + 1) }) }));
-/** No daily digest is unread, none is due, and the assistants are at work: there is nothing to say under Today's title. */
+/**
+ * Today's daily digest is not due yet. Every seed here says so: left unsaid, the fake goes by its own clock, and from
+ * 21:00 in Asia/Shanghai (13:00 UTC) it says today's digest is due and missing, which takes the place of the line
+ * about an unread one (the run of 2026-12-14 13:00 UTC on `main` was red for this alone).
+ */
 const QUIET = { no_digest_reason: "not_yet_time" };
 const allRead = (request: APIRequestContext) => request.post("/__test/digest-history", { data: { total: 3, unread: "none" } });
 
 async function start(page: Page, request: APIRequestContext, opts: { size: { width: number; height: number }; lang?: "zh" | "en"; count?: number; bare?: boolean; seed?: Record<string, unknown>; quiet?: boolean; path?: string }) {
-  await reset(request, { ...(opts.lang === "en" ? { account_lang: "en" } : {}), ...(opts.quiet === false ? {} : QUIET), ...opts.seed });
+  await reset(request, { ...(opts.lang === "en" ? { account_lang: "en" } : {}), ...QUIET, ...opts.seed });
   if (opts.quiet !== false) expect((await allRead(request)).ok()).toBe(true);
   expect((await request.post("/__test/today-items", { data: { items: items(opts.count ?? 8, opts.bare) } })).ok()).toBe(true);
   await page.setViewportSize(opts.size);
