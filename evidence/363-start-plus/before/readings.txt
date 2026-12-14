@@ -1,0 +1,18 @@
+[web#363] 1024x768-zh-top: row x 12-348 y 700-756; words from x 118, -230 right of the row; lowest word ends at y 905.3; scrolled 0 of 233; under the row: nothing
+[web#363] 1024x768-zh-middle: row x 12-348 y 700-756; words from x 118, -230 right of the row; lowest word ends at y 788.3; scrolled 117 of 233; under the row: "在 iPhone 上用 Safari 打开 ke"
+[web#363] 1024x768-zh-end: row x 12-348 y 700-756; words from x 118, -230 right of the row; lowest word ends at y 672.3; scrolled 233 of 233; under the row: nothing
+[web#363] 1280x720-zh-top: row x 12-408 y 652-708; words from x 246, -162 right of the row; lowest word ends at y 905.3; scrolled 0 of 281; under the row: "点左下角的「+」，把链接或文字贴进去，或者直接写"
+[web#363] 1280x720-zh-middle: row x 12-408 y 652-708; words from x 246, -162 right of the row; lowest word ends at y 764.3; scrolled 141 of 281; under the row: "在 iPhone 上用 Safari 打开 ke"
+[web#363] 1280x720-zh-end: row x 12-408 y 652-708; words from x 246, -162 right of the row; lowest word ends at y 624.3; scrolled 281 of 281; under the row: nothing
+[web#363] 1440x900-zh-top: row x 12-408 y 832-888; words from x 326, -82 right of the row; lowest word ends at y 905.3; scrolled 0 of 101; under the row: nothing
+[web#363] 1440x900-zh-middle: row x 12-408 y 832-888; words from x 326, -82 right of the row; lowest word ends at y 854.3; scrolled 51 of 101; under the row: "也可以接入你自己的助手："
+[web#363] 1440x900-zh-end: row x 12-408 y 832-888; words from x 326, -82 right of the row; lowest word ends at y 804.3; scrolled 101 of 101; under the row: nothing
+[web#363] 1024x768-en-top: row x 12-348 y 700-756; words from x 118, -230 right of the row; lowest word ends at y 1025.3; scrolled 0 of 353; under the row: "On this page", "Click “+” at the bottom "
+[web#363] 1024x768-en-middle: row x 12-348 y 700-756; words from x 118, -230 right of the row; lowest word ends at y 848.3; scrolled 177 of 353; under the row: "On your iPhone, open kee"
+[web#363] 1024x768-en-end: row x 12-348 y 700-756; words from x 118, -230 right of the row; lowest word ends at y 672.3; scrolled 353 of 353; under the row: nothing
+[web#363] 1280x720-en-top: row x 12-408 y 652-708; words from x 246, -162 right of the row; lowest word ends at y 1025.3; scrolled 0 of 401; under the row: "Ways to save", "On this page"
+[web#363] 1280x720-en-middle: row x 12-408 y 652-708; words from x 246, -162 right of the row; lowest word ends at y 824.3; scrolled 201 of 401; under the row: "On your iPhone, open kee"
+[web#363] 1280x720-en-end: row x 12-408 y 652-708; words from x 246, -162 right of the row; lowest word ends at y 624.3; scrolled 401 of 401; under the row: nothing
+[web#363] 1440x900-en-top: row x 12-408 y 832-888; words from x 326, -82 right of the row; lowest word ends at y 1025.3; scrolled 0 of 221; under the row: "iPhone", "On your iPhone, open kee"
+[web#363] 1440x900-en-middle: row x 12-408 y 832-888; words from x 326, -82 right of the row; lowest word ends at y 914.3; scrolled 111 of 221; under the row: nothing
+[web#363] 1440x900-en-end: row x 12-408 y 832-888; words from x 326, -82 right of the row; lowest word ends at y 804.3; scrolled 221 of 221; under the row: nothing
