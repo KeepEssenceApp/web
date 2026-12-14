@@ -30,7 +30,7 @@ async function expectFirstJustIn(page: Page, id: string) {
 
 /** Today holds `analysed` analyses nobody has marked and `waiting` items not analysed yet, and the page is open on it. */
 async function open(page: Page, request: APIRequestContext, analysed: number, waiting: number) {
-  // The page's timers are the test's to move: the status line's look once a minute does not run on its own.
+  // The page's timers are the test's to move: the shell's look at the status once a minute does not run on its own.
   await page.clock.install();
   expect((await request.post("/__test/today-list", { data: { analysed, waiting, handled: false } })).ok()).toBe(true);
   await signIn(page);
@@ -90,7 +90,7 @@ async function saveElsewhere(page: Page, request: APIRequestContext, url: string
 
 /**
  * From now on the page keeps count of what would show the owner that it is reading or that a read failed, inside Today's
- * own page (the status line above it is not Today's list): the "loading" sentence, the sentence for a list that is empty
+ * own page: the "loading" sentence, the sentence for a list that is empty
  * and not yet understood, and an error. Also a mark that a reload would wipe.
  */
 const watch = (page: Page) =>
@@ -107,23 +107,19 @@ const watch = (page: Page) =>
 const watched = (page: Page) => page.evaluate(() => (window as unknown as { web137?: { loading: number; error: number; stayed: boolean } }).web137);
 const QUIET = { loading: 0, error: 0, stayed: true };
 
-/** A phone has no status line since web#282: what it says of the day is the list itself. */
-const onPhone = () => test.info().project.name === "phone";
-/** The status line's "N waiting" (not on a phone). Until web#285 a wide screen said the same number in the column beside
- *  the list too; that column shows the open item now. */
-async function expectWaiting(page: Page, n: number, _wide: boolean) {
-  if (!onPhone()) await expect(page.locator(".status").first()).toContainText(`${n} 条在等`);
-}
+// No screen has a status line (web#282 a phone, web#285 every other width), and the column beside the list on a wide
+// screen shows the open item: nothing says "N waiting" any more. What the page says of the day is the list itself, its
+// cards and the count above them.
 
-test("web#137: Today is open with nothing waiting, a link is saved from another app, and coming back shows it: no reload, nothing says “loading”, what was typed stays", async ({ page, request, isMobile }) => {
+test("web#137: Today is open with nothing waiting, a link is saved from another app, and coming back shows it: no reload, nothing says “loading”, what was typed stays", async ({ page, request }) => {
   await open(page, request, 2, 0);
-  await expectWaiting(page, 0, !isMobile);
+  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 共 2 条");
   await openInbox(page);
   await page.locator(".inbox-box").fill("写到一半的话");
   await watch(page);
   const seen = asks(page);
 
-  // In front, with nothing waiting: the page asks for nothing. A minute passes; only the status line takes its look.
+  // In front, with nothing waiting: the page asks for nothing. A minute passes; only the shell takes its look at the status.
   await page.clock.fastForward(61000);
   await page.waitForLoadState("networkidle");
   expect(seen.list).toBe(0);
@@ -141,7 +137,6 @@ test("web#137: Today is open with nothing waiting, a link is saved from another 
   await expect(waitingRows(page)).toHaveCount(1);
   await expect(cards(page)).toHaveCount(2);
   await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 共 3 条");
-  await expectWaiting(page, 1, !isMobile);
   await page.waitForLoadState("networkidle");
   // The same page, not loaded again; nothing on it said it was reading; what was typed is still there.
   expect(await watched(page)).toEqual(QUIET);
@@ -149,7 +144,7 @@ test("web#137: Today is open with nothing waiting, a link is saved from another 
   await expect(page.locator(".said")).toHaveCount(0);
 });
 
-test("web#137: coming back with no network leaves the list as it was and shows no error; the next coming back, with the network, shows what was saved meanwhile", async ({ page, request, context, isMobile }) => {
+test("web#137: coming back with no network leaves the list as it was and shows no error; the next coming back, with the network, shows what was saved meanwhile", async ({ page, request, context }) => {
   await open(page, request, 2, 0);
   const before = await cards(page).evaluateAll((els) => els.map((e) => e.getAttribute("data-item")));
   await watch(page);
@@ -178,7 +173,8 @@ test("web#137: coming back with no network leaves the list as it was and shows n
   await context.setOffline(false);
   await comeBack(page);
   await expectFirstJustIn(page, id);
-  await expectWaiting(page, 1, !isMobile);
+  await expect(waitingRows(page)).toHaveCount(1);
+  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 共 3 条");
   expect(await watched(page)).toEqual(QUIET);
 });
 
@@ -297,9 +293,7 @@ async function onlyFirstListRead(page: Page) {
 
 test("web#137 (QA on web#140): the list a coming back has read is not read again for the refresh it raises; a read of the list that fails right after it takes nothing away, shows no error and starts no asking", async ({ page, request, isMobile }) => {
   await open(page, request, 2, 0);
-  // The count of today's saves, as the core says it: the status line shows it, and a phone has no status line.
-  const savedBefore = Number((await (await request.get("/v1/status", { headers: { Authorization: `Bearer ${await credentialOf(page)}` } })).json()).saved_today);
-  expect(savedBefore).toBeGreaterThan(0);
+  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 共 2 条");
   await watch(page);
   const seen = asks(page);
   const going = onTheirWay(page);
@@ -312,15 +306,14 @@ test("web#137 (QA on web#140): the list a coming back has read is not read again
   const reads = await onlyFirstListRead(page);
   await hide(page, false);
 
-  // The new analysis is on the list, and the rest of the page says the same: the status line, and on a wide screen the
-  // column beside the list, whose count of analyses is of the list that was read.
+  // The new analysis is on the list, and the count above the list says the same.
   // It was saved last, so it is the first card; it has its analysis already, so it says the verdict and not "just in".
   await expect(row(page, id)).toBeVisible();
   await expect(row(page, id)).toHaveAttribute("data-mark", "good_to_know");
   await expect(rows(page).first()).toHaveAttribute("data-item", id);
   await expect(cards(page)).toHaveCount(3);
-  if (!onPhone()) await expect(page.locator(".status").first()).toContainText(`今天存入了 ${savedBefore + 1} 条`);
-  // The refresh the list raised comes a frame after the cards, and a phone has no status line to wait on: wait for the
+  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 共 3 条");
+  // The refresh the list raised comes a frame after the cards, and no screen has a status line to wait on: wait for the
   // refresh's own asks, and for every answer, before saying what it did not do (it was counted too soon, web#326).
   await expect.poll(() => seen.status).toBeGreaterThan(0);
   await expect.poll(() => seen.calendar).toBeGreaterThan(0);
@@ -346,7 +339,7 @@ test("web#137 (QA on web#140): the list a coming back has read is not read again
   if (!isMobile) await expect(page.getByTestId("panel")).toBeVisible();
 });
 
-test("web#137 (QA on web#140): behind another app and back again 650 ms after the last coming back is a coming back of its own: what was saved meanwhile shows at that one, not at the one after", async ({ page, request, isMobile }) => {
+test("web#137 (QA on web#140): behind another app and back again 650 ms after the last coming back is a coming back of its own: what was saved meanwhile shows at that one, not at the one after", async ({ page, request }) => {
   await open(page, request, 2, 0);
   await watch(page);
   const seen = asks(page);
@@ -376,7 +369,6 @@ test("web#137 (QA on web#140): behind another app and back again 650 ms after th
   // This coming back asked, and shows the item: no third one is needed.
   await expectFirstJustIn(page, id);
   await expect(waitingRows(page)).toHaveCount(1);
-  await expectWaiting(page, 1, !isMobile);
   await page.waitForLoadState("networkidle");
   expect(seen.list).toBe(2);
   await expect(page.locator('[role="alert"]')).toHaveCount(0);

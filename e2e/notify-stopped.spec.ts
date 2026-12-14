@@ -2451,6 +2451,11 @@ test("53b. the same for where they are turned on, which has only Got it; on a na
   await shot(page, info, "53b-strip-off");
 
   await page.setViewportSize({ width: 800, height: 860 });
+  // No screen has a rail since web#285, so at 800 wide the strip has 728 px for its words and this sentence, 637 px
+  // long, stays on one line with its button after it (with the rail it had 516). No width at which the computer's
+  // rule holds (761 and up) is narrow enough for these words any more, so the strip itself is made narrower here:
+  // what is held is the rule, that a sentence which does not fit takes its lines and the button goes under it.
+  await page.addStyleTag({ content: ".notify-strip { max-width: 588px; }" });
   await expect.poll(async () => (await stripBox(page)).lines).toBeGreaterThan(1);
   // The page is told the strip's new height by the strip's ResizeObserver, which answers with the next frame and not
   // within the resize: read at once, `--strip-h` can still be the height before (42px, as on the wide screen; web#206).

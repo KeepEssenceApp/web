@@ -210,9 +210,8 @@ test("QA #10: handled analyses stay listed on Today, each saying how it was hand
 
 test("QA #11: every action gives one sentence, and counts follow at once; cumulative counts say so", async ({ page, isMobile }) => {
   await signIn(page);
-  // The counts of the status bar. A phone has no bar since web#282: there the list alone follows.
-  const status = page.locator(".page-head .status");
-  if (!isMobile) await expect(status).toContainText("2 条在等");
+  // No width has a status bar with counts (a phone since web#282, the rest since web#285): the list alone follows.
+  await expect(page.locator(".status")).toHaveCount(0);
   await expect(unanalysedRows(page)).toHaveCount(2);
   // web#245: the line above the list counts every item of today, whatever was done with it: the seed's seven. (The
   // heading it replaces counted the analyses not handled yet.) What says how many are handled is the cards themselves.
@@ -237,22 +236,16 @@ test("QA #11: every action gives one sentence, and counts follow at once; cumula
   await expect(handledRows(page)).toHaveCount(1);
   await expect(listHead(page)).toHaveText("新的在前 · 共 7 条");
 
-  // Delete: one sentence; "waiting" and the list count drop at once. "Saved today" counts saves,
-  // so it stays, and says so.
+  // Delete: one sentence; the cards that wait and the list count drop at once.
   await page.goto("/item/it_triaged");
   await page.getByRole("button", { name: "删除" }).click();
   await page.locator(".confirm").getByRole("button", { name: "删除" }).click();
   await expect(page.locator(".said")).toHaveText("已删除。");
   await expect(page).toHaveURL(/\/$/);
-  if (!isMobile) {
-    await expect(status).toContainText("1 条在等");
-    await expect(status).toContainText("今天存入了 7 条");
-  }
   await expect(unanalysedRows(page)).toHaveCount(1);
   await expect(listHead(page)).toHaveText("新的在前 · 共 6 条");
-  if (!isMobile) await expect(status.locator(".status-cell .quiet").first()).toHaveAttribute("title", "今天存入过几条。之后删除条目，这个数不变。");
 
-  // The calendar states the same rule in words.
+  // What a day counts is what was saved on it: the calendar states the rule in words.
   await page.goto("/calendar");
   await expect(page.locator(".calendar-page")).toContainText("之后删除条目，圆点和数字都不变。");
 });
@@ -430,7 +423,7 @@ test("QA #15: the calendar pages by month with the month named, digest days open
   await expect(page).toHaveURL(new RegExp(isMobile ? `/digest/${date}$` : `/calendar/${month}\\?day=${date}$`));
 });
 
-test("QA #16: with no daily digest the page says when one comes, what it needs, how today stands, and where to read meanwhile", async ({ page, request, isMobile }) => {
+test("QA #16: with no daily digest the page says when one comes, what it needs, how today stands, and where to read meanwhile", async ({ page, request }) => {
   await reset(request, { empty: true, no_digest_reason: "not_yet_time" });
   await signIn(page, "/digest");
   await expect(page.getByTestId("digest-none")).toHaveText("还没有每日摘要。");
@@ -447,8 +440,8 @@ test("QA #16: with no daily digest the page says when one comes, what it needs, 
   await openInbox(page);
   await page.locator(".inbox-box").fill("https://example.com/for-tonight");
   await page.getByTestId("inbox-save").click();
-  // A wide screen says the core's sentence; a phone says what was saved, a link by its host (web#283).
-  await expect(saidSentence(page)).toHaveText(isMobile ? "已存入：链接 example.com" : "已存入。");
+  // The notice says what was saved, a link by its host (web#283 on a phone, every width since web#285).
+  await expect(saidSentence(page)).toHaveText("已存入：链接 example.com");
   await request.post("/__test/analyse", { data: {} });
   await page.goto("/digest");
   await expect(page.getByTestId("digest-why")).toHaveText("今天的还没到时间。今天到现在有 1 条解读。");

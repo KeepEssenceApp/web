@@ -2,8 +2,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 import { api } from "../api";
 import { TodayCards, itemActions, pendingChanges } from "../components/Cards";
 import { calendarHref } from "../calendar-link";
-import { CalendarDots } from "../components/CalendarDots";
-import { Inbox } from "../components/Inbox";
 import { ItemSheet } from "../components/ItemSheet";
 import { InstallCard } from "../components/InstallEntry";
 import { LastSaveLine } from "../components/LastSaveLine";
@@ -264,23 +262,15 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
       <PageHead title={t("nav.today")} page="today">
         {/* With nothing on the list there is nothing to look through, and no magnifier; a box that is open stays. */}
         {(list.length > 0 || search.open) && <TodaySearchButton search={search} />}
-        {/* The way to the month. On a phone it is an icon beside the search's (web#282): the month's faint dots are
-            gone from there, and with them the wait for the calendar's answer. A wider screen keeps the dots. */}
-        {phone ? (
-          <a class="today-cal today-cal-icon" href={calendarHref("today")} aria-label={t("calendar.open")} title={t("calendar.open")} onClick={enterCalendar}>
-            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3.5" y="5" width="17" height="15.5" rx="3" />
-              <path d="M8 3v4M16 3v4M3.5 10h17" />
-              <circle cx="15.5" cy="15.5" r="1.1" fill="currentColor" stroke="none" />
-            </svg>
-          </a>
-        ) : (
-          cal.data && (
-            <a class="today-cal" href={calendarHref("today")} aria-label={t("calendar.open")} onClick={enterCalendar}>
-              <CalendarDots cal={cal.data} size="faint" />
-            </a>
-          )
-        )}
+        {/* The way to the month: an icon beside the search's (web#282 on a phone; web#285 at every width). The month's
+            faint dots are gone from the head, and with them the wait for the calendar's answer. */}
+        <a class="today-cal today-cal-icon" href={calendarHref("today")} aria-label={t("calendar.open")} title={t("calendar.open")} onClick={enterCalendar}>
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3.5" y="5" width="17" height="15.5" rx="3" />
+            <path d="M8 3v4M16 3v4M3.5 10h17" />
+            <circle cx="15.5" cy="15.5" r="1.1" fill="currentColor" stroke="none" />
+          </svg>
+        </a>
       </PageHead>
       {/* What became of the last save sent from another device: the first line of the page (web#224). */}
       <LastSaveLine tick={tick} />
@@ -347,16 +337,15 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
                 <>
                   {t("today.in_digest")} <a href="/digest">{t("today.open_digest")}</a>
                 </>
-              ) : empty === "none_left" ? t("today.none_left") : t(phone ? "today.nothing_phone" : "today.nothing")}
+              ) : empty === "none_left" ? t("today.none_left") : t("today.nothing_phone")}
             </p>
           )}
         </>
       )}
-      {/* A phone has no rail. A device with the settings has the way in to Account at their foot (web#283); one without
-          them (it may read, not manage) has no such page, and keeps the line here, below the lists (QA #28). */}
+      {/* No screen has a rail. A device with the settings has the way in to Account in them (web#283, web#285); one
+          without them (it may read, not manage) has no such page, and keeps the line here, below the lists (QA #28).
+          The "+" that saves is in the row at the foot, on every page (the shell). */}
       {!canManage() && <PageFoot place="today" />}
-      {/* The two ways to save stay at the foot of a wide screen's Today. On a phone the "+" of the bottom row is on every page (the shell). */}
-      {!phone && <Inbox pair />}
       {opened && <ItemSheet key={opened.id} item={opened} now={now} act={act} onClose={closeSheet} />}
     </div>
   );

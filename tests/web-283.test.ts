@@ -442,11 +442,11 @@ describe("the sentences, as they were ruled (web#283, 用户体验 12-14; core#1
     ["inbox.write", "写一段", "Write something"],
     ["saved.paste_wait", "再点一下旁边的「粘贴」，就存进来了。{device} 每次都要你点这一下。", "Tap “Paste” next to it and it’s saved. {device} asks for this tap every time."],
     ["saved.paste_wait_plain", "再点一下旁边的「粘贴」，就存进来了。", "Tap “Paste” next to it and it’s saved."],
-    // Getting started on a phone (用户体验, web#318 c7677262456, then c7679009817): the first step's sentence for a
-    // phone (a wide screen's is as it was), the way "on this page" at each width, and the iPhone's at both.
+    // Getting started (用户体验, web#318 c7677262456, then c7679009817): the first step's sentence, written for a
+    // phone and since web#285 said at every width (no screen has the two buttons any more). The way "on this page"
+    // is the phone's sentence cut down to what holds at every width; its words are 用户体验's to set (web#285).
     ["start.save_body_phone", "复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，按住「+」。", "Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, press and hold “+”."],
-    ["start.way_web_body", "「今天」底部的两个按钮。手机上是每一页右下角的「+」。", "The two buttons at the bottom of Today. On a phone, the “+” at the bottom right of every page."],
-    ["start.way_web_body_phone", "每一页右下角的「+」。电脑上是「今天」底部的两个按钮。", "The “+” at the bottom right of every page. On a computer, the two buttons at the bottom of Today."],
+    ["start.way_web_body_phone", "每一页底部的「+」。", "The “+” at the bottom of every page."],
     ["start.way_iphone_body", "现在先用 Safari 打开 keepessence.app，点页面右下角的「+」。带分享菜单的 iPhone App 还不能下载。", "For now, open keepessence.app in Safari and tap “+” at the bottom right. The iPhone app with its Share menu entry is not available for download yet."],
     ["undo.fresh", "已撤销，这一条删掉了，还没被读过。", "Undone. It’s deleted, and nothing had read it yet."],
     ["undo.late", "已撤销，这一条删掉了。它存进来超过 10 秒，可能已经被读过。", "Undone. It’s deleted. It was in for more than 10 seconds, so it may already have been read."],

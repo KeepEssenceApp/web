@@ -14,7 +14,7 @@ const NOTE = Buffer.from("# a made-up note\n\nnothing real in here\n");
 const pick = (page: Page) => page.getByTestId("inbox-pick");
 const save = (page: Page) => page.getByTestId("inbox-save");
 // The sentence of a save that went through is the notice at the top; one that did not stays in the box, to be put right.
-// On a phone the notice of a save also has what can be pressed beside its sentence (web#283): the sentence is what is read here.
+// The notice of a save also has what can be pressed beside its sentence (web#283): the sentence is what is read here.
 const result = (page: Page) => saidSentence(page).or(page.locator(".inbox-result"));
 const items = async (request: Parameters<typeof state>[0]) => (await state(request)).counts.items as number;
 
@@ -31,7 +31,7 @@ async function openBox(page: Page) {
 
 /** Press the button the way a keyboard does, and take the file chooser it opens. */
 async function openPicker(page: Page) {
-  // The button to choose files is in the box that the small round button opens.
+  // The button to choose files is in the box.
   await openBox(page);
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), pick(page).press("Enter")]);
   return chooser;
@@ -70,7 +70,7 @@ test("QA #95: a PNG, a PDF and a Markdown file chosen together wait in the list,
   // Choosing sends nothing: that is what Save is for.
   expect(await items(request)).toBe(before);
   await save(page).click();
-  // Several things saved at once keep the core's sentence, on a phone too (web#283).
+  // Several things saved at once keep the core's sentence (web#283).
   await expect(result(page)).toHaveText("已存入。");
   await expect(page.locator(".inbox-files li")).toHaveCount(0);
   expect(await items(request)).toBe(before + 3);
@@ -133,7 +133,7 @@ test("QA #95: a dropped file, a pasted file and a chosen file wait in the same l
   await signIn(page);
   const before = await items(request);
   // Drop and paste are the old ways (W6 in inbox.spec.ts); here they and the new button share the list.
-  // What takes a drop is on the page with the control that saves (on a phone it is the bottom row's, web#283).
+  // What takes a drop is on the page with the control that saves (the "+" of the row at the foot, web#283).
   await expect(saveControl(page)).toBeVisible();
   await page.evaluate(() => {
     const drop = new DataTransfer();
@@ -172,7 +172,7 @@ test("QA #95: files chosen and text typed go together; the text is saved once to
   expect(await items(request)).toBe(before + 2);
 });
 
-test("QA #95: in English the button, the placeholder and Getting started tell what can really be done", async ({ page, isMobile }) => {
+test("QA #95: in English the button, the placeholder and Getting started tell what can really be done", async ({ page }) => {
   await signIn(page, "/assistants/account");
   await page.getByTestId("language").selectOption("en");
   await expect(page.locator("nav.nav .nav-entry").first()).toHaveText("Today");
@@ -182,30 +182,26 @@ test("QA #95: in English the button, the placeholder and Getting started tell wh
   await expect(pick(page)).toHaveText("Choose files");
   await expect(page.locator(".inbox-box")).toHaveAttribute("placeholder", "Paste a link or text, or choose images and files");
   await page.goto("/start");
-  // A wide screen's step names the button. A phone's is the "+" alone since web#335: a press saves what was copied, a
-  // hold opens the box, and the button is met in the box, so the step no longer names it.
-  await expect(page.locator("main")).toContainText(
-    isMobile ? "Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, press and hold “+”." : "press “Choose files” there to add images, PDFs and text files",
-  );
+  // The step is the "+" alone since web#335 (every width since web#285): a press saves what was copied, a hold opens
+  // the box, and the button is met in the box, so the step does not name it.
+  await expect(page.locator("main")).toContainText("Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, press and hold “+”.");
   await expect(page.locator("main")).not.toContainText(/drop an image or a file/i);
 });
 
-test("QA #95: in Chinese the placeholder and Getting started no longer promise a drag", async ({ page, isMobile }) => {
+test("QA #95: in Chinese the placeholder and Getting started no longer promise a drag", async ({ page }) => {
   await signIn(page);
   await openInbox(page);
   await expect(page.locator(".inbox-box")).toHaveAttribute("placeholder", "粘贴链接或文字，或者选择图片、文件");
   await page.goto("/start");
-  // As in English: the phone's step is the "+" alone (web#335), the wide screen's names the button.
-  await expect(page.locator("main")).toContainText(
-    isMobile ? "复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，按住「+」。" : "点「选择文件」可以加入图片、PDF 和文本文件",
-  );
+  // As in English: the step is the "+" alone (web#335).
+  await expect(page.locator("main")).toContainText("复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，按住「+」。");
   await expect(page.locator("main")).not.toContainText("把图片、文件拖进去");
 });
 
 test("QA #95: the button fits the row beside Save and is big enough to press, on a narrow screen too", async ({ page }) => {
   await signIn(page);
   await page.setViewportSize({ width: 360, height: 740 });
-  // At this width the page is a phone's, whichever project runs it: the bar with the small button is gone, and the
+  // At this width the page is a phone's, whichever project runs it: there is no bar with a small button, and the
   // box opens from the bottom row (web#283).
   await expect(page.getByTestId("inbox-open")).toHaveCount(0);
   await expect(saveControl(page)).toBeVisible();

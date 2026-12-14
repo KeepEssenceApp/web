@@ -269,8 +269,8 @@ test.describe("web#285: two columns on a desktop", () => {
       await expect(current(page)).toHaveAttribute("data-item", "d_new");
       const col = (await page.getByTestId("split-list").boundingBox())!;
       expect(Math.round(col.width)).toBe(list);
-      // Against the rail, not in the middle of the screen.
-      expect(Math.round(col.x)).toBe(212);
+      // Against the screen's left edge (no screen has a rail), not in the middle of the screen.
+      expect(Math.round(col.x)).toBe(0);
       const p = (await panel(page).boundingBox())!;
       expect(Math.round(p.x + p.width)).toBe(width);
       const read = (await panel(page).locator("section.read").boundingBox())!;

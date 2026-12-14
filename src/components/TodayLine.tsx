@@ -6,10 +6,28 @@ import { t } from "../i18n";
 import { useLoad } from "../lib";
 import { canManage, digestUnread, refresh, statusSeen } from "../session";
 import { useStore } from "../store";
-import { noDigest, useDigestWriter } from "./StatusBar";
+import type { Status } from "../types";
 
 /**
- * A phone has no status bar to ask for the status (web#282), so the shell asks: when something is saved or handled,
+ * The assistant that holds the daily digest role, while today's digest is due and not written
+ * yet (QA #29): the sentences name it instead of speaking of "an assistant". Asked only then.
+ */
+export function useDigestWriter(s: Status | undefined): Status["assistants"][number] | null {
+  const due = s?.no_digest_reason === "waiting_for_assistant";
+  const settings = useLoad(() => (due ? api.settings() : Promise.resolve(null)), [due]);
+  const id = due ? settings.data?.roles.digest : null;
+  return (id && s?.assistants.find((a) => a.id === id)) || null;
+}
+
+/** Why there is no daily digest today, in one line that never says no assistant has come. */
+export function noDigest(s: Status, writer: Status["assistants"][number] | null) {
+  if (!s.no_digest_reason) return null;
+  if (s.no_digest_reason === "waiting_for_assistant" && writer) return t("status.no_digest.waiting_for", { name: writer.name });
+  return t(`status.no_digest.${s.no_digest_reason}`);
+}
+
+/**
+ * No screen has a status bar to ask for the status (web#282, web#285), so the shell asks: when something is saved or handled,
  * and once a minute, as the bar did. The answer goes where every place reads it (`statusSeen`, by `api.status`). A
  * read that fails changes nothing: what was known stays until a read answers.
  */
@@ -25,8 +43,9 @@ export function useStatusWatch(on: boolean) {
 }
 
 /**
- * The one line under Today's title on a phone (web#282). Most of the time there is none: the status bar that stood
- * here on every visit is gone. Which line, and when: `todayLine`.
+ * The one line under Today's title (web#282 on a phone; web#285 at every width, at the top of the list's column on a
+ * wide screen). Most of the time there is none, and it then takes no height: the status bar that stood here on every
+ * visit is gone. Which line, and when: `todayLine`.
  * - The assistants are in trouble, or a daily digest is unread: a row that is pressed as a whole, the sentence and
  *   then the words that say where it leads. No dot in front.
  * - Today's daily digest is due and is not there: one quiet sentence that says why, not a row and not pressed.

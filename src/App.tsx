@@ -173,8 +173,8 @@ export function App() {
   else if (page === "assistants" && s.device.tier === "manage") {
     const section = (SECTIONS.includes(seg[1] as Section) ? seg[1] : "assistants") as Section;
     // Notifications says itself what the shell's strip says: the strip is not drawn on that one page.
-    body = <Shell current="assistants" account={section === "account"} strip={section !== "notify"}><AssistantsPage section={section} wide={wide} /></Shell>;
-  } else if (page === "account") body = <Shell current={null} account><AccountPage /></Shell>;
+    body = <Shell current="assistants" strip={section !== "notify"}><AssistantsPage section={section} wide={wide} /></Shell>;
+  } else if (page === "account") body = <Shell current={null}><AccountPage /></Shell>;
   else if (page === "start") body = <Shell current={null}><StartPage /></Shell>;
   else if (page === "feedback") body = <Shell current={null}><FeedbackPage /></Shell>;
   else if (wide) {

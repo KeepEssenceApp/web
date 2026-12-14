@@ -6,7 +6,7 @@ import { assistantTrouble, todayLine, troubleHref, troubledAssistant } from "../
 import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
 import type { AssistantState, Status } from "../src/types";
-import { read } from "./helpers";
+import { read, walk } from "./helpers";
 
 type Reason = Status["no_digest_reason"];
 const status = (states: AssistantState[], waiting: number, reason: Reason = "not_yet_time"): Status => ({
@@ -108,26 +108,25 @@ describe("web#282: the words", () => {
 
   it("why there is no digest today is said in the sentences the status bar has for it, not in new ones", () => {
     const line = read("src/components/TodayLine.tsx");
-    expect(line).toContain('import { noDigest, useDigestWriter } from "./StatusBar";');
+    expect(line).toContain("export function noDigest(s: Status, writer: Status[\"assistants\"][number] | null)");
+    expect(line).toContain("t(`status.no_digest.${s.no_digest_reason}`)");
     expect(line).toContain("{noDigest(s!, writer)}");
   });
 });
 
-describe("web#282: where the bar is and is not", () => {
+describe("web#282, web#285: no screen has the status bar", () => {
   const shell = read("src/components/Shell.tsx");
   const css = read("src/styles/app.css");
 
-  it("a phone's pages have no status bar, and Today has the one line in its place", () => {
-    expect(shell).toContain('{page === "other" && !phone && <StatusBar page="other" />}');
-    expect(shell).toContain('{page === "today" && (phone ? <TodayLine /> : <StatusBar page="today" />)}');
-    expect(read("src/pages/ItemPage.tsx")).toContain('{!phone && <StatusBar page="other" />}');
+  it("no page has a status bar at any width, and Today has the one line in its place", () => {
+    expect(shell).toContain('{page === "today" && <TodayLine />}');
+    for (const file of walk("src", [".ts", ".tsx"])) expect(read(file), file).not.toContain("StatusBar");
+    // The shell asks for the status at every width: nothing else on the page does.
+    expect(shell).toContain("useStatusWatch(true);");
   });
 
-  it("the mark with a number and a dot is gone, with its styles", () => {
-    for (const gone of ["status-narrowest", "status-mark", "status-pop"]) {
-      expect(read("src/components/StatusBar.tsx"), gone).not.toContain(gone);
-      expect(css, gone).not.toContain(gone);
-    }
+  it("the bar's styles are gone with it, and the mark with a number and a dot", () => {
+    for (const gone of ["status-narrowest", "status-mark", "status-pop", "status-wide", "status-narrow", "status-press", "status-cell"]) expect(css, gone).not.toContain(gone);
   });
 
   it("the red mark is read out by its name, and is told from the gold dot by more than its colour", () => {

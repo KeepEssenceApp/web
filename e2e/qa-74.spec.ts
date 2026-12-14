@@ -2,7 +2,7 @@
 // Also QA #73, #75, #76 and #92. Where these touch Today: since web#245 it is one list of like cards (`li.today-row`),
 // in which a card keeps its place and changes its mark (`data-mark`) and its second line.
 import { expect, test } from "@playwright/test";
-import { FAKE, reset, signIn, openInbox } from "./helpers";
+import { FAKE, reset, saidSentence, signIn, openInbox } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed");
 test.beforeEach(async ({ request }) => {
@@ -38,20 +38,21 @@ test("QA #75: the month says what each kind of dot means", async ({ page }) => {
 });
 
 test("QA #76: the save sentence goes once the user moves on", async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 0) < 900, "on a narrow screen opening an item leaves Today, and the bar with it");
+  test.skip((page.viewportSize()?.width ?? 0) < 900, "on a narrow screen opening an item leaves Today");
   await signIn(page, "/");
   await openInbox(page);
   await page.locator(".inbox-box").fill("一条用来看提示的文字");
   await page.locator(".inbox-box").press("Meta+Enter");
   const said = page.locator(".said");
-  await expect(said).toHaveText("已存入。");
-  // Open an item beside the list: Today, and the two controls, stay on the screen; the sentence about the save does not.
+  // The notice says what was saved (every width since web#285), with what can be pressed beside it.
+  await expect(saidSentence(page)).toHaveText("已存入：一段文字（10 字）");
+  // Open an item beside the list: Today, and the "+" that saves, stay on the screen; the sentence about the save does not.
   await page.evaluate(() => {
     history.pushState(null, "", "/?item=it_worth");
     dispatchEvent(new PopStateEvent("popstate"));
   });
   await expect(page).toHaveURL(/\?item=it_worth$/);
-  await expect(page.getByTestId("inbox-open")).toBeVisible();
+  await expect(page.getByTestId("dock-plus")).toBeVisible();
   await expect(said).toHaveCount(0);
 });
 

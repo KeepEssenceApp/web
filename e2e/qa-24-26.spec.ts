@@ -25,19 +25,24 @@ const dayAgo = (n: number) => new Date(Date.now() + 8 * 3600e3 - n * 86400e3).to
 
 /**
  * The app's outer box. Since web#285 it has no widest width (QA #24's 1440 px, centred, is gone): it is as wide as
- * the screen, the rail and the list keep the left, and the panel takes all the rest. Nothing scrolls sideways.
+ * the screen, the list keeps the left, and the panel takes all the rest. There is no rail (web#285): the row of the
+ * four entries and the "+" stands at the foot of the list's column. Nothing scrolls sideways.
  */
 async function expectFrame(page: Page, viewport: number) {
   const shell = await box(page.locator(".shell"));
   expect(Math.round(shell.width)).toBe(viewport);
   expect(Math.round(shell.x)).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  // Rail, list and panel, in that order, with nothing left over to the right of the panel.
+  // List and panel, in that order from the left edge, with nothing left over to the right of the panel.
   const nav = await box(page.locator(".nav"));
+  const plus = await box(page.getByTestId("dock-plus"));
   const l = await box(list(page));
   const p = await box(panel(page));
-  expect(Math.round(nav.x)).toBe(0);
-  expect(Math.round(l.x)).toBe(Math.round(nav.x + nav.width));
+  expect(Math.round(l.x)).toBe(0);
+  // The row and the "+" beside it are inside the list's column.
+  expect(nav.x).toBeGreaterThanOrEqual(l.x);
+  expect(plus.x).toBeGreaterThanOrEqual(nav.x + nav.width);
+  expect(plus.x + plus.width).toBeLessThanOrEqual(l.x + l.width);
   // The list's column: 420 px, 480 px past 1920 (web#285).
   expect(Math.round(l.width)).toBe(viewport > 1920 ? 480 : 420);
   expect(Math.round(p.x)).toBe(Math.round(l.x + l.width));
@@ -91,7 +96,7 @@ for (const [width, height] of [
     test(`QA #24: Today — the app is as wide as the screen; the panel shows the newest item with no item named, and what was handled is listed once, in the list; the text of the open item is no wider than 640 px`, async ({ page, request }) => {
       await signIn(page);
       // No item named: the newest is open beside the list (web#285). The four counts and the month card that stood
-      // here are gone; the status line and the month in the list's head say them.
+      // here are gone; the month is one press away in the list's head.
       await expect(panel(page).locator("[data-open-item]")).toBeVisible();
       await expect(panel(page).getByTestId("panel-rest")).toHaveCount(0);
       await expect(panel(page).getByTestId("today-counts")).toHaveCount(0);
@@ -326,7 +331,8 @@ test.describe("QA #24 below 1100 px", () => {
     await expect(page.getByTestId("day-panel")).toHaveCount(0);
     const shell = await box(page.locator(".shell"));
     expect(Math.round(shell.width)).toBe(1000);
-    expect(Math.round((await box(page.locator(".main"))).width)).toBe(1000 - 212);
+    // No rail beside it (web#285): the page's column is the whole screen.
+    expect(Math.round((await box(page.locator(".main"))).width)).toBe(1000);
     // Days without a digest are not links; a day with one opens the digest page.
     expect(await page.locator(".cal-large span.cal-day").count()).toBeGreaterThan(0);
     const day = page.locator(".cal-large a.cal-day").last();

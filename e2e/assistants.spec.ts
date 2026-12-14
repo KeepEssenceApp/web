@@ -4,13 +4,12 @@ import { FAKE, credentialOf, reset, signIn, state } from "./helpers";
 test.skip(!FAKE, "these rely on the fake's seed");
 test.beforeEach(async ({ request }) => reset(request));
 
-test("W5: the assistant list, who does which step, and the status bar opens it", async ({ page, isMobile }) => {
+test("W5: the assistant list, who does which step; the settings' entry of the row at the foot opens it", async ({ page, isMobile }) => {
   await signIn(page);
-  // Manage tier: pressing the status bar opens Assistants.
-  if (!isMobile) {
-    await page.locator("a.status-press").click();
-    await expect(page).toHaveURL(/\/assistants$/);
-  } else await page.goto("/assistants");
+  // Manage tier: the fourth entry of the row at the foot leads to the settings (no screen has a status bar to press, web#285).
+  await expect(page.locator(".status, a.status-press")).toHaveCount(0);
+  await page.locator('nav.nav [data-entry="assistants"]').click();
+  await expect(page).toHaveURL(/\/assistants$/);
   // A phone has the tab bar; beside a column the sections are rows of a card, with the account's rows under it (web#285).
   if (isMobile) await expect(page.locator(".tabs a")).toHaveText(["助手", "规则", "设备", "我的月历", "通知", "账户"]);
   else await expect(page.locator(".set-list a")).toHaveText(["助手", "接入一个助手", "规则", "设备", "我的月历", "通知", "reader@example.com", "开始用", "反馈"]);

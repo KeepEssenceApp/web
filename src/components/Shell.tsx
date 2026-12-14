@@ -6,9 +6,7 @@ import { accountEmail, canManage, digestUnread, session, statusSeen } from "../s
 import { useStore } from "../store";
 import { Inbox } from "./Inbox";
 import { NotifyStrip } from "./NotifyStrip";
-import { StatusBar } from "./StatusBar";
 import { TodayLine, useStatusWatch } from "./TodayLine";
-import { Logo } from "./ui";
 import todayIcon from "../icons/tabbar/today.svg?raw";
 import digestIcon from "../icons/tabbar/digest.svg?raw";
 import notesIcon from "../icons/tabbar/notes.svg?raw";
@@ -34,7 +32,7 @@ export const accountHref = () => (canManage() ? "/assistants/account" : "/accoun
  * The way in to Account, for every tier (QA #28): one quiet line, not an entry. It names the
  * account by its email, which only the manage tier is told; other devices see their own name.
  */
-export function AccountLink({ place, current = false }: { place: "rail" | "today" | "settings"; current?: boolean }) {
+export function AccountLink({ place, current = false }: { place: "today" | "settings"; current?: boolean }) {
   const email = useStore(accountEmail);
   const device = useStore(session).device;
   const who = (canManage() ? email : device?.name) || null;
@@ -53,7 +51,7 @@ export function AccountLink({ place, current = false }: { place: "rail" | "today
 }
 
 /** Two quiet lines beside the way in to Account: how to use it, and where to say what is wrong. */
-export function HelpLinks({ place }: { place: "rail" | "today" }) {
+export function HelpLinks({ place }: { place: "today" }) {
   return (
     <span class={`help-links help-links-${place}`} data-testid={`${place}-help`}>
       <a href="/start">{t("start.link")}</a>
@@ -63,10 +61,11 @@ export function HelpLinks({ place }: { place: "rail" | "today" }) {
 }
 
 /**
- * The way in to Account and the two quiet links, at the foot of a page on a phone, which has no rail (QA #28). With
- * the manage tier they stand at the foot of the settings, three rows to press (web#283); a device without that tier
- * has no settings to put them in, and keeps them as one quiet line at the foot of Today. Drawn on a phone only (the
- * style sheet).
+ * The way in to Account and the two quiet links, at the foot of a page (QA #28; no screen has a rail any more,
+ * web#285). With the manage tier they stand at the foot of the settings, three rows to press (web#283): below 1024 px,
+ * where the settings are one column; from there on the settings' list has them as a card of its own, and these are
+ * not drawn (the style sheet). A device without that tier has no settings to put them in, and keeps them as one quiet
+ * line at the foot of Today, at every width.
  */
 export function PageFoot({ place }: { place: "today" | "settings" }) {
   if (place === "settings")
@@ -90,32 +89,31 @@ export function PageFoot({ place }: { place: "today" | "settings" }) {
 }
 
 /**
- * Four entries in a fixed order: a left rail on wide screens; on a phone one floating row at the foot of every page
- * (web#283): the entries in a capsule, each with its word, and beside it the round "+" that saves what is on the
- * clipboard (`Inbox`, `dock`). The row takes the place of the two layers there were, the bar and the two ways to save.
- * `current` is null on a page that belongs to none of them; `account` marks the Account page.
+ * Four entries in a fixed order, in one floating row at the foot (web#283, web#285): the entries in a capsule, each
+ * with its word, and beside it the round "+" that saves what is on the clipboard (`Inbox`, `dock`). On a phone the row
+ * is as wide as the screen; from 1024 px it stands at the foot of the list's column and is no wider than it; between
+ * the two it is in the middle of the screen's foot. No screen has a rail. The row is one and the same at every width:
+ * a window made narrower or wider moves it, and what is being written in the box the "+" opened stays in the box.
+ * `current` is null on a page that belongs to none of them.
  * The strip that says notifications stopped on this device hangs here, above whatever page is shown, with one
  * exception (`strip` false): Notifications in settings. That page says the same sentence itself, with the same
  * button, so the strip is not drawn there at all (it is not in the page, and takes no height): a screen has the
  * sentence once and the button once. Not drawn is all it is: nothing is written down and nothing is closed, and on
  * the next page the strip is whatever it would have been.
  */
-export function Shell({ current, account = false, strip = true, children }: { current: Entry | null; account?: boolean; strip?: boolean; children: ComponentChildren }) {
+export function Shell({ current, strip = true, children }: { current: Entry | null; strip?: boolean; children: ComponentChildren }) {
   const unread = useStore(digestUnread);
   // The assistants are in trouble: a red "!" on the settings' entry, on every page, the way the gold dot hangs on the
-  // digest's (web#282). It is told from the dot by its shape and its character, not by its colour alone. A phone has
-  // no status bar that asks for the status, so there the shell asks.
+  // digest's (web#282). It is told from the dot by its shape and its character, not by its colour alone. No screen
+  // has a status bar that asks for the status, so the shell asks.
   const trouble = assistantTrouble(useStore(statusSeen));
   const phone = useMedia(PHONE);
-  useStatusWatch(phone);
+  useStatusWatch(true);
   // A device without the manage tier has no Assistants entry at all.
   const entries = ENTRIES.filter((e) => e.id !== "assistants" || canManage());
   return (
     <div class="shell">
       <nav class="nav" aria-label={t("nav.label")}>
-        <a class="nav-logo" href="/" aria-label="KeepEssence">
-          <Logo size={32} />
-        </a>
         {entries.map((e) => (
           <a key={e.id} class="nav-entry" href={e.href} aria-current={e.id === current ? "page" : undefined} data-entry={e.id}>
             <span class="nav-icon">
@@ -126,12 +124,10 @@ export function Shell({ current, account = false, strip = true, children }: { cu
             <span class="nav-text">{t(phone && e.short ? e.short : e.label)}</span>
           </a>
         ))}
-        <AccountLink place="rail" current={account} />
-        <HelpLinks place="rail" />
       </nav>
       {/* Beside the capsule, not in it: the round "+". Its layer and its notices stand above everything, so it is not
           wrapped in anything that is laid over the page. */}
-      {phone && <Inbox dock />}
+      <Inbox dock />
       <main class="main">
         {strip && <NotifyStrip />}
         {children}
@@ -150,20 +146,17 @@ export function TroubleMark({ place }: { place: "nav" | "card" }) {
 }
 
 /**
- * The top of a main page: its name, and on a screen wider than a phone the status bar, which is always there. A phone
- * has no bar (web#282): nothing stands beside the name, and Today has one line under it, only when there is something
- * to say (`TodayLine`).
+ * The top of a main page: its name, and what the page puts beside it. No screen has a status bar (web#282 a phone,
+ * web#285 every other width): Today has one line under its name, only when there is something to say (`TodayLine`).
  */
 export function PageHead({ title, page = "other", children }: { title: string; page?: "today" | "other"; children?: ComponentChildren }) {
-  const phone = useMedia(PHONE);
   return (
     <div class={`page-head page-head-${page}`}>
       <div class="page-title">
         <h1>{title}</h1>
-        {page === "other" && !phone && <StatusBar page="other" />}
         {children}
       </div>
-      {page === "today" && (phone ? <TodayLine /> : <StatusBar page="today" />)}
+      {page === "today" && <TodayLine />}
     </div>
   );
 }

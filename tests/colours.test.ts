@@ -37,9 +37,9 @@ describe("colours", () => {
       "--tbg", "--lbg", "--mc", "--ring",
       // The width over the height of an item's only picture, set by the page once the picture has arrived (web#276).
       "--shape",
-      // The two columns of a desktop (web#285): the rail's width, how wide what stands in the column beside the list
-      // may be, and the room left at each side of it.
-      "--rail-w", "--read-w", "--read-pad",
+      // The two columns of a desktop (web#285): how wide what stands in the column beside the list may be, and the
+      // room left at each side of it.
+      "--read-w", "--read-pad",
       // How far down the screen the page's first row reaches, which a notice at the top stands under (web#328): read
       // from the screen by the notice itself.
       "--said-under"]);

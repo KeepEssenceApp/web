@@ -1,5 +1,6 @@
 // web#285: the three lines the two columns of a desktop are held to, measured (requirements.md, item 13):
-//   1. the first screen of the list's column has at least five whole cards (the drawing: five, with a list of eight);
+//   1. the first screen of the list's column has at least five whole cards at 1440 x 900 (the drawing: five, with a
+//      list of eight), counted above the row at the column's foot;
 //   2. what can be pressed is at least 28 px high;
 //   3. words stand at 4.5 to 1 or more against what is behind them, in light and in dark.
 // What is measured is printed, so that a run says the numbers and not only "passed".
@@ -23,8 +24,10 @@ const EIGHT = [
   { id: "g_8", title: "第八条：值得深挖的另一条", url: "https://more.example/8", age_ms: 10 * HOUR, analysis: an("worth_deep_dive", 8) },
 ];
 
-async function start(page: Page, request: APIRequestContext, size: { width: number; height: number }, path = "/") {
-  await reset(request);
+/** `line`: whether the one line stands under Today's title (the seed's newest daily digest is unread); without it no digest is unread and none is due. */
+async function start(page: Page, request: APIRequestContext, size: { width: number; height: number }, path = "/", line = true) {
+  await reset(request, line ? {} : { no_digest_reason: "not_yet_time" });
+  if (!line) expect((await request.post("/__test/digest-history", { data: { total: 3, unread: "none" } })).ok()).toBe(true);
   expect((await request.post("/__test/today-items", { data: { items: EIGHT } })).ok()).toBe(true);
   await page.setViewportSize(size);
   await signIn(page, path);
@@ -46,25 +49,35 @@ test.describe("web#285: the three lines of the desktop's two columns, measured",
   test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "a desktop's layout"));
 
   // ---------------------------------------------------------------- 1. whole cards on the first screen
-  /** The cards of the list that are whole inside the list's column as the page first stands, and how many of those are clear of the bar that saves, which lies over the column's foot. */
+  /**
+   * The cards of the list that are whole on the first screen of the list's column as the page first stands: inside
+   * the column and clear of the row at its foot (the four entries and the "+"), which lies over the column's end.
+   * A card under the row is not counted, whole or not.
+   */
   const wholeCards = (page: Page) =>
     page.evaluate(() => {
       const col = document.querySelector('[data-testid="split-list"]')!.getBoundingClientRect();
-      const bar = document.querySelector(".savebar")?.getBoundingClientRect();
+      const row = document.querySelector("nav.nav")!.getBoundingClientRect();
       const cards = [...document.querySelectorAll("li.today-row")].map((el) => el.getBoundingClientRect());
-      const whole = cards.filter((r) => r.top >= col.top - 0.5 && r.bottom <= col.bottom + 0.5);
-      return { whole: whole.length, clear: whole.filter((r) => !bar || r.bottom <= bar.top + 0.5).length, first: Math.round(cards[0]?.top ?? -1), card: Math.round((cards[0]?.height ?? 0) * 10) / 10, column: Math.round(col.height) };
+      const whole = cards.filter((r) => r.top >= col.top - 0.5 && r.bottom <= Math.min(col.bottom, row.top) + 0.5);
+      return { whole: whole.length, first: Math.round(cards[0]?.top ?? -1), card: Math.round((cards[0]?.height ?? 0) * 10) / 10, column: Math.round(col.height), row: Math.round(row.top), line: !!document.querySelector('[data-testid="today-line"], [data-testid="today-no-digest"]') };
     });
 
-  for (const [width, height, least] of [[1440, 900, 4], [1920, 1080, 5], [1280, 800, 4], [1024, 768, 3]] as const) {
-    test(`gate 1: at ${width} x ${height} the first screen of the list's column has at least ${least} whole cards of a list of eight`, async ({ page, request }) => {
-      await start(page, request, { width, height });
-      await expect(page.locator("li.today-row")).toHaveCount(8);
-      await settled(page);
-      const m = await wholeCards(page);
-      say(`gate 1, ${width} x ${height}: ${m.whole} whole cards in the column (${m.clear} of them clear of the bar that saves); the first card starts at ${m.first} px, a card is ${m.card} px high, the column ${m.column} px`);
-      expect(m.whole).toBeGreaterThanOrEqual(least);
-    });
+  // Each size twice: with nothing to say under the title (most days), and with the one line there (a daily digest
+  // unread). 1440 x 900 is the drawing's size and the requirement's line: five.
+  for (const [width, height, least, leastWithLine] of [[1440, 900, 5, 5], [1920, 1080, 7, 6], [1280, 800, 4, 4], [1024, 768, 4, 4]] as const) {
+    for (const withLine of [false, true]) {
+      const want = withLine ? leastWithLine : least;
+      test(`gate 1: at ${width} x ${height}, ${withLine ? "with the one line under the title" : "with nothing to say under the title"}, the first screen of the list's column has at least ${want} whole cards of a list of eight`, async ({ page, request }) => {
+        await start(page, request, { width, height }, "/", withLine);
+        await expect(page.locator("li.today-row")).toHaveCount(8);
+        await settled(page);
+        const m = await wholeCards(page);
+        expect(m.line).toBe(withLine);
+        say(`gate 1, ${width} x ${height}, ${withLine ? "one line under the title" : "no line under the title"}: ${m.whole} whole cards above the row at the foot; the first card starts at ${m.first} px, a card is ${m.card} px high, the row at the foot begins at ${m.row} px, the column is ${m.column} px`);
+        expect(m.whole).toBeGreaterThanOrEqual(want);
+      });
+    }
   }
 
   // ---------------------------------------------------------------- 2. what can be pressed is 28 px high

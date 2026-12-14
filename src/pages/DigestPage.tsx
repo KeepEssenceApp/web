@@ -8,7 +8,7 @@ import { Loading, State, Unreadable } from "../components/ui";
 import { digestBeside } from "../desk";
 import { inDigest } from "../destination";
 import { ago, dayName, shared, t } from "../i18n";
-import { useDigestWriter } from "../components/StatusBar";
+import { useDigestWriter } from "../components/TodayLine";
 import { useBusy, useLoad } from "../lib";
 import { canManage, digestUnread, meta, openDigest, refresh, session } from "../session";
 import { useDestinations, useShown } from "../shown";

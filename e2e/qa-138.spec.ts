@@ -2,7 +2,9 @@
 // above it, counted saves. The list is also empty when what was saved today has left it and no digest took it (deleted,
 // say), and the day's count is not lowered by that. Three days are told apart, in both languages, on a wide screen and
 // on a phone: (a) saved today, the list empty, no digest; (b) nothing saved today; (c) today's digest is written.
-// The number that tells (a) from (b) is the totals line's own (`saved_today`), and it has to have answered for this load.
+// The number that tells (a) from (b) is the status call's `saved_today`, and it has to have answered for this load.
+// There is no totals line on the page any more (web#282 on a phone, every width since web#285): the count is not shown,
+// and what is held is the sentence it decides.
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { FAKE, credentialOf, reset, signIn } from "./helpers";
 import { emptyTodayList, noSavesToday } from "./today-empty";
@@ -12,29 +14,22 @@ test.skip(!FAKE, "these rely on the fake's seed and hooks");
 const COPY = {
   zh: {
     noneLeft: "现在这里没有等着处理的条目。",
-    nothing: /^今天还没有存入。/,
-    // A phone's sentence is another one since web#283: it names the bottom row's "+", not the two controls a phone no longer has.
-    nothingPhone: /^今天还没存东西。复制一个链接或一段话，再点下面的「\+」，就存进来了。$/,
+    // The sentence names the bottom row's "+" (web#283 on a phone, every width since web#285).
+    nothing: /^今天还没存东西。复制一个链接或一段话，再点下面的「\+」，就存进来了。$/,
     inDigest: /^今天的每日摘要已经出了。/,
     openDigest: "看每日摘要",
     unknown: /没读到今天的每日摘要/,
-    saved: (n: number) => `今天存入了 ${n} 条`,
   },
   en: {
     noneLeft: "Nothing here is waiting to be dealt with right now.",
-    nothing: /^Nothing saved today yet\./,
-    nothingPhone: /^Nothing saved today yet\. Copy a link or some text, then tap “\+” below, and it’s saved\.$/,
+    nothing: /^Nothing saved today yet\. Copy a link or some text, then tap “\+” below, and it’s saved\.$/,
     inDigest: /^Today's daily digest is written\./,
     openDigest: "Open the daily digest",
     unknown: /could not be read/,
-    saved: (n: number) => `${n} saved today`,
   },
 } as const;
-// What must not be said on a day with saves, in either language, on a wide screen or on a phone (web#283: the phone's
-// Chinese sentence begins otherwise; in English both begin alike).
-const NOTHING_SAVED = /今天还没有存入|今天还没存东西|Nothing saved today yet/;
-// The fake's seed: seven saves counted for today.
-const SEEDED = 7;
+// What must not be said on a day with saves, in either language. (The fake's seed counts seven saves for today.)
+const NOTHING_SAVED = /今天还没存东西|Nothing saved today yet/;
 
 /** Every text the empty-list sentences take, from the first paint on. */
 async function watchEmptyTexts(page: Page) {
@@ -67,16 +62,14 @@ async function holdStatus(page: Page) {
 }
 
 const sentence = (page: Page) => page.getByTestId("today-empty");
-/** The totals line: in the wide status bar on a screen wider than a phone. */
-const totals = (page: Page) => page.locator(".page-head-today .status[data-layout]");
 /**
- * The totals line says this. A phone has no status bar since web#282, and so no totals line: the count is not on its
- * page, and what is held there is that the sentence under test stands once every request has answered.
+ * Every request has answered, the count among them. No width has a status bar (web#282 on a phone, every width since
+ * web#285), and so no totals line: the count is not on the page, and what is held is that the sentence under test
+ * stands once the count is in.
  */
-async function totalsSay(page: Page, said: string) {
-  if (test.info().project.name !== "phone") return expect(totals(page)).toContainText(said);
+async function countAnswered(page: Page) {
   await page.waitForLoadState("networkidle");
-  await expect(totals(page)).toHaveCount(0);
+  await expect(page.locator(".status")).toHaveCount(0);
 }
 /** Kept only when asked for (`QA138_SHOTS=<folder>`): the page as it stands, for the record of a run. */
 async function shot(page: Page, name: string) {
@@ -96,8 +89,9 @@ for (const lang of ["zh", "en"] as const) {
       await watchEmptyTexts(page);
       await page.goto("/");
       await expect(sentence(page)).toHaveText(copy.noneLeft);
-      // The totals line above the list counts today's saves: the two no longer contradict each other.
-      await totalsSay(page, copy.saved(SEEDED));
+      // The count of today's saves is in (seven in the seed), and the sentence still stands.
+      await countAnswered(page);
+      await expect(sentence(page)).toHaveText(copy.noneLeft);
       await expect(page.locator("main")).not.toContainText(NOTHING_SAVED);
       await expect(page.getByTestId("today-empty-pending")).toHaveCount(0);
       await expect(page.getByTestId("today-empty-unknown")).toHaveCount(0);
@@ -114,8 +108,9 @@ for (const lang of ["zh", "en"] as const) {
       await emptyTodayList(page, request);
       await noSavesToday(page, request, { calendar: true });
       await page.goto("/");
-      await expect(sentence(page)).toHaveText(test.info().project.name === "phone" ? copy.nothingPhone : copy.nothing);
-      await totalsSay(page, copy.saved(0));
+      await expect(sentence(page)).toHaveText(copy.nothing);
+      await countAnswered(page);
+      await expect(sentence(page)).toHaveText(copy.nothing);
       await expect(page.locator("main")).not.toContainText(copy.noneLeft);
       await shot(page, `${lang}-b-nothing-saved`);
     });
@@ -126,7 +121,8 @@ for (const lang of ["zh", "en"] as const) {
       await signIn(page);
       await expect(sentence(page)).toHaveText(copy.inDigest);
       await expect(sentence(page).getByRole("link", { name: copy.openDigest })).toHaveAttribute("href", "/digest");
-      await totalsSay(page, copy.saved(SEEDED));
+      await countAnswered(page);
+      await expect(sentence(page)).toHaveText(copy.inDigest);
       await expect(page.locator("main")).not.toContainText(copy.noneLeft);
       const texts = await emptyTexts(page);
       expect(texts.some((x) => NOTHING_SAVED.test(x) || x.includes(copy.noneLeft))).toBe(false);
@@ -143,13 +139,13 @@ for (const lang of ["zh", "en"] as const) {
       await expect(sentence(page)).toHaveText(copy.inDigest);
       await expect(page.getByTestId("today-empty-pending")).toHaveCount(0);
       status.release();
-      await totalsSay(page, copy.saved(SEEDED));
+      await countAnswered(page);
       await expect(sentence(page)).toHaveText(copy.inDigest);
       // And with a count of 0 (a digest written from earlier days' items): still the digest's sentence.
       await page.unroute("**/v1/status");
       await noSavesToday(page, request);
       await page.goto("/");
-      await totalsSay(page, copy.saved(0));
+      await countAnswered(page);
       await expect(sentence(page)).toHaveText(copy.inDigest);
     });
 
@@ -208,7 +204,8 @@ for (const lang of ["zh", "en"] as const) {
       await emptyTodayList(page, request);
       await page.goto("/");
       await expect(sentence(page)).toHaveText(copy.noneLeft);
-      await totalsSay(page, copy.saved(1));
+      await countAnswered(page);
+      await expect(sentence(page)).toHaveText(copy.noneLeft);
       await expect(page.locator("main")).not.toContainText(NOTHING_SAVED);
     });
   });

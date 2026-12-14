@@ -265,7 +265,7 @@ test.describe("web#237, 1280 wide", () => {
 
   /** Today on a wide screen, entered from Notes, with a mark a reload would wipe. Until web#285 the column beside the
    *  list had the month's card, a second way to the calendar; the column shows the open item now, and the one way is
-   *  the row of dots in Today's heading. */
+   *  the calendar's icon in Today's heading (the row of dots until the third part of web#285). */
   async function wideToday(page: Page, request: APIRequestContext) {
     await list(request);
     await signIn(page);
@@ -273,7 +273,8 @@ test.describe("web#237, 1280 wide", () => {
     await expect(calendarLinks(page).first()).toBeVisible();
     await mark(page);
   }
-  const toCalendar = (page: Page) => calendarLinks(page).first().click({ position: { x: 4, y: 4 } });
+  // The way is a round icon since web#285 (it was the row of the month's dots): pressed in its middle, its corners are not part of it.
+  const toCalendar = (page: Page) => calendarLinks(page).first().click();
   /** "‹ 今天" is pressed: Today at its own address, not loaded again, and no entry added. */
   async function backToToday(page: Page) {
     const entries = await entriesOf(page);
@@ -323,7 +324,7 @@ test.describe("web#237, 1280 wide", () => {
     await wideToday(page, request);
     const ways = await waysToCalendar(page);
     expect(ways).toContain("/calendar?from=today");
-    const ways2 = ways.map((href, n) => ({ what: `link ${n}: ${href}`, go: () => calendarLinks(page).nth(n).click({ position: { x: 4, y: 4 } }) }));
+    const ways2 = ways.map((href, n) => ({ what: `link ${n}: ${href}`, go: () => calendarLinks(page).nth(n).click() }));
     for (const { what, go } of ways2) {
       await go();
       await atCalendar(page, /\/calendar(\/\d{4}-\d{2})?\?(day=[\d-]+&)?from=today$/);

@@ -4,13 +4,12 @@ import { Actions, AnalysisFields, itemActions, type Change, type ItemActions } f
 import { DeepDive } from "../components/DeepDive";
 import { ItemPictures } from "../components/ItemPictures";
 import { SavedFile } from "../components/SavedFile";
-import { StatusBar } from "../components/StatusBar";
 import { usePanelFoot } from "../components/Split";
 import { KindIcon, Loading, Said, State, VerdictMark } from "../components/ui";
 import { ASIDE, TIGHT, deskHref, movedOnFrom } from "../desk";
 import { dateTime, endDay, shared, t } from "../i18n";
 import { leadOfItemNote } from "../note-line";
-import { PHONE, said, say, useBusy, useLoad, useMedia, useWatch } from "../lib";
+import { said, say, useBusy, useLoad, useMedia, useWatch } from "../lib";
 import { lifeOf, queueIdleDays } from "../item-life";
 import { QUEUE_PATH } from "../notes-list";
 import { go } from "../router";
@@ -551,19 +550,14 @@ export function ItemPage({ id, back = "/", panel = false, slide = false }: { id:
 }
 
 /**
- * The top of the page: the way back, and the status bar (rule A5, QA #108). Below the width where an item opens beside
- * a list it has a page of its own, and that page would otherwise never show whether the assistant is at work: one line,
- * as on the other pages. A phone has no bar on any page (web#282): there is only the way back, and the mark on the
- * settings' entry says when the assistants are in trouble. Beside a list the list's column already carries the bar, so
- * there is only the way back here too (a second one would be the same bar twice).
+ * The top of the page: the way back. No page has a status bar (web#282, web#285): the mark on the settings' entry
+ * says when the assistants are in trouble.
  */
 function Top({ to, panel, slide = false }: { to: string; panel: boolean; slide?: boolean }) {
-  const phone = useMedia(PHONE);
   if (panel) return <BackLink to={to} panel slide={slide} />;
   return (
     <div class="item-top">
       <BackLink to={to} panel={false} />
-      {!phone && <StatusBar page="other" />}
     </div>
   );
 }

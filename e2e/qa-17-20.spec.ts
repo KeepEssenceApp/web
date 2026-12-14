@@ -3,7 +3,7 @@
 // Since web#245 Today is one list of like cards (`li.today-row` > `a.tcard`), newest saved first: the whole card is the
 // link that opens the item, nothing on the list is a button, and the three actions are on the item (the panel here).
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, saidSentence, signIn, state, openInbox, swipe, pressCard } from "./helpers";
+import { FAKE, credentialOf, reset, saidSentence, saveControl, signIn, state, openInbox, swipe, pressCard } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -34,21 +34,24 @@ test.describe("QA #17 at 1440 × 900", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
   test.skip(({ isMobile }) => isMobile, "the panel is for wide screens");
 
-  test("QA #17: Today — rail, a list of 420 px (web#285), one line, the panel; an item opens beside the list and survives reload and back/forward", async ({ page }) => {
+  test("QA #17: Today — no rail, a list of 420 px from the left edge (web#285), one line, the panel; an item opens beside the list and survives reload and back/forward", async ({ page }) => {
     await signIn(page);
-    // Rail 212, list 420, then the panel takes the rest; one line between list and panel.
+    // No rail: the list starts at the left edge and is 420 wide, then the panel takes the rest; one line between
+    // list and panel.
+    await expect(page.locator(".nav-logo")).toHaveCount(0);
     const l = await box(list(page));
     const p = await box(panel(page));
-    expect(Math.round(l.x)).toBe(212);
+    expect(Math.round(l.x)).toBe(0);
     expect(Math.round(l.width)).toBe(420);
-    expect(Math.round(p.x)).toBe(632);
+    expect(Math.round(p.x)).toBe(420);
     expect(Math.round(p.x + p.width)).toBe(1440);
     expect(await colour(list(page), "border-right-width")).toBe("1px");
     expect(await colour(list(page), "border-right-style")).toBe("solid");
 
     // No item named in the address: the newest one with a reading that was not dealt with is open beside the list,
     // not the one saved a moment ago that nobody has read yet, and its card is the marked one (web#285, web#325).
-    // The counts and the month that stood here are gone: the status line and the month in the list's head say them.
+    // The counts and the month that stood here are gone: the month is one press away in the list's head, and the
+    // one line under the title is there only when there is something to say.
     const newest = await opensUnasked(page);
     expect(newest).not.toBe(((await rows(page))[0] as string).split("/").pop()!);
     await expect(panel(page).locator(".actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
@@ -63,9 +66,14 @@ test.describe("QA #17 at 1440 × 900", () => {
     await card.click();
     await expect(page).toHaveURL(/\/item\/it_worth$/);
     await expect(panel(page).locator(".item-title")).toContainText("租约与认领：一份活怎么只归一个人");
-    // The two ways to save are in the list column, at its foot.
-    await expect(list(page).getByTestId("inbox-paste")).toBeVisible();
-    await expect(list(page).getByTestId("inbox-open")).toBeVisible();
+    // The row of the four entries and the "+" that saves stand at the foot of the list's column.
+    const entries = await box(page.locator("nav.nav"));
+    const plus = await box(page.getByTestId("dock-plus"));
+    expect(entries.x).toBeGreaterThanOrEqual(l.x);
+    expect(plus.x).toBeGreaterThanOrEqual(entries.x + entries.width);
+    expect(plus.x + plus.width).toBeLessThanOrEqual(l.x + l.width);
+    expect(Math.round(plus.y + plus.height)).toBe(900 - 12);
+    expect(Math.round(entries.y + entries.height)).toBe(900 - 12);
     await expect(row(page, "it_know")).toBeVisible();
     // The same content and controls as the item page.
     await expect(panel(page).locator(".actions button")).toHaveText(["不感兴趣", "看过了", "深挖"]);
@@ -194,7 +202,7 @@ test.describe("QA #17 at 1440 × 900", () => {
 
     // Typing in the inbox is typing: the arrow keys there do not move the selection.
     await openInbox(page);
-    await list(page).locator(".inbox-box").fill("two\nlines");
+    await page.locator(".inbox-box").fill("two\nlines");
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Escape");
@@ -362,13 +370,14 @@ test.describe("QA #17 at 1920 × 1080", () => {
     await signIn(page, "/item/it_worth");
     const l = await box(list(page));
     const p = await box(panel(page));
-    // Since web#285 the app has no widest width (QA #24's 1440 is gone): the rail and the list keep the left, and the
+    // Since web#285 the app has no widest width (QA #24's 1440 is gone) and no rail: the list keeps the left, and the
     // panel takes the rest of the screen, with what is read in the middle of it.
     const shell = await box(page.locator(".shell"));
     expect(Math.round(shell.width)).toBe(1920);
+    expect(Math.round(l.x)).toBe(0);
     expect(Math.round(l.width)).toBe(420);
     expect(Math.round(p.x + p.width)).toBe(1920);
-    expect(Math.round(p.width)).toBe(1920 - 212 - 420);
+    expect(Math.round(p.width)).toBe(1920 - 420);
     // The reading is 640 at most; from 1680 the narrow column stands beside it (240, one gap of 32 between them).
     const read = await box(panel(page).locator("section.read"));
     expect(read.width).toBeLessThanOrEqual(640);
@@ -388,20 +397,22 @@ test.describe("QA #17 at 1000 × 800", () => {
 
   test("QA #17: below 1024 px there is one column; an item of Today slides in over it from the right (web#285), and the other pages are as they were", async ({ page }) => {
     await signIn(page);
-    await expect(page.getByTestId("inbox-open")).toBeVisible();
+    await expect(saveControl(page)).toBeVisible();
     await expect(page.getByTestId("panel")).toHaveCount(0);
     await expect(page.getByTestId("split-list")).toHaveCount(0);
-    // One column, as before: the page is at most 860 px wide next to the rail.
+    // One column, as before: the page is at most 860 px wide. There is no rail beside it (web#285), so it stands in
+    // the middle of the screen.
     const today = await box(page.locator(".page.today"));
-    expect(Math.round(today.x)).toBe(212);
-    expect(Math.round(today.width)).toBe(1000 - 212);
+    expect(Math.round(today.width)).toBe(860);
+    expect(Math.round(today.x)).toBe((1000 - 860) / 2);
 
     await link(page, "it_worth").click();
     await expect(page).toHaveURL(/\/item\/it_worth$/);
     // Since web#285 the item is over Today, slid in from the right, and Today is still under it; "Close" leads back.
     const slide = page.getByTestId("slide");
     await expect(slide.locator(".item-title")).toContainText("租约与认领");
-    await expect(page.locator(".savebar")).toHaveCount(1);
+    await expect(page.locator(".page.today")).toHaveCount(1);
+    await expect(page.getByTestId("dock-plus")).toHaveCount(1);
     await expect(slide.locator("a.back")).toHaveText("关闭");
     await slide.locator("a.back").click();
     await expect(page).toHaveURL(/\/$/);
@@ -568,14 +579,14 @@ test.describe("QA #19: titles", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 
-  test("QA #19: a title the core made from a long first sentence ends with its ellipsis, in the list and on the item", async ({ page, isMobile }) => {
+  test("QA #19: a title the core made from a long first sentence ends with its ellipsis, in the list and on the item", async ({ page }) => {
     await signIn(page);
     const text = "Mixed language test 混合语言测试 — Please review the Q3 report 第三季度报告 before Friday 周五之前。";
     await openInbox(page);
     await page.locator(".inbox-box").fill(text);
     await page.getByTestId("inbox-save").click();
-    // A wide screen says the core's sentence; a phone names the text by its length, 83 characters, and shows none of it (web#283).
-    await expect(saidSentence(page)).toHaveText(isMobile ? "已存入：一段文字（83 字）" : "已存入。");
+    // The notice names the text by its length, 83 characters, and shows none of it (web#283 on a phone, every width since web#285).
+    await expect(saidSentence(page)).toHaveText("已存入：一段文字（83 字）");
     const saved = page.locator(".page.today li.today-row", { hasText: "Mixed language test" });
     await expect(saved.locator(".tcard-title")).toHaveText("Mixed language test 混合语言测试 — Please review the Q3 report 第三季度报告 before Friday…");
     await pressCard(page, saved.locator("a.tcard"));

@@ -5,20 +5,12 @@ import { looksSecret, notice, PHONE, renotice, said, say, useMedia, useVisualVie
 import { combine, HOLD_MS, imageLongEdge, PICKER_ACCEPT, saveFile, saveText, undoSaved, type Outcome } from "../save";
 import { iosDevice, platformOf } from "../install-entry";
 import { canManage, meta, sessionTurn } from "../session";
-import { createStore, useStore } from "../store";
+import { useStore } from "../store";
 
 /** How long the bottom row's "+" is held before the layer opens instead of the clipboard being read (web#335). */
 export const PLUS_HOLD_MS = 500;
 
 const ext = (type: string) => (type.split("/")[1] ?? "png").replace(/[^a-z0-9]/gi, "").slice(0, 5) || "png";
-
-/**
- * What was in the open box when the screen went from a phone's row to a wide screen's bar, or back (web#283). The two
- * are two components, the one taken away as the other is put up, and a phone turned on its side crosses that width:
- * without this, what was being typed would go with the one that is taken away. The next of the two to be there opens
- * with it. It belongs to one sign-in: after a sign-out it is nobody's and is dropped.
- */
-const carried = createStore<{ text: string; files: File[]; turn: number } | null>(null);
 
 /**
  * The web inbox: two controls at the foot of Today. The big one saves what is on the clipboard in one press;
@@ -34,10 +26,11 @@ const carried = createStore<{ text: string; files: File[]; turn: number } | null
  * quiet sentence with the way to the layer in it, and a save that failed is said at the top with "Try again", which
  * sends what was read once more, under the same key.
  *
- * `pair`: this one has the other of the two at the other width (the shell's "+" and the bar at the foot of a wide
- * screen's Today), and an open box goes over to it when the width changes. The page that only saves has no other.
+ * The row is one and the same at every width (web#285), so its "+" and the box it opened stay where they are in the
+ * page when a window is made narrower or wider, with what was being written in it: only the box's place on the
+ * screen changes (the layer at the top on a phone, beside the "+" otherwise).
  */
-export function Inbox({ dock = false, pair = dock }: { dock?: boolean; pair?: boolean }) {
+export function Inbox({ dock = false }: { dock?: boolean }) {
   const rules = useStore(meta)?.shared_rules;
   const phone = useMedia(PHONE);
   const [open, setOpen] = useState(false);
@@ -88,18 +81,22 @@ export function Inbox({ dock = false, pair = dock }: { dock?: boolean; pair?: bo
     }
   };
 
-  /** Opens the box. Only ever the result of the user's own press (B5): it takes the keyboard, nothing else does. */
-  const openBox = () => {
+  /** Puts the box where this width has it: beside the "+" (true), or the layer at the top on a phone (false). */
+  const placeBox = () => {
     const b = typer.current?.getBoundingClientRect();
-    if (b && !phone) {
+    if (b && !window.matchMedia(PHONE).matches) {
       const width = Math.min(420, window.innerWidth - 24);
       const left = Math.min(Math.max(12, b.left + b.width / 2 - width / 2), window.innerWidth - width - 12);
       setAnchor({ left, bottom: Math.round(window.innerHeight - b.top + 10), origin: Math.max(24, Math.min(width - 24, b.left + b.width / 2 - left)) });
-    } else {
-      setAnchor(null);
-      // The layer comes down where a notice stands: one said before it opened would lie over its head (web#280).
-      said.set(null);
+      return true;
     }
+    setAnchor(null);
+    return false;
+  };
+  /** Opens the box. Only ever the result of the user's own press (B5): it takes the keyboard, nothing else does. */
+  const openBox = () => {
+    // The layer comes down where a notice stands: one said before it opened would lie over its head (web#280).
+    if (!placeBox()) said.set(null);
     setOpen(true);
   };
   const closeBox = () => {
@@ -122,8 +119,6 @@ export function Inbox({ dock = false, pair = dock }: { dock?: boolean; pair?: bo
     abandonRead();
     openBox();
   };
-  // The width changed while the box was open with something in it: this one is taken away, and what was in the box
-  // is left for the other. Taken away for any other reason (the user went to another page, signed out) nothing is left.
   const inBox = useRef({ open, text, files });
   inBox.current = { open, text, files };
   useEffect(
@@ -133,21 +128,18 @@ export function Inbox({ dock = false, pair = dock }: { dock?: boolean; pair?: bo
       // And a read that still waits has nobody left to answer to: whatever it brings later, nothing is saved. This
       // one is taken away when the page signs out, and the next to press a "+" may be somebody else.
       readId.current++;
-      const now = inBox.current;
-      if (pair && now.open && (now.text || now.files.length) && window.matchMedia(PHONE).matches !== dock) carried.set({ text: now.text, files: now.files, turn: sessionTurn() });
     },
     [],
   );
-  // What the other left, whenever it is left (the other may be taken away after this one is put up): the box opens with it.
-  const left = useStore(carried);
+  // The window is made narrower or wider while the box is open: the row at the foot moves (a phone's foot, the middle
+  // of the screen's, the foot of the list's column), and the box is put where that width has it: the layer at the top
+  // on a phone, beside the "+" otherwise, measured anew. What is in it is not touched.
   useEffect(() => {
-    if (!left || !pair || window.matchMedia(PHONE).matches !== dock) return;
-    carried.set(null);
-    if (left.turn !== sessionTurn()) return;
-    setText(left.text);
-    setFiles(left.files);
-    openBox();
-  }, [left]);
+    if (!open) return;
+    const again = () => void placeBox();
+    window.addEventListener("resize", again);
+    return () => window.removeEventListener("resize", again);
+  }, [open]);
   /** Save, from the box: the user's own hand. What is in it is what is saved; a read still waiting is let go first. */
   const saveByHand = (confirmed = false) => {
     if (text.trim() || files.length) abandonRead();
@@ -439,6 +431,8 @@ export function Inbox({ dock = false, pair = dock }: { dock?: boolean; pair?: bo
           ref={typer}
           data-testid="dock-plus"
           aria-label={t("inbox.plus_name")}
+          // What a mouse resting on it is told: the same words, since nothing else on a wide screen says that holding it writes.
+          title={t("inbox.plus_name")}
           aria-busy={reading || (busy && !open)}
           disabled={busy}
           onClick={plus}

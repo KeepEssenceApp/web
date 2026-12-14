@@ -263,43 +263,79 @@ h1.install-saved { font-size: var(--ke-size-title); }
 :root[data-theme="dark"] .logo-on-dark { display: block; }
 
 /* ---------------------------------------------------------------- shell */
-.shell { display: grid; grid-template-columns: 212px minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; }
+/* One floating row at the foot of every page, at every width (web#283 on a phone, web#285 everywhere): the four
+   entries in a capsule, each with its word, and the round "+" beside it. 56 high and 12 clear of the bottom (and of
+   the home indicator, where there is one), whatever the screen's height. Each is laid over the page by itself: nothing
+   wraps the two, so the layer the "+" opens can stand above everything. Here it is as a phone has it, as wide as the
+   screen; where it stands on a wider screen is said below (761 px, 1024 px). No screen has a rail. */
+.shell { min-height: 100vh; min-height: 100dvh; }
 .nav {
-  position: sticky;
-  top: 0;
-  align-self: start;
-  height: 100vh;
-  height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 24px 12px;
-  border-right: 1px solid var(--ke-line);
-}
-.nav-logo { padding: 0 12px 22px; }
-.nav-entry {
-  position: relative;
+  position: fixed;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  left: calc(12px + env(safe-area-inset-left));
+  right: calc(12px + env(safe-area-inset-right) + var(--ke-dock-height) + 8px);
+  z-index: 30;
+  height: var(--ke-dock-height);
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 9px 12px 9px 14px;
+  padding: 0 8px;
+  border: 1px solid var(--ke-line);
+  border-radius: var(--ke-radius-control);
+  background: var(--ke-raised);
+  box-shadow: var(--ke-shadow);
+}
+.dock-plus {
+  position: fixed;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  right: calc(12px + env(safe-area-inset-right));
+  z-index: 30;
+  width: var(--ke-dock-height);
+  height: var(--ke-dock-height);
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ke-solid);
+  color: var(--ke-on-solid);
+  box-shadow: var(--ke-shadow);
+  cursor: pointer;
+  /* Held, it opens the layer (web#335): the system's own answer to a long press (a menu, a selection, the grey
+     flash of a tap) is not wanted on it. */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.dock-plus svg { display: block; }
+/* It waits (for the system's "Paste", for the core's answer): a gold ring around it, and the button at its full
+   strength. `button.` is needed: the rule that dims whatever is busy (`[aria-busy="true"]:is(button, …, .switch)`) weighs the same as a class and an attribute,
+   and stands later in this file. */
+button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-offset: 2px; opacity: 1; }
+/* A cell of the capsule: the icon over its word, 48 high to press. */
+.nav-entry {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--ke-field-height);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 2px;
   color: var(--ke-text-2);
+  font-size: var(--ke-size-caption);
+  line-height: var(--ke-lh-caption);
+  text-align: center;
 }
 .nav-entry:hover { color: var(--ke-text); }
-/* The selected entry: main text colour, a bolder label and one short gold line (no glow).
-   On the rail the line sits at the entry's left edge; on the bottom bar, above the icon. */
+/* The cell of the page that is open: its word bolder, and a short dark line above its icon. Not gold: gold is the
+   unread digest's dot. */
 .nav-entry[aria-current="page"] { color: var(--ke-text); font-weight: 600; }
-.nav-entry[aria-current="page"]::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: 3px;
-  height: 18px;
-  margin-top: -9px;
-  border-radius: var(--ke-radius-tag);
-  background: var(--ke-gold);
-}
+.nav-entry[aria-current="page"]::before { content: ""; position: absolute; left: 50%; top: 0; width: 16px; height: 2px; margin: 0 0 0 -8px; background: var(--ke-text); }
+.nav-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .nav-icon { position: relative; display: inline-flex; }
 .nav-glyph { display: inline-flex; }
 .nav-glyph svg { display: block; }
@@ -310,14 +346,12 @@ h1.install-saved { font-size: var(--ke-size-title); }
 .trouble-mark { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--ke-danger); color: var(--ke-on-solid); font: 600 11px/16px var(--ke-font); font-style: normal; }
 .trouble-mark-nav { position: absolute; top: -6px; right: -9px; }
 .trouble-mark-card { align-self: center; }
-/* The way in to Account: a quiet line at the foot of the rail, not an entry. */
+/* The way in to Account: a quiet line, not an entry. */
 .account-link { color: var(--ke-text-3); font-size: var(--ke-size-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account-link:hover, .account-link[aria-current="page"] { color: var(--ke-text); }
-.account-link-rail { margin-top: auto; padding: 9px 12px 0 14px; }
 .help-links { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--ke-size-secondary); }
 .help-links a { color: var(--ke-text-3); }
 .help-links a:hover { color: var(--ke-text); }
-.help-links-rail { padding: 6px 12px 0 14px; }
 .start-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px; max-width: 640px; }
 .start-steps li { display: flex; gap: 14px; align-items: flex-start; }
 .start-steps h3 { font-size: var(--ke-size-item); font-weight: 600; margin: 0; }
@@ -327,12 +361,22 @@ h1.install-saved { font-size: var(--ke-size-title); }
 .start-ways dt { font-weight: 600; margin-bottom: 4px; }
 .start-ways dd { margin: 0; }
 .feedback-page form, .feedback-page [role="status"] { max-width: 560px; }
-.today-foot, .foot-rows { display: none; }
+/* A device that has no settings keeps the way in to Account and the two quiet links at the foot of Today. */
+.today-foot { display: flex; padding-top: 8px; }
+.account-link-today { padding: 10px 0; max-width: 100%; }
+/* At the foot of the settings where they are one column (below 1024 px, web#283): the account, how to start, where
+   to say what is wrong; three rows to press in one frame, each 48 high. From 1024 the settings' list has them. */
+.foot-rows { display: flex; flex-direction: column; border: 1px solid var(--ke-line); border-radius: var(--ke-radius); background: var(--ke-card); overflow: hidden; }
+.foot-rows > a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--ke-field-height); padding: 0 16px; color: var(--ke-text); font-size: var(--ke-size-body); }
+.foot-rows > a + a { border-top: 1px solid var(--ke-line); }
+.foot-rows > a > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foot-rows > a::after { content: "›"; flex: none; color: var(--ke-text-3); }
 /* A long unbroken word (an address, a run of hashtags) breaks at the edge instead of pushing the page wider than the screen. */
 .main { min-width: 0; overflow-wrap: anywhere; }
-.page { max-width: 860px; padding: 28px 36px 80px; display: flex; flex-direction: column; gap: 22px; }
+/* The last thing on a page ends 24 above the row at the foot when the page is scrolled to its end. */
+.page { max-width: 860px; padding: 28px 36px calc(12px + var(--ke-dock-height) + 24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 22px; }
 .page.reading { max-width: 720px; }
-/* Today is at least as tall as the screen, so that the two ways to save sit at its foot even when there is little to read. */
+/* Today is at least as tall as the screen. */
 .page.today { min-height: calc(100vh - var(--strip-h, 0px)); min-height: calc(100dvh - var(--strip-h, 0px)); }
 
 /* Notifications stopped on this device: one thin strip at the top of the main column, above the page, on every page that
@@ -361,14 +405,14 @@ h1.install-saved { font-size: var(--ke-size-title); }
 
 .page-head { position: relative; display: flex; flex-direction: column; gap: 16px; }
 .page-title { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; }
-.page-head-today .page-title { min-height: 64px; align-items: flex-start; }
-
-/* The month, faint, in the top-right background of Today. The status bar lies over it. */
-.today-cal { position: absolute; top: 0; right: 0; opacity: 0.55; z-index: 0; padding: 4px; }
-.page-head-today .status-press, .page-head-today .status { position: relative; z-index: 1; }
-/* Today's search (web#247). The magnifier stands in the head's first line, left of the month: the title keeps the
-   left, the month its corner. The box is above the list and stays at the top of the screen while the list moves. */
-.today-search-open { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: -4px 130px 0 auto; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ke-text-2); cursor: pointer; }
+/* Today's head (web#282 on a phone; web#285 at every width): the title, then the search's icon and the calendar's,
+   each a round 44 px to press, side by side at the right. The calendar's drawing ends where the page's content does. */
+.page-head-today .page-title { min-height: var(--ke-control-height); align-items: center; gap: 0; }
+.today-cal-icon { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: var(--ke-control-height); height: var(--ke-control-height); margin-right: -10px; padding: 0; border-radius: 50%; color: var(--ke-text-2); }
+.today-cal-icon svg { display: block; }
+/* Today's search (web#247). The magnifier stands in the head's line, left of the calendar's icon. The box is above
+   the list and stays at the top of the screen while the list moves. */
+.today-search-open { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: var(--ke-control-height); height: var(--ke-control-height); margin: 0 0 0 auto; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ke-text-2); cursor: pointer; }
 .today-search-open svg, .today-search-clear svg { display: block; }
 .today-search-open[aria-expanded="true"] { background: var(--ke-quiet); color: var(--ke-text); }
 .today-search { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; margin: -6px 0; padding: 6px 0; background: var(--ke-bg); }
@@ -378,20 +422,12 @@ h1.install-saved { font-size: var(--ke-size-title); }
 .today-search input::-webkit-search-cancel-button, .today-search input::-webkit-search-decoration { -webkit-appearance: none; display: none; }
 .today-search-clear { position: absolute; right: 2px; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ke-text-2); cursor: pointer; }
 
-/* An item's own page: the way back on the left, the status bar on the right (a mark on a phone, one line on a wide screen). */
+/* An item's own page: the way back. */
 .item-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .item-top .back { margin-bottom: 0; flex: none; }
-.item-top .status-press, .item-top .status-narrow { min-width: 0; }
 
-/* ---------------------------------------------------------------- status bar */
-.status-press { display: block; color: inherit; }
-.status-wide { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid var(--ke-line); border-bottom: 1px solid var(--ke-line); }
-.status-cells { display: flex; flex-wrap: wrap; gap: 10px 36px; }
-.status-cell { display: flex; flex-direction: column; gap: 2px; font-size: var(--ke-size-secondary); min-width: 0; }
-.status-notes { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: var(--ke-size-secondary); }
-.status-narrow { font-size: var(--ke-size-secondary); color: var(--ke-text-2); min-height: 20px; text-align: right; }
-
-/* ---------------------------------------------------------------- the one line under Today's title, on a phone (web#282)
+/* ---------------------------------------------------------------- the one line under Today's title (web#282, web#285)
+   Only when there is something to say; with nothing to say it is not on the page and takes no height.
    A row that is pressed as a whole: the card's ground and line, at least as tall as a row you can press. The words
    that lead on follow the sentence on the line it ends on; when they do not fit there (`data-wrapped`, measured by
    the row itself), they go to the next line as a whole, at the right. */
@@ -402,9 +438,9 @@ h1.install-saved { font-size: var(--ke-size-title); }
 .today-why { margin: 0; padding: 0 var(--ke-space-1); color: var(--ke-text-3); font-size: var(--ke-size-secondary); line-height: var(--ke-lh-secondary); }
 
 /* ---------------------------------------------------------------- web inbox
-   Two controls at the foot of Today: a big one that saves what is on the clipboard, and a small
-   round one that opens the box to type or paste into (a bottom sheet on a phone, a popover beside the
-   button on a wide screen). The bar stays at the bottom, above the phone's own bar. */
+   The page that only saves has two controls at its foot: a big one that saves what is on the clipboard, and a small
+   round one that opens the box to type or paste into. Every other page has the "+" of the row at its foot. The box
+   is a layer at the top on a phone, a popover beside the button on a wider screen. */
 /* The section itself takes no place and makes no stacking context: the box that opens from it must be able to stand above the phone's bar. */
 .inbox { display: contents; }
 .inbox.over .savebar { outline: 2px dashed var(--ke-text); outline-offset: 4px; }
@@ -803,98 +839,12 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
 
 /* ---------------------------------------------------------------- phones: the bottom bar */
 @media (max-width: 760px) {
-  .shell { display: block; }
-  /* web#283: one floating row at the foot of every page. The four entries are in a capsule, each with its word; the
-     round "+" stands beside it. 56 high and 12 clear of the bottom (and of the home indicator, where there is one),
-     whatever the screen's height. Each is laid over the page by itself: nothing wraps the two, so the layer the "+"
-     opens can stand above everything. */
-  .nav {
-    position: fixed;
-    top: auto;
-    bottom: calc(12px + env(safe-area-inset-bottom));
-    left: calc(12px + env(safe-area-inset-left));
-    right: calc(12px + env(safe-area-inset-right) + var(--ke-dock-height) + 8px);
-    z-index: 30;
-    height: var(--ke-dock-height);
-    flex-direction: row;
-    align-items: center;
-    gap: 0;
-    padding: 0 8px;
-    border: 1px solid var(--ke-line);
-    border-radius: var(--ke-radius-control);
-    background: var(--ke-raised);
-    box-shadow: var(--ke-shadow);
-  }
-  .dock-plus {
-    position: fixed;
-    bottom: calc(12px + env(safe-area-inset-bottom));
-    right: calc(12px + env(safe-area-inset-right));
-    z-index: 30;
-    width: var(--ke-dock-height);
-    height: var(--ke-dock-height);
-    padding: 0;
-    display: grid;
-    place-items: center;
-    border: 0;
-    border-radius: 50%;
-    background: var(--ke-solid);
-    color: var(--ke-on-solid);
-    box-shadow: var(--ke-shadow);
-    cursor: pointer;
-    /* Held, it opens the layer (web#335): the system's own answer to a long press (a menu, a selection, the grey
-       flash of a tap) is not wanted on it. */
-    -webkit-touch-callout: none;
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-tap-highlight-color: transparent;
-    touch-action: manipulation;
-  }
-  .dock-plus svg { display: block; }
-  /* It waits (for the system's "Paste", for the core's answer): a gold ring around it, and the button at its full
-     strength. `button.` is needed: the rule that dims whatever is busy (`[aria-busy="true"]:is(button, …, .switch)`) weighs the same as a class and an attribute,
-     and stands later in this file. */
-  button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-offset: 2px; opacity: 1; }
-  .nav-logo, .account-link-rail, .help-links-rail { display: none; }
-  .today-foot { display: flex; padding-top: 8px; }
-  .account-link-today { padding: 10px 0; max-width: 100%; }
-  /* At the foot of the settings (web#283): the account, how to start, where to say what is wrong; three rows to press
-     in one frame, each 48 high. */
-  .foot-rows { display: flex; flex-direction: column; border: 1px solid var(--ke-line); border-radius: var(--ke-radius); background: var(--ke-card); overflow: hidden; }
-  .foot-rows > a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--ke-field-height); padding: 0 16px; color: var(--ke-text); font-size: var(--ke-size-body); }
-  .foot-rows > a + a { border-top: 1px solid var(--ke-line); }
-  .foot-rows > a > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .foot-rows > a::after { content: "›"; flex: none; color: var(--ke-text-3); }
-  /* A cell of the capsule: the icon over its word, 48 high to press. */
-  .nav-entry {
-    flex: 1;
-    min-width: 0;
-    min-height: var(--ke-field-height);
-    flex-direction: column;
-    justify-content: center;
-    gap: 2px;
-    padding: 0 2px;
-    font-size: var(--ke-size-caption);
-    line-height: var(--ke-lh-caption);
-    text-align: center;
-  }
-  /* The cell of the page that is open: its word bolder, and a short dark line above its icon. Not gold: gold is the
-     unread digest's dot. */
-  .nav-entry[aria-current="page"]::before { left: 50%; top: 0; width: 16px; height: 2px; margin: 0 0 0 -8px; border-radius: 0; background: var(--ke-text); }
-  .nav-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-  /* The last thing on a page ends 24 above the row when the page is scrolled to its end. */
   .page { padding: 18px 16px calc(12px + var(--ke-dock-height) + 24px + env(safe-area-inset-bottom)); gap: 18px; }
   /* The settings' tabs on a phone: each keeps room for its word in the weight the current page's tab has, so a tab is
      as wide on every page and none changes line when another page is opened (web#190). The copy of the word takes no
      height, is not drawn and is not read out. */
   .tabs a::after { content: attr(data-label); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
   .notify-strip { padding: 10px 16px; }
-  /* Today's head on a phone (web#282): the title, then the search's icon and the calendar's, each a round 44 px to
-     press, side by side at the right. The calendar's stands in the line (the month's dots it replaces lay behind the
-     head), and its drawing ends where the page's content does. */
-  .page-head-today .page-title { min-height: var(--ke-control-height); align-items: center; gap: 0; }
-  .today-search-open { width: var(--ke-control-height); height: var(--ke-control-height); margin: 0 0 0 auto; }
-  .today-cal-icon { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: var(--ke-control-height); height: var(--ke-control-height); margin-right: -10px; padding: 0; border-radius: 50%; opacity: 1; color: var(--ke-text-2); }
-  .today-cal-icon svg { display: block; }
   /* Today's blocks on a phone stand 16 apart, as the style sheet has block and block (the page's 18 is older than
      it), and the line about the last save has no margin of its own under it: with the page's gap it stood 34 above
      the list, which nobody meant (KE v2 用户体验, web#282 c7676437849). The title's line, the row under the title
@@ -1023,24 +973,32 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
 }
 
 /* ---------------------------------------------------------------- wide screens: a list, and beside it what is open
-   From 1024 px (web#285): the rail, then the list in a column of its own width (`--ke-list-width`: 420, 360 below
-   1180, 480 past 1920) against the rail, then the column that shows what is open, which takes the rest. What is read
+   From 1024 px (web#285): the list in a column of its own width (`--ke-list-width`: 420, 360 below
+   1180, 480 past 1920) against the screen's left edge, then the column that shows what is open, which takes the rest. What is read
    there is at most `--ke-read-width` (640) wide and stands in the middle of its column, however wide the screen is;
    from 1680 an item has a narrow column beside its reading, and the two stand in the middle together. One line
    separates list and column; each scrolls on its own. The page as a whole has no widest width.
    Below 1024 px none of this applies: one column. From 761 an item of Today slides in over it from the right;
    anything else that opens, and everything on a phone, is a page of its own. */
 @media (min-width: 1024px) {
-  :root { --rail-w: 212px; }
+  /* The row at the foot stands at the foot of the list's column, 12 clear of its edges, and is no wider than it. On
+     a page that has no list's column it stands in the same place. */
+  .nav { left: 12px; right: auto; width: calc(var(--ke-list-width) - 24px - var(--ke-dock-height) - 8px); }
+  .dock-plus { left: calc(var(--ke-list-width) - 12px - var(--ke-dock-height)); right: auto; }
+  /* A cell is as wide as its word needs and they share what is left: in a column of 360 four cells of one width
+     would cut "Daily digest", which is not shortened here (the word list: "Digest" is a phone's row only). */
+  .nav-entry { flex: 1 1 auto; }
+  .foot-rows { display: none; }
   .split { display: grid; grid-template-columns: var(--ke-list-width) minmax(0, 1fr); height: calc(100vh - var(--strip-h, 0px)); height: calc(100dvh - var(--strip-h, 0px)); }
   .split-list, .split-panel { min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
   .split-list { border-right: 1px solid var(--ke-line); }
-  .split-list > .page { max-width: none; padding: var(--ke-space-5) var(--ke-space-4) var(--ke-space-5); }
+  /* The list ends 24 above the row at its foot when it is scrolled to its end. */
+  .split-list > .page { max-width: none; margin-inline: 0; padding: var(--ke-space-5) var(--ke-space-4) calc(12px + var(--ke-dock-height) + 24px); }
   /* The column beside the list. `--read-w` is how wide what stands in it may be; `--read-pad` the room left at each
-     side, worked out from the screen (the column is the screen less the rail and the list), so that the foot of the
+     side, worked out from the screen (the column is the screen less the list), so that the foot of the
      column can reach both of its edges. */
   .split-panel { display: flex; flex-direction: column; }
-  .split-panel > .page, .split-said { --read-w: var(--ke-read-width); --read-pad: max(var(--ke-space-5), calc((100vw - var(--rail-w) - var(--ke-list-width) - var(--read-w)) / 2)); }
+  .split-panel > .page, .split-said { --read-w: var(--ke-read-width); --read-pad: max(var(--ke-space-5), calc((100vw - var(--ke-list-width) - var(--read-w)) / 2)); }
   .split-panel > .page { width: 100%; max-width: none; padding: var(--ke-space-6) var(--read-pad); }
   /* The item fills the column's height, so that its foot stands at the bottom of the column; any other page ends with its content. */
   .split-panel > .page.beside { flex: 1 0 auto; padding-bottom: 0; }
@@ -1089,12 +1047,10 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
   .panel-row .actions > .state { min-height: var(--ke-control-height); }
 
   /* What can be pressed is at least 28 px high on a desktop (web#285, measured by e2e/web-285-gates.spec.ts): the
-     links and small buttons that stand on a line of their own, in the two columns and on the rail. Where a line
-     must not grow (the status line above a list, the address of an item) the room is added around it and taken
-     back from its margin. A link inside a sentence keeps its line's height. */
+     links and small buttons that stand on a line of their own, in the two columns. Where a line must not grow (the
+     address of an item) the room is added around it and taken back from its margin. A link inside a sentence keeps
+     its line's height. */
   .split-panel .sources a, .split-panel .note p > a.link:only-child { display: inline-flex; align-items: center; min-height: 28px; }
-  .help-links-rail a { padding-block: 4px; margin-block: -4px; }
-  .status-press { padding-block: 4px; margin-block: -4px; }
   .split-panel a.link.break { display: inline-block; padding-block: 2px; margin-block: -2px; }
   :is(.split-list, .split-panel) button.link, .split-panel label.check { min-height: 28px; }
 
@@ -1138,6 +1094,22 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
 .panel-row .btn.plain:hover { text-decoration: underline; text-underline-offset: 3px; }
 .panel-row .actions { margin-left: auto; flex-wrap: nowrap; }
 
+/* Wider than a phone (web#285): a page that is not beside a list stands in the middle of the screen. Up to 1023 px
+   the row at the foot stands in the middle too, 420 wide; what stays at the foot of a page (an item's actions) stays
+   above it. From 1024 the row is at the foot of the list's column (above). */
+@media (min-width: 761px) {
+  .main > .page { margin-inline: auto; }
+  /* The quiet line at the foot of Today (a device with no settings): its three links stand on one line, a gap
+     between them, each at least 28 px to press. */
+  .today-foot { flex-wrap: wrap; align-items: center; gap: 0 var(--ke-space-4); }
+  .help-links-today a { display: inline-block; padding-block: 4px; }
+}
+@media (min-width: 761px) and (max-width: 1023px) {
+  .nav { left: calc(50% - 210px); right: auto; width: calc(420px - var(--ke-dock-height) - 8px); }
+  .dock-plus { left: calc(50% + 210px - var(--ke-dock-height)); right: auto; }
+  .shell { --nav-h: calc(var(--ke-dock-height) + 12px); }
+}
+
 /* ---------------------------------------------------------------- 761 to 1023 px: an item of Today slides in from the right
    One column (web#285). The item is over Today, min(560 px, 45 %) wide, against the right edge; Today stays under
    it where it stood. A press on what is left of Today closes it. Its foot is the column's: the row of buttons, which
@@ -1152,18 +1124,6 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
   .slide { animation: ke-fade 160ms ease-out; }
 }
 
-/* 1024 to 1099 px: the rail is narrow, each entry its picture with its word under it, so that the column beside the
-   list has room for its row of buttons on one line (with the rail at 212 the column is 452 and the row needs 417 in
-   Chinese, 458 in English). The rail goes when the bar at the foot of the list is there (web#283); until then this. */
-@media (min-width: 1024px) and (max-width: 1099px) {
-  :root { --rail-w: 72px; }
-  .shell { grid-template-columns: var(--rail-w) minmax(0, 1fr); }
-  .nav { padding: 24px 4px; align-items: stretch; }
-  .nav-logo { display: flex; justify-content: center; padding: 0 0 22px; }
-  .nav-entry { flex-direction: column; gap: 4px; padding: 8px 2px; font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); text-align: center; }
-  .account-link-rail, .help-links-rail { padding-inline: 4px; font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); text-align: center; }
-  .help-links-rail { flex-direction: column; align-items: center; gap: 4px; }
-}
 /* From 1680 px: the item in the column has a narrow column beside its reading (web#285).
    The article is a grid of two columns. Its rows are written out, since the foot has to be in a row that is known:
    forty for what is read, each as tall as what is in it (an empty one has no height, and there is no gap between
