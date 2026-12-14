@@ -8,6 +8,12 @@ day (2026-12-14, web#302) and taken back: iOS 27.0 does not add a shortcut that 
 signed file is kept beside this script as in-place-r8.2.signed.shortcut, and its builder is this script as
 it was at web `2cb46dc`; see ios/README.md. This build asks nothing when it is added.
 
+This build was in public/ios once, for one test window (2026-12-15, web#349, v1.57.0, about ten minutes
+on the site), and was taken back: on the 12 Pro (iOS 27.0) it was added, but its first run in the
+Shortcuts app did not end and nothing was connected (internal-qa#196 c7716419589). The signed file that
+was out is kept beside this script as in-place-r8.3.signed.shortcut, and the half of this script that
+writes latest.json is in web `26c3ff1`; see ios/README.md for how it goes out again.
+
 It is the personal piece of web `59b5d4f3` (r8.0, ios/build_inplace.py as it was at that commit), whole:
 what is looked at, what is saved, the requests, the one notification and every sentence of that piece,
 action for action. Four things are not that piece's, and nothing else is:

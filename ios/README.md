@@ -105,6 +105,23 @@ python3.11 ios/build_public.py --read <没签名的件>   # 读这份文件本�
   要再接一次（页面会再造一台只能存的设备）；旧名字的那个文件留在原处，里面那一把在设备列表里移除或 90 天不用才失效。
 - 件只说中文（和旧件一样）；分语言是另一张单。
 
+### 放出过一窗、又退回（2026-12-15，第五窗）
+
+- **放出过**：web#349（合并提交 `26c3ff1`，版本 v1.57.0）把 `public/ios` 换成 r8.3／`seq` 803／`"way": "connect"`。
+  v1.57.0 在线上 09:37–09:47（AEDT），之后 KE v2 cto 退回 v1.56.2（internal-qa#196 c7716250229、c7716494454）。
+  **v1.57.0 这个版本带着 r8.3，别再切它。**
+- **真机上看到的**（12 Pro，iOS 27.0，c7716419589）：从网站下载、按 `Add Shortcut`，什么都没问就进了库（523 个动作）。
+  在「快捷指令」里点它的播放钮，转圈 86 秒以上，没出许可框、没出报错、没说「接上了」；之后 iCloud 云盘「快捷指令」文件夹里
+  `KeepEssence-save-code-` 开头的文件还是 0 个。卡在哪一步，写这一段时还没查出来。
+- **退回的是什么**：整张 web#349（`git revert -m 1 26c3ff1`，提交 `132837d`）：`public/ios` 的两个文件、`tests/ios-latest.test.ts`、
+  `tests/approve-shortcut.test.ts`、CI 里核 `latest.json` 的那一行、这个脚本里写 `latest.json` 的那一半（`--latest`、`RELEASED`、
+  `NOTES`、`WAY`）。安装页认 `"way": "connect"` 的代码（`src/`，web#348）没有动：`latest.json` 说 `web`，它就走 r7.8 的那一套。
+- **留着的**：这个脚本照样造 r8.3、签名、自测；放出过的那一份签好的件在 `ios/in-place-r8.3.signed.shortcut`（57,227 字节，sha256
+  `f060bf1c6f28c4243b5465e36f7f72c8670f3b2fab58d54a3f186a1d37c7d11d`，和当时 `public/ios` 里的逐字节相同）。它不在 `public/` 下面，不随网页发出去。
+- **下一窗再放出**：件没改的话，`git revert 132837d` 把 web#349 整张带回来（`public/ios` 里的件就是上面那一份，核一下 SHA-256）；
+  把 `RELEASED` 改成那一天，再 `python3.11 ios/build_public.py --latest public/ios/latest.json`。
+  件改了的话先定新的版本名，`--sign public/ios` 重签，再写 `latest.json`。
+
 ## 放出过、当天收回的：在哪儿按就在哪儿存，人人同一份（r8.2，`in-place`，internal-qa#196）
 
 r8.2 是 `ios/build_public.py` 在 web `2cb46dc` 时造的件（`git show 2cb46dc:ios/build_public.py`；这个脚本现在造的是上一节的 r8.3）：
