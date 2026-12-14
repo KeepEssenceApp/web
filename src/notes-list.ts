@@ -72,9 +72,10 @@ export function groupNotes<T extends Pick<NoteSummary, "created_at">>(notes: rea
 /**
  * What the page says when there is no note. With entries in the queue it says only that there is no note yet: the line
  * above it leads to the queue, and nothing is promised about who writes what (the queue's own page says nobody has
- * read those ahead). With an empty queue it says how a note comes about.
+ * read those ahead). With an empty queue it says how a note comes about, in a desktop's word ("Click") from 1024 px.
  */
-export const emptyNotesKey = (queued: number): "notes.empty" | "notes.empty_start" => (queued > 0 ? "notes.empty" : "notes.empty_start");
+export const emptyNotesKey = (queued: number, wide = false): "notes.empty" | "notes.empty_start" | "notes.empty_start_desk" =>
+  queued > 0 ? "notes.empty" : wide ? "notes.empty_start_desk" : "notes.empty_start";
 
 /**
  * Whether the queue's page says nobody has read these ahead: true only while that holds for every entry (none has a

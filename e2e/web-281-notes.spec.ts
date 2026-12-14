@@ -157,6 +157,11 @@ test.describe("web#281: the notes' first screen on a phone", () => {
     await answerQueue(page, 0);
     await page.reload();
     await expect(page.getByTestId("notes-empty")).toHaveText("No notes yet. Tap “Deep dive” on any item, and the note shows up here once the assistant has written it.");
+    // From 1024 px the word is a desktop's; the rest of the sentence is the same.
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect(page.getByTestId("notes-empty")).toHaveText("No notes yet. Click “Deep dive” on any item, and the note shows up here once the assistant has written it.");
+    await page.setViewportSize({ width: 1023, height: 768 });
+    await expect(page.getByTestId("notes-empty")).toHaveText(/^No notes yet\. Tap /);
   });
 });
 

@@ -54,6 +54,9 @@ export function Inbox({ dock = false }: { dock?: boolean }) {
   const [over, setOver] = useState(false);
   /** An answer that has to stay where the user can read it and put it right: a refusal, an empty clipboard. */
   const [problem, setProblem] = useState<string | null>(null);
+  // The sentence about the clipboard (nothing on it, or not readable here) is not something the user did wrong: it is
+  // said in the colour of the box's other explanations, not in red.
+  const [plain, setPlain] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const typer = useRef<HTMLButtonElement>(null);
@@ -270,6 +273,7 @@ export function Inbox({ dock = false }: { dock?: boolean }) {
       // a confirmed part sent again would be saved a second time (web#49).
       setText(typed && !typed.ok ? body : "");
       setFiles(list.filter((_, i) => !chosen[i].ok));
+      setPlain(false);
       setProblem(all.sentence);
       if (!open) openBox();
     }
@@ -334,6 +338,7 @@ export function Inbox({ dock = false }: { dock?: boolean }) {
     if (!body && !pictures.length) {
       if (dock && inBox.current.open) {
         // Asked for in the box (a desktop): said in the box, where the way to write already is.
+        setPlain(true);
         setProblem(t(readable ? "inbox.clipboard_empty" : "inbox.clipboard_blocked"));
         box.current?.focus();
         return;
@@ -344,6 +349,7 @@ export function Inbox({ dock = false }: { dock?: boolean }) {
         noteId.current = notice({ text: t("saved.nothing"), actions: [{ id: "write", label: t("inbox.write"), run: openBoxByUser }] });
         return;
       }
+      setPlain(true);
       setProblem(t(readable ? "inbox.clipboard_empty" : "inbox.clipboard_blocked"));
       openBox();
       return;
@@ -585,7 +591,7 @@ export function Inbox({ dock = false }: { dock?: boolean }) {
                 </p>
               )}
             </div>
-            <p class={`inbox-result${problem ? " bad" : ""}`} role="status" aria-live="polite">
+            <p class={`inbox-result${busy || !problem ? "" : plain ? " quiet" : " bad"}`} role="status" aria-live="polite">
               {busy ? t("inbox.saving") : problem}
             </p>
             {asking ? (

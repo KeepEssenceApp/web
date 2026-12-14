@@ -333,6 +333,8 @@ test("1280 px: Save from clipboard asks before it saves what looks like a passwo
   await expect(page.locator(".said")).toHaveCount(0);
   await page.getByTestId("inbox-clipboard").click();
   await expect(page.locator(".inbox-result")).toHaveText("剪贴板里没有文字，也没有图片。");
+  // Not red: nothing was done wrong. The colour of the box's other explanations.
+  await expect(page.locator(".inbox-result")).toHaveClass("inbox-result quiet");
   await expect(page.locator(".said")).toHaveCount(0);
   await expect(page.getByTestId("inbox-sheet")).toBeVisible();
   await expect(page.locator(".inbox-box")).toBeFocused();

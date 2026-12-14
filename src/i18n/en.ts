@@ -303,6 +303,7 @@ export const en: Record<keyof typeof zh, string> = {
   "notes.list": "Notes · newest first",
   "notes.empty": "No notes yet.",
   "notes.empty_start": "No notes yet. Tap “Deep dive” on any item, and the note shows up here once the assistant has written it.",
+  "notes.empty_start_desk": "No notes yet. Click “Deep dive” on any item, and the note shows up here once the assistant has written it.",
   "notes.failed": "Your notes couldn’t be loaded this time. They’re all still saved.",
   "notes.retry": "Try again",
   "notes.count": "{n} note{s:n}",

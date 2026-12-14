@@ -301,6 +301,7 @@ export const zh = {
   "notes.list": "笔记 · 新的在前",
   "notes.empty": "还没有笔记。",
   "notes.empty_start": "还没有笔记。在任意一条里点「深挖」，助手写好后会出现在这里。",
+  "notes.empty_start_desk": "还没有笔记。在任意一条里点「深挖」，助手写好后会出现在这里。",
   "notes.failed": "这次没读出笔记。笔记都还在，不会丢。",
   "notes.retry": "再试一次",
   "notes.count": "{n} 篇",
