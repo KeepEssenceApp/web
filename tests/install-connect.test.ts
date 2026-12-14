@@ -153,7 +153,7 @@ describe("the install page for the shortcut that takes its save code by itself: 
     const stack = /<div class="row wrap">\s*\{link \? \(\s*<a class=\{btn\} href=\{link\} data-testid="install-main" data-way="icloud" onClick=\{onAdd\}>\{t\("install\.code_add"\)\}<\/a>\s*\) : \(\s*<Download cls=\{btn\} id="install-main" label=\{t\("install\.code_add"\)\} onPress=\{onAdd\} \/>\s*\)\}\s*<\/div>\s*\{added && !link && <p class="small" role="status" data-testid="install-code-file">\{t\("install\.connect_file"\)\}<\/p>\}\s*<p class="small" data-testid="install-connect-next">\{t\("install\.connect_next", \{ name: SHORTCUT_NAME \}\)\}<\/p>\s*\{added && <ConnectAsks \/>\}\s*<p class="small" data-testid="install-connect-again">\{t\("install\.connect_again"\)\}<\/p>\s*\{added && !link && <p class="small" data-testid="install-code-files-app">\{t\("install\.code_files_app", \{ name: SHORTCUT_NAME \}\)\}<\/p>\}\s*<\/div>/;
     expect(page).toMatch(stack);
     // The last of them, "it did not say that it is connected", with the button, is right under the steps.
-    expect(page).toMatch(/<Steps link=\{link\} added=\{added\} onAdd=\{add\} \/>\s*\{connect && <Reconnect lead=/);
+    expect(page).toMatch(/<Steps link=\{link\} added=\{added\} begun=\{added\} onAdd=\{add\} \/>\s*\{connect && <Reconnect lead=/);
     // The sentence about the file is this way's own: it ends at the system's "Add Shortcut", which the other one leaves out.
     expect(page.match(/install\.connect_file/g)).toHaveLength(1);
     expect(page.match(/install\.help_tap_only/g)).toHaveLength(1);
@@ -181,6 +181,20 @@ describe("the install page for the shortcut that takes its save code by itself: 
     expect(page).toMatch(/<Several id="install-late-several" \/>\s*\{\/\*.*?\*\/\}\s*\{!connect && <HaveIt \/>\}\s*<Help key="late" close=\{close\}>/);
     expect(entry).toContain('<h2 class="install-title">{t(late ? (connect ? "install.connect_late_title" : "install.late_title") : waits ? "install.wait_title" : "install.card_title")}</h2>');
     expect(entry).toContain("<Title late={isLate} waits={waits} connect={connect} />");
+  });
+
+  it("pressed in the late card's fold: the steps that come into view at that press begin as pressed ones, and those of a fold never do", () => {
+    // Both kinds of steps, the ones that paste and the ones that connect, begin by what they are told when first drawn.
+    expect(page.match(/const \[phase, setPhase\] = useState<Phase>\(begun \? "copied" : "idle"\);/g)).toHaveLength(2);
+    expect(page).not.toContain('useState<Phase>("idle")');
+    // Told so in one place: the steps in view, on the card the late one gives way to. Not in the late card's fold (a
+    // press there is to put the code on the clipboard again), nor in the fold of a phone that has it.
+    expect(page.match(/ begun=\{/g)).toHaveLength(1);
+    expect(page).toContain("<Steps link={link} added={added} begun={added} onAdd={add} />");
+    expect(page).toMatch(/<p class="small" data-testid="install-again">\{t\("install\.again"\)\}<\/p>\s*\{\/\*.*?\*\/\}\s*<Steps link=\{link\} small added=\{added\} onAdd=\{add\} \/>\s*<\/Help>/);
+    expect(page).toContain("<Steps link={link} small added={again} onAdd={add} />");
+    // That it was pressed is set before the press is told, which is what draws the card anew.
+    expect(page).toContain("const add = () => void window.setTimeout(() => { setAdded(true); setAgain(has); notePressed(); });");
   });
 
   it("the fold of a phone that has it is named by what brought its owner there", () => {
