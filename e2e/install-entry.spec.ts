@@ -1008,7 +1008,12 @@ test.describe("on an iPhone", () => {
   });
 
   test("a device with the read tier is not shown the device list: it has the card, and the entry on its own Account page", async ({ page, request }) => {
+    // The page that signs in is still of the manage tier, and it does ask for the devices (the line about the last save),
+    // a moment after the sign-in form has gone. That one is waited for here, answered, so that it cannot be sent while the
+    // count below is already running: everything counted is asked by a page of the read tier.
+    const first = page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/devices" && r.request().method() === "GET");
     await signIn(page);
+    expect((await first).status()).toBe(200);
     const res = await request.post("/__test/set-tier", { data: { tier: "read" }, headers: { Authorization: `Bearer ${await credentialOf(page)}` } });
     expect(res.ok()).toBe(true);
     let asked = 0;
