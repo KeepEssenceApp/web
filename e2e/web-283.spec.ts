@@ -1395,6 +1395,51 @@ test.describe("the + held for half a second (360 wide, a Galaxy S23's width)", (
     expect(await plus(page).evaluate((el) => getComputedStyle(el).userSelect)).toBe("none");
   });
 
+  // web#341 (a Galaxy S23, internal-qa#200 c7685863688): held for 750 ms or longer, the layer was open under the
+  // finger when the phone's own long press came (about 595 ms after the finger went down). It came on the layer, not
+  // on the "+": its menu was not stopped there, "写" of the layer's title was selected, and the keyboard went down.
+  // The browser of these cases makes no long press of a held touch (see web#338 above), so what is held is the cause:
+  // under the held finger is the layer; nothing of the layer but the box is selected; the long press's menu is not
+  // shown on it. The hold itself is a real phone's to say.
+  test("held on past the half second: the finger is on the layer that opened; nothing of it but the box is selected and the system's menu for a long press is not shown there; the box keeps the focus (web#341)", async ({ page, request }) => {
+    await start(page, request, { text: LINK });
+    const scrim = page.locator(".compose-scrim");
+    const title = sheet(page).locator("h2");
+    const box = sheet(page).locator("textarea");
+    const longPress = (l: Locator, pointerType: string) =>
+      l.evaluate((el, type) => el.dispatchEvent(new PointerEvent("contextmenu", { bubbles: true, cancelable: true, pointerType: type })), pointerType);
+    const on = await middle(plus(page));
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...on, id: 1 }] });
+    await expect(sheet(page)).toBeVisible();
+    // The finger has not moved, and what is under it now is the layer, not the "+".
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.className, on)).toBe("compose-scrim");
+    for (const part of [scrim, title, sheet(page).getByRole("button").first()]) expect(await part.evaluate((el) => getComputedStyle(el).userSelect)).toBe("none");
+    expect(await box.evaluate((el) => getComputedStyle(el).userSelect)).toBe("text");
+    // The long press of the finger that holds: no menu, whatever the browser says pressed, and wherever it falls.
+    expect(await longPress(scrim, "touch")).toBe(false);
+    expect(await scrim.evaluate((el) => el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })))).toBe(false);
+    expect(await longPress(box, "touch")).toBe(false);
+    await title.evaluate((el) => getSelection()!.selectAllChildren(el));
+    expect(await page.evaluate(() => String(getSelection()))).toBe("");
+    await expect(box).toBeFocused();
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+    await expect(box).toBeFocused();
+    await expect(sheet(page)).toBeVisible();
+    // The finger off, a long press on the layer still has no menu and selects no word of it; in the box it has the
+    // system's menu, which is how one pastes, and the mouse's other button keeps its own.
+    await page.waitForTimeout(450);
+    expect(await longPress(scrim, "touch")).toBe(false);
+    expect(await longPress(title, "touch")).toBe(false);
+    expect(await longPress(title, "pen")).toBe(false);
+    expect(await longPress(box, "touch")).toBe(true);
+    expect(await longPress(scrim, "mouse")).toBe(true);
+    await box.fill("一二三");
+    await box.evaluate((el: HTMLTextAreaElement) => el.select());
+    expect(await box.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe("一二三");
+  });
+
   test("held while a read still waits: that read is let go, and what it brings later is not saved", async ({ page, request }) => {
     await start(page, request, { text: LINK, pending: true });
     let saves = 0;

@@ -464,7 +464,24 @@ export function Inbox({ dock = false }: { dock?: boolean }) {
         </div>
       )}
       {open && (
-        <div class="compose-scrim" onClick={() => !ofTheHold() && closeBox()}>
+        <div
+          class="compose-scrim"
+          onClick={() => !ofTheHold() && closeBox()}
+          onContextMenu={
+            phone
+              ? (ev) => {
+                  // The finger that held the "+" is on this layer from the moment it opens, and the phone's own long
+                  // press comes a tenth of a second later, here and not on the "+" (web#341). Its menu is not shown:
+                  // not for that finger wherever it is, and not for a long press on anything but the box, where the
+                  // menu is how one pastes. The mouse's other button keeps its menu.
+                  const ofTheFinger = hold.current.lifted === Infinity;
+                  const inBoxItself = ev.target instanceof Element && !!ev.target.closest("textarea, input");
+                  const mouse = "pointerType" in ev && ev.pointerType === "mouse";
+                  if (ofTheFinger || (!mouse && !inBoxItself)) ev.preventDefault();
+                }
+              : undefined
+          }
+        >
           <div
             class="compose toplayer"
             role="dialog"

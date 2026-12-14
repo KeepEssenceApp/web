@@ -406,6 +406,26 @@ describe("the notice", () => {
     for (const line of outside) expect(line).not.toMatch(/user-select|touch-callout/);
   });
 
+  // web#341: the layer to write in opens under the finger that holds the "+", and the phone's long press comes on it.
+  // As above, the prefixed lines are an iPhone's and are held from the style sheet as written.
+  it("on a phone a long press selects nothing of the layer to write in but what is in its box; wider, the layer is as it was", () => {
+    const css = read("src/styles/app.css");
+    const from = css.indexOf("\n@media (max-width: 760px) {\n");
+    const to = css.indexOf("\n}\n", from);
+    expect(from).toBeGreaterThan(0);
+    const phone = css.slice(from, to).split("\n");
+    const lines = (start: string) => {
+      const rules = phone.filter((line) => line.startsWith(start));
+      expect(rules.length).toBe(1);
+      return rules[0].slice(rules[0].indexOf("{") + 1, rules[0].lastIndexOf("}")).split(";").map((l) => l.trim());
+    };
+    for (const line of ["-webkit-touch-callout: none", "-webkit-user-select: none", "user-select: none"]) expect(lines("  .compose-scrim {")).toContain(line);
+    for (const line of ["-webkit-touch-callout: default", "-webkit-user-select: text", "user-select: text"]) expect(lines("  .compose-scrim textarea {")).toContain(line);
+    const outside = (css.slice(0, from) + css.slice(to)).split("\n").filter((line) => /(^|[\s,])\.compose(-scrim)?\b[^{]*\{/.test(line));
+    expect(outside.length).toBeGreaterThan(0);
+    for (const line of outside) expect(line).not.toMatch(/user-select|touch-callout/);
+  });
+
   it("taken away by hand it is gone at once, with its clock; the one that came after it is not taken with it", () => {
     const first = lib.notice({ text: "已存入：一张图片", actions: [{ id: "undo", label: "撤销", run: () => undefined }] });
     vi.advanceTimersByTime(3000);

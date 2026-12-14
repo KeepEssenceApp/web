@@ -886,6 +886,12 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
   .toplayer .sheet-head .btn { min-height: var(--ke-control-height); padding-inline: 8px; margin-right: -8px; border-color: transparent; background: none; color: var(--ke-text); font-weight: 600; }
   /* The box stands in the layer itself, with no grey group around it. */
   .toplayer .compose-box { padding: 0; background: none; }
+  /* The layer opens under the finger that holds the "+" (web#335), and the phone's own long press comes a tenth of a
+     second after it: with the finger on this layer by then, a word of the layer's title was selected, the box lost
+     the keyboard, and the browser took the finger from the page (`pointercancel`; web#341, a Galaxy S23, the same
+     as web#338). Nothing of the layer is selected by a long press but what is in the box. */
+  .compose-scrim { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .compose-scrim textarea { -webkit-touch-callout: default; -webkit-user-select: text; user-select: text; }
   .toplayer .inbox-result:empty { display: none; }
   /* What is not typed into (a confirmation, details, a choice): a card that comes up from the bottom, clear of the
      screen's edges, its handle on top and its title in the middle. */
