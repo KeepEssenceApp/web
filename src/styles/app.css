@@ -841,6 +841,13 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
     color: var(--ke-on-solid);
     box-shadow: var(--ke-shadow);
     cursor: pointer;
+    /* Held, it opens the layer (web#335): the system's own answer to a long press (a menu, a selection, the grey
+       flash of a tap) is not wanted on it. */
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
   }
   .dock-plus svg { display: block; }
   /* It waits (for the system's "Paste", for the core's answer): a gold ring around it, and the button at its full

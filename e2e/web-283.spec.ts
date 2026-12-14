@@ -119,7 +119,7 @@ test.describe("the row on the smallest screen (360 × 600)", () => {
     expect((600 - nav.y) / 600).toBeLessThanOrEqual(0.114);
     // Each cell is at least 44 high to press, and the "+" has a name.
     for (const cell of await page.locator("nav.nav .nav-entry").all()) expect(await high(cell)).toBeGreaterThanOrEqual(44);
-    await expect(plus(page)).toHaveAccessibleName("从剪贴板存入");
+    await expect(plus(page)).toHaveAccessibleName("从剪贴板存入。想自己写，按住。");
     // The page itself is no wider than the screen.
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   });
@@ -227,7 +227,7 @@ test.describe("the row on the smallest screen (360 × 600)", () => {
       await start(page, request);
       await expect(page.locator("nav.nav .nav-entry")).toHaveText(["Today", "Digest", "Notes", "Settings"]);
       for (const word of await page.locator("nav.nav .nav-text").all()) expect(await word.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-      await expect(plus(page)).toHaveAccessibleName("Save from clipboard");
+      await expect(plus(page)).toHaveAccessibleName("Save from clipboard. To write your own, press and hold.");
     });
   });
 });
@@ -371,7 +371,7 @@ test.describe("in English", () => {
     await expect(said(page).locator("> span").first()).toHaveText("Saved: link mp.example.org");
     await expect(said(page).locator(".said-act")).toHaveText(["Undo", "Write something"]);
     await undo(page).click();
-    await expect(said(page)).toHaveText("Undone. It’s deleted, and nothing had read it yet.");
+    await expect(said(page).locator("> span").first()).toHaveText("Undone. It’s deleted, and nothing had read it yet.");
     await onBoard(page, { text: "twelve chars" });
     await saveByPlus(page);
     await expect(said(page).locator("> span").first()).toHaveText("Saved: text (12 characters)");
@@ -393,8 +393,9 @@ test("Undo within ten seconds: the item is deleted at the core, its card goes at
   const deleted = page.waitForRequest(isDelete);
   await undo(page).click();
   expect(new URL((await deleted).url()).pathname).toBe(`/v1/items/${id}`);
-  await expect(said(page)).toHaveText("已撤销，这一条删掉了，还没被读过。");
-  await expect(said(page).locator(".said-act")).toHaveCount(0);
+  await expect(said(page).locator("> span").first()).toHaveText("已撤销，这一条删掉了，还没被读过。");
+  // The way to write is on this sentence too (web#335), and nothing else is.
+  await expect(said(page).locator(".said-act")).toHaveText(["写一段"]);
   await expect(page.locator(`[data-item="${id}"]`)).toHaveCount(0);
   expect(await coreHas(page, id)).toBe(false);
 });
@@ -407,7 +408,7 @@ test("Undo after ten seconds deletes all the same, and the sentence says it may 
   await page.clock.fastForward(10500);
   await expect(undo(page)).toBeVisible();
   await undo(page).click();
-  await expect(said(page)).toHaveText("已撤销，这一条删掉了。它存进来超过 10 秒，可能已经被读过。");
+  await expect(said(page).locator("> span").first()).toHaveText("已撤销，这一条删掉了。它存进来超过 10 秒，可能已经被读过。");
   expect(await coreHas(page, id)).toBe(false);
 });
 
@@ -424,7 +425,7 @@ test("the ten seconds run to the delete's answer: pressed in time and answered l
     await route.fallback();
   });
   await undo(page).click();
-  await expect(said(page)).toHaveText("已撤销，这一条删掉了。它存进来超过 10 秒，可能已经被读过。");
+  await expect(said(page).locator("> span").first()).toHaveText("已撤销，这一条删掉了。它存进来超过 10 秒，可能已经被读过。");
   expect(await coreHas(page, id)).toBe(false);
 });
 
@@ -442,7 +443,7 @@ test("the ten seconds are counted from before the save left, not from its notice
   await undo(page).focus();
   await page.clock.fastForward(5000);
   await undo(page).click();
-  await expect(said(page)).toHaveText("已撤销，这一条删掉了。它存进来超过 10 秒，可能已经被读过。");
+  await expect(said(page).locator("> span").first()).toHaveText("已撤销，这一条删掉了。它存进来超过 10 秒，可能已经被读过。");
   expect(await coreHas(page, id)).toBe(false);
 });
 
@@ -453,7 +454,7 @@ test("pressed at eight and a half seconds and answered at once is still the firs
   await undo(page).focus();
   await page.clock.fastForward(8500);
   await undo(page).click();
-  await expect(said(page)).toHaveText("已撤销，这一条删掉了，还没被读过。");
+  await expect(said(page).locator("> span").first()).toHaveText("已撤销，这一条删掉了，还没被读过。");
 });
 
 test("an undo that did not go through says the item is still there and keeps Undo; pressed again it deletes", async ({ page, request }) => {
@@ -467,7 +468,7 @@ test("an undo that did not go through says the item is still there and keeps Und
   expect(await coreHas(page, id)).toBe(true);
   await expect(page.locator(`[data-item="${id}"]`)).toBeVisible();
   await undo(page).click();
-  await expect(said(page)).toHaveText("已撤销，这一条删掉了，还没被读过。");
+  await expect(said(page).locator("> span").first()).toHaveText("已撤销，这一条删掉了，还没被读过。");
   expect(await coreHas(page, id)).toBe(false);
 });
 
@@ -478,7 +479,7 @@ test("a delete answered 404 is an undo that went through: the item is gone, whic
     route.request().method() === "DELETE" ? route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: { code: "not_found", message: "" } }) }) : route.fallback(),
   );
   await undo(page).click();
-  await expect(said(page)).toHaveText("已撤销，这一条删掉了，还没被读过。");
+  await expect(said(page).locator("> span").first()).toHaveText("已撤销，这一条删掉了，还没被读过。");
   await expect(page.locator(`[data-item="${id}"]`)).toHaveCount(0);
 });
 
@@ -641,7 +642,7 @@ test.describe("a notice is taken away by hand (360 wide, a Galaxy S23's width)",
     await page.touchscreen.tap(beside.x, beside.y);
     await gone(page);
     release();
-    await expect(said(page)).toHaveText("已撤销，这一条删掉了，还没被读过。");
+    await expect(said(page).locator("> span").first()).toHaveText("已撤销，这一条删掉了，还没被读过。");
     expect(await coreHas(page, id)).toBe(false);
     // A notice with nothing to press: a tap on it takes it away too.
     await settled(page);
@@ -1160,17 +1161,16 @@ const START_WAY = (page: Page, n: number) => page.getByTestId("start").locator("
 test("Getting started's first step speaks of the + on a phone, and of the two buttons on a wide screen", async ({ page, request }) => {
   await start(page, request);
   await page.goto("/start");
-  await expect(START_STEP(page)).toHaveText("复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，点「+」后选「写一段」；在那里点「选择文件」，还能加入图片、PDF 和文本文件。");
+  await expect(START_STEP(page)).toHaveText("复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，按住「+」。");
   // The same page made wide: the bar with its two buttons is what is there, and the sentence is the one it had.
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(START_STEP(page)).toContainText("点「今天」底部的「从剪贴板存入」");
   await expect(START_STEP(page)).not.toContainText("「+」");
-  // Back at a phone's width, the words in quotes are the buttons' own: with nothing to save, the + offers "写一段",
-  // and the layer that opens has "选择文件", which asks the system for files.
+  // Back at a phone's width, what the sentence says is so: the + held opens the layer (web#335), and "选择文件" in
+  // it asks the system for files.
   await page.setViewportSize({ width: 390, height: 844 });
-  await plus(page).click();
-  await expect(write(page)).toHaveText("写一段");
-  await write(page).click();
+  await holdPlus(page);
+  await expect(sheet(page)).toBeVisible();
   await expect(sheet(page).getByTestId("inbox-pick")).toHaveText("选择文件");
   const asked = page.waitForEvent("filechooser");
   await sheet(page).getByTestId("inbox-pick").click();
@@ -1192,7 +1192,7 @@ test("on an account that has saved nothing, Today shows that step with the same 
   await board(page);
   await signIn(page);
   await expect(page.getByTestId("start")).toBeVisible();
-  await expect(START_STEP(page)).toHaveText("复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，点「+」后选「写一段」；在那里点「选择文件」，还能加入图片、PDF 和文本文件。");
+  await expect(START_STEP(page)).toHaveText("复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，按住「+」。");
 });
 
 test.describe("in English", () => {
@@ -1200,18 +1200,149 @@ test.describe("in English", () => {
   test("Getting started's first step on a phone", async ({ page, request }) => {
     await start(page, request);
     await page.goto("/start");
-    await expect(START_STEP(page)).toHaveText("Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, tap “+” and choose “Write something”; “Choose files” there adds images, PDFs and text files.");
+    await expect(START_STEP(page)).toHaveText("Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, press and hold “+”.");
     await expect(START_WAY(page, 0)).toHaveText("The “+” at the bottom right of every page. On a computer, the two buttons at the bottom of Today.");
     await expect(START_WAY(page, 2)).toHaveText("For now, open keepessence.app in Safari and tap “+” at the bottom right. The iPhone app with its Share menu entry is not available for download yet.");
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect(START_WAY(page, 0)).toHaveText("The two buttons at the bottom of Today. On a phone, the “+” at the bottom right of every page.");
     await expect(START_WAY(page, 2)).toHaveText("For now, open keepessence.app in Safari and tap “+” at the bottom right. The iPhone app with its Share menu entry is not available for download yet.");
-    // The words in quotes are the buttons' own.
+    // What the sentence says is so: the + held opens the layer.
     await page.setViewportSize({ width: 390, height: 844 });
-    await plus(page).click();
-    await expect(write(page)).toHaveText("Write something");
-    await write(page).click();
+    await holdPlus(page);
+    await expect(sheet(page).locator("h2")).toHaveText("Write something");
     await expect(sheet(page).getByTestId("inbox-pick")).toHaveText("Choose files");
+  });
+});
+
+// ---------------------------------------------------------------- the + held (web#335)
+// On a phone something is nearly always on the clipboard, and whoever pressed the "+" to write had that saved first
+// (a Galaxy S23, web#318 c7683449468). Held for half a second the "+" opens the layer and reads nothing; a press is
+// as it was. The four lines these hold are 用户体验's (web#318 c7683488356).
+
+/** A finger put on the "+" and kept there, through the browser's touch input; lifted after `ms`. */
+async function holdPlus(page: Page, ms = 700) {
+  await finger(page, await middle(plus(page)), 0, 0, ms);
+}
+const cards = (page: Page) => page.locator(".page.today li.today-row");
+
+test.describe("the + held for half a second (360 wide, a Galaxy S23's width)", () => {
+  test.use({ viewport: { width: 360, height: 780 } });
+
+  test("with something on the clipboard: the layer opens with the box focused; the clipboard is not read, nothing is saved, nothing is said, and letting go is not a press as well", async ({ page, request }) => {
+    await start(page, request, { text: LINK });
+    const before = await cards(page).count();
+    let saves = 0;
+    page.on("request", (r) => void (isSave(r) && saves++));
+    const on = await middle(plus(page));
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...on, id: 1 }] });
+    // Not before the half second is over.
+    await page.waitForTimeout(300);
+    await expect(sheet(page)).toHaveCount(0);
+    // The finger still down: the layer is there, which is how the user knows to let go.
+    await expect(sheet(page)).toBeVisible();
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+    await expect(sheet(page).locator("textarea")).toBeFocused();
+    // Long enough for a press to have been read, saved and said.
+    await page.waitForTimeout(500);
+    expect(await reads(page)).toMatchObject({ reads: 0, readTexts: 0 });
+    expect(saves).toBe(0);
+    await expect(said(page)).toHaveCount(0);
+    await expect(sheet(page)).toBeVisible();
+    await expect(sheet(page).locator("textarea")).toHaveValue("");
+    await expect(cards(page)).toHaveCount(before);
+  });
+
+  test("a press is as it was: what is on the clipboard is saved, also right after a hold", async ({ page, request }) => {
+    await start(page, request, { text: LINK });
+    const answered = page.waitForResponse((r) => isSave(r.request()));
+    const on = await middle(plus(page));
+    await page.touchscreen.tap(on.x, on.y);
+    await answered;
+    await expect(said(page).locator("> span").first()).toHaveText("已存入：链接 mp.example.org");
+    await expect(sheet(page)).toHaveCount(0);
+    // Held, shut, pressed: the press after a hold is a press.
+    await holdPlus(page);
+    await expect(sheet(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet(page)).toHaveCount(0);
+    await onBoard(page, { text: TEXT });
+    const second = page.waitForResponse((r) => isSave(r.request()));
+    await page.touchscreen.tap(on.x, on.y);
+    await second;
+    await expect(said(page).locator("> span").first()).toHaveText(`已存入：一段文字（${TEXT.length} 字）`);
+  });
+
+  test("a finger down for less than half a second is a press; one that slides off the + is neither", async ({ page, request }) => {
+    await start(page, request, { text: LINK });
+    const on = await middle(plus(page));
+    const answered = page.waitForResponse((r) => isSave(r.request()));
+    await finger(page, on, 0, 0, 250);
+    await answered;
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(said(page).locator("> span").first()).toHaveText("已存入：链接 mp.example.org");
+    const readsBefore = (await reads(page)).reads;
+    await finger(page, on, -80, 0, 700);
+    await page.waitForTimeout(300);
+    await expect(sheet(page)).toHaveCount(0);
+    expect((await reads(page)).reads).toBe(readsBefore);
+  });
+
+  test("held, the system's own long-press menu is not shown and nothing is selected; what the system makes of a long press opens the layer too, and reads nothing", async ({ page, request }) => {
+    await start(page, request, { text: LINK });
+    // What a long press, a screen reader's long press or the menu key gives the page.
+    const shown = await plus(page).evaluate((el) => el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    expect(shown).toBe(false);
+    await expect(sheet(page)).toBeVisible();
+    await expect(sheet(page).locator("textarea")).toBeFocused();
+    expect(await reads(page)).toMatchObject({ reads: 0, readTexts: 0 });
+    expect(await page.evaluate(() => String(getSelection()))).toBe("");
+    expect(await plus(page).evaluate((el) => getComputedStyle(el).userSelect)).toBe("none");
+  });
+
+  test("held while a read still waits: that read is let go, and what it brings later is not saved", async ({ page, request }) => {
+    await start(page, request, { text: LINK, pending: true });
+    let saves = 0;
+    page.on("request", (r) => void (isSave(r) && saves++));
+    await plus(page).click();
+    await expect(plus(page)).toHaveAttribute("aria-busy", "true");
+    await holdPlus(page);
+    await expect(sheet(page)).toBeVisible();
+    await page.evaluate(() => (window as unknown as { __board: { release?: () => void } }).__board.release?.());
+    await page.waitForTimeout(400);
+    expect(saves).toBe(0);
+    await expect(sheet(page).locator("textarea")).toHaveValue("");
+  });
+
+  test("after Undo the sentence has Write something: pressed, the layer opens and the item that press made is not in the list", async ({ page, request }) => {
+    await start(page, request, { text: LINK });
+    const before = await cards(page).count();
+    const id = await saveByPlus(page);
+    await expect(page.locator(`[data-item="${id}"]`)).toBeVisible();
+    await undo(page).click();
+    await expect(said(page).locator("> span").first()).toHaveText("已撤销，这一条删掉了，还没被读过。");
+    await expect(said(page).locator(".said-act")).toHaveText(["写一段"]);
+    await settled(page);
+    const onWrite = await middle(write(page));
+    await page.touchscreen.tap(onWrite.x, onWrite.y);
+    await expect(sheet(page)).toBeVisible();
+    await expect(sheet(page).locator("textarea")).toBeFocused();
+    await expect(page.locator(`[data-item="${id}"]`)).toHaveCount(0);
+    await expect(cards(page)).toHaveCount(before);
+    expect(await coreHas(page, id)).toBe(false);
+    expect((await reads(page)).reads).toBe(1);
+  });
+
+  test("the same after an undo past ten seconds", async ({ page, request }) => {
+    await page.clock.install();
+    await start(page, request, { text: LINK });
+    await saveByPlus(page);
+    await undo(page).focus();
+    await page.clock.fastForward(10500);
+    await undo(page).click();
+    await expect(said(page).locator("> span").first()).toHaveText("已撤销，这一条删掉了。它存进来超过 10 秒，可能已经被读过。");
+    await expect(said(page).locator(".said-act")).toHaveText(["写一段"]);
   });
 });
 

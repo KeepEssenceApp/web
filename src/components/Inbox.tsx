@@ -7,6 +7,9 @@ import { iosDevice, platformOf } from "../install-entry";
 import { canManage, meta, sessionTurn } from "../session";
 import { createStore, useStore } from "../store";
 
+/** How long the bottom row's "+" is held before the layer opens instead of the clipboard being read (web#335). */
+export const PLUS_HOLD_MS = 500;
+
 const ext = (type: string) => (type.split("/")[1] ?? "png").replace(/[^a-z0-9]/gi, "").slice(0, 5) || "png";
 
 /**
@@ -26,7 +29,8 @@ const carried = createStore<{ text: string; files: File[]; turn: number } | null
  * `dock` (a phone's bottom row, web#283): one round "+" beside the four entries, on every page. It saves what is on
  * the clipboard and says at the top what it read, never the words themselves: a link by its host, a text by its length,
  * a picture as a picture. With it, "Undo" (the items this press made are deleted; one that was there before never is)
- * and "Write something", which opens the layer. Nothing is opened unasked: an empty or unreadable clipboard is one
+ * and "Write something", which opens the layer. Held for half a second it opens the layer and reads nothing
+ * (web#335). Nothing is opened unasked: an empty or unreadable clipboard is one
  * quiet sentence with the way to the layer in it, and a save that failed is said at the top with "Try again", which
  * sends what was read once more, under the same key.
  *
@@ -163,8 +167,10 @@ export function Inbox({ dock = false, pair = dock }: { dock?: boolean; pair?: bo
     renotice(noteId.current, { actions: said.get()?.actions?.map((a) => (a.id === "undo" ? { ...a, busy: true } : a)) });
     const gone = await undoSaved(ids);
     if (sessionTurn() !== turn) return;
+    // Undone, the way to write is still there (web#335): whoever pressed the "+" to write, and undid what it saved
+    // instead, does not have to press it again and have the clipboard saved a second time.
     noteId.current = gone
-      ? notice({ text: t(performance.now() - since < HOLD_MS ? "undo.fresh" : "undo.late") })
+      ? notice({ text: t(performance.now() - since < HOLD_MS ? "undo.fresh" : "undo.late"), actions: [{ id: "write", label: t("saved.write"), run: openBoxByUser }] })
       : notice({ text: t("undo.failed"), bad: true, actions: [again] });
   };
   /** What a save from the bottom row came to, said at the top: what it was, and what can be done next. */
@@ -331,8 +337,79 @@ export function Inbox({ dock = false, pair = dock }: { dock?: boolean; pair?: bo
     }
     await send(body, pictures, false, "clipboard");
   }
+  /**
+   * The "+" held for half a second opens the layer and reads nothing (web#335): a phone's clipboard nearly always has
+   * something on it, and a press would save that first, before a word is written. A press is as it was. The same by
+   * what the system makes of a long press (`contextmenu`: Android's own long press, a screen reader's, the menu key,
+   * the mouse's other button), which is the way for whoever cannot hold a finger still for half a second; the
+   * system's own menu is not shown for it.
+   */
+  const hold = useRef({ timer: 0, x: 0, y: 0, lifted: -Infinity });
+  const endHold = () => clearTimeout(hold.current.timer);
+  /**
+   * The finger that held comes off, wherever it is by then. The browser may make a press of that: on the "+", or on
+   * what lies behind the layer that has just opened under the finger, which would shut it. Neither is one; the hold
+   * was the whole of it. What comes within a moment of the lift is that press, and is left alone.
+   */
+  const lifted = () => {
+    hold.current.lifted = performance.now();
+    document.removeEventListener("pointerup", lifted, true);
+    document.removeEventListener("pointercancel", lifted, true);
+  };
+  const ofTheHold = () => {
+    if (performance.now() - hold.current.lifted >= 400) return false;
+    // There is one such press at most: the next is the user's own.
+    hold.current.lifted = -Infinity;
+    // That press would take the focus to what it fell on. It stays in the box.
+    box.current?.focus();
+    return true;
+  };
+  useEffect(
+    () => () => {
+      endHold();
+      document.removeEventListener("pointerup", lifted, true);
+      document.removeEventListener("pointercancel", lifted, true);
+    },
+    [],
+  );
+  const heldOpen = (down: boolean) => {
+    endHold();
+    if (down) {
+      // Until it is known when the finger comes off, anything is of the hold.
+      hold.current.lifted = Infinity;
+      document.addEventListener("pointerup", lifted, true);
+      document.addEventListener("pointercancel", lifted, true);
+    }
+    if (!inBox.current.open) openBoxByUser();
+  };
+  const down = useRef(false);
+  const holdDown = (ev: PointerEvent) => {
+    endHold();
+    hold.current = { ...hold.current, timer: 0, x: ev.clientX, y: ev.clientY };
+    down.current = true;
+    if (ev.button !== 0 || !ev.isPrimary) return;
+    hold.current.timer = window.setTimeout(() => heldOpen(true), PLUS_HOLD_MS);
+  };
+  const holdUp = () => {
+    endHold();
+    down.current = false;
+  };
+  /** A finger that slides away is not holding the "+". */
+  const holdMove = (ev: PointerEvent) => {
+    if (Math.hypot(ev.clientX - hold.current.x, ev.clientY - hold.current.y) > 10) endHold();
+  };
+  /**
+   * The finger comes off after a hold. The box took the focus when it opened, half a second into the hold, and that
+   * was not a press: a phone may keep its keyboard down for it. This is one, so the focus is given again here.
+   */
+  const holdLift = () => {
+    if (performance.now() - hold.current.lifted >= 400 || !box.current) return;
+    box.current.blur();
+    box.current.focus();
+  };
   /** The "+" of the bottom row. Pressed again while a read still waits, it lets that read go and opens the layer: the way out of a wait that may never end. */
   const plus = () => {
+    if (ofTheHold()) return;
     if (reading) openBoxByUser();
     else void fromClipboard();
   };
@@ -356,7 +433,26 @@ export function Inbox({ dock = false, pair = dock }: { dock?: boolean; pair?: bo
       }}
     >
       {dock ? (
-        <button class="dock-plus" type="button" ref={typer} data-testid="dock-plus" aria-label={t("inbox.paste")} aria-busy={reading || (busy && !open)} disabled={busy} onClick={plus}>
+        <button
+          class="dock-plus"
+          type="button"
+          ref={typer}
+          data-testid="dock-plus"
+          aria-label={t("inbox.plus_name")}
+          aria-busy={reading || (busy && !open)}
+          disabled={busy}
+          onClick={plus}
+          onPointerDown={holdDown}
+          onPointerMove={holdMove}
+          onPointerUp={holdUp}
+          onPointerCancel={holdUp}
+          onPointerLeave={endHold}
+          onTouchEnd={holdLift}
+          onContextMenu={(ev) => {
+            ev.preventDefault();
+            heldOpen(down.current);
+          }}
+        >
           <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
             <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
           </svg>
@@ -374,7 +470,7 @@ export function Inbox({ dock = false, pair = dock }: { dock?: boolean; pair?: bo
         </div>
       )}
       {open && (
-        <div class="compose-scrim" onClick={closeBox}>
+        <div class="compose-scrim" onClick={() => !ofTheHold() && closeBox()}>
           <div
             class="compose toplayer"
             role="dialog"
