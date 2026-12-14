@@ -98,7 +98,9 @@ test.describe("web#285: the row at the foot of the list's column, and one line a
     say(`1024 x 768, nothing to say: the head is ${head.height} px high, the first card starts at ${first.top}`);
 
     // A daily digest is unread: the one line is there, under the title, in the list's column.
-    await start(page, request, { size: { width: 1024, height: 768 }, quiet: false });
+    // Today's own digest is not due yet, said to the fake and not left to the hour the run happens at: from 21:00
+    // where the user lives a digest that is due and not there has this line instead (web#353; the cases below).
+    await start(page, request, { size: { width: 1024, height: 768 }, quiet: false, seed: { no_digest_reason: "not_yet_time" } });
     await page.evaluate(() => localStorage.clear());
     await signIn(page, "/");
     const line = page.getByTestId("today-line");
@@ -111,6 +113,40 @@ test.describe("web#285: the row at the foot of the list's column, and one line a
     say(`1024 x 768, a digest unread: the line is ${at.height} px high, the first card starts at ${lower.top}`);
     expect(lower.top).toBeGreaterThan(first.top);
   });
+
+  // The hour, named (web#353). Yesterday's daily digest is unread and today's is not written. Until 21:00 where the
+  // user lives (Asia/Shanghai in the fake) today's is not due and the line is the unread one's. From 21:00 to
+  // midnight there today's is due and not there: the line says why instead, and the unread one keeps its dot on the
+  // digest's entry (`todayLine`, the second of its three). After midnight there it is a new day, whose digest is not
+  // due, and the line is the unread one's again. 21:00 in Shanghai is midnight in Sydney in summer, so a run on a
+  // machine in Sydney changed at its own midnight. The fake and the page are both stood at the minute; where the
+  // browser is makes no difference, and each minute is looked at from both places.
+  for (const zone of ["Asia/Shanghai", "Australia/Sydney"] as const) {
+    test.describe(`the browser in ${zone}`, () => {
+      test.use({ timezoneId: zone });
+      for (const [what, at, due] of [
+        ["five minutes before midnight in Sydney (20:55 in Shanghai)", "2026-12-14T12:55:00Z", false],
+        ["five minutes after midnight in Sydney (21:05 in Shanghai)", "2026-12-14T13:05:00Z", true],
+        ["five minutes before midnight in Shanghai (02:55 in Sydney)", "2026-12-14T15:55:00Z", true],
+        ["five minutes after midnight in Shanghai (03:05 in Sydney)", "2026-12-14T16:05:00Z", false],
+      ] as const) {
+        test(`${what}: ${due ? "today's digest is due and not there, the line says why and the unread one keeps its dot" : "the line is the unread digest's"}`, async ({ page, request }) => {
+          await page.clock.setFixedTime(new Date(at));
+          await start(page, request, { size: { width: 1024, height: 768 }, quiet: false, seed: { now: at } });
+          await expect(page.locator("li.today-row")).toHaveCount(8);
+          expect(await page.evaluate(() => new Date().toISOString())).toBe(new Date(at).toISOString());
+          await expect(page.getByTestId("digest-unread")).toBeVisible();
+          if (due) {
+            await expect(page.getByTestId("today-no-digest")).toHaveAttribute("data-reason", "waiting_for_assistant");
+            await expect(page.getByTestId("today-line")).toHaveCount(0);
+          } else {
+            await expect(page.getByTestId("today-line")).toHaveAttribute("data-line", "digest");
+            await expect(page.getByTestId("today-no-digest")).toHaveCount(0);
+          }
+        });
+      }
+    });
+  }
 
   test("the assistants are in trouble: the line says so at the top of the list's column, and the settings' entry in the row carries the red mark", async ({ page, request }) => {
     await start(page, request, { size: { width: 1280, height: 800 }, seed: { all_quiet: true }, bare: true, quiet: false });
