@@ -3,6 +3,9 @@
 // conversation, never inside "Original"; always open, under the core's own title and sentence
 // (`shared_rules.auto_lookup`); each entry four lines (the title, which is the link; where it was found; why it is
 // related; how it begins); three entries at first and one line that shows them all in place.
+// Two things were changed after the pictures were looked at (web#360, PR #359 c7707252737): where it was found is not
+// drawn when the link says the same words, and on a phone a title of one line stands as close to where it was found
+// as a title of two, the finger's height taken above it.
 //
 // Four items (none, one entry, three long ones with fields missing, five) x Chinese and English x 360, 390, 1024 and
 // 1440 wide. The two narrow widths are run as a phone, the two wide ones as a desktop, where the item stands in the
@@ -81,6 +84,27 @@ async function open(page: Page, request: APIRequestContext, lang: Lang, size: { 
 /** How many lines an element's words take. */
 const linesOf = (page: Page, selector: string) =>
   card(page).locator(selector).evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))));
+
+/**
+ * For each entry, how many lines its title takes and how far it is from the bottom of the last line's words to the top
+ * of the words of where it was found; null for an entry without that line. The words themselves are measured, not
+ * their boxes, and a line that the two-line limit cut away is not counted.
+ */
+const gaps = (page: Page) =>
+  card(page).locator("li").evaluateAll((lis) =>
+    lis.map((li) => {
+      const title = li.querySelector("a > .title-clip")!, source = li.querySelector(".lookup-source");
+      if (!source) return null;
+      const rects = (el: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const edge = el.getBoundingClientRect().bottom;
+        return [...range.getClientRects()].filter((r) => r.height > 0 && r.top < edge - 1);
+      };
+      const t = rects(title), s = rects(source);
+      return { lines: new Set(t.map((r) => Math.round(r.top))).size, gap: Math.min(...s.map((r) => r.top)) - Math.max(...t.map((r) => r.bottom)) };
+    }),
+  );
 
 /** What a reader sees of the page, as words. */
 const seen = (page: Page) => page.evaluate(() => document.body.innerText);
@@ -202,22 +226,39 @@ for (const size of SIZES)
             expect(lines.title[0]).toBe(2);
             expect(lines.reason).toEqual([2, 2]);
             expect(lines.summary).toEqual(phone ? [2, 2] : [3, 3]);
-            // No title: the host is the link. Only an address: the link and where it was found, and no other line.
+            // A title of its own: where it was found is under it, as before.
+            await expect(entries(page).nth(0).locator(".lookup-source")).toHaveText(THREE[0].source!);
+            // No title: the host is the link, and the source, which is the host too, is not drawn under it (web#360).
+            // Only an address: the link, and no other line. The host is read once in each.
             await expect(links.nth(1)).toHaveText("blog.example.dev");
-            await expect(entries(page).nth(1).locator(".lookup-source")).toHaveText("blog.example.dev");
             await expect(links.nth(2)).toHaveText("mp.example.net");
-            await expect(entries(page).nth(2).locator(".lookup-source")).toHaveText("mp.example.net");
-            expect(await entries(page).nth(2).locator(":scope > *").count()).toBe(2);
+            for (const [i, host] of [[1, "blog.example.dev"], [2, "mp.example.net"]] as const) {
+              await expect(entries(page).nth(i).locator(".lookup-source")).toHaveCount(0);
+              expect((await entries(page).nth(i).evaluate((el) => (el as HTMLElement).innerText)).split(host).length - 1).toBe(1);
+            }
+            expect(await entries(page).nth(1).locator(":scope > *").count()).toBe(3);
+            expect(await entries(page).nth(2).locator(":scope > *").count()).toBe(1);
+            got["360 source lines of entries 2, 3; host read"] = "0, 0; once, once";
           }
           if (kind === "one") expect(await entries(page).first().locator(":scope > *").count()).toBe(4);
 
           // A finger's height for every link on a phone.
           const tall = await links.evaluateAll((as) => as.map((a) => a.getBoundingClientRect().height));
           if (phone) for (const h of tall) expect(h).toBeGreaterThanOrEqual(44);
+          else {
+            // Beside the list nothing of web#360's second change: the link is as high as its words and the room it had.
+            const box = await links.evaluateAll((as) => as.map((a) => { const cs = getComputedStyle(a); return [cs.padding, cs.marginTop, cs.minHeight, cs.alignItems].join(" | "); }));
+            for (const b of box) expect(b).toBe("6px 0px 2px | 0px | auto | center");
+          }
+          got["360 link heights"] = tall.map((h) => Number(h.toFixed(1))).join(", ");
+          // From the last line of a title's words down to the words of where it was found (web#360).
+          const gap = await gaps(page);
+          got["360 title lines:gap to source"] = gap.map((g) => (g ? `${g.lines}:${g.gap.toFixed(1)}` : "-")).join(", ");
 
           // 4. How high the card is. At 390 wide in Chinese, one entry: no more than 300.
           const height = (await card(page).boundingBox())!.height;
-          if (kind === "one" && lang === "zh" && size.width === 390) expect(height).toBeLessThanOrEqual(300);
+          //    Since web#360 no more than it was before the finger's height went above the title: 246.3.
+          if (kind === "one" && lang === "zh" && size.width === 390) expect(Number(height.toFixed(1))).toBeLessThanOrEqual(246.3);
           got["4 card height"] = Number(height.toFixed(1));
 
           // 7. The keyboard goes to each link in turn, then to the line that shows them all.
@@ -286,6 +327,39 @@ async function shot(page: Page, name: string, from?: number) {
   }, from);
   await page.screenshot({ path: path.join(SHOTS!, `${name}.png`) });
 }
+
+// web#360, the second change: on a phone a title of one line and a title of two are as far from where it was found.
+// Before, the one line stood in the middle of a finger's height, some 10 px over the place a title of two ends at.
+for (const size of SIZES.filter((s) => s.project === "phone"))
+  for (const lang of ["zh", "en"] as const)
+    test(`${size.width} wide, ${lang}: a title of one line is as close to where it was found as a title of two (web#360)`, async ({ page, request }, info) => {
+      test.skip(info.project.name !== "phone", "a phone's own");
+      await open(page, request, lang, size, ONE);
+      const one = (await gaps(page))[0]!;
+      const oneTall = await card(page).locator("li > a").evaluateAll((as) => as.map((a) => a.getBoundingClientRect().height));
+      await give(request, { item_id: ITEM, items: THREE });
+      await page.reload();
+      await expect(entries(page)).toHaveCount(3);
+      const [two, ...rest] = await gaps(page);
+      const threeTall = await card(page).locator("li > a").evaluateAll((as) => as.map((a) => a.getBoundingClientRect().height));
+      expect(one.lines).toBe(1);
+      expect(two!.lines).toBe(2);
+      expect(rest).toEqual([null, null]);
+      expect(Math.abs(one.gap - two!.gap)).toBeLessThanOrEqual(2);
+      // Close: nearer than the lines under it are to each other, where it used to be farther.
+      expect(one.gap).toBeLessThan(12);
+      for (const h of [...oneTall, ...threeTall]) expect(h).toBeGreaterThanOrEqual(44);
+      // The room over a title is the same too, whether it has one line or two: the height goes up, into what was empty.
+      const over = await card(page).locator("li").evaluateAll((lis) =>
+        lis.map((li) => {
+          const range = document.createRange();
+          range.selectNodeContents(li.querySelector("a > .title-clip")!);
+          return Math.min(...[...range.getClientRects()].map((r) => r.top)) - li.getBoundingClientRect().top;
+        }),
+      );
+      expect(Math.max(...over) - Math.min(...over)).toBeLessThanOrEqual(2);
+      console.log(`[web#360] ${JSON.stringify({ width: size.width, lang, "one line: gap": Number(one.gap.toFixed(1)), "two lines: gap": Number(two!.gap.toFixed(1)), "link heights, 1 entry": oneTall, "link heights, 3 entries": threeTall, "words' top under the entry's top": over.map((v) => Number(v.toFixed(1))) })}`);
+    });
 
 test.describe("web#358: when the card is not there, and what never gets into it", () => {
   test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "one size is enough for these"));

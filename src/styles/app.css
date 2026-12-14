@@ -1227,7 +1227,10 @@ button.item-picture[aria-busy="true"] { opacity: 0.6; }
 /* What an automatic lookup found (web#358): a card with the border of "Original", always open. Its entries stand one
    under the other at every width, a thin line between them, and none has the bar at the left that the original's
    words have. The title is the link, two lines at most, and on a phone never lower than a finger needs; then where it was found,
-   why it is related (two lines), how it begins (two lines, three from 761 px). */
+   why it is related (two lines), how it begins (two lines, three from 761 px).
+   On a phone the finger's height is taken above the title, never under it (web#360): the link is 20 px higher than
+   its words and its top is drawn 8 px up into the room over it, so a title of one line and a title of two stand
+   as far from the line above and as close to where it was found. */
 .lookup { min-width: 0; padding: 16px 22px; border: 1px solid var(--ke-line); border-radius: var(--ke-radius-card); background: var(--ke-card); }
 .lookup > .label { margin-bottom: 4px; }
 .lookup-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; }
@@ -1241,7 +1244,7 @@ button.item-picture[aria-busy="true"] { opacity: 0.6; }
 .lookup-summary { font-size: var(--ke-size-secondary); line-height: var(--ke-lh-secondary); }
 .lookup-all { min-height: var(--ke-control-height); margin-top: 4px; }
 @media (min-width: 761px) { .lookup-summary { -webkit-line-clamp: 3; line-clamp: 3; } }
-@media (max-width: 760px), (pointer: coarse) { .lookup-link { min-height: var(--ke-control-height); padding: 0; } }
+@media (max-width: 760px), (pointer: coarse) { .lookup-link { align-items: flex-end; min-height: var(--ke-control-height); margin-top: -8px; padding: 20px 0 0; } }
 /* The notes of an item, on the item: what tells the note apart on the whole width, its moment on a line of its own under it
    (as on the Notes page); the whole of it opens the note. */
 .item-notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }

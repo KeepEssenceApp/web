@@ -11,8 +11,11 @@ export interface LookupLine {
   url: string;
   /** The words of the link: the entry's title, or the host of its address. */
   title: string;
-  /** Where it was found: the entry's own word, or the host of its address. */
-  source: string;
+  /**
+   * Where it was found: the entry's own word, or the host of its address. Null when that is what the link already
+   * says (web#360): an entry without a title has the host as its link, and the same word under it reads as a mistake.
+   */
+  source: string | null;
   reason: string | null;
   summary: string | null;
 }
@@ -23,6 +26,8 @@ export interface LookupShown {
 }
 
 const words = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+/** The same words to a reader: what is around them and their case set aside. */
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** The address as a link may hold it: http or https only, anything else (`javascript:`, `data:`, no address) is null. */
 export function lookupUrl(raw: unknown): URL | null {
@@ -45,7 +50,9 @@ export function lookupLines(items: unknown): LookupLine[] {
     const url = lookupUrl(raw.url);
     if (!url) continue;
     const host = url.hostname;
-    out.push({ url: url.href, title: words(raw.title) || host, source: words(raw.source) || host, reason: words(raw.reason) || null, summary: words(raw.summary) || null });
+    const title = words(raw.title) || host;
+    const source = words(raw.source) || host;
+    out.push({ url: url.href, title, source: same(title, source) ? null : source, reason: words(raw.reason) || null, summary: words(raw.summary) || null });
   }
   return out;
 }
