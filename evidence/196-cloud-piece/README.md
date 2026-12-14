@@ -41,7 +41,7 @@
 
 ## 页面各状态的图（`page/`，都是替身数据）
 
-`"way": "connect"` 只在用例里有，网站上没有。390 宽的手机尺寸，Chromium；不是 iPhone 的 Safari。
+`"way": "connect"` 只在用例里有，网站上没有。412 宽的手机尺寸（Playwright 的 Pixel 7，带 iPhone 的 UA），Chromium；不是 iPhone 的 Safari。
 
 | 图 | 是什么 | 哪台机器 |
 | --- | --- | --- |
