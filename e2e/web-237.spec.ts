@@ -7,7 +7,7 @@
 //
 // Not covered here: a real phone, and the app put on the Home Screen (kept for the devices, with web#230).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { FAKE, allAnswered, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-list hook");
 
@@ -71,6 +71,9 @@ async function todayMovedDown(page: Page, request: APIRequestContext) {
   await list(request);
   await signIn(page);
   await fromNotes(page);
+  // The place is taken only once the row under the title is there: it is asked for again each time Today is drawn,
+  // and a place taken before it came is 64 px off once it has (web#357, web#366).
+  await allAnswered(page);
   await page.evaluate((to) => new Promise<void>((done) => {
     window.addEventListener("scroll", () => done(), { once: true });
     window.scrollTo(0, to);
@@ -108,8 +111,8 @@ async function backWhereItStood(page: Page, top: number) {
   await atToday(page);
   await expect.poll(async () => Math.abs((await topOf(page, CARD)) - top)).toBeLessThanOrEqual(1);
   expect(Math.abs((await scrollY(page)) - DOWN)).toBeLessThanOrEqual(1);
-  // It stays so once everything has answered.
-  await page.waitForLoadState("networkidle");
+  // It stays so once everything has answered, the row under the title among it (asked for again on the way back).
+  await allAnswered(page);
   expect(Math.abs((await topOf(page, CARD)) - top)).toBeLessThanOrEqual(1);
   expect(await marked(page)).toBe(true);
   expect(await entriesOf(page)).toBe(entries);
@@ -117,7 +120,7 @@ async function backWhereItStood(page: Page, top: number) {
 /** Today drawn anew: from the top. */
 async function fromTheTop(page: Page) {
   await atToday(page);
-  await page.waitForLoadState("networkidle");
+  await allAnswered(page);
   expect(await scrollY(page)).toBe(0);
 }
 

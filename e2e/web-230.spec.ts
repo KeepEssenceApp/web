@@ -9,7 +9,7 @@
 //
 // Not covered here: a real phone, and Safari's swipe back from the left edge (web#230 keeps those for the devices).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, pressCard } from "./helpers";
+import { FAKE, allAnswered, reset, signIn, pressCard } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-list and last-save hooks");
 
@@ -54,19 +54,6 @@ async function scrollTo(page: Page, y: number) {
     window.scrollTo(0, to);
   }), y);
   expect(await scrollY(page)).toBe(y);
-}
-/**
- * The row under Today's title is there, and everything has answered. That row comes with the status (and, for an
- * unread daily digest, with the digest asked after it, each time Today is drawn), which may answer after the list is
- * drawn. It is 64 px with the room under it, so a place measured before it came is 64 px off once it has (web#326,
- * web#357). This account always has one: its latest daily digest is unread, or today's is due and missing (the fake
- * core goes by the hour).
- * The row is waited for by name: "networkidle" alone returns at once when the page has been quiet for half a second
- * at any time since it was loaded (a slow sign-in; any Today come back to), with the row still on its way.
- */
-async function allAnswered(page: Page) {
-  await expect(page.locator('[data-testid="today-line"], [data-testid="today-no-digest"]')).toBeVisible();
-  await page.waitForLoadState("networkidle");
 }
 /** Today is all there: the list, and the row under the title. A place on the page is measured only after this. */
 async function arrived(page: Page) {
