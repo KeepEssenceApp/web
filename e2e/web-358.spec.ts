@@ -294,9 +294,7 @@ for (const size of SIZES)
             await expect(all(page)).toHaveCount(0);
             expect(page.url()).toBe(before.url);
             expect((await card(page).boundingBox())!.y).toBeCloseTo(before.top, 0);
-            // The keyboard is on the first entry that came, and goes on from there. The page hands it over in the
-            // frame after the entries are drawn, so it is waited for: read once, right after the count, it was
-            // still on nothing now and then (null on a loaded runner).
+            // The keyboard is on the first entry that came, and goes on from there.
             await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("href"))).toBe((given[3] as { url: string }).url);
             await page.keyboard.press("Tab");
             expect(await page.evaluate(() => document.activeElement?.getAttribute("href"))).toBe((given[4] as { url: string }).url);
@@ -362,6 +360,32 @@ for (const size of SIZES.filter((s) => s.project === "phone"))
       expect(Math.max(...over) - Math.min(...over)).toBeLessThanOrEqual(2);
       console.log(`[web#360] ${JSON.stringify({ width: size.width, lang, "one line: gap": Number(one.gap.toFixed(1)), "two lines: gap": Number(two!.gap.toFixed(1)), "link heights, 1 entry": oneTall, "link heights, 3 entries": threeTall, "words' top under the entry's top": over.map((v) => Number(v.toFixed(1))) })}`);
     });
+
+// The line that shows them all is gone the moment it is pressed, and the focus it had goes with it. The first entry
+// that came takes it before the page is drawn again: read from inside the page as soon as the entries are there,
+// sooner than a frame, the focus is never on nothing (a screen reader would say it was lost).
+for (const size of [SIZES[1], SIZES[2]])
+  test(`${size.width} wide: the moment "see all" has brought the rest, the keyboard is on the first of them`, async ({ page, request }, info) => {
+    test.skip(info.project.name !== size.project, `${size.width} wide is run as a ${size.project}`);
+    await open(page, request, "zh", size, FIVE);
+    await expect(entries(page)).toHaveCount(3);
+    await page.evaluate(() => {
+      new MutationObserver((_, watch) => {
+        if (document.querySelectorAll("[data-testid='auto-lookup-entry']").length <= 3) return;
+        watch.disconnect();
+        const el = document.activeElement;
+        (window as unknown as { web358: string }).web358 = el?.getAttribute("href") ?? el?.tagName ?? "nothing";
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await all(page).focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => page.evaluate(() => (window as unknown as { web358?: string }).web358 ?? null)).not.toBeNull();
+    expect(await page.evaluate(() => (window as unknown as { web358?: string }).web358)).toBe(FIVE[3].url);
+    // And it stays there, and goes on from there.
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("href"))).toBe(FIVE[3].url);
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("href"))).toBe(FIVE[4].url);
+  });
 
 test.describe("web#358: when the card is not there, and what never gets into it", () => {
   test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "one size is enough for these"));

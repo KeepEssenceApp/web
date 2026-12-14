@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { LOOKUP_FIRST, lookupShown } from "../auto-lookup";
 import { lang, t } from "../i18n";
 import type { AutoLookupRules, ItemDetail } from "../types";
@@ -17,8 +17,10 @@ export function AutoLookup({ found, rules }: { found: ItemDetail["auto_lookup"];
   const [every, setEvery] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   // The line that showed them all is gone once it was pressed: the first entry it brought takes the focus it had.
+  // In a layout effect, so that it has it before the page is drawn: an effect runs a frame later, and for that frame
+  // the focus was on nothing in the page.
   const opened = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!every || !opened.current) return;
     opened.current = false;
     list.current?.querySelectorAll<HTMLAnchorElement>("a")[LOOKUP_FIRST]?.focus({ preventScroll: true });
