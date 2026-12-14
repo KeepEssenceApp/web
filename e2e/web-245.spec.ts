@@ -374,7 +374,9 @@ for (const lang of ["zh", "en"] as const) {
       await expect(page.getByTestId("today-caught-up").locator("h2")).toHaveText(w.allDone);
       await expect(page.getByTestId("today-list-head")).toHaveCount(0);
       await expect(list(page).locator("li.today-row[data-handled]")).toHaveCount(4);
-      await page.getByTestId("today-handled").locator("button").click();
+      // From 1024 px the line is open by itself when the day is done (web#368); on a phone it is pressed.
+      const line = page.getByTestId("today-handled").locator("button");
+      if ((await line.getAttribute("aria-expanded")) === "false") await line.click();
       await expect(card(page, "m_seen")).toBeVisible();
       // Fainter is a grey, not opacity: the words keep their contrast.
       expect(await card(page, "m_seen").evaluate((el) => [el, ...el.querySelectorAll("*")].every((n) => getComputedStyle(n).opacity === "1"))).toBe(true);
