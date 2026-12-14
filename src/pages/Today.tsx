@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { HandledRows, TodayCards, itemActions, lastHandled, pendingChanges } from "../components/Cards";
+import { CaughtUp } from "../components/CaughtUp";
 import { calendarHref } from "../calendar-link";
 import { ItemSheet } from "../components/ItemSheet";
 import { InstallCard } from "../components/InstallEntry";
@@ -18,10 +19,10 @@ import { partOf, usePart, wantedPart } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
 import { closeSheet, enterCalendar, openSheet, useLeftAsItWas } from "../today-back";
 import { todayGroups } from "../today-groups";
-import { caughtUpKey, caughtUpOf, handledOpen, keepHandledOpen, todayParts } from "../today-handled";
+import { caughtUpOf, dayDone, foldsAtOnce, handledOpen, handledShownOpen, keepHandledOpen, todayParts } from "../today-handled";
 import { isHandledMark, labelOf, markOf, todayList, untitledKey, withPending } from "../today-list";
 import { siftToday, type CardWords } from "../today-search";
-import { canManage, digestUnread, meta, refresh, undone } from "../session";
+import { canManage, meta, refresh, undone } from "../session";
 import type { Item } from "../types";
 import { useStore } from "../store";
 
@@ -96,12 +97,22 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
   // (with its way back), and goes under the line when that sentence has gone: it does not jump away under the finger.
   const marked = useStore(lastHandled);
   const saidNow = useStore(said);
-  const staying = marked && saidNow?.id === marked.said ? marked.id : null;
+  const wideNow = useMedia(WIDE);
+  const stays = marked && saidNow?.id === marked.said ? marked.id : null;
+  // From 1024 px the last card does not stay: the column beside the list says the day is done at once, and so does this one.
+  const staying = foldsAtOnce(list, stays, wideNow) ? null : stays;
   const { open: cards, done } = useMemo(() => todayParts(list, staying), [list, staying]);
-  // The line is shut until it is pressed, and is as it was left for as long as this session lasts.
-  const [doneOpen, setDoneOpen] = useState(handledOpen);
-  const toggleDone = () => setDoneOpen((was) => (keepHandledOpen(!was), !was));
-  const unread = useStore(digestUnread);
+  // Every item of today was dealt with. The column beside the list is told what the day counts (it says so there).
+  const allDone = list.length > 0 && cards.length === 0;
+  useLayoutEffect(() => {
+    dayDone.set(allDone ? caughtUpOf(list) : null);
+  }, [allDone, list]);
+  useEffect(() => () => dayDone.set(null), []);
+  // The line is shut until it is pressed, and is as it was left for as long as this session lasts. Not pressed, it is
+  // open from 1024 px once the day is done: the block that says so is in the other column, and this one has only the line.
+  const [donePressed, setDonePressed] = useState(handledOpen);
+  const doneOpen = handledShownOpen(donePressed, wideNow && allDone);
+  const toggleDone = () => (keepHandledOpen(!doneOpen), setDonePressed(!doneOpen));
   // The search (web#247): the cards that have every word typed, in the same order. It is worked out from the list as
   // it is now at every drawing, so a list read again (the quiet ask, a save) is sifted by the same words, and the box,
   // its words and the caret are not touched. With nothing typed it is the list.
@@ -125,8 +136,9 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
     const kept = new Set(shown);
     return done.filter((i) => kept.has(i)).length;
   }, [done, shown, sifting]);
-  // Nothing is left to deal with: the place of the cards says so (not while words sift the list).
-  const caughtUp = list.length > 0 && cards.length === 0 && !sifting;
+  // Nothing is left to deal with: the place of the cards says so (not while words sift the list). From 1024 px the
+  // column beside the list says it, and here the line "Handled" stands right under the title.
+  const caughtUp = allDone && !sifting;
   // The clock: the marks and the times of saving are read against the moment the list is drawn.
   const [beats, beat] = useState(0);
   useEffect(() => {
@@ -177,7 +189,6 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
   // The column beside the list (a wide screen, web#285) opens a card by itself and moves on after a mark: it is told
   // which cards are on the screen, in their order, which of them were dealt with and which have a reading. A list that could not
   // be read is no list. The order is the page's: the cards, then what is under "Handled" (web#368).
-  const wideNow = useMedia(WIDE);
   useEffect(() => {
     todayRows.set(wideNow && items.data ? [...cards, ...done].map((i) => ({ id: i.id, handled: isHandledMark(markOf(i)), read: labelOf(markOf(i)) === "analysed" })) : null);
   }, [wideNow, cards, done, !!items.data]);
@@ -309,24 +320,7 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
           {caughtUp ? (
             // Nothing is left to deal with (web#368): where the cards were, a tick, a sentence that says the day is
             // done and one that counts it, and the way to a daily digest that is not read yet. No card stands here.
-            <div class="tcaught" data-testid="today-caught-up">
-              <svg class="tcaught-tick" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="32" cy="32" r="29" />
-                <path d="M20 33.5l8.5 8.5L45 24" />
-              </svg>
-              <h2 class="tcaught-title">{t("desk.all_done")}</h2>
-              <p class="tcaught-sum" data-testid="today-caught-up-sum">
-                {/* Chinese has no spaces to break at: each half of the sentence, up to its comma, stays whole on its line. */}
-                {(({ n, d }) => t(caughtUpKey(d), { n, d }))(caughtUpOf(list))
-                  .split(/(?<=，)/)
-                  .map((part, _, all) => (all.length > 1 ? <span class="tcaught-part">{part}</span> : part))}
-              </p>
-              {unread && (
-                <a class="btn" href="/digest" data-testid="today-caught-up-digest">
-                  {t("today.caught_up.digest")}
-                </a>
-              )}
-            </div>
+            !wideNow && <CaughtUp day={caughtUpOf(list)} />
           ) : (
             <>
               {/* While words sift the list, the line says how many they leave, out of how many; otherwise how many are

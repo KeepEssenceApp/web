@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
-import { caughtUpKey, caughtUpOf, isHandled, todayParts } from "../src/today-handled";
+import { caughtUpKey, caughtUpOf, foldsAtOnce, handledShownOpen, isHandled, todayParts } from "../src/today-handled";
 import type { Analysis, Item } from "../src/types";
 
 const analysis: Analysis = { unavailable: false, summary: "一句概述。", verdict: "good_to_know", assistant: { id: "a", name: "A" } };
@@ -53,6 +53,24 @@ describe("the two parts", () => {
 
   it("an empty list has two empty parts", () => {
     expect(todayParts([])).toEqual({ open: [], done: [] });
+  });
+});
+
+describe("from 1024 px, with the day done", () => {
+  const all = [item("a", { signal: "seen" }), item("b", { in_queue: true })];
+  it("the last card marked does not stay: it goes under the line at once", () => {
+    expect(foldsAtOnce(all, "b", true)).toBe(true);
+  });
+  it("a card that is not the last one stays, and on a narrower screen the last one stays too", () => {
+    expect(foldsAtOnce([...all, item("c")], "b", true)).toBe(false);
+    expect(foldsAtOnce(all, "b", false)).toBe(false);
+    expect(foldsAtOnce(all, null, true)).toBe(false);
+  });
+  it("the line is open unless it was pressed; elsewhere it is shut unless it was pressed", () => {
+    expect(handledShownOpen(null, true)).toBe(true);
+    expect(handledShownOpen(false, true)).toBe(false);
+    expect(handledShownOpen(null, false)).toBe(false);
+    expect(handledShownOpen(true, false)).toBe(true);
   });
 });
 

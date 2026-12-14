@@ -6,6 +6,7 @@ import { t } from "../i18n";
 import { useLoad } from "../lib";
 import { canManage, digestUnread, refresh, statusSeen } from "../session";
 import { useStore } from "../store";
+import { caughtUpShown } from "../today-handled";
 import type { Status } from "../types";
 
 /**
@@ -49,6 +50,7 @@ export function useStatusWatch(on: boolean) {
  * - The assistants are in trouble, or a daily digest is unread: a row that is pressed as a whole, the sentence and
  *   then the words that say where it leads. No dot in front.
  * - Today's daily digest is due and is not there: one quiet sentence that says why, not a row and not pressed.
+ * - With nothing of today left to deal with, the unread digest has a button on the page and no line here (web#368).
  */
 export function TodayLine() {
   const s = useStore(statusSeen);
@@ -60,7 +62,10 @@ export function TodayLine() {
   const n = d && !d.read ? (d.counts?.saved ?? d.worth.length + d.rest.length) : null;
   const line = todayLine(s, n);
   const writer = useDigestWriter(line?.kind === "no_digest" ? s! : undefined);
-  if (!line) return null;
+  // The day is done and the page says so with a button to the unread digest (web#368): this line would say the same
+  // thing a second time, and is not there. The other two lines are.
+  const caughtUp = useStore(caughtUpShown);
+  if (!line || (line.kind === "digest" && caughtUp)) return null;
   if (line.kind === "no_digest") {
     return (
       <p class="today-why" role="status" data-testid="today-no-digest" data-reason={line.reason}>

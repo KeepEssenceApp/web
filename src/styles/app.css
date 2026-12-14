@@ -547,6 +547,9 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .tdone-row { margin-bottom: 0; }
 .tdone { display: flex; align-items: center; gap: var(--ke-space-3); min-height: var(--ke-control-height); padding: var(--ke-space-1) var(--ke-space-1); border-bottom: 1px solid var(--ke-line); -webkit-touch-callout: none; }
 .tdone-title { flex: 1 1 0; min-width: 4em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--ke-size-body); color: var(--ke-text-2); }
+.tdone-note { flex: 0 1 auto; min-width: 0; display: flex; font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); white-space: pre; color: var(--ke-text-3); }
+/* The days an item in the deep-dive queue has left, when they are few, follow what it was marked and are never cut. */
+.tdone-left { flex: none; }
 .tdone-mark { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); white-space: nowrap; color: var(--ke-text-3); }
 .tdone[aria-current="true"] { background: var(--ke-quiet); }
 .tdone[aria-current="true"] .tdone-title { font-weight: 600; color: var(--ke-text); }
@@ -1056,6 +1059,11 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
   .split-list .page-title h1 { white-space: nowrap; }
   /* With nothing open the column says one quiet sentence, where the reading would start. */
   .panel-none .sentence { padding: 0; font-size: var(--ke-size-secondary); }
+  /* Every item of today was dealt with (web#368): the block that says so is in the middle of the column, both ways. */
+  .split-panel > .panel-none[data-why="done"] { flex: 1 0 auto; display: flex; align-items: center; justify-content: center; }
+  .split-panel > .panel-none[data-why="done"] .tcaught { padding: 0; }
+  /* The list's column then has the line "Handled" right under the page's name. */
+  .split-list .page-head + [data-part="list"] > .tfold:first-child { margin-top: 0; }
 
   /* The sentence at the foot of a column whose content has no foot of its own. */
   .split-said { position: sticky; bottom: 0; z-index: 5; margin-top: auto; padding: var(--ke-space-3) var(--read-pad); background: var(--ke-bg); }

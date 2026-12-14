@@ -329,7 +329,8 @@ export const TodayCards = still(function TodayCards({ list, now, act, selected }
 
 /**
  * What was dealt with, under Today's line "Handled" (web#368): one line for each item, lower than a card. The title at
- * the left, cut with an ellipsis; at the right, in small words, what the user marked it. The whole line is the link,
+ * the left, cut with an ellipsis; at the right, in small words, what the user marked it, and after that the days an item
+ * in the deep-dive queue has left when they are fewer than three (" · 2 days left"). The whole line is the link,
  * and opens what a card opens. Drawn again only when the list or the item open beside it change.
  */
 export const HandledRows = still(function HandledRows({ list, now, selected }: { list: readonly Item[]; now: number; selected?: string }) {
@@ -337,13 +338,19 @@ export const HandledRows = still(function HandledRows({ list, now, selected }: {
   return (
     <>
       {list.map((i) => {
-        const { mark, title } = cardWordsOf(i, now, about);
+        const { mark, title, where, whereWords } = cardWordsOf(i, now, about);
         const href = `/item/${i.id}`;
+        // In the deep-dive queue with fewer than three days left: the days follow what it was marked. Which words, and
+        // when, is the card's own rule (`whereOf`): one or two days; an item the queue holds at no days has none.
+        const left = mark === "queued" && where?.is === "life" ? whereWords : null;
         return (
           <li key={i.id} class="today-row tdone-row" data-item={i.id} data-mark={mark} data-label="handled" data-handled="">
             <a class="tdone" href={href} draggable={false} {...opens(href, i.id === selected)}>
               <span class="tdone-title" title={title}>{title}</span>
-              <span class="tdone-mark" data-testid="mark">{t("action.you_marked", { what: labelWordsOf(mark, about) })}</span>
+              <span class="tdone-note">
+                <span class="tdone-mark" data-testid="mark">{t("action.you_marked", { what: labelWordsOf(mark, about) })}</span>
+                {left && <span class="tdone-left" data-testid="left"> · {left}</span>}
+              </span>
             </a>
           </li>
         );

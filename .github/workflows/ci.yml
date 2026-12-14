@@ -132,6 +132,14 @@ jobs:
       # No card on a core whose shared rules have no `auto_lookup`, and no entry whose address is not http or https.
       - name: what an automatic lookup found, on the item's page
         run: npx playwright test e2e/web-358.spec.ts
+      # On Today, what was dealt with is under one line at the foot of the list, and a day with nothing left says so
+      # (web#368, e2e/web-368.spec.ts), as a phone and as a desktop, in Chinese and in English: the line shut and open,
+      # a card that stays while the sentence about its mark stands (those cases wait the sentence's eight seconds out),
+      # the block that says the day is done (where the cards were on a phone, in the middle of the column beside the
+      # list from 1024 px), the line under the title that does not say "a digest is unread" a second time beside that
+      # block's button, and the days an item in the deep-dive queue has left when they are few.
+      - name: Today's handled line and the day that is done
+        run: npx playwright test e2e/web-368.spec.ts
       - name: install pages in a browser
         run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts e2e/install-connect.spec.ts e2e/install-connect-view.spec.ts
       # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names

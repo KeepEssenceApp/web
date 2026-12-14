@@ -2,6 +2,7 @@
 // what was ("Handled · 3"), shut until it is pressed. With nothing left above the line, the place of the cards says
 // that the day is done. Which item is in which part, and what that sentence counts, is decided here, apart from the
 // page, so that the checks can go through every case without a browser.
+import { createStore } from "./store";
 import { isHandledMark, markOf } from "./today-list";
 import type { Item } from "./types";
 
@@ -31,23 +32,46 @@ export function caughtUpOf(list: readonly Pick<Item, "in_queue">[]): { n: number
 /** The sentence's key: without the deep-dive half when nothing went there. */
 export const caughtUpKey = (d: number): "today.caught_up.sum" | "today.caught_up.sum_none" => (d > 0 ? "today.caught_up.sum" : "today.caught_up.sum_none");
 
+/**
+ * Whether the card that stays (`staying`) is put under the line at once after all: on a wide screen, when it was the
+ * last one. Nothing is left for it to jump away from, and the column beside the list says the day is done the moment
+ * the mark is made, so the list's column says the same (the sentence with its way back stands at that column's foot).
+ */
+export const foldsAtOnce = <T extends Row>(list: readonly T[], staying: string | null, wide: boolean) => wide && staying !== null && list.every((i) => isHandled(i));
+
+/**
+ * What the day counts, for the column beside the list, while every item of today was dealt with; null otherwise, and
+ * until the list has been read. Today says it; `TodayNone` reads it.
+ */
+export const dayDone = createStore<{ n: number; d: number } | null>(null);
+
+/** The block that says the day is done is on the page now (`CaughtUp`). */
+export const caughtUpShown = createStore(false);
+
 // ---------------------------------------------------------------- the line, open or shut
 
 const KEY = "ke.today.handled.open";
 
-/** Whether the line was opened in this session (this tab, until it is closed). Shut when nothing says so. */
-export function handledOpen(): boolean {
+/**
+ * How the line was left in this session (this tab, until it is closed): opened, shut, or null when it was not pressed.
+ * Not pressed, it is shut; except on a wide screen with nothing left to deal with, where the list's column holds
+ * nothing else and the line is open (`handledShownOpen`).
+ */
+export function handledOpen(): boolean | null {
   try {
-    return sessionStorage.getItem(KEY) === "1";
+    const kept = sessionStorage.getItem(KEY);
+    return kept === "1" ? true : kept === "0" ? false : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
+/** Open or shut: as it was pressed, and with nothing pressed open only where the day is done on a wide screen. */
+export const handledShownOpen = (pressed: boolean | null, wideAndDone: boolean) => pressed ?? wideAndDone;
+
 export function keepHandledOpen(open: boolean) {
   try {
-    if (open) sessionStorage.setItem(KEY, "1");
-    else sessionStorage.removeItem(KEY);
+    sessionStorage.setItem(KEY, open ? "1" : "0");
   } catch {
     // A browser that keeps nothing: the line is as it was pressed until the page is left.
   }

@@ -4,9 +4,15 @@
 // top, and goes under the line when that sentence has gone; taken back, it is where it was. With nothing left to deal
 // with, the place of the cards is a tick, "今天的都看过了。", a sentence that counts the day, and the way to an unread
 // daily digest. The words and the look are KE v2 用户体验's (Cheney, 2026-12-15).
+// After their look at the pictures (PR web#369, c7716735767):
+// - that block has the button to the unread digest, so the line under Today's title does not say the same a second
+//   time while the block is on the page; the other two lines (the assistants in trouble, no digest today) stay;
+// - from 1024 px the block is in the column beside the list, in its middle both ways, in place of that column's one
+//   small sentence; the list's column has the line right under the title, open unless it was pressed shut;
+// - an item in the deep-dive queue with fewer than three days left says so after what it was marked (" · 还剩 2 天").
 // Synthetic data only: the fake core's `/__test/today-items` makes the list.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { FAKE, reset, signIn, wide } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-items hook");
 
@@ -44,6 +50,9 @@ const line = (page: Page) => fold(page).locator("button");
 const lines = (page: Page) => fold(page).locator("li.today-row");
 const head = (page: Page) => page.getByTestId("today-list-head");
 const caught = (page: Page) => page.getByTestId("today-caught-up");
+/** The line under Today's title: the row that is pressed (trouble, an unread digest), or the sentence about no digest. */
+const topLine = (page: Page) => page.getByTestId("today-line");
+const middle = (b: { x: number; y: number; width: number; height: number }) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
 /** The sentence about what was just done: at the top of a phone, at the foot of the column beside the list. */
 const said = (page: Page) => page.locator('[data-testid="said"]:visible');
 
@@ -93,9 +102,10 @@ for (const lang of ["zh", "en"] as const) {
     await expect(lines(page).first()).toBeHidden();
   });
 
-  test(`${lang}: with nothing left, the place of the cards says so, counts the day and leads to the unread digest; the line is below it`, async ({ page, request }) => {
+  test(`${lang}: with nothing left, the page says so, counts the day and leads to the unread digest; the line under the title does not say it twice`, async ({ page, request }) => {
     await open(page, request, allDone(2), lang);
     await expect(caught(page)).toBeVisible();
+    await expect(caught(page)).toHaveCount(1);
     await expect(caught(page).locator("h2")).toHaveText(W.title);
     await expect(page.getByTestId("today-caught-up-sum")).toHaveText(W.sum(5, 2));
     await expect(caught(page).locator("svg")).toHaveCount(1);
@@ -104,17 +114,61 @@ for (const lang of ["zh", "en"] as const) {
     await expect(cards(page)).toHaveCount(0);
     await expect(head(page)).toHaveCount(0);
     await expect(line(page)).toHaveText(`${W.line(5)}›`);
-    const block = (await caught(page).boundingBox())!;
-    expect((await line(page).boundingBox())!.y).toBeGreaterThanOrEqual(block.y + block.height);
-    // In the first screen, and not a line of small words: the sentence is the size of a page's title, in the middle.
-    const title = (await caught(page).locator("h2").boundingBox())!;
-    const view = page.viewportSize()!;
-    expect(title.y + title.height).toBeLessThan(view.height / 2);
+    // The unread digest is said once, by the button: the row under the title is not there, now or once the digest's
+    // number of items has been read.
+    await page.waitForLoadState("networkidle");
+    await expect(topLine(page)).toHaveCount(0);
     expect(await caught(page).locator("h2").evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(26);
-    const column = (await page.locator('[data-part="list"]').boundingBox())!;
-    expect(Math.abs(title.x + title.width / 2 - (column.x + column.width / 2))).toBeLessThanOrEqual(1);
     // No emoji anywhere in it.
     expect(await caught(page).innerText()).not.toMatch(/\p{Extended_Pictographic}/u);
+    const block = (await caught(page).boundingBox())!;
+    const title = (await caught(page).locator("h2").boundingBox())!;
+    if (wide(page)) {
+      // From 1024 px: in the column beside the list, in its middle both ways, and that column's small sentence is gone.
+      const panel = page.getByTestId("panel");
+      await expect(panel.getByTestId("today-caught-up")).toBeVisible();
+      await expect(page.getByTestId("split-list").getByTestId("today-caught-up")).toHaveCount(0);
+      await expect(page.getByTestId("panel-none")).toHaveAttribute("data-why", "done");
+      await expect(page.getByTestId("panel-none").locator(".sentence")).toHaveCount(0);
+      const column = (await panel.boundingBox())!;
+      expect(Math.abs(middle(block).x - middle(column).x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(middle(block).y - middle(column).y)).toBeLessThanOrEqual(1);
+      // The list's column: the line right under the title, open, a line for each item.
+      await expect(line(page)).toHaveAttribute("aria-expanded", "true");
+      await expect(lines(page)).toHaveCount(5);
+      for (const row of await lines(page).all()) await expect(row).toBeVisible();
+      const name = (await page.getByTestId("split-list").locator("h1").boundingBox())!;
+      const top = (await line(page).boundingBox())!.y;
+      expect(top).toBeGreaterThanOrEqual(name.y + name.height);
+      expect(top - (name.y + name.height)).toBeLessThanOrEqual(48);
+    } else {
+      // A phone: where the cards were, in the first screen and in the middle; the line is below it, shut.
+      expect((await line(page).boundingBox())!.y).toBeGreaterThanOrEqual(block.y + block.height);
+      await expect(line(page)).toHaveAttribute("aria-expanded", "false");
+      expect(title.y + title.height).toBeLessThan(page.viewportSize()!.height / 2);
+      const column = (await page.locator('[data-part="list"]').boundingBox())!;
+      expect(Math.abs(middle(title).x - middle(column).x)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test(`${lang}: an item in the deep-dive queue with fewer than three days left says so after what it was marked`, async ({ page, request }) => {
+    const few = (id: string, days: number, more: Record<string, unknown> = {}): Seed => ({ id, title: `剩 ${days} 天的一条`, url: `https://days.example/${id}`, age_ms: 2 * H, analysis: A("worth_deep_dive"), queued: true, expiry_days: days, ...more });
+    // Two days and one day left in the queue; three days; two days left but only marked seen, not in the queue.
+    await open(page, request, [five[0], few("h_2", 2), few("h_1", 1), few("h_3", 3), few("h_s", 2, { queued: false, signal: "seen" })], lang);
+    await line(page).click();
+    const note = (id: string) => fold(page).locator(`li[data-item="${id}"] .tdone-note`);
+    const days = (n: number) => (lang === "zh" ? ` · 还剩 ${n} 天` : ` · ${n} day${n === 1 ? "" : "s"} left`);
+    await expect(note("h_2")).toHaveText(`${W.marks[0]}${days(2)}`, { useInnerText: true });
+    await expect(note("h_1")).toHaveText(`${W.marks[0]}${days(1)}`, { useInnerText: true });
+    await expect(note("h_3")).toHaveText(W.marks[0]);
+    await expect(note("h_s")).toHaveText(W.marks[2]);
+    // The days are never the part that is cut, and the line is as high as the others.
+    const left = fold(page).locator('li[data-item="h_2"] [data-testid="left"]');
+    expect(await left.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const row = (await fold(page).locator('li[data-item="h_2"]').boundingBox())!;
+    const edge = (await left.boundingBox())!;
+    expect(edge.x + edge.width).toBeLessThanOrEqual(row.x + row.width);
+    expect(row.height).toBe((await fold(page).locator('li[data-item="h_3"]').boundingBox())!.height);
   });
 
   test(`${lang}: nothing went to a deep dive: the sentence leaves that half out`, async ({ page, request }) => {
@@ -169,12 +223,22 @@ test("taken back from the sentence, the card is where it was and is not dealt wi
   await expect(line(page)).toHaveText(`${WORDS.zh.line(3)}›`);
 });
 
-test("the last card marked: the day is said to be done only once its sentence has gone", async ({ page, request }) => {
+test("the last card marked: a phone says the day is done only once its sentence has gone; from 1024 px both columns say so at once", async ({ page, request }) => {
   await open(page, request, [five[0], ...five.slice(2)]);
   await markSeen(page, "h_a");
   await expect(said(page)).toContainText(WORDS.zh.seen);
-  expect(await cardIds(page)).toEqual(["h_a"]);
-  await expect(caught(page)).toHaveCount(0);
+  if (wide(page)) {
+    // Nothing is left for the card to jump away from: it is under the line, which is open, and the column beside the
+    // list says the day is done, with the way back still at its foot.
+    await expect(caught(page)).toBeVisible();
+    await expect(cards(page)).toHaveCount(0);
+    await expect(line(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(fold(page).locator('li[data-item="h_a"]')).toBeVisible();
+    await expect(said(page).getByRole("button", { name: WORDS.zh.restore })).toBeVisible();
+  } else {
+    expect(await cardIds(page)).toEqual(["h_a"]);
+    await expect(caught(page)).toHaveCount(0);
+  }
   await expect(said(page)).toHaveCount(0, { timeout: 15000 });
   await expect(caught(page)).toBeVisible();
   await expect(page.getByTestId("today-caught-up-sum")).toHaveText(WORDS.zh.sum(4, 1));
@@ -239,11 +303,54 @@ test("the block comes in with one light fade, and with less motion asked for it 
   expect(await caught(page).evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
 });
 
-test("a desktop: the column beside the list says the day is done in its own sentence, the list's column has the block", async ({ page, request }, info) => {
-  test.skip(info.project.name !== "desktop", "two columns");
-  await open(page, request, allDone(2));
+test("from 1024 px the last card marked and taken back: the card is on the list again and open beside it", async ({ page, request }) => {
+  test.skip(!wide(page), "two columns");
+  await open(page, request, [five[0], ...five.slice(2)]);
+  await markSeen(page, "h_a");
   await expect(caught(page)).toBeVisible();
-  await expect(page.getByTestId("panel-none")).toHaveAttribute("data-why", "done");
-  await expect(page.getByTestId("panel-none")).toHaveText(WORDS.zh.title);
-  expect(await page.getByTestId("split-list").evaluate((el, block) => el.contains(document.querySelector(block)), '[data-testid="today-caught-up"]')).toBe(true);
+  await said(page).getByRole("button", { name: WORDS.zh.restore }).click();
+  await expect(caught(page)).toHaveCount(0);
+  expect(await cardIds(page)).toEqual(["h_a"]);
+  await expect(head(page)).toHaveText(WORDS.zh.head(1));
+  await expect(line(page)).toHaveText(`${WORDS.zh.line(3)}›`);
+});
+
+test("from 1024 px with the day done: pressed shut, the line stays shut after a reload; a handled item opened beside the list takes the block's place", async ({ page, request }) => {
+  test.skip(!wide(page), "two columns");
+  await open(page, request, allDone(2));
+  await expect(line(page)).toHaveAttribute("aria-expanded", "true");
+  // A line pressed opens the item in the column beside the list; the block is not on the page, and the row under the
+  // title says that a digest is unread, since no button does.
+  await fold(page).locator('li[data-item="h_e"] a').click();
+  await expect(page).toHaveURL(/h_e/);
+  await expect(caught(page)).toHaveCount(0);
+  await expect(topLine(page)).toHaveAttribute("data-line", "digest");
+  await expect(line(page)).toHaveAttribute("aria-expanded", "true");
+  await page.goto("/");
+  await expect(caught(page)).toBeVisible();
+  await expect(topLine(page)).toHaveCount(0);
+  await line(page).click();
+  await expect(line(page)).toHaveAttribute("aria-expanded", "false");
+  await page.reload();
+  await expect(caught(page)).toBeVisible();
+  await expect(line(page)).toHaveAttribute("aria-expanded", "false");
+});
+
+test("with cards left the row under the title says a digest is unread, as before", async ({ page, request }) => {
+  await open(page, request, five);
+  await expect(topLine(page)).toHaveAttribute("data-line", "digest");
+  await expect(caught(page)).toHaveCount(0);
+});
+
+test("the day done and today's digest due and not there: the sentence that says why stays under the title", async ({ page, request }) => {
+  await open(page, request, allDone(1), "zh", { no_digest_reason: "waiting_for_assistant" });
+  await expect(caught(page)).toBeVisible();
+  await expect(page.getByTestId("today-no-digest")).toBeVisible();
+});
+
+test("the day done and the assistants in trouble: the row that says so stays under the title", async ({ page, request }) => {
+  // One of the handled items has no analysis: it waits, and nobody has come for a day.
+  await open(page, request, allDone(1).map((s, n) => (n === 4 ? { ...s, analysis: null } : s)), "zh", { all_quiet: true });
+  await expect(caught(page)).toBeVisible();
+  await expect(topLine(page)).toHaveAttribute("data-line", "trouble");
 });
