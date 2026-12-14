@@ -21,8 +21,8 @@ import { FAKE, credentialOf, reset, signIn, digestRows } from "./helpers";
 test.skip(!FAKE, "relies on the fake's hooks");
 
 const WORDS = {
-  zh: { mark: "没读出来", label: "没能解读", untitled: "你存的网页", known: "知道就行", seen: "看过了", notInterested: "不感兴趣", rest: (n: number) => `其余的 · ${n} 条`, deleted: "这一条已删除", worth: "值得深挖", queued: "在深挖队列里" },
-  en: { mark: "Couldn't read", label: "Couldn't analyse", untitled: "A page you saved", known: "Good to know", seen: "Seen", notInterested: "Not interested", rest: (n: number) => `The rest · ${n}`, deleted: "This item was deleted", worth: "Worth a deep dive", queued: "In the deep-dive queue" },
+  zh: { mark: "没读出来", label: "没能解读", untitled: "你存的网页", known: "知道就行", seen: "看过了", notInterested: "不感兴趣", rest: (n: number) => `其余的 · ${n} 条`, deleted: "这一条已删除", worth: "值得深挖", queued: "在深挖队列里", youMarked: (what: string) => `你标的：${what}` },
+  en: { mark: "Couldn't read", label: "Couldn't analyse", untitled: "A page you saved", known: "Good to know", seen: "Seen", notInterested: "Not interested", rest: (n: number) => `The rest · ${n}`, deleted: "This item was deleted", worth: "Worth a deep dive", queued: "In the deep-dive queue", youMarked: (what: string) => `You marked it: ${what}` },
 };
 type Lang = keyof typeof WORDS;
 type How = "fetch" | "tries" | "read";
@@ -127,23 +127,24 @@ for (const lang of ["zh", "en"] as const) {
       await olderCore(request);
       await look();
 
-      // Handled in the three ways there are: seen, not interested, added to the deep-dive queue. Each card stays where
-      // it is and says what was done with it; that it could not be read is no longer said on Today (ruled in web#245:
-      // the old line of "Handled today" said both). The item's page still says it.
+      // Handled in the three ways there are: seen, not interested, added to the deep-dive queue. Each is a line under
+      // "handled" at the foot of the list (web#368) and says what was done with it; that it could not be read is no
+      // longer said on Today (ruled in web#245: the old line of "Handled today" said both). The item's page still says it.
       const seen = (id: string, signal = "seen") => request.put(`/v1/items/${id}/signal`, { headers, data: { signal } });
       for (const id of [s.fetchTitled, s.triesTitled, s.readTitled]) expect((await seen(id)).ok()).toBe(true);
       for (const id of [s.fetchUntitled, s.readUntitled]) expect((await seen(id, "not_interested")).ok()).toBe(true);
       expect((await request.put(`/v1/deep-read-queue/${s.triesUntitled}`, { headers })).ok()).toBe(true);
       await page.goto("/");
       await expect(page.locator(".page.today li.today-row[data-handled]")).toHaveCount(6);
-      for (const id of [s.fetchTitled, s.triesTitled, s.readTitled]) await expect(said(id)).toHaveText(w.seen);
-      for (const id of [s.fetchUntitled, s.readUntitled]) await expect(said(id)).toHaveText(w.notInterested);
-      await expect(said(s.triesUntitled)).toHaveText(w.queued);
+      for (const id of [s.fetchTitled, s.triesTitled, s.readTitled]) await expect(said(id)).toHaveText(w.youMarked(w.seen));
+      for (const id of [s.fetchUntitled, s.readUntitled]) await expect(said(id)).toHaveText(w.youMarked(w.notInterested));
+      await expect(said(s.triesUntitled)).toHaveText(w.youMarked(w.queued));
       // The one nobody handled still says it.
       await expect(page.locator('.page.today li.today-row[data-mark="unreadable"]')).toHaveCount(1);
       await expect(card(fetchAnalysed)).toHaveAttribute("data-mark", "unreadable");
       await expect(page.locator(".page.today").getByTestId("unreadable-mark")).toHaveCount(0);
-      expect(await order()).toEqual(before);
+      // The one card left is first; the six under "handled" are in the order they had.
+      expect(await order()).toEqual([fetchAnalysed, ...before.filter((id) => id !== fetchAnalysed)]);
       await page.goto(`/item/${s.triesTitled}`);
       await expect(page.locator("section.read .summary")).toBeVisible();
       await expect(page.locator("section.read dt")).toHaveCount(0);

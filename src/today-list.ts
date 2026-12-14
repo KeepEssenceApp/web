@@ -1,6 +1,7 @@
-// Today as one list (web#245): every item of today is one card of the same size, newest saved first, whatever was done
-// with it. What each card says is decided here, apart from the page, so that the checks can go through every case
-// without a browser.
+// Today as one list (web#245): every item of today is one card of the same size, newest saved first. What each card
+// says is decided here, apart from the page, so that the checks can go through every case without a browser. What the
+// user dealt with is not a card among the others since web#368: it is a short line under "Handled" at the foot of the
+// list (`today-handled.ts`), and a card only for as long as the sentence about its mark stands.
 //
 // - The order is the moment of saving and nothing else: an analysis that lands, a mark, the deep-dive queue change what
 //   the card says and never where it stands.
@@ -65,7 +66,7 @@ export function markOf(i: Pick<Item, "analysis" | "signal" | "in_queue" | "conte
   return i.working === true ? "working" : "received";
 }
 
-/** Handled by the user: the card is the same size and in the same place, drawn fainter. */
+/** Handled by the user: the card is drawn fainter while it still stands; after that the item is a line under "Handled" (web#368). */
 export const isHandledMark = (m: Mark) => m === "queued" || m === "seen" || m === "not_interested";
 
 /** The label a mark belongs to: the card's light background goes by it. */

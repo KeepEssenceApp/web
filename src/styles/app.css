@@ -533,6 +533,37 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 /* A browser that does not know that last word (Safari before 18) hides what is in the row the older way. */
 @supports not (content-visibility: hidden) { .today-row[data-out], .today-list[data-none] { visibility: hidden; } }
 .today-row .swipe { border-radius: var(--ke-radius); }
+/* What was dealt with (web#368): one line at the foot of the list, pressed to open and to shut. Open, each item is one
+   line, lower than a card: its title, cut with an ellipsis, and at the right what it was marked, in small words. A
+   line the search's words leave out is put away as a card is (`data-out`). On a narrow screen the title gives way to
+   what it was marked (down to four letters), and only then are those words cut. */
+.tfold { margin-top: var(--ke-space-4); }
+.tfold-line { display: flex; align-items: center; gap: var(--ke-space-2); width: 100%; min-height: var(--ke-control-height); padding: 0 var(--ke-space-1); border: 0; background: none; color: var(--ke-text-2); font: 600 var(--ke-size-secondary)/var(--ke-lh-secondary) var(--ke-font); text-align: start; cursor: pointer; }
+.tfold-line:focus-visible { outline: 2px solid var(--ke-text); outline-offset: 2px; border-radius: var(--ke-radius-tag); }
+.tfold-go { font-size: var(--ke-size-item); line-height: 1; }
+.tfold-line[aria-expanded="true"] .tfold-go { rotate: 90deg; }
+.tfold-list { border-top: 1px solid var(--ke-line); }
+.tfold-list[data-none] { display: none; }
+.tdone-row { margin-bottom: 0; }
+.tdone { display: flex; align-items: center; gap: var(--ke-space-3); min-height: var(--ke-control-height); padding: var(--ke-space-1) var(--ke-space-1); border-bottom: 1px solid var(--ke-line); -webkit-touch-callout: none; }
+.tdone-title { flex: 1 1 0; min-width: 4em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--ke-size-body); color: var(--ke-text-2); }
+.tdone-mark { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); white-space: nowrap; color: var(--ke-text-3); }
+.tdone[aria-current="true"] { background: var(--ke-quiet); }
+.tdone[aria-current="true"] .tdone-title { font-weight: 600; color: var(--ke-text); }
+.tdone:focus-visible { outline: 2px solid var(--ke-text); outline-offset: -2px; }
+.today-row[data-found] .tdone { background: var(--ke-quiet); }
+/* Nothing is left to deal with (web#368): where the cards were, a tick drawn in a line of the brand's gold, the
+   sentence that says so, the one that counts the day, and the way to an unread daily digest. It comes in once, with
+   a light fade, and with less motion asked for it is simply there. The sentence that counts breaks after a comma, not
+   inside a word, and its lines are of like length. */
+.tcaught { display: flex; flex-direction: column; align-items: center; padding: var(--ke-space-6) var(--ke-space-4) var(--ke-space-5); text-align: center; animation: ke-fade 0.4s ease-out; }
+.tcaught-tick { color: var(--ke-gold); }
+.tcaught-title { margin: var(--ke-space-5) 0 0; font-size: var(--ke-size-title); font-weight: 600; line-height: var(--ke-lh-title); }
+.tcaught-sum { text-wrap: balance; margin: var(--ke-space-2) 0 0; font-size: var(--ke-size-body); line-height: var(--ke-lh-body); color: var(--ke-text-2); }
+.tcaught-part { display: inline-block; }
+.tcaught .btn { margin-top: var(--ke-space-5); }
+@media (prefers-reduced-motion: reduce) { .tcaught { animation: none; } }
+@media (max-width: 760px) { .tcaught { padding-top: 56px; padding-bottom: var(--ke-space-6); } }
 /* The line above the list: how it is ordered at the left, how many at the right. While words sift it, one sentence. */
 .tlist-head { display: flex; justify-content: space-between; gap: var(--ke-space-2); padding: 0 var(--ke-space-1); }
 .tlist-dot { display: none; }

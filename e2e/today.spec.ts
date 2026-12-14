@@ -11,10 +11,12 @@ test.beforeEach(async ({ request }) => reset(request));
 
 /** One card of Today's one list (web#245). */
 const row = (page: Page, id: string) => page.locator(`.page.today li.today-row[data-item="${id}"]`);
-/** The ids of the cards, in the order of the page. */
+/** The ids of the cards, in the order of the page: the cards, then what is under "handled" (web#368), each newest first. */
 const order = (page: Page) => page.locator(".page.today li.today-row").evaluateAll((els) => els.map((e) => e.getAttribute("data-item")));
 /** The seed's seven items of today, newest saved first. */
 const SEED = ["it_saved", "it_triaged", "it_worth", "it_queued", "it_know", "it_skip", "it_unavail"];
+/** The page's order with `handled` under the line (web#368): what was not dealt with first, then those, each as saved. */
+const withHandled = (...handled: string[]) => [...SEED.filter((id) => !handled.includes(id)), ...SEED.filter((id) => handled.includes(id))];
 /** Presses a card: the item opens (beside the list on a wide screen, as its own page on a phone). Gives the open item. */
 async function open(page: Page, id: string) {
   await pressCard(page, row(page, id).locator("a.tcard"));
@@ -48,7 +50,9 @@ test("W2: no status bar and one line under the title, one list of like cards new
   // The raw address is not shown.
   await expect(card).not.toContainText("http");
   // web#245: nothing on the list is a button, and the card has no "original" link; both are on the item (below).
-  await expect(page.locator('.page.today [data-part="list"] button')).toHaveCount(0);
+  // The one thing to press beside the cards is the line that holds what was dealt with (web#368).
+  await expect(page.locator('.page.today [data-part="list"] ul.today-list button')).toHaveCount(0);
+  await expect(page.locator('.page.today [data-part="list"] button')).toHaveCount(1);
 
   // Content that could not be fetched is said plainly, by the card's mark.
   const missing = row(page, "it_unavail");
@@ -56,11 +60,14 @@ test("W2: no status bar and one line under the title, one list of like cards new
   await expect(missing.getByTestId("mark")).toHaveText("没能解读");
 
   // The order is the moment of saving alone, newest first (web#245; before it, what nobody had analysed came first,
-  // web#139, and what was handled was folded away). The item in the deep-dive queue stands where it was saved, as handled.
-  expect(await order(page)).toEqual(SEED);
-  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 共 7 条");
+  // web#139). What was dealt with is under one line at the foot of the list again (web#368): the item in the deep-dive
+  // queue is there, and the head counts what is left.
+  expect(await order(page)).toEqual(withHandled("it_queued"));
+  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 还有 6 条");
+  await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 1 条›");
   await expect(row(page, "it_queued")).toHaveAttribute("data-handled", "");
-  await expect(row(page, "it_queued").getByTestId("mark")).toHaveText("在深挖队列里");
+  await expect(row(page, "it_queued")).toBeHidden();
+  await expect(row(page, "it_queued").getByTestId("mark")).toHaveText("你标的：在深挖队列里");
   // What nobody has analysed yet says so in its mark, and names no assistant: that is on the item's own page.
   const waiting = row(page, "it_triaged");
   await expect(waiting).toHaveAttribute("data-mark", "received");
@@ -124,11 +131,11 @@ test("W2: the three actions, each said in one sentence and restorable", async ({
   await page.goto("/");
   await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "not_interested");
   await expect(row(page, "it_skip")).toHaveAttribute("data-handled", "");
-  // Neither card moved.
-  expect(await order(page)).toEqual(SEED);
+  // The marked one is under "handled" (web#368); the one taken back is where it was.
+  expect(await order(page)).toEqual(withHandled("it_queued", "it_skip"));
 });
 
-test("W2: when everything is handled the page says so in one sentence, above the handled card", async ({ page, request }) => {
+test("W2: when everything is handled the page says so where the cards were, above the line that holds the handled one", async ({ page, request }) => {
   await reset(request, { empty: true });
   await signIn(page);
   // A new account with nothing saved is shown how a day goes (QA #79), in words only.
@@ -153,8 +160,10 @@ test("W2: when everything is handled the page says so in one sentence, above the
   await page.locator("[data-open-item] .actions button", { hasText: "看过了" }).click();
   await expect(page.locator(".said")).toContainText("标了看过了。");
   await page.goto("/");
-  await expect(page.getByTestId("today-empty")).toHaveText("今天的都处理完了。");
-  // The handled card is still listed, below the sentence (web#245: nothing leaves the list).
+  await expect(page.getByTestId("today-caught-up").locator("h2")).toHaveText("今天的都看过了。");
+  await expect(page.getByTestId("today-caught-up-sum")).toHaveText("存进来 1 条，都放下了。");
+  // The handled item is still on the page, under the line below the sentence (web#368).
+  await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 1 条›");
   await expect(saved).toHaveCount(1);
   await expect(saved).toHaveAttribute("data-handled", "");
 });
@@ -195,10 +204,10 @@ test("deep dive: add to the queue, or go now with a choice of assistant", async 
   await item.locator(".actions button", { hasText: "深挖" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "加入深挖队列" }).click();
   await expect(page.locator(".said")).toContainText("已加入深挖队列。");
-  // The card stays where it stands and says it is in the queue (web#245; before, it left the list).
+  // It says it is in the queue, and is under "handled" (web#368).
   await page.goto("/");
   await expect(row(page, "it_worth")).toHaveAttribute("data-mark", "queued");
-  expect(await order(page)).toEqual(SEED);
+  expect(await order(page)).toEqual(withHandled("it_worth", "it_queued"));
   await page.goto("/notes/queue");
   await expect(page.locator('.queue-row[data-item="it_worth"]')).toBeVisible();
 });

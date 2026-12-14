@@ -1,3 +1,6 @@
+// Since web#368 what the user dealt with (seen, not interested, in the deep-dive queue) is not a card among the others:
+// it is a short line under "handled" at the foot of the list (`e2e/web-368.spec.ts`). The cards here are those not dealt
+// with; a card just marked stays a card, fainter, for as long as the sentence about it stands.
 // web#245: Today is one list. Every item of today is a card of the same size, newest saved first, whatever was done
 // with it; nothing is grouped, nothing is folded away, and the three actions are on the item's own page.
 // A card (four blocks since web#281, which goes before the layout of c7515332768): the title, one line; what it is about,
@@ -22,24 +25,24 @@ type Seed = Record<string, unknown> & { id: string };
 
 const WORDS = {
   zh: {
-    head: (n: number) => `新的在前 · 共 ${n} 条`,
+    head: (n: number) => `新的在前 · 还有 ${n} 条`, youMarked: (what: string) => `你标的：${what}`,
     mark: { received: "已收到", working: "解读中", analysed: "已解读", unreadable: "没能解读", worth_deep_dive: "值得深挖", good_to_know: "知道就行", skippable: "可以略过", seen: "看过了", not_interested: "不感兴趣", queued: "在深挖队列里" },
     untitled: { link: "你存的网页", text: "你存的文字", image: "你存的图片", file: "你存的文件" },
     about: { received: "已收到，正在处理。", working: "已收到，正在解读。", unreadable: "没读出来。点开看看存下了什么。" },
     video: "正在读视频里的话，读好了会接着解读。",
     justNow: "刚刚", minutes: (n: number) => `${n} 分钟前`, today: /^今天 \d\d:\d\d$/, yesterday: /^昨天 \d\d:\d\d$/, date: /^\d{1,2}月\d{1,2}日$/, dateYear: /^\d{4}年\d{1,2}月\d{1,2}日$/,
     daysLeft: (n: number) => `还剩 ${n} 天`, lastDay: "今天到期",
-    allDone: "今天的都处理完了。", notInterested: "标了不感兴趣。", queued: "已加入深挖队列。", restore: "挽回", seenButton: "看过了",
+    allDone: "今天的都看过了。", notInterested: "标了不感兴趣。", queued: "已加入深挖队列。", restore: "挽回", seenButton: "看过了",
   },
   en: {
-    head: (n: number) => `Newest first · ${n} item${n === 1 ? "" : "s"}`,
+    head: (n: number) => `Newest first · ${n} left`, youMarked: (what: string) => `You marked it: ${what}`,
     mark: { received: "Received", working: "Analysing", analysed: "Analysed", unreadable: "Couldn't analyse", worth_deep_dive: "Worth a deep dive", good_to_know: "Good to know", skippable: "Skippable", seen: "Seen", not_interested: "Not interested", queued: "In the deep-dive queue" },
     untitled: { link: "A page you saved", text: "Text you saved", image: "An image you saved", file: "A file you saved" },
     about: { received: "Received. Working on it.", working: "Received. Reading it now.", unreadable: "Couldn’t read this one. Open it to see what was kept." },
     video: "Reading what is said in the video. The analysis follows when it is done.",
     justNow: "just now", minutes: (n: number) => `${n} min ago`, today: /^Today \d\d:\d\d$/, yesterday: /^Yesterday \d\d:\d\d$/, date: /^\d{1,2} [A-Z][a-z]{2}$/, dateYear: /^\d{1,2} [A-Z][a-z]{2} \d{4}$/,
     daysLeft: (n: number) => `${n} day${n === 1 ? "" : "s"} left`, lastDay: "Ends today",
-    allDone: "Everything for today is handled.", notInterested: "Marked not interested.", queued: "Added to the deep-dive queue.", restore: "Restore", seenButton: "Seen",
+    allDone: "All caught up for today.", notInterested: "Marked not interested.", queued: "Added to the deep-dive queue.", restore: "Restore", seenButton: "Seen",
   },
 } as const;
 /** What the list must not say (gate 8), with the names of the fake's three assistants. */
@@ -86,7 +89,13 @@ async function seed(request: APIRequestContext, lang: Lang, items: Seed[]) {
   expect((await request.post("/__test/today-items", { data: { items } })).ok()).toBe(true);
 }
 const list = (page: Page) => page.locator('.page.today [data-part="list"]');
-const cards = (page: Page) => list(page).locator("li.today-row");
+/** The cards: what was not dealt with (and, for a moment, the one just marked). */
+const cards = (page: Page) => list(page).locator("ul.today-list > li.today-row");
+/** What was dealt with: one line each under "handled" (web#368). */
+const handledLines = (page: Page) => list(page).locator(".tfold-list > li.today-row");
+const IS_HANDLED = (id: string) => ["seen", "not_interested", "queued"].includes(MIXED_MARKS[id]);
+/** Of the seventeen of `mixed`, thirteen are cards and four are under "handled". */
+const MIXED_CARDS = 13;
 const card = (page: Page, id: string) => list(page).locator(`li.today-row[data-item="${id}"]`);
 const ids = (page: Page) => cards(page).evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.item));
 /** The card's three lines of words, by the numbers the cases have always called them: 1 the title; 2 the time and the site (the last line, the label beside it); 3 what it is about (between the two). */
@@ -126,7 +135,7 @@ const heights = (page: Page) => cards(page).evaluateAll((els) => els.map((el) =>
 const wholeOnScreen = (page: Page) =>
   page.evaluate(() => {
     const limit = Math.min(innerHeight, document.querySelector("nav.nav")!.getBoundingClientRect().top);
-    return [...document.querySelectorAll('.page.today [data-part="list"] li.today-row')].filter((el) => {
+    return [...document.querySelectorAll('.page.today [data-part="list"] ul.today-list > li.today-row')].filter((el) => {
       const r = el.getBoundingClientRect();
       return r.top >= 0 && r.bottom <= limit;
     }).length;
@@ -143,8 +152,9 @@ for (const lang of ["zh", "en"] as const) {
       await seed(request, lang, items);
       await closeInstallCard(page);
       await signIn(page);
-      await expect(cards(page)).toHaveCount(items.length);
-      await expect(page.getByTestId("today-list-head")).toHaveText(w.head(items.length));
+      await expect(cards(page)).toHaveCount(MIXED_CARDS);
+      await expect(handledLines(page)).toHaveCount(items.length - MIXED_CARDS);
+      await expect(page.getByTestId("today-list-head")).toHaveText(w.head(MIXED_CARDS));
       // Gate 3: one height, to the pixel, whatever the mark, the script and the length of the title.
       const hs = await heights(page);
       expect(Math.max(...hs) - Math.min(...hs)).toBeLessThanOrEqual(1);
@@ -155,6 +165,12 @@ for (const lang of ["zh", "en"] as const) {
       for (const it of items) {
         const c = card(page, it.id);
         await expect(c).toHaveAttribute("data-mark", MIXED_MARKS[it.id]);
+        // Dealt with: a line under "handled" that says how, and not a card (web#368).
+        if (IS_HANDLED(it.id)) {
+          await expect(markOf(c)).toHaveText(w.youMarked(w.mark[MIXED_MARKS[it.id]]));
+          await expect(c.locator("a.tcard")).toHaveCount(0);
+          continue;
+        }
         await expect(markOf(c)).toHaveText(w.mark[MIXED_MARKS[it.id]]);
         // Each of the three lines says something.
         for (const n of [1, 2, 3] as const) await expect(line(c, n)).not.toHaveText(/^\s*$/);
@@ -181,9 +197,11 @@ for (const lang of ["zh", "en"] as const) {
       }
       // The long titles are cut, not wrapped: the title gives way to the label.
       expect(await card(page, "m_wait").locator(".tcard-title").evaluate((el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === "ellipsis")).toBe(true);
-      // The old page is gone: no groups, no large card, no folded line, no button on the list.
+      // The old page is gone: no groups, no large card, no button on a card. The one thing to press beside the cards
+      // is the line that holds what was dealt with (web#368).
       await expect(page.locator(".page.today .card.analysis, .page.today li.waiting, .page.today details, .page.today [data-part='waiting'], .page.today [data-part='handled'], .page.today [data-part='unreadable']")).toHaveCount(0);
-      await expect(list(page).locator("button")).toHaveCount(0);
+      await expect(list(page).locator("ul.today-list button")).toHaveCount(0);
+      await expect(list(page).locator("button")).toHaveCount(1);
       // Nothing runs off the page to the side.
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     });
@@ -192,7 +210,7 @@ for (const lang of ["zh", "en"] as const) {
       await seed(request, lang, mixed(lang));
       await closeInstallCard(page);
       await signIn(page);
-      await expect(cards(page)).toHaveCount(17);
+      await expect(cards(page)).toHaveCount(MIXED_CARDS);
       // Line 1.
       // A link with no title of its own that waits or could not be read: its address, no scheme, cut on one line.
       await expect(card(page, "m_video").locator(".tcard-title")).toHaveText("video.example/watch?v=8fK2mQx71&t=42s");
@@ -210,8 +228,9 @@ for (const lang of ["zh", "en"] as const) {
       await expect(line(card(page, "m_work"), 3)).toHaveText(w.about.working);
       await expect(line(card(page, "m_video"), 3)).toHaveText(w.video);
       await expect(line(card(page, "m_miss"), 3)).toHaveText(w.about.unreadable);
-      // Handled cards keep their summary.
-      await expect(line(card(page, "m_seen"), 3)).toHaveText("全程 11 公里，中段没有补水点。");
+      // What was dealt with is a line under "handled": its title, and no summary (web#368).
+      await expect(card(page, "m_seen").locator(".tdone-title")).toHaveText("周末徒步路线：海边那一段怎么走");
+      await expect(card(page, "m_seen").locator(".tcard-about")).toHaveCount(0);
       // Line 2: the time, then the site (web#281). Text, images and files have no site: the time alone, with no dot after it.
       await expect(card(page, "m_new").locator(".tcard-where")).toHaveText("longform.example");
       await expect(line(card(page, "m_new"), 2)).toHaveText(`${w.minutes(2)}·longform.example`);
@@ -222,14 +241,14 @@ for (const lang of ["zh", "en"] as const) {
       // Fewer than three days left: the days stand in the site's place; on the last day, "ends today".
       await expect(card(page, "m_two").locator(".tcard-where")).toHaveText(w.daysLeft(2));
       await expect(card(page, "m_last").locator(".tcard-where")).toHaveText(w.lastDay);
-      // In the deep-dive queue with no days left: the queue holds it, so the site as usual (web#82).
-      await expect(card(page, "m_held").locator(".tcard-where")).toHaveText("held.example");
+      // In the deep-dive queue with no days left (web#82): it is under "handled", where no line says days or a site.
+      await expect(card(page, "m_held").locator(".tcard-where")).toHaveCount(0);
       await expect(card(page, "m_worth").locator(".tcard-where")).toHaveText("devnotes.example");
       // When: minutes within the hour; the date for what is days old. "Today" and "yesterday" depend on the hour the
       // case runs at, so those two cards are held to one of the two forms; `tests/today-list.test.ts` has the exact turns.
       await expect(card(page, "m_new").locator(".tcard-when")).toHaveText(w.minutes(2));
       for (const id of ["m_wait", "m_video", "m_text"]) expect(await card(page, id).locator(".tcard-when").innerText()).toMatch(new RegExp(`${w.today.source}|${w.yesterday.source}`));
-      for (const id of ["m_seen", "m_skip", "m_queue", "m_two"]) {
+      for (const id of ["m_skip", "m_two"]) {
         const when = await card(page, id).locator(".tcard-when").innerText();
         expect(w.date.test(when) || w.dateYear.test(when), `${id}: ${when}`).toBe(true);
       }
@@ -239,7 +258,7 @@ for (const lang of ["zh", "en"] as const) {
       await seed(request, lang, [...mixed(lang), ...noneAnalysed()]);
       await closeInstallCard(page);
       await signIn(page);
-      await expect(cards(page)).toHaveCount(47);
+      await expect(cards(page)).toHaveCount(MIXED_CARDS + 30);
       const said = await list(page).innerText();
       expect(said).not.toMatch(NOT_SAID);
       // The names are the fake's, and the page does know them: the status line above may say one (not in this gate).
@@ -281,9 +300,9 @@ for (const lang of ["zh", "en"] as const) {
       await seed(request, lang, items);
       await closeInstallCard(page);
       await signIn(page);
-      await expect(cards(page)).toHaveCount(items.length);
+      await expect(cards(page)).toHaveCount(MIXED_CARDS);
       const before = await ids(page);
-      expect(before).toEqual(items.map((i) => i.id));
+      expect(before).toEqual(items.map((i) => i.id).filter((id) => !IS_HANDLED(id)));
       await stamp(page);
       // An assistant hands in the analysis of an item in the middle of the list; the page's own quiet ask finds it.
       expect((await request.post("/__test/analyse", { data: { item_id: "m_text" } })).ok()).toBe(true);
@@ -296,9 +315,11 @@ for (const lang of ["zh", "en"] as const) {
       const headers = await auth(page);
       expect((await request.put("/v1/items/m_know/signal", { headers, data: { signal: "seen" } })).ok()).toBe(true);
       await page.clock.fastForward(16_000);
+      // Marked elsewhere, no sentence about it stands here: it is under "handled" (web#368), and no other card moved.
       await expect(card(page, "m_know")).toHaveAttribute("data-mark", "seen");
-      expect(await ids(page)).toEqual(before);
-      await expect(page.getByTestId("today-list-head")).toHaveText(w.head(items.length));
+      await expect(handledLines(page)).toHaveCount(items.length - MIXED_CARDS + 1);
+      expect(await ids(page)).toEqual(before.filter((id) => id !== "m_know"));
+      await expect(page.getByTestId("today-list-head")).toHaveText(w.head(MIXED_CARDS - 1));
       expect(await stamped(page)).toBe(true);
     });
 
@@ -307,19 +328,19 @@ for (const lang of ["zh", "en"] as const) {
       await seed(request, lang, mixed(lang).filter((i) => !NOT_ANALYSED(i.id)));
       await closeInstallCard(page);
       await signIn(page);
-      await expect(cards(page)).toHaveCount(8);
+      await expect(cards(page)).toHaveCount(4);
       await page.waitForLoadState("networkidle");
       await stamp(page);
       const title = lang === "zh" ? "刚从别处存进来的一条" : "The one just saved from elsewhere";
       const id = await saveElsewhere(page, request, title);
       await comeBack(page);
-      await expect(cards(page)).toHaveCount(9);
+      await expect(cards(page)).toHaveCount(5);
       expect((await ids(page))[0]).toBe(id);
       await expect(card(page, id).locator(".tcard-title")).toHaveText(title);
       await expect(markOf(card(page, id))).toHaveText(w.mark.received);
       await expect(card(page, id).locator(".tlabel-run")).toHaveCount(0);
       await expect(card(page, id).locator(".tcard-when")).toHaveText(w.justNow);
-      await expect(page.getByTestId("today-list-head")).toHaveText(w.head(9));
+      await expect(page.getByTestId("today-list-head")).toHaveText(w.head(5));
       // Ten minutes on nobody has taken it: still "received". Time alone never makes it "analysing".
       await page.clock.fastForward(10 * MIN + 30_000);
       await expect(markOf(card(page, id))).toHaveText(w.mark.received);
@@ -344,17 +365,20 @@ for (const lang of ["zh", "en"] as const) {
       expect(await stamped(page)).toBe(true);
     });
 
-    test("only handled cards are left: the sentence says everything is handled, and the cards are below it, fainter and as high as any", async ({ page, request }) => {
+    test("only handled items are left: the place of the cards says the day is done, and they are under the line below it, fainter", async ({ page, request }) => {
       await seed(request, lang, mixed(lang).filter((i) => ["seen", "not_interested", "queued"].includes(MIXED_MARKS[i.id])));
       await closeInstallCard(page);
       await signIn(page);
-      await expect(cards(page)).toHaveCount(4);
-      await expect(page.getByTestId("today-empty")).toHaveText(w.allDone);
-      await expect(page.getByTestId("today-list-head")).toHaveText(w.head(4));
+      await expect(handledLines(page)).toHaveCount(4);
+      await expect(cards(page)).toHaveCount(0);
+      await expect(page.getByTestId("today-caught-up").locator("h2")).toHaveText(w.allDone);
+      await expect(page.getByTestId("today-list-head")).toHaveCount(0);
       await expect(list(page).locator("li.today-row[data-handled]")).toHaveCount(4);
-      // Fainter is the third grey, not opacity: the words keep their contrast.
+      await page.getByTestId("today-handled").locator("button").click();
+      await expect(card(page, "m_seen")).toBeVisible();
+      // Fainter is a grey, not opacity: the words keep their contrast.
       expect(await card(page, "m_seen").evaluate((el) => [el, ...el.querySelectorAll("*")].every((n) => getComputedStyle(n).opacity === "1"))).toBe(true);
-      expect(await card(page, "m_seen").locator(".tcard-title").evaluate((el) => getComputedStyle(el).fontWeight)).toBe("400");
+      expect(await card(page, "m_seen").locator(".tdone-title").evaluate((el) => getComputedStyle(el).fontWeight)).toBe("400");
     });
 
     test("“analysing” is the item's own field and nothing else: a core that does not send it has every item not analysed as “received”, whatever its stage and whoever it was given to", async ({ page, request }) => {
@@ -369,7 +393,7 @@ for (const lang of ["zh", "en"] as const) {
         await route.fulfill({ response: answer, json: body });
       });
       await signIn(page);
-      await expect(cards(page)).toHaveCount(17);
+      await expect(cards(page)).toHaveCount(MIXED_CARDS);
       for (const it of mixed(lang).filter((i) => NOT_ANALYSED(i.id))) {
         await expect(card(page, it.id)).toHaveAttribute("data-mark", "received");
         await expect(markOf(card(page, it.id))).toHaveText(w.mark.received);
@@ -421,7 +445,7 @@ for (const [width, height] of [[390, 844], [360, 800]] as const) {
     page.evaluate(() => {
       const tenth = (n: number) => Math.round(n * 10) / 10;
       const foot = [...document.querySelectorAll(".savebar, nav.nav")].map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => r.top);
-      return { fourthEnds: tenth(document.querySelectorAll('.page.today [data-part="list"] li.today-row')[3].getBoundingClientRect().bottom), footBegins: tenth(Math.min(innerHeight, ...foot)) };
+      return { fourthEnds: tenth(document.querySelectorAll('.page.today [data-part="list"] ul.today-list > li.today-row')[3].getBoundingClientRect().bottom), footBegins: tenth(Math.min(innerHeight, ...foot)) };
     });
   test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's screen and its touch"));
 
@@ -430,7 +454,7 @@ for (const [width, height] of [[390, 844], [360, 800]] as const) {
     expect((await request.post("/__test/last-save", { data: { last_save: { result: "saved", kind: "link" }, ago_ms: 2 * MIN } })).ok()).toBe(true);
     await closeInstallCard(page);
     await signIn(page);
-    await expect(cards(page)).toHaveCount(17);
+    await expect(cards(page)).toHaveCount(MIXED_CARDS);
     await expect(page.getByTestId("last-save")).toBeVisible();
     await expect(page.getByTestId("install-card")).toHaveCount(0);
     expect(await page.evaluate(() => scrollY)).toBe(0);
@@ -444,7 +468,7 @@ for (const [width, height] of [[390, 844], [360, 800]] as const) {
     await seed(request, "zh", mixed("zh"));
     expect((await request.post("/__test/last-save", { data: { last_save: { result: "saved", kind: "link" }, ago_ms: 2 * MIN } })).ok()).toBe(true);
     await signIn(page);
-    await expect(cards(page)).toHaveCount(17);
+    await expect(cards(page)).toHaveCount(MIXED_CARDS);
     const install = page.getByTestId("install-card");
     await expect(install).toHaveCount(1);
     console.log(`web#245 gate 2 at ${width}x${height}, with the install card: ${JSON.stringify({ whole: await wholeOnScreen(page), ...(await fourthAndFoot(page)) })}`);
@@ -475,7 +499,7 @@ test.describe("web#245 on a phone, 390×844", () => {
     await seed(request, "zh", mixed("zh"));
     await closeInstallCard(page);
     await signIn(page);
-    await expect(cards(page)).toHaveCount(17);
+    await expect(cards(page)).toHaveCount(MIXED_CARDS);
     // Every point of the card belongs to its one link.
     const hit = await card(page, "m_know").evaluate((el) => {
       // Brought to the upper part of the screen, clear of the bar the two ways to save are on.
@@ -498,11 +522,11 @@ test.describe("web#245 on a phone, 390×844", () => {
     for (const name of ["不感兴趣", "看过了", "深挖"]) await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
   });
 
-  test("a swipe is as before on a card with an analysis nobody handled: left is not interested, right is the deep-dive queue; the card stays where it is and only its label changes, and the sentence names no group", async ({ page, request }) => {
+  test("a swipe is as before on a card with an analysis nobody handled: left is not interested, right is the deep-dive queue; the card stays where it is while its sentence stands and only its label changes, and the sentence names no group", async ({ page, request }) => {
     await seed(request, "zh", mixed("zh"));
     await closeInstallCard(page);
     await signIn(page);
-    await expect(cards(page)).toHaveCount(17);
+    await expect(cards(page)).toHaveCount(MIXED_CARDS);
     const before = await ids(page);
     await swipe(page, 'li.today-row[data-item="m_skip"] .swipe-top', -160);
     await expect(card(page, "m_skip")).toHaveAttribute("data-mark", "not_interested");
@@ -513,11 +537,15 @@ test.describe("web#245 on a phone, 390×844", () => {
     await swipe(page, 'li.today-row[data-item="m_worth"] .swipe-top', 160);
     await expect(card(page, "m_worth")).toHaveAttribute("data-mark", "queued");
     await expect(said.locator("span").first()).toHaveText(WORDS.zh.queued);
-    expect(await ids(page)).toEqual(before);
+    // The sentence about the first card has gone (the second took its place): that card is under "handled" now
+    // (web#368). The one just swiped is where it was, and no other card moved.
+    const left = before.filter((id) => id !== "m_skip");
+    expect(await ids(page)).toEqual(left);
+    await expect(handledLines(page).locator(`:scope[data-item="m_skip"]`)).toHaveCount(1);
     // The way back is in the sentence: the card says its verdict again, in the same place.
     await said.getByRole("button", { name: WORDS.zh.restore }).click();
     await expect(card(page, "m_worth")).toHaveAttribute("data-mark", "worth_deep_dive");
-    expect(await ids(page)).toEqual(before);
+    expect(await ids(page)).toEqual(left);
     // A card nobody has analysed, and a handled one, are not swiped.
     await expect(card(page, "m_wait").locator(".swipe")).toHaveCount(0);
     await expect(card(page, "m_seen").locator(".swipe")).toHaveCount(0);
@@ -550,22 +578,22 @@ test.describe("web#245 beside the panel (a wide screen)", () => {
   test("a card pressed opens the item in the panel beside the list, and the card is the marked one", async ({ page, request }) => {
     await seed(request, "zh", mixed("zh"));
     await signIn(page);
-    await expect(cards(page)).toHaveCount(17);
+    await expect(cards(page)).toHaveCount(MIXED_CARDS);
     await card(page, "m_know").locator(".tcard-about").click();
     await expect(page).toHaveURL(/\/item\/m_know$/);
     await expect(page.getByTestId("panel").getByRole("button", { name: "看过了", exact: true })).toBeVisible();
     await expect(card(page, "m_know").locator("a.tcard")).toHaveAttribute("aria-current", "true");
-    await expect(cards(page)).toHaveCount(17);
-    // The down key goes to the next card of the one list, whatever its mark.
+    await expect(cards(page)).toHaveCount(MIXED_CARDS);
+    // The down key goes to the next card on the screen: what was dealt with is under the shut line (web#368).
     await page.keyboard.press("ArrowDown");
-    await expect(page).toHaveURL(/\/item\/m_seen$/);
-    await expect(card(page, "m_seen").locator("a.tcard")).toHaveAttribute("aria-current", "true");
+    await expect(page).toHaveURL(/\/item\/m_skip$/);
+    await expect(card(page, "m_skip").locator("a.tcard")).toHaveAttribute("aria-current", "true");
   });
 
   test("gate 4: “Seen” pressed in the panel: the card beside it changes its mark at that moment and does not go back to the old one while the core has not answered, though the list is read meanwhile", async ({ page, request }) => {
     await seed(request, "zh", mixed("zh").filter((i) => !NOT_ANALYSED(i.id)));
     await signIn(page, "/item/m_know");
-    await expect(cards(page)).toHaveCount(8);
+    await expect(cards(page)).toHaveCount(4);
     await expect(card(page, "m_know")).toHaveAttribute("data-mark", "good_to_know");
     await page.waitForLoadState("networkidle");
     const before = await ids(page);
@@ -610,7 +638,7 @@ for (const scheme of ["light", "dark"] as const) {
     await seed(request, "zh", mixed("zh"));
     await closeInstallCard(page);
     await signIn(page);
-    await expect(cards(page)).toHaveCount(17);
+    await expect(cards(page)).toHaveCount(MIXED_CARDS);
     const read = await cards(page).evaluateAll((els) => {
       const rgb = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number);
       const lum = (c: number[]) => {
@@ -663,7 +691,8 @@ for (const scheme of ["light", "dark"] as const) {
     // Words on every label, and no two kinds of label say the same.
     for (const c of read) expect(c.words, c.mark).not.toBe("");
     const wordsOf = new Map(read.map((c) => [c.mark, c.words]));
-    expect([...wordsOf.keys()].sort()).toEqual(["good_to_know", "not_interested", "queued", "received", "seen", "skippable", "unreadable", "working", "worth_deep_dive"]);
+    // What was dealt with is not a card (web#368): its lines are in `e2e/web-368.spec.ts`.
+    expect([...wordsOf.keys()].sort()).toEqual(["good_to_know", "received", "skippable", "unreadable", "working", "worth_deep_dive"]);
     expect(new Set(wordsOf.values()).size).toBe(wordsOf.size);
     // The five with a colour: the words and the fill are the tokens', the fill is there, and each has an icon.
     const live = read.filter((c) => !c.handled);
@@ -682,9 +711,8 @@ for (const scheme of ["light", "dark"] as const) {
     // "Skippable" has no colour: words alone, no fill, no icon.
     for (const c of live.filter((c) => !TONES[c.mark])) expect([c.tone, c.empty, c.shape], c.mark).toEqual(["", true, ""]);
     expect(live.some((c) => c.mark === "skippable")).toBe(true);
-    // The handled ones: a tick, no fill, told apart by their words.
+    // A card just marked (it stays a card while its sentence stands): a tick, no fill.
     for (const c of read.filter((c) => c.handled)) expect([c.tone, c.empty, c.shape], c.mark).toEqual(["", true, "tick"]);
-    expect(new Set(read.filter((c) => c.handled).map((c) => c.words)).size).toBe(3);
     // The label's words are the heavier of the two weights, on every card.
     for (const c of read) expect(c.weight, c.mark).toBe("600");
     // No colour of the card's own: every card has the card's surface, whatever its state.
@@ -703,7 +731,7 @@ test("the card open beside the list has a 2 px frame in the text's colour, never
   await seed(request, "zh", mixed("zh"));
   await closeInstallCard(page);
   await signIn(page);
-  await expect(cards(page)).toHaveCount(17);
+  await expect(cards(page)).toHaveCount(MIXED_CARDS);
   await card(page, "m_worth").locator("a.tcard").click();
   await expect(card(page, "m_worth").locator("a.tcard")).toHaveAttribute("aria-current", "true");
   // The pointer and the keyboard leave the card: what is read is the frame of the open card, not a ring of focus.
@@ -732,7 +760,7 @@ for (const motion of ["no-preference", "reduce"] as const) {
     await seed(request, "zh", mixed("zh"));
     await closeInstallCard(page);
     await signIn(page);
-    await expect(cards(page)).toHaveCount(17);
+    await expect(cards(page)).toHaveCount(MIXED_CARDS);
     const c = card(page, "m_work");
     await expect(markOf(c)).toHaveText(WORDS.zh.mark.working);
     const run = c.locator(".tlabel-run");

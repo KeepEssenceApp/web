@@ -12,14 +12,14 @@ test.beforeEach(async ({ request }) => {
 test("QA #49: the count above the list follows a save at once", async ({ page }) => {
   await signIn(page, "/");
   const head = page.getByTestId("today-list-head");
-  const said = /共 (\d+) 条/;
+  const said = /还有 (\d+) 条/;
   await expect(head).toContainText(said);
   const before = Number(said.exec((await head.textContent()) ?? "")?.[1] ?? NaN);
   for (let i = 1; i <= 3; i++) {
     await openInbox(page);
     await page.locator(".inbox-box").fill(`第 ${i} 条，用来数数 ${Date.now()}`);
     await page.locator(".inbox-box").press("Meta+Enter");
-    await expect(head).toContainText(`共 ${before + i} 条`, { timeout: 3000 });
+    await expect(head).toContainText(`还有 ${before + i} 条`, { timeout: 3000 });
   }
 });
 
@@ -41,7 +41,7 @@ test("QA #49: on a wide screen the column beside the list says none of these num
   await openInbox(page);
   await page.locator(".inbox-box").fill(`同一页上只剩一处 ${Date.now()}`);
   await page.getByTestId("inbox-save").click();
-  await expect(head).toContainText("共 1 条", { timeout: 3000 });
+  await expect(head).toContainText("还有 1 条", { timeout: 3000 });
   await expect(page.getByTestId("panel").getByTestId("today-counts")).toHaveCount(0);
   // What was saved is open beside the list: it is the newest, and no item is named in the address.
   await expect(page.getByTestId("panel").locator("[data-open-item]")).toBeVisible();

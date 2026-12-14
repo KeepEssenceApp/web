@@ -3,7 +3,7 @@
 // with each: a marked card stays where it stands and says the mark. Nothing on the list is a button: the three actions
 // and the way back are on the item a card opens (beside the list on a wide screen, a page of its own on a phone).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, saidSentence, saveControl, signIn, openInbox, pressCard, openAgain, wide } from "./helpers";
+import { FAKE, credentialOf, reset, saidSentence, saveControl, signIn, openInbox, pressCard, openAgain, wide, todayLink, handledLast } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -18,10 +18,12 @@ const row = (page: Page, id: string) => page.locator(`.page.today li.today-row[d
 const handledRows = (page: Page) => page.locator(".page.today li.today-row[data-handled]");
 const unanalysedRows = (page: Page) => page.locator('.page.today li.today-row[data-mark="received"], .page.today li.today-row[data-mark="working"]');
 const listHead = (page: Page) => page.getByTestId("today-list-head");
+/** The seed's seven items of today, newest saved first. */
+const SEED = ["it_saved", "it_triaged", "it_worth", "it_queued", "it_know", "it_skip", "it_unavail"];
 const order = (page: Page) => page.locator(".page.today li.today-row").evaluateAll((els) => els.map((e) => e.getAttribute("data-item")));
 /** Presses a card: the item opens (beside the list on a wide screen, as its own page on a phone). Gives the open item. */
 async function open(page: Page, id: string) {
-  await pressCard(page, row(page, id).locator("a.tcard"));
+  await pressCard(page, await todayLink(page, id));
   await expect(page).toHaveURL(new RegExp(`/item/${id}$`));
   return page.locator(`[data-open-item="${id}"]`);
 }
@@ -115,9 +117,8 @@ test("QA #8: the item page always shows the current state, the way back and the 
   await expect(page.locator(".said")).toContainText("已移出队列。");
   await expect(state).toHaveCount(0);
 
-  // From Today: the card opens the item, and marking it there gives one sentence and Restore. web#245: the handled
-  // card no longer leaves the list (and the sentence names no group to find it in); it stays where it stands and
-  // says the mark.
+  // From Today: the card opens the item, and marking it there gives one sentence and Restore. The sentence names no
+  // group (web#245); the item is under "handled" at the foot of the list once the page is come back to (web#368).
   await page.goto("/");
   // The list has been read (the seed's seven) before its order is written down.
   await expect(page.locator(".page.today li.today-row")).toHaveCount(7);
@@ -129,7 +130,8 @@ test("QA #8: the item page always shows the current state, the way back and the 
   await page.goto("/");
   await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
   await expect(row(page, "it_know")).toHaveAttribute("data-handled", "");
-  expect(await order(page)).toEqual(before);
+  expect(before).toEqual(handledLast(SEED, "it_queued"));
+  expect(await order(page)).toEqual(handledLast(SEED, "it_queued", "it_know"));
 });
 
 test("QA #9: Analysed by never offers None, and shows the current assistant from the first render", async ({ page }) => {
@@ -161,10 +163,9 @@ test("QA #10: handled analyses stay listed on Today, each saying how it was hand
   await signIn(page);
   // The seed has one item in the deep-dive queue.
   await expect(handledRows(page)).toHaveCount(1);
-  await expect(listHead(page)).toHaveText("新的在前 · 共 7 条");
-  const before = await order(page);
-  // web#245: there is no folded "handled today" group to open any more; a handled card stays in the one list, where
-  // it was, fainter. The marks are made on the items the cards open.
+  await expect(listHead(page)).toHaveText("新的在前 · 还有 6 条");
+  // web#368: what was handled is under one line at the foot of the list, shut until it is pressed. The marks are made
+  // on the items the cards open.
   await (await open(page, "it_know")).locator(".actions button", { hasText: "看过了" }).click();
   await expect(page.locator(".said")).toContainText("标了看过了。");
   await page.goto("/");
@@ -172,19 +173,20 @@ test("QA #10: handled analyses stay listed on Today, each saying how it was hand
   await expect(page.locator(".said")).toContainText("标了不感兴趣。");
   await page.goto("/");
   await expect(handledRows(page)).toHaveCount(3);
-  // Still seven, in the same order: handling takes nothing off the list.
-  await expect(listHead(page)).toHaveText("新的在前 · 共 7 条");
-  expect(await order(page)).toEqual(before);
+  // Still seven on the page: four cards, and three under "handled", each part in the order of saving.
+  await expect(listHead(page)).toHaveText("新的在前 · 还有 4 条");
+  await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 3 条›");
+  expect(await order(page)).toEqual(handledLast(SEED, "it_queued", "it_know", "it_skip"));
 
   const line = row(page, "it_know");
   await expect(line).toHaveAttribute("data-handled", "");
-  await expect(line.locator(".tcard-title")).toHaveText("十分钟看懂向量检索");
-  await expect(line.getByTestId("mark")).toHaveText("看过了");
-  await expect(row(page, "it_skip").getByTestId("mark")).toHaveText("不感兴趣");
-  await expect(row(page, "it_queued").getByTestId("mark")).toHaveText("在深挖队列里");
+  await expect(line.locator(".tdone-title")).toHaveText("十分钟看懂向量检索");
+  await expect(line.getByTestId("mark")).toHaveText("你标的：看过了");
+  await expect(row(page, "it_skip").getByTestId("mark")).toHaveText("你标的：不感兴趣");
+  await expect(row(page, "it_queued").getByTestId("mark")).toHaveText("你标的：在深挖队列里");
   // A card opens the item, where the state can be changed and restored (web#245: the Restore button that stood on
   // the handled line is on the item now).
-  await expect(line.locator("a.tcard")).toHaveAttribute("href", "/item/it_know");
+  await expect(line.locator("a")).toHaveAttribute("href", "/item/it_know");
   const item = await open(page, "it_know");
   await item.getByTestId("item-state").getByRole("button", { name: "挽回" }).click();
   await expect(page.locator(".said")).toHaveText("已挽回。");
@@ -213,13 +215,13 @@ test("QA #11: every action gives one sentence, and counts follow at once; cumula
   // No width has a status bar with counts (a phone since web#282, the rest since web#285): the list alone follows.
   await expect(page.locator(".status")).toHaveCount(0);
   await expect(unanalysedRows(page)).toHaveCount(2);
-  // web#245: the line above the list counts every item of today, whatever was done with it: the seed's seven. (The
-  // heading it replaces counted the analyses not handled yet.) What says how many are handled is the cards themselves.
-  await expect(listHead(page)).toHaveText("新的在前 · 共 7 条");
+  // web#368: the line above the list counts what is left to deal with: six of the seed's seven (one is in the
+  // deep-dive queue). How many are handled is said by the line at the foot of the list.
+  await expect(listHead(page)).toHaveText("新的在前 · 还有 6 条");
   await expect(handledRows(page)).toHaveCount(1);
 
-  // Seen, and its restore, each say one sentence; the list follows: one more card is handled, then one fewer, and
-  // the count above stays, since a handled item is still on the list. Both are pressed on the item the card opens.
+  // Seen, and its restore, each say one sentence; the list follows: one more is handled, then one fewer, and the
+  // count above goes with it. Both are pressed on the item the card opens.
   let item = await open(page, "it_know");
   await item.locator(".actions button", { hasText: "看过了" }).click();
   await expect(page.locator(".said")).toContainText("标了看过了。");
@@ -227,14 +229,14 @@ test("QA #11: every action gives one sentence, and counts follow at once; cumula
   if (!isMobile) await expect(handledRows(page)).toHaveCount(2);
   await page.goto("/");
   await expect(handledRows(page)).toHaveCount(2);
-  await expect(listHead(page)).toHaveText("新的在前 · 共 7 条");
+  await expect(listHead(page)).toHaveText("新的在前 · 还有 5 条");
   item = await open(page, "it_know");
   await item.getByTestId("item-state").getByRole("button", { name: "挽回" }).click();
   await expect(page.locator(".said")).toHaveText("已挽回。");
   if (!isMobile) await expect(handledRows(page)).toHaveCount(1);
   await page.goto("/");
   await expect(handledRows(page)).toHaveCount(1);
-  await expect(listHead(page)).toHaveText("新的在前 · 共 7 条");
+  await expect(listHead(page)).toHaveText("新的在前 · 还有 6 条");
 
   // Delete: one sentence; the cards that wait and the list count drop at once.
   await page.goto("/item/it_triaged");
@@ -243,7 +245,7 @@ test("QA #11: every action gives one sentence, and counts follow at once; cumula
   await expect(page.locator(".said")).toHaveText("已删除。");
   await expect(page).toHaveURL(/\/$/);
   await expect(unanalysedRows(page)).toHaveCount(1);
-  await expect(listHead(page)).toHaveText("新的在前 · 共 6 条");
+  await expect(listHead(page)).toHaveText("新的在前 · 还有 5 条");
 
   // What a day counts is what was saved on it: the calendar states the rule in words.
   await page.goto("/calendar");

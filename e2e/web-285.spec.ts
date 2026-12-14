@@ -390,9 +390,14 @@ test.describe("web#285: two columns on a desktop", () => {
     await start(page, request, { list });
     await expect(current(page)).toHaveAttribute("data-item", "w_new");
     expect(await here(page)).toBe("/");
-    // The keys go on from it.
+    // The keys go on from it to what is on the screen: what was dealt with is under the line at the foot of the list
+    // (web#368), and is reached once that line is open.
     await page.keyboard.press("ArrowDown");
-    await expect(current(page)).toHaveAttribute("data-item", "w_seen");
+    await expect(page).toHaveURL(/\/item\/w_new$/);
+    await page.getByTestId("today-handled").locator("button").click();
+    await page.keyboard.press("ArrowDown");
+    await expect(page).toHaveURL(/\/item\/w_seen$/);
+    await expect(page.locator('li.today-row[data-item="w_seen"] a')).toHaveAttribute("aria-current", "true");
   });
 
   test("in English at 1100 wide the row of buttons is on one line and uncut, with the conversation's way in said short", async ({ page, request }) => {

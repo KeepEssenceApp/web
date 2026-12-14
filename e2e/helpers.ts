@@ -137,6 +137,20 @@ export async function pressCard(page: Page, card: Locator, how: "click" | "tap" 
   await whole[how]();
 }
 
+/**
+ * What is pressed to open an item of Today: its card, or, when it was dealt with, its line under "handled" at the foot
+ * of the list (web#368). That line is opened first when it is shut.
+ */
+export async function todayLink(page: Page, id: string): Promise<Locator> {
+  const row = page.locator(`.page.today li.today-row[data-item="${id}"]`);
+  await expect(row).toHaveCount(1);
+  const line = page.locator('[data-testid="today-handled"] > button');
+  if ((await row.locator("a.tdone").count()) > 0 && (await line.getAttribute("aria-expanded")) === "false") await line.click();
+  return row.locator("a");
+}
+/** The page's order with `handled` under the line "handled" (web#368): `all` is the list as saved, newest first. */
+export const handledLast = (all: readonly string[], ...handled: string[]) => [...all.filter((id) => !handled.includes(id)), ...all.filter((id) => handled.includes(id))];
+
 /** From this width a list has a column beside it (the app's `WIDE`), and Today's column always has an item open (web#285). */
 export const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 /**
