@@ -421,6 +421,10 @@ export function renotice(id: number, change: Partial<Omit<Said, "id">>) {
  * A notice does not go while it is being touched (a finger held on it, a press under way) or while the keyboard's or a
  * screen reader's focus is in it; let go, it counts again, six seconds from then (web#283). A page cannot ask whether a
  * screen reader is on: what it can see is that something in the notice has the focus.
+ *
+ * A press the browser takes for itself (`pointercancel`) is let go as well: the page hears nothing more of that finger,
+ * not even when it lifts, so a notice that waited for it would never go. That is why, where a finger may be held on
+ * it, nothing of the notice is the browser's to take a long press for (web#338; `Said` in ui.tsx).
  */
 export const holdSaid = () => clearTimeout(sayTimer);
 export const releaseSaid = () => {

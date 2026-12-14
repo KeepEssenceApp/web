@@ -186,7 +186,10 @@ export function Sheet({ title, onClose, children, wide, typing, under, foot, tes
  * the right-hand column of the two-column desktop (web#285), above its row of buttons.
  *
  * It does not go while it is held (web#283): a finger on it, a press under way, the focus inside it. Let go, it counts
- * again from the start (`holdSaid`, `releaseSaid`).
+ * again from the start (`holdSaid`, `releaseSaid`). On a phone the held finger has to stay the page's for that
+ * (web#338): once the browser makes something of its own of a long press (a word selected, a menu), it takes the
+ * finger from the page (`pointercancel`) and tells nothing when it lifts. So there the notice's words are not
+ * selected (the style sheet) and the system's menu for a long press is not shown.
  *
  * On a phone, at the top, it is also taken away by hand (web#283 c7679248461): a tap on it anywhere but on what is
  * pressed in it, or a finger moved up on it. It goes on the click and not when the finger lifts: taken away sooner,
@@ -273,6 +276,15 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
       }
       onTouchEnd={byHand ? () => (finger.current = null) : undefined}
       onTouchCancel={byHand ? () => (finger.current = null) : undefined}
+      onContextMenu={
+        byHand
+          ? (ev) => {
+              // A long press, by a finger or as a screen reader makes one. The mouse's other button keeps its menu;
+              // a browser that does not say what pressed is taken for a phone's.
+              if (!("pointerType" in ev) || ev.pointerType !== "mouse") ev.preventDefault();
+            }
+          : undefined
+      }
     >
       {s.waiting && <i class="said-turn" aria-hidden="true" />}
       {place ? (

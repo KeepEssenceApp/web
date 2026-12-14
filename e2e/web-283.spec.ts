@@ -711,7 +711,71 @@ test.describe("a notice is taken away by hand (360 wide, a Galaxy S23's width)",
     await gone(page);
   });
 
-  test("wider than a phone a click on the notice leaves it", async ({ page, request }) => {
+  // web#338 (a Galaxy S23, internal-qa#200 c7684200699): a finger held on the notice selected a word of it; the
+  // phone's browser took the finger from the page at that moment (`pointercancel`, 50 ms after `contextmenu`) and told
+  // nothing when it lifted. Let go as far as the page could see, the notice counted six seconds under the finger and
+  // went. The browser of these cases makes no long press of a touch that is held (no `contextmenu`, no word selected:
+  // read on main, Chromium 159), so a held touch passes here with or without the cause. What is held is the cause:
+  // nothing of the notice is selected, and the system's menu for a long press is not shown on it. The hold itself,
+  // by Android's own touch input, was read in Chrome on an emulator (the pull request has the readings).
+  /** What the system makes of a long press, sent to a part of the notice; false: its menu was not shown. */
+  const longPress = (l: Locator, pointerType: string) =>
+    l.evaluate((el, type) => el.dispatchEvent(new PointerEvent("contextmenu", { bubbles: true, cancelable: true, pointerType: type })), pointerType);
+
+  test("held, nothing of the notice is selected and the system's menu for a long press is not shown; the mouse's other button keeps its menu (web#338)", async ({ page, request }) => {
+    await start(page, request, { text: LINK });
+    await saveByPlus(page);
+    await settled(page);
+    expect(await said(page).evaluate((el) => getComputedStyle(el).userSelect)).toBe("none");
+    // A press moved along the sentence from end to end, the way words are selected; it lasts over half a second,
+    // so it is no tap.
+    const words = (await sentence(page).boundingBox())!;
+    await page.mouse.move(words.x + 2, words.y + words.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(words.x + words.width - 2, words.y + words.height / 2, { steps: 8 });
+    await page.waitForTimeout(600);
+    await page.mouse.up();
+    expect(await page.evaluate(() => ({ type: getSelection()!.type, text: String(getSelection()) }))).not.toMatchObject({ type: "Range" });
+    expect(await page.evaluate(() => String(getSelection()))).toBe("");
+    // The same on what is pressed in it: a word of "Undo" is as good to a long press as one of the sentence.
+    await keep(page);
+    await undo(page).evaluate((el) => getSelection()!.selectAllChildren(el));
+    expect(await page.evaluate(() => String(getSelection()))).toBe("");
+    // A long press by a finger or a pen, on the sentence and on a button: the system's menu is not shown.
+    expect(await longPress(sentence(page), "touch")).toBe(false);
+    expect(await longPress(undo(page), "touch")).toBe(false);
+    expect(await longPress(sentence(page), "pen")).toBe(false);
+    // A browser whose event does not say what pressed is taken for a phone's.
+    expect(await sentence(page).evaluate((el) => el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })))).toBe(false);
+    // The mouse's other button keeps its menu.
+    expect(await longPress(sentence(page), "mouse")).toBe(true);
+    await expect(said(page)).toBeVisible();
+  });
+
+  test("a finger held on it through the browser's touch input: it stays however long, the lift is no tap, and it counts six seconds again from the lift (web#338)", async ({ page, request }) => {
+    await page.clock.install();
+    await start(page, request, { text: LINK });
+    await saveByPlus(page);
+    await settled(page);
+    const on = await middle(sentence(page));
+    await said(page).evaluate((el) => el.addEventListener("click", () => ((window as unknown as { __lifted?: boolean }).__lifted = true), true));
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...on, id: 1 }] });
+    // A press is timed by the browser's own clock, which is not put forward: this much of the hold is waited out.
+    await page.waitForTimeout(700);
+    await page.clock.fastForward(30000);
+    await expect(said(page)).toBeVisible();
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+    // This browser makes a click of the lift (a phone's makes none after a long press): it has come, and was no tap.
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __lifted?: boolean }).__lifted)).toBe(true);
+    await page.clock.fastForward(4500);
+    await expect(said(page)).toBeVisible();
+    await page.clock.fastForward(2000);
+    await expect(said(page)).toHaveCount(0);
+  });
+
+  test("wider than a phone a click on the notice leaves it; its words are selected and a long press is the system's, as they were", async ({ page, request }) => {
     await start(page, request, { text: LINK });
     await saveByPlus(page);
     await settled(page);
@@ -721,6 +785,9 @@ test.describe("a notice is taken away by hand (360 wide, a Galaxy S23's width)",
     await page.mouse.click(on.x, on.y);
     await page.waitForTimeout(300);
     await expect(said(page)).toBeVisible();
+    // web#338 is a phone's.
+    expect(await said(page).evaluate((el) => getComputedStyle(el).userSelect)).not.toBe("none");
+    expect(await longPress(sentence(page), "touch")).toBe(true);
   });
 
   test.describe("an iPhone", () => {
@@ -868,8 +935,16 @@ for (const size of [{ width: 360, height: 780 }, { width: 390, height: 844 }])
       const headOf = page.locator(".chat-header");
       await expect(headOf).toBeVisible();
       await expect(said(page)).toBeVisible();
-      await expect.poll(async () => Math.round((await edges(said(page))).top - (await edges(headOf)).bottom)).toBe(8);
-      await clear(page, page.getByTestId("ask-back"));
+      // The page draws its head once while the conversation is read and once more, as another element, when it has
+      // been read: a head found a moment before that is no longer on the page when it is measured, and has no box.
+      // That is not the gap being wrong, so it is looked at again (it was a TypeError, in 11 runs of 60 on main).
+      await expect
+        .poll(async () => {
+          const [notice, head] = [await said(page).boundingBox(), await headOf.boundingBox()];
+          return notice && head ? Math.round(notice.y - (head.y + head.height)) : null;
+        })
+        .toBe(8);
+      await expect(async () => clear(page, page.getByTestId("ask-back"))).toPass();
     });
 
     test("a page with a name: the notice is under the name; an item's page, which has none: under the way back, which is pressed with the notice up", async ({ page, request }) => {
