@@ -217,27 +217,24 @@ test.describe("web#285, second part: 1024 px, the item that slides in, and the o
     await expect(panel(page).locator("article[data-note]")).toBeVisible();
   });
 
-  test("the daily digest: the column beside it has the day's summary whole and the question, with \"Read. Good night\" at its foot; the list has neither a second time, and its rest is not folded, a line each", async ({ page, request }) => {
+  test("the daily digest: the column beside it has the day's summary whole and the question, with \"Read. Good night\" at its foot; the list has neither, and is rows of one line each (web#350)", async ({ page, request }) => {
     await start(page, request, { size: { width: 1440, height: 900 }, path: "/digest" });
     const beside = page.getByTestId("digest-beside");
     await expect(beside.locator("h1")).toContainText("的每日摘要");
     const list = page.getByTestId("split-list");
-    const summary = (await beside.getByTestId("beside-summary").textContent())!;
-    await expect(list.locator(".digest-summary")).toHaveText(summary);
+    await expect(beside.getByTestId("beside-summary")).not.toBeEmpty();
     await expect(beside.locator('[data-part="question"] p')).not.toBeEmpty();
-    await expect(list.locator('[data-part="question"]')).toHaveCount(0);
+    // The list has the summary and the question as rows to open, not their words; and no button.
+    await expect(list.locator(".digest-summary, .digest-question")).toHaveCount(0);
     await expect(list.getByRole("button", { name: "读了，晚安" })).toHaveCount(0);
-    // The rest: open without being pressed, one line a row, and pressing its name does not shut it.
-    const rest = list.locator("details.rest");
-    await expect(rest).toHaveAttribute("open", "");
-    await rest.locator("summary").click();
-    await expect(rest).toHaveAttribute("open", "");
-    const lines = rest.locator("li.rest-line");
+    // The rest: nothing to unfold, one line a row.
+    await expect(list.locator("details")).toHaveCount(0);
+    const lines = list.locator('[data-part="rest"] a.drow');
     expect(await lines.count()).toBeGreaterThan(0);
     expect(await lines.evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height > 60).length)).toBe(0);
     await shot(page, "digest-zh-1440");
     // A line pressed puts its item in the column; Escape brings the summary back.
-    await lines.first().locator("a").click();
+    await lines.first().click();
     await expect(panel(page).locator("[data-open-item]")).toBeVisible();
     await expect(beside).toHaveCount(0);
     await shot(page, "digest-item-zh-1440");
@@ -251,7 +248,7 @@ test.describe("web#285, second part: 1024 px, the item that slides in, and the o
     await foot.getByRole("button", { name: "读了，晚安" }).click();
     await expect(foot.getByTestId("digest-read-done")).toBeVisible();
     await expect(foot.getByRole("button")).toHaveCount(0);
-    await expect(list.locator("article header").getByText("读了", { exact: true })).toBeVisible();
+    await expect(list.getByTestId("digest-read-state")).toHaveText("读了");
     // The core was told: the page read again says the same.
     await page.reload();
     await expect(page.getByTestId("digest-beside").getByTestId("digest-read-done")).toBeVisible();
@@ -260,7 +257,7 @@ test.describe("web#285, second part: 1024 px, the item that slides in, and the o
   test("the daily digest: Escape pressed the moment an item is back in the column, after Today and the browser's back, shuts the item (web#330)", async ({ page, request }) => {
     await start(page, request, { size: { width: 1440, height: 900 }, path: "/digest" });
     const beside = page.getByTestId("digest-beside");
-    await page.getByTestId("split-list").locator("details.rest li.rest-line").first().locator("a").click();
+    await page.getByTestId("split-list").locator('[data-part="rest"] a.drow').first().click();
     await expect(panel(page).locator("[data-open-item]")).toBeVisible();
     await expect(beside).toHaveCount(0);
     expect(await here(page)).toMatch(/^\/digest\?item=/);
@@ -274,7 +271,9 @@ test.describe("web#285, second part: 1024 px, the item that slides in, and the o
     // sooner than any hand.
     await page.evaluate(() => {
       new MutationObserver((_, watch) => {
-        if (!document.querySelector('[data-testid="panel"] a.back[href="/digest"]')) return;
+        // The digest's list is back on the page, and with it the column for the item its address names. (Beside the
+        // rows the item has no "Close" of its own since web#350, which is what this waited for before.)
+        if (!document.querySelector('[data-testid="split-list"] [data-testid="digest-desk"]')) return;
         watch.disconnect();
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
         (window as unknown as { web330: boolean }).web330 = true;

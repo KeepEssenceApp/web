@@ -2,7 +2,7 @@
 // original, what can be done at the foot and only what is true, gold ink for the one hint, no explaining paragraphs on
 // the daily screens. The save controls and the notice have their tests in inbox.spec.ts; the width of the page in overflow.spec.ts.
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, saveControl, signIn, actionBar, openAgain } from "./helpers";
+import { FAKE, reset, saveControl, signIn, actionBar, openAgain, digestRows } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -126,6 +126,8 @@ test("controls are as big as the tokens say, buttons are pills, cards are rounde
   // The scale has two steps for a block: 14 for a small one, which a card of Today's list is since web#245, and 20
   // for a card, which the daily digest's cards still are. Neither is the old 6.
   expect(sizes.card.radius).toBe(14);
+  // From 761 px wide the daily digest has rows and no cards (web#350).
+  if (digestRows(page)) return;
   await page.goto("/digest");
   const worth = page.locator('[data-part="worth"] .card').first();
   await expect(worth).toBeVisible();

@@ -12,14 +12,15 @@ test.beforeEach(async ({ request }) => {
 test("QA #74: Seen, pressed in the panel, shows on the digest line without a reload", async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 900, "the panel sits beside the digest on wide screens only");
   await signIn(page, "/digest");
-  await page.locator("details.rest > summary, .rest summary").first().click().catch(() => undefined);
-  const line = page.locator(".rest-line").filter({ hasNot: page.getByTestId("rest-state") }).filter({ has: page.locator("a") }).first();
+  // A line of the rest is a row (web#350), and its item opens beside the rows.
+  const line = page.locator('[data-part="rest"] a.drow[data-item]').filter({ hasNot: page.getByTestId("rest-state") }).first();
   const id = await line.getAttribute("data-item");
-  await line.locator("a").click();
+  await line.click();
+  await expect(page.locator(`[data-open-item="${id}"]`)).toBeVisible();
   // The core is slow: the line must not wait for it.
   await page.request.post("/__test/delay", { data: { ms: 2000 } });
   await page.getByRole("complementary").getByRole("button", { name: "看过了" }).click();
-  await expect(page.locator(`.rest-line[data-item="${id}"]`).getByTestId("rest-state")).toHaveText("你标的：看过了", { timeout: 1000 });
+  await expect(page.locator(`[data-part="rest"] a.drow[data-item="${id}"]`).getByTestId("rest-state")).toHaveText("你标的：看过了", { timeout: 1000 });
 });
 
 test.afterEach(async ({ request }) => {

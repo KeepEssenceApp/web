@@ -162,14 +162,17 @@ for (const [width, height] of [
       await expectFilled(page, "article.note");
     });
 
-    test("QA #24: Daily digest — idle, the panel lists the digests by date across its width; open, the item behind a line", async ({ page }) => {
+    test("QA #24: Daily digest — with no row named, the panel has the day's summary within the reading width; open, the item behind a row", async ({ page }) => {
       await signIn(page, "/digest");
-      const rest = panel(page).getByTestId("panel-rest");
-      await expect(rest.locator(".digest-dates a")).toHaveCount(5);
+      // The digests by date and the two numbers are gone from the panel (web#350): the month in the list's column
+      // has a dot for each digest, and the panel has what the open row holds, the summary first.
+      const beside = panel(page).getByTestId("digest-beside");
+      await expect(beside).toHaveAttribute("data-shows", "summary");
+      await expect(list(page).getByTestId("digest-month").locator("a.dcal-day")).toHaveCount(5);
+      await expect(list(page).getByTestId("digest-month").locator('a.dcal-day[data-read="false"]')).toHaveCount(1);
       await expectFrame(page, width);
-      await expect(rest.getByTestId("digest-counts").locator(".stat-n")).toHaveText(["5", "1"]);
-      await expectFilled(page, ".digest-dates a");
-      await list(page).locator(".card.worth h3 a").first().click();
+      expect((await box(beside.locator(".digest-summary"))).width).toBeLessThanOrEqual(640);
+      await list(page).locator('[data-part="worth"] a.drow').first().click();
       await expect(page).toHaveURL(/\/digest\?item=d1_w1$/);
       await expect(panel(page).locator("[data-open-item]")).toBeVisible();
       await expectFrame(page, width);

@@ -316,8 +316,13 @@ const DIVE_FROM = [
   { where: "the queue's 'Start a deep dive'", id: "it_queued", path: "/notes/queue", open: (page: Page) => page.locator('.queue-row[data-item="it_queued"]').getByRole("button", { name: "开始深挖" }).click(), other: "开始深挖" },
 ] as const;
 
+// From 761 px wide a daily digest has no cards (web#350): its item is beside its rows, and 'Deep dive' is opened there
+// from the item itself, which tells the dialog what it read (the first of the three places).
+const noCard = (page: Page, from: (typeof DIVE_FROM)[number]) => from.path === "/digest" && (page.viewportSize()?.width ?? 0) > 760;
+
 for (const from of DIVE_FROM) {
   test(`the conversation switched off (0 a day), 'Deep dive' opened from ${from.where}: no way to the conversation in it, and the browser asks the core nothing about a conversation`, async ({ page, request }) => {
+    test.skip(noCard(page, from), "from 761 px wide a daily digest has no cards: its item is beside its rows");
     await reset(request, { ask_per_day: 0 });
     const calls = threadCalls(page);
     const reads = itemReads(page, from.id);
@@ -337,6 +342,7 @@ for (const from of DIVE_FROM) {
   });
 
   test(`the conversation on, 'Deep dive' opened from ${from.where}: the way to the conversation is in it beside the choices that were there, it leads to this item's conversation, and says "continue" once there is one`, async ({ page, request }) => {
+    test.skip(noCard(page, from), "from 761 px wide a daily digest has no cards: its item is beside its rows");
     await signIn(page, from.path);
     await from.open(page);
     const sheet = page.getByRole("dialog");
@@ -365,6 +371,7 @@ for (const from of DIVE_FROM) {
   // the account), so that only the dialog's own read of the conversation can tell. Without that read the word would
   // stay the one for a first time.
   test(`'Deep dive' opened from ${from.where}: the way in says "chat about this item" while the item has no conversation and "continue" when it has one, and the dialog reads that itself`, async ({ page, request }) => {
+    test.skip(noCard(page, from), "from 761 px wide a daily digest has no cards: its item is beside its rows");
     const calls = threadCalls(page);
     const read = `GET /v1/items/${from.id}/thread`;
     await signIn(page, from.path);
@@ -414,6 +421,7 @@ test("a core that does not say `can_chat` at all: no way in on the item, in 'Dee
   await expect(page.getByRole("dialog").getByRole("button", { name: "加入深挖队列" })).toBeVisible();
   await expect(page.getByRole("dialog").getByTestId("dive-ask")).toHaveCount(0);
   for (const from of DIVE_FROM) {
+    if (noCard(page, from)) continue;
     await page.goto(from.path);
     await from.open(page);
     await expect(page.getByRole("dialog").getByRole("button", { name: from.other })).toBeVisible();

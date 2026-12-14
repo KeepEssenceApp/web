@@ -5,6 +5,7 @@
 // dealt with. Which item is first and which is next is decided here, from the rows the list says it is showing, so
 // that the checks can go through every case without a browser.
 import { createStore } from "./store";
+import { rowAfter, rowHref, type Picked } from "./digest-desk";
 import type { Digest } from "./types";
 
 /** One card of Today's list as it stands on the screen, in the list's order (newest first). */
@@ -74,15 +75,51 @@ export function movedOnFrom(id: string): string | null {
 export const notesNewest = createStore<string | null | undefined>(undefined);
 
 /**
- * The daily digest that is on the page in the list's column, for the column beside it, which shows its summary whole,
- * its question and "Read. Good night": the digest as the list has it (read once, by the list), whether the mark is on
- * its way, and the way to mark it. Null while the list has no digest (not read yet, none for the day, another day
- * asked for and not answered).
+ * The daily digest whose rows are in the list's column (web#350), for what is beside them: the digest as the list has
+ * it (read once, by the list), whether the mark is on its way, and the way to mark it read. `none`: the list has no
+ * digest to show, for this day ("day") or at all ("all"). Null until the list has answered. `asked`: the day in the
+ * address the list was read for. What is beside the list goes by it only for that same address: the moment the
+ * address goes to another day, the digest of the day that was left is not shown under it and cannot be marked read
+ * there (QA #121).
  */
-export const digestBeside = createStore<{ digest: Digest; busy: boolean; read: () => void } | null>(null);
+export const digestBeside = createStore<({ digest: Digest; busy: boolean; read: () => void; none?: undefined } | { none: "day" | "all"; digest?: undefined }) & { asked: string } | null>(null);
+/** The rows of that digest that can be opened, in their order: where the column goes after a mark is read off them. */
+export const digestRows = createStore<Picked[]>([]);
+
+/** An item marked in the column beside a list: where the column goes next, and the way back to the item. */
+export interface DeskNav {
+  /** The address to go on to, read before the mark is shown; null: nothing to go on to. */
+  next: (id: string) => string | null;
+  /** The address of an item of this list. */
+  href: (id: string) => string;
+  /** Where the column is with nothing to go on to. */
+  rest: string;
+  /** Adding to the deep-dive queue moves on too. */
+  queue?: boolean;
+}
+
+/** Beside a daily digest at `base`: after a mark the column goes to the row under the item, as the rows stood before the mark. */
+export const digestNav = (base: string): DeskNav => ({
+  next: (id) => {
+    const to = rowAfter(digestRows.get(), id);
+    return to && rowHref(base, to);
+  },
+  href: (id) => rowHref(base, { part: "item", id }),
+  rest: base,
+  queue: true,
+});
 
 /** The address of an item beside Today's list: the one its card has. */
 export const deskHref = (id: string) => `/item/${encodeURIComponent(id)}`;
+/** Beside Today's list: after "seen" or "not interested" the column goes to the next item that was not dealt with. */
+export const todayNav: DeskNav = {
+  next: (id) => {
+    const to = movedOnFrom(id);
+    return to && deskHref(to);
+  },
+  href: deskHref,
+  rest: "/",
+};
 
 /** From this width the reading column has a narrow column beside it (where from, when, how long, verdict, key fact). */
 export const ASIDE = "(min-width: 1680px)";
