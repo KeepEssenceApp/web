@@ -1372,7 +1372,10 @@ paths:
     get:
       tags: [read]
       operationId: getStatus
-      summary: What the status bar shows.
+      summary: What the status line and the mark on the settings entry are worked out from.
+      description: |
+        How each assistant is doing, how many items wait, and why today's daily digest is not there.
+        That the latest daily digest is unread is not in this answer: `GET /v1/digests/latest` says it.
       x-tier: read
       responses:
         "200":
@@ -2686,6 +2689,7 @@ components:
               item_id: { type: string }
               title: { type: string }
               signal: { type: [string, "null"] }
+              verdict: { $ref: "#/components/schemas/Verdict" }
               in_queue: { type: boolean }
               available: { type: boolean }
               can_restore: { type: boolean }
