@@ -24,9 +24,13 @@ const EIGHT = [
   { id: "g_8", title: "第八条：值得深挖的另一条", url: "https://more.example/8", age_ms: 10 * HOUR, analysis: an("worth_deep_dive", 8) },
 ];
 
-/** `line`: whether the one line stands under Today's title (the seed's newest daily digest is unread); without it no digest is unread and none is due. */
+/**
+ * `line`: whether the one line stands under Today's title (the seed's newest daily digest is unread); without it no
+ * digest is unread. Today's digest is not due in either: left unsaid, the fake goes by its own clock, and from 21:00
+ * in Asia/Shanghai (13:00 UTC) the quiet sentence about a missing digest would stand where the row is measured.
+ */
 async function start(page: Page, request: APIRequestContext, size: { width: number; height: number }, path = "/", line = true) {
-  await reset(request, line ? {} : { no_digest_reason: "not_yet_time" });
+  await reset(request, { no_digest_reason: "not_yet_time" });
   if (!line) expect((await request.post("/__test/digest-history", { data: { total: 3, unread: "none" } })).ok()).toBe(true);
   expect((await request.post("/__test/today-items", { data: { items: EIGHT } })).ok()).toBe(true);
   await page.setViewportSize(size);

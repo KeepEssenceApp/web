@@ -14,12 +14,16 @@ const MIN = 60_000, HOUR = 60 * MIN;
 const an = (n: number) => ({ verdict: n % 2 ? "good_to_know" : "worth_deep_dive", summary: `第 ${n} 条的概述：一句话说它讲了什么，再多说半句好让它排到第二行去。`, key_fact: "文本，共47词。", points: ["要点一：先说结论。"] });
 /** `bare`: nobody has analysed them yet, so they wait. */
 const items = (count: number, bare = false) => Array.from({ length: count }, (_, i) => ({ id: `s3_${i + 1}`, title: `第 ${i + 1} 条：存入的一条`, url: `https://more.example/${i + 1}`, age_ms: (i + 1) * HOUR + 2 * MIN, ...(bare ? {} : { analysis: an(i + 1) }) }));
-/** No daily digest is unread, none is due, and the assistants are at work: there is nothing to say under Today's title. */
+/**
+ * Today's daily digest is not due yet. Every seed here says so: left unsaid, the fake goes by its own clock, and from
+ * 21:00 in Asia/Shanghai (13:00 UTC) it says today's digest is due and missing, which takes the place of the line
+ * about an unread one (the run of 2026-12-14 13:00 UTC on `main` was red for this alone).
+ */
 const QUIET = { no_digest_reason: "not_yet_time" };
 const allRead = (request: APIRequestContext) => request.post("/__test/digest-history", { data: { total: 3, unread: "none" } });
 
 async function start(page: Page, request: APIRequestContext, opts: { size: { width: number; height: number }; lang?: "zh" | "en"; count?: number; bare?: boolean; seed?: Record<string, unknown>; quiet?: boolean; path?: string }) {
-  await reset(request, { ...(opts.lang === "en" ? { account_lang: "en" } : {}), ...(opts.quiet === false ? {} : QUIET), ...opts.seed });
+  await reset(request, { ...(opts.lang === "en" ? { account_lang: "en" } : {}), ...QUIET, ...opts.seed });
   if (opts.quiet !== false) expect((await allRead(request)).ok()).toBe(true);
   expect((await request.post("/__test/today-items", { data: { items: items(opts.count ?? 8, opts.bare) } })).ok()).toBe(true);
   await page.setViewportSize(opts.size);
@@ -98,9 +102,7 @@ test.describe("web#285: the row at the foot of the list's column, and one line a
     say(`1024 x 768, nothing to say: the head is ${head.height} px high, the first card starts at ${first.top}`);
 
     // A daily digest is unread: the one line is there, under the title, in the list's column.
-    // Today's own digest is not due yet, said to the fake and not left to the hour the run happens at: from 21:00
-    // where the user lives a digest that is due and not there has this line instead (web#353; the cases below).
-    await start(page, request, { size: { width: 1024, height: 768 }, quiet: false, seed: { no_digest_reason: "not_yet_time" } });
+    await start(page, request, { size: { width: 1024, height: 768 }, quiet: false });
     await page.evaluate(() => localStorage.clear());
     await signIn(page, "/");
     const line = page.getByTestId("today-line");
@@ -114,13 +116,15 @@ test.describe("web#285: the row at the foot of the list's column, and one line a
     expect(lower.top).toBeGreaterThan(first.top);
   });
 
-  // The hour, named (web#353). Yesterday's daily digest is unread and today's is not written. Until 21:00 where the
-  // user lives (Asia/Shanghai in the fake) today's is not due and the line is the unread one's. From 21:00 to
-  // midnight there today's is due and not there: the line says why instead, and the unread one keeps its dot on the
-  // digest's entry (`todayLine`, the second of its three). After midnight there it is a new day, whose digest is not
-  // due, and the line is the unread one's again. 21:00 in Shanghai is midnight in Sydney in summer, so a run on a
-  // machine in Sydney changed at its own midnight. The fake and the page are both stood at the minute; where the
-  // browser is makes no difference, and each minute is looked at from both places.
+  // The hour, named (the red run of web#353, mended in web#354). Yesterday's daily digest is unread and today's is
+  // not written. Until 21:00 where the user lives (Asia/Shanghai in the fake) today's is not due and the line is the
+  // unread one's. From 21:00 to midnight there today's is due and not there: the line says why instead, and the
+  // unread one keeps its dot on the digest's entry (`todayLine`, the second of its three). After midnight there it
+  // is a new day, whose digest is not due, and the line is the unread one's again. 21:00 in Shanghai is midnight in
+  // Sydney in summer, so a run on a machine in Sydney changed at its own midnight. The fake (`now` of
+  // `/__test/reset`) and the page are both stood at the minute, and the fake is left to work out by that clock
+  // whether today's digest is due (`no_digest_reason` is taken out of the seed: a key without a value is not sent).
+  // Where the browser is makes no difference, and each minute is looked at from both places.
   for (const zone of ["Asia/Shanghai", "Australia/Sydney"] as const) {
     test.describe(`the browser in ${zone}`, () => {
       test.use({ timezoneId: zone });
@@ -132,7 +136,7 @@ test.describe("web#285: the row at the foot of the list's column, and one line a
       ] as const) {
         test(`${what}: ${due ? "today's digest is due and not there, the line says why and the unread one keeps its dot" : "the line is the unread digest's"}`, async ({ page, request }) => {
           await page.clock.setFixedTime(new Date(at));
-          await start(page, request, { size: { width: 1024, height: 768 }, quiet: false, seed: { now: at } });
+          await start(page, request, { size: { width: 1024, height: 768 }, quiet: false, seed: { now: at, no_digest_reason: undefined } });
           await expect(page.locator("li.today-row")).toHaveCount(8);
           expect(await page.evaluate(() => new Date().toISOString())).toBe(new Date(at).toISOString());
           await expect(page.getByTestId("digest-unread")).toBeVisible();
