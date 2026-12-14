@@ -1,20 +1,20 @@
 {
   "schema": 1,
-  "revision": "r8.2",
-  "seq": 802,
-  "released": "2026-12-14",
+  "revision": "r7.8",
+  "seq": 708,
+  "released": "2026-12-06",
   "release": {
     "path": "/ios/存入 KeepEssence.shortcut",
-    "bytes": 52960,
-    "sha256": "38d122a95e17e4663b53e39a702227b895ef24111f62de3248b3c89a808de740"
+    "bytes": 23182,
+    "sha256": "74b61ab5bf0c6ba433b8401663200e5fe0d670a37804f7231a5e5b74c49adef3"
   },
-  "way": "paste",
+  "way": "web",
   "notes": {
     "zh": [
-      "原地存，不再跳网页。装的时候粘贴一次存入码。"
+      "每次存完，都会打开一页告诉你存上了没有。"
     ],
     "en": [
-      "Saves in place, no web page. Paste your save code once when you add it."
+      "After each save, a page opens to tell you whether it was saved."
     ]
   }
 }

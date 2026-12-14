@@ -187,12 +187,11 @@ describe("the approval page: when it is the short one", () => {
     expect(way.shortcutBuild("0706")).toBe(706);
     expect(way.shortcutBuild("10706")).toBe(10706);
     for (const no of [undefined, null, "", "70", "100706", "7.6", "706.0", "abc", "706a", " 706", "706 ", "-706", "+706", "7e2", "７０６"]) expect(way.shortcutBuild(no), String(no)).toBe(null);
-    // The shortcut published today never comes to the approval page: it saves by itself with a save code that was
-    // pasted when it was added (r8.2, `"way": "paste"`), and the one before it saved through the page at /save (r7.8,
-    // `"way": "web"`). Neither asks for an approval, so its number (802, 708) is never said in `v`. The last one that
+    // The shortcut published today never comes to the approval page: it saves through the page at /save (r7.8,
+    // `"way": "web"`) and is no device of the account, so its number, 708, is never said in `v`. The last one that
     // does come here is r7.5: 705, below the threshold, and it says no build at all.
     const live = JSON.parse(read("public/ios/latest.json")) as { seq: number; way?: string };
-    if (live.way !== "web" && live.way !== "paste") expect(live.seq).toBeLessThan(way.QUEUES_FROM_BUILD);
+    if (live.way !== "web") expect(live.seq).toBeLessThan(way.QUEUES_FROM_BUILD);
     else expect(way.expiredWords(null)).toBe("again");
     // Read where `from` and `name` are read, and handed to the page as a number or nothing.
     expect(read("src/App.tsx")).toContain('shortcut={query.get("from") === "shortcut" ? shortcutName(query.get("name")) : null} build={shortcutBuild(query.get("v"))} />;');
