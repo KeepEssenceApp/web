@@ -30,6 +30,12 @@ export const lastChange = createStore<{ id: string; change: Change; n: number } 
  * undo it (web#245, gate 4).
  */
 export const pendingChanges = createStore<Record<string, PendingChange & { n: number }>>({});
+/**
+ * The item that was dealt with last (marked, or put into the deep-dive queue), and the sentence said about it (`said`
+ * is that notice). While that sentence stands, Today keeps the item's card where it was pressed; once it has gone, the
+ * card goes under "Handled" (web#368).
+ */
+export const lastHandled = createStore<{ id: string; said: number } | null>(null);
 let presses = 0;
 /** Shows a change before the core has answered. The core's answer (a reload) is what stays. */
 export type Optimistic = (id: string, change: Change) => void;
@@ -72,7 +78,7 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
         return false;
       },
     );
-    say(
+    const notice = say(
       sentence,
       undo && {
         label: t("action.restore"),
@@ -88,6 +94,8 @@ export function itemActions(after: () => void, optimistic?: Optimistic) {
       // with the core's answer when the row comes later, and not at all when the core refuses.
       place && { label: place.label, at: place.at, show: () => show(place.to, id, sent) },
     );
+    // Dealt with: the card stays in its place for as long as this sentence does.
+    if (change.signal || change.in_queue) lastHandled.set({ id, said: notice });
     return sent;
   };
   const leaveQueue = (id: string) => ({ change: { in_queue: false }, call: () => api.dequeue(id), sentence: t("queue.removed") });
@@ -315,6 +323,38 @@ export const TodayCards = still(function TodayCards({ list, now, act, selected }
       {list.map((i) => (
         <TodayCard key={i.id} item={i} now={now} act={act} selected={i.id === selected} />
       ))}
+    </>
+  );
+});
+
+/**
+ * What was dealt with, under Today's line "Handled" (web#368): one line for each item, lower than a card. The title at
+ * the left, cut with an ellipsis; at the right, in small words, what the user marked it, and after that the days an item
+ * in the deep-dive queue has left when they are fewer than three (" · 2 days left"). The whole line is the link,
+ * and opens what a card opens. Drawn again only when the list or the item open beside it change.
+ */
+export const HandledRows = still(function HandledRows({ list, now, selected }: { list: readonly Item[]; now: number; selected?: string }) {
+  const about = useStore(meta);
+  return (
+    <>
+      {list.map((i) => {
+        const { mark, title, where, whereWords } = cardWordsOf(i, now, about);
+        const href = `/item/${i.id}`;
+        // In the deep-dive queue with fewer than three days left: the days follow what it was marked. Which words, and
+        // when, is the card's own rule (`whereOf`): one or two days; an item the queue holds at no days has none.
+        const left = mark === "queued" && where?.is === "life" ? whereWords : null;
+        return (
+          <li key={i.id} class="today-row tdone-row" data-item={i.id} data-mark={mark} data-label="handled" data-handled="">
+            <a class="tdone" href={href} draggable={false} {...opens(href, i.id === selected)}>
+              <span class="tdone-title" title={title}>{title}</span>
+              <span class="tdone-note">
+                <span class="tdone-mark" data-testid="mark">{t("action.you_marked", { what: labelWordsOf(mark, about) })}</span>
+                {left && <span class="tdone-left" data-testid="left"> · {left}</span>}
+              </span>
+            </a>
+          </li>
+        );
+      })}
     </>
   );
 });

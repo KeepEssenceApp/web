@@ -1,8 +1,9 @@
 // W7: the finger's swipe on a card. Since web#245 Today is one list of like cards (`li.today-row`); a card with an
-// analysis nobody handled yet is the one that swipes (`.swipe > .swipe-top` around its link), and it stays in its place
-// afterwards with a new mark. A daily digest's cards swipe as before.
+// analysis nobody handled yet is the one that swipes (`.swipe > .swipe-top` around its link). It stays in its place
+// with a new mark while the sentence about it stands, and is under "handled" at the foot of the list once that
+// sentence has gone (web#368). A daily digest's cards swipe as before.
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, swipe } from "./helpers";
+import { FAKE, handledLast, reset, signIn, swipe } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed");
 test.beforeEach(async ({ request }) => reset(request));
@@ -19,7 +20,7 @@ test("W7: on a phone an analysis swipes right into the deep-dive queue, left to 
   const before = await order(page);
   await swipe(page, top("it_know"), 220);
   await expect(page.locator(".said")).toContainText("已加入深挖队列。");
-  // web#245: the swiped card does not leave the list or move in it; its mark says what was done.
+  // The swiped card does not move under the finger; its mark says what was done.
   await expect(row(page, "it_know")).toHaveAttribute("data-mark", "queued");
 
   await swipe(page, top("it_skip"), -220);
@@ -31,7 +32,11 @@ test("W7: on a phone an analysis swipes right into the deep-dive queue, left to 
   // A short drag does nothing; "seen" has no swipe.
   await swipe(page, top("it_worth"), 40);
   await expect(row(page, "it_worth")).toHaveAttribute("data-mark", "worth_deep_dive");
-  expect(await order(page)).toEqual(before);
+  // The first one swiped is under "handled" since its sentence gave way to the second's; the second is still where
+  // it was swiped (web#368).
+  const SEED = ["it_saved", "it_triaged", "it_worth", "it_queued", "it_know", "it_skip", "it_unavail"];
+  expect(before).toEqual(handledLast(SEED, "it_queued"));
+  expect(await order(page)).toEqual(handledLast(SEED, "it_queued", "it_know"));
   // A handled card is not swiped again: the way back is on its item.
   await expect(row(page, "it_know").locator(".swipe")).toHaveCount(0);
   await expect(row(page, "it_skip").locator(".swipe")).toHaveCount(0);

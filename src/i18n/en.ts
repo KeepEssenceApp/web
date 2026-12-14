@@ -109,7 +109,7 @@ export const en: Record<keyof typeof zh, string> = {
   "today.last.kind.text": "text",
   "today.last.kind.image": "image",
   "today.last.kind.file": "file",
-  "today.list_n": "Newest first · {n} item{s:n}",
+  "today.list_n": "Newest first · {n} left",
   "today.line.trouble": "No assistant is working right now. Everything you save is kept, nothing is lost.",
   "today.line.trouble_go": "Take a look",
   "today.line.digest": "A new daily digest is out, {n} item{s:n}",
@@ -133,7 +133,6 @@ export const en: Record<keyof typeof zh, string> = {
   "today.when.today": "Today {time}",
   "today.when.yesterday": "Yesterday {time}",
   "today.unreadable": "Couldn't read",
-  "today.all_done": "Everything for today is handled.",
   "today.nothing_phone": "Nothing saved today yet. Copy a link or some text, then tap “+” below, and it’s saved.",
   "today.nothing_desk": "Nothing saved today yet. Click “+” at the bottom left to paste a link or write something.",
   "today.in_digest": "Today's daily digest is written. This list is empty because everything you haven't deleted is already in this digest or an earlier one. What you save from now on shows up here first; once it has been processed (including any we couldn't analyse), it may be picked for a later digest if it still qualifies, but not on a set day.",
@@ -844,4 +843,9 @@ export const en: Record<keyof typeof zh, string> = {
   "action.read_original": "View original",
   "thread.open_short": "Chat",
   "thread.continue_short": "Chat",
+  // web#368: what was dealt with is under one line; a day with nothing left says so.
+  "today.done_n": "Handled · {n}",
+  "today.caught_up.sum": "{n} saved, {d} set aside for a deep dive, the rest let go.",
+  "today.caught_up.sum_none": "{n} saved, all let go.",
+  "today.caught_up.digest": "Read the daily digest",
 };

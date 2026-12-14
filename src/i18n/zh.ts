@@ -107,7 +107,7 @@ export const zh = {
   "today.last.kind.text": "文字",
   "today.last.kind.image": "图片",
   "today.last.kind.file": "文件",
-  "today.list_n": "新的在前 · 共 {n} 条",
+  "today.list_n": "新的在前 · 还有 {n} 条",
   "today.line.trouble": "现在没有助手在干活。存入的内容都收着，不会丢。",
   "today.line.trouble_go": "去看看",
   "today.line.digest": "新的每日摘要出了，共 {n} 条",
@@ -131,7 +131,6 @@ export const zh = {
   "today.when.today": "今天 {time}",
   "today.when.yesterday": "昨天 {time}",
   "today.unreadable": "没读出来",
-  "today.all_done": "今天的都处理完了。",
   "today.nothing_phone": "今天还没存东西。复制一个链接或一段话，再点下面的「+」，就存进来了。",
   "today.nothing_desk": "今天还没存东西。点左下角的「+」，贴一个链接或写一段。",
   "today.in_digest": "今天的每日摘要已经出了。这里是空的，是因为还没删除的条目都已经进了这份或更早的每日摘要。之后存入的会先出现在这里；等它们已经解读过（含没能解读出结果的），如果仍满足条件，可能被以后的摘要选入，但不固定是哪天。",
@@ -830,4 +829,9 @@ export const zh = {
   "action.read_original": "看原文",
   "thread.open_short": "聊聊这一条",
   "thread.continue_short": "继续聊",
+  // web#368: what was dealt with is under one line; a day with nothing left says so.
+  "today.done_n": "已处理 · {n} 条",
+  "today.caught_up.sum": "存进来 {n} 条，{d} 条去深挖，其余的放下了。",
+  "today.caught_up.sum_none": "存进来 {n} 条，都放下了。",
+  "today.caught_up.digest": "去看每日摘要",
 };

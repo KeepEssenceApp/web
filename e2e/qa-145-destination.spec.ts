@@ -15,7 +15,7 @@
 //
 // Synthetic data only: the fake core's seed, its `/__test/digest-today`, `/__test/delay` and `/__test/fail-next` hooks.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, actionBar, wide, digestRows } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, actionBar, wide, digestRows, todayLink, handledLast } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => {
@@ -39,6 +39,8 @@ const card = (page: Page, id: string) => page.locator(`.card[data-item="${id}"]`
 /** A card of Today's one list, and the link that is the card. */
 const row = (page: Page, id: string) => page.locator(`li.today-row[data-item="${id}"]`);
 const link = (page: Page, id: string) => row(page, id).locator("a.tcard");
+/** The seed's seven items of today, newest saved first; what was dealt with is under "handled" at the foot (web#368). */
+const SEED = ["it_saved", "it_triaged", "it_worth", "it_queued", "it_know", "it_skip", "it_unavail"];
 const order = (page: Page) => page.locator("li.today-row").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.item));
 const panel = (page: Page) => page.getByTestId("panel");
 const press = (within: Locator, name: string) => within.locator(".actions button", { hasText: name }).click();
@@ -164,13 +166,13 @@ test.describe("Today on a wide screen, pressed in the column beside the list", (
     await expect(panel(page).locator('[data-open-item="it_skip"]')).toBeVisible();
     await press(panel(page), "不感兴趣");
     await expect(sentence(page)).toHaveText("标了不感兴趣。");
-    // The sentence goes after its eight seconds; the card keeps saying it.
+    // The sentence goes after its eight seconds; the item keeps saying it, under "handled" now (web#368).
     await expect(page.locator(".said")).toHaveCount(0, { timeout: 12000 });
-    await expect(row(page, "it_skip").getByTestId("mark")).toHaveText("不感兴趣");
+    await expect(row(page, "it_skip").getByTestId("mark")).toHaveText("你标的：不感兴趣");
 
     await page.reload();
     await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "not_interested");
-    await link(page, "it_skip").click();
+    await (await todayLink(page, "it_skip")).click();
     await expect(panel(page).getByTestId("item-state")).toContainText("不感兴趣");
 
     await panel(page).getByTestId("item-state").getByRole("button", { name: "挽回" }).click();
@@ -261,9 +263,11 @@ test.describe("the core answers after the sentence has gone (9.5 s)", () => {
     // The column moved on at the press (web#285) and the answer does not move it again.
     await expect(link(page, next)).toHaveAttribute("aria-current", "true");
     await expect(panel(page).locator(`[data-open-item="${next}"]`)).toBeVisible();
-    // The card was never anything else in between, it did not move, and nothing was led to.
+    // The card was never anything else in between, and nothing was led to. It stayed where it was while the sentence
+    // stood, and is under "handled" since the sentence went (web#368).
     expect(await marksSeen(page)).toEqual(["seen"]);
-    expect(await order(page)).toEqual(before);
+    expect(before).toEqual(handledLast(SEED, "it_queued"));
+    expect(await order(page)).toEqual(handledLast(SEED, "it_queued", "it_know"));
     await expect(page.locator("[data-found]")).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`/item/${next}$`));
   });
@@ -323,7 +327,10 @@ test.describe("something else is done before the core answers", () => {
     await answered(mark, 204);
     await expect(row(page, "it_know")).toHaveAttribute("data-mark", "seen");
     await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "not_interested");
-    expect(await order(page)).toEqual(before);
+    // The earlier one is under "handled" since its sentence gave way to the later one's; the later one is still where
+    // it was pressed (web#368).
+    expect(before).toEqual(handledLast(SEED, "it_queued"));
+    expect(await order(page)).toEqual(handledLast(SEED, "it_queued", "it_know"));
     await expect(page.locator("[data-found]")).toHaveCount(0);
   });
 
@@ -495,11 +502,11 @@ test.describe("handled items are listed once", () => {
       await expect(panel(page).getByTestId("today-counts")).toHaveCount(0);
     };
     await check();
-    await expect(row(page, "it_skip").getByTestId("mark")).toHaveText("不感兴趣");
-    await expect(row(page, "it_know").getByTestId("mark")).toHaveText("看过了");
-    await expect(row(page, "it_queued").getByTestId("mark")).toHaveText("在深挖队列里");
+    await expect(row(page, "it_skip").getByTestId("mark")).toHaveText("你标的：不感兴趣");
+    await expect(row(page, "it_know").getByTestId("mark")).toHaveText("你标的：看过了");
+    await expect(row(page, "it_queued").getByTestId("mark")).toHaveText("你标的：在深挖队列里");
     await page.reload();
-    await expect(row(page, "it_know")).toBeVisible();
+    await expect(row(page, "it_know")).toHaveCount(1);
     await check();
   });
 

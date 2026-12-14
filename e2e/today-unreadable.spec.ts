@@ -18,7 +18,7 @@
 // repository holds ("没取到内容"); the core's new sentence comes with the contract copy, and nothing here is written
 // against either wording except where a case hands in a sentence of its own.
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, state, actionBar } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, state, actionBar, handledLast } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -36,6 +36,7 @@ async function remove(page: Page, request: APIRequestContext, ...ids: string[]) 
   for (const id of ids) expect((await request.delete(`/v1/items/${id}`, { headers })).ok(), id).toBe(true);
 }
 const list = (page: Page) => page.locator('.page.today [data-part="list"]');
+/** Every item of the list: the cards, then the lines under "handled" at its foot (web#368). */
 const cards = (page: Page) => list(page).locator("li.today-row");
 const card = (page: Page, id: string) => list(page).locator(`li.today-row[data-item="${id}"]`);
 const ids = (page: Page) => cards(page).evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.item));
@@ -66,8 +67,9 @@ test("Today: what could not be read is a card of the one list that says so in it
   await signIn(page);
   // The seed: three analyses that say something, one that could not be read, two items nobody has analysed, one in the queue.
   const order = ["it_saved", "it_triaged", "it_worth", "it_queued", "it_know", "it_skip", "it_unavail"];
-  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 共 7 条");
-  expect(await ids(page)).toEqual(order);
+  // The head counts what is left to deal with; the one in the queue is under "handled" at the foot (web#368).
+  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 还有 6 条");
+  expect(await ids(page)).toEqual(handledLast(order, "it_queued"));
   await expect(analysed(page)).toHaveCount(3);
   await expect(unread(page)).toHaveCount(1);
   // web#245: there is no part of its own and no heading with a number any more ("没读出来 · 1 条"). The card says it.
@@ -79,7 +81,7 @@ test("Today: what could not be read is a card of the one list that says so in it
   // the card itself.
   await expect(unavail.locator(".tcard-about")).toHaveText("没读出来。点开看看存下了什么。");
   await expect(unavail).not.toContainText("没取到内容");
-  await expect(list(page).locator("button")).toHaveCount(0);
+  await expect(list(page).locator("ul.today-list button")).toHaveCount(0);
   // It stands where its time of saving puts it (the oldest of the seed, so last), not in a group below the analyses.
   // The item's page is the same as an analysis's: the one sentence the analysis says, no field, and the three actions.
   await page.goto("/item/it_unavail");
@@ -96,13 +98,13 @@ test("Today: what could not be read is a card of the one list that says so in it
   await expect(analysed(page)).toHaveCount(3);
   // One item is left that nobody has analysed, and the list is as long and in the same order as before.
   await expect(list(page).locator('li.today-row:is([data-mark="working"], [data-mark="received"])')).toHaveCount(1);
-  expect(await ids(page)).toEqual(order);
+  expect(await ids(page)).toEqual(handledLast(order, "it_queued"));
   // The sentence the core wrote for it is said on the item's page, as it was on the old card.
   await page.goto("/item/it_saved");
   await expect(page.locator("section.read .summary")).toHaveText(NEW_SENTENCE.zh);
 
-  // Marked seen, it is handled like any analysed item. The sentence names no group (web#245: Today has none), the
-  // card stays where it is and says what was done with it, not "could not be read" (ruled in web#245), and the number
+  // Marked seen, it is handled like any analysed item. The sentence names no group (web#245), the item is under
+  // "handled" (web#368) and says what was done with it, not "could not be read" (ruled in web#245), and the number
   // of cards that say so follows.
   await press(page, "it_unavail", "看过了");
   await expect(page.locator(".said")).toContainText("标了看过了。");
@@ -112,16 +114,16 @@ test("Today: what could not be read is a card of the one list that says so in it
   await expect(unread(page)).toHaveCount(1);
   await expect(card(page, "it_unavail")).toHaveAttribute("data-mark", "seen");
   await expect(card(page, "it_unavail")).toHaveAttribute("data-handled", "");
-  await expect(markOf(card(page, "it_unavail"))).toHaveText("看过了");
+  await expect(markOf(card(page, "it_unavail"))).toHaveText("你标的：看过了");
   await expect(list(page).locator("li.today-row[data-handled]")).toHaveCount(2);
   await expect(analysed(page)).toHaveCount(3);
-  // The last one handled: no card says "could not be read" any more, and every card is still there, in its place.
+  // The last one handled: no card says "could not be read" any more, and every item is still on the page.
   await press(page, "it_saved", "不感兴趣");
   await page.goto("/");
   await expect(card(page, "it_saved")).toHaveAttribute("data-mark", "not_interested");
   await expect(unread(page)).toHaveCount(0);
-  expect(await ids(page)).toEqual(order);
-  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 共 7 条");
+  expect(await ids(page)).toEqual(handledLast(order, "it_queued", "it_unavail", "it_saved"));
+  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 还有 4 条");
 });
 
 // web#245: the heading "Couldn't read · n" is gone with the part, and with it the check that one is said like any other
@@ -129,7 +131,7 @@ test("Today: what could not be read is a card of the one list that says so in it
 test("Today in English: the card's label says Couldn't analyse, and the item's page says the core's sentence", async ({ page, request }) => {
   await reset(request, { account_lang: "en" });
   await signIn(page);
-  await expect(page.getByTestId("today-list-head")).toHaveText("Newest first · 7 items");
+  await expect(page.getByTestId("today-list-head")).toHaveText("Newest first · 6 left");
   await expect(unread(page)).toHaveCount(1);
   await expect(markOf(card(page, "it_unavail"))).toHaveText("Couldn't analyse");
   await expect(analysed(page)).toHaveCount(3);
@@ -153,10 +155,10 @@ test("Today: with no analysis left and something that could not be read, nothing
   await expect(page.locator("[data-testid^='today-empty']")).toHaveCount(0);
   await expect(page.locator(".page.today")).not.toContainText("今天的都处理完了。");
   await expect(page.locator(".page.today")).not.toContainText("现在这里没有等着处理的条目。");
-  // Handled too, it is true, and said: above the list, whose two cards stay (web#245).
+  // Handled too, it is true, and said: where the cards were, above the line that holds the two (web#368).
   await press(page, "it_unavail", "看过了");
   await page.goto("/");
-  await expect(page.getByTestId("today-empty")).toHaveText("今天的都处理完了。");
+  await expect(page.getByTestId("today-caught-up").locator("h2")).toHaveText("今天的都看过了。");
   await expect(cards(page)).toHaveCount(2);
 });
 
@@ -187,8 +189,8 @@ test("a Today longer than one page: the cards that say a verdict and the cards t
   // More analyses than one page holds, so no single page can give this number.
   expect(sent.analysis).toBeGreaterThan(100);
 
-  // Every item is a card of the one list, handled or not; the line above says how many.
-  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 共 230 条");
+  // Every item is on the page, handled or not; the line above says how many are left to deal with.
+  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 还有 226 条");
   await expect(cards(page)).toHaveCount(230);
   await expect(analysed(page)).toHaveCount(sent.analysis);
   await expect(unread(page)).toHaveCount(sent.unreadable);

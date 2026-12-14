@@ -5,9 +5,9 @@
 // gone from where it was pressed and nothing said where to.
 //
 // Only a list that is on the screen and holds the item knows the answer, and only a daily digest has such a group now
-// ("The rest"). Today used to have one too ("Handled today"); it is one list now, in which a marked item stays where it
-// is and only its mark changes (web#245), so Today names no group and the sentence about a mark made there is the plain
-// one. The item's own page does not know either: the core does not say whether an item is in a digest. So the digest
+// ("The rest"). Today used to have one too ("Handled today"), and has a line "Handled" again (web#368), under which a
+// marked item goes once the sentence about its mark has gone: while the sentence stands the item is still where it was
+// pressed, so Today names no group and the sentence about a mark made there is the plain one. The item's own page does not know either: the core does not say whether an item is in a digest. So the digest
 // answers, with the function here, and when no list does the sentence names no group, as before.
 import type { Key } from "./i18n";
 import type { Digest, Signal } from "./types";

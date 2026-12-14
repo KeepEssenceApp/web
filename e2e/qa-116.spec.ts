@@ -9,12 +9,13 @@ import { FAKE, reset, signIn, state } from "./helpers";
 test.skip(!FAKE, "relies on the fake's today-list hook");
 
 const WORDS = {
-  zh: { done: "今天的都处理完了。", all: (n: number) => `新的在前 · 共 ${n} 条`, failed: /出错了/ },
-  en: { done: "Everything for today is handled.", all: (n: number) => `Newest first · ${n} item${n === 1 ? "" : "s"}`, failed: /Something went wrong/ },
+  zh: { done: "今天的都看过了。", left: (n: number) => `新的在前 · 还有 ${n} 条`, failed: /出错了/ },
+  en: { done: "All caught up for today.", left: (n: number) => `Newest first · ${n} left`, failed: /Something went wrong/ },
 } as const;
 type Lang = keyof typeof WORDS;
 
-const done = (page: Page) => page.getByTestId("today-empty");
+/** The sentence that says the day is done: where the cards were, with what was handled under the line below it (web#368). */
+const done = (page: Page) => page.getByTestId("today-caught-up").locator("h2");
 // Today is one list of like cards (web#245): what these cases told apart by its group is told apart by the card's mark.
 /** The cards of items nobody has analysed yet: "just in" for their first ten minutes, "not analysed yet" after. */
 const waitingRows = (page: Page) => page.locator('li.today-row[data-mark="received"], li.today-row[data-mark="working"]');
@@ -23,7 +24,7 @@ const handledRows = (page: Page) => page.locator("li.today-row[data-handled]");
 /** The cards of analyses nobody handled yet: their mark is the analysis's verdict. */
 const analysisCards = (page: Page) => page.locator('li.today-row:not([data-handled]):is([data-mark="worth_deep_dive"], [data-mark="good_to_know"], [data-mark="skippable"])');
 const analysisCard = (page: Page, id: string) => analysisCards(page).and(page.locator(`[data-item="${id}"]`));
-/** The line above the list: how many cards there are in all. */
+/** The line above the list: how many are left to deal with (web#368). With none left it is not there. */
 const listHead = (page: Page) => page.getByTestId("today-list-head");
 
 /** A new account in this language whose Today has `analysed` analysed items (all handled when `handled`) and `waiting` that are not analysed. */
@@ -99,7 +100,7 @@ for (const lang of ["zh", "en"] as const) {
       await signIn(page, "/");
       await expect(waitingRows(page)).toHaveCount(1);
       await expect(waitingRows(page).first()).toHaveAttribute("data-item", "it_w0001");
-      await expect(listHead(page)).toHaveText(w.all(500));
+      await expect(listHead(page)).toHaveText(w.left(1));
       await expect(handledRows(page)).toHaveCount(499);
       await expect(done(page)).toHaveCount(0);
       expect(perPage(await asked(request))).toEqual(reads(5, 1));
@@ -110,7 +111,7 @@ for (const lang of ["zh", "en"] as const) {
       await signIn(page, "/");
       await expect(waitingRows(page)).toHaveCount(1);
       await expect(waitingRows(page).first()).toHaveAttribute("data-item", "it_w0001");
-      await expect(listHead(page)).toHaveText(w.all(501));
+      await expect(listHead(page)).toHaveText(w.left(1));
       await expect(handledRows(page)).toHaveCount(500);
       await expect(done(page)).toHaveCount(0);
       await quiet(request);
@@ -125,7 +126,7 @@ for (const lang of ["zh", "en"] as const) {
       await today(request, lang, 501, 0);
       await signIn(page, "/");
       await expect(done(page)).toHaveText(w.done);
-      await expect(listHead(page)).toHaveText(w.all(501));
+      await expect(listHead(page)).toHaveCount(0);
       await expect(handledRows(page)).toHaveCount(501);
       await expect(waitingRows(page)).toHaveCount(0);
       await quiet(request);
@@ -303,7 +304,7 @@ for (const lang of ["zh", "en"] as const) {
       // The analysis that landed is listed as an analysis, not seen (it is not among the handled), and nothing is waiting.
       await expect(analysisCard(page, "it_w0001")).toBeVisible();
       await expect(analysisCards(page)).toHaveCount(1);
-      await expect(listHead(page)).toHaveText(w.all(501));
+      await expect(listHead(page)).toHaveText(w.left(1));
       await expect(handledRows(page)).toHaveCount(500);
       await expect(page.locator('[data-handled="it_w0001"]')).toHaveCount(0);
       await expect(waitingRows(page)).toHaveCount(0);
@@ -495,7 +496,7 @@ for (const lang of ["zh", "en"] as const) {
             const root = document.querySelector(".page.today") ?? document.body;
             const rows = (s: string) => root.querySelectorAll(s).length;
             const handled = rows("li.today-row[data-handled]");
-            const now = root.querySelector('[data-testid="today-empty"]')
+            const now = root.querySelector('[data-testid="today-caught-up"]')
               ? "done"
               : root.querySelector('[role="alert"]')
                 ? "error"

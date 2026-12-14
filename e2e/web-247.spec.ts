@@ -18,8 +18,8 @@ const MIN = 60_000, HOUR = 60 * MIN;
 type Lang = "zh" | "en";
 
 const WORDS = {
-  zh: { head: (n: number) => `新的在前 · 共 ${n} 条`, found: (n: number, total: number) => `筛出 ${n} 条 · 共 ${total} 条`, search: "筛选", hint: "按标题、网站或概述筛", none: "这一页里没有对得上的。", clear: "清空", nothing: /今天还没有存入/, page: "你存的网页", ofPage: "网页", unfetched: "没取到内容", ofUnfetched: "没取到" },
-  en: { head: (n: number) => `Newest first · ${n} item${n === 1 ? "" : "s"}`, found: (n: number, total: number) => `${n} of ${total}`, search: "Filter", hint: "Filter by title, site or summary", none: "Nothing on this page matches.", clear: "Clear", nothing: /Nothing saved today yet/, page: "A page you saved", ofPage: "page you", unfetched: "Content could not be fetched", ofUnfetched: "could not be fetched" },
+  zh: { head: (n: number) => `新的在前 · 还有 ${n} 条`, found: (n: number, total: number) => `筛出 ${n} 条 · 共 ${total} 条`, search: "筛选", hint: "按标题、网站或概述筛", none: "这一页里没有对得上的。", clear: "清空", nothing: /今天还没有存入/, page: "你存的网页", ofPage: "网页", unfetched: "没取到内容", ofUnfetched: "没取到" },
+  en: { head: (n: number) => `Newest first · ${n} left`, found: (n: number, total: number) => `${n} of ${total}`, search: "Filter", hint: "Filter by title, site or summary", none: "Nothing on this page matches.", clear: "Clear", nothing: /Nothing saved today yet/, page: "A page you saved", ofPage: "page you", unfetched: "Content could not be fetched", ofUnfetched: "could not be fetched" },
 } as const;
 
 /**
@@ -40,7 +40,10 @@ const ITEMS = [
   { id: "s_rent", title: "租房合同里最容易漏看的五条", url: "https://renting.example/guide/contract-checklist", age_ms: 10 * HOUR },
   { id: "s_last", title: "最早存的一条", url: "https://first.example/one", age_ms: 11 * HOUR },
 ];
-const ALL = ITEMS.map((i) => i.id);
+/** What was dealt with: under the line at the foot of the list (web#368), which is open on what the words leave of it. */
+const HANDLED = ITEMS.filter((i) => "signal" in i || "queued" in i).map((i) => i.id);
+/** The page's order: the cards, then what is under "handled", each newest first. */
+const ALL = [...ITEMS.map((i) => i.id).filter((id) => !HANDLED.includes(id)), ...HANDLED];
 /** Those whose site is some `….example`: all but the text. */
 const WITH_SITE = ALL.filter((id) => id !== "s_text");
 
@@ -55,7 +58,7 @@ const row = (page: Page, id: string) => page.locator(`.page.today li.today-row[d
  * The cards the reader has: the rows the words do not leave out, in the order of the page. Words that are in no card
  * put the list itself away (`data-none`) and leave the rows' own marks as they were.
  */
-const shown = (page: Page) => page.locator('.page.today [data-part="list"] .today-list:not([data-none]) > li.today-row:not([data-out])');
+const shown = (page: Page) => page.locator('.page.today [data-part="list"] :is(.today-list, .tfold-list):not([data-none]) > li.today-row:not([data-out])');
 /** The rows marked as left out, in the order of the page. */
 const outIds = (page: Page) => rows(page).evaluateAll((els) => els.filter((el) => el.hasAttribute("data-out")).map((el) => (el as HTMLElement).dataset.item));
 async function remove(page: Page, request: APIRequestContext, id: string) {
@@ -90,7 +93,7 @@ for (const lang of ["zh", "en"] as const) {
       await closeInstallCard(page);
       await signIn(page);
       await expect(rows(page)).toHaveCount(ITEMS.length);
-      await expect(head(page)).toHaveText(w.head(12));
+      await expect(head(page)).toHaveText(w.head(9));
       // Shut: the magnifier says what it is, and the box is not on the page.
       await expect(opener(page)).toHaveAccessibleName(w.search);
       await expect(opener(page)).toHaveAttribute("aria-expanded", "false");
@@ -103,7 +106,7 @@ for (const lang of ["zh", "en"] as const) {
       await expect(box(page)).toHaveAccessibleName(w.search);
       // Open with nothing typed: the whole list, and the line as before.
       expect(await shownIds(page)).toEqual(ALL);
-      await expect(head(page)).toHaveText(w.head(12));
+      await expect(head(page)).toHaveText(w.head(9));
       // A word of a title.
       await box(page).fill("周会");
       await expect(shown(page)).toHaveCount(1);
@@ -136,7 +139,7 @@ for (const lang of ["zh", "en"] as const) {
       await expect(box(page)).toBeFocused();
       await expect(shown(page)).toHaveCount(12);
       expect(await shownIds(page)).toEqual(ALL);
-      await expect(head(page)).toHaveText(w.head(12));
+      await expect(head(page)).toHaveText(w.head(9));
       await expect(page.getByTestId("today-search-clear")).toHaveCount(0);
       // Nothing was asked for the list on account of the typing, and the page was not loaded again.
       expect(await stamped(page)).toBe(true);
@@ -176,10 +179,11 @@ for (const lang of ["zh", "en"] as const) {
       await closeInstallCard(page);
       await signIn(page);
       await open(page, items.length);
-      // What the cards say: the stand-in on one, the address on line 1 of another, on line 3 of one, and a summary.
-      await expect(row(page, "s_host").locator(".tcard-title")).toHaveText(w.page);
+      // What the page says: the stand-in on one, the address on line 1 of another, and a summary.
+      // The one that was dealt with is a line under "handled" (web#368): it says the stand-in, and shows no address;
+      // the address is looked through all the same (below).
+      await expect(row(page, "s_host").locator(".tdone-title")).toHaveText(w.page);
       await expect(row(page, "s_gone").locator(".tcard-title")).toHaveText("members.example/article/2291");
-      await expect(row(page, "s_host").locator(".tcard-about")).toHaveText("makerlog.example/posts/eink-terminal-build");
       await expect(row(page, "s_llm").locator(".tcard-about")).toHaveText("比较了三种做法各省多少，附可照抄的参数。");
       await expect(page.locator(".page.today .today-list")).not.toContainText(w.unfetched);
       // Words of the stand-in: the card that says it, and no other.
@@ -463,7 +467,7 @@ test.describe("web#247: the keyboard (gate 4)", () => {
       await expect(opener(page)).toBeFocused();
       await expect(opener(page)).toHaveAttribute("aria-expanded", "false");
       await expect(shown(page)).toHaveCount(12);
-      await expect(head(page)).toHaveText("新的在前 · 共 12 条");
+      await expect(head(page)).toHaveText("新的在前 · 还有 9 条");
       // Opened again, it is empty.
       await page.keyboard.press(key);
       await expect(box(page)).toBeFocused();
@@ -637,7 +641,7 @@ test.describe("web#247 on a phone, 390×844: an item opened and come back from (
     }), y);
     const top = await row(page, "s_week").evaluate((el) => el.getBoundingClientRect().top);
     await stamp(page);
-    await pressCard(page, row(page, "s_week").locator("a.tcard"));
+    await pressCard(page, row(page, "s_week").locator("a"));
     await expect(page).toHaveURL(/\/item\/s_week$/);
     await expect(page.locator(".page.today")).toHaveCount(0);
     return top;
@@ -688,7 +692,7 @@ test.describe("web#247 on a phone, 390×844: an item opened and come back from (
     await expect(box(page)).toBeHidden();
     await expect(opener(page)).toHaveAttribute("aria-expanded", "false");
     await expect(shown(page)).toHaveCount(12);
-    await expect(head(page)).toHaveText("新的在前 · 共 12 条");
+    await expect(head(page)).toHaveText("新的在前 · 还有 9 条");
     await page.goBack();
     await expect(page).toHaveURL(/\/item\/s_week$/);
     await page.goBack();

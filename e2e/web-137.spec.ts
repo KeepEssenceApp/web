@@ -113,7 +113,7 @@ const QUIET = { loading: 0, error: 0, stayed: true };
 
 test("web#137: Today is open with nothing waiting, a link is saved from another app, and coming back shows it: no reload, nothing says “loading”, what was typed stays", async ({ page, request }) => {
   await open(page, request, 2, 0);
-  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 共 2 条");
+  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 还有 2 条");
   await openInbox(page);
   await page.locator(".inbox-box").fill("写到一半的话");
   await watch(page);
@@ -136,7 +136,7 @@ test("web#137: Today is open with nothing waiting, a link is saved from another 
   await expectFirstJustIn(page, id);
   await expect(waitingRows(page)).toHaveCount(1);
   await expect(cards(page)).toHaveCount(2);
-  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 共 3 条");
+  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 还有 3 条");
   await page.waitForLoadState("networkidle");
   // The same page, not loaded again; nothing on it said it was reading; what was typed is still there.
   expect(await watched(page)).toEqual(QUIET);
@@ -174,7 +174,7 @@ test("web#137: coming back with no network leaves the list as it was and shows n
   await comeBack(page);
   await expectFirstJustIn(page, id);
   await expect(waitingRows(page)).toHaveCount(1);
-  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 共 3 条");
+  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 还有 3 条");
   expect(await watched(page)).toEqual(QUIET);
 });
 
@@ -293,7 +293,7 @@ async function onlyFirstListRead(page: Page) {
 
 test("web#137 (QA on web#140): the list a coming back has read is not read again for the refresh it raises; a read of the list that fails right after it takes nothing away, shows no error and starts no asking", async ({ page, request, isMobile }) => {
   await open(page, request, 2, 0);
-  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 共 2 条");
+  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 还有 2 条");
   await watch(page);
   const seen = asks(page);
   const going = onTheirWay(page);
@@ -312,7 +312,7 @@ test("web#137 (QA on web#140): the list a coming back has read is not read again
   await expect(row(page, id)).toHaveAttribute("data-mark", "good_to_know");
   await expect(rows(page).first()).toHaveAttribute("data-item", id);
   await expect(cards(page)).toHaveCount(3);
-  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 共 3 条");
+  await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 还有 3 条");
   // The refresh the list raised comes a frame after the cards, and no screen has a status line to wait on: wait for the
   // refresh's own asks, and for every answer, before saying what it did not do (it was counted too soon, web#326).
   await expect.poll(() => seen.status).toBeGreaterThan(0);

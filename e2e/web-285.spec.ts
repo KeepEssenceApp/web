@@ -181,15 +181,19 @@ test.describe("web#285: two columns on a desktop", () => {
       await expect(current(page)).toHaveAttribute("data-item", id);
       await panel(page).locator('[data-act="seen"]').click();
     }
+    // The column says so in its middle (web#368: the tick, the title, the count of the day), not in one small sentence.
     const none = page.getByTestId("panel-none");
-    await expect(none).toHaveText("今天的都看过了。");
+    await expect(none).toHaveAttribute("data-why", "done");
+    await expect(none.locator("h2")).toHaveText("今天的都看过了。");
+    await expect(none.getByTestId("today-caught-up-sum")).toHaveText("存进来 3 条，都放下了。");
     await expect(current(page)).toHaveCount(0);
     expect(await here(page)).toBe("/");
     await shot(page, "alldone-zh-1280");
     // Still so after a reload, and the cards are there to be opened.
     await page.reload();
-    await expect(page.getByTestId("panel-none")).toHaveText("今天的都看过了。");
+    await expect(page.getByTestId("panel-none").locator("h2")).toHaveText("今天的都看过了。");
     await expect(page.locator("li.today-row[data-handled]")).toHaveCount(3);
+    for (const row of await page.locator("li.today-row[data-handled]").all()) await expect(row).toBeVisible();
   });
 
   test("\"deep dive\": Escape pressed the moment its question is on the page shuts it (web#326)", async ({ page, request }) => {
@@ -390,9 +394,14 @@ test.describe("web#285: two columns on a desktop", () => {
     await start(page, request, { list });
     await expect(current(page)).toHaveAttribute("data-item", "w_new");
     expect(await here(page)).toBe("/");
-    // The keys go on from it.
+    // The keys go on from it to what is on the screen: what was dealt with is under the line at the foot of the list
+    // (web#368), and is reached once that line is open.
     await page.keyboard.press("ArrowDown");
-    await expect(current(page)).toHaveAttribute("data-item", "w_seen");
+    await expect(page).toHaveURL(/\/item\/w_new$/);
+    await page.getByTestId("today-handled").locator("button").click();
+    await page.keyboard.press("ArrowDown");
+    await expect(page).toHaveURL(/\/item\/w_seen$/);
+    await expect(page.locator('li.today-row[data-item="w_seen"] a')).toHaveAttribute("aria-current", "true");
   });
 
   test("in English at 1100 wide the row of buttons is on one line and uncut, with the conversation's way in said short", async ({ page, request }) => {

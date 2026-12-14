@@ -101,25 +101,27 @@ for (const [width, height] of [
       await expect(panel(page).getByTestId("panel-rest")).toHaveCount(0);
       await expect(panel(page).getByTestId("today-counts")).toHaveCount(0);
       await expectFrame(page, width);
-      // What was handled is listed once, in the list (internal-qa#146). Since web#245 that is the one list itself,
-      // where a handled card stays in its place. The seed has one item in the deep-dive queue.
+      // What was handled is listed once, in the list (internal-qa#146): under the line at the foot of the list's
+      // column (web#368). The seed has one item in the deep-dive queue.
       const handled = list(page).locator("li.today-row[data-handled]");
       await expect(panel(page).locator("[data-handled]")).toHaveCount(0);
       await expect(handled).toHaveCount(1);
-      await expect(list(page).getByTestId("today-list-head")).toHaveText("新的在前 · 共 7 条");
+      await expect(list(page).getByTestId("today-list-head")).toHaveText("新的在前 · 还有 6 条");
       const before = await order(page);
-      // Marking one (web#245: on the item its card opens, here in the panel) shows on its card at once.
+      // Marking one (web#245: on the item its card opens, here in the panel) shows on its card at once, and the card
+      // stays where it is while the sentence about it stands.
       await row(page, "it_skip").locator("a.tcard").click();
       await panel(page).locator(".actions button", { hasText: "看过了" }).click();
       await expect(row(page, "it_skip")).toHaveAttribute("data-mark", "seen");
       await expect(handled).toHaveCount(2);
       expect(await order(page)).toEqual(before);
+      await list(page).getByTestId("today-handled").locator("button").click();
       await expect(row(page, "it_queued")).toContainText("durable-harness");
-      await expect(row(page, "it_queued").getByTestId("mark")).toHaveText("在深挖队列里");
+      await expect(row(page, "it_queued").getByTestId("mark")).toHaveText("你标的：在深挖队列里");
       // Once on the whole page.
       await expect(page.locator('[data-item="it_queued"]')).toHaveCount(1);
       // A handled card opens its item, and what is read of an open item is no wider than 640 px, in the middle of the panel.
-      await row(page, "it_queued").locator("a.tcard").click();
+      await row(page, "it_queued").locator("a").click();
       await expect(page).toHaveURL(/\/item\/it_queued$/);
       await expect(panel(page).locator(".item-title")).toContainText("durable-harness");
       await expectFrame(page, width);

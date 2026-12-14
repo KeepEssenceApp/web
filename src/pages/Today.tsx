@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { api } from "../api";
-import { TodayCards, itemActions, pendingChanges } from "../components/Cards";
+import { HandledRows, TodayCards, itemActions, lastHandled, pendingChanges } from "../components/Cards";
+import { CaughtUp } from "../components/CaughtUp";
 import { calendarHref } from "../calendar-link";
 import { ItemSheet } from "../components/ItemSheet";
 import { InstallCard } from "../components/InstallEntry";
@@ -11,13 +12,14 @@ import { Start } from "./StartPage";
 import { Loading } from "../components/ui";
 import { listReadFor } from "../front";
 import { langStore, shared, t } from "../i18n";
-import { PHONE, WIDE, useFront, useLoad, useMedia, useWatch } from "../lib";
+import { PHONE, WIDE, said, useFront, useLoad, useMedia, useWatch } from "../lib";
 import { setLeftOut, todayRows } from "../desk";
 import { go, useRoute } from "../router";
 import { partOf, usePart, wantedPart } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
 import { closeSheet, enterCalendar, openSheet, useLeftAsItWas } from "../today-back";
 import { todayGroups } from "../today-groups";
+import { caughtUpOf, dayDone, foldsAtOnce, handledOpen, handledShownOpen, keepHandledOpen, todayParts } from "../today-handled";
 import { isHandledMark, labelOf, markOf, todayList, untitledKey, withPending } from "../today-list";
 import { siftToday, type CardWords } from "../today-search";
 import { canManage, meta, refresh, undone } from "../session";
@@ -90,6 +92,27 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
   // The page is one list (web#245): every item of today, newest saved first, each a card of the same size. The
   // order is the moment of saving alone, so nothing moves when an analysis lands or a card is marked.
   const list = useMemo(() => todayList(all), [read, pending, gone]);
+  // Its two parts (web#368): the cards of what was not dealt with, and under them the line "Handled", which holds what
+  // was. A card that was marked a moment ago stays where it is for as long as the sentence about it stands at the top
+  // (with its way back), and goes under the line when that sentence has gone: it does not jump away under the finger.
+  const marked = useStore(lastHandled);
+  const saidNow = useStore(said);
+  const wideNow = useMedia(WIDE);
+  const stays = marked && saidNow?.id === marked.said ? marked.id : null;
+  // From 1024 px the last card does not stay: the column beside the list says the day is done at once, and so does this one.
+  const staying = foldsAtOnce(list, stays, wideNow) ? null : stays;
+  const { open: cards, done } = useMemo(() => todayParts(list, staying), [list, staying]);
+  // Every item of today was dealt with. The column beside the list is told what the day counts (it says so there).
+  const allDone = list.length > 0 && cards.length === 0;
+  useLayoutEffect(() => {
+    dayDone.set(allDone ? caughtUpOf(list) : null);
+  }, [allDone, list]);
+  useEffect(() => () => dayDone.set(null), []);
+  // The line is shut until it is pressed, and is as it was left for as long as this session lasts. Not pressed, it is
+  // open from 1024 px once the day is done: the block that says so is in the other column, and this one has only the line.
+  const [donePressed, setDonePressed] = useState(handledOpen);
+  const doneOpen = handledShownOpen(donePressed, wideNow && allDone);
+  const toggleDone = () => (keepHandledOpen(!doneOpen), setDonePressed(!doneOpen));
   // The search (web#247): the cards that have every word typed, in the same order. It is worked out from the list as
   // it is now at every drawing, so a list read again (the quiet ask, a save) is sifted by the same words, and the box,
   // its words and the caret are not touched. With nothing typed it is the list.
@@ -107,6 +130,15 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
   );
   const shown = useMemo(() => siftToday(list, search.words, cardWords), [list, search.words, cardWords]);
   const sifting = shown !== list;
+  // What the words leave of what was dealt with: while they sift, the line is open on those, and gone with none.
+  const doneShown = useMemo(() => {
+    if (!sifting) return done.length;
+    const kept = new Set(shown);
+    return done.filter((i) => kept.has(i)).length;
+  }, [done, shown, sifting]);
+  // Nothing is left to deal with: the place of the cards says so (not while words sift the list). From 1024 px the
+  // column beside the list says it, and here the line "Handled" stands right under the title.
+  const caughtUp = allDone && !sifting;
   // The clock: the marks and the times of saving are read against the moment the list is drawn.
   const [beats, beat] = useState(0);
   useEffect(() => {
@@ -135,26 +167,31 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
   // height, not seen, not read out, not reached by the keyboard). The mark is put on the rows here, after every
   // drawing of the list and every change of the words, and no card is drawn again for it: with a thousand cards a key
   // pressed has to show in the list within a tenth of a second on a slow phone (web#247, gate 5). The rows are the
-  // list's items in the list's order (`TodayCards`), which is what this goes by.
+  // list's items in the list's order (`TodayCards`), which is what this goes by. The lines under "Handled" are marked
+  // the same way, each against its own part of the list (web#368).
+  const doneBox = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
-    const rows = listBox.current?.children;
-    if (!rows) return;
     // Words that are in no card would mark every row at once, and the words gone would unmark every one: the key
     // that costs the most in a long list. The list itself is marked instead (`data-none`: put away whole, the same
     // way a row is), and the rows keep whatever marks they had until words that leave some of them are there again.
     const none = sifting && shown.length === 0;
-    listBox.current!.toggleAttribute("data-none", none);
-    if (none) return;
     const kept = sifting ? new Set(shown) : null;
-    for (let n = 0; n < rows.length; n++) rows[n].toggleAttribute("data-out", !!kept && !kept.has(list[n]));
-  }, [list, shown]);
+    const mark = (box: HTMLUListElement | null, part: readonly Item[]) => {
+      if (!box) return;
+      box.toggleAttribute("data-none", none);
+      if (none) return;
+      const rows = box.children;
+      for (let n = 0; n < rows.length; n++) rows[n].toggleAttribute("data-out", !!kept && !kept.has(part[n]));
+    };
+    mark(listBox.current, cards);
+    mark(doneBox.current, done);
+  }, [cards, done, shown]);
   // The column beside the list (a wide screen, web#285) opens a card by itself and moves on after a mark: it is told
   // which cards are on the screen, in their order, which of them were dealt with and which have a reading. A list that could not
-  // be read is no list.
-  const wideNow = useMedia(WIDE);
+  // be read is no list. The order is the page's: the cards, then what is under "Handled" (web#368).
   useEffect(() => {
-    todayRows.set(wideNow && items.data ? list.map((i) => ({ id: i.id, handled: isHandledMark(markOf(i)), read: labelOf(markOf(i)) === "analysed" })) : null);
-  }, [wideNow, list, !!items.data]);
+    todayRows.set(wideNow && items.data ? [...cards, ...done].map((i) => ({ id: i.id, handled: isHandledMark(markOf(i)), read: labelOf(markOf(i)) === "analysed" })) : null);
+  }, [wideNow, cards, done, !!items.data]);
   // The cards a search leaves out are told apart from the rows: a key typed changes them and draws nothing beside the list.
   useEffect(() => {
     const kept = new Set(shown);
@@ -246,7 +283,7 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
   const pressCard = (ev: MouseEvent) => {
     if (!phone || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
     const id = ev.target instanceof Element ? ev.target.closest<HTMLElement>("li.today-row")?.dataset.item : undefined;
-    if (!id || !(ev.target as Element).closest("a.tcard")) return;
+    if (!id || !(ev.target as Element).closest("a.tcard, a.tdone")) return;
     ev.preventDefault();
     openSheet(id);
   };
@@ -280,32 +317,51 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
           thing under the two lines above, whether or not the card is there. */}
       {list.length > 0 && (
         <section aria-label={t("nav.today")} data-part="list">
-          {/* Only handled cards are left: the sentence says so, and the cards are below it, fainter. */}
-          {empty === "all_done" && (
-            <p class="sentence" data-testid="today-empty">
-              {t("today.all_done")}
-            </p>
+          {caughtUp ? (
+            // Nothing is left to deal with (web#368): where the cards were, a tick, a sentence that says the day is
+            // done and one that counts it, and the way to a daily digest that is not read yet. No card stands here.
+            !wideNow && <CaughtUp day={caughtUpOf(list)} />
+          ) : (
+            <>
+              {/* While words sift the list, the line says how many they leave, out of how many; otherwise how many are
+                  left to deal with. */}
+              <h2 class="label tlist-head" data-testid="today-list-head" aria-live={sifting ? "polite" : undefined}>
+                {sifting ? (
+                  t("today.search.found", { n: shown.length, total: list.length })
+                ) : (
+                  // One sentence, laid out as its two halves: the order at the left, how many at the right.
+                  t("today.list_n", { n: cards.length })
+                    .split(" · ")
+                    .flatMap((part, n) => [n > 0 && <span class="tlist-dot"> · </span>, <span>{part}</span>])
+                )}
+              </h2>
+              {/* No card has the words: a sentence of its own, not the one of a day with nothing saved. */}
+              {sifting && shown.length === 0 && (
+                <p class="sentence" data-testid="today-search-none">
+                  {t("today.search.none")}
+                </p>
+              )}
+              {cards.length > 0 && (
+                <ul class="today-list" ref={listBox} data-long={cards.length > LONG_LIST ? "" : undefined} onClick={pressCard}>
+                  <TodayCards list={cards} now={now} act={act} selected={selected} />
+                </ul>
+              )}
+            </>
           )}
-          {/* While words sift the list, the line says how many they leave, out of how many. */}
-          <h2 class="label tlist-head" data-testid="today-list-head" aria-live={sifting ? "polite" : undefined}>
-            {sifting ? (
-              t("today.search.found", { n: shown.length, total: list.length })
-            ) : (
-              // One sentence, laid out as its two halves: the order at the left, how many at the right.
-              t("today.list_n", { n: list.length })
-                .split(" · ")
-                .flatMap((part, n) => [n > 0 && <span class="tlist-dot"> · </span>, <span>{part}</span>])
-            )}
-          </h2>
-          {/* No card has the words: a sentence of its own, not the one of a day with nothing saved. */}
-          {sifting && shown.length === 0 && (
-            <p class="sentence" data-testid="today-search-none">
-              {t("today.search.none")}
-            </p>
+          {/* What was dealt with (web#368): one line at the foot of the list, shut until it is pressed; open, a short
+              line for each item. Its lines are on the page either way, so that the words of a search find them: while
+              words sift the list the line is open on what they leave, and is not there when they leave none of it. */}
+          {done.length > 0 && (
+            <div class="tfold" data-testid="today-handled" hidden={sifting && doneShown === 0}>
+              <button class="tfold-line" type="button" aria-expanded={sifting || doneOpen} aria-controls="today-handled-list" onClick={sifting ? undefined : toggleDone}>
+                <span>{t("today.done_n", { n: doneShown })}</span>
+                <span class="tfold-go" aria-hidden="true">›</span>
+              </button>
+              <ul class="tfold-list" id="today-handled-list" ref={doneBox} hidden={!(sifting || doneOpen)} onClick={pressCard}>
+                <HandledRows list={done} now={now} selected={selected} />
+              </ul>
+            </div>
           )}
-          <ul class="today-list" ref={listBox} data-long={list.length > LONG_LIST ? "" : undefined} onClick={pressCard}>
-            <TodayCards list={list} now={now} act={act} selected={selected} />
-          </ul>
         </section>
       )}
       {/* On a phone: the way to put saving into its Share menu, until it is closed or done. Above the sentences of an

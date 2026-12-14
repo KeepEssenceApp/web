@@ -19,7 +19,7 @@ export type LoadState = "pending" | "failed" | "ready";
 export type CalendarState = LoadState;
 
 export type EmptyToday =
-  | "all_done" // everything that was saved today is handled and still here
+  | "all_done" // everything that was saved today is handled and still here (the page draws this itself: `caughtUp` in Today)
   | "start" // an account that never saved anything: how a day goes
   | "in_digest" // today's daily digest took what was saved today
   | "nothing" // a calendar that answered says there is no digest, and the day's count says nothing was saved today

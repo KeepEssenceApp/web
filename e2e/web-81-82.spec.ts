@@ -25,6 +25,8 @@ const ZH = {
   promise: /不会删除|留住|一定保留/,
   dive: "深挖",
   inQueue: "在深挖队列里",
+  // What is in the queue is a line under "handled" at the foot of Today's list (web#368), which says how it was marked.
+  markedQueue: "你标的：在深挖队列里",
   zero: "还剩 0 天",
   lastDay: "今天到期",
   left: (n: number) => `还剩 ${n} 天`,
@@ -41,6 +43,7 @@ const EN: typeof ZH = {
   promise: /not deleted|keeps the item|\bkept\b/i,
   dive: "Deep dive",
   inQueue: "In the deep-dive queue",
+  markedQueue: "You marked it: In the deep-dive queue",
   zero: "0 days left",
   lastDay: "Ends today",
   left: (n: number) => `${n} day${n === 1 ? "" : "s"} left`,
@@ -173,7 +176,7 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
       // The queue's words are the card's mark, exactly (web#245), and nothing about days stands beside it: no number,
       // no "ends today". The time of saving at the end of the line is a date, the one place a digit is.
       await expect(card(page, held)).toHaveAttribute("data-mark", "queued");
-      await expect(markOf(page, held)).toHaveText(w.inQueue);
+      await expect(markOf(page, held)).toHaveText(w.markedQueue);
       await expect(beside(page, held)).toHaveCount(0);
       await expect(card(page, held)).not.toContainText(w.zero);
       await expect(card(page, held)).not.toContainText(w.claims);
@@ -195,17 +198,16 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
       expect(await listed(page, request, five)).toMatchObject({ days_left: 5, in_queue: false });
 
       await today(page);
-      // One day left and in the queue: the card says the day, beside the mark that says the queue. Before web#245 the
-      // row said the days in place of the queue's words; the card has room for both, and the days are still not hidden
-      // by the queue.
-      await expect(beside(page, one)).toHaveText(w.left(1));
-      await expect(markOf(page, one)).toHaveText(w.inQueue);
+      // One day left and in the queue: since web#368 it is a line under "handled", which has the title and how it was
+      // marked and no place for days. The days are on the item's page (below), in the queue as well.
+      await expect(beside(page, one)).toHaveCount(0);
+      await expect(markOf(page, one)).toHaveText(w.markedQueue);
       // Three days and more: the card says nothing about days (web#245: only fewer than three are said on the list).
       for (const id of [three, five]) {
         await expect(beside(page, id)).toHaveCount(0);
         await expect(card(page, id)).not.toContainText(w.lastDay);
       }
-      await expect(markOf(page, three)).toHaveText(w.inQueue);
+      await expect(markOf(page, three)).toHaveText(w.markedQueue);
       await expect(card(page, five)).not.toContainText(w.inQueue);
       // The number itself is on the item's page, in the queue as well.
       await expect(await itemLine(page, three)).toContainText(w.left(3));
@@ -221,7 +223,7 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
       await today(page);
       // The card says no days and no end: nine days after a save kept for seven, nothing stands beside the mark. Its
       // mark says the queue, as every card in the queue does (web#245); "kept" is said on the item's page.
-      await expect(markOf(page, id)).toHaveText(w.inQueue);
+      await expect(markOf(page, id)).toHaveText(w.markedQueue);
       await expect(beside(page, id)).toHaveCount(0);
       await expect(card(page, id)).not.toContainText(w.lastDay);
       await expect(card(page, id)).not.toContainText(w.zero);
@@ -240,7 +242,7 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
       // How long it is kept is not decided, so the card gives no days, though the core's placeholder has run out
       // (QA #32). The card's mark does say the queue now: in Today's one list what the user did with an item comes
       // first (web#245), where the old row said only "received".
-      await expect(markOf(page, id)).toHaveText(w.inQueue);
+      await expect(markOf(page, id)).toHaveText(w.markedQueue);
       await expect(beside(page, id)).toHaveCount(0);
       await expect(card(page, id)).not.toContainText(w.zero);
       await expect(card(page, id)).not.toContainText(w.lastDay);
@@ -281,7 +283,7 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
         expect(await page.evaluate(() => new Date().toLocaleString("en-AU", { timeZone: "Australia/Sydney", hourCycle: "h23", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))).toBe(
           m.name.startsWith("09") ? "02/12, 09:00" : "02/12, 18:00",
         );
-        await expect(markOf(page, id)).toHaveText(w.inQueue);
+        await expect(markOf(page, id)).toHaveText(w.markedQueue);
         await expect(beside(page, id)).toHaveCount(0);
         await expect(card(page, id)).not.toContainText(w.zero);
         await expect(card(page, id)).not.toContainText(w.claims);

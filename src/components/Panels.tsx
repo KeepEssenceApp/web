@@ -14,6 +14,8 @@ import type { Calendar, QueueEntry } from "../types";
 import { calendarHref, type CalendarFrom } from "../calendar-link";
 import { rowUnreadable } from "../unreadable";
 import { CalendarCounts, CalendarDots } from "./CalendarDots";
+import { dayDone } from "../today-handled";
+import { CaughtUp } from "./CaughtUp";
 import { usePanelFoot } from "./Split";
 import { Loading, Said, State, Stats, Unreadable, type DotKind } from "./ui";
 
@@ -67,17 +69,21 @@ export function MonthPanel({ cal, from }: { cal: Calendar; from: CalendarFrom })
 }
 
 /**
- * The column beside Today's list with no item open in it (web#285): one sentence, never a blank. "empty": nothing is
- * on the list. "done": every item of it was dealt with. "wait": the list is not read yet; when it could not be read
- * the list's own column says so, and this one says nothing a second time.
+ * The column beside Today's list with no item open in it (web#285): never a blank. "empty": nothing is on the list,
+ * one sentence. "done": every item of it was dealt with; the column says so in its middle, with the tick, the count
+ * of the day and the way to an unread daily digest (web#368). "wait": the list is not read yet; when it could not be
+ * read the list's own column says so, and this one says nothing a second time.
  */
 export function TodayNone({ why }: { why: "wait" | "empty" | "done" }) {
+  const day = useStore(dayDone);
   return (
     <div class="page panel-none" data-testid="panel-none" data-why={why}>
       {why === "wait" ? (
         <p class="sentence quiet" aria-busy="true">{t("common.loading")}</p>
+      ) : why === "done" ? (
+        <CaughtUp day={day} />
       ) : (
-        <p class="sentence quiet">{t(why === "done" ? "desk.all_done" : "desk.none")}</p>
+        <p class="sentence quiet">{t("desk.none")}</p>
       )}
     </div>
   );
