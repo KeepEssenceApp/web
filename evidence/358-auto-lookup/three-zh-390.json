@@ -1,0 +1,12 @@
+{
+  "width": 390,
+  "lang": "zh",
+  "kind": "three",
+  "1 scrollWidth<=clientWidth": "390<=390, 356<=356",
+  "6 no tag word, no number of how sure": true,
+  "2 label, note = contract; note lines": 2,
+  "3 read.bottom <= card.top, card.bottom <= chat.top; three blocks apart": "-302.1 <= -288.1, 272.1 <= 286.1; true",
+  "4 card height": 560.2,
+  "7 Tab reaches": "3 links",
+  "5 lines: title / reason / beginning": "2,1,1 / 2,2 / 2,2"
+}

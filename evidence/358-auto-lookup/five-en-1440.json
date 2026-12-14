@@ -1,0 +1,13 @@
+{
+  "width": 1440,
+  "lang": "en",
+  "kind": "five",
+  "1 scrollWidth<=clientWidth": "1440<=1440, 1020<=1020, 638<=638",
+  "6 no tag word, no number of how sure": true,
+  "2 label, note = contract; note lines": 2,
+  "3 read.bottom <= card.top, card.bottom <= chat.top; three blocks apart": "73.7 <= 87.7, 567.9 <= 843.6; true",
+  "4 card height": 480.2,
+  "7 Tab reaches": "3 links + see all",
+  "4 card height, all shown": 688.2,
+  "5 lines: title / reason / beginning": "1,1,1,1,1 / 1,1,1,1,1 / 1,1,1,1,1"
+}

@@ -1,0 +1,12 @@
+{
+  "width": 360,
+  "lang": "en",
+  "kind": "one",
+  "1 scrollWidth<=clientWidth": "360<=360, 326<=326",
+  "6 no tag word, no number of how sure": true,
+  "2 label, note = contract; note lines": 3,
+  "3 read.bottom <= card.top, card.bottom <= chat.top; three blocks apart": "-151.7 <= -137.7, 130.9 <= 144.9; true",
+  "4 card height": 268.7,
+  "7 Tab reaches": "1 links",
+  "5 lines: title / reason / beginning": "1 / 1 / 2"
+}
