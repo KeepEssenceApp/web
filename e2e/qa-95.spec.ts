@@ -172,7 +172,7 @@ test("QA #95: files chosen and text typed go together; the text is saved once to
   expect(await items(request)).toBe(before + 2);
 });
 
-test("QA #95: in English the button, the placeholder and Getting started tell what can really be done", async ({ page }) => {
+test("QA #95: in English the button, the placeholder and Getting started tell what can really be done", async ({ page, isMobile }) => {
   await signIn(page, "/assistants/account");
   await page.getByTestId("language").selectOption("en");
   await expect(page.locator("nav.nav .nav-entry").first()).toHaveText("Today");
@@ -182,16 +182,23 @@ test("QA #95: in English the button, the placeholder and Getting started tell wh
   await expect(pick(page)).toHaveText("Choose files");
   await expect(page.locator(".inbox-box")).toHaveAttribute("placeholder", "Paste a link or text, or choose images and files");
   await page.goto("/start");
-  await expect(page.locator("main")).toContainText("Choose files");
+  // A wide screen's step names the button. A phone's is the "+" alone since web#335: a press saves what was copied, a
+  // hold opens the box, and the button is met in the box, so the step no longer names it.
+  await expect(page.locator("main")).toContainText(
+    isMobile ? "Copy a link or some text, come back here and tap “+” below, and it’s saved. To write your own, press and hold “+”." : "press “Choose files” there to add images, PDFs and text files",
+  );
   await expect(page.locator("main")).not.toContainText(/drop an image or a file/i);
 });
 
-test("QA #95: in Chinese the placeholder and Getting started no longer promise a drag", async ({ page }) => {
+test("QA #95: in Chinese the placeholder and Getting started no longer promise a drag", async ({ page, isMobile }) => {
   await signIn(page);
   await openInbox(page);
   await expect(page.locator(".inbox-box")).toHaveAttribute("placeholder", "粘贴链接或文字，或者选择图片、文件");
   await page.goto("/start");
-  await expect(page.locator("main")).toContainText("选择文件");
+  // As in English: the phone's step is the "+" alone (web#335), the wide screen's names the button.
+  await expect(page.locator("main")).toContainText(
+    isMobile ? "复制一个链接或一段文字，回到这里点下面的「+」，就存进来了。想自己写，按住「+」。" : "点「选择文件」可以加入图片、PDF 和文本文件",
+  );
   await expect(page.locator("main")).not.toContainText("把图片、文件拖进去");
 });
 
