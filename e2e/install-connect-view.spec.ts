@@ -2,7 +2,7 @@
 // (`"way": "connect"` in /ios/latest.json), before anything is pressed. Nothing here presses a button that hands the
 // save code over: those cases are in `install-connect.spec.ts`, which a Mac leaves out of its runs. The sentences are
 // read from the dictionary and not typed again here. Synthetic data only.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { FAKE, credentialOf, publishedAs, reset, signIn } from "./helpers";
 import { zh } from "../src/i18n/zh";
 
@@ -18,6 +18,11 @@ const named = (key: keyof typeof zh) => zh[key].replace("{name}", NAME);
 /** The test ids of what is in a fold, in the order drawn. */
 const inFold = (page: Page, part = section(page)) =>
   part.locator("details > .stack > *").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.testid ?? ""));
+/** Whether `under` begins below where `over` ends. */
+const below = async (over: Locator, under: Locator) => {
+  const [a, b] = [await over.boundingBox(), await under.boundingBox()];
+  return !!a && !!b && b.y >= a.y + a.height - 1;
+};
 const shot = async (page: Page, name: string) => {
   if (!process.env.SHOTS) return;
   await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true });
@@ -42,14 +47,24 @@ test.describe("on an iPhone, the site says `way: connect`: before any press", ()
     await expect(part.getByTestId("install-main")).toHaveCount(0);
     await expect(part.getByTestId("install-code-copy")).toHaveCount(0);
     await expect(part.locator("a[href$='.shortcut'], a[href*='icloud.com']")).toHaveCount(0);
-    // Under it, small, for someone who has added it and is sent back here by the shortcut: the way to connect, a link
-    // that runs the shortcut by its name with nothing handed to it. The one such link.
-    await expect(part.getByTestId("install-connect-lead")).toHaveText(zh["install.connect_have"]);
+    // Under it, small, for someone who is sent back here by the shortcut: the way to connect, a link that runs the
+    // shortcut by its name with nothing handed to it. The one such link. Its line names what the shortcut said, and
+    // does not ask whether it was "added already": the line after it is for someone with an older one, who is told to
+    // delete it.
+    await expect(part.getByTestId("install-connect-lead")).toHaveText(zh["install.connect_broken"]);
+    await expect(part).not.toContainText("已经添加了");
     await expect(part.getByTestId("install-connect-run")).toHaveText(zh["install.connect_run"]);
     await expect(part.getByTestId("install-connect-run")).toHaveAttribute("href", RUN);
     await expect(part.locator("a[href^='shortcuts:']")).toHaveCount(1);
     expect((await add.boundingBox())!.y).toBeLessThan((await part.getByTestId("install-connect-run").boundingBox())!.y);
     await expect(part.getByTestId("install-have-it")).toHaveText(zh["install.code_have_it"]);
+    // Then what the phone asks: at connecting as at the first save. This way's own sentence, once, above the fold.
+    const asks = part.getByTestId("install-asks");
+    await expect(asks).toHaveCount(1);
+    await expect(asks).toHaveText(zh["install.connect_asks"]);
+    await expect(asks).toHaveAttribute("data-way", "connect");
+    expect(await below(part.getByTestId("install-have-it"), asks)).toBe(true);
+    expect(await below(asks, part.locator("summary"))).toBe(true);
     for (const word of ["Safari", "粘贴", "存入码", "剪贴板"]) await expect(part).not.toContainText(word);
     // The fold: shut; in it, first, what an error box after tapping the shortcut most likely is.
     const fold = part.getByTestId("install-help");
@@ -64,14 +79,19 @@ test.describe("on an iPhone, the site says `way: connect`: before any press", ()
     await shot(page, "connect-1-first");
   });
 
-  test("the card on Today: the same sentence and the same one button", async ({ page }) => {
+  test("the card on Today: the same sentence and the same one button; and, on the card too, what the phone asks", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("ke.install.entry", "1"));
     await signIn(page);
     await expect(card(page).getByTestId("install-code-pitch")).toHaveText(zh["install.connect_pitch"]);
     await expect(card(page).getByTestId("install-connect-add")).toHaveText(zh["install.code_add"]);
     await expect(card(page).locator(".btn.install-button")).toHaveCount(1);
-    await expect(card(page).getByTestId("install-connect-lead")).toHaveText(zh["install.connect_have"]);
+    await expect(card(page).getByTestId("install-connect-lead")).toHaveText(zh["install.connect_broken"]);
+    await expect(card(page)).not.toContainText("已经添加了");
     await expect(card(page).getByTestId("install-main")).toHaveCount(0);
+    // Most people install from here, and the phone asks at the run that connects: an answer of "don't allow" leaves it unconnected.
+    await expect(card(page).getByTestId("install-asks")).toHaveCount(1);
+    await expect(card(page).getByTestId("install-asks")).toHaveText(zh["install.connect_asks"]);
+    expect(await below(card(page).getByTestId("install-have-it"), card(page).getByTestId("install-asks"))).toBe(true);
     await shot(page, "connect-1-card");
   });
 
@@ -85,6 +105,9 @@ test.describe("on an iPhone, the site says `way: connect`: before any press", ()
     await expect(part.getByTestId("install-ready")).toBeVisible();
     await expect(part.getByTestId("install-connect-add")).toBeHidden();
     await expect(part.getByTestId("install-reconnect-run")).toBeHidden();
+    // The shortcut sent its owner here because a save did not go through: the fold is named by that.
+    await expect(part.locator("summary")).toHaveText(zh["install.connect_ready_help"]);
+    await expect(part.getByTestId("install-asks")).toHaveCount(0);
     await part.locator("summary").click();
     await expect(part.getByTestId("install-reconnect-lead")).toHaveText(zh["install.connect_broken"]);
     const run = part.getByTestId("install-reconnect-run");
@@ -108,7 +131,7 @@ test.describe("on an iPhone, the site says `way: connect`: before any press", ()
     await expect(part.getByTestId("install-have-it")).toHaveText(zh["install.code_have_it"]);
   });
 
-  test("a device that does not manage the account: a sentence in the place of the button, which says nothing of a code; and no way to connect is drawn", async ({ page, request }) => {
+  test("a device that does not manage the account: a sentence in the place of the button, which says nothing of a code; no way to connect is drawn, and no sentence that says to tap a button", async ({ page, request }) => {
     await signIn(page);
     const res = await request.post("/__test/set-tier", { data: { tier: "read" }, headers: { Authorization: `Bearer ${await credentialOf(page)}` } });
     expect(res.ok()).toBe(true);
@@ -118,10 +141,15 @@ test.describe("on an iPhone, the site says `way: connect`: before any press", ()
     await expect(part.getByTestId("install-connect-add")).toHaveCount(0);
     await expect(part.locator("a[href^='shortcuts:']")).toHaveCount(0);
     await expect(part).not.toContainText("存入码");
+    // Nothing says "tap the button below": there is none.
+    await expect(part.getByTestId("install-code-pitch")).toHaveCount(0);
+    await expect(part.locator(".install-pitch")).toHaveCount(0);
+    await expect(part).not.toContainText("点下面的按钮");
+    await expect(part.locator("button, a.btn")).toHaveCount(0);
     await shot(page, "connect-no-manage");
   });
 
-  test("the card on Today, pressed on a page since left, then back: no \"save your first one\" step (the shortcut saves nothing before it is connected); a minute on, what to tap next and the way to connect, in the place of the line about running it once more", async ({ page }) => {
+  test("the card on Today, pressed on a page since left, then back: no \"save your first one\" step (the shortcut saves nothing before it is connected); a minute on, a heading that says to connect first, what to tap next and the way to connect, in the place of the line about running it once more, and one line about deleting, not two", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("ke.install.entry", "1"));
     await page.clock.install();
     await signIn(page);
@@ -131,12 +159,20 @@ test.describe("on an iPhone, the site says `way: connect`: before any press", ()
     await expect(card(page).getByTestId("install-try")).toHaveCount(0);
     await expect(card(page).getByTestId("install-next")).toHaveText(zh["install.connect_waits"]);
     await expect(card(page).getByTestId("install-connect-lead")).toHaveText(zh["install.connect_stuck"]);
+    // The button that adds is in view and was not pressed on this page: what the phone asks is under it, once.
+    await expect(card(page).getByTestId("install-asks")).toHaveCount(1);
+    await expect(card(page).getByTestId("install-asks")).toHaveText(zh["install.connect_asks"]);
     await page.clock.runFor(70000);
+    // The heading says what comes first, as the sentence under it does.
+    await expect(card(page).locator(".install-title")).toHaveText(zh["install.connect_late_title"]);
     await expect(card(page).getByTestId("install-late")).toHaveText(zh["install.connect_waits"]);
     await expect(card(page).getByTestId("install-late-connect-lead")).toHaveText(zh["install.connect_stuck"]);
     await expect(card(page).getByTestId("install-late-connect-run")).toHaveAttribute("href", RUN);
     await expect(card(page).getByTestId("install-late-carry-on")).toHaveCount(0);
+    // To delete the copies there are too many of is said once: the line for someone with an older one is not under it.
     await expect(card(page).getByTestId("install-late-several")).toBeVisible();
+    await expect(card(page).getByTestId("install-have-it")).toHaveCount(0);
+    await expect(card(page).getByText("删掉")).toHaveCount(1);
     await expect(card(page).getByTestId("install-try")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await shot(page, "connect-late");

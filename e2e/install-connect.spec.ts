@@ -39,9 +39,9 @@ const noShortcutsApp = (page: Page) =>
     });
   });
 const ran = (page: Page) => page.evaluate(() => (window as unknown as { ran: string[] }).ran);
-const shot = async (page: Page, name: string) => {
+const shot = async (page: Page, name: string, part = section(page)) => {
   if (!process.env.SHOTS) return;
-  await section(page).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await part.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
 };
 
@@ -59,6 +59,9 @@ test.describe("on an iPhone, the site says `way: connect`", () => {
     const add = part.getByTestId("install-connect-add");
     await expect(add).toHaveText(zh["install.code_add"]);
     const before = await shortcuts(page);
+    // Before the press, what the phone asks is the last small line over the fold.
+    await expect(part.getByTestId("install-asks")).toHaveText(zh["install.connect_asks"]);
+    expect(await part.locator("[data-testid=install-code] [data-testid=install-asks]").count()).toBe(0);
 
     // One press: the file comes down without a second one.
     await Promise.all([page.waitForEvent("download"), add.click()]);
@@ -71,23 +74,34 @@ test.describe("on an iPhone, the site says `way: connect`", () => {
     expect(await page.evaluate((c) => JSON.stringify({ ...localStorage }).includes(c) || JSON.stringify({ ...sessionStorage }).includes(c) || location.href.includes(c), code)).toBe(false);
     await expect.poll(() => page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toMatch(/^\d{4}-\d\d-\d\dT/);
 
-    // From then on the button is the link that downloads the file, and under it, in this order: where the file is,
-    // pressing again, and what to tap once it is added; then, under the steps, the way to hand the code over again.
+    // From then on the button is the link that downloads the file. Under it, first what to do, in the order it is
+    // done: where the file is and what to choose there, what to tap once it is added, what the phone asks on the way.
+    // Then what to do when something did not happen: the download did not begin, there is no download arrow; and,
+    // right under the steps, the shortcut did not say that it is connected, with the way to hand the code over again.
     const main = part.getByTestId("install-main");
     await expect(main).toHaveText(zh["install.code_add"]);
     await expect(main).toHaveAttribute("href", `/ios/${NAME}.shortcut`);
     await expect(part.getByTestId("install-connect-add")).toHaveCount(0);
-    await expect(part.getByTestId("install-code-file")).toHaveText(zh["install.help_tap_only"]);
-    await expect(part.getByTestId("install-code-files-app")).toHaveText(zh["install.code_files_app"].replace("{name}", NAME));
-    await expect(part.getByTestId("install-connect-again")).toHaveText(zh["install.connect_again"]);
+    await expect(part.getByTestId("install-code-file")).toHaveText(zh["install.connect_file"]);
     await expect(part.getByTestId("install-connect-next")).toHaveText(zh["install.connect_next"].replace("{name}", NAME));
+    await expect(part.getByTestId("install-asks")).toHaveText(zh["install.connect_asks"]);
+    await expect(part.getByTestId("install-connect-again")).toHaveText(zh["install.connect_again"]);
+    await expect(part.getByTestId("install-code-files-app")).toHaveText(zh["install.code_files_app"].replace("{name}", NAME));
     await expect(part.getByTestId("install-connect-lead")).toHaveText(zh["install.connect_stuck"]);
     expect(await part.locator("[data-testid=install-code] p").evaluateAll((ps) => ps.map((p) => (p as HTMLElement).dataset.testid))).toEqual([
       "install-code-file",
-      "install-code-files-app",
-      "install-connect-again",
       "install-connect-next",
+      "install-asks",
+      "install-connect-again",
+      "install-code-files-app",
     ]);
+    // What the phone asks is said once: among the steps now, no longer over the fold.
+    await expect(part.getByTestId("install-asks")).toHaveCount(1);
+    // The whole of it, top to bottom: the steps, then "it did not say so" with "Connect", then the line for an older one.
+    const tops = async (ids: string[]) => Promise.all(ids.map(async (id) => (await part.getByTestId(id).boundingBox())!.y));
+    const order = await tops(["install-main", "install-code-file", "install-connect-next", "install-asks", "install-connect-again", "install-code-files-app", "install-connect-lead", "install-connect-run", "install-have-it"]);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(new Set(order).size).toBe(order.length);
     expect(await part.getByTestId("install-connect-run").count()).toBe(1);
     // Nothing of pasting, of a save code, or of another browser.
     await expect(part.getByTestId("install-code-paste")).toHaveCount(0);
@@ -137,7 +151,9 @@ test.describe("on an iPhone, the site says `way: connect`", () => {
     await expect.poll(() => asked).toEqual(["https://www.icloud.com/shortcuts/abc123"]);
     expect(await clipboard(page)).toMatch(CODE);
     await expect(part.getByTestId("install-code-file")).toHaveCount(0);
+    await expect(part.getByTestId("install-code-files-app")).toHaveCount(0);
     await expect(part.getByTestId("install-connect-next")).toBeVisible();
+    await expect(part.getByTestId("install-asks")).toHaveCount(1);
   });
 
   test("the core refuses (too many), then gives no sentence (a 5xx): nothing is downloaded and no code is on the clipboard; the page says the core's sentence, or to press the same button again; pressed again, it goes through", async ({ page }) => {
@@ -198,6 +214,18 @@ test.describe("on an iPhone, the site says `way: connect`", () => {
     await expect(card.getByTestId("install-main")).toHaveCount(0);
     await Promise.all([page.waitForEvent("download"), card.getByTestId("install-connect-add").click()]);
     expect(await clipboard(page)).toMatch(CODE);
+    // Then, on the card as in Account: where the file is, what to tap, and what the phone asks, in that order, once each.
+    await expect(card.getByTestId("install-code-file")).toHaveText(zh["install.connect_file"]);
+    await expect(card.getByTestId("install-asks")).toHaveCount(1);
+    await expect(card.getByTestId("install-asks")).toHaveText(zh["install.connect_asks"]);
+    expect(await card.locator("[data-testid=install-code] p").evaluateAll((ps) => ps.map((p) => (p as HTMLElement).dataset.testid))).toEqual([
+      "install-code-file",
+      "install-connect-next",
+      "install-asks",
+      "install-connect-again",
+      "install-code-files-app",
+    ]);
+    await shot(page, "connect-2-card-added", card);
   });
 
   test("a phone that has it, told by the shortcut that it is not connected: \"Connect\" in the fold makes a code (this page holds none), copies it, and only then opens the address that runs the shortcut", async ({ page }) => {

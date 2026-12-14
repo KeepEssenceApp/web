@@ -511,10 +511,12 @@ function Done({ found, onOk }: { found: Found<Item>; onOk: () => void }) {
 /**
  * The card's heading: what it is for, in view; to someone who has just pressed the install button
  * and is still here (`waits`), what to do once it is installed; to someone who pressed it, came
- * back and saw a minute pass (`late`), what comes next.
+ * back and saw a minute pass (`late`), what comes next. `connect`: where the shortcut takes its save
+ * code by its own first run, what comes next is that run, before any save, and the late heading says
+ * so, as the sentence under it does.
  */
-const Title = ({ late = false, waits = false }: { late?: boolean; waits?: boolean }) => (
-  <h2 class="install-title">{t(late ? "install.late_title" : waits ? "install.wait_title" : "install.card_title")}</h2>
+const Title = ({ late = false, waits = false, connect = false }: { late?: boolean; waits?: boolean; connect?: boolean }) => (
+  <h2 class="install-title">{t(late ? (connect ? "install.connect_late_title" : "install.late_title") : waits ? "install.wait_title" : "install.card_title")}</h2>
 );
 
 /**
@@ -703,7 +705,7 @@ export function InstallCard() {
   const waits = iphone && !!pressedAt() && !first;
   return (
     <section class="card install-card stack tight" data-testid="install-card" data-platform={where} data-step="install">
-      <Title late={isLate} waits={waits} />
+      <Title late={isLate} waits={waits} connect={connect} />
       {where === "iphone" ? <IPhone link={link} way={site!.way} waits={waits} late={isLate} back={iphone && first} close={<Close late={isLate} />} /> : <Android close={<Close />} />}
     </section>
   );

@@ -167,10 +167,14 @@ function begin(link: string | null) {
  * says to press again and choose "Open". The button is a link to the address that runs the shortcut: with the code
  * held by this page the browser follows it at the press itself; with none, the press waits for the code first.
  *
- * `lead`: the sentence over the button, which says when to press it. Nothing is drawn on a device that cannot hand out
+ * `lead`: the sentence over the button, which says when to press it, by what the shortcut said or did not say: it
+ * said nothing of being connected (`connect_stuck`, once the button that adds it was pressed), or a save was told that
+ * it is not connected, or no longer (`connect_broken`: before any press, and on a phone that has it). No sentence
+ * asks whether someone "added it already": the line beside it is for someone who installed an older one, and tells
+ * them the opposite (user experience, internal-qa#196 c7691112777). Nothing is drawn on a device that cannot hand out
  * a code: the steps say so in their own place.
  */
-function Reconnect({ lead, id = "install-connect" }: { lead: "install.connect_have" | "install.connect_stuck" | "install.connect_broken"; id?: string }) {
+function Reconnect({ lead, id = "install-connect" }: { lead: "install.connect_stuck" | "install.connect_broken"; id?: string }) {
   type State = "idle" | "busy" | "held" | "sent";
   const [state, setState] = useState<State>("idle");
   const [failed, setFailed] = useState<string | null>(null);
@@ -217,14 +221,23 @@ function Reconnect({ lead, id = "install-connect" }: { lead: "install.connect_ha
 }
 
 /**
+ * What the phone asks, where the shortcut takes its save code by itself: it asks at the run that connects it as well
+ * as at the first save, and an answer of "Don't Allow" there leaves it unconnected. So it is said on the card on Today
+ * too, where most people install, and not in Account alone as the other ways' line is.
+ */
+const ConnectAsks = () => <p class="small" data-testid="install-asks" data-way="connect">{t("install.connect_asks")}</p>;
+
+/**
  * Installing where the published shortcut takes the save code by itself (`way` "connect", internal-qa#196): one button
  * on this page, "add the shortcut". Nobody pastes anything. The press asks for the save code and puts it on the
  * clipboard (as the first step of `PasteSteps` does; it is never drawn), and only when it is there does the download
  * begin, by the page: nobody goes on to the Shortcuts app without the code on the clipboard. A browser that will not
  * take the code that late is given it at one more press of the same button. From then on the button is the link that
- * downloads the file (pressed again, it downloads again), and under it the page says where the file is and what to do
- * once the shortcut is added (tap it once in the Shortcuts app: it takes the code and says that it is connected). The
- * way to hand it the code again when that did not happen (`Reconnect`) is drawn by the part these steps are in, once.
+ * downloads the file (pressed again, it downloads again). Under it, first what to do, in the order it is done: where
+ * the file is and what to choose there, what to tap once the shortcut is added (it takes the code and says that it is
+ * connected), and what the phone asks on the way. Only then what to do when something did not happen: the download did
+ * not begin, there is no download arrow. The last of those, the shortcut did not say that it is connected, is the way
+ * to hand it the code again (`Reconnect`), drawn once by the part these steps are in, right under them.
  *
  * `small`, `added`: as for `PasteSteps`.
  */
@@ -261,14 +274,11 @@ function ConnectSteps({ link, small = false, added = false, onAdd }: { link: str
             <Download cls={btn} id="install-main" label={t("install.code_add")} onPress={onAdd} />
           )}
         </div>
-        {added && !link && (
-          <>
-            <p class="small" role="status" data-testid="install-code-file">{t("install.help_tap_only")}</p>
-            <p class="small" data-testid="install-code-files-app">{t("install.code_files_app", { name: SHORTCUT_NAME })}</p>
-          </>
-        )}
-        <p class="small" data-testid="install-connect-again">{t("install.connect_again")}</p>
+        {added && !link && <p class="small" role="status" data-testid="install-code-file">{t("install.connect_file")}</p>}
         <p class="small" data-testid="install-connect-next">{t("install.connect_next", { name: SHORTCUT_NAME })}</p>
+        {added && <ConnectAsks />}
+        <p class="small" data-testid="install-connect-again">{t("install.connect_again")}</p>
+        {added && !link && <p class="small" data-testid="install-code-files-app">{t("install.code_files_app", { name: SHORTCUT_NAME })}</p>}
       </div>
     );
   }
@@ -293,9 +303,14 @@ function ConnectSteps({ link, small = false, added = false, onAdd }: { link: str
  * what to tap after it was added and nothing of pasting; where the other says that running the shortcut carries on
  * with a save, this one has the way to hand it the code again; a phone that has it finds that way first in its fold
  * (the shortcut sends its owner to this page when the code no longer works); and the fold names the one thing that
- * stops it on a phone, iCloud Drive being off. That way is on the part in every state of it, once: the shortcut says
- * "go back to the install page and connect" to someone who added it long ago, perhaps, on a page loaded anew, so it is
- * there before any press too (for someone who has added it and has not connected), under the button that adds.
+ * stops it on a phone, iCloud Drive being off. That way is on the part in every state of it, once: the shortcut sends
+ * its owner to Account in Settings, to connect, long after it was added, perhaps, and on a page loaded anew, so it is
+ * there before any press too, under the button that adds, and the fold of a phone that has it is named by what brought
+ * them ("can't save any more?"). What the phone asks is said by this part on the card as in Account (`ConnectAsks`),
+ * whatever `asks` is: under the line for someone with an older one until the button that adds was pressed on this
+ * page, then among the steps; not on the late card, nor on a phone that has it. A device that cannot hand out a code
+ * is not told to press a button that is not there. The late card says once, not twice, to delete what there is too
+ * much of.
  */
 export function IPhonePaste({ link, connect = false, ready, waits, late, back, close, asks }: { link: string | null; connect?: boolean; ready?: string; waits?: boolean; late?: boolean; back?: boolean; close?: ComponentChildren; asks?: boolean }) {
   const Steps = connect ? ConnectSteps : PasteSteps;
@@ -313,7 +328,7 @@ export function IPhonePaste({ link, connect = false, ready, waits, late, back, c
     return (
       <>
         <p class="small install-ready" data-testid="install-ready">{ready}</p>
-        <Help title={t("install.ready_help")} open={again} close={close}>
+        <Help title={t(connect ? "install.connect_ready_help" : "install.ready_help")} open={again} close={close}>
           {connect && <Reconnect lead="install.connect_broken" id="install-reconnect" />}
           <p class="small" data-testid="install-reinstall">{t("install.ready_again", { name: SHORTCUT_NAME })}</p>
           <Steps link={link} small added={again} onAdd={add} />
@@ -328,7 +343,8 @@ export function IPhonePaste({ link, connect = false, ready, waits, late, back, c
         <p class="install-pitch" role="status" data-testid="install-late">{next}</p>
         {connect ? <Reconnect lead="install.connect_stuck" id="install-late-connect" /> : <CarryOn id="install-late-carry-on" />}
         <Several id="install-late-several" />
-        <HaveIt />
+        {/* Both say to delete the copies there are too many of: where the shortcut takes its code by itself, the one before is enough. */}
+        {!connect && <HaveIt />}
         <Help key="late" close={close}>
           <p class="small" data-testid="install-again">{t("install.again")}</p>
           <Steps link={link} small added={added} onAdd={add} />
@@ -342,13 +358,17 @@ export function IPhonePaste({ link, connect = false, ready, waits, late, back, c
     <>
       {waits ? (
         <p class="install-pitch" data-testid="install-next">{next}</p>
+      ) : connect ? (
+        // It says to press the button below: not where there is none.
+        canManage() && <p class="install-pitch" data-testid="install-code-pitch">{t("install.connect_pitch")}</p>
       ) : (
-        <p class="install-pitch" data-testid="install-code-pitch">{t(connect ? "install.connect_pitch" : "install.code_pitch")}</p>
+        <p class="install-pitch" data-testid="install-code-pitch">{t("install.code_pitch")}</p>
       )}
       <Steps link={link} added={added} onAdd={add} />
-      {connect && <Reconnect lead={added || waits ? "install.connect_stuck" : "install.connect_have"} />}
+      {connect && <Reconnect lead={added || waits ? "install.connect_stuck" : "install.connect_broken"} />}
       {!waits && <HaveIt />}
-      {asks && <Asks />}
+      {/* Once the button that adds was pressed here, the steps say it, among what is done next. */}
+      {connect ? !added && <ConnectAsks /> : asks && <Asks />}
       <Help open={back} still={back} close={close}>
         {connect && <HelpPart id="drive" title={t("install.connect_drive_title", { name: SHORTCUT_NAME })}>{t("install.connect_drive")}</HelpPart>}
         <HelpPart id="empty" title={t("install.help_empty_title")}>{t("install.help_empty", { name: SHORTCUT_NAME })}</HelpPart>
