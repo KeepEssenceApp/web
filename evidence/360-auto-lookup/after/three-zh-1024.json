@@ -1,0 +1,15 @@
+{
+  "width": 1024,
+  "lang": "zh",
+  "kind": "three",
+  "1 scrollWidth<=clientWidth": "1024<=1024, 664<=664, 614<=614",
+  "6 no tag word, no number of how sure": true,
+  "2 label, note = contract; note lines": 2,
+  "3 read.bottom <= card.top, card.bottom <= chat.top; three blocks apart": "-61.3 <= -47.3, 456.9 <= 711.8; true",
+  "360 source lines of entries 2, 3; host read": "0, 0; once, once",
+  "360 link heights": "56, 32, 32",
+  "360 title lines:gap to source": "2:11.0, -, -",
+  "4 card height": 504.2,
+  "7 Tab reaches": "3 links",
+  "5 lines: title / reason / beginning": "2,1,1 / 2,2 / 3,3"
+}

@@ -1,0 +1,15 @@
+{
+  "width": 360,
+  "lang": "zh",
+  "kind": "five",
+  "1 scrollWidth<=clientWidth": "360<=360, 326<=326",
+  "6 no tag word, no number of how sure": true,
+  "2 label, note = contract; note lines": 3,
+  "3 read.bottom <= card.top, card.bottom <= chat.top; three blocks apart": "-415.7 <= -401.7, 228.5 <= 242.5; true",
+  "360 link heights": "45.6, 45.6, 45.6",
+  "360 title lines:gap to source": "1:9.6, 1:9.6, 1:9.6",
+  "4 card height": 630.2,
+  "7 Tab reaches": "3 links + see all",
+  "4 card height, all shown": 856.6,
+  "5 lines: title / reason / beginning": "1,1,1,1,1 / 1,2,1,1,1 / 2,2,2,2,1"
+}

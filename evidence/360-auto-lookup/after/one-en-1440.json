@@ -1,0 +1,14 @@
+{
+  "width": 1440,
+  "lang": "en",
+  "kind": "one",
+  "1 scrollWidth<=clientWidth": "1440<=1440, 1020<=1020, 638<=638",
+  "6 no tag word, no number of how sure": true,
+  "2 label, note = contract; note lines": 2,
+  "3 read.bottom <= card.top, card.bottom <= chat.top; three blocks apart": "345.7 <= 359.7, 567.9 <= 843.6; true",
+  "360 link heights": "32",
+  "360 title lines:gap to source": "1:11.0",
+  "4 card height": 208.2,
+  "7 Tab reaches": "1 links",
+  "5 lines: title / reason / beginning": "1 / 1 / 1"
+}

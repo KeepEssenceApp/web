@@ -1,0 +1,4 @@
+[web#360] {"width":360,"lang":"zh","one line: gap":9.6,"two lines: gap":9.6,"link heights, 1 entry":[45.59375],"link heights, 3 entries":[71.1875,45.59375,45.59375],"words' top under the entry's top":[18,19,19]}
+[web#360] {"width":360,"lang":"en","one line: gap":9.6,"two lines: gap":9.6,"link heights, 1 entry":[45.59375],"link heights, 3 entries":[71.1875,45.59375,45.59375],"words' top under the entry's top":[18,19,19]}
+[web#360] {"width":390,"lang":"zh","one line: gap":9.6,"two lines: gap":9.6,"link heights, 1 entry":[45.59375],"link heights, 3 entries":[71.1875,45.59375,45.59375],"words' top under the entry's top":[18,19,19]}
+[web#360] {"width":390,"lang":"en","one line: gap":9.6,"two lines: gap":9.6,"link heights, 1 entry":[45.59375],"link heights, 3 entries":[71.1875,45.59375,45.59375],"words' top under the entry's top":[18,19,19]}
