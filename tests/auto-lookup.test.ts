@@ -56,6 +56,19 @@ describe("the lines of an entry", () => {
     expect(lookupLines([{ ...FULL, title: "", source: "github.com 上的一个仓库" }])[0]).toMatchObject({ title: "github.com", source: "github.com 上的一个仓库" });
   });
 
+  // The two fixed samples of web#360 (cto, c7707704513), as written there. The gate for the `related` switch.
+  it("fixed sample 1: an entry whose title is its source's own word has no source (web#360)", () => {
+    const [line] = lookupLines([{ url: "https://github.com/x/y", title: "GitHub", source: "GitHub" }]);
+    expect(line.source).toBeNull();
+    expect(line).toEqual({ url: "https://github.com/x/y", title: "GitHub", source: null, reason: null, summary: null });
+  });
+
+  it("fixed sample 2: an entry without a title whose source is its host has no source, and only the line of the link is left (web#360)", () => {
+    const [line] = lookupLines([{ url: "https://blog.example.dev/p", source: "blog.example.dev" }]);
+    expect(line.source).toBeNull();
+    expect(line).toEqual({ url: "https://blog.example.dev/p", title: "blog.example.dev", source: null, reason: null, summary: null });
+  });
+
   it("a kind nobody knows is an entry like any other, and null for how sure changes nothing", () => {
     expect(lookupLines([{ ...FULL, kind: "podcast_episode", confidence: null }])[0]).toEqual(lookupLines([FULL])[0]);
   });
