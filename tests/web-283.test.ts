@@ -473,7 +473,7 @@ describe("the sentences, as they were ruled (web#283, 用户体验 12-14; core#1
     ["inbox.plus_name_desk", "存入链接、文字或文件", "Save a link, text or a file"],
     ["start.way_web_body_desk", "点左下角的「+」，把链接或文字贴进去，或者直接写。", "Click “+” at the bottom left, then paste a link or some text, or just write."],
     ["today.nothing_desk", "今天还没存东西。点左下角的「+」，贴一个链接或写一段。", "Nothing saved today yet. Click “+” at the bottom left to paste a link or write something."],
-    ["start.way_iphone_body", "现在先用 Safari 打开 keepessence.app，点页面右下角的「+」。带分享菜单的 iPhone App 还不能下载。", "For now, open keepessence.app in Safari and tap “+” at the bottom right. The iPhone app with its Share menu entry is not available for download yet."],
+    ["start.way_iphone_body", "在 iPhone 上用 Safari 打开 keepessence.app，点右下角的「+」。带分享菜单的 iPhone App 还不能下载。", "On your iPhone, open keepessence.app in Safari and tap “+” at the bottom right. The iPhone app with its Share menu entry is not available for download yet."],
     ["undo.fresh", "已撤销，这一条删掉了，还没被读过。", "Undone. It’s deleted, and nothing had read it yet."],
     ["undo.late", "已撤销，这一条删掉了。它存进来超过 10 秒，可能已经被读过。", "Undone. It’s deleted. It was in for more than 10 seconds, so it may already have been read."],
     ["undo.failed", "没撤销成，这一条还在。再点一次，或到「今天」里删掉它。", "Couldn’t undo. It’s still there. Try again, or delete it from Today."],

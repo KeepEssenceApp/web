@@ -997,6 +997,10 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
      a page that has no list's column it stands in the same place. */
   .nav { left: 12px; right: auto; width: calc(var(--ke-list-width) - 24px - var(--ke-dock-height) - 8px); }
   .dock-plus { left: calc(var(--ke-list-width) - 12px - var(--ke-dock-height)); right: auto; }
+  /* Getting started and Feedback have no list's column, and are longer than a screen: in the middle of the screen
+     their words would run under the row (web#363). They stand in the middle of what is left beside the list's column
+     instead, so the row has that column's width to itself wherever the page is scrolled to. */
+  .main > .page:is(.start-page, .feedback-page) { margin-left: calc(var(--ke-list-width) + max(0px, (100% - var(--ke-list-width) - 860px) / 2)); margin-right: 0; }
   /* A cell is as wide as its word needs and they share what is left: in a column of 360 four cells of one width
      would cut "Daily digest", which is not shortened here (the word list: "Digest" is a phone's row only). */
   .nav-entry { flex: 1 1 auto; }
