@@ -15,7 +15,7 @@
 //
 // Synthetic data only: the fake core's seed, its `/__test/digest-today`, `/__test/delay` and `/__test/fail-next` hooks.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, actionBar, wide } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, actionBar, wide, digestRows } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => {
@@ -32,7 +32,8 @@ const sentence = (page: Page) => page.locator(".said > span");
 const place = (page: Page) => page.getByTestId("said-place");
 const restore = (page: Page) => page.locator(".said > button", { hasText: "挽回" });
 const restBox = (page: Page) => page.locator('[data-part="rest"] details');
-const restRow = (page: Page, id: string) => page.locator(`.rest-line[data-item="${id}"]`);
+/** A line of the rest: from 761 px wide it is a row of the digest's list (web#350), and what is found is the row's place in the list. */
+const restRow = (page: Page, id: string) => page.locator(digestRows(page) ? `[data-part="rest"] li[data-line="${id}"]` : `.rest-line[data-item="${id}"]`);
 /** A card of a daily digest. */
 const card = (page: Page, id: string) => page.locator(`.card[data-item="${id}"]`);
 /** A card of Today's one list, and the link that is the card. */
@@ -349,6 +350,7 @@ test.describe("the daily digest of the same day", () => {
   });
 
   test("pressed on the card: the sentence names The rest; the name opens the rest at the item's line; it is found again after a reload and comes back on Restore", async ({ page }) => {
+    test.skip(digestRows(page), "from 761 px wide a daily digest has no cards: its item is marked beside its rows (the next case)");
     await signIn(page, "/digest");
     await expect(card(page, "it_worth")).toBeVisible();
     // Beside a column (a wide screen, web#285) the rest is never folded; on one column it is, until it is asked for.
@@ -381,23 +383,26 @@ test.describe("the daily digest of the same day", () => {
     await expect(restRow(page, "it_worth")).toHaveCount(0);
   });
 
-  test("pressed in the column beside the digest: the item stays open there; the name leads to its line in the rest; a line of the rest is not said to have moved", async ({ page }) => {
+  test("pressed in the column beside the digest's rows: the column goes on to the row under the item; the name leads to the item's row in the rest; a line of the rest is not said to have moved", async ({ page }) => {
     test.skip(!isWide(page), "the column beside the digest is for wide screens");
     await signIn(page, "/digest?item=it_worth");
     await expect(panel(page).locator('[data-open-item="it_worth"]')).toBeVisible();
-    await expect(card(page, "it_worth")).toHaveAttribute("aria-current", "true");
+    await expect(page.locator('[data-part="worth"] a.drow[data-item="it_worth"]')).toHaveAttribute("aria-current", "true");
 
+    // Marked: the item is a row of the rest that says the mark, and the column has gone on to the row under it (web#350).
     await press(panel(page), "看过了");
     await expect(sentence(page)).toHaveText("标了看过了，已移到「其余的」。");
-    await expect(panel(page).locator('[data-open-item="it_worth"]')).toBeVisible();
-    await expect(panel(page).getByTestId("item-state")).toContainText("看过了");
-    await expect(panel(page).getByTestId("item-state").getByRole("button", { name: "挽回" })).toBeVisible();
+    await expect(panel(page).locator('[data-open-item="it_worth"]')).toHaveCount(0);
+    await expect(page.locator('[data-part="worth"] [data-item="it_worth"]')).toHaveCount(0);
+    await expect(restRow(page, "it_worth").getByTestId("rest-state")).toHaveText("你标的：看过了");
+    await expect(page).not.toHaveURL(/item=it_worth/);
+    const at = page.url();
 
+    // The name in the sentence: the item's row is brought into view and has the keyboard; nothing else is opened.
     await place(page).click();
     await expectFound(restRow(page, "it_worth"));
-    await expect(restRow(page, "it_worth")).toHaveAttribute("aria-current", "true");
-    await expect(restRow(page, "it_worth").getByTestId("rest-state")).toHaveText("你标的：看过了");
-    await expect(page).toHaveURL(/\/digest\?item=it_worth$/);
+    await expect(page.locator("[data-found]")).toHaveCount(1);
+    expect(page.url()).toBe(at);
 
     // A line that was in the rest all along (the assistant did not judge it worth a deep dive): marked, it stays there.
     await restRow(page, "it_know").locator("a").click();
@@ -439,7 +444,11 @@ test.describe("in English", () => {
 
     expect((await request.post("/__test/digest-today")).ok()).toBe(true);
     await page.goto("/digest");
-    await card(page, "it_worth").locator(".actions button", { hasText: "Not interested" }).click();
+    // From 761 px wide the item is marked beside the digest's rows (web#350).
+    if (digestRows(page)) {
+      await page.locator('[data-part="worth"] a.drow[data-item="it_worth"]').click();
+      await panel(page).locator(".actions button", { hasText: "Not interested" }).click();
+    } else await card(page, "it_worth").locator(".actions button", { hasText: "Not interested" }).click();
     await expect(sentence(page)).toHaveText("Marked not interested. Moved to “The rest”.");
     await expect(place(page)).toHaveText("The rest");
     await place(page).click();

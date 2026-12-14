@@ -158,3 +158,22 @@ export async function openAgain(page: Page, id: string) {
   await page.locator(`li.today-row[data-item="${id}"] a.tcard`).click();
   await expect(page.locator(`[data-open-item="${id}"]`)).toBeVisible();
 }
+
+/**
+ * From 761 px wide a daily digest is rows in the list's column, and what the open row holds is beside them (from
+ * 1024) or slides in over them (web#350). Narrower, it is one page: cards, and under them the lines of the rest.
+ */
+export const digestRows = (page: Page) => (page.viewportSize()?.width ?? 0) > 760;
+/** An item of a daily digest where the digest lists it: its row from 761 px wide; narrower, its card or its line of the rest. */
+export const digestLine = (page: Page, id: string) =>
+  page.locator(digestRows(page) ? `[data-testid="digest-rows"] a.drow[data-item="${id}"]` : `.card.worth[data-item="${id}"], .rest-line[data-item="${id}"]`);
+/** From 1024 px wide: the item of a daily digest's row is opened beside the rows, where its actions are (the column's foot). */
+export async function openDigestItem(page: Page, id: string) {
+  await digestLine(page, id).click();
+  await expect(page.locator(`[data-open-item="${id}"]`)).toBeVisible();
+}
+/** From 1024 px wide: the summary's row is opened again, with the digest's header beside the rows. */
+export async function openDigestSummary(page: Page) {
+  await page.locator('[data-testid="digest-rows"] a.drow[data-row="summary"]').click();
+  await expect(page.getByTestId("digest-beside")).toHaveAttribute("data-shows", "summary");
+}

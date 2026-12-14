@@ -1045,14 +1045,20 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
   .set-list a[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 50%; width: 2px; height: 24px; margin-top: -12px; background: var(--ke-text); }
   .set-list a:focus-visible { outline-offset: -2px; }
 
-  /* The daily digest beside its column: the summary is three lines here (the column has it whole), and the rest is
-     not folded: a line each, its title on one line. */
-  .split-list .clip3 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-  .split-list .rest > summary { cursor: default; list-style: none; }
-  .split-list .rest > summary::-webkit-details-marker { display: none; }
-  .split-list .rest-line { flex-wrap: nowrap; align-items: center; min-height: var(--ke-control-height); }
-  .split-list .rest-title { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
-  .split-list .rest-line > :not(.rest-title) { flex: none; white-space: nowrap; }
+  /* The daily digest's list (web#350): the month and the day stay at the top of the column, and the day's rows
+     scroll under them by themselves, down to the row of four at the column's foot. A window too low for that
+     (under 620 px) scrolls the column whole. */
+  .split-list > .digest-desk { height: 100%; }
+  .split-list > .digest-desk > .drows { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-inline: calc(-1 * var(--ke-space-2)); padding-inline: var(--ke-space-2); }
+  /* With a mouse a row is 40 high, so that a day of eight rows is whole at 1440 x 900; a finger keeps 44. */
+  @media (pointer: fine) {
+    .split-list .drows { gap: var(--ke-space-2); }
+    .split-list .drow { min-height: 40px; }
+  }
+  @media (max-height: 619px) {
+    .split-list > .digest-desk { height: auto; }
+    .split-list > .digest-desk > .drows { flex: none; overflow: visible; }
+  }
   /* What stands at the right of a column's foot when it is words and not a button. */
   .panel-row .actions > .state { min-height: var(--ke-control-height); }
 
@@ -1083,10 +1089,6 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
   .split-list .cal-large { --cell: 10.4cqw; --gap: 3cqw; --dot: 4.6cqw; --tiny: 1.5cqw; }
   .cal-large a.cal-day[aria-current="true"] { border-color: var(--ke-text); background: var(--ke-quiet); }
   .day-panel .back { margin-bottom: 0; align-self: flex-start; }
-  .digest-dates a { padding: 12px 0; }
-  .digest-dates li { padding: 0; }
-  .digest-dates a[aria-current="true"] { font-weight: 600; }
-  .digest-dates a:hover span:first-child { text-decoration: underline; text-underline-offset: 3px; }
 }
 /* The item in the column beside a list, and the one slid in over Today (below): what it is from and when above its title; the reading; and a foot that stays at the
    bottom of the column while the reading scrolls: the sentence about what just happened, then one row of buttons. */
@@ -1119,6 +1121,50 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
   .dock-plus { left: calc(50% + 210px - var(--ke-dock-height)); right: auto; }
   .shell { --nav-h: calc(var(--ke-dock-height) + 12px); }
 }
+
+/* ---------------------------------------------------------------- the daily digest's list, from 761 px (web#350)
+   Top to bottom: the page's name, a month, the day between the ways to the days beside it, the day's digest as rows.
+   A day with a digest has a dot under its number: gold while it is not read, faint once it is. Today has a ring, the
+   chosen day a solid ground. A day with no digest is grey and is not a link. */
+.digest-desk { gap: var(--ke-space-4); }
+.desk-top { flex: none; display: flex; flex-direction: column; gap: var(--ke-space-3); }
+.dcal { display: flex; flex-direction: column; gap: var(--ke-space-1); }
+.dcal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ke-space-2); }
+.dcal-name { font-size: var(--ke-size-item); font-weight: 600; }
+.dcal-turn { flex: none; width: var(--ke-control-height); height: 36px; padding: 0; border: 0; border-radius: var(--ke-radius-tag); background: none; color: var(--ke-text); font: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
+.dcal-turn:disabled { color: var(--ke-line); cursor: default; }
+.dcal-turn:not(:disabled):hover { background: var(--ke-quiet); }
+.dcal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); justify-items: center; row-gap: 2px; }
+.dcal-week { font-size: var(--ke-size-caption); line-height: 20px; color: var(--ke-text-3); }
+.dcal-day { position: relative; display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border: 1px solid transparent; border-radius: 50%; font-size: var(--ke-size-secondary); font-variant-numeric: tabular-nums; color: var(--ke-text); }
+.dcal-day.is-none { color: var(--ke-text-3); opacity: 0.5; }
+.dcal-day.is-today { border-color: var(--ke-text-3); opacity: 1; }
+a.dcal-day { font-weight: 600; }
+a.dcal-day:hover { background: var(--ke-quiet); }
+a.dcal-day[aria-current="true"] { border-color: var(--ke-solid); background: var(--ke-solid); color: var(--ke-on-solid); }
+.dcal-dot { position: absolute; left: 50%; bottom: 3px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--ke-gold); }
+a.dcal-day[data-read="true"] .dcal-dot { background: var(--ke-line); }
+a.dcal-day[aria-current="true"][data-read="true"] .dcal-dot { background: color-mix(in srgb, var(--ke-on-solid) 45%, transparent); }
+.day-pager { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--ke-space-2); min-height: var(--ke-control-height); border-block: 1px solid var(--ke-line); }
+.day-pager > :last-child { justify-self: end; }
+.day-pager .link, .day-end { font-size: var(--ke-size-secondary); white-space: nowrap; }
+/* A way to another day is as high as its row to press (28 px or more, web#285 gate 2). */
+.day-pager .link { display: inline-flex; align-items: center; min-height: var(--ke-control-height); }
+.day-end { color: var(--ke-line); }
+.day-now { font-weight: 600; white-space: nowrap; }
+.drows { display: flex; flex-direction: column; gap: var(--ke-space-3); }
+.drows section { display: flex; flex-direction: column; gap: var(--ke-space-1); }
+.drows .label, .drows section > p { padding-inline: var(--ke-space-2); }
+.drow { display: flex; align-items: center; gap: var(--ke-space-2); min-height: var(--ke-control-height); padding: 0 var(--ke-space-2); border-radius: var(--ke-radius-tag); color: var(--ke-text); }
+.drow-title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drow > :not(.drow-title) { flex: none; white-space: nowrap; }
+.drow-part .drow-title { font-weight: 600; }
+a.drow:hover { background: color-mix(in srgb, var(--ke-quiet) 55%, transparent); }
+a.drow[aria-current="true"], .drows li[data-found] > .drow { background: var(--ke-quiet); }
+a.drow:focus-visible { outline-offset: -2px; }
+.drow.is-gone { color: var(--ke-text-3); }
+/* 761 to 1023 px: the list is the page, no wider than the list's column is from 1280. */
+.main > .digest-desk-page { max-width: calc(var(--ke-list-width) + 2 * 36px); }
 
 /* ---------------------------------------------------------------- 761 to 1023 px: an item of Today slides in from the right
    One column (web#285). The item is over Today, min(560 px, 45 %) wide, against the right edge; Today stays under

@@ -113,15 +113,27 @@ export function closeSheet() {
   history.back();
 }
 
+/** What slid in at this entry was entered by pressing a row of the daily digest's list, which is the entry before it. */
+const fromDigest = (): boolean => {
+  const state: unknown = history.state;
+  return !!state && typeof state === "object" && (state as { fromDigest?: unknown }).fromDigest === true;
+};
+
+/** A row of the daily digest's list is pressed (761 to 1023 px wide, web#350): what it holds slides in, and the list stays where it stands. */
+export const openSlide = (href: string) => go(href, false, { fromDigest: true }, true);
+
 /**
- * The item that slid in over Today (761 to 1023 px wide, web#285) is closed: Escape, a press outside it, its "Close",
- * a mark made in it. Entered from a row of Today, that is one entry back, as the browser's back is, and however many
- * things close it at once it goes back once. Entered by its address there is no Today before it: the address becomes
- * Today's. Either way Today, which stayed on the page under it, is left where it stands.
+ * What slid in from the right (761 to 1023 px wide) is closed: Escape, a press outside it, its "Close", a mark made
+ * in it. That is an item over Today (web#285) or a row of a daily digest over the digest's list (web#350). Entered
+ * from a row of the list under it, that is one entry back, as the browser's back is, and however many things close
+ * it at once it goes back once. Entered by its address there is no list before it: the address becomes the list's.
+ * Either way the list, which stayed on the page under it, is left where it stands.
  */
 export function closeSlide() {
-  if (location.pathname.split("/")[1] !== "item") return;
-  if (!fromToday()) return go("/", true, null, true);
+  const page = location.pathname.split("/")[1];
+  const digest = page === "digest" && location.search !== "";
+  if (page !== "item" && !digest) return;
+  if (!(digest ? fromDigest() : fromToday())) return go(digest ? location.pathname : "/", true, null, true);
   if (leaving) return;
   leaving = true;
   history.back();

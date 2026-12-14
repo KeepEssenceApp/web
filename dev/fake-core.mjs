@@ -1137,6 +1137,18 @@ on("POST", "/__test/digest-history", null, (c) => {
   S.digestListRequests = [];
   return [200, { ok: true, total }];
 });
+// A day's digest with many lines (web#350): `count` more items of the rest in the digest of `n` days ago (1 when left
+// out). Synthetic, no content.
+on("POST", "/__test/digest-more", null, (c) => {
+  const n = Number(c.body.n ?? 1), count = Number(c.body.count), d = S.digests.get(dayN(n)), like = S.items.get(`d${n}_r1`);
+  need(d && like && Number.isInteger(count) && count >= 0 && count <= 200);
+  for (let i = 1; i <= count; i++) {
+    const id = `d${n}_more${i}`;
+    S.items.set(id, { ...like, id, title: `多出来的第 ${i} 条：一个为了排满这一栏而写得很长很长的标题，长到一行放不下`, url: `https://read.example.com/${id}` });
+    d.item_ids.push(id);
+  }
+  return [200, { ok: true, items: d.item_ids.length }];
+});
 // A long Today (#116): what is in Today is replaced by `analysed` items with an analysis and `waiting` items without one. With
 // `handled: true` the analysed ones are all marked seen (they leave the analyses and wait in "handled"); otherwise none is.
 // `unreadable`: that many more whose analysis says only that the content could not be read, each analysed half a second after

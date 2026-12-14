@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "./api";
-import { DeepReadPanel, DigestBeside, NotesRest, TodayNone } from "./components/Panels";
+import { DeepReadPanel, DigestPanel, NotesRest, TodayNone } from "./components/Panels";
 import { Shell } from "./components/Shell";
 import { SlideOver } from "./components/SlideOver";
 import { Split, splitsOn } from "./components/Split";
-import { notesNewest, restOf, todayRows } from "./desk";
+import { digestNav, notesNewest, restOf, todayRows } from "./desk";
+import { digestBase, pickedOf } from "./digest-desk";
 import { Loading, Said } from "./components/ui";
 import { lang as currentLang, langStore, setLang, t } from "./i18n";
 import { MID, WIDE, errText, say, useFront, useMedia } from "./lib";
@@ -15,6 +16,7 @@ import { shortcutBuild, shortcutName } from "./shortcut-return";
 import { Authorize } from "./pages/Authorize";
 import { calendarFrom } from "./calendar-link";
 import { CalendarPage } from "./pages/CalendarPage";
+import { DigestDesk } from "./pages/DigestDesk";
 import { DigestPage } from "./pages/DigestPage";
 import { ItemPage } from "./pages/ItemPage";
 import { ItemThreadPage } from "./pages/ItemThreadPage";
@@ -181,9 +183,11 @@ export function App() {
     // The same addresses as on a narrow screen; the opened thing sits beside its list.
     const at = moveTo ?? route.path + route.search;
     if (page === "digest") {
+      // The month and the day's rows in the list's column; beside them what the row named in the address holds, the
+      // day's summary with none named (web#350). Escape goes back to the summary.
       const day = seg[1] ?? "latest";
-      const base = seg[1] ? `/digest/${seg[1]}` : "/digest";
-      const item = query.get("item");
+      const base = digestBase(day);
+      const picked = pickedOf(query.toString());
       body = (
         <Shell current="digest">
           <Split
@@ -191,8 +195,8 @@ export function App() {
             anywhere
             at={at}
             close={base}
-            list={<DigestPage day={day} beside selected={item} />}
-            panel={item ? <ItemPage key={item} id={item} back={base} panel /> : <DigestBeside day={day} />}
+            list={<DigestDesk day={day} picked={picked} />}
+            panel={picked?.part === "item" ? <ItemPage key={picked.id} id={picked.id} back={base} panel nav={digestNav(base)} /> : <DigestPanel key={day} day={day} part={picked?.part === "question" ? "question" : "summary"} />}
           />
         </Shell>
       );
@@ -262,6 +266,22 @@ export function App() {
         {item && (
           <SlideOver label={t("panel.item")}>
             <ItemPage key={item} id={item} back="/" panel slide />
+          </SlideOver>
+        )}
+      </Shell>
+    );
+  } else if (mid && page === "digest") {
+    // 761 to 1023 px wide (web#350): the month and the day's rows are the page; what the row named in the address
+    // holds is over it, slid in from the right, and with none named nothing is.
+    const day = seg[1] ?? "latest";
+    const base = digestBase(day);
+    const picked = pickedOf(query.toString());
+    body = (
+      <Shell current="digest">
+        <DigestDesk day={day} picked={picked} slides />
+        {picked && (
+          <SlideOver label={t("panel.digest")}>
+            {picked.part === "item" ? <ItemPage key={picked.id} id={picked.id} back={base} panel slide /> : <DigestPanel key={day} day={day} part={picked.part} slide />}
           </SlideOver>
         )}
       </Shell>

@@ -1,15 +1,13 @@
 // What the panel beside a list shows on a wide screen when the opened thing is not an item or a
 // note, or when nothing is open.
-import { useEffect, useRef } from "preact/hooks";
 import { api } from "../api";
 import { digestBeside } from "../desk";
-import { markedDay, needsReread, type DigestHistory } from "../digest-days";
 import { QUEUE_PATH } from "../notes-list";
 import { dayName, monthName, t } from "../i18n";
 import { useLoad } from "../lib";
 import { go } from "../router";
-import { enterCalendar, toCalendar } from "../today-back";
-import { openDigest, refresh } from "../session";
+import { closeSlide, enterCalendar, toCalendar } from "../today-back";
+import { refresh } from "../session";
 import { useStore } from "../store";
 import type { Calendar, QueueEntry } from "../types";
 import { calendarHref, type CalendarFrom } from "../calendar-link";
@@ -138,109 +136,74 @@ export function NotesRest({ queue: listed = true }: { queue?: boolean }) {
 }
 
 /**
- * The daily digest with nothing open: the digests there are, by date, newest first. The two counts
- * and the list are from one answer with every digest in it (QA #114); if a page of it fails, the
- * panel says so and shows no count, since a count of part of the history reads as the total.
- *
- * The digest shown beside it is read when the address changes, this list when something is saved or
- * handled. So the list is checked against that digest: if it has no row for it (one came since the list
- * was read) or has it read or unread the other way, the history is read once more, so that the open row
- * is there, marked, and the counts are of the same history the page is from.
+ * What a row of a daily digest holds that is not an item (web#350), beside the digest's rows or slid in over them
+ * (`slide`). "summary": the day's summary whole, its question, and at the foot "Read. Good night". "question": the
+ * question alone. With no digest for the day it is one sentence: the list beside it says why.
  */
-export function DigestDates({ day, inner = false }: { day: string; inner?: boolean }) {
-  const tick = useStore(refresh);
-  const shown = useStore(openDigest);
-  // `at`: the refresh this answer was asked for.
-  const list = useLoad<DigestHistory>(() => api.allDigests().then((days) => ({ days, at: tick })), [tick]);
-  const tried = useRef("");
-  const answer = list.data;
-  useEffect(() => {
-    // Only the answers of the refresh that is current are compared, the list's and the page's alike: the page beside
-    // holds what it showed before a refresh until it has answered it, and what the list of this refresh says is the
-    // news. After a change the page itself makes (reading a digest) both are asked again at once, and those answers
-    // are the ones to compare. Once for each digest, read state and refresh, so a core that keeps disagreeing is not
-    // asked for ever.
-    if (!shown || !needsReread(shown, answer, tick)) return;
-    const key = `${tick}|${shown.day}|${shown.read}`;
-    if (tried.current === key) return;
-    tried.current = key;
-    list.reload();
-  }, [answer, shown, tick]);
-  if (!answer) return inner ? <Loading error={list.error} /> : <div class="page"><Loading error={list.error} /></div>;
-  const days = answer.days;
-  const open = markedDay(day, shown, days);
-  return (
-    <div class={inner ? "stack panel-rest" : "page panel-rest"} data-testid="panel-rest">
-      {days.length > 0 && (
-        <Stats
-          testid="digest-counts"
-          cells={[
-            { id: "digests", n: days.length, label: t("rest.digests") },
-            { id: "unread", n: days.filter((d) => !d.read).length, label: t("rest.digests_unread") },
-          ]}
-        />
-      )}
-      <section aria-label={t("digest.by_date")}>
-        <h2 class="label">{t("digest.by_date")}</h2>
-        {days.length === 0 ? (
-          <p class="sentence">{t("digest.none")}</p>
-        ) : (
-          <ul class="rows digest-dates">
-            {days.map((d) => (
-              <li key={d.day}>
-                <a class="row spread" href={`/digest/${d.day}`} aria-current={d.day === open ? "true" : undefined} data-day={d.day}>
-                  <span>{dayName(d.day)}</span>
-                  <State dot={d.read ? "solid" : "ring"}>
-                    <span class="quiet small">{d.read ? t("digest.is_read") : t("digest.unread")}</span>
-                  </State>
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </div>
-  );
-}
-
-/**
- * The column beside a daily digest with no line of it open (web#285): the day's summary whole and the question to
- * sleep on, and at the foot of the column "Read. Good night". Under the question, the digests there are by date, as
- * they stood in this column before. A day with no digest has the dates alone: the list beside it says why.
- */
-export function DigestBeside({ day }: { day: string }) {
-  // The digest is the one the list beside this column has read: nothing is read a second time here.
-  const shown = useStore(digestBeside);
-  usePanelFoot(true);
+export function DigestPanel({ day, part, slide = false }: { day: string; part: "summary" | "question"; slide?: boolean }) {
+  // The digest is the one the list has read: nothing is read a second time here. Only the one read for the day in
+  // the address (`day`): what the list held for the day that was left is not this day's.
+  const held = useStore(digestBeside);
+  const shown = held && held.asked === day ? held : null;
   const d = shown?.digest;
-  const busy = shown?.busy ? "read" : null;
-  const markRead = () => shown?.read();
+  usePanelFoot(!slide && !!d);
+  const shut = (ev: MouseEvent) => {
+    if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    ev.preventDefault();
+    closeSlide();
+  };
+  const close = slide && (
+    <a class="link back" href={location.pathname} data-testid="panel-close" onClick={shut}>
+      {t("common.close")}
+    </a>
+  );
+  if (!shown || !d)
+    return (
+      <div class="page panel-none" data-testid="panel-none" data-why={shown ? shown.none : "wait"}>
+        {close}
+        {shown ? <p class="sentence quiet">{t(shown.none === "all" ? "digest.none" : "digest.none_day")}</p> : <p class="sentence quiet" aria-busy="true">{t("common.loading")}</p>}
+      </div>
+    );
+  const busy = shown.busy;
   return (
-    <div class="page reading beside digest-beside" data-testid="digest-beside" data-day={d?.day}>
-      <article class="stack loose">
-        {d && (
-          <>
-            <header class="stack tight">
-              <p class="quiet small" data-testid="beside-header">{t("digest.header", { saved: d.counts?.saved ?? d.worth.length + d.rest.length, worth: d.counts?.worth ?? d.worth.length })}</p>
-              <h1 class="item-title">{t("digest.title_day", { day: dayName(d.day) })}</h1>
-            </header>
+    <div class="page reading beside digest-beside" data-testid="digest-beside" data-day={d.day} data-shows={part}>
+      {close}
+      <article class="stack loose" data-day={d.day}>
+        <header class="stack tight">
+          <h1 class="item-title">{t("digest.title_day", { day: dayName(d.day) })}</h1>
+          {part === "summary" && (
+            <>
+              <p class="quiet small" data-testid="digest-header">{t("digest.header", { saved: d.counts?.saved ?? d.worth.length + d.rest.length, worth: d.counts?.worth ?? d.worth.length })}</p>
+              {/* What the number above counts, apart from what was saved that day (QA #110). Closed until asked. */}
+              <details class="scope" data-testid="digest-scope">
+                <summary class="quiet small">{t("digest.scope")}</summary>
+                <p class="quiet small" data-testid="digest-scope-body">{t("digest.scope_body")}</p>
+                {/* What the second number leaves out: an item added to the deep-dive queue (QA #127). */}
+                <p class="quiet small" data-testid="digest-count-note">{t("digest.count_note")}</p>
+              </details>
+            </>
+          )}
+          <p class="quiet small">{t("digest.signed", { name: d.assistant.name })}</p>
+        </header>
+        {part === "summary" && (
+          <section class="stack tight" data-part="summary">
+            <h2 class="label">{t("digest.summary")}</h2>
             <p class="digest-summary" data-testid="beside-summary">{d.summary}</p>
-            <section class="stack tight" data-part="question">
-              <h2 class="label">{t("digest.question")}</h2>
-              <p class="digest-question">{d.question}</p>
-            </section>
-          </>
+          </section>
         )}
-        <DigestDates day={day} inner />
+        <section class="stack tight" data-part="question">
+          <h2 class="label">{t("digest.question")}</h2>
+          <p class="digest-question">{d.question}</p>
+        </section>
         <div class="panel-foot" data-testid="panel-foot">
-          <Said at="panel" />
-          {d && (
+          {!slide && <Said at="panel" />}
+          {part === "summary" && (
             <div class="panel-row">
               <div class="actions">
                 {d.read ? (
                   <State dot="solid"><span data-testid="digest-read-done">{t("digest.read_done")}</span></State>
                 ) : (
-                  <button class="btn" type="button" disabled={busy === "read"} aria-busy={busy === "read"} onClick={markRead}>
+                  <button class="btn" type="button" disabled={busy} aria-busy={busy} onClick={shown.read}>
                     {t("digest.read")}
                   </button>
                 )}

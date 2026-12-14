@@ -80,6 +80,12 @@ export const shortDay = (day: string) => {
   if (!format) shortDays.set(at, (format = new Intl.DateTimeFormat(at, { month: "long", day: "numeric", timeZone: "UTC" })));
   return format.format(utc(day));
 };
+/** The weekday of a `YYYY-MM-DD` day, short: "Mon" / "周一". */
+export const weekdayShort = (day: string) => new Intl.DateTimeFormat(locale(), { weekday: "short", timeZone: "UTC" }).format(utc(day));
+/** The same, as the head of a column of a month: "M" / "一". */
+export const weekdayNarrow = (day: string) => new Intl.DateTimeFormat(locale(), { weekday: "narrow", timeZone: "UTC" }).format(utc(day));
+/** A day between the two ways to the days beside it: "12月14日 周一"; in English as `dayName` writes it. */
+export const dayAndWeekday = (day: string) => (lang() === "zh" ? `${shortDay(day)} ${weekdayShort(day)}` : dayName(day));
 /** A `YYYY-MM` month as "November 2026" / "2026年11月". */
 export const monthName = (month: string) =>
   new Intl.DateTimeFormat(locale(), { year: "numeric", month: "long", timeZone: "UTC" }).format(utc(`${month}-01`));

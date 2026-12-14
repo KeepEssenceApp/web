@@ -6,7 +6,7 @@
 // dealt with (d2_w1, d2_w2) and one more that is in the queue with its deep read ready (d2_q1). The header says 9 and 2.
 // What a digest covers (`digest-scope-body`, QA #110) is not changed; its text is held by e2e/qa-110.spec.ts.
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { FAKE, reset, signIn, digestLine, digestRows, openDigestItem, openDigestSummary } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed");
 
@@ -39,15 +39,22 @@ const EN: typeof ZH = {
 };
 
 const header = (page: Page) => page.getByTestId("digest-header");
-const cards = (page: Page) => page.locator('[data-part="worth"] .card');
+/** What is worth a deep dive and not dealt with: cards on a phone, rows from 761 px wide (web#350). */
+const cards = (page: Page) => page.locator(digestRows(page) ? '[data-part="worth"] a.drow' : '[data-part="worth"] .card');
 /** The sentence of the group when nothing is left in it: the group's own paragraph, not a line of a card. */
 const none = (page: Page) => page.locator('[data-part="worth"] > p');
 
 /** The way a user adds a card to the queue: the card's "Deep dive", then the first choice of what it opens. */
 async function addToQueue(page: Page, id: string, w: typeof ZH) {
-  await page.locator(`[data-part="worth"] [data-item="${id}"] .actions button`, { hasText: w.dive }).click();
+  // From 761 px wide the item is opened beside the rows and "Deep dive" is at the column's foot; afterwards the
+  // summary's row is opened again, since the digest's header is beside it.
+  if (digestRows(page)) {
+    await openDigestItem(page, id);
+    await page.getByTestId("panel-foot").getByRole("button", { name: w.dive }).click();
+  } else await page.locator(`[data-part="worth"] [data-item="${id}"] .actions button`, { hasText: w.dive }).click();
   await page.getByRole("dialog").getByRole("button", { name: w.queue }).click();
   await expect(page.locator(`[data-part="worth"] [data-item="${id}"]`)).toHaveCount(0);
+  if (digestRows(page)) await openDigestSummary(page);
 }
 
 /** Not dealt with, then in the queue: what the header, the group, the rest and the queue in Notes say at each step. */
@@ -78,9 +85,9 @@ async function throughTheQueue(page: Page, w: typeof ZH) {
   await expect(header(page)).toHaveText(w.header(0));
   await expect(none(page)).toHaveText(w.none);
   // In the rest, the one just added and the one whose deep read is ready carry the same mark.
-  await page.locator('[data-part="rest"] summary').click();
+  if (!digestRows(page)) await page.locator('[data-part="rest"] summary').click();
   for (const id of ["d2_w1", "d2_w2", "d2_q1"]) {
-    await expect(page.locator(`.rest-line[data-item="${id}"]`).getByTestId("rest-state")).toHaveText(w.inQueue);
+    await expect(digestLine(page, id).getByTestId("rest-state")).toHaveText(w.inQueue);
   }
 
   // Where the sentence sends the user: the queue in Notes, on its own page, tells the two apart.
@@ -157,7 +164,14 @@ test.describe("QA #127: what the digest's second number counts, and the deep-div
     await reset(request);
     await signIn(page, `/digest/${dayAgo(2)}`);
     await expect(header(page)).toHaveText(ZH.header(2));
-    const mark = (id: string) => page.locator(`[data-part="worth"] [data-item="${id}"] .actions button`, { hasText: ZH.seen }).click();
+    // From 761 px wide: the item beside the rows, its actions at the column's foot, then the summary's row again.
+    const mark = async (id: string) => {
+      if (!digestRows(page)) return page.locator(`[data-part="worth"] [data-item="${id}"] .actions button`, { hasText: ZH.seen }).click();
+      await openDigestItem(page, id);
+      await page.getByTestId("panel-foot").getByRole("button", { name: ZH.seen }).click();
+      await expect(page.locator(`[data-part="worth"] [data-item="${id}"]`)).toHaveCount(0);
+      await openDigestSummary(page);
+    };
     await mark("d2_w1");
     await expect(header(page)).toHaveText(ZH.header(1));
     await expect(none(page)).toHaveCount(0);
@@ -165,8 +179,15 @@ test.describe("QA #127: what the digest's second number counts, and the deep-div
     await expect(header(page)).toHaveText(ZH.header(0));
     await expect(none(page)).toHaveText(ZH.none);
     // Back: the card is in the group again, it is counted, and the sentence is gone.
-    await page.locator('[data-part="rest"] summary').click();
-    await page.locator('.rest-line[data-item="d2_w2"]').getByRole("button", { name: ZH.restore }).click();
+    if (digestRows(page)) {
+      await openDigestItem(page, "d2_w2");
+      await page.getByTestId("item-state").getByRole("button", { name: ZH.restore }).click();
+      await expect(page.locator('[data-part="worth"] [data-item="d2_w2"]')).toBeVisible();
+      await openDigestSummary(page);
+    } else {
+      await page.locator('[data-part="rest"] summary').click();
+      await page.locator('.rest-line[data-item="d2_w2"]').getByRole("button", { name: ZH.restore }).click();
+    }
     await expect(page.locator('[data-part="worth"] [data-item="d2_w2"]')).toBeVisible();
     await expect(header(page)).toHaveText(ZH.header(1));
     await expect(none(page)).toHaveCount(0);

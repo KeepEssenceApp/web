@@ -5,18 +5,17 @@ import { DeepDive } from "../components/DeepDive";
 import { PageHead } from "../components/Shell";
 import { opens } from "../components/Split";
 import { Loading, State, Unreadable } from "../components/ui";
-import { digestBeside } from "../desk";
 import { inDigest } from "../destination";
 import { ago, dayName, shared, t } from "../i18n";
 import { useDigestWriter } from "../components/TodayLine";
 import { useBusy, useLoad } from "../lib";
-import { canManage, digestUnread, meta, openDigest, refresh, session } from "../session";
+import { canManage, digestUnread, meta, refresh, session } from "../session";
 import { useDestinations, useShown } from "../shown";
 import { useStore } from "../store";
 import type { Digest, DigestRest, DigestWorth, Signal, Status } from "../types";
 import { rowUnreadable } from "../unreadable";
 
-/** Where a line's item opens: beside the digest on a wide screen (`beside`), on its own page otherwise. */
+/** Where a line's item opens: beside its day's digest when the digest is in the calendar's panel (`beside`), on its own page otherwise. */
 const itemHref = (id: string, beside?: string) => (beside ? `${beside}?item=${encodeURIComponent(id)}` : `/item/${id}`);
 
 function WorthCard({ w, act, beside, selected }: { w: DigestWorth; act: ItemActions; beside?: string; selected: boolean }) {
@@ -76,7 +75,7 @@ const DIGEST_TIME = "21:00";
  * No daily digest to show. Nothing can be made on demand, so this says exactly when one comes,
  * what it needs, how today stands, and where today's analyses are until then.
  */
-function NoDigest({ day, status }: { day: string; status: Status | undefined }) {
+export function NoDigest({ day, status }: { day: string; status: Status | undefined }) {
   const reason = status?.no_digest_reason ?? null;
   // Who writes it, by name, while it is due: never "no assistant has come" (QA #29).
   const writer = useDigestWriter(status);
@@ -126,7 +125,6 @@ function NoDigest({ day, status }: { day: string; status: Status | undefined }) 
 
 interface DigestProps {
   day: string;
-  beside?: boolean;
   selected?: string | null;
   embedded?: boolean;
 }
@@ -135,8 +133,8 @@ interface DigestProps {
 type Paged = { current: { rel: "prev" | "next"; to: string } | null };
 
 /**
- * One daily digest: four parts in a fixed order, then "Read. Good night".
- * On a wide screen (`beside`) the item behind a line opens in the panel; `selected` is that item.
+ * One daily digest as one page (a phone), or inside the calendar's panel (`embedded`): four parts in a fixed order,
+ * then "Read. Good night". From 761 px wide the daily digest's own page is `DigestDesk` (web#350).
  *
  * Each day in the address is a page of its own (`key`): going to another day takes the day that was shown away at once,
  * with everything that can be pressed on it, and the new day is read from nothing (QA #121). Before, the article of the
@@ -151,13 +149,11 @@ export function DigestPage(props: DigestProps) {
   return <DayDigest key={props.day} {...props} status={status.data} paged={paged} />;
 }
 
-function DayDigest({ day, beside = false, selected, embedded = false, status, paged }: DigestProps & { status: Status | undefined; paged: Paged }) {
+function DayDigest({ day, selected, embedded = false, status, paged }: DigestProps & { status: Status | undefined; paged: Paged }) {
   // `embedded`: one day's digest inside the calendar's panel. The day is named above it, there
   // is no page head and no paging, and a line's item opens beside that day's digest.
-  const base = beside || embedded ? (day === "latest" ? "/digest" : `/digest/${day}`) : undefined;
+  const base = embedded ? (day === "latest" ? "/digest" : `/digest/${day}`) : undefined;
   const tick = useStore(refresh);
-  // `round`: the refresh this digest was asked for. A digest read before a refresh stays on the page until the one of the
-  // refresh answers; the list of dates beside it must not take the old one for this refresh's (QA #114).
   const digest = useLoad<Read>(() => api.digest(day).then((dg) => ({ ...dg, round: tick })), [day, tick]);
   const [busy, run] = useBusy();
   // An action shows at once: the card moves to the rest before the core has answered.
@@ -191,16 +187,6 @@ function DayDigest({ day, beside = false, selected, embedded = false, status, pa
     });
   }, [elsewhere, digest.data]);
   const d = digest.data;
-  // The list of dates beside this page marks the digest that is open here and must say the same of it (QA #114): it
-  // hears which digest this is, whether it is read, and for which refresh that is the answer, from here and not from
-  // what it read earlier.
-  const dDay = d?.day;
-  const dRead = d?.read;
-  const dRound = d?.round;
-  useEffect(() => {
-    if (beside) openDigest.set(dDay === undefined || dRound === undefined ? null : { day: dDay, read: !!dRead, at: dRound });
-  }, [beside, dDay, dRead, dRound]);
-  useEffect(() => (beside ? () => openDigest.set(null) : undefined), [beside]);
   // The line that is open in the panel is shown: the rest unfolds for it (and is never folded for the user).
   const restRef = useRef<HTMLDetailsElement>(null);
   const inRest = !!selected && !!d?.rest.some((r) => r.item_id === selected);
@@ -240,14 +226,6 @@ function DayDigest({ day, beside = false, selected, embedded = false, status, pa
       refresh.set((n) => n + 1);
     });
 
-  // The column beside the digest (a wide screen, web#285) shows the summary whole, the question and "Read. Good
-  // night": it is handed the digest this page has read, and the way to mark it, and reads nothing itself.
-  const reading = busy === "read";
-  useEffect(() => {
-    if (beside) digestBeside.set(d ? { digest: d, busy: reading, read: () => void markRead(d) } : null);
-  }, [beside, d, reading]);
-  useEffect(() => (beside ? () => digestBeside.set(null) : undefined), [beside]);
-
   return (
     <div class={embedded ? "digest digest-embedded" : "page reading digest"}>
       {!embedded && <PageHead title={t("nav.digest")} />}
@@ -283,8 +261,7 @@ function DayDigest({ day, beside = false, selected, embedded = false, status, pa
 
           <section data-part="summary">
             <h3 class="label">{t("digest.summary")}</h3>
-            {/* Beside it (a wide screen, web#285) the column has the whole summary: here it is three lines. */}
-            <p class={`digest-summary${beside ? " clip3" : ""}`}>{d.summary}</p>
+            <p class="digest-summary">{d.summary}</p>
           </section>
 
           <section data-part="worth">
@@ -304,9 +281,8 @@ function DayDigest({ day, beside = false, selected, embedded = false, status, pa
           </section>
 
           <section data-part="rest">
-            {/* On a wide screen the rest is not folded: a line each, and its name does not shut it. */}
-            <details class="rest" ref={restRef} open={beside || undefined}>
-              <summary class="label" onClick={beside ? (ev) => ev.preventDefault() : undefined}>{t("digest.rest_n", { n: d.rest.length })}</summary>
+            <details class="rest" ref={restRef}>
+              <summary class="label">{t("digest.rest_n", { n: d.rest.length })}</summary>
               <ul>
                 {d.rest.map((r) => (
                   <RestLine key={r.item_id} r={r} onRestore={() => restore(r)} beside={base} selected={r.item_id === selected} />
@@ -315,13 +291,12 @@ function DayDigest({ day, beside = false, selected, embedded = false, status, pa
             </details>
           </section>
 
-          {/* On a wide screen the question and "Read. Good night" are in the column beside the digest (`DigestBeside`). */}
-          {!beside && <section data-part="question">
+          <section data-part="question">
             <h3 class="label">{t("digest.question")}</h3>
             <p class="digest-question">{d.question}</p>
-          </section>}
+          </section>
 
-          {!beside && <div class="row">
+          <div class="row">
             {d.read ? (
               // Where the "Read. Good night" button was: a whole sentence, so it does not read as a stray label (QA #89).
               <State dot="solid"><span data-testid="digest-read-done">{t("digest.read_done")}</span></State>
@@ -330,7 +305,7 @@ function DayDigest({ day, beside = false, selected, embedded = false, status, pa
                 {t("digest.read")}
               </button>
             )}
-          </div>}
+          </div>
 
           {!embedded && <nav class="row spread pager" aria-label={t("nav.digest")}>
             {d.previous_day ? (

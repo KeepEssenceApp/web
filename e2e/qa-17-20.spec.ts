@@ -3,7 +3,7 @@
 // Since web#245 Today is one list of like cards (`li.today-row` > `a.tcard`), newest saved first: the whole card is the
 // link that opens the item, nothing on the list is a button, and the three actions are on the item (the panel here).
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, saidSentence, saveControl, signIn, state, openInbox, swipe, pressCard } from "./helpers";
+import { FAKE, credentialOf, reset, saidSentence, saveControl, signIn, state, openInbox, swipe, pressCard, digestRows } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -221,56 +221,62 @@ test.describe("QA #17 at 1440 × 900", () => {
     expect(await path(page)).toBe(open);
   });
 
-  test("QA #17: Daily digest — a line's item opens beside the digest; with nothing open, the digests by date", async ({ page }) => {
+  test("QA #17: Daily digest — a row's item opens beside the digest's rows; with no row named, the day's summary (web#350)", async ({ page }) => {
     await signIn(page, "/digest");
-    const day = await list(page).locator("article[data-day]").getAttribute("data-day");
-    // Nothing open: the digests there are, by date, the open one marked.
-    const dates = panel(page).locator(".digest-dates a");
-    await expect(dates).toHaveCount(5);
-    await expect(dates.first()).toHaveAttribute("data-day", day!);
-    await expect(dates.first()).toHaveAttribute("aria-current", "true");
-    await expect(dates.first()).toContainText("还没读");
-    await expect(dates.nth(1)).toContainText("读了");
-    const days = await dates.evaluateAll((els) => els.map((e) => e.getAttribute("data-day")!));
-    expect([...days].sort().reverse()).toEqual(days);
+    const rows = list(page).getByTestId("digest-rows");
+    const month = list(page).getByTestId("digest-month");
+    await expect(rows).toHaveAttribute("data-day", /^\d{4}-\d{2}-\d{2}$/);
+    const day = (await rows.getAttribute("data-day"))!;
+    // No row named: the summary is beside the rows. The digests there are have a dot each in the month (the two
+    // numbers are of the whole history), and the open one is the chosen day, not read yet.
+    await expect(panel(page).getByTestId("digest-beside")).toHaveAttribute("data-shows", "summary");
+    await expect(month).toHaveAttribute("data-digests", "5");
+    await expect(month).toHaveAttribute("data-unread", "1");
+    const chosen = month.locator('a.dcal-day[aria-current="true"]');
+    await expect(chosen).toHaveAttribute("data-day", day);
+    await expect(chosen).toHaveAttribute("data-read", "false");
 
-    // A "worth" card opens its item in the panel; the digest stays on the left.
-    const card = list(page).locator('.card.worth[data-item="d1_w1"]');
-    await card.locator("h3 a").click();
+    // A row of "worth a deep dive" opens its item in the panel; the rows stay on the left.
+    const row = rows.locator('a.drow[data-item="d1_w1"]');
+    await row.click();
     expect(await path(page)).toBe("/digest?item=d1_w1");
     await expect(panel(page).locator(".item-title")).toContainText("把评审意见写成可以执行的句子");
     await expect(panel(page).locator(".actions button")).toHaveCount(3);
-    await expect(list(page).getByTestId("digest-header")).toBeVisible();
-    await expect(card).toHaveAttribute("aria-current", "true");
+    await expect(month).toBeVisible();
+    await expect(row).toHaveAttribute("aria-current", "true");
     // Reload keeps the selection.
     await page.reload();
     expect(await path(page)).toBe("/digest?item=d1_w1");
     await expect(panel(page).locator(".item-title")).toContainText("把评审意见写成可以执行的句子");
-    await expect(list(page).locator('.card.worth[data-item="d1_w1"]')).toHaveAttribute("aria-current", "true");
-    // Escape clears it: the dates are back.
-    await list(page).locator('.card.worth[data-item="d1_w1"] h3 a').focus();
+    await expect(row).toHaveAttribute("aria-current", "true");
+    // Escape clears it: the summary is back.
+    await row.focus();
     await page.keyboard.press("Escape");
     expect(await path(page)).toBe("/digest");
-    await expect(panel(page).locator(".digest-dates")).toBeVisible();
+    await expect(panel(page).getByTestId("digest-beside")).toBeVisible();
 
-    // A line of the rest opens its item too, and a reload shows the line (the rest unfolds for it).
-    await list(page).locator('[data-part="rest"] summary').click();
-    await list(page).locator('.rest-line[data-item="d1_r1"] a').click();
+    // A line of the rest opens its item too, and a reload shows it as the open row.
+    const line = rows.locator('[data-part="rest"] a.drow[data-item="d1_r1"]');
+    await line.click();
     expect(await path(page)).toBe("/digest?item=d1_r1");
     await expect(panel(page).locator("[data-open-item]")).toHaveAttribute("data-open-item", "d1_r1");
     await page.reload();
-    await expect(list(page).locator('.rest-line[data-item="d1_r1"]')).toBeVisible();
-    await expect(list(page).locator('.rest-line[data-item="d1_r1"]')).toHaveAttribute("aria-current", "true");
-    await panel(page).getByTestId("panel-close").click();
+    await expect(line).toBeVisible();
+    await expect(line).toHaveAttribute("aria-current", "true");
+    await page.keyboard.press("Escape");
     expect(await path(page)).toBe("/digest");
 
-    // A date in the panel opens that day's digest on the left.
-    await panel(page).locator(".digest-dates a").nth(2).click();
-    await expect(page).toHaveURL(new RegExp(`/digest/${days[2]}$`));
-    await expect(list(page).locator("article[data-day]")).toHaveAttribute("data-day", days[2]);
-    await expect(panel(page).locator(`.digest-dates a[data-day="${days[2]}"]`)).toHaveAttribute("aria-current", "true");
-    await list(page).locator(".card.worth h3 a").first().click();
-    expect(await path(page)).toMatch(new RegExp(`^/digest/${days[2]}\\?item=d3_w1$`));
+    // The day before, twice: that day's rows on the left, its day chosen in the month, and its row's item under its address.
+    await page.getByTestId("day-prev").click();
+    await expect(rows).not.toHaveAttribute("data-day", day);
+    await page.getByTestId("day-prev").click();
+    await expect(page).toHaveURL(/\/digest\/\d{4}-\d{2}-\d{2}$/);
+    const third = (await path(page)).slice("/digest/".length);
+    expect(third < day).toBe(true);
+    await expect(rows).toHaveAttribute("data-day", third);
+    await expect(month.locator('a.dcal-day[aria-current="true"]')).toHaveAttribute("data-day", third);
+    await rows.locator('[data-part="worth"] a.drow').first().click();
+    expect(await path(page)).toMatch(new RegExp(`^/digest/${third}\\?item=d3_w1$`));
   });
 
   test("QA #17: Notes — the opened note or a queue entry's deep read shows beside the list; with no note named, the newest one (web#285); beside the queue with nothing open, one sentence and the month card", async ({ page }) => {
@@ -444,11 +450,14 @@ test.describe("QA #17 at 1000 × 800", () => {
     await expect(page.locator(".find")).toHaveCount(0);
     await expect(page.locator("a.back")).toHaveText("‹ 笔记");
 
-    // The daily digest: a card's title opens the item page, and a line of the rest is only a line.
+    // The daily digest (web#350): its rows are the page, and a row's item slides in over them, as an item of Today does.
     await page.goto("/digest");
-    await expect(page.locator('.card.worth[data-item="d1_w1"] h3 a')).toHaveAttribute("href", "/item/d1_w1");
-    await page.locator('[data-part="rest"] summary').click();
-    await expect(page.locator('.rest-line[data-item="d1_r1"] a')).toHaveCount(0);
+    await expect(page.locator('a.drow[data-item="d1_w1"]')).toHaveAttribute("href", "/digest?item=d1_w1");
+    await expect(page.getByTestId("slide")).toHaveCount(0);
+    await page.locator('a.drow[data-item="d1_r1"]').click();
+    await expect(page.getByTestId("slide").locator('[data-open-item="d1_r1"]')).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("slide")).toHaveCount(0);
     // Assistants: the sections are tabs in a row above the content.
     await page.goto("/assistants");
     await expect(page.locator(".tabs a")).toHaveCount(6);
@@ -457,9 +466,13 @@ test.describe("QA #17 at 1000 × 800", () => {
   });
 
   test("QA #17: an address with a selection, opened on a narrow screen, shows the page it belongs to", async ({ page }) => {
+    // A row of a daily digest: the digest's rows are the page, and the item named is over them (web#350).
     await signIn(page, "/digest?item=d1_w1");
-    await expect(page.getByTestId("digest-header")).toBeVisible();
+    await expect(page.getByTestId("digest-rows").locator('a.drow[data-item="d1_w1"]')).toHaveAttribute("aria-current", "true");
+    await expect(page.getByTestId("slide").locator('[data-open-item="d1_w1"]')).toBeVisible();
     await expect(page.getByTestId("panel")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("slide")).toHaveCount(0);
     // The address a deep read had before the queue was a page of its own leads to that page (web#281).
     await page.goto("/notes?read=d2_q1");
     await expect(page).toHaveURL(/\/notes\/queue\?read=d2_q1$/);
@@ -601,7 +614,8 @@ test.describe("QA #19: titles", () => {
     await page.goto("/notes/queue");
     await expect(page.locator('.queue-row[data-item="d2_q1"] a.title-clip')).toHaveAttribute("title", "认领过期之后：重放安全的三种做法");
     await page.goto("/digest");
-    await expect(page.locator('.card.worth[data-item="d1_w1"] a.title-clip')).toHaveAttribute("title", "把评审意见写成可以执行的句子");
+    // A card's title on a phone; from 761 px wide the title of the row (web#350).
+    await expect(page.locator(digestRows(page) ? 'a.drow[data-item="d1_w1"] .drow-title' : '.card.worth[data-item="d1_w1"] a.title-clip')).toHaveAttribute("title", "把评审意见写成可以执行的句子");
   });
 });
 

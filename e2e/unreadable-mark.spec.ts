@@ -16,7 +16,7 @@
 // Synthetic items only, made by `/__test/unreadable`: with a title and without one, and for each of the two ways an item
 // comes out as not read (nothing was fetched; fetched, and the analysis failed three times), beside items that were read.
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, digestRows } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's hooks");
 
@@ -234,6 +234,46 @@ for (const lang of ["zh", "en"] as const) {
       const card = (id: string) => page.locator(`.card.worth[data-item="${id}"]`);
       const line = (id: string) => page.locator(`[data-part="rest"] .rest-line[data-item="${id}"]`);
       const restStill = [rest.fetchTitled, rest.fetchUntitled, rest.triesUntitled];
+      // From 761 px wide the digest is rows (web#350): a row has its item's title, then the mark, then what the user
+      // did with the item. (The verdict and the digest's sentence about the item are not in a row.)
+      if (digestRows(page)) {
+        const row = (id: string) => page.locator(`[data-testid="digest-rows"] [data-item="${id}"]`);
+        const inRow = (id: string) => row(id).evaluate((el) => [...el.children].map((c) => c.getAttribute("data-testid") ?? c.className));
+        const openRows = async () => {
+          await page.goto("/digest");
+          await expect(page.locator('[data-part="worth"] a.drow')).toHaveCount(4);
+          await expect(page.locator('[data-part="rest"] .drow')).toHaveCount(6);
+          await expect(row(rest.triesTitled)).toContainText(w.deleted);
+        };
+        await openRows();
+        for (const id of notRead(worth)) {
+          await expect(mark(row(id))).toBeVisible();
+          expect(await inRow(id)).toEqual(["drow-title", "unreadable-mark"]);
+        }
+        for (const id of wasRead(worth)) expect(await inRow(id)).toEqual(["drow-title"]);
+        await expect(row(worth.fetchUntitled).locator(".drow-title")).toHaveText(w.untitled);
+        await expect(row(worth.readUntitled).locator(".drow-title")).toHaveText(w.untitled);
+        for (const id of restStill) {
+          await expect(mark(row(id))).toHaveText(w.mark);
+          await expect(mark(row(id))).toBeVisible();
+          expect((await inRow(id)).slice(0, 2)).toEqual(["drow-title", "unreadable-mark"]);
+        }
+        expect(await inRow(rest.fetchTitled)).toEqual(["drow-title", "unreadable-mark", "rest-state"]);
+        for (const id of [...wasRead(rest), rest.triesTitled]) {
+          await expect(mark(row(id))).toHaveCount(0);
+          expect(await textOf(row(id))).not.toContain(w.mark);
+        }
+        await expect(row(rest.triesUntitled).locator(".drow-title")).toHaveText(w.untitled);
+        expect(await colourOf(mark(row(rest.fetchTitled)))).toBe(await colourOf(row(rest.fetchTitled).getByTestId("rest-state")));
+        expect(await fits(page)).toBe(true);
+        // A core older than the field: no row is marked.
+        await olderCore(request);
+        await openRows();
+        await expect(page.getByTestId("unreadable-mark")).toHaveCount(0);
+        expect(await inRow(rest.fetchTitled)).toEqual(["drow-title", "rest-state"]);
+        expect(await inRow(rest.fetchUntitled)).toEqual(["drow-title"]);
+        return;
+      }
       const open = async () => {
         await page.goto("/digest");
         await expect(page.locator(".card.worth")).toHaveCount(4);

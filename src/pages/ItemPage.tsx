@@ -6,7 +6,7 @@ import { ItemPictures } from "../components/ItemPictures";
 import { SavedFile } from "../components/SavedFile";
 import { usePanelFoot } from "../components/Split";
 import { KindIcon, Loading, Said, State, VerdictMark } from "../components/ui";
-import { ASIDE, TIGHT, deskHref, movedOnFrom } from "../desk";
+import { ASIDE, TIGHT, todayNav, type DeskNav } from "../desk";
 import { dateTime, endDay, shared, t } from "../i18n";
 import { leadOfItemNote } from "../note-line";
 import { said, say, useBusy, useLoad, useMedia, useWatch } from "../lib";
@@ -37,7 +37,7 @@ export function retentionSentence(it: ItemDetail, timeZone?: string): string {
  * wide screen the same thing sits in the panel beside the list it was opened from (`panel`),
  * and `back` is that list.
  */
-export function ItemPage({ id, back = "/", panel = false, slide = false }: { id: string; back?: string; panel?: boolean; slide?: boolean }) {
+export function ItemPage({ id, back = "/", panel = false, slide = false, nav }: { id: string; back?: string; panel?: boolean; slide?: boolean; nav?: DeskNav }) {
   const about = useStore(meta);
   const rules = about?.shared_rules;
   const tick = useStore(refresh);
@@ -121,18 +121,22 @@ export function ItemPage({ id, back = "/", panel = false, slide = false }: { id:
   // the list, fainter, with its mark. The sentence about the mark stands above the buttons, and taking the mark back
   // there brings the column back to the item it was made on, as a mark the core refuses does. "Deep dive" stays on
   // the item.
-  const desk = panel && back === "/" && !slide;
+  // Beside a daily digest's rows (`nav`, web#350) it is the same, with the row under the item as the next one (the
+  // digest's question, after its last item), and adding to the deep-dive queue moves on too.
+  const way = nav ?? (panel && back === "/" && !slide ? todayNav : null);
+  const desk = !!way;
   const moveOn = (mark: (itemId: string, was?: Change) => Promise<boolean>) => (itemId: string, was?: Change) => {
-    const next = movedOnFrom(itemId);
+    if (!way) return mark(itemId, was);
+    const next = way.next(itemId);
     const sent = mark(itemId, was);
     const s = said.get();
     const undo = s?.action;
-    if (s && undo) said.set({ ...s, action: { label: undo.label, run: () => (undo.run(), go(deskHref(itemId), true)) } });
-    const to = next ? deskHref(next) : "/";
+    if (s && undo) said.set({ ...s, action: { label: undo.label, run: () => (undo.run(), go(way.href(itemId), true)) } });
+    const to = next ?? way.rest;
     go(to, true);
     // The core refused the mark: the card says what it said before, the reason is said, and the column goes back to
     // the item the reason is about, unless something else was opened meanwhile.
-    void sent.then((ok) => !ok && location.pathname + location.search === to && go(deskHref(itemId), true));
+    void sent.then((ok) => !ok && location.pathname + location.search === to && go(way.href(itemId), true));
     return sent;
   };
   // Slid in over Today (761 to 1023 px wide): a mark closes it, as it closes the card of a phone. The list under it
@@ -143,7 +147,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false }: { id:
     return sent;
   };
   const act: ItemActions = desk
-    ? { ...plain, notInterested: moveOn(plain.notInterested), seen: moveOn(plain.seen) }
+    ? { ...plain, notInterested: moveOn(plain.notInterested), seen: moveOn(plain.seen), ...(way?.queue ? { queued: moveOn(plain.queued) } : {}) }
     : slide
       ? { ...plain, notInterested: shut(plain.notInterested), seen: shut(plain.seen) }
       : plain;
