@@ -55,12 +55,27 @@ async function scrollTo(page: Page, y: number) {
   }), y);
   expect(await scrollY(page)).toBe(y);
 }
+/**
+ * The row under Today's title is there, and everything has answered. That row comes with the status (and, for an
+ * unread daily digest, with the digest asked after it, each time Today is drawn), which may answer after the list is
+ * drawn. It is 64 px with the room under it, so a place measured before it came is 64 px off once it has (web#326,
+ * web#357). This account always has one: its latest daily digest is unread, or today's is due and missing (the fake
+ * core goes by the hour).
+ * The row is waited for by name: "networkidle" alone returns at once when the page has been quiet for half a second
+ * at any time since it was loaded (a slow sign-in; any Today come back to), with the row still on its way.
+ */
+async function allAnswered(page: Page) {
+  await expect(page.locator('[data-testid="today-line"], [data-testid="today-no-digest"]')).toBeVisible();
+  await page.waitForLoadState("networkidle");
+}
+/** Today is all there: the list, and the row under the title. A place on the page is measured only after this. */
+async function arrived(page: Page) {
+  await expect(cards(page)).toHaveCount(CARDS);
+  await allAnswered(page);
+}
 /** The page is moved until the card is `top` below the top of the screen: far from where a page starts. */
 async function bring(page: Page, id: string, top = 200) {
-  await expect(cards(page)).toHaveCount(CARDS);
-  // The row under the title comes with the status, which may answer after the list is drawn. It is 64 px with the
-  // room under it, and a page moved before it came is moved again by it. So everything has answered first (web#326).
-  await page.waitForLoadState("networkidle");
+  await arrived(page);
   const y = Math.round((await topOf(page, at(id))) + (await scrollY(page)) - top);
   expect(y).toBeGreaterThan(400);
   await scrollTo(page, y);
@@ -86,13 +101,14 @@ async function back(page: Page) {
 async function whereItWas(page: Page, id: string, top: number) {
   await expect.poll(async () => Math.abs((await topOf(page, at(id))) - top)).toBeLessThanOrEqual(1);
   expect(await onScreen(page, at(id))).toBe(true);
-  // It stays so: the next quiet ask and the parts that answer late do not move it.
-  await page.waitForLoadState("networkidle");
+  // It stays so: the next quiet ask and the parts that answer late (the row under the title is asked for again) do
+  // not move it.
+  await allAnswered(page);
   expect(Math.abs((await topOf(page, at(id))) - top)).toBeLessThanOrEqual(1);
 }
 /** Today drawn anew: from the top. */
 async function fromTheTop(page: Page) {
-  await page.waitForLoadState("networkidle");
+  await allAnswered(page);
   expect(await scrollY(page)).toBe(0);
 }
 
@@ -176,7 +192,7 @@ test.describe("web#230, 390×844", () => {
   test("(b) the first card opened with the page at its top, back: the page is at its top", async ({ page, request }) => {
     await list(request);
     await signIn(page);
-    await expect(cards(page)).toHaveCount(CARDS);
+    await arrived(page);
     const top = await topOf(page, at("it_w0001"));
     await mark(page);
     await openItem(page, "it_w0001");
