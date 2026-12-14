@@ -2,7 +2,7 @@
 // the items. The real calendar answer is held (not changed) while items and status finish first, as QA did with a
 // debugger; no model is involved.
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn } from "./helpers";
+import { FAKE, credentialOf, reset, signIn, wide } from "./helpers";
 import { noSavesToday } from "./today-empty";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
@@ -87,8 +87,13 @@ test("QA #44: a calendar that answered and says no digest: 'nothing saved today 
   await expect(page.getByTestId("today-empty-pending")).toBeVisible();
   await expect(page.getByTestId("today-empty")).toHaveCount(0);
   calendar.release();
-  // The sentence names the "+" of the row at the foot: a phone since web#283, every width since web#285.
-  await expect(page.getByTestId("today-empty")).toHaveText(/今天还没存东西。复制一个链接或一段话，再点下面的「\+」，就存进来了。|Nothing saved today yet\. Copy a link or some text, then tap “\+” below/);
+  // The sentence names the "+" of the row at the foot: a phone since web#283, every width since web#285. From 1024 px
+  // a press on the "+" opens the box, and the sentence says that.
+  await expect(page.getByTestId("today-empty")).toHaveText(
+    wide(page)
+      ? /今天还没存东西。点左下角的「\+」，贴一个链接或写一段。|Nothing saved today yet\. Click “\+” at the bottom left to paste a link or write something\./
+      : /今天还没存东西。复制一个链接或一段话，再点下面的「\+」，就存进来了。|Nothing saved today yet\. Copy a link or some text, then tap “\+” below/,
+  );
   await expect(page.getByTestId("today-empty-pending")).toHaveCount(0);
   await expect(page.getByTestId("today-empty-unknown")).toHaveCount(0);
   // The sentence came once the calendar had answered, not before.

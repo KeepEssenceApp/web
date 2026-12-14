@@ -337,7 +337,7 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
                 <>
                   {t("today.in_digest")} <a href="/digest">{t("today.open_digest")}</a>
                 </>
-              ) : empty === "none_left" ? t("today.none_left") : t("today.nothing_phone")}
+              ) : empty === "none_left" ? t("today.none_left") : t(wideNow ? "today.nothing_desk" : "today.nothing_phone")}
             </p>
           )}
         </>

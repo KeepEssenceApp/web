@@ -12,7 +12,13 @@ import { FAKE, reset, saidSentence, signIn, state } from "./helpers";
 // The browser's own clipboard is replaced by a stub whose read() the test answers (or refuses) when it chooses. This is the
 // page's state while read() is unresolved; it is NOT the native Paste menu of any browser, which a headless run has not seen.
 
-test.beforeEach(async ({ request }) => reset(request));
+// From 1024 px a press on the "+" opens the box and reads nothing (the box's "Save from clipboard" reads, held in
+// e2e/inbox.spec.ts), so on the desktop project these run at 1000 px, where the "+" still reads on a press and the box
+// is the popover beside it.
+test.beforeEach(async ({ request, page, isMobile }) => {
+  await reset(request);
+  if (!isMobile) await page.setViewportSize({ width: 1000, height: 860 });
+});
 
 interface Held {
   reads: number;
