@@ -1,64 +1,89 @@
-# internal-qa#196 甲路件：候选件和读数（2026-12-14，ms）
+# internal-qa#196 甲路件：候选件和读数（2026-12-14，ms；18:45 重签的这一份）
 
 **还没放出。** 这是给 KE v2 cto、tester、Ke 复核和 KE v2 用户体验看的候选件，不是网站上的那一份：`public/ios` 和 `latest.json` 没动。
-版本名 `r8.3`、文件名、件里和页面上的每一句话都是暂用的；改件里的字要重签，sha256 会变。
+这一份顶替 17:37 的那一份（56,727 字节，`35240cbc…1440`，一个文件大家用的那一稿）：那一份不要再用。
 
-构建器：`ios/build_public.py`，web `e1d04c175112ff656ca03ec2e779fa10c486c441`。macOS 27.2.1（26B131）。没签名的那份造了两遍，逐字节相同。
+和上一份不同的三处（cto c7691041691、c7691126385，用户体验 c7691112777）：
+
+1. **凭据文件一台设备一个**：`KeepEssence-save-code-<设备名>.txt`。没有自己那个文件的设备就是没接上，别台的文件不读。
+2. **件里三句是用户体验的定稿**（下面）。
+3. **接上成功后清空剪贴板**：只在文件真写成、说「接上了」的那一支里。
+
+构建器：`ios/build_public.py`，web `759bfff`（这个文件自 `1bb620b` 起没再动）。macOS 27.2。没签名的那份造了两遍，逐字节相同
+（页面那条线在 `2951427` 上自己又造了两遍，也是这个 sha256，#196 c7691524203）。
 
 | 文件 | 字节 | sha256 |
 | --- | --- | --- |
-| `存入 KeepEssence.unsigned.shortcut`（签名前） | 58,490 | `8817f49d7eabb86da132aaa356ab210c93128eeba9d80c8470dec30d903d0db6` |
-| `存入 KeepEssence.shortcut`（经 Apple 签） | 56,727 | `35240cbc9d7c33e40f37a03ae89ce31e74339813b9a14b74a7334222539c1440` |
+| `存入 KeepEssence.unsigned.shortcut`（签名前） | 59,401 | `34a81e5c520eb43bc574a68415d6a455fb8500246e23910f2959a2afd078e97b` |
+| `存入 KeepEssence.shortcut`（经 Apple 签） | 57,227 | `f060bf1c6f28c4243b5465e36f7f72c8670f3b2fab58d54a3f186a1d37c7d11d` |
 
 ## 件里的话（只有中文，和旧件一样）
 
-- 接上了：「接上了。以后在哪儿都能直接存。」
-- 没接上：「还没接上 KeepEssence，这次没存上。你要存的东西还在原处。回到安装页，照着接一次，再存就行。」
-- 凭据失效：「和 KeepEssence 的连接断开了，这次没存上。回到安装页，照着接一次，再存就行。」
-- 剪贴板里还是那一把存入码（旧件原有的一句，没改）：「剪贴板里的像是密码或验证码，没有存它。截屏已存入」
+- 接上了：「接上了。这部手机以后在哪儿都能直接存。」
+- 没接上：「还没接上 KeepEssence，这次没存上。你要存的东西还在原处。打开 KeepEssence，在「设置」的「账户」里接一次，再存就行。」
+- 凭据失效：「和 KeepEssence 的连接断开了，这次没存上。你要存的东西还在原处。打开 KeepEssence，在「设置」的「账户」里接一次，再存就行。」
+- 件最前面那条注释（只有在编辑器里打开才看得到，什么都不做）也改了字，说文件一台设备一个；它不在用户体验定稿的三句里。
 
 ## 签名前那份件里读到的（`ios/build_public.py --read`）
 
 - 导入问题：**0 个**。
-- 第 0 个动作：「文本」，**是空的**（0 个字）。平时就是空的；手工贴进一把存入码，件按它走，一个文件动作都不跑。
-- 读一个文件：`KeepEssence-save-code.txt`，不写位置（iCloud 云盘「快捷指令」文件夹），不弹选择框，没有这个文件不报错。
+- 第 0 个动作：「文本」，**是空的**（0 个字）。平时就是空的；手工贴进一把存入码，件按它走，一个文件动作都不跑（cto 留的退路）。
+- 读一个文件：`KeepEssence-save-code-‹设备名称›.txt`，设备名里不是字母、数字、`.`、`_`、`-` 的字符换成 `_`；不写位置
+  （iCloud 云盘「快捷指令」文件夹），不弹选择框，没有这个文件不报错。
 - 写一个文件：同一个名字，不写位置，不问存哪儿，覆盖。
+- 往剪贴板放东西的动作：1 个，放的是一段空的「文本」。
 - 整份文件里像凭据的字：**0 处**。
-- 517 个动作（旧件 450 个，UUID 没变，＋ 新加 67 个，在 8 处）。
+- 523 个动作（旧件 450 个，UUID 没变，＋ 新加 73 个，在 8 处）。
+
+设备名怎么变成文件名，自测里写死的九例：
+
+| 设备名 | 文件 |
+| --- | --- |
+| `iPhone` | `KeepEssence-save-code-iPhone.txt` |
+| `Kim’s iPhone` | `KeepEssence-save-code-Kim_s_iPhone.txt` |
+| `Kim's iPhone 12 Pro` | `KeepEssence-save-code-Kim_s_iPhone_12_Pro.txt` |
+| `小明的 iPhone` | `KeepEssence-save-code-小明的_iPhone.txt` |
+| `iPad_2-mini.5` | `KeepEssence-save-code-iPad_2-mini.5.txt` |
+| `a/b:c\d` | `KeepEssence-save-code-a_b_c_d.txt` |
+| `../../x` | `KeepEssence-save-code-.._.._x.txt` |
+| `📱 Phone` 加一个换行 | `KeepEssence-save-code-__Phone_.txt` |
+| 空名字 | `KeepEssence-save-code-.txt` |
 
 ## 签名
 
-- `python3.11 ios/build_public.py --sign <目录>`（里面是 `shortcuts sign --mode anyone`）：第一次就成，56,727 字节。
-- 文件头：`AEA1`，头 2,203 字节，只有 `SigningCertificateChain` 一项；三张证书：`c13976decb0d419aa4c13b75a0ff7b49`（一串字，不是人名）、
+- `python3.11 ios/build_public.py --sign <目录>`（里面是 `shortcuts sign --mode anyone`）：第一次就成，57,227 字节。
+- 文件头：`AEA1`，头 2,204 字节，只有 `SigningCertificateChain` 一项；三张证书：`b20eb39c26564f51b48b8fbf7c74f921`（一串字，不是人名）、
   `Apple System Integration CA 4`、`Apple Root CA - G3`。
 
 ## 没导入，把签好的文件解开对了一遍
 
 `aea decrypt -sign-pub <第一张证书的公钥>`（这一步同时验了签名）→ `aa extract` → `Shortcut.wflow`。和构建器造的比：
 
-- 517 个动作逐个相等；导入问题 0 个；第 0 个动作的字仍是空的。
+- 523 个动作逐个相等；导入问题 0 个；第 0 个动作的字仍是空的。
 - 签名多出一项 `WFQuickActionSurfaces = []`，改了一项 `WFWorkflowClientVersion`（`2607.1.3` → `5114.0.6.204`）。别的键都一样。
 
 ## 页面各状态的图（`page/`，都是替身数据）
 
-`"way": "connect"` 只在用例里有，网站上没有。412 宽的手机尺寸（Playwright 的 Pixel 7，带 iPhone 的 UA），Chromium；不是 iPhone 的 Safari。
+9 张，是 web `2951427` 的页面（用户体验定稿的字和排法），由 KE coder 做页面那一半的那条线在 Linux 容器里拍的
+（Playwright `v1.65.1-noble`，Chromium，手机尺寸，带 iPhone 的 UA；不是 iPhone 的 Safari），拍的是什么以它的回执为准：#196 c7691524203。
+我这边只打开看过 `connect-2-added.png` 一张。上一份里的 8 张是 `e1d04c1` 的页面，已经换掉。
 
-| 图 | 是什么 | 哪台机器 |
-| --- | --- | --- |
-| `connect-1-first.png` | 「账户」里那一段，按之前（「装不上？」展开） | Mac |
-| `connect-1-card.png` | 「今天」上的卡，按之前 | Mac |
-| `connect-2-added.png` | 按了「添加快捷指令」之后 | Linux 容器（字体不同） |
-| `connect-3-run.png` | 再按了「接上」之后 | Linux 容器 |
-| `connect-held.png` | 浏览器不肯在这么晚收存入码：请再点一次 | Linux 容器 |
-| `connect-late.png` | 卡：按过安装、回到页面一分钟 | Mac |
-| `connect-has-it-fold.png` | 「账户」：这部手机已经装好，「遇到问题？」展开 | Mac |
-| `connect-no-manage.png` | 没有「管理」权限的设备 | Mac |
+`connect-1-first`、`connect-1-card`（按之前：「账户」里那一段、「今天」上的卡）、`connect-2-added`、`connect-2-card-added`（按了「添加快捷指令」之后：
+「账户」里、卡上；后一张是新加的）、`connect-3-run`（再按了「接上」之后）、`connect-held`、`connect-late`、`connect-has-it-fold`、`connect-no-manage`。
 
-按了会把存入码放进剪贴板的那几张是在 Linux 容器里拍的：这台 Mac 上不往剪贴板里放东西。
+`"way": "connect"` 只在用例里有，网站上没有。
 
 ## 没量过的（都要真机）
 
 - 这份件没有导入过任何手机或模拟器，一趟都没跑过。自测是替身手机、替身 core。
 - 从网站装、第一次接上、之后原地存（分享／剪贴板／Safari 前台）。
+- **这一份新带来的三样**：① 「设备名称」在 27.0 上原地取不取得到，取到的是不是「设置 › 通用 › 关于本机 › 名称」里的那个；
+  ② 文件名交的是一个变量（不是写死的名字）时，读和写是不是还不弹框、不切前台（12-07 量 3 量的是写死的名字；r5–r7.4 这样读写过，也是从分享表、轻点背面跑，留在原 App 里；这一份没量）；
+  ③ 复制一段空的「文本」是不是真把剪贴板清空了（没清的话，接上以后再按一下听到的是「像是密码或验证码」，存入码也还在剪贴板里）。
 - 没开 iCloud 云盘时什么样（模拟器上是系统自己的框 `Location Doesn’t Exist`，#132 c7457807604；真机没量）。
 - 写文件要不要问、问什么；`shortcuts://run-shortcut?name=…`（不带输入）在 27.0 上跑不跑；页面自己开始的下载在 Safari 里起不起。
+
+## 已知，没有处理的两件（自测里各有一例）
+
+- 同一个 Apple 账户下**两台设备同名**（比如都叫「iPhone」）：还是共用一个文件。设备名是件手里唯一能分开两台设备的东西。
+- **设备改了名**：新名字下面没有文件，件说「还没接上」，要再接一次；旧名字的那个文件留在原处。
