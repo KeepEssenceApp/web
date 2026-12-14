@@ -689,7 +689,7 @@ export const zh = {
   "start.way_android": "安卓",
   "start.way_android_body": "用 Chrome 打开 keepessence.app，在浏览器菜单里选「安装应用」（或「添加到主屏幕」）。之后每个应用的分享菜单里都有 KeepEssence：把网页或图片分享给它，就存入了。",
   "start.way_iphone": "iPhone",
-  "start.way_iphone_body": "现在先用 Safari 打开 keepessence.app，点页面右下角的「+」。带分享菜单的 iPhone App 还不能下载。",
+  "start.way_iphone_body": "在 iPhone 上用 Safari 打开 keepessence.app，点右下角的「+」。带分享菜单的 iPhone App 还不能下载。",
   "start.way_extension": "浏览器扩展（Chrome、Edge、Brave）",
   "start.way_extension_body": "按一下就存入当前网页。还没上架商店：下载、解压，在浏览器的扩展页打开开发者模式后加载。然后在「设置 › 设备」里用它显示的短码允许它。",
   "start.way_extension_link": "下载和步骤",

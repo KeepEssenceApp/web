@@ -703,7 +703,7 @@ export const en: Record<keyof typeof zh, string> = {
   "start.way_android": "Android",
   "start.way_android_body": "Open keepessence.app in Chrome, open the browser menu and choose Install app. KeepEssence then appears in the Share menu of every app: share a page or a picture to it and it is saved.",
   "start.way_iphone": "iPhone",
-  "start.way_iphone_body": "For now, open keepessence.app in Safari and tap “+” at the bottom right. The iPhone app with its Share menu entry is not available for download yet.",
+  "start.way_iphone_body": "On your iPhone, open keepessence.app in Safari and tap “+” at the bottom right. The iPhone app with its Share menu entry is not available for download yet.",
   "start.way_extension": "Browser extension (Chrome, Edge, Brave)",
   "start.way_extension_body": "One press saves the page you are on. It is not in a store yet: download it, unpack it, and load it from the browser's extensions page with developer mode on. Then allow it under Settings › Devices with the short code it shows.",
   "start.way_extension_link": "Download and steps",
