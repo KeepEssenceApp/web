@@ -1,20 +1,20 @@
 {
   "schema": 1,
-  "revision": "r7.8",
-  "seq": 708,
-  "released": "2026-12-06",
+  "revision": "r8.3",
+  "seq": 803,
+  "released": "2026-12-14",
   "release": {
     "path": "/ios/存入 KeepEssence.shortcut",
-    "bytes": 23182,
-    "sha256": "74b61ab5bf0c6ba433b8401663200e5fe0d670a37804f7231a5e5b74c49adef3"
+    "bytes": 57227,
+    "sha256": "f060bf1c6f28c4243b5465e36f7f72c8670f3b2fab58d54a3f186a1d37c7d11d"
   },
-  "way": "web",
+  "way": "connect",
   "notes": {
     "zh": [
-      "每次存完，都会打开一页告诉你存上了没有。"
+      "原地存，不再跳网页。添加以后在「快捷指令」里点它一下，接上你的账户。"
     ],
     "en": [
-      "After each save, a page opens to tell you whether it was saved."
+      "Saves in place, no web page. After adding it, tap it once in the Shortcuts app to connect it to your account."
     ]
   }
 }
