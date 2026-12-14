@@ -7,6 +7,7 @@ import { Readable } from "node:stream";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
+import { read } from "./helpers";
 
 type Handler = (req: unknown, res: unknown) => Promise<void>;
 const fake = vi.hoisted(() => ({ handler: null as null | ((req: unknown, res: unknown) => Promise<void>) }));
@@ -384,6 +385,25 @@ describe("the notice", () => {
     expect(lib.swipeEndsSaid(-80, -30)).toBe(false);
     expect(lib.swipeEndsSaid(0, 60)).toBe(false);
     expect(lib.swipeEndsSaid(0, 0)).toBe(false);
+  });
+
+  // web#338: a phone that selects a word under a held finger takes that finger from the page (`pointercancel`, and
+  // nothing when it lifts), and the notice went while it was held. The browser cases see the unprefixed line at work;
+  // the two prefixed ones are an iPhone's, which no case here runs on, so they are held from the style sheet as written.
+  it("on a phone a long press selects nothing of it: the three lines browsers know, in the phone's block and nowhere else", () => {
+    const css = read("src/styles/app.css");
+    // The phone's rules are the one block that starts at "@media (max-width: 760px) {" and ends at the next "}" in column 1.
+    const from = css.indexOf("\n@media (max-width: 760px) {\n");
+    const to = css.indexOf("\n}\n", from);
+    expect(from).toBeGreaterThan(0);
+    const rules = css.slice(from, to).split("\n").filter((line) => line.startsWith("  .said {"));
+    expect(rules.length).toBe(1);
+    const lines = rules[0].slice(rules[0].indexOf("{") + 1, rules[0].lastIndexOf("}")).split(";").map((l) => l.trim());
+    for (const line of ["touch-action: none", "-webkit-touch-callout: none", "-webkit-user-select: none", "user-select: none"]) expect(lines).toContain(line);
+    // Wider than a phone its words are selected as before.
+    const outside = (css.slice(0, from) + css.slice(to)).split("\n").filter((line) => /(^|[\s,])\.said\b[^{]*\{/.test(line));
+    expect(outside.length).toBeGreaterThan(0);
+    for (const line of outside) expect(line).not.toMatch(/user-select|touch-callout/);
   });
 
   it("taken away by hand it is gone at once, with its clock; the one that came after it is not taken with it", () => {
