@@ -935,8 +935,16 @@ for (const size of [{ width: 360, height: 780 }, { width: 390, height: 844 }])
       const headOf = page.locator(".chat-header");
       await expect(headOf).toBeVisible();
       await expect(said(page)).toBeVisible();
-      await expect.poll(async () => Math.round((await edges(said(page))).top - (await edges(headOf)).bottom)).toBe(8);
-      await clear(page, page.getByTestId("ask-back"));
+      // The page draws its head once while the conversation is read and once more, as another element, when it has
+      // been read: a head found a moment before that is no longer on the page when it is measured, and has no box.
+      // That is not the gap being wrong, so it is looked at again (it was a TypeError, in 11 runs of 60 on main).
+      await expect
+        .poll(async () => {
+          const [notice, head] = [await said(page).boundingBox(), await headOf.boundingBox()];
+          return notice && head ? Math.round(notice.y - (head.y + head.height)) : null;
+        })
+        .toBe(8);
+      await expect(async () => clear(page, page.getByTestId("ask-back"))).toPass();
     });
 
     test("a page with a name: the notice is under the name; an item's page, which has none: under the way back, which is pressed with the notice up", async ({ page, request }) => {
