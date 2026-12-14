@@ -122,6 +122,12 @@ jobs:
       # chosen row holds beside them or slid in over them.
       - name: the desktop's two columns, three lines measured
         run: npx playwright test e2e/web-285-gates.spec.ts e2e/web-285-stage3.spec.ts e2e/web-350.spec.ts --project=desktop
+      # What an automatic lookup found, on the item's page (web#358, e2e/web-358.spec.ts): the card under the reading
+      # and above the way into the conversation, at 360 and 390 wide as a phone and at 1024 and 1440 beside Today's
+      # list, in Chinese and in English, for an item without one, with one entry, with three long ones and with five.
+      # No card on a core whose shared rules have no `auto_lookup`, and no entry whose address is not http or https.
+      - name: what an automatic lookup found, on the item's page
+        run: npx playwright test e2e/web-358.spec.ts
       - name: install pages in a browser
         run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts e2e/install-connect.spec.ts e2e/install-connect-view.spec.ts
       # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names
