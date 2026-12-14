@@ -239,6 +239,30 @@ test.describe("web#285: two columns on a desktop", () => {
     await expect(card(page, "d_two")).toBeInViewport({ ratio: 1 });
   });
 
+  for (const width of [1000, 768]) {
+    test(`at ${width} wide, Escape pressed the moment the item has slid in over the list shuts it (web#325)`, async ({ page, request }) => {
+      await start(page, request, { size: { width, height: 860 } });
+      await expect(card(page, "d_two")).toBeVisible();
+      await expect(page.getByTestId("slide")).toHaveCount(0);
+      // One Escape, from inside the page, as soon as the item is there: sooner than a frame, sooner than any hand.
+      await page.evaluate(() => {
+        new MutationObserver((_, watch) => {
+          if (!document.querySelector('[data-testid="slide"]')) return;
+          watch.disconnect();
+          document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+          (window as unknown as { web325: boolean }).web325 = true;
+        }).observe(document.body, { childList: true, subtree: true });
+      });
+      await card(page, "d_two").locator("a.tcard").click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { web325?: boolean }).web325 === true)).toBe(true);
+      await expect(page.getByTestId("slide")).toHaveCount(0);
+      // Today is as it was under it, at its own address, and the same card opens the item again.
+      expect(await here(page)).toBe("/");
+      await card(page, "d_two").locator("a.tcard").click();
+      await expect(page.getByTestId("slide").locator('[data-open-item="d_two"]')).toBeVisible();
+    });
+  }
+
   for (const [width, list, aside] of [[1100, 360, false], [1180, 420, false], [1440, 420, false], [1680, 420, true], [1920, 420, true], [2560, 480, true]] as const) {
     test(`at ${width} wide the list's column is ${list}, the reading is never wider than 640 and stands in the middle of its column${aside ? ", with the narrow column beside it" : ""}; nothing is wider than the screen`, async ({ page, request }) => {
       await start(page, request, { size: { width, height: 900 } });

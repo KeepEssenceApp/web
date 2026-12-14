@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import { closeSlide } from "../today-back";
 
 const TYPING = "input, textarea, select, [contenteditable]";
@@ -12,7 +12,9 @@ const TYPING = "input, textarea, select, [contenteditable]";
  */
 export function SlideOver({ label, children }: { label: string; children: ComponentChildren }) {
   const ref = useRef<HTMLElement>(null);
-  useEffect(() => {
+  // Escape and the focus are its own from the moment it is on the page, not from a frame later (as the card of
+  // `Sheet`, web#326): a key pressed in between went to nobody and the item stayed.
+  useLayoutEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key !== "Escape" || ev.defaultPrevented) return;
       // A dialog over it closes itself first; Escape in a field belongs to the field.
