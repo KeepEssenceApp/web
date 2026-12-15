@@ -101,12 +101,12 @@ describe("the sentence of a day that is done", () => {
     expect(en["today.done_n"]).toBe("Handled · {n}");
     expect(zh["today.list_n"]).toBe("新的在前 · 还有 {n} 条");
     expect(en["today.list_n"]).toBe("Newest first · {n} left");
-    expect(zh["desk.all_done"]).toBe("今天的都看过了。");
-    expect(en["desk.all_done"]).toBe("All caught up for today.");
-    expect(zh["today.caught_up.sum"]).toBe("存进来 {n} 条，{d} 条去深挖，其余的放下了。");
-    expect(en["today.caught_up.sum"]).toBe("{n} saved, {d} set aside for a deep dive, the rest let go.");
-    expect(zh["today.caught_up.sum_none"]).toBe("存进来 {n} 条，都放下了。");
-    expect(en["today.caught_up.sum_none"]).toBe("{n} saved, all let go.");
+    expect(zh["desk.all_done"]).toBe("都清空了。");
+    expect(en["desk.all_done"]).toBe("All clear.");
+    expect(zh["today.caught_up.sum"]).toBe("存进来 {n} 条，{d} 条去深挖。");
+    expect(en["today.caught_up.sum"]).toBe("{n} saved, {d} for a deep dive.");
+    expect(zh["today.caught_up.sum_none"]).toBe("存进来 {n} 条。");
+    expect(en["today.caught_up.sum_none"]).toBe("{n} saved.");
     expect(zh["today.caught_up.digest"]).toBe("去看每日摘要");
     expect(en["today.caught_up.digest"]).toBe("Read the daily digest");
   });

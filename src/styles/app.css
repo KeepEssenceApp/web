@@ -559,18 +559,19 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .tdone[aria-current="true"] .tdone-title { font-weight: 600; color: var(--ke-text); }
 .tdone:focus-visible { outline: 2px solid var(--ke-text); outline-offset: -2px; }
 .today-row[data-found] .tdone { background: var(--ke-quiet); }
-/* Nothing is left to deal with (web#368): where the cards were, a tick drawn in a line of the brand's gold, the
-   sentence that says so, the one that counts the day, and the way to an unread daily digest. It comes in once, with
-   a light fade, and with less motion asked for it is simply there. The sentence that counts breaks after a comma, not
-   inside a word, and its lines are of like length. */
+/* Nothing is left to deal with (web#368): where the cards were, a drawing of a desk put in order (240 px high, its
+   width follows), 8 px under it the sentence that says so, 4 px under that a small grey one that counts the day,
+   24 px under that the way to an unread daily digest. It comes in once, with a light fade, and with less motion
+   asked for it is simply there. On a phone 40 px are clear above it and under it. */
 .tcaught { display: flex; flex-direction: column; align-items: center; padding: var(--ke-space-6) var(--ke-space-4) var(--ke-space-5); text-align: center; animation: ke-fade 0.4s ease-out; }
-.tcaught-tick { color: var(--ke-gold); }
-.tcaught-title { margin: var(--ke-space-5) 0 0; font-size: var(--ke-size-title); font-weight: 600; line-height: var(--ke-lh-title); }
-.tcaught-sum { text-wrap: balance; margin: var(--ke-space-2) 0 0; font-size: var(--ke-size-body); line-height: var(--ke-lh-body); color: var(--ke-text-2); }
-.tcaught-part { display: inline-block; }
+.tcaught-art { max-width: 100%; }
+.tcaught-art .kac { display: block; height: 240px; width: auto; max-width: 100%; }
+.tcaught-title { margin: var(--ke-space-2) 0 0; font-size: var(--ke-size-title); font-weight: 600; line-height: var(--ke-lh-title); }
+.tcaught-sum { margin: var(--ke-space-1) 0 0; font-size: var(--ke-size-secondary); line-height: var(--ke-lh-secondary); color: var(--ke-text-3); }
 .tcaught .btn { margin-top: var(--ke-space-5); }
 @media (prefers-reduced-motion: reduce) { .tcaught { animation: none; } }
-@media (max-width: 760px) { .tcaught { padding-top: 56px; padding-bottom: var(--ke-space-6); } }
+/* The line "Handled" under it has 16 px of its own above it: 24 and 16 are the 40. */
+@media (max-width: 760px) { .tcaught { padding-top: 40px; padding-bottom: var(--ke-space-5); } }
 /* The line above the list: how it is ordered at the left, how many at the right. While words sift it, one sentence. */
 .tlist-head { display: flex; justify-content: space-between; gap: var(--ke-space-2); padding: 0 var(--ke-space-1); }
 .tlist-dot { display: none; }
@@ -1066,6 +1067,7 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
   /* Every item of today was dealt with (web#368): the block that says so is in the middle of the column, both ways. */
   .split-panel > .panel-none[data-why="done"] { flex: 1 0 auto; display: flex; align-items: center; justify-content: center; }
   .split-panel > .panel-none[data-why="done"] .tcaught { padding: 0; }
+  .split-panel > .panel-none[data-why="done"] .tcaught-art .kac { height: 300px; }
   /* The list's column then has the line "Handled" right under the page's name. */
   .split-list .page-head + [data-part="list"] > .tfold:first-child { margin-top: 0; }
 
@@ -1074,7 +1076,7 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
   .split-said:empty { display: none; }
   .said[data-at="panel"] { background: var(--ke-card); }
   /* With the day done the block stands in the middle of the column (web#376): the sentence at the foot takes none of
-     the column's height, it lies over its foot, so the tick is where it was when the sentence has gone. */
+     the column's height, it lies over its foot, so the drawing is where it was when the sentence has gone. */
   .panel-none[data-why="done"] ~ .split-said { display: flex; align-items: flex-end; height: 0; padding-block: 0; background: none; }
   .panel-none[data-why="done"] ~ .split-said > .said { flex: 1 1 auto; margin-bottom: var(--ke-space-3); }
 

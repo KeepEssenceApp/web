@@ -160,8 +160,8 @@ test("W2: when everything is handled the page says so where the cards were, abov
   await page.locator("[data-open-item] .actions button", { hasText: "看过了" }).click();
   await expect(page.locator(".said")).toContainText("标了看过了。");
   await page.goto("/");
-  await expect(page.getByTestId("today-caught-up").locator("h2")).toHaveText("今天的都看过了。");
-  await expect(page.getByTestId("today-caught-up-sum")).toHaveText("存进来 1 条，都放下了。");
+  await expect(page.getByTestId("today-caught-up").locator("h2")).toHaveText("都清空了。");
+  await expect(page.getByTestId("today-caught-up-sum")).toHaveText("存进来 1 条。");
   // The handled item is still on the page, under the line below the sentence (web#368).
   await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 1 条›");
   await expect(saved).toHaveCount(1);

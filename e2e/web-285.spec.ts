@@ -184,14 +184,14 @@ test.describe("web#285: two columns on a desktop", () => {
     // The column says so in its middle (web#368: the tick, the title, the count of the day), not in one small sentence.
     const none = page.getByTestId("panel-none");
     await expect(none).toHaveAttribute("data-why", "done");
-    await expect(none.locator("h2")).toHaveText("今天的都看过了。");
-    await expect(none.getByTestId("today-caught-up-sum")).toHaveText("存进来 3 条，都放下了。");
+    await expect(none.locator("h2")).toHaveText("都清空了。");
+    await expect(none.getByTestId("today-caught-up-sum")).toHaveText("存进来 3 条。");
     await expect(current(page)).toHaveCount(0);
     expect(await here(page)).toBe("/");
     await shot(page, "alldone-zh-1280");
     // Still so after a reload, and the cards are there to be opened.
     await page.reload();
-    await expect(page.getByTestId("panel-none").locator("h2")).toHaveText("今天的都看过了。");
+    await expect(page.getByTestId("panel-none").locator("h2")).toHaveText("都清空了。");
     await expect(page.locator("li.today-row[data-handled]")).toHaveCount(3);
     for (const row of await page.locator("li.today-row[data-handled]").all()) await expect(row).toBeVisible();
   });

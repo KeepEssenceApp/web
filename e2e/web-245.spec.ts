@@ -32,7 +32,7 @@ const WORDS = {
     video: "正在读视频里的话，读好了会接着解读。",
     justNow: "刚刚", minutes: (n: number) => `${n} 分钟前`, today: /^今天 \d\d:\d\d$/, yesterday: /^昨天 \d\d:\d\d$/, date: /^\d{1,2}月\d{1,2}日$/, dateYear: /^\d{4}年\d{1,2}月\d{1,2}日$/,
     daysLeft: (n: number) => `还剩 ${n} 天`, lastDay: "今天到期",
-    allDone: "今天的都看过了。", notInterested: "标了不感兴趣。", queued: "已加入深挖队列。", restore: "挽回", seenButton: "看过了",
+    allDone: "都清空了。", notInterested: "标了不感兴趣。", queued: "已加入深挖队列。", restore: "挽回", seenButton: "看过了",
   },
   en: {
     head: (n: number) => `Newest first · ${n} left`, youMarked: (what: string) => `You marked it: ${what}`,
@@ -42,7 +42,7 @@ const WORDS = {
     video: "Reading what is said in the video. The analysis follows when it is done.",
     justNow: "just now", minutes: (n: number) => `${n} min ago`, today: /^Today \d\d:\d\d$/, yesterday: /^Yesterday \d\d:\d\d$/, date: /^\d{1,2} [A-Z][a-z]{2}$/, dateYear: /^\d{1,2} [A-Z][a-z]{2} \d{4}$/,
     daysLeft: (n: number) => `${n} day${n === 1 ? "" : "s"} left`, lastDay: "Ends today",
-    allDone: "All caught up for today.", notInterested: "Marked not interested.", queued: "Added to the deep-dive queue.", restore: "Restore", seenButton: "Seen",
+    allDone: "All clear.", notInterested: "Marked not interested.", queued: "Added to the deep-dive queue.", restore: "Restore", seenButton: "Seen",
   },
 } as const;
 /** What the list must not say (gate 8), with the names of the fake's three assistants. */
