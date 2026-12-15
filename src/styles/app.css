@@ -545,10 +545,13 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .tfold-list { border-top: 1px solid var(--ke-line); }
 .tfold-list[data-none] { display: none; }
 .tdone-row { margin-bottom: 0; }
-.tdone { display: flex; align-items: center; gap: var(--ke-space-3); min-height: var(--ke-control-height); padding: var(--ke-space-1) var(--ke-space-1); border-bottom: 1px solid var(--ke-line); -webkit-touch-callout: none; }
-/* The title keeps at least half of the line (web#377): what it was marked as is what is cut first, never the title down to three letters. */
-.tdone-title { flex: 1 1 0; min-width: calc(50% + var(--ke-space-1)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--ke-size-body); color: var(--ke-text-2); }
-.tdone-note { flex: 0 1 auto; min-width: 0; display: flex; font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); white-space: pre; color: var(--ke-text-3); }
+/* The title and what it was marked share the row (web#377): each is as wide as its words when both fit; when they do
+   not, the row is halved, and what one of them does not need of its half goes to the other. So a long title keeps
+   half of the row at the least and what it was marked is cut first. The room at the row's two ends and between the
+   two is inside them, so the halves are halves of the whole row. */
+.tdone { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, max-content); justify-content: space-between; align-items: center; min-height: var(--ke-control-height); padding: var(--ke-space-1) 0; border-bottom: 1px solid var(--ke-line); -webkit-touch-callout: none; }
+.tdone-title { min-width: 0; padding-inline-start: var(--ke-space-1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--ke-size-body); color: var(--ke-text-2); }
+.tdone-note { min-width: 0; padding-inline: var(--ke-space-3) var(--ke-space-1); display: flex; font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); white-space: pre; color: var(--ke-text-3); }
 /* The days an item in the deep-dive queue has left, when they are few, follow what it was marked and are never cut. */
 .tdone-left { flex: none; }
 .tdone-mark { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); white-space: nowrap; color: var(--ke-text-3); }
