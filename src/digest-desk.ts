@@ -95,10 +95,17 @@ export function rowHref(base: string, row: Picked, named = false): string {
   return named ? `${base}?part=summary` : base;
 }
 
-/** The rows of a day's digest that can be opened, in the order they stand: the summary, what is worth a deep dive, the rest, the question. An item that was deleted has a line and opens nothing. */
-export function rowsOf(d: Pick<Digest, "worth" | "rest">): Picked[] {
+/**
+ * Whether a day's digest has a question to sleep on. The one the core writes by itself when the assistant's could not
+ * be had has none (`question` is empty, core#181): the part is then left out whole, heading and all, and nothing
+ * stands in its place (web#382).
+ */
+export const asks = (d: Pick<Digest, "question">) => (d.question ?? "").trim() !== "";
+
+/** The rows of a day's digest that can be opened, in the order they stand: the summary, what is worth a deep dive, the rest, the question when there is one. An item that was deleted has a line and opens nothing. */
+export function rowsOf(d: Pick<Digest, "worth" | "rest" | "question">): Picked[] {
   const item = (x: { item_id: string; available?: boolean }): Picked[] => (x.available === false ? [] : [{ part: "item", id: x.item_id }]);
-  return [{ part: "summary" }, ...d.worth.flatMap(item), ...d.rest.flatMap(item), { part: "question" }];
+  return [{ part: "summary" }, ...d.worth.flatMap(item), ...d.rest.flatMap(item), ...(asks(d) ? [{ part: "question" } as const] : [])];
 }
 
 /**

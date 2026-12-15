@@ -9,7 +9,7 @@ import { PageHead } from "../components/Shell";
 import { Loading, State, Unreadable } from "../components/ui";
 import { digestBeside, digestRows } from "../desk";
 import { inDigest } from "../destination";
-import { DAY, afterChange, dayIn, digestBase, monthGrid, monthOf, monthSpan, neighbours, rowHref, rowsOf, shiftMonth, weekdaysFrom, type Picked } from "../digest-desk";
+import { DAY, afterChange, asks, dayIn, digestBase, monthGrid, monthOf, monthSpan, neighbours, rowHref, rowsOf, shiftMonth, weekdaysFrom, type Picked } from "../digest-desk";
 import { markedDay, needsReread, type DigestHistory, type OpenDigest } from "../digest-days";
 import { dayAndWeekday, monthName, shortDay, t, weekdayNarrow } from "../i18n";
 import { useBusy, useLoad } from "../lib";
@@ -248,7 +248,9 @@ function DayRows({ day, picked, slides, status, onShown }: { day: string; picked
     );
 
   // With nothing named the summary is the open row from 1024; below that nothing is open.
-  const open: Picked | null = picked ?? (slides ? null : { part: "summary" });
+  // An address that names the question of a digest that has none names nothing (web#382).
+  const named = picked?.part === "question" && !asks(d) ? null : picked;
+  const open: Picked | null = named ?? (slides ? null : { part: "summary" });
   const row = (to: Picked, selected: boolean) => {
     const href = rowHref(base, to, slides);
     return { href, "data-open": href, "aria-current": selected ? ("true" as const) : undefined };
@@ -300,13 +302,15 @@ function DayRows({ day, picked, slides, status, onShown }: { day: string; picked
           <ul>{d.rest.map((r) => line(r, restState(r)))}</ul>
         </section>
       )}
-      <ul class="drows-last">
-        <li>
-          <a class="drow drow-part" data-row="question" {...row({ part: "question" }, open?.part === "question")}>
-            <span class="drow-title">{t("digest.question")}</span>
-          </a>
-        </li>
-      </ul>
+      {asks(d) && (
+        <ul class="drows-last">
+          <li>
+            <a class="drow drow-part" data-row="question" {...row({ part: "question" }, open?.part === "question")}>
+              <span class="drow-title">{t("digest.question")}</span>
+            </a>
+          </li>
+        </ul>
+      )}
     </nav>
   );
 }

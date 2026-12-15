@@ -8,6 +8,7 @@ import { Loading, State, Unreadable } from "../components/ui";
 import { inDigest } from "../destination";
 import { ago, dayName, shared, t } from "../i18n";
 import { useDigestWriter } from "../components/TodayLine";
+import { asks } from "../digest-desk";
 import { useBusy, useLoad } from "../lib";
 import { canManage, digestUnread, meta, refresh, session } from "../session";
 import { useDestinations, useShown } from "../shown";
@@ -291,10 +292,13 @@ function DayDigest({ day, selected, embedded = false, status, paged }: DigestPro
             </details>
           </section>
 
-          <section data-part="question">
-            <h3 class="label">{t("digest.question")}</h3>
-            <p class="digest-question">{d.question}</p>
-          </section>
+          {/* A digest with no question has no such part, heading and all (web#382). */}
+          {asks(d) && (
+            <section data-part="question">
+              <h3 class="label">{t("digest.question")}</h3>
+              <p class="digest-question">{d.question}</p>
+            </section>
+          )}
 
           <div class="row">
             {d.read ? (

@@ -6,6 +6,7 @@ const days = (...all: string[]) => all.map((day) => ({ day, read: true }));
 const digest = {
   worth: [{ item_id: "w1", title: "W1", line: "l1" }, { item_id: "w2", title: "W2", line: "l2" }],
   rest: [{ item_id: "r1", title: "R1" }, { item_id: "gone", title: "G", available: false }, { item_id: "r2", title: "R2", signal: "seen", can_restore: true }],
+  question: "q",
 };
 
 describe("the month's grid", () => {
@@ -94,7 +95,12 @@ describe("the row the address names", () => {
 describe("the rows and the one to move on to", () => {
   it("the summary, what is worth a deep dive, the rest, the question; a deleted item is not a row", () => {
     expect(rowsOf(digest)).toEqual([{ part: "summary" }, { part: "item", id: "w1" }, { part: "item", id: "w2" }, { part: "item", id: "r1" }, { part: "item", id: "r2" }, { part: "question" }]);
-    expect(rowsOf({ worth: [], rest: [] })).toEqual([{ part: "summary" }, { part: "question" }]);
+    expect(rowsOf({ worth: [], rest: [], question: "q" })).toEqual([{ part: "summary" }, { part: "question" }]);
+    // A digest with no question has no such row: the last item is the last row, and nothing comes after it (web#382).
+    const short = rowsOf({ ...digest, question: "" });
+    expect(short).toEqual([{ part: "summary" }, { part: "item", id: "w1" }, { part: "item", id: "w2" }, { part: "item", id: "r1" }, { part: "item", id: "r2" }]);
+    expect(rowAfter(short, "r2")).toBeNull();
+    expect(rowsOf({ worth: [], rest: [], question: "  " })).toEqual([{ part: "summary" }]);
   });
   it("after an item comes the row under it: the next item, across the two parts, and the question after the last", () => {
     const rows = rowsOf(digest);

@@ -1157,6 +1157,16 @@ on("POST", "/__test/digest-today", null, () => {
   S.saved.set(day, Math.max(S.saved.get(day) ?? 0, ids.length));
   return [200, { ok: true, items: ids.length }];
 });
+// The digest the core writes by itself when the assistant's could not be had (core#181, web#382): the one of `n` days
+// ago (1 when left out) gets the core's one sentence for a summary, in Chinese or in English (`lang: "en"`), and no
+// question. Its lines stay as they were.
+on("POST", "/__test/digest-short", null, (c) => {
+  const d = S.digests.get(dayN(Number(c.body?.n ?? 1)));
+  need(d);
+  d.summary = c.body?.lang === "en" ? "The summary and the question to sleep on couldn't be written for this one. Every item is still listed below." : "这一份没能写出总结和睡前一问。条目都在下面，一条没少。";
+  d.question = "";
+  return [200, { ok: true, day: d.day }];
+});
 // A long history of daily digests (#114): the account's digests are replaced by `total` of them, one a day, yesterday back
 // `total` days. `unread` is "oldest" (only the oldest is not read), "none" (all read) or "newest". They have no items:
 // the panel beside a digest only needs the day and whether it was read. The `GET /v1/digests` requests are counted in

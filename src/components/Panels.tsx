@@ -2,7 +2,7 @@
 // note, or when nothing is open.
 import { api } from "../api";
 import { digestBeside } from "../desk";
-import { worthLine } from "../digest-desk";
+import { asks, worthLine } from "../digest-desk";
 import { QUEUE_PATH } from "../notes-list";
 import { dayName, monthName, t } from "../i18n";
 import { useLoad } from "../lib";
@@ -162,9 +162,10 @@ export function DigestSaid({ day, id }: { day: string; id: string }) {
 /**
  * What a row of a daily digest holds that is not an item (web#350), beside the digest's rows or slid in over them
  * (`slide`). "summary": the day's summary whole, its question, and at the foot "Read. Good night". "question": the
- * question alone. With no digest for the day it is one sentence: the list beside it says why.
+ * question alone. With no digest for the day it is one sentence: the list beside it says why. A digest with no
+ * question (web#382) has no such part: the summary is shown without it, also under an address that names it.
  */
-export function DigestPanel({ day, part, slide = false }: { day: string; part: "summary" | "question"; slide?: boolean }) {
+export function DigestPanel({ day, part: asked, slide = false }: { day: string; part: "summary" | "question"; slide?: boolean }) {
   // The digest is the one the list has read: nothing is read a second time here. Only the one read for the day in
   // the address (`day`): what the list held for the day that was left is not this day's.
   const held = useStore(digestBeside);
@@ -189,6 +190,8 @@ export function DigestPanel({ day, part, slide = false }: { day: string; part: "
       </div>
     );
   const busy = shown.busy;
+  const question = asks(d);
+  const part = question ? asked : "summary";
   return (
     <div class="page reading beside digest-beside" data-testid="digest-beside" data-day={d.day} data-shows={part}>
       {close}
@@ -215,10 +218,12 @@ export function DigestPanel({ day, part, slide = false }: { day: string; part: "
             <p class="digest-summary" data-testid="beside-summary">{d.summary}</p>
           </section>
         )}
-        <section class="stack tight" data-part="question">
-          <h2 class="label">{t("digest.question")}</h2>
-          <p class="digest-question">{d.question}</p>
-        </section>
+        {question && (
+          <section class="stack tight" data-part="question">
+            <h2 class="label">{t("digest.question")}</h2>
+            <p class="digest-question">{d.question}</p>
+          </section>
+        )}
         <div class="panel-foot" data-testid="panel-foot">
           {!slide && <Said at="panel" />}
           {part === "summary" && (
