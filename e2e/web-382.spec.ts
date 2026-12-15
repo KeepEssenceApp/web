@@ -8,7 +8,7 @@ import { FAKE, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed and hooks");
 
-const SENTENCE = { zh: "这一份没能写出总结和睡前一问。条目都在下面，一条没少。", en: "The summary and the question to sleep on couldn't be written for this one. Every item is still listed below." };
+const SENTENCE = { zh: "这一份没能写出总结和睡前一问。条目都在，一条没少。", en: "The summary and the question to sleep on couldn't be written for this one. Every item is still here." };
 const HEADING = { zh: /^睡前一问$/, en: /^A question to sleep on$/ };
 /** Words that say why, which the user is not to read anywhere on the page (the bar of core#181). */
 const WHY = /兜底|模型|失败|出错|重试|fallback|failed|error|model/i;

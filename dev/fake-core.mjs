@@ -67,7 +67,7 @@ const SHARED_RULES = {
   },
   content_unavailable: { zh: "没取到内容", en: "Content could not be fetched" },
   digest_short: {
-    summary: { zh: "这一份没能写出总结和睡前一问。条目都在下面，一条没少。", en: "The summary and the question to sleep on couldn't be written for this one. Every item is still listed below." },
+    summary: { zh: "这一份没能写出总结和睡前一问。条目都在，一条没少。", en: "The summary and the question to sleep on couldn't be written for this one. Every item is still here." },
     label: { zh: "简版", en: "Short version" },
   },
   video: {
