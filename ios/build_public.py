@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build 「存入 KeepEssence」 as the shortcut that saves where the person is, one file for everybody (r8.3,
+"""Build 「存入 KeepEssence」 as the shortcut that saves where the person is, one file for everybody (r8.4,
 mark `in-place`; internal-qa#196). NOT published: public/ios holds the one that saves through the page
 (ios/build_web.py), and this script does not write latest.json.
 
@@ -8,15 +8,20 @@ day (2026-12-14, web#302) and taken back: iOS 27.0 does not add a shortcut that 
 signed file is kept beside this script as in-place-r8.2.signed.shortcut, and its builder is this script as
 it was at web `2cb46dc`; see ios/README.md. This build asks nothing when it is added.
 
-This build was in public/ios once, for one test window (2026-12-15, web#349, v1.57.0, about ten minutes
-on the site), and was taken back: on the 12 Pro (iOS 27.0) it was added, but its first run in the
-Shortcuts app did not end and nothing was connected (internal-qa#196 c7716419589). The signed file that
-was out is kept beside this script as in-place-r8.3.signed.shortcut, and the half of this script that
-writes latest.json is in web `26c3ff1`; see ios/README.md for how it goes out again.
+The build before this one (r8.3) was in public/ios once, for one test window (2026-12-15, web#349,
+v1.57.0, about ten minutes on the site), and was taken back: on the 12 Pro (iOS 27.0) it was added, but
+its first run in the Shortcuts app did not end and nothing was connected (internal-qa#196 c7716419589).
+The signed file that was out is kept beside this script as in-place-r8.3.signed.shortcut, its builder is
+this script as it was at web `d0b0622`, and the half of this script that writes latest.json is in web
+`26c3ff1`; see ios/README.md for how it goes out again.
+
+This build (r8.4) is a DRAFT of the one after r8.3 (KE v2 cto, internal-qa#196 c7721019531): not signed,
+never added to a phone, not a candidate until the reading of the four one-action pieces 「KE 诊 2a–2d」 says
+which change is wanted. It is r8.3, action for action, but for what is said of r8.4 further down.
 
 It is the personal piece of web `59b5d4f3` (r8.0, ios/build_inplace.py as it was at that commit), whole:
 what is looked at, what is saved, the requests, the one notification and every sentence of that piece,
-action for action. Four things are not that piece's, and nothing else is:
+action for action. The things below are not that piece's, and nothing else is:
 
   1. Where the credential is. The personal piece was built for one person, with that person's credential
      written into its first action. This file is the same for everybody and holds none: each run reads
@@ -118,7 +123,7 @@ PRODUCTION = "https://keepessence.app"
 NAME = "存入 KeepEssence"
 MARK = "in-place"
 # KE v2 cto names the revision when it goes out; this is what the piece says of itself until then.
-REVISION = "r8.3"
+REVISION = "r8.4"
 # The piece whose actions these are. Every action of that piece is here under the UUID it had there: the
 # ones this piece adds (ADDED) take UUIDs of their own and do not count as positions (Shortcut.added()).
 FROM_REVISION, FROM_COMMIT = "r8.0", "59b5d4f3b62e2bddc89fa030c1bd9ed8ee3ea7bd"

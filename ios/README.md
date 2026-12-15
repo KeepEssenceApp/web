@@ -122,6 +122,18 @@ python3.11 ios/build_public.py --read <没签名的件>   # 读这份文件本�
   把 `RELEASED` 改成那一天，再 `python3.11 ios/build_public.py --latest public/ios/latest.json`。
   件改了的话先定新的版本名，`--sign public/ios` 重签，再写 `latest.json`。
 
+### r8.4 的草稿（没签、没上过手机；internal-qa#196 c7721019531）
+
+这条分支上 `ios/build_public.py` 造的是 r8.4 的**草稿**，不是候选件：没签名，没装到任何手机或模拟器上，`public/ios` 和 `latest.json` 没动，
+上面几节说 r8.3 的话对它照样成立，只有下面写到的那一处不同。
+改哪一处要等四个单动作小件「KE 诊 2a–2d」（c7718975768）在 12 Pro 上的读数，所以两种改法各备了一条分支，cto 读完再定用哪一条，或者两条都用：
+
+- **甲**，分支 `draft/shortcut-r84-jia-no-onscreen-196`：公开件不再「接收屏幕上的内容」。读数是「2a 跑完、2b 没跑完」时用。
+
+- **乙**，分支 `draft/shortcut-r84-yi-closing-notice-196`：接上的那一趟不靠通知说话。读数是「2a 跑完、2c 没跑完」时用。
+
+定了以后还差的，都不在草稿里：经 Apple 签名（`--sign`）；`git revert 132837d` 把写 `latest.json` 的那一半带回来（`seq` 会是 804）；页面上跟着要改的字。
+
 ## 放出过、当天收回的：在哪儿按就在哪儿存，人人同一份（r8.2，`in-place`，internal-qa#196）
 
 r8.2 是 `ios/build_public.py` 在 web `2cb46dc` 时造的件（`git show 2cb46dc:ios/build_public.py`；这个脚本现在造的是上一节的 r8.3）：
