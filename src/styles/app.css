@@ -546,7 +546,8 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .tfold-list[data-none] { display: none; }
 .tdone-row { margin-bottom: 0; }
 .tdone { display: flex; align-items: center; gap: var(--ke-space-3); min-height: var(--ke-control-height); padding: var(--ke-space-1) var(--ke-space-1); border-bottom: 1px solid var(--ke-line); -webkit-touch-callout: none; }
-.tdone-title { flex: 1 1 0; min-width: 4em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--ke-size-body); color: var(--ke-text-2); }
+/* The title keeps at least half of the line (web#377): what it was marked as is what is cut first, never the title down to three letters. */
+.tdone-title { flex: 1 1 0; min-width: calc(50% + var(--ke-space-1)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--ke-size-body); color: var(--ke-text-2); }
 .tdone-note { flex: 0 1 auto; min-width: 0; display: flex; font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); white-space: pre; color: var(--ke-text-3); }
 /* The days an item in the deep-dive queue has left, when they are few, follow what it was marked and are never cut. */
 .tdone-left { flex: none; }
@@ -1069,6 +1070,10 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
   .split-said { position: sticky; bottom: 0; z-index: 5; margin-top: auto; padding: var(--ke-space-3) var(--read-pad); background: var(--ke-bg); }
   .split-said:empty { display: none; }
   .said[data-at="panel"] { background: var(--ke-card); }
+  /* With the day done the block stands in the middle of the column (web#376): the sentence at the foot takes none of
+     the column's height, it lies over its foot, so the tick is where it was when the sentence has gone. */
+  .panel-none[data-why="done"] ~ .split-said { display: flex; align-items: flex-end; height: 0; padding-block: 0; background: none; }
+  .panel-none[data-why="done"] ~ .split-said > .said { flex: 1 1 auto; margin-bottom: var(--ke-space-3); }
 
   /* A row that opens beside the list. The open one is said calmly: the card's border takes the
      text colour; a plain row gets the quiet fill. No gold: gold is for what was kept. */

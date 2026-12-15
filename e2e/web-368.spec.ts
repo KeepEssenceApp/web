@@ -409,3 +409,60 @@ test("the day done and the assistants in trouble: the row that says so stays und
   await expect(caught(page)).toBeVisible();
   await expect(topLine(page)).toHaveAttribute("data-line", "trouble");
 });
+
+// web#376: from 1024 px the sentence about the last card marked lies over the foot of the column beside the list and
+// takes none of its height, so the tick in the column's middle is where it was when the sentence has gone (it used
+// to come down 39 px).
+test("from 1024 px the last card marked: the tick does not move when the sentence at the column's foot has gone", async ({ page, request }) => {
+  test.skip(!wide(page), "two columns");
+  await open(page, request, [five[0], ...five.slice(2)]);
+  await markSeen(page, "h_a");
+  await expect(said(page)).toContainText(WORDS.zh.seen);
+  await expect(caught(page)).toBeVisible();
+  const tick = page.locator(".tcaught-tick");
+  const withSentence = (await tick.boundingBox())!;
+  // The sentence is at the column's foot, inside it, and under the block: it covers none of it.
+  const sentence = (await said(page).boundingBox())!;
+  const column = (await page.getByTestId("panel").boundingBox())!;
+  const block = (await caught(page).boundingBox())!;
+  expect(sentence.y).toBeGreaterThan(block.y + block.height);
+  expect(sentence.y + sentence.height).toBeLessThanOrEqual(column.y + column.height);
+  expect(sentence.x).toBeGreaterThanOrEqual(column.x);
+  // In the column's middle already, while the sentence stands.
+  expect(Math.abs(middle(block).y - middle(column).y)).toBeLessThanOrEqual(1);
+  await expect(said(page)).toHaveCount(0, { timeout: 15000 });
+  const after = (await tick.boundingBox())!;
+  expect(Math.abs(after.y - withSentence.y)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(after.x - withSentence.x)).toBeLessThanOrEqual(0.5);
+});
+
+// web#377: on a narrow phone a line under "Handled" keeps at least half of its width for the title; what the item was
+// marked as is cut first (in English at 360 the title used to be left with three letters), and the days are never cut.
+for (const lang of ["zh", "en"] as const) {
+  for (const width of [360, 390]) {
+    test(`${lang} at ${width}: a line under "handled" keeps half of its width for the title, and the mark is what is cut`, async ({ page, request }) => {
+      await page.setViewportSize({ width, height: 780 });
+      const long = (id: string, title: string, more: Record<string, unknown>): Seed => ({ id, title, url: `https://long.example/${id}`, age_ms: 2 * H, analysis: A("worth_deep_dive"), ...more });
+      await open(page, request, [five[0], long("h_q", "把评审意见写成可以执行的句子，一条意见三句话", { queued: true, expiry_days: 2 }), long("h_k", "A short history of keyboard layouts and why QWERTY stayed", { queued: true, expiry_days: 2 }), long("h_n", "某数据库发布了新的小版本，没有要跟进的地方", { signal: "not_interested" })], lang);
+      await line(page).click();
+      for (const id of ["h_q", "h_k", "h_n"]) {
+        const row = fold(page).locator(`li[data-item="${id}"]`);
+        const whole = (await row.locator(".tdone").boundingBox())!;
+        const title = (await row.locator(".tdone-title").boundingBox())!;
+        expect(title.width, id).toBeGreaterThanOrEqual(whole.width / 2);
+        // Nothing reaches past the line, and the line is one line high.
+        const note = (await row.locator(".tdone-note").boundingBox())!;
+        expect(note.x + note.width, id).toBeLessThanOrEqual(whole.x + whole.width);
+        expect(note.x, id).toBeGreaterThanOrEqual(title.x + title.width);
+      }
+      // The days are whole; with them, what it was marked as is the part that ends in "…".
+      for (const id of ["h_q", "h_k"]) {
+        const row = fold(page).locator(`li[data-item="${id}"]`);
+        expect(await row.getByTestId("left").evaluate((el) => el.scrollWidth <= el.clientWidth), id).toBe(true);
+        expect(await row.getByTestId("mark").evaluate((el) => el.scrollWidth > el.clientWidth), id).toBe(true);
+      }
+      const rows = await lines(page).evaluateAll((all) => all.map((r) => r.getBoundingClientRect().height));
+      expect(new Set(rows).size).toBe(1);
+    });
+  }
+}
