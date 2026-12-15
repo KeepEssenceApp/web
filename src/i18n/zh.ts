@@ -821,7 +821,7 @@ export const zh = {
   "item.unavailable_hint": "有些网站的内容只在它自己的应用里、或者通过验证之后才显示，从外面读不到。想要解读的话，在那边把正文复制下来当文字存入，或者存一张截图。",
   "digest.read_done": "这份每日摘要你读过了。",
   // web#285: the two columns of a desktop.
-  "desk.all_done": "今天的都看过了。",
+  "desk.all_done": "都清空了。",
   "desk.none": "存进来的东西，点开会在这里看。",
   "desk.source": "来源",
   "desk.saved": "存入",
@@ -831,7 +831,7 @@ export const zh = {
   "thread.continue_short": "继续聊",
   // web#368: what was dealt with is under one line; a day with nothing left says so.
   "today.done_n": "已处理 · {n} 条",
-  "today.caught_up.sum": "存进来 {n} 条，{d} 条去深挖，其余的放下了。",
-  "today.caught_up.sum_none": "存进来 {n} 条，都放下了。",
+  "today.caught_up.sum": "存进来 {n} 条，{d} 条去深挖。",
+  "today.caught_up.sum_none": "存进来 {n} 条。",
   "today.caught_up.digest": "去看每日摘要",
 };
