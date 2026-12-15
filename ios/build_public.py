@@ -52,6 +52,19 @@ action for action. The things below are not that piece's, and nothing else is:
      clipboard, for the save code of point 2 and nothing else.
   4. One sentence. When the credential no longer works, the old piece asked the person to tell us. Whoever
      got this file from the site has nowhere to tell: this piece says to go back to the install page.
+  5. What it is offered for (r8.4, draft 甲; r8.3 was as the old piece here). The old piece is offered in the
+     share sheet and is set to "Receive What's On Screen". This one is offered in the share sheet only
+     (RECEIVES). A shortcut with that setting that is started with nothing handed over, as a tap on it in
+     the Shortcuts app starts it, asks the system for what is on the screen before its first action runs
+     (WorkflowKit of iOS 27.0, 24A434: -[WFWorkflowController _run], resolveWorkflowInputWithCompletion:,
+     getOnScreenContentForInputContentClasses:completionHandler:, and no time limit was seen there). The
+     run that connects the device is such a run. Whether that question is what does not come back on the
+     12 Pro is what 「KE 诊 2b」 against 「2a」 is to say (internal-qa#196 c7718975768): this draft is for
+     the reading "2a ends, 2b does not", and until then nothing says it is needed.
+     What it costs: at a direct press (Back Tap, the Action Button) with a web page in front, the old
+     piece and r8.3 are handed that page and save its address. This one is handed nothing there, as in
+     any other app: it goes by the clipboard, and with nothing copied it saves the screen. A link sent
+     through the share sheet is saved as before.
 
 And one thing for a phone that has no iCloud Drive. There the first action that names the file ends the
 run with a box of the system's own ("Location Doesn't Exist", iOS 27.0 simulator: internal-qa#132
@@ -66,9 +79,9 @@ What the piece does, top to bottom:
      credential. Else: the device's name is asked for, the file named after it is read, and what it
      holds, its two ends trimmed, is the credential (or is not one). The old piece's first action, a
      Text, holds it; nothing else in the piece does.
-  2. What is saved. Something was handed over (the share sheet, or the page on the screen at a direct
-     press): that address, and nothing else is looked at. Nothing was handed over: the clipboard, when
-     it is one web address, or one web address with at most BESIDE_MAX characters around it (the
+  2. What is saved. Something was handed over (the share sheet; r8.4 draft 甲: no longer the page on the
+     screen at a direct press): that address, and nothing else is looked at. Nothing was handed over: the
+     clipboard, when it is one web address, or one web address with at most BESIDE_MAX characters around it (the
      address is saved, the words around it are not sent); else the clipboard as text, whole; else, with
      an empty clipboard, the screen. An address of this site's own pages is not saved. A clipboard that
      looks like a password or a code is passed over as if nothing had been copied: the screen is taken
@@ -132,6 +145,11 @@ OLD_PIECE_SHA256 = "fd5420d9a49798f3df2db646c0b0caa9ac7e64a6668b6fcbdd285916ed02
 # What stood in the old piece's first action when it was built to be looked at.
 OLD_PLACEHOLDER = "【这里不是凭据：出件时由 build_inplace.py 填入】"
 ADDED = "cloud"
+# What the piece is offered for (WFWorkflowTypes). The old piece's and r8.3's: the share sheet, and what is
+# on the screen (TYPES). This piece's (r8.4, draft 甲): the old piece's without ON_SCREEN, which is the
+# share sheet alone. See point 5 at the head of this script for why, and for what it costs.
+ON_SCREEN = "ReceivesOnScreenContent"
+RECEIVES = [kind for kind in TYPES if kind != ON_SCREEN]
 # Where a reference stands in a text, as the Shortcuts editor writes one.
 OBJ = chr(0xFFFC)
 
@@ -223,8 +241,11 @@ WAS = {"unauthorized": "和 KeepEssence 的连接断开了，这次没存上。�
 SENTENCES = tuple(SAVED.values()) + tuple(SAY.values())
 # The comment at the head of the piece, which does nothing: what someone who opens it in the editor reads.
 # The old piece's said that it touches no file and that its first line is the credential; neither is so here.
+# r8.3's began its list of what is saved with 「屏幕上的网页、」: this piece is not handed the page on the screen
+# (RECEIVES), so those six characters are left out and nothing is put in their place. Stand-in words, not
+# yet read by KE v2 用户体验.
 COMMENT = (f"KeepEssence {MARK} {REVISION}\n"
-           "在哪儿按就在哪儿存，存完只在屏幕顶上说一句。屏幕上的网页、分享来的链接 → 剪贴板里的链接 → 剪贴板里的文字 → 都没有就截屏，取到第一样就停。"
+           "在哪儿按就在哪儿存，存完只在屏幕顶上说一句。分享来的链接 → 剪贴板里的链接 → 剪贴板里的文字 → 都没有就截屏，取到第一样就停。"
            f"不打开网页、不切 App。存入码放在 iCloud 云盘「快捷指令」文件夹里，一台设备一个文件：{FILE_STEM}（这台设备的名字）{FILE_END}。"
            "只读写这一个文件；不要改它、不要给别人。最上面那一格平时是空的。")
 
@@ -601,7 +622,7 @@ def build():
         "WFWorkflowMinimumClientVersionString": "900",
         "WFWorkflowIcon": {"WFWorkflowIconStartColor": 4292093695, "WFWorkflowIconGlyphNumber": 59511},
         "WFWorkflowImportQuestions": [],
-        "WFWorkflowTypes": TYPES,
+        "WFWorkflowTypes": RECEIVES,
         "WFWorkflowInputContentItemClasses": INPUT_CLASSES,
         "WFWorkflowHasShortcutInputVariables": True,
         "WFWorkflowOutputContentItemClasses": [],
@@ -672,8 +693,10 @@ def check(workflow):
         wrong.append("it must ask nothing on import")
     if "WFWorkflowNoInputBehavior" in workflow:
         wrong.append("it sets what the system does when nothing is handed over")
-    if workflow["WFWorkflowTypes"] != TYPES or workflow["WFWorkflowInputContentItemClasses"] != INPUT_CLASSES:
-        wrong.append("it does not receive what was agreed (share sheet and screen; addresses and Safari pages)")
+    if ON_SCREEN in workflow["WFWorkflowTypes"]:
+        wrong.append("it is set to receive what is on the screen: a run that is handed nothing would ask the system for it before its first action")
+    if workflow["WFWorkflowTypes"] != RECEIVES or workflow["WFWorkflowInputContentItemClasses"] != INPUT_CLASSES:
+        wrong.append("it does not receive what was agreed (the share sheet, and not the screen; addresses and Safari pages)")
     if kinds[0] != "gettext" or parameters[0].get("WFTextActionText") != "":
         wrong.append("the first action must be a Text, and empty: the file holds no credential")
     # Nothing in the file is a credential by its shape.
@@ -1028,6 +1051,9 @@ def describe(workflow):
     kinds = _kinds(workflow)
     parameters = [a["WFWorkflowActionParameters"] for a in actions]
     lines = [f"{len(actions)} actions", f"import questions: {len(workflow['WFWorkflowImportQuestions'])}"]
+    offered = workflow.get("WFWorkflowTypes", [])
+    lines.append("offered for: " + (", ".join(kind for kind in offered if kind != ON_SCREEN) or "nothing")
+                 + "; what is on the screen: " + ("RECEIVED (asked for before the first action of a run that is handed nothing)" if ON_SCREEN in offered else "not received"))
     first = parameters[0].get("WFTextActionText") if kinds and kinds[0] == "gettext" else None
     lines.append("the first action, a Text (the box): " + ("not there" if first is None else "empty (0 characters)" if first == "" else "NOT EMPTY"))
     for kind, key, does in (("documentpicker.open", "WFGetFilePath", "reads"), ("documentpicker.save", "WFFileDestinationPath", "writes")):
@@ -1325,6 +1351,7 @@ def differences(old, new):
     """Where `new` is not `old`, each as one line; an empty list when `new` is the old piece but for where
     the credential comes from, the save code that is kept, the part for a run without a credential, and
     one sentence. What may differ, and nothing else:
+      - what the piece is offered for: the old piece's (TYPES) without what is on the screen (RECEIVES);
       - the old piece's first action, a Text: there it is the credential, here it is 凭 (one reference);
       - the comment (what it says of the piece; a comment does nothing);
       - the sentence for a credential that no longer works (WAS → SAY), in the Texts that hold it;
@@ -1357,6 +1384,8 @@ def differences(old, new):
         if action["WFWorkflowActionParameters"].get("WFTextActionText") in list(resaid):
             found.append(f"action {index} still holds the old piece's sentence {action['WFWorkflowActionParameters']['WFTextActionText']!r}")
     for key in sorted(set(old) | set(new)):
+        if key == "WFWorkflowTypes" and (old.get(key), new.get(key)) == (TYPES, RECEIVES):
+            continue
         if key != "WFWorkflowActions" and old.get(key) != new.get(key):
             found.append(f"{key} is not as it was")
     # This piece's own: which they are and where they stand, counted in the old piece's actions. The
@@ -1409,6 +1438,7 @@ def self_test():
     found = differences(template, piece)
     line(not found, f"the {len(template['WFWorkflowActions'])} actions of the old piece ({FROM_REVISION}, {FROM_COMMIT[:8]}) are in this one, each as it was "
          "under its own UUID, but for its first action's text, the comment and the sentence for a credential that no longer works; "
+         "its settings are the old piece's but for what is on the screen, which this one does not receive; "
          f"{len(piece['WFWorkflowActions']) - len(template['WFWorkflowActions'])} actions are this piece's own, in {len(OWN)} places", found)
     old = copy.deepcopy(template)
     old["WFWorkflowActions"][0]["WFWorkflowActionParameters"]["WFTextActionText"] = credential
@@ -1839,6 +1869,7 @@ def self_test():
     # ---- 6. The file as it is written: nothing in it is a credential, it asks nothing, and it names one file.
     said_of_it = describe(plistlib.loads(plistlib.dumps(piece, fmt=plistlib.FMT_BINARY)))
     wanted = [f"{len(piece['WFWorkflowActions'])} actions", "import questions: 0",
+              "offered for: ActionExtension; what is on the screen: not received",
               "the first action, a Text (the box): empty (0 characters)",
               r"reads a file: 'KeepEssence-save-code-‹Device Name; [^\p{L}\p{N}._-] as '_'›.txt'; no place named (the Shortcuts folder of iCloud Drive); asks nothing",
               r"writes a file: 'KeepEssence-save-code-‹Device Name; [^\p{L}\p{N}._-] as '_'›.txt'; no place named (the Shortcuts folder of iCloud Drive); asks nothing",
@@ -1905,6 +1936,10 @@ def self_test():
         ("a question on import (the box asked for when it is added)",
          lambda w: w.__setitem__("WFWorkflowImportQuestions", [{"ActionIndex": 0, "Category": "Parameter", "ParameterKey": "WFTextActionText", "Text": "?"}]),
          "it must ask nothing on import"),
+        ("set to receive what is on the screen, as the old piece and r8.3 were", lambda w: w.__setitem__("WFWorkflowTypes", list(TYPES)),
+         "it is set to receive what is on the screen"),
+        ("offered for nothing, not even the share sheet", lambda w: w.__setitem__("WFWorkflowTypes", []), "it does not receive what was agreed"),
+        ("offered somewhere else beside the share sheet", lambda w: w.__setitem__("WFWorkflowTypes", RECEIVES + ["Watch"]), "it does not receive what was agreed"),
         ("the box used as it is, its ends not trimmed",
          lambda w: parameters_of(w, at(w, "setvariable", 2)).__setitem__("WFInput", attachment(output(w, 0, "Text"))), box_way),
         ("blanks taken off inside the box too", lambda w: parameters_of(w, 1).__setitem__("WFReplaceTextFind", r"\s+"), box_way),
@@ -2013,6 +2048,8 @@ def self_test():
         ("one of its own in another place", lambda w: move(w, if_on(w, "码"), if_on(w, "码") + 6)),
         ("a question on import", lambda w: w.__setitem__("WFWorkflowImportQuestions", [{"ActionIndex": 0}])),
         ("the icon changed", lambda w: w["WFWorkflowIcon"].__setitem__("WFWorkflowIconGlyphNumber", 1)),
+        ("offered somewhere else beside the share sheet", lambda w: w.__setitem__("WFWorkflowTypes", RECEIVES + ["Watch"])),
+        ("offered for nothing", lambda w: w.__setitem__("WFWorkflowTypes", [])),
     ]:
         line(bool(differences(template, spoiled(change))), "found, as not the old piece: " + label)
 
