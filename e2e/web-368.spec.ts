@@ -436,34 +436,52 @@ test("from 1024 px the last card marked: the tick does not move when the sentenc
   expect(Math.abs(after.x - withSentence.x)).toBeLessThanOrEqual(0.5);
 });
 
-// web#377: on a narrow phone a line under "Handled" keeps at least half of its width for the title; what the item was
-// marked as is cut first (in English at 360 the title used to be left with three letters), and the days are never cut.
+// web#377, web#379: the title and what it was marked share the row. When both are long each has half of it; what one
+// does not need of its half goes to the other, so nothing is cut while there is room. The days are never cut.
+// (Before web#377 what it was marked took the width it wanted and the title kept four letters' worth.)
 for (const lang of ["zh", "en"] as const) {
   for (const width of [360, 390]) {
-    test(`${lang} at ${width}: a line under "handled" keeps half of its width for the title, and the mark is what is cut`, async ({ page, request }) => {
+    test(`${lang} ${width}: under the line a long title keeps half of its row, and what it was marked is cut first`, async ({ page, request }) => {
+      test.skip(wide(page), "a phone's width");
       await page.setViewportSize({ width, height: 780 });
-      const long = (id: string, title: string, more: Record<string, unknown>): Seed => ({ id, title, url: `https://long.example/${id}`, age_ms: 2 * H, analysis: A("worth_deep_dive"), ...more });
-      await open(page, request, [five[0], long("h_q", "把评审意见写成可以执行的句子，一条意见三句话", { queued: true, expiry_days: 2 }), long("h_k", "A short history of keyboard layouts and why QWERTY stayed", { queued: true, expiry_days: 2 }), long("h_n", "某数据库发布了新的小版本，没有要跟进的地方", { signal: "not_interested" })], lang);
+      const long = lang === "zh" ? "一条标题很长很长的、在窄屏上一定放不下一整行的存下来的文章" : "A saved article whose title is far too long to stand whole on one line of a narrow phone";
+      const few = (id: string, title: string): Seed => ({ id, title, url: `https://days.example/${id}`, age_ms: 2 * H, analysis: A("worth_deep_dive"), queued: true, expiry_days: 2 });
+      await open(page, request, [five[0], few("h_long", long), few("h_short", lang === "zh" ? "短的" : "Short"), { ...five[4], title: long }], lang);
       await line(page).click();
-      for (const id of ["h_q", "h_k", "h_n"]) {
-        const row = fold(page).locator(`li[data-item="${id}"]`);
-        const whole = (await row.locator(".tdone").boundingBox())!;
-        const title = (await row.locator(".tdone-title").boundingBox())!;
-        expect(title.width, id).toBeGreaterThanOrEqual(whole.width / 2);
-        // Nothing reaches past the line, and the line is one line high.
-        const note = (await row.locator(".tdone-note").boundingBox())!;
-        expect(note.x + note.width, id).toBeLessThanOrEqual(whole.x + whole.width);
-        expect(note.x, id).toBeGreaterThanOrEqual(title.x + title.width);
-      }
-      // The days are whole. In English the line is too short for all of it, and what the item was marked as is the
-      // part that ends in "…" (in Chinese it depends on the machine's font whether anything has to be cut at all).
-      for (const id of ["h_q", "h_k"]) {
-        const row = fold(page).locator(`li[data-item="${id}"]`);
-        expect(await row.getByTestId("left").evaluate((el) => el.scrollWidth <= el.clientWidth), id).toBe(true);
-        if (lang === "en") expect(await row.getByTestId("mark").evaluate((el) => el.scrollWidth > el.clientWidth), id).toBe(true);
-      }
-      const rows = await lines(page).evaluateAll((all) => all.map((r) => r.getBoundingClientRect().height));
-      expect(new Set(rows).size).toBe(1);
+      const measure = (id: string) =>
+        fold(page)
+          .locator(`li[data-item="${id}"]`)
+          .evaluate((li) => {
+            const box = (sel: string) => li.querySelector(sel)!.getBoundingClientRect();
+            const cut = (sel: string) => ((el) => el.scrollWidth > el.clientWidth)(li.querySelector(sel)!);
+            const [row, title, note, mark] = [li.getBoundingClientRect(), box(".tdone-title"), box(".tdone-note"), box(".tdone-mark")];
+            const days = li.querySelector('[data-testid="left"]');
+            return { row: row.width, title: title.width, titleCut: cut(".tdone-title"), note: note.width, mark: mark.width, markCut: cut(".tdone-mark"), between: note.left - title.right, end: row.right - note.right, daysCut: days ? days.scrollWidth > days.clientWidth : null, height: row.height };
+          });
+      // A long title, in the queue with two days left (the longest words there are at the right).
+      const a = await measure("h_long");
+      console.log(`[web#377] ${lang} ${width}: row ${a.row}, title ${a.title}, what it was marked ${a.mark}${a.markCut ? " (cut)" : ""}, with the days ${a.note}`);
+      expect(a.titleCut).toBe(true);
+      expect(a.title).toBeGreaterThanOrEqual(a.row / 2 - 0.5);
+      expect(a.daysCut).toBe(false);
+      expect(a.between).toBeGreaterThanOrEqual(-0.5);
+      expect(a.end).toBeGreaterThanOrEqual(0);
+      // Nothing that fits is cut: what was marked is only cut once the title has its half and no more.
+      if (a.markCut) expect(a.title).toBeLessThanOrEqual(a.row / 2 + 0.5);
+      else expect(a.title).toBeGreaterThanOrEqual(a.row - a.note - 0.5);
+      if (lang === "en") expect(a.markCut).toBe(true);
+      // A short title is whole, and what it was marked has the rest of the row.
+      const b = await measure("h_short");
+      expect(b.titleCut).toBe(false);
+      expect(b.daysCut).toBe(false);
+      expect(b.note).toBeGreaterThan(a.note);
+      if (b.markCut) expect(b.title + b.note).toBeGreaterThanOrEqual(b.row - 8.5);
+      // A long title with short words at the right: the title has what they leave.
+      const c = await measure("h_e");
+      expect(c.markCut).toBe(false);
+      expect(c.title).toBeGreaterThan(a.title);
+      expect(c.title + c.note).toBeGreaterThanOrEqual(c.row - 8.5);
+      expect(new Set([a.height, b.height, c.height]).size).toBe(1);
     });
   }
 }
