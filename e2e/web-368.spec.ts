@@ -455,11 +455,12 @@ for (const lang of ["zh", "en"] as const) {
         expect(note.x + note.width, id).toBeLessThanOrEqual(whole.x + whole.width);
         expect(note.x, id).toBeGreaterThanOrEqual(title.x + title.width);
       }
-      // The days are whole; with them, what it was marked as is the part that ends in "…".
+      // The days are whole. In English the line is too short for all of it, and what the item was marked as is the
+      // part that ends in "…" (in Chinese it depends on the machine's font whether anything has to be cut at all).
       for (const id of ["h_q", "h_k"]) {
         const row = fold(page).locator(`li[data-item="${id}"]`);
         expect(await row.getByTestId("left").evaluate((el) => el.scrollWidth <= el.clientWidth), id).toBe(true);
-        expect(await row.getByTestId("mark").evaluate((el) => el.scrollWidth > el.clientWidth), id).toBe(true);
+        if (lang === "en") expect(await row.getByTestId("mark").evaluate((el) => el.scrollWidth > el.clientWidth), id).toBe(true);
       }
       const rows = await lines(page).evaluateAll((all) => all.map((r) => r.getBoundingClientRect().height));
       expect(new Set(rows).size).toBe(1);
