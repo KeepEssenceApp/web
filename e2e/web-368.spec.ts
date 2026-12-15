@@ -474,7 +474,9 @@ for (const lang of ["zh", "en"] as const) {
       const b = await measure("h_short");
       expect(b.titleCut).toBe(false);
       expect(b.daysCut).toBe(false);
-      expect(b.note).toBeGreaterThan(a.note);
+      // (Where the font lets the long title's row hold all of what it was marked, there is nothing more to give.)
+      if (a.markCut) expect(b.note).toBeGreaterThan(a.note);
+      else expect(b.markCut).toBe(false);
       if (b.markCut) expect(b.title + b.note).toBeGreaterThanOrEqual(b.row - 8.5);
       // A long title with short words at the right: the title has what they leave.
       const c = await measure("h_e");
