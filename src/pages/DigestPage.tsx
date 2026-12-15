@@ -9,6 +9,7 @@ import { inDigest } from "../destination";
 import { ago, dayName, shared, t } from "../i18n";
 import { useDigestWriter } from "../components/TodayLine";
 import { asks } from "../digest-desk";
+import { DigestByline } from "../components/Panels";
 import { useBusy, useLoad } from "../lib";
 import { canManage, digestUnread, meta, refresh, session } from "../session";
 import { useDestinations, useShown } from "../shown";
@@ -27,7 +28,8 @@ function WorthCard({ w, act, beside, selected }: { w: DigestWorth; act: ItemActi
   const card = (
     <article class="card worth" data-item={w.item_id} {...opens(beside && !gone ? href : null, selected)}>
       {w.title && <h3>{gone ? w.title : <a class="title-clip" href={href} title={w.title}>{w.title}</a>}</h3>}
-      <p class="summary">{w.line}</p>
+      {/* A short version's line is the analysis's key fact, and that can be empty: then the title alone, no empty line (spec#62). */}
+      {(w.line ?? "").trim() && <p class="summary">{w.line}</p>}
       <p class="quiet small">
         {shared(rules?.verdicts[w.verdict ?? "worth_deep_dive"])}
         {/* The card has the digest's line about the item, not the item's analysis: that it could not be read is said here. */}
@@ -257,7 +259,7 @@ function DayDigest({ day, selected, embedded = false, status, paged }: DigestPro
               {/* What the second number of the line above leaves out: an item added to the deep-dive queue, whose deep read may not be done (QA #127). */}
               <p class="quiet small" data-testid="digest-count-note">{t("digest.count_note")}</p>
             </details>
-            <p class="quiet small">{t("digest.signed", { name: d.assistant.name })}</p>
+            <DigestByline d={d} />
           </header>
 
           <section data-part="summary">

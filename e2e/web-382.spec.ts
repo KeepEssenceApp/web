@@ -17,9 +17,17 @@ const rows = (page: Page) => page.getByTestId("digest-rows");
 const openRow = (page: Page) => rows(page).locator('a.drow[aria-current="true"]');
 const beside = (page: Page) => page.getByTestId("digest-beside");
 
-async function start(page: Page, request: APIRequestContext, opts: { short: boolean; lang?: "zh" | "en"; path?: string }) {
+const LABEL = { zh: "简版", en: "Short version" };
+const byline = (page: Page) => page.getByTestId("digest-byline");
+/** How a small line is drawn: its colour, its size, its weight, and whether anything but letters is in it. */
+const drawn = (el: Element) => {
+  const s = getComputedStyle(el);
+  return { color: s.color, size: s.fontSize, weight: s.fontWeight, style: s.fontStyle, background: s.backgroundColor, marks: el.querySelectorAll("svg, img, .dot, [class*=icon]").length, before: getComputedStyle(el, "::before").content };
+};
+
+async function start(page: Page, request: APIRequestContext, opts: { short: boolean; lang?: "zh" | "en"; path?: string; noFact?: boolean; unmarked?: boolean }) {
   await reset(request);
-  if (opts.short) expect((await request.post("/__test/digest-short", { data: { lang: opts.lang ?? "zh" } })).ok()).toBe(true);
+  if (opts.short) expect((await request.post("/__test/digest-short", { data: { lang: opts.lang ?? "zh", no_fact: !!opts.noFact, unmarked: !!opts.unmarked } })).ok()).toBe(true);
   if (opts.lang === "en") await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
   await signIn(page, opts.path ?? "/digest");
 }
@@ -31,6 +39,9 @@ test.describe("a phone", () => {
     test(`no question (${lang}): three parts, no heading left hanging, every line there, "Read. Good night" works`, async ({ page, request }) => {
       await start(page, request, { short: true, lang });
       await expect(page.locator(".digest-summary")).toHaveText(SENTENCE[lang]);
+      // No assistant wrote it: the line that names one says "Short version" and nothing else.
+      await expect(byline(page)).toHaveText(LABEL[lang]);
+      await expect(page.locator("main")).not.toContainText(lang === "zh" ? "汇总" : "Daily digest by");
       expect(await page.locator("[data-part]").evaluateAll((els) => els.map((e) => e.getAttribute("data-part")))).toEqual(["summary", "worth", "rest"]);
       await expect(page.locator(".digest-question")).toHaveCount(0);
       // No heading says it (the core's sentence, in the summary, is the one place that names it).
@@ -48,8 +59,52 @@ test.describe("a phone", () => {
     });
   }
 
+  test('"Short version" is drawn as the line that names an assistant is: the same small grey, no colour of warning, no mark', async ({ page, request }) => {
+    await start(page, request, { short: false });
+    await expect(byline(page)).toHaveText(/ 汇总$/);
+    const usual = await byline(page).evaluate(drawn);
+    await start(page, request, { short: true });
+    await expect(byline(page)).toHaveText(LABEL.zh);
+    expect(await byline(page).evaluate(drawn)).toEqual(usual);
+    expect(usual.marks).toBe(0);
+    await expect(byline(page)).not.toContainText(/[!！⚠]/);
+  });
+
+  test("an item with no key fact: its card has the title alone, no empty line and no word in its place; the others have their key fact, and none is missing", async ({ page, request }) => {
+    await start(page, request, { short: true, noFact: true });
+    const digest = (await (await page.request.get("/v1/digests/latest", { headers: { authorization: `Bearer ${await page.evaluate(() => localStorage.getItem("ke.credential"))}` } })).json()) as { short: boolean; worth: { item_id: string; title: string; line: string }[]; rest: unknown[]; counts: { saved: number } };
+    expect(digest.short).toBe(true);
+    expect(digest.worth.length).toBeGreaterThan(1);
+    expect(digest.worth[0].line).toBe("");
+    expect(digest.worth.length + digest.rest.length).toBe(digest.counts.saved);
+    // The heading's number is the number of lines on the page.
+    await expect(page.getByTestId("digest-header")).toContainText(String(digest.worth.length + digest.rest.length));
+    await expect(page.locator('[data-part="rest"] .rest-line')).toHaveCount(digest.rest.length);
+    const cards = page.locator('[data-part="worth"] .card');
+    await expect(cards).toHaveCount(digest.worth.length);
+    const bare = page.locator(`[data-part="worth"] .card[data-item="${digest.worth[0].item_id}"]`);
+    await expect(bare.locator("h3")).toHaveText(digest.worth[0].title);
+    await expect(bare.locator(".summary")).toHaveCount(0);
+    // Nothing empty is left standing in the card: every paragraph in it has words.
+    expect(await bare.locator("p").evaluateAll((ps) => ps.filter((p) => !(p.textContent ?? "").trim()).length)).toBe(0);
+    // The card is shorter than one with a line by about that line: no room is kept for it.
+    const full = page.locator(`[data-part="worth"] .card[data-item="${digest.worth[1].item_id}"]`);
+    await expect(full.locator(".summary")).toHaveText(digest.worth[1].line);
+    const gap = await bare.locator("h3").evaluate((h) => Math.round(h.nextElementSibling!.getBoundingClientRect().top - h.getBoundingClientRect().bottom));
+    const gapFull = await full.locator("h3").evaluate((h) => Math.round(h.nextElementSibling!.getBoundingClientRect().top - h.getBoundingClientRect().bottom));
+    expect(gap).toBe(gapFull);
+  });
+
+  test("a digest that only has no question and is not marked still names its assistant", async ({ page, request }) => {
+    await start(page, request, { short: true, unmarked: true });
+    await expect(page.locator(".digest-question")).toHaveCount(0);
+    await expect(byline(page)).toHaveText(/ 汇总$/);
+    await expect(byline(page)).not.toHaveAttribute("data-short", "true");
+  });
+
   test("a digest with a question is as it was: four parts, the question last", async ({ page, request }) => {
     await start(page, request, { short: false });
+    await expect(byline(page)).toHaveText(/ 汇总$/);
     expect(await page.locator("[data-part]").evaluateAll((els) => els.map((e) => e.getAttribute("data-part")))).toEqual(["summary", "worth", "rest", "question"]);
     await expect(page.locator('[data-part="question"] .label')).toHaveText("睡前一问");
     await expect(page.locator(".digest-question")).not.toBeEmpty();
@@ -71,6 +126,12 @@ test.describe("a desktop", () => {
       await expect(rows(page).locator("a.drow").last()).toHaveAttribute("data-item", /.+/);
       await expect(beside(page).getByTestId("beside-summary")).toHaveText(SENTENCE[lang]);
       await expect(beside(page).locator("[data-part]")).toHaveCount(1);
+      // "Short version" stands where the assistant is named, beside the rows and nowhere else: the rows, the month
+      // over them and the list of days do not tell this digest apart.
+      await expect(byline(page)).toHaveText(LABEL[lang]);
+      await expect(page.getByText(LABEL[lang], { exact: false })).toHaveCount(1);
+      await expect(page.getByTestId("split-list")).not.toContainText(LABEL[lang]);
+      await expect(beside(page)).not.toContainText(lang === "zh" ? "汇总" : "Daily digest by");
       await expect(page.locator(".label, .drow-title").filter({ hasText: HEADING[lang] })).toHaveCount(0);
       await expect(page.getByTestId("split-list")).not.toContainText(WHY);
       await expect(beside(page)).not.toContainText(WHY);
@@ -91,6 +152,30 @@ test.describe("a desktop", () => {
     expect(await here(page)).toBe("/digest");
     await expect(openRow(page)).toHaveAttribute("data-row", "summary");
     await expect(beside(page).locator('[data-part="question"]')).toHaveCount(0);
+  });
+
+  test("an item with no key fact: its row is there as any other, and over the item nothing is quoted from the digest; an item with one has it", async ({ page, request }) => {
+    await start(page, request, { short: true, noFact: true });
+    const digest = (await (await page.request.get("/v1/digests/latest", { headers: { authorization: `Bearer ${await page.evaluate(() => localStorage.getItem("ke.credential"))}` } })).json()) as { worth: { item_id: string; title: string; line: string }[]; rest: unknown[] };
+    expect(digest.worth[0].line).toBe("");
+    await expect(rows(page).locator("a.drow[data-item]")).toHaveCount(digest.worth.length + digest.rest.length);
+    const bare = rows(page).locator(`a.drow[data-item="${digest.worth[0].item_id}"]`);
+    await expect(bare.locator(".drow-title")).toHaveText(digest.worth[0].title);
+    await bare.click();
+    await expect(page.locator(`[data-open-item="${digest.worth[0].item_id}"]`)).toBeVisible();
+    await expect(page.getByTestId("digest-said")).toHaveCount(0);
+    await rows(page).locator(`a.drow[data-item="${digest.worth[1].item_id}"]`).click();
+    await expect(page.locator(`[data-open-item="${digest.worth[1].item_id}"]`)).toBeVisible();
+    await expect(page.getByTestId("digest-said").locator("p")).toHaveText(digest.worth[1].line);
+  });
+
+  test('"Short version" beside the rows is drawn as the line that names an assistant is', async ({ page, request }) => {
+    await start(page, request, { short: false });
+    await expect(byline(page)).toHaveText(/ 汇总$/);
+    const usual = await byline(page).evaluate(drawn);
+    await start(page, request, { short: true });
+    await expect(byline(page)).toHaveText(LABEL.zh);
+    expect(await byline(page).evaluate(drawn)).toEqual(usual);
   });
 
   test("no question: an address that names the question shows the summary, and the summary's row is the open one", async ({ page, request }) => {

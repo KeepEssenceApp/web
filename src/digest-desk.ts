@@ -102,6 +102,18 @@ export function rowHref(base: string, row: Picked, named = false): string {
  */
 export const asks = (d: Pick<Digest, "question">) => (d.question ?? "").trim() !== "";
 
+/**
+ * Who the small line under a digest's heading names, on the digest's own page only. A short version (`short`,
+ * spec#62) was written by no assistant: the line then says "Short version" in the place of the assistant's name, in
+ * the same small grey. A digest that names no assistant and is not marked has no such line: half a sentence is not
+ * shown.
+ */
+export function bylineOf(d: Pick<Digest, "short" | "assistant">): { short: true } | { short: false; name: string } | null {
+  if (d.short === true) return { short: true };
+  const name = (d.assistant?.name ?? "").trim();
+  return name ? { short: false, name } : null;
+}
+
 /** The rows of a day's digest that can be opened, in the order they stand: the summary, what is worth a deep dive, the rest, the question when there is one. An item that was deleted has a line and opens nothing. */
 export function rowsOf(d: Pick<Digest, "worth" | "rest" | "question">): Picked[] {
   const item = (x: { item_id: string; available?: boolean }): Picked[] => (x.available === false ? [] : [{ part: "item", id: x.item_id }]);

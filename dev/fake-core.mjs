@@ -66,6 +66,10 @@ const SHARED_RULES = {
     skippable: { zh: "可以略过", en: "Skippable" },
   },
   content_unavailable: { zh: "没取到内容", en: "Content could not be fetched" },
+  digest_short: {
+    summary: { zh: "这一份没能写出总结和睡前一问。条目都在下面，一条没少。", en: "The summary and the question to sleep on couldn't be written for this one. Every item is still listed below." },
+    label: { zh: "简版", en: "Short version" },
+  },
   video: {
     reading: { zh: "正在读视频里的话，读好了会接着解读。", en: "Reading what is said in the video. The analysis follows when it is done." },
     no_speech: { zh: "视频里没有识别出话语。", en: "No speech was recognized in the video." },
@@ -351,10 +355,10 @@ function digestOut(d) {
   for (const id of d.item_ids) {
     const it = S.items.get(id), q = inQueue(id);
     if (!it) { rest.push({ item_id: id, title: d.gone?.[id] ?? "", signal: null, in_queue: false, available: false, can_restore: false }); continue; }
-    if (it.analysis?.verdict === "worth_deep_dive" && !it.signal && !q) worth.push({ item_id: id, title: it.title, line: it.line ?? it.analysis.summary, verdict: "worth_deep_dive", available: true, in_queue: false, ...unreadableField(it) });
+    if (it.analysis?.verdict === "worth_deep_dive" && !it.signal && !q) worth.push({ item_id: id, title: it.title, line: d.short ? (it.analysis.key_fact ?? "") : (it.line ?? it.analysis.summary), verdict: "worth_deep_dive", available: true, in_queue: false, ...unreadableField(it) });
     else rest.push({ item_id: id, title: it.title, signal: it.signal, in_queue: q, available: true, can_restore: !!it.signal || q, ...unreadableField(it) });
   }
-  return { day: d.day, read: d.read, counts: { saved: d.saved, worth: worth.length }, summary: d.summary, worth, rest, question: d.question, assistant: d.assistant,
+  return { day: d.day, read: d.read, short: !!d.short, counts: { saved: d.saved, worth: worth.length }, summary: d.summary, worth, rest, question: d.question, assistant: d.assistant,
     previous_day: i > 0 ? days[i - 1] : null, next_day: i < days.length - 1 ? days[i + 1] : null };
 }
 function queueOut(e) {
@@ -1159,12 +1163,21 @@ on("POST", "/__test/digest-today", null, () => {
 });
 // The digest the core writes by itself when the assistant's could not be had (core#181, web#382): the one of `n` days
 // ago (1 when left out) gets the core's one sentence for a summary, in Chinese or in English (`lang: "en"`), and no
-// question. Its lines stay as they were.
+// question. It is marked (`short: true`, spec#62), names no assistant (`id` and `name` are ""), and the line of each
+// item worth a deep dive is its analysis's key fact. `no_fact`: the first of those items has no key fact, so its line
+// is "". `unmarked: true` leaves the mark and the assistant as they were (a digest that only has no question).
 on("POST", "/__test/digest-short", null, (c) => {
   const d = S.digests.get(dayN(Number(c.body?.n ?? 1)));
   need(d);
-  d.summary = c.body?.lang === "en" ? "The summary and the question to sleep on couldn't be written for this one. Every item is still listed below." : "这一份没能写出总结和睡前一问。条目都在下面，一条没少。";
+  d.summary = SHARED_RULES.digest_short.summary[c.body?.lang === "en" ? "en" : "zh"];
   d.question = "";
+  // A short version counts what it lists: the number of the heading is the number of its lines (spec#62).
+  if (!c.body?.unmarked) { d.short = true; d.assistant = { id: "", name: "" }; d.saved = d.item_ids.length; }
+  if (c.body?.no_fact) {
+    const first = d.item_ids.map((id) => S.items.get(id)).find((it) => it?.analysis?.verdict === "worth_deep_dive" && !it.signal && !inQueue(it.id));
+    need(first);
+    first.analysis.key_fact = "";
+  }
   return [200, { ok: true, day: d.day }];
 });
 // A long history of daily digests (#114): the account's digests are replaced by `total` of them, one a day, yesterday back
