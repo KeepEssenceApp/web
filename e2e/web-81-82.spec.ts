@@ -63,11 +63,18 @@ async function dialogHint(page: Page, dive: string) {
   await actionBar(page).locator(".actions").getByRole("button", { name: dive, exact: true }).click();
   return page.getByRole("dialog").getByTestId("queue-hint");
 }
-/** The item's card in Today's one list (web#245). Nothing is folded away any more, so every sample is on the page. */
+/**
+ * The item's row in Today (web#245). Since web#368 it is a card only while it is not dealt with; one that is marked or
+ * in the deep-dive queue is a line under "handled" (the fold is open unless it was pressed shut), still on the page.
+ */
 const card = (page: Page, id: string) => page.locator(`.page.today li.today-row[data-item="${id}"]`);
-/** The words of the card's mark, and what stands beside it: the days left when they are few, else the site. The samples are text and have no site. */
+/**
+ * The words of the row's mark, and what stands beside it: on a card the days left when they are few, else the site
+ * (`.tcard-where`; the samples are text and have no site); on a line under "handled", which has no such place, the days
+ * after the mark when they are few (`left`, web#369). Both are asked for, so "nothing beside it" can be untrue of either.
+ */
 const markOf = (page: Page, id: string) => card(page, id).getByTestId("mark");
-const beside = (page: Page, id: string) => card(page, id).locator(".tcard-where");
+const beside = (page: Page, id: string) => card(page, id).locator('.tcard-where, [data-testid="left"]');
 async function today(page: Page) {
   await page.goto("/");
   await page.locator(".page.today li.today-row").first().waitFor();
@@ -198,10 +205,12 @@ for (const [lang, w] of [["zh", ZH], ["en", EN]] as const) {
       expect(await listed(page, request, five)).toMatchObject({ days_left: 5, in_queue: false });
 
       await today(page);
-      // One day left and in the queue: since web#368 it is a line under "handled", which has the title and how it was
-      // marked and no place for days. The days are on the item's page (below), in the queue as well.
-      await expect(beside(page, one)).toHaveCount(0);
+      // One day left and in the queue: since web#368 it is a line under "handled", which has the title, how it was
+      // marked and, with fewer than three days left, the days after that (web#369: " · 还剩 1 天"). Three days left
+      // and in the queue: the same line without days.
       await expect(markOf(page, one)).toHaveText(w.markedQueue);
+      await expect(card(page, one).getByTestId("left")).toHaveText(`· ${w.left(1)}`);
+      await expect(card(page, three).getByTestId("left")).toHaveCount(0);
       // Three days and more: the card says nothing about days (web#245: only fewer than three are said on the list).
       for (const id of [three, five]) {
         await expect(beside(page, id)).toHaveCount(0);

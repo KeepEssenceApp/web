@@ -136,6 +136,8 @@ jobs:
       # the block that says the day is done (where the cards were on a phone, in the middle of the column beside the
       # list from 1024 px), the line under the title that does not say "a digest is unread" a second time beside that
       # block's button, and the days an item in the deep-dive queue has left when they are few.
+      # And the head's "n left" (web#374): one fewer the moment a card is marked and one more the moment the mark is
+      # taken back, while the card stays; at none it says nothing and keeps its place, so the card does not move up.
       - name: Today's handled line and the day that is done
         run: npx playwright test e2e/web-368.spec.ts
       - name: install pages in a browser
