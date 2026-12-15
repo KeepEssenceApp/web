@@ -19,7 +19,7 @@ import { partOf, usePart, wantedPart } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
 import { closeSheet, enterCalendar, openSheet, useLeftAsItWas } from "../today-back";
 import { todayGroups } from "../today-groups";
-import { caughtUpOf, dayDone, foldsAtOnce, handledOpen, handledShownOpen, keepHandledOpen, todayParts } from "../today-handled";
+import { caughtUpOf, dayDone, foldsAtOnce, handledOpen, handledShownOpen, keepHandledOpen, leftOf, todayParts } from "../today-handled";
 import { isHandledMark, labelOf, markOf, todayList, untitledKey, withPending } from "../today-list";
 import { siftToday, type CardWords } from "../today-search";
 import { canManage, meta, refresh, undone } from "../session";
@@ -102,6 +102,9 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
   // From 1024 px the last card does not stay: the column beside the list says the day is done at once, and so does this one.
   const staying = foldsAtOnce(list, stays, wideNow) ? null : stays;
   const { open: cards, done } = useMemo(() => todayParts(list, staying), [list, staying]);
+  // How many are left to deal with, as the head says it (web#374): the card that stays for its sentence is not one of
+  // them. The number goes down the moment the mark is made and up again the moment it is taken back.
+  const left = useMemo(() => leftOf(cards), [cards]);
   // Every item of today was dealt with. The column beside the list is told what the day counts (it says so there).
   const allDone = list.length > 0 && cards.length === 0;
   useLayoutEffect(() => {
@@ -325,12 +328,16 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
             <>
               {/* While words sift the list, the line says how many they leave, out of how many; otherwise how many are
                   left to deal with. */}
-              <h2 class="label tlist-head" data-testid="today-list-head" aria-live={sifting ? "polite" : undefined}>
+              <h2 class="label tlist-head" data-testid="today-list-head" aria-live={sifting ? "polite" : undefined} aria-hidden={!sifting && left === 0 ? "true" : undefined}>
                 {sifting ? (
                   t("today.search.found", { n: shown.length, total: list.length })
+                ) : left === 0 ? (
+                  // The last one was marked a moment ago and its card stays for its sentence (web#374): the line says
+                  // nothing, not "0 left", and keeps its height, so the card under it does not move up.
+                  <span>{"\u00a0"}</span>
                 ) : (
                   // One sentence, laid out as its two halves: the order at the left, how many at the right.
-                  t("today.list_n", { n: cards.length })
+                  t("today.list_n", { n: left })
                     .split(" · ")
                     .flatMap((part, n) => [n > 0 && <span class="tlist-dot"> · </span>, <span>{part}</span>])
                 )}

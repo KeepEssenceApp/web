@@ -24,6 +24,13 @@ export function todayParts<T extends Row>(list: readonly T[], staying: string | 
   return { open, done };
 }
 
+/**
+ * How many are left to deal with, as the line above the cards says it (web#374): the cards, without the one that was
+ * marked a moment ago and stays in its place for its sentence. So the number is one fewer the moment a card is marked,
+ * and one more the moment the mark is taken back, while the card itself does not move. At none the line says nothing.
+ */
+export const leftOf = (cards: readonly Row[]) => cards.filter((i) => !isHandled(i)).length;
+
 /** What the sentence of a day that is done counts: how many are on today's list, and how many of them the deep-dive queue holds. */
 export function caughtUpOf(list: readonly Pick<Item, "in_queue">[]): { n: number; d: number } {
   return { n: list.length, d: list.filter((i) => i.in_queue).length };

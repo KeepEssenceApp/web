@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
-import { caughtUpKey, caughtUpOf, foldsAtOnce, handledShownOpen, isHandled, todayParts } from "../src/today-handled";
+import { caughtUpKey, caughtUpOf, foldsAtOnce, handledShownOpen, isHandled, leftOf, todayParts } from "../src/today-handled";
 import type { Analysis, Item } from "../src/types";
 
 const analysis: Analysis = { unavailable: false, summary: "一句概述。", verdict: "good_to_know", assistant: { id: "a", name: "A" } };
@@ -33,6 +33,17 @@ describe("the two parts", () => {
     const { open, done } = todayParts(list);
     expect(open.map((i) => i.id)).toEqual(["a", "c"]);
     expect(done.map((i) => i.id)).toEqual(["b", "d", "e"]);
+  });
+
+  it("the head counts what is left without the card that stays (web#374): one fewer at the mark, none when it was the last", () => {
+    expect(leftOf(todayParts(list).open)).toBe(2);
+    expect(leftOf(todayParts(list, "d").open)).toBe(2);
+    expect(todayParts(list, "d").open).toHaveLength(3);
+    const last = [item("a", { signal: "seen" }), item("b", { in_queue: true })];
+    expect(todayParts(last, "a").open).toHaveLength(1);
+    expect(leftOf(todayParts(last, "a").open)).toBe(0);
+    // Taken back: it is not dealt with, and is counted again.
+    expect(leftOf(todayParts([item("a"), item("b", { in_queue: true })], "a").open)).toBe(1);
   });
 
   it("the item marked a moment ago stays among the cards, where it was", () => {

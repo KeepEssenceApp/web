@@ -10,6 +10,8 @@
 // - from 1024 px the block is in the column beside the list, in its middle both ways, in place of that column's one
 //   small sentence; the list's column has the line right under the title, open unless it was pressed shut;
 // - an item in the deep-dive queue with fewer than three days left says so after what it was marked (" · 还剩 2 天").
+// web#374: the head ("还有 n 条") counts what is left the moment a card is marked and again the moment the mark is
+// taken back, while the card stays for its sentence; at none it says nothing and keeps its place.
 // Synthetic data only: the fake core's `/__test/today-items` makes the list.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { FAKE, reset, signIn, wide } from "./helpers";
@@ -201,7 +203,9 @@ test("a card marked stays where it was while its sentence stands, and goes under
   await expect(page.locator('ul.today-list > li[data-item="h_b"]')).toHaveAttribute("data-mark", "seen");
   expect(await cardIds(page)).toEqual(["h_a", "h_b", "h_n"]);
   await expect(line(page)).toHaveText(`${WORDS.zh.line(3)}›`);
-  // The sentence goes by itself (eight seconds): only then the card is under the line, and the head counts one fewer.
+  // The head counts one fewer already (web#374).
+  await expect(head(page)).toHaveText(WORDS.zh.head(2));
+  // The sentence goes by itself (eight seconds): only then the card is under the line; the head says the same.
   await expect(said(page)).toHaveCount(0, { timeout: 15000 });
   await expect(cards(page)).toHaveCount(2);
   expect(await cardIds(page)).toEqual(["h_a", "h_n"]);
@@ -244,6 +248,57 @@ test("the last card marked: a phone says the day is done only once its sentence 
   await expect(page.getByTestId("today-caught-up-sum")).toHaveText(WORDS.zh.sum(4, 1));
   await expect(line(page)).toHaveText(`${WORDS.zh.line(4)}›`);
 });
+
+// web#374: the head counts what is left the moment a card is marked, not when its sentence has gone.
+for (const lang of ["zh", "en"] as const) {
+  const W = WORDS[lang];
+
+  test(`${lang}: two left and one marked: the head says one left while the sentence still stands, and two again once it is taken back`, async ({ page, request }) => {
+    await open(page, request, five, lang);
+    await expect(head(page)).toHaveText(W.head(2));
+    const top = (await page.locator('ul.today-list > li[data-item="h_a"]').boundingBox())!.y;
+    await markSeen(page, "h_a");
+    await expect(head(page)).toHaveText(W.head(1));
+    // The sentence is still there, and so is the card, where it was.
+    await expect(said(page)).toContainText(W.seen);
+    expect(await cardIds(page)).toEqual(["h_a", "h_b"]);
+    expect(Math.abs((await page.locator('ul.today-list > li[data-item="h_a"]').boundingBox())!.y - top)).toBeLessThanOrEqual(1);
+    await expect(line(page)).toHaveText(`${W.line(3)}›`);
+    await said(page).getByRole("button", { name: W.restore }).click();
+    await expect(head(page)).toHaveText(W.head(2));
+    expect(await cardIds(page)).toEqual(["h_a", "h_b"]);
+  });
+
+  test(`${lang}: the last one marked: while the sentence stands the page says neither "1 left" nor "0 left", and the card has not moved`, async ({ page, request }) => {
+    await open(page, request, [five[0], ...five.slice(2)], lang);
+    await expect(head(page)).toHaveText(W.head(1));
+    const count = (n: number) => W.head(n).split(" · ")[1];
+    const row = page.locator('ul.today-list > li[data-item="h_a"]');
+    const top = (await row.boundingBox())!.y;
+    await markSeen(page, "h_a");
+    await expect(said(page)).toContainText(W.seen);
+    await expect(page.getByText(count(1))).toHaveCount(0);
+    await expect(page.getByText(count(0))).toHaveCount(0);
+    if (wide(page)) {
+      // From 1024 px the last card does not stay (web#368): it is under the line at once and both columns say the day
+      // is done, so no head is left to count anything.
+      await expect(cards(page)).toHaveCount(0);
+      await expect(head(page)).toHaveCount(0);
+      await expect(caught(page)).toBeVisible();
+    } else {
+      // A phone: the card stays under a head that says nothing and is as high as before.
+      await expect(row).toHaveAttribute("data-mark", "seen");
+      await expect(head(page)).toHaveText("");
+      expect((await head(page).boundingBox())!.height).toBeGreaterThan(0);
+      expect(Math.abs((await row.boundingBox())!.y - top)).toBeLessThanOrEqual(1);
+      await expect(caught(page)).toHaveCount(0);
+    }
+    // Still no number once the sentence has gone: the block that says the day is done.
+    await expect(said(page)).toHaveCount(0, { timeout: 15000 });
+    await expect(caught(page).locator("h2")).toHaveText(W.title);
+    await expect(page.getByText(count(0))).toHaveCount(0);
+  });
+}
 
 test("no daily digest is unread: no button under the sentence", async ({ page, request }) => {
   await open(page, request, allDone(1));
