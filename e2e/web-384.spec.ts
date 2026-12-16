@@ -197,8 +197,10 @@ test("a card gives to 0.97 under a press and the “+” to 0.95, and each sprin
   await expect(rows(page)).toHaveCount(10);
   for (const [selector, to] of [["ul.today-list > li.today-row a.tcard", "0.97"], ['[data-testid="dock-plus"]', "0.95"]] as const) {
     const el = page.locator(selector).first();
-    expect(await el.evaluate((e) => `${getComputedStyle(e).transitionProperty} ${getComputedStyle(e).transitionDuration}`)).toBe("scale 0.16s");
-    expect(await el.evaluate((e) => getComputedStyle(e).transitionTimingFunction)).toBe(await token(page, "--ke-ease-spring"));
+    // The "+" also comes back from under a phone's bottom card, evenly, in 180ms (internal-qa#209, below): its give is the first of the two.
+    const plus = to === "0.95";
+    expect(await el.evaluate((e) => `${getComputedStyle(e).transitionProperty} ${getComputedStyle(e).transitionDuration}`)).toBe(plus ? "scale, opacity 0.16s, 0.18s" : "scale 0.16s");
+    expect(await el.evaluate((e) => getComputedStyle(e).transitionTimingFunction)).toBe(`${await token(page, "--ke-ease-spring")}${plus ? ", linear" : ""}`);
     const b = (await el.boundingBox())!;
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     await page.mouse.down();
@@ -848,4 +850,196 @@ test("761 to 1023 px: an item slides in from the right in 260ms and a copy slide
   await page.keyboard.press("Escape");
   expect(await page.locator(".slide-scrim").count()).toBe(0);
   await expect.poll(() => copies(page)).toEqual([{ how: "layer", moves: ["ke-fade-out 0.12s linear"] }]);
+});
+
+// internal-qa#210, internal-qa#209: two things seen on a Galaxy S23 on the live v1.60.0.
+
+type Look = { t: number; begun: number; drawn: number };
+/**
+ * From here on, where the row of `id` is, twice each frame: as the frame begins (before the page is laid out for it:
+ * what a look from the page finds) and once it is drawn. `stopLooks` reads them.
+ */
+const watchRow = (page: Page, id: string) =>
+  page.evaluate((item) => {
+    const w = window as unknown as { looks210: Look[]; looking210: boolean };
+    const seen: Look[] = (w.looks210 = []);
+    w.looking210 = true;
+    const top = () => document.querySelector(`li.today-row[data-item="${item}"]`)!.getBoundingClientRect().top;
+    let one: Look;
+    const drawn = new MessageChannel();
+    drawn.port1.onmessage = () => {
+      one.drawn = top();
+      seen.push(one);
+      if (w.looking210) requestAnimationFrame(look);
+    };
+    const look = () => {
+      one = { t: performance.now(), begun: top(), drawn: 0 };
+      drawn.port2.postMessage(0);
+    };
+    requestAnimationFrame(look);
+  }, id);
+const stopLooks = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { looks210: Look[]; looking210: boolean };
+    w.looking210 = false;
+    return w.looks210;
+  });
+/** Nothing of a move is left on anything, and no copy is on the page. */
+const settled = (page: Page) => expect.poll(() => page.evaluate(() => document.querySelectorAll('.leaving, .moves-up, .again, [style*="--gone"]').length)).toBe(0);
+/**
+ * The row only ever went up, and never by a jump: from one look to the next it is no lower, and no higher than a
+ * move of two rows' height in 260ms can take it in that time (its fastest is 2.8 px a ms; a row is 126 px).
+ * "No lower" to a twentieth of a pixel, which no screen shows: a move that goes on from where the row is drawn
+ * starts from that place as the browser writes it out, and that is rounded (0.012 px was measured).
+ */
+function onlyUp(looks: Look[], which: "begun" | "drawn") {
+  const bad: string[] = [];
+  looks.forEach((f, n) => {
+    if (!n) return;
+    const was = looks[n - 1]!;
+    if (f[which] > was[which] + 0.05) bad.push(`${which} back down at ${n}: ${was[which]} -> ${f[which]}`);
+    if (was[which] - f[which] > 3.2 * (f.t - was.t) + 2) bad.push(`${which} jumped at ${n}: ${was[which]} -> ${f[which]} in ${(f.t - was.t).toFixed(1)}ms`);
+  });
+  return bad;
+}
+
+test("a card that was dealt with leaves: the card under it is in no frame, as the frame begins or as it is drawn, anywhere but on its way up from where it stood (internal-qa#210)", async ({ page, request }) => {
+  test.skip(wide(page), "a phone: the sentence is taken away by a tap");
+  await open(page, request);
+  await expect(rows(page)).toHaveCount(10);
+  await allCame(page);
+  await rows(page).nth(1).locator("a").click();
+  await page.locator('[data-act="seen"]:visible').click();
+  await expect(page.locator('[data-testid="said"]:visible')).toBeVisible();
+  await expect.poll(() => going(page)).toEqual([]);
+  const under = page.locator('li.today-row[data-item="m_c"]');
+  const before = await under.evaluate((r) => ({ top: r.getBoundingClientRect().top, room: r.getBoundingClientRect().top - r.previousElementSibling!.getBoundingClientRect().top }));
+  await watchRow(page, "m_c");
+  await page.locator('[data-testid="said"]:visible').tap({ position: { x: 20, y: 10 } });
+  await expect(rows(page)).toHaveCount(9);
+  await settled(page);
+  const looks = await stopLooks(page);
+  expect(looks.length).toBeGreaterThan(10);
+  expect(looks[0]!.begun).toBeCloseTo(before.top, 1);
+  expect([...onlyUp(looks, "begun"), ...onlyUp(looks, "drawn")]).toEqual([]);
+  // It was seen on its way, and it ends one row up.
+  expect(looks.some((f) => f.drawn < before.top - 2 && f.drawn > before.top - before.room + 2)).toBe(true);
+  expect(looks[looks.length - 1]!.drawn).toBeCloseTo(before.top - before.room, 1);
+});
+
+test("two cards dealt with one after the other, the second leaving while the room of the first is closing: the cards under them go on up from where they are, to two rows up, with no jump and nothing cut short (internal-qa#210)", async ({ page, request }) => {
+  test.skip(wide(page), "a phone: the sentence is taken away by a tap");
+  await open(page, request);
+  await expect(rows(page)).toHaveCount(10);
+  await allCame(page);
+  await rows(page).nth(1).locator("a").click();
+  await page.locator('[data-act="seen"]:visible').click();
+  await expect(page.locator('[data-testid="said"]:visible')).toBeVisible();
+  await expect.poll(() => going(page)).toEqual([]);
+  // The second one's card is up. Its mark takes the first sentence's place, and with that the first card leaves;
+  // 120ms into that, the second sentence is tapped away and the second card leaves.
+  await rows(page).nth(2).locator("a").click();
+  await expect(page.locator('[data-act="seen"]:visible')).toBeVisible();
+  await expect.poll(() => page.locator(".sheet").evaluate((el) => el.getAnimations().length)).toBe(0);
+  const under = page.locator('li.today-row[data-item="m_e"]');
+  const before = await under.evaluate((r) => ({ top: r.getBoundingClientRect().top, room: r.getBoundingClientRect().top - r.previousElementSibling!.getBoundingClientRect().top }));
+  await page.evaluate(() => {
+    const left: number[] = ((window as unknown as { left210: number[] }).left210 = []);
+    new MutationObserver((all) => {
+      for (const m of all)
+        for (const host of Array.from(m.addedNodes)) {
+          if (!(host instanceof HTMLElement) || host.dataset.leaving !== "row") continue;
+          left.push(performance.now());
+          if (left.length === 1) setTimeout(() => [...document.querySelectorAll<HTMLElement>('[data-testid="said"]')].find((el) => el.getClientRects().length)!.click(), 120);
+        }
+    }).observe(document.querySelector("ul.today-list")!, { childList: true });
+  });
+  await watchRow(page, "m_e");
+  await page.locator('[data-act="seen"]:visible').click();
+  await expect(rows(page)).toHaveCount(8);
+  await settled(page);
+  const looks = await stopLooks(page);
+  const left = await page.evaluate(() => (window as unknown as { left210: number[] }).left210);
+  expect(left).toHaveLength(2);
+  // The second left while what is under the first was still moving (260ms).
+  expect(left[1]! - left[0]!).toBeGreaterThan(60);
+  expect(left[1]! - left[0]!).toBeLessThan(240);
+  expect(looks[0]!.begun).toBeCloseTo(before.top, 1);
+  expect([...onlyUp(looks, "begun"), ...onlyUp(looks, "drawn")]).toEqual([]);
+  // When the second left, the card was part of the way up the first row's room, and not at either end of it.
+  const then = looks.filter((f) => f.t < left[1]!).pop()!;
+  expect(then.drawn).toBeLessThan(before.top - 2);
+  expect(then.drawn).toBeGreaterThan(before.top - before.room + 2);
+  // It goes on for a whole move from there: 260ms after the first left it is still on its way.
+  expect(looks.some((f) => f.t > left[0]! + 300 && f.drawn > before.top - 2 * before.room + 2)).toBe(true);
+  expect(looks[looks.length - 1]!.drawn).toBeCloseTo(before.top - 2 * before.room, 1);
+  expect(await under.evaluate((r) => r.getBoundingClientRect().top)).toBeCloseTo(before.top - 2 * before.room, 1);
+});
+
+test("a phone's bottom card closed by its handle, by a press beside it, by the way back, by a pull: the row at the foot and the “+” are not drawn under it, and come back as the dark clears, in 180ms, not ahead of the card that goes (internal-qa#209)", async ({ page, request }) => {
+  test.skip(wide(page), "a phone");
+  await open(page, request);
+  await allCame(page);
+  const strength = () => page.evaluate(() => [".nav", ".dock-plus"].map((sel) => Number(getComputedStyle(document.querySelector(sel)!).opacity)));
+  const said = () => page.evaluate(() => document.documentElement.hasAttribute("data-under-card"));
+  expect(await strength()).toEqual([1, 1]);
+  const ways: Record<string, () => Promise<unknown>> = {
+    handle: () => page.getByTestId("sheet-handle").click(),
+    beside: () => page.touchscreen.tap(180, 30),
+    back: () => page.goBack(),
+    pull: async () => {
+      const box = (await page.locator(".sheet h2").boundingBox())!;
+      const x = box.x + box.width / 2, y0 = box.y + box.height / 2;
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: y0, id: 1 }] });
+      for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y0 + (156 * i) / 8, id: 1 }] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    },
+  };
+  for (const [way, close] of Object.entries(ways)) {
+    await rows(page).nth(1).locator("a").click();
+    await expect(page.locator(".sheet")).toBeVisible();
+    // Said before the card is first drawn; they go over the 260ms the dark takes to come.
+    expect(await said(), way).toBe(true);
+    expect(await page.evaluate(() => [".nav", ".dock-plus"].map((sel) => { const s = getComputedStyle(document.querySelector(sel)!); return `${s.transitionProperty} ${s.transitionDuration} ${s.transitionTimingFunction}`; })), way).toEqual(["opacity 0.26s linear", `scale, opacity 0.16s, 0.26s ${await token(page, "--ke-ease-spring")}, linear`]);
+    await expect.poll(strength, way).toEqual([0, 0]);
+    await expect.poll(() => page.locator(".sheet").evaluate((el) => el.getAnimations().length), way).toBe(0);
+    // Every frame from here on: how strongly the two are drawn, and whether the card's copy is still going.
+    await page.evaluate(() => {
+      const w = window as unknown as { dock209: { nav: number; plus: number; copy: boolean; card: boolean }[]; docking209: boolean };
+      const seen: (typeof w)["dock209"] = (w.dock209 = []);
+      w.docking209 = true;
+      const look = () => {
+        seen.push({ nav: Number(getComputedStyle(document.querySelector(".nav")!).opacity), plus: Number(getComputedStyle(document.querySelector(".dock-plus")!).opacity), copy: !!document.querySelector(".leaving"), card: !!document.querySelector(".scrim") });
+        if (w.docking209) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await close();
+    await expect(page.locator(".scrim"), way).toHaveCount(0);
+    await expect.poll(() => going(page), way).toEqual([]);
+    await expect.poll(strength, way).toEqual([1, 1]);
+    const frames = await page.evaluate(() => {
+      const w = window as unknown as { dock209: { nav: number; plus: number; copy: boolean; card: boolean }[]; docking209: boolean };
+      w.docking209 = false;
+      return w.dock209;
+    });
+    expect(await said(), way).toBe(false);
+    // For as long as the card itself is on the page there is nothing of them.
+    expect(frames.filter((f) => f.card).every((f) => f.nav === 0 && f.plus === 0), way).toBe(true);
+    // While its copy goes they come, evenly and both alike, from next to nothing, and never back.
+    const going209 = frames.filter((f) => f.copy);
+    expect(going209.length, way).toBeGreaterThan(4);
+    expect(going209[0]!.nav, way).toBeLessThan(0.4);
+    expect(going209.every((f, n) => f.nav === f.plus && (n === 0 || f.nav >= going209[n - 1]!.nav)), way).toBe(true);
+    expect(going209.filter((f) => f.nav > 0.05 && f.nav < 0.95).length, way).toBeGreaterThan(2);
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector(".nav")!).transitionDuration), way).toBe("0.18s");
+  }
+  // With less motion asked for they go and come as the dark does then: in 120ms.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await page.evaluate(() => [".nav", ".dock-plus"].map((sel) => { const s = getComputedStyle(document.querySelector(sel)!); return `${s.transitionProperty} ${s.transitionDuration} ${s.transitionTimingFunction}`; }))).toEqual(["opacity 0.12s linear", "opacity 0.12s linear"]);
+  await rows(page).nth(1).locator("a").click();
+  await expect.poll(strength).toEqual([0, 0]);
+  await page.getByTestId("sheet-handle").click();
+  await expect.poll(strength).toEqual([1, 1]);
 });

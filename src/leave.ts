@@ -43,7 +43,7 @@ const scrolls = (el: Element) => el === document.body || /^(auto|scroll)$/.test(
  * stands in the row's place, and those of what it is in. What is beside the list (the other column of a wide screen)
  * and what the page holds in place (the row at the foot, a head that sticks) are not of them.
  */
-function around(from: Element, box: DOMRect, after: boolean, reach: number): HTMLElement[] {
+function around(from: Element, box: { top: number; left: number; right: number }, after: boolean, reach: number): HTMLElement[] {
   const found: HTMLElement[] = [];
   for (let a: Element | null = from; a && !scrolls(a); a = a.parentElement) {
     for (let s = after ? a.nextElementSibling : a.previousElementSibling; s; s = after ? s.nextElementSibling : s.previousElementSibling) {
@@ -51,10 +51,52 @@ function around(from: Element, box: DOMRect, after: boolean, reach: number): HTM
       const b = s.getBoundingClientRect();
       // Farther down (or up) than the screen shows: so is everything after it.
       if (after ? b.top > innerHeight + reach : b.bottom < -reach) break;
-      if ((after ? b.top >= box.top - 1 : b.bottom <= box.top + 1) && b.height > 0 && b.right > box.left && b.left < box.right && !held(s)) found.push(s);
+      // Under the place or above it by where it rests: one that is still moving up from an earlier row's going is
+      // drawn lower than it stands.
+      const off = offOf(s);
+      if ((after ? b.top - off >= box.top - 1 : b.bottom - off <= box.top + 1) && b.height > 0 && b.right > box.left && b.left < box.right && !held(s)) found.push(s);
     }
   }
   return found;
+}
+
+/** How far under (or, below zero, above) where it rests a thing that is moving into its place is drawn now. */
+function offOf(el: HTMLElement): number {
+  if (!el.classList.contains("moves-up")) return 0;
+  return parseFloat(getComputedStyle(el).translate.split(" ")[1] ?? "") || 0;
+}
+
+/** What is moving into its place, each with the timer that lets it be if the browser never says it has arrived. */
+const moving = new WeakMap<HTMLElement, number>();
+/** It is in its place (or is to be left alone): nothing of the move is left on it. */
+function settle(el: HTMLElement) {
+  window.clearTimeout(moving.get(el));
+  moving.delete(el);
+  el.removeEventListener("animationend", arrived);
+  el.classList.remove("moves-up", "again");
+  el.style.removeProperty("--gone");
+}
+function arrived(ev: AnimationEvent) {
+  if (ev.target === ev.currentTarget && ev.animationName.startsWith("ke-move-up")) settle(ev.currentTarget as HTMLElement);
+}
+/**
+ * `el` has just been laid out `by` px higher (lower, below zero): it is drawn where it was drawn until now and moves
+ * from there into its place, over `ms`. One that was already on its way (a second row left while the room of the
+ * first was closing) goes on from where it is drawn at this moment, the whole way that is now left, as one move: it
+ * is not put back to where the first move began and not let go at the first move's end. Its move is over when the
+ * browser says so, not when a clock of ours runs out (a first frame that comes late would be cut short and jump).
+ */
+function move(el: HTMLElement, by: number, ms: number) {
+  const on = el.classList.contains("moves-up");
+  const from = by + offOf(el);
+  if (Math.abs(from) < 0.5) return on ? settle(el) : undefined;
+  el.style.setProperty("--gone", `${from}px`);
+  // The same move under its other name: the browser starts it anew, from `--gone` as it is now.
+  if (on) el.classList.toggle("again");
+  else el.classList.add("moves-up");
+  el.addEventListener("animationend", arrived);
+  window.clearTimeout(moving.get(el));
+  moving.set(el, window.setTimeout(() => settle(el), ms + 400));
 }
 
 /**
@@ -72,16 +114,9 @@ export function leave(el: HTMLElement | null, how: "layer" | "pulled" | "row"): 
   const less = lessMotion();
   if (how === "row" && less) return;
   const host = document.createElement("div");
-  /** What was told to move into its new place. */
-  const moved: HTMLElement[] = [];
-  // Whatever happens after this line, the copy goes, and what was told to move is told no more.
-  const over = () => {
-    host.remove();
-    for (const one of moved) {
-      one.classList.remove("moves-up");
-      one.style.removeProperty("--gone");
-    }
-  };
+  // Whatever happens after this line, the copy goes. What was told to move into its place is not this clock's: each
+  // such thing is let be when its own move ends (`move`), so a row that leaves does not end what a later one began.
+  const over = () => host.remove();
   try {
     host.className = "leaving";
     host.dataset.leaving = how;
@@ -111,7 +146,7 @@ export function leave(el: HTMLElement | null, how: "layer" | "pulled" | "row"): 
       if (one.scrollTop) to[n]!.scrollTop = one.scrollTop;
       if (one.scrollLeft) to[n]!.scrollLeft = one.scrollLeft;
     });
-    if (how === "row") closeUp(el, host, moved);
+    if (how === "row") closeUp(el, host, ms);
   } catch {
     // A browser without one of these, or anything else that went wrong: the thing is gone at once, as it always was.
     over();
@@ -120,20 +155,26 @@ export function leave(el: HTMLElement | null, how: "layer" | "pulled" | "row"): 
 
 /**
  * The room of a row that leaves a list closes without the list being laid out more than the once the row's going
- * costs anyway. `host` (the copy) is laid over the row's place and takes no room. Once the row is off the page and
- * the page is laid out without it (before that is drawn), what is under its place is told how far it has just moved
- * up (`--gone`) and to be drawn that much lower at first (`.moves-up`): it is drawn where it stood, and from there
- * it moves up. What came onto the page in that step (the line "Handled", when this was the first card) moves with
- * them.
+ * costs anyway. `host` (the copy) is laid over the row's place and takes no room. As soon as the step of the page
+ * that takes the row away is done (and so before anything is drawn, and before anything else of the page runs), the
+ * page is laid out without the row, and what is under its place is told how far it has just moved up (`--gone`) and
+ * to be drawn that much lower at first (`.moves-up`): it is drawn where it stood, and from there it moves up. What
+ * came onto the page in that step (the line "Handled", when this was the first card) moves with them.
+ *
+ * The new layout and where the move starts from are one step of the page: no frame begins, and none is drawn, with
+ * a card in its new place and not yet drawn at its old one (internal-qa#210: told only once the next frame had been
+ * laid out, a look at that frame's start found the card a whole row higher, then back, then moving).
  *
  * At the foot of a page the page itself gets shorter and the browser brings all of it down by what is missing under
  * it. The copy stands in the same page, so how far it came down is how far everything did, and that is taken out
  * of what is drawn: what is above the row starts that much higher, what is under it that much less low, so that
  * nothing on the screen jumps.
  */
-function closeUp(el: HTMLElement, host: HTMLElement, moved: HTMLElement[]) {
+function closeUp(el: HTMLElement, host: HTMLElement, ms: number) {
   const box = el.getBoundingClientRect();
   const room = box.height + (parseFloat(getComputedStyle(el).marginBottom) || 0);
+  // Where the row rests: it may itself be on its way up, drawn lower than it stands. Its copy lies where it is drawn.
+  const off = offOf(el);
   // The copy, where the row is. A list that is what its rows are placed by (`.today-list`) says where that is without
   // being laid out again for the copy; any other is asked where the copy came to stand.
   const list = el.parentElement;
@@ -151,33 +192,23 @@ function closeUp(el: HTMLElement, host: HTMLElement, moved: HTMLElement[]) {
   host.style.height = `${box.height}px`;
   const tell = (all: HTMLElement[], by: number) => {
     if (Math.abs(by) < 0.5) return;
-    for (const one of all) {
-      one.style.setProperty("--gone", `${by}px`);
-      one.classList.add("moves-up");
-      moved.push(one);
-    }
+    for (const one of all) move(one, by, ms);
   };
   const gone = () => {
     if (!host.isConnected) return;
     try {
       const now = host.getBoundingClientRect();
       const down = now.top - box.top;
-      tell(around(host, now, true, room), room - down);
-      tell([host, ...around(host, now, false, Math.abs(down))], -down);
+      const place = { top: now.top - off, left: now.left, right: now.right };
+      tell(around(host, place, true, room), room - down);
+      tell([host, ...around(host, place, false, Math.abs(down))], -down);
     } catch {
       // Nothing is told to move: what is under the row is in its new place at once.
     }
   };
-  // Asked for at the one moment the page has just been laid out without the row and is not drawn yet: a watch on
-  // the copy's size is told of it there the first time, whatever step of the page took the row away. So measuring
-  // asks for no layout of its own, and what is told to move starts in the frame the row is first missing from.
-  if (typeof ResizeObserver === "function") {
-    const laid = new ResizeObserver(() => {
-      laid.disconnect();
-      gone();
-    });
-    laid.observe(host);
-  } else queueMicrotask(gone);
+  // Right after the step that is taking the row away, in the same turn of the page: the row is off it, nothing has
+  // been drawn or looked at since. Measuring lays the page out, the once it is laid out for the row's going anyway.
+  queueMicrotask(gone);
 }
 
 /**
