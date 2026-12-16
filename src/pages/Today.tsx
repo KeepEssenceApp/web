@@ -10,7 +10,7 @@ import { TodaySearchBox, TodaySearchButton, useTodaySearch } from "../components
 import { PageFoot, PageHead } from "../components/Shell";
 import { Start } from "./StartPage";
 import { Loading } from "../components/ui";
-import { listReadFor } from "../front";
+import { listReadFor, pressedHere } from "../front";
 import { langStore, shared, t } from "../i18n";
 import { PHONE, WIDE, said, useFront, useLoad, useMedia, useWatch } from "../lib";
 import { setLeftOut, todayRows } from "../desk";
@@ -302,6 +302,17 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
     refresh.set(at);
   };
   useFront(!!items.data && waiting.length === 0, () => items.poll(told));
+  // A page that stays on the screen is at none of the moments above: with every item analysed nothing asks, and the
+  // daily digest that takes the day's items off the list, or a save made elsewhere, left the list of the evening
+  // before standing on it (web#413). Pressing "Today" in the row of pages while Today is open is going back to it:
+  // the same one quiet ask as at a coming back. With something waiting, or after a failed read, the asks above are on.
+  const pressed = useStore(pressedHere);
+  const pressedWas = useRef(pressed);
+  useEffect(() => {
+    if (pressed === pressedWas.current) return;
+    pressedWas.current = pressed;
+    if (items.data && waiting.length === 0) items.poll(told);
+  }, [pressed]);
   // A phone takes Today off the page for an item: coming back to it, the page is where it stood (`today-back.ts`,
   // web#230). Nothing on the list opens and shuts any more (web#245). Beside the panel the list stays.
   const pageBox = useRef<HTMLDivElement>(null);

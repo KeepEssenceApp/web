@@ -159,7 +159,10 @@ export function useWatch(on: boolean, ask: () => void) {
 /**
  * Calls `ask` once each time the page comes back to the front, if `on` at that moment. That is when the browser tab, or
  * the app the page is in, is shown again after something else was (`visibilitychange` to visible), and when a page that
- * was left is brought back as it was left, not loaded again (`pageshow` of a kept page). A page that is loaded has just
+ * was left is brought back as it was left, not loaded again (`pageshow` of a kept page), and when the window has the
+ * keyboard again after another window had it (`focus` after a `blur`, web#413): a window on a desktop that stood beside
+ * or behind other windows was visible the whole time, so nothing above tells the page that someone is back at it, and
+ * a list read the evening before stood there in the morning. A page that is loaded has just
  * asked: its first showing is not a coming back. No timer: nothing is asked while the page stays where it is.
  *
  * It listens whether `on` or not, and also hears the page go behind something else (`visibilitychange` to hidden) and be
@@ -183,6 +186,7 @@ export function useFront(on: boolean, ask: () => void) {
       const report = { at: Date.now(), by };
       if (sameComingBack(report, last, away)) return void (last = null);
       away = false;
+      unfocused = false;
       last = report;
       if (wanted.current) latest.current();
     };
@@ -191,13 +195,31 @@ export function useFront(on: boolean, ask: () => void) {
       if (ev.persisted) front("shown");
     };
     const left = () => void (away = true);
+    // The window gave the keyboard to another window: the page went behind something, though it may still be seen.
+    // Getting it back is a coming back only after that: a page that is shown or visible again is given the keyboard
+    // too, a moment before or after, and that is the same coming back (`sameComingBack`, or `unfocused` taken back
+    // by the report that came first).
+    let unfocused = false;
+    const blurred = () => {
+      unfocused = true;
+      away = true;
+    };
+    const focused = () => {
+      if (!unfocused) return;
+      unfocused = false;
+      front("focused");
+    };
     document.addEventListener("visibilitychange", visible);
     window.addEventListener("pageshow", kept);
     window.addEventListener("pagehide", left);
+    window.addEventListener("blur", blurred);
+    window.addEventListener("focus", focused);
     return () => {
       document.removeEventListener("visibilitychange", visible);
       window.removeEventListener("pageshow", kept);
       window.removeEventListener("pagehide", left);
+      window.removeEventListener("blur", blurred);
+      window.removeEventListener("focus", focused);
     };
   }, []);
 }
