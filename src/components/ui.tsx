@@ -384,6 +384,8 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
  * then the page waits for what it shows. The page's "Loading…" goes on where the first was: in the middle of the
  * screen, with no new wait of `--ke-wait-show`, no new fade, and its two lines where they were in their round. It
  * takes the wait over when the first is on the page as it comes, or left it within a frame; one takes it over, once.
+ * The first stands there by the same rule as the one that takes over (`wait-whole`, `wait-held`), not by its screen's
+ * height (web#404).
  */
 const first = { since: 0, up: false, gone: -Infinity, taken: true };
 const WAIT_JOINS = 20;
@@ -402,7 +404,7 @@ function Wait({ whole }: { whole?: boolean }) {
     return () => Object.assign(first, { up: false, gone: performance.now() });
   }, []);
   return (
-    <p class={`sentence quiet loading wait-late${ago ? " wait-held" : ""}`} aria-busy="true" style={ago ? { "--wait-ago": `${ago}ms` } : undefined}>
+    <p class={`sentence quiet loading wait-late${whole ? " wait-whole" : ago ? " wait-held" : ""}`} aria-busy="true" style={ago ? { "--wait-ago": `${ago}ms` } : undefined}>
       <WaitMark size={20} />
       {t("common.loading")}
     </p>
