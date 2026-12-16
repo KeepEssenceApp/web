@@ -92,6 +92,9 @@ export function WaitMark({ late, as, size = 12 }: { late?: boolean; as?: string;
 /** How far down a bottom card is pulled before letting go closes it. */
 const PULL_SHUT = 80;
 
+/** How many bottom cards of a phone are on the page. */
+let bottomCards = 0;
+
 /**
  * A dialog, centred on wide screens. On a phone it is one of the two layers of web#280:
  * - nothing is typed in it (a confirmation, details, a choice): a card that comes up from the bottom, its handle on
@@ -126,6 +129,17 @@ export function Sheet({ title, onClose, children, wide, typing, under, foot, tes
     // Whatever was asked to close it did not: it goes back.
     if (shut) window.setTimeout(() => setDown(0), 400);
   };
+  // The row at the foot and the "+" are not drawn under a bottom card, and come back as the dark behind it clears
+  // (internal-qa#209; the style sheet, `data-under-card`). Said to the page before the card is first drawn, and
+  // unsaid in the step that takes the card off it, so the copy that goes and their coming back start together.
+  useLayoutEffect(() => {
+    if (!pulls) return;
+    const root = document.documentElement;
+    if (++bottomCards === 1) root.dataset.underCard = "";
+    return () => {
+      if (--bottomCards === 0) delete root.dataset.underCard;
+    };
+  }, [pulls]);
   const vv = useVisualViewport(!!typing && phone);
   // The layer comes down where a notice stands: one said before it opened would lie over its head.
   useEffect(() => {

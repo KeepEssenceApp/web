@@ -313,6 +313,13 @@ h1.install-saved { font-size: var(--ke-size-title); }
    strength. `button.` is needed: the rule that dims whatever is busy (`[aria-busy="true"]:is(button, …, .switch)`) weighs the same as a class and an attribute,
    and stands later in this file. */
 button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-offset: 2px; opacity: 1; }
+/* Under a phone's bottom card the row and the "+" are not drawn (internal-qa#209). The card covers them while it
+   stands; while it goes it uncovers them before it is gone (pulled shut, in its first frames), and at their full
+   strength they were there ahead of it. So they go as the dark behind the card comes and come back as it clears,
+   over the same time and as evenly (below, with what moves): when the card passes them there is next to nothing of
+   them yet, and they are whole when the dark is gone. `data-under-card` is on the page for as long as such a card
+   is (`Sheet` in ui.tsx) and is off it in the step that takes the card away. `button.` for the same reason as above. */
+:root[data-under-card] :is(.nav, button.dock-plus) { opacity: 0; }
 /* A cell of the capsule: the icon over its word, 48 high to press. */
 .nav-entry {
   position: relative;
@@ -925,6 +932,12 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
    cut what is in it at its own edge; each of its lines cuts itself. */
 @media (prefers-reduced-motion: no-preference) {
   .tcard, .btn:not(.quiet), .dock-plus { transition: scale var(--ke-dur-quick) var(--ke-ease-spring); }
+  /* The row at the foot and the "+" under a phone's bottom card (above): gone over the time the dark behind the
+     card takes to come, back over the time it takes to clear. */
+  .nav { transition: opacity var(--ke-dur-base-exit) linear; }
+  .dock-plus { transition: scale var(--ke-dur-quick) var(--ke-ease-spring), opacity var(--ke-dur-base-exit) linear; }
+  :root[data-under-card] .nav { transition-duration: var(--ke-dur-base); }
+  :root[data-under-card] .dock-plus { transition-duration: var(--ke-dur-quick), var(--ke-dur-base); }
   .tcard:active { scale: 0.97; transition: scale var(--ke-dur-instant) var(--ke-ease-out); }
   .btn:not(.quiet):not(:disabled):active, .dock-plus:active { scale: 0.95; transition: scale var(--ke-dur-instant) var(--ke-ease-out); }
   .tcard:active { overflow: visible; }
@@ -937,9 +950,13 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
   .enters { animation: ke-enter var(--ke-dur-base) var(--ke-ease-out) min(calc(var(--i) * var(--ke-stagger)), calc(var(--ke-stagger-max) - var(--ke-dur-base))) backwards; }
   /* What is under a card that left the list (or, at the foot of a page, above it) moves into its new place. */
   .moves-up { animation: ke-move-up var(--ke-dur-base) var(--ke-ease-in-out); }
+  /* Told again while it moves (a second card left): the same move under another name, so that it starts anew from
+     where the thing is drawn at that moment (src/leave.ts, `move`). */
+  .moves-up.again { animation-name: ke-move-up-again; }
 }
 @keyframes ke-hop { 40% { translate: 0 -3px; } }
 @keyframes ke-move-up { from { translate: 0 var(--gone, 0px); } }
+@keyframes ke-move-up-again { from { translate: 0 var(--gone, 0px); } }
 @keyframes ke-enter { from { opacity: 0; translate: 0 8px; } }
 
 /* ---------------------------------------------------------------- pages outside the shell */
@@ -1067,6 +1084,8 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
 }
 @media (prefers-reduced-motion: reduce) {
   .swipe-top, .switch-knob, .about-row > summary::before, .sheet, .sheet.wide { transition: none; }
+  /* The row at the foot and the "+" under a bottom card go and come back as the dark does then. */
+  .nav, .dock-plus { transition: opacity var(--ke-dur-reduced) linear; }
   /* web#280, web#384: nothing slides, grows, springs or shakes; a layer or a notice fades in and out. */
   .said, .said.bad, .said[data-at="panel"], .said.bad[data-at="panel"], .compose, .sheet, .sheet.wide, .toplayer, .sheet.toplayer, .sheet.wide.toplayer, .tcaught { animation: ke-fade var(--ke-dur-reduced) linear; }
   .scrim::before, .compose-scrim::before { animation: ke-fade var(--ke-dur-reduced) linear; }
