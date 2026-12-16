@@ -819,6 +819,16 @@ export const zh = {
   "rules.nothing_to_save": "没有要保存的：现在保存的就是这样。",
   "today.last_day": "今天到期",
   "item.unavailable_hint": "有些网站的内容只在它自己的应用里、或者通过验证之后才显示，从外面读不到。想要解读的话，在那边把正文复制下来当文字存入，或者存一张截图。",
+  // 为什么没取到（`Item.unavailable_reason`，web#415）：每个理由两句，第一句顶替「没取到内容」，第二句顶替上面那一句。
+  // 字是「KE v2 用户体验」定的（web#415 c7786107921），逐字。不提是哪个来源：这个键不只给一个来源用。
+  "item.unavailable.video_only": "这一条是视频，作者几乎没写字，视频本身没读到。",
+  "item.unavailable.video_only.hint": "想要解读的话，在那边截一张屏存进来，或者把你想记的写一句存入。",
+  "item.unavailable.app_only": "这一页只在它自己的 App 里打得开，从外面读不到。",
+  "item.unavailable.app_only.hint": "想要解读的话，在那边把正文复制下来当文字存入，或者存一张截图。",
+  "item.unavailable.login": "这个网站要先登录才给看，从外面读不到。",
+  "item.unavailable.login.hint": "想要解读的话，登录后把正文复制下来当文字存入，或者存一张截图。",
+  "item.unavailable.not_found": "这一页已经不在了，可能被删了，或者链接失效了。",
+  "item.unavailable.not_found.hint": "你存的链接还留着。记得它讲的是什么，可以写一句存入。",
   "digest.read_done": "这份每日摘要你读过了。",
   // web#285: the two columns of a desktop.
   "desk.all_done": "都清空了。",

@@ -833,6 +833,16 @@ export const en: Record<keyof typeof zh, string> = {
   "rules.nothing_to_save": "Nothing to save: this is what is saved now.",
   "today.last_day": "Ends today",
   "item.unavailable_hint": "Some sites only show their content inside their own app or after a check, so it cannot be read from outside. To get an analysis, copy the text there and save it here as text, or save a screenshot.",
+  // Why nothing was had (`Item.unavailable_reason`, web#415): two sentences a reason, the first in the place of "Content
+  // could not be fetched", the second in the place of the one above. The words are KE v2 用户体验's (web#415 c7786107921).
+  "item.unavailable.video_only": "This one is a video with almost nothing written beside it, and the video itself couldn’t be read.",
+  "item.unavailable.video_only.hint": "To get an analysis, save a screenshot of it, or save a line about what you want to remember.",
+  "item.unavailable.app_only": "This page only opens inside its own app, so it can’t be read from outside.",
+  "item.unavailable.app_only.hint": "To get an analysis, copy the text there and save it here as text, or save a screenshot.",
+  "item.unavailable.login": "This site asks for a login before it shows the page, so it can’t be read from outside.",
+  "item.unavailable.login.hint": "To get an analysis, log in there, copy the text and save it here as text, or save a screenshot.",
+  "item.unavailable.not_found": "This page is gone. It may have been deleted, or the link no longer works.",
+  "item.unavailable.not_found.hint": "The link you saved is still here. If you remember what it was about, you can save a line about it.",
   "digest.read_done": "You have read this daily digest.",
   // web#285: the two columns of a desktop.
   "desk.all_done": "All clear.",

@@ -18,14 +18,13 @@ export function reasonOf(i: Pick<Item, "content_unavailable" | "unavailable_reas
 }
 
 /**
- * The sentence of each reason, as a key of the page's words (src/i18n).
- *
- * The words are KE v2 用户体验's and are not written yet (web#415): until they are, every reason says the sentence the
- * page has always said. When they come, each reason gets a key of its own here; nothing else changes.
+ * The two sentences of each reason, as keys of the page's words (src/i18n; the words are KE v2 用户体验's, web#415):
+ * `said` stands where the page says that the content was not had, or that the item could not be analysed; `hint`
+ * stands under it, where the page says what to do instead.
  */
-export const reasonWords: Record<UnavailableReason, Key> = {
-  video_only: "item.unavailable_hint",
-  app_only: "item.unavailable_hint",
-  login: "item.unavailable_hint",
-  not_found: "item.unavailable_hint",
+export const reasonWords: Record<UnavailableReason, { said: Key; hint: Key }> = {
+  video_only: { said: "item.unavailable.video_only", hint: "item.unavailable.video_only.hint" },
+  app_only: { said: "item.unavailable.app_only", hint: "item.unavailable.app_only.hint" },
+  login: { said: "item.unavailable.login", hint: "item.unavailable.login.hint" },
+  not_found: { said: "item.unavailable.not_found", hint: "item.unavailable.not_found.hint" },
 };

@@ -240,10 +240,12 @@ jobs:
       - name: Today gone back to after the digest took its items
         run: npx playwright test e2e/web-413.spec.ts
       # An item of which nothing was had says why, where the core says why (web#415, e2e/web-415.spec.ts): each of the
-      # four values of `unavailable_reason` has its sentence on the item's page, in Chinese and in English; a value the
-      # page does not know, null, or no key says the sentence that was always there, to the letter.
+      # four values of `unavailable_reason` has its two sentences on the item's page, in Chinese and in English; a value
+      # the page does not know, null, or no key says the two that were always there, to the letter. And a link's
+      # pictures stand above its reading, in frames of one size that are there before the pictures are; a text's stay
+      # inside "Original" (e2e/item-pictures.spec.ts).
       - name: why an item's content was not had
-        run: npx playwright test e2e/web-415.spec.ts
+        run: npx playwright test e2e/web-415.spec.ts e2e/item-pictures.spec.ts
       # What moves, and how (web#384, e2e/web-384.spec.ts; docs/motion.md): the times and curves are the tokens', what
       # leaves is off the page at once and only a copy is drawn going, a list's rows come in once, a press gives, a
       # notice that says something went wrong shakes, the mark of a wait comes late; and with less motion asked for
