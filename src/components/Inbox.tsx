@@ -6,6 +6,7 @@ import { combine, HOLD_MS, imageLongEdge, PICKER_ACCEPT, saveFile, saveText, und
 import { iosDevice, platformOf } from "../install-entry";
 import { canManage, meta, sessionTurn } from "../session";
 import { useStore } from "../store";
+import { useLeaving } from "../leave";
 
 /** How long the bottom row's "+" is held before the layer opens instead of the clipboard being read (web#335). */
 export const PLUS_HOLD_MS = 500;
@@ -39,6 +40,7 @@ const ext = (type: string) => (type.split("/")[1] ?? "png").replace(/[^a-z0-9]/g
 export function Inbox({ dock = false }: { dock?: boolean }) {
   const rules = useStore(meta)?.shared_rules;
   const phone = useMedia(PHONE);
+  const going = useLeaving("layer");
   /** The bottom row's "+" opens the box instead of reading the clipboard: a desktop, told by its width. */
   const desk = useMedia(WIDE) && dock;
   const [open, setOpen] = useState(false);
@@ -495,6 +497,7 @@ export function Inbox({ dock = false }: { dock?: boolean }) {
       {open && (
         <div
           class="compose-scrim"
+          ref={going}
           onClick={() => !ofTheHold() && closeBox()}
           onContextMenu={
             phone

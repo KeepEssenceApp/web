@@ -9,8 +9,8 @@ import { FAKE, reset, signIn, state } from "./helpers";
 test.skip(!FAKE, "relies on the fake's today-list hook");
 
 const WORDS = {
-  zh: { done: "今天的都看过了。", left: (n: number) => `新的在前 · 还有 ${n} 条`, failed: /出错了/ },
-  en: { done: "All caught up for today.", left: (n: number) => `Newest first · ${n} left`, failed: /Something went wrong/ },
+  zh: { done: "都清空了。", left: (n: number) => `新的在前 · 还有 ${n} 条`, failed: /出错了/ },
+  en: { done: "All clear.", left: (n: number) => `Newest first · ${n} left`, failed: /Something went wrong/ },
 } as const;
 type Lang = keyof typeof WORDS;
 

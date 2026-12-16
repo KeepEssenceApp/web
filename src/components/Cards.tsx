@@ -10,7 +10,8 @@ import { createStore, useStore } from "../store";
 import { isHandledMark, isStandInTitle, labelOf, markOf, secondOf, titleAddressOf, untitledKey, whenOf, whereOf, type Mark, type PendingChange } from "../today-list";
 import type { Analysis, Item, Signal } from "../types";
 import { opens } from "./Split";
-import { VerdictMark } from "./ui";
+import { VerdictMark, WaitMark } from "./ui";
+import { useLeaving } from "../leave";
 
 /** What an action changes on an item, as the lists and the item page see it. */
 export interface Change {
@@ -369,7 +370,7 @@ export const toneOf = (mark: Mark): Tone | undefined =>
 /** The label's icon, 12 px, in the label's colour. "Being analysed" has the moving mark in its place. */
 function ToneIcon({ tone }: { tone: Tone }) {
   // The moving mark: still when the system asks for less motion; the words stay.
-  if (tone === "working") return <i class="tlabel-run" aria-hidden="true" />;
+  if (tone === "working") return <WaitMark as="tlabel-run" />;
   return (
     <svg class="tlabel-icon" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       {/* Received: an arrow down into a tray. */}
@@ -431,8 +432,10 @@ export function ListCard({ href, title, titleIs, about, aboutIs, meta, label, se
  */
 export function TodayCard({ item, now, act, selected = false }: { item: Item; now: number; act: ItemActions; selected?: boolean }) {
   const mark = markOf(item);
+  // A card that was dealt with goes to the line under the list: its room closes, it is not gone in one jump.
+  const going = useLeaving(() => (isHandledMark(mark) ? "row" : null));
   return (
-    <li class="today-row" data-item={item.id} data-mark={mark} data-label={labelOf(mark)} data-handled={isHandledMark(mark) ? "" : undefined}>
+    <li class="today-row" ref={going} data-item={item.id} data-mark={mark} data-label={labelOf(mark)} data-handled={isHandledMark(mark) ? "" : undefined}>
       <TodayCardFace item={item} now={now} act={act} selected={selected} />
     </li>
   );

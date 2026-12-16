@@ -17,7 +17,7 @@ import { setLeftOut, todayRows } from "../desk";
 import { go, useRoute } from "../router";
 import { partOf, usePart, wantedPart } from "../shown";
 import { emptyToday, type CalendarState, type LoadState } from "../today-empty";
-import { closeSheet, enterCalendar, openSheet, useLeftAsItWas } from "../today-back";
+import { backToRow, closeSheet, enterCalendar, openSheet, useLeftAsItWas } from "../today-back";
 import { todayGroups } from "../today-groups";
 import { caughtUpOf, dayDone, foldsAtOnce, handledOpen, handledShownOpen, keepHandledOpen, leftOf, todayParts } from "../today-handled";
 import { isHandledMark, labelOf, markOf, todayList, untitledKey, withPending } from "../today-list";
@@ -25,6 +25,7 @@ import { siftToday, type CardWords } from "../today-search";
 import { canManage, meta, refresh, undone } from "../session";
 import type { Item } from "../types";
 import { useStore } from "../store";
+import { useEntering } from "../enter";
 
 /**
  * More cards than this, and the list is a long one: its rows far from the screen are not laid out until they come
@@ -40,6 +41,22 @@ const CLOCK_EVERY_MS = 20_000;
  * the list (`/?item=…`, a screen with no panel, web#284). `slides`: between a phone and the two columns an item slides
  * in over this page from the right (`SlideOver`), and `selected` is that item: the page stays where it stands.
  */
+/** "Handled · n": the number hops once each time it changes, and not when the line is first put on the page. */
+function HandledCount({ n }: { n: number }) {
+  const first = useRef(n);
+  const words = t("today.done_n", { n });
+  const at = words.indexOf(String(n));
+  if (at < 0) return <span>{words}</span>;
+  if (n !== first.current) first.current = NaN;
+  return (
+    <span>
+      {words.slice(0, at)}
+      <span class="tfold-n" key={n} data-hop={Number.isNaN(first.current) ? "" : undefined}>{n}</span>
+      {words.slice(at + String(n).length)}
+    </span>
+  );
+}
+
 export function Today({ selected, open, slides = false }: { selected?: string; open?: string; slides?: boolean }) {
   const tick = useStore(refresh);
   // How many refreshes of the page this list raised itself for a list it had just read at a coming back (`told`, below).
@@ -169,25 +186,35 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
   // The cards the search's words leave out stay on the page, each in its place, marked as left out (`data-out`: no
   // height, not seen, not read out, not reached by the keyboard). The mark is put on the rows here, after every
   // drawing of the list and every change of the words, and no card is drawn again for it: with a thousand cards a key
-  // pressed has to show in the list within a tenth of a second on a slow phone (web#247, gate 5). The rows are the
-  // list's items in the list's order (`TodayCards`), which is what this goes by. The lines under "Handled" are marked
-  // the same way, each against its own part of the list (web#368).
+  // pressed has to show in the list within a tenth of a second on a slow phone (web#247, gate 5). Each row is told by the item it
+  // names (`li.today-row[data-item]`), not by where it stands among the list's children: the copy of a card that is
+  // drawn going stands among them for a moment (`leave.ts`, web#386). The lines under "Handled" are marked the same
+  // way (web#368).
   const doneBox = useRef<HTMLUListElement>(null);
+  // The first time the page is entered its cards come in from the top down, one after another; never again after.
+  // Not when the page is about to be put back by a row that was pressed (the browser's back, from farther than an item).
+  const putBack = useRef(backToRow()).current;
+  useEntering(listBox, !putBack && !!items.data && cards.length > 0 && !caughtUp, ":scope > li");
   useLayoutEffect(() => {
     // Words that are in no card would mark every row at once, and the words gone would unmark every one: the key
     // that costs the most in a long list. The list itself is marked instead (`data-none`: put away whole, the same
     // way a row is), and the rows keep whatever marks they had until words that leave some of them are there again.
     const none = sifting && shown.length === 0;
-    const kept = sifting ? new Set(shown) : null;
-    const mark = (box: HTMLUListElement | null, part: readonly Item[]) => {
+    // A row is told by the item it holds (`data-item`), never by where it stands among what the list holds: for a
+    // moment a list also holds the copy of a card that is leaving it (`src/leave.ts`), which is no row (web#386).
+    const kept = sifting ? new Set(shown.map((i) => i.id)) : null;
+    const mark = (box: HTMLUListElement | null) => {
       if (!box) return;
       box.toggleAttribute("data-none", none);
       if (none) return;
       const rows = box.children;
-      for (let n = 0; n < rows.length; n++) rows[n].toggleAttribute("data-out", !!kept && !kept.has(part[n]));
+      for (let n = 0; n < rows.length; n++) {
+        const id = (rows[n] as HTMLElement).dataset.item;
+        if (id !== undefined) rows[n].toggleAttribute("data-out", !!kept && !kept.has(id));
+      }
     };
-    mark(listBox.current, cards);
-    mark(doneBox.current, done);
+    mark(listBox.current);
+    mark(doneBox.current);
   }, [cards, done, shown]);
   // The column beside the list (a wide screen, web#285) opens a card by itself and moves on after a mark: it is told
   // which cards are on the screen, in their order, which of them were dealt with and which have a reading. A list that could not
@@ -361,7 +388,7 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
           {done.length > 0 && (
             <div class="tfold" data-testid="today-handled" hidden={sifting && doneShown === 0}>
               <button class="tfold-line" type="button" aria-expanded={sifting || doneOpen} aria-controls="today-handled-list" onClick={sifting ? undefined : toggleDone}>
-                <span>{t("today.done_n", { n: doneShown })}</span>
+                <HandledCount n={doneShown} />
                 <span class="tfold-go" aria-hidden="true">›</span>
               </button>
               <ul class="tfold-list" id="today-handled-list" ref={doneBox} hidden={!(sifting || doneOpen)} onClick={pressCard}>

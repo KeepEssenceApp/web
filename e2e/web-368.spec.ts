@@ -2,8 +2,9 @@
 // more. It is under one line at the foot of the list ("已处理 · 3 条 ›"), shut until it is pressed; open, each item
 // is one short line. A card marked a moment ago stays where it was pressed while the sentence about it stands at the
 // top, and goes under the line when that sentence has gone; taken back, it is where it was. With nothing left to deal
-// with, the place of the cards is a tick, "今天的都看过了。", a sentence that counts the day, and the way to an unread
-// daily digest. The words and the look are KE v2 用户体验's (Cheney, 2026-12-15).
+// with, the place of the cards is a drawing of a desk put in order, "都清空了。", a small sentence that counts the day, and the way to an unread
+// daily digest. The words and the look are KE v2 用户体验's (Cheney, 2026-12-15); the drawing, picked by Cheney the
+// same day, took the place of a gold tick, with the title and the count as they are now (project design/all-clear-1215).
 // After their look at the pictures (PR web#369, c7716735767):
 // - that block has the button to the unread digest, so the line under Today's title does not say the same a second
 //   time while the block is on the page; the other two lines (the assistants in trouble, no digest today) stay;
@@ -14,7 +15,7 @@
 // taken back, while the card stays for its sentence; at none it says nothing and keeps its place.
 // Synthetic data only: the fake core's `/__test/today-items` makes the list.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, wide } from "./helpers";
+import { cameIn, FAKE, reset, signIn, wide } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-items hook");
 
@@ -33,8 +34,8 @@ const five: Seed[] = [
 const allDone = (dives: number): Seed[] => five.map((s, n) => ({ ...s, queued: n < dives, signal: n < dives ? undefined : "seen" }));
 
 const WORDS = {
-  zh: { head: (n: number) => `新的在前 · 还有 ${n} 条`, line: (n: number) => `已处理 · ${n} 条`, marks: ["你标的：在深挖队列里", "你标的：不感兴趣", "你标的：看过了"], title: "今天的都看过了。", sum: (n: number, d: number) => (d ? `存进来 ${n} 条，${d} 条去深挖，其余的放下了。` : `存进来 ${n} 条，都放下了。`), digest: "去看每日摘要", seen: "标了看过了。", restore: "挽回", found: (n: number, of: number) => `筛出 ${n} 条 · 共 ${of} 条` },
-  en: { head: (n: number) => `Newest first · ${n} left`, line: (n: number) => `Handled · ${n}`, marks: ["You marked it: In the deep-dive queue", "You marked it: Not interested", "You marked it: Seen"], title: "All caught up for today.", sum: (n: number, d: number) => (d ? `${n} saved, ${d} set aside for a deep dive, the rest let go.` : `${n} saved, all let go.`), digest: "Read the daily digest", seen: "Marked seen.", restore: "Restore", found: (n: number, of: number) => `${n} of ${of}` },
+  zh: { head: (n: number) => `新的在前 · 还有 ${n} 条`, line: (n: number) => `已处理 · ${n} 条`, marks: ["你标的：在深挖队列里", "你标的：不感兴趣", "你标的：看过了"], title: "都清空了。", sum: (n: number, d: number) => (d ? `存进来 ${n} 条，${d} 条去深挖。` : `存进来 ${n} 条。`), digest: "去看每日摘要", seen: "标了看过了。", restore: "挽回", found: (n: number, of: number) => `筛出 ${n} 条 · 共 ${of} 条` },
+  en: { head: (n: number) => `Newest first · ${n} left`, line: (n: number) => `Handled · ${n}`, marks: ["You marked it: In the deep-dive queue", "You marked it: Not interested", "You marked it: Seen"], title: "All clear.", sum: (n: number, d: number) => (d ? `${n} saved, ${d} for a deep dive.` : `${n} saved.`), digest: "Read the daily digest", seen: "Marked seen.", restore: "Restore", found: (n: number, of: number) => `${n} of ${of}` },
 } as const;
 
 async function open(page: Page, request: APIRequestContext, items: Seed[], lang: Lang = "zh", more: Record<string, unknown> = {}) {
@@ -110,7 +111,21 @@ for (const lang of ["zh", "en"] as const) {
     await expect(caught(page)).toHaveCount(1);
     await expect(caught(page).locator("h2")).toHaveText(W.title);
     await expect(page.getByTestId("today-caught-up-sum")).toHaveText(W.sum(5, 2));
-    await expect(caught(page).locator("svg")).toHaveCount(1);
+    // The drawing: one, hidden from a reader, 240 px high on a phone and 300 in the column beside the list, no wider
+    // than its place. Under it 8 px the title, 4 px the small grey count, 24 px the button.
+    const art = caught(page).locator("svg");
+    await expect(art).toHaveCount(1);
+    await expect(art).toHaveAttribute("aria-hidden", "true");
+    await expect(caught(page).locator(".tcaught-art")).toHaveAttribute("aria-hidden", "true");
+    const [drawn, name, sum, button] = await Promise.all([art, caught(page).locator("h2"), page.getByTestId("today-caught-up-sum"), page.getByTestId("today-caught-up-digest")].map(async (l) => (await l.boundingBox())!));
+    expect(drawn.height).toBeCloseTo(wide(page) ? 300 : 240, 0);
+    expect(drawn.width).toBeCloseTo((drawn.height * 280) / 240, 0);
+    expect(name.y - (drawn.y + drawn.height)).toBeCloseTo(8, 0);
+    expect(sum.y - (name.y + name.height)).toBeCloseTo(4, 0);
+    expect(button.y - (sum.y + sum.height)).toBeCloseTo(24, 0);
+    // The count is one line of the small size, in the third grey.
+    expect(sum.height).toBeLessThanOrEqual(20);
+    expect(await page.getByTestId("today-caught-up-sum").evaluate((el) => { const c = getComputedStyle(el); const probe = document.createElement("i"); probe.style.color = "var(--ke-text-3)"; el.append(probe); const grey = getComputedStyle(probe).color; probe.remove(); return c.color === grey && parseFloat(c.fontSize) <= 14; })).toBe(true);
     await expect(page.getByTestId("today-caught-up-digest")).toHaveText(W.digest);
     await expect(page.getByTestId("today-caught-up-digest")).toHaveAttribute("href", "/digest");
     await expect(cards(page)).toHaveCount(0);
@@ -147,7 +162,11 @@ for (const lang of ["zh", "en"] as const) {
       // A phone: where the cards were, in the first screen and in the middle; the line is below it, shut.
       expect((await line(page).boundingBox())!.y).toBeGreaterThanOrEqual(block.y + block.height);
       await expect(line(page)).toHaveAttribute("aria-expanded", "false");
-      expect(title.y + title.height).toBeLessThan(page.viewportSize()!.height / 2);
+      // 40 px clear under the page's head and 40 above the line; all of it in the first screen.
+      const headEnd = await page.locator('[data-part="list"]').evaluate((el) => el.getBoundingClientRect().top);
+      expect(drawn.y - headEnd).toBeCloseTo(40, 0);
+      expect((await line(page).boundingBox())!.y - (button.y + button.height)).toBeCloseTo(40, 0);
+      expect(button.y + button.height).toBeLessThan(page.viewportSize()!.height);
       const column = (await page.locator('[data-part="list"]').boundingBox())!;
       expect(Math.abs(middle(title).x - middle(column).x)).toBeLessThanOrEqual(1);
     }
@@ -256,6 +275,7 @@ for (const lang of ["zh", "en"] as const) {
   test(`${lang}: two left and one marked: the head says one left while the sentence still stands, and two again once it is taken back`, async ({ page, request }) => {
     await open(page, request, five, lang);
     await expect(head(page)).toHaveText(W.head(2));
+    await cameIn(page);
     const top = (await page.locator('ul.today-list > li[data-item="h_a"]').boundingBox())!.y;
     await markSeen(page, "h_a");
     await expect(head(page)).toHaveText(W.head(1));
@@ -274,6 +294,7 @@ for (const lang of ["zh", "en"] as const) {
     await expect(head(page)).toHaveText(W.head(1));
     const count = (n: number) => W.head(n).split(" · ")[1];
     const row = page.locator('ul.today-list > li[data-item="h_a"]');
+    await cameIn(page);
     const top = (await row.boundingBox())!.y;
     await markSeen(page, "h_a");
     await expect(said(page)).toContainText(W.seen);
@@ -343,19 +364,20 @@ test("a line under \"handled\" opens the item, as a card does", async ({ page, r
   await expect(page).toHaveURL(/h_e/);
 });
 
-test("nothing saved today: the page is as it was, with no line and no tick", async ({ page, request }) => {
+test("nothing saved today: the page is as it was, with no line and no drawing", async ({ page, request }) => {
   await open(page, request, []).catch(() => undefined);
   await expect(page.getByTestId("today-empty")).toBeVisible();
   await expect(caught(page)).toHaveCount(0);
   await expect(fold(page)).toHaveCount(0);
 });
 
-test("the block comes in with one light fade, and with less motion asked for it does not move", async ({ page, request }) => {
+test("the block comes in with one light fade, and with less motion asked for the fade is a short one (120ms)", async ({ page, request }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await open(page, request, allDone(1));
-  expect(await caught(page).evaluate((el) => getComputedStyle(el).animationName)).toBe("ke-fade");
-  expect(await caught(page).evaluate((el) => getComputedStyle(el).animationIterationCount)).toBe("1");
+  const came = () => caught(page).evaluate((el) => `${getComputedStyle(el).animationName} ${getComputedStyle(el).animationDuration} ${getComputedStyle(el).animationIterationCount}`);
+  expect(await came()).toBe("ke-fade 0.42s 1");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  expect(await caught(page).evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+  expect(await came()).toBe("ke-fade 0.12s 1");
 });
 
 test("from 1024 px the last card marked and taken back: the card is on the list again and open beside it", async ({ page, request }) => {
@@ -411,15 +433,15 @@ test("the day done and the assistants in trouble: the row that says so stays und
 });
 
 // web#376: from 1024 px the sentence about the last card marked lies over the foot of the column beside the list and
-// takes none of its height, so the tick in the column's middle is where it was when the sentence has gone (it used
+// takes none of its height, so the drawing in the column's middle is where it was when the sentence has gone (it used
 // to come down 39 px).
-test("from 1024 px the last card marked: the tick does not move when the sentence at the column's foot has gone", async ({ page, request }) => {
+test("from 1024 px the last card marked: the drawing does not move when the sentence at the column's foot has gone", async ({ page, request }) => {
   test.skip(!wide(page), "two columns");
   await open(page, request, [five[0], ...five.slice(2)]);
   await markSeen(page, "h_a");
   await expect(said(page)).toContainText(WORDS.zh.seen);
   await expect(caught(page)).toBeVisible();
-  const tick = page.locator(".tcaught-tick");
+  const tick = page.locator(".tcaught-art .kac");
   const withSentence = (await tick.boundingBox())!;
   // The sentence is at the column's foot, inside it, and under the block: it covers none of it.
   const sentence = (await said(page).boundingBox())!;

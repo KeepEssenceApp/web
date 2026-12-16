@@ -32,7 +32,7 @@ const WORDS = {
     video: "正在读视频里的话，读好了会接着解读。",
     justNow: "刚刚", minutes: (n: number) => `${n} 分钟前`, today: /^今天 \d\d:\d\d$/, yesterday: /^昨天 \d\d:\d\d$/, date: /^\d{1,2}月\d{1,2}日$/, dateYear: /^\d{4}年\d{1,2}月\d{1,2}日$/,
     daysLeft: (n: number) => `还剩 ${n} 天`, lastDay: "今天到期",
-    allDone: "今天的都看过了。", notInterested: "标了不感兴趣。", queued: "已加入深挖队列。", restore: "挽回", seenButton: "看过了",
+    allDone: "都清空了。", notInterested: "标了不感兴趣。", queued: "已加入深挖队列。", restore: "挽回", seenButton: "看过了",
   },
   en: {
     head: (n: number) => `Newest first · ${n} left`, youMarked: (what: string) => `You marked it: ${what}`,
@@ -42,7 +42,7 @@ const WORDS = {
     video: "Reading what is said in the video. The analysis follows when it is done.",
     justNow: "just now", minutes: (n: number) => `${n} min ago`, today: /^Today \d\d:\d\d$/, yesterday: /^Yesterday \d\d:\d\d$/, date: /^\d{1,2} [A-Z][a-z]{2}$/, dateYear: /^\d{1,2} [A-Z][a-z]{2} \d{4}$/,
     daysLeft: (n: number) => `${n} day${n === 1 ? "" : "s"} left`, lastDay: "Ends today",
-    allDone: "All caught up for today.", notInterested: "Marked not interested.", queued: "Added to the deep-dive queue.", restore: "Restore", seenButton: "Seen",
+    allDone: "All clear.", notInterested: "Marked not interested.", queued: "Added to the deep-dive queue.", restore: "Restore", seenButton: "Seen",
   },
 } as const;
 /** What the list must not say (gate 8), with the names of the fake's three assistants. */
@@ -767,14 +767,15 @@ for (const motion of ["no-preference", "reduce"] as const) {
     await expect(markOf(c)).toHaveText(WORDS.zh.mark.working);
     const run = c.locator(".tlabel-run");
     await expect(run).toBeVisible();
+    // The mark is the two lines of Today's icon (web#384): each goes to and fro, the one against the other.
     const moves = await run.evaluate((el) => {
-      const s = getComputedStyle(el);
-      return { name: s.animationName, count: s.animationIterationCount, running: el.getAnimations().length };
+      const lines = [...el.children].map((line) => getComputedStyle(line));
+      return { names: lines.map((s) => s.animationName), count: lines.map((s) => s.animationIterationCount), running: el.getAnimations({ subtree: true }).length };
     });
-    if (motion === "reduce") expect(moves).toEqual({ name: "none", count: expect.any(String), running: 0 });
-    else expect(moves).toEqual({ name: "ke-turn", count: "infinite", running: 1 });
-    // It is the only thing on the list that moves, and only this card has it.
+    if (motion === "reduce") expect(moves).toEqual({ names: ["none", "none"], count: expect.any(Array), running: 0 });
+    else expect(moves).toEqual({ names: ["ke-wait-line", "ke-wait-line-back"], count: ["infinite", "infinite"], running: 2 });
+    // It is the only thing on the list that moves, and only this card has it (once the cards have come in).
     await expect(list(page).locator(".tlabel-run")).toHaveCount(1);
-    expect(await list(page).evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(motion === "reduce" ? 0 : 1);
+    await expect.poll(() => list(page).evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(motion === "reduce" ? 0 : 2);
   });
 }

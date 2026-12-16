@@ -26,13 +26,14 @@ The KeepEssence web app: read analyses, daily digests and notes, save from the w
 |---|---|
 | `src/` | Vite + Preact + TypeScript，没有界面框架，手写的 CSS |
 | `src/i18n/zh.ts`、`en.ts` | 界面上的每一句话，中英各一份。只用 `design/terms.md` 里的词 |
-| `src/styles/app.css` | 样式。颜色、圆角、字号只取 `design/tokens.css`，不写色值 |
+| `src/styles/app.css` | 样式。颜色、圆角、字号只取 `design/tokens.css`，不写色值；动效的时长和曲线也只取那里（`docs/motion.md`） |
 | `public/` | `manifest.webmanifest`、`sw.js`（通知和分享入口，不缓存接口应答）、图标。`handoff-probe.html` 是一张单独的测试页，不属于应用，量完就删（见 `docs/pitfalls.md`） |
 | `contract/`、`design/` | 从 spec 仓库拷来的契约、色表、用词表、词表。不在这里改；`npm run sync:spec` 重新拷 |
 | `dev/fake-core.mjs` | 契约的内存假核心，内容全是编的。开发和端到端测试用 |
 | `tests/` | 单元检查：颜色、用词、凭据、像密码的内容 |
 | `e2e/` | Playwright 端到端：桌面和手机（带触摸）两种视口 |
 | `docs/pitfalls.md` | 踩过的坑 |
+| `docs/motion.md` | 动效：时长、曲线、交错的 token 给谁用，几条规矩，CI 怎么守 |
 
 ## 开发
 

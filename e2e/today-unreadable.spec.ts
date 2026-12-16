@@ -158,7 +158,7 @@ test("Today: with no analysis left and something that could not be read, nothing
   // Handled too, it is true, and said: where the cards were, above the line that holds the two (web#368).
   await press(page, "it_unavail", "看过了");
   await page.goto("/");
-  await expect(page.getByTestId("today-caught-up").locator("h2")).toHaveText("今天的都看过了。");
+  await expect(page.getByTestId("today-caught-up").locator("h2")).toHaveText("都清空了。");
   await expect(cards(page)).toHaveCount(2);
 });
 

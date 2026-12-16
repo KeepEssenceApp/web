@@ -6,7 +6,7 @@
 // opened stays in the box.
 // Chromium with a desktop's viewport and the fake core: no real screen was looked at. Synthetic data only.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, openInbox, reset, signIn } from "./helpers";
+import { cameIn, FAKE, openInbox, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-items hook");
 
@@ -78,6 +78,10 @@ test.describe("web#285: the row at the foot of the list's column, and one line a
       await start(page, request, { size: { width, height }, count: 12 });
       await expect(page.locator("li.today-row")).toHaveCount(12);
       await page.getByTestId("split-list").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+      // With motion on the rows come in one after another and the last is the latest: until it has come it is drawn
+      // 8 px under its place, and measured then it ends 16 above the row (web#394). So the case measures where the
+      // rows stand once they have all come. With less motion none of them moves and there is nothing to wait for.
+      await cameIn(page);
       const last = await box(page, "li.today-row:last-child");
       const r = await row(page);
       say(`${width} x ${height}, list at its end: the last card ends at ${last.bottom}, the row begins at ${r.capsule.top}: ${r.capsule.top - last.bottom} px between`);

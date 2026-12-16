@@ -18,6 +18,15 @@ const clipboard = clipboardGuard(fileURLToPath(new URL("e2e", import.meta.url)),
 // Said once, by the process that starts the run: the workers load this file too.
 if (!process.env.TEST_WORKER_INDEX) console.error(clipboard.line);
 
+// KE_E2E_MOTION=1: the browser does not ask for less motion, so every case runs with what moves moving (web#386).
+// What comes, goes, gives and closes up exists only then (the copy of a row that leaves, the press that gives, the
+// rows that come in), and a case that is green with less motion says nothing about the page with them: a search
+// that showed the wrong cards while a card's copy was going passed every case here. A pull request is held by the
+// cases of e2e/web-384.spec.ts, which ask for motion themselves and so run in `install-e2e` every time; the wide
+// run of every file with motion on is not a job of ci.yml: it runs every night against `main`, and by hand on
+// any branch (.github/workflows/e2e-motion.yml, web#389), and holds no merge.
+const motion = process.env.KE_E2E_MOTION === "1";
+
 export default defineConfig({
   testDir: "e2e",
   testIgnore: clipboard.ignore,
@@ -28,7 +37,12 @@ export default defineConfig({
   timeout: fake ? 30000 : 60000,
   expect: { timeout: fake ? 7000 : 15000 },
   reporter: [["list"]],
-  use: { baseURL, locale: "zh-CN", timezoneId: "Asia/Shanghai", trace: "retain-on-failure" },
+  // The browser asks for less motion (web#384): what comes and goes then only fades, within 120ms, and nothing moves,
+  // so a case that measures where something stands the moment it is on the page measures where it stays. The cases
+  // about the motion itself ask for it: `page.emulateMedia({ reducedMotion: "no-preference" })`, or for a whole
+  // file `test.use({ contextOptions: { reducedMotion: "no-preference" } })` (e2e/web-384.spec.ts).
+  // With KE_E2E_MOTION=1 nothing asks for less: see above.
+  use: { baseURL, locale: "zh-CN", timezoneId: "Asia/Shanghai", trace: "retain-on-failure", contextOptions: { reducedMotion: motion ? "no-preference" : "reduce" } },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } } },
     { name: "phone", use: { ...devices["Pixel 7"] } },

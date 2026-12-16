@@ -835,7 +835,7 @@ export const en: Record<keyof typeof zh, string> = {
   "item.unavailable_hint": "Some sites only show their content inside their own app or after a check, so it cannot be read from outside. To get an analysis, copy the text there and save it here as text, or save a screenshot.",
   "digest.read_done": "You have read this daily digest.",
   // web#285: the two columns of a desktop.
-  "desk.all_done": "All caught up for today.",
+  "desk.all_done": "All clear.",
   "desk.none": "What you save opens here.",
   "desk.source": "Source",
   "desk.saved": "Saved",
@@ -845,7 +845,7 @@ export const en: Record<keyof typeof zh, string> = {
   "thread.continue_short": "Chat",
   // web#368: what was dealt with is under one line; a day with nothing left says so.
   "today.done_n": "Handled · {n}",
-  "today.caught_up.sum": "{n} saved, {d} set aside for a deep dive, the rest let go.",
-  "today.caught_up.sum_none": "{n} saved, all let go.",
+  "today.caught_up.sum": "{n} saved, {d} for a deep dive.",
+  "today.caught_up.sum_none": "{n} saved.",
   "today.caught_up.digest": "Read the daily digest",
 };

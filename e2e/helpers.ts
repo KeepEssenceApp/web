@@ -152,6 +152,13 @@ export async function todayLink(page: Page, id: string): Promise<Locator> {
 export const handledLast = (all: readonly string[], ...handled: string[]) => [...all.filter((id) => !handled.includes(id)), ...all.filter((id) => handled.includes(id))];
 
 /** From this width a list has a column beside it (the app's `WIDE`), and Today's column always has an item open (web#285). */
+/**
+ * The rows of the list on the page have come in (web#384): none is on its way any more. With motion on
+ * (KE_E2E_MOTION=1, web#386) a list's rows come in over half a second, each from 8 px lower: a case that measures
+ * where a row stands, to compare it with where it stands later, waits for this first. With less motion asked for
+ * nothing comes in, and this is over at once.
+ */
+export const cameIn = (page: Page) => expect.poll(() => page.evaluate(() => document.querySelectorAll(".enters").length)).toBe(0);
 export const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 /**
  * The row of an item's actions with what stands around it: the bar at the foot of the item's own page, or, beside a
