@@ -1,0 +1,1226 @@
+{
+ "reason-video_only zh 360 light": {
+  "heading": [
+   38,
+   162,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "这一条是视频，作者几乎没写字，视频本身没读到。",
+  "hint": "想要解读的话，在那边截一张屏存进来，或者把你想记的写一句存入。",
+  "wide": false
+ },
+ "reason-app_only zh 360 light": {
+  "heading": [
+   38,
+   162,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "这一页只在它自己的 App 里打得开，从外面读不到。",
+  "hint": "想要解读的话，在那边把正文复制下来当文字存入，或者存一张截图。",
+  "wide": false
+ },
+ "reason-login zh 360 light": {
+  "heading": [
+   38,
+   162,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "这个网站要先登录才给看，从外面读不到。",
+  "hint": "想要解读的话，登录后把正文复制下来当文字存入，或者存一张截图。",
+  "wide": false
+ },
+ "reason-not_found zh 360 light": {
+  "heading": [
+   38,
+   162,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "这一页已经不在了，可能被删了，或者链接失效了。",
+  "hint": "你存的链接还留着。记得它讲的是什么，可以写一句存入。",
+  "wide": false
+ },
+ "fallback-no-key zh 360 light": {
+  "heading": [
+   38,
+   162,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "没取到内容",
+  "hint": "有些网站的内容只在它自己的应用里、或者通过验证之后才显示，从外面读不到。想要解读的话，在那边把正文复制下来当文字存入，或者存一张截图。",
+  "wide": false
+ },
+ "fallback-unknown-value zh 360 light": {
+  "heading": [
+   38,
+   162,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "没取到内容",
+  "hint": "有些网站的内容只在它自己的应用里、或者通过验证之后才显示，从外面读不到。想要解读的话，在那边把正文复制下来当文字存入，或者存一张截图。",
+  "wide": false
+ },
+ "picture-one-tall zh 360 light": {
+  "heading": [
+   38,
+   336,
+   284,
+   17
+  ],
+  "frames": [
+   [
+    16,
+    142,
+    120,
+    160
+   ]
+  ],
+  "said": "编的一句概述，只为这张图。",
+  "hint": null,
+  "wide": false
+ },
+ "picture-three zh 360 light": {
+  "heading": [
+   38,
+   336,
+   284,
+   17
+  ],
+  "frames": [
+   [
+    16,
+    142,
+    120,
+    160
+   ],
+   [
+    144,
+    142,
+    120,
+    160
+   ],
+   [
+    272,
+    142,
+    120,
+    160
+   ]
+  ],
+  "said": "编的一句概述，只为这张图。",
+  "hint": null,
+  "wide": false
+ },
+ "picture-gone zh 360 light": {
+  "heading": [
+   38,
+   336,
+   284,
+   17
+  ],
+  "frames": [
+   [
+    16,
+    142,
+    120,
+    160
+   ]
+  ],
+  "said": "编的一句概述，只为这张图。",
+  "hint": null,
+  "wide": false
+ },
+ "picture-none zh 360 light": {
+  "heading": [
+   38,
+   162,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "编的一句概述，只为这张图。",
+  "hint": null,
+  "wide": false
+ },
+ "reason-video_only zh 360 dark": {
+  "heading": [
+   38,
+   162,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "这一条是视频，作者几乎没写字，视频本身没读到。",
+  "hint": "想要解读的话，在那边截一张屏存进来，或者把你想记的写一句存入。",
+  "wide": false
+ },
+ "reason-app_only zh 360 dark": {
+  "heading": [
+   38,
+   162,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "这一页只在它自己的 App 里打得开，从外面读不到。",
+  "hint": "想要解读的话，在那边把正文复制下来当文字存入，或者存一张截图。",
+  "wide": false
+ },
+ "reason-login zh 360 dark": {
+  "heading": [
+   38,
+   162,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "这个网站要先登录才给看，从外面读不到。",
+  "hint": "想要解读的话，登录后把正文复制下来当文字存入，或者存一张截图。",
+  "wide": false
+ },
+ "reason-not_found zh 360 dark": {
+  "heading": [
+   38,
+   162,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "这一页已经不在了，可能被删了，或者链接失效了。",
+  "hint": "你存的链接还留着。记得它讲的是什么，可以写一句存入。",
+  "wide": false
+ },
+ "fallback-no-key zh 360 dark": {
+  "heading": [
+   38,
+   162,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "没取到内容",
+  "hint": "有些网站的内容只在它自己的应用里、或者通过验证之后才显示，从外面读不到。想要解读的话，在那边把正文复制下来当文字存入，或者存一张截图。",
+  "wide": false
+ },
+ "fallback-unknown-value zh 360 dark": {
+  "heading": [
+   38,
+   162,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "没取到内容",
+  "hint": "有些网站的内容只在它自己的应用里、或者通过验证之后才显示，从外面读不到。想要解读的话，在那边把正文复制下来当文字存入，或者存一张截图。",
+  "wide": false
+ },
+ "picture-one-tall zh 360 dark": {
+  "heading": [
+   38,
+   336,
+   284,
+   17
+  ],
+  "frames": [
+   [
+    16,
+    142,
+    120,
+    160
+   ]
+  ],
+  "said": "编的一句概述，只为这张图。",
+  "hint": null,
+  "wide": false
+ },
+ "picture-three zh 360 dark": {
+  "heading": [
+   38,
+   336,
+   284,
+   17
+  ],
+  "frames": [
+   [
+    16,
+    142,
+    120,
+    160
+   ],
+   [
+    144,
+    142,
+    120,
+    160
+   ],
+   [
+    272,
+    142,
+    120,
+    160
+   ]
+  ],
+  "said": "编的一句概述，只为这张图。",
+  "hint": null,
+  "wide": false
+ },
+ "picture-gone zh 360 dark": {
+  "heading": [
+   38,
+   336,
+   284,
+   17
+  ],
+  "frames": [
+   [
+    16,
+    142,
+    120,
+    160
+   ]
+  ],
+  "said": "编的一句概述，只为这张图。",
+  "hint": null,
+  "wide": false
+ },
+ "picture-none zh 360 dark": {
+  "heading": [
+   38,
+   162,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "编的一句概述，只为这张图。",
+  "hint": null,
+  "wide": false
+ },
+ "reason-video_only zh 1440 light": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "这一条是视频，作者几乎没写字，视频本身没读到。",
+  "hint": "想要解读的话，在那边截一张屏存进来，或者把你想记的写一句存入。",
+  "wide": false
+ },
+ "reason-app_only zh 1440 light": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "这一页只在它自己的 App 里打得开，从外面读不到。",
+  "hint": "想要解读的话，在那边把正文复制下来当文字存入，或者存一张截图。",
+  "wide": false
+ },
+ "reason-login zh 1440 light": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "这个网站要先登录才给看，从外面读不到。",
+  "hint": "想要解读的话，登录后把正文复制下来当文字存入，或者存一张截图。",
+  "wide": false
+ },
+ "reason-not_found zh 1440 light": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "这一页已经不在了，可能被删了，或者链接失效了。",
+  "hint": "你存的链接还留着。记得它讲的是什么，可以写一句存入。",
+  "wide": false
+ },
+ "fallback-no-key zh 1440 light": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "没取到内容",
+  "hint": "有些网站的内容只在它自己的应用里、或者通过验证之后才显示，从外面读不到。想要解读的话，在那边把正文复制下来当文字存入，或者存一张截图。",
+  "wide": false
+ },
+ "fallback-unknown-value zh 1440 light": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "没取到内容",
+  "hint": "有些网站的内容只在它自己的应用里、或者通过验证之后才显示，从外面读不到。想要解读的话，在那边把正文复制下来当文字存入，或者存一张截图。",
+  "wide": false
+ },
+ "picture-one-tall zh 1440 light": {
+  "heading": [
+   632,
+   331,
+   596,
+   16
+  ],
+  "frames": [
+   [
+    610,
+    105,
+    144,
+    192
+   ]
+  ],
+  "said": "编的一句概述，只为这张图。",
+  "hint": null,
+  "wide": false
+ },
+ "picture-three zh 1440 light": {
+  "heading": [
+   632,
+   331,
+   596,
+   16
+  ],
+  "frames": [
+   [
+    610,
+    105,
+    144,
+    192
+   ],
+   [
+    762,
+    105,
+    144,
+    192
+   ],
+   [
+    914,
+    105,
+    144,
+    192
+   ]
+  ],
+  "said": "编的一句概述，只为这张图。",
+  "hint": null,
+  "wide": false
+ },
+ "picture-gone zh 1440 light": {
+  "heading": [
+   632,
+   331,
+   596,
+   16
+  ],
+  "frames": [
+   [
+    610,
+    105,
+    144,
+    192
+   ]
+  ],
+  "said": "编的一句概述，只为这张图。",
+  "hint": null,
+  "wide": false
+ },
+ "picture-none zh 1440 light": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "编的一句概述，只为这张图。",
+  "hint": null,
+  "wide": false
+ },
+ "reason-video_only zh 1440 dark": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "这一条是视频，作者几乎没写字，视频本身没读到。",
+  "hint": "想要解读的话，在那边截一张屏存进来，或者把你想记的写一句存入。",
+  "wide": false
+ },
+ "reason-app_only zh 1440 dark": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "这一页只在它自己的 App 里打得开，从外面读不到。",
+  "hint": "想要解读的话，在那边把正文复制下来当文字存入，或者存一张截图。",
+  "wide": false
+ },
+ "reason-login zh 1440 dark": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "这个网站要先登录才给看，从外面读不到。",
+  "hint": "想要解读的话，登录后把正文复制下来当文字存入，或者存一张截图。",
+  "wide": false
+ },
+ "reason-not_found zh 1440 dark": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "这一页已经不在了，可能被删了，或者链接失效了。",
+  "hint": "你存的链接还留着。记得它讲的是什么，可以写一句存入。",
+  "wide": false
+ },
+ "fallback-no-key zh 1440 dark": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "没取到内容",
+  "hint": "有些网站的内容只在它自己的应用里、或者通过验证之后才显示，从外面读不到。想要解读的话，在那边把正文复制下来当文字存入，或者存一张截图。",
+  "wide": false
+ },
+ "fallback-unknown-value zh 1440 dark": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "没取到内容",
+  "hint": "有些网站的内容只在它自己的应用里、或者通过验证之后才显示，从外面读不到。想要解读的话，在那边把正文复制下来当文字存入，或者存一张截图。",
+  "wide": false
+ },
+ "picture-one-tall zh 1440 dark": {
+  "heading": [
+   632,
+   331,
+   596,
+   16
+  ],
+  "frames": [
+   [
+    610,
+    105,
+    144,
+    192
+   ]
+  ],
+  "said": "编的一句概述，只为这张图。",
+  "hint": null,
+  "wide": false
+ },
+ "picture-three zh 1440 dark": {
+  "heading": [
+   632,
+   331,
+   596,
+   16
+  ],
+  "frames": [
+   [
+    610,
+    105,
+    144,
+    192
+   ],
+   [
+    762,
+    105,
+    144,
+    192
+   ],
+   [
+    914,
+    105,
+    144,
+    192
+   ]
+  ],
+  "said": "编的一句概述，只为这张图。",
+  "hint": null,
+  "wide": false
+ },
+ "picture-gone zh 1440 dark": {
+  "heading": [
+   632,
+   331,
+   596,
+   16
+  ],
+  "frames": [
+   [
+    610,
+    105,
+    144,
+    192
+   ]
+  ],
+  "said": "编的一句概述，只为这张图。",
+  "hint": null,
+  "wide": false
+ },
+ "picture-none zh 1440 dark": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "编的一句概述，只为这张图。",
+  "hint": null,
+  "wide": false
+ },
+ "reason-video_only en 360 light": {
+  "heading": [
+   38,
+   184,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "This one is a video with almost nothing written beside it, and the video itself couldn’t be read.",
+  "hint": "To get an analysis, save a screenshot of it, or save a line about what you want to remember.",
+  "wide": false
+ },
+ "reason-app_only en 360 light": {
+  "heading": [
+   38,
+   184,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "This page only opens inside its own app, so it can’t be read from outside.",
+  "hint": "To get an analysis, copy the text there and save it here as text, or save a screenshot.",
+  "wide": false
+ },
+ "reason-login en 360 light": {
+  "heading": [
+   38,
+   184,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "This site asks for a login before it shows the page, so it can’t be read from outside.",
+  "hint": "To get an analysis, log in there, copy the text and save it here as text, or save a screenshot.",
+  "wide": false
+ },
+ "reason-not_found en 360 light": {
+  "heading": [
+   38,
+   184,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "This page is gone. It may have been deleted, or the link no longer works.",
+  "hint": "The link you saved is still here. If you remember what it was about, you can save a line about it.",
+  "wide": false
+ },
+ "fallback-no-key en 360 light": {
+  "heading": [
+   38,
+   184,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "Content could not be fetched",
+  "hint": "Some sites only show their content inside their own app or after a check, so it cannot be read from outside. To get an analysis, copy the text there and save it here as text, or save a screenshot.",
+  "wide": false
+ },
+ "fallback-unknown-value en 360 light": {
+  "heading": [
+   38,
+   184,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "Content could not be fetched",
+  "hint": "Some sites only show their content inside their own app or after a check, so it cannot be read from outside. To get an analysis, copy the text there and save it here as text, or save a screenshot.",
+  "wide": false
+ },
+ "picture-one-tall en 360 light": {
+  "heading": [
+   38,
+   358,
+   284,
+   17
+  ],
+  "frames": [
+   [
+    16,
+    164,
+    120,
+    160
+   ]
+  ],
+  "said": "A made-up summary, for this picture only.",
+  "hint": null,
+  "wide": false
+ },
+ "picture-three en 360 light": {
+  "heading": [
+   38,
+   358,
+   284,
+   17
+  ],
+  "frames": [
+   [
+    16,
+    164,
+    120,
+    160
+   ],
+   [
+    144,
+    164,
+    120,
+    160
+   ],
+   [
+    272,
+    164,
+    120,
+    160
+   ]
+  ],
+  "said": "A made-up summary, for this picture only.",
+  "hint": null,
+  "wide": false
+ },
+ "picture-gone en 360 light": {
+  "heading": [
+   38,
+   358,
+   284,
+   17
+  ],
+  "frames": [
+   [
+    16,
+    164,
+    120,
+    160
+   ]
+  ],
+  "said": "A made-up summary, for this picture only.",
+  "hint": null,
+  "wide": false
+ },
+ "picture-none en 360 light": {
+  "heading": [
+   38,
+   184,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "A made-up summary, for this picture only.",
+  "hint": null,
+  "wide": false
+ },
+ "reason-video_only en 360 dark": {
+  "heading": [
+   38,
+   184,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "This one is a video with almost nothing written beside it, and the video itself couldn’t be read.",
+  "hint": "To get an analysis, save a screenshot of it, or save a line about what you want to remember.",
+  "wide": false
+ },
+ "reason-app_only en 360 dark": {
+  "heading": [
+   38,
+   184,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "This page only opens inside its own app, so it can’t be read from outside.",
+  "hint": "To get an analysis, copy the text there and save it here as text, or save a screenshot.",
+  "wide": false
+ },
+ "reason-login en 360 dark": {
+  "heading": [
+   38,
+   184,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "This site asks for a login before it shows the page, so it can’t be read from outside.",
+  "hint": "To get an analysis, log in there, copy the text and save it here as text, or save a screenshot.",
+  "wide": false
+ },
+ "reason-not_found en 360 dark": {
+  "heading": [
+   38,
+   184,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "This page is gone. It may have been deleted, or the link no longer works.",
+  "hint": "The link you saved is still here. If you remember what it was about, you can save a line about it.",
+  "wide": false
+ },
+ "fallback-no-key en 360 dark": {
+  "heading": [
+   38,
+   184,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "Content could not be fetched",
+  "hint": "Some sites only show their content inside their own app or after a check, so it cannot be read from outside. To get an analysis, copy the text there and save it here as text, or save a screenshot.",
+  "wide": false
+ },
+ "fallback-unknown-value en 360 dark": {
+  "heading": [
+   38,
+   184,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "Content could not be fetched",
+  "hint": "Some sites only show their content inside their own app or after a check, so it cannot be read from outside. To get an analysis, copy the text there and save it here as text, or save a screenshot.",
+  "wide": false
+ },
+ "picture-one-tall en 360 dark": {
+  "heading": [
+   38,
+   358,
+   284,
+   17
+  ],
+  "frames": [
+   [
+    16,
+    164,
+    120,
+    160
+   ]
+  ],
+  "said": "A made-up summary, for this picture only.",
+  "hint": null,
+  "wide": false
+ },
+ "picture-three en 360 dark": {
+  "heading": [
+   38,
+   358,
+   284,
+   17
+  ],
+  "frames": [
+   [
+    16,
+    164,
+    120,
+    160
+   ],
+   [
+    144,
+    164,
+    120,
+    160
+   ],
+   [
+    272,
+    164,
+    120,
+    160
+   ]
+  ],
+  "said": "A made-up summary, for this picture only.",
+  "hint": null,
+  "wide": false
+ },
+ "picture-gone en 360 dark": {
+  "heading": [
+   38,
+   358,
+   284,
+   17
+  ],
+  "frames": [
+   [
+    16,
+    164,
+    120,
+    160
+   ]
+  ],
+  "said": "A made-up summary, for this picture only.",
+  "hint": null,
+  "wide": false
+ },
+ "picture-none en 360 dark": {
+  "heading": [
+   38,
+   184,
+   284,
+   17
+  ],
+  "frames": [],
+  "said": "A made-up summary, for this picture only.",
+  "hint": null,
+  "wide": false
+ },
+ "reason-video_only en 1440 light": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "This one is a video with almost nothing written beside it, and the video itself couldn’t be read.",
+  "hint": "To get an analysis, save a screenshot of it, or save a line about what you want to remember.",
+  "wide": false
+ },
+ "reason-app_only en 1440 light": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "This page only opens inside its own app, so it can’t be read from outside.",
+  "hint": "To get an analysis, copy the text there and save it here as text, or save a screenshot.",
+  "wide": false
+ },
+ "reason-login en 1440 light": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "This site asks for a login before it shows the page, so it can’t be read from outside.",
+  "hint": "To get an analysis, log in there, copy the text and save it here as text, or save a screenshot.",
+  "wide": false
+ },
+ "reason-not_found en 1440 light": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "This page is gone. It may have been deleted, or the link no longer works.",
+  "hint": "The link you saved is still here. If you remember what it was about, you can save a line about it.",
+  "wide": false
+ },
+ "fallback-no-key en 1440 light": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "Content could not be fetched",
+  "hint": "Some sites only show their content inside their own app or after a check, so it cannot be read from outside. To get an analysis, copy the text there and save it here as text, or save a screenshot.",
+  "wide": false
+ },
+ "fallback-unknown-value en 1440 light": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "Content could not be fetched",
+  "hint": "Some sites only show their content inside their own app or after a check, so it cannot be read from outside. To get an analysis, copy the text there and save it here as text, or save a screenshot.",
+  "wide": false
+ },
+ "picture-one-tall en 1440 light": {
+  "heading": [
+   632,
+   331,
+   596,
+   16
+  ],
+  "frames": [
+   [
+    610,
+    105,
+    144,
+    192
+   ]
+  ],
+  "said": "A made-up summary, for this picture only.",
+  "hint": null,
+  "wide": false
+ },
+ "picture-three en 1440 light": {
+  "heading": [
+   632,
+   331,
+   596,
+   16
+  ],
+  "frames": [
+   [
+    610,
+    105,
+    144,
+    192
+   ],
+   [
+    762,
+    105,
+    144,
+    192
+   ],
+   [
+    914,
+    105,
+    144,
+    192
+   ]
+  ],
+  "said": "A made-up summary, for this picture only.",
+  "hint": null,
+  "wide": false
+ },
+ "picture-gone en 1440 light": {
+  "heading": [
+   632,
+   331,
+   596,
+   16
+  ],
+  "frames": [
+   [
+    610,
+    105,
+    144,
+    192
+   ]
+  ],
+  "said": "A made-up summary, for this picture only.",
+  "hint": null,
+  "wide": false
+ },
+ "picture-none en 1440 light": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "A made-up summary, for this picture only.",
+  "hint": null,
+  "wide": false
+ },
+ "reason-video_only en 1440 dark": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "This one is a video with almost nothing written beside it, and the video itself couldn’t be read.",
+  "hint": "To get an analysis, save a screenshot of it, or save a line about what you want to remember.",
+  "wide": false
+ },
+ "reason-app_only en 1440 dark": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "This page only opens inside its own app, so it can’t be read from outside.",
+  "hint": "To get an analysis, copy the text there and save it here as text, or save a screenshot.",
+  "wide": false
+ },
+ "reason-login en 1440 dark": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "This site asks for a login before it shows the page, so it can’t be read from outside.",
+  "hint": "To get an analysis, log in there, copy the text and save it here as text, or save a screenshot.",
+  "wide": false
+ },
+ "reason-not_found en 1440 dark": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "This page is gone. It may have been deleted, or the link no longer works.",
+  "hint": "The link you saved is still here. If you remember what it was about, you can save a line about it.",
+  "wide": false
+ },
+ "fallback-no-key en 1440 dark": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "Content could not be fetched",
+  "hint": "Some sites only show their content inside their own app or after a check, so it cannot be read from outside. To get an analysis, copy the text there and save it here as text, or save a screenshot.",
+  "wide": false
+ },
+ "fallback-unknown-value en 1440 dark": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "Content could not be fetched",
+  "hint": "Some sites only show their content inside their own app or after a check, so it cannot be read from outside. To get an analysis, copy the text there and save it here as text, or save a screenshot.",
+  "wide": false
+ },
+ "picture-one-tall en 1440 dark": {
+  "heading": [
+   632,
+   331,
+   596,
+   16
+  ],
+  "frames": [
+   [
+    610,
+    105,
+    144,
+    192
+   ]
+  ],
+  "said": "A made-up summary, for this picture only.",
+  "hint": null,
+  "wide": false
+ },
+ "picture-three en 1440 dark": {
+  "heading": [
+   632,
+   331,
+   596,
+   16
+  ],
+  "frames": [
+   [
+    610,
+    105,
+    144,
+    192
+   ],
+   [
+    762,
+    105,
+    144,
+    192
+   ],
+   [
+    914,
+    105,
+    144,
+    192
+   ]
+  ],
+  "said": "A made-up summary, for this picture only.",
+  "hint": null,
+  "wide": false
+ },
+ "picture-gone en 1440 dark": {
+  "heading": [
+   632,
+   331,
+   596,
+   16
+  ],
+  "frames": [
+   [
+    610,
+    105,
+    144,
+    192
+   ]
+  ],
+  "said": "A made-up summary, for this picture only.",
+  "hint": null,
+  "wide": false
+ },
+ "picture-none en 1440 dark": {
+  "heading": [
+   632,
+   125,
+   596,
+   16
+  ],
+  "frames": [],
+  "said": "A made-up summary, for this picture only.",
+  "hint": null,
+  "wide": false
+ }
+}
