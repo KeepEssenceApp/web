@@ -35,7 +35,7 @@ const HAVE_IT = "已经装过了？不用再装，在分享菜单里选「存入
 /** In Account only, until this phone has seen it work: what the phone asks the first time. */
 const ASKS = "装好后第一次存东西，iPhone 会问你几次。有「始终允许」就点它；没有，就点「允许」或「好」。";
 /** Shared and nothing came in: running the shortcut from the Shortcuts app carries on with the save. */
-const CARRY_ON = "没存进去？打开「快捷指令」，点一下「存入 KeepEssence」，它会接着存。";
+const CARRY_ON = "没存进去？打开「快捷指令」，找到「存入 KeepEssence」，点它右上角的 ▶︎（没有 ▶︎ 就点它本身），它会接着存。";
 /** After it: the Shortcuts app has several copies. */
 const SEVERAL = "「快捷指令」里有不止一条「存入 KeepEssence」？全部删掉，再装一次，只留一条。";
 // Said on the approval page once the item is in, in place of the shortcut's own sentence (web#146).
@@ -50,7 +50,7 @@ const READY_MORE = "没解决？告诉我们";
 const READY_MORE_EN = "Still stuck? Tell us.";
 const HAVE_IT_EN = "Already installed? No need to install it again. Just choose “存入 KeepEssence” in the share menu.";
 const ASKS_EN = "After it’s installed, the first time you save something, your iPhone will ask you a few times. If there’s “Always Allow”, tap it. If not, tap “Allow” or “OK”.";
-const CARRY_ON_EN = "Not saved? Open the Shortcuts app and tap “存入 KeepEssence”. It will pick up where it left off and finish saving.";
+const CARRY_ON_EN = "Not saved? Open the Shortcuts app, find “存入 KeepEssence” and tap the ▶︎ in its top right corner (no ▶︎ there? tap the shortcut itself). It will pick up where it left off and finish saving.";
 const SEVERAL_EN = "More than one “存入 KeepEssence” in Shortcuts? Delete them all, then install it once more so there’s just one.";
 const fontSize = (el: Locator) => el.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
 /**

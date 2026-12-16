@@ -192,6 +192,8 @@ label > .label { margin-bottom: 6px; }
 .install-card { border-color: var(--ke-text); }
 .install-title { font-size: var(--ke-size-item); font-weight: 600; margin: 0; }
 .install-pitch { margin: 0; }
+/* The mark of the button that runs a shortcut, in a sentence: the plain sign, not the picture of it. */
+.play-mark { font-variant-emoji: text; }
 .install-address { overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 .install-button { display: flex; width: 100%; justify-content: center; text-align: center; white-space: normal; min-height: 52px; font-size: var(--ke-size-item); }
 .install-section .btn, .install-help .btn { white-space: normal; }

@@ -66,12 +66,12 @@ test.describe("on an iPhone, the site says `way: connect`: before any press", ()
     expect(await below(part.getByTestId("install-have-it"), asks)).toBe(true);
     expect(await below(asks, part.locator("summary"))).toBe(true);
     for (const word of ["Safari", "粘贴", "存入码", "剪贴板"]) await expect(part).not.toContainText(word);
-    // The fold: shut; in it, first, what an error box after tapping the shortcut most likely is.
+    // The fold: shut; in it, first, what an error box at connecting most likely is. Its heading names no gesture.
     const fold = part.getByTestId("install-help");
     await expect(fold).not.toHaveAttribute("open", "");
     await part.locator("summary").click();
     const drive = part.getByTestId("install-help-drive");
-    await expect(drive.locator("h3")).toHaveText(named("install.connect_drive_title"));
+    await expect(drive.locator("h3")).toHaveText(zh["install.connect_drive_title"]);
     await expect(drive.locator("p")).toHaveText(zh["install.connect_drive"]);
     expect((await inFold(page)).slice(0, 2)).toEqual(["install-help-drive", "install-help-empty"]);
     expect(new URL(page.url()).pathname).toBe("/assistants/account");
@@ -166,6 +166,15 @@ test.describe("on an iPhone, the site says `way: connect`: before any press", ()
     // The heading says what comes first, as the sentence under it does.
     await expect(card(page).locator(".install-title")).toHaveText(zh["install.connect_late_title"]);
     await expect(card(page).getByTestId("install-late")).toHaveText(zh["install.connect_waits"]);
+    // Right under what to tap, small: for someone whose tap opened the shortcut and did not run it (iOS 27.0).
+    const opened = card(page).getByTestId("install-late-opened");
+    await expect(opened).toHaveText(zh["install.connect_opened"]);
+    await expect(opened).toHaveClass("small");
+    expect(await below(card(page).getByTestId("install-late"), opened)).toBe(true);
+    expect(await below(opened, card(page).getByTestId("install-late-connect-lead"))).toBe(true);
+    // The mark of the button that runs it, in both sentences: read out by the button's name.
+    await expect(card(page).getByTestId("install-late").getByRole("img", { name: zh["install.play_mark"] })).toHaveCount(2);
+    await expect(opened.getByRole("img", { name: zh["install.play_mark"] })).toHaveCount(2);
     await expect(card(page).getByTestId("install-late-connect-lead")).toHaveText(zh["install.connect_stuck"]);
     await expect(card(page).getByTestId("install-late-connect-run")).toHaveAttribute("href", RUN);
     await expect(card(page).getByTestId("install-late-carry-on")).toHaveCount(0);
