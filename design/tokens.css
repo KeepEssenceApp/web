@@ -79,6 +79,33 @@
   --ke-read-width: 640px;
   --ke-aside-width: 240px;
 
+  /* Motion: how long a change takes and how it speeds up and slows down. Every transition and animation of a
+     client takes both from here; a client's own style sheet writes no time and no curve of its own.
+       - instant: a colour changes, an icon is swapped.
+       - quick: hover, a switch, a tick, a press and its release.
+       - base: a layer, a panel, a row that joins or leaves a list, a notice.
+       - slow: a whole page changes, several things come in one after another.
+     Nothing takes longer than 700ms. What leaves takes about 30 % less than what comes: base-exit is base's.
+     With "reduce motion" on nothing moves, grows, overshoots, shakes or comes in one after another; what is
+     left is a fade of --ke-dur-reduced at most. */
+  --ke-dur-instant: 80ms;
+  --ke-dur-quick: 160ms;
+  --ke-dur-base: 260ms;
+  --ke-dur-base-exit: 180ms;
+  --ke-dur-slow: 420ms;
+  --ke-dur-reduced: 120ms;
+  /* Curves. out: what comes in (there fast, then settles). in: what leaves (speeds up as it goes). in-out: what
+     moves from one place on the screen to another. spring: goes 6.6 % past its end and comes back, for a layer
+     that opens and for a press let go (never more than 10 %). `linear` is for colour and opacity alone. */
+  --ke-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ke-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ke-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ke-ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+  /* Things of one group come in one after another, this far apart; whatever would start later than
+     --ke-stagger-max starts with the one at it. */
+  --ke-stagger: 40ms;
+  --ke-stagger-max: 500ms;
+
   /* System fonts only. No web font is loaded: what a developer sees is then what a phone shows,
      and Chinese text, which a Latin web font never covers, is set in the same family as the rest. */
   --ke-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
