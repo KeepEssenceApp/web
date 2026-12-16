@@ -23,7 +23,8 @@ if (!process.env.TEST_WORKER_INDEX) console.error(clipboard.line);
 // rows that come in), and a case that is green with less motion says nothing about the page with them: a search
 // that showed the wrong cards while a card's copy was going passed every case here. A pull request is held by the
 // cases of e2e/web-384.spec.ts, which ask for motion themselves and so run in `install-e2e` every time; the wide
-// run of the other files with motion on is not a job of ci.yml (it is to run nightly, `e2e-motion.yml`).
+// run of every file with motion on is not a job of ci.yml: it runs every night against `main`, and by hand on
+// any branch (.github/workflows/e2e-motion.yml, web#389), and holds no merge.
 const motion = process.env.KE_E2E_MOTION === "1";
 
 export default defineConfig({

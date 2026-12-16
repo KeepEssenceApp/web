@@ -1,0 +1,114 @@
+name: e2e-motion
+
+# The whole of e2e/ with motion on, every night against `main` (web#389).
+# Every run that holds a merge asks the browser for less motion (playwright.config.ts), and there the copy of a row
+# that leaves, the press that gives and the rows that come in do not exist; only e2e/web-384.spec.ts asks for motion
+# itself. What the other files say about the page with what moves moving is looked at here, once a night:
+# `KE_E2E_MOTION=1`, both projects, against the in-memory stand-in of the core (as `install-e2e` of ci.yml, no
+# BASE_URL), in four parts side by side, each with one worker and no retry.
+# This holds no merge: it runs by the clock and by hand (any branch), not on a push or a pull request, and is no
+# required check. A red case here is read and sorted by whoever reads the night's runs (internal-qa#195): a fault of
+# the page gets an issue; a case that measures in the middle of a movement is made to wait until it is over, not
+# skipped.
+on:
+  schedule:
+    # 15:00 UTC: 02:00 in Sydney in summer.
+    - cron: "0 15 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  motion:
+    name: motion on, part ${{ matrix.shard }} of 4
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      # A part that is red does not stop the others: each night's run is the whole of it.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      KE_E2E_MOTION: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The browser as `install-e2e` of ci.yml has it, and kept between runs under the same key.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npx playwright install --only-shell chromium
+      # One worker, no retry: a case that is red once is red here. Playwright splits the list of cases in four by
+      # file, in the list's order; the last job checks that the four parts are the whole list, each case once.
+      - name: the whole of e2e/ with motion on, this part
+        id: run
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: motion-report/part-${{ matrix.shard }}.json
+        run: |
+          mkdir -p motion-report
+          began=$(date +%s)
+          code=0
+          npx playwright test --shard=${{ matrix.shard }}/4 --workers=1 --retries=0 --reporter=list,json --output=test-results/first || code=$?
+          echo $(( $(date +%s) - began )) > motion-report/seconds-${{ matrix.shard }}
+          exit $code
+      # How long, and how many passed, were red, were skipped; the red ones by name.
+      - name: what this part found
+        if: always() && steps.run.outcome != 'skipped'
+        run: node dev/e2e-motion-report.mjs shard ${{ matrix.shard }} motion-report/part-${{ matrix.shard }}.json "$(cat motion-report/seconds-${{ matrix.shard }})" motion-report/red-${{ matrix.shard }}.tsv >> "$GITHUB_STEP_SUMMARY"
+      # A red case is run three more times, by itself: red each time it is broken, green some of the times it is
+      # not steady. Cases made in a loop share a line: all of that line are run again.
+      - name: the red ones, three more times each
+        if: failure() && steps.run.outcome == 'failure'
+        run: |
+          mkdir -p motion-report/again
+          n=0
+          while IFS=$'\t' read -r where project; do
+            n=$((n + 1))
+            PLAYWRIGHT_JSON_OUTPUT_NAME=motion-report/again/$n.json npx playwright test "$where" --project="$project" --repeat-each=3 --workers=1 --retries=0 --reporter=list,json --output=test-results/again-$n < /dev/null || true
+          done < motion-report/red-${{ matrix.shard }}.tsv
+          if [ "$n" -gt 0 ]; then node dev/e2e-motion-report.mjs again motion-report/again/*.json >> "$GITHUB_STEP_SUMMARY"; fi
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: motion-report-${{ matrix.shard }}
+          path: motion-report
+          retention-days: 7
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: motion-traces-${{ matrix.shard }}
+          path: test-results
+          retention-days: 7
+
+  # The four parts against the list of all cases: every case ran in exactly one of them. Red when a part gave no
+  # report, or when a case is in no part or in two; a red case does not make this one red (its part is).
+  whole:
+    name: motion on, the four parts are the whole
+    if: always()
+    needs: motion
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      KE_E2E_MOTION: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: motion-report-*
+          path: motion-report
+          merge-multiple: true
+      - name: every case in exactly one part
+        run: |
+          npx playwright test --list --reporter=json > motion-report/list.json
+          node dev/e2e-motion-report.mjs whole motion-report/list.json motion-report/part-*.json >> "$GITHUB_STEP_SUMMARY"

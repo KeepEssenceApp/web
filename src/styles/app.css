@@ -617,8 +617,15 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 @media (prefers-reduced-motion: no-preference) {
   .wait-mark > * { animation: ke-wait-line var(--ke-loop) var(--ke-ease-in-out) infinite; }
   .wait-mark > :last-child { animation-name: ke-wait-line-back; }
-  .wait-late { animation: ke-fade var(--ke-dur-quick) linear var(--ke-wait-show) backwards; }
 }
+/* Put up late with less motion asked for too, by a fade of --ke-dur-reduced. `--wait-ago`: how long the wait has
+   lasted already when this one takes it over from another (web#396): that much less is waited, and past
+   --ke-wait-show it is simply there; the two lines are where they were in their round. */
+.wait-late { animation: ke-fade var(--ke-dur-quick) linear calc(var(--ke-wait-show) - var(--wait-ago, 0ms)) backwards; }
+.wait-late > .wait-mark > * { animation-delay: calc(0ms - var(--wait-ago, 0ms)); }
+@media (prefers-reduced-motion: reduce) { .wait-late { animation-duration: var(--ke-dur-reduced); } }
+/* The wait that began on the screen that holds nothing else goes on in that screen's middle, over the page. */
+.sentence.loading.wait-held { position: fixed; inset: 0; z-index: 1; height: fit-content; margin: auto; pointer-events: none; }
 @keyframes ke-wait-line { 0%, 100% { translate: -1.5px 0; opacity: 1; } 50% { translate: 1.5px 0; opacity: 0.4; } }
 @keyframes ke-wait-line-back { 0%, 100% { translate: 1.5px 0; opacity: 0.4; } 50% { translate: -1.5px 0; opacity: 1; } }
 /* Handled: the same card in the same place, said fainter with the third grey (not with opacity: the words keep their
@@ -1062,7 +1069,7 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
   .swipe-top, .switch-knob, .about-row > summary::before, .sheet, .sheet.wide { transition: none; }
   /* web#280, web#384: nothing slides, grows, springs or shakes; a layer or a notice fades in and out. */
   .said, .said.bad, .said[data-at="panel"], .said.bad[data-at="panel"], .compose, .sheet, .sheet.wide, .toplayer, .sheet.toplayer, .sheet.wide.toplayer, .tcaught { animation: ke-fade var(--ke-dur-reduced) linear; }
-  .scrim::before, .compose-scrim::before, .slide-scrim::before { animation: ke-fade var(--ke-dur-reduced) linear; }
+  .scrim::before, .compose-scrim::before { animation: ke-fade var(--ke-dur-reduced) linear; }
   :is(.scrim, .compose-scrim, .slide-scrim)[data-leaving]::before, .scrim[data-leaving] > .sheet, :is(.scrim, .compose-scrim)[data-leaving] > .toplayer, .compose-scrim[data-leaving] > .compose, .said[data-leaving], .said[data-leaving][data-at="panel"] { animation: ke-fade-out var(--ke-dur-reduced) linear forwards; }
 }
 
@@ -1324,7 +1331,7 @@ a.drow:focus-visible { outline-offset: -2px; }
 @keyframes ke-slide-out { to { translate: 100% 0; } }
 .slide-scrim[data-leaving] > .slide { animation: ke-slide-out var(--ke-dur-base-exit) var(--ke-ease-in) forwards; }
 @media (prefers-reduced-motion: reduce) {
-  .slide { animation: ke-fade var(--ke-dur-reduced) linear; }
+  .slide, .slide-scrim::before { animation: ke-fade var(--ke-dur-reduced) linear; }
   .slide-scrim[data-leaving] > .slide { animation: ke-fade-out var(--ke-dur-reduced) linear forwards; }
 }
 
