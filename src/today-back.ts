@@ -59,6 +59,16 @@ export function keepSearch(words: string | null) {
   else typed.set(at, words);
 }
 
+/**
+ * The entry the browser is at is a Today that will be put back by the row that was pressed on it (`useLeftAsItWas`).
+ * Its rows do not come in then (`enter.ts`): a row on its way in is not yet where it will stand, and the page would
+ * be put back by that much off (web#386).
+ */
+export const backToRow = (): boolean => {
+  const at = nameOf();
+  return at !== null && !!left.get(at)?.row;
+};
+
 /** The item at this entry was entered by pressing a row of Today, which is the entry before it. */
 const fromToday = (): boolean => {
   const state: unknown = history.state;

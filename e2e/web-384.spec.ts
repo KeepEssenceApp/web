@@ -234,6 +234,59 @@ test("a card that was dealt with leaves the list by its room closing in 260ms, a
   expect(await page.locator(".tfold-n").evaluate((el) => `${el.textContent} ${el.hasAttribute("data-hop")} ${getComputedStyle(el).animationName}`)).toBe("2 true ke-hop");
 });
 
+test("with words in the search, a card that was dealt with leaves and the cards the words keep are the ones shown, while its copy goes and after", async ({ page, request }) => {
+  test.skip(wide(page), "a phone: the sentence is taken away by a tap");
+  await reset(request, { no_digest_reason: "not_yet_time" });
+  const KEPT = [1, 3, 5, 7];
+  const items = Array.from({ length: 12 }, (_, n) => ({ id: `u_${n}`, title: KEPT.includes(n) ? `苹果的第 ${n} 条` : `别的第 ${n} 条`, url: `https://site${n}.example/x`, age_ms: (n + 0.5) * H, analysis: A("good_to_know") }));
+  expect((await request.post("/__test/today-items", { data: { items } })).ok()).toBe(true);
+  await signIn(page, "/");
+  await expect(rows(page)).toHaveCount(12);
+  await page.getByTestId("today-search-open").click();
+  await page.getByTestId("today-search").fill("苹果");
+  /** The cards on the list that the words do not leave out. */
+  const shown = () => rows(page).evaluateAll((all) => all.filter((r) => !r.hasAttribute("data-out")).map((r) => r.getAttribute("data-item")));
+  await expect.poll(shown).toEqual(["u_1", "u_3", "u_5", "u_7"]);
+  await page.locator('li.today-row[data-item="u_1"] a').click();
+  await page.locator('[data-act="seen"]:visible').click();
+  await page.locator('[data-testid="said"]:visible').tap({ position: { x: 20, y: 10 } });
+  await expect(rows(page)).toHaveCount(11);
+  // The copy is among the list's children now, where the card stood: the rows are still told apart rightly.
+  expect(await page.evaluate(() => [...document.querySelector("ul.today-list")!.children].findIndex((el) => el.classList.contains("leaving")))).toBe(1);
+  expect(await shown()).toEqual(["u_3", "u_5", "u_7"]);
+  // What is on the screen is those three, each with room, and no other card.
+  const seen = () => rows(page).evaluateAll((all) => all.filter((r) => r.getBoundingClientRect().height > 0).map((r) => r.getAttribute("data-item")));
+  expect(await seen()).toEqual(["u_3", "u_5", "u_7"]);
+  await expect.poll(() => going(page)).toEqual([]);
+  expect(await seen()).toEqual(["u_3", "u_5", "u_7"]);
+  await expect(page.locator('li.today-row[data-item="u_3"] a')).toBeVisible();
+  await expect(page.locator('li.today-row[data-item="u_2"] a')).toBeHidden();
+});
+
+test("gone back to from farther than an item, Today is put back by the row that was pressed, to the pixel, and its cards do not come in", async ({ page, request }) => {
+  test.skip(wide(page), "a phone: Today is taken off the page for an item");
+  await open(page, request);
+  await expect(rows(page)).toHaveCount(10);
+  await expect.poll(() => rows(page).evaluateAll((all) => all.filter((r) => r.classList.contains("enters")).length)).toBe(0);
+  await page.evaluate(() => scrollTo(0, 200));
+  const row = rows(page).nth(3);
+  const top = () => row.evaluate((r) => r.querySelector("[data-open]")?.getBoundingClientRect().top ?? r.getBoundingClientRect().top);
+  const before = await top();
+  await row.locator("a").click();
+  await page.locator(".sheet-more").click();
+  await expect(page).toHaveURL(/\/item\/m_d$/);
+  await page.locator('nav a[href="/notes"]').first().click();
+  await expect(page).toHaveURL(/\/notes$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/item\/m_d$/);
+  await page.goBack();
+  await expect(rows(page)).toHaveCount(10);
+  expect(await rows(page).evaluateAll((all) => all.filter((r) => r.classList.contains("enters") || getComputedStyle(r).animationName !== "none").length)).toBe(0);
+  await expect.poll(top).toBeCloseTo(before, 0);
+  await page.waitForTimeout(700);
+  expect(await top()).toBeCloseTo(before, 0);
+});
+
 test("a desktop's “+” box grows 8px past its size at most", async ({ page, request }, info) => {
   test.skip(info.project.name !== "desktop", "a desktop: the “+” opens a box");
   await open(page, request);

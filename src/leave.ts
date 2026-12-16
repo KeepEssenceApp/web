@@ -1,5 +1,5 @@
 // What leaves the page is drawn a moment longer, going (docs/motion.md): a layer sinks or slides away, a notice goes
-// back up, a card's room in the list closes.
+// back up, a card of a list fades where it stood while what is under it moves up into its room.
 //
 // The thing itself is gone at once, as before: it is taken off the page in the same step, with its focus, its keys
 // and its place in the page's text. What stays for that moment is a picture of it: a copy that nothing can press,
@@ -32,24 +32,64 @@ function tokenMs(name: string, fallback: number): number {
   return Number.isFinite(n) ? (value.endsWith("ms") ? n : n * 1000) : fallback;
 }
 
+/** What the page moves by itself whatever is done to it: it is left where it is. */
+const held = (el: Element) => /^(fixed|sticky)$/.test(getComputedStyle(el).position);
+/** What scrolls what is in it: the walk up from a row ends here. */
+const scrolls = (el: Element) => el === document.body || /^(auto|scroll)$/.test(getComputedStyle(el).overflowY);
+
+/**
+ * What stands under `row` (`after`) or above it on the page, as far up as what scrolls them, and is on the screen
+ * or within `reach` px of it: its later (or earlier) siblings and those of what it is in. What is beside it (the
+ * other column of a wide screen) and what the page holds in place (the row at the foot, a head that sticks) are not
+ * of them.
+ */
+function around(row: Element, box: DOMRect, after: boolean, reach: number): HTMLElement[] {
+  const found: HTMLElement[] = [];
+  for (let a: Element | null = row; a && !scrolls(a); a = a.parentElement) {
+    for (let s = after ? a.nextElementSibling : a.previousElementSibling; s; s = after ? s.nextElementSibling : s.previousElementSibling) {
+      if (!(s instanceof HTMLElement) || s.classList.contains("leaving")) continue;
+      const b = s.getBoundingClientRect();
+      // Farther down (or up) than the screen shows: so is everything after it.
+      if (after ? b.top > innerHeight + reach : b.bottom < -reach) break;
+      if ((after ? b.top >= box.bottom - 1 : b.bottom <= box.top + 1) && b.right > box.left && b.left < box.right && !held(s)) found.push(s);
+    }
+  }
+  return found;
+}
+
 /**
  * Draw `el` going, in the place it has now; called just before it is taken off the page. `how` is which way it goes
  * (the style sheet's `[data-leaving="..."]`):
  * - "layer", "pulled": a layer with what is behind it, a notice. The copy lies where the thing lay.
- * - "row": a row of a list. Its room closes over `--ke-dur-base`, and what is under it moves up as it closes. With
- *   less motion asked for it is not drawn at all: the row is simply gone.
+ * - "row": a row of a list. The row is off the page at once and the list is laid out once, without it; nothing is
+ *   laid out again while it goes. The copy lies over the place the row had, takes no room, and fades; what is under
+ *   it is drawn where it stood and moves up into its new place (`translate`, over `--ke-dur-base`). With less motion
+ *   asked for none of this is drawn: the row is simply gone.
  */
 export function leave(el: HTMLElement | null, how: "layer" | "pulled" | "row"): void {
   const parent = el?.parentNode;
   if (!el || !parent || !el.isConnected || typeof CSSStyleSheet !== "function" || !("adoptedStyleSheets" in Document.prototype)) return;
   const less = lessMotion();
   if (how === "row" && less) return;
+  const host = document.createElement("div");
+  /** What was told to move up, and by how much it was told. */
+  const moved: HTMLElement[] = [];
+  // Whatever happens after this line, the copy goes, and what was told to move is told no more.
+  const over = () => {
+    host.remove();
+    for (const one of moved) {
+      one.classList.remove("moves-up");
+      one.style.removeProperty("--gone");
+    }
+  };
   try {
-    const host = document.createElement("div");
     host.className = "leaving";
     host.dataset.leaving = how;
     host.setAttribute("aria-hidden", "true");
     host.inert = true;
+    parent.insertBefore(host, el);
+    const ms = how === "row" ? tokenMs("--ke-dur-base", 260) : less ? tokenMs("--ke-dur-reduced", 120) : tokenMs("--ke-dur-base-exit", 180);
+    window.setTimeout(over, ms + 34);
     const root = host.attachShadow({ mode: "closed" });
     root.adoptedStyleSheets = [pageStyles()];
     const copy = el.cloneNode(true) as HTMLElement;
@@ -57,28 +97,13 @@ export function leave(el: HTMLElement | null, how: "layer" | "pulled" | "row"): 
     // What is around it, each as an empty box of no size of its own, so that the rules that name them still hold.
     let inner: HTMLElement = copy;
     for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
-      const around = a.cloneNode(false) as HTMLElement;
-      around.removeAttribute("id");
-      around.style.setProperty("display", "contents", "important");
-      around.append(inner);
-      inner = around;
+      const shell = a.cloneNode(false) as HTMLElement;
+      shell.removeAttribute("id");
+      shell.style.setProperty("display", "contents", "important");
+      shell.append(inner);
+      inner = shell;
     }
     root.append(inner);
-    let ms: number;
-    if (how === "row") {
-      const box = el.getBoundingClientRect();
-      const under = parseFloat(getComputedStyle(el).marginBottom) || 0;
-      host.style.height = `${box.height + under}px`;
-      parent.insertBefore(host, el);
-      // The height it starts from is laid out before the one it goes to is set.
-      void host.offsetHeight;
-      host.dataset.going = "";
-      host.style.height = "0px";
-      ms = tokenMs("--ke-dur-base", 260);
-    } else {
-      parent.insertBefore(host, el);
-      ms = less ? tokenMs("--ke-dur-reduced", 120) : tokenMs("--ke-dur-base-exit", 180);
-    }
     // Where it was scrolled to: a copy starts at its top.
     const from = [el, ...Array.from(el.querySelectorAll<HTMLElement>("*"))];
     const to = [copy, ...Array.from(copy.querySelectorAll<HTMLElement>("*"))];
@@ -86,10 +111,50 @@ export function leave(el: HTMLElement | null, how: "layer" | "pulled" | "row"): 
       if (one.scrollTop) to[n]!.scrollTop = one.scrollTop;
       if (one.scrollLeft) to[n]!.scrollLeft = one.scrollLeft;
     });
-    window.setTimeout(() => host.remove(), ms + 34);
+    if (how === "row") closeUp(el, host, moved);
   } catch {
-    // A browser without one of these: the thing is gone at once, as it always was.
+    // A browser without one of these, or anything else that went wrong: the thing is gone at once, as it always was.
+    over();
   }
+}
+
+/**
+ * The room of a row that leaves a list closes without the list being laid out more than the once the row's going
+ * costs anyway. `host` (the copy) is laid over the row's place and takes no room. What is under the row is told how
+ * far it will have moved up (`--gone`) and to be drawn that much lower at first (`.moves-up`): once the row is off
+ * the page it is drawn where it stood, and from there it moves up.
+ *
+ * At the foot of a page the page itself gets shorter and the browser brings all of it down by what is missing under
+ * it. That is measured once the row is gone, and taken out of what is drawn: what is above the row starts that much
+ * higher, what is under it that much less low, so that nothing on the screen jumps.
+ */
+function closeUp(el: HTMLElement, host: HTMLElement, moved: HTMLElement[]) {
+  const box = el.getBoundingClientRect();
+  const room = box.height + (parseFloat(getComputedStyle(el).marginBottom) || 0);
+  // The copy, where the row is: its place is measured, not worked out from what it stands in.
+  host.style.top = host.style.left = "0px";
+  const at = host.getBoundingClientRect();
+  host.style.top = `${box.top - at.top}px`;
+  host.style.left = `${box.left - at.left}px`;
+  host.style.width = `${box.width}px`;
+  host.style.height = `${box.height}px`;
+  const under = around(el, box, true, room);
+  const tell = (all: HTMLElement[], by: number) => {
+    for (const one of all) {
+      one.style.setProperty("--gone", `${by}px`);
+      one.classList.add("moves-up");
+      if (!moved.includes(one)) moved.push(one);
+    }
+  };
+  tell(under, room);
+  queueMicrotask(() => {
+    // The row is off the page now. The copy stands in the same page: how far it came down is how far all of it did.
+    if (!host.isConnected) return;
+    const down = host.getBoundingClientRect().top - box.top;
+    if (Math.abs(down) < 0.5) return;
+    tell(under, room - down);
+    tell([host, ...around(host, host.getBoundingClientRect(), false, Math.abs(down))], -down);
+  });
 }
 
 /**
