@@ -5,6 +5,7 @@ import { AutoLookup } from "../components/AutoLookup";
 import { Actions, AnalysisFields, itemActions, type Change, type ItemActions } from "../components/Cards";
 import { DeepDive } from "../components/DeepDive";
 import { ItemPictures } from "../components/ItemPictures";
+import { reasonOf, reasonWords } from "../unavailable-reason";
 import { SavedFile } from "../components/SavedFile";
 import { usePanelFoot } from "../components/Split";
 import { KindIcon, Loading, Said, State, VerdictMark } from "../components/ui";
@@ -270,7 +271,14 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     original.current.open = true;
     box.scrollIntoView({ block: "start", behavior: "smooth" });
   };
-  const unavailableHint = it.content_unavailable && it.kind === "link" && <p class="quiet small" data-testid="unavailable-hint">{t("item.unavailable_hint")}</p>;
+  // Why nothing of it was had, where the core says so and this page knows the value (web#415): that reason's sentence, in
+  // the place of the one that fits every case. Any other value, null, or no key at all: the sentence as it always was.
+  const reason = reasonOf(it);
+  const unavailableHint = it.content_unavailable && it.kind === "link" && (
+    <p class="quiet small" data-testid="unavailable-hint" data-reason={reason ?? undefined}>
+      {t(reason ? reasonWords[reason] : "item.unavailable_hint")}
+    </p>
+  );
 
   return (
     <div class={`page reading${panel ? " beside" : ""}`} data-open-item={id} data-aside={aside ? "" : undefined}>

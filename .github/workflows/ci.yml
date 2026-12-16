@@ -239,6 +239,11 @@ jobs:
       # to the window from another one. A tab that comes back is still one ask for the list.
       - name: Today gone back to after the digest took its items
         run: npx playwright test e2e/web-413.spec.ts
+      # An item of which nothing was had says why, where the core says why (web#415, e2e/web-415.spec.ts): each of the
+      # four values of `unavailable_reason` has its sentence on the item's page, in Chinese and in English; a value the
+      # page does not know, null, or no key says the sentence that was always there, to the letter.
+      - name: why an item's content was not had
+        run: npx playwright test e2e/web-415.spec.ts
       # What moves, and how (web#384, e2e/web-384.spec.ts; docs/motion.md): the times and curves are the tokens', what
       # leaves is off the page at once and only a copy is drawn going, a list's rows come in once, a press gives, a
       # notice that says something went wrong shakes, the mark of a wait comes late; and with less motion asked for

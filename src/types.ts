@@ -93,6 +93,12 @@ export interface Item {
   created_at: string;
   stage: "saved" | "triaged" | "analysed";
   content_unavailable?: boolean;
+  /**
+   * Why the content could not be had, where the core knows it (`Item.unavailable_reason` of the contract): only on an
+   * item with `content_unavailable`. A string, not the four values: more may come, and one this page does not know is
+   * read as no reason given (`reasonOf`, src/unavailable-reason.ts). Null or absent: no reason (and an older core).
+   */
+  unavailable_reason?: string | null;
   /** What became of the item's video; null or absent when it has none. `reading`: the analysis waits for it. */
   video_state?: VideoState | null;
   dispatch_to?: { id: string; name: string } | null;
