@@ -215,9 +215,20 @@ describe("the install page for the shortcut that takes its save code by itself: 
     expect(page).toContain('const ConnectOpened = ({ id = "install-connect-opened" }: { id?: string }) => <p class="small" data-testid={id}>{marked(t("install.connect_opened"))}</p>;');
     // On the card of someone who came back a minute on, it is right under what to tap; nowhere else.
     expect(page).toMatch(/data-testid="install-late">\{next\}<\/p>\s*\{connect && <ConnectOpened id="install-late-opened" \/>\}\s*\{connect \? <Reconnect lead="install\.connect_stuck" id="install-late-connect" \/> : <CarryOn id="install-late-carry-on" \/>\}/);
-    expect(page.match(/<ConnectOpened /g)).toHaveLength(2);
-    // The last of them, "it did not say that it is connected", with the button, is right under the steps.
-    expect(page).toMatch(/<Steps link=\{link\} added=\{added\} begun=\{added\} onAdd=\{add\} \/>\s*\{connect && <Reconnect lead=/);
+    // And on the card of someone who pressed, left and is back within the minute (the page loaded anew): under the
+    // button that adds, right over "it did not say so", and only until that button is pressed on this card, for
+    // the steps have the line then. So it is on a screen once (user experience, web#402 c7770972622).
+    expect(page).toMatch(/<Steps link=\{link\} added=\{added\} begun=\{added\} onAdd=\{add\} \/>\s*\{\/\*[^]*?\*\/\}\s*\{connect && waits && !added && <ConnectOpened id="install-wait-opened" \/>\}\s*\{connect && <Reconnect lead=/);
+    // Three places draw it and no fourth: the steps of a pressed button, the late card, the card that waits.
+    expect(page.match(/<ConnectOpened /g)).toHaveLength(3);
+    expect(page.match(/<ConnectOpened[ >][^\n]*/g)!.map((line) => line.trim())).toEqual([
+      "<ConnectOpened />",
+      '<ConnectOpened id="install-late-opened" />}',
+      '<ConnectOpened id="install-wait-opened" />}',
+    ]);
+    // The last of what did not happen, "it did not say that it is connected", with the button, is under the steps:
+    // nothing but that one line is between them.
+    expect(page).toMatch(/<ConnectOpened id="install-wait-opened" \/>\}\s*\{connect && <Reconnect lead=\{added \|\| waits \? "install\.connect_stuck" : "install\.connect_broken"\} \/>\}/);
     // The sentence about the file is this way's own: it ends at the system's "Add Shortcut", which the other one leaves out.
     expect(page.match(/install\.connect_file/g)).toHaveLength(1);
     expect(page.match(/install\.help_tap_only/g)).toHaveLength(1);

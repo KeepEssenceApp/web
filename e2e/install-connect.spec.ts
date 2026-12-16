@@ -270,6 +270,40 @@ test.describe("on an iPhone, the site says `way: connect`", () => {
     await expect(card.getByTestId("install-again")).toHaveCount(0);
   };
 
+  // The card of someone who pressed, left and is back within the minute, on a page loaded anew (Safari does that when
+  // it comes to the front again). The sentence says to tap the mark; under the button that adds, a line for someone
+  // whose tap opened the shortcut. Pressed here, the steps bring that line themselves and the card's own goes: the
+  // sentence is on the screen once, before the press and after it (user experience, web#402 c7770972622).
+  test("the card on Today that waits, on a page loaded anew: the line for someone who opened the shortcut is under the button that adds; pressed here, the steps have it and the card's own is gone, so it is said once", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ke.install.entry", "1"));
+    await page.clock.install();
+    await signIn(page);
+    await page.evaluate(() => localStorage.setItem("ke.install.pressed", new Date().toISOString()));
+    await page.reload();
+    const card = page.getByTestId("install-card");
+    const said = page.locator("p").filter({ hasText: zh["install.connect_opened"] });
+    await expect(card.getByTestId("install-next")).toHaveText(zh["install.connect_waits"]);
+    const waited = card.getByTestId("install-wait-opened");
+    await expect(waited).toHaveText(zh["install.connect_opened"]);
+    await expect(said).toHaveCount(1);
+    const add = card.getByTestId("install-connect-add");
+    expect((await add.boundingBox())!.y).toBeLessThan((await waited.boundingBox())!.y);
+    expect((await waited.boundingBox())!.y).toBeLessThan((await card.getByTestId("install-connect-lead").boundingBox())!.y);
+
+    await Promise.all([page.waitForEvent("download"), add.click()]);
+    expect(await clipboard(page)).toMatch(CODE);
+    await expect(card.getByTestId("install-code")).toHaveAttribute("data-phase", "copied");
+    await expect(waited).toHaveCount(0);
+    await expect(card.getByTestId("install-connect-opened")).toHaveText(zh["install.connect_opened"]);
+    await expect(said).toHaveCount(1);
+    expect(await stepsOf(card)).toEqual(pressedSteps);
+    // Still under the steps, right after them: "it did not say so" and the button that connects.
+    await expect(card.getByTestId("install-connect-lead")).toHaveText(zh["install.connect_stuck"]);
+    expect((await card.getByTestId("install-connect-opened").boundingBox())!.y).toBeLessThan((await card.getByTestId("install-connect-lead").boundingBox())!.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await shot(page, "connect-waits-pressed", card);
+  });
+
   test("the late card on Today, pressed on a page since left: \"can't install it?\" opened and the button that adds pressed in it; the file comes down, the code is on the clipboard, and the card drawn after it is the one whose button was pressed, with where the file is", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("ke.install.entry", "1"));
     await page.clock.install();

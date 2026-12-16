@@ -165,12 +165,15 @@ MARK = "in-place"
 REVISION = "r8.4"
 # The day it goes out: the day the change that puts it in public/ios is merged.
 RELEASED = "2026-12-17"
-# As KE v2 用户体验 set them for r8.3 (internal-qa#196 c7692350033), word for word, and kept for r8.4: they
-# say what is new to someone who has r7.8, and r8.3 was never out but for one test window. No page shows
-# them today (latest.json carries them): the day a page is to draw them, 用户体验 sees that screen first.
+# As KE v2 用户体验 set them, word for word: for r8.3 (internal-qa#196 c7692350033), and for r8.4 with the
+# middle of the sentence said anew (web#402 c7770972622). It names no gesture, as the install page's first
+# sentence names none: on iOS 27.0 a tap on the shortcut opens it and does not run it, and what to tap is
+# said on the install page alone. They say what is new to someone who has r7.8, and r8.3 was never out but
+# for one test window. No page shows them today (latest.json carries them): the day a page is to draw them,
+# 用户体验 sees that screen first.
 NOTES = {
-    "zh": ["存完不再打开网页，你在哪儿存就留在哪儿。添加好以后，在「快捷指令」里点它一下，接上你的账户，这部手机只接这一次。"],
-    "en": ["Saving no longer opens a web page; you stay where you are. Once it’s added, tap it once in the Shortcuts app to connect it to your account. You do this once on this iPhone."],
+    "zh": ["存完不再打开网页，你在哪儿存就留在哪儿。添加好以后，还要在「快捷指令」里把它接上你的账户，这部手机只接这一次。"],
+    "en": ["Saving no longer opens a web page; you stay where you are. Once it’s added, you connect it to your account in the Shortcuts app. You do this once on this iPhone."],
 }
 # How latest.json says that the published shortcut saves by itself and takes its save code by itself, from the
 # clipboard, at a run in the Shortcuts app (read by src/install-entry.ts: the install page then puts the code there).

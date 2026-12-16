@@ -386,6 +386,10 @@ export function IPhonePaste({ link, connect = false, ready, waits, late, back, c
       )}
       {/* Pressed in the late card's fold, which this card is drawn in the place of: these steps are that press's (`begun`). */}
       <Steps link={link} added={added} begun={added} onAdd={add} />
+      {/* Pressed on a page since left or loaded anew, and back within the minute: the sentence above says to tap the
+          mark, and this is for someone whose tap opened the shortcut. Until the button is pressed here: then the steps
+          bring the line themselves, and it is on the screen once (user experience, web#402 c7770972622). */}
+      {connect && waits && !added && <ConnectOpened id="install-wait-opened" />}
       {connect && <Reconnect lead={added || waits ? "install.connect_stuck" : "install.connect_broken"} />}
       {!waits && <HaveIt />}
       {/* Once the button that adds was pressed here, the steps say it, among what is done next. */}

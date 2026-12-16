@@ -23,6 +23,8 @@ const below = async (over: Locator, under: Locator) => {
   const [a, b] = [await over.boundingBox(), await under.boundingBox()];
   return !!a && !!b && b.y >= a.y + a.height - 1;
 };
+/** Every place on the page that says the sentence for someone whose tap opened the shortcut: once on any screen, or not at all. */
+const opened = (page: Page) => page.locator("p").filter({ hasText: zh["install.connect_opened"] });
 const shot = async (page: Page, name: string) => {
   if (!process.env.SHOTS) return;
   await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true });
@@ -92,6 +94,9 @@ test.describe("on an iPhone, the site says `way: connect`: before any press", ()
     await expect(card(page).getByTestId("install-asks")).toHaveCount(1);
     await expect(card(page).getByTestId("install-asks")).toHaveText(zh["install.connect_asks"]);
     expect(await below(card(page).getByTestId("install-have-it"), card(page).getByTestId("install-asks"))).toBe(true);
+    // Nobody has seen the shortcut's card yet: nothing is said to someone who opened it.
+    await expect(card(page).getByTestId("install-wait-opened")).toHaveCount(0);
+    await expect(opened(page)).toHaveCount(0);
     await shot(page, "connect-1-card");
   });
 
@@ -117,6 +122,8 @@ test.describe("on an iPhone, the site says `way: connect`: before any press", ()
     await expect(part.getByTestId("install-connect-add")).toHaveText(zh["install.code_add"]);
     expect(await inFold(page)).toEqual(["install-reconnect", "install-reinstall", "install-code", "install-ready-more"]);
     await expect(part.getByTestId("install-main")).toHaveCount(0);
+    // Nothing for someone who opened the shortcut until the fold's button is pressed: the steps bring the line then.
+    await expect(opened(page)).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await shot(page, "connect-has-it-fold");
   });
@@ -162,19 +169,37 @@ test.describe("on an iPhone, the site says `way: connect`: before any press", ()
     // The button that adds is in view and was not pressed on this page: what the phone asks is under it, once.
     await expect(card(page).getByTestId("install-asks")).toHaveCount(1);
     await expect(card(page).getByTestId("install-asks")).toHaveText(zh["install.connect_asks"]);
+    // The sentence above says to tap the mark. Someone whose tap opened the shortcut comes back to Safari, which
+    // often loads the page anew, and finds this card: the line for them is under the button that adds and right
+    // over "it did not say so", small, and it is the one place on the screen that says it (web#402 c7770972622).
+    const waited = card(page).getByTestId("install-wait-opened");
+    await expect(waited).toHaveText(zh["install.connect_opened"]);
+    await expect(waited).toHaveClass("small");
+    await expect(waited.getByRole("img", { name: zh["install.play_mark"] })).toHaveCount(2);
+    const add = card(page).getByTestId("install-connect-add");
+    expect(await below(card(page).getByTestId("install-next"), add)).toBe(true);
+    expect(await below(add, waited)).toBe(true);
+    expect(await below(waited, card(page).getByTestId("install-connect-lead"))).toBe(true);
+    await expect(card(page).getByTestId("install-connect-opened")).toHaveCount(0);
+    await expect(opened(page)).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await shot(page, "connect-waits");
     await page.clock.runFor(70000);
     // The heading says what comes first, as the sentence under it does.
     await expect(card(page).locator(".install-title")).toHaveText(zh["install.connect_late_title"]);
     await expect(card(page).getByTestId("install-late")).toHaveText(zh["install.connect_waits"]);
     // Right under what to tap, small: for someone whose tap opened the shortcut and did not run it (iOS 27.0).
-    const opened = card(page).getByTestId("install-late-opened");
-    await expect(opened).toHaveText(zh["install.connect_opened"]);
-    await expect(opened).toHaveClass("small");
-    expect(await below(card(page).getByTestId("install-late"), opened)).toBe(true);
-    expect(await below(opened, card(page).getByTestId("install-late-connect-lead"))).toBe(true);
+    const late = card(page).getByTestId("install-late-opened");
+    await expect(late).toHaveText(zh["install.connect_opened"]);
+    await expect(late).toHaveClass("small");
+    expect(await below(card(page).getByTestId("install-late"), late)).toBe(true);
+    expect(await below(late, card(page).getByTestId("install-late-connect-lead"))).toBe(true);
+    // The line of the card that waited went with that card: once here too.
+    await expect(card(page).getByTestId("install-wait-opened")).toHaveCount(0);
+    await expect(opened(page)).toHaveCount(1);
     // The mark of the button that runs it, in both sentences: read out by the button's name.
     await expect(card(page).getByTestId("install-late").getByRole("img", { name: zh["install.play_mark"] })).toHaveCount(2);
-    await expect(opened.getByRole("img", { name: zh["install.play_mark"] })).toHaveCount(2);
+    await expect(late.getByRole("img", { name: zh["install.play_mark"] })).toHaveCount(2);
     await expect(card(page).getByTestId("install-late-connect-lead")).toHaveText(zh["install.connect_stuck"]);
     await expect(card(page).getByTestId("install-late-connect-run")).toHaveAttribute("href", RUN);
     await expect(card(page).getByTestId("install-late-carry-on")).toHaveCount(0);
