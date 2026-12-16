@@ -15,6 +15,9 @@ on:
     # 15:00 UTC: 02:00 in Sydney in summer.
     - cron: "0 15 * * *"
   workflow_dispatch:
+  # TEMPORARY, taken out before the merge: a workflow that is not on `main` yet cannot be started by hand.
+  push:
+    branches: [ci/e2e-motion-389]
 
 permissions:
   contents: read
