@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import { useEntering } from "../enter";
 import { api } from "../api";
 import { Actions, Swipeable, itemActions, lastChange, type ItemActions } from "../components/Cards";
 import { DeepDive } from "../components/DeepDive";
@@ -203,6 +204,9 @@ function DayDigest({ day, selected, embedded = false, status, paged }: DigestPro
   // it led to is here, the link of the same direction takes the keyboard, so paging on with Enter still works. Only when
   // nothing else has it by then, and without moving the page.
   const articleRef = useRef<HTMLElement>(null);
+  // The first time the page is entered its parts come in from the top down, one after another: the head, the
+  // summary, each card of what is worth a deep dive, the rest, the question.
+  useEntering(articleRef, !!d, ':scope > header, :scope > section:not([data-part="worth"]), :scope > [data-part="worth"] > h3, :scope > [data-part="worth"] > p, :scope > [data-part="worth"] > .cards > *');
   const answered = !!d || digest.error !== null;
   useEffect(() => {
     if (!answered) return;

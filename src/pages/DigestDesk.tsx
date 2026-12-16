@@ -3,6 +3,7 @@
 // summary, what is worth a deep dive, the rest, its question. What the chosen row holds is beside the list from 1024
 // (`DigestPanel`, the item's own page), and slides in over it from the right below that.
 import { useEffect, useRef, useState } from "preact/hooks";
+import { useEntering } from "../enter";
 import { api } from "../api";
 import { lastChange } from "../components/Cards";
 import { PageHead } from "../components/Shell";
@@ -212,6 +213,8 @@ function DayRows({ day, picked, slides, status, onShown }: { day: string; picked
   // A marked item of this digest is found in the rest from then on: the digest says so to whoever marks it, and when
   // "The rest" is pressed in the sentence about the mark, the item's row is brought into view (internal-qa#145).
   const box = useRef<HTMLElement>(null);
+  // The first time the page is entered the day's rows come in from the top down, one after another.
+  useEntering(box, !!d, ".drow");
   useDestinations((id) => inDigest(digest.data, id));
   useShown("rest", (id) => !!d?.rest.some((r) => r.item_id === id && r.available !== false), box as never, (id) => `li[data-line="${CSS.escape(id)}"]`);
 

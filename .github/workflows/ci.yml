@@ -140,6 +140,12 @@ jobs:
       # taken back, while the card stays; at none it says nothing and keeps its place, so the card does not move up.
       - name: Today's handled line and the day that is done
         run: npx playwright test e2e/web-368.spec.ts
+      # What moves, and how (web#384, e2e/web-384.spec.ts; docs/motion.md): the times and curves are the tokens', what
+      # leaves is off the page at once and only a copy is drawn going, a list's rows come in once, a press gives, a
+      # notice that says something went wrong shakes, the mark of a wait comes late; and with less motion asked for
+      # nothing moves. Every other file here asks the browser for less motion (playwright.config.ts).
+      - name: what moves, and how
+        run: npx playwright test e2e/web-384.spec.ts
       - name: install pages in a browser
         run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts e2e/install-connect.spec.ts e2e/install-connect-view.spec.ts
       # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names

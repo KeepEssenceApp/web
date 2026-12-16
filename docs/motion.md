@@ -51,6 +51,31 @@ animation-delay: min(calc(var(--i) * var(--ke-stagger)), var(--ke-stagger-max));
 - **不闪、不跳帧、不穿层**：过渡中间不出现闪一下、上下层互相透出来。
 - 进入用 `--ke-ease-out`，离开用 `--ke-ease-in` 且更短，屏幕内移动用 `--ke-ease-in-out`。
 
+## 页面上现在怎么动（web#384）
+
+| 什么 | 进 | 出 |
+| --- | --- | --- |
+| 手机底部弹卡 | 从下沿升起，`base` + `spring`（过冲 6.6%），背景同时压暗 | 沉下去，`base-exit` + `in`；下拉关掉的从手松开的位置接着走，`spring` |
+| 手机顶部输入层 | 从上沿落下，`base` + `out` | 升回去，`base-exit` + `in` |
+| 电脑「+」的框 | 从「+」那里放大到位，`base` + `spring` | 缩一点淡出，`base-exit` + `in` |
+| 电脑居中的对话框 | 淡入，`base` | 淡出，`base-exit` |
+| 761–1023 的滑出 | 从右滑入，`base` + `out`，背景同时压暗 | 滑回右边，`base-exit` + `in` |
+| 通知 | 从页头那一排下面滑下，`base` + `out`；出错的落定后抖一次（3 下，`base`） | 升回去，`base-exit` + `in` |
+| 「今天」的卡、每日摘要的行、笔记 | 进页面那一次自上而下错开 `stagger`，淡入加上移 8px，整组 500ms 内 | — |
+| 标掉的那张卡 | — | 位置收起（高度，`base` + `in-out`），下面的卡跟着补位；「已处理 · N」的数字跳一下 |
+| 卡片、实心按钮、「+」 | 按下缩到 0.97 / 0.95（`instant`） | 松手回弹（`quick` + `spring`） |
+| 「在等」的图形 | 等过 `wait-show` 才淡入；两条线一来一回，一圈 `loop` | — |
+
+**离开是怎么画的（`src/leave.ts`）。** 东西本身和原来一样当场从页面上拿掉：焦点、按键、读屏、页面文字里都没有它了。多留那一会儿的是它的一张「画」：一份按不到、键盘到不了、读屏不读的拷贝，放在关着的 shadow 树里，页面自己的代码和测试都找不到它（`document.querySelector(".scrim")` 这类判断不受影响）。所以离开的动效不挡后面的任何操作。拷贝外面套着原来各层祖先的空壳（`display: contents`），样式表里带祖先的选择器照样生效；带兄弟关系的选择器（`~`、`+`）对拷贝不生效。
+
+**进场只那一次（`src/enter.ts`）。** 页面第一次有数据时给每一行标上位置和 `.enters`，600ms 后摘掉；之后新来的行（刷新、标完一条、滚动）不带这个标记。
+
+**高度收起那一处量过。** 标掉的卡收起时动的是高度（会重排），这是唯一一处。无头 Chromium、360×780，按帧间隔量（2026-12-16）：12 张卡不降速，17 帧最长 16.8ms；60 张和 300 张卡、CPU 降到 1/4，各有 1 帧 33ms（卡片挪到「已处理」那一次重画），其余不掉；300 张、降到 1/6，1 帧 67ms。真机没量。
+
+**通知滑下时的裁切（`clip-path`）是 web#328 留下的**：滑的过程中不盖住页头那一排。它不是 `transform` / `opacity`，没动它。
+
+**端到端缺省要「减少动态效果」**（`playwright.config.ts`）：量位置的用例量到的就是停下来的位置。讲动效本身的用例自己要回来（`e2e/web-384.spec.ts`）。看样子用 `node dev/motion-record.mjs`：每个情形一段录屏和一张 50ms 一帧的分帧图。
+
 ## CI 怎么守
 
 `tests/motion.test.ts`（`npm test`，CI 的 `check` 跑）：
@@ -58,7 +83,7 @@ animation-delay: min(calc(var(--i) * var(--ke-stagger)), var(--ke-stagger-max));
 - `src/` 下的 `.css`、`.svg`、`.ts`、`.tsx` 里，`transition`、`animation` 和它们的 `-duration`、`-delay`、`-timing-function` 不许写出时间（`160ms`、`0.2s`），也不许写出曲线（`ease`、`ease-out`、`cubic-bezier(...)`、`steps(...)` 这一类），都用 `var(--ke-dur-*)`、`var(--ke-ease-*)`、`var(--ke-stagger*)`。
 - `linear` 放行一种情形：这一个过渡或动画只改颜色、透明度（`transition` 看列出的属性，`animation` 看同一个文件里那组 `@keyframes` 改了什么）。时间照样要用 token。
 - 脚本里的 `.animate(` 一律报出来，逐个看过再放进名单。
-- 立尺子之前写下的 20 处列在文件里的 `OLD`。一处换到 token 上，就把它那一行从 `OLD` 里拿掉（不拿也会红）；`OLD` 只减不加。
+- 立尺子之前写下的列在文件里的 `OLD`，只减不加。web#384 之后只剩「都清空了」那张插画里的三处（热气和星星，一次 0.9s 内）。
 - 同一个文件还守着 token 本身：六个时长的值、都不超过 700ms、离开比进入短约 30%、只有 `--ke-ease-spring` 过冲且在 5% 到 10% 之间。
 
 `design/tokens.css` 是 spec 仓库那一份的拷贝（`npm run sync:spec`），改值先改 spec。

@@ -151,22 +151,22 @@ test.describe("on a phone, 360×600", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(at);
   });
 
-  test("each comes in over 240ms from its own edge: the layer and a notice down, the card up; with “reduce motion” on, each fades in over 160ms", async ({ page }) => {
+  test("each comes in over 260ms from its own edge: the layer and a notice down, the card up; with “reduce motion” on, each fades in over 120ms", async ({ page }) => {
     await signIn(page);
     for (const reduce of [false, true]) {
       await page.emulateMedia({ reducedMotion: reduce ? "reduce" : "no-preference" });
       await page.goto("/");
       await expect(saveControl(page)).toBeVisible();
       await openInbox(page);
-      expect(await cameIn(page, '[data-testid="inbox-sheet"]')).toBe(reduce ? "ke-fade 0.16s" : "ke-drop 0.24s");
+      expect(await cameIn(page, '[data-testid="inbox-sheet"]')).toBe(reduce ? "ke-fade 0.12s" : "ke-drop 0.26s");
       await page.locator(".inbox-box").fill(`动效 ${reduce}`);
       await page.getByTestId("inbox-save").click();
       await expect(page.locator(".said")).toBeVisible();
       // A notice comes down as the layer does, cut where its place begins so that it does not cross the row it stands under (web#328).
-      expect(await cameIn(page, ".said")).toBe(reduce ? "ke-fade 0.16s" : "ke-drop-under 0.24s");
+      expect(await cameIn(page, ".said")).toBe(reduce ? "ke-fade 0.12s" : "ke-drop-under 0.26s");
       await page.goto("/notes/queue");
       await page.getByRole("button", { name: "深挖" }).first().click();
-      expect(await cameIn(page, ".sheet")).toBe(reduce ? "ke-fade 0.16s" : "ke-rise 0.24s");
+      expect(await cameIn(page, ".sheet")).toBe(reduce ? "ke-fade 0.12s" : "ke-rise 0.26s");
     }
   });
 
@@ -198,6 +198,7 @@ test.describe("on a phone, 360×600", () => {
 });
 
 test("where a notice stands is the component's to say: one marked for the panel stands in the page, as wide as what is around it, and fades in over 160ms without sliding", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await signIn(page);
   const look = await page.evaluate(() => {
     const host = document.createElement("div");

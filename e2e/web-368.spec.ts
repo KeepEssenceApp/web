@@ -369,12 +369,13 @@ test("nothing saved today: the page is as it was, with no line and no drawing", 
   await expect(fold(page)).toHaveCount(0);
 });
 
-test("the block comes in with one light fade, and with less motion asked for it does not move", async ({ page, request }) => {
+test("the block comes in with one light fade, and with less motion asked for the fade is a short one (120ms)", async ({ page, request }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await open(page, request, allDone(1));
-  expect(await caught(page).evaluate((el) => getComputedStyle(el).animationName)).toBe("ke-fade");
-  expect(await caught(page).evaluate((el) => getComputedStyle(el).animationIterationCount)).toBe("1");
+  const came = () => caught(page).evaluate((el) => `${getComputedStyle(el).animationName} ${getComputedStyle(el).animationDuration} ${getComputedStyle(el).animationIterationCount}`);
+  expect(await came()).toBe("ke-fade 0.42s 1");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  expect(await caught(page).evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+  expect(await came()).toBe("ke-fade 0.12s 1");
 });
 
 test("from 1024 px the last card marked and taken back: the card is on the list again and open beside it", async ({ page, request }) => {

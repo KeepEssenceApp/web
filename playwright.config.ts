@@ -28,7 +28,11 @@ export default defineConfig({
   timeout: fake ? 30000 : 60000,
   expect: { timeout: fake ? 7000 : 15000 },
   reporter: [["list"]],
-  use: { baseURL, locale: "zh-CN", timezoneId: "Asia/Shanghai", trace: "retain-on-failure" },
+  // The browser asks for less motion (web#384): what comes and goes then only fades, within 120ms, and nothing moves,
+  // so a case that measures where something stands the moment it is on the page measures where it stays. The cases
+  // about the motion itself ask for it: `page.emulateMedia({ reducedMotion: "no-preference" })`, or for a whole
+  // file `test.use({ contextOptions: { reducedMotion: "no-preference" } })` (e2e/web-384.spec.ts).
+  use: { baseURL, locale: "zh-CN", timezoneId: "Asia/Shanghai", trace: "retain-on-failure", contextOptions: { reducedMotion: "reduce" } },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } } },
     { name: "phone", use: { ...devices["Pixel 7"] } },

@@ -1,10 +1,11 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { useStore } from "../store";
 import { endSaid, holdSaid, PHONE, releaseSaid, said, SAID_UNDER, saidUnder, swipeEndsSaid, tapEndsSaid, useMedia, useVisualViewport, viewportVars } from "../lib";
 import { meta } from "../session";
 import { shared, t } from "../i18n";
 import type { ItemKind, Verdict } from "../types";
+import { useLeaving } from "../leave";
 
 /** The brand mark, from the brand's own files: black on light, white on dark (the style sheet
     shows the one that fits the theme). `size` is its height; under 28 the small variant is due. */
@@ -74,6 +75,20 @@ export function KindIcon({ kind }: { kind: ItemKind }) {
   );
 }
 
+/**
+ * The mark of something under way: the two lines of Today's icon, 12 px, in the colour of the words beside it (the
+ * style sheet moves them, and holds them still when less motion is asked for). `late`: it says "wait", and is put up
+ * only once the wait has lasted `--ke-wait-show`. `as`: a name of its own for the style sheet.
+ */
+export function WaitMark({ late, as }: { late?: boolean; as?: string }) {
+  return (
+    <svg class={`wait-mark${late ? " wait-late" : ""}${as ? ` ${as}` : ""}`} viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+      <path d="M2.5 3.5h7" />
+      <path d="M2.5 8.5h7" />
+    </svg>
+  );
+}
+
 /** How far down a bottom card is pulled before letting go closes it. */
 const PULL_SHUT = 80;
 
@@ -97,11 +112,19 @@ export function Sheet({ title, onClose, children, wide, typing, under, foot, tes
   const [down, setDown] = useState(0);
   const pulled = useRef(0);
   const pulls = phone && !typing;
+  // Closed by a pull, it goes on down from where the finger left it; closed any other way, from its place.
+  const byPull = useRef(false);
+  const going = useLeaving(() => (byPull.current ? "pulled" : "layer"));
   const letGo = (shut: boolean) => {
     pull.current = null;
     pulled.current = 0;
-    setDown(0);
+    byPull.current = shut;
+    // Let go short of closing, it goes back (the style sheet springs it); let go past it, it stays where it is and
+    // is closed from there.
     if (shut) onClose();
+    else setDown(0);
+    // Whatever was asked to close it did not: it goes back.
+    if (shut) window.setTimeout(() => setDown(0), 400);
   };
   const vv = useVisualViewport(!!typing && phone);
   // The layer comes down where a notice stands: one said before it opened would lie over its head.
@@ -121,7 +144,7 @@ export function Sheet({ title, onClose, children, wide, typing, under, foot, tes
     };
   }, []);
   return (
-    <div class="scrim" onClick={(ev) => ev.target === ev.currentTarget && onClose()}>
+    <div class="scrim" ref={going} onClick={(ev) => ev.target === ev.currentTarget && onClose()}>
       <div
         class={`sheet${wide ? " wide" : ""}${typing ? " toplayer" : ""}${foot ? " ends" : ""}`}
         role="dialog"
@@ -210,6 +233,9 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
   /** Where the finger was put down, while one finger is on the notice. */
   const finger = useRef<{ x: number; y: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const going = useLeaving("layer");
+  // One function for as long as the notice's place stands: a new one each time would be told "gone" each time.
+  const boxRef = useMemo(() => (el: HTMLDivElement | null) => void ((box.current = el), going(el)), []);
   const shown = !!s;
   useLayoutEffect(() => {
     const el = box.current;
@@ -233,7 +259,7 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
       class={`said${s.bad ? " bad" : ""}${s.waiting ? " waiting" : ""}${s.actions?.length ? " acts" : ""}`}
       data-at={at}
       data-testid="said"
-      ref={box}
+      ref={boxRef}
       role="status"
       aria-live="polite"
       onPointerDown={(ev) => {
@@ -286,7 +312,7 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
           : undefined
       }
     >
-      {s.waiting && <i class="said-turn" aria-hidden="true" />}
+      {s.waiting && <WaitMark late as="said-turn" />}
       {place ? (
         <span>
           {s.text.slice(0, place.at)}
@@ -336,7 +362,7 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
 }
 
 export function Loading({ error }: { error?: string | null }) {
-  return error ? <p class="sentence bad" role="alert">{error}</p> : <p class="sentence quiet" aria-busy="true">{t("common.loading")}</p>;
+  return error ? <p class="sentence bad" role="alert">{error}</p> : <p class="sentence quiet wait-late" aria-busy="true"><WaitMark />{t("common.loading")}</p>;
 }
 
 /**

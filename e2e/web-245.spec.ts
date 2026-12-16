@@ -767,14 +767,15 @@ for (const motion of ["no-preference", "reduce"] as const) {
     await expect(markOf(c)).toHaveText(WORDS.zh.mark.working);
     const run = c.locator(".tlabel-run");
     await expect(run).toBeVisible();
+    // The mark is the two lines of Today's icon (web#384): each goes to and fro, the one against the other.
     const moves = await run.evaluate((el) => {
-      const s = getComputedStyle(el);
-      return { name: s.animationName, count: s.animationIterationCount, running: el.getAnimations().length };
+      const lines = [...el.children].map((line) => getComputedStyle(line));
+      return { names: lines.map((s) => s.animationName), count: lines.map((s) => s.animationIterationCount), running: el.getAnimations({ subtree: true }).length };
     });
-    if (motion === "reduce") expect(moves).toEqual({ name: "none", count: expect.any(String), running: 0 });
-    else expect(moves).toEqual({ name: "ke-turn", count: "infinite", running: 1 });
-    // It is the only thing on the list that moves, and only this card has it.
+    if (motion === "reduce") expect(moves).toEqual({ names: ["none", "none"], count: expect.any(Array), running: 0 });
+    else expect(moves).toEqual({ names: ["ke-wait-line", "ke-wait-line-back"], count: ["infinite", "infinite"], running: 2 });
+    // It is the only thing on the list that moves, and only this card has it (once the cards have come in).
     await expect(list(page).locator(".tlabel-run")).toHaveCount(1);
-    expect(await list(page).evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(motion === "reduce" ? 0 : 1);
+    await expect.poll(() => list(page).evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(motion === "reduce" ? 0 : 2);
   });
 }
