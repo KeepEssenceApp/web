@@ -36,6 +36,13 @@ animation-delay: min(calc(var(--i) * var(--ke-stagger)), var(--ke-stagger-max));
 
 只在进页面那一次。滚动、刷新数据、处理完一条时不重播。
 
+## 等待
+
+| token | 值 | 给谁 |
+| --- | --- | --- |
+| `--ke-wait-show` | 400ms | 等了这么久才出「在等」的图形；比它短的等待什么都不出，免得一闪 |
+| `--ke-loop` | 1200ms | 「在等」的图形走一圈 |
+
 ## 规矩
 
 - **减少动态效果**（`prefers-reduced-motion: reduce`）：位移、缩放、过冲、交错、抖动全关，只留不超过 `--ke-dur-reduced` 的淡入淡出。

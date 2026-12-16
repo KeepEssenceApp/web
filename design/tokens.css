@@ -105,6 +105,11 @@
      --ke-stagger-max starts with the one at it. */
   --ke-stagger: 40ms;
   --ke-stagger-max: 500ms;
+  /* Waiting: the mark that says so is put up only once the wait has lasted --ke-wait-show (a short wait shows
+     nothing, and so nothing flashes), and one round of it takes --ke-loop. A round is not a change from one
+     state to another, and the 700ms above is not about it. */
+  --ke-wait-show: 400ms;
+  --ke-loop: 1200ms;
 
   /* System fonts only. No web font is loaded: what a developer sees is then what a phone shows,
      and Chinese text, which a Latin web font never covers, is set in the same family as the rest. */

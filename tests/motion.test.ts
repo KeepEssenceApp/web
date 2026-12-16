@@ -120,6 +120,8 @@ describe("motion", () => {
     expect(["instant", "quick", "base", "base-exit", "slow", "reduced"].map((n) => ms(`--ke-dur-${n}`))).toEqual([80, 160, 260, 180, 420, 120]);
     expect(ms("--ke-stagger")).toBe(40);
     expect(ms("--ke-stagger-max")).toBe(500);
+    expect(ms("--ke-wait-show")).toBe(400);
+    expect(ms("--ke-loop")).toBeLessThanOrEqual(1200);
     const all = [...read("design/tokens.css").matchAll(/--ke-dur-[a-z-]+:\s*(\d+)ms/g)].map((m) => Number(m[1]));
     expect(Math.max(...all)).toBeLessThanOrEqual(700);
     expect(ms("--ke-dur-base-exit") / ms("--ke-dur-base")).toBeGreaterThan(0.6);
