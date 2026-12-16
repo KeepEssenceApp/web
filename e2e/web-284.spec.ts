@@ -5,7 +5,7 @@
 // Measured at 360×600, the smallest screen the gates are written for, and 360×520 for the card that scrolls inside.
 // Chromium with a phone's viewport and the fake core: not a real phone. Synthetic data only.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, actionBar } from "./helpers";
+import { FAKE, allAnswered, reset, signIn, actionBar } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-items hook");
 
@@ -42,6 +42,9 @@ async function start(page: Page, request: APIRequestContext, lang: Lang, size = 
   await page.setViewportSize(size);
   await signIn(page);
   await expect(page.locator("li.today-row")).toHaveCount(15);
+  // The row under Today's title is there before anything is scrolled, pressed or measured: it comes after the list
+  // and moves every card 64 px down (web#387).
+  await allAnswered(page);
 }
 const card = (page: Page, id: string) => page.locator(`li.today-row[data-item="${id}"]`);
 const sheet = (page: Page) => page.getByTestId("item-sheet");
@@ -231,6 +234,9 @@ test.describe("web#284: the item's card on a phone", () => {
     await start(page, request, "zh");
     await page.evaluate(() => window.scrollTo(0, 200));
     const length = await page.evaluate(() => history.length);
+    // Where the row that is pressed stands on the screen: what Today is put back by (`today-back.ts`).
+    const top = () => card(page, "s_know").locator("[data-open]").evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    const pressedAt = await top();
     await open(page, "s_know");
     await page.getByTestId("item-sheet-full").click();
     await expect(page.locator('[data-open-item="s_know"]')).toBeVisible();
@@ -240,6 +246,9 @@ test.describe("web#284: the item's card on a phone", () => {
     await expect(page.locator(".page.today")).toBeVisible();
     await expect(sheet(page)).toHaveCount(0);
     expect(await here(page)).toBe("/");
+    // The row is where the finger left it. The page is then as far down as it was too, since nothing above the list
+    // arrived in between (`start` waits for the row under the title).
+    await expect.poll(top).toBe(pressedAt);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(200);
     await open(page, "s_know");
     await page.getByTestId("item-sheet-full").click();
