@@ -39,6 +39,50 @@ const token = (page: Page, name: string) =>
     return curve;
   }, name);
 
+/**
+ * From here on every row that is marked to come in is counted, on whatever page of the app it stands (`marked` reads
+ * the count). A mark is on a row for 600ms and is then taken off: looked for once, it can be missed.
+ */
+const watchMarks = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { marks384: number; marksSeen384?: MutationObserver };
+    w.marks384 = 0;
+    if (w.marksSeen384) return;
+    w.marksSeen384 = new MutationObserver((all) => {
+      for (const m of all) if (m.target instanceof Element && m.target.classList.contains("enters") && !(m.oldValue ?? "").split(" ").includes("enters")) w.marks384++;
+    });
+    w.marksSeen384.observe(document.body, { attributes: true, attributeFilter: ["class"], attributeOldValue: true, subtree: true });
+  });
+const marked = (page: Page) => page.evaluate(() => (window as unknown as { marks384: number }).marks384);
+const allCame = (page: Page) => expect.poll(() => rows(page).evaluateAll((all) => all.filter((r) => r.classList.contains("enters")).length)).toBe(0);
+/**
+ * From here on every copy that is drawn going is kept as it is put on the page (`copies` reads them): which way it
+ * goes, and what moves in it (the animation of the copy and of what stands in it, and of the dark behind a layer).
+ * The copy stands in a closed tree, which the page cannot look into: the case keeps each tree as it is made.
+ */
+const watchCopies = (page: Page) =>
+  page.evaluate(() => {
+    const kept: { how: string | undefined; moves: string[] }[] = [];
+    (window as unknown as { copies384: typeof kept }).copies384 = kept;
+    const trees = new WeakMap<Element, ShadowRoot>();
+    const attach = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (this: Element, init: ShadowRootInit) {
+      const tree = attach.call(this, init);
+      trees.set(this, tree);
+      return tree;
+    };
+    new MutationObserver((all) => {
+      for (const m of all)
+        for (const host of Array.from(m.addedNodes)) {
+          if (!(host instanceof HTMLElement) || !host.classList.contains("leaving")) continue;
+          const copy = trees.get(host)?.querySelector<HTMLElement>("[data-leaving]");
+          const moves = (copy ? [copy, ...Array.from(copy.children)] : []).flatMap((el) => [getComputedStyle(el), getComputedStyle(el, "::before")]).filter((st) => st.animationName !== "none").map((st) => `${st.animationName} ${st.animationDuration} ${st.animationTimingFunction}`);
+          kept.push({ how: host.dataset.leaving, moves: [...new Set(moves)].sort() });
+        }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+const copies = (page: Page) => page.evaluate(() => (window as unknown as { copies384: { how: string | undefined; moves: string[] }[] }).copies384);
+
 test("entering Today, its cards come in from the top down, 40ms apart and all within 500ms; once, and not for a card that comes later", async ({ page, request }) => {
   await open(page, request);
   await expect(rows(page)).toHaveCount(10);
@@ -51,9 +95,23 @@ test("entering Today, its cards come in from the top down, 40ms apart and all wi
   await expect.poll(() => rows(page).evaluateAll((all) => all.filter((r) => r.classList.contains("enters")).length)).toBe(0);
   // The list is read again with one more item: no card comes in a second time.
   expect((await request.post("/__test/today-items", { data: { items: [{ id: "m_new", title: "后来的一条", url: "https://new.example/x", age_ms: 1000, analysis: A("good_to_know") }, ...ITEMS] } })).ok()).toBe(true);
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await page.reload();
+  // The page comes back to the front and reads its list again, where it stands: the card that is new is simply
+  // there, and none of the others is marked a second time.
+  await watchMarks(page);
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("pagehide"));
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
   await expect(rows(page)).toHaveCount(11);
+  await expect(rows(page).first()).toHaveAttribute("data-item", "m_new");
+  expect(await marked(page)).toBe(0);
+  expect(await rows(page).evaluateAll((all) => all.filter((r) => getComputedStyle(r).animationName !== "none").length)).toBe(0);
+  // And drawn again for another reason (the search is opened and words are typed): the same.
+  await page.getByTestId("today-search-open").click();
+  await page.getByTestId("today-search").fill("第");
+  await expect(rows(page)).toHaveCount(11);
+  await page.getByTestId("today-search").fill("");
+  expect(await marked(page)).toBe(0);
 });
 
 test("come back to from an item's page, Today's cards are simply there; come to from another entry of the row at the foot, they come in again", async ({ page, request }) => {
@@ -81,6 +139,43 @@ test("come back to from an item's page, Today's cards are simply there; come to 
   await page.locator('nav a[href="/"]').first().click();
   await expect(rows(page)).toHaveCount(10);
   expect(await entering()).toBe(10);
+});
+
+// The way back above goes over a row that was pressed, and a Today that is put back by such a row lets no card come in
+// whatever else is so (`backToRow`). These ways back go over no pressed row: what holds the cards still is that the
+// entry is the same one (src/router.ts) and that the page asks (src/enter.ts).
+test("come back to from the calendar, by the browser's way back and by the calendar's own, and from an item that no row was pressed for, Today's cards are simply there", async ({ page, request }) => {
+  await open(page, request);
+  await expect(rows(page)).toHaveCount(10);
+  await allCame(page);
+  await watchMarks(page);
+  for (const back of [() => page.goBack(), () => page.getByTestId("calendar-back").click()]) {
+    await page.locator("a.today-cal").click();
+    await expect(page).toHaveURL(/\/calendar\?from=today$/);
+    await expect(page.locator(".calendar-page [data-month]")).toHaveCount(1);
+    await expect(rows(page)).toHaveCount(0);
+    await back();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(rows(page)).toHaveCount(10);
+    expect(await marked(page)).toBe(0);
+    expect(await rows(page).evaluateAll((all) => all.filter((r) => getComputedStyle(r).animationName !== "none").length)).toBe(0);
+  }
+  if (wide(page)) return;
+  // A phone: the card's address opened by itself puts the card up over Today with no row pressed. On to the item's
+  // own page, and its way back: Today is drawn again, and is the entry it was.
+  await page.goto("/?item=m_b");
+  await expect(page.locator(".sheet")).toBeVisible();
+  await expect(rows(page)).toHaveCount(10);
+  await allCame(page);
+  await watchMarks(page);
+  await page.locator(".sheet-more").click();
+  await expect(page).toHaveURL(/\/item\/m_b$/);
+  await expect(rows(page)).toHaveCount(0);
+  await page.locator("a.back, [data-testid='item-back']").first().click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(rows(page)).toHaveCount(10);
+  expect(await marked(page)).toBe(0);
+  expect(await rows(page).evaluateAll((all) => all.filter((r) => getComputedStyle(r).animationName !== "none").length)).toBe(0);
 });
 
 test("with less motion asked for, no card comes in, nothing gives under a press, and a layer only fades, in 120ms", async ({ page, request }) => {
@@ -229,12 +324,29 @@ test("a phone's bottom card: a press wherever its colour is, its foot's last pix
   const closes = async () => {
     // The dark above the card, and the dark beside its foot (the card stands 8 px clear of the screen's sides).
     const { b } = await places();
-    for (const [x, y] of [[b.x + b.width / 2, b.y / 2], [3, b.y + b.height - 40]] as const) {
-      expect(await under(page, x, y)).toBe("scrim");
+    const foot = b.y + b.height;
+    const dark: [string, number, number][] = [
+      ["above the card", b.x + b.width / 2, b.y / 2],
+      ["beside the foot, above what stands under it", 3, foot - 40],
+      // The card stands 8 px clear of the screen's sides, and so does what stands under its foot: beside both, down
+      // to the screen's last pixel, it is dark.
+      ["left of the foot's last pixel", 3, foot - 4],
+      ["right of the foot's last pixel", screen.width - 3, foot - 4],
+      ["left of the colour under the foot", 3, (foot + screen.height) / 2],
+      ["right of the colour under the foot", screen.width - 3, (foot + screen.height) / 2],
+      // The colour under the foot is round below (28 px, and it ends 8 px past the screen's edge): on the screen's
+      // last pixel its first 7 px from either side are outside the curve, and dark.
+      ["outside the curve under the left corner", b.x + 3, screen.height - 1],
+      ["outside the curve under the right corner", b.x + b.width - 3, screen.height - 1],
+    ];
+    for (const [name, x, y] of dark) {
+      expect(await under(page, x, y), name).toBe("scrim");
       await page.mouse.click(x, y);
-      expect(await page.locator(".scrim").count()).toBe(0);
+      expect(await page.locator(".scrim").count(), name).toBe(0);
       await rows(page).nth(1).locator("a").click();
       await expect(sheet).toBeVisible();
+      // The card has come: on its way up it passes over the places beside and under its corners.
+      await expect.poll(() => sheet.evaluate((el) => el.getAnimations().length)).toBe(0);
     }
     await page.getByTestId("sheet-handle").click();
     expect(await page.locator(".scrim").count()).toBe(0);
@@ -401,6 +513,8 @@ test("a card that was dealt with is off the list at once and the list is laid ou
   const curve = await token(page, "--ke-ease-in-out");
   await expect.poll(() => under.evaluate((r) => `${getComputedStyle(r).animationName} ${getComputedStyle(r).animationDuration} ${getComputedStyle(r).animationTimingFunction} ${r.style.getPropertyValue("--gone")}`)).toBe(`ke-move-up 0.26s ${curve} ${before.room}px`);
   await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 1 条›");
+  // The line is new on the page with its first number: that one does not hop.
+  expect(await page.locator(".tfold-n").evaluate((el) => `${el.textContent} ${el.hasAttribute("data-hop")} ${getComputedStyle(el).animationName}`)).toBe("1 false none");
   await expect.poll(() => going(page)).toEqual([]);
   // Nothing is left on what moved.
   expect(await page.evaluate(() => document.querySelectorAll('.moves-up, [style*="--gone"]').length)).toBe(0);
@@ -583,6 +697,106 @@ test("gone back to from farther than an item, Today is put back by the row that 
   expect(await top()).toBeCloseTo(before, 0);
 });
 
+test("a row pressed while it gives under the finger, and one pressed while it is still coming in 8px under its place: Today is put back by where the row rests, to the pixel", async ({ page, request }) => {
+  test.skip(wide(page), "a phone: Today is taken off the page for an item");
+  await open(page, request);
+  await expect(rows(page)).toHaveCount(10);
+  await allCame(page);
+  await page.evaluate(() => scrollTo(0, 200));
+  for (const how of ["gives", "comes in"] as const) {
+    const row = rows(page).nth(how === "gives" ? 3 : 4);
+    const card = row.locator("a.tcard");
+    const top = () => card.evaluate((a) => a.getBoundingClientRect().top);
+    const before = await top();
+    if (how === "gives") {
+      // Held until it has given all it gives, and let go there: it is drawn 3 % smaller about its middle, so its
+      // top is drawn lower than it rests (a card is 118 px high: 1.8 px).
+      const b = (await card.boundingBox())!;
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+      await page.mouse.down();
+      await expect.poll(() => card.evaluate((a) => getComputedStyle(a).scale)).toBe("0.97");
+      expect(await top()).toBeGreaterThan(before + 1);
+      await page.mouse.up();
+    } else {
+      // The row as it is at the start of its coming (the style sheet's own `.enters`, stood still there).
+      await row.evaluate((r) => {
+        r.style.setProperty("--i", "0");
+        r.classList.add("enters");
+        for (const a of r.getAnimations()) {
+          a.pause();
+          a.currentTime = 0;
+        }
+      });
+      expect(await row.evaluate((r) => getComputedStyle(r).translate)).toBe("0px 8px");
+      expect(await top()).toBeCloseTo(before + 8, 1);
+      await card.click();
+    }
+    await expect(page.locator(".sheet")).toBeVisible();
+    await page.locator(".sheet-more").click();
+    await expect(page).toHaveURL(/\/item\/m_[de]$/);
+    await page.goBack();
+    await expect(rows(page)).toHaveCount(10);
+    await expect.poll(top, { message: `the row that was pressed while it ${how}` }).toBeCloseTo(before, 0);
+    await page.waitForTimeout(700);
+    expect(await top(), `the row that was pressed while it ${how}`).toBeCloseTo(before, 0);
+  }
+});
+
+test("with less motion asked for: a card that was dealt with is simply gone and nothing moves up; the copy of a bottom card and of a notice only fade out, in 120ms; a notice that says something went wrong does not shake", async ({ page, request }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  // A notice that says something went wrong: it fades in, once, and that is all.
+  await open(page, request, "/assistants/rules");
+  await page.locator("textarea").fill("先改一处。");
+  await request.post("/__test/fail-next", { data: { method: "PATCH", path: "^/v1/settings$" } });
+  await page.getByRole("button", { name: "保存" }).click();
+  const bad = page.locator(".said.bad:visible");
+  await expect(bad).toBeVisible();
+  expect(await bad.evaluate((el) => `${getComputedStyle(el).animationName} ${getComputedStyle(el).animationDuration} ${getComputedStyle(el).animationTimingFunction}`)).toBe("ke-fade 0.12s linear");
+  if (wide(page)) return;
+  // A phone. The bottom card closed: its copy and the dark behind it fade out; nothing sinks.
+  await page.goto("/");
+  await expect(rows(page)).toHaveCount(10);
+  await watchCopies(page);
+  await rows(page).nth(1).locator("a").click();
+  await expect(page.locator(".sheet")).toBeVisible();
+  await page.getByTestId("sheet-handle").click();
+  expect(await page.locator(".scrim").count()).toBe(0);
+  await expect.poll(() => copies(page)).toEqual([{ how: "layer", moves: ["ke-fade-out 0.12s linear"] }]);
+  // A card marked seen, and the sentence about it taken away by a tap: the sentence's copy fades out where it is,
+  // the card is off the list with no copy, and nothing under it is told to move.
+  await rows(page).nth(1).locator("a").click();
+  await page.locator('[data-act="seen"]:visible').click();
+  await expect(page.locator('[data-testid="said"]:visible')).toBeVisible();
+  await page.evaluate(() => {
+    const w = window as unknown as { copies384: unknown[]; moved384: number };
+    w.copies384.length = 0;
+    w.moved384 = 0;
+    new MutationObserver((all) => {
+      for (const m of all) if (m.target instanceof Element && m.target.classList.contains("moves-up")) w.moved384++;
+    }).observe(document.body, { attributes: true, attributeFilter: ["class"], subtree: true });
+  });
+  await page.locator('[data-testid="said"]:visible').tap({ position: { x: 20, y: 10 } });
+  await expect(rows(page)).toHaveCount(9);
+  await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 1 条›");
+  await expect.poll(() => going(page)).toEqual([]);
+  expect(await copies(page)).toEqual([{ how: "layer", moves: ["ke-fade-out 0.12s linear"] }]);
+  expect(await page.evaluate(() => (window as unknown as { moved384: number }).moved384)).toBe(0);
+});
+
+test("a phone's layer that is typed into has nothing standing under it: at the screen's foot there is the dark and nothing else", async ({ page, request }) => {
+  test.skip(wide(page), "a phone");
+  // The fake's own seed: an item of the deep-dive queue whose result can be pasted back.
+  await reset(request);
+  await signIn(page, "/notes/queue");
+  await page.getByRole("button", { name: "把结果贴回来" }).first().click();
+  const layer = page.locator(".sheet.toplayer");
+  await expect(layer).toBeVisible();
+  await expect.poll(() => layer.evaluate((el) => el.getAnimations().length)).toBe(0);
+  expect(await page.locator(".sheet-below").count()).toBe(0);
+  const screen = page.viewportSize()!;
+  for (const [x, y] of [[screen.width / 2, screen.height - 1], [screen.width / 2, screen.height - 30], [12, screen.height - 1]] as const) expect(await under(page, x, y)).toBe("scrim");
+});
+
 test("a desktop's “+” box grows 8px past its size at most", async ({ page, request }, info) => {
   test.skip(info.project.name !== "desktop", "a desktop: the “+” opens a box");
   await open(page, request);
@@ -623,4 +837,15 @@ test("761 to 1023 px: an item slides in from the right in 260ms and a copy slide
   await rows(page).nth(2).locator("a").click();
   await expect(page.getByTestId("slide")).toBeVisible();
   await expect.poll(() => going(page)).toEqual([]);
+  // With less motion asked for it does not slide: it fades in where it stands, in 120ms, and its copy fades out.
+  await page.keyboard.press("Escape");
+  await expect.poll(() => going(page)).toEqual([]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await watchCopies(page);
+  await rows(page).nth(1).locator("a").click();
+  await expect(page.getByTestId("slide")).toBeVisible();
+  expect(await cameIn(page, ".slide")).toBe("ke-fade 0.12s linear");
+  await page.keyboard.press("Escape");
+  expect(await page.locator(".slide-scrim").count()).toBe(0);
+  await expect.poll(() => copies(page)).toEqual([{ how: "layer", moves: ["ke-fade-out 0.12s linear"] }]);
 });
