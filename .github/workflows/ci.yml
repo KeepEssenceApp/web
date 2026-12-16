@@ -93,10 +93,23 @@ jobs:
       # Chinese fonts (web#406). The runner has none: each Chinese character is then the missing-glyph box of a
       # Latin font, 12 px wide at 16 px and not 16, and a Chinese sentence is a quarter narrower than on our own
       # machines. Noto Sans CJK is what Chromium sets Chinese in on the machine the cases are written and run on.
+      # The package is kept between runs, as the browser is, and with it kept nothing is asked of apt: its 61 MB once
+      # took the runner's mirror 9 min 22 s to hand over (109 kB/s, where a second is usual), and the job was
+      # cancelled at its ten minutes. The key is the package and the runner's Ubuntu (`ImageOS`), whose own package
+      # it is. Not kept yet: the download has 90 s, and 90 s once more after the lists are read again.
+      - name: which Ubuntu this runner is
+        id: image
+        run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/cjk-fonts
+          key: fonts-noto-cjk-deb-${{ runner.os }}-${{ steps.image.outputs.os }}
       - name: Chinese fonts
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fontconfig fonts-noto-cjk
+          mkdir -p ~/cjk-fonts && cd ~/cjk-fonts
+          get() { rm -f ./*.deb; timeout 90 apt-get download fonts-noto-cjk; }
+          ls ./*.deb 2>/dev/null || get || { sudo timeout 90 apt-get update || true; get; }
+          sudo dpkg -i ./*.deb
           fc-cache -f
       - run: npx playwright install --only-shell chromium
       # Into the log, to lay beside another machine's: the Chinese fonts there are, and the browser and the font it
@@ -138,10 +151,23 @@ jobs:
       # Chinese fonts (web#406). The runner has none: each Chinese character is then the missing-glyph box of a
       # Latin font, 12 px wide at 16 px and not 16, and a Chinese sentence is a quarter narrower than on our own
       # machines. Noto Sans CJK is what Chromium sets Chinese in on the machine the cases are written and run on.
+      # The package is kept between runs, as the browser is, and with it kept nothing is asked of apt: its 61 MB once
+      # took the runner's mirror 9 min 22 s to hand over (109 kB/s, where a second is usual), and the job was
+      # cancelled at its ten minutes. The key is the package and the runner's Ubuntu (`ImageOS`), whose own package
+      # it is. Not kept yet: the download has 90 s, and 90 s once more after the lists are read again.
+      - name: which Ubuntu this runner is
+        id: image
+        run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/cjk-fonts
+          key: fonts-noto-cjk-deb-${{ runner.os }}-${{ steps.image.outputs.os }}
       - name: Chinese fonts
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fontconfig fonts-noto-cjk
+          mkdir -p ~/cjk-fonts && cd ~/cjk-fonts
+          get() { rm -f ./*.deb; timeout 90 apt-get download fonts-noto-cjk; }
+          ls ./*.deb 2>/dev/null || get || { sudo timeout 90 apt-get update || true; get; }
+          sudo dpkg -i ./*.deb
           fc-cache -f
       - run: npx playwright install --only-shell chromium
       # Into the log, to lay beside another machine's: the Chinese fonts there are, and the browser and the font it
