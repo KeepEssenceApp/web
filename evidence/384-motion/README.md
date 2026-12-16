@@ -1,6 +1,6 @@
 # web#384 第二步：动效前后对比
 
-`before/` 是 `main`（3b3e98f）的构建，`after/` 是 `feat/motion-384`（ae7c1f7）的构建。同一份脚本 `dev/motion-record.mjs` 录的，无头 Chromium，假核心，内容全是编的。
+`before/` 是 `main`（3b3e98f）的构建，`after/` 是 `feat/motion-384`（ae7c1f7）的构建；其中 `bottom-card`、`bottom-card-pull`、`plus-box`、`loading` 四个情形在 415e6ac 上重录过（用户体验看图后的三处改：弹卡最多过冲 8px、底色往下延；加载图形 20px 在字上方；从条目页回来不重播进场）。同一份脚本 `dev/motion-record.mjs` 录的，无头 Chromium，假核心，内容全是编的。
 
 每个情形两个文件：`<情形>-<宽>x<高>.mp4` 是录屏，`.png` 是分帧图（50ms 一帧，一行 8 帧；`mark-seen` 是 200ms 一帧）。电脑的分帧图只截了动的那一块，录屏是整屏。
 
