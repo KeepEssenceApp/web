@@ -12,8 +12,10 @@ name: e2e-motion
 # skipped.
 on:
   schedule:
-    # 15:00 UTC: 02:00 in Sydney in summer.
-    - cron: "0 15 * * *"
+    # 15:17 UTC: 02:17 in Sydney in summer (AEDT, UTC+11); 01:17 there in winter. GitHub reads the line in UTC.
+    # Not on the hour: at the top of an hour GitHub has the most scheduled runs to start, and there a run is put
+    # off or dropped. The first night at "0 15 * * *" (02:00 on 2026-12-17) no run was made at all (web#389).
+    - cron: "17 15 * * *"
   workflow_dispatch:
 
 permissions:
