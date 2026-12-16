@@ -795,6 +795,7 @@ export const zh = {
   "install.connect_stuck": "没说「接上了」？点下面的「接上」，在弹出的框里选「打开」。",
   "install.connect_broken": "存的时候说「还没接上」或「连接断开了」？点下面的「接上」，在弹出的框里选「打开」。",
   "install.connect_run": "接上",
+  "install.connect_run_then": "「快捷指令」打开后，找到名字以「{name}」开头的那一条（后面可能带个数字），点它右上角的 ▶︎；没有 ▶︎ 就点它本身。",
   "install.connect_run_sent": "没接上？再点一次「接上」，在弹出的框里选「打开」。",
   "install.connect_run_retap": "准备好了，还差一下：再点一次「接上」。",
   "install.connect_run_failed": "这次没准备好。再点一次「接上」。",

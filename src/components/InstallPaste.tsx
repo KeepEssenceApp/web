@@ -5,7 +5,7 @@ import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { ApiError } from "../api";
 import { t } from "../i18n";
-import { HELP_SHARE_MENU, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, SHORTCUT_RUN, notePressed, otherIosBrowser, safariAddress } from "../install-entry";
+import { HELP_SHARE_MENU, SHORTCUTS_APP, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, notePressed, otherIosBrowser, safariAddress } from "../install-entry";
 import { errText } from "../lib";
 import { copyNow, copyWhenHere, heldSaveCode, saveCode } from "../save-code";
 import { canManage } from "../session";
@@ -170,9 +170,13 @@ function begin(link: string | null) {
 /**
  * The way to hand the shortcut its save code once more, where it takes the code by itself (`way` "connect"): one
  * sentence and one button, "Connect". A press puts the save code on the clipboard (the one this page holds, else a new
- * one) and runs the shortcut by its name with nothing handed to it; the shortcut reads the clipboard, keeps the code and
- * says that it is connected. Safari asks before it opens the Shortcuts app: after a press the line under the button
- * says to press again and choose "Open". The button is a link to the address that runs the shortcut: with the code
+ * one) and opens the Shortcuts app; there the owner runs the shortcut from its card, as at the first connecting, and
+ * the shortcut reads the clipboard, keeps the code and says that it is connected. The page does not run it by its
+ * name: on many phones the card is named otherwise than the file was published (`SHORTCUTS_APP`), and Shortcuts
+ * then finds nothing (internal-qa#196, the seventh window). What to tap once the app is open is said between the
+ * sentence and the button, where it is read before the press takes the owner away from this page: the card is told
+ * by how its name begins. Safari asks before it opens the Shortcuts app: after a press the line under the button
+ * says to press again and choose "Open". The button is a link to the address that opens the app: with the code
  * held by this page the browser follows it at the press itself; with none, the press waits for the code first.
  *
  * `lead`: the sentence over the button, which says when to press it, by what the shortcut said or did not say: it
@@ -205,7 +209,7 @@ function Reconnect({ lead, id = "install-connect" }: { lead: "install.connect_st
     done.then(
       (ok) => {
         setState(ok || !waited ? "sent" : "held");
-        if (ok && waited) location.assign(SHORTCUT_RUN);
+        if (ok && waited) location.assign(SHORTCUTS_APP);
       },
       (err) => {
         setFailed(failedText(err, "install.connect_run_failed"));
@@ -216,8 +220,9 @@ function Reconnect({ lead, id = "install-connect" }: { lead: "install.connect_st
   return (
     <div class="stack tight" data-testid={id} data-state={state}>
       <p class="small" data-testid={`${id}-lead`}>{t(lead)}</p>
+      <p class="small" data-testid={`${id}-then`}>{marked(t("install.connect_run_then", { name: SHORTCUT_NAME }))}</p>
       <div class="row">
-        <a class="btn quiet small" href={SHORTCUT_RUN} aria-disabled={state === "busy"} data-testid={`${id}-run`} onClick={run}>
+        <a class="btn quiet small" href={SHORTCUTS_APP} aria-disabled={state === "busy"} data-testid={`${id}-run`} onClick={run}>
           {t(state === "busy" ? "install.connect_busy" : "install.connect_run")}
         </a>
       </div>

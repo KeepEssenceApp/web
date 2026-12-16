@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, firstSaveUrl, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, IPHONE_SECTION_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, SHORTCUT_RUN, givenCode, dayOf, gateOf, hasShortcut, icloudOf, wayOf, iphoneEntryOn, iphoneSectionOn, lastUsed, newestSince, platformOf, savedScreen, pictureLeftOut, shortcutSince, showsCard } from "../src/install-entry";
+import { HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, firstSaveUrl, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, IPHONE_SECTION_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, SHORTCUT_RUN, SHORTCUTS_APP, givenCode, dayOf, gateOf, hasShortcut, icloudOf, wayOf, iphoneEntryOn, iphoneSectionOn, lastUsed, newestSince, platformOf, savedScreen, pictureLeftOut, shortcutSince, showsCard } from "../src/install-entry";
 import { zh } from "../src/i18n/zh";
 import { en } from "../src/i18n/en";
 import type { Device } from "../src/types";
@@ -67,7 +67,11 @@ describe("install entry: the two links", () => {
     for (const other of ["Connect", "CONNECT", " connect", "connect ", "file", "cloud", ["connect"], { connect: true }]) expect(wayOf({ way: other })).toBe("device");
     // Both are given a save code on the install page; the two older ways are not.
     expect([givenCode("paste"), givenCode("connect"), givenCode("web"), givenCode("device")]).toEqual([true, true, false, false]);
-    // The address that runs it for its code hands it nothing: the name, and no `input`, no `text`.
+    // Where it takes the code by itself, the page runs it by no name (the card may be named otherwise than the file
+    // was published: a second download gets a number, internal-qa#196 c7787813767): "Connect" opens the Shortcuts
+    // app, and the address names no shortcut, no `input`, no `text`.
+    expect(SHORTCUTS_APP).toBe("shortcuts://");
+    // The address that runs it by its name is left to "save your first one", which is not drawn for that way.
     expect(SHORTCUT_RUN).toBe(`shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}`);
     expect(firstSaveUrl("https://example.com/")).toBe(`${SHORTCUT_RUN}&input=text&text=${encodeURIComponent("https://example.com/")}`);
     // The sentence about what the phone asks the first time has one for the other kind, in both languages.
@@ -106,8 +110,9 @@ describe("install entry: the two links", () => {
   it("reads the site's own latest.json, writes no host for what it installs, and no longer knows the address that imports into the Shortcuts app", () => {
     expect(LATEST_PATH).toBe("/ios/latest.json");
     for (const file of ["src/install-entry.ts", "src/components/InstallEntry.tsx"]) {
-      // The one host written is the address "save your first one" saves; the one Shortcuts address is the one that runs the shortcut.
-      const text = read(file).replace('export const TRIAL_URL = "https://www.keepessence.app/";', "").replace("`shortcuts://run-shortcut?name=", "");
+      // The one host written is the address "save your first one" saves; the two Shortcuts addresses are the one that
+      // runs the shortcut by its name and the one that opens the app, each written once.
+      const text = read(file).replace('export const TRIAL_URL = "https://www.keepessence.app/";', "").replace("`shortcuts://run-shortcut?name=", "").replace('export const SHORTCUTS_APP = "shortcuts://";', "");
       expect(text, file).not.toMatch(/keepessence\.app/);
       expect(text, file).not.toMatch(/shortcuts:\/\/|import-shortcut/);
     }

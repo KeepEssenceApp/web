@@ -809,6 +809,7 @@ export const en: Record<keyof typeof zh, string> = {
   "install.connect_stuck": "Didn’t see “接上了” (connected)? Tap “Connect” below, then choose Open in the box that appears.",
   "install.connect_broken": "Does saving say “还没接上” or “连接断开了”? Tap “Connect” below, then choose Open in the box that appears.",
   "install.connect_run": "Connect",
+  "install.connect_run_then": "When the Shortcuts app opens, find the shortcut whose name starts with “{name}” (it may end in a number) and tap the ▶︎ in its top right corner. No ▶︎ there? Tap the shortcut itself.",
   "install.connect_run_sent": "Not connected? Tap “Connect” again, then choose Open in the box that appears.",
   "install.connect_run_retap": "Ready. One more tap: tap “Connect” again.",
   "install.connect_run_failed": "Couldn’t get ready this time. Tap “Connect” again.",
