@@ -899,26 +899,38 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
 .compose-scrim[data-leaving] > .compose { animation: ke-compose-out var(--ke-dur-base-exit) var(--ke-ease-in) forwards; }
 .said[data-leaving] { animation: ke-lift-under var(--ke-dur-base-exit) var(--ke-ease-in) forwards; }
 .said[data-leaving][data-at="panel"] { animation: ke-fade-out var(--ke-dur-base-exit) linear forwards; }
-/* A card of Today that was dealt with goes to the line under the list (web#384): its room closes over
-   --ke-dur-base and what is under it moves up as it closes, not in one jump; the card fades as it goes. The one
-   place where a height is what changes: see docs/motion.md for what was measured. */
-.leaving[data-leaving="row"] { display: block; flex: none; overflow: hidden; }
-.leaving[data-leaving="row"][data-going] { transition: height var(--ke-dur-base) var(--ke-ease-in-out); }
+/* A card of Today that was dealt with goes to the line under the list (web#384, web#386). The card is off the list at
+   once and the list is laid out once, without it. Its copy lies over the place it had, takes no room, and fades;
+   what is under it is drawn where it stood and moves up into its new place over --ke-dur-base (`.moves-up`, by
+   `--gone`: src/leave.ts). Nothing but `translate` and `opacity` changes while it goes: no height does. */
+.today-list { position: relative; }
+.leaving[data-leaving="row"] { display: block; position: absolute; overflow: hidden; }
 .today-row[data-leaving] { animation: ke-fade-out var(--ke-dur-base-exit) linear forwards; }
 /* The number in "Handled · n" hops once when it changes; nothing else of the line moves. */
 .tfold-n { display: inline-block; }
 /* Things that are pressed give under the finger and spring back when it lifts: a card to 0.97, a filled button and
-   the "+" to 0.95. Drawn only: the press counts as it always did. */
+   the "+" to 0.95. Drawn only: the press counts as it always did, and where it counts does not shrink with what is
+   drawn. While it is pressed, the thing has a sheet of nothing over it that is as much larger as the thing is drawn
+   smaller (and 1 px for its border), so the room it gave up at its edges is still the thing itself: a pointer held
+   down 2 px inside a card's edge and let go there has pressed the card (web#386). For that sheet a card does not
+   cut what is in it at its own edge; each of its lines cuts itself. */
 @media (prefers-reduced-motion: no-preference) {
   .tcard, .btn:not(.quiet), .dock-plus { transition: scale var(--ke-dur-quick) var(--ke-ease-spring); }
   .tcard:active { scale: 0.97; transition: scale var(--ke-dur-instant) var(--ke-ease-out); }
   .btn:not(.quiet):not(:disabled):active, .dock-plus:active { scale: 0.95; transition: scale var(--ke-dur-instant) var(--ke-ease-out); }
+  .tcard:active { overflow: visible; }
+  .tcard:active::after { content: ""; position: absolute; inset: calc(-1px - 2%); }
+  .btn:not(.quiet):not(:disabled):active { position: relative; }
+  .btn:not(.quiet):not(:disabled):active::before, .dock-plus:active::before { content: ""; position: absolute; inset: calc(-1px - 3%); }
   .tfold-n[data-hop] { animation: ke-hop var(--ke-dur-base) var(--ke-ease-in-out); }
   /* The cards of a list come in from the top down the first time the page is entered (src/enter.ts): each fades in
      and comes up 8 px, --ke-stagger after the one before it, and the whole of it is over within --ke-stagger-max. */
   .enters { animation: ke-enter var(--ke-dur-base) var(--ke-ease-out) min(calc(var(--i) * var(--ke-stagger)), calc(var(--ke-stagger-max) - var(--ke-dur-base))) backwards; }
+  /* What is under a card that left the list (or, at the foot of a page, above it) moves into its new place. */
+  .moves-up { animation: ke-move-up var(--ke-dur-base) var(--ke-ease-in-out); }
 }
 @keyframes ke-hop { 40% { translate: 0 -3px; } }
+@keyframes ke-move-up { from { translate: 0 var(--gone, 0px); } }
 @keyframes ke-enter { from { opacity: 0; translate: 0 8px; } }
 
 /* ---------------------------------------------------------------- pages outside the shell */

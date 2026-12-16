@@ -2,8 +2,9 @@
 // Every other file asks the browser for less motion (playwright.config.ts); this one asks for motion, and for less
 // of it where it says so. What is held here: the times and curves come from the tokens; what leaves is drawn going
 // by a copy that nothing can press or find, while the thing itself is off the page at once; a list's rows come in
-// one after another once, on entering the page; a press gives; a notice that says something went wrong shakes; the
-// mark of a wait comes late. How it looks is not held here: that is looked at (dev/motion-record.mjs).
+// one after another once, on entering the page; a press gives, and counts where it always did; a card that leaves a
+// list costs the list one layout; a notice that says something went wrong shakes; the mark of a wait comes late.
+// How it looks is not held here: that is looked at (dev/motion-record.mjs).
 // Synthetic data only: the fake core's `/__test/today-items` makes the list.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { FAKE, reset, signIn, wide } from "./helpers";
@@ -209,29 +210,171 @@ test("the mark of a wait is the two lines of Today's icon, a round in 1.2s, and 
   await request.post("/__test/delay", { data: { ms: 0 } });
 });
 
-test("a card that was dealt with leaves the list by its room closing in 260ms, and the number in “已处理” hops once", async ({ page, request }) => {
+test("a card that was dealt with is off the list at once and the list is laid out once: its copy fades over its place and takes no room, what is under it moves up in 260ms by translate alone; the number in “已处理” hops once", async ({ page, request }) => {
   test.skip(wide(page), "a phone: the sentence is taken away by a tap");
   await open(page, request);
+  await expect(rows(page)).toHaveCount(10);
+  await expect.poll(() => rows(page).evaluateAll((all) => all.filter((r) => r.classList.contains("enters")).length)).toBe(0);
   await rows(page).nth(1).locator("a").click();
   await page.locator('[data-act="seen"]:visible').click();
   await expect(page.locator('[data-testid="said"]:visible')).toBeVisible();
   await expect(rows(page)).toHaveCount(10);
-  await page.locator('[data-testid="said"]:visible').tap({ position: { x: 20, y: 10 } });
-  // The card is off the list at once; what closes is a copy's room.
-  await expect(rows(page)).toHaveCount(9);
-  const closing = await page.evaluate(() => {
-    const g = document.querySelector<HTMLElement>('.leaving[data-leaving="row"]');
-    return g && { time: getComputedStyle(g).transitionDuration, what: getComputedStyle(g).transitionProperty, to: g.style.height, inert: g.inert };
+  const under = page.locator('li.today-row[data-item="m_c"]');
+  const before = await under.evaluate((r) => ({ top: r.getBoundingClientRect().top, room: r.getBoundingClientRect().top - r.previousElementSibling!.getBoundingClientRect().top }));
+  // Every frame from here on: where the card under it is laid out and where it is drawn, and how high the list is.
+  await page.evaluate(() => {
+    const seen: { laid: number; drawn: number; list: number; copies: number }[] = [];
+    (window as unknown as { seen384: typeof seen }).seen384 = seen;
+    const from = performance.now();
+    // Looked at once each frame is drawn (a message sent from the frame is taken after it), so that what is seen is
+    // what was drawn: what is told to move is told between the frame's layout and its drawing.
+    const drawn = new MessageChannel();
+    drawn.port1.onmessage = () => {
+      const row = document.querySelector<HTMLElement>('li.today-row[data-item="m_c"]')!;
+      seen.push({ laid: row.offsetTop, drawn: row.getBoundingClientRect().top, list: document.querySelector<HTMLElement>("ul.today-list")!.offsetHeight, copies: document.querySelectorAll('.leaving[data-leaving="row"]').length });
+      if (performance.now() - from < 1500) requestAnimationFrame(() => drawn.port2.postMessage(0));
+    };
+    requestAnimationFrame(() => drawn.port2.postMessage(0));
   });
-  expect(closing).toEqual({ time: "0.26s", what: "height", to: "0px", inert: true });
+  await page.locator('[data-testid="said"]:visible').tap({ position: { x: 20, y: 10 } });
+  // The card is off the list at once. Its copy lies over the place it had and is no part of the list's layout.
+  await expect(rows(page)).toHaveCount(9);
+  const copy = await page.evaluate(() => {
+    const g = document.querySelector<HTMLElement>('.leaving[data-leaving="row"]');
+    const s = g && getComputedStyle(g);
+    return g && s && { position: s.position, height: Math.round(g.getBoundingClientRect().height), changes: `${s.transitionProperty} ${s.transitionDuration}`, inert: g.inert };
+  });
+  expect(copy).toEqual({ position: "absolute", height: 118, changes: "all 0s", inert: true });
+  const curve = await token(page, "--ke-ease-in-out");
+  await expect.poll(() => under.evaluate((r) => `${getComputedStyle(r).animationName} ${getComputedStyle(r).animationDuration} ${getComputedStyle(r).animationTimingFunction} ${r.style.getPropertyValue("--gone")}`)).toBe(`ke-move-up 0.26s ${curve} ${before.room}px`);
   await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 1 条›");
   await expect.poll(() => going(page)).toEqual([]);
+  // Nothing is left on what moved.
+  expect(await page.evaluate(() => document.querySelectorAll('.moves-up, [style*="--gone"]').length)).toBe(0);
+  const frames = (await page.evaluate(() => (window as unknown as { seen384: { laid: number; drawn: number; list: number; copies: number }[] }).seen384)).filter((f) => f.copies > 0);
+  expect(frames.length).toBeGreaterThan(5);
+  // While the copy goes the list is not laid out again: the card under it is laid out in one place, the list has one height.
+  expect([...new Set(frames.map((f) => f.laid))]).toHaveLength(1);
+  expect([...new Set(frames.map((f) => f.list))]).toHaveLength(1);
+  // It is drawn from where it stood, up to where it is laid out, and never back down.
+  expect(Math.abs(frames[0]!.drawn - before.top)).toBeLessThanOrEqual(2);
+  expect(frames.every((f, n) => n === 0 || f.drawn <= frames[n - 1]!.drawn + 0.01)).toBe(true);
+  expect(await under.evaluate((r) => r.getBoundingClientRect().top)).toBeCloseTo(before.top - before.room, 1);
   // A second one: the number changes, and hops.
   await rows(page).nth(1).locator("a").click();
   await page.locator('[data-act="seen"]:visible').click();
   await page.locator('[data-testid="said"]:visible').tap({ position: { x: 20, y: 10 } });
   await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 2 条›");
   expect(await page.locator(".tfold-n").evaluate((el) => `${el.textContent} ${el.hasAttribute("data-hop")} ${getComputedStyle(el).animationName}`)).toBe("2 true ke-hop");
+});
+
+test("at the foot of the page, where the page gets shorter under a card that leaves, nothing on the screen jumps: what is above it and what is under it are drawn where they stood and move from there", async ({ page, request }) => {
+  test.skip(wide(page), "a phone: the sentence is taken away by a tap");
+  await open(page, request);
+  await expect(rows(page)).toHaveCount(10);
+  await expect.poll(() => rows(page).evaluateAll((all) => all.filter((r) => r.classList.contains("enters")).length)).toBe(0);
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await rows(page).nth(8).locator("a").click();
+  await page.locator('[data-act="seen"]:visible').click();
+  await expect(page.locator('[data-testid="said"]:visible')).toBeVisible();
+  const tops = () => page.evaluate(() => ["m_h", "m_j"].map((id) => document.querySelector(`li.today-row[data-item="${id}"]`)!.getBoundingClientRect().top));
+  const before = await tops();
+  const y = await page.evaluate(() => scrollY);
+  await page.evaluate(() => {
+    const seen: number[][] = [];
+    (window as unknown as { foot384: number[][] }).foot384 = seen;
+    const from = performance.now();
+    // Looked at once each frame is drawn, as above.
+    const drawn = new MessageChannel();
+    drawn.port1.onmessage = () => {
+      if (document.querySelector('.leaving[data-leaving="row"]')) seen.push(["m_h", "m_j"].map((id) => document.querySelector(`li.today-row[data-item="${id}"]`)!.getBoundingClientRect().top));
+      if (performance.now() - from < 1500) requestAnimationFrame(() => drawn.port2.postMessage(0));
+    };
+    requestAnimationFrame(() => drawn.port2.postMessage(0));
+  });
+  await page.locator('[data-testid="said"]:visible').tap({ position: { x: 20, y: 10 } });
+  await expect(rows(page)).toHaveCount(9);
+  await expect.poll(() => going(page)).toEqual([]);
+  // The page did get shorter under the screen: the browser brought it down.
+  expect(await page.evaluate(() => scrollY)).toBeLessThan(y);
+  const frames = await page.evaluate(() => (window as unknown as { foot384: number[][] }).foot384);
+  expect(frames.length).toBeGreaterThan(5);
+  // The first frame without the card: the one above it and the one under it are drawn where they stood.
+  expect(Math.abs(frames[0]![0]! - before[0]!)).toBeLessThanOrEqual(2);
+  expect(Math.abs(frames[0]![1]! - before[1]!)).toBeLessThanOrEqual(2);
+  // From there the one above comes down and the one under goes up, neither ever back.
+  expect(frames.every((f, n) => n === 0 || (f[0]! >= frames[n - 1]![0]! - 0.01 && f[1]! <= frames[n - 1]![1]! + 0.01))).toBe(true);
+  const after = await tops();
+  expect(after[0]!).toBeGreaterThan(before[0]! + 1);
+  expect(after[1]!).toBeLessThan(before[1]! - 1);
+});
+
+test("a press held at the very edge of a card, of a filled button, of the “+” still presses it: what is drawn gives, where the press counts does not", async ({ page, request }) => {
+  await open(page, request);
+  await expect(rows(page)).toHaveCount(10);
+  await expect.poll(() => rows(page).evaluateAll((all) => all.filter((r) => r.classList.contains("enters")).length)).toBe(0);
+  /** The mouse goes down at each edge of it, is held while it gives, and is let go there: what the click lands on. */
+  const edges = async (selector: string, to: string) => {
+    const el = page.locator(selector).first();
+    const b = (await el.boundingBox())!;
+    await page.evaluate((sel) => {
+      const w = window as unknown as { hit384: string | null; stop384?: (ev: Event) => void };
+      if (w.stop384) removeEventListener("click", w.stop384, true);
+      w.stop384 = (ev) => {
+        w.hit384 = ev.target instanceof Element && ev.target.closest(sel) === document.querySelector(sel) ? "pressed" : `missed: ${(ev.target as Element).tagName}.${(ev.target as Element).className}`;
+        ev.preventDefault();
+        ev.stopPropagation();
+      };
+      addEventListener("click", w.stop384, true);
+    }, selector);
+    const spots: [string, number, number][] = [["left", b.x + 2, b.y + b.height / 2], ["right", b.x + b.width - 2, b.y + b.height / 2], ["top", b.x + b.width / 2, b.y + 1], ["bottom", b.x + b.width / 2, b.y + b.height - 1]];
+    for (const [name, x, y] of spots) {
+      await page.evaluate(() => ((window as unknown as { hit384: string | null }).hit384 = "no click"));
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await expect.poll(() => el.evaluate((e) => getComputedStyle(e).scale), { message: `${selector} gives, pressed at its ${name}` }).toBe(to);
+      await page.waitForTimeout(120);
+      await page.mouse.up();
+      expect(await page.evaluate(() => (window as unknown as { hit384: string | null }).hit384), `${selector}, pressed at its ${name}`).toBe("pressed");
+      await page.mouse.move(0, 0);
+      await expect.poll(() => el.evaluate((e) => getComputedStyle(e).scale)).toBe("none");
+    }
+  };
+  await edges("ul.today-list > li.today-row a.tcard", "0.97");
+  await edges('[data-testid="dock-plus"]', "0.95");
+  await page.goto("/assistants/rules");
+  await page.locator("textarea").fill("先改一处。");
+  await edges('button.btn[type="submit"]:not(.quiet)', "0.95");
+});
+
+test("when the copy of what leaves cannot be made, none is left on the page: the layer is simply gone", async ({ page, request }) => {
+  test.skip(wide(page), "a phone: a card comes up for an item");
+  await open(page, request);
+  await rows(page).nth(1).locator("a").click();
+  await expect(page.locator(".sheet")).toBeVisible();
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.evaluate(() => {
+    Element.prototype.attachShadow = () => {
+      throw new Error("no shadow tree here");
+    };
+  });
+  await page.getByTestId("sheet-handle").click();
+  expect(await page.locator(".scrim").count()).toBe(0);
+  expect(await page.evaluate(() => document.querySelectorAll(".leaving").length)).toBe(0);
+  // And the same with a copy that breaks after it is on the page: the time it is given was set first.
+  await rows(page).nth(2).locator("a").click();
+  await expect(page.locator(".sheet")).toBeVisible();
+  await page.evaluate(() => {
+    delete (Element.prototype as { attachShadow?: unknown }).attachShadow;
+    Node.prototype.cloneNode = () => {
+      throw new Error("no copy here");
+    };
+  });
+  await page.getByTestId("sheet-handle").click();
+  expect(await page.locator(".scrim").count()).toBe(0);
+  expect(await page.evaluate(() => document.querySelectorAll(".leaving").length)).toBe(0);
+  expect(errors).toEqual([]);
 });
 
 test("with words in the search, a card that was dealt with leaves and the cards the words keep are the ones shown, while its copy goes and after", async ({ page, request }) => {

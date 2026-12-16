@@ -191,6 +191,29 @@ export function backFromCalendar(ev: MouseEvent) {
   history.go(-n);
 }
 
+/** The second of two lengths a style gives ("0px 8px"); 0 when it gives one, or none. */
+const second = (value: string) => {
+  const n = parseFloat(value.split(" ")[1] ?? "");
+  return Number.isFinite(n) ? n : 0;
+};
+
+/**
+ * How far from the top of the screen `el` is laid out, whatever is drawn of it at this moment. A card gives under a
+ * press, a row comes in from 8 px lower, what is under a card that leaves moves up (docs/motion.md): all of that is
+ * drawn (`scale`, `translate`), and the place a page is put back by is where things come to rest (web#386).
+ */
+export function restTop(el: HTMLElement): number {
+  let top = el.getBoundingClientRect().top;
+  const scale = parseFloat(getComputedStyle(el).scale);
+  // Drawn smaller about its middle, its top is drawn lower by half of what it lost.
+  if (Number.isFinite(scale)) top -= ((1 - scale) * el.offsetHeight) / 2;
+  for (let a: HTMLElement | null = el; a; a = a.parentElement) {
+    const moved = getComputedStyle(a).translate;
+    if (moved && moved !== "none") top -= second(moved);
+  }
+  return top;
+}
+
 /** How long after the list is drawn the place is still held against parts of the page that arrive late. */
 const SETTLE_MS = 1500;
 
@@ -236,7 +259,7 @@ export function useLeftAsItWas(on: boolean, drawn: boolean, page: RefObject<HTML
       if (sheetFromToday()) return;
       const row = ev.target instanceof Element ? ev.target.closest<HTMLElement>("[data-open]") : null;
       const href = row && page.current?.contains(row) ? row.dataset.open : undefined;
-      keep({ y: window.scrollY, row: row && href ? { href, top: row.getBoundingClientRect().top } : null });
+      keep({ y: window.scrollY, row: row && href ? { href, top: restTop(row) } : null });
     };
     // A row's own link to its item is pressed, plainly: the item's entry is made here, with the mark that it was
     // entered from this Today (`backToToday` goes one entry back on the strength of it). Any other press is left alone.
@@ -269,7 +292,7 @@ export function useLeftAsItWas(on: boolean, drawn: boolean, page: RefObject<HTML
     back.current = null;
     const put = () => {
       const row = was.row ? page.current?.querySelector<HTMLElement>(`[data-open="${CSS.escape(was.row.href)}"]`) : null;
-      if (was.row && row && row.getClientRects().length > 0) window.scrollBy(0, row.getBoundingClientRect().top - was.row.top);
+      if (was.row && row && row.getClientRects().length > 0) window.scrollBy(0, restTop(row) - was.row.top);
       else window.scrollTo(0, was.y);
     };
     put();

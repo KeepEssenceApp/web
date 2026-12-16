@@ -15,7 +15,7 @@
 // taken back, while the card stays for its sentence; at none it says nothing and keeps its place.
 // Synthetic data only: the fake core's `/__test/today-items` makes the list.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, wide } from "./helpers";
+import { cameIn, FAKE, reset, signIn, wide } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-items hook");
 
@@ -275,6 +275,7 @@ for (const lang of ["zh", "en"] as const) {
   test(`${lang}: two left and one marked: the head says one left while the sentence still stands, and two again once it is taken back`, async ({ page, request }) => {
     await open(page, request, five, lang);
     await expect(head(page)).toHaveText(W.head(2));
+    await cameIn(page);
     const top = (await page.locator('ul.today-list > li[data-item="h_a"]').boundingBox())!.y;
     await markSeen(page, "h_a");
     await expect(head(page)).toHaveText(W.head(1));
@@ -293,6 +294,7 @@ for (const lang of ["zh", "en"] as const) {
     await expect(head(page)).toHaveText(W.head(1));
     const count = (n: number) => W.head(n).split(" · ")[1];
     const row = page.locator('ul.today-list > li[data-item="h_a"]');
+    await cameIn(page);
     const top = (await row.boundingBox())!.y;
     await markSeen(page, "h_a");
     await expect(said(page)).toContainText(W.seen);

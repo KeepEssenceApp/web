@@ -44,7 +44,9 @@ describe("colours", () => {
       // from the screen by the notice itself.
       "--said-under",
       // The place of a row among those that come in one after another (web#384): set by src/enter.ts.
-      "--i"]);
+      "--i",
+      // How far what is under a card that left a list has just moved up (web#386): set by src/leave.ts.
+      "--gone"]);
     const missing: string[] = [];
     for (const file of sources) for (const m of read(file).matchAll(/var\((--[a-z0-9-]+)/g)) if (!names.has(m[1]) && !local.has(m[1])) missing.push(`${file}: ${m[1]}`);
     expect(missing).toEqual([]);
