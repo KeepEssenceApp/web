@@ -15,7 +15,7 @@
 // Synthetic data only: the fake core's `/__test/today-items` makes the list, a save "from elsewhere" is a POST made with
 // the page's own credential, and `/__test/analyse` does what an assistant does.
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn, swipe } from "./helpers";
+import { FAKE, cameIn, credentialOf, reset, signIn, swipe } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-items and analyse hooks");
 
@@ -155,6 +155,9 @@ for (const lang of ["zh", "en"] as const) {
       await expect(cards(page)).toHaveCount(MIXED_CARDS);
       await expect(handledLines(page)).toHaveCount(items.length - MIXED_CARDS);
       await expect(page.getByTestId("today-list-head")).toHaveText(w.head(MIXED_CARDS));
+      // With motion on a row is still on its way up when it is first there, and a height measured then is off by a
+      // hair (40.00001525878906 for 40, web#407): measure the rows where they stand.
+      await cameIn(page);
       // Gate 3: one height, to the pixel, whatever the mark, the script and the length of the title.
       const hs = await heights(page);
       expect(Math.max(...hs) - Math.min(...hs)).toBeLessThanOrEqual(1);
