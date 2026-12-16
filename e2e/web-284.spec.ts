@@ -173,9 +173,17 @@ test.describe("web#284: the item's card on a phone", () => {
     await shut();
     await open(page, "s_worth");
     // Pulled a little and let go: it stays. Pulled far: it closes.
+    // Let go, it goes back to its place: with motion on it springs there (some 200ms, a little past its place and
+    // back), so the case waits for it to be at rest where it stood, with a limit, and does not read it once the
+    // moment the finger is off (web#390). A card that stays where it was pulled to never gets there, and one that
+    // a short pull closes is not there to be read.
+    const rest = () => sheet(page).evaluate((el) => ({ translate: getComputedStyle(el).translate, top: el.getBoundingClientRect().top, moving: el.getAnimations().length }));
+    const stood = await rest();
+    expect(stood).toMatchObject({ translate: "none", moving: 0 });
     await pull(page, 40);
     await expect(sheet(page)).toBeVisible();
-    expect(await sheet(page).evaluate((el) => getComputedStyle(el).translate)).toBe("none");
+    await expect.poll(rest, { timeout: 3000 }).toEqual(stood);
+    await expect(sheet(page)).toBeVisible();
     await pull(page, 160);
     await shut();
     // Every card made one entry and each closing went back over it: forward leads to the last card, not past Today.
