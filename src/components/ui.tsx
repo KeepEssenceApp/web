@@ -76,13 +76,13 @@ export function KindIcon({ kind }: { kind: ItemKind }) {
 }
 
 /**
- * The mark of something under way: the two lines of Today's icon, 12 px, in the colour of the words beside it (the
+ * The mark of something under way: the two lines of Today's icon, 12 px (20 over "Loading…"), in the colour of the words beside it (the
  * style sheet moves them, and holds them still when less motion is asked for). `late`: it says "wait", and is put up
  * only once the wait has lasted `--ke-wait-show`. `as`: a name of its own for the style sheet.
  */
-export function WaitMark({ late, as }: { late?: boolean; as?: string }) {
+export function WaitMark({ late, as, size = 12 }: { late?: boolean; as?: string; size?: 12 | 20 }) {
   return (
-    <svg class={`wait-mark${late ? " wait-late" : ""}${as ? ` ${as}` : ""}`} viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+    <svg class={`wait-mark${size === 20 ? " wait-big" : ""}${late ? " wait-late" : ""}${as ? ` ${as}` : ""}`} viewBox="0 0 12 12" width={size} height={size} aria-hidden="true">
       <path d="M2.5 3.5h7" />
       <path d="M2.5 8.5h7" />
     </svg>
@@ -362,7 +362,7 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
 }
 
 export function Loading({ error }: { error?: string | null }) {
-  return error ? <p class="sentence bad" role="alert">{error}</p> : <p class="sentence quiet wait-late" aria-busy="true"><WaitMark />{t("common.loading")}</p>;
+  return error ? <p class="sentence bad" role="alert">{error}</p> : <p class="sentence quiet loading wait-late" aria-busy="true"><WaitMark size={20} />{t("common.loading")}</p>;
 }
 
 /**

@@ -472,6 +472,7 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
   transform-origin: var(--pop-origin, 50%) 100%;
   animation: ke-compose var(--ke-dur-base) var(--ke-ease-spring);
 }
+/* It grows a little past its size and settles: 0.5 % of its size, which is under 8 px for any box a screen holds. */
 @keyframes ke-compose { from { opacity: 0; scale: 0.92; } }
 @keyframes ke-compose-out { to { opacity: 0; scale: 0.96; } }
 .compose-box { padding: 14px; background: var(--ke-quiet); border-radius: var(--ke-radius-card); display: flex; flex-direction: column; gap: 8px; }
@@ -609,7 +610,10 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
    shows nothing and nothing flashes. */
 .wait-mark { flex: none; display: inline-block; width: 12px; height: 12px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .wait-mark > :last-child { opacity: 0.4; }
-.sentence > .wait-mark { margin-right: 6px; }
+/* "Loading…": the mark is 20 px square and stands over the middle of the words, 6 px above them; the words are where
+   they were, small and grey. */
+.sentence.loading { display: flex; flex-direction: column; align-items: center; gap: 6px; width: fit-content; }
+.wait-mark.wait-big { width: 20px; height: 20px; stroke-width: 1.5; }
 @media (prefers-reduced-motion: no-preference) {
   .wait-mark > * { animation: ke-wait-line var(--ke-loop) var(--ke-ease-in-out) infinite; }
   .wait-mark > :last-child { animation-name: ke-wait-line-back; }
@@ -881,7 +885,9 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
    row, for the shadow. */
 @keyframes ke-drop-under { from { translate: 0 calc(-100% - 16px); clip-path: inset(calc(100% + 16px) -32px -32px -32px); } to { clip-path: inset(-8px -32px -32px -32px); } }
 @keyframes ke-lift-under { from { clip-path: inset(-8px -32px -32px -32px); } to { translate: 0 calc(-100% - 16px); clip-path: inset(calc(100% + 16px) -32px -32px -32px); } }
-@keyframes ke-rise { from { translate: 0 calc(100% + 16px); } }
+/* A bottom card comes up past its place by 8 px, whatever its height, and settles back (web#386): a share of its
+   travel was a tall card's foot off the screen's edge. */
+@keyframes ke-rise { from { translate: 0 calc(100% + 16px); } 65% { translate: 0 -8px; animation-timing-function: var(--ke-ease-in-out); } }
 @keyframes ke-sink { to { translate: 0 calc(100% + 16px); } }
 @keyframes ke-lift { to { translate: 0 calc(-100% - 16px); } }
 @keyframes ke-fade { from { opacity: 0; } }
@@ -1001,10 +1007,15 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
     background: var(--ke-raised);
     border-radius: var(--ke-radius-sheet);
     box-shadow: var(--ke-shadow);
-    animation: ke-rise var(--ke-dur-base) var(--ke-ease-spring);
-    /* Pulled down and let go short of closing, it goes back with a spring (while it is pulled it follows the finger). */
+    animation: ke-rise var(--ke-dur-base) var(--ke-ease-out);
+    /* Pulled down and let go short of closing, it goes back with a spring (while it is pulled it follows the finger):
+       80 px at most, so 6 px past its place at most. */
     transition: translate var(--ke-dur-quick) var(--ke-ease-spring);
   }
+  /* The card's own colour goes on under its foot, to 8 px past the screen's edge: nothing of the page shows under
+     it, at rest or in any frame of its coming (it is at most 8 px above its place). Drawn as a shadow, so it is
+     not a part of what the card scrolls. */
+  .sheet:not(.toplayer) { box-shadow: 0 calc(16px + env(safe-area-inset-bottom)) 0 var(--ke-raised), var(--ke-shadow); }
   .scrim[data-leaving] > .sheet { animation: ke-sink var(--ke-dur-base-exit) var(--ke-ease-in) forwards; }
   .scrim[data-leaving="pulled"] > .sheet { animation-timing-function: var(--ke-ease-spring); }
   :is(.scrim, .compose-scrim)[data-leaving] > .toplayer { animation: ke-lift var(--ke-dur-base-exit) var(--ke-ease-in) forwards; }

@@ -55,6 +55,33 @@ test("entering Today, its cards come in from the top down, 40ms apart and all wi
   await expect(rows(page)).toHaveCount(11);
 });
 
+test("come back to from an item's page, Today's cards are simply there; come to from another entry of the row at the foot, they come in again", async ({ page, request }) => {
+  test.skip(wide(page), "a phone: an item has a page of its own and Today is drawn again on the way back");
+  await open(page, request);
+  await expect(rows(page)).toHaveCount(10);
+  const entering = () => rows(page).evaluateAll((all) => all.filter((r) => r.classList.contains("enters") || getComputedStyle(r).animationName !== "none").length);
+  expect(await entering()).toBe(10);
+  // Into a card, on to the item's own page, and back: by the browser's way back, then by the page's own.
+  await rows(page).nth(1).locator("a").click();
+  await page.locator(".sheet-more").click();
+  await expect(page).toHaveURL(/\/item\/m_b$/);
+  await page.goBack();
+  await expect(rows(page)).toHaveCount(10);
+  expect(await entering()).toBe(0);
+  await rows(page).nth(2).locator("a").click();
+  await page.locator(".sheet-more").click();
+  await expect(page).toHaveURL(/\/item\/m_c$/);
+  await page.locator("a.back, [data-testid='item-back']").first().click();
+  await expect(rows(page)).toHaveCount(10);
+  expect(await entering()).toBe(0);
+  // Another entry of the row at the foot, and Today again: entered, so they come in.
+  await page.locator('nav a[href="/notes"]').first().click();
+  await expect(page).toHaveURL(/\/notes$/);
+  await page.locator('nav a[href="/"]').first().click();
+  await expect(rows(page)).toHaveCount(10);
+  expect(await entering()).toBe(10);
+});
+
 test("with less motion asked for, no card comes in, nothing gives under a press, and a layer only fades, in 120ms", async ({ page, request }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, request);
@@ -88,15 +115,43 @@ test("a card gives to 0.97 under a press and the “+” to 0.95, and each sprin
   await expect(page.locator(wide(page) ? '[data-testid="split-panel"] .item-title, .split-panel .item-title' : ".sheet")).toBeVisible();
 });
 
-test("a phone's bottom card comes up in 260ms a little past its place while what is behind darkens; closed, it is off the page at once and a copy sinks in 180ms", async ({ page, request }) => {
+test("a phone's bottom card comes up in 260ms, 8px past its place at most, and nothing shows under it; while what is behind darkens; closed, it is off the page at once and a copy sinks in 180ms", async ({ page, request }) => {
   test.skip(wide(page), "a phone");
   await open(page, request);
+  // Where it stands in each frame of its coming, against where it ends.
+  const seen = page.evaluate(() => new Promise<{ tops: number[]; under: number[] }>((done) => {
+    const tops: number[] = [];
+    const under: number[] = [];
+    const look = () => {
+      const sheet = document.querySelector<HTMLElement>(".sheet");
+      if (sheet) {
+        const b = sheet.getBoundingClientRect();
+        tops.push(b.top);
+        // How far the card's colour goes on under its foot, less what of the screen is left under the foot.
+        under.push(parseFloat(getComputedStyle(sheet).boxShadow.match(/\) 0px ([\d.]+)px 0px 0px/)?.[1] ?? "0") - (innerHeight - b.bottom));
+        if (!sheet.getAnimations().some((a) => a.playState === "running") && tops.length > 2) return done({ tops, under });
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  }));
   await rows(page).nth(1).locator("a").click();
   await expect(page.locator(".sheet")).toBeVisible();
-  expect(await cameIn(page, ".sheet")).toBe(`ke-rise 0.26s ${await token(page, "--ke-ease-spring")}`);
+  const { tops, under } = await seen;
+  const rest = tops[tops.length - 1]!;
+  expect(Math.min(...tops)).toBeGreaterThanOrEqual(rest - 8.01);
+  // In every frame the colour reaches the screen's edge or goes past it: at rest by 8, and by 0 at the highest.
+  expect(Math.min(...under)).toBeGreaterThanOrEqual(-0.01);
+  expect(under[under.length - 1]).toBeCloseTo(8, 1);
+  expect(await cameIn(page, ".sheet")).toBe(`ke-rise 0.26s ${await token(page, "--ke-ease-out")}`);
+  // 8 px past its place at 65 % of the way, whatever the card's height; nothing of it but its place moves.
+  expect(await page.evaluate(() => {
+    for (const sheet of Array.from(document.styleSheets))
+      for (const rule of Array.from(sheet.cssRules))
+        if (rule instanceof CSSKeyframesRule && rule.name === "ke-rise") return Array.from(rule.cssRules).map((k) => `${(k as CSSKeyframeRule).keyText} ${Array.from((k as CSSKeyframeRule).style).map((name) => `${name}: ${(k as CSSKeyframeRule).style.getPropertyValue(name)}`).join("; ")}`);
+    return null;
+  })).toEqual(["0% translate: 0px calc(100% + 16px)", "65% translate: 0px -8px; animation-timing-function: var(--ke-ease-in-out)"]);
   expect(await cameIn(page, ".scrim", "::before")).toBe("ke-fade 0.26s linear");
-  // Nothing of it but transform and opacity moves.
-  expect(await page.locator(".sheet").evaluate((el) => el.getAnimations().flatMap((a) => (a.effect as KeyframeEffect).getKeyframes().flatMap((k) => Object.keys(k))).filter((k) => !["offset", "easing", "composite", "computedOffset", "translate", "opacity"].includes(k)))).toEqual([]);
   await page.getByTestId("sheet-handle").click();
   // Gone in the same step: no dialog on the page, and the card under it is pressed straight away.
   expect(await page.locator(".scrim").count()).toBe(0);
@@ -141,6 +196,15 @@ test("the mark of a wait is the two lines of Today's icon, a round in 1.2s, and 
   expect(Number(await wait.evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(0.05);
   const mark = wait.locator("svg.wait-mark > path");
   await expect(mark).toHaveCount(2);
+  // 20 px square, over the middle of the words and clear of them.
+  const [m, words] = await wait.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el.lastChild!);
+    return [el.querySelector("svg")!.getBoundingClientRect(), range.getBoundingClientRect()].map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height }));
+  });
+  expect([m!.w, m!.h]).toEqual([20, 20]);
+  expect(Math.abs(m!.x + m!.w / 2 - (words!.x + words!.w / 2))).toBeLessThanOrEqual(0.5);
+  expect(m!.y + m!.h).toBeLessThanOrEqual(words!.y);
   expect(await mark.evaluateAll((lines) => lines.map((l) => `${getComputedStyle(l).animationName} ${getComputedStyle(l).animationDuration} ${getComputedStyle(l).animationIterationCount}`))).toEqual(["ke-wait-line 1.2s infinite", "ke-wait-line-back 1.2s infinite"]);
   await request.post("/__test/delay", { data: { ms: 0 } });
 });
@@ -168,6 +232,32 @@ test("a card that was dealt with leaves the list by its room closing in 260ms, a
   await page.locator('[data-testid="said"]:visible').tap({ position: { x: 20, y: 10 } });
   await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 2 条›");
   expect(await page.locator(".tfold-n").evaluate((el) => `${el.textContent} ${el.hasAttribute("data-hop")} ${getComputedStyle(el).animationName}`)).toBe("2 true ke-hop");
+});
+
+test("a desktop's “+” box grows 8px past its size at most", async ({ page, request }, info) => {
+  test.skip(info.project.name !== "desktop", "a desktop: the “+” opens a box");
+  await open(page, request);
+  await expect(rows(page)).toHaveCount(10);
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { read: async () => [], readText: async () => "" } }));
+  const seen = page.evaluate(() => new Promise<{ w: number; h: number }[]>((done) => {
+    const sizes: { w: number; h: number }[] = [];
+    const look = () => {
+      const box = document.querySelector<HTMLElement>(".compose");
+      if (box) {
+        const b = box.getBoundingClientRect();
+        sizes.push({ w: b.width, h: b.height });
+        if (!box.getAnimations().some((a) => a.playState === "running") && sizes.length > 2) return done(sizes);
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  }));
+  await page.getByTestId("dock-plus").click();
+  await expect(page.locator(".compose")).toBeVisible();
+  const sizes = await seen;
+  const rest = sizes[sizes.length - 1]!;
+  expect(Math.max(...sizes.map((s) => s.w)) - rest.w).toBeLessThanOrEqual(8);
+  expect(Math.max(...sizes.map((s) => s.h)) - rest.h).toBeLessThanOrEqual(8);
 });
 
 test("761 to 1023 px: an item slides in from the right in 260ms and a copy slides out in 180ms; Escape is taken at once", async ({ page, request }, info) => {
