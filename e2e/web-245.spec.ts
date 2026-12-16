@@ -275,6 +275,8 @@ for (const lang of ["zh", "en"] as const) {
       await signIn(page);
       await expect(cards(page)).toHaveCount(30);
       await expect(page.getByTestId("today-list-head")).toHaveText(w.head(30));
+      // The heights are measured where the rows stand, not on their way up (web#407).
+      await cameIn(page);
       const lines = await cards(page).evaluateAll((els, sels) => els.map((el) => sels.map((sel) => (el.querySelector(sel) as HTMLElement).innerText.trim())), Object.values(LINES));
       for (const [n, three] of lines.entries()) for (const text of three) expect(text, `card ${n}`).not.toBe("");
       const hs = await heights(page);
@@ -462,6 +464,8 @@ for (const [width, height] of [[390, 844], [360, 800]] as const) {
     await expect(cards(page)).toHaveCount(MIXED_CARDS);
     await expect(page.getByTestId("last-save")).toBeVisible();
     await expect(page.getByTestId("install-card")).toHaveCount(0);
+    // A card on its way up stands 8 px lower than it will: the cards are counted where they stand (web#407).
+    await cameIn(page);
     expect(await page.evaluate(() => scrollY)).toBe(0);
     console.log(`web#245 gate 2 at ${width}x${height}, no install card: ${JSON.stringify({ whole: await wholeOnScreen(page), ...(await fourthAndFoot(page)) })}`);
     expect(await wholeOnScreen(page)).toBeGreaterThanOrEqual(WHOLE);
@@ -476,6 +480,8 @@ for (const [width, height] of [[390, 844], [360, 800]] as const) {
     await expect(cards(page)).toHaveCount(MIXED_CARDS);
     const install = page.getByTestId("install-card");
     await expect(install).toHaveCount(1);
+    // As above: the cards are counted where they stand (web#407).
+    await cameIn(page);
     console.log(`web#245 gate 2 at ${width}x${height}, with the install card: ${JSON.stringify({ whole: await wholeOnScreen(page), ...(await fourthAndFoot(page)) })}`);
     expect(await wholeOnScreen(page)).toBeGreaterThanOrEqual(WHOLE);
     expect((await ids(page))[0]).toBe("m_new");
@@ -505,6 +511,8 @@ test.describe("web#245 on a phone, 390×844", () => {
     await closeInstallCard(page);
     await signIn(page);
     await expect(cards(page)).toHaveCount(MIXED_CARDS);
+    // The card is measured, and its points are asked for, where it stands (web#407).
+    await cameIn(page);
     // Every point of the card belongs to its one link.
     const hit = await card(page, "m_know").evaluate((el) => {
       // Brought to the upper part of the screen, clear of the bar the two ways to save are on.
@@ -753,7 +761,8 @@ test("the card open beside the list has a 2 px frame in the text's colour, never
     });
   expect(await frame("m_worth")).toEqual({ framed: true, inside: true, goldLine: true });
   expect((await frame("m_know")).framed).toBe(false);
-  // The frame does not change the card's size.
+  // The frame does not change the card's size. The rows are measured where they stand, not on their way up (web#407).
+  await cameIn(page);
   const hs = await heights(page);
   expect(Math.max(...hs) - Math.min(...hs)).toBeLessThanOrEqual(1);
 });
