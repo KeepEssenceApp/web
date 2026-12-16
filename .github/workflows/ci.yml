@@ -58,7 +58,13 @@ jobs:
           tar -xzOf keepessence-web-v99.0.0.tar.gz version.json | grep -qxF "{\"name\":\"keepessence-web\",\"version\":\"99.0.0\",\"commit\":\"$(git rev-parse HEAD)\"}"
           if node dev/release-tarball.mjs --check keepessence-web-v99.0.0.tar.gz 99.0.1; then echo "a package of 99.0.0 passed as 99.0.1"; exit 1; fi
 
-  # The install pages in a browser: e2e/install.spec.ts, install-entry.spec.ts, install-paste.spec.ts and the two
+  # What runs in a browser before a merge is two jobs side by side and one that speaks for both (web#392): as one
+  # job it took close to eight minutes, and every change waits for it. The two share nothing but how they are set
+  # up; each builds the app and starts the stand-in of the core for itself. `install-e2e`, at the end, is green
+  # only when both are: that name is the one the branch's rule and everyone who merges on green checks go by, so
+  # it stays.
+  #
+  # One of the two: the install pages in a browser: e2e/install.spec.ts, install-entry.spec.ts, install-paste.spec.ts and the two
   # of the shortcut that takes its save code by itself (install-connect.spec.ts, install-connect-view.spec.ts;
   # internal-qa#196), on the desktop and the phone sizes, against the in-memory stand-in of the core
   # (dev/fake-core.mjs; Playwright builds the app and starts it). Only these, not the whole of e2e/. A change that goes in on green checks alone
@@ -69,9 +75,41 @@ jobs:
   # the Chrome the runner has: naming a browser makes Playwright run the full browser, and there a press on a
   # phone-size page that has been scrolled does not reach the page, so nine phone cases fail that say nothing
   # about the app (tried on this change's first run, Chrome 158; the same with Playwright's own full Chromium).
-  install-e2e:
+  # With them, a phone's bottom row and its "+" (the last step).
+  e2e-install:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npx playwright install --only-shell chromium
+      - name: install pages in a browser
+        run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts e2e/install-connect.spec.ts e2e/install-connect-view.spec.ts
+      # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names
+      # it, and a file that names it is left out of every run on a Mac (playwright.config.ts): without this step no
+      # run a developer makes by default would take it. Each case puts a stand-in in the clipboard's place first.
+      - name: a phone's bottom row and its + in a browser
+        run: npx playwright test e2e/web-283.spec.ts
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-install-traces
+          path: test-results
+          retention-days: 7
+
+  # The other of the two: Today's first screen counted, the desktop's two columns measured, what a lookup found,
+  # Today's handled line, and what moves. The browser is the same one, kept under the same key (see above).
+  e2e-today:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -146,16 +184,24 @@ jobs:
       # nothing moves. Every other file here asks the browser for less motion (playwright.config.ts).
       - name: what moves, and how
         run: npx playwright test e2e/web-384.spec.ts
-      - name: install pages in a browser
-        run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts e2e/install-connect.spec.ts e2e/install-connect-view.spec.ts
-      # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names
-      # it, and a file that names it is left out of every run on a Mac (playwright.config.ts): without this step no
-      # run a developer makes by default would take it. Each case puts a stand-in in the clipboard's place first.
-      - name: a phone's bottom row and its + in a browser
-        run: npx playwright test e2e/web-283.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: install-e2e-traces
+          name: e2e-today-traces
           path: test-results
           retention-days: 7
+
+  # Speaks for the two jobs above under the name that is required. It runs whatever became of them (`always()`: a
+  # job whose `needs` failed or was cancelled is otherwise skipped, and a skipped required check does not hold a
+  # merge), and is green only when both were green: one red, cancelled or skipped makes it red.
+  install-e2e:
+    if: always()
+    needs: [e2e-install, e2e-today]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: both browser jobs were green
+        run: |
+          echo "e2e-install: ${{ needs.e2e-install.result }}; e2e-today: ${{ needs.e2e-today.result }}"
+          test "${{ needs.e2e-install.result }}" = success
+          test "${{ needs.e2e-today.result }}" = success
