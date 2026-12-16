@@ -184,6 +184,12 @@ jobs:
       # nothing moves. Every other file here asks the browser for less motion (playwright.config.ts).
       - name: what moves, and how
         run: npx playwright test e2e/web-384.spec.ts
+      # “Loading…” stays where it came while the app opens on a slow network (web#404, e2e/web-404.spec.ts): its
+      # place on every frame from the one it shows on to the cards, at 360 and 390 wide, with and without motion.
+      # Only the cases that make the screen's height 56 px more than is seen, as the phone it moved on has it; the
+      # ones without are green before the fix too and run with the whole of e2e/.
+      - name: Loading… stays where it came
+        run: npx playwright test e2e/web-404.spec.ts --project=phone -g "56 px more"
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

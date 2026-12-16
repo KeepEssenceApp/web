@@ -631,8 +631,11 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .wait-late { animation: ke-fade var(--ke-dur-quick) linear calc(var(--ke-wait-show) - var(--wait-ago, 0ms)) backwards; }
 .wait-late > .wait-mark > * { animation-delay: calc(0ms - var(--wait-ago, 0ms)); }
 @media (prefers-reduced-motion: reduce) { .wait-late { animation-duration: var(--ke-dur-reduced); } }
-/* The wait that began on the screen that holds nothing else goes on in that screen's middle, over the page. */
-.sentence.loading.wait-held { position: fixed; inset: 0; z-index: 1; height: fit-content; margin: auto; pointer-events: none; }
+/* The wait that began on the screen that holds nothing else goes on in that screen's middle, over the page. Both
+   stand in the middle of what is seen of the screen, by the same rule (web#404): the first used to stand in the
+   middle of its screen's 100dvh, and on a phone where that is taller than what is seen (Chrome on Android opened
+   from the home screen: by its toolbar's 56 px) it stood 28 px lower, and moved up as the page's took over. */
+.sentence.loading:is(.wait-whole, .wait-held) { position: fixed; inset: 0; z-index: 1; height: fit-content; margin: auto; pointer-events: none; }
 @keyframes ke-wait-line { 0%, 100% { translate: -1.5px 0; opacity: 1; } 50% { translate: 1.5px 0; opacity: 0.4; } }
 @keyframes ke-wait-line-back { 0%, 100% { translate: 1.5px 0; opacity: 0.4; } 50% { translate: -1.5px 0; opacity: 1; } }
 /* Handled: the same card in the same place, said fainter with the third grey (not with opacity: the words keep their
