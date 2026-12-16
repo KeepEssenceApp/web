@@ -48,6 +48,50 @@ describe("web#137: which reports that the page is at the front are one coming ba
   });
 });
 
+describe("web#413: a window that has the keyboard again is a coming back too, and one with the tab that is visible again", () => {
+  const at = Date.parse("2026-12-17T05:06:00+11:00");
+  const visible = (ms: number): FrontReport => ({ at: at + ms, by: "visible" });
+  const focused = (ms: number): FrontReport => ({ at: at + ms, by: "focused" });
+  const lib = read("src/lib.ts");
+  const hook = lib.slice(lib.indexOf("export function useFront("), lib.indexOf("// One unbroken word"));
+
+  it("a tab that comes back is visible again and has the keyboard again within the second: one coming back, in either order", () => {
+    expect(sameComingBack(focused(5), visible(0), false)).toBe(true);
+    expect(sameComingBack(visible(5), focused(0), false)).toBe(true);
+    // Not when the window was behind another one in between, nor a second later.
+    expect(sameComingBack(focused(5), visible(0), true)).toBe(false);
+    expect(sameComingBack(focused(FRONT_ONCE_MS), visible(0), false)).toBe(false);
+    // The window alone, after another window had the keyboard: nothing to be the second of.
+    expect(sameComingBack(focused(0), null, true)).toBe(false);
+  });
+
+  it("the keyboard given back counts only after it was given away, and giving it away is going behind something", () => {
+    expect(hook).toContain('window.addEventListener("blur", blurred)');
+    expect(hook).toContain('window.addEventListener("focus", focused)');
+    expect(hook).toContain('window.removeEventListener("blur", blurred)');
+    expect(hook).toContain('window.removeEventListener("focus", focused)');
+    const blurred = hook.slice(hook.indexOf("const blurred = () => {"), hook.indexOf("const focused = () => {"));
+    expect(blurred).toContain("unfocused = true;");
+    expect(blurred).toContain("away = true;");
+    const again = hook.slice(hook.indexOf("const focused = () => {"), hook.indexOf('document.addEventListener("visibilitychange", visible)'));
+    expect(again).toContain("if (!unfocused) return;");
+    expect(again).toContain('front("focused");');
+    // Still no timer: a page nobody comes back to asks for nothing.
+    expect(hook).not.toMatch(/setInterval|setTimeout/);
+  });
+
+  it("pressing the entry of the page that is open tells the page, and Today asks for its list once, quietly, as at a coming back", () => {
+    const shell = read("src/components/Shell.tsx");
+    expect(shell).toContain("onClick={e.id === current ? () => pressedHere.set((n) => n + 1) : undefined}");
+    const today = read("src/pages/Today.tsx");
+    const press = today.slice(today.indexOf("const pressed = useStore(pressedHere);"), today.indexOf("// A phone takes Today off the page for an item"));
+    expect(press).toContain("if (pressed === pressedWas.current) return;");
+    expect(press).toContain("if (items.data && waiting.length === 0) items.poll(told);");
+    expect(press).not.toContain("showFailure");
+    expect(press).not.toContain("refresh.set");
+  });
+});
+
 describe("web#137: the list a coming back read comes with the refresh raised for it, and with no other", () => {
   const list = (id: string) => [{ id }] as unknown as Item[];
 

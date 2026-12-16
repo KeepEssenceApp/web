@@ -3,6 +3,7 @@ import { t, type Key } from "../i18n";
 import { assistantTrouble } from "../assistant-trouble";
 import { PHONE, useMedia } from "../lib";
 import { accountEmail, canManage, digestUnread, session, statusSeen } from "../session";
+import { pressedHere } from "../front";
 import { useStore } from "../store";
 import { Inbox } from "./Inbox";
 import { NotifyStrip } from "./NotifyStrip";
@@ -115,7 +116,8 @@ export function Shell({ current, strip = true, children }: { current: Entry | nu
     <div class="shell">
       <nav class="nav" aria-label={t("nav.label")}>
         {entries.map((e) => (
-          <a key={e.id} class="nav-entry" href={e.href} aria-current={e.id === current ? "page" : undefined} data-entry={e.id}>
+          // The entry of the page that is open: pressing it loads nothing, and the page is told (web#413).
+          <a key={e.id} class="nav-entry" href={e.href} aria-current={e.id === current ? "page" : undefined} data-entry={e.id} onClick={e.id === current ? () => pressedHere.set((n) => n + 1) : undefined}>
             <span class="nav-icon">
               <span class="nav-glyph" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[e.id] }} />
               {e.id === "digest" && unread && <i class="dot gold nav-dot" role="img" aria-label={t("nav.unread")} data-testid="digest-unread" />}

@@ -1,12 +1,17 @@
 // When a page that was behind something else counts as having come back to the front, and the list that was read at a
 // coming back (web#137).
+import { createStore } from "./store";
 import type { Item } from "./types";
 
 /** A report from the browser that the page is at the front: when, and which of the two reports it is. */
 export interface FrontReport {
   at: number;
-  /** `visible`: the page became visible again (`visibilitychange`). `shown`: a page the browser kept was shown again (`pageshow`). */
-  by: "visible" | "shown";
+  /**
+   * `visible`: the page became visible again (`visibilitychange`). `shown`: a page the browser kept was shown again
+   * (`pageshow`). `focused`: the window has the keyboard again after another window had it (`focus` after `blur`,
+   * web#413): on a desktop a window that stood beside or behind others was visible all along, and says nothing else.
+   */
+  by: "visible" | "shown" | "focused";
 }
 
 /**
@@ -28,6 +33,13 @@ export const FRONT_ONCE_MS = 1000;
  */
 export const sameComingBack = (report: FrontReport, last: FrontReport | null, away: boolean) =>
   !away && last !== null && report.by !== last.by && report.at >= last.at && report.at - last.at < FRONT_ONCE_MS;
+
+/**
+ * How many times the entry of the page that is already open was pressed in the row of pages (web#413). The address does
+ * not change and nothing is loaded for such a press, so the page itself hears of it here: pressing "Today" on Today is
+ * going back to Today, and Today asks for its list as it does at a coming back.
+ */
+export const pressedHere = createStore(0);
 
 // The list Today read at a coming back, and the refresh of the page it raised for it.
 let read: { tick: number; items: Item[] } | null = null;
