@@ -90,7 +90,21 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      # Chinese fonts (web#406). The runner has none: each Chinese character is then the missing-glyph box of a
+      # Latin font, 12 px wide at 16 px and not 16, and a Chinese sentence is a quarter narrower than on our own
+      # machines. Noto Sans CJK is what Chromium sets Chinese in on the machine the cases are written and run on.
+      - name: Chinese fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fontconfig fonts-noto-cjk
+          fc-cache -f
       - run: npx playwright install --only-shell chromium
+      # Into the log, to lay beside another machine's: the Chinese fonts there are, and the browser and the font it
+      # takes for Chinese words (dev/e2e-machine.mjs).
+      - name: the fonts and the browser of this run
+        run: |
+          fc-list :lang=zh | sort
+          node dev/e2e-machine.mjs
       - name: install pages in a browser
         run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts e2e/install-connect.spec.ts e2e/install-connect-view.spec.ts
       # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names
@@ -121,7 +135,21 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      # Chinese fonts (web#406). The runner has none: each Chinese character is then the missing-glyph box of a
+      # Latin font, 12 px wide at 16 px and not 16, and a Chinese sentence is a quarter narrower than on our own
+      # machines. Noto Sans CJK is what Chromium sets Chinese in on the machine the cases are written and run on.
+      - name: Chinese fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fontconfig fonts-noto-cjk
+          fc-cache -f
       - run: npx playwright install --only-shell chromium
+      # Into the log, to lay beside another machine's: the Chinese fonts there are, and the browser and the font it
+      # takes for Chinese words (dev/e2e-machine.mjs).
+      - name: the fonts and the browser of this run
+        run: |
+          fc-list :lang=zh | sort
+          node dev/e2e-machine.mjs
       # Today's first screen on a phone, counted (web#282): gate 2 of e2e/web-245.spec.ts (390 x 844 and 360 x 800,
       # the digest's row under the title and the line about the last save above the list) and the same cell at
       # 360 x 600 in e2e/web-282.spec.ts. At 390 x 844 the fourth card ended 2.7 px above the bar that saves, so a
@@ -130,6 +158,8 @@ jobs:
       # that saves above it: the row begins at 776 and the fourth card ends at 699.3, so it is no longer a matter
       # of a few px. What is measured is printed. Red here: something took a card's room from Today's first
       # screen; ask 用户体验, do not squeeze something else.
+      # (What follows about this runner's narrower words was written when it had no Chinese font. Since web#406
+      # it has one; the cases left out for that have not been tried here again.)
       # Only these six. This runner sets the words narrower than our own machines do, and the trouble's row,
       # which is two lines at these widths there, is one line here: the cases of e2e/web-282.spec.ts that said it
       # is two lines ("360 x 600: three cards…", "390 x 844: four whole cards…") did not pass here and are not run
