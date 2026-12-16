@@ -365,8 +365,39 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
   );
 }
 
-export function Loading({ error }: { error?: string | null }) {
-  return error ? <p class="sentence bad" role="alert">{error}</p> : <p class="sentence quiet loading wait-late" aria-busy="true"><WaitMark size={20} />{t("common.loading")}</p>;
+/**
+ * Opening the app is one wait, said in one place (web#396): the screen that holds nothing else waits for the account,
+ * then the page waits for what it shows. The page's "Loading…" goes on where the first was: in the middle of the
+ * screen, with no new wait of `--ke-wait-show`, no new fade, and its two lines where they were in their round. It
+ * takes the wait over when the first is on the page as it comes, or left it within a frame; one takes it over, once.
+ */
+const first = { since: 0, up: false, gone: -Infinity, taken: true };
+const WAIT_JOINS = 20;
+
+function Wait({ whole }: { whole?: boolean }) {
+  const [ago] = useState(() => {
+    const now = performance.now();
+    if (whole) return Object.assign(first, { since: now, taken: false }) && 0;
+    if (first.taken || !(first.up || now - first.gone <= WAIT_JOINS)) return 0;
+    first.taken = true;
+    return Math.max(1, Math.round(now - first.since));
+  });
+  useLayoutEffect(() => {
+    if (!whole) return;
+    first.up = true;
+    return () => Object.assign(first, { up: false, gone: performance.now() });
+  }, []);
+  return (
+    <p class={`sentence quiet loading wait-late${ago ? " wait-held" : ""}`} aria-busy="true" style={ago ? { "--wait-ago": `${ago}ms` } : undefined}>
+      <WaitMark size={20} />
+      {t("common.loading")}
+    </p>
+  );
+}
+
+/** `whole`: it is all the screen holds (the app is starting); what waits next goes on in its place. */
+export function Loading({ error, whole }: { error?: string | null; whole?: boolean }) {
+  return error ? <p class="sentence bad" role="alert">{error}</p> : <Wait whole={whole} />;
 }
 
 /**

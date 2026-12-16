@@ -159,7 +159,7 @@ export function App() {
 
   let body;
   if (!s.signedIn) body = <SignIn returning={page === "approve" || page === "authorize"} />;
-  else if (!s.device || !m) body = <main class="standalone"><Loading error={bootError} /></main>;
+  else if (!s.device || !m) body = <main class="standalone"><Loading error={bootError} whole /></main>;
   else if (page === "share") body = <SharePage search={route.search} />;
   else if (s.device.tier === "save") body = <SaveOnly onSignOut={() => api.signOut().then(dropSession, dropSession)} />;
   else if (page === "approve")
