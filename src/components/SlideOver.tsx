@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import { closeSlide } from "../today-back";
+import { useLeaving } from "../leave";
 
 const TYPING = "input, textarea, select, [contenteditable]";
 
@@ -12,6 +13,7 @@ const TYPING = "input, textarea, select, [contenteditable]";
  */
 export function SlideOver({ label, children }: { label: string; children: ComponentChildren }) {
   const ref = useRef<HTMLElement>(null);
+  const going = useLeaving("layer");
   // Escape and the focus are its own from the moment it is on the page, not from a frame later (as the card of
   // `Sheet`, web#326): a key pressed in between went to nobody and the item stayed.
   useLayoutEffect(() => {
@@ -30,7 +32,7 @@ export function SlideOver({ label, children }: { label: string; children: Compon
     };
   }, []);
   return (
-    <div class="slide-scrim" data-testid="slide-scrim" onClick={(ev) => ev.target === ev.currentTarget && closeSlide()}>
+    <div class="slide-scrim" data-testid="slide-scrim" ref={going} onClick={(ev) => ev.target === ev.currentTarget && closeSlide()}>
       <aside class="slide" role="dialog" aria-label={label} tabIndex={-1} ref={ref} data-testid="slide">
         {children}
       </aside>

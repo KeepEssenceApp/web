@@ -1,4 +1,5 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useState, useRef } from "preact/hooks";
+import { useEntering } from "../enter";
 import { api } from "../api";
 import { DeepDive } from "../components/DeepDive";
 import { CardLabel, ListCard } from "../components/Cards";
@@ -230,6 +231,9 @@ export function NotesPage({ selected }: { selected?: string }) {
   // The column beside the list (a wide screen, web#285) opens the newest note by itself: it is told which one that
   // is, from the whole list and not from what a search has found.
   const newest = (groups.week[0] ?? groups.earlier[0])?.id ?? null;
+  // The first time the page is entered its notes come in from the top down, one after another.
+  const groupsBox = useRef<HTMLElement>(null);
+  useEntering(groupsBox, list.length > 0, ".note-list > *");
   const whole = !!notes.data && !searching && !stale;
   useEffect(() => {
     if (whole) notesNewest.set(newest);
@@ -266,7 +270,7 @@ export function NotesPage({ selected }: { selected?: string }) {
         </a>
       )}
 
-      <section aria-label={t("nav.notes")} class="note-groups">
+      <section aria-label={t("nav.notes")} class="note-groups" ref={groupsBox}>
         {failed ? (
           <div class="load-failed" role="alert" data-testid="notes-failed">
             <p class="load-failed-said">{t("notes.failed")}</p>

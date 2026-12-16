@@ -74,23 +74,6 @@ export function found(file: string, text: string): string[] {
 // Written before the tokens (2026-12-16). A line goes from here when its transition or animation is moved onto
 // the tokens. Nothing is added: what is new takes its time and its curve from design/tokens.css.
 const OLD = [
-  "src/styles/app.css :: transition: transform 0.12s",
-  "src/styles/app.css :: animation: ke-compose 0.18s ease-out",
-  "src/styles/app.css :: animation: ke-fade 0.4s ease-out",
-  "src/styles/app.css :: animation: ke-turn 0.9s linear infinite",
-  "src/styles/app.css :: transition: transform 0.18s",
-  "src/styles/app.css :: transition: transform 0.15s",
-  "src/styles/app.css :: animation: ke-drop-under 240ms ease-out",
-  "src/styles/app.css :: animation: ke-turn 0.9s linear infinite",
-  "src/styles/app.css :: animation: ke-fade 160ms ease-out",
-  "src/styles/app.css :: animation: ke-drop 240ms ease-out",
-  "src/styles/app.css :: animation: ke-rise 240ms ease-out",
-  "src/styles/app.css :: animation: ke-fade 160ms ease-out",
-  "src/styles/app.css :: animation: ke-wait 0.9s ease-in-out infinite alternate",
-  "src/styles/app.css :: animation: ke-fade 160ms ease-out",
-  "src/styles/app.css :: animation: ke-slide 200ms ease-out",
-  "src/styles/app.css :: animation: ke-fade 160ms ease-out",
-  "src/styles/app.css :: transition: transform 0.15s",
   // The drawing of the desk put in order (web#368): the steam is drawn in and the sparks come.
   "src/art/all-clear-desk.svg :: animation: kac-b-draw .55s .2s ease-out both",
   "src/art/all-clear-desk.svg :: animation-delay: .3s",

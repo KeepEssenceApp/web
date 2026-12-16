@@ -161,7 +161,7 @@ label > .label { margin-bottom: 6px; }
   margin-left: 4px;
   border-radius: 50%;
   background: var(--ke-text-3);
-  transition: transform 0.12s;
+  transition: transform var(--ke-dur-quick) var(--ke-ease-in-out);
 }
 .switch { position: relative; }
 .switch.on::before { background: var(--ke-solid); border-color: var(--ke-solid); }
@@ -449,7 +449,8 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .savebar-type { flex: none; width: 52px; height: 52px; padding: 0; display: grid; place-items: center; border: 1px solid var(--ke-line); border-radius: 50%; background: var(--ke-card); color: var(--ke-text); cursor: pointer; }
 .savebar-type:hover { border-color: var(--ke-text-3); }
 .savebar-type svg { display: block; }
-.compose-scrim { position: fixed; inset: 0; z-index: 50; background: color-mix(in srgb, var(--ke-black) 40%, transparent); }
+.compose-scrim { position: fixed; inset: 0; z-index: 50; }
+.compose-scrim::before { content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--ke-black) 40%, transparent); animation: ke-fade var(--ke-dur-base) linear; }
 .compose {
   position: fixed;
   z-index: 51;
@@ -469,10 +470,11 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
   border-radius: var(--ke-radius-sheet);
   box-shadow: 0 16px 48px color-mix(in srgb, var(--ke-black) 22%, transparent);
   transform-origin: var(--pop-origin, 50%) 100%;
-  animation: ke-compose 0.18s ease-out;
+  animation: ke-compose var(--ke-dur-base) var(--ke-ease-spring);
 }
+/* It grows a little past its size and settles: 0.5 % of its size, which is under 8 px for any box a screen holds. */
 @keyframes ke-compose { from { opacity: 0; scale: 0.92; } }
-@keyframes ke-sheet { from { translate: 0 28px; opacity: 0; } }
+@keyframes ke-compose-out { to { opacity: 0; scale: 0.96; } }
 .compose-box { padding: 14px; background: var(--ke-quiet); border-radius: var(--ke-radius-card); display: flex; flex-direction: column; gap: 8px; }
 .compose-box textarea { min-height: 120px; max-height: 35vh; border-radius: var(--ke-radius); }
 .inbox-files { display: flex; flex-direction: column; gap: 4px; font-size: var(--ke-size-secondary); }
@@ -563,13 +565,12 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
    width follows), 8 px under it the sentence that says so, 4 px under that a small grey one that counts the day,
    24 px under that the way to an unread daily digest. It comes in once, with a light fade, and with less motion
    asked for it is simply there. On a phone 40 px are clear above it and under it. */
-.tcaught { display: flex; flex-direction: column; align-items: center; padding: var(--ke-space-6) var(--ke-space-4) var(--ke-space-5); text-align: center; animation: ke-fade 0.4s ease-out; }
+.tcaught { display: flex; flex-direction: column; align-items: center; padding: var(--ke-space-6) var(--ke-space-4) var(--ke-space-5); text-align: center; animation: ke-fade var(--ke-dur-slow) linear; }
 .tcaught-art { max-width: 100%; }
 .tcaught-art .kac { display: block; height: 240px; width: auto; max-width: 100%; }
 .tcaught-title { margin: var(--ke-space-2) 0 0; font-size: var(--ke-size-title); font-weight: 600; line-height: var(--ke-lh-title); }
 .tcaught-sum { margin: var(--ke-space-1) 0 0; font-size: var(--ke-size-secondary); line-height: var(--ke-lh-secondary); color: var(--ke-text-3); }
 .tcaught .btn { margin-top: var(--ke-space-5); }
-@media (prefers-reduced-motion: reduce) { .tcaught { animation: none; } }
 /* The line "Handled" under it has 16 px of its own above it: 24 and 16 are the 40. */
 @media (max-width: 760px) { .tcaught { padding-top: 40px; padding-bottom: var(--ke-space-5); } }
 /* The line above the list: how it is ordered at the left, how many at the right. While words sift it, one sentence. */
@@ -601,11 +602,25 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .tcard[data-edge]::before { content: ""; position: absolute; left: 0; top: var(--ke-space-3); bottom: var(--ke-space-3); width: 2px; background: var(--ke-gold); }
 /* The card open beside the list: a dark frame, 2 px, never gold; a card can have the frame and the gold line at once. */
 .tcard[aria-current="true"] { outline: 2px solid var(--ke-text); outline-offset: -2px; }
-/* The moving mark of "being analysed": a ring, open at one side, that goes round. With less motion asked for it
-   stands still; the words stay. */
-.tlabel-run { flex: none; box-sizing: border-box; width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: ke-turn 0.9s linear infinite; }
-@keyframes ke-turn { to { rotate: 360deg; } }
-@media (prefers-reduced-motion: reduce) { .tlabel-run { animation: none; } }
+/* The mark of something under way (web#384): the two lines of Today's icon in the row at the foot, 12 px, in the
+   colour of the words beside it. One goes a little to the right and fades while the other comes back and darkens,
+   then the other way; a round takes --ke-loop. With less motion asked for they stand still, the lower one fainter;
+   the words stay. `.tlabel-run` is the one in a card's label ("being analysed"): a state, there from the start.
+   `.wait-late` is one that says "wait": it is put up only once the wait has lasted --ke-wait-show, so a short wait
+   shows nothing and nothing flashes. */
+.wait-mark { flex: none; display: inline-block; width: 12px; height: 12px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.wait-mark > :last-child { opacity: 0.4; }
+/* "Loading…": the mark is 20 px square and stands over the middle of the words, 6 px above them; the words are where
+   they were, small and grey. */
+.sentence.loading { display: flex; flex-direction: column; align-items: center; gap: 6px; width: fit-content; }
+.wait-mark.wait-big { width: 20px; height: 20px; stroke-width: 1.5; }
+@media (prefers-reduced-motion: no-preference) {
+  .wait-mark > * { animation: ke-wait-line var(--ke-loop) var(--ke-ease-in-out) infinite; }
+  .wait-mark > :last-child { animation-name: ke-wait-line-back; }
+  .wait-late { animation: ke-fade var(--ke-dur-quick) linear var(--ke-wait-show) backwards; }
+}
+@keyframes ke-wait-line { 0%, 100% { translate: -1.5px 0; opacity: 1; } 50% { translate: 1.5px 0; opacity: 0.4; } }
+@keyframes ke-wait-line-back { 0%, 100% { translate: 1.5px 0; opacity: 0.4; } 50% { translate: -1.5px 0; opacity: 1; } }
 /* Handled: the same card in the same place, said fainter with the third grey (not with opacity: the words keep their
    contrast). The label is a tick and the words. */
 [data-handled] .tcard-title { font-weight: 400; color: var(--ke-text-3); }
@@ -623,7 +638,8 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .swipe-under { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; font-weight: 600; font-size: var(--ke-size-secondary); }
 .swipe[data-swipe="queue"] .swipe-under { background: var(--ke-solid); color: var(--ke-on-solid); }
 .swipe[data-swipe="no"] .swipe-under { background: var(--ke-quiet); color: var(--ke-text-2); }
-.swipe-top { position: relative; transition: transform 0.18s; touch-action: pan-y; }
+/* Let go short of the mark, the card goes back with a spring. */
+.swipe-top { position: relative; transition: transform var(--ke-dur-quick) var(--ke-ease-spring); touch-action: pan-y; }
 
 .item-title { font-size: var(--ke-size-subtitle); overflow-wrap: anywhere; }
 .original-body { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ke-text-2); max-height: 420px; overflow: auto; padding: 12px 14px; border-left: 2px solid var(--ke-line); }
@@ -729,7 +745,7 @@ a.cal-day:hover { border-color: var(--ke-text); }
 /* An assistant's row opens in place: a small mark at its left turns when it is open. */
 .about-row > summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style: none; }
 .about-row > summary::-webkit-details-marker { display: none; }
-.about-row > summary::before { content: "›"; flex: none; color: var(--ke-text-3); transition: transform 0.15s; }
+.about-row > summary::before { content: "›"; flex: none; color: var(--ke-text-3); transition: transform var(--ke-dur-quick) var(--ke-ease-in-out); }
 .about-row[open] > summary::before { transform: rotate(90deg); }
 .about-row > summary > .stack { flex: 1 1 auto; min-width: 0; }
 .about-row > summary:hover b { text-decoration: underline; text-underline-offset: 3px; }
@@ -761,8 +777,10 @@ a.cal-day:hover { border-color: var(--ke-text); }
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: color-mix(in srgb, var(--ke-black) 55%, transparent);
 }
+/* What is behind a layer darkens while the layer comes, and clears while it goes: the dark is a sheet of its own
+   under the layer, so that only it fades and the layer itself is whole from its first frame. */
+.scrim::before { content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--ke-black) 55%, transparent); animation: ke-fade var(--ke-dur-base) linear; }
 .sheet {
   width: min(460px, 100%);
   max-height: calc(100dvh - 32px);
@@ -775,8 +793,11 @@ a.cal-day:hover { border-color: var(--ke-text); }
   display: flex;
   flex-direction: column;
   gap: 16px;
+  animation: ke-fade var(--ke-dur-base) linear;
 }
 .sheet.wide { width: min(640px, 100%); }
+/* Stands under the foot of a phone's bottom card (below); nowhere else. */
+.sheet-below { display: none; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .sheet-head h2 { font-size: var(--ke-size-item); overflow-wrap: anywhere; }
 /* The handle of a layer: phones only. On a bottom card it is on top and is a button (pressed, the card closes): the
@@ -832,8 +853,11 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
   font-size: var(--ke-size-secondary);
   box-shadow: var(--ke-shadow);
   overflow-wrap: anywhere;
-  animation: ke-drop-under 240ms ease-out;
+  animation: ke-drop-under var(--ke-dur-base) var(--ke-ease-out);
 }
+/* Something went wrong: once it has come down, it shakes its head, three times and once only. */
+.said.bad { animation: ke-drop-under var(--ke-dur-base) var(--ke-ease-out), ke-shake var(--ke-dur-base) var(--ke-ease-in-out) var(--ke-dur-base); }
+@keyframes ke-shake { 17% { transform: translateX(-6px); } 50% { transform: translateX(6px); } 83% { transform: translateX(-4px); } }
 .said .link { color: var(--ke-text); text-decoration-color: currentColor; font-weight: 600; white-space: nowrap; }
 /* Something went wrong: a red "!" and red words. The frame is every notice's. */
 .said.bad { color: var(--ke-danger); }
@@ -845,22 +869,71 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
 .said-act { min-height: var(--ke-control-height); padding: 0 8px; border: 0; border-radius: var(--ke-radius-control); background: none; color: var(--ke-text); font: 600 var(--ke-size-body)/var(--ke-lh-body) var(--ke-font); white-space: nowrap; cursor: pointer; }
 .said-act:disabled { opacity: 0.45; cursor: default; }
 /* Something is awaited (the system's own "Paste" on an iPhone): a mark that turns, before the words. */
-.said-turn { flex: none; align-self: flex-start; box-sizing: border-box; width: 12px; height: 12px; margin-top: 4px; border: 2px solid var(--ke-text-3); border-right-color: transparent; border-radius: 50%; animation: ke-turn 0.9s linear infinite; }
+.said-turn { align-self: flex-start; margin-top: 4px; color: var(--ke-text-3); }
 .said.acts > span:first-of-type, .said.waiting > span:first-of-type { flex: 1; min-width: 0; }
 /* Standing in the page (the right-hand column of the two-column desktop, web#285): as wide as what is around it,
    one line, the words at the left and the way back at the right; it fades in and does not slide. */
-.said[data-at="panel"] { position: static; width: auto; max-width: none; margin: 0; justify-content: space-between; box-shadow: none; animation: ke-fade 160ms ease-out; }
+.said[data-at="panel"] { position: static; width: auto; max-width: none; margin: 0; justify-content: space-between; box-shadow: none; animation: ke-fade var(--ke-dur-quick) linear; }
+.said.bad[data-at="panel"] { animation: ke-fade var(--ke-dur-quick) linear, ke-shake var(--ke-dur-base) var(--ke-ease-in-out) var(--ke-dur-quick); }
 .said[data-at="panel"] > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* web#280: a layer or a notice comes in over 240ms, from the edge it belongs to: a bottom card up, the top input
-   layer and a notice down. With "reduce motion" on, all of them fade in over 160ms and nothing slides. */
+/* A layer or a notice comes in over --ke-dur-base, from the edge it belongs to (web#280, web#384): a bottom card up
+   and a little past its place, the top input layer and a notice down. It goes the way it came, faster
+   (--ke-dur-base-exit) and speeding up; what is drawn going is a copy nothing can press (src/leave.ts,
+   `[data-leaving]`). With "reduce motion" on, all of them fade over --ke-dur-reduced and nothing slides. */
 @keyframes ke-drop { from { translate: 0 calc(-100% - 16px); } }
 /* A notice comes down the same way, and not across the row it stands under (web#328): while it slides, what of it is
    still above its place is not drawn and cannot be pressed, so the row is clear from the first frame. The cut moves
    with the notice and so stays where the notice's top will be; it ends 8 above that, inside the room left under the
    row, for the shadow. */
 @keyframes ke-drop-under { from { translate: 0 calc(-100% - 16px); clip-path: inset(calc(100% + 16px) -32px -32px -32px); } to { clip-path: inset(-8px -32px -32px -32px); } }
-@keyframes ke-rise { from { translate: 0 calc(100% + 16px); } }
+@keyframes ke-lift-under { from { clip-path: inset(-8px -32px -32px -32px); } to { translate: 0 calc(-100% - 16px); clip-path: inset(calc(100% + 16px) -32px -32px -32px); } }
+/* A bottom card comes up past its place by 8 px, whatever its height, and settles back (web#386): a share of its
+   travel was a tall card's foot off the screen's edge. */
+@keyframes ke-rise { from { translate: 0 calc(100% + 16px); } 65% { translate: 0 -8px; animation-timing-function: var(--ke-ease-in-out); } }
+@keyframes ke-sink { to { translate: 0 calc(100% + 16px); } }
+@keyframes ke-lift { to { translate: 0 calc(-100% - 16px); } }
 @keyframes ke-fade { from { opacity: 0; } }
+@keyframes ke-fade-out { to { opacity: 0; } }
+/* What is drawn going. The copy's place in the page is the thing's own; nothing of it is pressed. */
+.leaving { display: contents; pointer-events: none; }
+:is(.scrim, .compose-scrim, .slide-scrim)[data-leaving]::before { animation: ke-fade-out var(--ke-dur-base-exit) linear forwards; }
+.scrim[data-leaving] > .sheet { animation: ke-fade-out var(--ke-dur-base-exit) linear forwards; }
+.compose-scrim[data-leaving] > .compose { animation: ke-compose-out var(--ke-dur-base-exit) var(--ke-ease-in) forwards; }
+.said[data-leaving] { animation: ke-lift-under var(--ke-dur-base-exit) var(--ke-ease-in) forwards; }
+.said[data-leaving][data-at="panel"] { animation: ke-fade-out var(--ke-dur-base-exit) linear forwards; }
+/* A card of Today that was dealt with goes to the line under the list (web#384, web#386). The card is off the list at
+   once and the list is laid out once, without it. Its copy lies over the place it had, takes no room, and fades;
+   what is under it is drawn where it stood and moves up into its new place over --ke-dur-base (`.moves-up`, by
+   `--gone`: src/leave.ts). Nothing but `translate` and `opacity` changes while it goes: no height does. */
+.today-list { position: relative; }
+.leaving[data-leaving="row"] { display: block; position: absolute; overflow: hidden; }
+.today-row[data-leaving] { animation: ke-fade-out var(--ke-dur-base-exit) linear forwards; }
+/* The number in "Handled · n" hops once when it changes; nothing else of the line moves. */
+.tfold-n { display: inline-block; }
+/* Things that are pressed give under the finger and spring back when it lifts: a card to 0.97, a filled button and
+   the "+" to 0.95. Drawn only: the press counts as it always did, and where it counts does not shrink with what is
+   drawn. While it is pressed, the thing has a sheet of nothing over it that is as much larger as the thing is drawn
+   smaller (and 1 px for its border), so the room it gave up at its edges is still the thing itself: a pointer held
+   down 2 px inside a card's edge and let go there has pressed the card (web#386). For that sheet a card does not
+   cut what is in it at its own edge; each of its lines cuts itself. */
+@media (prefers-reduced-motion: no-preference) {
+  .tcard, .btn:not(.quiet), .dock-plus { transition: scale var(--ke-dur-quick) var(--ke-ease-spring); }
+  .tcard:active { scale: 0.97; transition: scale var(--ke-dur-instant) var(--ke-ease-out); }
+  .btn:not(.quiet):not(:disabled):active, .dock-plus:active { scale: 0.95; transition: scale var(--ke-dur-instant) var(--ke-ease-out); }
+  .tcard:active { overflow: visible; }
+  .tcard:active::after { content: ""; position: absolute; inset: calc(-1px - 2%); }
+  .btn:not(.quiet):not(:disabled):active { position: relative; }
+  .btn:not(.quiet):not(:disabled):active::before, .dock-plus:active::before { content: ""; position: absolute; inset: calc(-1px - 3%); }
+  .tfold-n[data-hop] { animation: ke-hop var(--ke-dur-base) var(--ke-ease-in-out); }
+  /* The cards of a list come in from the top down the first time the page is entered (src/enter.ts): each fades in
+     and comes up 8 px, --ke-stagger after the one before it, and the whole of it is over within --ke-stagger-max. */
+  .enters { animation: ke-enter var(--ke-dur-base) var(--ke-ease-out) min(calc(var(--i) * var(--ke-stagger)), calc(var(--ke-stagger-max) - var(--ke-dur-base))) backwards; }
+  /* What is under a card that left the list (or, at the foot of a page, above it) moves into its new place. */
+  .moves-up { animation: ke-move-up var(--ke-dur-base) var(--ke-ease-in-out); }
+}
+@keyframes ke-hop { 40% { translate: 0 -3px; } }
+@keyframes ke-move-up { from { translate: 0 var(--gone, 0px); } }
+@keyframes ke-enter { from { opacity: 0; translate: 0 8px; } }
 
 /* ---------------------------------------------------------------- pages outside the shell */
 .standalone { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 32px 16px; }
@@ -923,7 +996,7 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
     border-radius: var(--ke-radius-sheet);
     box-shadow: var(--ke-shadow);
     transform-origin: 50% 0;
-    animation: ke-drop 240ms ease-out;
+    animation: ke-drop var(--ke-dur-base) var(--ke-ease-out);
   }
   .toplayer .sheet-handle { display: block; margin-top: -4px; }
   .toplayer .sheet-head { min-height: var(--ke-control-height); }
@@ -948,8 +1021,23 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
     background: var(--ke-raised);
     border-radius: var(--ke-radius-sheet);
     box-shadow: var(--ke-shadow);
-    animation: ke-rise 240ms ease-out;
+    animation: ke-rise var(--ke-dur-base) var(--ke-ease-out);
+    /* Pulled down and let go short of closing, it goes back with a spring (while it is pulled it follows the finger):
+       80 px at most, so 6 px past its place at most. */
+    transition: translate var(--ke-dur-quick) var(--ke-ease-spring);
   }
+  /* The card's own colour goes on under its foot, to 8 px past the screen's edge: nothing of the page shows under
+     it, at rest or in any frame of its coming (it is at most 8 px above its place). Drawn as a shadow, so it is
+     not a part of what the card scrolls. */
+  .sheet:not(.toplayer) { box-shadow: 0 calc(16px + env(safe-area-inset-bottom)) 0 var(--ke-raised), var(--ke-shadow); }
+  /* A shadow is not pressed: a press on that colour went to what is behind the card and closed it. So a thing that
+     draws nothing stands where the colour is, under the card: from 36 px above the card's foot at rest (its lower
+     corners are round, 28 px, and it is up to 8 px higher while it comes) to where the colour ends, 8 px past the
+     screen's edge, round below as the colour is. A press there closes nothing (web#386). */
+  .sheet-below { display: block; position: absolute; z-index: -1; left: 8px; right: 8px; bottom: -8px; height: calc(52px + env(safe-area-inset-bottom)); border-radius: 0 0 var(--ke-radius-sheet) var(--ke-radius-sheet); }
+  .scrim[data-leaving] > .sheet { animation: ke-sink var(--ke-dur-base-exit) var(--ke-ease-in) forwards; }
+  .scrim[data-leaving="pulled"] > .sheet { animation-timing-function: var(--ke-ease-spring); }
+  :is(.scrim, .compose-scrim)[data-leaving] > .toplayer { animation: ke-lift var(--ke-dur-base-exit) var(--ke-ease-in) forwards; }
   .sheet-handle { display: block; }
   .sheet:not(.toplayer) .sheet-head { justify-content: center; text-align: center; }
   .sheet-under { text-align: center; }
@@ -971,10 +1059,11 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
   .cal-large { --cell: 32px; --gap: 10px; --dot: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .swipe-top, .switch-knob, .about-row > summary::before { transition: none; }
-  /* web#280: nothing slides; a layer or a notice fades in over 160ms. */
-  .said, .compose, .sheet, .toplayer, .sheet.toplayer { animation: ke-fade 160ms ease-out; }
-  .said-turn { animation: none; }
+  .swipe-top, .switch-knob, .about-row > summary::before, .sheet, .sheet.wide { transition: none; }
+  /* web#280, web#384: nothing slides, grows, springs or shakes; a layer or a notice fades in and out. */
+  .said, .said.bad, .said[data-at="panel"], .said.bad[data-at="panel"], .compose, .sheet, .sheet.wide, .toplayer, .sheet.toplayer, .sheet.wide.toplayer, .tcaught { animation: ke-fade var(--ke-dur-reduced) linear; }
+  .scrim::before, .compose-scrim::before, .slide-scrim::before { animation: ke-fade var(--ke-dur-reduced) linear; }
+  :is(.scrim, .compose-scrim, .slide-scrim)[data-leaving]::before, .scrim[data-leaving] > .sheet, :is(.scrim, .compose-scrim)[data-leaving] > .toplayer, .compose-scrim[data-leaving] > .compose, .said[data-leaving], .said[data-leaving][data-at="panel"] { animation: ke-fade-out var(--ke-dur-reduced) linear forwards; }
 }
 
 /* ---------------------------------------------------------------- waiting on the core
@@ -984,7 +1073,7 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
 button.btn[aria-busy="true"]::after, button.link[aria-busy="true"]::after { content: "…"; }
 /* A button whose own words change while it waits ("Connecting…") says so itself: it is not given a second "…". */
 button.waits-in-words[aria-busy="true"]::after { content: none; }
-.switch[aria-busy="true"] .switch-knob { animation: ke-wait 0.9s ease-in-out infinite alternate; }
+.switch[aria-busy="true"] .switch-knob { animation: ke-wait calc(var(--ke-loop) / 2) linear infinite alternate; }
 @keyframes ke-wait { from { opacity: 1; } to { opacity: 0.35; } }
 .link:disabled { cursor: default; opacity: 0.45; }
 .item-state { font-size: var(--ke-size-secondary); }
@@ -1225,14 +1314,18 @@ a.drow:focus-visible { outline-offset: -2px; }
    One column (web#285). The item is over Today, min(560 px, 45 %) wide, against the right edge; Today stays under
    it where it stood. A press on what is left of Today closes it. Its foot is the column's: the row of buttons, which
    goes to two lines where one has no room. */
-.slide-scrim { position: fixed; inset: 0; z-index: 40; background: color-mix(in srgb, var(--ke-black) 18%, transparent); animation: ke-fade 160ms ease-out; }
-.slide { position: absolute; top: 0; right: 0; bottom: 0; width: min(560px, 45%); display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; border-left: 1px solid var(--ke-line); background: var(--ke-bg); box-shadow: var(--ke-shadow); animation: ke-slide 200ms ease-out; }
+.slide-scrim { position: fixed; inset: 0; z-index: 40; }
+.slide-scrim::before { content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--ke-black) 18%, transparent); animation: ke-fade var(--ke-dur-base) linear; }
+.slide { position: absolute; top: 0; right: 0; bottom: 0; width: min(560px, 45%); display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; border-left: 1px solid var(--ke-line); background: var(--ke-bg); box-shadow: var(--ke-shadow); animation: ke-slide var(--ke-dur-base) var(--ke-ease-out); }
 .slide:focus-visible { outline: none; }
 .slide > .page { --read-pad: var(--ke-space-5); flex: 1 0 auto; width: 100%; max-width: none; padding: var(--ke-space-5) var(--read-pad) 0; }
 .slide .panel-row .actions { flex-wrap: wrap; justify-content: flex-end; }
 @keyframes ke-slide { from { translate: 100% 0; } }
+@keyframes ke-slide-out { to { translate: 100% 0; } }
+.slide-scrim[data-leaving] > .slide { animation: ke-slide-out var(--ke-dur-base-exit) var(--ke-ease-in) forwards; }
 @media (prefers-reduced-motion: reduce) {
-  .slide { animation: ke-fade 160ms ease-out; }
+  .slide { animation: ke-fade var(--ke-dur-reduced) linear; }
+  .slide-scrim[data-leaving] > .slide { animation: ke-fade-out var(--ke-dur-reduced) linear forwards; }
 }
 
 /* From 1680 px: the item in the column has a narrow column beside its reading (web#285).
@@ -1260,7 +1353,7 @@ a.drow:focus-visible { outline-offset: -2px; }
 .original { border: 1px solid var(--ke-line); border-radius: var(--ke-radius-card); background: var(--ke-card); }
 .original > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--ke-control-height); padding: 10px 22px; cursor: pointer; list-style: none; font-weight: 600; }
 .original > summary::-webkit-details-marker { display: none; }
-.original > summary::after { content: "›"; color: var(--ke-text-3); transition: transform 0.15s; }
+.original > summary::after { content: "›"; color: var(--ke-text-3); transition: transform var(--ke-dur-quick) var(--ke-ease-in-out); }
 .original[open] > summary::after { transform: rotate(90deg); }
 .original > .stack { padding: 0 22px 20px; }
 /* The pictures of a link or a text (web#268): three to a row, each cut to a square; a single one keeps its own shape. */
