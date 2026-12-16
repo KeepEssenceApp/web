@@ -2,15 +2,15 @@
 // note, or when nothing is open.
 import { api } from "../api";
 import { digestBeside } from "../desk";
-import { worthLine } from "../digest-desk";
+import { asks, bylineOf, worthLine } from "../digest-desk";
 import { QUEUE_PATH } from "../notes-list";
-import { dayName, monthName, t } from "../i18n";
+import { dayName, monthName, shared, t } from "../i18n";
 import { useLoad } from "../lib";
 import { go } from "../router";
 import { closeSlide, enterCalendar, toCalendar } from "../today-back";
-import { refresh } from "../session";
+import { meta, refresh } from "../session";
 import { useStore } from "../store";
-import type { Calendar, QueueEntry } from "../types";
+import type { Calendar, Digest, QueueEntry } from "../types";
 import { calendarHref, type CalendarFrom } from "../calendar-link";
 import { rowUnreadable } from "../unreadable";
 import { CalendarCounts, CalendarDots } from "./CalendarDots";
@@ -160,11 +160,28 @@ export function DigestSaid({ day, id }: { day: string; id: string }) {
 }
 
 /**
+ * The small line under a digest's heading that says who wrote it. For a short version (spec#62) it is the contract's
+ * label, "Short version" (`x-shared-rules.digest_short.label`; this page's own copy of the two words when the core's
+ * `/v1/meta` has none), drawn as the line that names an assistant is.
+ */
+export function DigestByline({ d }: { d: Pick<Digest, "short" | "assistant"> }) {
+  const rules = useStore(meta)?.shared_rules;
+  const by = bylineOf(d);
+  if (!by) return null;
+  return (
+    <p class="quiet small" data-testid="digest-byline" data-short={by.short ? "true" : undefined}>
+      {by.short ? shared(rules?.digest_short?.label) || t("digest.short") : t("digest.signed", { name: by.name })}
+    </p>
+  );
+}
+
+/**
  * What a row of a daily digest holds that is not an item (web#350), beside the digest's rows or slid in over them
  * (`slide`). "summary": the day's summary whole, its question, and at the foot "Read. Good night". "question": the
- * question alone. With no digest for the day it is one sentence: the list beside it says why.
+ * question alone. With no digest for the day it is one sentence: the list beside it says why. A digest with no
+ * question (web#382) has no such part: the summary is shown without it, also under an address that names it.
  */
-export function DigestPanel({ day, part, slide = false }: { day: string; part: "summary" | "question"; slide?: boolean }) {
+export function DigestPanel({ day, part: asked, slide = false }: { day: string; part: "summary" | "question"; slide?: boolean }) {
   // The digest is the one the list has read: nothing is read a second time here. Only the one read for the day in
   // the address (`day`): what the list held for the day that was left is not this day's.
   const held = useStore(digestBeside);
@@ -189,6 +206,8 @@ export function DigestPanel({ day, part, slide = false }: { day: string; part: "
       </div>
     );
   const busy = shown.busy;
+  const question = asks(d);
+  const part = question ? asked : "summary";
   return (
     <div class="page reading beside digest-beside" data-testid="digest-beside" data-day={d.day} data-shows={part}>
       {close}
@@ -207,7 +226,7 @@ export function DigestPanel({ day, part, slide = false }: { day: string; part: "
               </details>
             </>
           )}
-          <p class="quiet small">{t("digest.signed", { name: d.assistant.name })}</p>
+          <DigestByline d={d} />
         </header>
         {part === "summary" && (
           <section class="stack tight" data-part="summary">
@@ -215,10 +234,12 @@ export function DigestPanel({ day, part, slide = false }: { day: string; part: "
             <p class="digest-summary" data-testid="beside-summary">{d.summary}</p>
           </section>
         )}
-        <section class="stack tight" data-part="question">
-          <h2 class="label">{t("digest.question")}</h2>
-          <p class="digest-question">{d.question}</p>
-        </section>
+        {question && (
+          <section class="stack tight" data-part="question">
+            <h2 class="label">{t("digest.question")}</h2>
+            <p class="digest-question">{d.question}</p>
+          </section>
+        )}
         <div class="panel-foot" data-testid="panel-foot">
           {!slide && <Said at="panel" />}
           {part === "summary" && (

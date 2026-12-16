@@ -41,6 +41,8 @@ export interface SharedRules {
   save_messages: Record<string, LangText>;
   verdicts: Record<Verdict, LangText>;
   content_unavailable: LangText;
+  /** The words of a daily digest's short version (`Digest.short`, spec#62). Absent from a core that writes none. */
+  digest_short?: { summary: LangText; label: LangText };
   /** What an item says about its video (#103). Absent from a core that does not read videos. */
   video?: VideoRules;
   /** The words for what an automatic lookup found (web#358). Absent from an older core: the block is then not shown at all. */
@@ -190,6 +192,8 @@ export interface DigestRest {
 export interface Digest {
   day: string;
   read: boolean;
+  /** True for a short version: the core wrote it itself, no assistant did (spec#62). False or absent otherwise. */
+  short?: boolean;
   counts?: { saved?: number; worth?: number };
   summary: string;
   worth: DigestWorth[];

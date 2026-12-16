@@ -295,6 +295,7 @@ export const zh = {
   "digest.item_deleted": "这一条已删除",
   "digest.in_queue": "在深挖队列里",
   "digest.signed": "{name} 汇总",
+  "digest.short": "简版",
   "digest.said": "每日摘要里这样说",
   "digest.worth_none": "值得深挖的都处理过了。加入了深挖队列的，精读好没好，去笔记页的深挖队列看。",
 
