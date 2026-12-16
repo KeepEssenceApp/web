@@ -1,7 +1,9 @@
 // internal-qa#196: installing on an iPhone where what the site published says the shortcut takes its save code by itself
 // (`"way": "connect"` in /ios/latest.json). One button on the page: the press makes a device of the account that may
 // only save, puts its credential on the clipboard (never drawn), and only then begins the download. Nobody pastes
-// anything: once the shortcut is added, a tap on it in the Shortcuts app takes the code and says that it is connected.
+// anything: once the shortcut is added, running it once in the Shortcuts app takes the code and says, in a box, that it
+// is connected. What to tap there is said for both systems: the mark in the card's corner where there is one (iOS 27.0,
+// where a tap on the card opens the shortcut), else the card; and a line for someone who opened it.
 // The way to hand it the code again is one small button, "Connect", which copies the code and runs the shortcut by its
 // name. What is drawn before any press is in `install-connect-view.spec.ts`. The sentences are read from the
 // dictionary and not typed again here. Synthetic data only.
@@ -87,6 +89,17 @@ test.describe("on an iPhone, the site says `way: connect`", () => {
     await expect(part.getByTestId("install-asks")).toHaveText(zh["install.connect_asks"]);
     await expect(part.getByTestId("install-connect-again")).toHaveText(zh["install.connect_again"]);
     await expect(part.getByTestId("install-code-files-app")).toHaveText(zh["install.code_files_app"].replace("{name}", NAME));
+    // And for someone whose tap opened the shortcut: nothing to change there, the way back, what to tap this time.
+    await expect(part.getByTestId("install-connect-opened")).toHaveText(zh["install.connect_opened"]);
+    // The mark of the button that runs it is a sign of its own in the sentence, twice in each of the two that have it:
+    // read out by the button's name, and the sentence on the page is still the dictionary's, character for character.
+    for (const id of ["install-connect-next", "install-connect-opened"]) {
+      const marks = part.getByTestId(id).locator(".play-mark");
+      await expect(marks).toHaveCount(2);
+      await expect(marks.first()).toHaveText("\u25B6\uFE0E");
+      await expect(marks.first()).toHaveAttribute("role", "img");
+      await expect(part.getByTestId(id).getByRole("img", { name: zh["install.play_mark"] })).toHaveCount(2);
+    }
     await expect(part.getByTestId("install-connect-lead")).toHaveText(zh["install.connect_stuck"]);
     expect(await part.locator("[data-testid=install-code] p").evaluateAll((ps) => ps.map((p) => (p as HTMLElement).dataset.testid))).toEqual([
       "install-code-file",
@@ -94,12 +107,13 @@ test.describe("on an iPhone, the site says `way: connect`", () => {
       "install-asks",
       "install-connect-again",
       "install-code-files-app",
+      "install-connect-opened",
     ]);
     // What the phone asks is said once: among the steps now, no longer over the fold.
     await expect(part.getByTestId("install-asks")).toHaveCount(1);
     // The whole of it, top to bottom: the steps, then "it did not say so" with "Connect", then the line for an older one.
     const tops = async (ids: string[]) => Promise.all(ids.map(async (id) => (await part.getByTestId(id).boundingBox())!.y));
-    const order = await tops(["install-main", "install-code-file", "install-connect-next", "install-asks", "install-connect-again", "install-code-files-app", "install-connect-lead", "install-connect-run", "install-have-it"]);
+    const order = await tops(["install-main", "install-code-file", "install-connect-next", "install-asks", "install-connect-again", "install-code-files-app", "install-connect-opened", "install-connect-lead", "install-connect-run", "install-have-it"]);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(new Set(order).size).toBe(order.length);
     expect(await part.getByTestId("install-connect-run").count()).toBe(1);
@@ -224,6 +238,7 @@ test.describe("on an iPhone, the site says `way: connect`", () => {
       "install-asks",
       "install-connect-again",
       "install-code-files-app",
+      "install-connect-opened",
     ]);
     await shot(page, "connect-2-card-added", card);
   });
@@ -231,7 +246,7 @@ test.describe("on an iPhone, the site says `way: connect`", () => {
   // The card's small steps inside "can't install it?", once a minute went by with nothing seen. A press there starts
   // over, as any press of the button that adds does: the card is drawn anew with its steps in view, and those are the
   // steps of a button that was pressed, not of one nobody pressed (internal-qa#196 c7691524203, point 4).
-  const pressedSteps = ["install-code-file", "install-connect-next", "install-asks", "install-connect-again", "install-code-files-app"];
+  const pressedSteps = ["install-code-file", "install-connect-next", "install-asks", "install-connect-again", "install-code-files-app", "install-connect-opened"];
   const stepsOf = (card: Locator) => card.locator("[data-testid=install-code] p").evaluateAll((ps) => ps.map((p) => (p as HTMLElement).dataset.testid));
   /** The card after a press in its fold: the link that downloads, large, and under it where the file is and the rest, once each. */
   const pressedLook = async (card: Locator) => {

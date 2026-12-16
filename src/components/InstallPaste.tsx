@@ -9,7 +9,7 @@ import { HELP_SHARE_MENU, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, SHORTCUT_
 import { errText } from "../lib";
 import { copyNow, copyWhenHere, heldSaveCode, saveCode } from "../save-code";
 import { canManage } from "../session";
-import { Asks, CarryOn, Download, Help, HelpPart, Several } from "./InstallEntry";
+import { Asks, CarryOn, Download, Help, HelpPart, Several, marked } from "./InstallEntry";
 
 /**
  * In the place of "no need to install it again": where the shortcut is given a save code, the one someone has from
@@ -236,6 +236,14 @@ function Reconnect({ lead, id = "install-connect" }: { lead: "install.connect_st
 const ConnectAsks = () => <p class="small" data-testid="install-asks" data-way="connect">{t("install.connect_asks")}</p>;
 
 /**
+ * For someone who tapped the shortcut's card and is looking at its hundreds of steps: on iOS 27.0 a tap on the card
+ * opens it, and what runs it is the button in the card's corner. Nothing there is to be changed; the way back, and
+ * what to tap this time. Small, as the other lines for what did not go as told (user experience, internal-qa#196
+ * c7718267798).
+ */
+const ConnectOpened = ({ id = "install-connect-opened" }: { id?: string }) => <p class="small" data-testid={id}>{marked(t("install.connect_opened"))}</p>;
+
+/**
  * Installing where the published shortcut takes the save code by itself (`way` "connect", internal-qa#196): one button
  * on this page, "add the shortcut". Nobody pastes anything. The press asks for the save code and puts it on the
  * clipboard (as the first step of `PasteSteps` does; it is never drawn), and only when it is there does the download
@@ -282,10 +290,11 @@ function ConnectSteps({ link, small = false, added = false, begun = false, onAdd
           )}
         </div>
         {added && !link && <p class="small" role="status" data-testid="install-code-file">{t("install.connect_file")}</p>}
-        <p class="small" data-testid="install-connect-next">{t("install.connect_next", { name: SHORTCUT_NAME })}</p>
+        <p class="small" data-testid="install-connect-next">{marked(t("install.connect_next", { name: SHORTCUT_NAME }))}</p>
         {added && <ConnectAsks />}
         <p class="small" data-testid="install-connect-again">{t("install.connect_again")}</p>
         {added && !link && <p class="small" data-testid="install-code-files-app">{t("install.code_files_app", { name: SHORTCUT_NAME })}</p>}
+        <ConnectOpened />
       </div>
     );
   }
@@ -321,7 +330,7 @@ function ConnectSteps({ link, small = false, added = false, begun = false, onAdd
  */
 export function IPhonePaste({ link, connect = false, ready, waits, late, back, close, asks }: { link: string | null; connect?: boolean; ready?: string; waits?: boolean; late?: boolean; back?: boolean; close?: ComponentChildren; asks?: boolean }) {
   const Steps = connect ? ConnectSteps : PasteSteps;
-  const next = t(connect ? "install.connect_waits" : "install.next");
+  const next = connect ? marked(t("install.connect_waits")) : t("install.next");
   // Whether the button that adds it was pressed on this page: then the steps say where the file is. And whether it was
   // pressed in the fold of a phone that has it: then the fold stays open, with that line in it. A press made before that
   // was seen of this phone (the part in Account sees it for itself) does not open the fold, and the fold, opened later,
@@ -350,6 +359,7 @@ export function IPhonePaste({ link, connect = false, ready, waits, late, back, c
     return (
       <>
         <p class="install-pitch" role="status" data-testid="install-late">{next}</p>
+        {connect && <ConnectOpened id="install-late-opened" />}
         {connect ? <Reconnect lead="install.connect_stuck" id="install-late-connect" /> : <CarryOn id="install-late-carry-on" />}
         <Several id="install-late-several" />
         {/* Both say to delete the copies there are too many of: where the shortcut takes its code by itself, the one before is enough. */}
@@ -381,7 +391,7 @@ export function IPhonePaste({ link, connect = false, ready, waits, late, back, c
       {/* Once the button that adds was pressed here, the steps say it, among what is done next. */}
       {connect ? !added && <ConnectAsks /> : asks && <Asks />}
       <Help open={back} still={back} close={close}>
-        {connect && <HelpPart id="drive" title={t("install.connect_drive_title", { name: SHORTCUT_NAME })}>{t("install.connect_drive")}</HelpPart>}
+        {connect && <HelpPart id="drive" title={t("install.connect_drive_title")}>{t("install.connect_drive")}</HelpPart>}
         <HelpPart id="empty" title={t("install.help_empty_title")}>{t("install.help_empty", { name: SHORTCUT_NAME })}</HelpPart>
         {HELP_SHARE_MENU && (
           <HelpPart id="share" title={t("install.help_share_title", { name: SHORTCUT_NAME })}>{t("install.help_share", { name: SHORTCUT_NAME })}</HelpPart>

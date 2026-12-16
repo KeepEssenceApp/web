@@ -308,10 +308,24 @@ const Asks = () => <p class="small" data-testid="install-asks">{t("install.first
  */
 const AsksWeb = () => <p class="small" data-testid="install-asks" data-saves="web">{t("install.first_asks_web")}</p>;
 /**
+ * The mark the sentences name the button by that runs a shortcut from its card in the Shortcuts app: U+25B6, and
+ * U+FE0E after it, which asks for the plain sign and not the picture of it (an iPhone draws the picture, a blue
+ * square, where it is left out; the button on the card is a plain one).
+ */
+const PLAY = "\u25B6\uFE0E";
+/**
+ * A sentence that has that mark in it, as it is drawn: the mark is a sign of its own, which a screen reader reads by
+ * the button's name ("Play", which is what the button answers to on iOS 27.0), and which is told once more to stay a
+ * plain sign. What is read on the page is the sentence, character for character (user experience, internal-qa#196
+ * c7718267798).
+ */
+const marked = (text: string): ComponentChildren =>
+  text.split(PLAY).flatMap((piece, i) => (i ? [<span class="play-mark" role="img" aria-label={t("install.play_mark")}>{PLAY}</span>, piece] : [piece]));
+/**
  * Where a save may be waited on in vain: running the shortcut once from the Shortcuts app carries on with it. Not said
  * on the card where the published shortcut saves through the web page: that one keeps nothing to carry on with.
  */
-const CarryOn = ({ id }: { id: string }) => <p class="small" data-testid={id}>{t("install.carry_on")}</p>;
+const CarryOn = ({ id }: { id: string }) => <p class="small" data-testid={id}>{marked(t("install.carry_on"))}</p>;
 /** In the same two places, after it: several copies in the Shortcuts app are deleted, and one is installed. */
 const Several = ({ id }: { id: string }) => <p class="small" data-testid={id}>{t("install.several")}</p>;
 
@@ -823,4 +837,4 @@ export function SavedAfterAllow({ since, title, children }: { since: string; tit
 }
 
 // For the part that installs with a save code (`InstallPaste.tsx`), which says the same small lines and has the same fold.
-export { Asks, CarryOn, Download, HaveIt, Help, HelpPart, Several };
+export { Asks, CarryOn, Download, HaveIt, Help, HelpPart, Several, marked };

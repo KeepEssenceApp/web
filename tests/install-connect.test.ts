@@ -3,7 +3,8 @@
 // shortcut's sentences mean "press Connect"; the shortcut sends its owner to Account in Settings, by the names the
 // page's navigation has, and names no button there. The shortcut is built by `ios/build_public.py`, whose sentences
 // are read here as they are written there, so that a change on one side that the other does not follow is seen
-// without a phone. The words on both sides are user experience's (internal-qa#196 c7691112777) and are held here
+// without a phone. The words on both sides are user experience's (internal-qa#196 c7691112777; what to tap in the
+// Shortcuts app, c7718267798; the box the shortcut says "connected" in since r8.4, c7770326788) and are held here
 // word for word; so is the order of what the page draws, by the lines of `InstallPaste.tsx` that draw it.
 import fs from "node:fs";
 import path from "node:path";
@@ -21,6 +22,9 @@ const said = (name: string) => {
 };
 const page = fs.readFileSync(path.join(ROOT, "src", "components", "InstallPaste.tsx"), "utf8");
 const entry = fs.readFileSync(path.join(ROOT, "src", "components", "InstallEntry.tsx"), "utf8");
+const css = fs.readFileSync(path.join(ROOT, "src", "styles", "app.css"), "utf8");
+/** The mark of the button that runs a shortcut from its card, as the sentences write it: with U+FE0E after it. */
+const PLAY = "\u25B6\uFE0E";
 const dicts = [zh, en] as Record<string, string>[];
 const CONNECT = Object.keys(zh).filter((k) => k.startsWith("install.connect_"));
 
@@ -38,6 +42,24 @@ describe("the install page and the shortcut that takes its save code by itself",
       expect(v.split("“接上了”").slice(1).every((after) => after.startsWith(" (connected)")), k).toBe(true);
     }
     expect(Object.entries(en).filter(([k, v]) => k.startsWith("install.") && v.includes("“接上了”")).map(([k]) => k).sort()).toEqual(["install.connect_next", "install.connect_stuck", "install.connect_waits"]);
+  });
+
+  it("where the shortcut says that it is connected: in a box of the system's with one button and no Cancel, which the run waits at; the page says that a box pops up and to tap the button in it, and calls the button by no name", () => {
+    // r8.4: the run that keeps a save code says its sentence in Show Alert (`ALERT` in the builder), not in the
+    // notification at the top of the screen. Whoever takes the box out of the shortcut finds the page's two sentences here.
+    expect(builder).toMatch(/^ALERT = \{"WFAlertActionTitle": NAME, "WFAlertActionMessage": text\(OBJ, variable\("话"\)\), "WFAlertActionCancelButtonShown": False\}$/m);
+    for (const k of ["install.connect_next", "install.connect_waits"]) {
+      expect(zh[k as keyof typeof zh], k).toContain("等它弹出一个框说「接上了」，点一下框里的按钮");
+      expect(en[k as keyof typeof zh], k).toContain("A box will pop up saying “接上了” (connected). Tap the button in it");
+      for (const d of dicts) expect(d[k], k).not.toMatch(/屏幕顶上|top of the screen/);
+    }
+    // What is written on that button was read on no phone yet: no sentence of this way calls it by a name. (The two
+    // names in `connect_asks` are the buttons of the phone's own questions, which were read.)
+    for (const d of dicts) {
+      for (const k of CONNECT.filter((k) => k !== "install.connect_asks")) expect(d[k], k).not.toMatch(/「好」|「OK」|“OK”|“Done”|「完成」/);
+    }
+    // The line for when it said nothing is as it was: it fits a box as it fitted a note.
+    expect(zh["install.connect_stuck"]).toBe("没说「接上了」？点下面的「接上」，在弹出的框里选「打开」。");
   });
 
   it("the shortcut's three sentences, word for word: connected is said of this phone, and the two that send its owner back end alike", () => {
@@ -97,6 +119,36 @@ describe("the install page and the shortcut that takes its save code by itself",
     }
   });
 
+  it("what to tap in the Shortcuts app is said so that neither system leads astray: the mark in the card's corner where there is one (iOS 27.0, where a tap on the card opens it), else the card itself; the mark stays a plain sign and is read by the button's name", () => {
+    for (const d of dicts) {
+      // Wherever the mark is written, U+FE0E follows it: without it an iPhone draws the picture, a blue square.
+      for (const [k, v] of Object.entries(d)) expect(v.split("\u25B6").slice(1).every((after) => after.startsWith("\uFE0E")), k).toBe(true);
+      // Said where someone is about to tap, and where the tap went wrong; nowhere else.
+      expect(Object.entries(d).filter(([, v]) => v.includes(PLAY)).map(([k]) => k).sort()).toEqual(["install.carry_on", "install.connect_next", "install.connect_opened", "install.connect_waits"]);
+    }
+    expect(zh["install.connect_next"]).toContain(`点它右上角的 ${PLAY}；没有 ${PLAY} 就点它本身。`);
+    for (const k of ["install.connect_waits", "install.carry_on"] as const) expect(zh[k], k).toContain(`点它右上角的 ${PLAY}（没有 ${PLAY} 就点它本身）`);
+    expect(en["install.connect_next"]).toContain(`tap the ${PLAY} in its top right corner. No ${PLAY} there? Tap the shortcut itself.`);
+    for (const k of ["install.connect_waits", "install.carry_on"] as const) expect(en[k], k).toContain(`tap the ${PLAY} in its top right corner (no ${PLAY} there? tap the shortcut itself)`);
+    // The two that are not said at the moment of the tap name no gesture: two places fewer that could be wrong.
+    for (const k of ["install.connect_pitch", "install.connect_drive_title"] as const) {
+      expect(zh[k], k).not.toMatch(/点它|点一下|点了|▶/);
+      expect(en[k], k).not.toMatch(/tap it|tapped|▶/i);
+    }
+    // Drawn as a sign of its own in each of the four, which a screen reader reads as "Play" (the button's name on
+    // iOS 27.0) and which is told once more to stay a plain sign.
+    expect(entry).toContain('const PLAY = "\\u25B6\\uFE0E";');
+    expect(entry).toContain('text.split(PLAY).flatMap((piece, i) => (i ? [<span class="play-mark" role="img" aria-label={t("install.play_mark")}>{PLAY}</span>, piece] : [piece]));');
+    expect(zh["install.play_mark"]).toBe("播放");
+    expect(en["install.play_mark"]).toBe("Play");
+    expect(css).toContain(".play-mark { font-variant-emoji: text; }");
+    expect(entry).toContain('const CarryOn = ({ id }: { id: string }) => <p class="small" data-testid={id}>{marked(t("install.carry_on"))}</p>;');
+    expect(page).toContain('{marked(t("install.connect_next", { name: SHORTCUT_NAME }))}');
+    expect(page).toContain('const next = connect ? marked(t("install.connect_waits")) : t("install.next");');
+    expect(page).toContain('{marked(t("install.connect_opened"))}');
+    for (const text of [page, entry]) expect(text).not.toMatch(/\{t\("install\.(carry_on|connect_next|connect_waits|connect_opened)"/);
+  });
+
   it("the button that runs the shortcut hands it nothing: the address has the name and no input, and the code goes to the clipboard and nowhere else", () => {
     expect(page).toContain("href={SHORTCUT_RUN}");
     expect(page).toContain("location.assign(SHORTCUT_RUN)");
@@ -114,31 +166,37 @@ describe("the install page and the shortcut that takes its save code by itself",
   });
 });
 
-// The page's words for this way, as user experience settled them (internal-qa#196 c7691112777), and where they are drawn.
+// The page's words for this way, as user experience settled them (internal-qa#196 c7691112777; `connect_pitch`,
+// `connect_drive_title` and the new `connect_opened` in c7718267798; `connect_next` and `connect_waits` in
+// c7770326788, for the shortcut that says "connected" in a box), and where they are drawn.
 describe("the install page for the shortcut that takes its save code by itself: the settled words and their order", () => {
   it("the Chinese, word for word", () => {
-    expect(zh["install.connect_pitch"]).toBe("点下面的按钮添加快捷指令。添加好以后，在「快捷指令」里点它一下，接上你的账户。这部手机只接这一次，以后点分享就直接存好。");
+    expect(zh["install.connect_pitch"]).toBe("点下面的按钮添加快捷指令。添加好以后，还要在「快捷指令」里把它接上你的账户，怎么接下面会说。这部手机只接这一次，以后点分享就直接存好。");
     expect(zh["install.connect_file"]).toBe("点地址栏旁的下载箭头，点刚下载的那一个，再选「添加快捷指令」。");
-    expect(zh["install.connect_next"]).toBe("然后在「快捷指令」里点一下「{name}」，等屏幕顶上说「接上了」，就可以存了。");
+    expect(zh["install.connect_next"]).toBe("然后在「快捷指令」里找到「{name}」，点它右上角的 ▶︎；没有 ▶︎ 就点它本身。等它弹出一个框说「接上了」，点一下框里的按钮，就可以存了。");
     expect(zh["install.connect_asks"]).toBe("接上和第一次存的时候，iPhone 会问你几次。有「始终允许」就点它；没有，就点「允许」或「好」。");
-    expect(zh["install.connect_waits"]).toBe("先在「快捷指令」里点一下「存入 KeepEssence」，等屏幕顶上说「接上了」。接上以后，在任何 App 里打开分享菜单，选它。存好后，这一页会告诉你。");
+    expect(zh["install.connect_opened"]).toBe("点开看到的是一长串步骤？那是它里面的样子，什么都不用改。退回上一屏，这次点右上角的 ▶︎；没有 ▶︎ 就点卡片中间。");
+    expect(zh["install.connect_waits"]).toBe("先在「快捷指令」里找到「存入 KeepEssence」，点它右上角的 ▶︎（没有 ▶︎ 就点它本身）。等它弹出一个框说「接上了」，点一下框里的按钮。接上以后，在任何 App 里打开分享菜单，选它。存好后，这一页会告诉你。");
     expect(zh["install.connect_late_title"]).toBe("添加好了吗？先接上，再去存第一条");
     expect(zh["install.connect_broken"]).toBe("存的时候说「还没接上」或「连接断开了」？点下面的「接上」，在弹出的框里选「打开」。");
     expect(zh["install.connect_stuck"]).toBe("没说「接上了」？点下面的「接上」，在弹出的框里选「打开」。");
     expect(zh["install.connect_run_sent"]).toBe("没接上？再点一次「接上」，在弹出的框里选「打开」。");
     expect(zh["install.connect_ready_help"]).toBe("存不上了？");
+    expect(zh["install.connect_drive_title"]).toBe("接的时候，弹出的是一个报错的框");
     expect(zh["install.connect_drive"]).toBe("多半是这部手机没开 iCloud 云盘。打开 iPhone 的「设置」，点最上面你的名字，进「iCloud」，把「iCloud 云盘」打开，再回到这一页点「接上」。");
   });
 
   it("the English, word for word", () => {
-    expect(en["install.connect_pitch"]).toBe("Tap the button below to add the shortcut. Once it’s added, tap it once in the Shortcuts app to connect it to your account. You do this once on this iPhone. After that, sharing saves right away.");
+    expect(en["install.connect_pitch"]).toBe("Tap the button below to add the shortcut. Once it’s added, you connect it to your account in the Shortcuts app; the steps below show how. You do this once on this iPhone. After that, sharing saves right away.");
     expect(en["install.connect_file"]).toBe("Tap the download arrow by the address bar, tap the file you just downloaded, then choose “Add Shortcut”.");
-    expect(en["install.connect_next"]).toBe("Then tap “{name}” once in the Shortcuts app and wait for the note at the top of the screen that says “接上了” (connected). Then you can save.");
+    expect(en["install.connect_next"]).toBe("Then find “{name}” in the Shortcuts app and tap the ▶︎ in its top right corner. No ▶︎ there? Tap the shortcut itself. A box will pop up saying “接上了” (connected). Tap the button in it, and you can save.");
     expect(en["install.connect_asks"]).toBe("While connecting and on your first save, iPhone asks a few times. Tap “Always Allow” if it’s there; otherwise “Allow” or “OK”.");
-    expect(en["install.connect_waits"]).toBe("First tap “存入 KeepEssence” once in the Shortcuts app and wait for “接上了” (connected) at the top of the screen. Once it’s connected, open the share menu in any app and choose it. When it’s saved, this page will tell you.");
+    expect(en["install.connect_opened"]).toBe("Opened it and see a long list of steps? That’s the inside of the shortcut; don’t change anything. Go back one screen and tap the ▶︎ in the top right corner this time. No ▶︎ there? Tap the middle of the card.");
+    expect(en["install.connect_waits"]).toBe("First find “存入 KeepEssence” in the Shortcuts app and tap the ▶︎ in its top right corner (no ▶︎ there? tap the shortcut itself). A box will pop up saying “接上了” (connected). Tap the button in it. Once it’s connected, open the share menu in any app and choose it. When it’s saved, this page will tell you.");
     expect(en["install.connect_late_title"]).toBe("Added it? Connect it, then save your first one");
     expect(en["install.connect_stuck"]).toBe("Didn’t see “接上了” (connected)? Tap “Connect” below, then choose Open in the box that appears.");
     expect(en["install.connect_ready_help"]).toBe("Can’t save any more?");
+    expect(en["install.connect_drive_title"]).toBe("Got an error box while connecting");
     expect(en["install.connect_drive"]).toBe("Most likely iCloud Drive is off on this iPhone. Open the iPhone’s Settings app, tap your name at the top, go to iCloud, turn on iCloud Drive, then come back to this page and tap “Connect”.");
   });
 
@@ -150,8 +208,14 @@ describe("the install page for the shortcut that takes its save code by itself: 
   });
 
   it("under the button that was pressed: first what to do, in the order it is done, then what to do when something did not happen", () => {
-    const stack = /<div class="row wrap">\s*\{link \? \(\s*<a class=\{btn\} href=\{link\} data-testid="install-main" data-way="icloud" onClick=\{onAdd\}>\{t\("install\.code_add"\)\}<\/a>\s*\) : \(\s*<Download cls=\{btn\} id="install-main" label=\{t\("install\.code_add"\)\} onPress=\{onAdd\} \/>\s*\)\}\s*<\/div>\s*\{added && !link && <p class="small" role="status" data-testid="install-code-file">\{t\("install\.connect_file"\)\}<\/p>\}\s*<p class="small" data-testid="install-connect-next">\{t\("install\.connect_next", \{ name: SHORTCUT_NAME \}\)\}<\/p>\s*\{added && <ConnectAsks \/>\}\s*<p class="small" data-testid="install-connect-again">\{t\("install\.connect_again"\)\}<\/p>\s*\{added && !link && <p class="small" data-testid="install-code-files-app">\{t\("install\.code_files_app", \{ name: SHORTCUT_NAME \}\)\}<\/p>\}\s*<\/div>/;
+    const stack = /<div class="row wrap">\s*\{link \? \(\s*<a class=\{btn\} href=\{link\} data-testid="install-main" data-way="icloud" onClick=\{onAdd\}>\{t\("install\.code_add"\)\}<\/a>\s*\) : \(\s*<Download cls=\{btn\} id="install-main" label=\{t\("install\.code_add"\)\} onPress=\{onAdd\} \/>\s*\)\}\s*<\/div>\s*\{added && !link && <p class="small" role="status" data-testid="install-code-file">\{t\("install\.connect_file"\)\}<\/p>\}\s*<p class="small" data-testid="install-connect-next">\{marked\(t\("install\.connect_next", \{ name: SHORTCUT_NAME \}\)\)\}<\/p>\s*\{added && <ConnectAsks \/>\}\s*<p class="small" data-testid="install-connect-again">\{t\("install\.connect_again"\)\}<\/p>\s*\{added && !link && <p class="small" data-testid="install-code-files-app">\{t\("install\.code_files_app", \{ name: SHORTCUT_NAME \}\)\}<\/p>\}\s*<ConnectOpened \/>\s*<\/div>/;
     expect(page).toMatch(stack);
+    // What did not happen is in the order it can go wrong in: the download, the arrow, then the tap in the Shortcuts
+    // app that opened the shortcut and did not run it (iOS 27.0), the last line of the steps.
+    expect(page).toContain('const ConnectOpened = ({ id = "install-connect-opened" }: { id?: string }) => <p class="small" data-testid={id}>{marked(t("install.connect_opened"))}</p>;');
+    // On the card of someone who came back a minute on, it is right under what to tap; nowhere else.
+    expect(page).toMatch(/data-testid="install-late">\{next\}<\/p>\s*\{connect && <ConnectOpened id="install-late-opened" \/>\}\s*\{connect \? <Reconnect lead="install\.connect_stuck" id="install-late-connect" \/> : <CarryOn id="install-late-carry-on" \/>\}/);
+    expect(page.match(/<ConnectOpened /g)).toHaveLength(2);
     // The last of them, "it did not say that it is connected", with the button, is right under the steps.
     expect(page).toMatch(/<Steps link=\{link\} added=\{added\} begun=\{added\} onAdd=\{add\} \/>\s*\{connect && <Reconnect lead=/);
     // The sentence about the file is this way's own: it ends at the system's "Add Shortcut", which the other one leaves out.
