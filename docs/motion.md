@@ -105,7 +105,7 @@ animation-delay: min(calc(var(--i) * var(--ke-stagger)), var(--ke-stagger-max));
 
 **端到端缺省要「减少动态效果」**（`playwright.config.ts`）：量位置的用例量到的就是停下来的位置。讲动效本身的用例自己要回来（`e2e/web-384.spec.ts`）。
 
-**另有一趟带动效的（web#386）。** 缺省「减少动态效果」时，行的拷贝、按下的缩放、进场都不存在，整套一条也踩不到：搜索着标掉一张卡显示错卡那件事，整套全绿。所以 `KE_E2E_MOTION=1 npx playwright test …` 让浏览器不要求减少动效。合并的门只守查出来过的那几条带动效的回归（标错卡、按边缘、底部弹卡底色处的命中），它们都在 `e2e/web-384.spec.ts` 里，这份文件自己要动效，`install-e2e` 每次都跑。`today`、`web-368`、`web-384`、`inbox`、`digest`、`notes` 六份带动效的大范围跑不在 `ci.yml` 里（`motion-e2e` 这个 job 已拿掉），归每夜的 `e2e-motion.yml`，不算合并的门。带动效时量位置的用例，量之前先等进场完（`e2e/helpers.ts` 的 `cameIn()`）。看样子用 `node dev/motion-record.mjs`：每个情形一段录屏和一张 50ms 一帧的分帧图。
+**另有一趟带动效的（web#386）。** 缺省「减少动态效果」时，行的拷贝、按下的缩放、进场都不存在，整套一条也踩不到：搜索着标掉一张卡显示错卡那件事，整套全绿。所以 `KE_E2E_MOTION=1 npx playwright test …` 让浏览器不要求减少动效。合并的门只守查出来过的那几条带动效的回归（标错卡、按边缘、底部弹卡底色处的命中），它们都在 `e2e/web-384.spec.ts` 里，这份文件自己要动效，`install-e2e` 每次都跑。带动效的大范围跑不在 `ci.yml` 里（`motion-e2e` 这个 job 已拿掉），归每夜的 `.github/workflows/e2e-motion.yml`（web#389）：每夜 15:00 UTC（悉尼夏令时 02:00）对 `main` 跑 `e2e/` 整套、两个 project，`KE_E2E_MOTION=1`，对着内存里的假 core，分 4 片并行，片内一个 worker、不重试；也可以手动对任一分支跑（Actions 里 `e2e-motion` 的 Run workflow）。每片把墙钟和过、红、跳过的数写进那一趟的 summary，红的各再跑 3 遍、几红几绿也写进去，红的 trace 留 7 天；最后一个 job 核对四片合起来正好是整份用例清单，一条不漏、一条不重。它不算合并的门，只有定时和手动两个触发。红了怎么分归读每夜结果的人（internal-qa#195）：产品的错开单；量在动的半路上的用例改成等动完再量，不跳过。带动效时量位置的用例，量之前先等进场完（`e2e/helpers.ts` 的 `cameIn()`）。看样子用 `node dev/motion-record.mjs`：每个情形一段录屏和一张 50ms 一帧的分帧图。
 
 ## CI 怎么守
 
