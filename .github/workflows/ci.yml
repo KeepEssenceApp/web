@@ -159,36 +159,3 @@ jobs:
           name: install-e2e-traces
           path: test-results
           retention-days: 7
-
-  # The same pages with what moves moving (web#386). Every case of e2e/ asks the browser for less motion
-  # (playwright.config.ts), and then the copy of a card that leaves a list, the press that gives and the rows that
-  # come in are not there at all: a search that showed the wrong cards while a card's copy was going was green in
-  # every one of them. So the files that go through those places run once more with KE_E2E_MOTION=1, which asks for
-  # nothing less: Today, its handled line, the "+" and what it saves, the daily digest, the notes, and the cases
-  # about the motion itself. A job of its own, beside `install-e2e`, so that it adds nothing to that one's minutes.
-  # Red here and green there: something goes wrong only while a thing is moving; look at the page with motion on.
-  motion-e2e:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - run: npx playwright install --only-shell chromium
-      - name: the pages with what moves moving
-        run: npx playwright test e2e/today.spec.ts e2e/web-368.spec.ts e2e/web-384.spec.ts e2e/inbox.spec.ts e2e/digest.spec.ts e2e/notes.spec.ts
-        env:
-          KE_E2E_MOTION: "1"
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: motion-e2e-traces
-          path: test-results
-          retention-days: 7

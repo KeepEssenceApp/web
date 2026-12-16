@@ -57,7 +57,7 @@ animation-delay: min(calc(var(--i) * var(--ke-stagger)), var(--ke-stagger-max));
 
 | 什么 | 进 | 出 |
 | --- | --- | --- |
-| 手机底部弹卡 | 从下沿升起，`base` + `out`，到 65% 时比落点高 8px（固定量，不随卡的高度变），再用 `in-out` 落回；背景同时压暗。卡的底色往下多延 16px（再加屏幕底的安全区），任何一帧卡底下都不露页面 | 沉下去，`base-exit` + `in`；下拉关掉的从手松开的位置接着走，`spring` |
+| 手机底部弹卡 | 从下沿升起，`base` + `out`，到 65% 时比落点高 8px（固定量，不随卡的高度变），再用 `in-out` 落回；背景同时压暗。卡的底色往下多延 16px（再加屏幕底的安全区），任何一帧卡底下都不露页面。这截底色是阴影画的，阴影接不到按压，所以同一处垫了一块不画东西的（`.sheet-below`，静止时和底色同形）：按在底色上就是按在卡上，不关卡 | 沉下去，`base-exit` + `in`；下拉关掉的从手松开的位置接着走，`spring` |
 | 手机顶部输入层 | 从上沿落下，`base` + `out` | 升回去，`base-exit` + `in` |
 | 电脑「+」的框 | 从「+」那里放大到位，`base` + `spring`（比原大多出 0.5%，量过 2px 上下，不超过 8px） | 缩一点淡出，`base-exit` + `in` |
 | 电脑居中的对话框 | 淡入，`base` | 淡出，`base-exit` |
@@ -105,7 +105,7 @@ animation-delay: min(calc(var(--i) * var(--ke-stagger)), var(--ke-stagger-max));
 
 **端到端缺省要「减少动态效果」**（`playwright.config.ts`）：量位置的用例量到的就是停下来的位置。讲动效本身的用例自己要回来（`e2e/web-384.spec.ts`）。
 
-**另有一趟带动效的（web#386）。** 缺省「减少动态效果」时，行的拷贝、按下的缩放、进场都不存在，整套一条也踩不到：搜索着标掉一张卡显示错卡那件事，整套全绿。所以 `KE_E2E_MOTION=1 npx playwright test …` 让浏览器不要求减少动效，CI 的 `motion-e2e` 这样把 `today`、`web-368`、`web-384`、`inbox`、`digest`、`notes` 六份再跑一遍。带动效时量位置的用例，量之前先等进场完（`e2e/helpers.ts` 的 `cameIn()`）。看样子用 `node dev/motion-record.mjs`：每个情形一段录屏和一张 50ms 一帧的分帧图。
+**另有一趟带动效的（web#386）。** 缺省「减少动态效果」时，行的拷贝、按下的缩放、进场都不存在，整套一条也踩不到：搜索着标掉一张卡显示错卡那件事，整套全绿。所以 `KE_E2E_MOTION=1 npx playwright test …` 让浏览器不要求减少动效。合并的门只守查出来过的那几条带动效的回归（标错卡、按边缘、底部弹卡底色处的命中），它们都在 `e2e/web-384.spec.ts` 里，这份文件自己要动效，`install-e2e` 每次都跑。`today`、`web-368`、`web-384`、`inbox`、`digest`、`notes` 六份带动效的大范围跑不在 `ci.yml` 里（`motion-e2e` 这个 job 已拿掉），归每夜的 `e2e-motion.yml`，不算合并的门。带动效时量位置的用例，量之前先等进场完（`e2e/helpers.ts` 的 `cameIn()`）。看样子用 `node dev/motion-record.mjs`：每个情形一段录屏和一张 50ms 一帧的分帧图。
 
 ## CI 怎么守
 

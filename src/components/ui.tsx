@@ -145,6 +145,10 @@ export function Sheet({ title, onClose, children, wide, typing, under, foot, tes
   }, []);
   return (
     <div class="scrim" ref={going} onClick={(ev) => ev.target === ev.currentTarget && onClose()}>
+      {/* A phone's bottom card has its own colour on under its foot (the style sheet draws it as a shadow, and a
+          shadow is not pressed): this stands where that colour is, so a press there is a press on the card and
+          closes nothing (web#386). Nothing is drawn by it. */}
+      {!typing && <div class="sheet-below" aria-hidden="true" />}
       <div
         class={`sheet${wide ? " wide" : ""}${typing ? " toplayer" : ""}${foot ? " ends" : ""}`}
         role="dialog"

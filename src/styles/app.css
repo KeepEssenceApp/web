@@ -796,6 +796,8 @@ a.cal-day:hover { border-color: var(--ke-text); }
   animation: ke-fade var(--ke-dur-base) linear;
 }
 .sheet.wide { width: min(640px, 100%); }
+/* Stands under the foot of a phone's bottom card (below); nowhere else. */
+.sheet-below { display: none; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .sheet-head h2 { font-size: var(--ke-size-item); overflow-wrap: anywhere; }
 /* The handle of a layer: phones only. On a bottom card it is on top and is a button (pressed, the card closes): the
@@ -1028,6 +1030,11 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
      it, at rest or in any frame of its coming (it is at most 8 px above its place). Drawn as a shadow, so it is
      not a part of what the card scrolls. */
   .sheet:not(.toplayer) { box-shadow: 0 calc(16px + env(safe-area-inset-bottom)) 0 var(--ke-raised), var(--ke-shadow); }
+  /* A shadow is not pressed: a press on that colour went to what is behind the card and closed it. So a thing that
+     draws nothing stands where the colour is, under the card: from 36 px above the card's foot at rest (its lower
+     corners are round, 28 px, and it is up to 8 px higher while it comes) to where the colour ends, 8 px past the
+     screen's edge, round below as the colour is. A press there closes nothing (web#386). */
+  .sheet-below { display: block; position: absolute; z-index: -1; left: 8px; right: 8px; bottom: -8px; height: calc(52px + env(safe-area-inset-bottom)); border-radius: 0 0 var(--ke-radius-sheet) var(--ke-radius-sheet); }
   .scrim[data-leaving] > .sheet { animation: ke-sink var(--ke-dur-base-exit) var(--ke-ease-in) forwards; }
   .scrim[data-leaving="pulled"] > .sheet { animation-timing-function: var(--ke-ease-spring); }
   :is(.scrim, .compose-scrim)[data-leaving] > .toplayer { animation: ke-lift var(--ke-dur-base-exit) var(--ke-ease-in) forwards; }

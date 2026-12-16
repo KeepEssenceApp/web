@@ -163,6 +163,159 @@ test("a phone's bottom card comes up in 260ms, 8px past its place at most, and n
   await expect.poll(() => going(page)).toEqual([]);
 });
 
+/** The next thing that comes onto the page as `selector` is held where its coming starts, to be set at any moment of it (`at`). */
+const hold = (page: Page, selector: string) =>
+  page.evaluate((sel) => {
+    // The first one only: what comes after it comes as it does.
+    const seen = new MutationObserver(() => {
+      const el = document.querySelector<HTMLElement>(sel);
+      if (!el) return;
+      seen.disconnect();
+      el.dataset.held = String(el.getAnimations().length);
+      for (const a of el.getAnimations()) a.pause();
+    });
+    seen.observe(document.body, { childList: true, subtree: true });
+  }, selector);
+/** Sets what is held at `part` of its coming (1: it has come). */
+const at = (page: Page, selector: string, part: number) =>
+  page.locator(selector).evaluate((el, p) => {
+    for (const a of el.getAnimations()) {
+      if (p >= 1) a.finish();
+      else a.currentTime = p * Number(a.effect!.getComputedTiming().duration);
+    }
+  }, part);
+/** What a press at a point lands on: the class of the thing there. */
+const under = (page: Page, x: number, y: number) => page.evaluate(([px, py]) => document.elementFromPoint(px!, py!)?.closest(".sheet, .sheet-below, .scrim, .compose, .compose-scrim")?.className.split(" ")[0] ?? null, [x, y]);
+
+test("a phone's bottom card: a press wherever its colour is, its foot's last pixel, the colour under its foot, the screen's last pixel, the corners, at rest and at its highest, is a press on the card and closes nothing; the dark and the handle close it as before; the same with less motion", async ({ page, request }) => {
+  test.skip(wide(page), "a phone");
+  await open(page, request);
+  await expect(rows(page)).toHaveCount(10);
+  const sheet = page.locator(".sheet");
+  const screen = page.viewportSize()!;
+  // Where the card's colour is and nothing of the card's own box: in the middle and at both lower corners, which
+  // are round (a press outside the curve is not on the card's box).
+  const places = async () => {
+    const b = (await sheet.boundingBox())!;
+    const foot = b.y + b.height;
+    const mid = b.x + b.width / 2;
+    expect(foot).toBeLessThan(screen.height);
+    return {
+      b,
+      on: [
+        ["the foot's last pixel", mid, foot - 0.5],
+        ["the middle of the colour under the foot", mid, (foot + screen.height) / 2],
+        // The top of that pixel: the screen is a part of a pixel short of its whole height at this density, and half
+        // a pixel lower is outside it.
+        ["the screen's last pixel", mid, screen.height - 1],
+        // 4 px in and 4 px up from each lower corner: outside the card's curve (28 px), inside the colour's.
+        ["outside the curve of the left corner", b.x + 4, foot - 4],
+        ["outside the curve of the right corner", b.x + b.width - 4, foot - 4],
+        ["under the left corner", b.x + 12, (foot + screen.height) / 2],
+        ["under the right corner", b.x + b.width - 12, (foot + screen.height) / 2],
+      ] as [string, number, number][],
+    };
+  };
+  const pressed = async (how: "mouse" | "finger") => {
+    for (const [name, x, y] of (await places()).on) {
+      expect(await under(page, x, y), name).not.toMatch(/scrim/);
+      expect(await under(page, x, y), name).toBe(/pixel/.test(name) && !/screen/.test(name) ? "sheet" : "sheet-below");
+      if (how === "mouse") await page.mouse.click(x, y);
+      else await page.touchscreen.tap(x, y);
+      expect(await page.locator(".scrim").count(), name).toBe(1);
+      await expect(sheet, name).toBeVisible();
+    }
+  };
+  const closes = async () => {
+    // The dark above the card, and the dark beside its foot (the card stands 8 px clear of the screen's sides).
+    const { b } = await places();
+    for (const [x, y] of [[b.x + b.width / 2, b.y / 2], [3, b.y + b.height - 40]] as const) {
+      expect(await under(page, x, y)).toBe("scrim");
+      await page.mouse.click(x, y);
+      expect(await page.locator(".scrim").count()).toBe(0);
+      await rows(page).nth(1).locator("a").click();
+      await expect(sheet).toBeVisible();
+    }
+    await page.getByTestId("sheet-handle").click();
+    expect(await page.locator(".scrim").count()).toBe(0);
+  };
+
+  // With motion: held at its highest (65 % of its coming, 8 px above its place), then at rest.
+  await hold(page, ".sheet");
+  await rows(page).nth(1).locator("a").click();
+  await expect(sheet).toBeVisible();
+  expect(await sheet.getAttribute("data-held")).toBe("1");
+  await at(page, ".sheet", 0.65);
+  const high = (await sheet.boundingBox())!;
+  await pressed("mouse");
+  await at(page, ".sheet", 1);
+  expect((await sheet.boundingBox())!.y - high.y).toBeCloseTo(8, 1);
+  await pressed("mouse");
+  await pressed("finger");
+  await closes();
+
+  // With less motion: it fades in where it stands.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await rows(page).nth(1).locator("a").click();
+  await expect(sheet).toBeVisible();
+  await expect.poll(() => sheet.evaluate((el) => el.getAnimations().length)).toBe(0);
+  await pressed("mouse");
+  await pressed("finger");
+  await closes();
+});
+
+test("the box of the “+” on a wide screen: a press on the last pixel of any of its sides, while it grows past its size and at rest, is a press on the box and closes nothing; a press beside it closes it; the same with less motion", async ({ page, request }) => {
+  test.skip(!wide(page), "a wide screen: on a phone the box is a layer at the top");
+  await open(page, request);
+  await expect(rows(page)).toHaveCount(10);
+  const box = page.getByTestId("inbox-sheet");
+  const pressed = async (when: string) => {
+    const b = (await box.boundingBox())!;
+    const [cx, cy] = [b.x + b.width / 2, b.y + b.height / 2];
+    for (const [name, x, y] of [["foot", cx, b.y + b.height - 0.5], ["head", cx, b.y + 0.5], ["left", b.x + 0.5, cy], ["right", b.x + b.width - 0.5, cy]] as const) {
+      expect(await under(page, x, y), `${when}, ${name}`).toBe("compose");
+      await page.mouse.click(x, y);
+      await expect(box, `${when}, ${name}`).toBeVisible();
+      expect(await page.locator(".compose-scrim").count(), `${when}, ${name}`).toBe(1);
+    }
+    return b;
+  };
+  const closes = async () => {
+    const b = (await box.boundingBox())!;
+    expect(await under(page, b.x + b.width / 2, b.y - 6)).toBe("compose-scrim");
+    await page.mouse.click(b.x + b.width / 2, b.y - 6);
+    expect(await page.locator(".compose-scrim").count()).toBe(0);
+  };
+
+  await hold(page, ".compose");
+  await page.getByTestId("dock-plus").click();
+  await expect(box).toBeVisible();
+  expect(await box.getAttribute("data-held")).toBe("1");
+  // The spring takes it past its size on the way: the largest it is drawn in twenty steps of its coming.
+  let largest = 0;
+  let when = 0;
+  for (let step = 1; step < 20; step++) {
+    await at(page, ".compose", step / 20);
+    const w = (await box.boundingBox())!.width;
+    if (w > largest) [largest, when] = [w, step / 20];
+  }
+  await at(page, ".compose", when);
+  const big = await pressed("at its largest");
+  await at(page, ".compose", 0.1);
+  await pressed("small, at the start");
+  await at(page, ".compose", 1);
+  const rest = await pressed("at rest");
+  expect(big.width).toBeGreaterThan(rest.width);
+  await closes();
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByTestId("dock-plus").click();
+  await expect(box).toBeVisible();
+  await expect.poll(() => box.evaluate((el) => el.getAnimations().length)).toBe(0);
+  await pressed("with less motion");
+  await closes();
+});
+
 test("a notice comes down in 260ms; one that says something went wrong then shakes once, three times within 300ms; one that went well does not", async ({ page, request }) => {
   await open(page, request, "/assistants/rules");
   await page.locator("textarea").fill("先改一处。");

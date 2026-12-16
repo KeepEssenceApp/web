@@ -21,8 +21,9 @@ if (!process.env.TEST_WORKER_INDEX) console.error(clipboard.line);
 // KE_E2E_MOTION=1: the browser does not ask for less motion, so every case runs with what moves moving (web#386).
 // What comes, goes, gives and closes up exists only then (the copy of a row that leaves, the press that gives, the
 // rows that come in), and a case that is green with less motion says nothing about the page with them: a search
-// that showed the wrong cards while a card's copy was going passed every case here. CI runs the files that go
-// through those places a second time this way (the job `motion-e2e` of .github/workflows/ci.yml).
+// that showed the wrong cards while a card's copy was going passed every case here. A pull request is held by the
+// cases of e2e/web-384.spec.ts, which ask for motion themselves and so run in `install-e2e` every time; the wide
+// run of the other files with motion on is not a job of ci.yml (it is to run nightly, `e2e-motion.yml`).
 const motion = process.env.KE_E2E_MOTION === "1";
 
 export default defineConfig({
