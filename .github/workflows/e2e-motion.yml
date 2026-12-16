@@ -45,7 +45,21 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      # Chinese fonts (web#406). The runner has none: each Chinese character is then the missing-glyph box of a
+      # Latin font, 12 px wide at 16 px and not 16, and a Chinese sentence is a quarter narrower than on our own
+      # machines. Noto Sans CJK is what Chromium sets Chinese in on the machine the cases are written and run on.
+      - name: Chinese fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fontconfig fonts-noto-cjk
+          fc-cache -f
       - run: npx playwright install --only-shell chromium
+      # Into the log, to lay beside another machine's: the Chinese fonts there are, and the browser and the font it
+      # takes for Chinese words (dev/e2e-machine.mjs).
+      - name: the fonts and the browser of this run
+        run: |
+          fc-list :lang=zh | sort
+          node dev/e2e-machine.mjs
       # One worker, no retry: a case that is red once is red here. Playwright splits the list of cases in four by
       # file, in the list's order; the last job checks that the four parts are the whole list, each case once.
       - name: the whole of e2e/ with motion on, this part
