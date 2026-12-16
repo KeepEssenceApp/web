@@ -1,10 +1,13 @@
 # iPhone 快捷指令（internal-qa#132）
 
-## 现在放出的：走网页存的那一条（r7.8，`web-save`）
+**现在放出的是 r8.4**（`ios/build_public.py`，见下面「现在放出的」一节）。这一节讲的是它之前放出的那一条，留作记录。
 
-`public/ios/存入 KeepEssence.shortcut` 从 r7.8 起是 `ios/build_web.py` 造的。它把分享表或屏幕上交来的东西放进
+## 上一版放出的：走网页存的那一条（r7.8，`web-save`）
+
+r7.8 那一版的 `public/ios/存入 KeepEssence.shortcut` 是 `ios/build_web.py` 造的。它把分享表或屏幕上交来的东西放进
 `https://keepessence.app/save#u=<网址>&t=<标题>&x=<文字>&s=sc`，打开这一页，由网页用浏览器里登着的账户存入。
-`public/ios` 里只有这一份，没有调试版；`latest.json` 里用 `"way": "web"` 说明这一点（安装入口读它）。
+那时 `public/ios` 里只有这一份，没有调试版；`latest.json` 里用 `"way": "web"` 说明这一点（安装入口读它）。
+r8.4 起 `public/ios` 里不再是它（中间 r8.3 放出过一窗又退回，见下面），`latest.json` 也不再由这个脚本写；`/save` 那一页还在，装着这一版的人照样能存。
 
 | | |
 | --- | --- |
@@ -20,8 +23,8 @@
 ```sh
 python3.11 ios/build_web.py --self-test                               # 各种输入拼出什么地址；自查挡不挡得住
 python3.11 ios/build_web.py --sign public/ios                         # 构建、自查、签名（macOS，`shortcuts sign --mode anyone`）
-python3.11 ios/build_web.py --latest public/ios/latest.json           # 签完以后重写 latest.json
-python3.11 ios/build_web.py --latest --check public/ios/latest.json   # 只核对
+python3.11 ios/build_web.py --latest public/ios/latest.json           # r7.8 放出时用的；现在 latest.json 由 build_public.py 写
+python3.11 ios/build_web.py --latest --check public/ios/latest.json   # 同上：对着现在的 public/ios 跑会说对不上
 python3.11 ios/build_web.py --sign /tmp/ke-test --origin http://127.0.0.1:8771   # 测试件
 ```
 
@@ -44,15 +47,19 @@ python3.11 ios/build_web.py --sign /tmp/ke-test --origin http://127.0.0.1:8771  
 下面是先前那条指令（r5–r7.5，`ios/build.py`，自己当一台设备存入）的说明，留作记录；它不再放在 `public/ios` 里，
 `ios/build.py --latest` 也不再用来写 `latest.json`。
 
-## 候选件，还没放出：存入码放在 iCloud 云盘的一个小文件里，一台设备一个（r8.3，`in-place`，internal-qa#196）
+## 现在放出的：存入码放在 iCloud 云盘的一个小文件里，一台设备一个（r8.4，`in-place`，internal-qa#196）
 
-`ios/build_public.py` 现在造的是这一份。**没有放出**：`public/ios` 里是 r7.8，这个脚本不写 `latest.json`；真机测试窗过了才换网站
-（internal-qa#196 c7689061198）。版本名 `r8.3`、`way` 的词 `connect`、文件名的写法照用（cto，c7691041691）；件里的三句是用户体验的定稿
+`public/ios/存入 KeepEssence.shortcut` 从 r8.4 起是 `ios/build_public.py` 造的，换掉了上面那一条：存完不开网页，只在屏幕顶上说一句（接上的那一趟说在一个框里，见「r8.4 和 r8.3 差在哪」）。
+`public/ios` 里只有这一份；`latest.json` 由这个脚本写（`--latest`），里面用 `"way": "connect"` 说明「件自己从剪贴板收存入码」
+（安装入口读它：按「添加快捷指令」时把存入码放进剪贴板）。`seq` 804。`notes` 的两句是用户体验给 r8.3 定的（c7692350033），r8.4 照用：说的是对装着 r7.8 的人来说新在哪，r8.3 只放出过一窗（现在没有哪一页画它们，哪天要画，先叫用户体验看那一屏）；`RELEASED` 是放出那一天。
+放出这一份的改动是测试窗的开关，合并和切换归 KE v2 cto（internal-qa#196 c7767817641）：过不了就照下面「放出过一窗、又退回」那样整张退。版本名 `r8.4` 是 cto 定的（c7767817641）；`way` 的词 `connect`、文件名的写法照 r8.3 的（cto，c7691041691）；件里的三句是用户体验的定稿
 （c7691112777），测试窗的图到了它只改系统自己的框和按钮叫什么。改件里的字要重签。
 
-为什么换路：r8.2 靠一个导入问题收存入码，iOS 27.0 上带导入问题的件装不进（下一节）。这一份添加时什么都不问，人人同一份文件，文件里没有凭据。
+r8.4 是 r8.3 加两处改动（下面「r8.4 和 r8.3 差在哪」）。从这里到那一节之前说的，都是 r8.3 就有的，对 r8.4 照样成立；动作的个数以那一节为准。
 
-它仍是 web `59b5d4f3` 那份个人件（r8.0）**整件**：旧件的 450 个动作都在，UUID 也是原来的。不是旧件的只有下面四处，新加 73 个动作，在 8 处，一共 523 个。
+为什么换路：r8.2 靠一个导入问题收存入码，iOS 27.0 上带导入问题的件装不进（见说 r8.2 的那一节）。这一份添加时什么都不问，人人同一份文件，文件里没有凭据。
+
+它仍是 web `59b5d4f3` 那份个人件（r8.0）**整件**：旧件的 450 个动作都在，UUID 也是原来的。r8.3 里不是旧件的只有下面四处，新加 73 个动作，在 8 处，一共 523 个；r8.4 再多 7 个动作、少一项设置，一共 530 个。
 
 | | |
 | --- | --- |
@@ -73,6 +80,9 @@ python3.11 ios/build_public.py --self-test           # 新旧逐例对照（CI �
 python3.11 ios/build_public.py <目录>                # 没签名的件，可以读：里面没有凭据
 python3.11 ios/build_public.py --sign <目录>         # 经 Apple 签（macOS，`shortcuts sign --mode anyone`），和 r7.8 同一种签法
 python3.11 ios/build_public.py --read <没签名的件>   # 读这份文件本身：导入问题有几个、第一格空不空、读写哪个文件（名字怎么来的）、往剪贴板放什么、有没有像凭据的字
+python3.11 ios/build_public.py --sign public/ios                         # 放出用的那一份
+python3.11 ios/build_public.py --latest public/ios/latest.json           # 签完以后重写 latest.json
+python3.11 ios/build_public.py --latest --check public/ios/latest.json   # 只核对（CI 里跑）
 ```
 
 - **新旧怎么对照**：`ios/in-place-r8.0.template.shortcut` 就是 `59b5d4f3` 的构建器带占位符造出来的那份旧件（51,604 字节，sha256
@@ -116,16 +126,62 @@ python3.11 ios/build_public.py --read <没签名的件>   # 读这份文件本�
 - **退回的是什么**：整张 web#349（`git revert -m 1 26c3ff1`，提交 `132837d`）：`public/ios` 的两个文件、`tests/ios-latest.test.ts`、
   `tests/approve-shortcut.test.ts`、CI 里核 `latest.json` 的那一行、这个脚本里写 `latest.json` 的那一半（`--latest`、`RELEASED`、
   `NOTES`、`WAY`）。安装页认 `"way": "connect"` 的代码（`src/`，web#348）没有动：`latest.json` 说 `web`，它就走 r7.8 的那一套。
-- **留着的**：这个脚本照样造 r8.3、签名、自测；放出过的那一份签好的件在 `ios/in-place-r8.3.signed.shortcut`（57,227 字节，sha256
+- **留着的**：r8.3 的构建器是这个脚本在 web `d0b0622` 时的样子（`git show d0b0622:ios/build_public.py`）；放出过的那一份签好的件在 `ios/in-place-r8.3.signed.shortcut`（57,227 字节，sha256
   `f060bf1c6f28c4243b5465e36f7f72c8670f3b2fab58d54a3f186a1d37c7d11d`，和当时 `public/ios` 里的逐字节相同）。它不在 `public/` 下面，不随网页发出去。
-- **下一窗再放出**：件没改的话，`git revert 132837d` 把 web#349 整张带回来（`public/ios` 里的件就是上面那一份，核一下 SHA-256）；
-  把 `RELEASED` 改成那一天，再 `python3.11 ios/build_public.py --latest public/ios/latest.json`。
-  件改了的话先定新的版本名，`--sign public/ios` 重签，再写 `latest.json`。
+- **第六窗放出的不是它**：件改了（r8.4，下一节）。`git revert 132837d` 把这个脚本里写 `latest.json` 的那一半、两个测试和 CI 里那一行带回来，
+  `--sign public/ios` 重签，`RELEASED` 改成那一天，再 `python3.11 ios/build_public.py --latest public/ios/latest.json`。
+  再要退，退的是放出 r8.4 的那一张，退法和这一次一样。
+
+### r8.4 和 r8.3 差在哪（两处改动都在；internal-qa#196 c7767817641）
+
+r8.3 第一次在「快捷指令」里跑就不结束（上一节）。卡在哪一步没有查出来：单动作小件「KE 诊 1」只读到连第一个动作都没跑完；要把两个嫌疑分开的
+四个小件「KE 诊 2a–2d」（c7718975768）没有装上手机（c7727518791、c7767817641）。两个嫌疑手上都没有读数能分开，12-19 之前只剩第六窗这一次，
+所以 cto 定两处都改（c7767817641），甲的代价用户体验认了（c7770326788）。**两处改动各自都没有真机读数作依据。**
+
+r8.4 是分支 `draft/shortcut-r84-jia-yi-196` 的头 `a5870af`（甲 `f7be23a`、乙 `1c58e0c` 合在一起）造的那一件，之后件没有再动：
+没签名的件 60,163 字节，sha256 `4e6166777d72949bbf0d3426921996b8fe54b2fc9180a1ca355db236857a7a7b`；签好放在 `public/ios` 的那一份 57,720 字节，
+sha256 `6a4480276382a612405a04a1d541bf24ee3daaadc6676ce2ba91b6326868b884`（2026-12-16 签）。把签好的那一份拆开看过：530 个动作和构建出来的逐个相同，
+设置也相同；多一项 `WFQuickActionSurfaces = []`，`WFWorkflowClientVersion` 被签名换成了 `5114.0.6.204`，这两样 r8.3 签好的那一份也是这样。
+和 r8.3 比：r8.3 的 523 个动作都在，顺序和 UUID 都没变，只有最前面那条注释的字不同；多 7 个动作，一共 530 个；设置少一项。
+**签名之前没有装到任何手机或模拟器上。**
+
+- **甲**：公开件不再「接收屏幕上的内容」。
+  - **改了什么**：设置 `WFWorkflowTypes` 从 `ActionExtension`、`ReceivesOnScreenContent` 变成只有 `ActionExtension`（只在分享表里出现）；
+    最前面那条注释（打开编辑器才看得到）里少了「屏幕上的网页、」六个字，不补别的（用户体验定稿，c7770326788 第 3 节）。动作一个没动。
+  - **为什么**：带这一项设置的件，不带东西地跑（在「快捷指令」里点它，接上的那一趟就是）时，iOS 27.0 在第一个动作之前先去问系统
+    「屏幕上现在有什么」，问回来才往下跑，这一层没看到超时（c7718975768）。12 Pro 上是不是它不回来，本来要「诊 2b」对「诊 2a」来说，没有量。
+  - **代价**（用户体验认了，c7770326788 第 1 节）：轻点背面、操作按钮直接按的时候，眼前是一个网页：r8.3 和个人件收得到这个网页，存的是它的链接。
+    r8.4 收不到，和在别的 App 里按一样，先看剪贴板，剪贴板里没有能存的就**截屏**。从分享表分享来的链接照旧存链接。
+    认的前提是存完那一句照旧说存的是哪一样（「网页链接已存入」「剪贴板里的链接已存入」「截屏已存入」）：**r8.4 里这几句不能动。**
+    这一项不是永久拿掉：查清卡住的不是它，就放回来（另开单，日子 cto 定）。
+  - **自测**：把这一项设置放回去、哪儿都不出现、多出现一处，三种都出不了件；后两种也被认出「不是旧件」。和旧件（r8.0）逐个动作、逐例对照照旧，设置里只许少这一项。
+
+- **乙**：接上的那一趟不靠通知说话。
+  - **改了什么**：把剪贴板里的存入码写进文件的那一趟（接上的那一趟），那一句不再由结尾的通知说，改由系统的提示框说（「显示提醒」，
+    `is.workflow.actions.alert`）：框上面是件的名字「存入 KeepEssence」，里面是那一句，只有一个按钮，没有「取消」。写成了说「接上了。这部手机以后在哪儿都能直接存。」，
+    没写成说「还没接上…」，两句都在框里说。这一趟结尾的通知不跑（多一个记号「说」，结尾的通知放进「说 不是 1」的判断里）。
+    **别的每一趟照旧由通知说**，和 r8.3 一字不差、一个动作不差。那 7 个动作：记号「说」先放 0（2 个）、提示框（1 个）、记号放 1（2 个）、通知外面的「如果」和「结束如果」（2 个）。
+  - **为什么**：接上的那一趟是在「快捷指令」里起跑的。iOS 27.0 上从那里起跑的运行，「显示通知」回不回得来，本来要「诊 2c」对「诊 2a」来说，没有量。
+    回不来的话，r8.3 就算前面都通，最后那句「接上了」也出不来，运行也不结束。
+  - **没量过的**：提示框在 12 Pro（iOS 27.0）上从「快捷指令」里起跑时出不出得来、按了以后运行结不结束、按钮上写的是什么，**都没有量过**；
+    它的三个参数名是 r5–r7.4 的件用过的那三个（`ios/build.py`），iOS 27.0 的 ActionKit 里也有这个动作和这三个名字，仅此而已。
+    只有提示框的小件不先量，第六窗走网站入口时一起量（cto，c7767817641）。
+  - **已知，留着的**：从「快捷指令」里起跑、又不是接上的那几种（接上以后点它试一下；剪贴板里没有存入码就点它），说话的还是通知。病因是乙的话，这几趟照样不结束
+    （东西已经存了，或者本来就没什么可存）。件分不出自己是不是从「快捷指令」里起跑的，要管就得所有「什么都没交来」的趟都改用提示框，那样在别的 App 里直接按也会弹框。
+    cto 定：照这样出，记成已知问题，r8.4 之后另开单（c7767817641）。
+  - **页面上跟着的字**：安装页原来说「等屏幕顶上说「接上了」」（`install.connect_next`、`install.connect_waits`，中英各一条），r8.4 里那是一个要按一下的框；
+    这两条的定稿在 c7770326788 第 2 节。它们在 `src/i18n` 里，不在件里，改它们不用重签。`install.connect_stuck`、`install.connect_asks` 不动。
+    件里的三句一个字没改，`tests/install-connect.test.ts` 照样过。
+  - **自测**：接上的 6 例、写文件没交回来的 1 例、9 种设备名：那一句在框里说了一次，通知没跑；旧自测的 94 例和别的每一例：没出框，通知说的。
+    「这样的件出不了」的：没有框、两个框、框带「取消」、框里不是那一句或多了别的、框换了名字、框挪到别处（每趟都出、只在写成时出、挪到结尾）、
+    记号「说」放早了或放宽了、结尾的通知不在那个判断里或判断里多了东西或问的是别的记号、那一句也被放进了剪贴板。和旧件（r8.0）逐个动作对照：不是旧件的动作从 8 处变成 10 处。
+
+两处合在一起，`--self-test` 238 行 `ok`，0 失败。
 
 ## 放出过、当天收回的：在哪儿按就在哪儿存，人人同一份（r8.2，`in-place`，internal-qa#196）
 
-r8.2 是 `ios/build_public.py` 在 web `2cb46dc` 时造的件（`git show 2cb46dc:ios/build_public.py`；这个脚本现在造的是上一节的 r8.3）：
-存完不开网页，只在屏幕顶上说一句。**现在没有放出**：`public/ios` 里是 r7.8。这一节往下说的都是 r8.2。
+r8.2 是 `ios/build_public.py` 在 web `2cb46dc` 时造的件（`git show 2cb46dc:ios/build_public.py`；这个脚本现在造的是上一节的 r8.4）：
+存完不开网页，只在屏幕顶上说一句。**它没有再放出**：`public/ios` 里现在是上一节的 r8.4。这一节往下说的都是 r8.2。
 
 - **放出过**：web#302（合并提交 `289d9ee`，v1.50.0、v1.51.0 两个版本里带着它）把 `public/ios` 换成 r8.2／`seq` 802／`"way": "paste"`。
   2026-12-14 线上为真机验收开过几窗（最后两窗 15:52–16:03、16:14–16:24，AEDT），每一窗都由 KE v2 cto 退回 v1.49.4。
@@ -137,7 +193,7 @@ r8.2 是 `ios/build_public.py` 在 web `2cb46dc` 时造的件（`git show 2cb46d
   的代码（`src/install-entry.ts` 等）没有动：`latest.json` 说 `web`，它就走 r7.8 的那一套。
 - **留着的**：那一版的构建器在提交 `2cb46dc` 里；放出过的那一份签好的件在 `ios/in-place-r8.2.signed.shortcut`（52,960 字节，sha256
   `38d122a95e17e4663b53e39a702227b895ef24111f62de3248b3c89a808de740`，和当时 `public/ios` 里的逐字节相同）。它不在 `public/` 下面，不随网页发出去。
-- **再放出一条原地存的**：不能再带导入问题（见 `docs/pitfalls.md`），所以有了上一节的 r8.3。写 `latest.json` 的那一半在提交 `e633e52` 里，可以照搬。
+- **再放出一条原地存的**：不能再带导入问题（见 `docs/pitfalls.md`），所以有了上一节的 r8.3，再是 r8.4。写 `latest.json` 的那一半是照提交 `e633e52` 搬回来的。
 
 r8.2 是 web `59b5d4f3` 那份个人件（r8.0）**整件**：看什么、存什么、发哪四个请求、最后那一条通知和每一句话，一个动作一个动作照搬。
 只有三处不是旧件的：
@@ -314,7 +370,7 @@ r7.5 起这些文件改放在手机上的「我的 iPhone › KeepEssence」，r
 
 `public/ios/latest.json` 上线后在 `https://keepessence.app/ios/latest.json`。安装页读它，r8 起指令自己的更新检查也读它。
 
-从 r7.8 起它由 `ios/build_web.py --latest` 写（见最上面一节）：只有 `release`，没有 `debug`，`notes` 前面多一项 `"way": "web"`。下面的表和命令是 r7.5 那一对的写法。
+从 r8.4 起它由 `ios/build_public.py --latest` 写（见「现在放出的」一节；r8.3 放出的那一窗也是）：只有 `release`，没有 `debug`，`notes` 前面一项是 `"way": "connect"`。r7.8 那一版由 `ios/build_web.py --latest` 写，那一项是 `"way": "web"`；r8.2 放出的那几个钟头是 `"way": "paste"`。下面的表和命令是 r7.5 那一对的写法。
 
 | 字段 | 含义 |
 | --- | --- |

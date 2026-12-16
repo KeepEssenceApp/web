@@ -1,22 +1,30 @@
 #!/usr/bin/env python3
-"""Build 「存入 KeepEssence」 as the shortcut that saves where the person is, one file for everybody (r8.3,
-mark `in-place`; internal-qa#196). NOT published: public/ios holds the one that saves through the page
-(ios/build_web.py), and this script does not write latest.json.
+"""Build 「存入 KeepEssence」 as the shortcut that saves where the person is, one file for everybody (r8.4,
+mark `in-place`; internal-qa#196). It is the published one: its signed file is the one in public/ios, and
+this script writes public/ios/latest.json for it (`"way": "connect"`). The one that saves through the page
+(ios/build_web.py, r7.8) was published before it and is not beside it.
 
 The build before this one (r8.2) took the save code by an import question, was published for parts of one
 day (2026-12-14, web#302) and taken back: iOS 27.0 does not add a shortcut that has an import question. Its
 signed file is kept beside this script as in-place-r8.2.signed.shortcut, and its builder is this script as
 it was at web `2cb46dc`; see ios/README.md. This build asks nothing when it is added.
 
-This build was in public/ios once, for one test window (2026-12-15, web#349, v1.57.0, about ten minutes
-on the site), and was taken back: on the 12 Pro (iOS 27.0) it was added, but its first run in the
-Shortcuts app did not end and nothing was connected (internal-qa#196 c7716419589). The signed file that
-was out is kept beside this script as in-place-r8.3.signed.shortcut, and the half of this script that
-writes latest.json is in web `26c3ff1`; see ios/README.md for how it goes out again.
+The build before this one (r8.3) was in public/ios once, for one test window (2026-12-15, web#349,
+v1.57.0, about ten minutes on the site), and was taken back: on the 12 Pro (iOS 27.0) it was added, but
+its first run in the Shortcuts app did not end and nothing was connected (internal-qa#196 c7716419589).
+The signed file that was out is kept beside this script as in-place-r8.3.signed.shortcut, and its builder is
+this script as it was at web `d0b0622`. The half of this script that writes latest.json was taken out with
+it (web `132837d`) and is back as it was in web `26c3ff1`; see ios/README.md.
+
+This build (r8.4) is the one after r8.3, for the sixth test window (KE v2 cto, internal-qa#196
+c7767817641). It is r8.3, action for action, but for the two changes said of r8.4 further down, 甲 and 乙:
+each is against one of the two things the first run of r8.3 may not have come back from. Both are in it,
+because nothing that was read on a phone tells the two apart: the four one-action pieces 「KE 诊 2a–2d」
+that were to say which one it is were never added to a phone. Neither was this build before it was signed.
 
 It is the personal piece of web `59b5d4f3` (r8.0, ios/build_inplace.py as it was at that commit), whole:
 what is looked at, what is saved, the requests, the one notification and every sentence of that piece,
-action for action. Four things are not that piece's, and nothing else is:
+action for action. The things below are not that piece's, and nothing else is:
 
   1. Where the credential is. The personal piece was built for one person, with that person's credential
      written into its first action. This file is the same for everybody and holds none: each run reads
@@ -35,8 +43,9 @@ action for action. Four things are not that piece's, and nothing else is:
      place only, the Authorization header of the requests to this site.
   2. How the code gets there. The install page puts the save code on the clipboard. A run that was handed
      nothing reads the clipboard, as the old piece does; when what was copied is a save code by its
-     shape, and not the one the file holds, the run writes it to this device's file and says so in the
-     one notification, and does nothing else: nothing is sent, and the screen is not taken. That is the run
+     shape, and not the one the file holds, the run writes it to this device's file and says so (r8.4,
+     change 乙: in an alert, see below; r8.3: in the one notification), and does nothing else: nothing is sent,
+     and the screen is not taken. That is the run
      the page asks for after the shortcut was added (a tap on it in the Shortcuts app, where nothing is
      handed over). A save code on the clipboard is never saved as a text: when it is the one the file
      holds already, it is passed over as the old piece passes over what looks like a password, and the
@@ -47,6 +56,21 @@ action for action. Four things are not that piece's, and nothing else is:
      clipboard, for the save code of point 2 and nothing else.
   4. One sentence. When the credential no longer works, the old piece asked the person to tell us. Whoever
      got this file from the site has nowhere to tell: this piece says to go back to the install page.
+  5. What it is offered for (r8.4, change 甲; r8.3 was as the old piece here). The old piece is offered in the
+     share sheet and is set to "Receive What's On Screen". This one is offered in the share sheet only
+     (RECEIVES). A shortcut with that setting that is started with nothing handed over, as a tap on it in
+     the Shortcuts app starts it, asks the system for what is on the screen before its first action runs
+     (WorkflowKit of iOS 27.0, 24A434: -[WFWorkflowController _run], resolveWorkflowInputWithCompletion:,
+     getOnScreenContentForInputContentClasses:completionHandler:, and no time limit was seen there). The
+     run that connects the device is such a run. Whether that question is what does not come back on the
+     12 Pro was to be said by 「KE 诊 2b」 against 「2a」 (internal-qa#196 c7718975768), which were never
+     run: the change is in the piece without that reading, and nothing read on a phone says it is needed.
+     What it costs: at a direct press (Back Tap, the Action Button) with a web page in front, the old
+     piece and r8.3 are handed that page and save its address. This one is handed nothing there, as in
+     any other app: it goes by the clipboard, and with nothing copied it saves the screen. A link sent
+     through the share sheet is saved as before. KE v2 用户体验 took that cost on one condition, which is
+     why the sentences of SAVED are as they were: the sentence after the save says which of them was saved
+     (internal-qa#196 c7770326788).
 
 And one thing for a phone that has no iCloud Drive. There the first action that names the file ends the
 run with a box of the system's own ("Location Doesn't Exist", iOS 27.0 simulator: internal-qa#132
@@ -55,15 +79,28 @@ of the piece is a Text that is empty in the file (the box): when a save code was
 the editor, the piece goes by that code and touches no file at all, neither to read nor to write. Nothing
 asks for that when the shortcut is added, and the install page does not ask for it either.
 
+And one thing for the run that connects (r8.4, change 乙; r8.3 said every sentence in the notification).
+That run is started in the Shortcuts app, by a tap on the piece there or by its name from the install
+page, and the question 「KE 诊 2c」 against 「2a」 was to answer is whether Show Notification comes back at
+all in a run that is started there on iOS 27.0 (internal-qa#196 c7718975768). They were never run: the
+change is in the piece without that reading, and nothing read on a phone says it is needed. Here the run
+that keeps a save code says its sentence in an alert (Show Alert, a box of the system's: the piece's name above it, the
+sentence, one button and no Cancel; ALERT), right after the file was written and the clipboard emptied, or
+after the file was not written, and the notification at the end is not run in that run (说 is "1"). Every
+other run says its sentence in the notification, as r8.3 does. Show Alert is the action r5 to r7.4
+showed their alerts with (ios/build.py), parameter for parameter; it was never run in this piece on a phone.
+Known, and left: a run that is started in the Shortcuts app for anything else (to try the piece once it
+is connected, or without a save code on the clipboard) still ends in the notification.
+
 What the piece does, top to bottom:
 
   1. The box, and what is left of it without the blanks at its two ends. A save code there: that is the
      credential. Else: the device's name is asked for, the file named after it is read, and what it
      holds, its two ends trimmed, is the credential (or is not one). The old piece's first action, a
      Text, holds it; nothing else in the piece does.
-  2. What is saved. Something was handed over (the share sheet, or the page on the screen at a direct
-     press): that address, and nothing else is looked at. Nothing was handed over: the clipboard, when
-     it is one web address, or one web address with at most BESIDE_MAX characters around it (the
+  2. What is saved. Something was handed over (the share sheet; r8.4 change 甲: no longer the page on the
+     screen at a direct press): that address, and nothing else is looked at. Nothing was handed over: the
+     clipboard, when it is one web address, or one web address with at most BESIDE_MAX characters around it (the
      address is saved, the words around it are not sent); else the clipboard as text, whole; else, with
      an empty clipboard, the screen. An address of this site's own pages is not saved. A clipboard that
      looks like a password or a code is passed over as if nothing had been copied: the screen is taken
@@ -72,16 +109,21 @@ What the piece does, top to bottom:
      screen goes through POST /v1/assets, PUT to the address that came back and POST …/complete first.
      Every request is made by ONE Get Contents of URL action, so the run is a loop of at most four turns.
      The picture is never written to a file.
-  4. One notification, the last action: which kind was saved, that the piece is connected now, or that
-     nothing was saved and why.
+  4. One notification, the last action but for the End of the If it stands in: which kind was saved, or
+     that nothing was saved and why. The run that kept a save code, or tried to, has said its sentence in
+     the alert and does not come here.
 
 It reads one file and writes that one file, the device's own, never runs itself, opens no page and no
-other app, and shows no box or menu of its own. Every operation it calls is `x-tier: save` in the contract.
+other app, and shows no menu and one alert of its own, in the run that connects. Every operation it
+calls is `x-tier: save` in the contract.
 
     python3.11 ios/build_public.py --self-test          # the old piece and this one, case by case
     python3.11 ios/build_public.py <folder>             # the unsigned build, to read: it holds no credential
     python3.11 ios/build_public.py --sign <folder>      # signed for anyone, by Apple (macOS, `shortcuts sign`)
     python3.11 ios/build_public.py --read <file>        # what an unsigned build asks on import, and holds
+    python3.11 ios/build_public.py --sign public/ios                # the published file: public/ios/存入 KeepEssence.shortcut
+    python3.11 ios/build_public.py --latest public/ios/latest.json  # rewrite latest.json from the signed file
+    python3.11 ios/build_public.py --latest --check public/ios/latest.json
 
 The old piece is in this folder as its builder wrote it with a placeholder where the credential went
 (OLD_PIECE; `git archive 59b5d4f3 ios contract`, then `ios/build_inplace.py --template`): the self-test
@@ -105,6 +147,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # One copy of each. From the earlier builder: the way a text with references is written, the reading of the
 # core's answers, and the action list builder.
 from build import Shortcut, attachment, compose, error, field, json_string, result, text, variable  # noqa: E402
+# What latest.json is made of, as the two builders before this one write it.
+from build import ICLOUD_LINK, LATEST_SCHEMA, icloud_link, sequence  # noqa: E402
 # From the personal piece's builder, each as it was at `59b5d4f3` and is today: the patterns for what is
 # looked at, the limits, the reading of the contract, and the two walks through a parameter. A change to
 # one of them there changes this piece, and the self-test says so (the old piece no longer stands in it).
@@ -117,8 +161,20 @@ PRODUCTION = "https://keepessence.app"
 # The name the published file is imported under, as the site's download address is written for it.
 NAME = "存入 KeepEssence"
 MARK = "in-place"
-# KE v2 cto names the revision when it goes out; this is what the piece says of itself until then.
-REVISION = "r8.3"
+# Named by KE v2 cto (internal-qa#196 c7767817641): r8.4, which latest.json says as 804.
+REVISION = "r8.4"
+# The day it goes out: the day the change that puts it in public/ios is merged.
+RELEASED = "2026-12-17"
+# As KE v2 用户体验 set them for r8.3 (internal-qa#196 c7692350033), word for word, and kept for r8.4: they
+# say what is new to someone who has r7.8, and r8.3 was never out but for one test window. No page shows
+# them today (latest.json carries them): the day a page is to draw them, 用户体验 sees that screen first.
+NOTES = {
+    "zh": ["存完不再打开网页，你在哪儿存就留在哪儿。添加好以后，在「快捷指令」里点它一下，接上你的账户，这部手机只接这一次。"],
+    "en": ["Saving no longer opens a web page; you stay where you are. Once it’s added, tap it once in the Shortcuts app to connect it to your account. You do this once on this iPhone."],
+}
+# How latest.json says that the published shortcut saves by itself and takes its save code by itself, from the
+# clipboard, at a run in the Shortcuts app (read by src/install-entry.ts: the install page then puts the code there).
+WAY = "connect"
 # The piece whose actions these are. Every action of that piece is here under the UUID it had there: the
 # ones this piece adds (ADDED) take UUIDs of their own and do not count as positions (Shortcut.added()).
 FROM_REVISION, FROM_COMMIT = "r8.0", "59b5d4f3b62e2bddc89fa030c1bd9ed8ee3ea7bd"
@@ -127,6 +183,11 @@ OLD_PIECE_SHA256 = "fd5420d9a49798f3df2db646c0b0caa9ac7e64a6668b6fcbdd285916ed02
 # What stood in the old piece's first action when it was built to be looked at.
 OLD_PLACEHOLDER = "【这里不是凭据：出件时由 build_inplace.py 填入】"
 ADDED = "cloud"
+# What the piece is offered for (WFWorkflowTypes). The old piece's and r8.3's: the share sheet, and what is
+# on the screen (TYPES). This piece's (r8.4, change 甲): the old piece's without ON_SCREEN, which is the
+# share sheet alone. See point 5 at the head of this script for why, and for what it costs.
+ON_SCREEN = "ReceivesOnScreenContent"
+RECEIVES = [kind for kind in TYPES if kind != ON_SCREEN]
 # Where a reference stands in a text, as the Shortcuts editor writes one.
 OBJ = chr(0xFFFC)
 
@@ -218,8 +279,11 @@ WAS = {"unauthorized": "和 KeepEssence 的连接断开了，这次没存上。�
 SENTENCES = tuple(SAVED.values()) + tuple(SAY.values())
 # The comment at the head of the piece, which does nothing: what someone who opens it in the editor reads.
 # The old piece's said that it touches no file and that its first line is the credential; neither is so here.
+# r8.3's began its list of what is saved with 「屏幕上的网页、」: this piece is not handed the page on the screen
+# (RECEIVES), so those six characters are left out and nothing is put in their place: so set by KE v2
+# 用户体验 (internal-qa#196 c7770326788). A change to the comment's words is a new signature of the file.
 COMMENT = (f"KeepEssence {MARK} {REVISION}\n"
-           "在哪儿按就在哪儿存，存完只在屏幕顶上说一句。屏幕上的网页、分享来的链接 → 剪贴板里的链接 → 剪贴板里的文字 → 都没有就截屏，取到第一样就停。"
+           "在哪儿按就在哪儿存，存完只在屏幕顶上说一句。分享来的链接 → 剪贴板里的链接 → 剪贴板里的文字 → 都没有就截屏，取到第一样就停。"
            f"不打开网页、不切 App。存入码放在 iCloud 云盘「快捷指令」文件夹里，一台设备一个文件：{FILE_STEM}（这台设备的名字）{FILE_END}。"
            "只读写这一个文件；不要改它、不要给别人。最上面那一格平时是空的。")
 
@@ -229,7 +293,9 @@ COMMENT = (f"KeepEssence {MARK} {REVISION}\n"
 ALLOWED = {"comment", "gettext", "setvariable", "conditional", "repeat.count", "text.match", "text.replace",
            "getclipboard", "takescreenshot", "image.resize", "image.convert", "properties.files", "format.filesize", "hash",
            "number.random", "detect.dictionary", "getvalueforkey", "downloadurl", "notification",
-           "getdevicedetails", "documentpicker.open", "setitemname", "documentpicker.save", "setclipboard"}
+           "getdevicedetails", "documentpicker.open", "setitemname", "documentpicker.save", "setclipboard",
+           # r8.4, change 乙: the one alert, in the run that keeps a save code.
+           "alert"}
 # The file's name where an action is handed it: 档, and nothing beside it.
 NAMED = text(OBJ, variable("档"))
 # What the two file actions are, parameter for parameter (but for what the second is handed): as the
@@ -237,6 +303,14 @@ NAMED = text(OBJ, variable("档"))
 # name put together from the device's). No picker, no error when the file is not there yet, no question
 # where to save.
 READS = {"WFGetFilePath": NAMED, "WFShowFilePicker": False, "WFFileErrorIfNotFound": False}
+# The alert the run that keeps a save code says its sentence in (r8.4, change 乙), parameter for parameter:
+# the piece's name above it, 话 and nothing beside it, and one button (no Cancel, which would end the run:
+# there is nothing to cancel). The three names are the ones r5 to r7.4 wrote their alerts with (ios/build.py)
+# and the ones ActionKit of iOS 27.0 (24A434) holds for is.workflow.actions.alert.
+ALERT = {"WFAlertActionTitle": NAME, "WFAlertActionMessage": text(OBJ, variable("话")), "WFAlertActionCancelButtonShown": False}
+# The actions r8.4 (change 乙) adds to r8.3 take UUIDs under a name of their own (as ADDED is r8.3's), so
+# that every action of r8.3, the old piece's and its own alike, is here under the UUID it had there.
+SPOKEN = "alert"
 WRITES = {"WFFileDestinationPath": NAMED, "WFAskWhereToSave": False, "WFSaveFileOverwrite": True}
 
 
@@ -314,6 +388,8 @@ def build():
         that is not connected until the action that writes has given the file back, and only then is the
         clipboard emptied (KE v2 cto, internal-qa#196 c7691126385): the save code does not stay on it, and
         a press right after this one does not find it there. Emptied: a Text that holds nothing is copied.
+        r8.4, change 乙: this run says its sentence, whichever of the two it is, in the alert (ALERT), and 说 is
+        "1" from there on: the notification at the end of the piece is not run.
         The actions of the block run in every other run. All of it is this piece's own (ADDED)."""
         with b.added(ADDED):
             b.assign("码", "0")
@@ -332,6 +408,10 @@ def build():
             with b.when(written):
                 say("connected")
                 b.add("setclipboard", WFInput=attachment(b.val("")))
+        with b.added(SPOKEN):
+            b.add("alert", **ALERT)
+            b.assign("说", "1")
+        with b.added(ADDED):
             otherwise()
         yield
         with b.added(ADDED):
@@ -359,6 +439,9 @@ def build():
         b.assign("通", "0")
         with b.when(b.match(held, CREDENTIAL_WHOLE)):
             b.assign("通", "1")
+    with b.added(SPOKEN):
+        # "1": the run has said its sentence in the alert (r8.4, change 乙).
+        b.assign("说", "0")
     # 2. What is saved. The clipboard is read, and the screen taken, only in the Otherwise of the If on
     # what was handed over: a run that was handed something looks at nothing else. Without a credential
     # what was handed over is not read, and of what was copied only whether it is a save code.
@@ -588,15 +671,21 @@ def build():
     # A run that used up its turns without an end has not saved.
     with b.when(variable("阶段"), 5, "over"):
         say("failed")
-    # 4. The one notification: the last action. 话 holds one of SENTENCES here on every path.
+    # 4. The one notification: the last action but for the End of the If on 说 around it (this piece's own:
+    # the notification is the old piece's, under its UUID). 话 holds one of SENTENCES here on every path.
+    with b.added(SPOKEN):
+        unsaid = b.when(variable("说"), 5, "1")
+        unsaid.__enter__()
     b.add("notification", WFNotificationActionBody=text("\ufffc", variable("话")), WFNotificationActionSound=False)
+    with b.added(SPOKEN):
+        unsaid.__exit__(None, None, None)
     return {
         "WFWorkflowClientVersion": "2607.1.3",
         "WFWorkflowMinimumClientVersion": 900,
         "WFWorkflowMinimumClientVersionString": "900",
         "WFWorkflowIcon": {"WFWorkflowIconStartColor": 4292093695, "WFWorkflowIconGlyphNumber": 59511},
         "WFWorkflowImportQuestions": [],
-        "WFWorkflowTypes": TYPES,
+        "WFWorkflowTypes": RECEIVES,
         "WFWorkflowInputContentItemClasses": INPUT_CLASSES,
         "WFWorkflowHasShortcutInputVariables": True,
         "WFWorkflowOutputContentItemClasses": [],
@@ -657,18 +746,20 @@ def check(workflow):
         wrong.append(f"action {kind} is not one this piece may hold")
     for kind, count in (("downloadurl", 1), ("notification", 1), ("getclipboard", 1), ("takescreenshot", 1),
                         ("image.resize", 1), ("image.convert", 1), ("hash", 1), ("getdevicedetails", 1),
-                        ("documentpicker.open", 1), ("setitemname", 1), ("documentpicker.save", 1), ("setclipboard", 1)):
+                        ("documentpicker.open", 1), ("setitemname", 1), ("documentpicker.save", 1), ("setclipboard", 1), ("alert", 1)):
         if kinds.count(kind) != count:
             wrong.append(f"{kind} = {kinds.count(kind)}, must be {count}")
-    if kinds[-1] != "notification":
-        wrong.append("the notification must be the last action")
+    if kinds[-2:] != ["notification", "conditional"]:
+        wrong.append("the notification must be the last action but for the End of the If it stands in")
     # It asks nothing when it is added (iOS 27.0 does not add a shortcut that does), and the box is empty in the file.
     if workflow["WFWorkflowImportQuestions"] != []:
         wrong.append("it must ask nothing on import")
     if "WFWorkflowNoInputBehavior" in workflow:
         wrong.append("it sets what the system does when nothing is handed over")
-    if workflow["WFWorkflowTypes"] != TYPES or workflow["WFWorkflowInputContentItemClasses"] != INPUT_CLASSES:
-        wrong.append("it does not receive what was agreed (share sheet and screen; addresses and Safari pages)")
+    if ON_SCREEN in workflow["WFWorkflowTypes"]:
+        wrong.append("it is set to receive what is on the screen: a run that is handed nothing would ask the system for it before its first action")
+    if workflow["WFWorkflowTypes"] != RECEIVES or workflow["WFWorkflowInputContentItemClasses"] != INPUT_CLASSES:
+        wrong.append("it does not receive what was agreed (the share sheet, and not the screen; addresses and Safari pages)")
     if kinds[0] != "gettext" or parameters[0].get("WFTextActionText") != "":
         wrong.append("the first action must be a Text, and empty: the file holds no credential")
     # Nothing in the file is a credential by its shape.
@@ -870,15 +961,17 @@ def check(workflow):
         words = parameters[index - 1].get("WFTextActionText")
         if words != "—" and words not in SENTENCES:
             wrong.append(f"话 is given something that is not one of the sentences: {words!r}")
-    body = parameters[-1].get("WFNotificationActionBody", {}).get("Value", {})
+    tells = kinds.index("notification") if "notification" in kinds else -1
+    body = (parameters[tells] if tells >= 0 else {}).get("WFNotificationActionBody", {}).get("Value", {})
     if body.get("string") != OBJ or [ref.get("VariableName") for ref in body.get("attachmentsByRange", {}).values()] != ["话"]:
         wrong.append("the notification must say 话 and nothing else")
-    # ---- The four marks, each "0" once and "1" once and nothing else, and read by Ifs only.
+    # ---- The five marks, each "0" once and "1" once and nothing else, and read by Ifs only.
     #   盒  the piece goes by the box            "1" in the first part of the If on the box's shape
     #   通  the run holds a credential           "1" in the If on the shape of the credential
     #   码  what was copied is a save code       "1" in the If on the shape of what was copied
     #   新  … and one to keep                    "1" there, where the piece does not go by the box, in the
     #                                            Otherwise of the If on "the same as the one held"
+    #   说  the run said its sentence in the alert "1" in the first part of the If on 新, after the alert
     connected_if = one(if_on_output(uuid_of(one(shapes, "the shape of the credential must be asked once"))), "one If must ask whether the run holds a credential")
     code_if = one(if_on_output(uuid_of(one(shape_of(copied), "what was copied must be asked for a save code's shape once"))),
                   "one If must ask whether what was copied is a save code")
@@ -890,11 +983,13 @@ def check(workflow):
         wrong.append("the comparison of the credential with what was copied is read outside the one If")
     keep_if = one(if_on_variable("新", 4), "one If must ask whether what was copied is a save code to keep")
     a_code_if = one(if_on_variable("码", 4), "one If must ask whether what was copied is a save code that was not kept")
+    unsaid_if = one(if_on_variable("说", 5), "one If must ask whether the run has said its sentence in the alert")
     gates = sorted(if_on_variable("通", 4))
     in_otherwise = ((handed_if, "otherwise"),)
     marks = {"盒": ((), ((box_if, "then"),)), "通": ((), ((connected_if, "then"),)),
              "码": (in_otherwise, in_otherwise + ((code_if, "then"),)),
-             "新": (in_otherwise, in_otherwise + ((code_if, "then"), (no_box_if, "then"), (same_if, "otherwise")))}
+             "新": (in_otherwise, in_otherwise + ((code_if, "then"), (no_box_if, "then"), (same_if, "otherwise"))),
+             "说": ((), in_otherwise + ((keep_if, "then"),))}
     for name, (off, on) in marks.items():
         given = [(assigned(index), around[index]) for index in sets(name)]
         if given != [("0", off), ("1", on)]:
@@ -903,8 +998,14 @@ def check(workflow):
             if any(ref == variable(name) for ref in references(_rest(p))) and not (kind == "conditional" and p.get("WFConditionalActionString") == "1"
                                                                                   and p.get("WFCondition") in (4, 5)):
                 wrong.append(f"action {index} ({kind}) reads {name} and is not an If that asks whether it is \"1\"")
-    if len(if_on_variable("盒", 4)) + len(if_on_variable("通", 5)) + len(if_on_variable("码", 5)) + len(if_on_variable("新", 5)):
+    if len(if_on_variable("盒", 4)) + len(if_on_variable("通", 5)) + len(if_on_variable("码", 5)) + len(if_on_variable("新", 5)) + len(if_on_variable("说", 4)):
         wrong.append("a mark is asked the other way round")
+    # ---- A run says its sentence once. The notification stands alone in the If that asks whether the run
+    # has not said its sentence in the alert yet: that If is the last but two of all actions, at the top of
+    # the piece, has no Otherwise, and its End is the last action of all.
+    last = ifs.get(unsaid_if, {})
+    if unsaid_if < 0 or unsaid_if != len(kinds) - 3 or tells != len(kinds) - 2 or last.get("end") != len(kinds) - 1 or "otherwise" in last or around[unsaid_if] != ():
+        wrong.append("the notification must stand alone in the If that asks whether the run has said its sentence in the alert, at the end of the piece")
     # ---- Without a credential nothing is read of what was handed over, nothing is sent and the screen is
     # not taken: all of that stands in the first part of an If on 通. There are two, one in each part of the
     # If on what was handed over; the Otherwise of each is the one sentence, and its End follows.
@@ -942,7 +1043,7 @@ def check(workflow):
         kept = part(keep_if, "then")
         done = part(written_if, "then")
         if kept is None or [kind for kind, _ in kept] != ["gettext", "setvariable", "gettext", "setitemname", "documentpicker.save", "conditional", "gettext",
-                                                         "setvariable", "gettext", "setclipboard", "conditional"] \
+                                                         "setvariable", "gettext", "setclipboard", "conditional", "alert", "gettext", "setvariable"] \
                 or not says(kept[:2], NOT_CONNECTED) or done is None or not says(done[:2], CONNECTED) or "otherwise" in ifs.get(written_if, {}) \
                 or named_by(uuid_of(writes)) != [written_if] or around[writes] != in_otherwise + ((keep_if, "then"),):
             wrong.append("the file must be written only where what was copied is a save code to keep, and the run must say that it is connected only when it was written")
@@ -955,6 +1056,21 @@ def check(workflow):
                             or _rest(parameters[clears]) != {"WFInput": attachment({"Type": "ActionOutput", "OutputUUID": uuid_of(clears - 1), "OutputName": "Text"})}
                             or named_by(uuid_of(clears - 1)) != [clears] or named_by(uuid_of(clears))):
             wrong.append("the clipboard must be emptied, and nothing else put on it, in one place: right after the run says that it is connected")
+    # ---- The alert. One, in the run that keeps a save code and nowhere else: right after the End of the If
+    # on whether the file was written, so that it says whichever of the two sentences that run was given,
+    # and right in front of the two actions that give 说 its "1". It is ALERT, parameter for parameter: the
+    # piece's name, 话 and nothing beside it, no Cancel. 话 is read by the alert and by the notification, and
+    # by nothing else.
+    shows = kinds.index("alert") if "alert" in kinds else -1
+    if shows >= 0:
+        written_end = ifs.get(one(if_on_output(uuid_of(writes)), "one If must ask whether the file was written"), {}).get("end", -2) if writes >= 0 else -2
+        if _rest(parameters[shows]) != ALERT or shows != written_end + 1 or around[shows] != in_otherwise + ((keep_if, "then"),) \
+                or sets("说")[-1:] != [shows + 2] or named_by(uuid_of(shows)):
+            wrong.append("the alert must be the piece's name and 话, with no Cancel, shown once: where a save code is kept, after the file was or was not written, "
+                         "and 说 must be \"1\" right after it")
+    heard = sorted(index for index, p in enumerate(parameters) if any(ref == variable("话") for ref in references(_rest(p))))
+    if heard != sorted(index for index in (shows, tells) if index >= 0):
+        wrong.append("话 must be read by the alert and by the notification, and by nothing else")
     # ---- A save code that was copied goes nowhere else. What was copied is named by three actions of this
     # piece's own (the question of its shape, the comparison, the text that is written), and by the old
     # piece's look at what was copied, which stands in the Otherwise of the If on 码: there a save code is
@@ -1016,6 +1132,12 @@ def _name_in(workflow, named):
     return "'" + words.replace(OBJ, f"‹{device.get('WFDeviceDetail')}; {how}›") + "'"
 
 
+def _title(alert):
+    """What stands above an alert, in quotes when it is written out."""
+    title = alert.get("WFAlertActionTitle")
+    return repr(title) if isinstance(title, str) else "A TITLE THAT IS NOT WRITTEN OUT"
+
+
 def describe(workflow):
     """What a build asks when it is added, what it holds where a credential could be, and which file it
     reads and writes, read from the build itself and not from this script: one line each."""
@@ -1023,6 +1145,9 @@ def describe(workflow):
     kinds = _kinds(workflow)
     parameters = [a["WFWorkflowActionParameters"] for a in actions]
     lines = [f"{len(actions)} actions", f"import questions: {len(workflow['WFWorkflowImportQuestions'])}"]
+    offered = workflow.get("WFWorkflowTypes", [])
+    lines.append("offered for: " + (", ".join(kind for kind in offered if kind != ON_SCREEN) or "nothing")
+                 + "; what is on the screen: " + ("RECEIVED (asked for before the first action of a run that is handed nothing)" if ON_SCREEN in offered else "not received"))
     first = parameters[0].get("WFTextActionText") if kinds and kinds[0] == "gettext" else None
     lines.append("the first action, a Text (the box): " + ("not there" if first is None else "empty (0 characters)" if first == "" else "NOT EMPTY"))
     for kind, key, does in (("documentpicker.open", "WFGetFilePath", "reads"), ("documentpicker.save", "WFFileDestinationPath", "writes")):
@@ -1033,6 +1158,9 @@ def describe(workflow):
     put = [p.get("WFInput") for k, p in zip(kinds, parameters) if k == "setclipboard"]
     lines.append("puts on the clipboard: " + ("nothing, ever" if not put else ", ".join(
         "an empty text (the clipboard is emptied)" if _written_out(workflow, handed) == "" else "SOMETHING" for handed in put)))
+    alerts = [p for k, p in zip(kinds, parameters) if k == "alert"]
+    lines.append("alerts of its own: " + ("none" if not alerts else ", ".join(
+        f"{_title(p)}, " + ("WITH A CANCEL BUTTON" if p.get("WFAlertActionCancelButtonShown") is not False else "one button") for p in alerts)))
     shaped = sum(bool(re.search(CREDENTIAL, words)) for words in literals(workflow))
     lines.append(f"texts in the file that are a credential by their shape: {shaped}")
     return lines
@@ -1095,7 +1223,8 @@ class Core:
 
 
 def run(workflow, core, handed="", clipboard="", screen=None, phone=None):
-    """Run the piece once. Returns what the notification said, what was touched on the way (the clipboard,
+    """Run the piece once. Returns what the run said (in the notification, or in the alert: what was said in
+    the alert is counted on the phone as well, `alerts`), what was touched on the way (the clipboard,
     the screen), and whether what was handed over was read (an If that asks whether anything was handed
     over does not read it). `phone`: the device's name and the files the piece may read and write (Phone);
     what it did with them, and what it put on the clipboard, is counted there, and a run that the system
@@ -1241,6 +1370,12 @@ def run(workflow, core, handed="", clipboard="", screen=None, phone=None):
                 phone.written.append(content)
         elif kind == "setclipboard":
             phone.copied.append(value(p["WFInput"]))
+        elif kind == "alert":
+            # The alert: its one button is pressed and the run goes on. With a Cancel button the run could end there.
+            if p.get("WFAlertActionCancelButtonShown") is not False:
+                raise AssertionError("the alert has a Cancel button")
+            said.append(value(p["WFAlertActionMessage"]))
+            phone.alerts.append((value(p["WFAlertActionTitle"]), said[-1]))
         else:
             raise AssertionError(f"the self-test does not know {kind}")
         index += 1
@@ -1259,11 +1394,12 @@ class Phone:
     `stopped` is then that action. `takes`: whether a file that is written is taken; when not, the action
     that writes gives nothing back. `folder`: the folder itself, not a copy of it, for two devices of one
     Apple account, which have the one folder between them. What the piece read (`asked`: under which
-    names) and wrote, and what it put on the clipboard (`copied`), is counted here."""
+    names) and wrote, what it put on the clipboard (`copied`), and what it said in an alert (`alerts`: what
+    stood above it, and the sentence), is counted here."""
 
     def __init__(self, files=None, drive=True, takes=True, name=THIS, folder=None):
         self.files, self.drive, self.takes, self.name = (folder if folder is not None else dict(files or {})), drive, takes, name
-        self.read, self.asked, self.written, self.copied, self.stopped = 0, [], [], [], None
+        self.read, self.asked, self.written, self.copied, self.stopped, self.alerts = 0, [], [], [], None, []
 
 
 def boxed_with(workflow, pasted):
@@ -1292,20 +1428,20 @@ OWN = {
     "the box and the file": [("gettext", None), ("text.replace", None), *_SET, ("text.match", None), ("conditional", 0), *_SET, ("setvariable", None),
                              ("conditional", 1), ("getdevicedetails", None), ("text.replace", None), *_SET,
                              ("documentpicker.open", None), ("gettext", None), ("text.replace", None), ("setvariable", None), ("conditional", 2)],
-    # In front of the If on what was handed over: 通, and the If on the credential's shape.
-    "is it connected": [*_SET, ("text.match", None), ("conditional", 0), *_SET, ("conditional", 2)],
+    # In front of the If on what was handed over: 通, and the If on the credential's shape; and 说.
+    "is it connected": [*_SET, ("text.match", None), ("conditional", 0), *_SET, ("conditional", 2), *_SET],
     # Right after that If: the If on 通 around what is done with what was handed over …
     "handed over, connected": [("conditional", 0)],
     # … and in front of that If's Otherwise: its Otherwise, the sentence, its End.
     "handed over, not connected": [("conditional", 1), *_SET, ("conditional", 2)],
     # After the clipboard was read and trimmed: 码 and 新; the If on its shape (码; where the piece does not
     # go by the box, the comparison with the credential and 新); the If on 新 (the sentence, the text, its
-    # name, the file written, the If on that, the sentence and the clipboard emptied); its Otherwise; the
-    # If on 通.
+    # name, the file written, the If on that, the sentence and the clipboard emptied; the alert, and 说); its
+    # Otherwise; the If on 通.
     "a save code copied": [*_SET, *_SET, ("text.match", None), ("conditional", 0), *_SET, ("conditional", 0), ("gettext", None), ("text.match", None),
                            ("conditional", 0), ("conditional", 1), *_SET, ("conditional", 2), ("conditional", 2), ("conditional", 2),
                            ("conditional", 0), *_SET, ("gettext", None), ("setitemname", None), ("documentpicker.save", None), ("conditional", 0), *_SET,
-                           ("gettext", None), ("setclipboard", None), ("conditional", 2), ("conditional", 1), ("conditional", 0)],
+                           ("gettext", None), ("setclipboard", None), ("conditional", 2), ("alert", None), *_SET, ("conditional", 1), ("conditional", 0)],
     # After 无物 and 像密码 were set: the If on 码 (像密码), and its Otherwise around the old look at what was copied …
     "a save code passed over": [("conditional", 0), *_SET, ("conditional", 1)],
     # … and after that look: its End.
@@ -1313,6 +1449,10 @@ OWN = {
     # In front of the End of the If on what was handed over: the Otherwise of the If on 通, the sentence,
     # its End, and the End of the If on 新.
     "nothing handed over, not connected": [("conditional", 1), *_SET, ("conditional", 2), ("conditional", 2)],
+    # In front of the old piece's last action, the notification: the If on 说 …
+    "not said in the alert": [("conditional", 0)],
+    # … and after it: its End.
+    "the notification's If ends": [("conditional", 2)],
 }
 
 
@@ -1320,10 +1460,12 @@ def differences(old, new):
     """Where `new` is not `old`, each as one line; an empty list when `new` is the old piece but for where
     the credential comes from, the save code that is kept, the part for a run without a credential, and
     one sentence. What may differ, and nothing else:
+      - what the piece is offered for: the old piece's (TYPES) without what is on the screen (RECEIVES);
       - the old piece's first action, a Text: there it is the credential, here it is 凭 (one reference);
       - the comment (what it says of the piece; a comment does nothing);
       - the sentence for a credential that no longer works (WAS → SAY), in the Texts that hold it;
       - the actions of this piece's own (OWN), in eight places among the old piece's.
+    (r8.4, change 乙: ten places. The two more are around the old piece's last action.)
     Every other action is the old piece's, in the old order, under the UUID it had."""
     found = []
     old_actions, new_actions = old["WFWorkflowActions"], new["WFWorkflowActions"]
@@ -1352,6 +1494,8 @@ def differences(old, new):
         if action["WFWorkflowActionParameters"].get("WFTextActionText") in list(resaid):
             found.append(f"action {index} still holds the old piece's sentence {action['WFWorkflowActionParameters']['WFTextActionText']!r}")
     for key in sorted(set(old) | set(new)):
+        if key == "WFWorkflowTypes" and (old.get(key), new.get(key)) == (TYPES, RECEIVES):
+            continue
         if key != "WFWorkflowActions" and old.get(key) != new.get(key):
             found.append(f"{key} is not as it was")
     # This piece's own: which they are and where they stand, counted in the old piece's actions. The
@@ -1367,7 +1511,10 @@ def differences(old, new):
         looked = ifs[secret + 2]["end"]
         places = {"the box and the file": 0, "is it connected": handed, "handed over, connected": handed + 1,
                   "handed over, not connected": ifs[handed]["otherwise"], "a save code copied": kinds.index("getclipboard") + 2,
-                  "a save code passed over": secret + 1, "the rest looked at": looked + 1, "nothing handed over, not connected": ifs[handed]["end"]}
+                  "a save code passed over": secret + 1, "the rest looked at": looked + 1, "nothing handed over, not connected": ifs[handed]["end"],
+                  "not said in the alert": kinds.index("notification"), "the notification's If ends": kinds.index("notification") + 1}
+        if kinds.index("notification") != len(kinds) - 1:
+            raise ValueError("the old piece's last action is not its notification")
     except (KeyError, StopIteration, ValueError):
         return found + ["the old piece is not built as this script reads it"]
     must = sorted((before, shape) for name, before in places.items() for shape in [OWN[name]])
@@ -1404,6 +1551,7 @@ def self_test():
     found = differences(template, piece)
     line(not found, f"the {len(template['WFWorkflowActions'])} actions of the old piece ({FROM_REVISION}, {FROM_COMMIT[:8]}) are in this one, each as it was "
          "under its own UUID, but for its first action's text, the comment and the sentence for a credential that no longer works; "
+         "its settings are the old piece's but for what is on the screen, which this one does not receive; "
          f"{len(piece['WFWorkflowActions']) - len(template['WFWorkflowActions'])} actions are this piece's own, in {len(OWN)} places", found)
     old = copy.deepcopy(template)
     old["WFWorkflowActions"][0]["WFWorkflowActionParameters"]["WFTextActionText"] = credential
@@ -1568,6 +1716,9 @@ def self_test():
         # The file: the device's own, read once, and never written. Nothing is put on the clipboard.
         if (there.asked, there.written, there.copied, there.stopped) != ([ITS_FILE], [], [], None):
             problems.append(f"read {there.asked}, wrote {len(there.written)} time(s), put {there.copied} on the clipboard")
+        # No alert: the sentence is said in the notification, as the old piece says it.
+        if there.alerts:
+            problems.append(f"showed an alert: {there.alerts}")
         # And both against what the old self-test asked of the old piece.
         if said != [sentence]:
             problems.append(f"said {said}, not [{sentence!r}]")
@@ -1623,8 +1774,8 @@ def self_test():
         ("blanks, a tab and line ends on both sides of the code", " \t\r\n" + credential + "\r\n \n"),
     ]:
         label, problems, phones = as_with_the_file(label, piece, lambda kept=kept: phone(kept))
-        if any((on.asked, on.written, on.copied, on.stopped) != ([ITS_FILE], [], [], None) for on in phones):
-            problems.append("the file was not read once, or was written, or something was put on the clipboard")
+        if any((on.asked, on.written, on.copied, on.stopped, on.alerts) != ([ITS_FILE], [], [], None, []) for on in phones):
+            problems.append("the file was not read once, or was written, or something was put on the clipboard, or an alert was shown")
         line(not problems, f"the file holds {label}: connected; all {len(cases)} cases go as with the code alone", problems)
 
     # ---- 2c. The box, for a phone without iCloud Drive. With a save code in it (and whatever a paste
@@ -1634,8 +1785,8 @@ def self_test():
     for label, pasted in [("a save code", credential), ("a save code, a blank in front of it and a line end after it", " " + credential + "\n")]:
         for drive in (False, True):
             label_, problems, phones = as_with_the_file(label, boxed_with(piece, pasted), lambda drive=drive: phone(None, drive))
-            if any((on.read, on.written, on.copied, on.stopped) != (0, [], [], None) for on in phones):
-                problems.append("an action that names a file ran, or something was put on the clipboard")
+            if any((on.read, on.written, on.copied, on.stopped, on.alerts) != (0, [], [], None, []) for on in phones):
+                problems.append("an action that names a file ran, or something was put on the clipboard, or an alert was shown")
             line(not problems, f"the box holds {label}, {'no ' if not drive else ''}iCloud Drive: all {len(cases)} cases go as with the file; no file is read or written",
                  problems)
     label, problems, phones = as_with_the_file("", boxed_with(piece, "这里随手写了几个字"), phone)
@@ -1662,7 +1813,8 @@ def self_test():
         _, said, _, _ = once(piece, "", credential, "ok", small, there)
         core, then, _, _ = once(piece, "", link, "ok", small, there)
         line((said, sorted(there.files), there.files.get(name), there.asked) == ([SAY["connected"]], [name], credential, [name, name])
-             and then == [SAVED["copied-link"]] and file_of(device) == name, f"a device called {device!r}: its file is {name}")
+             and then == [SAVED["copied-link"]] and file_of(device) == name and there.alerts == [(NAME, SAY["connected"])],
+             f"a device called {device!r}: its file is {name}")
     # Two devices of one Apple account: one folder between them, a file each. The second is not connected
     # by the first one's file: it reads its own name, finds nothing, says so, and nothing is sent. Once it
     # is connected, to another account, each saves with its own code and neither file was touched by the
@@ -1677,8 +1829,8 @@ def self_test():
     presses = [("a page handed over", link, "", []), ("a link copied", "", link, ["clipboard"]), ("nothing copied", "", "", ["clipboard"])]
     for given, handed, clipboard, touch in presses:
         core, said, touched, looked = once(piece, handed, clipboard, "ok", small, second)
-        if said != [SAY["not-connected"]] or touched != touch or looked or core.requests or second.written or second.copied:
-            problems.append(f"the second device, {given}: said {said}, touched {touched}, sent {len(core.requests)}")
+        if said != [SAY["not-connected"]] or touched != touch or looked or core.requests or second.written or second.copied or second.alerts:
+            problems.append(f"the second device, {given}: said {said}, touched {touched}, sent {len(core.requests)}, alerts {second.alerts}")
     if second.asked != [others] * len(presses) or folder != {its: credential}:
         problems.append(f"the second device read {second.asked}; the folder holds {sorted(folder)}")
     _, said, _, _ = once(piece, "", another, "ok", small, second, holds=another)
@@ -1744,9 +1896,11 @@ def self_test():
         for given, handed, clipboard, touch in inputs:
             there = phone(kept)
             core, said, touched, looked = once(piece, handed, clipboard, "ok", small, there)
-            if said != [SAY["not-connected"]] or touched != touch or looked or core.requests or there.written or there.copied or there.asked != [ITS_FILE]:
-                problems.append(f"{given}: said {said}, touched {touched}, read what was handed over: {looked}, sent {len(core.requests)}, wrote {len(there.written)}")
-        line(not problems, f"{label}: says it is not connected; reads nothing of what was handed over, takes no screen, sends nothing, writes nothing", problems)
+            if said != [SAY["not-connected"]] or touched != touch or looked or core.requests or there.written or there.copied or there.asked != [ITS_FILE] or there.alerts:
+                problems.append(f"{given}: said {said}, touched {touched}, read what was handed over: {looked}, sent {len(core.requests)}, wrote {len(there.written)}, "
+                                f"alerts {there.alerts}")
+        line(not problems, f"{label}: says it is not connected, in the notification; reads nothing of what was handed over, takes no screen, sends nothing, writes nothing",
+             problems)
     # With the code in the file the same piece goes on: the inputs above are not what holds it back.
     busy = [once(piece, handed, clipboard, "ok", small, phone()) for _, handed, clipboard, _ in inputs if clipboard != credential]
     line(all(core.requests and said != [SAY["not-connected"]] for core, said, _, _ in busy), "the file holds the code: the same inputs go on to the save")
@@ -1770,6 +1924,9 @@ def self_test():
         core, said, touched, looked = once(piece, "", clipboard, "ok", small, there, holds=code)
         if (said, touched, looked, core.requests, there.written, there.files.get(ITS_FILE), there.copied) != ([SAY["connected"]], ["clipboard"], False, [], [code], code, [""]):
             problems.append(f"said {said}, touched {touched}, sent {len(core.requests)}, wrote {len(there.written)} time(s), put {there.copied} on the clipboard")
+        # Said once, in the alert, under the piece's name: `said` holds one sentence, so the notification did not run.
+        if there.alerts != [(NAME, SAY["connected"])]:
+            problems.append(f"the alerts shown: {there.alerts}")
         if sorted(there.files) != [ITS_FILE]:
             problems.append(f"the files in the folder are {sorted(there.files)}")
         # A press right after it, the clipboard as the run left it (empty): the screen is saved, with the
@@ -1782,14 +1939,17 @@ def self_test():
         if said != [SAVED["copied-link"]] or [request["headers"]["Authorization"] for request in core.requests] != [f"Bearer {code}"] or len(there.written) != 1 \
                 or there.copied != [""]:
             problems.append(f"the run after it said {said}, sent {len(core.requests)}")
-        line(not problems, f"{label}: written to the device's file, says it is connected, the clipboard emptied, nothing sent; "
-             "a press right after it saves the screen, and the run after that saves with that code", problems)
+        # The two runs after it said theirs in the notification: no second alert.
+        if len(there.alerts) != 1:
+            problems.append(f"the runs after it showed an alert: {there.alerts[1:]}")
+        line(not problems, f"{label}: written to the device's file, says it is connected in the alert and not in the notification, the clipboard emptied, nothing sent; "
+             "a press right after it saves the screen, and the run after that saves with that code, each saying so in the notification", problems)
     # The action that writes gave nothing back: the run does not say that it is connected, and the save
     # code stays on the clipboard for the next try.
     there = Phone({}, takes=False)
     core, said, touched, _ = once(piece, "", credential, "ok", small, there)
-    line(said == [SAY["not-connected"]] and not core.requests and not there.files and not there.copied,
-         "the action that writes gives nothing back: the run says it is not connected, not that it is, and leaves the clipboard as it is",
+    line(said == [SAY["not-connected"]] and not core.requests and not there.files and not there.copied and there.alerts == [(NAME, SAY["not-connected"])],
+         "the action that writes gives nothing back: the run says it is not connected, not that it is, in the alert, and leaves the clipboard as it is",
          [] if said == [SAY["not-connected"]] else [f"said {said}"])
     # The code the file holds already, still on the clipboard at a later press: not kept again, never
     # saved as a text, never sent: passed over as what looks like a password, and the screen is taken.
@@ -1802,7 +1962,8 @@ def self_test():
         for around in ("{}", " {}\n"):
             there = phone(code)
             core, said, touched, _ = once(piece, "", around.format(code), "ok", small, there, holds=code)
-            if (said, touched, there.written, there.copied) != ([SAVED["screen-not-secret"]], ["clipboard", "screen"], [], []) or [item["kind"] for item in core.saved] != ["image"]:
+            if (said, touched, there.written, there.copied, there.alerts) != ([SAVED["screen-not-secret"]], ["clipboard", "screen"], [], [], []) \
+                    or [item["kind"] for item in core.saved] != ["image"]:
                 problems.append(f"said {said}, touched {touched}, saved {core.saved}, wrote {len(there.written)} time(s)")
             if any(code in request["url"] or (isinstance(request["body"], str) and code in request["body"]) for request in core.requests):
                 problems.append("the save code in an address or a body")
@@ -1810,13 +1971,13 @@ def self_test():
     # Handed something, a run looks at nothing else: a save code on the clipboard is not read and not kept.
     there = phone(other)
     core, said, touched, _ = once(piece, link, credential, "ok", small, there, holds=other)
-    line((said, touched, there.written, there.copied) == ([SAVED["page"]], [], [], []) and [item.get("url") for item in core.saved] == [link],
+    line((said, touched, there.written, there.copied, there.alerts) == ([SAVED["page"]], [], [], [], []) and [item.get("url") for item in core.saved] == [link],
          "a page handed over, another save code copied: the page is saved with the code the file holds; the clipboard is not read, the file not written")
     # A piece that goes by the box keeps nothing: a save code that was copied is passed over, the file untouched.
     for drive in (False, True):
         there = phone(None, drive)
         core, said, touched, _ = once(boxed_with(piece, credential), "", other, "ok", small, there)
-        line((said, touched, there.read, there.written, there.copied, there.stopped) == ([SAVED["screen-not-secret"]], ["clipboard", "screen"], 0, [], [], None)
+        line((said, touched, there.read, there.written, there.copied, there.stopped, there.alerts) == ([SAVED["screen-not-secret"]], ["clipboard", "screen"], 0, [], [], None, [])
              and not any(other in str(request["body"]) + request["url"] for request in core.requests),
              f"the box holds a save code, another one copied, {'no ' if not drive else ''}iCloud Drive: passed over, the screen is taken; no file is read or written")
 
@@ -1834,13 +1995,15 @@ def self_test():
     # ---- 6. The file as it is written: nothing in it is a credential, it asks nothing, and it names one file.
     said_of_it = describe(plistlib.loads(plistlib.dumps(piece, fmt=plistlib.FMT_BINARY)))
     wanted = [f"{len(piece['WFWorkflowActions'])} actions", "import questions: 0",
+              "offered for: ActionExtension; what is on the screen: not received",
               "the first action, a Text (the box): empty (0 characters)",
               r"reads a file: 'KeepEssence-save-code-‹Device Name; [^\p{L}\p{N}._-] as '_'›.txt'; no place named (the Shortcuts folder of iCloud Drive); asks nothing",
               r"writes a file: 'KeepEssence-save-code-‹Device Name; [^\p{L}\p{N}._-] as '_'›.txt'; no place named (the Shortcuts folder of iCloud Drive); asks nothing",
               "puts on the clipboard: an empty text (the clipboard is emptied)",
+              f"alerts of its own: {NAME!r}, one button",
               "texts in the file that are a credential by their shape: 0"]
     line(said_of_it == wanted, "the build read back: no question on import; the box empty; one file read and written, named after the device, by its name alone; "
-         "the clipboard only ever emptied; no credential in it", [] if said_of_it == wanted else said_of_it)
+         "the clipboard only ever emptied; one alert of its own, with one button; no credential in it", [] if said_of_it == wanted else said_of_it)
 
     # ---- 7. The checks themselves: each of these builds must be refused.
     def spoiled(change):
@@ -1900,6 +2063,10 @@ def self_test():
         ("a question on import (the box asked for when it is added)",
          lambda w: w.__setitem__("WFWorkflowImportQuestions", [{"ActionIndex": 0, "Category": "Parameter", "ParameterKey": "WFTextActionText", "Text": "?"}]),
          "it must ask nothing on import"),
+        ("set to receive what is on the screen, as the old piece and r8.3 were", lambda w: w.__setitem__("WFWorkflowTypes", list(TYPES)),
+         "it is set to receive what is on the screen"),
+        ("offered for nothing, not even the share sheet", lambda w: w.__setitem__("WFWorkflowTypes", []), "it does not receive what was agreed"),
+        ("offered somewhere else beside the share sheet", lambda w: w.__setitem__("WFWorkflowTypes", RECEIVES + ["Watch"]), "it does not receive what was agreed"),
         ("the box used as it is, its ends not trimmed",
          lambda w: parameters_of(w, at(w, "setvariable", 2)).__setitem__("WFInput", attachment(output(w, 0, "Text"))), box_way),
         ("blanks taken off inside the box too", lambda w: parameters_of(w, 1).__setitem__("WFReplaceTextFind", r"\s+"), box_way),
@@ -1988,6 +2155,26 @@ def self_test():
         ("the file deleted", lambda w: actions_of(w).insert(note + 1, {"WFWorkflowActionIdentifier": "is.workflow.actions.file.delete",
                                                                 "WFWorkflowActionParameters": {"UUID": "X"}}), "file.delete is not one"),
         ("the notification not last", lambda w: actions_of(w).append(actions_of(w)[note]), "the notification must be the last action"),
+        ("the notification in every run, the one that said its sentence in the alert too", lambda w: unwrap(w, if_on(w, "说")),
+         "one If must ask whether the run has said its sentence in the alert"),
+        ("something else in the If of the notification", lambda w: actions_of(w).insert(at(w, "notification"), copy.deepcopy(actions_of(w)[note])),
+         "the notification must stand alone in the If"),
+        ("the If of the notification asks of another mark", lambda w: parameters_of(w, if_on(w, "说"))["WFInput"]["Variable"]["Value"].__setitem__("VariableName", "新"),
+         "one If must ask whether the run has said its sentence in the alert"),
+        ("no alert: the run that connects says nothing", lambda w: actions_of(w).pop(at(w, "alert")), "alert = 0"),
+        ("a second alert", lambda w: actions_of(w).insert(at(w, "alert"), copy.deepcopy(actions_of(w)[at(w, "alert")])), "alert = 2"),
+        ("the alert has a Cancel button", lambda w: parameters_of(w, at(w, "alert")).__setitem__("WFAlertActionCancelButtonShown", True), "the alert must be"),
+        ("the alert says a sentence of its own, not 话", lambda w: parameters_of(w, at(w, "alert")).__setitem__("WFAlertActionMessage", CONNECTED), "the alert must be"),
+        ("the alert says 话 and something more", lambda w: parameters_of(w, at(w, "alert")).__setitem__("WFAlertActionMessage", text(OBJ + "\n" + OBJ, variable("话"), variable("档"))),
+         "the alert must be"),
+        ("the alert under another name", lambda w: parameters_of(w, at(w, "alert")).__setitem__("WFAlertActionTitle", "KeepEssence"), "the alert must be"),
+        ("the alert in every run that was handed nothing", lambda w: move(w, at(w, "alert"), if_on(w, "新")), "the alert must be"),
+        ("the alert only where the file was written", lambda w: move(w, at(w, "alert"), at(w, "setclipboard") + 1), "the file must be written only where"),
+        ("the alert at the end of the piece, in every run", lambda w: move(w, at(w, "alert"), if_on(w, "说")), "the alert must be"),
+        ("说 is \"1\" before the alert, not after it", lambda w: move(w, at(w, "alert"), at(w, "alert") + 2), "the file must be written only where"),
+        ("说 is \"1\" in every run that was handed nothing", lambda w: [move(w, at(w, "alert") + 1, if_on(w, "新")) for _ in range(2)], "the file must be written only where"),
+        ("the sentence put on the clipboard as well", lambda w: parameters_of(w, at(w, "setclipboard") - 1).__setitem__("WFTextActionText", text(OBJ, variable("话"))),
+         "the clipboard must be emptied"),
     ]:
         try:
             check(spoiled(change))
@@ -2008,6 +2195,8 @@ def self_test():
         ("one of its own in another place", lambda w: move(w, if_on(w, "码"), if_on(w, "码") + 6)),
         ("a question on import", lambda w: w.__setitem__("WFWorkflowImportQuestions", [{"ActionIndex": 0}])),
         ("the icon changed", lambda w: w["WFWorkflowIcon"].__setitem__("WFWorkflowIconGlyphNumber", 1)),
+        ("offered somewhere else beside the share sheet", lambda w: w.__setitem__("WFWorkflowTypes", RECEIVES + ["Watch"])),
+        ("offered for nothing", lambda w: w.__setitem__("WFWorkflowTypes", [])),
     ]:
         line(bool(differences(template, spoiled(change))), "found, as not the old piece: " + label)
 
@@ -2141,19 +2330,63 @@ def signing_test():
     return failed
 
 
+# ---------------------------------------------------------------------------------------------- latest.json
+def latest(folder, link_file=ICLOUD_LINK):
+    """What latest.json says about the signed file in `folder` (public/ios)."""
+    file = folder / f"{NAME}.shortcut"
+    data = file.read_bytes()
+    if data[:4] != b"AEA1":
+        raise ValueError(f"{file} is not a signed shortcut (python3.11 ios/build_public.py --sign {folder})")
+    for other in sorted(folder.glob("*.shortcut")):
+        if other != file:
+            raise ValueError(f"{other} is published beside {file.name}: only that one file goes out")
+    link = icloud_link(link_file, REVISION)
+    return {
+        "schema": LATEST_SCHEMA,
+        "revision": REVISION,
+        "seq": sequence(REVISION),
+        "released": RELEASED,
+        "release": {"path": f"/ios/{NAME}.shortcut", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()},
+        **({"icloud": link} if link else {}),
+        "way": WAY,
+        "notes": NOTES,
+    }
+
+
+def latest_text(folder, link_file=ICLOUD_LINK):
+    """latest.json as it is written: UTF-8, names not escaped, the same bytes for the same file."""
+    return json.dumps(latest(folder, link_file), ensure_ascii=False, indent=2) + "\n"
+
+
 if __name__ == "__main__":
     # An option is said in full, as in ios/build_inplace.py: `--sig` is not `--sign`.
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("output", type=Path, nargs="?",
-                        help="a folder: the unsigned build, or with --sign the signed file, is written there under the shortcut's own name")
+                        help="a folder: the unsigned build, or with --sign the signed file, is written there under the shortcut's own name; "
+                             "or with --latest the latest.json to write")
     parser.add_argument("--sign", action="store_true", help="sign the build for anyone, by Apple (macOS, `shortcuts sign`)")
     parser.add_argument("--read", type=Path, metavar="FILE", help="build nothing: say what the unsigned build in FILE asks on import and holds")
+    parser.add_argument("--latest", action="store_true", help="build nothing: write latest.json for the signed file beside it")
+    parser.add_argument("--check", action="store_true", help="with --latest, write nothing: fail unless latest.json is right")
     parser.add_argument("--self-test", action="store_true", help="hold this piece against the old one, case by case, with a stand-in phone and core")
     args = parser.parse_args()
     if args.self_test:
         sys.exit(1 if self_test() + signing_test() else 0)
+    if args.check and not args.latest:
+        parser.error("--check goes with --latest")
     try:
-        if args.read:
+        if args.latest:
+            if args.sign or args.read:
+                parser.error("--latest describes the published file as it is: it takes no --sign and no --read")
+            if args.output is None:
+                parser.error("say which latest.json")
+            wanted = latest_text(args.output.parent)
+            if not args.check:
+                args.output.write_text(wanted, encoding="utf-8")
+            elif not args.output.is_file() or args.output.read_text(encoding="utf-8") != wanted:
+                sys.exit(f"{args.output} does not say what the signed file in {args.output.parent} is; "
+                         f"run: python3.11 ios/build_public.py --latest {args.output}")
+        elif args.read:
             if args.output or args.sign:
                 parser.error("--read builds nothing: it takes no folder and no --sign")
             workflow = plistlib.loads(args.read.read_bytes())

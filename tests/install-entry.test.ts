@@ -494,8 +494,10 @@ describe("install entry: the words", () => {
   });
 
   it("shared and nothing came in: under the sentence, small, that running the shortcut from the Shortcuts app carries on with the save, and then what to do when that app has several copies; on the late card and on the approval page, and nowhere else", () => {
-    expect(zh[CARRY_ON]).toBe("没存进去？打开「快捷指令」，点一下「存入 KeepEssence」，它会接着存。");
-    expect(en[CARRY_ON]).toBe("Not saved? Open the Shortcuts app and tap “存入 KeepEssence”. It will pick up where it left off and finish saving.");
+    // What to tap there was set anew on 2026-12-15 (user experience, internal-qa#196 c7718267798): on iOS 27.0 a tap on
+    // the card opens the shortcut, and what runs it is the button in the card's corner.
+    expect(zh[CARRY_ON]).toBe("没存进去？打开「快捷指令」，找到「存入 KeepEssence」，点它右上角的 ▶︎（没有 ▶︎ 就点它本身），它会接着存。");
+    expect(en[CARRY_ON]).toBe("Not saved? Open the Shortcuts app, find “存入 KeepEssence” and tap the ▶︎ in its top right corner (no ▶︎ there? tap the shortcut itself). It will pick up where it left off and finish saving.");
     // The one place that says to delete: all the copies, so that the one installed after is the only one.
     expect(zh[SEVERAL]).toBe("「快捷指令」里有不止一条「存入 KeepEssence」？全部删掉，再装一次，只留一条。");
     expect(en[SEVERAL]).toBe("More than one “存入 KeepEssence” in Shortcuts? Delete them all, then install it once more so there’s just one.");
@@ -504,7 +506,7 @@ describe("install entry: the words", () => {
       expect(zh[k], k).toContain(`「${SHORTCUT_NAME}」`);
       expect(en[k], k).toContain(`“${SHORTCUT_NAME}”`);
     }
-    expect(entry()).toContain('const CarryOn = ({ id }: { id: string }) => <p class="small" data-testid={id}>{t("install.carry_on")}</p>;');
+    expect(entry()).toContain('const CarryOn = ({ id }: { id: string }) => <p class="small" data-testid={id}>{marked(t("install.carry_on"))}</p>;');
     expect(entry()).toContain('const Several = ({ id }: { id: string }) => <p class="small" data-testid={id}>{t("install.several")}</p>;');
     // The late card: right under what comes next, one after the other, and then the line for someone who has it.
     expect(stretch(...IPHONE_PART)).toMatch(/data-testid="install-late">\{t\("install\.next"\)\}<\/p>\s*\{way !== "web" && <CarryOn id="install-late-carry-on" \/>\}\s*<Several id="install-late-several" \/>\s*<HaveIt \/>/);

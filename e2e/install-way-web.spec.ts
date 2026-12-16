@@ -19,7 +19,7 @@ const HAVE_IT = "已经装过了？不用再装，在分享菜单里选「存入
 const SEVERAL = "「快捷指令」里有不止一条「存入 KeepEssence」？全部删掉，再装一次，只留一条。";
 // The two sentences as they are without `way`.
 const ASKS = "装好后第一次存东西，iPhone 会问你几次。有「始终允许」就点它；没有，就点「允许」或「好」。";
-const CARRY_ON = "没存进去？打开「快捷指令」，点一下「存入 KeepEssence」，它会接着存。";
+const CARRY_ON = "没存进去？打开「快捷指令」，找到「存入 KeepEssence」，点它右上角的 ▶︎（没有 ▶︎ 就点它本身），它会接着存。";
 // What is said in place of the first; the second is not said at all.
 const ASKS_WEB = "每次存，它会打开 KeepEssence 的网页，在那里存好。要是让你登录，登录一次就行。";
 const ASKS_WEB_EN = "Each time you save, it opens the KeepEssence web page and saves there. If it asks you to log in, do that once.";
