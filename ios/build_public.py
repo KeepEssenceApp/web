@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build 「存入 KeepEssence」 as the shortcut that saves where the person is, one file for everybody (r8.4,
-mark `in-place`; internal-qa#196). NOT published: public/ios holds the one that saves through the page
-(ios/build_web.py), and this script does not write latest.json.
+mark `in-place`; internal-qa#196). It is the published one: its signed file is the one in public/ios, and
+this script writes public/ios/latest.json for it (`"way": "connect"`). The one that saves through the page
+(ios/build_web.py, r7.8) was published before it and is not beside it.
 
 The build before this one (r8.2) took the save code by an import question, was published for parts of one
 day (2026-12-14, web#302) and taken back: iOS 27.0 does not add a shortcut that has an import question. Its
@@ -11,13 +12,15 @@ it was at web `2cb46dc`; see ios/README.md. This build asks nothing when it is a
 The build before this one (r8.3) was in public/ios once, for one test window (2026-12-15, web#349,
 v1.57.0, about ten minutes on the site), and was taken back: on the 12 Pro (iOS 27.0) it was added, but
 its first run in the Shortcuts app did not end and nothing was connected (internal-qa#196 c7716419589).
-The signed file that was out is kept beside this script as in-place-r8.3.signed.shortcut, its builder is
-this script as it was at web `d0b0622`, and the half of this script that writes latest.json is in web
-`26c3ff1`; see ios/README.md for how it goes out again.
+The signed file that was out is kept beside this script as in-place-r8.3.signed.shortcut, and its builder is
+this script as it was at web `d0b0622`. The half of this script that writes latest.json was taken out with
+it (web `132837d`) and is back as it was in web `26c3ff1`; see ios/README.md.
 
-This build (r8.4) is a DRAFT of the one after r8.3 (KE v2 cto, internal-qa#196 c7721019531): not signed,
-never added to a phone, not a candidate until the reading of the four one-action pieces 「KE 诊 2a–2d」 says
-which change is wanted. It is r8.3, action for action, but for what is said of r8.4 further down.
+This build (r8.4) is the one after r8.3, for the sixth test window (KE v2 cto, internal-qa#196
+c7767817641). It is r8.3, action for action, but for the two changes said of r8.4 further down, 甲 and 乙:
+each is against one of the two things the first run of r8.3 may not have come back from. Both are in it,
+because nothing that was read on a phone tells the two apart: the four one-action pieces 「KE 诊 2a–2d」
+that were to say which one it is were never added to a phone. Neither was this build before it was signed.
 
 It is the personal piece of web `59b5d4f3` (r8.0, ios/build_inplace.py as it was at that commit), whole:
 what is looked at, what is saved, the requests, the one notification and every sentence of that piece,
@@ -41,7 +44,7 @@ action for action. The things below are not that piece's, and nothing else is:
   2. How the code gets there. The install page puts the save code on the clipboard. A run that was handed
      nothing reads the clipboard, as the old piece does; when what was copied is a save code by its
      shape, and not the one the file holds, the run writes it to this device's file and says so (r8.4,
-     draft 乙: in an alert, see below; r8.3: in the one notification), and does nothing else: nothing is sent,
+     change 乙: in an alert, see below; r8.3: in the one notification), and does nothing else: nothing is sent,
      and the screen is not taken. That is the run
      the page asks for after the shortcut was added (a tap on it in the Shortcuts app, where nothing is
      handed over). A save code on the clipboard is never saved as a text: when it is the one the file
@@ -53,19 +56,21 @@ action for action. The things below are not that piece's, and nothing else is:
      clipboard, for the save code of point 2 and nothing else.
   4. One sentence. When the credential no longer works, the old piece asked the person to tell us. Whoever
      got this file from the site has nowhere to tell: this piece says to go back to the install page.
-  5. What it is offered for (r8.4, draft 甲; r8.3 was as the old piece here). The old piece is offered in the
+  5. What it is offered for (r8.4, change 甲; r8.3 was as the old piece here). The old piece is offered in the
      share sheet and is set to "Receive What's On Screen". This one is offered in the share sheet only
      (RECEIVES). A shortcut with that setting that is started with nothing handed over, as a tap on it in
      the Shortcuts app starts it, asks the system for what is on the screen before its first action runs
      (WorkflowKit of iOS 27.0, 24A434: -[WFWorkflowController _run], resolveWorkflowInputWithCompletion:,
      getOnScreenContentForInputContentClasses:completionHandler:, and no time limit was seen there). The
      run that connects the device is such a run. Whether that question is what does not come back on the
-     12 Pro is what 「KE 诊 2b」 against 「2a」 is to say (internal-qa#196 c7718975768): this draft is for
-     the reading "2a ends, 2b does not", and until then nothing says it is needed.
+     12 Pro was to be said by 「KE 诊 2b」 against 「2a」 (internal-qa#196 c7718975768), which were never
+     run: the change is in the piece without that reading, and nothing read on a phone says it is needed.
      What it costs: at a direct press (Back Tap, the Action Button) with a web page in front, the old
      piece and r8.3 are handed that page and save its address. This one is handed nothing there, as in
      any other app: it goes by the clipboard, and with nothing copied it saves the screen. A link sent
-     through the share sheet is saved as before.
+     through the share sheet is saved as before. KE v2 用户体验 took that cost on one condition, which is
+     why the sentences of SAVED are as they were: the sentence after the save says which of them was saved
+     (internal-qa#196 c7770326788).
 
 And one thing for a phone that has no iCloud Drive. There the first action that names the file ends the
 run with a box of the system's own ("Location Doesn't Exist", iOS 27.0 simulator: internal-qa#132
@@ -74,12 +79,12 @@ of the piece is a Text that is empty in the file (the box): when a save code was
 the editor, the piece goes by that code and touches no file at all, neither to read nor to write. Nothing
 asks for that when the shortcut is added, and the install page does not ask for it either.
 
-And one thing for the run that connects (r8.4, draft 乙; r8.3 said every sentence in the notification).
+And one thing for the run that connects (r8.4, change 乙; r8.3 said every sentence in the notification).
 That run is started in the Shortcuts app, by a tap on the piece there or by its name from the install
-page, and the question the four one-action pieces 「KE 诊 2a–2d」 are to answer is whether Show Notification
-comes back at all in a run that is started there on iOS 27.0 (internal-qa#196 c7718975768): this draft is
-for the reading "2a ends, 2c does not", and until then nothing says it is needed. Here the run that keeps
-a save code says its sentence in an alert (Show Alert, a box of the system's: the piece's name above it, the
+page, and the question 「KE 诊 2c」 against 「2a」 was to answer is whether Show Notification comes back at
+all in a run that is started there on iOS 27.0 (internal-qa#196 c7718975768). They were never run: the
+change is in the piece without that reading, and nothing read on a phone says it is needed. Here the run
+that keeps a save code says its sentence in an alert (Show Alert, a box of the system's: the piece's name above it, the
 sentence, one button and no Cancel; ALERT), right after the file was written and the clipboard emptied, or
 after the file was not written, and the notification at the end is not run in that run (说 is "1"). Every
 other run says its sentence in the notification, as r8.3 does. Show Alert is the action r5 to r7.4
@@ -93,7 +98,7 @@ What the piece does, top to bottom:
      credential. Else: the device's name is asked for, the file named after it is read, and what it
      holds, its two ends trimmed, is the credential (or is not one). The old piece's first action, a
      Text, holds it; nothing else in the piece does.
-  2. What is saved. Something was handed over (the share sheet; r8.4 draft 甲: no longer the page on the
+  2. What is saved. Something was handed over (the share sheet; r8.4 change 甲: no longer the page on the
      screen at a direct press): that address, and nothing else is looked at. Nothing was handed over: the
      clipboard, when it is one web address, or one web address with at most BESIDE_MAX characters around it (the
      address is saved, the words around it are not sent); else the clipboard as text, whole; else, with
@@ -116,6 +121,9 @@ calls is `x-tier: save` in the contract.
     python3.11 ios/build_public.py <folder>             # the unsigned build, to read: it holds no credential
     python3.11 ios/build_public.py --sign <folder>      # signed for anyone, by Apple (macOS, `shortcuts sign`)
     python3.11 ios/build_public.py --read <file>        # what an unsigned build asks on import, and holds
+    python3.11 ios/build_public.py --sign public/ios                # the published file: public/ios/存入 KeepEssence.shortcut
+    python3.11 ios/build_public.py --latest public/ios/latest.json  # rewrite latest.json from the signed file
+    python3.11 ios/build_public.py --latest --check public/ios/latest.json
 
 The old piece is in this folder as its builder wrote it with a placeholder where the credential went
 (OLD_PIECE; `git archive 59b5d4f3 ios contract`, then `ios/build_inplace.py --template`): the self-test
@@ -139,6 +147,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # One copy of each. From the earlier builder: the way a text with references is written, the reading of the
 # core's answers, and the action list builder.
 from build import Shortcut, attachment, compose, error, field, json_string, result, text, variable  # noqa: E402
+# What latest.json is made of, as the two builders before this one write it.
+from build import ICLOUD_LINK, LATEST_SCHEMA, icloud_link, sequence  # noqa: E402
 # From the personal piece's builder, each as it was at `59b5d4f3` and is today: the patterns for what is
 # looked at, the limits, the reading of the contract, and the two walks through a parameter. A change to
 # one of them there changes this piece, and the self-test says so (the old piece no longer stands in it).
@@ -151,8 +161,20 @@ PRODUCTION = "https://keepessence.app"
 # The name the published file is imported under, as the site's download address is written for it.
 NAME = "存入 KeepEssence"
 MARK = "in-place"
-# KE v2 cto names the revision when it goes out; this is what the piece says of itself until then.
+# Named by KE v2 cto (internal-qa#196 c7767817641): r8.4, which latest.json says as 804.
 REVISION = "r8.4"
+# The day it goes out: the day the change that puts it in public/ios is merged.
+RELEASED = "2026-12-17"
+# As KE v2 用户体验 set them for r8.3 (internal-qa#196 c7692350033), word for word, and kept for r8.4: they
+# say what is new to someone who has r7.8, and r8.3 was never out but for one test window. No page shows
+# them today (latest.json carries them): the day a page is to draw them, 用户体验 sees that screen first.
+NOTES = {
+    "zh": ["存完不再打开网页，你在哪儿存就留在哪儿。添加好以后，在「快捷指令」里点它一下，接上你的账户，这部手机只接这一次。"],
+    "en": ["Saving no longer opens a web page; you stay where you are. Once it’s added, tap it once in the Shortcuts app to connect it to your account. You do this once on this iPhone."],
+}
+# How latest.json says that the published shortcut saves by itself and takes its save code by itself, from the
+# clipboard, at a run in the Shortcuts app (read by src/install-entry.ts: the install page then puts the code there).
+WAY = "connect"
 # The piece whose actions these are. Every action of that piece is here under the UUID it had there: the
 # ones this piece adds (ADDED) take UUIDs of their own and do not count as positions (Shortcut.added()).
 FROM_REVISION, FROM_COMMIT = "r8.0", "59b5d4f3b62e2bddc89fa030c1bd9ed8ee3ea7bd"
@@ -162,7 +184,7 @@ OLD_PIECE_SHA256 = "fd5420d9a49798f3df2db646c0b0caa9ac7e64a6668b6fcbdd285916ed02
 OLD_PLACEHOLDER = "【这里不是凭据：出件时由 build_inplace.py 填入】"
 ADDED = "cloud"
 # What the piece is offered for (WFWorkflowTypes). The old piece's and r8.3's: the share sheet, and what is
-# on the screen (TYPES). This piece's (r8.4, draft 甲): the old piece's without ON_SCREEN, which is the
+# on the screen (TYPES). This piece's (r8.4, change 甲): the old piece's without ON_SCREEN, which is the
 # share sheet alone. See point 5 at the head of this script for why, and for what it costs.
 ON_SCREEN = "ReceivesOnScreenContent"
 RECEIVES = [kind for kind in TYPES if kind != ON_SCREEN]
@@ -258,8 +280,8 @@ SENTENCES = tuple(SAVED.values()) + tuple(SAY.values())
 # The comment at the head of the piece, which does nothing: what someone who opens it in the editor reads.
 # The old piece's said that it touches no file and that its first line is the credential; neither is so here.
 # r8.3's began its list of what is saved with 「屏幕上的网页、」: this piece is not handed the page on the screen
-# (RECEIVES), so those six characters are left out and nothing is put in their place. Stand-in words, not
-# yet read by KE v2 用户体验.
+# (RECEIVES), so those six characters are left out and nothing is put in their place: so set by KE v2
+# 用户体验 (internal-qa#196 c7770326788). A change to the comment's words is a new signature of the file.
 COMMENT = (f"KeepEssence {MARK} {REVISION}\n"
            "在哪儿按就在哪儿存，存完只在屏幕顶上说一句。分享来的链接 → 剪贴板里的链接 → 剪贴板里的文字 → 都没有就截屏，取到第一样就停。"
            f"不打开网页、不切 App。存入码放在 iCloud 云盘「快捷指令」文件夹里，一台设备一个文件：{FILE_STEM}（这台设备的名字）{FILE_END}。"
@@ -272,7 +294,7 @@ ALLOWED = {"comment", "gettext", "setvariable", "conditional", "repeat.count", "
            "getclipboard", "takescreenshot", "image.resize", "image.convert", "properties.files", "format.filesize", "hash",
            "number.random", "detect.dictionary", "getvalueforkey", "downloadurl", "notification",
            "getdevicedetails", "documentpicker.open", "setitemname", "documentpicker.save", "setclipboard",
-           # r8.4, draft 乙: the one alert, in the run that keeps a save code.
+           # r8.4, change 乙: the one alert, in the run that keeps a save code.
            "alert"}
 # The file's name where an action is handed it: 档, and nothing beside it.
 NAMED = text(OBJ, variable("档"))
@@ -281,12 +303,12 @@ NAMED = text(OBJ, variable("档"))
 # name put together from the device's). No picker, no error when the file is not there yet, no question
 # where to save.
 READS = {"WFGetFilePath": NAMED, "WFShowFilePicker": False, "WFFileErrorIfNotFound": False}
-# The alert the run that keeps a save code says its sentence in (r8.4, draft 乙), parameter for parameter:
+# The alert the run that keeps a save code says its sentence in (r8.4, change 乙), parameter for parameter:
 # the piece's name above it, 话 and nothing beside it, and one button (no Cancel, which would end the run:
 # there is nothing to cancel). The three names are the ones r5 to r7.4 wrote their alerts with (ios/build.py)
 # and the ones ActionKit of iOS 27.0 (24A434) holds for is.workflow.actions.alert.
 ALERT = {"WFAlertActionTitle": NAME, "WFAlertActionMessage": text(OBJ, variable("话")), "WFAlertActionCancelButtonShown": False}
-# The actions r8.4 (draft 乙) adds to r8.3 take UUIDs under a name of their own (as ADDED is r8.3's), so
+# The actions r8.4 (change 乙) adds to r8.3 take UUIDs under a name of their own (as ADDED is r8.3's), so
 # that every action of r8.3, the old piece's and its own alike, is here under the UUID it had there.
 SPOKEN = "alert"
 WRITES = {"WFFileDestinationPath": NAMED, "WFAskWhereToSave": False, "WFSaveFileOverwrite": True}
@@ -366,7 +388,7 @@ def build():
         that is not connected until the action that writes has given the file back, and only then is the
         clipboard emptied (KE v2 cto, internal-qa#196 c7691126385): the save code does not stay on it, and
         a press right after this one does not find it there. Emptied: a Text that holds nothing is copied.
-        r8.4, draft 乙: this run says its sentence, whichever of the two it is, in the alert (ALERT), and 说 is
+        r8.4, change 乙: this run says its sentence, whichever of the two it is, in the alert (ALERT), and 说 is
         "1" from there on: the notification at the end of the piece is not run.
         The actions of the block run in every other run. All of it is this piece's own (ADDED)."""
         with b.added(ADDED):
@@ -418,7 +440,7 @@ def build():
         with b.when(b.match(held, CREDENTIAL_WHOLE)):
             b.assign("通", "1")
     with b.added(SPOKEN):
-        # "1": the run has said its sentence in the alert (r8.4, draft 乙).
+        # "1": the run has said its sentence in the alert (r8.4, change 乙).
         b.assign("说", "0")
     # 2. What is saved. The clipboard is read, and the screen taken, only in the Otherwise of the If on
     # what was handed over: a run that was handed something looks at nothing else. Without a credential
@@ -1443,7 +1465,7 @@ def differences(old, new):
       - the comment (what it says of the piece; a comment does nothing);
       - the sentence for a credential that no longer works (WAS → SAY), in the Texts that hold it;
       - the actions of this piece's own (OWN), in eight places among the old piece's.
-    (r8.4, draft 乙: ten places. The two more are around the old piece's last action.)
+    (r8.4, change 乙: ten places. The two more are around the old piece's last action.)
     Every other action is the old piece's, in the old order, under the UUID it had."""
     found = []
     old_actions, new_actions = old["WFWorkflowActions"], new["WFWorkflowActions"]
@@ -2308,19 +2330,63 @@ def signing_test():
     return failed
 
 
+# ---------------------------------------------------------------------------------------------- latest.json
+def latest(folder, link_file=ICLOUD_LINK):
+    """What latest.json says about the signed file in `folder` (public/ios)."""
+    file = folder / f"{NAME}.shortcut"
+    data = file.read_bytes()
+    if data[:4] != b"AEA1":
+        raise ValueError(f"{file} is not a signed shortcut (python3.11 ios/build_public.py --sign {folder})")
+    for other in sorted(folder.glob("*.shortcut")):
+        if other != file:
+            raise ValueError(f"{other} is published beside {file.name}: only that one file goes out")
+    link = icloud_link(link_file, REVISION)
+    return {
+        "schema": LATEST_SCHEMA,
+        "revision": REVISION,
+        "seq": sequence(REVISION),
+        "released": RELEASED,
+        "release": {"path": f"/ios/{NAME}.shortcut", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()},
+        **({"icloud": link} if link else {}),
+        "way": WAY,
+        "notes": NOTES,
+    }
+
+
+def latest_text(folder, link_file=ICLOUD_LINK):
+    """latest.json as it is written: UTF-8, names not escaped, the same bytes for the same file."""
+    return json.dumps(latest(folder, link_file), ensure_ascii=False, indent=2) + "\n"
+
+
 if __name__ == "__main__":
     # An option is said in full, as in ios/build_inplace.py: `--sig` is not `--sign`.
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("output", type=Path, nargs="?",
-                        help="a folder: the unsigned build, or with --sign the signed file, is written there under the shortcut's own name")
+                        help="a folder: the unsigned build, or with --sign the signed file, is written there under the shortcut's own name; "
+                             "or with --latest the latest.json to write")
     parser.add_argument("--sign", action="store_true", help="sign the build for anyone, by Apple (macOS, `shortcuts sign`)")
     parser.add_argument("--read", type=Path, metavar="FILE", help="build nothing: say what the unsigned build in FILE asks on import and holds")
+    parser.add_argument("--latest", action="store_true", help="build nothing: write latest.json for the signed file beside it")
+    parser.add_argument("--check", action="store_true", help="with --latest, write nothing: fail unless latest.json is right")
     parser.add_argument("--self-test", action="store_true", help="hold this piece against the old one, case by case, with a stand-in phone and core")
     args = parser.parse_args()
     if args.self_test:
         sys.exit(1 if self_test() + signing_test() else 0)
+    if args.check and not args.latest:
+        parser.error("--check goes with --latest")
     try:
-        if args.read:
+        if args.latest:
+            if args.sign or args.read:
+                parser.error("--latest describes the published file as it is: it takes no --sign and no --read")
+            if args.output is None:
+                parser.error("say which latest.json")
+            wanted = latest_text(args.output.parent)
+            if not args.check:
+                args.output.write_text(wanted, encoding="utf-8")
+            elif not args.output.is_file() or args.output.read_text(encoding="utf-8") != wanted:
+                sys.exit(f"{args.output} does not say what the signed file in {args.output.parent} is; "
+                         f"run: python3.11 ios/build_public.py --latest {args.output}")
+        elif args.read:
             if args.output or args.sign:
                 parser.error("--read builds nothing: it takes no folder and no --sign")
             workflow = plistlib.loads(args.read.read_bytes())
