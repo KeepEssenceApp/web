@@ -95,7 +95,6 @@ for (const lang of ["zh", "en"] as const) {
         expect(all).not.toContain(AS_BEFORE.hint[lang]);
         await expect(page.getByTestId("unavailable-said")).toHaveCount(0);
         expect(await top(hint(page))).toBeGreaterThan(await top(said));
-        expect(await top(read(page).locator("p.quiet.small").last())).toBeGreaterThan(await top(hint(page)));
         await noSuchWord(page);
       });
 
@@ -154,6 +153,39 @@ for (const lang of ["zh", "en"] as const) {
         expect(await top(hint(page))).toBeGreaterThan(await top(own));
       });
     }
+
+    // The two sentences of a reason are the page's, not the assistant's (用户体验 on PR web#416, c7787174334): under them
+    // there is no line that says who analysed it. Without a reason the sentence is the assistant's, and the line stays.
+    test("who analysed it: not said under a reason's sentences, which are the page's; said as before without a reason, and when the analysis has something of its own to say", async ({ page, request }) => {
+      const signed = { zh: "内置助手 解读", en: "Analysis by 内置助手" }[lang];
+      const line = (id: string) => page.locator(`[data-open-item="${id}"] section.read`).getByTestId("analysis-signed");
+      await seed(request, [
+        ...REASONS.map((r) => post(`s_${r}`, { unavailable_reason: r })),
+        post("s_unknown", { unavailable_reason: "paywall" }), post("s_case", { unavailable_reason: "VIDEO_ONLY" }), post("s_empty", { unavailable_reason: "" }), post("s_null", { unavailable_reason: null }), post("s_absent"),
+        post("s_own", { unavailable_reason: "video_only", analysis: { summary: "编的一句概述。" } }),
+      ]);
+      await signIn(page, "/item/s_video_only");
+      for (const r of REASONS) {
+        await page.goto(`/item/s_${r}`);
+        await expect(read(page).locator(".summary")).toHaveText(WORDS[r][lang][0]);
+        await expect(line(`s_${r}`)).toHaveCount(0);
+        expect(await read(page).innerText()).not.toContain(signed);
+        // The second sentence is the last thing the reading says.
+        expect((await read(page).innerText()).trim().endsWith(WORDS[r][lang][1])).toBe(true);
+      }
+      for (const id of ["s_unknown", "s_case", "s_empty", "s_null", "s_absent"]) {
+        await page.goto(`/item/${id}`);
+        await expect(read(page).locator(".summary")).toHaveText(AS_BEFORE.said[lang]);
+        await expect(line(id)).toHaveText(signed);
+        expect(await top(line(id))).toBeGreaterThan(await top(hint(page)));
+        expect((await read(page).innerText()).trim().endsWith(signed)).toBe(true);
+      }
+      // A reason on an item whose analysis says something of its own (the core does not send the two): the analysis is the
+      // assistant's and is shown as it is, with its line.
+      await page.goto("/item/s_own");
+      await expect(read(page).locator(".summary")).toHaveText("编的一句概述。");
+      await expect(line("s_own")).toHaveText(signed);
+    });
 
     test("an item whose content was had says no reason and no such sentence, whatever the key holds", async ({ page, request }) => {
       await seed(request, [post("h_item", { content_unavailable: false, unavailable_reason: "video_only", analysis: { summary: "编的一句概述。" } })]);

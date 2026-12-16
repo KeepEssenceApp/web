@@ -359,7 +359,8 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
             <>
               <AnalysisFields a={it.analysis} beside={aside} notHad={notHad} />
               {unreadSaid && unavailableHint}
-              <p class="quiet small">{t("today.signed", { name: it.analysis.assistant.name })}</p>
+              {/* Who analysed it. Not under a reason's sentences: those are the page's words, not the assistant's (web#415). */}
+              {!(notHad && unreadSaid) && <p class="quiet small" data-testid="analysis-signed">{t("today.signed", { name: it.analysis.assistant.name })}</p>}
             </>
           ) : (
             <>
