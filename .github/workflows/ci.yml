@@ -91,6 +91,8 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npx playwright install --only-shell chromium
+      - name: TEMPORARY, made red on purpose (web#392)
+        run: exit 1
       - name: install pages in a browser
         run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts e2e/install-connect.spec.ts e2e/install-connect-view.spec.ts
       # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names
