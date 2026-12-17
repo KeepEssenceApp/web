@@ -162,30 +162,98 @@ export const showsTry = (site: Published): boolean => !site.unread && site.way !
  */
 export const lateFor = (pressed: boolean): "holds" | "fades" => (pressed ? "fades" : "holds");
 
+/**
+ * How long the answer is waited for when the site is asked again while a reading is kept (web#444). Past it that
+ * asking is given up, as one that could not read the file, and its request is dropped: the next asking sends a new
+ * one and does not wait behind a request that never ends. An asking with nothing kept is waited for as long as it
+ * takes, as it always was: nothing that installs is drawn while it is on its way.
+ */
+export const REREAD_MS = 5000;
+
+/** The asking that is on its way, if one is. */
 let asked: Promise<Published> | null = null;
 let read: Published | null = null;
-/** What the site published, when this visit has read it; null before, and after an asking that could not read it. */
+const told = new Set<(site: Published) => void>();
+/** What the site published, as this visit last read it; null before, and after an asking that could not read it while nothing was kept. */
 export const publishedNow = (): Published | null => read;
 /**
- * What the site published. Once read, it is kept for the visit and the site is not asked again: what is drawn by it
- * does not change under someone. When the file could not be read (the request failed, the answer was not a 200, what
- * came is not the file) whoever asked is handed the stand-in, marked as not read, and that is not kept (web#428): the
- * next asking goes to the site again. Until then a visit that began without the network went on as "not read" to its
- * end, however soon the network was back. While one asking is on its way the others share it. Nothing here asks by
- * itself: the parts that draw by it ask when they come onto the page and each time the page comes back to the front
- * (`usePublished`), never while the page stays where it is.
+ * Hears what every asking comes to, whoever asked (`usePublished`): what `published` hands out for it. All the parts
+ * on a page follow the one reading that way, the ones that did not ask too. Returns the way to stop hearing.
+ */
+export function onPublished(tell: (site: Published) => void): () => void {
+  told.add(tell);
+  return () => void told.delete(tell);
+}
+/** Whether two readings say the same of the file. */
+const sameFile = (a: Published, b: Published): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * One request for the file, and what it reads. `within`: how long its answer is waited for; without it, as long as it
+ * takes. Where it is waited for only so long (a reading is kept, and the page has just come back to the front), a
+ * request that itself failed is sent once more, at once and inside the same time: the moment a phone's browser is
+ * back in front is the moment the network is most often away for one request. Only that: not a request that was
+ * given up when the time ran out, and not one that was answered, whatever the answer (not a 200, not the file).
+ */
+function request(within?: number): Promise<Published> {
+  const send = (signal?: AbortSignal): Promise<Response> => fetch(LATEST_PATH, { cache: "no-store", signal });
+  const get = (signal?: AbortSignal): Promise<Published> =>
+    (signal ? send(signal).catch((failed) => (signal.aborted ? Promise.reject(failed) : send(signal))) : send())
+      .then((res) => (res.ok ? res.json() : null))
+      .then(publishedOf, () => UNREAD);
+  if (!within) return get();
+  return new Promise<Published>((done) => {
+    const stop = new AbortController();
+    // Not a timer that asks: the one request's own time. Taken away when the answer comes.
+    const over = setTimeout(() => {
+      stop.abort();
+      done(UNREAD);
+    }, within);
+    void get(stop.signal).then((p) => {
+      clearTimeout(over);
+      done(p);
+    });
+  });
+}
+
+/** Asks the site, keeps what comes of it, and tells every part that draws by it. */
+function ask(): Promise<Published> {
+  const kept = read;
+  const asking: Promise<Published> = request(kept ? REREAD_MS : undefined).then((p) => {
+    asked = null;
+    // Not read: what is kept stays (web#444), and with nothing kept nothing is (web#428). Read, and the same as what
+    // is kept: the kept one itself is handed out, so that nothing that draws by it is drawn anew.
+    const now = p.unread ? (kept ?? p) : kept && sameFile(kept, p) ? kept : p;
+    read = now.unread ? null : now;
+    for (const tell of [...told]) tell(now);
+    return now;
+  });
+  return (asked = asking);
+}
+
+/**
+ * What the site published. Once read it is kept, and handed out without asking: what is drawn by it does not change
+ * under someone while the page stays where it is. When the file could not be read (the request failed, the answer was
+ * not a 200, what came is not the file) and nothing is kept, whoever asked is handed the stand-in, marked as not read,
+ * and that is not kept (web#428): the next asking goes to the site again. While an asking is on its way, this one or
+ * `publishedAgain`'s, the others share it and are handed what it comes to: once a new reading is on its way nothing
+ * goes on by the one before it. Nothing here asks by itself: the parts that draw by it ask when they come onto the
+ * page and each time the page comes back to the front (`usePublished`), never while the page stays where it is.
  */
 export function published(): Promise<Published> {
-  if (asked) return asked;
-  const asking: Promise<Published> = fetch(LATEST_PATH, { cache: "no-store" })
-    .then((res) => (res.ok ? res.json() : null))
-    .then(publishedOf, () => UNREAD)
-    .then((p) => {
-      if (!p.unread) read = p;
-      else if (asked === asking) asked = null;
-      return p;
-    });
-  return (asked = asking);
+  return asked ?? (read ? Promise.resolve(read) : ask());
+}
+/**
+ * The site is asked once more, also where a reading is kept (web#444): when the page comes back to the front, and by
+ * "try again". Until then a page opened before the site published another shortcut drew by the old file to the visit's
+ * end, and its plain download fetched the new shortcut the old way. Read, the answer is what is kept from then on; the
+ * same as what was kept, it is the kept one itself and nothing is drawn anew. Not read (as above, or no answer within
+ * `REREAD_MS`) while a reading is kept: the reading stays, nothing on the page changes, and the next coming back asks
+ * again. One that is halfway through installing comes back to the page at every step, and a moment without the
+ * network is not to take the steps away; it costs one change seen a coming back later. Not read with nothing kept: as
+ * `published`.
+ */
+export function publishedAgain(): Promise<Published> {
+  return asked ?? ask();
 }
 /** The share link alone; null when there is none, and then the entry downloads the file instead. */
 export const icloudLink = (): Promise<string | null> => published().then((p) => p.icloud);
