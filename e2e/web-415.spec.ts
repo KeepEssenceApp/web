@@ -19,7 +19,7 @@
 //
 // Everything here is made up: no post, address or picture of a real person.
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, openOriginal } from "./helpers";
+import { FAKE, reset, signIn, openOriginal, wide } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -277,13 +277,42 @@ for (const lang of ["zh", "en"] as const) {
       await expect(videoLine(page)).toHaveCount(0);
     });
 
-    test("an item whose content was had says no reason and no such sentence, whatever the key holds", async ({ page, request }) => {
-      await seed(request, [post("h_item", { content_unavailable: false, unavailable_reason: "video_only", analysis: { summary: "编的一句概述。" } })]);
-      await signIn(page, "/item/h_item");
-      await expect(read(page).locator(".summary")).toHaveText("编的一句概述。");
-      await expect(hint(page)).toHaveCount(0);
-      await expect(page.locator("[data-reason]")).toHaveCount(0);
-    });
+    // web#456: "no reason" is said of the item that is open, so it is looked for in that item (`[data-open-item]`) and
+    // not in the whole page. On a wide screen Today's list stands beside the item, and from 21:00 where the account
+    // lives its head says why today's daily digest is not there, in a line that carries a `data-reason` of its own
+    // (`no_digest_reason`, src/components/TodayLine.tsx): looked for in the whole page, that line made this case red
+    // every evening from 21:00 to 24:00 in Shanghai. The case stands at a named minute on either side of that hour
+    // (the fake's clock and the browser's), and says what Today's head shows at each, so the hour it is run at changes nothing.
+    for (const at of [
+      { name: "20:30 where the account lives, before the daily digest is due", now: "2026-12-01T12:30:00.000Z", noDigest: "not_yet_time", line: null },
+      { name: "21:30 where the account lives, the daily digest due and not there", now: "2026-12-01T13:30:00.000Z", noDigest: "waiting_for_assistant", line: "waiting_for_assistant" },
+    ] as const) {
+      test(`an item whose content was had says no reason and no such sentence, whatever the key holds (${at.name})`, async ({ page, request }) => {
+        await reset(request, { now: at.now, ...(lang === "en" ? { account_lang: "en" } : {}) });
+        await page.clock.setFixedTime(new Date(at.now));
+        await seed(request, [post("h_item", { content_unavailable: false, unavailable_reason: "video_only", analysis: { summary: "编的一句概述。" } })]);
+        await signIn(page, "/item/h_item");
+        const open = page.locator('[data-open-item="h_item"]');
+        await expect(open).toHaveCount(1);
+        await expect(open.locator("section.read .summary")).toHaveText("编的一句概述。");
+        await expect(hint(page)).toHaveCount(0);
+        // The clock is where the case put it: the core says of today's daily digest what it says at that minute.
+        const status = await page.evaluate(async () => (await fetch("/v1/status", { headers: { Authorization: `Bearer ${localStorage.getItem("ke.credential")}` } })).json());
+        expect(status.no_digest_reason).toBe(at.noDigest);
+        // Beside the item, Today's head: its line about the digest is there from 21:00 and carries its own reason; before, there is none.
+        const todays = page.getByTestId("today-no-digest");
+        if (wide(page) && at.line) {
+          await expect(todays).toHaveCount(1);
+          await expect(todays).toHaveAttribute("data-reason", at.line);
+          await expect(open.locator('[data-testid="today-no-digest"]')).toHaveCount(0);
+        } else await expect(todays).toHaveCount(0);
+        // The item says no reason: neither it nor anything in it carries one.
+        expect(await open.getAttribute("data-reason")).toBeNull();
+        await expect(open.locator("[data-reason]")).toHaveCount(0);
+        // And nothing else on the page does, but Today's line where it is drawn.
+        await expect(page.locator('[data-reason]:not([data-testid="today-no-digest"])')).toHaveCount(0);
+      });
+    }
   });
 }
 
