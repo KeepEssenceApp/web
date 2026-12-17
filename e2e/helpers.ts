@@ -8,6 +8,26 @@ export async function reset(request: APIRequestContext, body: Record<string, unk
   if (FAKE) expect((await request.post("/__test/reset", { data: body })).ok()).toBe(true);
 }
 
+/**
+ * The minute the cases that compare days stand at (web#464): 12:00 on 16 December 2026 where the seeded user lives
+ * (Asia/Shanghai). A case that read the real clock for "yesterday" and let the fake read it again at its reset was a
+ * day apart from the fake whenever midnight in Shanghai fell between the two: every night at 03:00 in Sydney, for
+ * whichever case was running then. The 16th, so that the last six days are in the month that is on the page.
+ */
+export const NOON = "2026-12-16T04:00:00.000Z";
+/** The day `n` days before NOON, where the seeded user lives. Only for an account that was put there by `resetAtNoon`. */
+export const dayAgo = (n: number) => new Date(Date.parse(NOON) + 8 * 3600e3 - n * 86400e3).toISOString().slice(0, 10);
+/**
+ * The fake back to its seed with its clock at NOON (`now` of `/__test/reset`, web#353; it runs on from there), and the
+ * browser's clock held at the same minute (its timers run as ever), so the core's days, the page's and the case's
+ * (`dayAgo`) are counted from one minute, whatever the hour of the run. Before the page is opened: a reset signs
+ * every device out. The next `reset` without `now` puts the fake back on the real clock.
+ */
+export async function resetAtNoon(request: APIRequestContext, page: Page, body: Record<string, unknown> = {}) {
+  await reset(request, { now: NOON, ...body });
+  await page.clock.setFixedTime(new Date(NOON));
+}
+
 /** The sign-in code: fixed in the fake; from the environment or the admin interface otherwise. */
 export async function loginCode(request: APIRequestContext): Promise<string> {
   if (FAKE) return "246810";
