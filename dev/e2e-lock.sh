@@ -190,7 +190,8 @@ while :; do
   # Its own file taken away (someone emptied queue/): it does not wait for ever, it goes when the lock is free.
   [ -e "$ticket" ] || first=$ticket
   held=0
-  [ "$night" = 1 ] && [ "$nightly" = 0 ] && held=1
+  # BROKEN ON PURPOSE (throwaway for web#447, never to be merged): a run in the night without the mark is not held.
+  [ "$night" = 1 ] && [ "$nightly" = 0 ] && held=0
   if [ "$held" = 1 ]; then
     [ -n "$held_from" ] || { held_from=$now; said=0; }
     held_s=$((now - held_from))
