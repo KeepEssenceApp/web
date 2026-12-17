@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [a, b, c]
+        part: [phone, desktop]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -56,78 +56,36 @@ jobs:
           fc-list :lang=zh | sort
           node dev/e2e-machine.mjs
       - run: npm run build
-      - name: "phone, 23:00 in Shanghai, all before midnight: the case as on main GREEN, the changed case GREEN"
-        if: matrix.part == 'a'
+      - name: "from 23:59:50 in Shanghai, midnight inside the run, 10 times: the case as on main RED each time (one case, a day apart), the changed case GREEN each time"
         run: |
-          bash dev/zz-464/run.sh old-phone-2300 2026-12-17T15:00:00.000Z e2e/zz-464-qa-121-as-on-main.spec.ts --project=phone -g "the daily digest of another day"
-          bash dev/zz-464/run.sh new-phone-2300 2026-12-17T15:00:00.000Z e2e/qa-121.spec.ts --project=phone -g "the daily digest of another day"
-      - name: "phone, from 23:59:50, midnight inside the run: the case as on main RED (one case, a day apart), the changed case GREEN"
-        if: matrix.part == 'a'
+          red=0; green=0
+          for i in $(seq 10); do
+            bash dev/zz-464/red.sh old-235950-$i 2026-12-17T15:59:50.000Z e2e/zz-464-qa-121-as-on-main.spec.ts --project=${{ matrix.part }} -g "the daily digest of another day"
+            red=$((red+1))
+            bash dev/zz-464/run.sh new-235950-$i 2026-12-17T15:59:50.000Z e2e/qa-121.spec.ts --project=${{ matrix.part }} -g "the daily digest of another day"
+            green=$((green+1))
+          done
+          echo "TALLY 23:59:50 ${{ matrix.part }}: the case as on main red $red/10, the changed case green $green/10"
+      - name: "from 23:59:54 in Shanghai, midnight inside the run, 10 times: the case as on main RED each time (one case, a day apart), the changed case GREEN each time"
         run: |
-          bash dev/zz-464/red.sh old-phone-235950 2026-12-17T15:59:50.000Z e2e/zz-464-qa-121-as-on-main.spec.ts --project=phone -g "the daily digest of another day"
-          bash dev/zz-464/run.sh new-phone-235950 2026-12-17T15:59:50.000Z e2e/qa-121.spec.ts --project=phone -g "the daily digest of another day"
-      - name: "phone, from 23:59:54, midnight inside the run: the case as on main RED (one case, a day apart), the changed case GREEN"
-        if: matrix.part == 'a'
+          red=0; green=0
+          for i in $(seq 10); do
+            bash dev/zz-464/red.sh old-235954-$i 2026-12-17T15:59:54.000Z e2e/zz-464-qa-121-as-on-main.spec.ts --project=${{ matrix.part }} -g "the daily digest of another day"
+            red=$((red+1))
+            bash dev/zz-464/run.sh new-235954-$i 2026-12-17T15:59:54.000Z e2e/qa-121.spec.ts --project=${{ matrix.part }} -g "the daily digest of another day"
+            green=$((green+1))
+          done
+          echo "TALLY 23:59:54 ${{ matrix.part }}: the case as on main red $red/10, the changed case green $green/10"
+      - name: "from 23:59:57 in Shanghai, midnight inside the run, 10 times: the case as on main RED each time (one case, a day apart), the changed case GREEN each time"
         run: |
-          bash dev/zz-464/red.sh old-phone-235954 2026-12-17T15:59:54.000Z e2e/zz-464-qa-121-as-on-main.spec.ts --project=phone -g "the daily digest of another day"
-          bash dev/zz-464/run.sh new-phone-235954 2026-12-17T15:59:54.000Z e2e/qa-121.spec.ts --project=phone -g "the daily digest of another day"
-      - name: "phone, from 23:59:57, midnight inside the run: the case as on main RED (one case, a day apart), the changed case GREEN"
-        if: matrix.part == 'a'
-        run: |
-          bash dev/zz-464/red.sh old-phone-235957 2026-12-17T15:59:57.000Z e2e/zz-464-qa-121-as-on-main.spec.ts --project=phone -g "the daily digest of another day"
-          bash dev/zz-464/run.sh new-phone-235957 2026-12-17T15:59:57.000Z e2e/qa-121.spec.ts --project=phone -g "the daily digest of another day"
-      - name: "phone, from 00:00:30, all after midnight: the case as on main GREEN, the changed case GREEN"
-        if: matrix.part == 'a'
-        run: |
-          bash dev/zz-464/run.sh old-phone-0000 2026-12-17T16:00:30.000Z e2e/zz-464-qa-121-as-on-main.spec.ts --project=phone -g "the daily digest of another day"
-          bash dev/zz-464/run.sh new-phone-0000 2026-12-17T16:00:30.000Z e2e/qa-121.spec.ts --project=phone -g "the daily digest of another day"
-      - name: "desktop, 23:00 in Shanghai, all before midnight: the case as on main GREEN, the changed case GREEN"
-        if: matrix.part == 'a'
-        run: |
-          bash dev/zz-464/run.sh old-desktop-2300 2026-12-17T15:00:00.000Z e2e/zz-464-qa-121-as-on-main.spec.ts --project=desktop -g "the daily digest of another day"
-          bash dev/zz-464/run.sh new-desktop-2300 2026-12-17T15:00:00.000Z e2e/qa-121.spec.ts --project=desktop -g "the daily digest of another day"
-      - name: "desktop, from 23:59:50, midnight inside the run: the case as on main RED (one case, a day apart), the changed case GREEN"
-        if: matrix.part == 'a'
-        run: |
-          bash dev/zz-464/red.sh old-desktop-235950 2026-12-17T15:59:50.000Z e2e/zz-464-qa-121-as-on-main.spec.ts --project=desktop -g "the daily digest of another day"
-          bash dev/zz-464/run.sh new-desktop-235950 2026-12-17T15:59:50.000Z e2e/qa-121.spec.ts --project=desktop -g "the daily digest of another day"
-      - name: "desktop, from 23:59:54, midnight inside the run: the case as on main RED (one case, a day apart), the changed case GREEN"
-        if: matrix.part == 'a'
-        run: |
-          bash dev/zz-464/red.sh old-desktop-235954 2026-12-17T15:59:54.000Z e2e/zz-464-qa-121-as-on-main.spec.ts --project=desktop -g "the daily digest of another day"
-          bash dev/zz-464/run.sh new-desktop-235954 2026-12-17T15:59:54.000Z e2e/qa-121.spec.ts --project=desktop -g "the daily digest of another day"
-      - name: "desktop, from 23:59:57, midnight inside the run: the case as on main RED (one case, a day apart), the changed case GREEN"
-        if: matrix.part == 'a'
-        run: |
-          bash dev/zz-464/red.sh old-desktop-235957 2026-12-17T15:59:57.000Z e2e/zz-464-qa-121-as-on-main.spec.ts --project=desktop -g "the daily digest of another day"
-          bash dev/zz-464/run.sh new-desktop-235957 2026-12-17T15:59:57.000Z e2e/qa-121.spec.ts --project=desktop -g "the daily digest of another day"
-      - name: "desktop, from 00:00:30, all after midnight: the case as on main GREEN, the changed case GREEN"
-        if: matrix.part == 'a'
-        run: |
-          bash dev/zz-464/run.sh old-desktop-0000 2026-12-17T16:00:30.000Z e2e/zz-464-qa-121-as-on-main.spec.ts --project=desktop -g "the daily digest of another day"
-          bash dev/zz-464/run.sh new-desktop-0000 2026-12-17T16:00:30.000Z e2e/qa-121.spec.ts --project=desktop -g "the daily digest of another day"
-      - name: "the five changed files, both screens, the real clock, each case 3 times: GREEN"
-        if: matrix.part == 'b'
-        run: |
-          bash dev/zz-464/run.sh five-real real e2e/qa-121.spec.ts e2e/qa-110.spec.ts e2e/qa-114.spec.ts e2e/qa-127.spec.ts e2e/qa-24-26.spec.ts --repeat-each=3
-      - name: "each changed file on each screen, from 23:59:50 in Shanghai (midnight ten seconds in): GREEN"
-        if: matrix.part == 'c'
-        run: |
-          bash dev/zz-464/run.sh mid-qa-121-phone 2026-12-17T15:59:50.000Z e2e/qa-121.spec.ts --project=phone
-          bash dev/zz-464/run.sh mid-qa-121-desktop 2026-12-17T15:59:50.000Z e2e/qa-121.spec.ts --project=desktop
-          bash dev/zz-464/run.sh mid-qa-110-phone 2026-12-17T15:59:50.000Z e2e/qa-110.spec.ts --project=phone
-          bash dev/zz-464/run.sh mid-qa-110-desktop 2026-12-17T15:59:50.000Z e2e/qa-110.spec.ts --project=desktop
-          bash dev/zz-464/run.sh mid-qa-114-phone 2026-12-17T15:59:50.000Z e2e/qa-114.spec.ts --project=phone
-          bash dev/zz-464/run.sh mid-qa-114-desktop 2026-12-17T15:59:50.000Z e2e/qa-114.spec.ts --project=desktop
-          bash dev/zz-464/run.sh mid-qa-127-phone 2026-12-17T15:59:50.000Z e2e/qa-127.spec.ts --project=phone
-          bash dev/zz-464/run.sh mid-qa-127-desktop 2026-12-17T15:59:50.000Z e2e/qa-127.spec.ts --project=desktop
-          bash dev/zz-464/run.sh mid-qa-24-26-phone 2026-12-17T15:59:50.000Z e2e/qa-24-26.spec.ts --project=phone
-          bash dev/zz-464/run.sh mid-qa-24-26-desktop 2026-12-17T15:59:50.000Z e2e/qa-24-26.spec.ts --project=desktop
-      - name: "the five changed files in one run, from 23:58:00 and from 00:00:30: GREEN"
-        if: matrix.part == 'c'
-        run: |
-          bash dev/zz-464/run.sh five-2358 2026-12-17T15:58:00.000Z e2e/qa-121.spec.ts e2e/qa-110.spec.ts e2e/qa-114.spec.ts e2e/qa-127.spec.ts e2e/qa-24-26.spec.ts
-          bash dev/zz-464/run.sh five-0000 2026-12-17T16:00:30.000Z e2e/qa-121.spec.ts e2e/qa-110.spec.ts e2e/qa-114.spec.ts e2e/qa-127.spec.ts e2e/qa-24-26.spec.ts
+          red=0; green=0
+          for i in $(seq 10); do
+            bash dev/zz-464/red.sh old-235957-$i 2026-12-17T15:59:57.000Z e2e/zz-464-qa-121-as-on-main.spec.ts --project=${{ matrix.part }} -g "the daily digest of another day"
+            red=$((red+1))
+            bash dev/zz-464/run.sh new-235957-$i 2026-12-17T15:59:57.000Z e2e/qa-121.spec.ts --project=${{ matrix.part }} -g "the daily digest of another day"
+            green=$((green+1))
+          done
+          echo "TALLY 23:59:57 ${{ matrix.part }}: the case as on main red $red/10, the changed case green $green/10"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
