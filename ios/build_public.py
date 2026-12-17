@@ -98,6 +98,45 @@ showed their alerts with (ios/build.py), parameter for parameter; it was never r
 Known, and left: a run that is started in the Shortcuts app for anything else (to try the piece once it
 is connected, or without a save code on the clipboard) still ends in the notification.
 
+The clipboard, read again: two drafts of r8.5 beside r8.4, behind one switch (`--clipboard`). r8.4 was in
+public/ios once more, for the eighth test window (2026-12-17, web#420, v1.63.0, on the site from 16:47 to
+17:03 AEDT; taken back from main by web#431). On the 12 Pro (iOS 27.0) the phone was connected; the first
+save did not go the link's way. A link was copied in Safari's share sheet, the piece was run in the
+Shortcuts app, and it took the screen (internal-qa#196 c7796649168: the box of the system's said
+"2 text items and 1 image", and was not allowed). The piece reads the clipboard with two actions, Get
+Clipboard and the Replace Text that takes the blanks off its two ends, and asks everything of that one
+text: where it holds no character, the piece takes it that nothing was copied (c7797348408). What Get
+Clipboard gave in that run was not read on the phone, so why the text was empty is not known. KE v2 cto's
+ruling (2026-12-17): r8.5 reads the clipboard another way; which of the two below it is, is chosen once
+the phone has been read; until then this script builds r8.4 unless it is told otherwise.
+
+    --clipboard r8.4   The default. r8.4 as it was signed, byte for byte (R84_UNSIGNED).
+    --clipboard urls   Draft (i). Where what was copied gives no text, Get URLs from Input is asked once
+                       more, handed the clipboard itself. Exactly one public web address is saved as the
+                       link that was copied, with that sentence (an address of this site's own pages is not
+                       saved, as everywhere); anything else is as in r8.4, the screen. 20 actions more,
+                       550: r8.4's If on whether what was copied holds any character had no Otherwise, and
+                       they are that Otherwise. No action of r8.4 is another. It is for a phone that gives
+                       no text for what was copied, and gives its address to an action that asks for one.
+    --clipboard text   Draft (ii). A Text that holds the clipboard, and nothing beside it, stands between
+                       Get Clipboard and that Replace Text, as the piece reads the device's file and the
+                       picture's hash. 1 action more, 531; r8.4's Replace Text is handed that Text. It is
+                       for a phone that gives no text where an action is handed the clipboard as it is, and
+                       gives it where a Text holds it.
+
+Both call themselves r8.5 in the comment (its first line; not a word of it is another), and nothing else
+of the piece is another: the sentences, the run that connects, the alert, the requests. Neither was run on
+a phone or a simulator, neither is signed, and neither is the build this script signs unless it is told
+(`--clipboard`). The self-test runs each of the three builds through every case, and through clipboards
+that hold several things of several kinds, on stand-in phones that read an address that has no text beside
+it each way (Clipboard): on the phone that gives nothing for it where r8.4 asks, r8.4 takes the screen, as
+the 12 Pro did. Not known, and settled only on a phone: which of those phones an iPhone is; what Get URLs
+from Input does when it is handed a clipboard that holds nothing (draft (i) asks it there, in front of the
+screen); what a Text makes of a picture or a file that was copied (draft (ii) asks it there). For a page
+that the share sheet hands over, Get URLs from Input found nothing when it was handed the input itself and
+not a text of it (docs/pitfalls.md; ios/build_web.py hands it a text): draft (i) hands it the clipboard
+itself all the same, because a text of the clipboard is what gave nothing.
+
 What the piece does, top to bottom:
 
   1. The box, and what is left of it without the blanks at its two ends. A save code there: that is the
@@ -123,10 +162,11 @@ It reads one file and writes that one file, the device's own, never runs itself,
 other app, and shows no menu and one alert of its own, in the run that connects. Every operation it
 calls is `x-tier: save` in the contract.
 
-    python3.11 ios/build_public.py --self-test          # the old piece and this one, case by case
+    python3.11 ios/build_public.py --self-test          # the old piece and this one, case by case: all three builds
     python3.11 ios/build_public.py <folder>             # the unsigned build, to read: it holds no credential
     python3.11 ios/build_public.py --sign <folder>      # signed for anyone, by Apple (macOS, `shortcuts sign`)
-    python3.11 ios/build_public.py --read <file>        # what an unsigned build asks on import, and holds
+    python3.11 ios/build_public.py --read <file>        # what an unsigned build asks on import, and holds; which build it is
+    … --clipboard r8.4 | urls | text                    # with <folder> or --sign: which of the three is built (r8.4 when not said)
 
 The old piece is in this folder as its builder wrote it with a placeholder where the credential went
 (OLD_PIECE; `git archive 59b5d4f3 ios contract`, then `ios/build_inplace.py --template`): the self-test
@@ -164,6 +204,23 @@ NAME = "存入 KeepEssence"
 MARK = "in-place"
 # Named by KE v2 cto (internal-qa#196 c7767817641): r8.4, which latest.json said as 804 while it was out.
 REVISION = "r8.4"
+# How the piece reads the clipboard: the build switch (`--clipboard`), and what the piece is called under
+# each. Two drafts of r8.5 stand beside r8.4 until one of them is chosen (KE v2 cto, 2026-12-17, after the
+# eighth test window; see "The clipboard, read again" at the head of this script):
+#   AS_IT_WAS   r8.4, action for action and byte for byte: Get Clipboard is handed, as it is, to the Replace
+#               Text that takes the blanks off its two ends, and everything is asked of that one text.
+#   BY_URLS     r8.5 draft (i): r8.4, and where that text holds no character, Get URLs from Input is asked
+#               for what was copied; exactly one public web address goes the way of a link that was copied.
+#   IN_A_TEXT   r8.5 draft (ii): r8.4, with a Text that holds the clipboard between Get Clipboard and that
+#               Replace Text.
+AS_IT_WAS, BY_URLS, IN_A_TEXT = "r8.4", "urls", "text"
+# r8.4's unsigned build, as it was signed (web `a5870af`): its bytes and their sha256. The build that reads the
+# clipboard AS_IT_WAS is that file, and the self-test says so.
+R84_UNSIGNED = (60163, "4e6166777d72949bbf0d3426921996b8fe54b2fc9180a1ca355db236857a7a7b")
+REVISIONS = {AS_IT_WAS: REVISION, BY_URLS: "r8.5", IN_A_TEXT: "r8.5"}
+# The actions a draft adds to r8.4 take UUIDs under a name of the draft's own (as ADDED is r8.3's and SPOKEN
+# is r8.4's), so that every action of r8.4 is in the draft under the UUID it has in r8.4.
+AGAIN = {BY_URLS: "clipboard-urls", IN_A_TEXT: "clipboard-text"}
 # The piece whose actions these are. Every action of that piece is here under the UUID it had there: the
 # ones this piece adds (ADDED) take UUIDs of their own and do not count as positions (Shortcut.added()).
 FROM_REVISION, FROM_COMMIT = "r8.0", "59b5d4f3b62e2bddc89fa030c1bd9ed8ee3ea7bd"
@@ -276,6 +333,13 @@ COMMENT = (f"KeepEssence {MARK} {REVISION}\n"
            f"不打开网页、不切 App。存入码放在 iCloud 云盘「快捷指令」文件夹里，一台设备一个文件：{FILE_STEM}（这台设备的名字）{FILE_END}。"
            "只读写这一个文件；不要改它、不要给别人。最上面那一格平时是空的。")
 
+
+def comment_of(way):
+    """The comment of the build that reads the clipboard that way: COMMENT, under that build's name. Not a
+    word of it is another (what it says of the piece holds for the two drafts as it holds for r8.4)."""
+    return COMMENT.replace(f"{MARK} {REVISION}\n", f"{MARK} {REVISIONS[way]}\n", 1)
+
+
 # The actions a piece that opens nothing and asks nothing while it runs is made of. The five at the end
 # are this piece's own: one asks for the device's name, one reads the device's file, two name a text as
 # that file and write it there, and one empties the clipboard once the save code that was on it is kept.
@@ -284,7 +348,12 @@ ALLOWED = {"comment", "gettext", "setvariable", "conditional", "repeat.count", "
            "number.random", "detect.dictionary", "getvalueforkey", "downloadurl", "notification",
            "getdevicedetails", "documentpicker.open", "setitemname", "documentpicker.save", "setclipboard",
            # r8.4, change 乙: the one alert, in the run that keeps a save code.
-           "alert"}
+           "alert",
+           # r8.5 draft (i), BY_URLS, and no other build: Get URLs from Input, once, asked for what was copied.
+           "detect.link"}
+# Whether a text holds any character at all: the old piece's question of what was copied, and the pattern
+# it asks it with (see where the builder asks it for why it is asked of a match, and of the text's start).
+ANY_CHARACTER = r"\A[\s\S]"
 # The file's name where an action is handed it: 档, and nothing beside it.
 NAMED = text(OBJ, variable("档"))
 # What the two file actions are, parameter for parameter (but for what the second is handed): as the
@@ -320,7 +389,11 @@ def secret_patterns():
     return anywhere, rf"(?s)\A(?=.{{1,{limit}}}\z)(?:.*?(?:{short}))|" + by_name["short_digits_only"]["body"]
 
 
-def build():
+def build(way=AS_IT_WAS):
+    """The piece. `way`: how it reads the clipboard (AS_IT_WAS, which is r8.4; BY_URLS or IN_A_TEXT, the two
+    drafts of r8.5). Everything else is the same in the three."""
+    if way not in REVISIONS:
+        raise ValueError(f"the clipboard is read as one of {', '.join(REVISIONS)}, not as {way!r}")
     b = Shortcut(f"{MARK}-{FROM_REVISION}")
     base = PRODUCTION
     anywhere, short = secret_patterns()
@@ -349,7 +422,7 @@ def build():
             kept = b.add("documentpicker.open", "File", **READS)
             b.set("凭", b.replace(b.val(text(OBJ, kept)), TRIM, ""))
     held = b.val(text(OBJ, variable("凭")))
-    b.add("comment", WFCommentActionText=COMMENT)
+    b.add("comment", WFCommentActionText=comment_of(way))
 
     def say(key):
         b.assign("话", SAVED[key] if key in SAVED else SAY[key])
@@ -447,7 +520,17 @@ def build():
                 not_a_link()
                 say("not-a-link")
         nothing_handed()
-        copied = b.replace(b.add("getclipboard", "Clipboard"), TRIM, "")
+        clip = b.add("getclipboard", "Clipboard")
+        whole = clip
+        if way == IN_A_TEXT:
+            # r8.5 draft (ii): a Text that holds the clipboard and nothing beside it, so that the Replace Text
+            # after it is handed a text, and not whatever was copied as it is. It is the way the piece reads
+            # the device's file (a Text of it, then its two ends trimmed) and the picture's hash. Everything
+            # after it is r8.4's: the Replace Text is r8.4's, under its UUID, handed this Text where r8.4's
+            # is handed the clipboard.
+            with b.added(AGAIN[way]):
+                whole = b.val(text(OBJ, clip))
+        copied = b.replace(whole, TRIM, "")
         with unless_a_code_to_keep(copied):
             with connected():
                 # "1": nothing was copied that this run may save. The screen is next.
@@ -467,7 +550,7 @@ def build():
                         # (iOS 27.0 simulator: with nothing copied the first build took this branch). Of the text's
                         # start only: Match Text gives every match, and one for each of an article's 20,000 characters
                         # ends in "Could not run Match Text. The operation took too long to complete." (the same simulator).
-                        with b.when(b.match(copied, r"\A[\s\S]")):
+                        with b.when(b.match(copied, ANY_CHARACTER)) as no_text:
                             # A title and its link: one address, little beside it. Only the address is sent.
                             b.assign("夹链接", "0")
                             with b.when(b.match(copied, NEAR)):
@@ -507,6 +590,28 @@ def build():
                                         b.set("文字", escaped)
                                         b.assign("种类", "text")
                                         b.assign("来源", "copied-text")
+                            if way == BY_URLS:
+                                # r8.5 draft (i): what was copied holds no character as a text (r8.4 does nothing
+                                # here, 无物 stays "1" and the screen is next). Get URLs from Input is asked for
+                                # what was copied, handed the clipboard itself and not a text of it: it is asked
+                                # for what the clipboard holds as an address, where it gave nothing as a text.
+                                # What it gives is read through a Text (a line for each address), its two ends
+                                # trimmed, and is asked the question a link that was copied alone is asked:
+                                # exactly one public web address goes that way, to the same sentence. Anything
+                                # else (nothing, two addresses, an address that is not a public web address) is
+                                # as in r8.4: 无物 stays "1". The Otherwise is the draft's own; the If it belongs
+                                # to and its End are r8.4's.
+                                with b.added(AGAIN[way]):
+                                    no_text()
+                                    found = b.replace(b.val(text(OBJ, b.add("detect.link", "URLs", WFInput=attachment(clip)))), TRIM, "")
+                                    with b.when(b.match(found, ONE_LINK)):
+                                        b.assign("无物", "0")
+                                        with b.when(b.match(found, own_pages())) as not_ours:
+                                            say("own-page")
+                                            not_ours()
+                                            b.set("链接", found)
+                                            b.assign("种类", "link")
+                                            b.assign("来源", "copied-link")
                 with b.when(variable("无物"), 4, "1"):
                     # Nothing on the screen to hand over and nothing copied that may be saved: the screen itself.
                     shot = b.add("takescreenshot", "Screenshot")
@@ -720,22 +825,45 @@ def _ifs(kinds, parameters):
     return ifs, around
 
 
+def reads_clipboard(workflow):
+    """Which of the three builds a piece is, by how it reads the clipboard, read from its actions and not
+    from what it calls itself: BY_URLS when it holds a Get URLs from Input, IN_A_TEXT when the action after
+    Get Clipboard is a Text, AS_IT_WAS else. check() holds a piece to the rules of the build it is."""
+    kinds = _kinds(workflow)
+    if "detect.link" in kinds:
+        return BY_URLS
+    clip = kinds.index("getclipboard") if "getclipboard" in kinds else -1
+    return IN_A_TEXT if clip >= 0 and kinds[clip + 1:clip + 2] == ["gettext"] else AS_IT_WAS
+
+
+# What stands in the Otherwise of the If on whether what was copied holds any character, in the build that
+# asks Get URLs from Input there (BY_URLS), kind by kind: the action itself; a Text of what it gave; its two
+# ends trimmed; is it one public web address, and the If on that (无物 "0"; is it this site's own page, and
+# the If on that: the sentence; Otherwise 链接, 种类, 来源; its End); its End.
+ASKED_AGAIN = ["detect.link", "gettext", "text.replace", "text.match", "conditional", "gettext", "setvariable", "text.match", "conditional",
+               "gettext", "setvariable", "conditional", "setvariable", "gettext", "setvariable", "gettext", "setvariable", "conditional", "conditional"]
+
+
 def check(workflow):
     """Refuse a build that holds a credential, asks anything when it is added, touches a file other than
     the device's own, or that one in another way than this script says, opens anything, sends anything
     without a credential, keeps as the save code anything that is not one by its shape, puts anything on
     the clipboard but nothing, or lets the credential, what was copied or what was handed over go anywhere
-    but where this script says. Raises ValueError with what is wrong."""
+    but where this script says. How the clipboard is read is one of the three ways this script builds
+    (reads_clipboard()), whole, and what Get URLs from Input gives goes one way. Raises ValueError with
+    what is wrong."""
     wrong = []
     origin = PRODUCTION
     actions = workflow["WFWorkflowActions"]
     kinds = _kinds(workflow)
     parameters = [a["WFWorkflowActionParameters"] for a in actions]
+    way = reads_clipboard(workflow)
     for kind in sorted(set(kinds) - ALLOWED):
         wrong.append(f"action {kind} is not one this piece may hold")
     for kind, count in (("downloadurl", 1), ("notification", 1), ("getclipboard", 1), ("takescreenshot", 1),
                         ("image.resize", 1), ("image.convert", 1), ("hash", 1), ("getdevicedetails", 1),
-                        ("documentpicker.open", 1), ("setitemname", 1), ("documentpicker.save", 1), ("setclipboard", 1), ("alert", 1)):
+                        ("documentpicker.open", 1), ("setitemname", 1), ("documentpicker.save", 1), ("setclipboard", 1), ("alert", 1),
+                        ("detect.link", 1 if way == BY_URLS else 0)):
         if kinds.count(kind) != count:
             wrong.append(f"{kind} = {kinds.count(kind)}, must be {count}")
     if kinds[-2:] != ["notification", "conditional"]:
@@ -890,10 +1018,25 @@ def check(workflow):
     # ---- What was handed over, the clipboard, the screen. One If asks whether anything was handed over.
     handed_if = one([index for index in ifs if parameters[index]["WFInput"]["Variable"]["Value"] == INPUT and parameters[index].get("WFCondition") == 100],
                     "one If must ask whether anything was handed over")
+    # The clipboard itself is handed to one action, the one right after it: the Replace Text that takes the
+    # blanks off its two ends (AS_IT_WAS), or a Text that is the clipboard and nothing beside it, which that
+    # Replace Text, right after it, is handed, and no other action (IN_A_TEXT). In the build that asks Get
+    # URLs from Input (BY_URLS) that action is handed the clipboard as well, and no other. What the Replace
+    # Text gives is "what was copied" from here on.
     clip = kinds.index("getclipboard") if "getclipboard" in kinds else -1
-    copied = uuid_of(clip + 1) if clip >= 0 and trims(clip + 1, uuid_of(clip)) and named_by(uuid_of(clip)) == [clip + 1] else None
-    if clip >= 0 and (copied is None or around[clip] != ((handed_if, "otherwise"),) or around[clip + 1] != ((handed_if, "otherwise"),)):
-        wrong.append("the clipboard must be read once, in the Otherwise of the If on what was handed over, and its two ends trimmed")
+    asks = kinds.index("detect.link") if way == BY_URLS else -1
+    between, trimmed = (clip + 1, clip + 2) if way == IN_A_TEXT else (-1, clip + 1)
+    if clip < 0 or trimmed >= len(kinds):
+        copied = None
+    elif way == IN_A_TEXT:
+        copied = uuid_of(trimmed) if _rest(parameters[between]).keys() == {"WFTextActionText"} and is_only(parameters[between]["WFTextActionText"], uuid_of(clip)) \
+            and named_by(uuid_of(clip)) == [between] and named_by(uuid_of(between)) == [trimmed] and trims(trimmed, uuid_of(between)) else None
+    else:
+        copied = uuid_of(trimmed) if trims(trimmed, uuid_of(clip)) and named_by(uuid_of(clip)) == sorted([trimmed] + [asks] * (way == BY_URLS)) else None
+    if clip >= 0 and (copied is None or any(around[index] != ((handed_if, "otherwise"),) for index in range(clip, trimmed + 1))):
+        wrong.append("the clipboard must be read once, in the Otherwise of the If on what was handed over, and its two ends trimmed"
+                     + {AS_IT_WAS: "", IN_A_TEXT: ": through one Text that holds it and nothing beside it",
+                        BY_URLS: "; beside that, only Get URLs from Input is handed it"}[way])
     # ---- The credential is named in three kinds of place only: the Match Text that asks its shape, a Text
     # that is "Bearer " and the credential, put into 权, and the Text that is the credential, a line end
     # and what was copied, of which one Match Text asks whether the two are the same code.
@@ -1073,6 +1216,38 @@ def check(workflow):
         if passed is None or [kind for kind, _ in passed] != ["gettext", "setvariable"] or passed[0][1].get("WFTextActionText") != "1" \
                 or passed[1][1].get("WFVariableName") != "像密码" or around[a_code_if] != in_otherwise + ((keep_if, "otherwise"), (second, "then")):
             wrong.append("a save code that was copied and not kept must be passed over as what looks like a password is, and nothing else")
+    # ---- Where what was copied holds no character. One Match Text asks it, of which one If asks. In r8.4
+    # and in the draft that reads the clipboard through a Text that If has no Otherwise: nothing is done, and
+    # the screen is next. In the draft that asks Get URLs from Input (BY_URLS) the Otherwise is ASKED_AGAIN
+    # and nothing else: the action is handed the clipboard itself, as it is, and nothing beside it; what it
+    # gives goes one way, a Text of it, the blanks off its two ends, and that is asked whether it is one
+    # public web address and whether it is this site's own page, and is put into 链接 where it is the first
+    # and not the second. No other action reads it. So Get URLs from Input never runs where what was copied
+    # is a text (a save code is one), never without a credential, and never in a run that was handed something.
+    if copied:
+        any_if = one(if_on_output(uuid_of(one(shape_of(copied, ANY_CHARACTER), "what was copied must be asked once whether it holds any character"))),
+                     "one If must ask whether what was copied holds any character")
+        again = part(any_if, "otherwise")
+        if way != BY_URLS:
+            if again is not None:
+                wrong.append("where what was copied holds no character, this build does nothing: that If has no Otherwise")
+        elif again is None or [kind for kind, _ in again] != ASKED_AGAIN or asks != ifs[any_if]["otherwise"] + 1:
+            wrong.append("Get URLs from Input must be asked once, where what was copied holds no character and nowhere else, and what it gives must go one way")
+        else:
+            as_text, found, one_link, link_if, ours, ours_if, kept = (asks + more for more in (1, 2, 3, 4, 7, 8, 12))
+            if _rest(parameters[asks]) != {"WFInput": attachment({"Type": "ActionOutput", "OutputUUID": uuid_of(clip), "OutputName": "Clipboard"})}:
+                wrong.append("Get URLs from Input must be handed the clipboard itself, as it is, and nothing else")
+            if named_by(uuid_of(asks)) != [as_text] or not is_only(parameters[as_text].get("WFTextActionText"), uuid_of(asks)) \
+                    or named_by(uuid_of(as_text)) != [found] or not trims(found, uuid_of(as_text)) or sorted(named_by(uuid_of(found))) != [one_link, ours, kept] \
+                    or shape_of(uuid_of(found), ONE_LINK) != [one_link] or named_by(uuid_of(one_link)) != [link_if] or if_on_output(uuid_of(one_link)) != [link_if] \
+                    or shape_of(uuid_of(found), own_pages()) != [ours] or named_by(uuid_of(ours)) != [ours_if] or if_on_output(uuid_of(ours)) != [ours_if] \
+                    or "otherwise" in ifs[link_if] or not says(part(ours_if, "then"), SAY["own-page"]) \
+                    or parameters[kept].get("WFVariableName") != "链接" or not handed_to(parameters[kept].get("WFInput"), uuid_of(found)) \
+                    or around[kept][-3:] != ((any_if, "otherwise"), (link_if, "then"), (ours_if, "otherwise")) \
+                    or [(parameters[index].get("WFVariableName"), assigned(index)) for index in (asks + 6, asks + 14, asks + 16)] \
+                    != [("无物", "0"), ("种类", "link"), ("来源", "copied-link")]:
+                wrong.append("what Get URLs from Input gives must go one way: a Text of it, the blanks off its two ends, and that is saved as the link that was copied "
+                             "only where it is one public web address and not this site's own page")
     if wrong:
         raise ValueError("; ".join(dict.fromkeys(wrong)))
     return {kind: kinds.count(kind) for kind in sorted(set(kinds))}
@@ -1144,6 +1319,11 @@ def describe(workflow):
             where = "A PLACE IS NAMED" if any(name in p for name in ("WFFile", "WFFolder")) else "no place named (the Shortcuts folder of iCloud Drive)"
             asks = "ASKS" if p.get("WFShowFilePicker") or p.get("WFAskWhereToSave") else "asks nothing"
             lines.append(f"{does} a file: {_name_in(workflow, p.get(key))}; {where}; {asks}")
+    clip = kinds.index("getclipboard") if "getclipboard" in kinds else -1
+    after = kinds[clip + 1:clip + 2]
+    lines.append("the clipboard is read: " + ("NOT AT ALL" if clip < 0 else "handed to Replace Text as it is" if after == ["text.replace"]
+                                               else "through a Text that holds it" if after == ["gettext"] else "IN ANOTHER WAY")
+                 + ("; and Get URLs from Input is asked for it" if "detect.link" in kinds else ""))
     put = [p.get("WFInput") for k, p in zip(kinds, parameters) if k == "setclipboard"]
     lines.append("puts on the clipboard: " + ("nothing, ever" if not put else ", ".join(
         "an empty text (the clipboard is emptied)" if _written_out(workflow, handed) == "" else "SOMETHING" for handed in put)))
@@ -1233,18 +1413,38 @@ class Clipboard:
     What a thing reads as that has an address and no text is NOT known: nobody has read on a phone what
     "Get Clipboard" gives for it where a text is wanted (internal-qa#196 c7797348408; window eight, where a
     link that was copied in Safari's share sheet took the screen, is why it is asked). So the stand-in is
-    told, and the cases are run each way:
+    told, and the cases are run each way. Three things it is told, one for each way the three builds of
+    this script ask the clipboard:
         handed   True: where an action is handed the clipboard as it is (the Replace Text that takes the
-                 blanks off its two ends), such a thing reads as its address. False: as nothing."""
+                 blanks off its two ends: r8.4), such a thing reads as its address. False: as nothing.
+        held     the same, where a Text action holds the clipboard (the draft IN_A_TEXT).
+        asked    True: Get URLs from Input, handed the clipboard itself, is given such a thing's address
+                 (the draft BY_URLS). False: it is given nothing for it.
+    Get URLs from Input is given the address of every thing that has one beside its text as well, and the
+    addresses that stand in a thing's text (http:// or https:// to the next blank: a stand-in, as in
+    ios/build_web.py); what it gives is read as a text with a line for each address."""
 
-    def __init__(self, *things, handed=True):
-        self.things, self.handed = things, handed
+    def __init__(self, *things, handed=True, held=True, asked=True):
+        self.things, self.handed, self.held, self.asked = things, handed, held, asked
 
-    def text(self):
-        """The clipboard as a text; None when nothing on it reads as text."""
+    def text(self, held=False):
+        """The clipboard as a text, where a Text holds it (`held`) or where an action is handed it as it is;
+        None when nothing on it reads as text there."""
+        as_its_address = self.held if held else self.handed
         lines = [thing.get("text", thing.get("rich", thing.get("url"))) for thing in self.things
-                 if "text" in thing or "rich" in thing or ("url" in thing and self.handed)]
+                 if "text" in thing or "rich" in thing or ("url" in thing and as_its_address)]
         return "\n".join(lines) if lines else None
+
+    def urls(self):
+        """What Get URLs from Input gives when it is handed the clipboard itself; None when it finds no address."""
+        found = []
+        for thing in self.things:
+            words = thing.get("text", thing.get("rich"))
+            if "url" in thing:
+                found += [thing["url"]] if words is not None or self.asked else []
+            elif words is not None:
+                found += re.findall(r"https?://\S+", words)
+        return "\n".join(found) if found else None
 
 
 def run(workflow, core, handed="", clipboard="", screen=None, phone=None):
@@ -1268,7 +1468,8 @@ def run(workflow, core, handed="", clipboard="", screen=None, phone=None):
             return variables.get(ref["VariableName"])
         return outputs.get(ref["OutputUUID"])
 
-    def value(parameter):
+    def value(parameter, held=False):
+        """What a parameter is. `held`: it is what a Text action holds (the clipboard may read otherwise there)."""
         if isinstance(parameter, str):
             return parameter
         if parameter.get("WFSerializationType") == "WFTextTokenAttachment":
@@ -1284,7 +1485,7 @@ def run(workflow, core, handed="", clipboard="", screen=None, phone=None):
             if isinstance(piece, Picture):
                 raise AssertionError("a picture is written into a text")
             if isinstance(piece, Clipboard):
-                piece = piece.text()
+                piece = piece.text(held)
             out += (piece or "") + part
         return out
 
@@ -1332,7 +1533,7 @@ def run(workflow, core, handed="", clipboard="", screen=None, phone=None):
         elif kind == "comment":
             pass
         elif kind == "gettext":
-            outputs[uid] = value(p["WFTextActionText"])
+            outputs[uid] = value(p["WFTextActionText"], held=True)
         elif kind == "setvariable":
             variables[p["WFVariableName"]] = value(p["WFInput"])
         elif kind == "text.match":
@@ -1348,6 +1549,12 @@ def run(workflow, core, handed="", clipboard="", screen=None, phone=None):
             touched.append("clipboard")
             # Nothing copied: the action gives nothing. Things copied: the things, whatever they read as.
             outputs[uid] = (clipboard if clipboard.things else None) if isinstance(clipboard, Clipboard) else clipboard or None
+        elif kind == "detect.link":
+            # Handed the clipboard itself (check() lets it be handed nothing else). A clipboard that is one
+            # text: the addresses that stand in it. Nothing copied, or no address: the action gives nothing.
+            source = value(p["WFInput"])
+            phone.urls += 1
+            outputs[uid] = source.urls() if isinstance(source, Clipboard) else "\n".join(re.findall(r"https?://\S+", source or "")) or None
         elif kind == "takescreenshot":
             touched.append("screen")
             outputs[uid] = screen
@@ -1423,12 +1630,12 @@ class Phone:
     `stopped` is then that action. `takes`: whether a file that is written is taken; when not, the action
     that writes gives nothing back. `folder`: the folder itself, not a copy of it, for two devices of one
     Apple account, which have the one folder between them. What the piece read (`asked`: under which
-    names) and wrote, what it put on the clipboard (`copied`), and what it said in an alert (`alerts`: what
-    stood above it, and the sentence), is counted here."""
+    names) and wrote, what it put on the clipboard (`copied`), what it said in an alert (`alerts`: what
+    stood above it, and the sentence), and how often it asked Get URLs from Input (`urls`), is counted here."""
 
     def __init__(self, files=None, drive=True, takes=True, name=THIS, folder=None):
         self.files, self.drive, self.takes, self.name = (folder if folder is not None else dict(files or {})), drive, takes, name
-        self.read, self.asked, self.written, self.copied, self.stopped, self.alerts = 0, [], [], [], None, []
+        self.read, self.asked, self.written, self.copied, self.stopped, self.alerts, self.urls = 0, [], [], [], None, [], 0
 
 
 def boxed_with(workflow, pasted):
@@ -1483,6 +1690,17 @@ OWN = {
     # … and after it: its End.
     "the notification's If ends": [("conditional", 2)],
 }
+# And the actions a draft of r8.5 adds to those, in one place each.
+OWN_AGAIN = {
+    AS_IT_WAS: {},
+    # In front of the End of the If on whether what was copied holds any character: its Otherwise, and what
+    # stands in it (ASKED_AGAIN, which ends with the two Ends of its own Ifs).
+    BY_URLS: {"no text copied, Get URLs asked": [("conditional", 1), ("detect.link", None), ("gettext", None), ("text.replace", None), ("text.match", None),
+                                               ("conditional", 0), *_SET, ("text.match", None), ("conditional", 0), *_SET, ("conditional", 1), ("setvariable", None),
+                                               *_SET, *_SET, ("conditional", 2), ("conditional", 2)]},
+    # Between Get Clipboard and the Replace Text that trims it: the Text that holds the clipboard.
+    IN_A_TEXT: {"the clipboard held in a Text": [("gettext", None)]},
+}
 
 
 def differences(old, new):
@@ -1495,6 +1713,10 @@ def differences(old, new):
       - the sentence for a credential that no longer works (WAS → SAY), in the Texts that hold it;
       - the actions of this piece's own (OWN), in eight places among the old piece's.
     (r8.4, change 乙: ten places. The two more are around the old piece's last action.)
+    (The two drafts of r8.5, by how `new` reads the clipboard, reads_clipboard(): one place more each,
+    OWN_AGAIN, and the comment says r8.5. In the draft that reads the clipboard through a Text, the old
+    piece's Replace Text that trims the clipboard is handed that Text, the action in front of it, where it
+    was handed the clipboard: the one old action, beside the three above, that is not as it was.)
     Every other action is the old piece's, in the old order, under the UUID it had."""
     found = []
     old_actions, new_actions = old["WFWorkflowActions"], new["WFWorkflowActions"]
@@ -1504,6 +1726,11 @@ def differences(old, new):
     if len(kept) != len(old_actions):
         found.append(f"{len(old_actions)} actions in the old piece, {len(kept)} of them in the new one")
     resaid = {WAS[key]: SAY[key] for key in WAS}
+    way = reads_clipboard(new)
+    old_kinds = _kinds(old)
+    # Where the old piece trims the clipboard, and what it is handed there: the clipboard.
+    trim = old_kinds.index("getclipboard") + 1 if "getclipboard" in old_kinds else -1
+    clipboard = text(OBJ, {"Type": "ActionOutput", "OutputUUID": uuid(old_actions[trim - 1]), "OutputName": "Clipboard"}) if trim > 0 else None
     for index, (was, now) in enumerate(zip(old_actions, kept)):
         if was == now:
             continue
@@ -1512,8 +1739,14 @@ def differences(old, new):
                 and {**before, "WFTextActionText": text(OBJ, variable("凭"))} == after and before["WFTextActionText"] == OLD_PLACEHOLDER:
             continue
         if was["WFWorkflowActionIdentifier"] == now["WFWorkflowActionIdentifier"] == "is.workflow.actions.comment" \
-                and before["WFCommentActionText"].startswith(f"KeepEssence {MARK} {FROM_REVISION}\n") and {**before, "WFCommentActionText": COMMENT} == after:
+                and before["WFCommentActionText"].startswith(f"KeepEssence {MARK} {FROM_REVISION}\n") and {**before, "WFCommentActionText": comment_of(way)} == after:
             continue
+        if way == IN_A_TEXT and index == trim and was["WFWorkflowActionIdentifier"] == now["WFWorkflowActionIdentifier"] and before.get("WFInput") == clipboard:
+            # Handed the action that stands right in front of it in the new piece, which is not the old piece's
+            # (that it is a Text, and where it stands, is asked below; what it holds, by check()).
+            ahead = new_actions[new_actions.index(now) - 1]
+            if uuid(ahead) not in theirs and {**before, "WFInput": text(OBJ, {"Type": "ActionOutput", "OutputUUID": uuid(ahead), "OutputName": "Text"})} == after:
+                continue
         if was["WFWorkflowActionIdentifier"] == now["WFWorkflowActionIdentifier"] == "is.workflow.actions.gettext" \
                 and before.get("WFTextActionText") in list(resaid) and {**before, "WFTextActionText": resaid[before["WFTextActionText"]]} == after:
             continue
@@ -1542,11 +1775,17 @@ def differences(old, new):
                   "handed over, not connected": ifs[handed]["otherwise"], "a save code copied": kinds.index("getclipboard") + 2,
                   "a save code passed over": secret + 1, "the rest looked at": looked + 1, "nothing handed over, not connected": ifs[handed]["end"],
                   "not said in the alert": kinds.index("notification"), "the notification's If ends": kinds.index("notification") + 1}
+        # The drafts' one place more: the old piece's If on whether what was copied holds any character is
+        # the one right after the Match Text that asks it; its End. And the old piece's Replace Text that
+        # trims the clipboard.
+        any_if = next(index for index in range(len(kinds)) if parameters[index].get("WFMatchTextPattern") == ANY_CHARACTER) + 1
+        places.update({"no text copied, Get URLs asked": ifs[any_if]["end"], "the clipboard held in a Text": kinds.index("getclipboard") + 1})
         if kinds.index("notification") != len(kinds) - 1:
             raise ValueError("the old piece's last action is not its notification")
     except (KeyError, StopIteration, ValueError):
         return found + ["the old piece is not built as this script reads it"]
-    must = sorted((before, shape) for name, before in places.items() for shape in [OWN[name]])
+    own = {**OWN, **OWN_AGAIN[way]}
+    must = sorted((places[name], shape) for name, shape in own.items())
     stand, before = {}, 0
     for action in new_actions:
         if uuid(action) in theirs:
@@ -1560,9 +1799,12 @@ def differences(old, new):
     return found
 
 
-def self_test():
+def self_test(way=AS_IT_WAS):
+    """Everything below, of the build that reads the clipboard that way: each of the three builds is held
+    against the old piece, run through every case and spoiled in every way, on its own. One line per
+    case; returns how many failed."""
     origin, credential = PRODUCTION, "kd_" + "f" * 40
-    piece = build()
+    piece = build(way)
     counts = check(piece)
     failed = 0
 
@@ -1581,7 +1823,10 @@ def self_test():
     line(not found, f"the {len(template['WFWorkflowActions'])} actions of the old piece ({FROM_REVISION}, {FROM_COMMIT[:8]}) are in this one, each as it was "
          "under its own UUID, but for its first action's text, the comment and the sentence for a credential that no longer works; "
          "its settings are the old piece's but for what is on the screen, which this one does not receive; "
-         f"{len(piece['WFWorkflowActions']) - len(template['WFWorkflowActions'])} actions are this piece's own, in {len(OWN)} places", found)
+         f"{len(piece['WFWorkflowActions']) - len(template['WFWorkflowActions'])} actions are this piece's own, in {len(OWN) + len(OWN_AGAIN[way])} places", found)
+    line(reads_clipboard(piece) == way and piece["WFWorkflowActions"][_kinds(piece).index("comment")]["WFWorkflowActionParameters"]["WFCommentActionText"]
+         .startswith(f"KeepEssence {MARK} {REVISIONS[way]}\n"),
+         f"it is the build that reads the clipboard as `{way}`, by its actions, and its comment calls it {REVISIONS[way]}")
     old = copy.deepcopy(template)
     old["WFWorkflowActions"][0]["WFWorkflowActionParameters"]["WFTextActionText"] = credential
 
@@ -1748,6 +1993,10 @@ def self_test():
         # No alert: the sentence is said in the notification, as the old piece says it.
         if there.alerts:
             problems.append(f"showed an alert: {there.alerts}")
+        # Get URLs from Input: asked by one build only, once, and only where nothing was handed over and
+        # what was copied holds no character.
+        if there.urls != (way == BY_URLS and not handed and not clipboard.strip()):
+            problems.append(f"asked Get URLs from Input {there.urls} time(s)")
         # And both against what the old self-test asked of the old piece.
         if said != [sentence]:
             problems.append(f"said {said}, not [{sentence!r}]")
@@ -2028,6 +2277,8 @@ def self_test():
               "the first action, a Text (the box): empty (0 characters)",
               r"reads a file: 'KeepEssence-save-code-‹Device Name; [^\p{L}\p{N}._-] as '_'›.txt'; no place named (the Shortcuts folder of iCloud Drive); asks nothing",
               r"writes a file: 'KeepEssence-save-code-‹Device Name; [^\p{L}\p{N}._-] as '_'›.txt'; no place named (the Shortcuts folder of iCloud Drive); asks nothing",
+              "the clipboard is read: " + {AS_IT_WAS: "handed to Replace Text as it is", IN_A_TEXT: "through a Text that holds it",
+                                           BY_URLS: "handed to Replace Text as it is; and Get URLs from Input is asked for it"}[way],
               "puts on the clipboard: an empty text (the clipboard is emptied)",
               f"alerts of its own: {NAME!r}, one button",
               "texts in the file that are a credential by their shape: 0"]
@@ -2036,7 +2287,7 @@ def self_test():
 
     # ---- 7. The checks themselves: each of these builds must be refused.
     def spoiled(change):
-        other = build()
+        other = build(way)
         change(other)
         return other
 
@@ -2083,6 +2334,82 @@ def self_test():
                 and action["WFWorkflowActionParameters"]["WFControlFlowMode"] == 0
                 and action["WFWorkflowActionParameters"]["WFInput"]["Variable"]["Value"] == variable(name)][nth]
 
+    def trim_of(w):
+        """Where the Replace Text that trims the clipboard stands: after Get Clipboard, or after the Text that holds it."""
+        return at(w, "getclipboard") + (2 if way == IN_A_TEXT else 1)
+
+    def any_if_of(w):
+        """Where the If on whether what was copied holds any character stands: right after the Match Text that asks it."""
+        return where(w, lambda p: p.get("WFMatchTextPattern") == ANY_CHARACTER) + 1
+
+    def own_action(kind, **parameters):
+        return {"WFWorkflowActionIdentifier": f"is.workflow.actions.{kind}", "WFWorkflowActionParameters": {"UUID": "X", **parameters}}
+
+    def clipboard_of(w):
+        return output(w, at(w, "getclipboard"), "Clipboard")
+
+    # How the clipboard is read: what each of the three builds must not be. `asks`: where Get URLs from Input
+    # stands in the draft that holds it; what follows it is ASKED_AGAIN, counted from there.
+    once_more, one_way = "Get URLs from Input must be asked once", "what Get URLs from Input gives must go one way"
+    read_once = "the clipboard must be read once"
+    asks = _kinds(piece).index("detect.link") if way == BY_URLS else -1
+    drafts_refused = {
+        AS_IT_WAS: [
+            ("Get URLs from Input asked for the clipboard, in a build that is not that draft",
+             lambda w: actions_of(w).insert(trim_of(w) + 1, own_action("detect.link", WFInput=attachment(clipboard_of(w)))), once_more),
+            ("an Otherwise where what was copied holds no character, in a build that is not that draft",
+             lambda w: actions_of(w).insert(_ifs(_kinds(w), [a["WFWorkflowActionParameters"] for a in actions_of(w)])[0][any_if_of(w)]["end"], own_action(
+                 "conditional", GroupingIdentifier=parameters_of(w, any_if_of(w))["GroupingIdentifier"], WFControlFlowMode=1)), "that If has no Otherwise"),
+            ("the clipboard handed to one more action", lambda w: actions_of(w).insert(note + 1, own_action("gettext", WFTextActionText=text(OBJ, clipboard_of(w)))), read_once),
+        ],
+        BY_URLS: [
+            ("Get URLs from Input handed a text of the clipboard, not the clipboard as it is",
+             lambda w: parameters_of(w, asks).__setitem__("WFInput", text(OBJ, clipboard_of(w))), "must be handed the clipboard itself"),
+            ("Get URLs from Input handed what was copied with its two ends trimmed, not the clipboard",
+             lambda w: parameters_of(w, asks).__setitem__("WFInput", attachment(output(w, trim_of(w), "Updated Text"))), read_once),
+            ("Get URLs from Input handed the clipboard and a setting more", lambda w: parameters_of(w, asks).__setitem__("WFShowFilePicker", True),
+             "must be handed the clipboard itself"),
+            ("Get URLs from Input asked in every run that was handed nothing", lambda w: move(w, asks, trim_of(w) + 1), once_more),
+            ("Get URLs from Input asked where what was copied is a text as well", lambda w: move(w, asks, any_if_of(w) + 1), once_more),
+            ("a second Get URLs from Input", lambda w: actions_of(w).insert(asks, copy.deepcopy(actions_of(w)[asks])), "detect.link = 2"),
+            ("no Get URLs from Input, the Otherwise left as it is", lambda w: actions_of(w).pop(asks), "that If has no Otherwise"),
+            ("what Get URLs from Input gave is saved whatever it is", lambda w: unwrap(w, asks + 4), once_more),
+            ("what Get URLs from Input gave is saved though it is this site's own page", lambda w: unwrap(w, asks + 8), once_more),
+            ("what Get URLs from Input gave is asked for any address, not for one public web address",
+             lambda w: parameters_of(w, asks + 3).__setitem__("WFMatchTextPattern", r"\Ahttps?://"), one_way),
+            ("what Get URLs from Input gave is not asked whether it is this site's own page",
+             lambda w: parameters_of(w, asks + 7).__setitem__("WFMatchTextPattern", r"\Ahttps?://example\.com/"), one_way),
+            ("what Get URLs from Input gave is saved as it is, its two ends not trimmed",
+             lambda w: parameters_of(w, asks + 12).__setitem__("WFInput", attachment(output(w, asks + 1, "Text"))), one_way),
+            ("what Get URLs from Input gave is handed to Replace Text as it is, with no Text of it",
+             lambda w: parameters_of(w, asks + 2).__setitem__("WFInput", text(OBJ, output(w, asks, "URLs"))), one_way),
+            ("what Get URLs from Input gave is read by one more action",
+             lambda w: actions_of(w).insert(note + 1, own_action("gettext", WFTextActionText=text(OBJ, output(w, asks + 2, "Updated Text")))), one_way),
+            ("the address Get URLs from Input gave is saved as a text", lambda w: parameters_of(w, asks + 13).__setitem__("WFTextActionText", "text"), one_way),
+            ("the address Get URLs from Input gave is said to be the page that was handed over",
+             lambda w: parameters_of(w, asks + 15).__setitem__("WFTextActionText", "page"), one_way),
+            ("another sentence where Get URLs from Input gave this site's own page",
+             lambda w: parameters_of(w, asks + 9).__setitem__("WFTextActionText", SAY["not-a-link"]), one_way),
+            ("the screen is taken though Get URLs from Input gave a link", lambda w: [actions_of(w).pop(asks + 5) for _ in range(2)], once_more),
+            ("a Text that holds the clipboard as well, between Get Clipboard and the Replace Text",
+             lambda w: actions_of(w).insert(at(w, "getclipboard") + 1, own_action("gettext", WFTextActionText=text(OBJ, clipboard_of(w)))), read_once),
+        ],
+        IN_A_TEXT: [
+            ("the Text that holds the clipboard holds something beside it",
+             lambda w: parameters_of(w, at(w, "getclipboard") + 1).__setitem__("WFTextActionText", text("链接：" + OBJ, clipboard_of(w))), read_once),
+            ("the Text between holds a text that is written out, not the clipboard",
+             lambda w: parameters_of(w, at(w, "getclipboard") + 1).__setitem__("WFTextActionText", "https://example.com/"), read_once),
+            ("the Replace Text is handed the clipboard as it is, the Text left unread",
+             lambda w: parameters_of(w, trim_of(w)).__setitem__("WFInput", text(OBJ, clipboard_of(w))), read_once),
+            ("the Text that holds the clipboard is read by one more action",
+             lambda w: actions_of(w).insert(note + 1, own_action("gettext", WFTextActionText=text(OBJ, output(w, at(w, "getclipboard") + 1, "Text")))), read_once),
+            ("the clipboard handed to one more action", lambda w: actions_of(w).insert(note + 1, own_action("gettext", WFTextActionText=text(OBJ, clipboard_of(w)))), read_once),
+            ("Get Clipboard and the Text that holds the clipboard stand in front of the If on what was handed over",
+             lambda w: (lambda clip: [move(w, clip, note + 1), move(w, clip + 1, note + 2)])(at(w, "getclipboard")), read_once),
+            ("Get URLs from Input asked for the clipboard as well",
+             lambda w: actions_of(w).insert(trim_of(w) + 1, own_action("detect.link", WFInput=attachment(clipboard_of(w)))), read_once),
+        ],
+    }[way]
     note = _kinds(piece).index("comment")
     box_way = "what is in the box must go one way"
     file_way = "what the file holds must go one way"
@@ -2149,7 +2476,7 @@ def self_test():
         ("the clipboard written to the file whatever it is", lambda w: unwrap(w, if_on(w, "新")), "one If must ask whether what was copied is a save code to keep"),
         ("what was copied kept as a save code whatever its shape",
          lambda w: parameters_of(w, where(w, lambda p: p.get("WFMatchTextPattern") == CREDENTIAL_WHOLE and "text" in p
-                                          and p["text"]["Value"]["attachmentsByRange"]["{0, 1}"].get("OutputUUID") == parameters_of(w, at(w, "getclipboard") + 1)["UUID"])
+                                          and p["text"]["Value"]["attachmentsByRange"]["{0, 1}"].get("OutputUUID") == parameters_of(w, trim_of(w))["UUID"])
                                  ).__setitem__("WFMatchTextPattern", r"\A\S+\z"), "asked for a save code's shape once"),
         ("the file written under another name", lambda w: parameters_of(w, at(w, "setitemname")).__setitem__("WFName", "other.txt"), "what is written must be"),
         ("the file written under a name that is written out, the same on every device",
@@ -2204,7 +2531,7 @@ def self_test():
         ("说 is \"1\" in every run that was handed nothing", lambda w: [move(w, at(w, "alert") + 1, if_on(w, "新")) for _ in range(2)], "the file must be written only where"),
         ("the sentence put on the clipboard as well", lambda w: parameters_of(w, at(w, "setclipboard") - 1).__setitem__("WFTextActionText", text(OBJ, variable("话"))),
          "the clipboard must be emptied"),
-    ]:
+    ] + drafts_refused:
         try:
             check(spoiled(change))
         except ValueError as problem:
@@ -2226,18 +2553,40 @@ def self_test():
         ("the icon changed", lambda w: w["WFWorkflowIcon"].__setitem__("WFWorkflowIconGlyphNumber", 1)),
         ("offered somewhere else beside the share sheet", lambda w: w.__setitem__("WFWorkflowTypes", RECEIVES + ["Watch"])),
         ("offered for nothing", lambda w: w.__setitem__("WFWorkflowTypes", [])),
-    ]:
+        ("the comment calls it by the other name", lambda w: parameters_of(w, note).__setitem__("WFCommentActionText", comment_of(BY_URLS if way == AS_IT_WAS else AS_IT_WAS))),
+    ] + {
+        AS_IT_WAS: [],
+        BY_URLS: [("what the draft adds, in another place", lambda w: [move(w, asks - 1, trim_of(w) + 1) for _ in range(len(ASKED_AGAIN) + 1)]),
+                  ("what the draft adds, one action short", lambda w: [actions_of(w).pop(asks + 13) for _ in range(2)])],
+        IN_A_TEXT: [("the Text that holds the clipboard, in another place", lambda w: move(w, at(w, "getclipboard") + 1, note + 1)),
+                    ("the old Replace Text handed something else than the Text in front of it",
+                     lambda w: parameters_of(w, trim_of(w)).__setitem__("WFInput", text(OBJ, output(w, 0, "Text"))))],
+    }[way]:
         line(bool(differences(template, spoiled(change))), "found, as not the old piece: " + label)
 
     # ---- 8. The clipboard as a phone holds it: several things, each of one kind or of several (Clipboard).
     # The cases of 2 say the clipboard as one text, which is one thing of one kind; none of them is an
-    # address that is not a text, a picture or a file. Each case here is run through the old piece and this
-    # one, as there, on a phone that reads an address that has no text beside it as its text, and on a phone
-    # that reads it as nothing. Which of the two an iPhone is, nobody has read. The second is what window
-    # eight of internal-qa#196 looked like (12 Pro, iOS 27.0: a link copied in Safari's share sheet, then the
-    # piece run in the Shortcuts app; it took the screen, c7796649168), and the first case is that one.
+    # address that is not a text, a picture or a file. What "Get Clipboard" gives for a thing that has an
+    # address and no text, nobody has read on a phone, so each case here is run on four phones (READ): one
+    # that reads such a thing as its text wherever a text is wanted; one that reads it as nothing, and gives
+    # its address to Get URLs from Input; one that reads it as nothing where an action is handed the
+    # clipboard as it is, and as its text where a Text holds the clipboard; one that gives nothing for it
+    # at all. r8.4 on the last three is what window eight of internal-qa#196 looked like (12 Pro, iOS 27.0:
+    # a link copied in Safari's share sheet, then the piece run in the Shortcuts app; it took the screen,
+    # c7796649168), and the first case is that address.
+    # Each of the three builds asks the clipboard its own way, so a case goes one of three ways on a phone:
+    # the thing reads as its text where this build asks for a text ("text"); it does not, and this build
+    # asks Get URLs from Input and is given its address ("urls"); neither ("nothing").
     visited, headline = "https://example.com/?keqa196w8=20261217-1659-first", "Example Domain"
     photo = Picture(b"\x89PNG a picture that was copied")
+    READ = [("as its text", dict(handed=True, held=True, asked=True)),
+            ("as nothing, its address given to Get URLs", dict(handed=False, held=False, asked=True)),
+            ("as nothing where handed over as it is, as its text in a Text", dict(handed=False, held=True, asked=False)),
+            ("as nothing at all", dict(handed=False, held=False, asked=False))]
+
+    def goes(build_way, reads):
+        """Which of the three ways a thing that has an address and no text goes, in that build on that phone."""
+        return "text" if reads["held" if build_way == IN_A_TEXT else "handed"] else "urls" if build_way == BY_URLS and reads["asked"] else "nothing"
 
     def the_link(url):
         return "the link", SAVED["copied-link"], ["clipboard"], [{"kind": "link", "url": url}]
@@ -2248,56 +2597,110 @@ def self_test():
     THE_SCREEN = ("the screen", SAVED["screen"], ["clipboard", "screen"], [SCREEN])
     PASSED_OVER = ("passed over as a code, the screen", PASSED, ["clipboard", "screen"], [SCREEN])
     OUR_OWN = ("this site's own page, not saved", SAY["own-page"], ["clipboard"], None)
-    # name, the things → where such an address reads as its text; where it reads as nothing.
+    home, both, place = "http://192.168.1.1/admin", f"{visited}\nhttps://example.org/b", "file:///private/var/mobile/Library/报告.pdf"
+    # name, the things → what is done where such a thing goes as "text", as "urls", as "nothing".
     copied_things = [
-        ("an address and no text beside it (window eight's, as it is read here)", [{"url": visited}], the_link(visited), THE_SCREEN),
-        ("an address that is plain text as well, one thing (as Safari's address bar copies it)", [{"url": visited, "text": visited}], the_link(visited), the_link(visited)),
-        ("an address, and the page's title as a second thing", [{"url": visited}, {"text": headline}], the_link(visited), the_text(headline)),
-        ("an address, and the same address as text as a second thing", [{"url": visited}, {"text": visited}], the_text(f"{visited}\n{visited}"), the_link(visited)),
-        ("plain text that is an address", [{"text": visited}], the_link(visited), the_link(visited)),
-        ("plain text, a title and an address in it", [{"text": f"{headline} {visited}"}], the_link(visited), the_link(visited)),
-        ("rich text", [{"rich": "一段带格式的字"}], the_text("一段带格式的字"), the_text("一段带格式的字")),
-        ("a picture", [{"image": photo}], THE_SCREEN, THE_SCREEN),
-        ("a picture that carries the address it was copied from", [{"image": photo, "url": visited}], the_link(visited), THE_SCREEN),
-        ("a file", [{"file": "报告.pdf"}], THE_SCREEN, THE_SCREEN),
-        ("a file that carries an address", [{"file": "报告.webloc", "url": visited}], the_link(visited), THE_SCREEN),
-        ("this site's own page, an address and no text beside it", [{"url": "https://keepessence.app/today"}], OUR_OWN, THE_SCREEN),
-        ("an address and no text beside it, and six digits as a second thing", [{"url": visited}, {"text": "482913"}], the_link(visited), PASSED_OVER),
-        ("two addresses and no text beside them", [{"url": visited}, {"url": "https://example.org/b"}], the_text(f"{visited}\nhttps://example.org/b"), THE_SCREEN),
-        ("nothing", [], THE_SCREEN, THE_SCREEN),
+        ("an address and no text beside it (window eight's, as it is read here)", [{"url": visited}], the_link(visited), the_link(visited), THE_SCREEN),
+        ("an address that is plain text as well, one thing (as Safari's address bar copies it)", [{"url": visited, "text": visited}], *[the_link(visited)] * 3),
+        ("an address, and the page's title as a second thing", [{"url": visited}, {"text": headline}], the_link(visited), the_text(headline), the_text(headline)),
+        ("an address, and the same address as text as a second thing", [{"url": visited}, {"text": visited}],
+         the_text(f"{visited}\n{visited}"), the_link(visited), the_link(visited)),
+        ("plain text that is an address", [{"text": visited}], *[the_link(visited)] * 3),
+        ("plain text, a title and an address in it", [{"text": f"{headline} {visited}"}], *[the_link(visited)] * 3),
+        ("rich text", [{"rich": "一段带格式的字"}], *[the_text("一段带格式的字")] * 3),
+        ("a picture", [{"image": photo}], *[THE_SCREEN] * 3),
+        ("a picture that carries the address it was copied from", [{"image": photo, "url": visited}], the_link(visited), the_link(visited), THE_SCREEN),
+        ("a file", [{"file": "报告.pdf"}], *[THE_SCREEN] * 3),
+        ("a file that carries a web address", [{"file": "报告.webloc", "url": visited}], the_link(visited), the_link(visited), THE_SCREEN),
+        ("a file that carries its place on the phone as an address", [{"file": "报告.pdf", "url": place}], the_text(place), THE_SCREEN, THE_SCREEN),
+        ("this site's own page, an address and no text beside it", [{"url": "https://keepessence.app/today"}], OUR_OWN, OUR_OWN, THE_SCREEN),
+        ("an address on a home network and no text beside it", [{"url": home}], the_text(home), THE_SCREEN, THE_SCREEN),
+        ("an address and no text beside it, and six digits as a second thing", [{"url": visited}, {"text": "482913"}], the_link(visited), PASSED_OVER, PASSED_OVER),
+        ("two addresses and no text beside them", [{"url": visited}, {"url": "https://example.org/b"}], the_text(both), THE_SCREEN, THE_SCREEN),
+        ("nothing", [], *[THE_SCREEN] * 3),
     ]
-    for name, things, as_its_text, as_nothing in copied_things:
-        problems = []
-        for handed_so, (_, sentence, touch, saved) in ((True, as_its_text), (False, as_nothing)):
-            held_so = f"such an address read as {'its text' if handed_so else 'nothing'}"
-            was, said_before, touched_before, _ = once(old, "", Clipboard(*things, handed=handed_so), "ok", small)
+    # The build each run is held against, down to every header of every request, wherever the case goes
+    # there as it goes here: for r8.4 the old piece (as in 2); for a draft r8.4, on a phone of its own.
+    r84 = old if way == AS_IT_WAS else build(AS_IT_WAS)
+    for name, things, *by_way in copied_things:
+        does = dict(zip(("text", "urls", "nothing"), by_way))
+        problems, summary = [], []
+        for label, reads in READ:
+            here, there_ = goes(way, reads), goes(AS_IT_WAS, reads)
+            _, sentence, touch, saved = does[here]
+            summary.append(f"{does[here][0]} where it reads {label}")
+            was, said_before, touched_before, _ = once(r84, "", Clipboard(*things, **reads), "ok", small, None if way == AS_IT_WAS else phone())
             there = phone()
-            core, said, touched, _ = once(piece, "", Clipboard(*things, handed=handed_so), "ok", small, there)
-            if (said, touched, core.requests, core.saved) != (said_before, touched_before, was.requests, was.saved):
-                problems.append(f"{held_so}: not as the old piece, which said {said_before}, touched {touched_before}, sent {len(was.requests)}; "
-                                f"this one said {said}, touched {touched}, sent {len(core.requests)}")
+            core, said, touched, _ = once(piece, "", Clipboard(*things, **reads), "ok", small, there)
+            if does[here] == does[there_] and (said, touched, core.requests, core.saved) != (said_before, touched_before, was.requests, was.saved):
+                problems.append(f"{label}: not as {'the old piece' if way == AS_IT_WAS else 'r8.4'}, which said {said_before}, touched {touched_before}, "
+                                f"sent {len(was.requests)}; this one said {said}, touched {touched}, sent {len(core.requests)}")
             # `saved` None: nothing is sent at all. Else: exactly these, each by the keys written here.
             kept = [{key: item.get(key) for key in want} for item, want in zip(core.saved, saved or [])]
             if (said, touched) != ([sentence], touch) or (core.requests if saved is None else kept != saved or len(core.saved) != len(saved)):
-                problems.append(f"{held_so}: said {said}, touched {touched}, saved {core.saved}")
+                problems.append(f"{label}: said {said}, touched {touched}, saved {core.saved}")
             if (there.asked, there.written, there.copied, there.stopped, there.alerts) != ([ITS_FILE], [], [], None, []):
-                problems.append(f"{held_so}: read {there.asked}, wrote {len(there.written)} time(s), put {there.copied} on the clipboard, alerts {there.alerts}")
+                problems.append(f"{label}: read {there.asked}, wrote {len(there.written)} time(s), put {there.copied} on the clipboard, alerts {there.alerts}")
+            # Get URLs from Input is asked by one build only, once, and only where nothing that was copied reads as text.
+            if there.urls != (way == BY_URLS and not (Clipboard(*things, **reads).text() or "").strip()):
+                problems.append(f"{label}: asked Get URLs from Input {there.urls} time(s)")
             # What is on the clipboard and is not saved goes nowhere: not the title, not the six digits, not a second address.
             sent = "".join(request["url"] + (request["body"] if isinstance(request["body"], str) else "") for request in core.requests)
             in_what_was_saved = "".join(str(item.get("url", "")) + str(item.get("text", "")) for item in core.saved)
             if any(words in sent for thing in things for words in thing.values() if isinstance(words, str) and words not in in_what_was_saved):
-                problems.append(f"{held_so}: something that was copied and not saved was sent")
-        line(not problems, f"old and new, copied: {name}: {as_its_text[0]} where an address that has no text beside it reads as its text; "
-             f"{as_nothing[0]} where it reads as nothing", problems)
+                problems.append(f"{label}: something that was copied and not saved was sent")
+        line(not problems, f"copied: {name}. An address that has no text beside it: " + "; ".join(summary), problems)
     # Without a credential nothing of it is looked at, however the phone reads it.
     problems = []
-    for name, things, _, _ in copied_things:
-        for handed_so in (True, False):
+    for name, things, *_ in copied_things:
+        for label, reads in READ:
             there = phone(None)
-            core, said, touched, looked = once(piece, "", Clipboard(*things, handed=handed_so), "ok", small, there)
-            if said != [SAY["not-connected"]] or touched != ["clipboard"] or looked or core.requests or there.written or there.copied or there.alerts:
-                problems.append(f"{name}: said {said}, touched {touched}, sent {len(core.requests)}")
-    line(not problems, f"not connected, each of these {len(copied_things)} clipboards, read either way: says it is not connected, takes no screen, sends nothing", problems)
+            core, said, touched, looked = once(piece, "", Clipboard(*things, **reads), "ok", small, there)
+            if said != [SAY["not-connected"]] or touched != ["clipboard"] or looked or core.requests or there.written or there.copied or there.alerts or there.urls:
+                problems.append(f"{name}, {label}: said {said}, touched {touched}, sent {len(core.requests)}, asked Get URLs from Input {there.urls} time(s)")
+    line(not problems, f"not connected, each of these {len(copied_things)} clipboards on each of the {len(READ)} phones: says it is not connected, takes no screen, sends nothing, "
+         "does not ask Get URLs from Input", problems)
+    # A save code among several things: where it is all that reads as text, it is the save code (kept, the
+    # clipboard emptied, nothing sent, the alert), in each build on each phone that reads the address beside it as nothing there.
+    for label, reads in READ:
+        there = phone(None)
+        core, said, touched, _ = once(piece, "", Clipboard({"url": visited}, {"text": credential}, **reads), "ok", small, there)
+        if goes(way, reads) == "text":
+            # The address stands in front of the code: one text of two lines, which is no save code. Not connected.
+            line((said, touched, core.requests, there.written, there.copied, there.urls) == ([SAY["not-connected"]], ["clipboard"], [], [], [], 0),
+                 f"copied, not connected yet: an address and no text beside it, and a save code as a second thing, the address read {label}: "
+                 "two lines, which is no save code; says it is not connected, keeps nothing, sends nothing")
+        else:
+            line((said, touched, core.requests, there.written, there.copied, there.alerts, there.urls)
+                 == ([SAY["connected"]], ["clipboard"], [], [credential], [""], [(NAME, SAY["connected"])], 0),
+                 f"copied, not connected yet: an address and no text beside it, and a save code as a second thing, the address read {label}: "
+                 "the save code is kept, the clipboard emptied, nothing sent; Get URLs from Input is not asked")
+
+    # ---- 9. A draft of r8.5 against r8.4, action by action: every action of r8.4 is in it, in r8.4's order,
+    # under the UUID it has there and as it is there, but for the comment (which calls the piece r8.5: its
+    # first line, and nothing else of it) and, in the draft that reads the clipboard through a Text, the
+    # Replace Text that is handed that Text. The settings are r8.4's. (For r8.4 itself: it is r8.4's
+    # unsigned build, by its bytes.)
+    base = build(AS_IT_WAS)
+    if way == AS_IT_WAS:
+        data = plistlib.dumps(piece, fmt=plistlib.FMT_BINARY)
+        line((len(data), hashlib.sha256(data).hexdigest()) == R84_UNSIGNED,
+             f"it is r8.4's unsigned build, byte for byte: {R84_UNSIGNED[0]} bytes, sha256 {R84_UNSIGNED[1]}")
+    else:
+        theirs = {action["WFWorkflowActionParameters"]["UUID"]: action for action in base["WFWorkflowActions"]}
+        kept = [action for action in piece["WFWorkflowActions"] if action["WFWorkflowActionParameters"]["UUID"] in theirs]
+        changed = [index for index, (was, now) in enumerate(zip(base["WFWorkflowActions"], kept)) if was != now]
+        kinds84 = _kinds(base)
+        may = sorted([kinds84.index("comment")] + ([kinds84.index("getclipboard") + 1] if way == IN_A_TEXT else []))
+        in_order = [action["WFWorkflowActionParameters"]["UUID"] for action in kept] == [action["WFWorkflowActionParameters"]["UUID"] for action in base["WFWorkflowActions"]]
+        own = [kind for kind, action in zip(_kinds(piece), piece["WFWorkflowActions"]) if action["WFWorkflowActionParameters"]["UUID"] not in theirs]
+        settings = {key: value for key, value in piece.items() if key != "WFWorkflowActions"} == {key: value for key, value in base.items() if key != "WFWorkflowActions"}
+        line(in_order and changed == may and settings and len(own) == len(piece["WFWorkflowActions"]) - len(base["WFWorkflowActions"])
+             and own == [kind for kind, _ in next(iter(OWN_AGAIN[way].values()))],
+             f"r8.4's {len(base['WFWorkflowActions'])} actions are all in this draft, in r8.4's order and under r8.4's UUIDs, each as it is there but for "
+             + ("the comment's first line and the Replace Text that is handed the Text" if way == IN_A_TEXT else "the comment's first line")
+             + f"; the settings are r8.4's; {len(own)} action(s) more: {', '.join(own)}",
+             [] if in_order and changed == may and settings else [f"in order: {in_order}; changed: {changed}, may be {may}; settings the same: {settings}"])
 
     # The pattern for "more bytes than the limit", around the contract's limit and around others.
     for limit in (picture_limit(), 12, 999, 1000, 3999999):
@@ -2309,9 +2712,10 @@ def self_test():
 
 
 # ---------------------------------------------------------------------------------------------- the file
-def write(folder):
-    """The unsigned build in `folder`, under the shortcut's own name. It holds no credential."""
-    workflow = build()
+def write(folder, way=AS_IT_WAS):
+    """The unsigned build in `folder`, under the shortcut's own name. It holds no credential. `way`: how the
+    build reads the clipboard (r8.4, or one of the two drafts of r8.5)."""
+    workflow = build(way)
     check(workflow)
     folder.mkdir(parents=True, exist_ok=True)
     file = folder / f"{NAME}.unsigned.shortcut"
@@ -2319,12 +2723,12 @@ def write(folder):
     return file, workflow
 
 
-def sign(folder):
+def sign(folder, way=AS_IT_WAS):
     """Build, check and sign into `folder`, for anyone, by Apple: the published kind (as ios/build_web.py
     signs the one that is out now). The signed file is there under its name, looked at, or nothing signed
     by this run is there at all: whatever goes wrong after the signing, a file that was there before is as
-    it was. The unsigned build does not stay."""
-    workflow = build()
+    it was. The unsigned build does not stay. `way`: how the build reads the clipboard."""
+    workflow = build(way)
     check(workflow)
     folder.mkdir(parents=True, exist_ok=True)
     unsigned = folder / f".{secrets.token_hex(8)}.unsigned.shortcut"
@@ -2436,30 +2840,42 @@ if __name__ == "__main__":
                         help="a folder: the unsigned build, or with --sign the signed file, is written there under the shortcut's own name")
     parser.add_argument("--sign", action="store_true", help="sign the build for anyone, by Apple (macOS, `shortcuts sign`)")
     parser.add_argument("--read", type=Path, metavar="FILE", help="build nothing: say what the unsigned build in FILE asks on import and holds")
-    parser.add_argument("--self-test", action="store_true", help="hold this piece against the old one, case by case, with a stand-in phone and core")
+    parser.add_argument("--self-test", action="store_true", help="hold this piece against the old one, case by case, with a stand-in phone and core: "
+                        "each of the three builds of --clipboard, one after the other")
+    parser.add_argument("--clipboard", choices=list(REVISIONS), default=AS_IT_WAS,
+                        help=f"how the build reads the clipboard. {AS_IT_WAS} (the default): r8.4, byte for byte. {BY_URLS}: r8.5 draft (i), where what was copied "
+                        f"gives no text, Get URLs from Input is asked for it once more. {IN_A_TEXT}: r8.5 draft (ii), a Text that holds the clipboard stands "
+                        "between Get Clipboard and the Replace Text that trims it")
     args = parser.parse_args()
     if args.self_test:
-        sys.exit(1 if self_test() + signing_test() else 0)
+        failed = 0
+        for way in REVISIONS:
+            print(f"==== --clipboard {way}: {REVISIONS[way]}" + ("" if way == AS_IT_WAS else ", a draft: not chosen, not signed"))
+            failed += self_test(way)
+        print("==== signing (stand-ins for `shortcuts` and `openssl`; nothing is signed)")
+        sys.exit(1 if failed + signing_test() else 0)
     try:
         if args.read:
-            if args.output or args.sign:
-                parser.error("--read builds nothing: it takes no folder and no --sign")
+            if args.output or args.sign or args.clipboard != AS_IT_WAS:
+                parser.error("--read builds nothing: it takes no folder, no --sign and no --clipboard (it says which build the file is)")
             workflow = plistlib.loads(args.read.read_bytes())
             print("\n".join(describe(workflow)))
             try:
                 check(workflow)
             except ValueError as problem:
                 sys.exit(f"it does not pass this script's check: {problem}")
-            print("it is this script's build, action for action" if workflow == build() else "it passes this script's check, and is not this script's build")
+            way = reads_clipboard(workflow)
+            print(f"it is this script's build with --clipboard {way} ({REVISIONS[way]}), action for action" if workflow == build(way)
+                  else "it passes this script's check, and is not this script's build")
         elif args.output is None:
             parser.error("say where to write")
         elif args.sign:
-            file, size, digest, workflow = sign(args.output)
-            print(f"{file}\n{len(workflow['WFWorkflowActions'])} actions, calls {PRODUCTION}\n{size} bytes\nsha256 {digest}")
+            file, size, digest, workflow = sign(args.output, args.clipboard)
+            print(f"{file}\n{REVISIONS[args.clipboard]} (--clipboard {args.clipboard}), {len(workflow['WFWorkflowActions'])} actions, calls {PRODUCTION}\n{size} bytes\nsha256 {digest}")
         else:
-            file, workflow = write(args.output)
+            file, workflow = write(args.output, args.clipboard)
             data = file.read_bytes()
-            print(f"{file}\n{len(data)} bytes\nsha256 {hashlib.sha256(data).hexdigest()}\n" + "\n".join(describe(workflow)))
+            print(f"{file}\n{REVISIONS[args.clipboard]} (--clipboard {args.clipboard})\n{len(data)} bytes\nsha256 {hashlib.sha256(data).hexdigest()}\n" + "\n".join(describe(workflow)))
     except subprocess.CalledProcessError as problem:
         # What `shortcuts` said is not passed on (it may name the account signed in on this Mac): the command and how it ended.
         sys.exit(f"not written: `shortcuts sign --mode anyone` ended with {problem.returncode}; try again")
