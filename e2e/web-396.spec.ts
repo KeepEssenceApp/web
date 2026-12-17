@@ -16,20 +16,26 @@ async function open(page: Page, request: APIRequestContext) {
   await expect(rows(page)).toHaveCount(ITEMS.length);
 }
 
-interface Frame { t: number; rows: number; marks: { o: number; x: number; y: number; held: boolean; round: number }[] }
+interface Frame { t: number; rows: number; marks: { o: number; x: number; y: number; held: boolean; round: number; waited: number }[] }
 /**
  * Every frame from now on, as it was drawn (read from a message posted in the frame's callback, so after its layout):
- * each "Loading…" on the page, how solid it is, where its mark stands, how far its lines are in their round.
+ * each "Loading…" on the page, how solid it is, where its mark stands, how far its lines are in their round, and how
+ * long it has waited to be drawn by the clock that draws it: its fade's own time, which counts from the frame it was
+ * first styled on and has the 400ms in it as the fade's delay. (A fade that has ended is no longer among the element's
+ * animations and its time stands at its end: it is kept from the frame it was first seen on.)
  */
 const FILM = () => {
   const frames: Frame[] = ((window as unknown as { frames: Frame[] }).frames = []);
+  const fades = new WeakMap<Element, Animation>();
   const ch = new MessageChannel();
   ch.port1.onmessage = () => {
     const marks = [...document.querySelectorAll<HTMLElement>("p.loading")].map((p) => {
       const b = p.querySelector("svg")!.getBoundingClientRect();
       // A line that starts part of the way into its round has that part as a delay below zero.
       const line = p.querySelector("path")!.getAnimations()[0];
-      return { o: Number(getComputedStyle(p).opacity), x: b.x, y: b.y, held: p.classList.contains("wait-held"), round: line ? Number(line.currentTime) - (line.effect?.getComputedTiming().delay ?? 0) : 0 };
+      const fade = fades.get(p) ?? p.getAnimations().find((a) => (a as CSSAnimation).animationName === "ke-fade");
+      if (fade) fades.set(p, fade);
+      return { o: Number(getComputedStyle(p).opacity), x: b.x, y: b.y, held: p.classList.contains("wait-held"), round: line ? Number(line.currentTime) - (line.effect?.getComputedTiming().delay ?? 0) : 0, waited: fade ? Number(fade.currentTime) : NaN };
     });
     frames.push({ t: performance.now(), rows: document.querySelectorAll("li.today-row").length, marks });
   };
@@ -55,9 +61,13 @@ for (const motion of ["no-preference", "reduce"] as const) {
     const cards = frames.findIndex((f) => f.rows > 0);
     expect(first).toBeGreaterThan(0);
     expect(cards).toBeGreaterThan(first);
-    // Nothing is drawn of it before 400ms have passed since it was put on the page.
+    // Nothing is drawn of it before 400ms have passed since it was put on the page: on the first frame that has
+    // any of it, the one that is drawn has waited that long by its own fade's clock. Not by the frames' times
+    // (web#450): the first frame it is seen on is read some time after it was put there, later on a busy machine,
+    // and that much was missing from the 400 (377.1 once).
+    expect(frames[first]!.marks.find((m) => m.o > 0)!.waited).toBeGreaterThanOrEqual(380);
+    // The first frame it is seen on: late by what that frame took, which the round below is not asked for.
     const put = frames.find((f) => f.marks.length)!.t;
-    expect(frames[first]!.t - put).toBeGreaterThanOrEqual(380);
     const waiting = frames.slice(first, cards);
     // The page's own takes over from the first screen's somewhere in between: the wait is longer than one answer.
     expect(waiting.some((f) => f.marks[0]?.held)).toBe(true);
