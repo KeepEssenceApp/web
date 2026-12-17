@@ -645,6 +645,14 @@ test("the delete of 'new conversation' gets no answer, and neither does the read
   await signIn(page, "/item/it_worth/chat");
   await ask(page, Q1);
   await expect(answers(page)).toHaveCount(1);
+  // While the answer was awaited the page asked what came of it, a second apart (`POLL_MS`), by a timer; the timer is
+  // taken away by the work the page does after it has drawn the answer, a frame or so later. A case that got to
+  // `pauseAt` below inside that frame jumped the clock a second on with the timer still set: the jump fired it, the
+  // read (`GET`) fell into the route below, and the held calls were ["GET", "DELETE"] (web#423; one in some thousands
+  // of runs on a busy machine). So the page's clock is first run on by one such interval, in order, which a jump is
+  // not: what the drawing left to do is done and the timer is gone, or, had the answer been that slow, it has fired
+  // and asked the core, before anything is held. No real time is waited.
+  await page.clock.runFor(1_000);
   // From here nothing about the conversation reaches the core or comes back: the requests are held in the browser.
   const heldCalls: string[] = [];
   await page.route("**/v1/items/it_worth/thread", (route) => void heldCalls.push(route.request().method()));
