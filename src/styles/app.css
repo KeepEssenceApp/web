@@ -91,13 +91,22 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
   cursor: pointer;
   white-space: nowrap;
 }
-.btn.quiet { background: transparent; color: var(--ke-text); border-color: var(--ke-line); }
-.btn.quiet:hover { border-color: var(--ke-text-3); }
+/* A button that is not the main one (web#427): the faint fill and no line. The fill is see-through, so the button is
+   one step darker than whatever it lies on, a card, the paper or a grey block alike. Under the pointer it has the
+   fill twice. */
+.btn.quiet { background: var(--ke-fill); color: var(--ke-text); border-color: transparent; }
+.btn.quiet:hover:not(:disabled) { background-image: linear-gradient(var(--ke-fill), var(--ke-fill)); }
+/* The picture before a button's words: 16 px, 8 from the words (the button's own gap is 6), in the words' colour,
+   and not read out. */
+.icon { flex: none; display: block; }
+.btn > .icon { margin-inline-end: 2px; }
 .btn.small { min-height: 36px; padding: 6px 16px; font-size: var(--ke-size-secondary); }
 /* Where a finger presses, every control is as high as the token says. */
 @media (pointer: coarse) { .btn.small { min-height: var(--ke-control-height); } }
 .btn.danger { background: var(--ke-danger); border-color: var(--ke-danger); color: var(--ke-on-solid); }
-.btn.quiet.danger { background: transparent; color: var(--ke-danger); border-color: var(--ke-danger); }
+/* The way to something that loses data ("Delete", before it is confirmed): the faint red and its words, no line.
+   The step that does it is the red button above. */
+.btn.quiet.danger { background: var(--ke-st-failed-bg); color: var(--ke-st-failed); border-color: transparent; }
 .btn:disabled { opacity: 0.45; cursor: default; }
 
 input[type="text"], input[type="email"], textarea, select {
@@ -110,7 +119,19 @@ input[type="text"], input[type="email"], textarea, select {
   font: inherit;
 }
 textarea { resize: vertical; line-height: 1.6; display: block; }
-select { width: auto; max-width: 100%; min-height: var(--ke-control-height); }
+/* A select (web#427) is drawn here and not by the system: `appearance: none`. Left as the system's, Safari on a Mac
+   draws its own pop-up button, 23 px high with two small arrows, and takes no height, no rounding and no padding
+   from a style sheet; Chromium takes them, which is why no case here ever saw it. 40 px high, 44 where a finger
+   presses it or on a phone; the card's ground and line; one arrow down at the right, drawn by `Select` beside it.
+   The list that opens is the system's. */
+select { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 40px; min-height: 40px; padding: 0 36px 0 14px; border-color: var(--ke-card-line); line-height: var(--ke-lh-body); text-overflow: ellipsis; cursor: pointer; }
+select:disabled { cursor: default; }
+.select { position: relative; display: inline-block; max-width: 100%; vertical-align: middle; }
+.select > .icon { position: absolute; right: 12px; top: 50%; margin-top: -8px; color: var(--ke-text-3); pointer-events: none; }
+.select:has(> select:disabled) > .icon { opacity: 0.45; }
+@media (pointer: coarse), (max-width: 640px) { select { height: var(--ke-control-height); min-height: var(--ke-control-height); } }
+/* The name over a select: the main colour, 13 px, medium. */
+.label:has(+ .select) { font-size: 13px; color: var(--ke-text); letter-spacing: 0; }
 input::placeholder, textarea::placeholder { color: var(--ke-text-3); opacity: 1; }
 /* A field that cannot be used right now looks it (QA #70). */
 :is(select, input, textarea):disabled { opacity: 0.45; cursor: default; }
@@ -122,7 +143,7 @@ label > .label { margin-bottom: 6px; }
 .option input { align-self: center; }
 .code-input { font-size: var(--ke-size-subtitle); letter-spacing: 0.18em; text-align: center; max-width: 260px; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
-.form-grid select { width: 100%; }
+.form-grid .select { display: block; }
 /* Who set the value, under its control. */
 .form-grid label > .small { display: block; margin-top: 6px; }
 
@@ -186,7 +207,7 @@ label > .label { margin-bottom: 6px; }
 .segments button + button { border-left: 1px solid var(--ke-line); }
 .segments button[aria-selected="true"], .segments button[aria-pressed="true"] { background: var(--ke-solid); color: var(--ke-on-solid); font-weight: 600; }
 
-.card { background: var(--ke-card); border: 1px solid var(--ke-line); border-radius: var(--ke-radius-card); padding: 20px 22px; }
+.card { background: var(--ke-card); border: 1px solid var(--ke-card-line); border-radius: var(--ke-radius-card); padding: 20px 22px; }
 /* The way to install on a phone: at the top of Today and as a standing part of Account. One sentence, one large
    button; the rest is folded under "can't install it?". */
 .install-card { border-color: var(--ke-text); }
@@ -382,7 +403,7 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .account-link-today { padding: 10px 0; max-width: 100%; }
 /* At the foot of the settings where they are one column (below 1024 px, web#283): the account, how to start, where
    to say what is wrong; three rows to press in one frame, each 48 high. From 1024 the settings' list has them. */
-.foot-rows { display: flex; flex-direction: column; border: 1px solid var(--ke-line); border-radius: var(--ke-radius); background: var(--ke-card); overflow: hidden; }
+.foot-rows { display: flex; flex-direction: column; border: 1px solid var(--ke-card-line); border-radius: var(--ke-radius); background: var(--ke-card); overflow: hidden; }
 .foot-rows > a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--ke-field-height); padding: 0 16px; color: var(--ke-text); font-size: var(--ke-size-body); }
 .foot-rows > a + a { border-top: 1px solid var(--ke-line); }
 .foot-rows > a > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -447,7 +468,7 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
    A row that is pressed as a whole: the card's ground and line, at least as tall as a row you can press. The words
    that lead on follow the sentence on the line it ends on; when they do not fit there (`data-wrapped`, measured by
    the row itself), they go to the next line as a whole, at the right. */
-.today-line { display: block; align-content: center; min-height: var(--ke-field-height); margin: 0; padding: var(--ke-space-3) var(--ke-space-4); border: 1px solid var(--ke-line); border-radius: var(--ke-radius); background: var(--ke-card); color: var(--ke-text); font-size: var(--ke-size-secondary); line-height: var(--ke-lh-secondary); }
+.today-line { display: block; align-content: center; min-height: var(--ke-field-height); margin: 0; padding: var(--ke-space-3) var(--ke-space-4); border: 1px solid var(--ke-card-line); border-radius: var(--ke-radius); background: var(--ke-card); color: var(--ke-text); font-size: var(--ke-size-secondary); line-height: var(--ke-lh-secondary); }
 .today-line-go { display: inline-block; margin-left: var(--ke-space-2); font-weight: 600; white-space: nowrap; }
 .today-line[data-wrapped] .today-line-go { display: block; margin: var(--ke-space-1) 0 0; text-align: right; }
 /* Why today's daily digest is not there: a sentence in that row's place, not a row. */
@@ -532,7 +553,7 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 /* What became of the last save sent from elsewhere (web#224): the first line of Today. Saved or already here: one faint
    line. Not saved: a quiet card with the sentence whole, and under it what can be pressed. */
 .last-save { margin: 0 0 16px; overflow-wrap: anywhere; }
-.last-save-refused { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border: 1px solid var(--ke-line); border-radius: var(--ke-radius-card); background: var(--ke-card); font-size: var(--ke-size-secondary); }
+.last-save-refused { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border: 1px solid var(--ke-card-line); border-radius: var(--ke-radius-card); background: var(--ke-card); font-size: var(--ke-size-secondary); }
 .last-save-refused p { margin: 0; }
 .last-save-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 /* Today's list (web#245, web#281): one column of cards of the same height, whatever became of the item. The whole
@@ -598,7 +619,7 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
    where at the left, the label at the right. Nothing on it is pressed but the card itself. The card has no colour of
    its own: only the label has, and the label is an icon and words as well. 118 px high in every state: the label is
    24 high on a line of 16 and takes the 4 above and below from the room around it. */
-.tcard { position: relative; display: block; overflow: hidden; padding: var(--ke-space-3) var(--ke-space-4); background: var(--ke-card); border: 1px solid var(--ke-line); border-radius: var(--ke-radius); -webkit-touch-callout: none; }
+.tcard { position: relative; display: block; overflow: hidden; padding: var(--ke-space-3) var(--ke-space-4); background: var(--ke-card); border: 1px solid var(--ke-card-line); border-radius: var(--ke-radius); -webkit-touch-callout: none; }
 .tcard-title { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--ke-size-item); font-weight: 600; line-height: var(--ke-lh-item); }
 .tcard-about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; height: calc(2 * var(--ke-lh-secondary)); margin-top: var(--ke-space-1); font-size: var(--ke-size-secondary); line-height: var(--ke-lh-secondary); overflow-wrap: anywhere; color: var(--ke-text-2); }
 .tcard-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--ke-space-2); height: var(--ke-lh-caption); margin-top: var(--ke-space-2); font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); }
@@ -616,8 +637,9 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .tlabel[data-tone="failed"] { color: var(--ke-st-failed); background: var(--ke-st-failed-bg); }
 /* Worth a deep dive: a thin gold line down the card's left edge as well. Gold says that and nothing else. */
 .tcard[data-edge]::before { content: ""; position: absolute; left: 0; top: var(--ke-space-3); bottom: var(--ke-space-3); width: 2px; background: var(--ke-gold); }
-/* The card open beside the list: a dark frame, 2 px, never gold; a card can have the frame and the gold line at once. */
-.tcard[aria-current="true"] { outline: 2px solid var(--ke-text); outline-offset: -2px; }
+/* The card open beside the list: a dark frame, 2 px, never gold, and the faint fill over the card's ground; a card
+   can have the frame and the gold line at once. */
+.tcard[aria-current="true"] { outline: 2px solid var(--ke-frame); outline-offset: -2px; background-image: linear-gradient(var(--ke-fill), var(--ke-fill)); }
 /* The mark of something under way (web#384): the two lines of Today's icon in the row at the foot, 12 px, in the
    colour of the words beside it. One goes a little to the right and fades while the other comes back and darkens,
    then the other way; a round takes --ke-loop. With less motion asked for they stand still, the lower one fainter;
@@ -702,7 +724,7 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 /* The notes' first screen (web#281): the count beside the page's name, the line that leads to the deep-dive queue, the
    notes as cards in their two groups, and what is said when the notes could not be read. */
 .page-count { font-size: var(--ke-size-caption); color: var(--ke-text-3); white-space: nowrap; }
-.go-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ke-space-3); min-height: var(--ke-field-height); padding: var(--ke-space-3) var(--ke-space-4); background: var(--ke-card); border: 1px solid var(--ke-line); border-radius: var(--ke-radius); }
+.go-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ke-space-3); min-height: var(--ke-field-height); padding: var(--ke-space-3) var(--ke-space-4); background: var(--ke-card); border: 1px solid var(--ke-card-line); border-radius: var(--ke-radius); }
 .go-row-n { flex: none; font-size: var(--ke-size-secondary); color: var(--ke-text-3); white-space: nowrap; }
 .note-groups { display: flex; flex-direction: column; gap: var(--ke-space-4); }
 .note-group { display: flex; flex-direction: column; gap: var(--ke-space-2); }
@@ -1208,9 +1230,9 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
   .panel-none[data-why="done"] ~ .split-said > .said { flex: 1 1 auto; margin-bottom: var(--ke-space-3); }
 
   /* A row that opens beside the list. The open one is said calmly: the card's border takes the
-     text colour; a plain row gets the quiet fill. No gold: gold is for what was kept. */
+     frame's colour and the card the faint fill; a plain row gets the quiet fill. No gold: gold is for what was kept. */
   .split-list [data-open] { cursor: pointer; }
-  .split-list :is(.card, .tcard)[aria-current="true"] { border-color: var(--ke-text); }
+  .split-list :is(.card, .tcard)[aria-current="true"] { border-color: var(--ke-frame); background-image: linear-gradient(var(--ke-fill), var(--ke-fill)); }
   .split-list :is(.rest-line, .queue-row, .note-row)[aria-current="true"] {
     background: var(--ke-quiet);
     box-shadow: -10px 0 0 var(--ke-quiet), 10px 0 0 var(--ke-quiet);
@@ -1220,7 +1242,7 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
 
   /* Settings: the sections are rows of one card, and the account's rows are a card under it. The open one has the
      main text colour, a bolder word and a short dark line at its left edge. No "›". */
-  .set-list { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--ke-line); border-radius: var(--ke-radius-card); background: var(--ke-card); }
+  .set-list { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--ke-card-line); border-radius: var(--ke-radius-card); background: var(--ke-card); }
   .set-list a { position: relative; display: block; min-height: var(--ke-control-height); padding: var(--ke-space-3) var(--ke-space-4); line-height: 20px; color: var(--ke-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .set-list a + a { border-top: 1px solid var(--ke-line); }
   .set-list a[aria-current="page"] { font-weight: 600; }
@@ -1284,8 +1306,8 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
 .panel-row:empty { display: none; }
 .panel-row .btn { min-height: var(--ke-control-height); }
 /* The two ways out at the left are words alone; the three actions keep the right end of the row. */
-.panel-row .btn.plain { border-color: transparent; padding-inline: var(--ke-space-2); font-weight: 600; }
-.panel-row .btn.plain:hover { text-decoration: underline; text-underline-offset: 3px; }
+.panel-row .btn.plain { border-color: transparent; background: none; padding-inline: var(--ke-space-2); font-weight: 600; }
+.panel-row .btn.plain:hover { background-image: none; text-decoration: underline; text-underline-offset: 3px; }
 .panel-row .actions { margin-left: auto; flex-wrap: nowrap; }
 
 /* Wider than a phone (web#285): a page that is not beside a list stands in the middle of the screen. Up to 1023 px
@@ -1388,7 +1410,7 @@ a.drow:focus-visible { outline-offset: -2px; }
 .verdict-worth { color: var(--ke-gold-ink); font-weight: 600; }
 .read { padding: 20px 22px; background: var(--ke-quiet); border-radius: var(--ke-radius-card); display: flex; flex-direction: column; gap: 12px; }
 .item-state-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: var(--ke-size-secondary); color: var(--ke-text-2); }
-.original { border: 1px solid var(--ke-line); border-radius: var(--ke-radius-card); background: var(--ke-card); }
+.original { border: 1px solid var(--ke-card-line); border-radius: var(--ke-radius-card); background: var(--ke-card); }
 .original > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--ke-control-height); padding: 10px 22px; cursor: pointer; list-style: none; font-weight: 600; }
 .original > summary::-webkit-details-marker { display: none; }
 .original > summary::after { content: "›"; color: var(--ke-text-3); transition: transform var(--ke-dur-quick) var(--ke-ease-in-out); }
@@ -1413,7 +1435,7 @@ button.item-picture[aria-busy="true"] { opacity: 0.6; }
    there, with it, and when it cannot be had. A row longer than the page is scrolled sideways by itself; it never wraps. */
 .item-pictures.above { display: flex; gap: 8px; overflow-x: auto; }
 .item-pictures.above > li { flex: none; }
-.item-pictures.above .item-picture { width: 120px; height: 160px; aspect-ratio: auto; border-radius: var(--ke-radius-card); }
+.item-pictures.above .item-picture { width: 120px; height: 160px; aspect-ratio: auto; border-color: var(--ke-card-line); border-radius: var(--ke-radius-card); }
 @media (min-width: 761px) { .item-pictures.above .item-picture { width: 144px; height: 192px; } }
 /* What an automatic lookup found (web#358): a card with the border of "Original", always open. Its entries stand one
    under the other at every width, a thin line between them, and none has the bar at the left that the original's
@@ -1422,7 +1444,7 @@ button.item-picture[aria-busy="true"] { opacity: 0.6; }
    On a phone the finger's height is taken above the title, never under it (web#360): the link is 20 px higher than
    its words and its top is drawn 8 px up into the room over it, so a title of one line and a title of two stand
    as far from the line above and as close to where it was found. */
-.lookup { min-width: 0; padding: 16px 22px; border: 1px solid var(--ke-line); border-radius: var(--ke-radius-card); background: var(--ke-card); }
+.lookup { min-width: 0; padding: 16px 22px; border: 1px solid var(--ke-card-line); border-radius: var(--ke-radius-card); background: var(--ke-card); }
 .lookup > .label { margin-bottom: 4px; }
 .lookup-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; }
 .lookup-list > li { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 2px 0 12px; border-top: 1px solid var(--ke-line); }

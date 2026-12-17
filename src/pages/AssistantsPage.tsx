@@ -5,7 +5,7 @@ import { ConnectButton, NotOnYet, offSentences, settingsSentence, useTurnOn } fr
 import { PageFoot, PageHead, TroubleMark } from "../components/Shell";
 import { Split, opens } from "../components/Split";
 import { StorageUsed } from "../components/StorageUsed";
-import { Loading, State, Switch } from "../components/ui";
+import { Loading, Select, State, Switch } from "../components/ui";
 import { ago, lang, setLang, t, type Key } from "../i18n";
 import { exportFileName, localDate, notesFileName, notesMarkdown } from "../export";
 import { copyText, downloadText, errText, say, sayError, unsayError, useBusy, useLoad } from "../lib";
@@ -357,14 +357,14 @@ function AssistantList() {
           {ROLES.map((role) => (
             <label key={role} class="row spread wrap role">
               <span>{t(`role.${role}`)}</span>
-              <select value={roles[role] ?? ""} data-role={role} disabled={busy !== null} aria-busy={busy === `role:${role}`} onChange={(ev) => setRole(role, ev.currentTarget.value)}>
+              <Select value={roles[role] ?? ""} data-role={role} disabled={busy !== null} aria-busy={busy === `role:${role}`} onChange={(ev) => setRole(role, ev.currentTarget.value)}>
                 <option value="">{t("common.none")}</option>
                 {able(role).map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           ))}
         </div>
@@ -663,13 +663,13 @@ function Devices() {
               ) : (
                 <label class="row wrap">
                   <span class="quiet small">{t("devices.tier")}</span>
-                  <select value={d.tier} aria-label={`${t("devices.tier")}: ${d.name}`} disabled={waiting !== null} aria-busy={waiting === d.id} onChange={(ev) => guard(d.id, api.updateDevice(d.id, { tier: ev.currentTarget.value as Tier }))}>
+                  <Select value={d.tier} aria-label={`${t("devices.tier")}: ${d.name}`} disabled={waiting !== null} aria-busy={waiting === d.id} onChange={(ev) => guard(d.id, api.updateDevice(d.id, { tier: ev.currentTarget.value as Tier }))}>
                     {TIERS.map((x) => (
                       <option key={x} value={x}>
                         {t(`tier.${x}`)}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
               )}
               <div class="row wrap">
@@ -1063,10 +1063,10 @@ function Account() {
           <div class="stack tight">
             <label class="stack tight">
               <span class="label">{t("account.language")}</span>
-              <select value={asked ?? s.lang ?? lang()} data-testid="language" disabled={busy !== null} aria-busy={busy === "lang"} onChange={(ev) => changeLang(ev.currentTarget.value as Lang)}>
+              <Select value={asked ?? s.lang ?? lang()} data-testid="language" disabled={busy !== null} aria-busy={busy === "lang"} onChange={(ev) => changeLang(ev.currentTarget.value as Lang)}>
                 <option value="zh">{t("account.lang_zh")}</option>
                 <option value="en">{t("account.lang_en")}</option>
-              </select>
+              </Select>
             </label>
             {changed && !asked && (
               <p class="small" data-testid="language-changed" role="status">
@@ -1103,7 +1103,7 @@ function Account() {
           </div>
           <label class="stack tight">
             <span class="label">{t("account.timezone")}</span>
-            <select
+            <Select
               value={s.timezone}
               data-testid="timezone"
               disabled={busy !== null}
@@ -1126,7 +1126,7 @@ function Account() {
                   {z}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         </section>
         <div class="stack loose">

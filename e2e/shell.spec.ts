@@ -98,7 +98,7 @@ test("light and dark follow the system", async ({ browser, baseURL }) => {
     await ctx.close();
     return colour;
   };
-  expect(await bg("light")).toBe("rgb(249, 246, 244)");
+  expect(await bg("light")).toBe("rgb(244, 241, 238)");
   expect(await bg("dark")).toBe("rgb(25, 24, 23)");
 });
 

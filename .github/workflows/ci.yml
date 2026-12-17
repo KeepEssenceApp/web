@@ -268,6 +268,11 @@ jobs:
       # ones without are green before the fix too and run with the whole of e2e/.
       - name: Loading… stays where it came
         run: npx playwright test e2e/web-404.spec.ts --project=phone -g "56 px more"
+      # The layout's colours (web#427, e2e/web-427.spec.ts): a card is white on the paper with a line of its own, a
+      # button that is not the main one has a faint fill and no line, a select is drawn by the app and not by the
+      # system, and a card of Today is as high as it was.
+      - name: The layout's colours, and no size changed
+        run: npx playwright test e2e/web-427.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
