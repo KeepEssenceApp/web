@@ -20,7 +20,7 @@ const TITLE = "允许一台设备";
 const QUEUED = "这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，下次存东西时会一起存进去。";
 const EXPIRED = "这一页用不上了。你要存的东西没丢：已经存好的在「今天」里；还没存进去的，回到刚才的 App，刚才怎么存的，就把它照样再存一次。";
 const SEE = "去「今天」看看";
-const NOTE = "刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。";
+const NOTE = "刚才要存的已经替你留着，还没存进去。点「允许」，再到「快捷指令」里点它一下，就存进你的 KeepEssence。";
 const AFTER = "以后在任何 App 里点分享就能存，不用再来这一页。";
 // What the one asking typed as its own name: anything at all.
 const GIVEN = "官方客服 点允许领红包";
@@ -145,8 +145,8 @@ test("the name the one asking gave itself is not on the page before Allow, and n
   for (const part of [GIVEN, "官方客服", "红包"]) await expect(box(page)).not.toContainText(part);
   expect(await page.content()).not.toContain(GIVEN);
   await page.getByRole("button", { name: "允许" }).click();
-  // What it says after Allow carries the shortcut's own name, one of ours, as how the card's name begins (a draft,
-  // not settled by user experience: web#417).
+  // What it says after Allow carries the shortcut's own name, one of ours, as how the card's name begins (settled by
+  // user experience as drafted: web#417 c7792358247).
   await expect(page.getByTestId("approve-result")).toHaveText(`已允许，还差一步。点下面的按钮打开「快捷指令」，找到名字以「${NAME}」开头的那一条（后面可能带个数字），点它右上角的 ▶︎；没有 ▶︎ 就点它本身。点一次就够，它会接着存。`);
   expect(await page.content()).not.toContain(GIVEN);
   // After Allow, on this route, the title about allowing a device is not drawn either.
@@ -267,7 +267,7 @@ test("the build picks a sentence and nothing else: it makes no page short, and A
   const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith(`/v1/device-codes/${made.code}/approve`));
   await page.getByRole("button", { name: "允许" }).click();
   expect((await sent).postDataJSON()).toEqual({ tier: "save" });
-  // The page has answered and has set off back to Shortcuts before the test goes elsewhere.
+  // The page has answered, and offers the button that opens the Shortcuts app, before the test goes elsewhere.
   await expect(page.getByTestId("shortcut-return")).toBeVisible();
   expect((await poll(request, made)).grant.device.tier).toBe("save");
   // An expired code that was not opened by the shortcut is as before, with a build or without.
@@ -346,7 +346,7 @@ test("in English", async ({ page, request }) => {
   for (const absent of [made.code, "short code", "Short code", GIVEN]) await expect(box(page)).not.toContainText(absent);
   await expect(page.getByRole("button", { name: "Allow" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Refuse" })).toBeVisible();
-  await expect(page.getByTestId("approve-note")).toHaveText("What you were about to save is being kept for you. It isn’t saved yet. Tap Allow, and it’s saved to your KeepEssence.");
+  await expect(page.getByTestId("approve-note")).toHaveText("What you were about to save is being kept for you. It isn’t saved yet. Tap “Allow”, then tap the shortcut once in the Shortcuts app, and it is saved to your KeepEssence.");
   await expect(page.getByTestId("approve-after")).toHaveText("From then on, you can save from any app by tapping Share, and you won’t need this page again.");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await shot(page, "approve-short-en");

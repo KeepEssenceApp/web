@@ -517,12 +517,14 @@ describe("install entry: the words", () => {
     expect(entry()).toContain('const Several = ({ id }: { id: string }) => <p class="small" data-testid={id}>{t("install.several")}</p>;');
     // The late card: right under what comes next, one after the other, and then the line for someone who has it.
     expect(stretch(...IPHONE_PART)).toMatch(/data-testid="install-late">\{t\("install\.next"\)\}<\/p>\s*\{way !== "web" && <CarryOn id="install-late-carry-on" \/>\}\s*<Several id="install-late-several" \/>\s*<HaveIt \/>/);
-    // The approval page, allowed and nothing came in: under its sentence, above the way to Today.
-    expect(entry()).toMatch(/<p class="sentence">\{t\("install\.allowed_late"\)\}<\/p>\s*<CarryOn id="approve-late-carry-on" \/>\s*<Several id="approve-late-several" \/>\s*<a class="btn install-button" href="\/" data-testid="approve-late-see">/);
+    // The approval page, allowed and nothing came in: under its sentence, above the button to the Shortcuts app that
+    // the page had before (kept there since web#417, the third round) and the way to Today.
+    expect(entry()).toMatch(/<p class="sentence">\{t\("install\.allowed_late"\)\}<\/p>\s*<CarryOn id="approve-late-carry-on" \/>\s*<Several id="approve-late-several" \/>\s*\{way\}\s*<a class="btn install-button" href="\/" data-testid="approve-late-see">/);
     expect(entry().match(/<CarryOn /g)).toHaveLength(2);
     expect(entry().match(/<Several /g)).toHaveLength(2);
-    // Sentences, not buttons: nothing new hands over to the Shortcuts app. "Save your first one" goes through the
-    // system's Share sheet (web#417), and the fold has no part about the Share menu, as before.
+    // Sentences, not buttons: the two lines hand nothing over to the Shortcuts app (the approval page's own button,
+    // which opens the app and names no shortcut, stands under them on its late card). "Save your first one" goes
+    // through the system's Share sheet (web#417), and the fold has no part about the Share menu, as before.
     expect(FIRST_SAVE_WAY).toBe("share");
     expect(HELP_SHARE_MENU).toBe(false);
   });
@@ -602,12 +604,13 @@ describe("install entry: the words", () => {
   });
 
   it("the approval page's sentence is among the install words, in both languages", () => {
-    expect(zh["install.approve_note"]).toBe("刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。");
+    expect(zh["install.approve_note"]).toBe("刚才要存的已经替你留着，还没存进去。点「允许」，再到「快捷指令」里点它一下，就存进你的 KeepEssence。");
+    expect(en["install.approve_note"]).toBe("What you were about to save is being kept for you. It isn’t saved yet. Tap “Allow”, then tap the shortcut once in the Shortcuts app, and it is saved to your KeepEssence.");
     // What is different from then on is said apart, in small print under the buttons.
     expect(zh["install.approve_after"]).toBe("以后在任何 App 里点分享就能存，不用再来这一页。");
     expect(read("src/pages/Approve.tsx")).toContain('{back && <p class="quiet small" data-testid="approve-after">{t("install.approve_after")}</p>}');
     expect(read("src/pages/Approve.tsx")).toContain('{back && <p data-testid="approve-note">{t("install.approve_note")}</p>}');
-    // The shortcut's own words and the way back are left as they were.
+    // It is not among the shortcut's own words (the sentence after "Allow" and the button that opens the Shortcuts app).
     expect(read("src/i18n/shortcut.ts")).not.toContain("approve_note");
   });
 });
@@ -767,8 +770,8 @@ describe("install entry: the first save by a button, and the item it puts in", (
     // Whether the browser can share at all is asked before the step is drawn (below); the answer is a plain one.
     expect(canShare()).toBe(false); // no browser here
     expect(read("src/install-entry.ts")).toContain('export const canShare = (): boolean => typeof navigator !== "undefined" && typeof (navigator as Navigator & { share?: unknown }).share === "function";');
-    // Under the button once it was pressed: which line of the menu. A draft that user experience has not settled
-    // (web#417, the second round); it tells the card as the settled sentences do, by how its name begins, since the
+    // Under the button once it was pressed: which line of the menu. Settled by user experience as it was drafted
+    // (web#417 c7792358247); it tells the card as the other settled sentences do, by how its name begins, since the
     // menu shows the name the card has on this phone.
     expect(step).toContain('{shared && <p class="small" data-testid="install-try-hint">{t("install.try_share_hint", { name: SHORTCUT_NAME })}</p>}');
     expect(zh["install.try_share_hint"]).toBe("在菜单里点名字以「{name}」开头的那一条（后面可能带个数字）。");

@@ -12,7 +12,7 @@ const NAME = "存入 KeepEssence";
 // Where the button goes: the Shortcuts app, and no shortcut by a name; nothing is handed over, the short code least of all.
 const APP = "shortcuts://";
 const PLAY = "\u25B6\uFE0E";
-/** The sentence after "Allow", for a shortcut that says `name` (a draft, not settled by user experience). */
+/** The sentence after "Allow", for a shortcut that says `name` (settled by user experience as drafted, web#417 c7792358247). */
 const allowed = (name: string) =>
   `已允许，还差一步。点下面的按钮打开「快捷指令」，找到名字以「${name}」开头的那一条（后面可能带个数字），点它右上角的 ${PLAY}；没有 ${PLAY} 就点它本身。点一次就够，它会接着存。`;
 
@@ -53,7 +53,7 @@ test("#132: signed out, sign in, allow: the page says which card to tap and offe
   await expect(said.getByRole("img", { name: "播放" })).toHaveCount(2);
   const button = page.getByTestId("shortcut-return");
   await expect(button).toHaveAttribute("href", APP);
-  await expect(button).toHaveText("回到快捷指令");
+  await expect(button).toHaveText("打开快捷指令");
   // The sentence is read first: it stands above the button, and the page has not gone anywhere by itself.
   expect((await said.boundingBox())!.y + (await said.boundingBox())!.height).toBeLessThanOrEqual((await button.boundingBox())!.y + 1);
   await page.waitForTimeout(600);
@@ -73,6 +73,39 @@ test("#132: signed out, sign in, allow: the page says which card to tap and offe
   expect(poll.status).toBe("approved");
   expect(poll.grant.device.tier).toBe("save");
   expect(await page.content()).not.toContain(poll.grant.credential);
+});
+
+test("#132: allowed, and nothing seen to come in after twenty seconds in front: the card that says so keeps the button that opens the Shortcuts app; pressed there, it asks for the app and nothing else", async ({ page, request }) => {
+  await reset(request);
+  const made = await shortcutCode(request);
+  await watchLeaving(page);
+  await page.clock.install();
+  await signIn(page, `/approve?code=${made.code}&from=shortcut&name=${encodeURIComponent(NAME)}`);
+  await page.getByRole("button", { name: "允许" }).click();
+  await expect(page.getByTestId("approve-result")).toHaveText(allowed(NAME));
+  // Someone who reads the sentence slowly is still on the page when it turns: the twenty seconds are as they were.
+  await page.clock.runFor(15000);
+  await expect(page.getByTestId("approve-late")).toHaveCount(0);
+  await page.clock.runFor(10000);
+  const late = page.getByTestId("approve-late");
+  await expect(late).toBeVisible();
+  await expect(page.getByTestId("approve-result")).toHaveCount(0);
+  // The same button, by the same name, to the same address; the one link to the Shortcuts app on the page.
+  const button = late.getByTestId("shortcut-return");
+  await expect(button).toHaveText("打开快捷指令");
+  await expect(button).toHaveAttribute("href", APP);
+  await expect(page.locator("a[href^='shortcuts:']")).toHaveCount(1);
+  await expect(page.locator("[href*='run-shortcut'], [href*='open-shortcut'], [href*='name='], [href*='input='], [href*='keepessence-approve']")).toHaveCount(0);
+  // Under the two small lines about the Shortcuts app, above the way to Today.
+  const at = async (l: import("@playwright/test").Locator) => (await l.boundingBox())!;
+  expect((await at(late.getByTestId("approve-late-several"))).y + (await at(late.getByTestId("approve-late-several"))).height).toBeLessThanOrEqual((await at(button)).y);
+  expect((await at(button)).y + (await at(button)).height).toBeLessThanOrEqual((await at(late.getByTestId("approve-late-see"))).y);
+  // The card did not leave by itself; pressed, the button asks for the app and nothing else.
+  expect(await ran(page)).toEqual([]);
+  await button.click();
+  await expect.poll(() => ran(page)).toEqual([APP]);
+  await expect(page).toHaveURL(/\/approve\?code=/);
+  await expect(late).toBeVisible();
 });
 
 test("#132: a name that is not one of ours is not said; ours is, and the button is the same", async ({ page, request }) => {

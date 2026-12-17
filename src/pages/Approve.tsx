@@ -118,11 +118,17 @@ function Decide({ code, shortcut, build, again }: { code: string; shortcut: stri
         </div>
       ) : done && returning && back ? (
         // Until the item is seen to have come in, what was here; then "saved" in its place, as the page's heading.
-        <SavedAfterAllow since={allowedAt} title={title}>
+        // The button that opens the Shortcuts app is handed over apart: the card that says it is late keeps it.
+        <SavedAfterAllow
+          since={allowedAt}
+          title={title}
+          way={
+            <a class="btn" href={back} data-testid="shortcut-return">
+              {shortcutText("open")}
+            </a>
+          }
+        >
           <p class="sentence" data-testid="approve-result">{marked(done)}</p>
-          <a class="btn" href={back} data-testid="shortcut-return">
-            {shortcutText("back")}
-          </a>
         </SavedAfterAllow>
       ) : done ? (
         <>

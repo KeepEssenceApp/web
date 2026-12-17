@@ -727,7 +727,7 @@ export const en: Record<keyof typeof zh, string> = {
   "install.help_share_title": "Installed, but “{name}” isn’t in the share menu",
   "install.help_share": "Scroll to the bottom of the share menu, tap “Edit Actions”, and add “{name}”.",
   "install.help_more": "Still stuck? Tell us.",
-  "install.approve_note": "What you were about to save is being kept for you. It isn’t saved yet. Tap Allow, and it’s saved to your KeepEssence.",
+  "install.approve_note": "What you were about to save is being kept for you. It isn’t saved yet. Tap “Allow”, then tap the shortcut once in the Shortcuts app, and it is saved to your KeepEssence.",
   "install.approve_after": "From then on, you can save from any app by tapping Share, and you won’t need this page again.",
   "install.android_stuck": "This browser did not offer to install, and it’s nothing you did. These two steps work too:",
   "install.android_step1": "Open the browser’s menu at the top right and choose Install app.",

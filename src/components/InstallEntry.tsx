@@ -788,15 +788,17 @@ const ALLOWED_LATE_MS = 20000;
 /**
  * On the approval page, once "Allow" was pressed for the shortcut's own save (at `since`): its
  * owner runs the shortcut once more in the Shortcuts app, it saves what was shared, and the owner,
- * coming back to the browser, finds this page in front. What the page had (`title`, and `children`:
- * that it is allowed, what to tap, and the way to the Shortcuts app) stays until the item is seen to have come in; then "saved" is the page's
+ * coming back to the browser, finds this page in front. What the page had (`title`; `children`:
+ * that it is allowed and what to tap; and `way`: the button that opens the Shortcuts app) stays until the item is seen to have come in; then "saved" is the page's
  * heading, with the item and one large button to Today. It also counts as this phone having seen
  * it work. When nothing has come in after a while in front, the page says that it is allowed and
  * that sharing once more does it; under that, small, that running the shortcut from the Shortcuts
- * app carries on with the save, and what to do when that app has several copies; then the way to
- * Today. It goes on looking, and says "saved" if the item comes after all.
+ * app carries on with the save, and what to do when that app has several copies; then the same button
+ * to the Shortcuts app (`way`: the sentence above it is read first now, so a slow reader meets this card
+ * with the tap still to do; web#417 c7792358247), and the way to Today. It goes on looking, and says
+ * "saved" if the item comes after all.
  */
-export function SavedAfterAllow({ since, title, children }: { since: string; title: ComponentChildren; children: ComponentChildren }) {
+export function SavedAfterAllow({ since, title, way, children }: { since: string; title: ComponentChildren; way: ComponentChildren; children: ComponentChildren }) {
   const { found, late } = useFirstSave(true, () => since, true, ALLOWED_LATE_MS);
   if (!found && late) {
     return (
@@ -805,11 +807,12 @@ export function SavedAfterAllow({ since, title, children }: { since: string; tit
         <p class="sentence">{t("install.allowed_late")}</p>
         <CarryOn id="approve-late-carry-on" />
         <Several id="approve-late-several" />
+        {way}
         <a class="btn install-button" href="/" data-testid="approve-late-see">{t("install.see")}</a>
       </div>
     );
   }
-  if (!found) return <>{title}{children}</>;
+  if (!found) return <>{title}{children}{way}</>;
   // The picture was left out for want of room: that is not "saved", and the entry's name would only say that nothing
   // could be read. What happened and what to do as the heading and one sentence, and the way to Today. The empty entry
   // the core leaves in Today is not spoken of (user experience, 2026-12-05).

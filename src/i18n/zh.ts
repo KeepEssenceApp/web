@@ -713,7 +713,7 @@ export const zh = {
   "install.help_share_title": "装好了，分享时却找不到「{name}」",
   "install.help_share": "在分享菜单里滑到最底，点「编辑操作」，把「{name}」加上。",
   "install.help_more": "还是装不上？告诉我们",
-  "install.approve_note": "刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。",
+  "install.approve_note": "刚才要存的已经替你留着，还没存进去。点「允许」，再到「快捷指令」里点它一下，就存进你的 KeepEssence。",
   "install.approve_after": "以后在任何 App 里点分享就能存，不用再来这一页。",
   "install.android_stuck": "这个浏览器没有弹出安装，不是你哪里做错了。照下面两步也能装：",
   "install.android_step1": "点浏览器右上角的菜单，选「安装应用」。",

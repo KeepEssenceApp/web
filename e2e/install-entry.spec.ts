@@ -770,8 +770,8 @@ test.describe("on an iPhone", () => {
     // The owner picks the shortcut in the sheet.
     await tryIt(page);
     expect(await sharedSoFar(page)).toEqual([{ url: TRIAL }]);
-    // A draft, not settled by user experience: the card is told by how its name begins, as the menu shows the name
-    // it has on this phone.
+    // Settled by user experience as it was drafted (web#417 c7792358247): the card is told by how its name begins,
+    // as the menu shows the name it has on this phone.
     await expect(hint).toHaveText(`在菜单里点名字以「${NAME}」开头的那一条（后面可能带个数字）。`);
     await expect(hint).toHaveClass("small");
     await expect(card(page)).toHaveAttribute("data-step", "try");
@@ -1361,7 +1361,7 @@ test.describe("on an iPhone that was told nothing", () => {
 test.describe("the approval page, reached from the shortcut", () => {
   test.use({ userAgent: IPHONE });
   test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's screen"));
-  const NOTE = "刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。";
+  const NOTE = "刚才要存的已经替你留着，还没存进去。点「允许」，再到「快捷指令」里点它一下，就存进你的 KeepEssence。";
   const AFTER = "以后在任何 App 里点分享就能存，不用再来这一页。";
   const code = async (request: APIRequestContext, client = "shortcut", tier = "save") =>
     (await (await request.post("/__test/device-code", { data: { device_name: "KeepEssence iPhone", client, requested_tier: tier } })).json()).code as string;
@@ -1386,7 +1386,7 @@ test.describe("the approval page, reached from the shortcut", () => {
   test("in English", async ({ page, request }) => {
     await reset(request, { account_lang: "en" });
     await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
-    await expect(page.getByTestId("approve-note")).toHaveText("What you were about to save is being kept for you. It isn’t saved yet. Tap Allow, and it’s saved to your KeepEssence.");
+    await expect(page.getByTestId("approve-note")).toHaveText("What you were about to save is being kept for you. It isn’t saved yet. Tap “Allow”, then tap the shortcut once in the Shortcuts app, and it is saved to your KeepEssence.");
     await expect(page.getByTestId("approve-after")).toHaveText("From then on, you can save from any app by tapping Share, and you won’t need this page again.");
   });
 
@@ -1431,7 +1431,7 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     return (await res.json()) as { item_id: string; message_key: string };
   };
 
-  test("until the item comes in the page is as it was (allowed, and the way back to Shortcuts); once it has, the same page says \"saved\" with the item and one large button to Today, and this phone counts as having it", async ({ page, request }) => {
+  test("until the item comes in the page is as it was (allowed, and the button that opens Shortcuts); once it has, the same page says \"saved\" with the item and one large button to Today, and this phone counts as having it", async ({ page, request }) => {
     await entryOut(page);
     await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
     // Saved before Allow: not what this approval let in.
@@ -1442,6 +1442,8 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await expect(page.getByTestId("approve-result")).toContainText("已允许");
     await comeBack(page);
     await expect(page.getByTestId("shortcut-return")).toBeVisible();
+    // The button's name (user experience, web#417 c7792358247): it goes there for one tap, it is no way "back".
+    await expect(page.getByTestId("shortcut-return")).toHaveText("打开快捷指令");
     await expect(saved(page)).toHaveCount(0);
     // On the route from the shortcut the title about allowing a device is not drawn, before "saved" or after it.
     await expect(page.locator("h1")).toHaveCount(0);
@@ -1477,7 +1479,7 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await expect(page.getByTestId("install-card")).toHaveCount(0);
   });
 
-  test("Allow was pressed and nothing comes in: after about twenty seconds in front the page says it is allowed and to share once more, with the way to Today; an item that comes after all is still said to be saved", async ({ page, request }) => {
+  test("Allow was pressed and nothing comes in: after about twenty seconds in front the page says it is allowed and to share once more, keeps the button that opens Shortcuts, and has the way to Today; an item that comes after all is still said to be saved", async ({ page, request }) => {
     await page.clock.install();
     await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
     await allow(page);
@@ -1496,16 +1498,27 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
       expect(await fontSize(line)).toBeLessThan(await fontSize(late.locator("p").first()));
       under = at;
     }
-    expect(under.y + under.height).toBeLessThanOrEqual((await late.getByTestId("approve-late-see").boundingBox())!.y);
+    // Under them the button that opens the Shortcuts app, kept from before (user experience, web#417 c7792358247:
+    // the sentence after "Allow" is read first now, so a slow reader meets this card with that tap still to do): the
+    // same name, the address that names no shortcut, above the way out.
+    const open = late.getByTestId("shortcut-return");
+    await expect(open).toHaveText("打开快捷指令");
+    await expect(open).toHaveAttribute("href", "shortcuts://");
+    const openAt = (await open.boundingBox())!;
+    expect(under.y + under.height).toBeLessThanOrEqual(openAt.y);
+    expect(openAt.y + openAt.height).toBeLessThanOrEqual((await late.getByTestId("approve-late-see").boundingBox())!.y);
     for (const id of ["install-asks", "install-have-it"]) await expect(page.getByTestId(id)).toHaveCount(0);
     await expect(late.getByTestId("approve-late-see")).toHaveText("去看看");
     await expect(late.getByTestId("approve-late-see")).toHaveAttribute("href", "/");
     expect((await late.getByTestId("approve-late-see").boundingBox())!.height).toBeGreaterThanOrEqual(48);
-    // What was there before has given way, the title with it: the sentence, two small lines under it, and one way out.
+    // The sentence that was there before has given way, the title with it: the late card's sentence, two small lines
+    // under it, the button to the Shortcuts app once, and the way out.
     await expect(page.locator("h1")).toHaveCount(0);
     await expect(page.getByTestId("approve-result")).toHaveCount(0);
-    await expect(page.getByTestId("shortcut-return")).toHaveCount(0);
-    await expect(page.locator(".standalone-box .btn")).toHaveCount(1);
+    await expect(page.getByTestId("shortcut-return")).toHaveCount(1);
+    await expect(page.locator(".standalone-box .btn")).toHaveCount(2);
+    await expect(page.locator("a[href^='shortcuts:']")).toHaveCount(1);
+    await expect(page.locator("[href*='run-shortcut'], [href*='open-shortcut']")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-late.png` });
     // It stays on a later return, and the item that comes in after all is found.
@@ -1515,6 +1528,8 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await comeBack(page);
     await expect(saved(page).getByTestId("approve-see")).toBeVisible();
     await expect(late).toHaveCount(0);
+    // Saved: nothing is left to tap in the Shortcuts app, and the button goes.
+    await expect(page.getByTestId("shortcut-return")).toHaveCount(0);
     await expect(page.locator("h1")).toHaveText([/^✓ 存好了$/]);
   });
 
@@ -1533,9 +1548,12 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await page.clock.install();
     await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
     await page.getByRole("button", { name: "Allow" }).click();
-    await expect(page.getByTestId("shortcut-return")).toBeVisible();
+    await expect(page.getByTestId("shortcut-return")).toHaveText("Open Shortcuts");
     await page.clock.runFor(25000);
     await expect(page.getByTestId("approve-late").locator("p")).toHaveText(["It’s allowed now. Go back to the app you were in and tap Share again.", CARRY_ON_EN, SEVERAL_EN]);
+    // The late card keeps the button, under the same name.
+    await expect(page.getByTestId("approve-late").getByTestId("shortcut-return")).toHaveText("Open Shortcuts");
+    await expect(page.getByTestId("approve-late").getByTestId("shortcut-return")).toHaveAttribute("href", "shortcuts://");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await expect(page.getByTestId("approve-late-see")).toHaveText("Take a look");
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-late-en.png` });
