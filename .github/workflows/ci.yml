@@ -146,7 +146,7 @@ jobs:
   # Today's handled line, and what moves. The browser is the same one, kept under the same key (see above).
   e2e-today:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -186,88 +186,52 @@ jobs:
         run: |
           fc-list :lang=zh | sort
           node dev/e2e-machine.mjs
-      # Today's first screen on a phone, counted (web#282): gate 2 of e2e/web-245.spec.ts (390 x 844 and 360 x 800,
-      # the digest's row under the title and the line about the last save above the list) and the same cell at
-      # 360 x 600 in e2e/web-282.spec.ts. At 390 x 844 the fourth card ended 2.7 px above the bar that saves, so a
-      # few px of another machine decided it, and the four are held to what is measured here as well as on our own
-      # machines (KE v2 用户体验, web#282 c7676437849). Since web#283 a phone has one row at its foot and no bar
-      # that saves above it: the row begins at 776 and the fourth card ends at 699.3, so it is no longer a matter
-      # of a few px. What is measured is printed. Red here: something took a card's room from Today's first
-      # screen; ask 用户体验, do not squeeze something else.
-      # (What follows about this runner's narrower words was written when it had no Chinese font. Since web#406
-      # it has one; the cases left out for that have not been tried here again.)
-      # Only these six. This runner sets the words narrower than our own machines do, and the trouble's row,
-      # which is two lines at these widths there, is one line here: the cases of e2e/web-282.spec.ts that said it
-      # is two lines ("360 x 600: three cards…", "390 x 844: four whole cards…") did not pass here and are not run
-      # (this change's first run; since web#282 c7679023497 they say no more than two lines, and have not been
-      # tried here). How high a block is does not turn on that: the five measure here, to the
-      # tenth of a px, what they measure on a Mac.
-      # The sixth (web#282 c7676979305): while the assistants are in trouble the sentence that says the last save
-      # is saved is not put on the page, and does not come once the trouble is over. That is the same on every
-      # machine. The cards counted under the trouble's row are not: with the row on one line this runner has more
-      # room than a phone, so what the 360 x 600 case prints and holds here for those cells (two whole cards after
-      # a save) is not the number that counts. That one is measured on a machine that sets the row on two lines
-      # (a Mac: four at 390 x 844, two at 360 x 600), and is in the pull request.
-      # The same goes for the two cells web#283 holds in that case (c7676987576): the trouble's row with the
-      # sentence that the last save was saved before, or that a picture was added to it. Two whole cards at
-      # 360 x 600 and four at 390 x 844 are a Mac's numbers; the 390 x 844 case is not run here (see above).
-      - name: Today's first screen on a phone, whole cards counted
-        run: npx playwright test e2e/web-245.spec.ts e2e/web-282.spec.ts --project=phone -g "gate 2|360 x 600 with the digest|left unsaid"
-      # The desktop's two columns, three lines measured (web#285, e2e/web-285-gates.spec.ts): whole cards on the first
-      # screen of the list's column, what can be pressed at least 28 px high, words at 4.5 to 1 or more in light and
-      # in dark. Each case prints what it measured ("[web#285 gates] ..."). The cards are counted above the row at
-      # the column's foot (the four entries and the "+"), with and without the one line under Today's title: at
-      # 1440 x 900 that is five whole cards either way, the drawing's five, and five is what is held.
-      # With them, where that row stands (e2e/web-285-stage3.spec.ts): inside the list's column at 1024, 1280 and
-      # 1440 wide, in Chinese and in English, each word whole and on one line; 24 px clear of the last card; no line
-      # under the title when there is nothing to say; and what is being written stays in the box while the window
-      # is drawn from 1024 down past 760 and back.
-      # And the daily digest from 761 wide (e2e/web-350.spec.ts): the month, the day, the day's rows, and what the
-      # chosen row holds beside them or slid in over them.
-      # And Getting started, which has no list's column (web#363, e2e/web-363.spec.ts): no word of it under that row
-      # at 1024 x 768, 1280 x 720 and 1440 x 900, in Chinese and in English, at its top, in its middle and at its end.
-      - name: the desktop's two columns, three lines measured
-        run: npx playwright test e2e/web-285-gates.spec.ts e2e/web-285-stage3.spec.ts e2e/web-350.spec.ts e2e/web-363.spec.ts --project=desktop
-      # What an automatic lookup found, on the item's page (web#358, e2e/web-358.spec.ts): the card under the reading
-      # and above the way into the conversation, at 360 and 390 wide as a phone and at 1024 and 1440 beside Today's
-      # list, in Chinese and in English, for an item without one, with one entry, with three long ones and with five.
-      # No card on a core whose shared rules have no `auto_lookup`, and no entry whose address is not http or https.
-      - name: what an automatic lookup found, on the item's page
-        run: npx playwright test e2e/web-358.spec.ts
-      # On Today, what was dealt with is under one line at the foot of the list, and a day with nothing left says so
-      # (web#368, e2e/web-368.spec.ts), as a phone and as a desktop, in Chinese and in English: the line shut and open,
-      # a card that stays while the sentence about its mark stands (those cases wait the sentence's eight seconds out),
-      # the block that says the day is done (where the cards were on a phone, in the middle of the column beside the
-      # list from 1024 px), the line under the title that does not say "a digest is unread" a second time beside that
-      # block's button, and the days an item in the deep-dive queue has left when they are few.
-      # And the head's "n left" (web#374): one fewer the moment a card is marked and one more the moment the mark is
-      # taken back, while the card stays; at none it says nothing and keeps its place, so the card does not move up.
-      - name: Today's handled line and the day that is done
-        run: npx playwright test e2e/web-368.spec.ts
-      # A Today that stood open while the daily digest took its items shows the list as it is now, with its count, when
-      # it is gone back to (web#413, e2e/web-413.spec.ts): by pressing "Today" in the row of pages, and by coming back
-      # to the window from another one. A tab that comes back is still one ask for the list.
-      - name: Today gone back to after the digest took its items
-        run: npx playwright test e2e/web-413.spec.ts
-      # An item of which nothing was had says why, where the core says why (web#415, e2e/web-415.spec.ts): each of the
-      # four values of `unavailable_reason` has its two sentences on the item's page, in Chinese and in English; a value
-      # the page does not know, null, or no key says the two that were always there, to the letter. And a link's
-      # pictures stand above its reading, in frames of one size that are there before the pictures are; a text's stay
-      # inside "Original" (e2e/item-pictures.spec.ts).
-      - name: why an item's content was not had
-        run: npx playwright test e2e/web-415.spec.ts e2e/item-pictures.spec.ts
-      # What moves, and how (web#384, e2e/web-384.spec.ts; docs/motion.md): the times and curves are the tokens', what
-      # leaves is off the page at once and only a copy is drawn going, a list's rows come in once, a press gives, a
-      # notice that says something went wrong shakes, the mark of a wait comes late; and with less motion asked for
-      # nothing moves. Every other file here asks the browser for less motion (playwright.config.ts).
-      - name: what moves, and how
-        run: npx playwright test e2e/web-384.spec.ts
-      # “Loading…” stays where it came while the app opens on a slow network (web#404, e2e/web-404.spec.ts): its
-      # place on every frame from the one it shows on to the cards, at 360 and 390 wide, with and without motion.
-      # Only the cases that make the screen's height 56 px more than is seen, as the phone it moved on has it; the
-      # ones without are green before the fix too and run with the whole of e2e/.
-      - name: Loading… stays where it came
-        run: npx playwright test e2e/web-404.spec.ts --project=phone -g "56 px more"
+      # NOT FOR MERGE (web#456). Every step runs whatever became of the one before; the job is red if any is.
+      - name: "A. the new case, 20:30 and 21:30, zh and en, both screens, 25 times each: green"
+        run: npx playwright test e2e/web-415.spec.ts -g "content was had" --repeat-each=25 --retries=0
+      - name: "A2. the whole file once with the other file of its step: green"
+        if: always()
+        run: npx playwright test e2e/web-415.spec.ts e2e/item-pictures.spec.ts --retries=0
+      - name: "B1. the old case at 20:30, 10 times each: green"
+        if: always()
+        run: npx playwright test e2e/web-456-old.spec.ts -g "old-2030" --repeat-each=10 --retries=0
+      - name: "B2. the old case at 21:30 on a desktop, 10 times each: RED expected"
+        if: always()
+        run: |
+          if npx playwright test e2e/web-456-old.spec.ts -g "old-2130" --project=desktop --repeat-each=10 --retries=0 > b2.log 2>&1; then cat b2.log; echo "green, expected red"; exit 1; fi
+          grep -E "passed|failed|Error:|web-456-old.spec.ts:[0-9]+|Expected|Received|^\s+>\s+[0-9]+ \|" b2.log | head -150
+          grep -E '^\s+20 failed' b2.log
+      - name: "B3. the old case at 21:30 on a phone (no Today beside the item), 10 times each: green"
+        if: always()
+        run: npx playwright test e2e/web-456-old.spec.ts -g "old-2130" --project=phone --repeat-each=10 --retries=0
+      - name: "C1. product broken (an item that was had carries the reason on its summary): RED expected, at the scoped line"
+        if: always()
+        run: |
+          sed -i 's|  if (i.content_unavailable !== true) return null;|  // broken on purpose|' src/unavailable-reason.ts
+          sed -i 's|<dd class="summary">{a.summary}</dd>|<dd class="summary" data-reason={notHad?.reason}>{a.summary}</dd>|' src/components/Cards.tsx
+          git diff -- src; test "$(git diff --numstat -- src | wc -l)" = 2
+          if npx playwright test e2e/web-415.spec.ts -g "content was had" --retries=0 > c1.log 2>&1; then cat c1.log; echo "green, expected red"; exit 1; fi
+          grep -E "passed|failed|Error:|web-415.spec.ts:[0-9]+|Expected|Received|^\s+>\s+[0-9]+ \|" c1.log | head -200
+          git checkout -- src
+      - name: "C2. product broken (the hint is drawn for an item that was had, with the reason): RED expected"
+        if: always()
+        run: |
+          git checkout -- src
+          sed -i 's|  if (i.content_unavailable !== true) return null;|  // broken on purpose|' src/unavailable-reason.ts
+          sed -i 's|const unavailableHint = it.content_unavailable \&\& it.kind === "link" \&\& (|const unavailableHint = it.kind === "link" \&\& (|' src/pages/ItemPage.tsx
+          git diff -- src; test "$(git diff --numstat -- src | wc -l)" = 2
+          if npx playwright test e2e/web-415.spec.ts -g "content was had" --retries=0 > c2.log 2>&1; then cat c2.log; echo "green, expected red"; exit 1; fi
+          grep -E "passed|failed|Error:|web-415.spec.ts:[0-9]+|Expected|Received|^\s+>\s+[0-9]+ \|" c2.log | head -200
+          git checkout -- src
+      - name: "C3. only reasonOf broken (nothing on the page changes): what the case says, for the record"
+        if: always()
+        run: |
+          git checkout -- src
+          sed -i 's|  if (i.content_unavailable !== true) return null;|  // broken on purpose|' src/unavailable-reason.ts
+          git diff -- src
+          if npx playwright test e2e/web-415.spec.ts -g "content was had" --retries=0 > c3.log 2>&1; then echo "C3: GREEN"; else echo "C3: RED"; fi
+          tail -40 c3.log
+          git checkout -- src
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
