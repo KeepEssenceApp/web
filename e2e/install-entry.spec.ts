@@ -1994,6 +1994,10 @@ test.describe("on an iPhone, under an old shortcut's share, where the published 
         expect(await go(page).getAttribute("target")).toBeNull();
         await expect(note(page).getByTestId("old-shortcut-close")).toHaveText("以后再说");
         await expect(note(page).locator("a, button")).toHaveCount(2);
+        // The sentence is all the note says: no line about a download, before the press as after it.
+        await expect(note(page).locator("p")).toHaveCount(1);
+        await expect(note(page).getByTestId("old-shortcut-hint")).toHaveCount(0);
+        await expect(page.locator("body")).not.toContainText(HINT);
         // Nothing on the page would put a shortcut on the phone: not the file, not Apple's link.
         await expect(note(page).getByTestId("old-shortcut-install")).toHaveCount(0);
         await nothingInstalls(page);
