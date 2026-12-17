@@ -88,7 +88,11 @@ jobs:
   # With them, a phone's bottom row and its "+" (the last step).
   e2e-install:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [fixed, as-it-was, controls]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -128,17 +132,31 @@ jobs:
         run: |
           fc-list :lang=zh | sort
           node dev/e2e-machine.mjs
-      - name: install pages in a browser
-        run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts e2e/install-connect.spec.ts e2e/install-connect-view.spec.ts
-      # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names
-      # it, and a file that names it is left out of every run on a Mac (playwright.config.ts): without this step no
-      # run a developer makes by default would take it. Each case puts a stand-in in the clipboard's place first.
-      - name: a phone's bottom row and its + in a browser
-        run: npx playwright test e2e/web-283.spec.ts
+      # NOT FOR MERGE (web#451). The case alone, many times over; then the controls.
+      - name: "the case as it is now, 500 times: 0 red asked"
+        if: matrix.part == 'fixed'
+        run: npx playwright test e2e/web-283.spec.ts --project=phone -g "wider than a phone a click on the notice leaves it" --repeat-each=500 --retries=0
+      - name: "the case as it was, 500 times: counted, nothing asked"
+        if: matrix.part == 'as-it-was'
+        run: npx playwright test e2e/web-283.spec.ts --project=phone -g "web#451 control" --repeat-each=500 --retries=0 || echo "::warning::the case as it was went red (see the count above)"
+      - name: "the page told of the new width 400 ms late; the case as it is now, 50 times: 0 red asked"
+        if: matrix.part == 'controls'
+        run: KE_451_SLOW_MEDIA=1 npx playwright test e2e/web-283.spec.ts --project=phone -g "wider than a phone a click on the notice leaves it" --repeat-each=50 --retries=0
+      - name: "the page told of the new width 400 ms late; the case as it was, 10 times: red asked"
+        if: matrix.part == 'controls'
+        run: |
+          if KE_451_SLOW_MEDIA=1 npx playwright test e2e/web-283.spec.ts --project=phone -g "web#451 control" --repeat-each=10 --retries=0; then echo "the case as it was is green with the late word"; exit 1; fi
+      - name: "the product broken (a click takes the notice away at every width); the case as it is now, 5 times: red asked"
+        if: matrix.part == 'controls'
+        run: |
+          sed -i 's/const byHand = phone && at === "top";/const byHand = (phone || true) \&\& at === "top";/' src/components/ui.tsx
+          git diff --stat -- src && git diff -- src | grep '^[+-] '
+          grep -q 'phone || true' src/components/ui.tsx
+          if npx playwright test e2e/web-283.spec.ts --project=phone -g "wider than a phone a click on the notice leaves it" --repeat-each=5 --retries=0; then echo "the case is green with the product broken"; exit 1; fi
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-install-traces
+          name: e2e-install-traces-${{ matrix.part }}
           path: test-results
           retention-days: 7
 

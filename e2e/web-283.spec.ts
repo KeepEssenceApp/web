@@ -777,7 +777,52 @@ test.describe("a notice is taken away by hand (360 wide, a Galaxy S23's width)",
     await expect(said(page)).toHaveCount(0);
   });
 
+  // NOT FOR MERGE (web#451). KE_451_SLOW_MEDIA=1: the page is told of a new width 400 ms late, all listeners at once,
+  // as a slow machine's late frame would tell it.
+  const slowMedia = (page: Page) =>
+    process.env.KE_451_SLOW_MEDIA === "1"
+      ? page.addInitScript(() => {
+          const add = MediaQueryList.prototype.addEventListener;
+          let waiting: (() => void)[] = [];
+          MediaQueryList.prototype.addEventListener = function (this: MediaQueryList, type: string, fn: unknown, o?: unknown) {
+            if (type !== "change" || typeof fn !== "function") return (add as (...a: unknown[]) => void).call(this, type, fn, o);
+            return (add as (...a: unknown[]) => void).call(
+              this,
+              type,
+              (ev: Event) => {
+                waiting.push(() => (fn as (e: Event) => void).call(this, ev));
+                if (waiting.length === 1)
+                  setTimeout(() => {
+                    const all = waiting;
+                    waiting = [];
+                    for (const f of all) f();
+                  }, 400);
+              },
+              o,
+            );
+          } as typeof add;
+        })
+      : Promise.resolve();
+
+  // NOT FOR MERGE (web#451): the case as it was on main at e6f18a9.
+  test("web#451 control: the case as it was", async ({ page, request }) => {
+    await slowMedia(page);
+    await start(page, request, { text: LINK });
+    await saveByPlus(page);
+    await settled(page);
+    await page.setViewportSize({ width: 915, height: 412 });
+    await expect(plus(page)).toBeVisible();
+    const on = await middle(sentence(page));
+    await page.mouse.click(on.x, on.y);
+    await page.waitForTimeout(300);
+    await expect(said(page)).toBeVisible();
+    // web#338 is a phone's.
+    expect(await said(page).evaluate((el) => getComputedStyle(el).userSelect)).not.toBe("none");
+    expect(await longPress(sentence(page), "touch")).toBe(true);
+  });
+
   test("wider than a phone a click on the notice leaves it; its words are selected and a long press is the system's, as they were", async ({ page, request }) => {
+    await slowMedia(page);
     await start(page, request, { text: LINK });
     await saveByPlus(page);
     await settled(page);
