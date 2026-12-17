@@ -1401,6 +1401,13 @@ button.item-picture[aria-busy="true"] { opacity: 0.6; }
    once it has arrived. Until then, and for one that does not reach the limit, the frame is the whole line. */
 .item-pictures.one button.item-picture { aspect-ratio: auto; width: min(100%, calc((70vh - 2px) * var(--shape, 1000) + 2px)); }
 .item-pictures.one .item-picture > img { height: auto; max-height: 70vh; object-fit: contain; }
+/* A link's pictures, above its reading (web#415): one row from the left, each frame three wide by four high and a card's
+   corners, the picture cut to it from its middle. The frame's size is fixed, so it is the same before the picture is
+   there, with it, and when it cannot be had. A row longer than the page is scrolled sideways by itself; it never wraps. */
+.item-pictures.above { display: flex; gap: 8px; overflow-x: auto; }
+.item-pictures.above > li { flex: none; }
+.item-pictures.above .item-picture { width: 120px; height: 160px; aspect-ratio: auto; border-radius: var(--ke-radius-card); }
+@media (min-width: 761px) { .item-pictures.above .item-picture { width: 144px; height: 192px; } }
 /* What an automatic lookup found (web#358): a card with the border of "Original", always open. Its entries stand one
    under the other at every width, a thin line between them, and none has the bar at the left that the original's
    words have. The title is the link, two lines at most, and on a phone never lower than a finger needs; then where it was found,

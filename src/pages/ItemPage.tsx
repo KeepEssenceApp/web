@@ -5,6 +5,7 @@ import { AutoLookup } from "../components/AutoLookup";
 import { Actions, AnalysisFields, itemActions, type Change, type ItemActions } from "../components/Cards";
 import { DeepDive } from "../components/DeepDive";
 import { ItemPictures } from "../components/ItemPictures";
+import { reasonOf, reasonWords } from "../unavailable-reason";
 import { SavedFile } from "../components/SavedFile";
 import { usePanelFoot } from "../components/Split";
 import { KindIcon, Loading, Said, State, VerdictMark } from "../components/ui";
@@ -270,7 +271,18 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
     original.current.open = true;
     box.scrollIntoView({ block: "start", behavior: "smooth" });
   };
-  const unavailableHint = it.content_unavailable && it.kind === "link" && <p class="quiet small" data-testid="unavailable-hint">{t("item.unavailable_hint")}</p>;
+  // Why nothing of it was had, where the core says so and this page knows the value (web#415): that reason's two
+  // sentences, in the place of the two that fit every case. Any other value, null, or no key at all: both as they always were.
+  const reason = reasonOf(it);
+  const notHad = reason ? { reason, said: t(reasonWords[reason].said) } : undefined;
+  const unavailableHint = it.content_unavailable && it.kind === "link" && (
+    <p class="quiet small" data-testid="unavailable-hint" data-reason={reason ?? undefined}>
+      {t(reason ? reasonWords[reason].hint : "item.unavailable_hint")}
+    </p>
+  );
+  // The pictures of a link stand above its reading, out of "Original" (web#415): the cover the core kept for a post is one
+  // of them, and nothing says which. A text's pictures stay under its words, inside "Original" (web#268).
+  const picturesUp = it.kind === "link" && !!it.attachment_ids?.length;
 
   return (
     <div class={`page reading${panel ? " beside" : ""}`} data-open-item={id} data-aside={aside ? "" : undefined}>
@@ -326,20 +338,29 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
           </aside>
         )}
 
+        {/* A link's pictures: under the title and its line, above the reading. Their frames are there with the page, so the
+            reading does not move down when a picture arrives. No picture: no block, and no room kept for one. */}
+        {picturesUp && <ItemPictures ids={it.attachment_ids!} title={it.title} above />}
+
         {/* The reading comes first (the analysis, then what it rests on). What the page could not give is said here, where the
             reading would be, and never as a fragment of the page (A13). */}
         <section class="read" aria-label={t("item.analysis")}>
           <h2 class="label">{t("item.analysis")}</h2>
           {/* That the content could not be read is said once: here while nobody has analysed the item yet; after that by the
               analysis, which says only that (`AnalysisFields`). The two used to stand one above the other. */}
-          {it.content_unavailable && !it.analysis && <p class="sentence" data-testid="unavailable-said">{shared(rules?.content_unavailable)}</p>}
+          {it.content_unavailable && !it.analysis && (
+            <p class="sentence" data-testid="unavailable-said" data-reason={notHad?.reason}>
+              {notHad?.said ?? shared(rules?.content_unavailable)}
+            </p>
+          )}
           {/* What to do instead, said once where the user looks for the content (QA #85): below that sentence, whichever of the two says it. */}
           {!unreadSaid && unavailableHint}
           {it.analysis ? (
             <>
-              <AnalysisFields a={it.analysis} beside={aside} />
+              <AnalysisFields a={it.analysis} beside={aside} notHad={notHad} />
               {unreadSaid && unavailableHint}
-              <p class="quiet small">{t("today.signed", { name: it.analysis.assistant.name })}</p>
+              {/* Who analysed it. Not under a reason's sentences: those are the page's words, not the assistant's (web#415). */}
+              {!(notHad && unreadSaid) && <p class="quiet small" data-testid="analysis-signed">{t("today.signed", { name: it.analysis.assistant.name })}</p>}
             </>
           ) : (
             <>
@@ -412,8 +433,8 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
             )}
             {asset.data?.content_type.startsWith("image/") && <img class="original-image" src={asset.data.download_url} alt={it.title} />}
             {it.body && <div class="original-body">{it.body}</div>}
-            {/* The pictures a link or a text carries, after the link and the words (web#268). */}
-            {!!it.attachment_ids?.length && <ItemPictures ids={it.attachment_ids} title={it.title} />}
+            {/* The pictures a text carries, after its words (web#268). A link's are above the reading, and not here again. */}
+            {!picturesUp && !!it.attachment_ids?.length && <ItemPictures ids={it.attachment_ids} title={it.title} />}
             {/* What is said in the video is read apart from the page's words, and shown apart from them (#103). */}
             {it.recognized_text && (
               <div class="stack tight recognized" data-testid="recognized-text">
