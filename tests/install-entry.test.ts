@@ -843,7 +843,17 @@ describe("install entry: what the site published could not be read", () => {
     const fresh = await import("../src/install-entry");
     return { fresh, site: await fresh.published(), asked };
   };
-  afterEach(() => vi.unstubAllGlobals());
+  /** A page opened anew that asks nothing yet; the site answers each asking in turn as given, and the last answer from then on. */
+  const opened = async (...answers: Answer[]) => {
+    const asked: unknown[] = [];
+    vi.stubGlobal("fetch", (at: unknown) => (asked.push(at), answers[Math.min(asked.length, answers.length) - 1]()));
+    vi.resetModules();
+    return { fresh: await import("../src/install-entry"), asked };
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
 
   // The three kinds of the issue, each by more than one face.
   const REQUEST_FAILS: [string, Answer][] = [
@@ -871,9 +881,9 @@ describe("install entry: what the site published could not be read", () => {
       expect(asked).toEqual([LATEST_PATH]);
       expect(site.unread).toBe(true);
       expect(fresh.showsTry(site)).toBe(false);
-      // Nothing else is taken from it: the entry still downloads the file and is the card it has always been.
+      // Nothing else is taken from it: it is the stand-in, and the visit keeps nothing of it (web#428, further down).
       expect(site).toEqual({ icloud: null, way: "device", unread: true });
-      expect(fresh.publishedNow()).toBe(site);
+      expect(fresh.publishedNow()).toBeNull();
     });
   }
 
@@ -923,5 +933,107 @@ describe("install entry: what the site published could not be read", () => {
     expect(stretch(...CARD_PART)).toContain("const waits = iphone && !!pressedAt() && !first;");
     expect(stretch(...IPHONE_PART)).toContain('<p class="install-pitch" data-testid="install-next">{t("install.next")}</p>');
     expect(stretch(...IPHONE_PART)).toContain('<p class="install-pitch" role="status" data-testid="install-late">{t("install.next")}</p>');
+  });
+
+  // web#428. Until this, what the first asking of a visit came to was kept to the visit's end, the stand-in of a file
+  // that could not be read too: someone whose network was away for that one moment was "not read" until the page was
+  // loaded anew, however long it stayed open (an installed web app can stay open for days). Now only a file that was
+  // read is kept. One that was not is handed to whoever asked and forgotten, so the next asking goes to the site; and
+  // the parts that draw by it ask again when the page comes back to the front, never while it stays where it is.
+  const WEB = { schema: 1, revision: "r7.8", seq: 708, way: "web" };
+  const CONNECT = { schema: 1, revision: "r8.4", seq: 804, way: "connect" };
+  for (const [kind, faces] of [["the request fails", REQUEST_FAILS], ["the answer is not 200", NOT_200], ["what comes cannot be read as the file", NOT_THE_FILE]] as const) {
+    it.each(faces)(`${kind} (%s): it is not kept; the next asking goes to the site again, and what is read then is kept`, async (_face, answer) => {
+      const { fresh, asked } = await opened(answer, file(CONNECT));
+      expect((await fresh.published()).unread).toBe(true);
+      expect(asked).toHaveLength(1);
+      // Nothing of the failed asking stays: neither what the visit "has read", nor the asking itself.
+      expect(fresh.publishedNow()).toBeNull();
+      const second = await fresh.published();
+      expect(asked).toEqual([LATEST_PATH, LATEST_PATH]);
+      expect(second).toEqual({ icloud: null, way: "connect", unread: false });
+      expect(fresh.publishedNow()).toBe(second);
+      // Read once, the site is not asked again, however often the page asks.
+      for (let n = 0; n < 5; n++) expect(await fresh.published()).toBe(second);
+      expect(asked).toHaveLength(2);
+    });
+  }
+
+  it("a file that was read is kept for the visit, as it was: the site is asked once however often the page asks, and a later failure of the site changes nothing", async () => {
+    const { fresh, asked } = await opened(file(WEB), text("no", 404, "text/plain"));
+    const first = await fresh.published();
+    expect(first).toEqual({ icloud: null, way: "web", unread: false });
+    for (let n = 0; n < 5; n++) expect(await fresh.published()).toBe(first);
+    expect(fresh.publishedNow()).toBe(first);
+    expect(asked).toEqual([LATEST_PATH]);
+  });
+
+  it("not read a second time: still not kept; each asking after it goes to the site, one request for one asking", async () => {
+    const { fresh, asked } = await opened(text("no", 404, "text/plain"), () => Promise.reject(new TypeError("Failed to fetch")), text("<!doctype html><p>the page"), file(WEB));
+    for (const n of [1, 2, 3]) {
+      expect((await fresh.published()).unread, String(n)).toBe(true);
+      expect(asked, String(n)).toHaveLength(n);
+      expect(fresh.publishedNow(), String(n)).toBeNull();
+    }
+    expect((await fresh.published()).way).toBe("web");
+    expect(asked).toHaveLength(4);
+    await fresh.published();
+    expect(asked).toHaveLength(4);
+  });
+
+  it("askings made while one is on its way share it: one request, one answer for all of them; only after it failed does the next asking send another", async () => {
+    let answer!: (r: Response) => void;
+    const held: Answer = () => new Promise<Response>((done) => void (answer = done));
+    const { fresh, asked } = await opened(held, file(CONNECT));
+    const three = [fresh.published(), fresh.published(), fresh.published()];
+    expect(asked).toHaveLength(1);
+    answer(new Response("no", { status: 404 }));
+    const got = await Promise.all(three);
+    expect(got.map((p) => p.unread)).toEqual([true, true, true]);
+    expect(asked).toHaveLength(1);
+    // The failed one is gone: two askings now are one new request, and both are handed what it read.
+    const [a, b] = await Promise.all([fresh.published(), fresh.published()]);
+    expect(asked).toHaveLength(2);
+    expect(a).toBe(b);
+    expect(a.way).toBe("connect");
+  });
+
+  it("nothing asks by itself: after a file that could not be read, an hour goes by with no asking and no request is sent", async () => {
+    vi.useFakeTimers();
+    const { fresh, asked } = await opened(text("no", 404, "text/plain"), file(WEB));
+    expect((await fresh.published()).unread).toBe(true);
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+    expect(asked).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(fresh.publishedNow()).toBeNull();
+  });
+
+  it("the three places that go by what the site published all ask through the one function, and the two that draw ask again only when the page comes back to the front", () => {
+    const source = read("src/install-entry.ts");
+    // Kept only when read; a failed asking takes itself away, and only itself (a newer asking is not dropped by an older one's end).
+    expect(source).toContain("    .then((p) => {\n      if (!p.unread) read = p;\n      else if (asked === asking) asked = null;\n      return p;\n    });\n  return (asked = asking);");
+    expect(source).toContain("  if (asked) return asked;\n");
+    expect(source).not.toContain("asked ??=");
+    // 1. The card on Today and the part in Account: one hook, which asks when it comes onto the page and at a coming
+    // back while nothing was read. No timer in it.
+    const hook = stretch("export function usePublished(", "/**\n * The folded part under the button.");
+    expect(hook).toContain("  useFront(on, () => {\n    if (!publishedNow())");
+    expect(hook).not.toMatch(/setInterval|setTimeout|useWatch/);
+    expect(stretch(...CARD_PART)).toContain("usePublished(shows && iphone");
+    expect(stretch(...SECTION_PART)).toContain('usePublished(where === "iphone" && out)');
+    // 2. The look for the first save asks at the moment something came in: the function itself, so a file not read
+    // before is asked for then.
+    expect(stretch("function useFirstSave(", "// ---------------------------------------------------------------- what is known of the account's shortcuts")).toContain("if (givenCode((await published()).way) && canManage()) {");
+    // 3. The note under an old shortcut's share: the same hook, and no asking of its own.
+    const note = read("src/components/OldShortcut.tsx");
+    expect(note).toContain("usePublished(old)");
+    expect(note).not.toContain("published()");
+    // And nowhere else in the app is the file asked for.
+    const callers = fs.readdirSync(path.join(ROOT, "src"), { recursive: true, encoding: "utf8" })
+      .filter((f) => /\.tsx?$/.test(f) && /(?<![A-Za-z])published\(\)/.test(read(path.join("src", f))))
+      .map((f) => f.split(path.sep).join("/"))
+      .sort();
+    expect(callers).toEqual(["components/InstallEntry.tsx", "install-entry.ts"]);
+    expect(read("src/components/InstallEntry.tsx").match(/(?<![A-Za-z])published\(\)/g)).toHaveLength(2);
   });
 });

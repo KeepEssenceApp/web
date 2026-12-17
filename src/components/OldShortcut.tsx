@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { t } from "../i18n";
-import { SHORTCUT_FILE, SHORTCUT_PATH, closeOldNote, fromOldShortcut, iphoneEntryOn, noteOldShown, notePressed, oldNoteDue, platformOf, published, type Published } from "../install-entry";
+import { SHORTCUT_FILE, SHORTCUT_PATH, closeOldNote, fromOldShortcut, iphoneEntryOn, noteOldShown, notePressed, oldNoteDue, platformOf } from "../install-entry";
+import { usePublished } from "./InstallEntry";
 
 /**
  * Under the result of such a share: one sentence that there is a quicker way to save now, and one
@@ -14,15 +15,10 @@ import { SHORTCUT_FILE, SHORTCUT_PATH, closeOldNote, fromOldShortcut, iphoneEntr
 export function OldShortcutNote({ search }: { search: string }) {
   // Read once: the page clears its address as soon as it has taken the share.
   const [old] = useState(() => fromOldShortcut(search, platformOf(navigator.userAgent, navigator.maxTouchPoints)) && iphoneEntryOn() && oldNoteDue());
-  const [site, setSite] = useState<Published | undefined>(undefined);
+  // Asked as the card on Today asks: once read it is kept; not read, it is asked again when the page comes back to the front (web#428).
+  const site = usePublished(old);
   const [downloaded, setDownloaded] = useState(false);
   const [closed, setClosed] = useState(false);
-  useEffect(() => {
-    if (!old) return;
-    let alive = true;
-    void published().then((v) => alive && setSite(v));
-    return () => void (alive = false);
-  }, [old]);
   // Which button it is waits for the site's answer, so that it does not show and then change.
   const link = site?.icloud;
   const shown = old && !!site && site.way !== "web";

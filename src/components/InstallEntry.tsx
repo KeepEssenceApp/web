@@ -54,6 +54,7 @@ import {
   showsCard,
   type Found,
 } from "../install-entry";
+import { useFront } from "../lib";
 import { canManage, refresh, session } from "../session";
 import { IPhonePaste } from "./InstallPaste";
 import { useStore } from "../store";
@@ -243,15 +244,24 @@ const readyText = (devices: Device[] | null | false, web = false) => {
 /**
  * What the site published (Apple's share link for the shortcut, or none: then the file is downloaded instead; and how
  * the shortcut saves): undefined while the site is being asked. Both come at once, so nothing shows and then changes.
+ *
+ * The site is asked when the part comes onto the page. A file that was read is kept for the visit and not asked for
+ * again. One that could not be read is not kept (web#428): each time the page comes back to the front the site is asked
+ * once more, and what is drawn follows the answer. That is the one moment: nothing asks while the page stays in front.
  */
-function usePublished(on: boolean): Published | undefined {
+export function usePublished(on: boolean): Published | undefined {
   const [known, setKnown] = useState<Published | undefined>(on ? undefined : UNREAD);
+  const alive = useRef(false);
+  const ask = () => void published().then((v) => alive.current && setKnown(v));
   useEffect(() => {
     if (!on) return;
-    let alive = true;
-    void published().then((v) => alive && setKnown(v));
-    return () => void (alive = false);
+    alive.current = true;
+    ask();
+    return () => void (alive.current = false);
   }, [on]);
+  useFront(on, () => {
+    if (!publishedNow()) ask();
+  });
   return known;
 }
 
