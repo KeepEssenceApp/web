@@ -753,6 +753,8 @@ export const zh = {
   "install.trial_away": "好，记下了。以后在哪儿看到想留的，点分享就行。",
   "install.trial_delete_failed": "这一条还没删掉，再试一次就好。",
   "install.trial_retry": "再试一次",
+  "install.unread": "安装这一步现在打不开，不是你哪里做错了。过一会儿点「再试一次」。",
+  "install.unread_retry": "再试一次",
   "install.allowed_late": "已经允许了。回到刚才的 App 再点一次分享就好。",
   "install.first_asks": "装好后第一次存东西，iPhone 会问你几次。有「始终允许」就点它；没有，就点「允许」或「好」。",
   "install.first_asks_web": "每次存，它会打开 KeepEssence 的网页，在那里存好。要是让你登录，登录一次就行。",

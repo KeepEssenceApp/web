@@ -10,6 +10,7 @@ import {
   TRIAL_URL,
   UNREAD,
   canShare,
+  lateFor,
   showsTry,
   endTrial,
   isTrial,
@@ -54,6 +55,7 @@ import {
   showsCard,
   type Found,
 } from "../install-entry";
+import { OVER_MS } from "../enter";
 import { useFront } from "../lib";
 import { canManage, refresh, session } from "../session";
 import { IPhonePaste } from "./InstallPaste";
@@ -242,27 +244,48 @@ const readyText = (devices: Device[] | null | false, web = false) => {
 
 // ---------------------------------------------------------------- the pieces
 /**
- * What the site published (Apple's share link for the shortcut, or none: then the file is downloaded instead; and how
- * the shortcut saves): undefined while the site is being asked. Both come at once, so nothing shows and then changes.
+ * What a part that draws by it knows of what the site published (Apple's share link for the shortcut, or none: then
+ * the file is downloaded instead; and how the shortcut saves). Both come at once, so nothing shows and then changes.
+ *
+ * `site`: undefined while the asking the part began with is on its way; then what the last asking came to. A visit
+ * that has read the file already knows it at the first drawing: a part come to again is there at once.
+ * `busy`: the site is being asked once more. `again`: asks it once more (the button of `Unread`).
+ * `late`: what `lateIf` said at the moment the answer to the first asking came, where it said anything: the part
+ * decides by it whether what it would now put on the page is put there (web#429). It is over at the next coming back.
  *
  * The site is asked when the part comes onto the page. A file that was read is kept for the visit and not asked for
  * again. One that could not be read is not kept (web#428): each time the page comes back to the front the site is asked
  * once more, and what is drawn follows the answer. That is the one moment: nothing asks while the page stays in front.
  */
-export function usePublished(on: boolean): Published | undefined {
-  const [known, setKnown] = useState<Published | undefined>(on ? undefined : UNREAD);
+export function usePublished<L extends string = never>(on: boolean, lateIf?: () => L | false) {
+  const [known, setKnown] = useState<Published | undefined>(() => (on ? publishedNow() ?? undefined : UNREAD));
+  const [busy, setBusy] = useState(false);
+  const [late, setLate] = useState<L | null>(null);
   const alive = useRef(false);
-  const ask = () => void published().then((v) => alive.current && setKnown(v));
+  const lateNow = useRef(lateIf);
+  lateNow.current = lateIf;
+  const ask = (first: boolean) => {
+    if (!first) setBusy(true);
+    void published().then((v) => {
+      if (!alive.current) return;
+      if (first) setLate(lateNow.current?.() || null);
+      setBusy(false);
+      setKnown(v);
+    });
+  };
   useEffect(() => {
     if (!on) return;
     alive.current = true;
-    ask();
+    const now = publishedNow();
+    setKnown(now ?? undefined);
+    if (!now) ask(true);
     return () => void (alive.current = false);
   }, [on]);
   useFront(on, () => {
-    if (!publishedNow()) ask();
+    setLate(null);
+    if (!publishedNow()) ask(false);
   });
-  return known;
+  return { site: known, busy, late, again: () => ask(false), settle: () => setLate(null) };
 }
 
 /**
@@ -340,6 +363,26 @@ const marked = (text: string): ComponentChildren =>
 const CarryOn = ({ id }: { id: string }) => <p class="small" data-testid={id}>{marked(t("install.carry_on"))}</p>;
 /** In the same two places, after it: several copies in the Shortcuts app are deleted, and one is installed. */
 const Several = ({ id }: { id: string }) => <p class="small" data-testid={id}>{t("install.several")}</p>;
+
+/**
+ * In the place of everything that installs, where what the site published could not be read (web#429): which shortcut
+ * is out is not known, and one that takes a save code, installed by a plain download, is a shortcut that can only say
+ * it is not connected. So nothing here puts a shortcut on the phone: one sentence, which names no cause (two of the
+ * three ways of not being read are not the owner's network), and one button that asks the site again. While it is
+ * asked the button is greyed and says the same; read, the part is drawn anew as what was published asks for; not
+ * read, the two stay as they are, with nothing red and no notice. `small`: inside a fold, as the fold's other lines.
+ * The words are user experience's (web#429, 2026-12-17).
+ */
+function Unread({ busy, again, small = false }: { busy: boolean; again: () => void; small?: boolean }) {
+  return (
+    <div class="stack tight" data-testid="install-unread">
+      <p class={small ? "small" : "install-pitch"} data-testid="install-unread-say">{t("install.unread")}</p>
+      <div class="row wrap">
+        <button class={small ? "btn quiet small" : "btn install-button"} type="button" disabled={busy} data-testid="install-unread-retry" onClick={again}>{t("install.unread_retry")}</button>
+      </div>
+    </div>
+  );
+}
 
 /** The published file, as a link that downloads it under its name. */
 function Download({ cls, id, label, onPress }: { cls: string; id: string; label: string; onPress?: () => void }) {
@@ -560,7 +603,7 @@ const Title = ({ late = false, waits = false, connect = false }: { late?: boolea
  * those, so the card there says to share from any app. Nor in a
  * browser that cannot open the Share sheet (`canShare`): the card there says to share from any app.
  */
-function TryFirst({ onBack }: { onBack: () => void }) {
+function TryFirst({ card, onBack }: { card: CardBox; onBack: () => void }) {
   const [shared, setShared] = useState(false);
   const share = () => {
     noteTried();
@@ -572,7 +615,7 @@ function TryFirst({ onBack }: { onBack: () => void }) {
     });
   };
   return (
-    <section class="card install-card stack tight" data-testid="install-card" data-platform="iphone" data-step="try">
+    <section {...card} data-platform="iphone" data-step="try">
       <Title />
       <p class="install-pitch">{t("install.try_pitch")}</p>
       <div class="row wrap">
@@ -682,6 +725,9 @@ function TrialEnded({ how, onOk }: { how: Ended; onOk: () => void }) {
   );
 }
 
+/** What every drawing of the card on Today has on its outer box: the card's classes, and the mark of one that comes in late. */
+type CardBox = { class: string; style: string | undefined; "data-testid": string };
+
 /**
  * The entry at the top of Today, on a phone: a card with a heading, one sentence and one button,
  * drawn in full whenever it cannot be told that this phone already has it. It goes once "not now"
@@ -694,7 +740,7 @@ function TrialEnded({ how, onOk }: { how: Ended; onOk: () => void }) {
  * saw the first item in, the card is gone as well, but for someone it is still waiting with after a
  * press: it said it would tell them, and does, once (`stillToSay`).
  */
-export function InstallCard() {
+export function InstallCard({ listed = false }: { listed?: boolean }) {
   const closed = useStore(cardClosed);
   const where = platform();
   // Whether it had already been seen to work when this page was loaded: then there is nothing to show at all.
@@ -706,8 +752,17 @@ export function InstallCard() {
   const asked = useStore(trial);
   const [ended, setEnded] = useState<Ended | null>(null);
   const { found, late, came, clear } = useFirstSave(shows && iphone);
-  const site = usePublished(shows && iphone);
-  const link = site?.icloud;
+  // Whether Today's list is on the page (`listed`), as it is when the site's answer comes: an answer that comes after
+  // the list is `lateFor` what it would put on the page.
+  const onPage = useRef(listed);
+  onPage.current = listed;
+  const { site, late: answer, settle } = usePublished(shows && iphone, () => onPage.current && lateFor(!!waitingSince()));
+  // The card that came in late is marked as coming in for as long as that takes, and no card after it is.
+  useEffect(() => {
+    if (answer !== "fades") return;
+    const over = window.setTimeout(settle, OVER_MS);
+    return () => window.clearTimeout(over);
+  }, [answer]);
   // Whether there is a second step for what the site published. Not where the shortcut saves through the web page: the
   // card there stays at its first. Not where it takes its save code by its own first run: connecting comes first. And
   // not where what the site published could not be read: which of them is out is not known then (web#418).
@@ -727,18 +782,40 @@ export function InstallCard() {
   if (found) return <Done found={found} onOk={clear} />;
   // Said once: after that, this device has nothing more to show here.
   if (savedOnce() && !stillToSay()) return null;
-  // Which button it is waits for the site's answer (not for the account's devices), so that it does not show and then change.
-  if (link === undefined) return null;
-  // Pressed the install button and came back: the second step, where this browser can open the Share sheet its button
-  // needs. Back from it by "not installed yet?", the card is where it was (web#236).
-  if (iphone && came && !late && !first && second && canShare() && waitingSince()) return <TryFirst onBack={() => { keepInPlace(); setFirst(true); }} />;
+  // Which card it is waits for the site's answer (not for the account's devices), so that it does not show and then
+  // change. Until it is read nothing is drawn and no room is kept (web#429): the card asks someone to install, it is
+  // not something they came for. And the card that asks is not put in once the list is on the page (`lateFor`).
+  if (iphone && (!site || answer === "holds")) return null;
   const isLate = iphone && late && !first;
   // Pressed the install button and still here: the sentence is what to do next, and the heading says when.
   const waits = iphone && !!pressedAt() && !first;
+  // A card that comes after the list, to someone who pressed the install button, comes in as the rows of a list do.
+  const card = { class: `card install-card stack tight${answer === "fades" ? " enters" : ""}`, style: answer === "fades" ? "--i: 0" : undefined, "data-testid": "install-card" };
+  if (iphone && site!.unread) {
+    // What the site published could not be read (web#429). Never pressed: Today says nothing; whoever wants to
+    // install goes to Account, which has the sentence and "try again". Pressed, and back: the card is drawn, with its
+    // heading, what to do next and the way to put it away, and nothing that installs: no button, no fold, no line
+    // that installs again, no second step. After a minute in front the same three under the late heading.
+    if (!pressedAt()) return null;
+    return (
+      <section {...card} data-platform="iphone" data-step="install" data-published="unread">
+        <Title late={isLate} waits />
+        {isLate ? (
+          <p class="install-pitch" role="status" data-testid="install-late">{t("install.next")}</p>
+        ) : (
+          <p class="install-pitch" data-testid="install-next">{t("install.next")}</p>
+        )}
+        <div class="row install-foot"><Close late={isLate} /></div>
+      </section>
+    );
+  }
+  // Pressed the install button and came back: the second step, where this browser can open the Share sheet its button
+  // needs. Back from it by "not installed yet?", the card is where it was (web#236).
+  if (iphone && came && !late && !first && second && canShare() && waitingSince()) return <TryFirst card={card} onBack={() => { keepInPlace(); setFirst(true); }} />;
   return (
-    <section class="card install-card stack tight" data-testid="install-card" data-platform={where} data-step="install">
+    <section {...card} data-platform={where} data-step="install">
       <Title late={isLate} waits={waits} connect={connect} />
-      {where === "iphone" ? <IPhone link={link} way={site!.way} waits={waits} late={isLate} back={iphone && first} close={<Close late={isLate} />} /> : <Android close={<Close />} />}
+      {where === "iphone" ? <IPhone link={site!.icloud} way={site!.way} waits={waits} late={isLate} back={iphone && first} close={<Close late={isLate} />} /> : <Android close={<Close />} />}
     </section>
   );
 }
@@ -755,7 +832,7 @@ export function InstallSection({ heading = "h2" }: { heading?: "h2" | "h3" }) {
   const where = platform();
   const H = heading;
   const out = where !== "iphone" || iphoneSectionOn();
-  const site = usePublished(where === "iphone" && out);
+  const { site, busy, again } = usePublished(where === "iphone" && out);
   // Whether this phone has seen it work. Where the published shortcut is given a save code, only that one counts: a
   // phone that saved with an older one is shown the two steps, not "installed" (internal-qa#196).
   const here = where === "iphone" && out && (site ? hasPublished(site.way) : savedOnce());
@@ -787,8 +864,27 @@ export function InstallSection({ heading = "h2" }: { heading?: "h2" | "h3" }) {
     <section class="stack tight install-section" data-part="install" data-testid="install-section" data-platform={where}>
       <H class="label">{t("install.title")}</H>
       {where === "iphone" ? (
-        // While the link is on its way nothing is drawn, so the button does not show and then change.
-        site && <IPhone link={site.icloud} way={site.way} ready={here ? readyText(devices, web) : undefined} asks />
+        !site ? (
+          // While the site is being asked: the heading alone, and the room of one button under it, kept empty, so that
+          // what is under this part does not jump by a button when the answer comes. No sentence and no greyed button.
+          <div class="install-room" data-testid="install-reading" aria-hidden="true" />
+        ) : site.unread ? (
+          // Not read (web#429): nothing here installs. A phone that has it is told so as ever, and its fold has the
+          // sentence and "try again" where the line that installs again was; any other has the two in the button's place.
+          here ? (
+            <>
+              <p class="small install-ready" data-testid="install-ready">{readyText(devices)}</p>
+              <Help title={t("install.ready_help")}>
+                <Unread small busy={busy} again={again} />
+                <a class="link small install-help-more" href="/feedback" data-testid="install-ready-more">{t("install.ready_more")}</a>
+              </Help>
+            </>
+          ) : (
+            <Unread busy={busy} again={again} />
+          )
+        ) : (
+          <IPhone link={site.icloud} way={site.way} ready={here ? readyText(devices, web) : undefined} asks />
+        )
       ) : where === "android" ? (
         <Android />
       ) : (

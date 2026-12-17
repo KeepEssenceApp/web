@@ -16,12 +16,14 @@ export function OldShortcutNote({ search }: { search: string }) {
   // Read once: the page clears its address as soon as it has taken the share.
   const [old] = useState(() => fromOldShortcut(search, platformOf(navigator.userAgent, navigator.maxTouchPoints)) && iphoneEntryOn() && oldNoteDue());
   // Asked as the card on Today asks: once read it is kept; not read, it is asked again when the page comes back to the front (web#428).
-  const site = usePublished(old);
+  const { site } = usePublished(old);
   const [downloaded, setDownloaded] = useState(false);
   const [closed, setClosed] = useState(false);
   // Which button it is waits for the site's answer, so that it does not show and then change.
   const link = site?.icloud;
-  const shown = old && !!site && site.way !== "web";
+  // Not where what the site published could not be read (web#429): its button installs, and which shortcut is out is
+  // not known. The whole note is left out, with nothing in its place; read at a coming back, it is drawn then.
+  const shown = old && !!site && !site.unread && site.way !== "web";
   // Counted when it is really on the page, once per share.
   useEffect(() => {
     if (shown) noteOldShown();
