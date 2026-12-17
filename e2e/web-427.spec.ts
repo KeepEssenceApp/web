@@ -143,6 +143,9 @@ test("a select is drawn by the app: no system look, 40 high (44 under a finger),
     );
     expect(all.length, path).toBeGreaterThan(0);
     for (const { height, arrow, ...s } of all) {
+      // Not the system's look: `none`, or, where the browser lets the page draw the list that opens as well, `base-select` (web#479).
+      expect(["none", "base-select"], path).toContain(s.appearance);
+      s.appearance = "none";
       expect(s, path).toEqual({ appearance: "none", radius: "14px", border: "rgb(233, 229, 225)", background: "rgb(255, 255, 255)", left: "14px", right: "36px", wrapped: "select" });
       near(height, high, `${path}: a select's height`);
       const { size, fromRight, fromTop, ...drawn } = arrow!;

@@ -88,6 +88,23 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   // when the reading arrives in place (QA #26), and is decided again for another item.
   const original = useRef({ id, decided: false, open: true });
   const originalBox = useRef<HTMLDetailsElement>(null);
+  // The actions at the foot of a phone's page float over what is read. The page is told how high they are, with the
+  // 12 px over them, so that what it brings into view by itself comes to rest above them (web#479; `--bar-h`).
+  const barBox = useRef<HTMLDivElement>(null);
+  const barOn = !panel && !!item.data?.analysis;
+  useEffect(() => {
+    const bar = barBox.current;
+    if (!bar) return;
+    const root = document.documentElement;
+    const tell = () => root.style.setProperty("--bar-h", `${bar.getBoundingClientRect().height + 12}px`);
+    tell();
+    const seenBar = new ResizeObserver(tell);
+    seenBar.observe(bar);
+    return () => {
+      seenBar.disconnect();
+      root.style.removeProperty("--bar-h");
+    };
+  }, [barOn, id]);
   const mine = useRef({ id, retention: false, assistant: false });
   if (mine.current.id !== id) mine.current = { id, retention: false, assistant: false };
   const manage = canManage();
@@ -430,8 +447,9 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
           <summary>{t("action.original")}</summary>
           <div class="stack tight">
             {it.url && (
-              <a class="link break" href={it.url} target="_blank" rel="noopener noreferrer">
+              <a class="link break original-link" href={it.url} target="_blank" rel="noopener noreferrer" data-testid="original-link">
                 {it.site || t("action.original")}
+                <Icon name="out" />
               </a>
             )}
             {asset.data?.content_type.startsWith("image/") && <img class="original-image" src={asset.data.download_url} alt={it.title} />}
@@ -549,7 +567,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
         {/* What the user can do now, at the foot where a thumb is, and only what is true of this item: an item nobody has read yet has
             nothing to decide; one that was dealt with shows how and the way back. */}
         {!panel && it.analysis && (
-          <div class="actionbar" role="group" aria-label={t("item.state")}>
+          <div class="actionbar" role="group" aria-label={t("item.state")} ref={barBox}>
             {stateLine}
             <Actions itemId={id} act={act} was={was} onSheet={() => setSheet(true)} />
           </div>
