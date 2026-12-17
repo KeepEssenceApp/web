@@ -7,16 +7,19 @@ name: e2e-motion
 # `KE_E2E_MOTION=1`, both projects, against the in-memory stand-in of the core (as `install-e2e` of ci.yml, no
 # BASE_URL), in four parts of like time side by side (dev/e2e-motion-parts.mjs, web#462), each with one worker and no
 # retry.
-# This holds no merge: it runs by the clock and by hand (any branch), not on a push or a pull request, and is no
-# required check. A red case here is read and sorted by whoever reads the night's runs (internal-qa#195): a fault of
+# This holds no merge: it runs only when it is started by hand (`workflow_dispatch`, any branch), not on a push or a
+# pull request, and is no required check.
+# The night's run is started from outside, not by GitHub's own clock (web#473): from 2026-12-19 a timer of KE v2
+# cto's runs `gh workflow run e2e-motion.yml --ref main` every day at 02:17 in Australia/Sydney, after a look that no
+# run was made in the 20 hours before. There was a cron line here ("17 15 * * *", 15:17 UTC), and GitHub starts a
+# run of that kind when it has room, not at its minute: on the first night no run was made at all, on the second
+# (12-18) it was made 4 h 27 min late, at 06:43 in Sydney, on top of the one started by hand for it, two runs for
+# one night (web#389). With no cron line here a late one cannot come. (The trigger's name is not written in this
+# file, so that a search for it finds nothing.)
+# A red case here is read and sorted by whoever reads the night's runs (internal-qa#195): a fault of
 # the page gets an issue; a case that measures in the middle of a movement is made to wait until it is over, not
 # skipped.
 on:
-  schedule:
-    # 15:17 UTC: 02:17 in Sydney in summer (AEDT, UTC+11); 01:17 there in winter. GitHub reads the line in UTC.
-    # Not on the hour: at the top of an hour GitHub has the most scheduled runs to start, and there a run is put
-    # off or dropped. The first night at "0 15 * * *" (02:00 on 2026-12-17) no run was made at all (web#389).
-    - cron: "17 15 * * *"
   workflow_dispatch:
 
 permissions:
