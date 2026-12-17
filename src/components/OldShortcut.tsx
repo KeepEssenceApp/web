@@ -1,16 +1,21 @@
 import { useEffect, useState } from "preact/hooks";
 import { t } from "../i18n";
-import { SHORTCUT_FILE, SHORTCUT_PATH, closeOldNote, fromOldShortcut, iphoneEntryOn, noteOldShown, notePressed, oldNoteDue, platformOf } from "../install-entry";
+import { INSTALL_PART, SHORTCUT_FILE, SHORTCUT_PATH, closeOldNote, fromOldShortcut, iphoneEntryOn, noteOldShown, notePressed, oldNoteDue, oldNoteFor, platformOf } from "../install-entry";
+import { canManage } from "../session";
 import { usePublished } from "./InstallEntry";
+import { accountHref } from "./Shell";
 
 /**
  * Under the result of such a share: one sentence that there is a quicker way to save now, and one
- * button that installs it. The button does what the card on Today does (Apple's share link when the
- * site published one, else the file), and the press is kept the same way. It goes by the same
- * switch as the iPhone's entry: nothing where that is not out. It is not said every time: "not now"
- * ends it on this device, and without that press it is shown a few times and then no more.
- * Nothing either where the published shortcut itself saves by opening a page of this site (`way`
- * "web"): it is then not a way that does without a web page, and the sentence would not be true.
+ * button. Where the published shortcut saves by itself once it was allowed, the button installs it,
+ * as the card on Today does (Apple's share link when the site published one, else the file), and the
+ * press is kept the same way. Where it is given a save code (`way` "connect" or "paste") the button
+ * installs nothing and keeps no press: it leads to the part in Account, which hands over the code
+ * (web#438). It goes by the same switch as the iPhone's entry: nothing where that is not out. It is
+ * not said every time: "not now" ends it on this device, and without that press it is shown a few
+ * times and then no more. Nothing either where the published shortcut itself saves by opening a page
+ * of this site (`way` "web"): it is then not a way that does without a web page, and the sentence
+ * would not be true.
  */
 export function OldShortcutNote({ search }: { search: string }) {
   // Read once: the page clears its address as soon as it has taken the share.
@@ -21,9 +26,10 @@ export function OldShortcutNote({ search }: { search: string }) {
   const [closed, setClosed] = useState(false);
   // Which button it is waits for the site's answer, so that it does not show and then change.
   const link = site?.icloud;
-  // Not where what the site published could not be read (web#429): its button installs, and which shortcut is out is
-  // not known. The whole note is left out, with nothing in its place; read at a coming back, it is drawn then.
-  const shown = old && !!site && !site.unread && site.way !== "web";
+  // Whether the note is drawn, and what its button does, is one judgment (`oldNoteFor`). Not drawn where what the site
+  // published could not be read (web#429): which shortcut is out is not known; read at a coming back, it is drawn then.
+  const kind = old ? oldNoteFor(site, canManage()) : "none";
+  const shown = kind !== "none";
   // Counted when it is really on the page, once per share.
   useEffect(() => {
     if (shown) noteOldShown();
@@ -33,7 +39,10 @@ export function OldShortcutNote({ search }: { search: string }) {
     <div class="stack tight old-shortcut" data-testid="old-shortcut">
       <p class="small">{t("install.old_shortcut")}</p>
       <div class="row wrap">
-        {link ? (
+        {kind === "leads" ? (
+          // Nothing is installed by this one, so no press is kept and nothing is said about a file: the part in Account does both.
+          <a class="btn" href={`${accountHref()}#${INSTALL_PART}`} data-testid="old-shortcut-go" data-way="account">{t("install.old_shortcut_go")}</a>
+        ) : link ? (
           <a class="btn" href={link} data-testid="old-shortcut-install" data-way="icloud" onClick={() => notePressed()}>{t("install.button")}</a>
         ) : (
           <a class="btn" href={SHORTCUT_PATH} download={SHORTCUT_FILE} data-testid="old-shortcut-install" data-way="download" onClick={() => (notePressed(), setDownloaded(true))}>{t("install.button")}</a>

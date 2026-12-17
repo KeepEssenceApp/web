@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { UNREAD, lateFor, publishedOf, showsTry, type Published, type SavesBy, HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, canShare, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, IPHONE_SECTION_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, SHORTCUTS_APP, givenCode, dayOf, gateOf, hasShortcut, icloudOf, wayOf, iphoneEntryOn, iphoneSectionOn, lastUsed, newestSince, platformOf, savedScreen, pictureLeftOut, shortcutSince, showsCard } from "../src/install-entry";
+import { UNREAD, lateFor, oldNoteFor, publishedOf, showsTry, type Published, type SavesBy, HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, canShare, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, IPHONE_SECTION_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, SHORTCUTS_APP, givenCode, dayOf, gateOf, hasShortcut, icloudOf, wayOf, iphoneEntryOn, iphoneSectionOn, lastUsed, newestSince, platformOf, savedScreen, pictureLeftOut, shortcutSince, showsCard } from "../src/install-entry";
 import { zh } from "../src/i18n/zh";
 import { en } from "../src/i18n/en";
 import type { Device } from "../src/types";
@@ -413,6 +413,9 @@ describe("install entry: the words", () => {
       // Nor the one sentence of the part in Account where what the site published could not be read (web#429): it is
       // said where nothing can be pressed to install, to someone who did nothing yet, and its words are user
       // experience's of 2026-12-17, to the letter ("it's nothing you did"). Every other line is held as before.
+      // Why this one key and no other, in user experience's own words (2026-12-17, as quoted in the body of web#436):
+      // 「旧规矩管的是「按过安装回来的人」那张卡，那里说「不是你做错了」等于暗示出了错；「账户」读不到这一块是真的没读到，
+      // 先说一句不怪他是对的，两处不矛盾。」
       const NOT_READ = "install.unread";
       for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && k !== ALLOWED_LATE && k !== NOT_READ && !COPY_AGAIN.includes(k) && !CONNECT_AGAIN.includes(k))) {
         expect(k === "install.several" ? v.replace("Delete them all, then install it once more", "") : v, k).not.toMatch(/还没看到|不会丢|做错|再点一次|nothing is lost|nothing you did|once more/i);
@@ -1196,6 +1199,16 @@ describe("install entry: what the site published could not be read, nothing inst
   });
 
   it("the note under an old shortcut's share is not drawn where the file was not read: its button installs (confirmed by user experience: the whole note is left out)", () => {
-    expect(read("src/components/OldShortcut.tsx")).toContain('const shown = old && !!site && !site.unread && site.way !== "web";');
+    // What the note is, is one judgment since web#438 (`oldNoteFor`). Not read comes first in it: nothing the stand-in
+    // holds is looked at, and no device is led anywhere by it.
+    expect(read("src/install-entry.ts")).toContain('  if (!site || site.unread || site.way === "web") return "none";\n  if (!givenCode(site.way)) return "installs";\n  return manages ? "leads" : "none";\n');
+    for (const manages of [true, false]) {
+      expect(oldNoteFor(UNREAD, manages)).toBe("none");
+      for (const way of ["device", "connect", "paste", "web"] as const) expect(oldNoteFor({ icloud: "https://www.icloud.com/shortcuts/0123456789abcdef0123456789abcdef", way, unread: true }, manages), way).toBe("none");
+    }
+    const note = read("src/components/OldShortcut.tsx");
+    expect(note).toContain('const kind = old ? oldNoteFor(site, canManage()) : "none";');
+    expect(note).toContain('const shown = kind !== "none";');
+    expect(note).toContain("if (!shown || closed) return null;");
   });
 });

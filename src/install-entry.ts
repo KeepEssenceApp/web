@@ -390,6 +390,40 @@ export const oldNoteDue = (): boolean => oldNoteShows(keptText(OLD_CLOSED) === "
 export const noteOldShown = () => keep(OLD_SHOWN, String(oldShown() + 1));
 /** "Not now" was pressed on the note: it is not shown on this device again. */
 export const closeOldNote = () => keep(OLD_CLOSED, "1");
+/**
+ * What the note under an old shortcut's share is, by what the site published and whether this device manages the
+ * account (web#438; user experience, 2026-12-17).
+ *
+ * "none": not drawn. Before the site's answer; where the file could not be read (web#429); where the published
+ * shortcut itself saves by opening a page of this site (`way` "web": the sentence would not be true); and, where the
+ * published shortcut is given a save code, on a device that does not manage the account: one that may only save has
+ * no Account at all, and one that may only read would be led to a part that says to use another device.
+ *
+ * "leads": the published shortcut is given a save code (`way` "connect" or "paste"). The note's button installs
+ * nothing: a shortcut put on the phone from here would have no code, and could only say that it is not connected. It
+ * leads to the part in Account, where the install hands over the code and says every step. Apple's share link in the
+ * file changes nothing of this: by that link too the shortcut would come without its code.
+ *
+ * "installs": the shortcut that saves by itself once it was allowed (no `way`, or a word that is none of the three).
+ * The button installs it as it always did: Apple's share link when the file names one, else the file.
+ */
+export type OldNote = "none" | "leads" | "installs";
+export function oldNoteFor(site: Published | undefined, manages: boolean): OldNote {
+  if (!site || site.unread || site.way === "web") return "none";
+  if (!givenCode(site.way)) return "installs";
+  return manages ? "leads" : "none";
+}
+
+// ---------------------------------------------------------------- the part in Account, come to by its own address
+/**
+ * What the address of Account ends with when it is the standing part "install on your phone" that is come to: the
+ * note under an old shortcut's share leads there (web#438). The part is then brought to the top of the screen and
+ * its heading is given the focus (`InstallSection`). Any other address of Account is as it always was: the page from
+ * its top, with the focus where it was.
+ */
+export const INSTALL_PART = "install";
+/** Whether an address's fragment (`location.hash`) is that part's. */
+export const comesToInstall = (hash: string): boolean => hash === `#${INSTALL_PART}`;
 
 /** How long a press of the button is waited on. After that, an item coming in is no longer taken for its first save. */
 export const PRESS_TTL_MS = 30 * 60 * 1000;

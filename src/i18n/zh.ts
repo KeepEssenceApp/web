@@ -697,6 +697,7 @@ export const zh = {
   "start.link": "开始用",
   "install.title": "安装到手机",
   "install.old_shortcut": "有更省事的存法了。装上它，以后点分享就直接存好，不用再打开这个网页。",
+  "install.old_shortcut_go": "去安装 ›",
   "install.card_title": "在任何 App 里，点一下就存进来",
   "install.close": "以后再说",
   "install.pitch": "装到分享菜单里，以后看到想留的，点一下就好。",
