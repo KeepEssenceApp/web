@@ -8,8 +8,8 @@ import {
   SHORTCUT_NAME,
   SHORTCUT_FILE,
   TRIAL_URL,
+  canShare,
   endTrial,
-  firstSaveUrl,
   isTrial,
   keepTrial,
   noteTried,
@@ -536,33 +536,35 @@ const Title = ({ late = false, waits = false, connect = false }: { late?: boolea
 /**
  * The second step, for someone who pressed the install button and came back: one sentence and one
  * large button that saves a first item for them, so that they need not find the Share menu to see
- * it work. Under it, the way back to the first step. After a minute with nothing seen it gives way
- * to the card that says to share something from any app. Not drawn where the published shortcut
- * saves through the web page (`way` "web"): the card there stays at its first step. Nor where it
- * takes its save code by its own first run (`way` "connect"): until that run the shortcut saves
- * nothing, the page cannot see whether it was made, and a save begun from here would only be told
- * that it is not connected; the card there stays at what to tap next, with the way to connect.
+ * it work: the button opens the system's Share sheet with the address already in it, and the owner
+ * picks the shortcut there, under whatever name it has on this phone (no address runs it by a name).
+ * Under it, the way back to the first step. After a minute with nothing seen it gives way to the
+ * card that says to share something from any app. Not drawn where the published shortcut saves
+ * through the web page (`way` "web"): the card there stays at its first step. Nor where it takes
+ * its save code by its own first run (`way` "connect"): until that run the shortcut saves nothing,
+ * the page cannot see whether it was made, and a save begun from here would only be told that it is
+ * not connected; the card there stays at what to tap next, with the way to connect. Nor in a
+ * browser that cannot open the Share sheet (`canShare`): the card there says to share from any app.
  */
 function TryFirst({ onBack }: { onBack: () => void }) {
   const [shared, setShared] = useState(false);
   const share = () => {
     noteTried();
     setShared(true);
-    // The system's own sheet; closing it without choosing is not a failure.
-    void (navigator as Navigator & { share?: (d: { url: string }) => Promise<void> }).share?.({ url: TRIAL_URL })?.catch(() => undefined);
+    // The system's own sheet. Closing it without choosing is not a failure, and nothing is said of it. Where the
+    // sheet could not be opened at all, the line about its menu goes again: there is no menu to look in.
+    void (navigator as Navigator & { share?: (d: { url: string }) => Promise<void> }).share?.({ url: TRIAL_URL })?.catch((err: unknown) => {
+      if ((err as { name?: string } | null)?.name !== "AbortError") setShared(false);
+    });
   };
   return (
     <section class="card install-card stack tight" data-testid="install-card" data-platform="iphone" data-step="try">
       <Title />
       <p class="install-pitch">{t("install.try_pitch")}</p>
       <div class="row wrap">
-        {FIRST_SAVE_WAY === "run" ? (
-          <a class="btn install-button" href={firstSaveUrl()} data-testid="install-try" data-way="run" onClick={() => noteTried()}>{t("install.try")}</a>
-        ) : (
-          <button class="btn install-button" type="button" data-testid="install-try" data-way="share" onClick={share}>{t("install.try")}</button>
-        )}
+        <button class="btn install-button" type="button" data-testid="install-try" data-way={FIRST_SAVE_WAY} onClick={share}>{t("install.try")}</button>
       </div>
-      {shared && <p class="small" data-testid="install-try-hint">{t("install.try_share_hint")}</p>}
+      {shared && <p class="small" data-testid="install-try-hint">{t("install.try_share_hint", { name: SHORTCUT_NAME })}</p>}
       <div class="row">
         <button class="link small quiet" type="button" data-testid="install-try-back" onClick={onBack}>{t("install.try_back")}</button>
       </div>
@@ -692,8 +694,7 @@ export function InstallCard() {
   const { found, late, came, clear } = useFirstSave(shows && iphone);
   const site = usePublished(shows && iphone);
   const link = site?.icloud;
-  // Where the published shortcut saves through the web page there is no second step: its button runs a shortcut by the
-  // name it was published under, and the one on this phone may be under another (a second download gets a number).
+  // Where the published shortcut saves through the web page there is no second step: the card there stays at its first.
   const web = site?.way === "web";
   // Where it takes its save code by its own first run, there is no second step either: connecting comes first.
   const connect = site?.way === "connect";
@@ -712,8 +713,9 @@ export function InstallCard() {
   if (savedOnce() && !stillToSay()) return null;
   // Which button it is waits for the site's answer (not for the account's devices), so that it does not show and then change.
   if (link === undefined) return null;
-  // Pressed the install button and came back: the second step. Back from it by "not installed yet?", the card is where it was (web#236).
-  if (iphone && came && !late && !first && !web && !connect && waitingSince()) return <TryFirst onBack={() => { keepInPlace(); setFirst(true); }} />;
+  // Pressed the install button and came back: the second step, where this browser can open the Share sheet its button
+  // needs. Back from it by "not installed yet?", the card is where it was (web#236).
+  if (iphone && came && !late && !first && !web && !connect && canShare() && waitingSince()) return <TryFirst onBack={() => { keepInPlace(); setFirst(true); }} />;
   const isLate = iphone && late && !first;
   // Pressed the install button and still here: the sentence is what to do next, and the heading says when.
   const waits = iphone && !!pressedAt() && !first;
@@ -784,10 +786,10 @@ export function InstallSection({ heading = "h2" }: { heading?: "h2" | "h3" }) {
 const ALLOWED_LATE_MS = 20000;
 
 /**
- * On the approval page, once "Allow" was pressed for the shortcut's own save (at `since`): the
- * shortcut is run back and saves what was shared, and the owner, coming back to the browser, finds
- * this page in front. What the page had (`title`, and `children`: that it is allowed, and the way
- * back to Shortcuts) stays until the item is seen to have come in; then "saved" is the page's
+ * On the approval page, once "Allow" was pressed for the shortcut's own save (at `since`): its
+ * owner runs the shortcut once more in the Shortcuts app, it saves what was shared, and the owner,
+ * coming back to the browser, finds this page in front. What the page had (`title`, and `children`:
+ * that it is allowed, what to tap, and the way to the Shortcuts app) stays until the item is seen to have come in; then "saved" is the page's
  * heading, with the item and one large button to Today. It also counts as this phone having seen
  * it work. When nothing has come in after a while in front, the page says that it is allowed and
  * that sharing once more does it; under that, small, that running the shortcut from the Shortcuts

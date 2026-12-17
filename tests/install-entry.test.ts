@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, firstSaveUrl, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, IPHONE_SECTION_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, SHORTCUT_RUN, SHORTCUTS_APP, givenCode, dayOf, gateOf, hasShortcut, icloudOf, wayOf, iphoneEntryOn, iphoneSectionOn, lastUsed, newestSince, platformOf, savedScreen, pictureLeftOut, shortcutSince, showsCard } from "../src/install-entry";
+import { HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, canShare, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, IPHONE_SECTION_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, SHORTCUTS_APP, givenCode, dayOf, gateOf, hasShortcut, icloudOf, wayOf, iphoneEntryOn, iphoneSectionOn, lastUsed, newestSince, platformOf, savedScreen, pictureLeftOut, shortcutSince, showsCard } from "../src/install-entry";
 import { zh } from "../src/i18n/zh";
 import { en } from "../src/i18n/en";
 import type { Device } from "../src/types";
@@ -47,7 +47,7 @@ describe("install entry: the two links", () => {
     expect(SHORTCUT_PATH).toBe("/ios/存入 KeepEssence.shortcut");
     expect(SHORTCUT_FILE).toBe("存入 KeepEssence.shortcut");
     expect(fs.existsSync(path.join(ROOT, "public", SHORTCUT_PATH))).toBe(true);
-    // The same name the approval page runs the shortcut back by.
+    // The same name the approval page says the card's name begins with.
     expect(read("src/i18n/shortcut.ts")).toContain(`export const SHORTCUT_NAME = "${SHORTCUT_NAME}";`);
   });
 
@@ -71,9 +71,11 @@ describe("install entry: the two links", () => {
     // was published: a second download gets a number, internal-qa#196 c7787813767): "Connect" opens the Shortcuts
     // app, and the address names no shortcut, no `input`, no `text`.
     expect(SHORTCUTS_APP).toBe("shortcuts://");
-    // The address that runs it by its name is left to "save your first one", which is not drawn for that way.
-    expect(SHORTCUT_RUN).toBe(`shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}`);
-    expect(firstSaveUrl("https://example.com/")).toBe(`${SHORTCUT_RUN}&input=text&text=${encodeURIComponent("https://example.com/")}`);
+    // It is the one address of the Shortcuts app the site knows: none runs or opens a shortcut by a name any more
+    // (web#417: "save your first one" hands its address to the Share sheet, and the approval page opens the app).
+    const mod = read("src/install-entry.ts");
+    expect(mod.match(/shortcuts:\/\//g)).toHaveLength(1);
+    for (const gone of ["SHORTCUT_RUN", "firstSaveUrl", "run-shortcut", "open-shortcut"]) expect(mod, gone).not.toContain(gone);
     // The sentence about what the phone asks the first time has one for the other kind, in both languages.
     for (const file of ["src/i18n/zh.ts", "src/i18n/en.ts"]) {
       expect(read(file)).toContain('"install.first_asks": ');
@@ -110,9 +112,9 @@ describe("install entry: the two links", () => {
   it("reads the site's own latest.json, writes no host for what it installs, and no longer knows the address that imports into the Shortcuts app", () => {
     expect(LATEST_PATH).toBe("/ios/latest.json");
     for (const file of ["src/install-entry.ts", "src/components/InstallEntry.tsx"]) {
-      // The one host written is the address "save your first one" saves; the two Shortcuts addresses are the one that
-      // runs the shortcut by its name and the one that opens the app, each written once.
-      const text = read(file).replace('export const TRIAL_URL = "https://www.keepessence.app/";', "").replace("`shortcuts://run-shortcut?name=", "").replace('export const SHORTCUTS_APP = "shortcuts://";', "");
+      // The one host written is the address "save your first one" saves; the one Shortcuts address is the one that
+      // opens the app, written once.
+      const text = read(file).replace('export const TRIAL_URL = "https://www.keepessence.app/";', "").replace('export const SHORTCUTS_APP = "shortcuts://";', "");
       expect(text, file).not.toMatch(/keepessence\.app/);
       expect(text, file).not.toMatch(/shortcuts:\/\/|import-shortcut/);
     }
@@ -519,8 +521,9 @@ describe("install entry: the words", () => {
     expect(entry()).toMatch(/<p class="sentence">\{t\("install\.allowed_late"\)\}<\/p>\s*<CarryOn id="approve-late-carry-on" \/>\s*<Several id="approve-late-several" \/>\s*<a class="btn install-button" href="\/" data-testid="approve-late-see">/);
     expect(entry().match(/<CarryOn /g)).toHaveLength(2);
     expect(entry().match(/<Several /g)).toHaveLength(2);
-    // Sentences, not buttons: nothing new hands over to the Shortcuts app, and the rest is as it was.
-    expect(FIRST_SAVE_WAY).toBe("run");
+    // Sentences, not buttons: nothing new hands over to the Shortcuts app. "Save your first one" goes through the
+    // system's Share sheet (web#417), and the fold has no part about the Share menu, as before.
+    expect(FIRST_SAVE_WAY).toBe("share");
     expect(HELP_SHARE_MENU).toBe(false);
   });
 
@@ -744,31 +747,52 @@ describe("install entry: what is inside \"can't install it?\" on an iPhone", () 
 });
 
 describe("install entry: the first save by a button, and the item it puts in", () => {
-  it("the button runs the shortcut by its name with the address as what was shared to it, each escaped once", () => {
+  it("the button hands the address to the system's Share sheet, where its owner picks the shortcut under whatever name it has: no address runs a shortcut by a name, and there is no other way to fall back on", () => {
     expect(TRIAL_URL).toBe("https://www.keepessence.app/");
-    expect(FIRST_SAVE_WAY).toBe("run");
-    expect(firstSaveUrl()).toBe("shortcuts://run-shortcut?name=%E5%AD%98%E5%85%A5%20KeepEssence&input=text&text=https%3A%2F%2Fwww.keepessence.app%2F");
-    const at = new URL(firstSaveUrl("https://example.org/a b?x=1&y=2"));
-    expect(at.searchParams.get("name")).toBe(SHORTCUT_NAME);
-    expect(at.searchParams.get("input")).toBe("text");
-    expect(at.searchParams.get("text")).toBe("https://example.org/a b?x=1&y=2");
-    // The same shape the approval page runs the shortcut back by.
-    expect(read("src/shortcut-return.ts")).toContain("shortcuts://run-shortcut?name=${encodeURIComponent(name)}&input=text&text=");
+    // The one way. It was "run": `shortcuts://run-shortcut?name=<the published name>&input=text&text=<the address>`,
+    // which finds no card that is named otherwise (a second download gets a number; internal-qa#196 c7787813767).
+    expect(FIRST_SAVE_WAY).toBe("share");
+    expect(read("src/install-entry.ts")).toContain('export type FirstSaveWay = "share";');
+    const step = stretch("function TryFirst(", "/**\n * For a press that makes the card taller");
+    // One button, no link: nothing in the step has an address to go to.
+    expect(step).toContain('<button class="btn install-button" type="button" data-testid="install-try" data-way={FIRST_SAVE_WAY} onClick={share}>{t("install.try")}</button>');
+    expect(step).not.toMatch(/<a |href=|location\.|shortcuts:|SHORTCUTS_APP/);
+    // What is shared is the address alone, and the moment is kept first, as it was at a press of the link.
+    expect(step).toMatch(/const share = \(\) => \{\n {4}noteTried\(\);\n {4}setShared\(true\);/);
+    expect(step).toContain(".share?.({ url: TRIAL_URL })");
+    // The sheet closed without a choice (AbortError) is no failure and nothing is said of it; where the sheet could
+    // not be opened, the line about its menu goes again. Neither tries anything else.
+    expect(step).toContain('if ((err as { name?: string } | null)?.name !== "AbortError") setShared(false);');
+    expect(step.match(/\.catch\(/g)).toHaveLength(1);
+    // Whether the browser can share at all is asked before the step is drawn (below); the answer is a plain one.
+    expect(canShare()).toBe(false); // no browser here
+    expect(read("src/install-entry.ts")).toContain('export const canShare = (): boolean => typeof navigator !== "undefined" && typeof (navigator as Navigator & { share?: unknown }).share === "function";');
+    // Under the button once it was pressed: which line of the menu. A draft that user experience has not settled
+    // (web#417, the second round); it tells the card as the settled sentences do, by how its name begins, since the
+    // menu shows the name the card has on this phone.
+    expect(step).toContain('{shared && <p class="small" data-testid="install-try-hint">{t("install.try_share_hint", { name: SHORTCUT_NAME })}</p>}');
+    expect(zh["install.try_share_hint"]).toBe("在菜单里点名字以「{name}」开头的那一条（后面可能带个数字）。");
+    expect(en["install.try_share_hint"]).toBe("In the menu, tap the shortcut whose name starts with “{name}” (it may end in a number).");
+    expect(zh["install.connect_run_then"]).toContain("名字以「{name}」开头的那一条（后面可能带个数字）");
+    expect(en["install.connect_run_then"]).toContain("the shortcut whose name starts with “{name}” (it may end in a number)");
+    // Nor does the approval page build one: it opens the Shortcuts app, by the same address as "Connect".
+    for (const file of ["src/shortcut-return.ts", "src/pages/Approve.tsx"]) expect(read(file), file).not.toMatch(/shortcuts:|run-shortcut|open-shortcut|input=|keepessence-approve/);
   });
 
-  it("where the published shortcut saves through the web page the card has no such step: the button runs a shortcut by the name it was published under, and nothing else on Today or in Account does", () => {
+  it("where the published shortcut saves through the web page the card has no such step, nor where it takes its save code by itself, nor in a browser that cannot open the Share sheet; and nothing else on Today or in Account hands anything to the Shortcuts app", () => {
     // How the shortcut saves is read as the standing part reads it: only the exact word "web" in what the site published.
     expect(stretch(...CARD_PART)).toContain('const web = site?.way === "web";');
     expect(stretch(...SECTION_PART)).toContain('const web = site?.way === "web";');
     // The step is drawn in one place, and not there when it is "web"; nor when it is "connect" (internal-qa#196: a
     // shortcut that takes its save code by its own first run saves nothing before that run, so a save begun from the
-    // card would only be told that it is not connected). With no `way`, or any other, as it was.
+    // card would only be told that it is not connected). With no `way`, or any other, as it was; but only where the
+    // browser has the Share sheet to open: without it the card goes on to say "share from any app", as it does where
+    // the step is not drawn.
     expect(stretch(...CARD_PART)).toContain('const connect = site?.way === "connect";');
-    expect(stretch(...CARD_PART)).toContain("if (iphone && came && !late && !first && !web && !connect && waitingSince()) return <TryFirst onBack={() => { keepInPlace(); setFirst(true); }} />;");
+    expect(stretch(...CARD_PART)).toContain("if (iphone && came && !late && !first && !web && !connect && canShare() && waitingSince()) return <TryFirst onBack={() => { keepInPlace(); setFirst(true); }} />;");
     expect(entry().match(/<TryFirst /g)).toHaveLength(1);
-    // The address that runs the shortcut is written into that step alone.
-    expect(entry().match(/firstSaveUrl\(\)/g)).toHaveLength(1);
-    expect(stretch("function TryFirst(", "/** How the question about the trial item ended")).toContain("href={firstSaveUrl()}");
+    // The Share sheet is opened by that step alone.
+    expect(entry().match(/\.share\?\.\(/g)).toHaveLength(1);
     expect(entry()).not.toContain("shortcuts:");
   });
 

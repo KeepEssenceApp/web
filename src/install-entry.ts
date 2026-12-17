@@ -393,34 +393,27 @@ export function foundSince<T extends { id: string; created_at: string }>(items: 
 /** The address the "save your first one" button saves. The site's own front page, until there is something better for a newcomer. */
 export const TRIAL_URL = "https://www.keepessence.app/";
 /**
- * How that button gets the address saved. "run": it runs the shortcut with the address as its
- * input, the way the approval page runs it back. "share": it opens the system's Share sheet with
- * the address, and the owner picks the shortcut there. One line to change if running it by address
- * turns out not to work on a phone.
+ * How that button gets the address saved: it opens the system's Share sheet with the address, and the owner picks
+ * the shortcut there, under whatever name it has on this phone. It is the one way: the other was an address that
+ * ran the shortcut by the name it was published under, with the address as its input, and a card named otherwise
+ * (a second download gets a number) was not found by it (internal-qa#196). No address is built for this button.
  */
-export type FirstSaveWay = "run" | "share";
-export const FIRST_SAVE_WAY: FirstSaveWay = "run";
-/**
- * The address that runs the published shortcut, by its name. Only "save your first one" builds on it (`firstSaveUrl`),
- * and that button is not drawn where the published shortcut saves through the web page or takes its save code by
- * itself. It finds the shortcut only on a phone where the card is named exactly as the file was published: see
- * `SHORTCUTS_APP` for why that is often not so.
- */
-export const SHORTCUT_RUN = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}`;
+export type FirstSaveWay = "share";
+export const FIRST_SAVE_WAY: FirstSaveWay = "share";
+/** Whether this browser can open the system's Share sheet. Where it cannot, the button is not drawn: there is no other way for it. */
+export const canShare = (): boolean => typeof navigator !== "undefined" && typeof (navigator as Navigator & { share?: unknown }).share === "function";
 /**
  * The address that opens the Shortcuts app and names no shortcut (Apple's user guide: it opens the app as it was
- * last left). Where the shortcut takes its save code by itself (`way` "connect"), this is where "Connect" goes once
- * the code is on the clipboard; the owner then runs the shortcut there, from its card, which is the way the first
- * connecting goes. Not by its name: the name a shortcut gets in the library is the name of the file it was added
- * from, and Safari puts a number after the name of a download when Downloads holds a file of that name already. So
- * whoever downloaded it before is given "存入 KeepEssence 2", and an address with the published name finds nothing
- * there (the seventh window: the card was "存入 KeepEssence 11", and Shortcuts said "Could not find the shortcut";
- * internal-qa#196 c7787813767). Safari asks before it opens the Shortcuts app.
+ * last left). The one address of the Shortcuts app this site knows. Where the shortcut takes its save code by itself
+ * (`way` "connect"), this is where "Connect" goes once the code is on the clipboard; the owner then runs the shortcut
+ * there, from its card, which is the way the first connecting goes. The approval page's button goes there too, for
+ * the shortcut that asked to be allowed. Not by its name: the name a shortcut gets in the library is the name of the
+ * file it was added from, and Safari puts a number after the name of a download when Downloads holds a file of that
+ * name already. So whoever downloaded it before is given "存入 KeepEssence 2", and an address with the published
+ * name finds nothing there (the seventh window: the card was "存入 KeepEssence 11", and Shortcuts said "Could not
+ * find the shortcut"; internal-qa#196 c7787813767). Whether Safari asks before it opens the app is not measured.
  */
 export const SHORTCUTS_APP = "shortcuts://";
-/** The address that runs the shortcut with `url` as what was shared to it. `url` is escaped once. */
-export const firstSaveUrl = (url: string = TRIAL_URL) =>
-  `${SHORTCUT_RUN}&input=text&text=${encodeURIComponent(url)}`;
 
 /** Whether two addresses are the same page: host, path (a slash at the end aside) and query. */
 export function sameAddress(a: string | null | undefined, b: string): boolean {

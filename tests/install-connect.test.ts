@@ -4,10 +4,10 @@
 // page's navigation has, and names no button there. The shortcut is built by `ios/build_public.py`, whose sentences
 // are read here as they are written there, so that a change on one side that the other does not follow is seen
 // without a phone. The words on both sides are user experience's (internal-qa#196 c7691112777; what to tap in the
-// Shortcuts app, c7718267798; the box the shortcut says "connected" in since r8.4, c7770326788) and are held here
-// word for word; so is the order of what the page draws, by the lines of `InstallPaste.tsx` that draw it. One
-// sentence is a draft that user experience has not settled: what to tap once "Connect" has opened the Shortcuts app
-// (`install.connect_run_then`, after the seventh window). It is held by the phrases it is put together from.
+// Shortcuts app, c7718267798; the box the shortcut says "connected" in since r8.4, c7770326788; what to tap once
+// "Connect" has opened the Shortcuts app, `install.connect_run_then`, after the seventh window: web#417 c7791483977)
+// and are held here word for word; so is the order of what the page draws, by the lines of `InstallPaste.tsx` that
+// draw it.
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -212,18 +212,25 @@ describe("the install page for the shortcut that takes its save code by itself: 
     expect(en["install.connect_drive"]).toBe("Most likely iCloud Drive is off on this iPhone. Open the iPhone’s Settings app, tap your name at the top, go to iCloud, turn on iCloud Drive, then come back to this page and tap “Connect”.");
   });
 
-  it("what to tap once \"Connect\" has opened the Shortcuts app (a draft, not settled by user experience): the card is told by how its name begins, since a number may follow, and the tap is said as everywhere else", () => {
+  it("what to tap once \"Connect\" has opened the Shortcuts app, word for word as user experience settled it (web#417 c7791483977): the card is told by how its name begins, since a number may follow; the tap is said as everywhere else; and of several cards it is the one with the highest number", () => {
     const [zhThen, enThen] = [zh["install.connect_run_then"], en["install.connect_run_then"]];
-    // The two phrases are the settled ones: how `help_empty` tells the card, and how `connect_next` says the tap.
+    expect(zhThen).toBe(`「快捷指令」打开后，找到名字以「{name}」开头的那一条（后面可能带个数字），点它右上角的 ${PLAY}；没有 ${PLAY} 就点它本身。有好几条，就点数字最大的那一条。`);
+    expect(enThen).toBe(`When the Shortcuts app opens, find the shortcut whose name starts with “{name}” (it may end in a number) and tap the ${PLAY} in its top right corner. No ${PLAY} there? Tap the shortcut itself. If there are several, tap the one with the highest number.`);
+    // The two phrases it is put together from are the ones settled before: how `help_empty` tells the card, and how
+    // `connect_next` says the tap.
     expect(zhThen).toContain("名字以「{name}」开头的");
     expect(zhThen).toContain("（后面可能带个数字）");
     expect(zh["install.help_empty"]).toContain("名字以「{name}」开头的（后面可能带个数字）");
-    expect(zhThen.endsWith(`点它右上角的 ${PLAY}；没有 ${PLAY} 就点它本身。`)).toBe(true);
+    expect(zhThen).toContain(`点它右上角的 ${PLAY}；没有 ${PLAY} 就点它本身。`);
     expect(zh["install.connect_next"]).toContain(`点它右上角的 ${PLAY}；没有 ${PLAY} 就点它本身。`);
     expect(enThen).toContain("whose name starts with “{name}” (it may end in a number)");
     expect(en["install.help_empty"]).toContain("whose name starts with “{name}” (it may end in a number)");
-    expect(enThen.endsWith(`tap the ${PLAY} in its top right corner. No ${PLAY} there? Tap the shortcut itself.`)).toBe(true);
+    expect(enThen).toContain(`tap the ${PLAY} in its top right corner. No ${PLAY} there? Tap the shortcut itself.`);
     expect(en["install.connect_next"]).toContain(`tap the ${PLAY} in its top right corner. No ${PLAY} there? Tap the shortcut itself.`);
+    // Which of several: said last, once, after the tap. "The highest number is the newest one added" is a reading of
+    // how the cards came by their numbers (docs/pitfalls.md), not a measurement: the eighth window measures it.
+    expect(zhThen.endsWith("有好几条，就点数字最大的那一条。")).toBe(true);
+    expect(enThen.endsWith(" If there are several, tap the one with the highest number.")).toBe(true);
     // It says when: once the app is open. And it does not say what the shortcut then says: the lines over it do.
     expect(zhThen.startsWith("「快捷指令」打开后，")).toBe(true);
     expect(enThen.startsWith("When the Shortcuts app opens, ")).toBe(true);

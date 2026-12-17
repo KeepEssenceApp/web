@@ -487,8 +487,10 @@ r7.4 https://www.icloud.com/shortcuts/…
 1. **入口**：分享菜单选「存入 KeepEssence」，或在「设置 → 辅助功能 → 触控 → 轻点背面 → 轻点两下」、操作按钮绑定这个指令。
 2. **第一次（或授权失效）**：先把链接或截图和这次的操作键记在 iCloud Drive「快捷指令」文件夹，再申请一次 `client=shortcut`、`requested_tier=save` 的短码，
    打开 `/approve?code=…&from=shortcut&name=<本指令名>`（正式版 `存入 KeepEssence`，调试版 `存入 KeepEssence 调试`；网页白名单只认这两个确切名字和带 r 编号的测试名）。
-   用户登录并点「允许」后，网页用 `shortcuts://run-shortcut?name=<本指令名>&input=text&text=keepessence-approve:<短码>` 把发起的那一份叫回来。指令领取仅存入的凭据，
-   用同一个操作键提交，存一次。网页没能自动跳回时，手动运行一次任一版本都会接着存。
+   用户登录并点「允许」后，网页说点哪张卡（名字以本指令名开头的那一条，后面可能带个数字），下面一颗钮打开「快捷指令」（`shortcuts://`，不点名）；人在那里运行一次，
+   指令读回记下的待存内容和短码，领取仅存入的凭据，用同一个操作键提交，存一次。任一版本运行一次都会接着存。
+   （web#417 以前，网页用 `…run-shortcut?name=<本指令名>&input=text&text=keepessence-approve:<短码>` 自动把它叫回来；库里那张卡的名字带了数字就找不到，
+   所以不再按名字跑。指令仍然认这个输入，只是网页不再发。带着短码被叫回来的那一趟会说「已授权，以后存入留在原 App，成功不提示。」，手动运行的这一趟成功时不出声。）
 3. **以后每次**：直接 `POST /v1/items`（`Idempotency-Key` 为本次操作键），不打开浏览器，前台还是来源 App。
    回执按 Core 的 `status` 加 `item_id` 判。回执丢了就保留操作键，下次运行（任一版本）接着用同一个键，Core 里仍是一条。
 4. **授权**：只有 Core 回 `unauthorized` 才重新配对。凭据仅能存入，可以在「设备」里撤销。

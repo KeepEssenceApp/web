@@ -145,8 +145,9 @@ test("the name the one asking gave itself is not on the page before Allow, and n
   for (const part of [GIVEN, "官方客服", "红包"]) await expect(box(page)).not.toContainText(part);
   expect(await page.content()).not.toContain(GIVEN);
   await page.getByRole("button", { name: "允许" }).click();
-  // What it says after Allow carries the shortcut's own name, one of ours.
-  await expect(page.getByTestId("approve-result")).toHaveText(`已允许。正在回到「快捷指令」存入刚才的内容。没有自动回去，就点下面的按钮，或在「快捷指令」里运行一次「${NAME}」。`);
+  // What it says after Allow carries the shortcut's own name, one of ours, as how the card's name begins (a draft,
+  // not settled by user experience: web#417).
+  await expect(page.getByTestId("approve-result")).toHaveText(`已允许，还差一步。点下面的按钮打开「快捷指令」，找到名字以「${NAME}」开头的那一条（后面可能带个数字），点它右上角的 ▶︎；没有 ▶︎ 就点它本身。点一次就够，它会接着存。`);
   expect(await page.content()).not.toContain(GIVEN);
   // After Allow, on this route, the title about allowing a device is not drawn either.
   await expect(box(page)).not.toContainText(TITLE);
