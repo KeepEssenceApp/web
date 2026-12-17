@@ -943,10 +943,14 @@ test.describe("on an iPhone", () => {
       // It stands under the list, and the first item is where it was.
       expect(await top(card(page))).toBeGreaterThan(await top(firstRow(page)));
       expect(await top(firstRow(page))).toBe(at);
-      // Read once: not asked again, at a coming back or after any time in front.
-      for (let i = 0; i < 3; i++) await comeBack(page);
+      // Read: asked once more at each coming back (web#444), and the card is as it was; never while the page stays in front.
+      for (let i = 1; i <= 3; i++) {
+        await comeBack(page);
+        await answered(page, n, asked + 2 + i);
+        await expect(card(page).getByTestId("install-main")).toHaveAttribute("data-way", "download");
+      }
       await page.clock.runFor(10 * 60000);
-      expect(n.asked).toBe(asked + 2);
+      expect(n.asked).toBe(asked + 5);
     });
 
     test(`what the site published could not be read (${what}): Account has the part's heading, one sentence and "try again", and nothing that installs; in front for ten minutes it asks nothing; back at the front it asks once more, and read then, the part is what was published asks for`, async ({ page }) => {
@@ -989,10 +993,15 @@ test.describe("on an iPhone", () => {
       await answered(page, n, asked + 2);
       await expect(part(page).getByTestId("install-connect-add")).toBeVisible();
       await expect(part(page).getByTestId("install-unread")).toHaveCount(0);
-      // Read once: not asked again.
-      for (let i = 0; i < 3; i++) await comeBack(page);
+      // Read: asked once more at each coming back (web#444), and the part is as it was; never while the page stays in front.
+      for (let i = 1; i <= 3; i++) {
+        await comeBack(page);
+        await answered(page, n, asked + 2 + i);
+        await expect(part(page).getByTestId("install-connect-add")).toBeVisible();
+        await expect(part(page).getByTestId("install-unread")).toHaveCount(0);
+      }
       await page.clock.runFor(10 * 60000);
-      expect(n.asked).toBe(asked + 2);
+      expect(n.asked).toBe(asked + 5);
     });
 
     test(`the install button was pressed, and the page is loaded anew while what the site published cannot be read (${what}): the card has its heading, what to do next and the way to put it away, and nothing that installs; after a minute in front the same three under the late heading; read at a coming back, it is at once the card of what was published`, async ({ page, request }) => {
@@ -1198,20 +1207,272 @@ test.describe("on an iPhone", () => {
     await expect(part(page).getByTestId("install-ready")).toContainText("这部手机已经装好，不用再装。");
   });
 
-  test("read once, the site is not asked again whatever becomes of it: it fails from then on, the install button is pressed and the page comes back to the front, and the card is the second step as ever", async ({ page }) => {
+  test("read once, the site is asked again at each coming back, and whatever becomes of it then takes nothing away (web#444): it fails from then on, the install button is pressed and the page comes back to the front, and the card is the second step as ever", async ({ page }) => {
     const n = askings(page);
     await signIn(page);
     await expect(card(page).getByTestId("install-main")).toHaveAttribute("data-way", "download");
     await answered(page, n);
-    const asked = n.asked;
+    let asked = n.asked;
     await nowNotRead(page);
     await press(page);
     await comeBack(page);
+    await answered(page, n, ++asked);
     await expect(card(page)).toHaveAttribute("data-step", "try");
     await expect(card(page).getByTestId("install-try")).toHaveText(TRY);
-    for (let i = 0; i < 3; i++) await comeBack(page);
+    for (let i = 0; i < 3; i++) {
+      await comeBack(page);
+      await answered(page, n, ++asked);
+    }
     await expect(card(page)).toHaveAttribute("data-step", "try");
+    await expect(page.getByTestId("install-unread")).toHaveCount(0);
+    expect(await card(page).getAttribute("data-published")).toBeNull();
+    // One request for one coming back, and none while the page stays where it is.
     await nothingAskedSince(page, n, asked);
+  });
+
+  // web#444. What the site published was read once and kept to the visit's end: a page opened while the site published
+  // the shortcut that saves through the web page went on drawing that one's plain download after the site had changed
+  // to the shortcut that takes a save code, and the download then fetched the new shortcut with no code handed over.
+  // Now the site is asked once more each time the page comes back to the front, also where the file was read. Read, the
+  // entry is drawn by the answer. The same file again changes nothing on the page. Not read (the three ways, or no
+  // answer within five seconds) while a file was read: what was read stays and nothing on the page changes (KE v2 cto,
+  // 2026-12-17: someone comes back to the page at every step of installing); the next coming back asks again. The
+  // links that fetch the shortcut are plain links as before: no press is waited on. Nothing here presses a button
+  // that hands the save code over: the case of someone halfway through those steps is in install-connect.spec.ts.
+  /** Every element of a part is given a mark of the case's own, by its place: found there again, it is the very element, not one drawn in its place. */
+  const mark = (el: Locator) => el.evaluate((root) => [root, ...root.querySelectorAll("*")].map((e, i) => ((e as unknown as { __was?: number }).__was = i)).length);
+  /** How many elements the part has now, and how many of them are the marked ones, each still in its place. */
+  const kept = (el: Locator) =>
+    el.evaluate((root) => {
+      const now = [root, ...root.querySelectorAll("*")];
+      return { all: now.length, same: now.filter((e, i) => (e as unknown as { __was?: number }).__was === i).length };
+    });
+  /** What fetches the shortcut by a plain link: the download, in any of its places. */
+  const PLAIN = 'a[download], a[href$=".shortcut"], [data-way="download"]';
+  /** The part of the shortcut that takes its save code by itself: its steps, and the button that asks for the code before anything is fetched. */
+  const connectDrawn = async (entry: Locator) => {
+    await expect(entry.locator('[data-testid="install-code"][data-way="connect"]')).toBeVisible();
+    await expect(entry.getByTestId("install-connect-add")).toBeVisible();
+    await expect(entry.getByTestId("install-main")).toHaveCount(0);
+    await expect(entry.page().locator(PLAIN)).toHaveCount(0);
+  };
+  /** The part of the shortcut that saves through the web page: its button is the plain download. */
+  const webDrawn = async (entry: Locator) => {
+    await expect(entry.getByTestId("install-main")).toHaveAttribute("data-way", "download");
+    await expect(entry.getByTestId("install-main")).toHaveAttribute("download", `${NAME}.shortcut`);
+    await expect(entry.locator('[data-way="connect"]')).toHaveCount(0);
+    await expect(entry.getByTestId("install-unread")).toHaveCount(0);
+  };
+  /** From now on the site gives no answer at all. */
+  const nowSilent = async (page: Page) => {
+    await page.unroute("**/ios/latest.json");
+    await page.route("**/ios/latest.json", () => new Promise<void>(() => {}));
+  };
+  const sameLoad = {
+    note: (page: Page) => page.evaluate(() => void ((window as unknown as { __same?: boolean }).__same = true)),
+    still: (page: Page) => page.evaluate(() => (window as unknown as { __same?: boolean }).__same),
+  };
+  const PLACES = [
+    ["Today's card", "/", (page: Page) => card(page)],
+    ["the part in Account", "/account", (page: Page) => part(page)],
+  ] as const;
+
+  for (const [where, path, entryOf] of PLACES) {
+    test(`a page opened while the site published the shortcut that saves through the web page; the site changes to the one that takes its save code by itself, and the page comes back to the front: ${where} is that one's, the plain download is gone, and the page was not loaded anew`, async ({ page }) => {
+      const n = askings(page);
+      await nowRead(page, { way: "web" });
+      await signIn(page, path);
+      const entry = entryOf(page);
+      await webDrawn(entry);
+      await answered(page, n);
+      const asked = n.asked;
+      await sameLoad.note(page);
+      // The site changes what it publishes. The page stays in front: it asks nothing, and is drawn as it was.
+      await nowRead(page, { way: "connect" });
+      await nothingAskedSince(page, n, asked);
+      await webDrawn(entry);
+      // Back at the front: asked once, and the entry is drawn by the answer.
+      await comeBack(page);
+      await answered(page, n, asked + 1);
+      await connectDrawn(entry);
+      expect(await sameLoad.still(page)).toBe(true);
+      // And back again: asked once more, the same file, and the part is the very one that was drawn.
+      const all = await mark(entry);
+      await comeBack(page);
+      await answered(page, n, asked + 2);
+      expect(await kept(entry)).toEqual({ all, same: all });
+      await connectDrawn(entry);
+    });
+
+    test(`the same file at every coming back changes nothing in ${where}: the install button was pressed and the fold opened by it; three times back at the front, one request each, and every element is the one that was there, the fold still open`, async ({ page }) => {
+      const n = askings(page);
+      await nowRead(page, { way: "web" });
+      await signIn(page, path);
+      const entry = entryOf(page);
+      await webDrawn(entry);
+      await Promise.all([page.waitForEvent("download"), entry.getByTestId("install-main").click()]);
+      // The press left the owner on the page: the fold opened by itself, and says where the downloaded file is.
+      await expect(entry.getByTestId("install-help")).toHaveAttribute("open", "");
+      await expect(entry.getByTestId("install-help-tap")).toContainText(TAP_ONLY);
+      await answered(page, n);
+      let asked = n.asked;
+      // The first coming back after a press is where the card may still be drawn anew for the press itself: marked after it.
+      await comeBack(page);
+      await answered(page, n, ++asked);
+      await expect(entry.getByTestId("install-help")).toHaveAttribute("open", "");
+      const all = await mark(entry);
+      const whole = await entry.evaluate((el) => el.innerHTML);
+      for (let i = 0; i < 3; i++) {
+        await comeBack(page);
+        await answered(page, n, ++asked);
+        expect(await kept(entry)).toEqual({ all, same: all });
+        expect(await entry.evaluate((el) => el.innerHTML)).toBe(whole);
+        await expect(entry.getByTestId("install-help")).toHaveAttribute("open", "");
+      }
+      await webDrawn(entry);
+    });
+  }
+
+  for (const [what, set] of NOT_READ) {
+    test(`back at the front while the site cannot be read (${what}), on a page that has read the file: what was read stays, and Today's card is the very card that was there, its fold still open; nothing says "not read"; at the next coming back the file is there, another one, and the card is drawn by it`, async ({ page }) => {
+      const n = askings(page);
+      await nowRead(page, { way: "web" });
+      await signIn(page);
+      await webDrawn(card(page));
+      await answered(page, n);
+      let asked = n.asked;
+      await help(page).locator("summary").click();
+      await expect(help(page)).toHaveAttribute("open", "");
+      const all = await mark(card(page));
+      const whole = await card(page).evaluate((el) => el.innerHTML);
+      await nowNotRead(page, set);
+      for (let i = 0; i < 2; i++) {
+        await comeBack(page);
+        await answered(page, n, ++asked);
+        expect(await kept(card(page))).toEqual({ all, same: all });
+        expect(await card(page).evaluate((el) => el.innerHTML)).toBe(whole);
+        await expect(help(page)).toHaveAttribute("open", "");
+        await webDrawn(card(page));
+        expect(await card(page).getAttribute("data-published")).toBeNull();
+        await expect(page.locator("body")).not.toContainText(SENTENCE);
+      }
+      // The site is back, and publishes the other shortcut by now: seen at this coming back.
+      await nowRead(page, { way: "connect" });
+      await comeBack(page);
+      await answered(page, n, ++asked);
+      await connectDrawn(card(page));
+    });
+
+    test(`back at the front while the site cannot be read (${what}), on a page that has read the file of the shortcut that takes its save code by itself: the part in Account is the very part that was there, with its steps and its fold still open, and no "try again"; at the next coming back the file is read again and nothing has changed`, async ({ page }) => {
+      const n = askings(page);
+      await nowRead(page, { way: "connect" });
+      await signIn(page, "/account");
+      await connectDrawn(part(page));
+      await answered(page, n);
+      let asked = n.asked;
+      await part(page).getByTestId("install-help").locator("summary").click();
+      await expect(part(page).getByTestId("install-help")).toHaveAttribute("open", "");
+      const all = await mark(part(page));
+      const whole = await part(page).evaluate((el) => el.innerHTML);
+      await nowNotRead(page, set);
+      for (let i = 0; i < 2; i++) {
+        await comeBack(page);
+        await answered(page, n, ++asked);
+        expect(await kept(part(page))).toEqual({ all, same: all });
+        expect(await part(page).evaluate((el) => el.innerHTML)).toBe(whole);
+        await expect(part(page).getByTestId("install-unread")).toHaveCount(0);
+        await expect(part(page).getByTestId("install-reading")).toHaveCount(0);
+        await connectDrawn(part(page));
+      }
+      await nowRead(page, { way: "connect" });
+      await comeBack(page);
+      await answered(page, n, ++asked);
+      expect(await kept(part(page))).toEqual({ all, same: all });
+      expect(await part(page).evaluate((el) => el.innerHTML)).toBe(whole);
+    });
+  }
+
+  test("back at the front and the site gives no answer: for five seconds it is waited for, with the card as it was; then the asking is given up and its request dropped, and the card is still the very card that was there; the next coming back asks anew and is drawn by what it reads", async ({ page }) => {
+    const n = askings(page);
+    await page.clock.install();
+    await nowRead(page, { way: "web" });
+    await signIn(page);
+    await webDrawn(card(page));
+    await answered(page, n);
+    const asked = n.asked;
+    await help(page).locator("summary").click();
+    await expect(help(page)).toHaveAttribute("open", "");
+    const all = await mark(card(page));
+    await nowSilent(page);
+    await comeBack(page);
+    await expect.poll(() => n.asked).toBe(asked + 1);
+    // Three seconds on: still waited for, nothing given up, nothing drawn anew.
+    await page.clock.runFor(3000);
+    expect(n.ended).toBe(asked);
+    expect(await kept(card(page))).toEqual({ all, same: all });
+    await webDrawn(card(page));
+    // Past five: given up. What was read stays; no "not read", no greyed button, the fold as it was.
+    await page.clock.runFor(2500);
+    await answered(page, n, asked + 1);
+    expect(await kept(card(page))).toEqual({ all, same: all });
+    await expect(help(page)).toHaveAttribute("open", "");
+    await webDrawn(card(page));
+    await expect(page.locator("body")).not.toContainText(SENTENCE);
+    // In front for ten minutes after that: nothing asks.
+    await page.clock.runFor(10 * 60000);
+    expect(n.asked).toBe(asked + 1);
+    // The next coming back does not wait behind the request that never ended.
+    await nowRead(page, { way: "connect" });
+    await comeBack(page);
+    await answered(page, n, asked + 2);
+    await connectDrawn(card(page));
+  });
+
+  test("gone to another page of the app while the asking of a coming back is still on its way: the part there (Settings, where a device that manages the account has its Account) did not ask, is drawn by what the visit has read, and follows the answer when it comes; Today, gone back to, has it too; one request for all of it", async ({ page }) => {
+    const n = askings(page);
+    await nowRead(page, { way: "web" });
+    await signIn(page);
+    await webDrawn(card(page));
+    await answered(page, n);
+    const asked = n.asked;
+    await sameLoad.note(page);
+    const letGo = await nowHeld(page, { way: "connect" });
+    await comeBack(page);
+    await expect.poll(() => n.asked).toBe(asked + 1);
+    // On its way: the card is as it was.
+    await webDrawn(card(page));
+    // By the row at the foot and the tab of Settings: no page is loaded, and no coming back is reported.
+    await page.locator('.nav a[data-entry="assistants"]').click();
+    await page.locator('nav.tabs a[href="/assistants/account"]').click();
+    await expect(page.locator(".page.today")).toHaveCount(0);
+    await webDrawn(part(page));
+    expect(n.asked).toBe(asked + 1);
+    letGo();
+    await answered(page, n, asked + 1);
+    await connectDrawn(part(page));
+    await page.locator('.nav a[data-entry="today"]').click();
+    await todayShown(page);
+    await connectDrawn(card(page));
+    expect(n.asked).toBe(asked + 1);
+    expect(await sameLoad.still(page)).toBe(true);
+  });
+
+  test("the page under an old shortcut's share, opened while the site published the shortcut that saves through the web page: no note; the site changes to the one that takes its save code by itself, and back at the front the note is there, counted once", async ({ page }) => {
+    const n = askings(page);
+    await nowRead(page, { way: "web" });
+    await signIn(page, `/share?url=${encodeURIComponent("https://example.org/shared-by-the-old-one")}`);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await answered(page, n);
+    const asked = n.asked;
+    await expect(page.getByTestId("old-shortcut")).toHaveCount(0);
+    await nothingInstalls(page);
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.old.shown"))).toBeNull();
+    await nowRead(page, { way: "connect" });
+    await comeBack(page);
+    await answered(page, n, asked + 1);
+    // What its button does there is the note's own matter (web#438): here, only that it is drawn by the new reading.
+    await expect(page.getByTestId("old-shortcut")).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.old.shown"))).toBe("1");
   });
 
   // An answer that comes after Today's list is on the page (web#429). The card that asks someone to install is not put
@@ -1278,8 +1539,11 @@ test.describe("on an iPhone", () => {
     await expect(card(page).getByTestId("install-main")).toHaveAttribute("data-way", "download");
     expect(await settledTop(firstRow(page))).toBe(at);
     expect(await top(card(page))).toBeGreaterThan(await top(firstRow(page)));
-    // The file was read: the coming back asked nothing.
-    expect(n.asked).toBe(asked);
+    // The coming back asked once more, though the file was read (web#444): the same file, and the card and the first item are where they were.
+    await answered(page, n, asked + 1);
+    await expect(card(page).getByTestId("install-main")).toHaveAttribute("data-way", "download");
+    expect(await top(firstRow(page))).toBe(at);
+    expect(await top(card(page))).toBeGreaterThan(await top(firstRow(page)));
   });
 
   test("the site's answer comes after an empty Today is on the page: the card that asks to install is not put in above the sentence of an empty day, which stays where it is; back at the front the card is there, above it", async ({ page, request }) => {

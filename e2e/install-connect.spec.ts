@@ -462,4 +462,98 @@ test.describe("on an iPhone, the site says `way: connect`", () => {
     expect(await ran(page)).toEqual([]);
     expect(await clipboard(page)).not.toMatch(/^kd_/);
   });
+
+  // web#444. The site is asked what it published once more each time the page comes back to the front, also where the
+  // file was read. Someone who is installing comes back to this page at every step: from the downloads, from the
+  // Shortcuts app. When the site cannot be read at such a moment (the request fails, the answer is not a 200, what
+  // comes is not the file), what was read stays and nothing on the page changes (KE v2 cto, 2026-12-17): the steps
+  // are where they were, the very elements, and the code that was handed over is still the one on the clipboard. What
+  // is drawn where a page has read nothing at all is as it was (install-entry.spec.ts, web#428, web#429).
+  /** The page comes back to the front, as it does when the owner returns from another app. */
+  const comeBack = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
+  /** How often the page asked what the site published, and how many of those askings have ended. */
+  const askings = (page: Page) => {
+    const n = { asked: 0, ended: 0 };
+    const ours = (r: { url(): string }) => new URL(r.url()).pathname === "/ios/latest.json";
+    page.on("request", (r) => void (ours(r) && n.asked++));
+    page.on("requestfinished", (r) => void (ours(r) && n.ended++));
+    page.on("requestfailed", (r) => void (ours(r) && n.ended++));
+    return n;
+  };
+  /** There were `asked` askings, every one has ended, and the page has drawn what came of them. */
+  const answered = async (page: Page, n: { asked: number; ended: number }, asked: number) => {
+    await expect.poll(() => (n.asked === asked && n.ended === n.asked ? "ended" : `${n.ended} ended of ${n.asked} asked, ${asked} looked for`)).toBe("ended");
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+  };
+  /** Every element of a part is given a mark of the case's own, by its place: found there again, it is the very element, not one drawn in its place. */
+  const mark = (el: Locator) => el.evaluate((root) => [root, ...root.querySelectorAll("*")].map((e, i) => ((e as unknown as { __was?: number }).__was = i)).length);
+  /** How many elements the part has now, and how many of them are the marked ones, each still in its place. */
+  const kept = (el: Locator) =>
+    el.evaluate((root) => {
+      const now = [root, ...root.querySelectorAll("*")];
+      return { all: now.length, same: now.filter((e, i) => (e as unknown as { __was?: number }).__was === i).length };
+    });
+  const NOT_READ = [
+    ["the request for it fails", (page: Page) => page.route("**/ios/latest.json", (route) => route.abort("failed"))],
+    ["the answer is not 200", (page: Page) => page.route("**/ios/latest.json", (route) => route.fulfill({ status: 404, body: "no" }))],
+    ["what comes is a page, not the file", (page: Page) => page.route("**/ios/latest.json", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><p>the page" }))],
+  ] as const;
+  const PLACES = [
+    ["the part in Account", "/account", (page: Page) => section(page)],
+    ["the card on Today", "/", (page: Page) => page.getByTestId("install-card")],
+  ] as const;
+
+  for (const [where, path, entryOf] of PLACES) {
+    test(`halfway through installing (the save code handed over, the file come down), back at the front while the site cannot be read, in each of three ways: ${where} stays at the step it was at, every element the one that was there, nothing says "not read", and the code on the clipboard is the one that was handed over; back once more with the site answering, still so`, async ({ page }) => {
+      const n = askings(page);
+      await page.addInitScript(() => localStorage.setItem("ke.install.entry", "1"));
+      await signIn(page, path);
+      const entry = entryOf(page);
+      await Promise.all([page.waitForEvent("download"), entry.getByTestId("install-connect-add").click()]);
+      // The step after the press: the button is the link that downloads, and under it where the file is and what to tap.
+      await expect(entry.getByTestId("install-code")).toHaveAttribute("data-phase", "copied");
+      await expect(entry.getByTestId("install-code-file")).toHaveText(zh["install.connect_file"]);
+      await expect(entry.getByTestId("install-connect-lead")).toHaveText(zh["install.connect_stuck"]);
+      await expect.poll(() => page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toMatch(/^\d{4}-\d\d-\d\dT/);
+      const code = await clipboard(page);
+      expect(code).toMatch(CODE);
+      const devices = (await shortcuts(page)).length;
+      let asked = n.asked;
+      await answered(page, n, asked);
+      // The first coming back after the press is where the part may still be drawn anew for the press itself: marked after it.
+      await comeBack(page);
+      await answered(page, n, ++asked);
+      await expect(entry.getByTestId("install-code")).toHaveAttribute("data-phase", "copied");
+      const all = await mark(entry);
+      const whole = await entry.evaluate((el) => el.innerHTML);
+      const still = async () => {
+        expect(await kept(entry)).toEqual({ all, same: all });
+        expect(await entry.evaluate((el) => el.innerHTML)).toBe(whole);
+        await expect(entry.getByTestId("install-code")).toHaveAttribute("data-phase", "copied");
+        await expect(entry.getByTestId("install-main")).toHaveAttribute("href", `/ios/${NAME}.shortcut`);
+        await expect(entry.getByTestId("install-code-file")).toHaveText(zh["install.connect_file"]);
+        // Not the button of someone who has not pressed yet, and nothing of a file that could not be read.
+        await expect(entry.getByTestId("install-connect-add")).toHaveCount(0);
+        await expect(page.getByTestId("install-unread")).toHaveCount(0);
+        await expect(page.getByTestId("install-reading")).toHaveCount(0);
+        expect(await entry.getAttribute("data-published")).toBeNull();
+      };
+      for (const [, set] of NOT_READ) {
+        await page.unroute("**/ios/latest.json");
+        await set(page);
+        await comeBack(page);
+        await answered(page, n, ++asked);
+        await still();
+      }
+      // The site answers again, with the same file: nothing to change.
+      await page.unroute("**/ios/latest.json");
+      await publishedAs(page, { way: "connect" });
+      await comeBack(page);
+      await answered(page, n, ++asked);
+      await still();
+      // No second device was made on the way, and the code is where it was put.
+      expect(await clipboard(page)).toBe(code);
+      expect((await shortcuts(page)).length).toBe(devices);
+    });
+  }
 });
