@@ -7,17 +7,38 @@ import { looksSecret } from "../lib";
 import { combine, imageLongEdge, lostFile, saveFile, saveText, type Outcome } from "../save";
 import { canRead, meta } from "../session";
 import { takeSharedFiles } from "../share-files";
+import { comesBack, saidBefore, withSaid, type Said } from "../share-said";
 import { Standalone } from "./Approve";
 
 /** One thing a share brought that the page has in hand: its text or address with the title, or a file. */
 type Part = { body: string; title?: string } | File;
 const savePart = (part: Part) => (part instanceof File ? saveFile(part, "share") : saveText(part.body, "share", part.title));
 
+/**
+ * What the page says is written on the entry it is at (`share-said.ts`), for a coming back. Not when the page was left
+ * while the save was on its way: the entry is then another page's.
+ */
+const keepSaid = (said: Said) => {
+  if (location.pathname === "/share") history.replaceState(withSaid(history.state, said), "");
+};
+// How the page is told a coming back from its being loaded (`comesBack`): where the app was loaded, by what kind of
+// navigation, and whether this page was on the screen before since then.
+const loadedHere = location.pathname === "/share";
+const loadedBy = () => (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type;
+let shownBefore = false;
+
 /** Where a share from another app lands: it is saved at once and one sentence comes back. */
 export function SharePage({ search }: { search: string }) {
-  const [result, setResult] = useState<Outcome | null>(null);
+  // Come back to, through the browser's history, after a share was taken here: what was said then. Read once, as the
+  // page is put on the screen.
+  const [before] = useState(() => {
+    const back = comesBack(shownBefore, loadedHere, loadedBy());
+    shownBefore = true;
+    return saidBefore(search, history.state, back);
+  });
+  const [result, setResult] = useState<Outcome | null>(before && { ok: before.ok, sentence: before.sentence });
   const [ask, setAsk] = useState<null | (() => void)>(null);
-  const [images, setImages] = useState(false);
+  const [images, setImages] = useState(!!before?.images);
   /** Something the page has in hand is not confirmed by the core: it can be tried again here. */
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -30,10 +51,15 @@ export function SharePage({ search }: { search: string }) {
   /** A file that came with the share and did not reach the page (QA #120). It is not in hand, so it cannot be tried again. */
   const missing = useRef(false);
 
+  /** What the page says of the share, kept with its entry for a coming back. */
+  const say = (said: Outcome) => {
+    setResult(said);
+    keepSaid({ ok: said.ok, sentence: said.sentence, images: parts.current.some((p) => p instanceof File && p.type.startsWith("image/")) });
+  };
   /** One sentence for everything the share brought. */
   const show = () => {
     const all = [...outcomes.current, ...(missing.current ? [lostFile()] : [])];
-    setResult(all.length ? combine(all) : { ok: false, sentence: t("share.nothing") });
+    say(all.length ? combine(all) : { ok: false, sentence: t("share.nothing") });
     setUnconfirmed(outcomes.current.some((o) => !o.ok));
   };
   /** Saves one more part of the share and keeps what became of it. */
@@ -53,6 +79,8 @@ export function SharePage({ search }: { search: string }) {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    // Come back to: there is nothing to take, and what the share came to is already said. Nothing is saved again.
+    if (before) return;
     const q = new URLSearchParams(search);
     const title = q.get("title")?.trim() ?? "";
     const text = q.get("text")?.trim() ?? "";
@@ -93,7 +121,7 @@ export function SharePage({ search }: { search: string }) {
             <button class="btn" type="button" onClick={() => (ask(), setAsk(null))}>
               {t("inbox.save")}
             </button>
-            <button class="btn quiet" type="button" onClick={() => (setAsk(null), setResult({ ok: true, sentence: shared(meta.get()?.shared_rules.save_messages.declined) }))}>
+            <button class="btn quiet" type="button" onClick={() => (setAsk(null), say({ ok: true, sentence: shared(meta.get()?.shared_rules.save_messages.declined) }))}>
               {t("inbox.dont_save")}
             </button>
           </div>

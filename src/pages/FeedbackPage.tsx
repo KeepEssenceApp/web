@@ -1,4 +1,5 @@
 import { useState } from "preact/hooks";
+import { Select } from "../components/ui";
 import { api } from "../api";
 import { PageHead } from "../components/Shell";
 import { t } from "../i18n";
@@ -55,11 +56,11 @@ export function FeedbackPage() {
           <p class="quiet">{t("feedback.lead")}</p>
           <label class="stack tight">
             <span class="label">{t("feedback.where")}</span>
-            <select value={where} onChange={(ev) => setWhere(ev.currentTarget.value as Place)} data-testid="feedback-where">
+            <Select value={where} onChange={(ev) => setWhere(ev.currentTarget.value as Place)} data-testid="feedback-where">
               {PLACES.map((p) => (
                 <option key={p} value={p}>{t(`feedback.where.${p}`)}</option>
               ))}
-            </select>
+            </Select>
           </label>
           <label class="stack tight">
             <span class="label">{t("feedback.doing")}</span>

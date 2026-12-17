@@ -13,12 +13,13 @@
 // page asks, `route.fulfill()` when the test lets it go), so the page gets what was true when it asked. Both languages, the
 // wide screen and the phone.
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { FAKE, credentialOf, reset, signIn } from "./helpers";
+import { FAKE, credentialOf, dayAgo, resetAtNoon, signIn } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed");
 
-/** The seeded user lives in Asia/Shanghai. The seed has a digest for each of the last five days; only yesterday's is unread. */
-const dayAgo = (n: number) => new Date(Date.now() + 8 * 3600e3 - n * 86400e3).toISOString().slice(0, 10);
+// The seed has a digest for each of the last five days; only yesterday's is unread. The days are counted from the minute
+// every case's reset puts the fake and the browser at (`resetAtNoon`, web#464), not from the real clock: read when this
+// file was loaded, as they were, they were a day behind the fake's for a case whose reset fell after midnight in Shanghai.
 
 const WORDS = {
   zh: { loading: "正在读取…", older: "更早的一份", newer: "更新的一份", button: "读了，晚安", unread: "还没读", read: "读了", done: "这份每日摘要你读过了。", saving: "正在保存…", days: (n: number) => `${n} 天`, never: "收藏（不过期）", failed: /出错了/, kept: (n: number) => new RegExp(`^保留 ${n} 天，到 .+ 删除。$`), given: /^交给 阿读。/ },
@@ -121,7 +122,7 @@ for (const lang of ["zh", "en"] as const) {
   test.describe(`QA #121 in ${lang === "zh" ? "Chinese" : "English"}`, () => {
     // The browser speaks the account's language: in another one the app mounts again when it signs in.
     test.use({ locale: lang === "zh" ? "zh-CN" : "en-US" });
-    test.beforeEach(async ({ request }) => reset(request, lang === "en" ? { account_lang: "en" } : {}));
+    test.beforeEach(async ({ request, page }) => resetAtNoon(request, page, lang === "en" ? { account_lang: "en" } : {}));
 
     test.describe("the daily digest of another day", () => {
       // To 760 px wide: the digest is one article. From 761 it is the group after this one.

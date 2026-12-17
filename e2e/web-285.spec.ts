@@ -43,11 +43,11 @@ test.describe("web#285: two columns on a desktop", () => {
     await expect(current(page)).toHaveCount(1);
     await expect(panel(page).locator("h1")).toContainText("最新存入的这一条");
     expect(await here(page)).toBe("/");
-    // The frame is the main text colour, 2 px, and not gold.
+    // The frame is the frame's colour (web#427: `--ke-frame`, a grey of the text), 2 px, and not gold.
     const frame = await card(page, "d_new").locator("a.tcard").evaluate((el) => {
       const s = getComputedStyle(el);
       const probe = document.createElement("i");
-      probe.style.color = "var(--ke-text)";
+      probe.style.color = "var(--ke-frame)";
       el.append(probe);
       const text = getComputedStyle(probe).color;
       probe.remove();

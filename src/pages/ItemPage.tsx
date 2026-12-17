@@ -8,7 +8,7 @@ import { ItemPictures } from "../components/ItemPictures";
 import { reasonOf, reasonWords } from "../unavailable-reason";
 import { SavedFile } from "../components/SavedFile";
 import { usePanelFoot } from "../components/Split";
-import { KindIcon, Loading, Said, State, VerdictMark } from "../components/ui";
+import { Icon, KindIcon, Loading, Said, Select, State, VerdictMark } from "../components/ui";
 import { ASIDE, TIGHT, todayNav, type DeskNav } from "../desk";
 import { dateTime, endDay, shared, t } from "../i18n";
 import { leadOfItemNote } from "../note-line";
@@ -388,6 +388,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
         {it.can_chat === true && !panel && (
           <div>
             <a class="btn" href={`/item/${encodeURIComponent(id)}/chat`} data-testid="chat-open">
+              <Icon name="chat" />
               {t(entryWord(chatted.data))}
             </a>
           </div>
@@ -460,7 +461,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
               <div class="form-grid">
                 <label>
                   <span class="label">{t("item.analysed_by")}</span>
-                  <select
+                  <Select
                     data-testid="analysed-by"
                     value={busy === "assistant" ? picked.current : (it.dispatch_to?.id ?? "")}
                     disabled={busy !== null || !extra.data}
@@ -478,7 +479,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
                         {a.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   {busy === "assistant" ? (
                     <span class="quiet small" role="status" data-testid="assistant-saving">{t("item.saving")}</span>
                   ) : (
@@ -487,7 +488,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
                 </label>
                 <label>
                   <span class="label">{t("item.kept_for")}</span>
-                  <select
+                  <Select
                     data-testid="kept-for"
                     value={busy === "retention" ? picked.current : it.pinned ? "never" : String(days ?? "")}
                     disabled={busy !== null || !extra.data}
@@ -506,7 +507,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
                       </option>
                     ))}
                     <option value="never">{t("item.keep")}</option>
-                  </select>
+                  </Select>
                   {busy === "retention" ? (
                     <span class="quiet small" role="status" data-testid="retention-saving">{t("item.saving")}</span>
                   ) : (
@@ -525,6 +526,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
             )}
             {manage && !confirming && (
               <button class="btn quiet danger" type="button" disabled={busy !== null} onClick={() => setConfirming(true)}>
+                <Icon name="trash" />
                 {t("item.delete")}
               </button>
             )}
@@ -562,6 +564,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
             <div class="panel-row" role="group" aria-label={t("item.state")}>
               {it.url ? (
                 <a class="btn quiet small plain" href={it.url} target="_blank" rel="noopener noreferrer" data-testid="open-page">
+                  <Icon name="out" />
                   {t("action.open_page")}
                 </a>
               ) : (
@@ -571,6 +574,7 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
               )}
               {it.can_chat === true && (
                 <a class="btn quiet small plain panel-chat" href={`/item/${encodeURIComponent(id)}/chat`} data-testid="chat-open">
+                  <Icon name="chat" />
                   {t(tight ? `${entryWord(chatted.data)}_short` : entryWord(chatted.data))}
                 </a>
               )}

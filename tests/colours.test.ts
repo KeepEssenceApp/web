@@ -79,7 +79,7 @@ describe("colours", () => {
   it("has no colour among the tokens beyond the greys, gold, red and the five label pairs", () => {
     // Red is the only functional colour; gold is the only accent.
     // The greys, the paper, black and white; gold and its darker ink (#795600, #F2D27D: a gold word only); red and its dark-theme twin.
-    const base = ["#0B0B0B", "#191817", "#252321", "#292725", "#343231", "#383532", "#45403D", "#605B59", "#625C57", "#795600", "#B3261E", "#BDB5AF", "#C5A229", "#D7D1CF", "#DDD7D2", "#EEECEC", "#EFEBE7", "#F2877B", "#F2D27D", "#F5F5F3", "#F6F3F0", "#F9F6F4", "#FFFDFC", "#FFFFFF"];
+    const base = ["#0B0B0B", "#191817", "#252321", "#292725", "#343231", "#383532", "#3D3936", "#45403D", "#605B59", "#625C57", "#795600", "#B3261E", "#BDB5AF", "#C5A229", "#D7D1CF", "#DDD7D2", "#E9E5E1", "#EBE7E3", "#EFEBE7", "#F2877B", "#F2D27D", "#F4F1EE", "#F5F5F3", "#F6F3F0", "#FFFFFF"];
     // The label of a list card (--ke-st-*, web#279): words and the fill under them, light then dark. "Worth a deep dive" takes
     // its words from the gold ink, and the fill of "received" in the light theme is a grey that was already there.
     const labels = ["#5A544F", "#2F5873", "#E5EDF2", "#3B5E44", "#E4EEE5", "#F5EDD5", "#973A2E", "#F6E6E2", "#D2CBC5", "#3A3633", "#A8C6DB", "#24323C", "#AECFB4", "#26342B", "#3B3220", "#F0A89C", "#3E2824"];
@@ -90,6 +90,19 @@ describe("colours", () => {
     const css = read("design/tokens.css");
     const body = (from: string) => { const at = css.indexOf(from); return css.slice(css.indexOf("{", at) + 1, css.indexOf("}", at)).split("\n").map((l) => l.trim()).filter(Boolean); };
     expect(body(':root[data-theme="dark"]')).toEqual(body(':root:not([data-theme="light"])'));
+  });
+
+  // web#427: a card is white on a paper one step darker, and its line is a fainter one of its own. The stronger line
+  // is not made fainter: the calendar writes a day that cannot be pressed in it.
+  it("has a card's own line, the see-through fill and the open card's frame, in both themes, and leaves --ke-line as it was", () => {
+    const css = read("design/tokens.css");
+    const light = css.slice(css.indexOf(":root {"), css.indexOf("@media"));
+    const dark = css.slice(css.indexOf(':root[data-theme="dark"]'));
+    const value = (part: string, name: string) => part.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1].trim();
+    expect([value(light, "--ke-bg"), value(light, "--ke-card"), value(light, "--ke-quiet"), value(light, "--ke-card-line"), value(light, "--ke-frame"), value(light, "--ke-line")]).toEqual(["#F4F1EE", "#FFFFFF", "#EBE7E3", "#E9E5E1", "#605B59", "#D7D1CF"]);
+    expect(value(light, "--ke-fill")).toBe("rgb(37 35 33 / 8%)");
+    expect([value(dark, "--ke-bg"), value(dark, "--ke-card"), value(dark, "--ke-card-line"), value(dark, "--ke-frame"), value(dark, "--ke-line")]).toEqual(["#191817", "#292725", "#3D3936", "#F6F3F0", "#625C57"]);
+    expect(value(dark, "--ke-fill")).toBe("rgb(246 243 240 / 8%)");
   });
 
   it("has the tokens of the first interface cut, each label with its words and its fill", () => {

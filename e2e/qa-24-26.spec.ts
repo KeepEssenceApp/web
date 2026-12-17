@@ -7,7 +7,7 @@
 // that list too (`data-handled`), not in a folded group; the three actions are on the item (the panel, here).
 import fs from "node:fs";
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
-import { EMAIL, FAKE, credentialOf, reset, signIn, state, openInbox } from "./helpers";
+import { EMAIL, FAKE, NOON, credentialOf, dayAgo, reset, resetAtNoon, signIn, state, openInbox } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -18,8 +18,8 @@ const box = async (l: Locator) => (await l.boundingBox())!;
 /** One card of Today's one list (web#245), and the ids of all of them in the order of the page. */
 const row = (page: Page, id: string) => page.locator(`.page.today li.today-row[data-item="${id}"]`);
 const order = (page: Page) => page.locator(".page.today li.today-row").evaluateAll((els) => els.map((e) => e.getAttribute("data-item")));
-/** The seeded user lives in Asia/Shanghai. */
-const dayAgo = (n: number) => new Date(Date.now() + 8 * 3600e3 - n * 86400e3).toISOString().slice(0, 10);
+// The cases that compare days (`dayAgo`) put the fake and the browser at one fixed minute first (`resetAtNoon`, web#464);
+// the rest keep the real clock of the reset above.
 
 // ---------------------------------------------------------------- QA #24
 
@@ -181,7 +181,8 @@ for (const [width, height] of [
       expect((await box(panel(page).locator("section.read"))).width).toBeLessThanOrEqual(640);
     });
 
-    test("QA #24: Calendar — the month with paging is on the left; the panel shows today, a chosen day with its counts and its daily digest, or the month's counts", async ({ page }) => {
+    test("QA #24: Calendar — the month with paging is on the left; the panel shows today, a chosen day with its counts and its daily digest, or the month's counts", async ({ page, request }) => {
+      await resetAtNoon(request, page);
       await signIn(page, "/calendar");
       const today = dayAgo(0);
       const day = panel(page).getByTestId("day-panel");
@@ -329,7 +330,8 @@ test.describe("QA #24 below 1100 px", () => {
   test.use({ viewport: { width: 1000, height: 800 } });
   test.skip(({ isMobile }) => isMobile, "phones are covered by the phone project");
 
-  test("QA #24: under 1100 px nothing changed — one column, the calendar on its own, a digest day opens the digest page", async ({ page }) => {
+  test("QA #24: under 1100 px nothing changed — one column, the calendar on its own, a digest day opens the digest page", async ({ page, request }) => {
+    await resetAtNoon(request, page);
     await signIn(page, `/calendar?day=${dayAgo(1)}`);
     await expect(page.locator(".cal-large .cal-day").first()).toBeVisible();
     await expect(page.getByTestId("panel")).toHaveCount(0);
@@ -378,7 +380,8 @@ async function download(page: Page, button: Locator): Promise<{ name: string; te
 }
 
 test.describe("QA #25: the account's data and deleting the account", () => {
-  test("QA #25: Account says what the download holds and what it does not, and “Download my data” saves the export as keepessence-export-YYYY-MM-DD.json", async ({ page }) => {
+  test("QA #25: Account says what the download holds and what it does not, and “Download my data” saves the export as keepessence-export-YYYY-MM-DD.json", async ({ page, request }) => {
+    await resetAtNoon(request, page);
     await signIn(page, "/assistants/account");
     const data = page.getByTestId("your-data");
     await expect(data.getByTestId("data-in")).toHaveText("下载的文件里有：你的规则和各项选择、每一份每日摘要、每一篇笔记连同出处和来源、每一条还在的条目连同解读。");
@@ -401,6 +404,7 @@ test.describe("QA #25: the account's data and deleting the account", () => {
   });
 
   test("QA #25: “Download my notes” saves every note as one Markdown file, made in the browser from the export", async ({ page, request }) => {
+    await resetAtNoon(request, page);
     await signIn(page, "/assistants/account");
     const exports: string[] = [];
     page.on("request", (r) => r.url().endsWith("/v1/export") && exports.push(r.method()));
@@ -413,7 +417,7 @@ test.describe("QA #25: the account's data and deleting the account", () => {
     const notes = file.text.split("\n---\n\n<!-- next note -->\n\n");
     expect(notes).toHaveLength(4);
     // The note was written 26 hours ago; its date is the day in the account's time zone.
-    expect(notes[0]).toContain(`- 日期: ${new Date(Date.now() + (8 - 26) * 3600e3).toISOString().slice(0, 10)}`);
+    expect(notes[0]).toContain(`- 日期: ${new Date(Date.parse(NOON) + (8 - 26) * 3600e3).toISOString().slice(0, 10)}`);
     expect(notes[0]).toContain("- 助手: 阿深");
     expect(notes[0]).toContain(`- 来自: [一次线上事故的完整复盘](https://read.example.com/d2_w1) · 出自 ${dayAgo(2)} 的每日摘要`);
     expect(notes[0]).toContain("- 出处:\n  - [Leases in job queues](https://blog.example.dev/leases)\n  - [Durable harness: intent, effect, result](https://code.example.com/example/durable-harness)");

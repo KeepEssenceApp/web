@@ -6,7 +6,7 @@ import { CardLabel, ListCard } from "../components/Cards";
 import { QUEUE_DOT, ReportBody, queueHref, queueTitle } from "../components/Panels";
 import { opens } from "../components/Split";
 import { PageHead } from "../components/Shell";
-import { Loading, Sheet, State, Unreadable } from "../components/ui";
+import { Loading, Select, Sheet, State, Unreadable } from "../components/ui";
 import { ago, dateTime, t } from "../i18n";
 import { questionOf, secondOfNote } from "../note-line";
 import { QUEUE_PATH, emptyNotesKey, groupNotes, nobodyReadAhead, noteTitleOf, plainExcerpt } from "../notes-list";
@@ -66,13 +66,13 @@ function PasteBack({ entry, onClose, onSaved }: { entry: QueueEntry; onClose: ()
         {able.length > 0 && (
           <label>
             <span class="label">{t("paste.assistant")}</span>
-            <select value={assistant ?? ""} onChange={(ev) => setPicked(ev.currentTarget.value)}>
+            <Select value={assistant ?? ""} onChange={(ev) => setPicked(ev.currentTarget.value)}>
               {able.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         )}
         {fail && <p class="sentence bad" role="alert">{fail}</p>}

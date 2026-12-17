@@ -739,7 +739,7 @@ for (const scheme of ["light", "dark"] as const) {
 
 // web#281: the card open beside the list has a dark frame, 2 px, not gold; on "worth a deep dive" the frame and the gold
 // line are there together.
-test("the card open beside the list has a 2 px frame in the text's colour, never gold, and “worth a deep dive” keeps its gold line under it", async ({ page, request }, info) => {
+test("the card open beside the list has a 2 px frame in the frame's colour (web#427: `--ke-frame`), never gold, and “worth a deep dive” keeps its gold line under it", async ({ page, request }, info) => {
   test.skip(info.project.name !== "desktop", "the list and the panel side by side");
   await seed(request, "zh", mixed("zh"));
   await closeInstallCard(page);
@@ -752,7 +752,7 @@ test("the card open beside the list has a 2 px frame in the text's colour, never
   const frame = (id: string) =>
     card(page, id).locator("a.tcard").evaluate((el) => {
       const probe = document.createElement("i");
-      probe.style.color = "var(--ke-text)";
+      probe.style.color = "var(--ke-frame)";
       document.body.append(probe);
       const text = getComputedStyle(probe).color;
       probe.remove();

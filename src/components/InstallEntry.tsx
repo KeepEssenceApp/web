@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { ApiError, api } from "../api";
 import { dateTime, t } from "../i18n";
 import {
@@ -24,6 +24,7 @@ import {
   askInstall,
   cardClosed,
   closeCard,
+  comesToInstall,
   dayOf,
   givenCode,
   hasPublished,
@@ -188,9 +189,13 @@ function useFirstSave(on: boolean, since: () => string | null = waitingSince, ag
 /**
  * The account's devices, read when asked for and again each time the page comes back to the front:
  * null while the first reading is on its way, false when it cannot be had.
+ *
+ * A part can begin to ask after its first drawing (what the site published came later than the part did): the first
+ * reading is on its way from that drawing on as well, null and not false, until it has ended, read or not (web#460).
  */
 function useDevices(asks: boolean) {
   const [devices, setDevices] = useState<Device[] | null | false>(asks ? null : false);
+  const [ended, setEnded] = useState(false);
   useEffect(() => {
     if (!asks) return;
     let alive = true;
@@ -205,6 +210,7 @@ function useDevices(asks: boolean) {
         // A reading that fails later leaves what was known; the first one failing means it is not known.
         if (alive && !known) setDevices(false);
       }
+      if (alive) setEnded(true);
     };
     void read();
     const front = () => {
@@ -216,7 +222,7 @@ function useDevices(asks: boolean) {
       document.removeEventListener("visibilitychange", front);
     };
   }, [asks]);
-  return devices;
+  return asks && !ended ? null : devices;
 }
 
 /** "今天 10:32", "昨天 10:32", or the day and the time, in the account's time zone. */
@@ -836,12 +842,21 @@ export function InstallCard({ listed = false }: { listed?: boolean }) {
  * (on Today, or on the page the shortcut opens, web#170):
  * then it says so and has no button; installing again is a line in its fold. It is there on an iPhone that was told nothing,
  * unlike the card; only a device told off by the address is without it (`iphoneSectionOn`).
+ *
+ * Come to by its own address (`INSTALL_PART`; the note under an old shortcut's share leads here, web#438), the part is
+ * brought to the top of the screen, with the room the style sheet keeps above it, and its heading is given the focus,
+ * so that a screen reader says where this is. That is done once, and only when what the part holds is decided (the
+ * site's answer is in, and the list of devices where the part looks at one): it does not land somewhere and then move
+ * as the part grows. The place is set at once, before the browser draws: nothing is moved across the screen, with
+ * less motion asked for or not (user experience, 2026-12-17). By any other address nothing of this happens.
  */
 export function InstallSection({ heading = "h2" }: { heading?: "h2" | "h3" }) {
   const where = platform();
   const H = heading;
   const out = where !== "iphone" || iphoneSectionOn();
   const { site, busy, again } = usePublished(where === "iphone" && out);
+  const part = useRef<HTMLElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   // Whether this phone has seen it work. Where the published shortcut is given a save code, only that one counts: a
   // phone that saved with an older one is shown the two steps, not "installed" (internal-qa#196).
   const here = where === "iphone" && out && (site ? hasPublished(site.way) : savedOnce());
@@ -868,10 +883,21 @@ export function InstallSection({ heading = "h2" }: { heading?: "h2" | "h3" }) {
     noteSavedWithCode();
     drawAgain((n) => n + 1);
   }, [has]);
+  // Come to by its own address: put in its place once, when what it holds is decided. `devices` is null only while the list is asked for.
+  const settled = where !== "iphone" || (!!site && devices !== null);
+  const came = useRef(false);
+  useLayoutEffect(() => {
+    if (came.current || !settled || !comesToInstall(location.hash)) return;
+    came.current = true;
+    part.current?.scrollIntoView({ block: "start" });
+    title.current?.focus({ preventScroll: true });
+  }, [settled]);
   if (!out) return null;
   return (
-    <section class="stack tight install-section" data-part="install" data-testid="install-section" data-platform={where}>
-      <H class="label">{t("install.title")}</H>
+    // It has no `id` of the address's name: the browser would then bring it into view by itself, at a moment of its own.
+    <section class="stack tight install-section" ref={part} data-part="install" data-testid="install-section" data-platform={where}>
+      {/* Never in the order of the Tab key: it takes the focus only when the part is come to by its own address. */}
+      <H class="label" ref={title} tabIndex={-1}>{t("install.title")}</H>
       {where === "iphone" ? (
         !site ? (
           // While the site is being asked: the heading alone, and the room of one button under it, kept empty, so that
