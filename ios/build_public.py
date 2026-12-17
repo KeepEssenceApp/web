@@ -86,8 +86,11 @@ the editor, the piece goes by that code and touches no file at all, neither to r
 asks for that when the shortcut is added, and the install page does not ask for it either.
 
 And one thing for the run that connects (r8.4, change 乙; r8.3 said every sentence in the notification).
-That run is started in the Shortcuts app, by a tap on the piece there or by its name from the install
-page, and the question 「KE 诊 2c」 against 「2a」 was to answer is whether Show Notification comes back at
+That run is started in the Shortcuts app, by a tap on the piece there. (The install page does not run the
+piece: its "Connect" puts the save code on the clipboard again and opens the Shortcuts app, naming no
+piece, and the person taps the piece there. Until web#417 it ran the piece by its name, which a library
+does not have: the name there follows the name of the file that was downloaded, internal-qa#196
+c7787813767.) The question 「KE 诊 2c」 against 「2a」 was to answer is whether Show Notification comes back at
 all in a run that is started there on iOS 27.0 (internal-qa#196 c7718975768). They were never run: the
 change is in the piece without that reading, and nothing read on a phone says it is needed. Here the run
 that keeps a save code says its sentence in an alert (Show Alert, a box of the system's: the piece's name above it, the
