@@ -243,8 +243,8 @@ RELEASED = "2026-12-18"
 # No page shows them today (latest.json carries them): the day a page is to draw them, 用户体验 sees that
 # screen first. After a change here: --latest writes latest.json anew; nothing is signed again.
 NOTES = {
-    "zh": ["存完不再打开网页，你在哪儿存就留在哪儿。添加好以后，还要在「快捷指令」里把它接上你的账户，这部手机只接这一次。在 Safari 的分享菜单里拷贝的链接，也存成链接。"],
-    "en": ["Saving no longer opens a web page; you stay where you are. Once it’s added, you connect it to your account in the Shortcuts app. You do this once on this iPhone. A link you copy from Safari’s share menu is saved as a link too."],
+    "zh": ["存完不再打开网页，你在哪儿存就留在哪儿。添加好以后，还要在「快捷指令」里把它接上你的账户，这部手机只接这一次。"],
+    "en": ["Saving no longer opens a web page; you stay where you are. Once it’s added, you connect it to your account in the Shortcuts app. You do this once on this iPhone."],
 }
 # How latest.json says that the published shortcut saves by itself and takes its save code by itself, from the
 # clipboard, at a run in the Shortcuts app (read by src/install-entry.ts: the install page then puts the code there).
