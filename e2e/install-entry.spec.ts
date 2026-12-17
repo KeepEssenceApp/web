@@ -2269,7 +2269,7 @@ test.describe("on an iPhone, under an old shortcut's share, where the published 
     expect(await section(page).locator("> .label").evaluate((el) => (el as HTMLElement).tabIndex)).toBe(-1);
   });
 
-  test("Back after the page of Account was loaded anew, as a phone does when it had let the page go: /share says \"saved\" again and saves nothing; the next share is taken and saved, and the note is under it", async ({ page, request }) => {
+  test("Back after the page of Account was loaded anew, as a phone does when it had let the page go: /share says \"saved\" again and saves nothing; loaded anew where it stands, or opened by its bare address, it says that nothing was shared, as it always did; the next share is taken and saved, and the note is under it", async ({ page, request }) => {
     await publishedAs(page, { way: "paste" });
     const n = saves(page);
     await signIn(page, SHARE);
@@ -2288,15 +2288,33 @@ test.describe("on an iPhone, under an old shortcut's share, where the published 
     expect(n.asked).toBe(1);
     expect((await state(request)).counts.items).toBe(items);
     await expect(note(page)).toHaveCount(0);
-    // And loaded anew where it stands: the same, still nothing saved.
-    await page.reload();
-    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
-    await page.waitForTimeout(300);
-    expect(n.asked).toBe(1);
+    // Loaded anew where it stands, and opened by its bare address: not a coming back. It says that nothing was
+    // shared, as it always did (QA #123), and still nothing is saved.
+    for (const anew of [() => page.reload(), () => page.goto("/share")]) {
+      await anew();
+      await expect(page.getByTestId("share-result")).toHaveText("没有收到可以存入的东西。");
+      await expect(page.getByTestId("share-result")).toHaveClass(/bad/);
+      await expect(note(page)).toHaveCount(0);
+      await page.waitForTimeout(300);
+      expect(n.asked).toBe(1);
+    }
     // A share in the address is a share to take, whatever the page said before.
     await page.goto(shareOf(2));
     await expect(page.getByTestId("share-result")).toHaveText("已存入。");
     await expect(go(page)).toHaveText(GO);
+    expect(n.asked).toBe(2);
+    expect((await state(request)).counts.items).toBe(items + 1);
+    // Another page is loaded in the same tab, and Back: the browser loads /share by its history. It says what it
+    // said of that share, and saves nothing.
+    await page.goto("/");
+    await todayShown(page);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/share$/);
+    await frames(page);
+    await page.waitForTimeout(300);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await expect(page.getByTestId("share-result")).not.toHaveClass(/bad/);
+    expect(await page.evaluate(() => (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming).type)).toBe("back_forward");
     expect(n.asked).toBe(2);
     expect((await state(request)).counts.items).toBe(items + 1);
   });

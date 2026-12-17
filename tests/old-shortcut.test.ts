@@ -1,7 +1,7 @@
 // A share that came from the shortcut of November is told so on /share, with the way to the new one.
 import { describe, expect, it } from "vitest";
 import { INSTALL_PART, OLD_NOTE_TIMES, UNREAD, comesToInstall, fromOldShortcut, oldNoteFor, oldNoteShows, type Published } from "../src/install-entry";
-import { SAID, bringsShare, saidBefore, withSaid } from "../src/share-said";
+import { SAID, bringsShare, comesBack, saidBefore, withSaid } from "../src/share-said";
 import { zh } from "../src/i18n/zh";
 import { en } from "../src/i18n/en";
 import { read } from "./helpers";
@@ -177,24 +177,46 @@ describe("/share come back to: what it said of the share is said again, and noth
   });
 
   it("it is read back only where the address brings nothing: a share in the address is taken, whatever the entry holds", () => {
-    expect(saidBefore("", withSaid(null, saved))).toEqual(saved);
-    expect(saidBefore("", withSaid({ today: 1 }, { ok: false, sentence: "没有存成。", images: true }))).toEqual({ ok: false, sentence: "没有存成。", images: true });
-    expect(saidBefore("?url=https%3A%2F%2Fexample.org%2Fa", withSaid(null, saved))).toBeNull();
-    expect(saidBefore("?files=1", withSaid(null, saved))).toBeNull();
+    expect(saidBefore("", withSaid(null, saved), true)).toEqual(saved);
+    expect(saidBefore("", withSaid({ today: 1 }, { ok: false, sentence: "没有存成。", images: true }), true)).toEqual({ ok: false, sentence: "没有存成。", images: true });
+    expect(saidBefore("?url=https%3A%2F%2Fexample.org%2Fa", withSaid(null, saved), true)).toBeNull();
+    expect(saidBefore("?files=1", withSaid(null, saved), true)).toBeNull();
+  });
+
+  it("and only at a coming back through the browser's history: loaded anew where it stands, or opened by its bare address, the page says that nothing was shared, as it always did (QA #123)", () => {
+    expect(saidBefore("", withSaid(null, saved), false)).toBeNull();
+    // Come back to: the page was on the screen before since the app was loaded; or the app was loaded at another
+    // address; or the browser loaded it by the history.
+    for (const loadedBy of ["navigate", "reload", "back_forward", undefined]) {
+      expect(comesBack(true, true, loadedBy), String(loadedBy)).toBe(true);
+      expect(comesBack(false, false, loadedBy), String(loadedBy)).toBe(true);
+      expect(comesBack(true, false, loadedBy), String(loadedBy)).toBe(true);
+    }
+    expect(comesBack(false, true, "back_forward")).toBe(true);
+    // Not: loaded at /share, on the screen for the first time, and not loaded by the history.
+    for (const loadedBy of ["navigate", "reload", "prerender", "", undefined]) expect(comesBack(false, true, loadedBy), String(loadedBy)).toBe(false);
   });
 
   it("what is not a kept sentence is as nothing: the page then does what it always did", () => {
     for (const state of [null, undefined, "x", 1, {}, { today: 1 }, { shareSaid: null }, { shareSaid: "已存入。" }, { shareSaid: { ok: true } }, { shareSaid: { sentence: "已存入。" } }, { shareSaid: { ok: "true", sentence: "已存入。" } }]) {
-      expect(saidBefore("", state), JSON.stringify(state)).toBeNull();
+      expect(saidBefore("", state, true), JSON.stringify(state)).toBeNull();
     }
     // Pictures are among what came only where that was kept as such.
-    expect(saidBefore("", { shareSaid: { ok: true, sentence: "已存入。" } })).toEqual(saved);
-    expect(saidBefore("", { shareSaid: { ok: true, sentence: "已存入。", images: "yes" } })).toEqual(saved);
+    expect(saidBefore("", { shareSaid: { ok: true, sentence: "已存入。" } }, true)).toEqual(saved);
+    expect(saidBefore("", { shareSaid: { ok: true, sentence: "已存入。", images: "yes" } }, true)).toEqual(saved);
   });
 
   it("the page reads it once as it is put on the screen, takes nothing when it is there, and writes it wherever it says a sentence", () => {
     const page = read("src/pages/SharePage.tsx");
-    expect(page).toContain("const [before] = useState(() => saidBefore(search, history.state));");
+    expect(page).toContain(
+      ["  const [before] = useState(() => {", "    const back = comesBack(shownBefore, loadedHere, loadedBy());", "    shownBefore = true;", "    return saidBefore(search, history.state, back);", "  });"].join("\n"),
+    );
+    // Where the app was loaded is read as the page's file is, before anything changes the address; the kind of the
+    // navigation is the browser's own word; and that the page was shown is set in that one place.
+    expect(page).toContain('\nconst loadedHere = location.pathname === "/share";\n');
+    expect(page).toContain('const loadedBy = () => (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type;');
+    expect(page).toContain("\nlet shownBefore = false;\n");
+    expect(page.match(/\bshownBefore = /g)).toHaveLength(2);
     expect(page).toContain("const [result, setResult] = useState<Outcome | null>(before && { ok: before.ok, sentence: before.sentence });");
     // Before anything of the address is read, and before the address is cleared.
     const taken = page.indexOf("    if (before) return;\n");

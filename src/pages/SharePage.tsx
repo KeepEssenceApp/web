@@ -7,7 +7,7 @@ import { looksSecret } from "../lib";
 import { combine, imageLongEdge, lostFile, saveFile, saveText, type Outcome } from "../save";
 import { canRead, meta } from "../session";
 import { takeSharedFiles } from "../share-files";
-import { saidBefore, withSaid, type Said } from "../share-said";
+import { comesBack, saidBefore, withSaid, type Said } from "../share-said";
 import { Standalone } from "./Approve";
 
 /** One thing a share brought that the page has in hand: its text or address with the title, or a file. */
@@ -21,11 +21,21 @@ const savePart = (part: Part) => (part instanceof File ? saveFile(part, "share")
 const keepSaid = (said: Said) => {
   if (location.pathname === "/share") history.replaceState(withSaid(history.state, said), "");
 };
+// How the page is told a coming back from its being loaded (`comesBack`): where the app was loaded, by what kind of
+// navigation, and whether this page was on the screen before since then.
+const loadedHere = location.pathname === "/share";
+const loadedBy = () => (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type;
+let shownBefore = false;
 
 /** Where a share from another app lands: it is saved at once and one sentence comes back. */
 export function SharePage({ search }: { search: string }) {
-  // Come back to after a share was taken here: what was said then. Read once, as the page is put on the screen.
-  const [before] = useState(() => saidBefore(search, history.state));
+  // Come back to, through the browser's history, after a share was taken here: what was said then. Read once, as the
+  // page is put on the screen.
+  const [before] = useState(() => {
+    const back = comesBack(shownBefore, loadedHere, loadedBy());
+    shownBefore = true;
+    return saidBefore(search, history.state, back);
+  });
   const [result, setResult] = useState<Outcome | null>(before && { ok: before.ok, sentence: before.sentence });
   const [ask, setAsk] = useState<null | (() => void)>(null);
   const [images, setImages] = useState(!!before?.images);
