@@ -16,6 +16,10 @@
  *     card itself carries no colour, and each label is an icon plus words, so the colour is never the only
  *     sign (Cheney, 2026-12-12). "Worth a deep dive" is the gold ink, not a sixth colour.
  *   - Only things you can press have a fill or a border. A state is a dot plus words.
+ *   - Surfaces are told apart by their ground before any line (2026-12-17): the page is the paper, a card is white on
+ *     it, and the line around a card (--ke-card-line) is faint. --ke-line is the stronger line, for what has to be
+ *     seen as a line, and for a word that cannot be pressed (the calendar's day that is not there yet): it is
+ *     never made fainter. A button that is not the main one has a faint fill (--ke-fill) and no line.
  *   - Radii, one scale for every client: marks 0, tags 8, fields and small blocks 14, cards 20,
  *     bottom sheets (the top corners) 28, and pills (buttons, chips) fully round. A control is 44 px
  *     high at least where a finger presses it.
@@ -28,10 +32,13 @@
   --ke-gold: #C5A229;
   --ke-gold-ink: #795600;
 
-  --ke-bg: #F9F6F4;
-  --ke-card: #FFFDFC;
-  --ke-quiet: #EEECEC;
+  --ke-bg: #F4F1EE;
+  --ke-card: #FFFFFF;
+  --ke-quiet: #EBE7E3;
   --ke-line: #D7D1CF;
+  --ke-card-line: #E9E5E1;                  /* the line around a card, the row that opens the original, a select */
+  --ke-fill: rgb(37 35 33 / 8%);            /* the ink, see-through: a button that is not the main one, a hover, the card that is open. One step darker than whatever it lies on */
+  --ke-frame: #605B59;                      /* the 2 px frame of the card that is open beside the list */
   --ke-text: #252321;
   --ke-text-2: #45403D;
   --ke-text-3: #605B59;
@@ -153,6 +160,9 @@
     --ke-card: #292725;
     --ke-quiet: #383532;
     --ke-line: #625C57;
+    --ke-card-line: #3D3936;
+    --ke-fill: rgb(246 243 240 / 8%);
+    --ke-frame: #F6F3F0;
     --ke-text: #F6F3F0;
     --ke-text-2: #DDD7D2;
     --ke-text-3: #BDB5AF;
@@ -179,6 +189,9 @@
   --ke-card: #292725;
   --ke-quiet: #383532;
   --ke-line: #625C57;
+  --ke-card-line: #3D3936;
+  --ke-fill: rgb(246 243 240 / 8%);
+  --ke-frame: #F6F3F0;
   --ke-text: #F6F3F0;
   --ke-text-2: #DDD7D2;
   --ke-text-3: #BDB5AF;

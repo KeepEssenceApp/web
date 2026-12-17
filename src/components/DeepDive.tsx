@@ -8,7 +8,7 @@ import { canManage, meta } from "../session";
 import { useStore } from "../store";
 import { queueHintOf, queueIdleDays } from "../item-life";
 import type { DeepDiveEntry } from "../types";
-import { Loading, Sheet } from "./ui";
+import { Icon, Loading, Sheet } from "./ui";
 
 const isLink = (s: string) => /^https?:\/\/\S+$/i.test(s.trim());
 
@@ -122,6 +122,7 @@ export function DeepDive({ itemId, nowOnly, chat, onClose, onQueued, onWent }: {
           {canChat && (
             <div class="choice">
               <button class="btn" type="button" disabled={busy} onClick={askHere} data-testid="dive-ask">
+                <Icon name="chat" />
                 {t(entryWord(thread))}
               </button>
               <p class="quiet small">{t("dive.ask_hint")}</p>

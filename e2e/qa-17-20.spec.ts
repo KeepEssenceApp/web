@@ -81,9 +81,9 @@ test.describe("QA #17 at 1440 × 900", () => {
     await expect(panel(page).getByTestId("analysed-by")).toBeVisible();
     await expect(panel(page).getByRole("button", { name: "删除" })).toBeVisible();
     await expect(panel(page).locator(".original-body")).toContainText("任务队列里");
-    // The selected row: a calm state in the text colour, not gold.
+    // The selected row: a calm state in the frame's colour (web#427: `--ke-frame`, a grey of the text), not gold.
     await expect(card).toHaveAttribute("aria-current", "true");
-    const text = await colour(page.locator("body"), "color");
+    const text = await page.evaluate(() => { const probe = document.createElement("i"); probe.style.color = "var(--ke-frame)"; document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; });
     expect(await colour(card, "border-top-color")).toBe(text);
     expect(await colour(link(page, "it_know"), "border-top-color")).not.toBe(text);
     expect(await colour(card, "border-top-color")).not.toBe("rgb(197, 162, 41)");
@@ -97,7 +97,7 @@ test.describe("QA #17 at 1440 × 900", () => {
     await expect(page).toHaveURL(/\/item\/it_triaged$/);
     await expect(panel(page).locator("section", { hasText: "解读" }).last()).toContainText("还没解读");
     await expect(waiting).toHaveAttribute("aria-current", "true");
-    // The selected card is told by the same calm line in the text colour, whatever its mark.
+    // The selected card is told by the same calm line in the frame's colour, whatever its mark.
     expect(await colour(waiting, "border-top-color")).toBe(text);
     await expect(card).not.toHaveAttribute("aria-current", "true");
     expect(await colour(card, "border-top-color")).not.toBe(text);

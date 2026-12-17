@@ -1,4 +1,4 @@
-import type { ComponentChildren } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { useStore } from "../store";
 import { endSaid, holdSaid, PHONE, releaseSaid, said, SAID_UNDER, saidUnder, swipeEndsSaid, tapEndsSaid, useMedia, useVisualViewport, viewportVars } from "../lib";
@@ -72,6 +72,41 @@ export function KindIcon({ kind }: { kind: ItemKind }) {
         {kind === "file" && <path d="M4 2.5h5.5L12 5v8.5H4zM9.5 2.5V5H12" />}
       </g>
     </svg>
+  );
+}
+
+/**
+ * The line pictures that stand beside words (web#427): drawn as the row at the foot is, lines alone with round ends,
+ * 16 px, in the colour of the words. Never read out: the words say it.
+ * - `out`: an arrow up and to the right, on what leaves for another site.
+ * - `chat`: a speech bubble, on the way to the conversation about an item.
+ * - `trash`: a bin, on "Delete".
+ * - `down`: one arrow down, at the right of a select.
+ */
+const ICONS = {
+  out: "M5 11l6-6M6 5h5v5",
+  chat: "M4.5 3h7A1.5 1.5 0 0 1 13 4.5v5a1.5 1.5 0 0 1-1.5 1.5H7l-2.5 2.5V11A1.5 1.5 0 0 1 3 9.5v-5A1.5 1.5 0 0 1 4.5 3z",
+  trash: "M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8M6.8 7.2v3.6M9.2 7.2v3.6",
+  down: "M4 6.5l4 4 4-4",
+} as const;
+export function Icon({ name }: { name: keyof typeof ICONS }) {
+  return (
+    <svg class="icon" data-icon={name} viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d={ICONS[name]} />
+    </svg>
+  );
+}
+
+/**
+ * A select with the frame of this app (web#427): the system draws only the list that opens. The arrow at its right
+ * is a picture beside it, not pressed and not read out.
+ */
+export function Select(props: JSX.IntrinsicElements["select"]) {
+  return (
+    <span class="select">
+      <select {...props} />
+      <Icon name="down" />
+    </span>
   );
 }
 
