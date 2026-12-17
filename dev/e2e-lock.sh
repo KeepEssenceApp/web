@@ -30,6 +30,16 @@
 # KE_E2E_LOCK_WAIT=<seconds>: the longest it waits; past that it leaves the queue with code 75. Not set: it waits.
 # KE_E2E_WHO=<name>: put in front of the checkout's path in "who" (a session's or a script's name).
 # A command started under the lock that comes here again (KE_E2E_LOCK_HELD is the holder's pid) runs at once.
+#
+# The night (web#442): from 02:00 to 03:40 by the clock of Australia/Sydney (read from the zone, so summer time and
+# winter time are both right) the machine is the night's whole suite's. A run whose turn would come in that stretch
+# stays in the queue, held, and goes at 03:40, in the order it came; while it waits it says so, and when it goes.
+# KE_E2E_NIGHTLY=1 marks the night's whole suite: it is not held, and in that stretch it takes its turn among the
+# marked runs only, past the held ones in front of it. A run that had the lock before 02:00 is left alone: only
+# getting the lock is held, never a command that runs. The held seconds are waited seconds like any others
+# (queued_s). Outside the stretch the mark changes nothing.
+# KE_E2E_LOCK_NOW=<seconds since 1970>: for the drill only. The clock of this run starts there instead of at the
+# machine's time, and goes on from there at the usual pace.
 set -u
 
 dir=${KE_E2E_LOCK_DIR:-$HOME/.local/state/keepessence/e2e-lock}
@@ -39,6 +49,25 @@ runs=$dir/runs.tsv
 queue=$dir/queue
 
 stamp() { date -d "@$1" +%FT%T%z 2>/dev/null || date -r "$1" +%FT%T%z; }
+
+# The clock: the machine's, or the drill's (KE_E2E_LOCK_NOW), which starts where it says and goes on from there.
+skew=0
+case ${KE_E2E_LOCK_NOW:-} in
+  "") ;;
+  *[!0-9]*) echo "e2e-lock: KE_E2E_LOCK_NOW is seconds since 1970, not \"$KE_E2E_LOCK_NOW\"" >&2; exit 64 ;;
+  *) skew=$(( KE_E2E_LOCK_NOW - $(date +%s) )) ;;
+esac
+now() { echo $(( $(date +%s) + skew )); }
+
+# Is the moment $1 in the night's stretch, 02:00 up to 03:40 in Sydney? By the hour and minute the zone gives, so
+# no offset is written here.
+night_zone=Australia/Sydney
+in_night() {
+  local hm
+  hm=$(TZ=$night_zone date -d "@$1" +%H%M 2>/dev/null || TZ=$night_zone date -r "$1" +%H%M)
+  [ "$((10#$hm))" -ge 200 ] && [ "$((10#$hm))" -lt 340 ]
+}
+sydney() { TZ=$night_zone date -d "@$1" +%T 2>/dev/null || TZ=$night_zone date -r "$1" +%T; }
 
 # The waiting runs that are alive, in the order they came, one path a line. A file whose flock can be had is of a
 # waiter that is gone, and is taken out; $1 (a waiter's own file) is not tried.
@@ -55,19 +84,21 @@ waiting() {
 held_by() {
   local pid got came who cmd
   IFS=$'\t' read -r pid got came who cmd < "$holder" 2>/dev/null || return 0
-  printf 'pid %s, for %s s (since %s), %s: %s' "$pid" "$(( $(date +%s) - got ))" "$(stamp "$got")" "$who" "$cmd"
+  printf 'pid %s, for %s s (since %s), %s: %s' "$pid" "$(( $(now) - got ))" "$(stamp "$got")" "$who" "$cmd"
 }
 
 status() {
   [ -d "$queue" ] || { echo "no run has taken a turn on this machine yet ($dir is not there)"; return 0; }
   echo "lock: $lock"
   if flock -n "$lock" true; then echo "free"; else echo "held by $(held_by)"; fi
+  if in_night "$(now)"; then echo "the night: it is $(sydney "$(now)") in $night_zone; until 03:40 there only a run with KE_E2E_NIGHTLY=1 gets the lock, the others are held in the queue"; fi
   local n=0 t pid came who cmd
   while read -r t; do
     IFS=$'\t' read -r pid came who cmd < "$t" 2>/dev/null || continue
     n=$((n + 1))
     [ "$n" = 1 ] && echo "waiting, in the order they came:"
-    echo "  $n. pid $pid, for $(( $(date +%s) - came )) s, $who: $cmd"
+    case $t in *-n) who="$who (KE_E2E_NIGHTLY)" ;; esac
+    echo "  $n. pid $pid, for $(( $(now) - came )) s, $who: $cmd"
   done < <(waiting)
   [ "$n" = 0 ] && echo "nobody waits"
   if [ -s "$runs" ]; then echo "the last runs ($runs):"; { head -n 1 "$runs"; tail -n +2 "$runs" | tail -n 5; } | sed 's/^/  /'; fi
@@ -98,25 +129,31 @@ top=$(git rev-parse --show-toplevel 2>/dev/null) || top=$PWD
 who=${KE_E2E_WHO:+$KE_E2E_WHO @ }$top
 cmd=$(printf '%s ' "$@" | tr '\t\n' '  ')
 cmd=${cmd% }
-came=$(date +%s)
+came=$(now)
 got=
 ticket=
+nightly=0
+[ "${KE_E2E_NIGHTLY:-}" = 1 ] && nightly=1
+# Held for the night: from when, and for how many seconds so far (part of the seconds waited, not on top of them).
+held_from=
+held_over=
+held_s=0
 
 # The line of this run, written however it ends (not when it is killed outright).
 finish() {
   local code=$? end
   trap - EXIT
-  end=$(date +%s)
+  end=$(now)
   # The first to write puts the columns' names on top (set -C: only when the file is not there yet).
   (set -C; printf 'queued_from\tlock_at\tended_at\tqueued_s\tran_s\texit\twho\tpid\tcommand\n' > "$runs") 2>/dev/null
   if [ -n "$got" ]; then
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(stamp "$came")" "$(stamp "$got")" "$(stamp "$end")" "$((got - came))" "$((end - got))" "$code" "$who" "$$" "$cmd" >> "$runs"
     [ "$(cut -f1 "$holder" 2>/dev/null)" = "$$" ] && rm -f "$holder"
-    echo "e2e-lock: waited $((got - came)) s, ran $((end - got)) s, exit $code ($runs)" >&2
+    echo "e2e-lock: waited $((got - came)) s${held_from:+ ($held_s s of them held for the night)}, ran $((end - got)) s, exit $code ($runs)" >&2
   else
     printf '%s\t-\t%s\t%s\t-\tleft-queue\t%s\t%s\t%s\n' "$(stamp "$came")" "$(stamp "$end")" "$((end - came))" "$who" "$$" "$cmd" >> "$runs"
     [ -n "$ticket" ] && rm -f "$ticket"
-    echo "e2e-lock: left the queue after $((end - came)) s without the lock ($runs)" >&2
+    echo "e2e-lock: left the queue after $((end - came)) s without the lock${held_from:+ ($held_s s of them held for the night)} ($runs)" >&2
   fi
   exit "$code"
 }
@@ -133,18 +170,35 @@ printf '%s\t%s\t%s\t%s\n' "$$" "$came" "$who" "$cmd" > "$new" || exit 69
 exec 8< "$new"
 flock -n 8 || exit 69
 ticket=$queue/$ms-$$
+[ "$nightly" = 1 ] && ticket=$ticket-n
 mv "$new" "$ticket"
 exec 9>> "$lock"
 
 # First in the queue and the lock free: go. Else say who is in front, once and then every minute, and look again
-# in half a second.
+# in half a second. In the night's stretch a run without the mark does not go even so: it is held, and says until
+# when; a run with the mark looks only at the marked ones in front of it (the names that end in -n).
 said=0
 while :; do
-  first=$(waiting "$ticket" | head -n 1)
+  now=$(now)
+  night=0
+  in_night "$now" && night=1
+  if [ "$night" = 1 ] && [ "$nightly" = 1 ]; then
+    first=$(waiting "$ticket" | grep -e '-n$' | head -n 1)
+  else
+    first=$(waiting "$ticket" | head -n 1)
+  fi
   # Its own file taken away (someone emptied queue/): it does not wait for ever, it goes when the lock is free.
   [ -e "$ticket" ] || first=$ticket
-  if [ "$first" = "$ticket" ] && flock -n 9; then break; fi
-  now=$(date +%s)
+  held=0
+  [ "$night" = 1 ] && [ "$nightly" = 0 ] && held=1
+  if [ "$held" = 1 ]; then
+    [ -n "$held_from" ] || { held_from=$now; said=0; }
+    held_s=$((now - held_from))
+  else
+    # No longer held (03:40 has come): the held seconds end here, whatever it still waits behind others.
+    [ -n "$held_from" ] && [ -z "$held_over" ] && { held_s=$((now - held_from)); held_over=1; }
+    if [ "$first" = "$ticket" ] && flock -n 9; then break; fi
+  fi
   if [ -n "${KE_E2E_LOCK_WAIT:-}" ] && [ $((now - came)) -ge "$KE_E2E_LOCK_WAIT" ]; then
     echo "e2e-lock: no turn within $KE_E2E_LOCK_WAIT s" >&2
     exit 75
@@ -152,12 +206,16 @@ while :; do
   if [ $((now - said)) -ge 60 ]; then
     said=$now
     ahead=$(waiting "$ticket" | grep -n -x -F "$ticket" | cut -d: -f1)
-    echo "e2e-lock: waiting for $((now - came)) s; $(( ${ahead:-1} - 1 )) in the queue before this run; the lock is held by $(held_by)" >&2
+    if [ "$held" = 1 ]; then
+      echo "e2e-lock: held for the night: 02:00 to 03:40 in $night_zone is the night's whole suite's, and it is $(sydney "$now") there; this run stays in the queue and goes at 03:40 ($(( ${ahead:-1} - 1 )) in the queue before it; waiting for $((now - came)) s; KE_E2E_NIGHTLY=1 is for the night's whole suite only)" >&2
+    else
+      echo "e2e-lock: waiting for $((now - came)) s; $(( ${ahead:-1} - 1 )) in the queue before this run; the lock is held by $(held_by)" >&2
+    fi
   fi
   sleep 0.5
 done
 
-got=$(date +%s)
+got=$(now)
 printf '%s\t%s\t%s\t%s\t%s\n' "$$" "$got" "$came" "$who" "$cmd" > "$holder.$$" && mv "$holder.$$" "$holder"
 rm -f "$ticket"
 exec 8<&-
