@@ -2707,6 +2707,63 @@ test.describe("on an iPhone, under an old shortcut's share, where the published 
     await expect(page.locator("body")).not.toContainText(HINT);
   });
 
+  // An asking at a coming back that cannot read the file leaves what was read (web#444): nothing on these pages changes.
+  test("back at the front the site cannot be read, where it was read before: the note under the share is the one it was, not drawn anew, and leads to the part in Account; come to, that part is as it was and is not placed again when the same happens there; Back says \"saved\" again and saves nothing", async ({ page, request }) => {
+    const asks = askings(page);
+    const n = saves(page);
+    const got = files(page);
+    await nowRead(page, { way: "connect" });
+    await signIn(page, SHARE);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await answered(page, asks);
+    await expect(go(page)).toHaveText(GO);
+    await expect.poll(() => kept(page, "ke.install.old.shown")).toBe("1");
+    const items = (await state(request)).counts.items;
+    // A mark of the case's own on what is on the page: put on again, the note would come without it.
+    await note(page).evaluate((el) => void el.setAttribute("data-case", "the one it was"));
+
+    let asked = asks.asked;
+    await nowNotRead(page);
+    await comeBack(page);
+    await answered(page, asks, asked + 1);
+    await page.waitForTimeout(300);
+    await expect(note(page)).toHaveAttribute("data-case", "the one it was");
+    await expect(note(page).locator("p").first()).toHaveText(OLD_SAID);
+    await expect(note(page).locator("p")).toHaveCount(1);
+    await expect(go(page)).toHaveText(GO);
+    await expect(go(page)).toHaveAttribute("href", LANDS);
+    await expect(note(page).locator("a, button")).toHaveCount(2);
+    await nothingInstalls(page);
+    await expect(page.getByTestId("install-unread")).toHaveCount(0);
+    expect(await kept(page, "ke.install.old.shown")).toBe("1");
+    expect(n.asked).toBe(1);
+
+    await go(page).click();
+    const at = await landed(page, "install-connect-add");
+    await section(page).evaluate((el) => void el.setAttribute("data-case", "the one it was"));
+    asked = asks.asked;
+    await comeBack(page);
+    await answered(page, asks, asked + 1);
+    await page.waitForTimeout(300);
+    await expect(section(page)).toHaveAttribute("data-case", "the one it was");
+    await expect(section(page).getByTestId("install-connect-add")).toBeVisible();
+    await expect(section(page).getByTestId("install-unread")).toHaveCount(0);
+    await expect(section(page).getByTestId("install-reading")).toHaveCount(0);
+    // Where it stands, what was done to put it there, and the focus: all as they were.
+    expect(await standing(page)).toEqual(at);
+    expect(got).toEqual([]);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/share$/);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await expect(page.getByTestId("share-result")).not.toHaveClass(/bad/);
+    await frames(page);
+    await page.waitForTimeout(300);
+    await expect(note(page)).toHaveCount(0);
+    expect(n.asked).toBe(1);
+    expect((await state(request)).counts.items).toBe(items);
+  });
+
   // Pictures for user experience, taken only when a directory is named (SHOTS): the iPhone's screen (390×844), both
   // languages, light and dark. The screen as it is, nothing scrolled for the picture: where the page stands is part of it.
   test.describe("pictures", () => {
