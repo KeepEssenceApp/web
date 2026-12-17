@@ -199,6 +199,11 @@ label > .label { margin-bottom: 6px; }
 /* The room of that button, kept empty in Account while the site is asked what it published (web#429). */
 .install-room { height: 52px; }
 .install-section .btn, .install-help .btn { white-space: normal; }
+/* Come to by its own address (web#438), the part stands this far under the top of the screen, and under what the phone
+   itself keeps there, so that nothing covers its heading. The heading then has the focus, for a screen reader to say
+   where this is; it is not something to press, and is not drawn as one. */
+.install-section { scroll-margin-top: calc(var(--ke-space-4) + env(safe-area-inset-top)); }
+.install-section > .label:focus-visible { outline: none; }
 .install-help > summary { cursor: pointer; padding: 8px 0; min-height: var(--ke-control-height); display: flex; align-items: center; list-style: none; }
 .install-help > summary::-webkit-details-marker { display: none; }
 .install-help > summary::after { content: "›"; margin-left: 6px; color: var(--ke-text-3); }

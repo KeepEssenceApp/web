@@ -3,7 +3,7 @@
 // one list, newest saved first, and it stands above this card).
 import { createHash } from "node:crypto";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { FAKE, allAnswered, credentialOf, openInbox, publishedAs, reset, saidSentence, signIn } from "./helpers";
+import { FAKE, allAnswered, credentialOf, openInbox, publishedAs, reset, saidSentence, signIn, state } from "./helpers";
 import { emptyTodayList } from "./today-empty";
 
 test.skip(!FAKE, "needs the fake's seed and its set-tier hook");
@@ -2131,6 +2131,706 @@ test.describe("on an iPhone", () => {
       await shot(page, tier === "manage" ? "today-iphone-trial-deleted-en" : "today-iphone-trial-away-en");
     });
   }
+});
+
+// web#438. Where the published shortcut is given a save code ("connect", "paste"), one put on the phone from the note
+// under an old shortcut's share would come without its code. The note's button installs nothing there: it leads to
+// the part in Account, which hands the code over. The words, and on which device the note is drawn, are user
+// experience's (2026-12-17). The shortcut that saves by itself (no `way`) is installed from the note as ever.
+test.describe("on an iPhone, under an old shortcut's share, where the published shortcut is given a save code (web#438)", () => {
+  test.use({ userAgent: IPHONE });
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's screen"));
+  test.beforeEach(({ page }) => entryOut(page));
+
+  const SHARE = `/share?url=${encodeURIComponent("https://example.org/shared-by-the-old-one")}&title=${encodeURIComponent("An example page")}`;
+  const shareOf = (n: number) => `/share?url=${encodeURIComponent(`https://example.org/shared-by-the-old-one-${n}`)}`;
+  const OLD_SAID = "有更省事的存法了。装上它，以后点分享就直接存好，不用再打开这个网页。";
+  const OLD_SAID_EN = "There’s a quicker way to save now. Install it, and sharing saves right away. No need to open this page.";
+  const GO = "去安装 ›";
+  const GO_EN = "Set it up ›";
+  const HINT = "下载完点地址栏旁的下载箭头，再点刚下载的那一个，选「添加快捷指令」。";
+  const LANDS = "/assistants/account#install";
+  /** The two ways a save code is given, each with what the part in Account then installs by (never pressed here). */
+  const WAYS = [
+    ["connect", "install-connect-add"],
+    ["paste", "install-code-copy"],
+  ] as const;
+  /** Under the top of the screen by this much: `--ke-space-4`, the room the style sheet keeps above the part. */
+  const ROOM = 16;
+
+  const note = (page: Page) => page.getByTestId("old-shortcut");
+  const go = (page: Page) => note(page).getByTestId("old-shortcut-go");
+  const section = (page: Page) => page.getByTestId("install-section");
+  const frames = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+  const kept = (page: Page, key: string) => page.evaluate((k) => localStorage.getItem(k), key);
+  /** The saves the page asks of the core, counted from now on. */
+  const saves = (page: Page) => {
+    const n = { asked: 0 };
+    page.on("request", (r) => void (r.method() === "POST" && new URL(r.url()).pathname === "/v1/items" && n.asked++));
+    return n;
+  };
+  /** What the browser was handed to keep as a file, from now on. */
+  const files = (page: Page) => {
+    const names: string[] = [];
+    page.on("download", (d) => void names.push(d.suggestedFilename()));
+    return names;
+  };
+  /** The device is made one of another tier; the page learns it when it is next loaded. */
+  const tierIs = async (page: Page, request: APIRequestContext, tier: "read" | "save") => {
+    const res = await request.post("/__test/set-tier", { data: { tier }, headers: { Authorization: `Bearer ${await credentialOf(page)}` } });
+    expect(res.ok()).toBe(true);
+  };
+  /** From now on the core's answer to a reading of `path` is held until it is let go. */
+  const held = async (page: Page, path: string) => {
+    let letGo!: () => void;
+    const wait = new Promise<void>((done) => void (letGo = done));
+    await page.route(
+      (url) => url.pathname === path,
+      async (route) => {
+        if (route.request().method() === "GET") await wait;
+        await route.fallback();
+      },
+    );
+    return letGo;
+  };
+  // Every time the page itself brings something into view is kept, with what the part held at that moment; and every
+  // place the page was seen to be scrolled to. Per document: a page loaded anew starts its own.
+  test.beforeEach(({ page }) =>
+    page.addInitScript(() => {
+      const w = window as unknown as { __placed: { part: boolean; reading: boolean; height: number }[]; __scrolled: number[] };
+      w.__placed = [];
+      w.__scrolled = [];
+      const real = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function (this: Element, ...how: Parameters<typeof real>) {
+        w.__placed.push({ part: this.getAttribute("data-testid") === "install-section", reading: !!this.querySelector('[data-testid="install-reading"]'), height: Math.round(this.getBoundingClientRect().height) });
+        return real.apply(this, how);
+      };
+      addEventListener("scroll", () => void w.__scrolled.push(Math.round(scrollY)), { passive: true });
+    }),
+  );
+  /** Where the part stands and what was done to put it there. */
+  const standing = (page: Page) =>
+    page.evaluate(() => {
+      const w = window as unknown as { __placed: { part: boolean; reading: boolean; height: number }[]; __scrolled: number[] };
+      const part = document.querySelector<HTMLElement>('[data-testid="install-section"]');
+      const title = part?.querySelector<HTMLElement>(":scope > .label") ?? null;
+      const box = title?.getBoundingClientRect();
+      const over = box ? document.elementFromPoint(box.left + 4, box.top + box.height / 2) : null;
+      return {
+        top: part ? Math.round(part.getBoundingClientRect().top) : null,
+        titleTop: box ? Math.round(box.top) : null,
+        height: part ? Math.round(part.getBoundingClientRect().height) : null,
+        y: Math.round(scrollY),
+        // Nothing lies over the heading: what is at its place on the screen is the heading.
+        seen: !!title && !!over && (over === title || title.contains(over)),
+        focused: !!title && document.activeElement === title,
+        ring: title ? getComputedStyle(title).outlineStyle : null,
+        placed: w.__placed.filter((p) => p.part),
+        scrolled: [...new Set(w.__scrolled)],
+      };
+    });
+  /**
+   * The part in Account was come to by its own address, and `ready` is in it. It was put in its place once, when it
+   * held what it holds now; it stands the kept room under the top of the screen with nothing over its heading, which
+   * has the focus and is not drawn as something to press; the page was never seen anywhere else on its way; and a
+   * moment later all of that is the same.
+   */
+  const landed = async (page: Page, ready: string, heading = "安装到手机") => {
+    await expect(page).toHaveURL(new RegExp(`${LANDS}$`));
+    await expect(section(page).getByTestId(ready)).toBeVisible();
+    await frames(page);
+    const at = await standing(page);
+    expect(at.placed).toEqual([{ part: true, reading: false, height: at.height }]);
+    expect(at.top).toBe(ROOM);
+    expect(at.titleTop).toBe(ROOM);
+    expect(at.y).toBeGreaterThan(0);
+    expect(at.scrolled).toEqual([at.y]);
+    expect(at.seen).toBe(true);
+    expect(at.focused).toBe(true);
+    expect(at.ring).toBe("none");
+    await expect(section(page).locator("> .label")).toHaveText(heading);
+    expect(await section(page).locator("> .label").getAttribute("tabindex")).toBe("-1");
+    await page.waitForTimeout(400);
+    await frames(page);
+    expect(await standing(page)).toEqual(at);
+    return at;
+  };
+  /** Nothing was done to bring the part into view: the page is at its top, and the focus is not on the part's heading. */
+  const notPlaced = async (page: Page) => {
+    await frames(page);
+    await page.waitForTimeout(300);
+    const at = await standing(page);
+    expect({ placed: at.placed, y: at.y, scrolled: at.scrolled, focused: at.focused }).toEqual({ placed: [], y: 0, scrolled: [], focused: false });
+  };
+
+  for (const [way, ready] of WAYS) {
+    for (const icloud of [null, ICLOUD]) {
+      test(`"${way}"${icloud ? ", with Apple's share link in the file" : ""}: the note's button installs nothing and leads to the part in Account, in the same tab; pressed, nothing is downloaded, no press is kept and no line about a download is said; the part is in its place with its heading focused; Back says "saved" again and saves nothing`, async ({ page, request }) => {
+        await publishedAs(page, { way, ...(icloud ? { icloud } : {}) });
+        const n = saves(page);
+        const got = files(page);
+        await signIn(page, SHARE);
+        await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+        // The sentence is the one it was; the button has its own words, and "not now" is beside it.
+        await expect(note(page).locator("p").first()).toHaveText(OLD_SAID);
+        await expect(go(page)).toHaveText(GO);
+        await expect(go(page)).toHaveAttribute("href", LANDS);
+        await expect(go(page)).toHaveAttribute("data-way", "account");
+        expect(await go(page).getAttribute("download")).toBeNull();
+        expect(await go(page).getAttribute("target")).toBeNull();
+        await expect(note(page).getByTestId("old-shortcut-close")).toHaveText("以后再说");
+        await expect(note(page).locator("a, button")).toHaveCount(2);
+        // The sentence is all the note says: no line about a download, before the press as after it.
+        await expect(note(page).locator("p")).toHaveCount(1);
+        await expect(note(page).getByTestId("old-shortcut-hint")).toHaveCount(0);
+        await expect(page.locator("body")).not.toContainText(HINT);
+        // Nothing on the page would put a shortcut on the phone: not the file, not Apple's link.
+        await expect(note(page).getByTestId("old-shortcut-install")).toHaveCount(0);
+        await nothingInstalls(page);
+        await expect(page.locator("body")).not.toContainText("安装到 iPhone");
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+        await expect.poll(() => kept(page, "ke.install.old.shown")).toBe("1");
+        expect(n.asked).toBe(1);
+        const items = (await state(request)).counts.items;
+        await page.evaluate(() => void ((window as unknown as { __same?: boolean }).__same = true));
+
+        await go(page).click();
+        await landed(page, ready);
+        // The same page of the app in the same tab: nothing was loaded anew, and no other tab was opened.
+        expect(await page.evaluate(() => (window as unknown as { __same?: boolean }).__same)).toBe(true);
+        expect(page.context().pages()).toHaveLength(1);
+        expect(got).toEqual([]);
+        expect(await kept(page, "ke.install.pressed")).toBeNull();
+        await expect(page.getByTestId("old-shortcut-hint")).toHaveCount(0);
+        await expect(page.locator("body")).not.toContainText(HINT);
+        // The button that really installs is the part's own, with its own words.
+        await expect(section(page).getByTestId(ready)).not.toHaveText(GO);
+
+        await page.goBack();
+        await expect(page).toHaveURL(/\/share$/);
+        await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+        await expect(page.getByTestId("share-result")).not.toHaveClass(/bad/);
+        await expect(page.getByRole("link", { name: "去今天" })).toBeVisible();
+        await expect(page.getByTestId("share-again")).toHaveCount(0);
+        await frames(page);
+        await page.waitForTimeout(300);
+        // Nothing was saved again: the page asked the core for no save, and the account holds what it held.
+        expect(n.asked).toBe(1);
+        expect((await state(request)).counts.items).toBe(items);
+        // The note is said under a share that was just taken; come back to, the page only says what it said.
+        await expect(note(page)).toHaveCount(0);
+        expect(await kept(page, "ke.install.old.shown")).toBe("1");
+        expect(await kept(page, "ke.install.pressed")).toBeNull();
+      });
+    }
+  }
+
+  test.describe("in English", () => {
+    // The sentence about the save is the core's, in the language the request asked for: an English page on an English phone.
+    test.use({ locale: "en-US" });
+    for (const [way, ready] of WAYS) {
+      test(`"${way}", in English: the button says "Set it up ›" and leads to the part in Account; Back says "Saved." again`, async ({ page, request }) => {
+        await reset(request, { account_lang: "en" });
+        await publishedAs(page, { way });
+        const n = saves(page);
+        await signIn(page, SHARE);
+        await expect(page.getByTestId("share-result")).toHaveText("Saved.");
+        await expect(note(page).locator("p").first()).toHaveText(OLD_SAID_EN);
+        await expect(go(page)).toHaveText(GO_EN);
+        await expect(go(page)).toHaveAttribute("href", LANDS);
+        await expect(note(page).getByTestId("old-shortcut-close")).toHaveText("Not now");
+        await nothingInstalls(page);
+        await expect(page.locator("body")).not.toContainText("Install on iPhone");
+        await go(page).click();
+        await landed(page, ready, "Install on your phone");
+        await page.goBack();
+        await expect(page).toHaveURL(/\/share$/);
+        // Looked at once the page has had its time to take a share, had there been one to take.
+        await frames(page);
+        await page.waitForTimeout(300);
+        await expect(page.getByTestId("share-result")).toHaveText("Saved.");
+        await expect(page.getByTestId("share-result")).not.toHaveClass(/bad/);
+        expect(n.asked).toBe(1);
+      });
+    }
+  });
+
+  for (const [way] of WAYS) {
+    for (const tier of ["read", "save"] as const) {
+      test(`"${way}", on a device that may only ${tier}: the note is not drawn (${tier === "read" ? "it would lead to a part that says to use another device" : "it has no Account"}); the share is saved as ever`, async ({ page, request }) => {
+        await publishedAs(page, { way, icloud: ICLOUD });
+        await signIn(page);
+        await tierIs(page, request, tier);
+        const asked = askings(page);
+        await page.goto(SHARE);
+        await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+        await answered(page, asked);
+        await page.waitForTimeout(300);
+        await expect(note(page)).toHaveCount(0);
+        await expect(page.getByTestId("old-shortcut-go")).toHaveCount(0);
+        await nothingInstalls(page);
+        await expect(page.locator("body")).not.toContainText("更省事");
+        // Not counted as shown: it is there the full number of times on a device that manages the account.
+        expect(await kept(page, "ke.install.old.shown")).toBeNull();
+        await expect(page.getByRole("link", { name: "去今天" })).toHaveCount(tier === "read" ? 1 : 0);
+      });
+    }
+  }
+
+  for (const tier of ["manage", "read", "save"] as const) {
+    for (const icloud of [null, ICLOUD]) {
+      test(`the shortcut that saves by itself (no \`way\`${icloud ? ", Apple's share link in the file" : ""}), on a device that may ${tier}: the note installs it as ever, by ${icloud ? "Apple's link" : "the file"}, and leads nowhere`, async ({ page, request }) => {
+        await publishedAs(page, icloud ? { icloud } : {});
+        await signIn(page);
+        if (tier !== "manage") await tierIs(page, request, tier);
+        await page.goto(SHARE);
+        await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+        await expect(note(page).locator("p").first()).toHaveText(OLD_SAID);
+        const button = note(page).getByTestId("old-shortcut-install");
+        await expect(button).toHaveText("安装到 iPhone");
+        await expect(button).toHaveAttribute("data-way", icloud ? "icloud" : "download");
+        await expect(button).toHaveAttribute("href", icloud ?? FILE);
+        expect(await button.getAttribute("download")).toBe(icloud ? null : `${NAME}.shortcut`);
+        await expect(page.getByTestId("old-shortcut-go")).toHaveCount(0);
+        await expect(page.locator("body")).not.toContainText(GO);
+        if (icloud) return;
+        // Pressed, it is the file, the line about it, and the press kept: as before.
+        const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
+        expect(download.suggestedFilename()).toBe(`${NAME}.shortcut`);
+        await expect(note(page).getByTestId("old-shortcut-hint")).toHaveText(HINT);
+        expect(await kept(page, "ke.install.pressed")).toMatch(/^\d{4}-\d\d-\d\dT/);
+        await expect(page).toHaveURL(/\/share$/);
+      });
+    }
+  }
+
+  for (const icloud of [null, ICLOUD]) {
+    test(`the published shortcut saves by opening a page of this site (\`way\` "web"${icloud ? ", Apple's share link in the file" : ""}): the note is not drawn, as before`, async ({ page }) => {
+      await publishedAs(page, { way: "web", ...(icloud ? { icloud } : {}) });
+      const asked = askings(page);
+      await signIn(page, SHARE);
+      await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+      await answered(page, asked);
+      await page.waitForTimeout(300);
+      await expect(note(page)).toHaveCount(0);
+      await expect(page.getByTestId("old-shortcut-go")).toHaveCount(0);
+      await nothingInstalls(page);
+      await expect(page.locator("body")).not.toContainText("更省事");
+      expect(await kept(page, "ke.install.old.shown")).toBeNull();
+      await expect(page.getByRole("link", { name: "去今天" })).toBeVisible();
+    });
+  }
+
+  test("what the site published could not be read: no note; read at a coming back and naming \"connect\", the note is there and leads", async ({ page }) => {
+    const asked = askings(page);
+    await nowNotRead(page);
+    await signIn(page, SHARE);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await answered(page, asked);
+    await expect(note(page)).toHaveCount(0);
+    await nothingInstalls(page);
+    expect(await kept(page, "ke.install.old.shown")).toBeNull();
+    await nowRead(page, { way: "connect", icloud: ICLOUD });
+    await comeBack(page);
+    await expect(note(page).locator("p").first()).toHaveText(OLD_SAID);
+    await expect(go(page)).toHaveText(GO);
+    await expect(go(page)).toHaveAttribute("href", LANDS);
+    await nothingInstalls(page);
+  });
+
+  test.describe("in another browser of the iPhone", () => {
+    test.use({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1" });
+    for (const [way] of WAYS) {
+      test(`"${way}", not in Safari: the note is drawn and leads all the same; the part it leads to says to open this page in Safari`, async ({ page }) => {
+        await publishedAs(page, { way });
+        const got = files(page);
+        await signIn(page, SHARE);
+        await expect(note(page).locator("p").first()).toHaveText(OLD_SAID);
+        await expect(go(page)).toHaveText(GO);
+        await expect(go(page)).toHaveAttribute("href", LANDS);
+        await nothingInstalls(page);
+        await go(page).click();
+        await landed(page, "install-safari-open");
+        await expect(section(page).getByTestId("install-safari-pitch")).toBeVisible();
+        expect(got).toEqual([]);
+        expect(await kept(page, "ke.install.pressed")).toBeNull();
+      });
+    }
+  });
+
+  for (const motion of ["with motion", "with less motion asked for"] as const) {
+    test(`${motion}: the part is in its place in the first frame it is on the page, and nothing moves it there: no scroll of the browser's own making, no entrance`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: motion === "with motion" ? "no-preference" : "reduce" });
+      await publishedAs(page, { way: "connect" });
+      await signIn(page, SHARE);
+      await expect(go(page)).toHaveText(GO);
+      // Looked at in every frame from the press on: where the part stands, from the first frame it is there.
+      await page.evaluate(() => {
+        const w = window as unknown as { __tops: number[] };
+        w.__tops = [];
+        let left = 90;
+        const look = () => {
+          const part = document.querySelector('[data-testid="install-section"]');
+          if (part) w.__tops.push(Math.round(part.getBoundingClientRect().top));
+          if (--left > 0) requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      });
+      await go(page).click();
+      await landed(page, "install-connect-add");
+      await page.waitForTimeout(600);
+      const tops = await page.evaluate(() => (window as unknown as { __tops: number[] }).__tops);
+      expect(tops.length).toBeGreaterThan(10);
+      expect([...new Set(tops)]).toEqual([ROOM]);
+      const style = await section(page).evaluate((el) => ({ animation: getComputedStyle(el).animationName, transition: getComputedStyle(el).transitionDuration, enters: el.classList.contains("enters"), page: getComputedStyle(document.documentElement).scrollBehavior }));
+      expect(style).toEqual({ animation: "none", transition: "0s", enters: false, page: "auto" });
+    });
+  }
+
+  test("the account's settings answer late: nothing is placed while they are waited for; the part is placed once, as it comes onto the page with what stands above it, and does not move after", async ({ page }) => {
+    await publishedAs(page, { way: "connect" });
+    await signIn(page, SHARE);
+    await expect(go(page)).toHaveText(GO);
+    const letGo = await held(page, "/v1/settings");
+    await go(page).click();
+    await expect(page).toHaveURL(new RegExp(`${LANDS}$`));
+    await expect(page.getByTestId("account")).toHaveCount(0);
+    await expect(section(page)).toHaveCount(0);
+    await notPlaced(page);
+    letGo();
+    await expect(page.getByTestId("language")).toBeVisible();
+    await expect(page.getByTestId("timezone")).toBeVisible();
+    await landed(page, "install-connect-add");
+  });
+
+  test("come to by the address itself while the site is still asked what it published: the part is not placed while it is the heading and an empty room; it is placed once, when the answer has made it what it is, and does not move after", async ({ page }) => {
+    await signIn(page);
+    const letGo = await nowHeld(page, { way: "connect" });
+    await page.goto(LANDS);
+    await expect(page.getByTestId("timezone")).toBeVisible();
+    await expect(section(page).getByTestId("install-reading")).toHaveCount(1);
+    await notPlaced(page);
+    letGo();
+    const at = await landed(page, "install-connect-add");
+    // Placed with all of it there: far taller than the heading and the room it was while the site was asked.
+    expect(at.height).toBeGreaterThan(200);
+  });
+
+  test("come to by the address itself on a phone where the part looks at the account's devices (the button that adds the shortcut was pressed here): it is not placed before the list is in, and once after", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ke.install.pressed", new Date().toISOString()));
+    await signIn(page);
+    await nowRead(page, { way: "connect" });
+    const letGo = await held(page, "/v1/devices");
+    await page.goto(LANDS);
+    await expect(section(page).getByTestId("install-connect-add")).toBeVisible();
+    await notPlaced(page);
+    letGo();
+    await landed(page, "install-connect-add");
+  });
+
+  test("any other address of Account is as it was: the page from its top, nothing brought into view, the focus not on the part's heading; and a link inside the app still starts the page it leads to from its top", async ({ page }) => {
+    await publishedAs(page, { way: "connect" });
+    await signIn(page);
+    for (const address of ["/assistants/account", "/assistants/account#", "/assistants/account#install-help", "/assistants/account#Install", "/assistants/account#install/", "/assistants/account?install", "/account"]) {
+      await page.goto(address);
+      // An address that differs from the one before by what follows "#" alone does not load the page anew: it is
+      // loaded with that address, so that the part comes onto the page under it.
+      await page.reload();
+      expect(new URL(page.url()).hash, address).toBe(address.includes("#") ? address.slice(address.indexOf("#")).replace(/^#$/, "") : "");
+      await expect(section(page).getByTestId("install-connect-add"), address).toBeVisible();
+      await expect(section(page).locator("> .label")).toHaveText("安装到手机");
+      await notPlaced(page);
+    }
+    // From the settings, scrolled to their foot, by the line that leads to Account.
+    await page.goto("/assistants");
+    const link = page.getByTestId("settings-foot").getByTestId("settings-account");
+    await link.scrollIntoViewIfNeeded();
+    await link.click();
+    await expect(page).toHaveURL(/\/assistants\/account$/);
+    await expect(section(page).getByTestId("install-connect-add")).toBeVisible();
+    await frames(page);
+    const at = await standing(page);
+    expect({ placed: at.placed, y: at.y, focused: at.focused }).toEqual({ placed: [], y: 0, focused: false });
+    // The heading is never in the order of the Tab key.
+    expect(await section(page).locator("> .label").evaluate((el) => (el as HTMLElement).tabIndex)).toBe(-1);
+  });
+
+  test("Back after the page of Account was loaded anew, as a phone does when it had let the page go: /share says \"saved\" again and saves nothing; loaded anew where it stands, or opened by its bare address, it says that nothing was shared, as it always did; the next share is taken and saved, and the note is under it", async ({ page, request }) => {
+    await publishedAs(page, { way: "paste" });
+    const n = saves(page);
+    await signIn(page, SHARE);
+    await expect(go(page)).toHaveText(GO);
+    const items = (await state(request)).counts.items;
+    await go(page).click();
+    await landed(page, "install-code-copy");
+    await page.reload();
+    await landed(page, "install-code-copy");
+    await page.goBack();
+    await expect(page).toHaveURL(/\/share$/);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await expect(page.getByTestId("share-result")).not.toHaveClass(/bad/);
+    await frames(page);
+    await page.waitForTimeout(300);
+    expect(n.asked).toBe(1);
+    expect((await state(request)).counts.items).toBe(items);
+    await expect(note(page)).toHaveCount(0);
+    // Loaded anew where it stands, and opened by its bare address: not a coming back. It says that nothing was
+    // shared, as it always did (QA #123), and still nothing is saved.
+    for (const anew of [() => page.reload(), () => page.goto("/share")]) {
+      await anew();
+      await expect(page.getByTestId("share-result")).toHaveText("没有收到可以存入的东西。");
+      await expect(page.getByTestId("share-result")).toHaveClass(/bad/);
+      await expect(note(page)).toHaveCount(0);
+      await page.waitForTimeout(300);
+      expect(n.asked).toBe(1);
+    }
+    // A share in the address is a share to take, whatever the page said before.
+    await page.goto(shareOf(2));
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await expect(go(page)).toHaveText(GO);
+    expect(n.asked).toBe(2);
+    expect((await state(request)).counts.items).toBe(items + 1);
+    // Another page is loaded in the same tab, and Back: the browser loads /share by its history. It says what it
+    // said of that share, and saves nothing.
+    await page.goto("/");
+    await todayShown(page);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/share$/);
+    await frames(page);
+    await page.waitForTimeout(300);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await expect(page.getByTestId("share-result")).not.toHaveClass(/bad/);
+    expect(await page.evaluate(() => (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming).type)).toBe("back_forward");
+    expect(n.asked).toBe(2);
+    expect((await state(request)).counts.items).toBe(items + 1);
+  });
+
+  // What the site published is asked again each time the page comes back to the front (web#444), so a page that was
+  // open when the site changed to a shortcut that is given a save code learns of it there, and the note with it.
+  test("a share taken while the site published the shortcut that saves through the web page: no note; the site changes to one that is given a save code, and back at the front the note is there and leads to the part in Account, with nothing on the page that installs; the part is placed once, also when the site changes again and that page comes back to the front; Back says \"saved\" again and saves nothing, at the front again too", async ({ page, request }) => {
+    const asks = askings(page);
+    const n = saves(page);
+    const got = files(page);
+    await nowRead(page, { way: "web" });
+    await signIn(page, SHARE);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await answered(page, asks);
+    await expect(note(page)).toHaveCount(0);
+    await nothingInstalls(page);
+    expect(await kept(page, "ke.install.old.shown")).toBeNull();
+    const items = (await state(request)).counts.items;
+
+    let asked = asks.asked;
+    await nowRead(page, { way: "connect" });
+    await comeBack(page);
+    await answered(page, asks, asked + 1);
+    await expect(note(page).locator("p").first()).toHaveText(OLD_SAID);
+    await expect(go(page)).toHaveText(GO);
+    await expect(go(page)).toHaveAttribute("href", LANDS);
+    await expect(note(page).locator("a, button")).toHaveCount(2);
+    await expect(note(page).locator("p")).toHaveCount(1);
+    await expect(note(page).getByTestId("old-shortcut-install")).toHaveCount(0);
+    await nothingInstalls(page);
+    expect(await kept(page, "ke.install.old.shown")).toBe("1");
+    // The coming back took no share: the one save is the one the page was opened with.
+    expect(n.asked).toBe(1);
+
+    await go(page).click();
+    const at = await landed(page, "install-connect-add");
+    expect(got).toEqual([]);
+    expect(await kept(page, "ke.install.pressed")).toBeNull();
+
+    // The site changes once more, and the page of Account comes back to the front: the part is the new shortcut's, and
+    // nothing is brought into view a second time.
+    asked = asks.asked;
+    await nowRead(page, { way: "paste" });
+    await comeBack(page);
+    await answered(page, asks, asked + 1);
+    await expect(section(page).getByTestId("install-code-copy")).toBeVisible();
+    await expect(section(page).getByTestId("install-connect-add")).toHaveCount(0);
+    await frames(page);
+    await page.waitForTimeout(300);
+    expect((await standing(page)).placed).toEqual(at.placed);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/share$/);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await expect(page.getByTestId("share-result")).not.toHaveClass(/bad/);
+    await expect(note(page)).toHaveCount(0);
+    // Back at the front on the page come back to: it says what it said, draws no note, and takes no share.
+    await comeBack(page);
+    await frames(page);
+    await page.waitForTimeout(300);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await expect(note(page)).toHaveCount(0);
+    expect(n.asked).toBe(1);
+    expect((await state(request)).counts.items).toBe(items);
+    expect(await kept(page, "ke.install.old.shown")).toBe("1");
+    expect(got).toEqual([]);
+  });
+
+  test("a share taken while the site published the shortcut that saves by itself, and its file pressed for from the note; the site changes to one that is given a save code, and back at the front the note leads to the part in Account and the line about the file is gone with the button that installed; changed to the one that saves through the web page, the note is gone", async ({ page }) => {
+    const asks = askings(page);
+    await nowRead(page);
+    await signIn(page, SHARE);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await answered(page, asks);
+    const button = note(page).getByTestId("old-shortcut-install");
+    await expect(button).toHaveAttribute("data-way", "download");
+    const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
+    expect(download.suggestedFilename()).toBe(`${NAME}.shortcut`);
+    await expect(note(page).getByTestId("old-shortcut-hint")).toHaveText(HINT);
+    expect(await kept(page, "ke.install.pressed")).toMatch(/^\d{4}-\d\d-\d\dT/);
+
+    let asked = asks.asked;
+    await nowRead(page, { way: "connect" });
+    await comeBack(page);
+    await answered(page, asks, asked + 1);
+    await expect(go(page)).toHaveText(GO);
+    await expect(go(page)).toHaveAttribute("href", LANDS);
+    await expect(note(page).locator("p").first()).toHaveText(OLD_SAID);
+    // The sentence is all the note says now: the line about the file went with the button that fetched it.
+    await expect(note(page).locator("p")).toHaveCount(1);
+    await expect(note(page).getByTestId("old-shortcut-hint")).toHaveCount(0);
+    await expect(page.locator("body")).not.toContainText(HINT);
+    await expect(note(page).getByTestId("old-shortcut-install")).toHaveCount(0);
+    await nothingInstalls(page);
+    // The same note on the same share: not counted a second time.
+    expect(await kept(page, "ke.install.old.shown")).toBe("1");
+
+    asked = asks.asked;
+    await nowRead(page, { way: "web" });
+    await comeBack(page);
+    await answered(page, asks, asked + 1);
+    await expect(note(page)).toHaveCount(0);
+    await nothingInstalls(page);
+    await expect(page.locator("body")).not.toContainText(HINT);
+  });
+
+  // An asking at a coming back that cannot read the file leaves what was read (web#444): nothing on these pages changes.
+  test("back at the front the site cannot be read, where it was read before: the note under the share is the one it was, not drawn anew, and leads to the part in Account; come to, that part is as it was and is not placed again when the same happens there; Back says \"saved\" again and saves nothing", async ({ page, request }) => {
+    const asks = askings(page);
+    const n = saves(page);
+    const got = files(page);
+    await nowRead(page, { way: "connect" });
+    await signIn(page, SHARE);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await answered(page, asks);
+    await expect(go(page)).toHaveText(GO);
+    await expect.poll(() => kept(page, "ke.install.old.shown")).toBe("1");
+    const items = (await state(request)).counts.items;
+    // A mark of the case's own on what is on the page: put on again, the note would come without it.
+    await note(page).evaluate((el) => void el.setAttribute("data-case", "the one it was"));
+
+    let asked = asks.asked;
+    await nowNotRead(page);
+    await comeBack(page);
+    await answered(page, asks, asked + 1);
+    await page.waitForTimeout(300);
+    await expect(note(page)).toHaveAttribute("data-case", "the one it was");
+    await expect(note(page).locator("p").first()).toHaveText(OLD_SAID);
+    await expect(note(page).locator("p")).toHaveCount(1);
+    await expect(go(page)).toHaveText(GO);
+    await expect(go(page)).toHaveAttribute("href", LANDS);
+    await expect(note(page).locator("a, button")).toHaveCount(2);
+    await nothingInstalls(page);
+    await expect(page.getByTestId("install-unread")).toHaveCount(0);
+    expect(await kept(page, "ke.install.old.shown")).toBe("1");
+    expect(n.asked).toBe(1);
+
+    await go(page).click();
+    const at = await landed(page, "install-connect-add");
+    await section(page).evaluate((el) => void el.setAttribute("data-case", "the one it was"));
+    asked = asks.asked;
+    await comeBack(page);
+    await answered(page, asks, asked + 1);
+    await page.waitForTimeout(300);
+    await expect(section(page)).toHaveAttribute("data-case", "the one it was");
+    await expect(section(page).getByTestId("install-connect-add")).toBeVisible();
+    await expect(section(page).getByTestId("install-unread")).toHaveCount(0);
+    await expect(section(page).getByTestId("install-reading")).toHaveCount(0);
+    // Where it stands, what was done to put it there, and the focus: all as they were.
+    expect(await standing(page)).toEqual(at);
+    expect(got).toEqual([]);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/share$/);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await expect(page.getByTestId("share-result")).not.toHaveClass(/bad/);
+    await frames(page);
+    await page.waitForTimeout(300);
+    await expect(note(page)).toHaveCount(0);
+    expect(n.asked).toBe(1);
+    expect((await state(request)).counts.items).toBe(items);
+  });
+
+  // Pictures for user experience, taken only when a directory is named (SHOTS): the iPhone's screen (390×844), both
+  // languages, light and dark. The screen as it is, nothing scrolled for the picture: where the page stands is part of it.
+  test.describe("pictures", () => {
+    test.skip(!process.env.SHOTS, "only when a directory for pictures is named");
+    for (const lang of ["zh", "en"] as const) {
+      test.describe(lang, () => {
+        test.use({ viewport: { width: 390, height: 844 }, locale: lang === "zh" ? "zh-CN" : "en-US" });
+        for (const scheme of ["light", "dark"] as const) {
+          test(`${lang}, ${scheme}`, async ({ page, request }) => {
+            test.setTimeout(180000);
+            const pic = (name: string) => page.screenshot({ path: `${process.env.SHOTS}/438-${name}-390x844-${lang}-${scheme}.png` });
+            const title = lang === "zh" ? "安装到手机" : "Install on your phone";
+            if (lang === "en") await reset(request, { account_lang: "en" });
+            await page.emulateMedia({ colorScheme: scheme });
+            await signIn(page);
+            /** One share by the old shortcut with the site publishing `change`; the note's count starts anew each time. */
+            const share = async (name: string, change: Record<string, unknown>) => {
+              await nowRead(page, change);
+              await page.evaluate(() => {
+                for (const k of ["ke.install.old.shown", "ke.install.old.closed", "ke.install.pressed", "ke.install.saved"]) localStorage.removeItem(k);
+              });
+              const read = page.waitForResponse((r) => new URL(r.url()).pathname === "/ios/latest.json");
+              await page.goto(`/share?url=${encodeURIComponent(`https://example.org/438-${name}`)}&title=${encodeURIComponent("An example page")}`);
+              await expect(page.getByTestId("share-result")).toBeVisible();
+              await read;
+              await frames(page);
+              await page.waitForTimeout(300);
+            };
+            for (const [way, ready] of WAYS) {
+              await share(way, { way });
+              await expect(go(page)).toHaveText(lang === "zh" ? GO : GO_EN);
+              await pic(`1-share-${way}-note-leads`);
+              await go(page).click();
+              await landed(page, ready, title);
+              await pic(`2-account-${way}-landed`);
+              await page.goBack();
+              await expect(page.getByTestId("share-result")).toBeVisible();
+              await frames(page);
+              await pic(`3-share-${way}-back`);
+            }
+            await share("web", { way: "web" });
+            await expect(note(page)).toHaveCount(0);
+            await pic("4-share-web-no-note");
+            // The picture web#436 owes: a phone that has it, the file not read, "having trouble?" unfolded.
+            await nowNotRead(page);
+            await page.evaluate(() => localStorage.setItem("ke.install.saved", "1"));
+            await page.goto("/assistants/account");
+            const part = section(page);
+            await expect(part.getByTestId("install-ready")).toBeVisible();
+            await part.getByTestId("install-help").locator("summary").click();
+            await expect(part.getByTestId("install-unread-say")).toBeVisible();
+            await part.evaluate((el) => el.scrollIntoView({ block: "center" }));
+            await frames(page);
+            await pic("7-owed-436-account-has-it-unread-trouble-unfolded");
+            await page.evaluate(() => localStorage.removeItem("ke.install.saved"));
+            // A device that may only read, then one that may only save: no note under "connect".
+            for (const [tier, name] of [["read", "5-share-connect-read-tier-no-note"], ["save", "6-share-connect-save-tier-no-note"]] as const) {
+              await tierIs(page, request, tier);
+              await share(`connect-${tier}`, { way: "connect" });
+              await expect(note(page)).toHaveCount(0);
+              await pic(name);
+            }
+          });
+        }
+      });
+    }
+  });
 });
 
 test.describe("on an iPhone that was told nothing", () => {
