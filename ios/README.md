@@ -173,6 +173,27 @@ sha256 `6a4480276382a612405a04a1d541bf24ee3daaadc6676ce2ba91b6326868b884`（2026
 
 两处合在一起，`--self-test` 238 行 `ok`，0 失败。
 
+### r8.4 放出过两窗、又退回（2026-12-17，第六窗、第七窗）
+
+- **放出过**：web#402（合并提交 `8c84e9e`，版本 v1.61.0）把 `public/ios` 换成 r8.4／`seq` 804／`"way": "connect"`。
+  v1.61.0 在线上两回：08:42–08:53、09:03–09:26（AEDT），每一回之后 KE v2 cto 都退回 v1.60.4
+  （internal-qa#196 c7786737133、c7786993091、c7787249084、c7787813767）。`main` 当时没退，之后从它打出来的 v1.62.0 也带着 r8.4。
+  **v1.61.0、v1.62.0 这两个版本带着 r8.4，别再切它们。**
+- **真机上看到的**（12 Pro，iOS 27.0）：第六窗，Safari 下完件没有自己拉起导入页，回到了主屏；从「文件 › 下载」点同一份，约 3 秒进
+  `Add Shortcut`（c7787162637、c7787191549）。第七窗，照「去「文件」里点」装上，首次接上通了（云盘里的凭据文件 0→1，名字和设备名对上）；
+  网页的「接上」不通：`Could not find the shortcut “存入 KeepEssence”.`，库里那张叫「存入 KeepEssence 11」，页面按名字跑找不到
+  （c7787813767、c7788049852）。要改的是页面（web#417），件没有因此改。
+- **退回的是什么**：提交 `fb30772`，放出 r8.4 的那一笔（`0859516`）里管放出的那一半：`public/ios` 的两个文件、`tests/ios-latest.test.ts`、
+  `tests/approve-shortcut.test.ts`、CI 里核 `latest.json` 的那一行、这个脚本里写 `latest.json` 的那一半（`--latest`、`RELEASED`、
+  `NOTES`、`WAY`），和脚本开头、这份说明里说「放出的是 r8.4」的几句。不是 `git revert 0859516`：那一笔里还把说 r8.4 的话从草稿改成了签好的件，
+  整笔退会把「没签名的草稿」也带回来。安装页认 `"way": "connect"` 的代码和字（`src/`，web#348、`329a178`）没有动：`latest.json` 说 `web`，
+  它就走 r7.8 的那一套，不画「接上」。
+- **留着的**：这个脚本照样造 r8.4、签名、自测；放出过的那一份签好的件在 `ios/in-place-r8.4.signed.shortcut`（57,720 字节，sha256
+  `6a4480276382a612405a04a1d541bf24ee3daaadc6676ce2ba91b6326868b884`，和当时 `public/ios` 里的逐字节相同）。它不在 `public/` 下面，不随网页发出去。
+- **再放出**：件没改的话，`git revert fb30772` 把上面那一半带回来（`public/ios` 里的件就是上面那一份，核一下 SHA-256）；
+  把 `RELEASED` 改成那一天，再 `python3.11 ios/build_public.py --latest public/ios/latest.json`。
+  件改了的话先定新的版本名，`--sign public/ios` 重签，再写 `latest.json`。
+
 ## 放出过、当天收回的：在哪儿按就在哪儿存，人人同一份（r8.2，`in-place`，internal-qa#196）
 
 r8.2 是 `ios/build_public.py` 在 web `2cb46dc` 时造的件（`git show 2cb46dc:ios/build_public.py`；这个脚本现在造的是上一节的 r8.4）：

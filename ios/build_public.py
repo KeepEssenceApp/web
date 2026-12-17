@@ -22,6 +22,12 @@ each is against one of the two things the first run of r8.3 may not have come ba
 because nothing that was read on a phone tells the two apart: the four one-action pieces 「KE 诊 2a–2d」
 that were to say which one it is were never added to a phone. Neither was this build before it was signed.
 
+It was in public/ios for that window and the one after it (2026-12-17, web#402, v1.61.0, on the site for
+about ten and about twenty minutes; v1.62.0 holds it too) and was taken back (web `fb30772`). On the 12 Pro
+(iOS 27.0) it was added from the Files app and its first run connected the phone; what did not work was
+the install page, which ran it by a name the library did not have (internal-qa#196 c7787813767). The
+signed file that was out is kept beside this script as in-place-r8.4.signed.shortcut.
+
 It is the personal piece of web `59b5d4f3` (r8.0, ios/build_inplace.py as it was at that commit), whole:
 what is looked at, what is saved, the requests, the one notification and every sentence of that piece,
 action for action. The things below are not that piece's, and nothing else is:
