@@ -61,6 +61,7 @@ imac 上几条线都起 Playwright：Ke 复核的整套和改坏对照、长时�
 KE_E2E_WHO=ke-review bash <脚本>/e2e-lock.sh npx playwright test …原来的参数…
 ```
 
+- 那一行前面本来有 `env …` 或变量的，加在它们前面就行：`KE_E2E_WHO=ke-review bash <脚本>/e2e-lock.sh env -u BASE_URL -u CI REVIEW_PORT=$PORT npx playwright test -c pw.review.config.ts …`。
 - `<脚本>` 是任何一份带 `dev/e2e-lock.sh` 的 web 检出（`main` 在 web#433 合并之后的都有）。脚本只有这一个文件，不依赖检出里别的东西；锁的目录是固定的，所以从哪份检出、哪个目录起，排的都是同一把锁。
 - 要跑的检出比这次合并早（复核一个还没跟上 `main` 的分支）：存一份 `main` 的脚本在自己的工作区里用，`git -C <任一 web 检出> show origin/main:dev/e2e-lock.sh > <自己的目录>/e2e-lock.sh`。
 - 一份脚本里连着起好几次 Playwright、中间不想被别人插进来的（改坏对照的一整轮）：把整份脚本包进去，`KE_E2E_WHO=ke-review bash <脚本>/e2e-lock.sh bash qm2.sh`。里面每一次再经过锁都直接跑。整轮算一趟，两个数也只记一行；一轮很长时别人就等一整轮，要不要这样包由起的人看着办。

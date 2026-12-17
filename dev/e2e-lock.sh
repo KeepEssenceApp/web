@@ -141,6 +141,8 @@ exec 9>> "$lock"
 said=0
 while :; do
   first=$(waiting "$ticket" | head -n 1)
+  # Its own file taken away (someone emptied queue/): it does not wait for ever, it goes when the lock is free.
+  [ -e "$ticket" ] || first=$ticket
   if [ "$first" = "$ticket" ] && flock -n 9; then break; fi
   now=$(date +%s)
   if [ -n "${KE_E2E_LOCK_WAIT:-}" ] && [ $((now - came)) -ge "$KE_E2E_LOCK_WAIT" ]; then
