@@ -40,7 +40,8 @@ const look = (page: Page, selector: string) =>
 
 // A size measured on the page is compared within 0.01 px, not for equality and not after rounding (web#470). What
 // the browser gives back for a box is a float: a card on its way in (`.enters` moves it by `translate`) is
-// 118.00001525878906 px high, 118 and one part in 2^16, and 118 once it has come; neither is a change of size. The
+// 118.00001525878906 or 117.99998474121094 px high, 118 give or take 2^-16, and 118 once it has come; none of them is
+// a change of size. The
 // smallest step a box's size can really take is 1/64 px (0.015625, the unit Chromium lays out in), so 0.01 is under
 // any real change and some 600 times what was seen: a card one layout unit higher is still red, and so is one 1 px
 // higher. A wider allowance (0.5 px) would pass a card of 118.4.
