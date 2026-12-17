@@ -15,7 +15,8 @@
     "preview": "node dev/fake-core.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "e2e": "playwright test",
+    "e2e": "bash dev/e2e-lock.sh playwright test",
+    "e2e:queue": "bash dev/e2e-lock.sh --status",
     "sync:spec": "node dev/sync-spec.mjs"
   },
   "dependencies": {

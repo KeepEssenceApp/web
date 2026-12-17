@@ -62,6 +62,8 @@ npm run build
 npm run e2e          # 自己构建、起假核心，在 Chromium 的桌面和手机视口里跑
 ```
 
+在 imac 上，`npm run e2e` 先排一把锁再跑：那台机器上同时只跑一趟 Playwright，后到的排队等，排队和实际用时分开记（`npm run e2e:queue` 看谁占着；直接 `npx playwright test` 不走锁。见 `docs/e2e-lock.md`）。别的机器和 CI 上没有这一步。
+
 在 Mac 上，`npm run e2e` 缺省略过点名剪贴板的用例文件：`e2e/` 下文本里带 `clipboard` 这个词（不分大小写）的那些。哪些文件算，每次载入 `playwright.config.ts` 时现算（`e2e/clipboard-files.ts`），不留名单；只提到剪贴板、不真碰它的文件也一起略过。原因：Mac 的桌面可能有人在用，复制、粘贴的用例可能碰到那个人的剪贴板。起跑时第一行（写在标准错误里）说这一趟收了几份、略过哪几份、为什么；点名跑一份被略过的，Playwright 报没有用例，退出码不是 0。
 
 ```

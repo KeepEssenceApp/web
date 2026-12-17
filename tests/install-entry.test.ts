@@ -925,7 +925,7 @@ describe("install entry: what the site published could not be read", () => {
 
   it("the page asks once and makes the three kinds one: a failed request, an answer that is not 200 and what cannot be read all end as the same stand-in", () => {
     const source = read("src/install-entry.ts");
-    expect(source).toContain("    .then((res) => (res.ok ? res.json() : null))\n    .then(publishedOf, () => UNREAD)\n");
+    expect(source).toContain("      .then((res) => (res.ok ? res.json() : null))\n      .then(publishedOf, () => UNREAD);\n");
     expect(source).toContain('export const UNREAD: Published = { icloud: null, way: "device", unread: true };');
     expect(source).toContain('export const showsTry = (site: Published): boolean => !site.unread && site.way !== "web" && site.way !== "connect";');
   });
@@ -1017,16 +1017,21 @@ describe("install entry: what the site published could not be read", () => {
 
   it("the three places that go by what the site published all ask through the one function, and the two that draw ask again only when the page comes back to the front", () => {
     const source = read("src/install-entry.ts");
-    // Kept only when read; a failed asking takes itself away, and only itself (a newer asking is not dropped by an older one's end).
-    expect(source).toContain("    .then((p) => {\n      if (!p.unread) read = p;\n      else if (asked === asking) asked = null;\n      return p;\n    });\n  return (asked = asking);");
-    expect(source).toContain("  if (asked) return asked;\n");
+    // Kept only when read. Every asking takes itself away when it ends, so the next one goes to the site; one that
+    // could not read the file leaves nothing kept where nothing was (web#428), and what was kept where something was
+    // (web#444, tests/install-reread.test.ts).
+    expect(source).toContain("    asked = null;\n");
+    expect(source).toContain("    const now = p.unread ? (kept ?? p) : kept && sameFile(kept, p) ? kept : p;\n    read = now.unread ? null : now;\n");
+    expect(source).toContain("  return (asked = asking);\n");
+    // Handed out without asking once read; shared while one is on its way.
+    expect(source).toContain("  return asked ?? (read ? Promise.resolve(read) : ask());\n");
     expect(source).not.toContain("asked ??=");
-    // 1. The card on Today and the part in Account: one hook, which asks when it comes onto the page and at a coming
-    // back while nothing was read. No timer in it.
+    // 1. The card on Today and the part in Account: one hook, which asks when it comes onto the page with nothing
+    // read, and at every coming back (since web#444 also where a file was read). No timer in it.
     const hook = stretch("export function usePublished<", "/**\n * The folded part under the button.");
-    expect(hook).toContain("  useFront(on, () => {\n    setLate(null);\n    if (!publishedNow()) ask(false);\n  });");
+    expect(hook).toContain("  useFront(on, () => {\n    setLate(null);\n    again();\n  });");
     // When it comes onto the page: asked only where this visit has not read the file.
-    expect(hook).toContain("    const now = publishedNow();\n    setKnown(now ?? undefined);\n    if (!now) ask(true);\n");
+    expect(hook).toContain("    const now = publishedNow();\n    setKnown(now ?? undefined);\n    first.current = !now;\n    if (!now) void published();\n");
     expect(hook.match(/published\(\)/g)).toHaveLength(1);
     expect(hook).not.toMatch(/setInterval|setTimeout|useWatch/);
     expect(stretch(...CARD_PART)).toContain("usePublished(shows && iphone");
@@ -1107,9 +1112,9 @@ describe("install entry: what the site published could not be read, nothing inst
     for (const file of ["src/components/InstallPaste.tsx", "src/components/OldShortcut.tsx", "src/pages/Today.tsx", "src/pages/AccountPage.tsx"]) expect(read(file), file).not.toContain("install.unread");
     // "Asks the site again" is the hook's own asking, which is greyed for as long as it is on its way.
     const hook = stretch("export function usePublished<", "/**\n * The folded part under the button.");
-    expect(hook).toContain("    if (!first) setBusy(true);\n");
+    expect(hook).toContain("  const again = () => {\n    if (!publishedNow()) setBusy(true);\n    void publishedAgain();\n  };\n");
     expect(hook).toContain("      setBusy(false);\n      setKnown(v);\n");
-    expect(hook).toContain("again: () => ask(false)");
+    expect(hook).toContain("return { site: known, busy, late, again, settle: () => setLate(null) };");
   });
 
   it("Account, the site still being asked: the heading and the room of one button, kept empty; no sentence, no greyed button", () => {
@@ -1170,7 +1175,7 @@ describe("install entry: what the site published could not be read, nothing inst
     expect(card()).toContain("  const onPage = useRef(listed);\n  onPage.current = listed;\n");
     expect(read("src/pages/Today.tsx")).toContain("<InstallCard listed={!!items.data} />");
     const hook = stretch("export function usePublished<", "/**\n * The folded part under the button.");
-    expect(hook).toContain("      if (first) setLate(lateNow.current?.() || null);\n");
+    expect(hook).toContain("      if (first.current) setLate(lateNow.current?.() || null);\n");
     // A visit that has read the file knows it at the first drawing: Today come to again draws the card at once.
     expect(hook).toContain("useState<Published | undefined>(() => (on ? publishedNow() ?? undefined : UNREAD));");
     // Coming in: the mark the rows of a list have, and their place in the row of them; taken off when it is over.

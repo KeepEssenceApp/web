@@ -28,7 +28,9 @@ import {
   givenCode,
   hasPublished,
   noteSavedWithCode,
+  onPublished,
   published,
+  publishedAgain,
   publishedNow,
   codeDevices,
   codeShortcutUsed,
@@ -247,45 +249,52 @@ const readyText = (devices: Device[] | null | false, web = false) => {
  * What a part that draws by it knows of what the site published (Apple's share link for the shortcut, or none: then
  * the file is downloaded instead; and how the shortcut saves). Both come at once, so nothing shows and then changes.
  *
- * `site`: undefined while the asking the part began with is on its way; then what the last asking came to. A visit
- * that has read the file already knows it at the first drawing: a part come to again is there at once.
- * `busy`: the site is being asked once more. `again`: asks it once more (the button of `Unread`).
+ * `site`: undefined while the asking the part began with is on its way; then what the last asking came to, whichever
+ * part asked (`onPublished`): the parts on a page all draw by the one reading. A visit that has read the file already
+ * knows it at the first drawing: a part come to again is there at once.
+ * `busy`: the site is being asked once more where nothing read is drawn (the button of `Unread` is greyed by it). Not
+ * while a file that was read is asked for again: what is drawn by it stays as it is until the answer is in.
+ * `again`: asks it once more (the button of `Unread`).
  * `late`: what `lateIf` said at the moment the answer to the first asking came, where it said anything: the part
  * decides by it whether what it would now put on the page is put there (web#429). It is over at the next coming back.
  *
- * The site is asked when the part comes onto the page. A file that was read is kept for the visit and not asked for
- * again. One that could not be read is not kept (web#428): each time the page comes back to the front the site is asked
- * once more, and what is drawn follows the answer. That is the one moment: nothing asks while the page stays in front.
+ * The site is asked when the part comes onto the page and nothing is kept, and once more each time the page comes back
+ * to the front, whether or not a file was read before (web#444; a page left open across a change of what is published
+ * drew by the old file until then). Read, what is drawn follows the answer; the same answer again leaves every part as
+ * it is, with whatever was opened or pressed in it. Not read: a reading that is kept stays (someone comes back to the
+ * page in the middle of installing, at every step), and with none kept the part is `Unread` (web#428, web#429). That
+ * is the one moment: nothing asks while the page stays in front.
  */
 export function usePublished<L extends string = never>(on: boolean, lateIf?: () => L | false) {
   const [known, setKnown] = useState<Published | undefined>(() => (on ? publishedNow() ?? undefined : UNREAD));
   const [busy, setBusy] = useState(false);
   const [late, setLate] = useState<L | null>(null);
-  const alive = useRef(false);
+  // Whether the asking the part began with is still on its way: `lateIf` is asked about its answer, and no other.
+  const first = useRef(false);
   const lateNow = useRef(lateIf);
   lateNow.current = lateIf;
-  const ask = (first: boolean) => {
-    if (!first) setBusy(true);
-    void published().then((v) => {
-      if (!alive.current) return;
-      if (first) setLate(lateNow.current?.() || null);
+  useEffect(() => {
+    if (!on) return;
+    const now = publishedNow();
+    setKnown(now ?? undefined);
+    first.current = !now;
+    if (!now) void published();
+    return onPublished((v) => {
+      if (first.current) setLate(lateNow.current?.() || null);
+      first.current = false;
       setBusy(false);
       setKnown(v);
     });
-  };
-  useEffect(() => {
-    if (!on) return;
-    alive.current = true;
-    const now = publishedNow();
-    setKnown(now ?? undefined);
-    if (!now) ask(true);
-    return () => void (alive.current = false);
   }, [on]);
+  const again = () => {
+    if (!publishedNow()) setBusy(true);
+    void publishedAgain();
+  };
   useFront(on, () => {
     setLate(null);
-    if (!publishedNow()) ask(false);
+    again();
   });
-  return { site: known, busy, late, again: () => ask(false), settle: () => setLate(null) };
+  return { site: known, busy, late, again, settle: () => setLate(null) };
 }
 
 /**
