@@ -1,3 +1,4 @@
+import { hostname } from "node:os";
 import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 import { clipboardGuard } from "./e2e/clipboard-files";
@@ -17,6 +18,12 @@ const baseURL = process.env.BASE_URL ?? "http://127.0.0.1:8803";
 const clipboard = clipboardGuard(fileURLToPath(new URL("e2e", import.meta.url)), process.platform, process.env.KE_E2E_CLIPBOARD);
 // Said once, by the process that starts the run: the workers load this file too.
 if (!process.env.TEST_WORKER_INDEX) console.error(clipboard.line);
+
+// On imac the runs in a browser take turns (web#433, dev/e2e-lock.sh, docs/e2e-lock.md): `npm run e2e -- …` waits
+// for its turn, and so does any command with `bash dev/e2e-lock.sh` in front of it. `npx playwright test …` by
+// itself does not, and is told so here; it is not stopped. Only on imac, not in CI, not for `--list`.
+if (!process.env.TEST_WORKER_INDEX && !process.env.CI && !process.env.KE_E2E_LOCK_HELD && process.env.KE_E2E_LOCK !== "0" && hostname().split(".")[0] === "imac" && !process.argv.includes("--list"))
+  console.error("[e2e-lock] this run did not take its turn on imac: start it with `npm run e2e -- …` or `bash dev/e2e-lock.sh npx playwright test …` (docs/e2e-lock.md)");
 
 // KE_E2E_MOTION=1: the browser does not ask for less motion, so every case runs with what moves moving (web#386).
 // What comes, goes, gives and closes up exists only then (the copy of a row that leaves, the press that gives, the

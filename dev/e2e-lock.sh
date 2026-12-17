@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# One run in a browser at a time on imac (web#433; docs/e2e-lock.md).
+#
+#   bash dev/e2e-lock.sh <command> [arguments]     the command takes its turn, then runs
+#   bash dev/e2e-lock.sh --status                  who has the lock, who waits, the last runs
+#
+# Several lines of work start Playwright on imac (Ke 复核's whole suite and its mutations, long repeats, a coder's
+# own runs, the night's whole suite). Side by side they slow each other and a case is red that says nothing about
+# the page, so each looked for the others' processes and gave way by hand. Here they take turns instead: the
+# first to come runs, the next waits for it to end, in the order they came.
+#
+# Where: a directory outside every checkout, the same for every checkout, session and script of this user:
+# ~/.local/state/keepessence/e2e-lock/ (KE_E2E_LOCK_DIR names another; the drill does). In it:
+#   lock       the lock itself: flock(2) on an open file, held by this script's process for as long as the command
+#              runs. A process that dies, however it dies, has its files closed by the kernel, and with them the
+#              lock is free: there is nothing to clear by hand. The command does not get the file (9>&-), so a
+#              stand-in of the core that a killed run left listening does not hold the lock after it.
+#   queue/     one file per waiting run, named by the millisecond it came; each waiter holds a flock on its own,
+#              so a waiter that died is known (its file can be locked) and is taken out by the others.
+#   holder     one line about the run that has the lock (pid, when it got it, when it came, who, the command).
+#   runs.tsv   one line per run, written when it ends: when it came, when it got the lock, when it ended, the
+#              seconds it waited, the seconds it ran, its exit code, who (the checkout), pid, the command.
+#              A run that left the queue without the lock has a line too ("left-queue"). A run that was killed
+#              outright (SIGKILL) writes none.
+#
+# On or off: KE_E2E_LOCK=1 on, =0 off. Not set: on when this machine's name is imac and CI is not set, off
+# everywhere else (GitHub's runners, a Mac, any other machine): there the command is run at once, as if this
+# script were not in front of it, and nothing is written anywhere.
+#
+# KE_E2E_LOCK_WAIT=<seconds>: the longest it waits; past that it leaves the queue with code 75. Not set: it waits.
+# KE_E2E_WHO=<name>: put in front of the checkout's path in "who" (a session's or a script's name).
+# A command started under the lock that comes here again (KE_E2E_LOCK_HELD is the holder's pid) runs at once.
+set -u
+
+dir=${KE_E2E_LOCK_DIR:-$HOME/.local/state/keepessence/e2e-lock}
+lock=$dir/lock
+holder=$dir/holder
+runs=$dir/runs.tsv
+queue=$dir/queue
+
+stamp() { date -d "@$1" +%FT%T%z 2>/dev/null || date -r "$1" +%FT%T%z; }
+
+# The waiting runs that are alive, in the order they came, one path a line. A file whose flock can be had is of a
+# waiter that is gone, and is taken out; $1 (a waiter's own file) is not tried.
+waiting() {
+  local t
+  for t in "$queue"/[0-9]*; do
+    [ -e "$t" ] || continue
+    if [ "$t" != "${1:-}" ] && flock -n "$t" true 2>/dev/null; then rm -f "$t"; continue; fi
+    printf '%s\n' "$t"
+  done
+}
+
+# "pid 123, for 85 s (since …), <who>: <command>" of the run that has the lock; nothing when the line is not there.
+held_by() {
+  local pid got came who cmd
+  IFS=$'\t' read -r pid got came who cmd < "$holder" 2>/dev/null || return 0
+  printf 'pid %s, for %s s (since %s), %s: %s' "$pid" "$(( $(date +%s) - got ))" "$(stamp "$got")" "$who" "$cmd"
+}
+
+status() {
+  [ -d "$queue" ] || { echo "no run has taken a turn on this machine yet ($dir is not there)"; return 0; }
+  echo "lock: $lock"
+  if flock -n "$lock" true; then echo "free"; else echo "held by $(held_by)"; fi
+  local n=0 t pid came who cmd
+  while read -r t; do
+    IFS=$'\t' read -r pid came who cmd < "$t" 2>/dev/null || continue
+    n=$((n + 1))
+    [ "$n" = 1 ] && echo "waiting, in the order they came:"
+    echo "  $n. pid $pid, for $(( $(date +%s) - came )) s, $who: $cmd"
+  done < <(waiting)
+  [ "$n" = 0 ] && echo "nobody waits"
+  if [ -s "$runs" ]; then echo "the last runs ($runs):"; { head -n 1 "$runs"; tail -n +2 "$runs" | tail -n 5; } | sed 's/^/  /'; fi
+}
+
+case ${1:-} in
+  --status) status; exit 0 ;;
+  "" | -h | --help) sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  --) shift ;;
+esac
+
+on=${KE_E2E_LOCK:-}
+if [ -z "$on" ]; then
+  host=$(uname -n)
+  if [ -z "${CI:-}" ] && [ "${host%%.*}" = imac ]; then on=1; else on=0; fi
+fi
+[ "$on" = 1 ] || exec "$@"
+
+command -v flock > /dev/null || { echo "e2e-lock: flock(1) is not on this machine; KE_E2E_LOCK=0 runs without the lock" >&2; exit 69; }
+mkdir -p "$queue" || exit 69
+
+# Already under the lock: the run that has it started this one.
+if [ -n "${KE_E2E_LOCK_HELD:-}" ] && [ "$(cut -f1 "$holder" 2>/dev/null)" = "$KE_E2E_LOCK_HELD" ] && kill -0 "$KE_E2E_LOCK_HELD" 2>/dev/null; then
+  exec "$@"
+fi
+
+top=$(git rev-parse --show-toplevel 2>/dev/null) || top=$PWD
+who=${KE_E2E_WHO:+$KE_E2E_WHO @ }$top
+cmd=$(printf '%s ' "$@" | tr '\t\n' '  ')
+cmd=${cmd% }
+came=$(date +%s)
+got=
+ticket=
+
+# The line of this run, written however it ends (not when it is killed outright).
+finish() {
+  local code=$? end
+  trap - EXIT
+  end=$(date +%s)
+  # The first to write puts the columns' names on top (set -C: only when the file is not there yet).
+  (set -C; printf 'queued_from\tlock_at\tended_at\tqueued_s\tran_s\texit\twho\tpid\tcommand\n' > "$runs") 2>/dev/null
+  if [ -n "$got" ]; then
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(stamp "$came")" "$(stamp "$got")" "$(stamp "$end")" "$((got - came))" "$((end - got))" "$code" "$who" "$$" "$cmd" >> "$runs"
+    [ "$(cut -f1 "$holder" 2>/dev/null)" = "$$" ] && rm -f "$holder"
+    echo "e2e-lock: waited $((got - came)) s, ran $((end - got)) s, exit $code ($runs)" >&2
+  else
+    printf '%s\t-\t%s\t%s\t-\tleft-queue\t%s\t%s\t%s\n' "$(stamp "$came")" "$(stamp "$end")" "$((end - came))" "$who" "$$" "$cmd" >> "$runs"
+    [ -n "$ticket" ] && rm -f "$ticket"
+    echo "e2e-lock: left the queue after $((end - came)) s without the lock ($runs)" >&2
+  fi
+  exit "$code"
+}
+trap finish EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Into the queue: the file is locked before it has its name there, so no other waiter takes it for a dead one's.
+ms=$(date +%s%N)
+case $ms in *N) ms=${came}000 ;; *) ms=${ms:0:13} ;; esac
+new=$queue/.new-$$
+printf '%s\t%s\t%s\t%s\n' "$$" "$came" "$who" "$cmd" > "$new" || exit 69
+exec 8< "$new"
+flock -n 8 || exit 69
+ticket=$queue/$ms-$$
+mv "$new" "$ticket"
+exec 9>> "$lock"
+
+# First in the queue and the lock free: go. Else say who is in front, once and then every minute, and look again
+# in half a second.
+said=0
+while :; do
+  first=$(waiting "$ticket" | head -n 1)
+  # Its own file taken away (someone emptied queue/): it does not wait for ever, it goes when the lock is free.
+  [ -e "$ticket" ] || first=$ticket
+  if [ "$first" = "$ticket" ] && flock -n 9; then break; fi
+  now=$(date +%s)
+  if [ -n "${KE_E2E_LOCK_WAIT:-}" ] && [ $((now - came)) -ge "$KE_E2E_LOCK_WAIT" ]; then
+    echo "e2e-lock: no turn within $KE_E2E_LOCK_WAIT s" >&2
+    exit 75
+  fi
+  if [ $((now - said)) -ge 60 ]; then
+    said=$now
+    ahead=$(waiting "$ticket" | grep -n -x -F "$ticket" | cut -d: -f1)
+    echo "e2e-lock: waiting for $((now - came)) s; $(( ${ahead:-1} - 1 )) in the queue before this run; the lock is held by $(held_by)" >&2
+  fi
+  sleep 0.5
+done
+
+got=$(date +%s)
+printf '%s\t%s\t%s\t%s\t%s\n' "$$" "$got" "$came" "$who" "$cmd" > "$holder.$$" && mv "$holder.$$" "$holder"
+rm -f "$ticket"
+exec 8<&-
+[ "$got" = "$came" ] || echo "e2e-lock: the turn has come after $((got - came)) s" >&2
+
+KE_E2E_LOCK_HELD=$$ "$@" 9>&-
+exit $?

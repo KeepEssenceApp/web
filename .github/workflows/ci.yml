@@ -21,6 +21,13 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # The lock that makes the runs in a browser take turns on imac (web#433, dev/e2e-lock.sh), drilled with runs
+      # that are only `sleep`, against a lock of the drill's own: they run one after the other in the order they
+      # came, a killed holder leaves the lock free, and with CI set the lock is not there at all. About 20 s.
+      # No job here goes through the lock: each starts `npx playwright test` itself, and `npm run e2e` with CI set
+      # runs its command at once.
+      - name: the lock of the runs in a browser, drilled
+        run: bash dev/e2e-lock-drill.sh
       # The builder of the personal shortcut, the script that gets its credential, the builder of the published
       # shortcut and the builder of the one that is to be published next test themselves against stand-ins (a
       # phone, a core, another host, `shortcuts`, `openssl`): no Mac, nothing online, no credential.
