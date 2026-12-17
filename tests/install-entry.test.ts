@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { UNREAD, publishedOf, showsTry, type Published, type SavesBy, HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, canShare, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, IPHONE_SECTION_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, SHORTCUTS_APP, givenCode, dayOf, gateOf, hasShortcut, icloudOf, wayOf, iphoneEntryOn, iphoneSectionOn, lastUsed, newestSince, platformOf, savedScreen, pictureLeftOut, shortcutSince, showsCard } from "../src/install-entry";
+import { UNREAD, lateFor, publishedOf, showsTry, type Published, type SavesBy, HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, canShare, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, IPHONE_SECTION_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, SHORTCUTS_APP, givenCode, dayOf, gateOf, hasShortcut, icloudOf, wayOf, iphoneEntryOn, iphoneSectionOn, lastUsed, newestSince, platformOf, savedScreen, pictureLeftOut, shortcutSince, showsCard } from "../src/install-entry";
 import { zh } from "../src/i18n/zh";
 import { en } from "../src/i18n/en";
 import type { Device } from "../src/types";
@@ -410,7 +410,11 @@ describe("install entry: the words", () => {
       // nothing: it puts the code on the clipboard and runs the shortcut that is there (the sentence after a press
       // is user experience's, internal-qa#196 c7689046822).
       const CONNECT_AGAIN = ["install.connect_retap", "install.connect_failed", "install.connect_again", "install.connect_run_sent", "install.connect_run_retap", "install.connect_run_failed"];
-      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && k !== ALLOWED_LATE && !COPY_AGAIN.includes(k) && !CONNECT_AGAIN.includes(k))) {
+      // Nor the one sentence of the part in Account where what the site published could not be read (web#429): it is
+      // said where nothing can be pressed to install, to someone who did nothing yet, and its words are user
+      // experience's of 2026-12-17, to the letter ("it's nothing you did"). Every other line is held as before.
+      const NOT_READ = "install.unread";
+      for (const [k, v] of Object.entries(d).filter(([k]) => k.startsWith("install.") && !k.startsWith("install.android") && k !== ALLOWED_LATE && k !== NOT_READ && !COPY_AGAIN.includes(k) && !CONNECT_AGAIN.includes(k))) {
         expect(k === "install.several" ? v.replace("Delete them all, then install it once more", "") : v, k).not.toMatch(/还没看到|不会丢|做错|再点一次|nothing is lost|nothing you did|once more/i);
       }
     }
@@ -492,8 +496,8 @@ describe("install entry: the words", () => {
     expect(entry().match(/<AsksWeb \/>/g)).toHaveLength(1);
     expect(entry().match(/<Asks \/>/g)).toHaveLength(1);
     // The standing part asks for it; the card on Today draws the same piece without, in each of its looks.
-    expect(stretch(...SECTION_PART)).toContain("site && <IPhone link={site.icloud} way={site.way} ready={here ? readyText(devices, web) : undefined} asks />");
-    expect(stretch(...CARD_PART)).toContain("<IPhone link={link} way={site!.way} waits={waits} late={isLate} back={iphone && first} close={<Close late={isLate} />} />");
+    expect(stretch(...SECTION_PART)).toContain("<IPhone link={site.icloud} way={site.way} ready={here ? readyText(devices, web) : undefined} asks />");
+    expect(stretch(...CARD_PART)).toContain("<IPhone link={site!.icloud} way={site!.way} waits={waits} late={isLate} back={iphone && first} close={<Close late={isLate} />} />");
     expect(entry().match(/<IPhone /g)).toHaveLength(2);
     for (const [from, to] of [["function Android(", "/** Puts the card away on this device"], ["function TryFirst(", "/** How the question about the trial item ended"], ["export function SavedAfterAllow(", "\n}\n"]] as const) {
       expect(stretch(from, to), from).not.toMatch(/Asks|first_asks/);
@@ -590,14 +594,17 @@ describe("install entry: the words", () => {
     expect(zh["install.ready_more"]).toBe("没解决？告诉我们");
     expect(en["install.ready_more"]).toBe("Still stuck? Tell us.");
     expect(ready).toMatch(/<HelpPart id="empty" title=\{t\("install\.help_empty_title"\)\}>\{t\("install\.help_empty", \{ name: SHORTCUT_NAME \}\)\}<\/HelpPart>\s*<\/>\s*\)\}\s*\{\/\*.*?\*\/\}\s*<a key="more" class="link small install-help-more" href="\/feedback" data-testid="install-ready-more">\{t\("install\.ready_more"\)\}<\/a>\s*<\/Help>/);
-    expect(entry().match(/t\("install\.ready_more"\)/g)).toHaveLength(1);
+    // Drawn once more, by the part in Account, in the fold of a phone that has it where what the site published could
+    // not be read (web#429): the same line, under the sentence and "try again" that stand where the line that installs was.
+    expect(entry().match(/t\("install\.ready_more"\)/g)).toHaveLength(2);
     // The other looks' line ("still can't install it?") is not drawn on a phone that has it, and is where it was elsewhere.
     expect(ready).not.toMatch(/install\.help_more|data-testid="install-help-more"/);
     expect(entry().match(/t\("install\.help_more"\)/g)).toHaveLength(1);
     expect(zh["install.help_more"]).toBe("还是装不上？告诉我们");
     expect(en["install.help_more"]).toBe(en["install.ready_more"]);
     // Every other look of the fold asks "can't install it?", as it did.
-    expect(entry().match(/<Help title=/g)).toHaveLength(1);
+    expect(entry().match(/<Help title=/g)).toHaveLength(2);
+    expect(entry().match(/<Help title=\{t\("install\.ready_help"\)\}/g)).toHaveLength(2);
     expect(entry()).toContain('<summary class="quiet small">{title ?? t("install.help")}</summary>');
     expect(zh["install.help"]).toBe("装不上？");
     expect(en["install.help"]).toBe("Can’t install it?");
@@ -796,7 +803,7 @@ describe("install entry: the first save by a button, and the item it puts in", (
     expect(showsTry({ icloud: null, way: "device", unread: false })).toBe(true);
     expect(stretch(...CARD_PART)).toContain("const second = !!site && showsTry(site);");
     expect(stretch(...CARD_PART)).toContain('const connect = site?.way === "connect";');
-    expect(stretch(...CARD_PART)).toContain("if (iphone && came && !late && !first && second && canShare() && waitingSince()) return <TryFirst onBack={() => { keepInPlace(); setFirst(true); }} />;");
+    expect(stretch(...CARD_PART)).toContain("if (iphone && came && !late && !first && second && canShare() && waitingSince()) return <TryFirst card={card} onBack={() => { keepInPlace(); setFirst(true); }} />;");
     expect(entry().match(/<TryFirst /g)).toHaveLength(1);
     // The Share sheet is opened by that step alone.
     expect(entry().match(/\.share\?\.\(/g)).toHaveLength(1);
@@ -843,7 +850,17 @@ describe("install entry: what the site published could not be read", () => {
     const fresh = await import("../src/install-entry");
     return { fresh, site: await fresh.published(), asked };
   };
-  afterEach(() => vi.unstubAllGlobals());
+  /** A page opened anew that asks nothing yet; the site answers each asking in turn as given, and the last answer from then on. */
+  const opened = async (...answers: Answer[]) => {
+    const asked: unknown[] = [];
+    vi.stubGlobal("fetch", (at: unknown) => (asked.push(at), answers[Math.min(asked.length, answers.length) - 1]()));
+    vi.resetModules();
+    return { fresh: await import("../src/install-entry"), asked };
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
 
   // The three kinds of the issue, each by more than one face.
   const REQUEST_FAILS: [string, Answer][] = [
@@ -871,9 +888,9 @@ describe("install entry: what the site published could not be read", () => {
       expect(asked).toEqual([LATEST_PATH]);
       expect(site.unread).toBe(true);
       expect(fresh.showsTry(site)).toBe(false);
-      // Nothing else is taken from it: the entry still downloads the file and is the card it has always been.
+      // Nothing else is taken from it: it is the stand-in, and the visit keeps nothing of it (web#428, further down).
       expect(site).toEqual({ icloud: null, way: "device", unread: true });
-      expect(fresh.publishedNow()).toBe(site);
+      expect(fresh.publishedNow()).toBeNull();
     });
   }
 
@@ -916,12 +933,269 @@ describe("install entry: what the site published could not be read", () => {
   it("the card draws the second step only where `showsTry` says so, and without it says the sentence it says once the install button was pressed; nothing new is said", () => {
     // One place draws the step, and it asks; a card not asked for (not an iPhone, or not shown) starts from the stand-in.
     expect(stretch(...CARD_PART)).toContain("const second = !!site && showsTry(site);");
-    expect(stretch(...CARD_PART)).toContain("if (iphone && came && !late && !first && second && canShare() && waitingSince()) return <TryFirst onBack={() => { keepInPlace(); setFirst(true); }} />;");
+    expect(stretch(...CARD_PART)).toContain("if (iphone && came && !late && !first && second && canShare() && waitingSince()) return <TryFirst card={card} onBack={() => { keepInPlace(); setFirst(true); }} />;");
     expect(entry().match(/showsTry\(/g)).toHaveLength(1);
-    expect(entry()).toContain("const [known, setKnown] = useState<Published | undefined>(on ? undefined : UNREAD);");
+    expect(entry()).toContain("const [known, setKnown] = useState<Published | undefined>(() => (on ? publishedNow() ?? undefined : UNREAD));");
     // Past that line the card is its first step with a press waited on: `install.next`, and after a minute the same sentence.
     expect(stretch(...CARD_PART)).toContain("const waits = iphone && !!pressedAt() && !first;");
     expect(stretch(...IPHONE_PART)).toContain('<p class="install-pitch" data-testid="install-next">{t("install.next")}</p>');
     expect(stretch(...IPHONE_PART)).toContain('<p class="install-pitch" role="status" data-testid="install-late">{t("install.next")}</p>');
+  });
+
+  // web#428. Until this, what the first asking of a visit came to was kept to the visit's end, the stand-in of a file
+  // that could not be read too: someone whose network was away for that one moment was "not read" until the page was
+  // loaded anew, however long it stayed open (an installed web app can stay open for days). Now only a file that was
+  // read is kept. One that was not is handed to whoever asked and forgotten, so the next asking goes to the site; and
+  // the parts that draw by it ask again when the page comes back to the front, never while it stays where it is.
+  const WEB = { schema: 1, revision: "r7.8", seq: 708, way: "web" };
+  const CONNECT = { schema: 1, revision: "r8.4", seq: 804, way: "connect" };
+  for (const [kind, faces] of [["the request fails", REQUEST_FAILS], ["the answer is not 200", NOT_200], ["what comes cannot be read as the file", NOT_THE_FILE]] as const) {
+    it.each(faces)(`${kind} (%s): it is not kept; the next asking goes to the site again, and what is read then is kept`, async (_face, answer) => {
+      const { fresh, asked } = await opened(answer, file(CONNECT));
+      expect((await fresh.published()).unread).toBe(true);
+      expect(asked).toHaveLength(1);
+      // Nothing of the failed asking stays: neither what the visit "has read", nor the asking itself.
+      expect(fresh.publishedNow()).toBeNull();
+      const second = await fresh.published();
+      expect(asked).toEqual([LATEST_PATH, LATEST_PATH]);
+      expect(second).toEqual({ icloud: null, way: "connect", unread: false });
+      expect(fresh.publishedNow()).toBe(second);
+      // Read once, the site is not asked again, however often the page asks.
+      for (let n = 0; n < 5; n++) expect(await fresh.published()).toBe(second);
+      expect(asked).toHaveLength(2);
+    });
+  }
+
+  it("a file that was read is kept for the visit, as it was: the site is asked once however often the page asks, and a later failure of the site changes nothing", async () => {
+    const { fresh, asked } = await opened(file(WEB), text("no", 404, "text/plain"));
+    const first = await fresh.published();
+    expect(first).toEqual({ icloud: null, way: "web", unread: false });
+    for (let n = 0; n < 5; n++) expect(await fresh.published()).toBe(first);
+    expect(fresh.publishedNow()).toBe(first);
+    expect(asked).toEqual([LATEST_PATH]);
+  });
+
+  it("not read a second time: still not kept; each asking after it goes to the site, one request for one asking", async () => {
+    const { fresh, asked } = await opened(text("no", 404, "text/plain"), () => Promise.reject(new TypeError("Failed to fetch")), text("<!doctype html><p>the page"), file(WEB));
+    for (const n of [1, 2, 3]) {
+      expect((await fresh.published()).unread, String(n)).toBe(true);
+      expect(asked, String(n)).toHaveLength(n);
+      expect(fresh.publishedNow(), String(n)).toBeNull();
+    }
+    expect((await fresh.published()).way).toBe("web");
+    expect(asked).toHaveLength(4);
+    await fresh.published();
+    expect(asked).toHaveLength(4);
+  });
+
+  it("askings made while one is on its way share it: one request, one answer for all of them; only after it failed does the next asking send another", async () => {
+    let answer!: (r: Response) => void;
+    const held: Answer = () => new Promise<Response>((done) => void (answer = done));
+    const { fresh, asked } = await opened(held, file(CONNECT));
+    const three = [fresh.published(), fresh.published(), fresh.published()];
+    expect(asked).toHaveLength(1);
+    answer(new Response("no", { status: 404 }));
+    const got = await Promise.all(three);
+    expect(got.map((p) => p.unread)).toEqual([true, true, true]);
+    expect(asked).toHaveLength(1);
+    // The failed one is gone: two askings now are one new request, and both are handed what it read.
+    const [a, b] = await Promise.all([fresh.published(), fresh.published()]);
+    expect(asked).toHaveLength(2);
+    expect(a).toBe(b);
+    expect(a.way).toBe("connect");
+  });
+
+  it("nothing asks by itself: after a file that could not be read, an hour goes by with no asking and no request is sent", async () => {
+    vi.useFakeTimers();
+    const { fresh, asked } = await opened(text("no", 404, "text/plain"), file(WEB));
+    expect((await fresh.published()).unread).toBe(true);
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+    expect(asked).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(fresh.publishedNow()).toBeNull();
+  });
+
+  it("the three places that go by what the site published all ask through the one function, and the two that draw ask again only when the page comes back to the front", () => {
+    const source = read("src/install-entry.ts");
+    // Kept only when read; a failed asking takes itself away, and only itself (a newer asking is not dropped by an older one's end).
+    expect(source).toContain("    .then((p) => {\n      if (!p.unread) read = p;\n      else if (asked === asking) asked = null;\n      return p;\n    });\n  return (asked = asking);");
+    expect(source).toContain("  if (asked) return asked;\n");
+    expect(source).not.toContain("asked ??=");
+    // 1. The card on Today and the part in Account: one hook, which asks when it comes onto the page and at a coming
+    // back while nothing was read. No timer in it.
+    const hook = stretch("export function usePublished<", "/**\n * The folded part under the button.");
+    expect(hook).toContain("  useFront(on, () => {\n    setLate(null);\n    if (!publishedNow()) ask(false);\n  });");
+    // When it comes onto the page: asked only where this visit has not read the file.
+    expect(hook).toContain("    const now = publishedNow();\n    setKnown(now ?? undefined);\n    if (!now) ask(true);\n");
+    expect(hook.match(/published\(\)/g)).toHaveLength(1);
+    expect(hook).not.toMatch(/setInterval|setTimeout|useWatch/);
+    expect(stretch(...CARD_PART)).toContain("usePublished(shows && iphone");
+    expect(stretch(...SECTION_PART)).toContain('usePublished(where === "iphone" && out)');
+    // 2. The look for the first save asks at the moment something came in: the function itself, so a file not read
+    // before is asked for then.
+    expect(stretch("function useFirstSave(", "// ---------------------------------------------------------------- what is known of the account's shortcuts")).toContain("if (givenCode((await published()).way) && canManage()) {");
+    // 3. The note under an old shortcut's share: the same hook, and no asking of its own.
+    const note = read("src/components/OldShortcut.tsx");
+    expect(note).toContain("usePublished(old)");
+    expect(note).not.toContain("published()");
+    // And nowhere else in the app is the file asked for.
+    const callers = fs.readdirSync(path.join(ROOT, "src"), { recursive: true, encoding: "utf8" })
+      .filter((f) => /\.tsx?$/.test(f) && /(?<![A-Za-z])published\(\)/.test(read(path.join("src", f))))
+      .map((f) => f.split(path.sep).join("/"))
+      .sort();
+    expect(callers).toEqual(["components/InstallEntry.tsx", "install-entry.ts"]);
+    expect(read("src/components/InstallEntry.tsx").match(/(?<![A-Za-z])published\(\)/g)).toHaveLength(2);
+  });
+});
+
+// web#429. Where what the site published could not be read, which shortcut is out is not known. Until this the entry
+// took such a visit for the shortcut that saves by itself and drew its install button, which downloads the file at
+// once: on a site that publishes the one that takes a save code, the shortcut installed so was never handed its code
+// and could only say that it is not connected. Now nothing that would put a shortcut on the phone is drawn there. The
+// words and where they stand are user experience's (web#429, the comment of 2026-12-17 17:02 AEDT, and its answer to
+// three questions the same evening).
+describe("install entry: what the site published could not be read, nothing installs", () => {
+  const SENTENCE_ZH = "安装这一步现在打不开，不是你哪里做错了。过一会儿点「再试一次」。";
+  const SENTENCE_EN = "Installing isn’t available right now. It’s nothing you did. Tap “Try again” in a moment.";
+  const card = () => stretch(...CARD_PART);
+  const section = () => stretch(...SECTION_PART);
+  /** The card's drawing where the file was not read: from where it is asked to where the second step begins. */
+  const unreadCard = () => {
+    const all = card();
+    const from = all.indexOf("if (iphone && site!.unread) {");
+    const to = all.indexOf("// Pressed the install button and came back: the second step");
+    expect(from).toBeGreaterThan(-1);
+    expect(to).toBeGreaterThan(from);
+    return all.slice(from, to);
+  };
+
+  it("the sentence and the button's word are the settled ones, to the letter, in both languages", () => {
+    expect(zh["install.unread"]).toBe(SENTENCE_ZH);
+    expect(en["install.unread"]).toBe(SENTENCE_EN);
+    expect(zh["install.unread_retry"]).toBe("再试一次");
+    expect(en["install.unread_retry"]).toBe("Try again");
+    // The button says what "try again" says elsewhere, under a key of its own.
+    expect(zh["install.unread_retry"]).toBe(zh["install.trial_retry"]);
+    expect(en["install.unread_retry"]).toBe(en["install.trial_retry"]);
+    // No cause is named: two of the three ways of not being read are not the owner's network.
+    for (const said of [SENTENCE_ZH, SENTENCE_EN]) expect(said).not.toMatch(/网络|联网|network|offline|connection|internet/i);
+  });
+
+  it("no other line of the entry says \"you did nothing wrong\": the guard on those words lets this one key through and no other", () => {
+    for (const [lang, d] of [["zh", zh], ["en", en]] as const) {
+      // (The Android phone's lines were never under that guard: one of them, about the browser's own prompt, says it.)
+      const saying = Object.entries(d).filter(([k, v]) => k.startsWith("install.") && !k.startsWith("install.android") && /做错|nothing you did/i.test(v)).map(([k]) => k);
+      expect(saying, lang).toEqual(["install.unread"]);
+    }
+    // The guard itself still names both phrases, and lets the key through by its name alone.
+    const guard = read("tests/install-entry.test.ts");
+    expect(guard).toContain('const NOT_READ = "install.unread";');
+    expect(guard).toContain("k !== NOT_READ &&");
+    expect(guard).toContain(".not.toMatch(/还没看到|不会丢|做错|再点一次|nothing is lost|nothing you did|once more/i);");
+  });
+
+  it("the sentence and the button are drawn by one piece and nowhere else; the button asks the site again, is greyed while it is asked and says the same word", () => {
+    const piece = stretch("function Unread(", "/** The published file, as a link that downloads it under its name. */");
+    expect(piece).toContain('<p class={small ? "small" : "install-pitch"} data-testid="install-unread-say">{t("install.unread")}</p>');
+    expect(piece).toContain('<button class={small ? "btn quiet small" : "btn install-button"} type="button" disabled={busy} data-testid="install-unread-retry" onClick={again}>{t("install.unread_retry")}</button>');
+    // One sentence and one button: nothing red, no notice, nothing that leads anywhere.
+    expect(piece.match(/<p /g)).toHaveLength(1);
+    expect(piece.match(/<button /g)).toHaveLength(1);
+    expect(piece).not.toMatch(/<a |href|role="alert"|class="bad|Download|SHORTCUT_PATH/);
+    expect(entry().match(/t\("install\.unread"\)/g)).toHaveLength(1);
+    expect(entry().match(/t\("install\.unread_retry"\)/g)).toHaveLength(1);
+    for (const file of ["src/components/InstallPaste.tsx", "src/components/OldShortcut.tsx", "src/pages/Today.tsx", "src/pages/AccountPage.tsx"]) expect(read(file), file).not.toContain("install.unread");
+    // "Asks the site again" is the hook's own asking, which is greyed for as long as it is on its way.
+    const hook = stretch("export function usePublished<", "/**\n * The folded part under the button.");
+    expect(hook).toContain("    if (!first) setBusy(true);\n");
+    expect(hook).toContain("      setBusy(false);\n      setKnown(v);\n");
+    expect(hook).toContain("again: () => ask(false)");
+  });
+
+  it("Account, the site still being asked: the heading and the room of one button, kept empty; no sentence, no greyed button", () => {
+    expect(section()).toMatch(/\{where === "iphone" \? \(\s*!site \? \(\s*(?:\/\/.*\s*)*<div class="install-room" data-testid="install-reading" aria-hidden="true" \/>\s*\) : site\.unread \? \(/);
+    // The room is as high as the button that comes into it: the install button, or "try again", which is drawn as one.
+    const css = read("src/styles/app.css");
+    expect(css).toContain(".install-room { height: 52px; }");
+    expect(css).toMatch(/\.install-button \{[^}]*min-height: 52px;/);
+  });
+
+  it("Account, not read: the sentence and \"try again\" stand where the button and the fold were, with none of the lines about installing (confirmed by user experience: neither `install.have_it` nor `install.first_asks`)", () => {
+    const all = section();
+    const from = all.indexOf(") : site.unread ? (");
+    const to = all.indexOf("<IPhone link={site.icloud}");
+    expect(from).toBeGreaterThan(-1);
+    expect(to).toBeGreaterThan(from);
+    const unread = all.slice(from, to);
+    // A phone that has not seen it work: the piece alone.
+    expect(unread).toMatch(/\) : \(\s*<Unread busy=\{busy\} again=\{again\} \/>\s*\)\s*\) : \(\s*$/);
+    // Nothing of the iPhone's part is drawn in this state: it is the part that has the button, the fold "can't
+    // install it?", the two pitches, the download and the small lines about installing.
+    expect(unread).not.toMatch(/<IPhone|<IPhonePaste|install-main|<Download|install\.pitch|code_pitch|ios_download|<HaveIt|<Asks|install\.help"|SHORTCUT_PATH/);
+    expect(all.match(/<IPhone /g)).toHaveLength(1);
+  });
+
+  it("Account, not read, on a phone that has it: it is told so as ever, and inside \"having trouble?\" the sentence and \"try again\" stand where the line that installs again was; the way to tell us stays", () => {
+    expect(section()).toMatch(/here \? \(\s*<>\s*<p class="small install-ready" data-testid="install-ready">\{readyText\(devices\)\}<\/p>\s*<Help title=\{t\("install\.ready_help"\)\}>\s*<Unread small busy=\{busy\} again=\{again\} \/>\s*<a class="link small install-help-more" href="\/feedback" data-testid="install-ready-more">\{t\("install\.ready_more"\)\}<\/a>\s*<\/Help>\s*<\/>\s*\) : \(/);
+    // The line that installs again (`install.ready_again`, a link that downloads) is drawn by the iPhone's part alone.
+    expect(section()).not.toMatch(/ready_again|install-reinstall|download=/);
+  });
+
+  it("Today, not read: nothing is drawn and no room is kept; someone who pressed the install button and is back has the heading, what to do next and the way to put the card away, and nothing that installs", () => {
+    // Until the site has answered nothing is drawn, as before; and nothing of an answer that is not a file read.
+    expect(card()).toContain('if (iphone && (!site || answer === "holds")) return null;');
+    const drawn = unreadCard();
+    expect(drawn).toContain("if (!pressedAt()) return null;");
+    expect(drawn).toContain("<Title late={isLate} waits />");
+    expect(drawn).toContain('<p class="install-pitch" role="status" data-testid="install-late">{t("install.next")}</p>');
+    expect(drawn).toContain('<p class="install-pitch" data-testid="install-next">{t("install.next")}</p>');
+    expect(drawn).toContain('<div class="row install-foot"><Close late={isLate} /></div>');
+    // Only those three: no button, no fold, no line that installs again, no second step, none of the small lines.
+    expect(drawn.match(/\{t\("[a-z_.]+"\)\}/g)).toEqual(['{t("install.next")}', '{t("install.next")}']);
+    expect(drawn).not.toMatch(/<IPhone|<TryFirst|<Help|<Download|install-main|install\.again|install\.try|<HaveIt|<CarryOn|<Several|<Asks|href=|SHORTCUT_PATH/);
+    // It is asked before the second step and before the card with the button: neither is reached without a file read.
+    const all = card();
+    const at = all.indexOf("if (iphone && site!.unread) {");
+    expect(at).toBeLessThan(all.indexOf("<TryFirst "));
+    expect(at).toBeLessThan(all.indexOf("<IPhone "));
+    expect(all.match(/site!\.unread/g)).toHaveLength(1);
+  });
+
+  it("an answer that comes after Today's list: the card that asks to install is held back, the card of someone who pressed the install button is drawn and comes in as a list's rows do (confirmed by user experience: \"holds\" only for the one that asks)", () => {
+    expect(lateFor(false)).toBe("holds");
+    expect(lateFor(true)).toBe("fades");
+    expect(read("src/install-entry.ts")).toContain('export const lateFor = (pressed: boolean): "holds" | "fades" => (pressed ? "fades" : "holds");');
+    // Asked at the moment the answer to the first asking comes, with what Today says of its list at that moment.
+    expect(card()).toContain("const { site, late: answer, settle } = usePublished(shows && iphone, () => onPage.current && lateFor(!!waitingSince()));");
+    expect(card()).toContain("  const onPage = useRef(listed);\n  onPage.current = listed;\n");
+    expect(read("src/pages/Today.tsx")).toContain("<InstallCard listed={!!items.data} />");
+    const hook = stretch("export function usePublished<", "/**\n * The folded part under the button.");
+    expect(hook).toContain("      if (first) setLate(lateNow.current?.() || null);\n");
+    // A visit that has read the file knows it at the first drawing: Today come to again draws the card at once.
+    expect(hook).toContain("useState<Published | undefined>(() => (on ? publishedNow() ?? undefined : UNREAD));");
+    // Coming in: the mark the rows of a list have, and their place in the row of them; taken off when it is over.
+    expect(card()).toContain('const card = { class: `card install-card stack tight${answer === "fades" ? " enters" : ""}`, style: answer === "fades" ? "--i: 0" : undefined, "data-testid": "install-card" };');
+    expect(card().match(/<section \{\.\.\.card\} /g)).toHaveLength(2);
+    expect(stretch("function TryFirst(", "/**\n * For a press that makes the card taller")).toContain('<section {...card} data-platform="iphone" data-step="try">');
+    expect(card()).toContain('    if (answer !== "fades") return;\n    const over = window.setTimeout(settle, OVER_MS);\n');
+    // The motion is the one there is: `ke-enter` by the tokens, and only where less motion is not asked for.
+    const css = read("src/styles/app.css");
+    expect(css).toContain("  .enters { animation: ke-enter var(--ke-dur-base) var(--ke-ease-out) min(calc(var(--i) * var(--ke-stagger)), calc(var(--ke-stagger-max) - var(--ke-dur-base))) backwards; }");
+    expect(css.match(/\.enters/g)).toHaveLength(1);
+    expect(css).not.toMatch(/install-card[^{]*\{[^}]*animation/);
+    const noPreference = css.indexOf("@media (prefers-reduced-motion: no-preference)");
+    expect(noPreference).toBeGreaterThan(-1);
+    expect(css.lastIndexOf("@media", css.indexOf("  .enters {"))).toBe(css.lastIndexOf("@media (prefers-reduced-motion: no-preference)", css.indexOf("  .enters {")));
+  });
+
+  it("the site is asked as the app starts, on an iPhone that has the card on Today, so that the answer is most often there before the list", () => {
+    const main = read("src/main.tsx");
+    expect(main.indexOf("askAtStart();")).toBeGreaterThan(-1);
+    expect(main.indexOf("askAtStart();")).toBeLessThan(main.indexOf("render(<App />"));
+    expect(read("src/install-entry.ts")).toContain('export function askAtStart(): void {\n  if (platformOf(navigator.userAgent, navigator.maxTouchPoints) === "iphone" && iphoneEntryOn()) void published();\n}');
+  });
+
+  it("the note under an old shortcut's share is not drawn where the file was not read: its button installs (confirmed by user experience: the whole note is left out)", () => {
+    expect(read("src/components/OldShortcut.tsx")).toContain('const shown = old && !!site && !site.unread && site.way !== "web";');
   });
 });

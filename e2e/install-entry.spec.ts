@@ -3,7 +3,8 @@
 // one list, newest saved first, and it stands above this card).
 import { createHash } from "node:crypto";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, openInbox, publishedAs, reset, saidSentence, signIn } from "./helpers";
+import { FAKE, allAnswered, credentialOf, openInbox, publishedAs, reset, saidSentence, signIn } from "./helpers";
+import { emptyTodayList } from "./today-empty";
 
 test.skip(!FAKE, "needs the fake's seed and its set-tier hook");
 test.beforeEach(async ({ request }) => reset(request));
@@ -96,6 +97,64 @@ const ICLOUD = "https://www.icloud.com/shortcuts/0123456789abcdef0123456789abcde
 const withIcloud = (page: Page, icloud: unknown = ICLOUD) => publishedAs(page, { icloud });
 /** The page comes back to the front, as it does when the owner returns from another app. */
 const comeBack = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
+
+// What the site published could not be read (web#428, web#429): what the cases about it share.
+const SENTENCE = "安装这一步现在打不开，不是你哪里做错了。过一会儿点「再试一次」。";
+const SENTENCE_EN = "Installing isn’t available right now. It’s nothing you did. Tap “Try again” in a moment.";
+const NOT_READ = [
+  ["the request for it fails", (page: Page) => page.route("**/ios/latest.json", (route) => route.abort("failed"))],
+  ["the answer is not 200", (page: Page) => page.route("**/ios/latest.json", (route) => route.fulfill({ status: 404, body: "no" }))],
+  ["what comes is a page, not the file", (page: Page) => page.route("**/ios/latest.json", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><p>the page" }))],
+] as const;
+/** From now on the site does not answer with the file, in the way given. */
+const nowNotRead = async (page: Page, set: (page: Page) => Promise<unknown> = NOT_READ[1][1]) => {
+  await page.unroute("**/ios/latest.json");
+  await set(page);
+};
+/** From now on the site answers with the file, changed as given (no `way`: the shortcut that saves by itself). */
+const nowRead = async (page: Page, change: Record<string, unknown> = {}) => {
+  await page.unroute("**/ios/latest.json");
+  await publishedAs(page, change);
+};
+/** From now on the site's answer is held until it is let go; then it is the file, changed as given, or (`null`) a 404. */
+const nowHeld = async (page: Page, change: Record<string, unknown> | null = {}) => {
+  let letGo!: () => void;
+  const held = new Promise<void>((done) => void (letGo = done));
+  await page.unroute("**/ios/latest.json");
+  await page.route("**/ios/latest.json", async (route) => {
+    await held;
+    if (!change) return route.fulfill({ status: 404, body: "no" });
+    const res = await route.fetch();
+    const { way: _way, ...rest } = (await res.json()) as Record<string, unknown>;
+    await route.fulfill({ response: res, json: { ...rest, ...change } });
+  });
+  return letGo;
+};
+/** How often the page asked what the site published, and how many of those askings have ended. */
+const askings = (page: Page) => {
+  const n = { asked: 0, ended: 0 };
+  const ours = (r: { url(): string }) => new URL(r.url()).pathname === "/ios/latest.json";
+  page.on("request", (r) => void (ours(r) && n.asked++));
+  page.on("requestfinished", (r) => void (ours(r) && n.ended++));
+  page.on("requestfailed", (r) => void (ours(r) && n.ended++));
+  return n;
+};
+/** Every asking so far has ended (`asked`: and there were that many), and the page has drawn what came of it. */
+const answered = async (page: Page, n: { asked: number; ended: number }, asked?: number) => {
+  await expect.poll(() => ((asked === undefined ? n.asked > 0 : n.asked === asked) && n.ended === n.asked ? "ended" : `${n.ended} ended of ${n.asked} asked`)).toBe("ended");
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+};
+/** Since there were `asked` askings the page made no other: looked at once what it would have asked by now has had its time. */
+const nothingAskedSince = async (page: Page, n: { asked: number }, asked: number) => {
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+  await page.waitForTimeout(300);
+  expect(n.asked).toBe(asked);
+};
+/** Everything that would put a shortcut on the phone, wherever it is drawn: a download, Apple's link, the buttons that begin either. */
+const INSTALLS =
+  'a[download], a[href$=".shortcut"], a[href*="icloud.com/shortcuts"], [data-way="download"], [data-way="icloud"], [data-testid="install-main"], [data-testid="install-alt"], [data-testid="install-again"], [data-testid="install-reinstall"], [data-testid="install-connect-add"], [data-testid="install-code-copy"], [data-testid="old-shortcut-install"]';
+const nothingInstalls = (page: Page) => expect(page.locator(INSTALLS)).toHaveCount(0);
+const said = (el: Locator) => el.evaluate((e) => (e as HTMLElement).innerText.replace(/\s+/g, ""));
 
 test.describe("on an iPhone", () => {
   test.use({ userAgent: IPHONE });
@@ -256,20 +315,16 @@ test.describe("on an iPhone", () => {
     await expect(page.getByTestId("install-section").getByTestId("install-main")).toHaveAttribute("href", ICLOUD);
   });
 
-  for (const [what, set] of [
-    ["cannot be read", (page: Page) => page.route("**/ios/latest.json", (route) => route.fulfill({ status: 404, body: "no" }))],
-    ["is not what it should be", (page: Page) => page.route("**/ios/latest.json", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><p>the page" }))],
-    ["names a link that is not Apple's", (page: Page) => withIcloud(page, "https://www.icloud.com.example.org/shortcuts/abc")],
-  ] as const) {
-    test(`what the site published ${what}: the button downloads the file`, async ({ page }) => {
-      await set(page);
-      await signIn(page);
-      const main = card(page).getByTestId("install-main");
-      await expect(main).toHaveAttribute("data-way", "download");
-      await expect(main).toHaveAttribute("href", FILE);
-      await expect(card(page).getByTestId("install-alt")).toHaveCount(0);
-    });
-  }
+  // A file that was read and names a link that is not Apple's is a file that names none. (One that could not be read
+  // has no button at all: web#429, further down.)
+  test("what the site published names a link that is not Apple's: the button downloads the file", async ({ page }) => {
+    await withIcloud(page, "https://www.icloud.com.example.org/shortcuts/abc");
+    await signIn(page);
+    const main = card(page).getByTestId("install-main");
+    await expect(main).toHaveAttribute("data-way", "download");
+    await expect(main).toHaveAttribute("href", FILE);
+    await expect(card(page).getByTestId("install-alt")).toHaveCount(0);
+  });
 
   test("closed once, the card stays away on this device; Account still has the entry", async ({ page }) => {
     await signIn(page);
@@ -813,12 +868,13 @@ test.describe("on an iPhone", () => {
     await expect(moment(page).getByTestId("install-see")).toHaveAttribute("href", `/item/${id}`);
   });
 
-  // web#418. What the site published could not be read: which shortcut is out is not known, and it may be the one that
-  // takes its save code by its own first run, which saves nothing before that run. Such a visit was taken for the
-  // shortcut that saves by itself, and back on the page the second step was drawn. Now it has none: the card says to
-  // share from any app, as it does once the button was pressed, and after a minute in front the late card says the
-  // same sentence. The three ways of not being read, each both ways of being back on the page; and, by the same
-  // steps, a file that was read and names nothing the page knows, where the second step is as it was.
+  // web#428, web#429. What the site published could not be read: which shortcut is out is not known. Until now such a
+  // visit was taken for the shortcut that saves by itself: its install button downloaded the file at once, and on a
+  // site that publishes the one that takes a save code the shortcut installed so was never handed its code. And what
+  // the first asking of a visit came to was kept to the visit's end, a failure too. Now nothing that would put a
+  // shortcut on the phone is drawn where the file was not read; a file not read is asked for again when the page comes
+  // back to the front (never while it stays in front), and one that was read is kept as before. The three ways of not
+  // being read, on Today and in Account; and, by the same steps, a file that was read, which is as it was.
   /** The owner is back on the page with a press waited on: where the second step is drawn. The page looks for what came in, as on every return. */
   const backOnThePage = async (page: Page, how: "comes back to the front" | "is loaded anew") => {
     const looked = page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/items" && r.request().method() === "GET");
@@ -826,45 +882,578 @@ test.describe("on an iPhone", () => {
     else await comeBack(page);
     await looked;
   };
-  for (const [what, set] of [
-    ["the request for it fails", (page: Page) => page.route("**/ios/latest.json", (route) => route.abort("failed"))],
-    ["the answer is not 200", (page: Page) => page.route("**/ios/latest.json", (route) => route.fulfill({ status: 404, body: "no" }))],
-    ["what comes is a page, not the file", (page: Page) => page.route("**/ios/latest.json", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><p>the page" }))],
-  ] as const) {
-    for (const how of ["comes back to the front", "is loaded anew"] as const) {
-      test(`what the site published could not be read (${what}), the install button was pressed and the page ${how}: there is no second step; the card says to share from any app, and after a minute in front the late card says the same`, async ({ page, request }) => {
-        let asked = 0;
-        page.on("request", (r) => void (new URL(r.url()).pathname === "/ios/latest.json" && asked++));
-        await page.clock.install();
-        await set(page);
-        await signIn(page);
-        // The first step is the card it has always been: the button downloads the file.
-        await expect(card(page).getByTestId("install-main")).toHaveAttribute("data-way", "download");
-        expect(asked).toBeGreaterThan(0);
-        await press(page);
-        await backOnThePage(page, how);
-        await expect(card(page)).toHaveAttribute("data-step", "install");
-        await expect(card(page).getByTestId("install-next")).toHaveText(NEXT);
-        await expect(card(page).getByTestId("install-try")).toHaveCount(0);
-        await expect(card(page).getByTestId("install-try-back")).toHaveCount(0);
-        await expect(card(page)).not.toContainText(TRY);
-        await expect(card(page).getByTestId("install-main")).toHaveText("安装到 iPhone");
-        // Nothing was handed to the Share sheet, and nothing on the card would hand it anything.
-        expect(await sharedSoFar(page)).toEqual([]);
-        // A minute in front with nothing seen: the late card, with the same sentence and still no such button.
-        await page.clock.runFor(70000);
-        await expect(card(page).getByTestId("install-late")).toHaveText(NEXT);
-        await expect(card(page)).toHaveAttribute("data-step", "install");
-        await expect(card(page).getByTestId("install-try")).toHaveCount(0);
-        await expect(card(page)).not.toContainText(TRY);
-        expect(await sharedSoFar(page)).toEqual([]);
-        // It still finds what comes in afterwards.
-        const id = await saveOne(page, request);
-        await comeBack(page);
-        await expect(moment(page).getByTestId("install-see")).toHaveAttribute("href", `/item/${id}`);
-      });
-    }
+  const part = (page: Page) => page.getByTestId("install-section");
+  const firstRow = (page: Page) => page.locator(".page.today li.today-row").first();
+  const top = async (el: Locator) => (await el.boundingBox())!.y;
+  /** Where something stands once it has stopped moving: what is above Today's list arrives after it and pushes it down. */
+  const settledTop = async (el: Locator) => {
+    let at = await top(el);
+    await expect
+      .poll(async () => {
+        await el.page().waitForTimeout(250);
+        const was = at;
+        at = await top(el);
+        return at === was;
+      })
+      .toBe(true);
+    return at;
+  };
+  /** What marks the way that was published, in the part in Account and on the card: the control that begins installing. */
+  const WAYS = [
+    ["no `way`, the shortcut that saves by itself", {}, "install-main"],
+    ["\"web\"", { way: "web" }, "install-main"],
+    ["\"paste\"", { way: "paste" }, "install-code-copy"],
+    ["\"connect\"", { way: "connect" }, "install-connect-add"],
+  ] as const;
+
+  for (const [what, set] of NOT_READ) {
+    test(`what the site published could not be read (${what}): Today has no card, says nothing and has nothing that installs; in front for ten minutes it asks nothing; back at the front it asks once more, and read then, the card is drawn as what was published asks, under the list`, async ({ page }) => {
+      const n = askings(page);
+      await page.clock.install();
+      await set(page);
+      await signIn(page);
+      await todayShown(page);
+      await expect(firstRow(page)).toBeVisible();
+      await answered(page, n);
+      await expect(card(page)).toHaveCount(0);
+      await nothingInstalls(page);
+      // Today says nothing of it: no sentence, no button, nothing red, no room kept.
+      await expect(page.getByTestId("install-unread")).toHaveCount(0);
+      await expect(page.getByTestId("install-reading")).toHaveCount(0);
+      await expect(page.locator("body")).not.toContainText(SENTENCE);
+      await expect(page.locator(".page.today")).not.toContainText("安装");
+      await expect(page.locator(".page.today [role='alert']")).toHaveCount(0);
+      // The page stays in front: nothing asks.
+      const asked = n.asked;
+      await page.clock.runFor(10 * 60000);
+      expect(n.asked).toBe(asked);
+      // Back at the front and still not to be read: asked once, and nothing is drawn.
+      await comeBack(page);
+      await answered(page, n, asked + 1);
+      await expect(card(page)).toHaveCount(0);
+      await nothingInstalls(page);
+      // Back at the front once more, and this time the file is there: the card as it has always been for it.
+      const at = await settledTop(firstRow(page));
+      await nowRead(page);
+      await comeBack(page);
+      await answered(page, n, asked + 2);
+      await expect(card(page).locator(".install-title")).toHaveText(TITLE);
+      await expect(card(page).locator(".install-pitch")).toHaveText(PITCH);
+      await expect(card(page).getByTestId("install-main")).toHaveAttribute("data-way", "download");
+      // It stands under the list, and the first item is where it was.
+      expect(await top(card(page))).toBeGreaterThan(await top(firstRow(page)));
+      expect(await top(firstRow(page))).toBe(at);
+      // Read once: not asked again, at a coming back or after any time in front.
+      for (let i = 0; i < 3; i++) await comeBack(page);
+      await page.clock.runFor(10 * 60000);
+      expect(n.asked).toBe(asked + 2);
+    });
+
+    test(`what the site published could not be read (${what}): Account has the part's heading, one sentence and "try again", and nothing that installs; in front for ten minutes it asks nothing; back at the front it asks once more, and read then, the part is what was published asks for`, async ({ page }) => {
+      const n = askings(page);
+      await page.clock.install();
+      await set(page);
+      await signIn(page);
+      await page.goto("/account");
+      await expect(part(page).getByTestId("install-unread-say")).toHaveText(SENTENCE);
+      await answered(page, n);
+      const retry = part(page).getByTestId("install-unread-retry");
+      await expect(retry).toHaveText("再试一次");
+      await expect(retry).toBeEnabled();
+      // The whole of the part: the heading as ever, the sentence, the button. One thing in it can be pressed.
+      expect(await said(part(page))).toBe(`安装到手机${SENTENCE}再试一次`.replace(/\s+/g, ""));
+      await expect(part(page).locator("a, button, summary, details")).toHaveCount(1);
+      await nothingInstalls(page);
+      for (const id of ["install-help", "install-have-it", "install-asks", "install-code-pitch", "install-ready", "install-reading"]) await expect(part(page).getByTestId(id)).toHaveCount(0);
+      await expect(part(page)).not.toContainText(PITCH);
+      await expect(part(page)).not.toContainText("装不上");
+      await expect(part(page)).not.toContainText("下载安装文件");
+      // Nothing red, and no notice.
+      await expect(part(page).locator(".bad, [role='alert']")).toHaveCount(0);
+      await expect(saidSentence(page)).toHaveCount(0);
+      // The button is the part's large one, as high as the install button whose place it stands in.
+      expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(52);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      // The page stays in front: nothing asks.
+      const asked = n.asked;
+      await page.clock.runFor(10 * 60000);
+      expect(n.asked).toBe(asked);
+      // Back at the front and still not to be read: asked once, and the sentence and the button are as they were.
+      await comeBack(page);
+      await answered(page, n, asked + 1);
+      expect(await said(part(page))).toBe(`安装到手机${SENTENCE}再试一次`.replace(/\s+/g, ""));
+      await nothingInstalls(page);
+      // Back at the front once more, and the file is there: the part of the shortcut that was published.
+      await nowRead(page, { way: "connect" });
+      await comeBack(page);
+      await answered(page, n, asked + 2);
+      await expect(part(page).getByTestId("install-connect-add")).toBeVisible();
+      await expect(part(page).getByTestId("install-unread")).toHaveCount(0);
+      // Read once: not asked again.
+      for (let i = 0; i < 3; i++) await comeBack(page);
+      await page.clock.runFor(10 * 60000);
+      expect(n.asked).toBe(asked + 2);
+    });
+
+    test(`the install button was pressed, and the page is loaded anew while what the site published cannot be read (${what}): the card has its heading, what to do next and the way to put it away, and nothing that installs; after a minute in front the same three under the late heading; read at a coming back, it is at once the card of what was published`, async ({ page, request }) => {
+      const n = askings(page);
+      await page.clock.install();
+      await signIn(page);
+      await press(page);
+      await nowNotRead(page, set);
+      await page.reload();
+      await todayShown(page);
+      const c = card(page);
+      await expect(c).toHaveAttribute("data-published", "unread");
+      await expect(c).toHaveAttribute("data-step", "install");
+      await expect(c.locator(".install-title")).toHaveText("装好后，去存第一条");
+      await expect(c.getByTestId("install-next")).toHaveText(NEXT);
+      await expect(c.getByTestId("install-close")).toHaveText("以后再说");
+      // Only those three, and the one thing that can be pressed is the way to put the card away.
+      expect(await said(c)).toBe(`装好后，去存第一条${NEXT}以后再说`.replace(/\s+/g, ""));
+      await expect(c.locator("a, button, summary, details")).toHaveCount(1);
+      await nothingInstalls(page);
+      for (const id of ["install-main", "install-help", "install-again", "install-try", "install-try-back", "install-have-it", "install-asks", "install-late-carry-on", "install-late-several", "install-unread"]) await expect(c.getByTestId(id)).toHaveCount(0);
+      await expect(c).not.toContainText(TRY);
+      expect(await sharedSoFar(page)).toEqual([]);
+      // A minute in front with nothing seen: the late heading and "got it", the same sentence, and still nothing else.
+      await answered(page, n);
+      const asked = n.asked;
+      await page.clock.runFor(70000);
+      await expect(c.locator(".install-title")).toHaveText("装好了吗？现在去存第一条");
+      await expect(c.getByTestId("install-late")).toHaveText(NEXT);
+      await expect(c.getByTestId("install-close")).toHaveText("知道了");
+      expect(await said(c)).toBe(`装好了吗？现在去存第一条${NEXT}知道了`.replace(/\s+/g, ""));
+      await expect(c.locator("a, button, summary, details")).toHaveCount(1);
+      await nothingInstalls(page);
+      await expect(c).toHaveAttribute("data-published", "unread");
+      // Nothing was asked in that minute.
+      expect(n.asked).toBe(asked);
+      // Back at the front, and the file is there: the late card of the shortcut that saves by itself, as it always was.
+      await nowRead(page);
+      await comeBack(page);
+      await expect(c.getByTestId("install-late-carry-on")).toHaveText(CARRY_ON);
+      await expect(c.getByTestId("install-late")).toHaveText(NEXT);
+      await expect(c.getByTestId("install-again")).toHaveText(AGAIN);
+      expect(await c.getAttribute("data-published")).toBeNull();
+      expect(n.asked).toBe(asked + 1);
+      // It still finds what comes in afterwards.
+      const id = await saveOne(page, request);
+      await comeBack(page);
+      await expect(moment(page).getByTestId("install-see")).toHaveAttribute("href", `/item/${id}`);
+    });
+
+    test(`the note under an old shortcut's share is not drawn where what the site published cannot be read (${what}): its button installs; read at a coming back, it is there`, async ({ page }) => {
+      const n = askings(page);
+      await set(page);
+      await signIn(page, `/share?url=${encodeURIComponent("https://example.org/shared-by-the-old-one")}`);
+      await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+      await answered(page, n);
+      await expect(page.getByTestId("old-shortcut")).toHaveCount(0);
+      await nothingInstalls(page);
+      await expect(page.locator("body")).not.toContainText("更省事");
+      await expect(page.locator("body")).not.toContainText(SENTENCE);
+      // Not counted as shown: it is there the full number of times once the site can be read.
+      expect(await page.evaluate(() => localStorage.getItem("ke.install.old.shown"))).toBeNull();
+      await nowRead(page);
+      await comeBack(page);
+      await expect(page.getByTestId("old-shortcut").locator("p").first()).toHaveText("有更省事的存法了。装上它，以后点分享就直接存好，不用再打开这个网页。");
+      await expect(page.getByTestId("old-shortcut-install")).toHaveAttribute("data-way", "download");
+    });
   }
+
+  test("\"try again\" in Account asks the site again: while it is asked the button is greyed and says the same; still not read, in each of the three ways, the sentence and the button stay, with nothing red and no notice; read, the part is at once what was published asks for, and the page was not loaded anew", async ({ page }) => {
+    const n = askings(page);
+    await nowNotRead(page);
+    await signIn(page);
+    await page.goto("/account");
+    const retry = part(page).getByTestId("install-unread-retry");
+    await expect(retry).toBeEnabled();
+    await answered(page, n);
+    await page.evaluate(() => void ((window as unknown as { __same?: boolean }).__same = true));
+    // The site is slow this time: its answer is held.
+    const letGo = await nowHeld(page, null);
+    let asked = n.asked;
+    await retry.click();
+    await expect(retry).toBeDisabled();
+    await expect(retry).toHaveText("再试一次");
+    expect(await retry.evaluate((el) => Number(getComputedStyle(el).opacity))).toBeLessThan(1);
+    await expect(part(page).getByTestId("install-unread-say")).toHaveText(SENTENCE);
+    await nothingInstalls(page);
+    expect(n.asked).toBe(++asked);
+    // Still not read: the two are as they were, and the button can be pressed again.
+    letGo();
+    await answered(page, n, asked);
+    await expect(retry).toBeEnabled();
+    expect(await said(part(page))).toBe(`安装到手机${SENTENCE}再试一次`.replace(/\s+/g, ""));
+    await expect(part(page).locator(".bad, [role='alert']")).toHaveCount(0);
+    await expect(saidSentence(page)).toHaveCount(0);
+    for (const [, set] of NOT_READ) {
+      await nowNotRead(page, set);
+      await retry.click();
+      await answered(page, n, ++asked);
+      await expect(retry).toBeEnabled();
+      expect(await said(part(page))).toBe(`安装到手机${SENTENCE}再试一次`.replace(/\s+/g, ""));
+      await expect(part(page).locator(".bad, [role='alert']")).toHaveCount(0);
+      await expect(saidSentence(page)).toHaveCount(0);
+      await nothingInstalls(page);
+    }
+    // Read: the part of the shortcut that was published, at this press.
+    await nowRead(page, { way: "connect" });
+    await retry.click();
+    await expect(part(page).getByTestId("install-connect-add")).toBeVisible();
+    await expect(part(page).getByTestId("install-unread")).toHaveCount(0);
+    expect(n.asked).toBe(++asked);
+    expect(await page.evaluate(() => (window as unknown as { __same?: boolean }).__same)).toBe(true);
+    await shot(page, "account-iphone-unread-retried-read-connect");
+  });
+
+  for (const [name, change, begins] of WAYS) {
+    test(`read after "try again" (${name}): the part in Account is the very part of a visit that read the file at once, and Today, come to after it, has that way's card`, async ({ page }) => {
+      // A visit that reads the file at once: what the part is then.
+      await nowRead(page, change);
+      await signIn(page);
+      await page.goto("/account");
+      await expect(part(page).getByTestId(begins)).toBeVisible();
+      const whole = await part(page).evaluate((el) => el.innerHTML);
+      // A visit that cannot read it, until "try again" does.
+      await nowNotRead(page);
+      await page.goto("/account");
+      await expect(part(page).getByTestId("install-unread-retry")).toBeEnabled();
+      await nothingInstalls(page);
+      await nowRead(page, change);
+      await part(page).getByTestId("install-unread-retry").click();
+      await expect(part(page).getByTestId(begins)).toBeVisible();
+      await expect(part(page).getByTestId("install-unread")).toHaveCount(0);
+      expect(await part(page).evaluate((el) => el.innerHTML)).toBe(whole);
+      // Today, come to by the row at the foot: the card is there with the list, by what was read.
+      await page.locator('.nav a[data-entry="today"]').click();
+      await todayShown(page);
+      await expect(card(page).getByTestId(begins)).toBeVisible();
+      await expect(card(page)).toHaveAttribute("data-step", "install");
+      expect(await card(page).getAttribute("data-published")).toBeNull();
+    });
+  }
+
+  for (const [comes, change] of [["cannot be read", null], ["is the file", {}]] as const) {
+    test(`Account while the site is still being asked: the heading alone, and under it the room of one button, kept empty; no sentence and no greyed button; the answer, which ${comes}, begins where the room was, and its button is as high as the room`, async ({ page }) => {
+      const letGo = await nowHeld(page, change);
+      await signIn(page);
+      await page.goto("/account");
+      const room = part(page).getByTestId("install-reading");
+      await expect(room).toHaveCount(1);
+      expect(await said(part(page))).toBe("安装到手机");
+      await expect(part(page).locator("a, button, summary, details, p")).toHaveCount(0);
+      await nothingInstalls(page);
+      await expect(part(page).getByTestId("install-unread")).toHaveCount(0);
+      const box = (await room.boundingBox())!;
+      expect(box.height).toBe(52);
+      expect(await room.evaluate((el) => (el as HTMLElement).innerText)).toBe("");
+      // It stays so for as long as the answer is on its way.
+      await page.waitForTimeout(500);
+      await expect(room).toHaveCount(1);
+      await expect(part(page).locator("a, button, summary, details, p")).toHaveCount(0);
+      if (!change) await shot(page, "account-iphone-reading");
+      letGo();
+      const first = part(page).getByTestId(change ? "install-main" : "install-unread-say");
+      await expect(first).toBeVisible();
+      await expect(room).toHaveCount(0);
+      const button = part(page).getByTestId(change ? "install-main" : "install-unread-retry");
+      expect((await button.boundingBox())!.height).toBe(52);
+      // What stands first in the part stands where the room began.
+      expect(await top(part(page).locator(":scope > :nth-child(2)"))).toBe(box.y);
+    });
+  }
+
+  test("this phone has it, and what the site published cannot be read: Account says it has it, as ever; inside \"having trouble?\" the sentence and \"try again\" stand where the line that installs again was, small, and the way to tell us stays; read at a press, the fold is the one it always was", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ke.install.saved", "1"));
+    await nowNotRead(page);
+    await signIn(page);
+    await todayShown(page);
+    await expect(card(page)).toHaveCount(0);
+    await page.goto("/account");
+    await expect(part(page).getByTestId("install-ready")).toContainText("这部手机已经装好，不用再装。");
+    const fold = part(page).getByTestId("install-help");
+    await expect(fold.locator("summary")).toHaveText("遇到问题？");
+    await expect(fold).not.toHaveAttribute("open", "");
+    await nothingInstalls(page);
+    await fold.locator("summary").click();
+    await expect(fold.getByTestId("install-unread-say")).toHaveText(SENTENCE);
+    const retry = fold.getByTestId("install-unread-retry");
+    await expect(retry).toHaveText("再试一次");
+    await expect(fold.getByTestId("install-ready-more")).toHaveText(READY_MORE);
+    expect(await said(fold)).toBe(`遇到问题？${SENTENCE}再试一次${READY_MORE}`.replace(/\s+/g, ""));
+    // Small, as the fold's other lines; and nothing in it installs.
+    expect(await fontSize(fold.getByTestId("install-unread-say"))).toBeLessThan(16);
+    expect((await retry.boundingBox())!.height).toBeLessThan(52);
+    await expect(part(page)).not.toContainText(REINSTALL);
+    await nothingInstalls(page);
+    await shot(page, "account-iphone-ready-unread-fold");
+    // Read at a press: the line that installs again is back, in the fold as it always was.
+    await nowRead(page);
+    await retry.click();
+    await expect(part(page).getByTestId("install-unread")).toHaveCount(0);
+    await part(page).getByTestId("install-help").locator("summary").click();
+    await expect(part(page).getByTestId("install-reinstall")).toHaveText(REINSTALL);
+    await expect(part(page).getByTestId("install-ready")).toContainText("这部手机已经装好，不用再装。");
+  });
+
+  test("read once, the site is not asked again whatever becomes of it: it fails from then on, the install button is pressed and the page comes back to the front, and the card is the second step as ever", async ({ page }) => {
+    const n = askings(page);
+    await signIn(page);
+    await expect(card(page).getByTestId("install-main")).toHaveAttribute("data-way", "download");
+    await answered(page, n);
+    const asked = n.asked;
+    await nowNotRead(page);
+    await press(page);
+    await comeBack(page);
+    await expect(card(page)).toHaveAttribute("data-step", "try");
+    await expect(card(page).getByTestId("install-try")).toHaveText(TRY);
+    for (let i = 0; i < 3; i++) await comeBack(page);
+    await expect(card(page)).toHaveAttribute("data-step", "try");
+    await nothingAskedSince(page, n, asked);
+  });
+
+  // An answer that comes after Today's list is on the page (web#429). The card that asks someone to install is not put
+  // in then: it is drawn the next time Today is come to, or the page comes back to the front. With items on the list
+  // it would stand under them and move none; with an empty list it would stand above the sentence of an empty day
+  // and push it down. Someone who pressed the install button is waiting for what comes next: their card is drawn the
+  // moment the answer comes, and comes in as the rows of a list do (user experience, web#429, 2026-12-17).
+  /** Every card put on the page from now on is noted as it is put there: its classes, its place in a row of rows, how it comes in. */
+  const noteCards = (page: Page) =>
+    page.addInitScript(() => {
+      const w = window as unknown as { __cards: unknown[] };
+      w.__cards = [];
+      new MutationObserver((records) => {
+        for (const r of records) {
+          for (const added of r.addedNodes) {
+            if (!(added instanceof HTMLElement)) continue;
+            // The card itself, or what was put on the page with the card inside it.
+            for (const node of added.matches("[data-testid='install-card']") ? [added] : [...added.querySelectorAll<HTMLElement>("[data-testid='install-card']")]) {
+              const s = getComputedStyle(node);
+              w.__cards.push({ enters: node.classList.contains("enters"), i: node.style.getPropertyValue("--i").trim(), animation: s.animationName, lasts: s.animationDuration, step: node.dataset.step, published: node.dataset.published ?? "read" });
+            }
+          }
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
+  const cardsNoted = (page: Page) => page.evaluate(() => (window as unknown as { __cards: unknown[] }).__cards);
+
+  test("the site's answer comes after Today's list is on the page, with items on the list: the card that asks to install is not put in this time, and the first item stays where it is; nothing is asked meanwhile; Today come to again by the row at the foot has the card, under the list", async ({ page }) => {
+    const n = askings(page);
+    const letGo = await nowHeld(page);
+    await signIn(page);
+    await todayShown(page);
+    const at = await settledTop(firstRow(page));
+    await expect(card(page)).toHaveCount(0);
+    letGo();
+    await answered(page, n);
+    await expect(card(page)).toHaveCount(0);
+    await nothingInstalls(page);
+    expect(await top(firstRow(page))).toBe(at);
+    const asked = n.asked;
+    // Gone to another page of the app and back to Today: the card is there, and the first item where it was.
+    await page.locator('.nav a[data-entry="notes"]').click();
+    await expect(page.locator(".page.today")).toHaveCount(0);
+    await page.locator('.nav a[data-entry="today"]').click();
+    await expect(card(page).getByTestId("install-main")).toHaveAttribute("data-way", "download");
+    await expect(firstRow(page)).toBeVisible();
+    expect(await settledTop(firstRow(page))).toBe(at);
+    expect(await top(card(page))).toBeGreaterThan(await top(firstRow(page)));
+    expect(n.asked).toBe(asked);
+  });
+
+  test("the site's answer comes after Today's list is on the page, with items on the list: back at the front, the card that was held back is there, under the list, and the first item has not moved", async ({ page }) => {
+    const n = askings(page);
+    const letGo = await nowHeld(page);
+    await signIn(page);
+    await todayShown(page);
+    const at = await settledTop(firstRow(page));
+    letGo();
+    await answered(page, n);
+    await expect(card(page)).toHaveCount(0);
+    expect(await top(firstRow(page))).toBe(at);
+    const asked = n.asked;
+    await comeBack(page);
+    await expect(card(page).getByTestId("install-main")).toHaveAttribute("data-way", "download");
+    expect(await settledTop(firstRow(page))).toBe(at);
+    expect(await top(card(page))).toBeGreaterThan(await top(firstRow(page)));
+    // The file was read: the coming back asked nothing.
+    expect(n.asked).toBe(asked);
+  });
+
+  test("the site's answer comes after an empty Today is on the page: the card that asks to install is not put in above the sentence of an empty day, which stays where it is; back at the front the card is there, above it", async ({ page, request }) => {
+    const n = askings(page);
+    await signIn(page);
+    await todayShown(page);
+    await emptyTodayList(page, request);
+    const letGo = await nowHeld(page);
+    await page.reload();
+    const empty = page.locator(".page.today [data-testid='today-empty']");
+    await expect(empty).toBeVisible();
+    const at = await settledTop(empty);
+    await expect(card(page)).toHaveCount(0);
+    letGo();
+    await answered(page, n);
+    await expect(card(page)).toHaveCount(0);
+    expect(await top(empty)).toBe(at);
+    await comeBack(page);
+    await expect(card(page).getByTestId("install-main")).toHaveAttribute("data-way", "download");
+    expect(await top(card(page))).toBeLessThan(await top(empty));
+  });
+
+  for (const motion of ["with motion", "with less motion asked for"] as const) {
+    test(`the site's answer comes after Today's list is on the page, to someone who pressed the install button (${motion}): their card is drawn the moment the answer comes, ${motion === "with motion" ? "and comes in as a list's rows do, by the motion tokens" : "and is simply there: nothing moves"}; the mark of coming in is taken off when it is over`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: motion === "with motion" ? "no-preference" : "reduce" });
+      const n = askings(page);
+      await noteCards(page);
+      await page.addInitScript(() => localStorage.setItem("ke.install.pressed", new Date().toISOString()));
+      const letGo = await nowHeld(page);
+      await signIn(page);
+      await todayShown(page);
+      await expect(firstRow(page)).toBeVisible();
+      await expect(card(page)).toHaveCount(0);
+      letGo();
+      await answered(page, n);
+      // The second step, as for anyone who pressed and is back; marked as coming in, first in its row.
+      await expect(card(page)).toHaveAttribute("data-step", "try");
+      expect(await cardsNoted(page)).toEqual([
+        { enters: true, i: "0", animation: motion === "with motion" ? "ke-enter" : "none", lasts: motion === "with motion" ? "0.26s" : "0s", step: "try", published: "read" },
+      ]);
+      await expect(card(page)).not.toHaveClass(/enters/);
+      expect(await card(page).evaluate((el) => (el as HTMLElement).style.getPropertyValue("--i"))).toBe("");
+    });
+  }
+
+  test("the site's answer comes late and cannot be read, to someone who pressed the install button: the card with its heading, what to do next and the way to put it away is drawn then, and comes in the same way", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const n = askings(page);
+    await noteCards(page);
+    await page.addInitScript(() => localStorage.setItem("ke.install.pressed", new Date().toISOString()));
+    const letGo = await nowHeld(page, null);
+    await signIn(page);
+    await todayShown(page);
+    await expect(firstRow(page)).toBeVisible();
+    await expect(card(page)).toHaveCount(0);
+    letGo();
+    await answered(page, n);
+    await expect(card(page).getByTestId("install-next")).toHaveText(NEXT);
+    expect(await cardsNoted(page)).toEqual([{ enters: true, i: "0", animation: "ke-enter", lasts: "0.26s", step: "install", published: "unread" }]);
+    await nothingInstalls(page);
+  });
+
+  test("the site's answer is there before Today's list, to someone who pressed the install button: the card is there with the list, and is not marked as coming in", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await noteCards(page);
+    await page.addInitScript(() => localStorage.setItem("ke.install.pressed", new Date().toISOString()));
+    await signIn(page);
+    await todayShown(page);
+    await expect(card(page)).toHaveAttribute("data-step", "try");
+    // The card of the first step may be drawn with the list and give way to the second once the page has looked for
+    // what came in, as it always did: whichever was put on the page, none comes in.
+    const noted = (await cardsNoted(page)) as { step: string }[];
+    expect(noted.at(-1)?.step).toBe("try");
+    for (const c of noted) expect(c).toMatchObject({ enters: false, i: "", animation: "none", lasts: "0s", published: "read" });
+  });
+
+  test("in English: the sentence and \"Try again\" in Account, and the card of someone who pressed the install button and is back while the file cannot be read; \"Not now\" puts it away", async ({ page, request }) => {
+    await reset(request, { account_lang: "en" });
+    await signIn(page);
+    await press(page);
+    await nowNotRead(page);
+    await page.reload();
+    await todayShown(page);
+    const c = card(page);
+    await expect(c).toHaveAttribute("data-published", "unread");
+    expect(await said(c)).toBe("Once it’s installed, save your first oneIn any app, open the share menu and choose “存入 KeepEssence”. Once it’s saved, this page will tell you.Not now".replace(/\s+/g, ""));
+    await nothingInstalls(page);
+    await shot(page, "today-iphone-pressed-unread-en");
+    await page.goto("/account");
+    await expect(part(page).getByTestId("install-unread-say")).toHaveText(SENTENCE_EN);
+    await expect(part(page).getByTestId("install-unread-retry")).toHaveText("Try again");
+    expect(await said(part(page))).toBe(`Install on your phone${SENTENCE_EN}Try again`.replace(/\s+/g, ""));
+    await nothingInstalls(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await shot(page, "account-iphone-unread-en");
+    // The card is put away by its one control, as any card is.
+    await page.goto("/");
+    await card(page).getByTestId("install-close").click();
+    await expect(card(page)).toHaveCount(0);
+  });
+
+  // Pictures of web#429 for user experience, taken only when a directory is named (SHOTS): the iPhone's screen
+  // (390×844), both languages, light and dark. The numbers are the order of user experience's list.
+  test.describe("pictures of what is drawn where what the site published cannot be read", () => {
+    test.skip(!process.env.SHOTS, "only when a directory for pictures is named");
+    test.use({ viewport: { width: 390, height: 844 } });
+    for (const lang of ["zh", "en"] as const) {
+      for (const scheme of ["light", "dark"] as const) {
+        test(`${lang}, ${scheme}`, async ({ page, request }) => {
+          test.setTimeout(120000);
+          const pic = async (name: string, el?: Locator) => {
+            if (el) await el.evaluate((e) => e.scrollIntoView({ block: "center" }));
+            await page.screenshot({ path: `${process.env.SHOTS}/429-${name}-390x844-${lang}-${scheme}.png` });
+          };
+          if (lang === "en") await reset(request, { account_lang: "en" });
+          await page.emulateMedia({ colorScheme: scheme });
+          await page.clock.install();
+          await signIn(page);
+          await todayShown(page);
+          // To compare with: a file that was read and names "connect". The part in Account, and the card on Today.
+          await nowRead(page, { way: "connect" });
+          await page.goto("/account");
+          await expect(part(page).getByTestId("install-connect-add")).toBeVisible();
+          await pic("6-account-read-connect", part(page));
+          await page.goto("/");
+          await expect(card(page).getByTestId("install-connect-add")).toBeVisible();
+          await pic("6-today-read-connect", card(page));
+          // Account, not read.
+          await nowNotRead(page);
+          await page.goto("/account");
+          const retry = part(page).getByTestId("install-unread-retry");
+          await expect(retry).toBeEnabled();
+          await pic("1-account-unread", part(page));
+          // "Try again" while the site is asked: greyed, the same word.
+          const answer = await nowHeld(page, { way: "web" });
+          await retry.click();
+          await expect(retry).toBeDisabled();
+          await pic("3-account-try-again-asking", part(page));
+          // And read: the part of what the site publishes today, the shortcut that saves through the web page.
+          answer();
+          await expect(part(page).getByTestId("install-main")).toBeVisible();
+          await pic("3-account-try-again-read-web", part(page));
+          // Account while the site is still being asked.
+          const letGo = await nowHeld(page, null);
+          await page.goto("/account");
+          await expect(part(page).getByTestId("install-reading")).toHaveCount(1);
+          await pic("2-account-reading", part(page));
+          letGo();
+          await expect(part(page).getByTestId("install-unread-retry")).toBeEnabled();
+          // Today, not read: no card. The top of the page, and the end of the list, where the card stands when there is one.
+          await nowNotRead(page);
+          await page.goto("/");
+          await todayShown(page);
+          await expect(firstRow(page)).toBeVisible();
+          await allAnswered(page);
+          await expect(card(page)).toHaveCount(0);
+          await pic("4-today-unread-no-card");
+          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          await pic("4-today-unread-no-card-end-of-the-list");
+          // The install button was pressed, and the page is loaded anew while the file cannot be read.
+          await nowRead(page);
+          await page.reload();
+          await press(page);
+          await nowNotRead(page);
+          await page.reload();
+          await expect(card(page)).toHaveAttribute("data-published", "unread");
+          await pic("5-today-pressed-unread", card(page));
+          await page.clock.runFor(70000);
+          await expect(card(page).getByTestId("install-late")).toBeVisible();
+          await pic("5-today-pressed-unread-after-a-minute", card(page));
+        });
+      }
+    }
+  });
 
   for (const how of ["comes back to the front", "is loaded anew"] as const) {
     test(`what the site published was read and names a way the page does not know, the install button was pressed and the page ${how}: the second step is there, as for a file that names no way`, async ({ page }) => {
@@ -1307,6 +1896,27 @@ test.describe("on an iPhone that was told nothing", () => {
     await expect(page.locator("body")).not.toContainText("install-entry");
     await fits(page);
     await shot(page, "account-iphone-told-nothing");
+  });
+
+  test("what the site published cannot be read: Today has no card and the site is still not asked there; Account has the sentence and \"try again\" in the button's place, and nothing that installs; read at a press, the part is the standing part it always was", async ({ page }) => {
+    const n = askings(page);
+    await nowNotRead(page);
+    await signIn(page);
+    await noCard(page);
+    expect(n.asked).toBe(0);
+    await page.goto("/account");
+    await expect(section(page).getByTestId("install-unread-say")).toHaveText(SENTENCE);
+    await expect(section(page).getByTestId("install-unread-retry")).toHaveText("再试一次");
+    expect(await said(section(page))).toBe(`安装到手机${SENTENCE}再试一次`.replace(/\s+/g, ""));
+    await nothingInstalls(page);
+    await fits(page);
+    await nowRead(page);
+    await section(page).getByTestId("install-unread-retry").click();
+    await standingPart(page);
+    expect(await said(section(page))).toBe(`安装到手机${PITCH}安装到 iPhone${HAVE_IT}${ASKS}装不上？`.replace(/\s+/g, ""));
+    // Today, come to after it, has no card: this device was told nothing.
+    await page.locator('.nav a[data-entry="today"]').click();
+    await noCard(page);
   });
 
   test("the part's button was pressed once: the fold opens on where the downloaded file is, and nothing in view sends someone who has it to download once more", async ({ page }) => {
@@ -1850,4 +2460,28 @@ test.describe("on a computer", () => {
     expect((await part.boundingBox())!.y).toBeLessThan((await page.locator(".cols [data-part='session']").boundingBox())!.y);
     await shot(page, "account-desktop");
   });
+
+  for (const lang of ["zh", "en"] as const) {
+    test(`what the site published cannot be read, on a computer (${lang}): the site is not asked, Today has no card, and Account says what it always said`, async ({ page, request, baseURL }) => {
+      const n = askings(page);
+      await nowNotRead(page);
+      if (lang === "en") await reset(request, { account_lang: "en" });
+      await signIn(page);
+      await todayShown(page);
+      await expect(card(page)).toHaveCount(0);
+      await page.goto("/account");
+      const part = page.getByTestId("install-section");
+      await expect(part.getByTestId("install-desktop")).toHaveText(lang === "zh" ? `用手机打开 ${new URL(baseURL!).host} 安装。` : `Open ${new URL(baseURL!).host} on your phone to install.`);
+      expect(await said(part)).toBe((lang === "zh" ? `安装到手机用手机打开 ${new URL(baseURL!).host} 安装。` : `Install on your phone Open ${new URL(baseURL!).host} on your phone to install.`).replace(/\s+/g, ""));
+      for (const id of ["install-unread", "install-reading", "install-main"]) await expect(page.getByTestId(id)).toHaveCount(0);
+      await nothingInstalls(page);
+      expect(n.asked).toBe(0);
+      if (!process.env.SHOTS) return;
+      for (const scheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await part.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        await page.screenshot({ path: `${process.env.SHOTS}/429-account-computer-unread-1280x860-${lang}-${scheme}.png` });
+      }
+    });
+  }
 });

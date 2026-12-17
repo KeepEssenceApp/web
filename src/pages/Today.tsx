@@ -410,8 +410,9 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
         </section>
       )}
       {/* On a phone: the way to put saving into its Share menu, until it is closed or done. Above the sentences of an
-          empty list, as before; below a list that has anything in it. */}
-      <InstallCard />
+          empty list, as before; below a list that has anything in it. It is told whether the list has been read: the
+          card that asks to install is not put in after that (web#429). */}
+      <InstallCard listed={!!items.data} />
       {!items.data ? (
         <Loading error={items.error} />
       ) : (

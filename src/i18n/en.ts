@@ -767,6 +767,8 @@ export const en: Record<keyof typeof zh, string> = {
   "install.trial_away": "OK, noted. From now on, wherever you find something worth keeping, just share it.",
   "install.trial_delete_failed": "It isn’t deleted yet. Try again.",
   "install.trial_retry": "Try again",
+  "install.unread": "Installing isn’t available right now. It’s nothing you did. Tap “Try again” in a moment.",
+  "install.unread_retry": "Try again",
   "install.allowed_late": "It’s allowed now. Go back to the app you were in and tap Share again.",
   "install.first_asks": "After it’s installed, the first time you save something, your iPhone will ask you a few times. If there’s “Always Allow”, tap it. If not, tap “Allow” or “OK”.",
   "install.first_asks_web": "Each time you save, it opens the KeepEssence web page and saves there. If it asks you to log in, do that once.",
