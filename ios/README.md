@@ -1,11 +1,13 @@
 # iPhone 快捷指令（internal-qa#132）
 
-## 现在放出的：走网页存的那一条（r7.8，`web-save`）
+**现在放出的是 r8.5**（`ios/build_public.py`，见下面「现在放出的」一节）。这一节讲的是它之前放出的那一条，留作记录。
 
-`public/ios/存入 KeepEssence.shortcut` 从 r7.8 起是 `ios/build_web.py` 造的。它把分享表或屏幕上交来的东西放进
+## 上一版放出的：走网页存的那一条（r7.8，`web-save`）
+
+r7.8 那一版的 `public/ios/存入 KeepEssence.shortcut` 是 `ios/build_web.py` 造的。它把分享表或屏幕上交来的东西放进
 `https://keepessence.app/save#u=<网址>&t=<标题>&x=<文字>&s=sc`，打开这一页，由网页用浏览器里登着的账户存入。
-`public/ios` 里只有这一份，没有调试版；`latest.json` 里用 `"way": "web"` 说明这一点（安装入口读它）。
-原地存的那一条（`ios/build_public.py`）放出过几窗，每一回都退回了这一份：r8.2、r8.3、r8.4，见下面各节。
+那时 `public/ios` 里只有这一份，没有调试版；`latest.json` 里用 `"way": "web"` 说明这一点（安装入口读它）。
+r8.5 起 `public/ios` 里不再是它（中间 r8.3 放出过一窗、r8.4 放出过三窗，都退回了，见下面），`latest.json` 也不再由这个脚本写；`/save` 那一页还在，装着这一版的人照样能存。
 
 | | |
 | --- | --- |
@@ -21,8 +23,8 @@
 ```sh
 python3.11 ios/build_web.py --self-test                               # 各种输入拼出什么地址；自查挡不挡得住
 python3.11 ios/build_web.py --sign public/ios                         # 构建、自查、签名（macOS，`shortcuts sign --mode anyone`）
-python3.11 ios/build_web.py --latest public/ios/latest.json           # 签完以后重写 latest.json
-python3.11 ios/build_web.py --latest --check public/ios/latest.json   # 只核对
+python3.11 ios/build_web.py --latest public/ios/latest.json           # r7.8 放出时用的；现在 latest.json 由 build_public.py 写
+python3.11 ios/build_web.py --latest --check public/ios/latest.json   # 同上：对着现在的 public/ios 跑会说对不上
 python3.11 ios/build_web.py --sign /tmp/ke-test --origin http://127.0.0.1:8771   # 测试件
 ```
 
@@ -45,11 +47,11 @@ python3.11 ios/build_web.py --sign /tmp/ke-test --origin http://127.0.0.1:8771  
 下面是先前那条指令（r5–r7.5，`ios/build.py`，自己当一台设备存入）的说明，留作记录；它不再放在 `public/ios` 里，
 `ios/build.py --latest` 也不再用来写 `latest.json`。
 
-## 候选件，现在没有放出：存入码放在 iCloud 云盘的一个小文件里，一台设备一个（r8.5，`in-place`，internal-qa#196）
+## 现在放出的：存入码放在 iCloud 云盘的一个小文件里，一台设备一个（r8.5，`in-place`，internal-qa#196）
 
-`ios/build_public.py` 现在造的是这一份：存完不开网页，只在屏幕顶上说一句（接上的那一趟说在一个框里，见「r8.4 和 r8.3 差在哪」）。
-**没有放出**：`public/ios` 里是 r7.8，这个脚本不写 `latest.json`。上一份 r8.4 放出的那三窗（见「r8.4 放出过三窗、又退回」），`latest.json` 由这个脚本写（`--latest`），里面用 `"way": "connect"` 说明「件自己从剪贴板收存入码」
-（安装入口读它：按「添加快捷指令」时把存入码放进剪贴板），`seq` 804；`notes` 的两句是用户体验给 r8.3 定的（c7692350033），r8.4 照用：说的是对装着 r7.8 的人来说新在哪（没有哪一页画它们，哪天要画，先叫用户体验看那一屏）；`RELEASED` 是放出那一天。
+`public/ios/存入 KeepEssence.shortcut` 从 r8.5 起是 `ios/build_public.py` 造的，换掉了上面那一条：存完不开网页，只在屏幕顶上说一句（接上的那一趟说在一个框里，见「r8.4 和 r8.3 差在哪」）。
+`public/ios` 里只有这一份；`latest.json` 由这个脚本写（`--latest`），里面用 `"way": "connect"` 说明「件自己从剪贴板收存入码」
+（安装入口读它：按「添加快捷指令」时把存入码放进剪贴板）。`seq` 805。`notes` 每种语言一行：前面几句是用户体验定的（r8.3 的 c7692350033，中间半句是 r8.4 时换的说法，web#402 c7770972622：不说手势，27.0 上点一下卡片是打开不是运行；怎么点只写在安装页上），说的是对装着 r7.8 的人来说新在哪；**最后一句说 r8.5 改了什么，是草稿，用户体验还没看过**（现在没有哪一页画它们，哪天要画，先叫用户体验看那一屏）。改 `NOTES` 或 `RELEASED` 以后跑 `--latest` 重写 `latest.json`，不用重签；`RELEASED` 是放出那一天。
 放出这一份的改动是测试窗的开关，合并和切换归 KE v2 cto（internal-qa#196 c7767817641）：过不了就照下面「放出过一窗、又退回」那样整张退。版本名 `r8.4`、`r8.5` 是 cto 定的（c7767817641、c7798376750）；`way` 的词 `connect`、文件名的写法照 r8.3 的（cto，c7691041691）；件里的三句是用户体验的定稿
 （c7691112777），测试窗的图到了它只改系统自己的框和按钮叫什么。改件里的字要重签。
 
@@ -78,6 +80,9 @@ python3.11 ios/build_public.py --self-test           # 新旧逐例对照（CI �
 python3.11 ios/build_public.py <目录>                # 没签名的件，可以读：里面没有凭据
 python3.11 ios/build_public.py --sign <目录>         # 经 Apple 签（macOS，`shortcuts sign --mode anyone`），和 r7.8 同一种签法
 python3.11 ios/build_public.py --read <没签名的件>   # 读这份文件本身：导入问题有几个、第一格空不空、读写哪个文件（名字怎么来的）、怎么读剪贴板、往剪贴板放什么、有没有像凭据的字；是不是这个脚本造的这一份
+python3.11 ios/build_public.py --sign public/ios                         # 放出用的那一份
+python3.11 ios/build_public.py --latest public/ios/latest.json           # 签完以后重写 latest.json
+python3.11 ios/build_public.py --latest --check public/ios/latest.json   # 只核对（CI 里跑）
 ```
 
 - **新旧怎么对照**：`ios/in-place-r8.0.template.shortcut` 就是 `59b5d4f3` 的构建器带占位符造出来的那份旧件（51,604 字节，sha256
@@ -286,7 +291,7 @@ r8.4、r8.5 从分享菜单存一条链接的那一路，在真机上一次都�
 ## 放出过、当天收回的：在哪儿按就在哪儿存，人人同一份（r8.2，`in-place`，internal-qa#196）
 
 r8.2 是 `ios/build_public.py` 在 web `2cb46dc` 时造的件（`git show 2cb46dc:ios/build_public.py`；这个脚本现在造的是上一节的 r8.5）：
-存完不开网页，只在屏幕顶上说一句。**它没有再放出**：`public/ios` 里现在是 r7.8。这一节往下说的都是 r8.2。
+存完不开网页，只在屏幕顶上说一句。**它没有再放出**：`public/ios` 里现在是上一节的 r8.5。这一节往下说的都是 r8.2。
 
 - **放出过**：web#302（合并提交 `289d9ee`，v1.50.0、v1.51.0 两个版本里带着它）把 `public/ios` 换成 r8.2／`seq` 802／`"way": "paste"`。
   2026-12-14 线上为真机验收开过几窗（最后两窗 15:52–16:03、16:14–16:24，AEDT），每一窗都由 KE v2 cto 退回 v1.49.4。
@@ -298,7 +303,7 @@ r8.2 是 `ios/build_public.py` 在 web `2cb46dc` 时造的件（`git show 2cb46d
   的代码（`src/install-entry.ts` 等）没有动：`latest.json` 说 `web`，它就走 r7.8 的那一套。
 - **留着的**：那一版的构建器在提交 `2cb46dc` 里；放出过的那一份签好的件在 `ios/in-place-r8.2.signed.shortcut`（52,960 字节，sha256
   `38d122a95e17e4663b53e39a702227b895ef24111f62de3248b3c89a808de740`，和当时 `public/ios` 里的逐字节相同）。它不在 `public/` 下面，不随网页发出去。
-- **再放出一条原地存的**：不能再带导入问题（见 `docs/pitfalls.md`），所以有了上一节的 r8.3，再是 r8.4、r8.5。写 `latest.json` 的那一半，放出它们时是照提交 `e633e52` 搬回来的。
+- **再放出一条原地存的**：不能再带导入问题（见 `docs/pitfalls.md`），所以有了上一节的 r8.3，再是 r8.4、r8.5。写 `latest.json` 的那一半是照提交 `e633e52` 搬回来的。
 
 r8.2 是 web `59b5d4f3` 那份个人件（r8.0）**整件**：看什么、存什么、发哪四个请求、最后那一条通知和每一句话，一个动作一个动作照搬。
 只有三处不是旧件的：
@@ -475,7 +480,7 @@ r7.5 起这些文件改放在手机上的「我的 iPhone › KeepEssence」，r
 
 `public/ios/latest.json` 上线后在 `https://keepessence.app/ios/latest.json`。安装页读它，r8 起指令自己的更新检查也读它。
 
-从 r7.8 起它由 `ios/build_web.py --latest` 写（见最上面一节）：只有 `release`，没有 `debug`，`notes` 前面多一项 `"way": "web"`。原地存的那一条放出的那几窗由 `ios/build_public.py --latest` 写：那一项 r8.2 是 `"way": "paste"`，r8.3、r8.4 是 `"way": "connect"`。下面的表和命令是 r7.5 那一对的写法。
+从 r8.5 起它由 `ios/build_public.py --latest` 写（见「现在放出的」一节；r8.3、r8.4 放出的那几窗也是）：只有 `release`，没有 `debug`，`notes` 前面一项是 `"way": "connect"`。r7.8 那一版由 `ios/build_web.py --latest` 写，那一项是 `"way": "web"`；r8.2 放出的那几个钟头是 `"way": "paste"`。下面的表和命令是 r7.5 那一对的写法。
 
 | 字段 | 含义 |
 | --- | --- |

@@ -1,20 +1,20 @@
 {
   "schema": 1,
-  "revision": "r7.8",
-  "seq": 708,
-  "released": "2026-12-06",
+  "revision": "r8.5",
+  "seq": 805,
+  "released": "2026-12-18",
   "release": {
     "path": "/ios/存入 KeepEssence.shortcut",
-    "bytes": 23182,
-    "sha256": "74b61ab5bf0c6ba433b8401663200e5fe0d670a37804f7231a5e5b74c49adef3"
+    "bytes": 58887,
+    "sha256": "bdb73845e43b6530d47fbd11742f9ed574b12fcc699172d53018dfbf39058cf7"
   },
-  "way": "web",
+  "way": "connect",
   "notes": {
     "zh": [
-      "每次存完，都会打开一页告诉你存上了没有。"
+      "存完不再打开网页，你在哪儿存就留在哪儿。添加好以后，还要在「快捷指令」里把它接上你的账户，这部手机只接这一次。在 Safari 的分享菜单里拷贝的链接，也存成链接。"
     ],
     "en": [
-      "After each save, a page opens to tell you whether it was saved."
+      "Saving no longer opens a web page; you stay where you are. Once it’s added, you connect it to your account in the Shortcuts app. You do this once on this iPhone. A link you copy from Safari’s share menu is saved as a link too."
     ]
   }
 }
