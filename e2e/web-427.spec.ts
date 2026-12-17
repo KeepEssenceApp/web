@@ -38,6 +38,18 @@ const look = (page: Page, selector: string) =>
     return { height: r.height, background: c.backgroundColor, image: c.backgroundImage, border: c.borderTopColor, borderWidth: c.borderTopWidth, radius: c.borderTopLeftRadius, colour: c.color, outline: c.outlineColor, outlineWidth: c.outlineWidth, appearance: c.appearance, paddingLeft: c.paddingLeft, paddingRight: c.paddingRight, fontSize: c.fontSize, fontWeight: c.fontWeight };
   });
 
+// A size measured on the page is compared within 0.01 px, not for equality and not after rounding (web#470). What
+// the browser gives back for a box is a float: a card on its way in (`.enters` moves it by `translate`) is
+// 118.00001525878906 px high, 118 and one part in 2^16, and 118 once it has come; neither is a change of size. The
+// smallest step a box's size can really take is 1/64 px (0.015625, the unit Chromium lays out in), so 0.01 is under
+// any real change and some 600 times what was seen: a card one layout unit higher is still red, and so is one 1 px
+// higher. A wider allowance (0.5 px) would pass a card of 118.4.
+const SUB = 0.01;
+const near = (got: number, want: number, what: string) => {
+  expect(got, `${what}: within ${SUB} px of ${want}`).toBeGreaterThanOrEqual(want - SUB);
+  expect(got, `${what}: within ${SUB} px of ${want}`).toBeLessThanOrEqual(want + SUB);
+};
+
 test("the paper, a card and a card's line; the stronger line is as it was", async ({ page }) => {
   await signIn(page);
   expect(await token(page, "--ke-bg")).toBe("rgb(244, 241, 238)");
@@ -48,7 +60,7 @@ test("the paper, a card and a card's line; the stronger line is as it was", asyn
   expect(card.background).toBe("rgb(255, 255, 255)");
   expect(card.border).toBe("rgb(233, 229, 225)");
   // Nothing of a card's size is changed.
-  expect(card.height).toBe(118);
+  near(card.height, 118, "a card of Today's height");
 });
 
 // A card that is not one of Today's takes its ground and its line from `.card` itself (web#468): a daily digest's
@@ -76,7 +88,7 @@ test("the card open beside the list has the frame's colour and the faint fill; t
   expect(open.outlineWidth).toBe("2px");
   expect(open.outline).toBe("rgb(96, 91, 89)");
   expect(open.image).toContain("rgba(37, 35, 33, 0.08)");
-  expect(open.height).toBe(118);
+  near(open.height, 118, "the open card's height");
   const other = await look(page, 'a.tcard:not([aria-current="true"])');
   expect(other.image).toBe("none");
 });
@@ -129,8 +141,14 @@ test("a select is drawn by the app: no system look, 40 high (44 under a finger),
       }),
     );
     expect(all.length, path).toBeGreaterThan(0);
-    for (const s of all) {
-      expect(s, path).toEqual({ appearance: "none", height: high, radius: "14px", border: "rgb(233, 229, 225)", background: "rgb(255, 255, 255)", left: "14px", right: "36px", wrapped: "select", arrow: { hidden: "true", name: "down", size: 16, fromRight: 12, fromTop: (high - 16) / 2, pressed: "none" } });
+    for (const { height, arrow, ...s } of all) {
+      expect(s, path).toEqual({ appearance: "none", radius: "14px", border: "rgb(233, 229, 225)", background: "rgb(255, 255, 255)", left: "14px", right: "36px", wrapped: "select" });
+      near(height, high, `${path}: a select's height`);
+      const { size, fromRight, fromTop, ...drawn } = arrow!;
+      expect(drawn, path).toEqual({ hidden: "true", name: "down", pressed: "none" });
+      near(size, 16, `${path}: the arrow's width`);
+      near(fromRight, 12, `${path}: the arrow from the select's right edge`);
+      near(fromTop, (high - 16) / 2, `${path}: the arrow from the select's top`);
     }
   }
 });
@@ -163,11 +181,17 @@ test("the pictures beside words: 16 px, 8 before the words, not read out, the wo
       const words = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
       range.selectNode(words[0]);
       const a = svg.getBoundingClientRect();
-      return { name: svg.getAttribute("data-icon"), hidden: svg.getAttribute("aria-hidden"), size: a.width, gap: Math.round((range.getBoundingClientRect().left - a.right) * 100) / 100, words: el.textContent };
+      return { name: svg.getAttribute("data-icon"), hidden: svg.getAttribute("aria-hidden"), size: a.width, gap: range.getBoundingClientRect().left - a.right, words: el.textContent };
     });
-  expect(await beside(".btn.quiet.danger")).toEqual({ name: "trash", hidden: "true", size: 16, gap: 8, words: "删除" });
-  expect(await beside('[data-testid="chat-open"]')).toEqual({ name: "chat", hidden: "true", size: 16, gap: 8, words: "聊聊这一条" });
-  if (wide(page)) expect(await beside('[data-testid="open-page"]')).toEqual({ name: "out", hidden: "true", size: 16, gap: 8, words: "打开原网页" });
+  const picture = async (selector: string, name: string, words: string) => {
+    const { size, gap, ...rest } = (await beside(selector))!;
+    expect(rest).toEqual({ name, hidden: "true", words });
+    near(size, 16, `${name}: the picture's width`);
+    near(gap, 8, `${name}: from the picture to the words`);
+  };
+  await picture(".btn.quiet.danger", "trash", "删除");
+  await picture('[data-testid="chat-open"]', "chat", "聊聊这一条");
+  if (wide(page)) await picture('[data-testid="open-page"]', "out", "打开原网页");
   // Read out, each is its words alone.
   await expect(page.getByRole("button", { name: "删除", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "聊聊这一条", exact: true })).toBeVisible();
