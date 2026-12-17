@@ -1158,10 +1158,11 @@ def describe(workflow):
 # --------------------------------------------------------------------------------------------- self-test
 # The action list is run here one action at a time, with a phone and a core that exist only in this
 # script (the old builder's, as they were, and a folder of files beside them). It is not an iPhone:
-# iPhone's own boxes, what the system hands over, how a picture is written, and above all what iPhone does
-# with a file in iCloud Drive (whether it is read where the person is, what is on the screen when there
-# is no iCloud Drive) are settled on a phone. What is checked here is the piece's own logic, and that it
-# is the old piece's.
+# iPhone's own boxes, what the system hands over, how a picture is written, what "Get Clipboard" gives for
+# something that was copied and is not a text (Clipboard: the stand-in is told, and is run each way), and
+# above all what iPhone does with a file in iCloud Drive (whether it is read where the person is, what is
+# on the screen when there is no iCloud Drive) are settled on a phone. What is checked here is the piece's
+# own logic, and that it is the old piece's.
 def _python(pattern):
     return pattern.replace(r"\z", r"\Z")
 
@@ -1211,11 +1212,47 @@ class Core:
         raise AssertionError(f"a request this piece should not make: {method} {url}")
 
 
+class Clipboard:
+    """A stand-in for the clipboard as a phone holds it: the things that were copied, one or several, in the
+    order they were copied in, and each of them in one kind or in several at once. A thing is written here
+    as what it can be read as:
+        "text"   plain text;
+        "rich"   rich text: read as text, it is its characters;
+        "url"    an address;
+        "image"  a picture;
+        "file"   a file, by its name.
+    Copied from Safari's address bar, an address is one thing of two kinds, "url" and the same characters as
+    "text". (A clipboard that is written as one text, as the old self-test's cases write theirs, is one thing
+    that is plain text; an empty one is nothing copied.)
+
+    As a text the clipboard is what each thing reads as, a line each, as a Text action writes a list. (What
+    Replace Text does with a list that it is handed as it is was not measured: one text here as well.) A
+    thing reads as its plain text, or as the characters of its rich text; a picture and a file read as
+    nothing.
+
+    What a thing reads as that has an address and no text is NOT known: nobody has read on a phone what
+    "Get Clipboard" gives for it where a text is wanted (internal-qa#196 c7797348408; window eight, where a
+    link that was copied in Safari's share sheet took the screen, is why it is asked). So the stand-in is
+    told, and the cases are run each way:
+        handed   True: where an action is handed the clipboard as it is (the Replace Text that takes the
+                 blanks off its two ends), such a thing reads as its address. False: as nothing."""
+
+    def __init__(self, *things, handed=True):
+        self.things, self.handed = things, handed
+
+    def text(self):
+        """The clipboard as a text; None when nothing on it reads as text."""
+        lines = [thing.get("text", thing.get("rich", thing.get("url"))) for thing in self.things
+                 if "text" in thing or "rich" in thing or ("url" in thing and self.handed)]
+        return "\n".join(lines) if lines else None
+
+
 def run(workflow, core, handed="", clipboard="", screen=None, phone=None):
     """Run the piece once. Returns what the run said (in the notification, or in the alert: what was said in
     the alert is counted on the phone as well, `alerts`), what was touched on the way (the clipboard,
     the screen), and whether what was handed over was read (an If that asks whether anything was handed
-    over does not read it). `phone`: the device's name and the files the piece may read and write (Phone);
+    over does not read it). `clipboard`: one text, or the things that were copied and how the phone reads
+    them (Clipboard). `phone`: the device's name and the files the piece may read and write (Phone);
     what it did with them, and what it put on the clipboard, is counted there, and a run that the system
     ended at a file action returns what was done until then."""
     actions = workflow["WFWorkflowActions"]
@@ -1246,6 +1283,8 @@ def run(workflow, core, handed="", clipboard="", screen=None, phone=None):
             piece = get(ref)
             if isinstance(piece, Picture):
                 raise AssertionError("a picture is written into a text")
+            if isinstance(piece, Clipboard):
+                piece = piece.text()
             out += (piece or "") + part
         return out
 
@@ -1307,7 +1346,8 @@ def run(workflow, core, handed="", clipboard="", screen=None, phone=None):
             outputs[uid] = re.sub(_python(p["WFReplaceTextFind"]), replacement, value(p["WFInput"]))
         elif kind == "getclipboard":
             touched.append("clipboard")
-            outputs[uid] = clipboard or None
+            # Nothing copied: the action gives nothing. Things copied: the things, whatever they read as.
+            outputs[uid] = (clipboard if clipboard.things else None) if isinstance(clipboard, Clipboard) else clipboard or None
         elif kind == "takescreenshot":
             touched.append("screen")
             outputs[uid] = screen
@@ -2188,6 +2228,76 @@ def self_test():
         ("offered for nothing", lambda w: w.__setitem__("WFWorkflowTypes", [])),
     ]:
         line(bool(differences(template, spoiled(change))), "found, as not the old piece: " + label)
+
+    # ---- 8. The clipboard as a phone holds it: several things, each of one kind or of several (Clipboard).
+    # The cases of 2 say the clipboard as one text, which is one thing of one kind; none of them is an
+    # address that is not a text, a picture or a file. Each case here is run through the old piece and this
+    # one, as there, on a phone that reads an address that has no text beside it as its text, and on a phone
+    # that reads it as nothing. Which of the two an iPhone is, nobody has read. The second is what window
+    # eight of internal-qa#196 looked like (12 Pro, iOS 27.0: a link copied in Safari's share sheet, then the
+    # piece run in the Shortcuts app; it took the screen, c7796649168), and the first case is that one.
+    visited, headline = "https://example.com/?keqa196w8=20261217-1659-first", "Example Domain"
+    photo = Picture(b"\x89PNG a picture that was copied")
+
+    def the_link(url):
+        return "the link", SAVED["copied-link"], ["clipboard"], [{"kind": "link", "url": url}]
+
+    def the_text(words):
+        return "the text", SAVED["copied-text"], ["clipboard"], [{"kind": "text", "text": words}]
+
+    THE_SCREEN = ("the screen", SAVED["screen"], ["clipboard", "screen"], [SCREEN])
+    PASSED_OVER = ("passed over as a code, the screen", PASSED, ["clipboard", "screen"], [SCREEN])
+    OUR_OWN = ("this site's own page, not saved", SAY["own-page"], ["clipboard"], None)
+    # name, the things → where such an address reads as its text; where it reads as nothing.
+    copied_things = [
+        ("an address and no text beside it (window eight's, as it is read here)", [{"url": visited}], the_link(visited), THE_SCREEN),
+        ("an address that is plain text as well, one thing (as Safari's address bar copies it)", [{"url": visited, "text": visited}], the_link(visited), the_link(visited)),
+        ("an address, and the page's title as a second thing", [{"url": visited}, {"text": headline}], the_link(visited), the_text(headline)),
+        ("an address, and the same address as text as a second thing", [{"url": visited}, {"text": visited}], the_text(f"{visited}\n{visited}"), the_link(visited)),
+        ("plain text that is an address", [{"text": visited}], the_link(visited), the_link(visited)),
+        ("plain text, a title and an address in it", [{"text": f"{headline} {visited}"}], the_link(visited), the_link(visited)),
+        ("rich text", [{"rich": "一段带格式的字"}], the_text("一段带格式的字"), the_text("一段带格式的字")),
+        ("a picture", [{"image": photo}], THE_SCREEN, THE_SCREEN),
+        ("a picture that carries the address it was copied from", [{"image": photo, "url": visited}], the_link(visited), THE_SCREEN),
+        ("a file", [{"file": "报告.pdf"}], THE_SCREEN, THE_SCREEN),
+        ("a file that carries an address", [{"file": "报告.webloc", "url": visited}], the_link(visited), THE_SCREEN),
+        ("this site's own page, an address and no text beside it", [{"url": "https://keepessence.app/today"}], OUR_OWN, THE_SCREEN),
+        ("an address and no text beside it, and six digits as a second thing", [{"url": visited}, {"text": "482913"}], the_link(visited), PASSED_OVER),
+        ("two addresses and no text beside them", [{"url": visited}, {"url": "https://example.org/b"}], the_text(f"{visited}\nhttps://example.org/b"), THE_SCREEN),
+        ("nothing", [], THE_SCREEN, THE_SCREEN),
+    ]
+    for name, things, as_its_text, as_nothing in copied_things:
+        problems = []
+        for handed_so, (_, sentence, touch, saved) in ((True, as_its_text), (False, as_nothing)):
+            held_so = f"such an address read as {'its text' if handed_so else 'nothing'}"
+            was, said_before, touched_before, _ = once(old, "", Clipboard(*things, handed=handed_so), "ok", small)
+            there = phone()
+            core, said, touched, _ = once(piece, "", Clipboard(*things, handed=handed_so), "ok", small, there)
+            if (said, touched, core.requests, core.saved) != (said_before, touched_before, was.requests, was.saved):
+                problems.append(f"{held_so}: not as the old piece, which said {said_before}, touched {touched_before}, sent {len(was.requests)}; "
+                                f"this one said {said}, touched {touched}, sent {len(core.requests)}")
+            # `saved` None: nothing is sent at all. Else: exactly these, each by the keys written here.
+            kept = [{key: item.get(key) for key in want} for item, want in zip(core.saved, saved or [])]
+            if (said, touched) != ([sentence], touch) or (core.requests if saved is None else kept != saved or len(core.saved) != len(saved)):
+                problems.append(f"{held_so}: said {said}, touched {touched}, saved {core.saved}")
+            if (there.asked, there.written, there.copied, there.stopped, there.alerts) != ([ITS_FILE], [], [], None, []):
+                problems.append(f"{held_so}: read {there.asked}, wrote {len(there.written)} time(s), put {there.copied} on the clipboard, alerts {there.alerts}")
+            # What is on the clipboard and is not saved goes nowhere: not the title, not the six digits, not a second address.
+            sent = "".join(request["url"] + (request["body"] if isinstance(request["body"], str) else "") for request in core.requests)
+            in_what_was_saved = "".join(str(item.get("url", "")) + str(item.get("text", "")) for item in core.saved)
+            if any(words in sent for thing in things for words in thing.values() if isinstance(words, str) and words not in in_what_was_saved):
+                problems.append(f"{held_so}: something that was copied and not saved was sent")
+        line(not problems, f"old and new, copied: {name}: {as_its_text[0]} where an address that has no text beside it reads as its text; "
+             f"{as_nothing[0]} where it reads as nothing", problems)
+    # Without a credential nothing of it is looked at, however the phone reads it.
+    problems = []
+    for name, things, _, _ in copied_things:
+        for handed_so in (True, False):
+            there = phone(None)
+            core, said, touched, looked = once(piece, "", Clipboard(*things, handed=handed_so), "ok", small, there)
+            if said != [SAY["not-connected"]] or touched != ["clipboard"] or looked or core.requests or there.written or there.copied or there.alerts:
+                problems.append(f"{name}: said {said}, touched {touched}, sent {len(core.requests)}")
+    line(not problems, f"not connected, each of these {len(copied_things)} clipboards, read either way: says it is not connected, takes no screen, sends nothing", problems)
 
     # The pattern for "more bytes than the limit", around the contract's limit and around others.
     for limit in (picture_limit(), 12, 999, 1000, 3999999):
