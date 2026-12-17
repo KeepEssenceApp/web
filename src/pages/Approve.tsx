@@ -1,18 +1,20 @@
 import { useState } from "preact/hooks";
 import { ApiError, api } from "../api";
-import { SavedAfterAllow } from "../components/InstallEntry";
+import { SavedAfterAllow, marked } from "../components/InstallEntry";
 import { Loading, Logo } from "../components/ui";
 import { t } from "../i18n";
+import { SHORTCUTS_APP } from "../install-entry";
 import { errText, useLoad } from "../lib";
 import { go } from "../router";
 import { canManage } from "../session";
-import { SIMPLE_TIER, expiredWords, shortcutReturnUrl, shortcutText, simpleApproval } from "../shortcut-return";
+import { SIMPLE_TIER, expiredWords, shortcutText, simpleApproval } from "../shortcut-return";
 import type { Tier } from "../types";
 
 const ORDER: Tier[] = ["save", "read", "manage"];
 
-/** A manage device allows one of our own clients by its short code. `shortcut`: the iPhone shortcut
- * that opened this page and is to be run back once it is allowed (internal-qa#132). `build`: the build
+/** A manage device allows one of our own clients by its short code. `shortcut`: the name of the iPhone
+ * shortcut that opened this page, which its owner runs once more in the Shortcuts app once it is allowed
+ * (internal-qa#132); the page says how that card's name begins and runs nothing by it. `build`: the build
  * number that shortcut says in the address, if it says one; it picks a sentence and nothing else. */
 export function Approve({ code, shortcut = null, build = null }: { code: string; shortcut?: string | null; build?: number | null }) {
   const [typed, setTyped] = useState(code);
@@ -51,11 +53,13 @@ function Decide({ code, shortcut, build, again }: { code: string; shortcut: stri
   const [fail, setFail] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const r = req.data;
-  // The short page, and the way back to Shortcuts after it: only for the save-only request of our own
-  // shortcut that opened this page itself. The core's answer decides it, not the address alone.
+  // The short page, and the way on to the Shortcuts app after it: only for the save-only request of our own
+  // shortcut that opened this page itself. The core's answer decides it, not the address alone. The way on is the
+  // address that opens the app and names no shortcut: the card there may be named otherwise than the shortcut says
+  // (a second download gets a number), and run from its card the shortcut finishes the save it kept.
   const fromShortcut = shortcut !== null;
   const simple = simpleApproval(fromShortcut, r);
-  const back = simple && shortcut ? shortcutReturnUrl(shortcut, code) : null;
+  const back = simple && shortcut ? SHORTCUTS_APP : null;
   const [returning, setReturning] = useState(false);
   // When "Allow" was pressed for the shortcut's own save: what comes in after it is that save.
   const [allowedAt, setAllowedAt] = useState("");
@@ -68,11 +72,8 @@ function Decide({ code, shortcut, build, again }: { code: string; shortcut: stri
       if (!back || !shortcut) return t("approve.allowed", { name: d.name });
       setAllowedAt(new Date().toISOString());
       setReturning(true);
-      try {
-        window.location.assign(back);
-      } catch {
-        // The button below does the same when the browser wants a tap first.
-      }
+      // The page does not leave by itself: what to tap in the Shortcuts app is read here first, and the button
+      // under the sentence opens the app.
       return shortcutText("allowed", { name: shortcut });
     });
 
@@ -117,11 +118,17 @@ function Decide({ code, shortcut, build, again }: { code: string; shortcut: stri
         </div>
       ) : done && returning && back ? (
         // Until the item is seen to have come in, what was here; then "saved" in its place, as the page's heading.
-        <SavedAfterAllow since={allowedAt} title={title}>
-          <p class="sentence" data-testid="approve-result">{done}</p>
-          <a class="btn" href={back} data-testid="shortcut-return">
-            {shortcutText("back")}
-          </a>
+        // The button that opens the Shortcuts app is handed over apart: the card that says it is late keeps it.
+        <SavedAfterAllow
+          since={allowedAt}
+          title={title}
+          way={
+            <a class="btn" href={back} data-testid="shortcut-return">
+              {shortcutText("open")}
+            </a>
+          }
+        >
+          <p class="sentence" data-testid="approve-result">{marked(done)}</p>
         </SavedAfterAllow>
       ) : done ? (
         <>
@@ -161,7 +168,8 @@ function Decide({ code, shortcut, build, again }: { code: string; shortcut: stri
             </p>
           </div>
           {fail && <p class="bad small" role="alert">{fail}</p>}
-          {/* What "Allow" does, said before it is pressed: the share is saved because the page then runs the shortcut back. */}
+          {/* What "Allow" is for, said before it is pressed. The share is saved by the shortcut's next run, which its
+              owner starts in the Shortcuts app: the sentence after "Allow" says how. */}
           {back && <p data-testid="approve-note">{t("install.approve_note")}</p>}
           {buttons}
           {/* What is different from then on, in small print under the buttons. */}

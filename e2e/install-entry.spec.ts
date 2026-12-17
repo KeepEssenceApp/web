@@ -102,6 +102,23 @@ test.describe("on an iPhone", () => {
   test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's screen"));
   // Everything here is on a device that was told to have the card on Today; what a device that was told nothing has is further down.
   test.beforeEach(({ page }) => entryOut(page));
+  // An iPhone's Safari has the system's Share sheet, which "save your first one" opens; the browser here has none.
+  // One stands in for it: it keeps what the page hands it (`__shared`), and ends as it is told to (`__shareEnds`:
+  // unset, the owner chose something in it; a name, it ended with an error of that name).
+  test.beforeEach(({ page }) =>
+    page.addInitScript(() => {
+      const w = window as unknown as { __shared: unknown[]; __shareEnds?: string };
+      w.__shared = [];
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: async (data: unknown) => {
+          w.__shared.push(data);
+          if (w.__shareEnds) throw new DOMException("the sheet", w.__shareEnds);
+        },
+      });
+    }),
+  );
+  const sharedSoFar = (page: Page) => page.evaluate(() => (window as unknown as { __shared: unknown[] }).__shared);
 
   test("Today has the card, right under the list of what was saved: a heading, one sentence and one large button that downloads the file; under it only \"can't install it?\", which opens by itself once the button was pressed", async ({ page }) => {
     await signIn(page);
@@ -699,7 +716,7 @@ test.describe("on an iPhone", () => {
   };
 
   for (const how of ["comes back to the front", "is loaded anew"] as const) {
-    test(`the install button was pressed and the page ${how}: the card is the second step, one sentence and one large button that runs the shortcut with an address to save; "not installed yet?" leads back to the first step`, async ({ page }) => {
+    test(`the install button was pressed and the page ${how}: the card is the second step, one sentence and one large button that opens the Share sheet with an address to save; "not installed yet?" leads back to the first step`, async ({ page }) => {
       await signIn(page);
       await press(page);
       // Still on the page after pressing: the first step stays, with its fold open.
@@ -711,8 +728,14 @@ test.describe("on an iPhone", () => {
       await expect(card(page).locator(".install-pitch")).toHaveText("装好了吗？现在存第一条试试。");
       const button = card(page).getByTestId("install-try");
       await expect(button).toHaveText(TRY);
-      // The shortcut's name and the address, each escaped once.
-      await expect(button).toHaveAttribute("href", "shortcuts://run-shortcut?name=%E5%AD%98%E5%85%A5%20KeepEssence&input=text&text=https%3A%2F%2Fwww.keepessence.app%2F");
+      // A button, not a link: it has no address to go to, and nothing on the card runs or opens a shortcut by a name
+      // (the card on this phone may be named otherwise than the file was published; internal-qa#196 c7787813767).
+      expect(await button.evaluate((el) => el.tagName)).toBe("BUTTON");
+      await expect(button).toHaveAttribute("data-way", "share");
+      await expect(card(page).locator("a[href^='shortcuts:'], [href*='run-shortcut'], [href*='name=']")).toHaveCount(0);
+      // Nothing was handed to the Share sheet before a press, and the line about its menu is not there yet.
+      expect(await sharedSoFar(page)).toEqual([]);
+      await expect(card(page).getByTestId("install-try-hint")).toHaveCount(0);
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(48);
       await expect(card(page).getByTestId("install-main")).toHaveCount(0);
       await expect(help(page)).toHaveCount(0);
@@ -733,6 +756,62 @@ test.describe("on an iPhone", () => {
       await expect(card(page)).toHaveAttribute("data-step", "try");
     });
   }
+
+  // web#417 (internal-qa#196): the button names no shortcut. It hands the address to the system's Share sheet, where the
+  // owner picks the card under whatever name it has on this phone; no address of the Shortcuts app is gone to.
+  test("\"save your first one\" is pressed: the Share sheet is handed the address and nothing else, the page goes nowhere, and a line says which line of the menu; the sheet closed without a choice is no failure; a sheet that could not open takes the line away again", async ({ page }) => {
+    const left: string[] = [];
+    page.on("request", (r) => void (r.url().startsWith("shortcuts:") && left.push(r.url())));
+    await signIn(page);
+    await press(page);
+    await comeBack(page);
+    await expect(card(page)).toHaveAttribute("data-step", "try");
+    const hint = card(page).getByTestId("install-try-hint");
+    // The owner picks the shortcut in the sheet.
+    await tryIt(page);
+    expect(await sharedSoFar(page)).toEqual([{ url: TRIAL }]);
+    // Settled by user experience as it was drafted (web#417 c7792358247): the card is told by how its name begins,
+    // as the menu shows the name it has on this phone.
+    await expect(hint).toHaveText(`在菜单里点名字以「${NAME}」开头的那一条（后面可能带个数字）。`);
+    await expect(hint).toHaveClass("small");
+    await expect(card(page)).toHaveAttribute("data-step", "try");
+    // The owner closes the sheet without choosing: nothing is said of it, the line stays, the button can be pressed again.
+    await page.evaluate(() => void ((window as unknown as { __shareEnds?: string }).__shareEnds = "AbortError"));
+    await card(page).getByTestId("install-try").click();
+    await expect.poll(() => sharedSoFar(page)).toEqual([{ url: TRIAL }, { url: TRIAL }]);
+    await expect(hint).toBeVisible();
+    await expect(card(page).locator(".bad, [role='alert']")).toHaveCount(0);
+    await expect(card(page).getByTestId("install-try")).toBeEnabled();
+    // The sheet could not be opened: there is no menu to look in, so the line goes; nothing else is tried.
+    await page.evaluate(() => void ((window as unknown as { __shareEnds?: string }).__shareEnds = "NotAllowedError"));
+    await card(page).getByTestId("install-try").click();
+    await expect.poll(() => sharedSoFar(page)).toHaveLength(3);
+    await expect(hint).toHaveCount(0);
+    await expect(card(page).locator(".bad, [role='alert']")).toHaveCount(0);
+    await expect(card(page)).toHaveAttribute("data-step", "try");
+    // In all three the page stayed where it was and asked for no address of the Shortcuts app.
+    await expect(page).toHaveURL(/\/$/);
+    expect(left).toEqual([]);
+    await expect(card(page).locator("a[href^='shortcuts:']")).toHaveCount(0);
+  });
+
+  test("a browser that cannot open the Share sheet: there is no second step and nothing in its place that runs a shortcut; back on the page the card says to share from any app, as it does after the button was pressed", async ({ page, request }) => {
+    // Added after the stand-in above, so it is what the page finds: no `navigator.share` (an in-app browser, an old Safari).
+    await page.addInitScript(() => Object.defineProperty(navigator, "share", { configurable: true, value: undefined }));
+    await signIn(page);
+    await press(page);
+    await comeBack(page);
+    await expect(card(page)).toHaveAttribute("data-step", "install");
+    await expect(card(page).getByTestId("install-try")).toHaveCount(0);
+    await expect(card(page).getByTestId("install-try-back")).toHaveCount(0);
+    await expect(card(page).getByTestId("install-next")).toHaveText(NEXT);
+    await expect(card(page).getByTestId("install-main")).toHaveText("安装到 iPhone");
+    await expect(card(page).locator("a[href^='shortcuts:'], [href*='run-shortcut']")).toHaveCount(0);
+    // It still finds what comes in afterwards.
+    const id = await saveOne(page, request);
+    await comeBack(page);
+    await expect(moment(page).getByTestId("install-see")).toHaveAttribute("href", `/item/${id}`);
+  });
 
   // web#236. Someone at the second step whose Shortcuts app does not have it presses "not installed yet?": what to do when
   // it cannot be installed is what they are after, so the first step comes back with its fold open, in one press. The
@@ -1282,7 +1361,7 @@ test.describe("on an iPhone that was told nothing", () => {
 test.describe("the approval page, reached from the shortcut", () => {
   test.use({ userAgent: IPHONE });
   test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "a phone's screen"));
-  const NOTE = "刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。";
+  const NOTE = "刚才要存的已经替你留着，还没存进去。点「允许」，再到「快捷指令」里点它一下，就存进你的 KeepEssence。";
   const AFTER = "以后在任何 App 里点分享就能存，不用再来这一页。";
   const code = async (request: APIRequestContext, client = "shortcut", tier = "save") =>
     (await (await request.post("/__test/device-code", { data: { device_name: "KeepEssence iPhone", client, requested_tier: tier } })).json()).code as string;
@@ -1307,7 +1386,7 @@ test.describe("the approval page, reached from the shortcut", () => {
   test("in English", async ({ page, request }) => {
     await reset(request, { account_lang: "en" });
     await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
-    await expect(page.getByTestId("approve-note")).toHaveText("What you were about to save is being kept for you. It isn’t saved yet. Tap Allow, and it’s saved to your KeepEssence.");
+    await expect(page.getByTestId("approve-note")).toHaveText("What you were about to save is being kept for you. It isn’t saved yet. Tap “Allow”, then tap the shortcut once in the Shortcuts app, and it is saved to your KeepEssence.");
     await expect(page.getByTestId("approve-after")).toHaveText("From then on, you can save from any app by tapping Share, and you won’t need this page again.");
   });
 
@@ -1352,7 +1431,7 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     return (await res.json()) as { item_id: string; message_key: string };
   };
 
-  test("until the item comes in the page is as it was (allowed, and the way back to Shortcuts); once it has, the same page says \"saved\" with the item and one large button to Today, and this phone counts as having it", async ({ page, request }) => {
+  test("until the item comes in the page is as it was (allowed, and the button that opens Shortcuts); once it has, the same page says \"saved\" with the item and one large button to Today, and this phone counts as having it", async ({ page, request }) => {
     await entryOut(page);
     await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
     // Saved before Allow: not what this approval let in.
@@ -1363,6 +1442,8 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await expect(page.getByTestId("approve-result")).toContainText("已允许");
     await comeBack(page);
     await expect(page.getByTestId("shortcut-return")).toBeVisible();
+    // The button's name (user experience, web#417 c7792358247): it goes there for one tap, it is no way "back".
+    await expect(page.getByTestId("shortcut-return")).toHaveText("打开快捷指令");
     await expect(saved(page)).toHaveCount(0);
     // On the route from the shortcut the title about allowing a device is not drawn, before "saved" or after it.
     await expect(page.locator("h1")).toHaveCount(0);
@@ -1398,7 +1479,7 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await expect(page.getByTestId("install-card")).toHaveCount(0);
   });
 
-  test("Allow was pressed and nothing comes in: after about twenty seconds in front the page says it is allowed and to share once more, with the way to Today; an item that comes after all is still said to be saved", async ({ page, request }) => {
+  test("Allow was pressed and nothing comes in: after about twenty seconds in front the page says it is allowed and to share once more, keeps the button that opens Shortcuts, and has the way to Today; an item that comes after all is still said to be saved", async ({ page, request }) => {
     await page.clock.install();
     await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
     await allow(page);
@@ -1417,16 +1498,27 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
       expect(await fontSize(line)).toBeLessThan(await fontSize(late.locator("p").first()));
       under = at;
     }
-    expect(under.y + under.height).toBeLessThanOrEqual((await late.getByTestId("approve-late-see").boundingBox())!.y);
+    // Under them the button that opens the Shortcuts app, kept from before (user experience, web#417 c7792358247:
+    // the sentence after "Allow" is read first now, so a slow reader meets this card with that tap still to do): the
+    // same name, the address that names no shortcut, above the way out.
+    const open = late.getByTestId("shortcut-return");
+    await expect(open).toHaveText("打开快捷指令");
+    await expect(open).toHaveAttribute("href", "shortcuts://");
+    const openAt = (await open.boundingBox())!;
+    expect(under.y + under.height).toBeLessThanOrEqual(openAt.y);
+    expect(openAt.y + openAt.height).toBeLessThanOrEqual((await late.getByTestId("approve-late-see").boundingBox())!.y);
     for (const id of ["install-asks", "install-have-it"]) await expect(page.getByTestId(id)).toHaveCount(0);
     await expect(late.getByTestId("approve-late-see")).toHaveText("去看看");
     await expect(late.getByTestId("approve-late-see")).toHaveAttribute("href", "/");
     expect((await late.getByTestId("approve-late-see").boundingBox())!.height).toBeGreaterThanOrEqual(48);
-    // What was there before has given way, the title with it: the sentence, two small lines under it, and one way out.
+    // The sentence that was there before has given way, the title with it: the late card's sentence, two small lines
+    // under it, the button to the Shortcuts app once, and the way out.
     await expect(page.locator("h1")).toHaveCount(0);
     await expect(page.getByTestId("approve-result")).toHaveCount(0);
-    await expect(page.getByTestId("shortcut-return")).toHaveCount(0);
-    await expect(page.locator(".standalone-box .btn")).toHaveCount(1);
+    await expect(page.getByTestId("shortcut-return")).toHaveCount(1);
+    await expect(page.locator(".standalone-box .btn")).toHaveCount(2);
+    await expect(page.locator("a[href^='shortcuts:']")).toHaveCount(1);
+    await expect(page.locator("[href*='run-shortcut'], [href*='open-shortcut']")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-late.png` });
     // It stays on a later return, and the item that comes in after all is found.
@@ -1436,6 +1528,8 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await comeBack(page);
     await expect(saved(page).getByTestId("approve-see")).toBeVisible();
     await expect(late).toHaveCount(0);
+    // Saved: nothing is left to tap in the Shortcuts app, and the button goes.
+    await expect(page.getByTestId("shortcut-return")).toHaveCount(0);
     await expect(page.locator("h1")).toHaveText([/^✓ 存好了$/]);
   });
 
@@ -1454,9 +1548,12 @@ test.describe("the approval page, after Allow was pressed for the shortcut's sav
     await page.clock.install();
     await signIn(page, `/approve?code=${await code(request)}&from=shortcut&name=${encodeURIComponent(NAME)}`);
     await page.getByRole("button", { name: "Allow" }).click();
-    await expect(page.getByTestId("shortcut-return")).toBeVisible();
+    await expect(page.getByTestId("shortcut-return")).toHaveText("Open Shortcuts");
     await page.clock.runFor(25000);
     await expect(page.getByTestId("approve-late").locator("p")).toHaveText(["It’s allowed now. Go back to the app you were in and tap Share again.", CARRY_ON_EN, SEVERAL_EN]);
+    // The late card keeps the button, under the same name.
+    await expect(page.getByTestId("approve-late").getByTestId("shortcut-return")).toHaveText("Open Shortcuts");
+    await expect(page.getByTestId("approve-late").getByTestId("shortcut-return")).toHaveAttribute("href", "shortcuts://");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await expect(page.getByTestId("approve-late-see")).toHaveText("Take a look");
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/approve-iphone-late-en.png` });

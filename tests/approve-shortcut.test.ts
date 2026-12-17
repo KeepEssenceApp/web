@@ -1,6 +1,7 @@
 // The approval page, reached from the iPhone shortcut (internal-qa#132): it asks "was that you?" and
 // shows no short code and no tier to pick, but only when the address AND the core's answer both say it
-// is the shortcut's own save-only request. Everything else gets the full page.
+// is the shortcut's own save-only request. Everything else gets the full page. After "Allow" on the short
+// page nothing is run by a name (web#417): a sentence says which card to tap, and a button opens the app.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { en } from "../src/i18n/en";
 import { zh } from "../src/i18n/zh";
@@ -52,12 +53,99 @@ describe("the approval page: when it is the short one", () => {
     expect(short).toEqual(["true shortcut save"]);
   });
 
-  it("the page goes by the address and the core's answer together, and runs the shortcut back only from the short page", () => {
+  it("the page goes by the address and the core's answer together, and has the way on to the Shortcuts app only from the short page", () => {
     expect(page()).toContain("const simple = simpleApproval(fromShortcut, r);");
     expect(page()).toContain("const fromShortcut = shortcut !== null;");
-    expect(page()).toContain("const back = simple && shortcut ? shortcutReturnUrl(shortcut, code) : null;");
+    expect(page()).toContain("const back = simple && shortcut ? SHORTCUTS_APP : null;");
     // The address gives `shortcut` only with from=shortcut.
     expect(read("src/App.tsx")).toContain('shortcut={query.get("from") === "shortcut" ? shortcutName(query.get("name")) : null}');
+  });
+
+  it("after \"Allow\" the page runs nothing by a name and does not leave by itself: a sentence says which card to tap in the Shortcuts app, and the button under it opens the app", () => {
+    const src = page();
+    const way_ = read("src/shortcut-return.ts");
+    // The name a shortcut gets in the library is the name of the file it was added from, and a second download gets a
+    // number: an address with the name the shortcut says finds nothing there (internal-qa#196 c7787813767). So no
+    // address here names a shortcut, hands it an input, or carries the short code out of the page.
+    // (`name=` is still read from the page's own address, where the shortcut says its name; it goes into no address.)
+    for (const text of [src, way_]) expect(text).not.toMatch(/shortcuts:|run-shortcut|open-shortcut|shortcutReturnUrl|keepessence-approve|input=|encodeURIComponent\(name\)/);
+    expect("shortcutReturnUrl" in way).toBe(false);
+    // Where it goes is the address that opens the app, the same one "Connect" on the install page goes to.
+    expect(src).toContain('import { SHORTCUTS_APP } from "../install-entry";');
+    expect(read("src/install-entry.ts")).toContain('export const SHORTCUTS_APP = "shortcuts://";');
+    // Only by the button: what to tap there is read first. The page itself goes nowhere after "Allow".
+    expect(src).not.toMatch(/location\.(assign|replace|href)|window\.open/);
+    expect(src.split("href={back}").length - 1).toBe(1);
+    expect(src).toMatch(/way=\{\s*<a class="btn" href=\{back\} data-testid="shortcut-return">\s*\{shortcutText\("open"\)\}\s*<\/a>\s*\}\s*>\s*<p class="sentence" data-testid="approve-result">\{marked\(done\)\}<\/p>\s*<\/SavedAfterAllow>/);
+    // Under the sentence until the item comes in: the sentence is read first, the button after it.
+    expect(read("src/components/InstallEntry.tsx")).toContain("  if (!found) return <>{title}{children}{way}</>;");
+    // The name is said, not used: the one the shortcut gave when it is one of ours, ours otherwise.
+    expect(way.shortcutName("存入 KeepEssence")).toBe("存入 KeepEssence");
+    expect(way.shortcutName("存入 KeepEssence r5")).toBe("存入 KeepEssence r5");
+    expect(way.shortcutName("存入 KeepEssence 调试")).toBe("存入 KeepEssence 调试");
+    for (const other of [null, undefined, "", "Delete Everything", "存入 KeepEssence 2", "存入 KeepEssence 调试版", "<b>x</b>"]) expect(way.shortcutName(other), String(other)).toBe("存入 KeepEssence");
+  });
+
+  it("the sentence after \"Allow\", word for word as user experience settled it (web#417 c7792358247, as it was drafted): one more step, the button, the card told by how its name begins, the tap as everywhere else, once, and that the shortcut carries on; nothing about the highest number; the button is \"Open Shortcuts\"", () => {
+    const words = read("src/i18n/shortcut.ts");
+    const PLAY = "\u25B6\uFE0E";
+    const zhAllowed = `已允许，还差一步。点下面的按钮打开「快捷指令」，找到名字以「{name}」开头的那一条（后面可能带个数字），点它右上角的 ${PLAY}；没有 ${PLAY} 就点它本身。点一次就够，它会接着存。`;
+    const enAllowed = `Allowed. One more step: tap the button below to open the Shortcuts app, find the shortcut whose name starts with “{name}” (it may end in a number) and tap the ${PLAY} in its top right corner. No ${PLAY} there? Tap the shortcut itself. Once is enough: it will pick up where it left off and finish saving.`;
+    expect(words).toContain(`    allowed: "${zhAllowed}",`);
+    expect(words).toContain(`    allowed: "${enAllowed}",`);
+    // Put together from settled phrases: how the card is told and the tap (`install.connect_run_then`), and that the
+    // shortcut carries on with the save (`install.carry_on`).
+    expect(zh["install.connect_run_then"]).toContain(`找到名字以「{name}」开头的那一条（后面可能带个数字），点它右上角的 ${PLAY}；没有 ${PLAY} 就点它本身。`);
+    expect(zhAllowed).toContain(`找到名字以「{name}」开头的那一条（后面可能带个数字），点它右上角的 ${PLAY}；没有 ${PLAY} 就点它本身。`);
+    expect(en["install.connect_run_then"]).toContain(`find the shortcut whose name starts with “{name}” (it may end in a number) and tap the ${PLAY} in its top right corner. No ${PLAY} there? Tap the shortcut itself.`);
+    expect(enAllowed).toContain(`find the shortcut whose name starts with “{name}” (it may end in a number) and tap the ${PLAY} in its top right corner. No ${PLAY} there? Tap the shortcut itself.`);
+    expect(zh["install.carry_on"].endsWith("它会接着存。")).toBe(true);
+    expect(zhAllowed.endsWith("它会接着存。")).toBe(true);
+    expect(en["install.carry_on"].endsWith("It will pick up where it left off and finish saving.")).toBe(true);
+    expect(enAllowed.endsWith("it will pick up where it left off and finish saving.")).toBe(true);
+    // Once: a second tap on the card finds nothing left to finish and saves anew (the screen, by the shortcut's own
+    // setting), where the address that ran it back with the short code did nothing the second time.
+    expect(zhAllowed).toContain("点一次就够，");
+    expect(enAllowed).toContain("Once is enough: ");
+    // It no longer says that the page goes back by itself, nor to run it by its exact name.
+    for (const text of [zhAllowed, enAllowed]) expect(text).not.toMatch(/正在回到|自动|运行一次|Going back|by itself|run “/);
+    // The mark is followed by U+FE0E wherever it is written, and is drawn as on the install page.
+    expect(words.split("\u25B6").slice(1).every((after) => after.startsWith("\uFE0E"))).toBe(true);
+    expect(page()).toContain('import { SavedAfterAllow, marked } from "../components/InstallEntry";');
+    // Not "the one with the highest number", which "Connect" on the install page says: here the card to tap is the
+    // older shortcut that kept the save, and the highest number may be a newer one, which would connect instead.
+    for (const text of [zhAllowed, enAllowed]) expect(text).not.toMatch(/数字最大|好几条|highest number|several/);
+    // The button's words (the same ruling): it is not a way "back", it goes there for one tap.
+    expect(words).toContain('    open: "打开快捷指令",');
+    expect(words).toContain('    open: "Open Shortcuts",');
+    expect(words).not.toMatch(/回到快捷指令|Back to Shortcuts|\bback:/);
+  });
+
+  it("allowed and nothing seen to come in after twenty seconds in front: the card that says so keeps the button that opens the Shortcuts app, the same one, and the twenty seconds are as they were", () => {
+    const entry = read("src/components/InstallEntry.tsx");
+    // The third of the three ways out named in web#417 (user experience, c7792358247): not left as it was, not a longer
+    // wait. The sentence after "Allow" is read before anything is tapped now, so a slow reader meets this card with the
+    // tap in the Shortcuts app still to do.
+    expect(entry).toContain("const ALLOWED_LATE_MS = 20000;");
+    expect(entry.split("ALLOWED_LATE_MS").length - 1).toBe(2);
+    expect(entry).toContain("const { found, late } = useFirstSave(true, () => since, true, ALLOWED_LATE_MS);");
+    const from = entry.indexOf("export function SavedAfterAllow(");
+    const part = entry.slice(from, entry.indexOf("\n}\n", from));
+    expect(part).toContain("export function SavedAfterAllow({ since, title, way, children }: { since: string; title: ComponentChildren; way: ComponentChildren; children: ComponentChildren }) {");
+    // On the late card: the sentence, the two small lines, the button to the Shortcuts app, then the way to Today.
+    expect(part).toMatch(/if \(!found && late\) \{\s*return \(\s*\/\/[^\n]*\n\s*<div class="stack" role="status" data-testid="approve-late">\s*<p class="sentence">\{t\("install\.allowed_late"\)\}<\/p>\s*<CarryOn id="approve-late-carry-on" \/>\s*<Several id="approve-late-several" \/>\s*\{way\}\s*<a class="btn install-button" href="\/" data-testid="approve-late-see">\{t\("install\.see"\)\}<\/a>\s*<\/div>/);
+    // The same button in both places and nowhere else: under the sentence until then, on the late card after; not
+    // once the item is seen to have come in ("saved", or the picture left out).
+    expect(part.split("{way}").length - 1).toBe(2);
+    expect(part.slice(part.indexOf("if (!found) return")).split("{way}").length - 1).toBe(1);
+    expect(part.slice(part.indexOf("if (found.kind")).includes("way")).toBe(false);
+    // One button is handed over, by the approval page; the component builds no address of its own.
+    expect(page().split("way={").length - 1).toBe(1);
+    expect(page().split('data-testid="shortcut-return"').length - 1).toBe(1);
+    expect(part).not.toMatch(/SHORTCUTS_APP|shortcuts:|shortcut-return/);
+    // The late card's own words are as they were set.
+    expect(zh["install.allowed_late"]).toBe("已经允许了。回到刚才的 App 再点一次分享就好。");
+    expect(en["install.allowed_late"]).toBe("It’s allowed now. Go back to the app you were in and tap Share again.");
   });
 
   it("\"Allow\" on the short page gives save-only, whatever the page holds", () => {
@@ -96,8 +184,11 @@ describe("the approval page: when it is the short one", () => {
     // The question is the page's heading on this route.
     expect(part).toContain('<h1 data-testid="approve-ask">{t("approve.shortcut_ask")}</h1>');
     // What Allow does, above the buttons; what is different from then on, under them. Together they stand where one sentence stood.
-    expect(zh["install.approve_note"]).toBe("刚才要存的已经替你留着，还没存进去。点「允许」，就存进你的 KeepEssence。");
-    expect(en["install.approve_note"]).toBe("What you were about to save is being kept for you. It isn’t saved yet. Tap Allow, and it’s saved to your KeepEssence.");
+    // Set anew by user experience (web#417 c7792358247): "Allow" alone no longer saves it, a tap in the Shortcuts app
+    // follows, and the sentence says so before "Allow" is pressed.
+    expect(zh["install.approve_note"]).toBe("刚才要存的已经替你留着，还没存进去。点「允许」，再到「快捷指令」里点它一下，就存进你的 KeepEssence。");
+    expect(en["install.approve_note"]).toBe("What you were about to save is being kept for you. It isn’t saved yet. Tap “Allow”, then tap the shortcut once in the Shortcuts app, and it is saved to your KeepEssence.");
+    for (const text of [zh["install.approve_note"], en["install.approve_note"]]) expect(text).not.toMatch(/点「允许」，就存进|Tap Allow, and it’s saved|数字最大|highest number/);
     expect(zh["install.approve_after"]).toBe("以后在任何 App 里点分享就能存，不用再来这一页。");
     expect(en["install.approve_after"]).toBe("From then on, you can save from any app by tapping Share, and you won’t need this page again.");
     expect(part.split("install.approve_note").length - 1).toBe(1);

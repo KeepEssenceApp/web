@@ -117,6 +117,9 @@ test.describe("on an iPhone, the site says `way: paste`", () => {
 
   test("the late card on Today, \"can't install it?\" opened: the code copied and the button that adds pressed in the fold; the card drawn after that press has its two steps in view as they stood, the code copied and the button that adds, with where the file is, not the first step over again", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("ke.install.entry", "1"));
+    // The second step is drawn only where the browser can open the system's Share sheet, which its button needs
+    // (web#417), as an iPhone's Safari can; the browser here has none, so one stands in for it.
+    await page.addInitScript(() => Object.defineProperty(navigator, "share", { configurable: true, value: async () => undefined }));
     await page.clock.install();
     await signIn(page);
     await page.evaluate(() => localStorage.setItem("ke.install.pressed", new Date().toISOString()));

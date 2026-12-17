@@ -1,17 +1,17 @@
-// The iPhone shortcut (internal-qa#132) asks for its save-only permission once, by opening
-// /approve?code=…&from=shortcut&name=…. After "Allow" the page runs the shortcut back, which
-// picks up its own credential and saves the link it was given. The page only ever runs back a
-// shortcut whose name is one of ours, and only ever passes it the public short code.
+// The iPhone shortcut that saves by itself as a device of the account (internal-qa#132; `ios/build.py`, out up to
+// r7.5) asks for its save-only permission once, by opening /approve?code=…&from=shortcut&name=…. After "Allow"
+// its owner runs it once more in the Shortcuts app, from its card: it then reads the save and the short code it kept
+// in its own files, picks up its credential and finishes that save. The page hands the shortcut nothing and runs
+// nothing by a name: the name a shortcut gets in the library is the name of the file it was added from, and a second
+// download gets a number, so an address with the name the shortcut says finds nothing there (internal-qa#196
+// c7787813767). The name is only said, in the sentence that tells which card to tap, and only when it is one of ours.
 import { SHORTCUT_NAME, SHORTCUT_NAMES } from "./i18n/shortcut";
 import type { DeviceCodeRequest, Tier } from "./types";
 
 export { shortcutText } from "./i18n/shortcut";
 
-/** The name to run back: the one the shortcut gave, if it is ours; ours otherwise. */
+/** The name to say: the one the shortcut gave, if it is ours; ours otherwise. */
 export const shortcutName = (asked: string | null | undefined) => (asked && SHORTCUT_NAMES.test(asked) ? asked : SHORTCUT_NAME);
-
-export const shortcutReturnUrl = (name: string, code: string) =>
-  `shortcuts://run-shortcut?name=${encodeURIComponent(name)}&input=text&text=${encodeURIComponent(`keepessence-approve:${code}`)}`;
 
 /**
  * Whether the approval page is the short one: it asks "was that you, just now, on this iPhone?" and

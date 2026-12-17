@@ -4,9 +4,11 @@
 // anything: once the shortcut is added, running it once in the Shortcuts app takes the code and says, in a box, that it
 // is connected. What to tap there is said for both systems: the mark in the card's corner where there is one (iOS 27.0,
 // where a tap on the card opens the shortcut), else the card; and a line for someone who opened it.
-// The way to hand it the code again is one small button, "Connect", which copies the code and runs the shortcut by its
-// name. What is drawn before any press is in `install-connect-view.spec.ts`. The sentences are read from the
-// dictionary and not typed again here. Synthetic data only.
+// The way to hand it the code again is one small button, "Connect", which copies the code and opens the Shortcuts
+// app, where its owner runs the shortcut from its card: by no name, the card may be named otherwise than the file
+// was published (a second download gets a number; internal-qa#196 c7787813767). What is drawn before any press is
+// in `install-connect-view.spec.ts`. The sentences are read from the dictionary and not typed again here. Synthetic
+// data only.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { FAKE, credentialOf, publishedAs, reset, signIn } from "./helpers";
 import { zh } from "../src/i18n/zh";
@@ -16,7 +18,7 @@ test.beforeEach(async ({ request }) => reset(request));
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
 const NAME = "存入 KeepEssence";
-const RUN = "shortcuts://run-shortcut?name=%E5%AD%98%E5%85%A5%20KeepEssence";
+const APP = "shortcuts://";
 const CODE = /^kd_[A-Za-z0-9_-]{32,64}$/;
 const section = (page: Page) => page.getByTestId("install-section");
 const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
@@ -101,6 +103,9 @@ test.describe("on an iPhone, the site says `way: connect`", () => {
       await expect(part.getByTestId(id).getByRole("img", { name: zh["install.play_mark"] })).toHaveCount(2);
     }
     await expect(part.getByTestId("install-connect-lead")).toHaveText(zh["install.connect_stuck"]);
+    // Under that line and over the button: what to tap once "Connect" has opened the Shortcuts app.
+    await expect(part.getByTestId("install-connect-then")).toHaveText(zh["install.connect_run_then"].replace("{name}", NAME));
+    await expect(part.getByTestId("install-connect-then").getByRole("img", { name: zh["install.play_mark"] })).toHaveCount(2);
     expect(await part.locator("[data-testid=install-code] p").evaluateAll((ps) => ps.map((p) => (p as HTMLElement).dataset.testid))).toEqual([
       "install-code-file",
       "install-connect-next",
@@ -113,7 +118,7 @@ test.describe("on an iPhone, the site says `way: connect`", () => {
     await expect(part.getByTestId("install-asks")).toHaveCount(1);
     // The whole of it, top to bottom: the steps, then "it did not say so" with "Connect", then the line for an older one.
     const tops = async (ids: string[]) => Promise.all(ids.map(async (id) => (await part.getByTestId(id).boundingBox())!.y));
-    const order = await tops(["install-main", "install-code-file", "install-connect-next", "install-asks", "install-connect-again", "install-code-files-app", "install-connect-opened", "install-connect-lead", "install-connect-run", "install-have-it"]);
+    const order = await tops(["install-main", "install-code-file", "install-connect-next", "install-asks", "install-connect-again", "install-code-files-app", "install-connect-opened", "install-connect-lead", "install-connect-then", "install-connect-run", "install-have-it"]);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(new Set(order).size).toBe(order.length);
     expect(await part.getByTestId("install-connect-run").count()).toBe(1);
@@ -129,17 +134,18 @@ test.describe("on an iPhone, the site says `way: connect`", () => {
     expect(await clipboard(page)).toBe(code);
     expect((await shortcuts(page)).length).toBe(before.length + 1);
 
-    // "Connect": a link to the address that runs the shortcut by its name, with nothing handed to it. Pressed after
-    // something else was copied, the same code is on the clipboard again, and no further device was made.
+    // "Connect": a link to the address that opens the Shortcuts app, with no shortcut's name in it and nothing handed
+    // over. Pressed after something else was copied, the same code is on the clipboard again, and no further device
+    // was made.
     const run = part.getByTestId("install-connect-run");
     await expect(run).toHaveText(zh["install.connect_run"]);
-    await expect(run).toHaveAttribute("href", RUN);
+    await expect(run).toHaveAttribute("href", APP);
     expect(await ran(page)).toEqual([]);
     await page.evaluate(() => navigator.clipboard.writeText("something else"));
     await run.click();
     await expect(part.getByTestId("install-connect-sent")).toHaveText(zh["install.connect_run_sent"]);
     await expect.poll(() => clipboard(page)).toBe(code);
-    expect(await ran(page)).toEqual([RUN]);
+    expect(await ran(page)).toEqual([APP]);
     expect((await shortcuts(page)).length).toBe(before.length + 1);
     await shot(page, "connect-3-run");
 
@@ -376,7 +382,7 @@ test.describe("on an iPhone, the site says `way: connect`", () => {
     await pressedLook(card);
   });
 
-  test("a phone that has it, told by the shortcut that it is not connected: \"Connect\" in the fold makes a code (this page holds none), copies it, and only then opens the address that runs the shortcut", async ({ page }) => {
+  test("a phone that has it, told by the shortcut that it is not connected: \"Connect\" in the fold makes a code (this page holds none), copies it, and only then opens the Shortcuts app", async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem("ke.install.saved", "1");
       localStorage.setItem("ke.install.saved.code", "1");
@@ -390,18 +396,18 @@ test.describe("on an iPhone, the site says `way: connect`", () => {
     await expect(part.getByTestId("install-reconnect-sent")).toHaveText(zh["install.connect_run_sent"]);
     const code = await clipboard(page);
     expect(code).toMatch(CODE);
-    await expect.poll(() => ran(page)).toEqual([RUN]);
+    await expect.poll(() => ran(page)).toEqual([APP]);
     expect((await shortcuts(page)).length).toBe(before + 1);
     expect(await page.content()).not.toContain(code);
     // Pressed again: the same code, the address once more, no further device.
     await page.evaluate(() => navigator.clipboard.writeText("something else"));
     await part.getByTestId("install-reconnect-run").click();
     await expect.poll(() => clipboard(page)).toBe(code);
-    await expect.poll(() => ran(page)).toEqual([RUN, RUN]);
+    await expect.poll(() => ran(page)).toEqual([APP, APP]);
     expect((await shortcuts(page)).length).toBe(before + 1);
   });
 
-  test("\"Connect\" in a browser that will not take the code so long after the press: the shortcut is not run, the page says to press once more; that press copies the code and runs it", async ({ page }) => {
+  test("\"Connect\" in a browser that will not take the code so long after the press: the Shortcuts app is not opened, the page says to press once more; that press copies the code and opens it", async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem("ke.install.saved", "1");
       localStorage.setItem("ke.install.saved.code", "1");
@@ -420,12 +426,12 @@ test.describe("on an iPhone, the site says `way: connect`", () => {
     expect(await ran(page)).toEqual([]);
     await part.getByTestId("install-reconnect-run").click();
     await expect(part.getByTestId("install-reconnect-sent")).toBeVisible();
-    await expect.poll(() => ran(page)).toEqual([RUN]);
+    await expect.poll(() => ran(page)).toEqual([APP]);
     expect(await clipboard(page)).toMatch(CODE);
     expect((await shortcuts(page)).length).toBe(before + 1);
   });
 
-  test("\"Connect\" and the core refuses: the core's sentence, or to press \"Connect\" again; the shortcut is not run", async ({ page }) => {
+  test("\"Connect\" and the core refuses: the core's sentence, or to press \"Connect\" again; the Shortcuts app is not opened", async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem("ke.install.saved", "1");
       localStorage.setItem("ke.install.saved.code", "1");
