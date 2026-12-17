@@ -5,7 +5,8 @@ name: e2e-motion
 # that leaves, the press that gives and the rows that come in do not exist; only e2e/web-384.spec.ts asks for motion
 # itself. What the other files say about the page with what moves moving is looked at here, once a night:
 # `KE_E2E_MOTION=1`, both projects, against the in-memory stand-in of the core (as `install-e2e` of ci.yml, no
-# BASE_URL), in four parts side by side, each with one worker and no retry.
+# BASE_URL), in four parts of like time side by side (dev/e2e-motion-parts.mjs, web#462), each with one worker and no
+# retry.
 # This holds no merge: it runs by the clock and by hand (any branch), not on a push or a pull request, and is no
 # required check. A red case here is read and sorted by whoever reads the night's runs (internal-qa#195): a fault of
 # the page gets an issue; a case that measures in the middle of a movement is made to wait until it is over, not
@@ -73,8 +74,24 @@ jobs:
         run: |
           fc-list :lang=zh | sort
           node dev/e2e-machine.mjs
-      # One worker, no retry: a case that is red once is red here. Playwright splits the list of cases in four by
-      # file, in the list's order; the last job checks that the four parts are the whole list, each case once.
+      # The four parts are of like time, not of like length (web#462). Playwright's own `--shard=n/4` cuts the list of
+      # cases in four in the list's order, and the heavy files stand early in each project: parts 1 and 3 took 22 and
+      # 24 min, parts 2 and 4 14 and 15 (run 50091574724), against the 20 min a part may take. Here a part is made of
+      # files in a project, dealt by the seconds each took in the runs before (dev/e2e-motion-seconds.tsv), and every
+      # job works the four parts out again from the list of all cases of its checkout: no list of files is kept, so
+      # a new file is in a part the night it is added (counted at the average of a case until the table has its
+      # time). The step is red, and nothing is run, when the four parts are not that list: a file in a project in
+      # no part or in two. How the table is made again: the head of dev/e2e-motion-parts.mjs.
+      - name: which cases this part takes
+        run: |
+          mkdir -p motion-report
+          npx playwright test --list --reporter=json > "$RUNNER_TEMP/list.json"
+          code=0
+          node dev/e2e-motion-parts.mjs plan "$RUNNER_TEMP/list.json" dev/e2e-motion-seconds.tsv ${{ matrix.shard }} motion-report/part-${{ matrix.shard }}.txt >> "$GITHUB_STEP_SUMMARY" || code=$?
+          cat motion-report/part-${{ matrix.shard }}.txt || true
+          exit $code
+      # One worker, no retry: a case that is red once is red here. The last job checks, from what ran, that the four
+      # parts are the whole list, each case once.
       - name: the whole of e2e/ with motion on, this part
         id: run
         env:
@@ -83,7 +100,7 @@ jobs:
           mkdir -p motion-report
           began=$(date +%s)
           code=0
-          npx playwright test --shard=${{ matrix.shard }}/4 --workers=1 --retries=0 --reporter=list,json --output=test-results/first || code=$?
+          npx playwright test --test-list motion-report/part-${{ matrix.shard }}.txt --workers=1 --retries=0 --reporter=list,json --output=test-results/first || code=$?
           echo $(( $(date +%s) - began )) > motion-report/seconds-${{ matrix.shard }}
           exit $code
       # How long, and how many passed, were red, were skipped; the red ones by name.
