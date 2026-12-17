@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Build 「存入 KeepEssence」 as the shortcut that saves where the person is, one file for everybody (r8.4,
-mark `in-place`; internal-qa#196). It is the published one: its signed file is the one in public/ios, and
-this script writes public/ios/latest.json for it (`"way": "connect"`). The one that saves through the page
-(ios/build_web.py, r7.8) was published before it and is not beside it.
+mark `in-place`; internal-qa#196). NOT published: public/ios holds the one that saves through the page
+(ios/build_web.py, r7.8), and this script does not write latest.json.
 
 The build before this one (r8.2) took the save code by an import question, was published for parts of one
 day (2026-12-14, web#302) and taken back: iOS 27.0 does not add a shortcut that has an import question. Its
@@ -14,13 +13,20 @@ v1.57.0, about ten minutes on the site), and was taken back: on the 12 Pro (iOS 
 its first run in the Shortcuts app did not end and nothing was connected (internal-qa#196 c7716419589).
 The signed file that was out is kept beside this script as in-place-r8.3.signed.shortcut, and its builder is
 this script as it was at web `d0b0622`. The half of this script that writes latest.json was taken out with
-it (web `132837d`) and is back as it was in web `26c3ff1`; see ios/README.md.
+it (web `132837d`), was back for r8.4 as it was in web `26c3ff1` (web `0859516`) and is out again; see
+ios/README.md.
 
 This build (r8.4) is the one after r8.3, for the sixth test window (KE v2 cto, internal-qa#196
 c7767817641). It is r8.3, action for action, but for the two changes said of r8.4 further down, 甲 and 乙:
 each is against one of the two things the first run of r8.3 may not have come back from. Both are in it,
 because nothing that was read on a phone tells the two apart: the four one-action pieces 「KE 诊 2a–2d」
 that were to say which one it is were never added to a phone. Neither was this build before it was signed.
+
+It was in public/ios for that window and the one after it (2026-12-17, web#402, v1.61.0, on the site for
+about ten and about twenty minutes; v1.62.0 holds it too) and was taken back (web `fb30772`). On the 12 Pro
+(iOS 27.0) it was added from the Files app and its first run connected the phone; what did not work was
+the install page, which ran it by a name the library did not have (internal-qa#196 c7787813767). The
+signed file that was out is kept beside this script as in-place-r8.4.signed.shortcut.
 
 It is the personal piece of web `59b5d4f3` (r8.0, ios/build_inplace.py as it was at that commit), whole:
 what is looked at, what is saved, the requests, the one notification and every sentence of that piece,
@@ -121,9 +127,6 @@ calls is `x-tier: save` in the contract.
     python3.11 ios/build_public.py <folder>             # the unsigned build, to read: it holds no credential
     python3.11 ios/build_public.py --sign <folder>      # signed for anyone, by Apple (macOS, `shortcuts sign`)
     python3.11 ios/build_public.py --read <file>        # what an unsigned build asks on import, and holds
-    python3.11 ios/build_public.py --sign public/ios                # the published file: public/ios/存入 KeepEssence.shortcut
-    python3.11 ios/build_public.py --latest public/ios/latest.json  # rewrite latest.json from the signed file
-    python3.11 ios/build_public.py --latest --check public/ios/latest.json
 
 The old piece is in this folder as its builder wrote it with a placeholder where the credential went
 (OLD_PIECE; `git archive 59b5d4f3 ios contract`, then `ios/build_inplace.py --template`): the self-test
@@ -147,8 +150,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # One copy of each. From the earlier builder: the way a text with references is written, the reading of the
 # core's answers, and the action list builder.
 from build import Shortcut, attachment, compose, error, field, json_string, result, text, variable  # noqa: E402
-# What latest.json is made of, as the two builders before this one write it.
-from build import ICLOUD_LINK, LATEST_SCHEMA, icloud_link, sequence  # noqa: E402
 # From the personal piece's builder, each as it was at `59b5d4f3` and is today: the patterns for what is
 # looked at, the limits, the reading of the contract, and the two walks through a parameter. A change to
 # one of them there changes this piece, and the self-test says so (the old piece no longer stands in it).
@@ -161,20 +162,8 @@ PRODUCTION = "https://keepessence.app"
 # The name the published file is imported under, as the site's download address is written for it.
 NAME = "存入 KeepEssence"
 MARK = "in-place"
-# Named by KE v2 cto (internal-qa#196 c7767817641): r8.4, which latest.json says as 804.
+# Named by KE v2 cto (internal-qa#196 c7767817641): r8.4, which latest.json said as 804 while it was out.
 REVISION = "r8.4"
-# The day it goes out: the day the change that puts it in public/ios is merged.
-RELEASED = "2026-12-17"
-# As KE v2 用户体验 set them for r8.3 (internal-qa#196 c7692350033), word for word, and kept for r8.4: they
-# say what is new to someone who has r7.8, and r8.3 was never out but for one test window. No page shows
-# them today (latest.json carries them): the day a page is to draw them, 用户体验 sees that screen first.
-NOTES = {
-    "zh": ["存完不再打开网页，你在哪儿存就留在哪儿。添加好以后，在「快捷指令」里点它一下，接上你的账户，这部手机只接这一次。"],
-    "en": ["Saving no longer opens a web page; you stay where you are. Once it’s added, tap it once in the Shortcuts app to connect it to your account. You do this once on this iPhone."],
-}
-# How latest.json says that the published shortcut saves by itself and takes its save code by itself, from the
-# clipboard, at a run in the Shortcuts app (read by src/install-entry.ts: the install page then puts the code there).
-WAY = "connect"
 # The piece whose actions these are. Every action of that piece is here under the UUID it had there: the
 # ones this piece adds (ADDED) take UUIDs of their own and do not count as positions (Shortcut.added()).
 FROM_REVISION, FROM_COMMIT = "r8.0", "59b5d4f3b62e2bddc89fa030c1bd9ed8ee3ea7bd"
@@ -2330,63 +2319,19 @@ def signing_test():
     return failed
 
 
-# ---------------------------------------------------------------------------------------------- latest.json
-def latest(folder, link_file=ICLOUD_LINK):
-    """What latest.json says about the signed file in `folder` (public/ios)."""
-    file = folder / f"{NAME}.shortcut"
-    data = file.read_bytes()
-    if data[:4] != b"AEA1":
-        raise ValueError(f"{file} is not a signed shortcut (python3.11 ios/build_public.py --sign {folder})")
-    for other in sorted(folder.glob("*.shortcut")):
-        if other != file:
-            raise ValueError(f"{other} is published beside {file.name}: only that one file goes out")
-    link = icloud_link(link_file, REVISION)
-    return {
-        "schema": LATEST_SCHEMA,
-        "revision": REVISION,
-        "seq": sequence(REVISION),
-        "released": RELEASED,
-        "release": {"path": f"/ios/{NAME}.shortcut", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()},
-        **({"icloud": link} if link else {}),
-        "way": WAY,
-        "notes": NOTES,
-    }
-
-
-def latest_text(folder, link_file=ICLOUD_LINK):
-    """latest.json as it is written: UTF-8, names not escaped, the same bytes for the same file."""
-    return json.dumps(latest(folder, link_file), ensure_ascii=False, indent=2) + "\n"
-
-
 if __name__ == "__main__":
     # An option is said in full, as in ios/build_inplace.py: `--sig` is not `--sign`.
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("output", type=Path, nargs="?",
-                        help="a folder: the unsigned build, or with --sign the signed file, is written there under the shortcut's own name; "
-                             "or with --latest the latest.json to write")
+                        help="a folder: the unsigned build, or with --sign the signed file, is written there under the shortcut's own name")
     parser.add_argument("--sign", action="store_true", help="sign the build for anyone, by Apple (macOS, `shortcuts sign`)")
     parser.add_argument("--read", type=Path, metavar="FILE", help="build nothing: say what the unsigned build in FILE asks on import and holds")
-    parser.add_argument("--latest", action="store_true", help="build nothing: write latest.json for the signed file beside it")
-    parser.add_argument("--check", action="store_true", help="with --latest, write nothing: fail unless latest.json is right")
     parser.add_argument("--self-test", action="store_true", help="hold this piece against the old one, case by case, with a stand-in phone and core")
     args = parser.parse_args()
     if args.self_test:
         sys.exit(1 if self_test() + signing_test() else 0)
-    if args.check and not args.latest:
-        parser.error("--check goes with --latest")
     try:
-        if args.latest:
-            if args.sign or args.read:
-                parser.error("--latest describes the published file as it is: it takes no --sign and no --read")
-            if args.output is None:
-                parser.error("say which latest.json")
-            wanted = latest_text(args.output.parent)
-            if not args.check:
-                args.output.write_text(wanted, encoding="utf-8")
-            elif not args.output.is_file() or args.output.read_text(encoding="utf-8") != wanted:
-                sys.exit(f"{args.output} does not say what the signed file in {args.output.parent} is; "
-                         f"run: python3.11 ios/build_public.py --latest {args.output}")
-        elif args.read:
+        if args.read:
             if args.output or args.sign:
                 parser.error("--read builds nothing: it takes no folder and no --sign")
             workflow = plistlib.loads(args.read.read_bytes())
