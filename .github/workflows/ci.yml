@@ -88,7 +88,11 @@ jobs:
   # With them, a phone's bottom row and its "+" (the last step).
   e2e-install:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [desktop, phone, controls]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -128,17 +132,27 @@ jobs:
         run: |
           fc-list :lang=zh | sort
           node dev/e2e-machine.mjs
-      - name: install pages in a browser
-        run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts e2e/install-connect.spec.ts e2e/install-connect-view.spec.ts
-      # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names
-      # it, and a file that names it is left out of every run on a Mac (playwright.config.ts): without this step no
-      # run a developer makes by default would take it. Each case puts a stand-in in the clipboard's place first.
-      - name: a phone's bottom row and its + in a browser
-        run: npx playwright test e2e/web-283.spec.ts
+      # NOT FOR MERGE (web#450).
+      - name: "e2e/web-396.spec.ts whole, 40 times: 0 red asked"
+        if: matrix.part != 'controls'
+        run: npx playwright test e2e/web-396.spec.ts --project=${{ matrix.part }} --repeat-each=40 --retries=0
+      - name: "the page busy for 40ms after Loading… is put up; asked as it is now, 10 times on each screen: 0 red asked"
+        if: matrix.part == 'controls'
+        run: KE_450_BUSY=1 npx playwright test e2e/web-396.spec.ts -g "opening the app" --repeat-each=10 --retries=0
+      - name: "the page busy for 40ms after Loading… is put up; asked as it was, 10 times on each screen: counted, nothing asked"
+        if: matrix.part == 'controls'
+        run: KE_450_BUSY=1 KE_450_OLD=1 npx playwright test e2e/web-396.spec.ts -g "opening the app" --repeat-each=10 --retries=0 || echo "::warning::asked as it was, it went red"
+      - name: "the product broken (--ke-wait-show 400ms -> 300ms); asked as it is now, 5 times on each screen: red asked"
+        if: matrix.part == 'controls'
+        run: |
+          sed -i 's/--ke-wait-show: 400ms;/--ke-wait-show: 300ms;/' design/tokens.css
+          git diff -- design | grep '^[+-] '
+          grep -q 'ke-wait-show: 300ms' design/tokens.css
+          if npx playwright test e2e/web-396.spec.ts -g "opening the app" --repeat-each=5 --retries=0; then echo "green with the product broken"; exit 1; fi
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-install-traces
+          name: e2e-install-traces-${{ matrix.part }}
           path: test-results
           retention-days: 7
 

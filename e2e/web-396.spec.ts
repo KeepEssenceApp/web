@@ -52,6 +52,17 @@ for (const motion of ["no-preference", "reduce"] as const) {
     await page.emulateMedia({ reducedMotion: motion });
     await open(page, request);
     await page.addInitScript(FILM);
+    // NOT FOR MERGE (web#450). KE_450_BUSY=1: the page is busy for 40ms right after "Loading…" is first put on it.
+    if (process.env.KE_450_BUSY === "1")
+      await page.addInitScript(() => {
+        let spun = false;
+        new MutationObserver(() => {
+          if (spun || !document.querySelector("p.loading")) return;
+          spun = true;
+          const until = performance.now() + 40;
+          while (performance.now() < until);
+        }).observe(document, { childList: true, subtree: true });
+      });
     await request.post("/__test/delay", { data: { ms: 1500 } });
     await page.goto("/");
     await expect(rows(page)).toHaveCount(ITEMS.length, { timeout: 20000 });
@@ -65,9 +76,11 @@ for (const motion of ["no-preference", "reduce"] as const) {
     // any of it, the one that is drawn has waited that long by its own fade's clock. Not by the frames' times
     // (web#450): the first frame it is seen on is read some time after it was put there, later on a busy machine,
     // and that much was missing from the 400 (377.1 once).
-    expect(frames[first]!.marks.find((m) => m.o > 0)!.waited).toBeGreaterThanOrEqual(380);
-    // The first frame it is seen on: late by what that frame took, which the round below is not asked for.
     const put = frames.find((f) => f.marks.length)!.t;
+    console.log(`web#450 ${motion}: by the fade's clock ${frames[first]!.marks.find((m) => m.o > 0)!.waited.toFixed(1)}, between the two frames ${(frames[first]!.t - put).toFixed(1)}`);
+    // NOT FOR MERGE (web#450). KE_450_OLD=1: asked the way it was on main at 45735e3.
+    if (process.env.KE_450_OLD === "1") expect(frames[first]!.t - put).toBeGreaterThanOrEqual(380);
+    else expect(frames[first]!.marks.find((m) => m.o > 0)!.waited).toBeGreaterThanOrEqual(380);
     const waiting = frames.slice(first, cards);
     // The page's own takes over from the first screen's somewhere in between: the wait is longer than one answer.
     expect(waiting.some((f) => f.marks[0]?.held)).toBe(true);
