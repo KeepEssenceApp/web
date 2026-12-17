@@ -538,11 +538,12 @@ test.describe("on an iPhone, the site says `way: connect`", () => {
         await expect(page.getByTestId("install-reading")).toHaveCount(0);
         expect(await entry.getAttribute("data-published")).toBeNull();
       };
-      for (const [, set] of NOT_READ) {
+      for (const [what, set] of NOT_READ) {
         await page.unroute("**/ios/latest.json");
         await set(page);
         await comeBack(page);
-        await answered(page, n, ++asked);
+        // A request that itself failed is sent once more at once; an answer of any kind is not asked for a second time.
+        await answered(page, n, (asked += what === NOT_READ[0][0] ? 2 : 1));
         await still();
       }
       // The site answers again, with the same file: nothing to change.

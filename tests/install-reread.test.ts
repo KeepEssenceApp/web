@@ -9,6 +9,8 @@
 //     answer within five seconds): the reading stays, nothing changes, and the next coming back asks again (KE v2 cto,
 //     2026-12-17: someone comes back to the page at every step of installing, and a moment without the network is not
 //     to take the steps away).
+//   - A request that itself failed, while a reading is kept, is sent once more inside the same five seconds before the
+//     asking counts as not read (the last describe here).
 //   - Not read with nothing kept: as it was (web#428, web#429; tests/install-entry.test.ts).
 // What is drawn is held in a browser (e2e/install-entry.spec.ts, e2e/install-connect.spec.ts).
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -59,8 +61,8 @@ const READ_CONNECT: Published = { icloud: null, way: "connect", unread: false };
 // The ways of not being read, each by more than one face. `sent`: how many requests one asking makes of it while a
 // reading is kept.
 const NOT_READ: [kind: string, face: string, answer: Answer, sent: number][] = [
-  ["the request fails", "no network", () => Promise.reject(new TypeError("Failed to fetch")), 1],
-  ["the request fails", "the connection is lost (Safari's word)", () => Promise.reject(new TypeError("Load failed")), 1],
+  ["the request fails", "no network", () => Promise.reject(new TypeError("Failed to fetch")), 2],
+  ["the request fails", "the connection is lost (Safari's word)", () => Promise.reject(new TypeError("Load failed")), 2],
   ["the answer is not 200", "404", text("no", 404, "text/plain"), 1],
   ["the answer is not 200", "500", text("", 500, "text/plain"), 1],
   ["the answer is not 200", "503 that carries a whole file", file(CONNECT, 503), 1],
@@ -390,5 +392,121 @@ describe("install entry: the parts that draw by what the site published, at a co
     expect(all.match(/href=\{SHORTCUT_PATH\} download=\{SHORTCUT_FILE\}/g)).toHaveLength(3);
     const iphone = stretch("function IPhone(", "/** The Android phone's part");
     expect(iphone).not.toMatch(/preventDefault|published\(|publishedAgain|publishedNow/);
+  });
+});
+
+// One more try inside the five seconds (web#444). The moment a phone's browser is back in front is the moment a request
+// most often fails for want of the network. While a reading is kept, a request that itself failed is sent once more,
+// at once, before the asking counts as not read. Only such a one: not an answer of any kind, not a request given up
+// when the five seconds ran out, and nothing where no reading is kept.
+describe("install entry: a request that itself failed is sent once more inside the five seconds (web#444)", () => {
+  const fails: Answer = () => Promise.reject(new TypeError("Load failed"));
+  /** A request that fails when it is told to. */
+  const failing = () => {
+    let fail!: (why: unknown) => void;
+    const answer: Answer = () => new Promise<Response>((_done, failed) => void (fail = failed));
+    return { answer, fail: () => fail(new TypeError("Load failed")) };
+  };
+
+  it("the request fails and the second one brings another file: it is read, as if nothing had failed; two requests for the one asking, and everyone is told once", async () => {
+    const { fresh, asked } = await opened(file(WEB), fails, file(CONNECT));
+    await fresh.published();
+    const { heard } = hears(fresh);
+    const got = await fresh.publishedAgain();
+    expect(got).toEqual(READ_CONNECT);
+    expect(asked).toEqual([LATEST_PATH, LATEST_PATH, LATEST_PATH]);
+    expect(fresh.publishedNow()).toBe(got);
+    expect(heard).toEqual([got]);
+  });
+
+  it("the request fails and the second one brings the same file: the reading that was kept, the very same one", async () => {
+    const { fresh, asked } = await opened(file(WEB), fails, file(WEB));
+    const kept = await fresh.published();
+    expect(await fresh.publishedAgain()).toBe(kept);
+    expect(asked).toHaveLength(3);
+  });
+
+  it("it fails twice: not read, the reading stays; one more try and no third, and the file the site would have had for a third request is not asked for until the next coming back", async () => {
+    const { fresh, asked } = await opened(file(WEB), fails, fails, file(CONNECT));
+    const kept = await fresh.published();
+    expect(await fresh.publishedAgain()).toBe(kept);
+    expect(asked).toHaveLength(3);
+    expect(fresh.publishedNow()).toBe(kept);
+    expect(await fresh.publishedAgain()).toEqual(READ_CONNECT);
+    expect(asked).toHaveLength(4);
+  });
+
+  it.each([
+    ["a 404", text("no", 404, "text/plain")],
+    ["a 503", text("", 503, "text/plain")],
+    ["a page of the site in the file's place", text("<!doctype html><p>the page")],
+    ["a file cut short", text('{"schema": 1, "way": "conn', 200, "application/json")],
+    ["JSON that is a list", file([{ way: "connect" }])],
+  ] as [string, Answer][])("an answer is an answer: %s is not asked for a second time", async (_face, answer) => {
+    const { fresh, asked } = await opened(file(WEB), answer, file(CONNECT));
+    const kept = await fresh.published();
+    expect(await fresh.publishedAgain()).toBe(kept);
+    expect(asked).toHaveLength(2);
+  });
+
+  it("the second request is sent at once, with what the first was sent with, and has what is left of the five seconds, not five of its own", async () => {
+    vi.useFakeTimers();
+    const first = failing();
+    const second = held();
+    const { fresh, asked } = await opened(file(WEB), first.answer, second.answer, file(CONNECT));
+    const kept = await fresh.published();
+    let got: Published | undefined;
+    void fresh.publishedAgain().then((p) => void (got = p));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(asked).toHaveLength(2);
+    first.fail();
+    await vi.advanceTimersByTimeAsync(0);
+    // Sent again without waiting: no timer but the five seconds' own.
+    expect(asked).toHaveLength(3);
+    expect(vi.getTimerCount()).toBe(1);
+    expect(got).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(got).toBeUndefined();
+    expect(second.signals[0]!.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    // Five seconds after the asking began, not after the second request did.
+    expect(got).toBe(kept);
+    expect(second.signals[0]!.aborted).toBe(true);
+    expect(asked).toHaveLength(3);
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(asked).toHaveLength(3);
+  });
+
+  it("a request given up when the five seconds ran out is not sent again", async () => {
+    vi.useFakeTimers();
+    const slow = held();
+    const { fresh, asked } = await opened(file(WEB), slow.answer, file(CONNECT));
+    const kept = await fresh.published();
+    let got: Published | undefined;
+    void fresh.publishedAgain().then((p) => void (got = p));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(got).toBe(kept);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(asked).toHaveLength(2);
+  });
+
+  it("with nothing kept there is no second try: one request for one asking, as it was, at the first asking and at \"try again\"", async () => {
+    const { fresh, asked } = await opened(fails, fails, file(WEB));
+    expect((await fresh.published()).unread).toBe(true);
+    expect(asked).toHaveLength(1);
+    expect((await fresh.publishedAgain()).unread).toBe(true);
+    expect(asked).toHaveLength(2);
+    expect(await fresh.publishedAgain()).toEqual(READ_WEB);
+    expect(asked).toHaveLength(3);
+  });
+
+  it("it is the one place that tries again, and it tries once", () => {
+    const source = read("src/install-entry.ts");
+    const asking = source.slice(source.indexOf("export const REREAD_MS"), source.indexOf("export const icloudLink"));
+    expect(asking).toContain("    (signal ? send(signal).catch((failed) => (signal.aborted ? Promise.reject(failed) : send(signal))) : send())\n      .then((res) => (res.ok ? res.json() : null))\n      .then(publishedOf, () => UNREAD);\n");
+    expect(asking.match(/\.catch\(/g)).toHaveLength(1);
+    expect(asking.match(/send\(/g)).toHaveLength(3);
+    expect(asking.match(/fetch\(/g)).toHaveLength(1);
   });
 });

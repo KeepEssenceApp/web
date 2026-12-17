@@ -1272,6 +1272,11 @@ test.describe("on an iPhone", () => {
     note: (page: Page) => page.evaluate(() => void ((window as unknown as { __same?: boolean }).__same = true)),
     still: (page: Page) => page.evaluate(() => (window as unknown as { __same?: boolean }).__same),
   };
+  /**
+   * How many requests one coming back makes while a file is read and the site cannot be read in the way named: a
+   * request that itself failed is sent once more at once; an answer of any kind is not asked for a second time.
+   */
+  const sentFor = (what: string) => (what === NOT_READ[0][0] ? 2 : 1);
   const PLACES = [
     ["Today's card", "/", (page: Page) => card(page)],
     ["the part in Account", "/account", (page: Page) => part(page)],
@@ -1348,7 +1353,7 @@ test.describe("on an iPhone", () => {
       await nowNotRead(page, set);
       for (let i = 0; i < 2; i++) {
         await comeBack(page);
-        await answered(page, n, ++asked);
+        await answered(page, n, (asked += sentFor(what)));
         expect(await kept(card(page))).toEqual({ all, same: all });
         expect(await card(page).evaluate((el) => el.innerHTML)).toBe(whole);
         await expect(help(page)).toHaveAttribute("open", "");
@@ -1377,7 +1382,7 @@ test.describe("on an iPhone", () => {
       await nowNotRead(page, set);
       for (let i = 0; i < 2; i++) {
         await comeBack(page);
-        await answered(page, n, ++asked);
+        await answered(page, n, (asked += sentFor(what)));
         expect(await kept(part(page))).toEqual({ all, same: all });
         expect(await part(page).evaluate((el) => el.innerHTML)).toBe(whole);
         await expect(part(page).getByTestId("install-unread")).toHaveCount(0);
@@ -1426,6 +1431,23 @@ test.describe("on an iPhone", () => {
     await comeBack(page);
     await answered(page, n, asked + 2);
     await connectDrawn(card(page));
+  });
+
+  test("back at the front and the request for the file fails once: it is sent once more at once, and Today's card is drawn by what the second one reads, at that same coming back; two requests, and none after", async ({ page }) => {
+    const n = askings(page);
+    await nowRead(page, { way: "web" });
+    await signIn(page);
+    await webDrawn(card(page));
+    await answered(page, n);
+    const asked = n.asked;
+    // From now on the site has the other shortcut's file, and the first request for it fails on the way.
+    await nowRead(page, { way: "connect" });
+    let sent = 0;
+    await page.route("**/ios/latest.json", (route) => (sent++ ? route.fallback() : route.abort("failed")));
+    await comeBack(page);
+    await answered(page, n, asked + 2);
+    await connectDrawn(card(page));
+    await nothingAskedSince(page, n, asked + 2);
   });
 
   test("gone to another page of the app while the asking of a coming back is still on its way: the part there (Settings, where a device that manages the account has its Account) did not ask, is drawn by what the visit has read, and follows the answer when it comes; Today, gone back to, has it too; one request for all of it", async ({ page }) => {

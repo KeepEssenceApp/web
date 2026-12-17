@@ -187,10 +187,17 @@ export function onPublished(tell: (site: Published) => void): () => void {
 /** Whether two readings say the same of the file. */
 const sameFile = (a: Published, b: Published): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-/** One request for the file, and what it reads. `within`: how long its answer is waited for; without it, as long as it takes. */
+/**
+ * One request for the file, and what it reads. `within`: how long its answer is waited for; without it, as long as it
+ * takes. Where it is waited for only so long (a reading is kept, and the page has just come back to the front), a
+ * request that itself failed is sent once more, at once and inside the same time: the moment a phone's browser is
+ * back in front is the moment the network is most often away for one request. Only that: not a request that was
+ * given up when the time ran out, and not one that was answered, whatever the answer (not a 200, not the file).
+ */
 function request(within?: number): Promise<Published> {
+  const send = (signal?: AbortSignal): Promise<Response> => fetch(LATEST_PATH, { cache: "no-store", signal });
   const get = (signal?: AbortSignal): Promise<Published> =>
-    fetch(LATEST_PATH, { cache: "no-store", signal })
+    (signal ? send(signal).catch((failed) => (signal.aborted ? Promise.reject(failed) : send(signal))) : send())
       .then((res) => (res.ok ? res.json() : null))
       .then(publishedOf, () => UNREAD);
   if (!within) return get();
