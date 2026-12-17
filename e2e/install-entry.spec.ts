@@ -2058,6 +2058,10 @@ test.describe("on an iPhone, under an old shortcut's share, where the published 
         await go(page).click();
         await landed(page, ready, "Install on your phone");
         await page.goBack();
+        await expect(page).toHaveURL(/\/share$/);
+        // Looked at once the page has had its time to take a share, had there been one to take.
+        await frames(page);
+        await page.waitForTimeout(300);
         await expect(page.getByTestId("share-result")).toHaveText("Saved.");
         await expect(page.getByTestId("share-result")).not.toHaveClass(/bad/);
         expect(n.asked).toBe(1);
@@ -2241,8 +2245,12 @@ test.describe("on an iPhone, under an old shortcut's share, where the published 
   test("any other address of Account is as it was: the page from its top, nothing brought into view, the focus not on the part's heading; and a link inside the app still starts the page it leads to from its top", async ({ page }) => {
     await publishedAs(page, { way: "connect" });
     await signIn(page);
-    for (const address of ["/assistants/account", "/assistants/account#", "/assistants/account#install-help", "/assistants/account#Install", "/assistants/account?install", "/account"]) {
+    for (const address of ["/assistants/account", "/assistants/account#", "/assistants/account#install-help", "/assistants/account#Install", "/assistants/account#install/", "/assistants/account?install", "/account"]) {
       await page.goto(address);
+      // An address that differs from the one before by what follows "#" alone does not load the page anew: it is
+      // loaded with that address, so that the part comes onto the page under it.
+      await page.reload();
+      expect(new URL(page.url()).hash, address).toBe(address.includes("#") ? address.slice(address.indexOf("#")).replace(/^#$/, "") : "");
       await expect(section(page).getByTestId("install-connect-add"), address).toBeVisible();
       await expect(section(page).locator("> .label")).toHaveText("安装到手机");
       await notPlaced(page);
