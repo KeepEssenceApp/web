@@ -813,6 +813,72 @@ test.describe("on an iPhone", () => {
     await expect(moment(page).getByTestId("install-see")).toHaveAttribute("href", `/item/${id}`);
   });
 
+  // web#418. What the site published could not be read: which shortcut is out is not known, and it may be the one that
+  // takes its save code by its own first run, which saves nothing before that run. Such a visit was taken for the
+  // shortcut that saves by itself, and back on the page the second step was drawn. Now it has none: the card says to
+  // share from any app, as it does once the button was pressed, and after a minute in front the late card says the
+  // same sentence. The three ways of not being read, each both ways of being back on the page; and, by the same
+  // steps, a file that was read and names nothing the page knows, where the second step is as it was.
+  /** The owner is back on the page with a press waited on: where the second step is drawn. The page looks for what came in, as on every return. */
+  const backOnThePage = async (page: Page, how: "comes back to the front" | "is loaded anew") => {
+    const looked = page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/items" && r.request().method() === "GET");
+    if (how === "is loaded anew") await page.reload();
+    else await comeBack(page);
+    await looked;
+  };
+  for (const [what, set] of [
+    ["the request for it fails", (page: Page) => page.route("**/ios/latest.json", (route) => route.abort("failed"))],
+    ["the answer is not 200", (page: Page) => page.route("**/ios/latest.json", (route) => route.fulfill({ status: 404, body: "no" }))],
+    ["what comes is a page, not the file", (page: Page) => page.route("**/ios/latest.json", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><p>the page" }))],
+  ] as const) {
+    for (const how of ["comes back to the front", "is loaded anew"] as const) {
+      test(`what the site published could not be read (${what}), the install button was pressed and the page ${how}: there is no second step; the card says to share from any app, and after a minute in front the late card says the same`, async ({ page, request }) => {
+        let asked = 0;
+        page.on("request", (r) => void (new URL(r.url()).pathname === "/ios/latest.json" && asked++));
+        await page.clock.install();
+        await set(page);
+        await signIn(page);
+        // The first step is the card it has always been: the button downloads the file.
+        await expect(card(page).getByTestId("install-main")).toHaveAttribute("data-way", "download");
+        expect(asked).toBeGreaterThan(0);
+        await press(page);
+        await backOnThePage(page, how);
+        await expect(card(page)).toHaveAttribute("data-step", "install");
+        await expect(card(page).getByTestId("install-next")).toHaveText(NEXT);
+        await expect(card(page).getByTestId("install-try")).toHaveCount(0);
+        await expect(card(page).getByTestId("install-try-back")).toHaveCount(0);
+        await expect(card(page)).not.toContainText(TRY);
+        await expect(card(page).getByTestId("install-main")).toHaveText("安装到 iPhone");
+        // Nothing was handed to the Share sheet, and nothing on the card would hand it anything.
+        expect(await sharedSoFar(page)).toEqual([]);
+        // A minute in front with nothing seen: the late card, with the same sentence and still no such button.
+        await page.clock.runFor(70000);
+        await expect(card(page).getByTestId("install-late")).toHaveText(NEXT);
+        await expect(card(page)).toHaveAttribute("data-step", "install");
+        await expect(card(page).getByTestId("install-try")).toHaveCount(0);
+        await expect(card(page)).not.toContainText(TRY);
+        expect(await sharedSoFar(page)).toEqual([]);
+        // It still finds what comes in afterwards.
+        const id = await saveOne(page, request);
+        await comeBack(page);
+        await expect(moment(page).getByTestId("install-see")).toHaveAttribute("href", `/item/${id}`);
+      });
+    }
+  }
+
+  for (const how of ["comes back to the front", "is loaded anew"] as const) {
+    test(`what the site published was read and names a way the page does not know, the install button was pressed and the page ${how}: the second step is there, as for a file that names no way`, async ({ page }) => {
+      await publishedAs(page, { way: "later" });
+      await signIn(page);
+      await expect(card(page).getByTestId("install-main")).toHaveAttribute("data-way", "download");
+      await press(page);
+      await backOnThePage(page, how);
+      await expect(card(page)).toHaveAttribute("data-step", "try");
+      await expect(card(page).getByTestId("install-try")).toHaveText(TRY);
+      await expect(card(page).getByTestId("install-next")).toHaveCount(0);
+    });
+  }
+
   // web#236. Someone at the second step whose Shortcuts app does not have it presses "not installed yet?": what to do when
   // it cannot be installed is what they are after, so the first step comes back with its fold open, in one press. The
   // card stays where it was under their finger: the fold is not brought into view as it is after a download.

@@ -121,23 +121,45 @@ export const givenCode = (way: SavesBy): boolean => way === "paste" || way === "
 export interface Published {
   icloud: string | null;
   way: SavesBy;
+  /**
+   * The file could not be read: the request for it failed, the answer was not a 200 (anything but a 2xx), or what
+   * came is not the file. Which shortcut is out is then not known. `icloud` and `way` are what a file that says
+   * neither would give, so that the entry still downloads the file; they are not something the site said.
+   */
+  unread: boolean;
 }
-const UNREAD: Published = { icloud: null, way: "device" };
+/** What stands in for the file where it was not read, and on a device that does not ask for it. */
+export const UNREAD: Published = { icloud: null, way: "device", unread: true };
+/**
+ * What the entry takes from the file once it came and was read as JSON (`null`: the answer was not a 200). Only an
+ * object is the file: nothing, a list, a bare word or a number is as a file that could not be read.
+ */
+export function publishedOf(latest: unknown): Published {
+  if (latest === null || typeof latest !== "object" || Array.isArray(latest)) return UNREAD;
+  return { icloud: icloudOf(latest), way: wayOf(latest), unread: false };
+}
+/**
+ * Whether the card on Today has its second step, "save your first one", for what the site published: only where the
+ * file was read, and the shortcut it names saves once it is installed. Not "web": that one saves through the page, and
+ * the card stays at its first step. Not "connect": it saves nothing before its own first run. And not where the file
+ * could not be read (web#418): the shortcut that is out may be one of those two, and the step's button would begin a
+ * save that a shortcut not yet connected can only answer with "not connected". The card then goes on saying what it
+ * says once the install button was pressed: share from any app.
+ */
+export const showsTry = (site: Published): boolean => !site.unread && site.way !== "web" && site.way !== "connect";
 let asked: Promise<Published> | null = null;
 let read: Published | null = null;
 /** What the site published, when this visit has read it already; null before. */
 export const publishedNow = (): Published | null => read;
 /**
- * What the site published, read once per visit. When the file could not be read it is as a file that says neither:
- * the entry downloads the file, and says what it has always said.
+ * What the site published, read once per visit. When the file could not be read (the request failed, the answer was
+ * not a 200, what came is not the file) it is as a file that says neither, and is marked as not read: the entry
+ * downloads the file and says what it has always said, but for the second step, which it leaves out (`showsTry`).
  */
 export function published(): Promise<Published> {
   asked ??= fetch(LATEST_PATH, { cache: "no-store" })
     .then((res) => (res.ok ? res.json() : null))
-    .then(
-      (latest) => ({ icloud: icloudOf(latest), way: wayOf(latest) }),
-      () => UNREAD,
-    )
+    .then(publishedOf, () => UNREAD)
     .then((p) => (read = p));
   return asked;
 }

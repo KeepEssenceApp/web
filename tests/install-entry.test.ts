@@ -1,8 +1,8 @@
 // The "install on your phone" entry: which device it takes the page for, where its links lead, and when Today shows the card.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, canShare, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, IPHONE_SECTION_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, SHORTCUTS_APP, givenCode, dayOf, gateOf, hasShortcut, icloudOf, wayOf, iphoneEntryOn, iphoneSectionOn, lastUsed, newestSince, platformOf, savedScreen, pictureLeftOut, shortcutSince, showsCard } from "../src/install-entry";
+import { UNREAD, publishedOf, showsTry, type Published, type SavesBy, HELP_SHARE_MENU, TRIAL_URL, FIRST_SAVE_WAY, canShare, isTrial, sameAddress, CLOCK_SLACK_MS, PRESS_TTL_MS, foundSince, nameOf, pressCounts, GATE_PARAM, IPHONE_ENTRY_DEFAULT, IPHONE_SECTION_DEFAULT, LATEST_PATH, SHORTCUT_FILE, SHORTCUT_NAME, SHORTCUT_PATH, SHORTCUTS_APP, givenCode, dayOf, gateOf, hasShortcut, icloudOf, wayOf, iphoneEntryOn, iphoneSectionOn, lastUsed, newestSince, platformOf, savedScreen, pictureLeftOut, shortcutSince, showsCard } from "../src/install-entry";
 import { zh } from "../src/i18n/zh";
 import { en } from "../src/i18n/en";
 import type { Device } from "../src/types";
@@ -784,15 +784,19 @@ describe("install entry: the first save by a button, and the item it puts in", (
 
   it("where the published shortcut saves through the web page the card has no such step, nor where it takes its save code by itself, nor in a browser that cannot open the Share sheet; and nothing else on Today or in Account hands anything to the Shortcuts app", () => {
     // How the shortcut saves is read as the standing part reads it: only the exact word "web" in what the site published.
-    expect(stretch(...CARD_PART)).toContain('const web = site?.way === "web";');
+    expect(showsTry({ icloud: null, way: "web", unread: false })).toBe(false);
     expect(stretch(...SECTION_PART)).toContain('const web = site?.way === "web";');
     // The step is drawn in one place, and not there when it is "web"; nor when it is "connect" (internal-qa#196: a
     // shortcut that takes its save code by its own first run saves nothing before that run, so a save begun from the
     // card would only be told that it is not connected). With no `way`, or any other, as it was; but only where the
     // browser has the Share sheet to open: without it the card goes on to say "share from any app", as it does where
-    // the step is not drawn.
+    // the step is not drawn. Whether what the site published has the step at all is one question, asked in one place
+    // (`showsTry`; what it answers where the file could not be read is held further down, web#418).
+    expect(showsTry({ icloud: null, way: "connect", unread: false })).toBe(false);
+    expect(showsTry({ icloud: null, way: "device", unread: false })).toBe(true);
+    expect(stretch(...CARD_PART)).toContain("const second = !!site && showsTry(site);");
     expect(stretch(...CARD_PART)).toContain('const connect = site?.way === "connect";');
-    expect(stretch(...CARD_PART)).toContain("if (iphone && came && !late && !first && !web && !connect && canShare() && waitingSince()) return <TryFirst onBack={() => { keepInPlace(); setFirst(true); }} />;");
+    expect(stretch(...CARD_PART)).toContain("if (iphone && came && !late && !first && second && canShare() && waitingSince()) return <TryFirst onBack={() => { keepInPlace(); setFirst(true); }} />;");
     expect(entry().match(/<TryFirst /g)).toHaveLength(1);
     // The Share sheet is opened by that step alone.
     expect(entry().match(/\.share\?\.\(/g)).toHaveLength(1);
@@ -818,5 +822,106 @@ describe("install entry: the first save by a button, and the item it puts in", (
     expect(isTrial(item("https://example.org/", "2026-12-05T02:00:20.000Z"), at)).toBe(false);
     expect(isTrial(item(null, "2026-12-05T02:00:20.000Z"), at)).toBe(false);
     expect(isTrial(item(TRIAL_URL, "2026-12-05T02:00:20.000Z"), null)).toBe(false);
+  });
+});
+
+// web#418. Where what the site published could not be read, which shortcut is out is not known: it may be one that the
+// second step's button cannot save with ("connect" saves nothing before it is connected). Until this, such a visit
+// was taken for a file that names the shortcut that saves by itself, and the step was drawn. Now the card has no
+// second step there and goes on saying what it says once the install button was pressed (`install.next`); what was
+// read is as it was: no step for "web" and "connect", the step for anything else.
+describe("install entry: what the site published could not be read", () => {
+  /** The site's one answer to the page asking what it published. */
+  type Answer = () => Promise<Response>;
+  const file = (body: unknown, status = 200): Answer => () => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
+  const text = (body: string, status = 200, type = "text/html"): Answer => () => Promise.resolve(new Response(body, { status, headers: { "content-type": type } }));
+  /** A page opened anew (what was read is kept for the visit), which asks the site once and is answered as given. */
+  const visit = async (answer: Answer) => {
+    const asked: unknown[] = [];
+    vi.stubGlobal("fetch", (at: unknown) => (asked.push(at), answer()));
+    vi.resetModules();
+    const fresh = await import("../src/install-entry");
+    return { fresh, site: await fresh.published(), asked };
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  // The three kinds of the issue, each by more than one face.
+  const REQUEST_FAILS: [string, Answer][] = [
+    ["no network", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["the request is given up", () => Promise.reject(new DOMException("aborted", "AbortError"))],
+  ];
+  const NOT_200: [string, Answer][] = [
+    ["404", text("no", 404, "text/plain")],
+    ["500", text("", 500, "text/plain")],
+    // What the answer carries is not looked at: a file that names "web" under a 503 is not a file that was read.
+    ["503 that carries a whole file", file({ schema: 1, way: "web" }, 503)],
+  ];
+  const NOT_THE_FILE: [string, Answer][] = [
+    ["a page of the site in its place", text("<!doctype html><p>the page")],
+    ["nothing", text("", 200, "application/json")],
+    ["a file cut short", text('{"schema": 1, "way": "conn', 200, "application/json")],
+    ["JSON that says nothing", file(null)],
+    ["JSON that is a list", file([{ way: "connect" }])],
+    ["JSON that is a bare word", file("connect")],
+    ["JSON that is a number", file(804)],
+  ];
+  for (const [kind, faces] of [["the request fails", REQUEST_FAILS], ["the answer is not 200", NOT_200], ["what comes cannot be read as the file", NOT_THE_FILE]] as const) {
+    it.each(faces)(`${kind} (%s): it counts as not read, and the card has no second step`, async (_face, answer) => {
+      const { fresh, site, asked } = await visit(answer);
+      expect(asked).toEqual([LATEST_PATH]);
+      expect(site.unread).toBe(true);
+      expect(fresh.showsTry(site)).toBe(false);
+      // Nothing else is taken from it: the entry still downloads the file and is the card it has always been.
+      expect(site).toEqual({ icloud: null, way: "device", unread: true });
+      expect(fresh.publishedNow()).toBe(site);
+    });
+  }
+
+  // The committed file, whichever shortcut it names at the time: it is read, and its step goes by its `way` alone.
+  const NOW: unknown = JSON.parse(read("public/ios/latest.json"));
+  const READ: [string, unknown, SavesBy, boolean][] = [
+    ["a file with no `way` (the shortcut that saves by itself)", { schema: 1, revision: "r7.5", seq: 705 }, "device", true],
+    ["a file with a `way` the page does not know", { schema: 1, way: "later" }, "device", true],
+    ["a file that says nothing at all", {}, "device", true],
+    ["a file that says \"paste\"", { schema: 1, way: "paste" }, "paste", true],
+    ["a file that says \"web\"", { schema: 1, way: "web" }, "web", false],
+    ["a file that says \"connect\"", { schema: 1, way: "connect" }, "connect", false],
+    ["the file the site has now", NOW, wayOf(NOW), !["web", "connect"].includes(wayOf(NOW))],
+  ];
+  it.each(READ)("read, %s: it counts as read, and the second step is as it was", async (_what, body, way, step) => {
+    const { fresh, site } = await visit(file(body));
+    expect(site).toEqual({ icloud: null, way, unread: false });
+    expect(fresh.showsTry(site)).toBe(step);
+  });
+
+  it("the second step goes by whether the file was read before it goes by what the file says; not read, no word in `way` brings the step back", () => {
+    const site = (way: SavesBy, unread: boolean): Published => ({ icloud: null, way, unread });
+    for (const way of ["device", "paste"] as const) expect(showsTry(site(way, false)), way).toBe(true);
+    for (const way of ["web", "connect"] as const) expect(showsTry(site(way, false)), way).toBe(false);
+    for (const way of ["device", "paste", "web", "connect"] as const) expect(showsTry(site(way, true)), way).toBe(false);
+    // What stands in where nothing was read, and what is made of a file that came: only an object with fields is the file.
+    expect(UNREAD).toEqual({ icloud: null, way: "device", unread: true });
+    expect(showsTry(UNREAD)).toBe(false);
+    for (const none of [null, undefined, [], [{ way: "connect" }], "connect", 804, true]) expect(publishedOf(none), JSON.stringify(none)).toBe(UNREAD);
+    expect(publishedOf({ way: "connect", icloud: "https://www.icloud.com/shortcuts/0123456789abcdef0123456789abcdef" })).toEqual({ icloud: "https://www.icloud.com/shortcuts/0123456789abcdef0123456789abcdef", way: "connect", unread: false });
+  });
+
+  it("the page asks once and makes the three kinds one: a failed request, an answer that is not 200 and what cannot be read all end as the same stand-in", () => {
+    const source = read("src/install-entry.ts");
+    expect(source).toContain("    .then((res) => (res.ok ? res.json() : null))\n    .then(publishedOf, () => UNREAD)\n");
+    expect(source).toContain('export const UNREAD: Published = { icloud: null, way: "device", unread: true };');
+    expect(source).toContain('export const showsTry = (site: Published): boolean => !site.unread && site.way !== "web" && site.way !== "connect";');
+  });
+
+  it("the card draws the second step only where `showsTry` says so, and without it says the sentence it says once the install button was pressed; nothing new is said", () => {
+    // One place draws the step, and it asks; a card not asked for (not an iPhone, or not shown) starts from the stand-in.
+    expect(stretch(...CARD_PART)).toContain("const second = !!site && showsTry(site);");
+    expect(stretch(...CARD_PART)).toContain("if (iphone && came && !late && !first && second && canShare() && waitingSince()) return <TryFirst onBack={() => { keepInPlace(); setFirst(true); }} />;");
+    expect(entry().match(/showsTry\(/g)).toHaveLength(1);
+    expect(entry()).toContain("const [known, setKnown] = useState<Published | undefined>(on ? undefined : UNREAD);");
+    // Past that line the card is its first step with a press waited on: `install.next`, and after a minute the same sentence.
+    expect(stretch(...CARD_PART)).toContain("const waits = iphone && !!pressedAt() && !first;");
+    expect(stretch(...IPHONE_PART)).toContain('<p class="install-pitch" data-testid="install-next">{t("install.next")}</p>');
+    expect(stretch(...IPHONE_PART)).toContain('<p class="install-pitch" role="status" data-testid="install-late">{t("install.next")}</p>');
   });
 });

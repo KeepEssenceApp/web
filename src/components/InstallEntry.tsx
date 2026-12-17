@@ -8,7 +8,9 @@ import {
   SHORTCUT_NAME,
   SHORTCUT_FILE,
   TRIAL_URL,
+  UNREAD,
   canShare,
+  showsTry,
   endTrial,
   isTrial,
   keepTrial,
@@ -243,7 +245,7 @@ const readyText = (devices: Device[] | null | false, web = false) => {
  * the shortcut saves): undefined while the site is being asked. Both come at once, so nothing shows and then changes.
  */
 function usePublished(on: boolean): Published | undefined {
-  const [known, setKnown] = useState<Published | undefined>(on ? undefined : { icloud: null, way: "device" });
+  const [known, setKnown] = useState<Published | undefined>(on ? undefined : UNREAD);
   useEffect(() => {
     if (!on) return;
     let alive = true;
@@ -543,7 +545,9 @@ const Title = ({ late = false, waits = false, connect = false }: { late?: boolea
  * through the web page (`way` "web"): the card there stays at its first step. Nor where it takes
  * its save code by its own first run (`way` "connect"): until that run the shortcut saves nothing,
  * the page cannot see whether it was made, and a save begun from here would only be told that it is
- * not connected; the card there stays at what to tap next, with the way to connect. Nor in a
+ * not connected; the card there stays at what to tap next, with the way to connect. Nor where
+ * what the site published could not be read (web#418): the shortcut that is out may be either of
+ * those, so the card there says to share from any app. Nor in a
  * browser that cannot open the Share sheet (`canShare`): the card there says to share from any app.
  */
 function TryFirst({ onBack }: { onBack: () => void }) {
@@ -694,9 +698,11 @@ export function InstallCard() {
   const { found, late, came, clear } = useFirstSave(shows && iphone);
   const site = usePublished(shows && iphone);
   const link = site?.icloud;
-  // Where the published shortcut saves through the web page there is no second step: the card there stays at its first.
-  const web = site?.way === "web";
-  // Where it takes its save code by its own first run, there is no second step either: connecting comes first.
+  // Whether there is a second step for what the site published. Not where the shortcut saves through the web page: the
+  // card there stays at its first. Not where it takes its save code by its own first run: connecting comes first. And
+  // not where what the site published could not be read: which of them is out is not known then (web#418).
+  const second = !!site && showsTry(site);
+  // Where it takes its save code by its own first run, the late heading says that the run comes first.
   const connect = site?.way === "connect";
   // "Not installed yet?" was pressed: the first step again, until the install button is pressed anew.
   const [first, setFirst] = useState(false);
@@ -715,7 +721,7 @@ export function InstallCard() {
   if (link === undefined) return null;
   // Pressed the install button and came back: the second step, where this browser can open the Share sheet its button
   // needs. Back from it by "not installed yet?", the card is where it was (web#236).
-  if (iphone && came && !late && !first && !web && !connect && canShare() && waitingSince()) return <TryFirst onBack={() => { keepInPlace(); setFirst(true); }} />;
+  if (iphone && came && !late && !first && second && canShare() && waitingSince()) return <TryFirst onBack={() => { keepInPlace(); setFirst(true); }} />;
   const isLate = iphone && late && !first;
   // Pressed the install button and still here: the sentence is what to do next, and the heading says when.
   const waits = iphone && !!pressedAt() && !first;
