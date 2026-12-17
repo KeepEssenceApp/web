@@ -235,11 +235,11 @@ R84_UNSIGNED = (60163, "4e6166777d72949bbf0d3426921996b8fe54b2fc9180a1ca355db236
 AGAIN = "clipboard-urls"
 # The day it goes out: the day the change that puts it in public/ios is merged.
 RELEASED = "2026-12-18"
-# All but the last sentence of each: as KE v2 用户体验 set them, word for word, for r8.3 (internal-qa#196
+# The whole of each: as KE v2 用户体验 set them, word for word, for r8.3 (internal-qa#196
 # c7692350033) and, the middle of it said anew, for r8.4 (web#402 c7770972622): no gesture is named, as the
 # install page's first sentence names none (on iOS 27.0 a tap on the shortcut opens it and does not run it;
 # what to tap is said on the install page alone). They say what is new to someone who has r7.8.
-# The last sentence of each says what r8.5 changes and is a DRAFT, not yet seen by 用户体验.
+# A drafted last sentence, on what r8.5 changes, was taken out of each as 用户体验 ruled (web#439 c7804449864).
 # No page shows them today (latest.json carries them): the day a page is to draw them, 用户体验 sees that
 # screen first. After a change here: --latest writes latest.json anew; nothing is signed again.
 NOTES = {
