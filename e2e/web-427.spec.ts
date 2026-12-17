@@ -12,6 +12,8 @@
 //    it, so the height alone says nothing here: the case looks at `appearance`.
 // 5. Four pictures beside words, 16 px, 8 from the words, not read out, the words as they were.
 // And a card of Today is 118 px high, as it was.
+// 6. Two things no case measured, found by Ke 复核's mutations of web#432 (web#468): the line of a card that is not
+//    one of Today's, and the buttons that are words alone having no fill.
 import { expect, test, type Page } from "@playwright/test";
 import { FAKE, reset, signIn, wide } from "./helpers";
 
@@ -49,6 +51,24 @@ test("the paper, a card and a card's line; the stronger line is as it was", asyn
   expect(card.height).toBe(118);
 });
 
+// A card that is not one of Today's takes its ground and its line from `.card` itself (web#468): a daily digest's
+// card on a phone, the month's card beside the deep-dive queue on a wide screen. With the stronger line back on
+// `.card` alone, every case above passed.
+test("a card that is not one of Today's is white with the card's line too, 1 px", async ({ page }) => {
+  let card;
+  if (wide(page)) {
+    await signIn(page, "/notes");
+    await page.getByTestId("notes-queue-row").click();
+    card = await look(page, "a.card.month-card");
+  } else {
+    await signIn(page, "/digest");
+    card = await look(page, "article.card.worth");
+  }
+  expect(card.background).toBe("rgb(255, 255, 255)");
+  expect(card.border).toBe("rgb(233, 229, 225)");
+  expect(card.borderWidth).toBe("1px");
+});
+
 test("the card open beside the list has the frame's colour and the faint fill; the others have neither", async ({ page }) => {
   test.skip(!wide(page), "a card is open beside the list on a desktop only");
   await signIn(page, "/item/it_worth");
@@ -78,6 +98,20 @@ test("a button that is not the main one has the faint fill and no line; “Delet
   await page.locator(".btn.quiet.danger").click();
   const sure = await look(page, ".confirm .btn.danger");
   expect(sure.background).toBe("rgb(179, 38, 30)");
+});
+
+// The two ways out at the left of the column's foot are words alone (web#468): they are quiet buttons by their
+// class, and without their own `background: none` they had the faint fill, with every case above passing.
+test("the ways out at the left of the column's foot are words alone: no fill, no line; the action beside them has the fill", async ({ page }) => {
+  test.skip(!wide(page), "the column's foot is on a desktop only");
+  await signIn(page, "/item/it_worth");
+  for (const way of ['[data-testid="open-page"]', '[data-testid="chat-open"]']) {
+    const words = await look(page, `.panel-row ${way}`);
+    expect({ way, background: words.background, image: words.image, border: words.border }).toEqual({ way, background: "rgba(0, 0, 0, 0)", image: "none", border: "rgba(0, 0, 0, 0)" });
+    expect(words.colour).toBe("rgb(37, 35, 33)");
+  }
+  // In the same row, the one with the fill.
+  expect((await look(page, '.panel-row [data-act="seen"]')).background).toBe("rgba(37, 35, 33, 0.08)");
 });
 
 test("a select is drawn by the app: no system look, 40 high (44 under a finger), one arrow down that is not read out", async ({ page }) => {
