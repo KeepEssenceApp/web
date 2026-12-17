@@ -783,6 +783,11 @@ test.describe("a notice is taken away by hand (360 wide, a Galaxy S23's width)",
     await settled(page);
     await page.setViewportSize({ width: 915, height: 412 });
     await expect(plus(page)).toBeVisible();
+    // The page learns that it is no phone's from the browser, with the next frame, and draws again: until then the
+    // notice is still a phone's, and a click that came sooner was a phone's tap and took it away (web#451: the click
+    // was sent 9 ms after the new width and the notice was gone with it). The row's entry is drawn again with the
+    // notice, by the same word of the browser: a phone's "摘要" is "每日摘要" from then on.
+    await expect(page.locator('nav.nav [data-entry="digest"] .nav-text')).toHaveText("每日摘要");
     const on = await middle(sentence(page));
     await page.mouse.click(on.x, on.y);
     await page.waitForTimeout(300);
