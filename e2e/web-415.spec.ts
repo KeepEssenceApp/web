@@ -187,6 +187,96 @@ for (const lang of ["zh", "en"] as const) {
       await expect(line("s_own")).toHaveText(signed);
     });
 
+    // web#421 (用户体验 on PR web#416, c7795569129, seen on a real phone): under a reason's two sentences the page went on
+    // to say "what is said in the video could not be fetched", the sentence of `video_state` "unavailable". That is the
+    // same thing a third time, and of an address that may be no video at all. With a reason the page knows, that one
+    // sentence is not said; the sentences of the other states, and that sentence without a reason, are as they were.
+    const VIDEO = {
+      unavailable: { zh: "视频里的话没取到。", en: "What is said in the video could not be fetched." },
+      no_speech: { zh: "视频里没有识别出话语。", en: "No speech was recognized in the video." },
+      too_long: { zh: "视频太长（超过 15 分钟），没读。", en: "The video is too long (over 15 minutes) and was not read." },
+      reading: { zh: "正在读视频里的话，读好了会接着解读。", en: "Reading what is said in the video. The analysis follows when it is done." },
+    } as const;
+    const videoLine = (page: Page) => page.getByTestId("video-state");
+
+    test("web#421, a reason and a video that could not be fetched: the two sentences of the reason, and \"what is said in the video could not be fetched\" is not said under them", async ({ page, request }) => {
+      await seed(request, REASONS.flatMap((r) => [
+        post(`v_${r}`, { unavailable_reason: r, video_state: "unavailable" }),
+        post(`vw_${r}`, { unavailable_reason: r, video_state: "unavailable" }, false),
+      ]));
+      await signIn(page, "/item/v_app_only");
+      for (const r of REASONS) {
+        // The assistant has handed it in as not read (what the core does).
+        await page.goto(`/item/v_${r}`);
+        await expect(read(page).locator(".summary")).toHaveText(WORDS[r][lang][0]);
+        await expect(hint(page)).toHaveText(WORDS[r][lang][1]);
+        await expect(videoLine(page)).toHaveCount(0);
+        expect(await page.locator("body").innerText()).not.toContain(VIDEO.unavailable[lang]);
+        // The second sentence is still the last thing the reading says.
+        expect((await read(page).innerText()).trim().endsWith(WORDS[r][lang][1])).toBe(true);
+        // The answer the page got does say the video could not be fetched: it is the page that leaves the sentence out.
+        const got = await page.evaluate(async (id) => (await fetch(`/v1/items/${id}`, { headers: { Authorization: `Bearer ${localStorage.getItem("ke.credential")}` } })).json(), `v_${r}`);
+        expect(got.video_state).toBe("unavailable");
+        expect(got.unavailable_reason).toBe(r);
+
+        // Nobody has analysed it yet.
+        await page.goto(`/item/vw_${r}`);
+        await expect(page.getByTestId("unavailable-said")).toHaveText(WORDS[r][lang][0]);
+        await expect(hint(page)).toHaveText(WORDS[r][lang][1]);
+        await expect(videoLine(page)).toHaveCount(0);
+        expect(await page.locator("body").innerText()).not.toContain(VIDEO.unavailable[lang]);
+      }
+    });
+
+    test("web#421, no reason and a video that could not be fetched: \"what is said in the video could not be fetched\" is said as before, once, under the two sentences that were always there", async ({ page, request }) => {
+      const without = [
+        ["u_unknown", { unavailable_reason: "paywall" }],
+        ["u_case", { unavailable_reason: "APP_ONLY" }],
+        ["u_empty", { unavailable_reason: "" }],
+        ["u_null", { unavailable_reason: null }],
+        ["u_absent", {}],
+      ] as const;
+      await seed(request, [
+        ...without.flatMap(([id, more]) => [post(id, { ...more, video_state: "unavailable" }), post(`${id}_w`, { ...more, video_state: "unavailable" }, false)]),
+        // Content that was had, and only the video's words were not: no reason is taken from the key, and the sentence stays.
+        post("u_had", { content_unavailable: false, unavailable_reason: "app_only", video_state: "unavailable", analysis: { summary: "编的一句概述。" } }),
+      ]);
+      await signIn(page, "/item/u_absent");
+      for (const [id] of without) {
+        await page.goto(`/item/${id}`);
+        await expect(read(page).locator(".summary")).toHaveText(AS_BEFORE.said[lang]);
+        await expect(hint(page)).toHaveText(AS_BEFORE.hint[lang]);
+        await expect(videoLine(page)).toHaveCount(1);
+        await expect(videoLine(page)).toHaveText(VIDEO.unavailable[lang]);
+        expect((await page.locator("body").innerText()).split(VIDEO.unavailable[lang]).length - 1).toBe(1);
+        expect(await top(videoLine(page))).toBeGreaterThan(await top(hint(page)));
+
+        await page.goto(`/item/${id}_w`);
+        await expect(page.getByTestId("unavailable-said")).toHaveText(AS_BEFORE.said[lang]);
+        await expect(videoLine(page)).toHaveText(VIDEO.unavailable[lang]);
+      }
+      await page.goto("/item/u_had");
+      await expect(read(page).locator(".summary")).toHaveText("编的一句概述。");
+      await expect(videoLine(page)).toHaveText(VIDEO.unavailable[lang]);
+    });
+
+    test("web#421, a reason and another state of the video: \"no speech\" and \"too long\" are said as before, and so is \"reading\"", async ({ page, request }) => {
+      await seed(request, [
+        post("o_no_speech", { unavailable_reason: "video_only", video_state: "no_speech" }),
+        post("o_too_long", { unavailable_reason: "app_only", video_state: "too_long" }),
+        post("o_reading", { unavailable_reason: "login", video_state: "reading" }, false),
+      ]);
+      await signIn(page, "/item/o_no_speech");
+      await expect(read(page).locator(".summary")).toHaveText(WORDS.video_only[lang][0]);
+      await expect(videoLine(page)).toHaveText(VIDEO.no_speech[lang]);
+      await page.goto("/item/o_too_long");
+      await expect(read(page).locator(".summary")).toHaveText(WORDS.app_only[lang][0]);
+      await expect(videoLine(page)).toHaveText(VIDEO.too_long[lang]);
+      await page.goto("/item/o_reading");
+      await expect(page.getByTestId("video-reading")).toHaveText(VIDEO.reading[lang]);
+      await expect(videoLine(page)).toHaveCount(0);
+    });
+
     test("an item whose content was had says no reason and no such sentence, whatever the key holds", async ({ page, request }) => {
       await seed(request, [post("h_item", { content_unavailable: false, unavailable_reason: "video_only", analysis: { summary: "编的一句概述。" } })]);
       await signIn(page, "/item/h_item");

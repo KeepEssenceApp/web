@@ -248,7 +248,9 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
   const videoLine =
     it.video_state === "no_speech" ? shared(video?.no_speech)
     : it.video_state === "too_long" ? shared(video?.too_long, { minutes: Number(about?.limits?.video_max_minutes) || 15 })
-    : it.video_state === "unavailable" ? shared(video?.unavailable)
+    // Where the page already says why nothing of the item was had, "what is said in the video could not be fetched"
+    // would say the same thing once more, and of a page that may be no video at all (web#421). The other states stay.
+    : it.video_state === "unavailable" && !reasonOf(it) ? shared(video?.unavailable)
     : null;
   // The analysis itself says that the content could not be read.
   const unreadSaid = !!it.analysis?.unavailable;
