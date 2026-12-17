@@ -19,6 +19,7 @@
 - **开发代理的前缀会吃掉应用自己的路径。** Vite 的代理写成 `/c` 时，`/calendar` 也被转给了核心，得到 404。代理改成了正则：`^/(v1|oauth|\.well-known|c)/` 和 `^/mcp$`。对着真核心跑端到端才发现的；假核心按完整的路径段分，所以没露出来。
 
 - **imac 上跑 Playwright 先排同一把锁（web#433）。** 用 `npm run e2e -- …` 或 `bash dev/e2e-lock.sh npx playwright test …` 起，不要直接 `npx playwright test`（那样不排队，和别人挤在一起跑）。谁占着、排了多久、跑了多久：`npm run e2e:queue`。锁只管先后，下一条说的端口照旧各用各的。见 `docs/e2e-lock.md`。
+- **记整秒的锁，「没等」也可能写成 1（web#447）。** `dev/e2e-lock.sh` 的 `queued_s` 是两次 `date +%s` 相减（到的时候一次，拿到锁一次）：到在一秒快完的时候、拿到锁在下一秒刚开始，中间只隔几十毫秒也记成 1。所以守「没等」要写「不超过 1」，不能写「正好是 0」。演练（`dev/e2e-lock-drill.sh`）原来有三处写的是正好 0，CI 上偶发红，和分支无关。
 - **端到端的假核心端口是固定的。** 不设 `BASE_URL` 时，Playwright 用 8803，而且 `reuseExistingServer` 为真：两个检出（含 `git worktree`）同时跑端到端，会共用先起来的那个假核心。后起的一边测的其实是别人的构建，状态还会被对方的 `reset` 清掉（表现是测到一半被登出、`test-results` 里的文件找不到、`EADDRINUSE`）。同时跑时给自己起一个：`npm run build`，再 `PORT=8813 node dev/fake-core.mjs`，另开一个终端 `BASE_URL=http://127.0.0.1:8813 FAKE=1 npx playwright test`。
 - **点名剪贴板的用例文件，Mac 上缺省不收（web#197，2026-12-08）。** `playwright.config.ts` 每次载入时现算 `e2e/` 下文本带 `clipboard` 的用例文件（`e2e/clipboard-files.ts`，不留名单），在 Mac 上放进 `testIgnore`，`KE_E2E_CLIPBOARD=1` 才收，`=0` 在哪都不收。判法故意宽：只提到、不真碰的也一起略过。容易撞上的三件：
   - **Playwright 把命令行上的文件名当正则，对文件的整条路径匹配，不分大小写。** `today` 会带上 `today-unreadable.spec.ts`，`e2e` 是全部，检出目录的名字里有那个词也是全部。想只跑一份就写全名；点名跑一份被略过的，得到的是「No tests found」和退出码 1，不是悄悄跳过。
