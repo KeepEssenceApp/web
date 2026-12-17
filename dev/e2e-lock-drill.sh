@@ -72,8 +72,8 @@ nrun() {
     nrun 8 Q 2026-12-17T14:59:50Z 0
     nrun 8 R 2026-12-17T16:40:00Z 0
     nrun 8 S 2026-07-17T15:00:00Z 0
-    nrun 8 T 2026-12-17T15:00:00Z 0 KE_E2E_LOCK_WAIT=1
-    nrun 8 U 2026-07-17T16:00:00Z 0 KE_E2E_LOCK_WAIT=1
+    nrun 8 T 2026-12-17T15:00:00Z 0 KE_E2E_LOCK_WAIT=2
+    nrun 8 U 2026-07-17T16:00:00Z 0 KE_E2E_LOCK_WAIT=2
   } > "$tmp/n8.out" 2>&1 &
   { nrun 9 V 2026-12-17T14:59:58Z 3 & sleep 0.5; nrun 9 W 2026-12-17T14:59:58Z 0 KE_E2E_LOCK_WAIT=5; wait; } > "$tmp/n9.out" 2>&1 &
   wait
