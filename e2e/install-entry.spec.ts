@@ -1635,11 +1635,64 @@ test.describe("on an iPhone", () => {
     await signIn(page);
     await todayShown(page);
     await expect(card(page)).toHaveAttribute("data-step", "try");
-    // The card of the first step may be drawn with the list and give way to the second once the page has looked for
-    // what came in, as it always did: whichever was put on the page, none comes in.
-    const noted = (await cardsNoted(page)) as { step: string }[];
-    expect(noted.at(-1)?.step).toBe("try");
-    for (const c of noted) expect(c).toMatchObject({ enters: false, i: "", animation: "none", lasts: "0s", published: "read" });
+    // One card is put on the page, the second step, and it does not come in. (Until web#471 the card of the first
+    // step was put there before it, for the moment before the page had looked for what came in.)
+    expect(await cardsNoted(page)).toEqual([{ enters: false, i: "", animation: "none", lasts: "0s", step: "try", published: "read" }]);
+  });
+
+  // web#471. A visit that has read the file knows it at the card's first drawing (web#428), and the file is asked for
+  // before anything is drawn (`askAtStart`). So the card of someone who pressed the install button and is back was
+  // drawn while the page did not yet know that they are back: for a frame it was the card they pressed, with the
+  // install button in it, and then the second step. It was not so before web#436 (the card waited for the answer),
+  // and it is not so where the answer comes after the card's first drawing.
+  /** Every frame from now on is read as it is drawn: the step of the card on Today and whether the install button is in it. A run of like frames is one entry. */
+  const readFrames = (page: Page) =>
+    page.addInitScript(() => {
+      const w = window as unknown as { __frames: { step: string | null; main: boolean }[] };
+      w.__frames = [];
+      const tick = () => {
+        const c = document.querySelector<HTMLElement>("[data-testid='install-card']");
+        const now = { step: c?.dataset.step ?? null, main: !!c?.querySelector("[data-testid='install-main']") };
+        const last = w.__frames[w.__frames.length - 1];
+        if (!last || last.step !== now.step || last.main !== now.main) w.__frames.push(now);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  /** What the frames with the card in them showed since the page was loaded, or since this was last asked; and the cards put on the page since then. */
+  const seenSince = async (page: Page) => {
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+    return page.evaluate(() => {
+      const w = window as unknown as { __frames: { step: string | null; main: boolean }[]; __cards: { step?: string }[] };
+      const seen = { frames: w.__frames.filter((f) => f.step), cards: w.__cards.map((c) => c.step) };
+      w.__frames = [];
+      w.__cards = [];
+      return seen;
+    });
+  };
+
+  test("someone who pressed the install button and is back, the file read (web#471): the card is the second step from its first frame, at the first load after signing in, at a load anew and at Today come to again; no frame has the card of the first step or the install button, and no such card is put on the page", async ({ page }) => {
+    await noteCards(page);
+    await readFrames(page);
+    await page.addInitScript(() => localStorage.setItem("ke.install.pressed", new Date().toISOString()));
+    const SECOND = { frames: [{ step: "try", main: false }], cards: ["try"] };
+    await signIn(page);
+    await expect(card(page)).toHaveAttribute("data-step", "try");
+    expect(await seenSince(page), "the first load after signing in").toEqual(SECOND);
+    for (let i = 0; i < 3; i++) {
+      await page.reload();
+      await expect(card(page)).toHaveAttribute("data-step", "try");
+      expect(await seenSince(page), `loaded anew, ${i + 1}`).toEqual(SECOND);
+    }
+    for (let i = 0; i < 3; i++) {
+      await page.locator('.nav a[data-entry="notes"]').click();
+      await expect(page.locator(".page.today")).toHaveCount(0);
+      // What was read while Today left the page is not what is asked about: from here on, Today come to again.
+      await seenSince(page);
+      await page.locator('.nav a[data-entry="today"]').click();
+      await expect(card(page)).toHaveAttribute("data-step", "try");
+      expect(await seenSince(page), `Today come to again, ${i + 1}`).toEqual(SECOND);
+    }
   });
 
   test("in English: the sentence and \"Try again\" in Account, and the card of someone who pressed the install button and is back while the file cannot be read; \"Not now\" puts it away", async ({ page, request }) => {
