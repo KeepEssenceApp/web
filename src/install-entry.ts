@@ -123,8 +123,9 @@ export interface Published {
   way: SavesBy;
   /**
    * The file could not be read: the request for it failed, the answer was not a 200 (anything but a 2xx), or what
-   * came is not the file. Which shortcut is out is then not known. `icloud` and `way` are what a file that says
-   * neither would give, so that the entry still downloads the file; they are not something the site said.
+   * came is not the file. Which shortcut is out is then not known, and nothing that would put a shortcut on the phone
+   * is drawn (web#429): not the install button, not the download in a fold. `icloud` and `way` are what a file that
+   * says neither would give; they are not something the site said, and no entry is drawn by them.
    */
   unread: boolean;
 }
@@ -147,21 +148,44 @@ export function publishedOf(latest: unknown): Published {
  * says once the install button was pressed: share from any app.
  */
 export const showsTry = (site: Published): boolean => !site.unread && site.way !== "web" && site.way !== "connect";
+/**
+ * What becomes of the card when the site's answer comes after Today's list is on the page (web#429; user experience,
+ * 2026-12-17). `pressed`: a press of the install button (or of "save your first one") is waited on.
+ *
+ * "holds": the card that asks someone to install is not put in this time. It is drawn the next time Today is come to,
+ * or the page comes back to the front. With anything on the list the card stands under it and would move no item;
+ * with an empty list it stands above the sentences of an empty day, and would push them down under someone reading.
+ *
+ * "fades": someone who pressed the install button is waiting for what comes next, and the page is not to say nothing
+ * to them: their card is drawn the moment the answer comes, and comes in as the rows of a list do (`.enters`: the
+ * fade and the 8 px of `ke-enter`, by the motion tokens; nothing moves where less motion is asked for).
+ */
+export const lateFor = (pressed: boolean): "holds" | "fades" => (pressed ? "fades" : "holds");
+
 let asked: Promise<Published> | null = null;
 let read: Published | null = null;
-/** What the site published, when this visit has read it already; null before. */
+/** What the site published, when this visit has read it; null before, and after an asking that could not read it. */
 export const publishedNow = (): Published | null => read;
 /**
- * What the site published, read once per visit. When the file could not be read (the request failed, the answer was
- * not a 200, what came is not the file) it is as a file that says neither, and is marked as not read: the entry
- * downloads the file and says what it has always said, but for the second step, which it leaves out (`showsTry`).
+ * What the site published. Once read, it is kept for the visit and the site is not asked again: what is drawn by it
+ * does not change under someone. When the file could not be read (the request failed, the answer was not a 200, what
+ * came is not the file) whoever asked is handed the stand-in, marked as not read, and that is not kept (web#428): the
+ * next asking goes to the site again. Until then a visit that began without the network went on as "not read" to its
+ * end, however soon the network was back. While one asking is on its way the others share it. Nothing here asks by
+ * itself: the parts that draw by it ask when they come onto the page and each time the page comes back to the front
+ * (`usePublished`), never while the page stays where it is.
  */
 export function published(): Promise<Published> {
-  asked ??= fetch(LATEST_PATH, { cache: "no-store" })
+  if (asked) return asked;
+  const asking: Promise<Published> = fetch(LATEST_PATH, { cache: "no-store" })
     .then((res) => (res.ok ? res.json() : null))
     .then(publishedOf, () => UNREAD)
-    .then((p) => (read = p));
-  return asked;
+    .then((p) => {
+      if (!p.unread) read = p;
+      else if (asked === asking) asked = null;
+      return p;
+    });
+  return (asked = asking);
 }
 /** The share link alone; null when there is none, and then the entry downloads the file instead. */
 export const icloudLink = (): Promise<string | null> => published().then((p) => p.icloud);
@@ -314,6 +338,16 @@ export function iphoneSectionOn(): boolean {
 }
 // Read when the app starts, so that the address counts whichever page it leads to.
 if (typeof window !== "undefined") gateNow();
+
+/**
+ * The site is asked what it published as the app starts (`main.tsx`), on an iPhone that has the card on Today: the
+ * card that asks to install is not put in once Today's list is on the page (web#429), so the answer is to be there
+ * first. Asked here it is on its way before the session and the list are, and is most often there when Today is
+ * drawn. A device without the card asks nothing here (the part in Account asks when it is come to).
+ */
+export function askAtStart(): void {
+  if (platformOf(navigator.userAgent, navigator.maxTouchPoints) === "iphone" && iphoneEntryOn()) void published();
+}
 
 // ---------------------------------------------------------------- closed on this device
 const KEY = "ke.install.closed";
