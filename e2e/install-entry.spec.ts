@@ -2528,6 +2528,60 @@ test.describe("on an iPhone, under an old shortcut's share, where the published 
     await landed(page, "install-connect-add");
   });
 
+  // The same phone, the two answers in the other order (web#460): the site's comes when the part is on the page already,
+  // and the list of devices, asked for only then, is still on its way. Every time the page brought anything into view
+  // is counted, whatever it was.
+  const brought = (page: Page) => page.evaluate(() => (window as unknown as { __placed: unknown[] }).__placed.length);
+  const listAsked = (page: Page) => page.waitForRequest((r) => new URL(r.url()).pathname === "/v1/devices" && r.method() === "GET");
+
+  test("come to by the address itself on such a phone while the site is still asked what it published, and the site answers before the list of devices does: the part is not placed when the site's answer has made it what it is, with the list still on its way; it is placed once, when the list is in, and does not move after", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ke.install.pressed", new Date().toISOString()));
+    await signIn(page);
+    const site = await nowHeld(page, { way: "connect" });
+    const list = await held(page, "/v1/devices");
+    await page.goto(LANDS);
+    await expect(page.getByTestId("timezone")).toBeVisible();
+    await expect(section(page).getByTestId("install-reading")).toHaveCount(1);
+    await notPlaced(page);
+    const asked = listAsked(page);
+    site();
+    // The site's answer is in and has made the part what it is; the list is asked for, and not answered.
+    await expect(section(page).getByTestId("install-connect-add")).toBeVisible();
+    await asked;
+    await notPlaced(page);
+    expect(await brought(page)).toBe(0);
+    list();
+    await landed(page, "install-connect-add");
+    expect(await brought(page)).toBe(1);
+  });
+
+  test("in that order, and the list of devices cannot be had: the part is not placed while the list is on its way; it is placed once, when the asking for it has failed, and does not move after", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ke.install.pressed", new Date().toISOString()));
+    await signIn(page);
+    const site = await nowHeld(page, { way: "connect" });
+    let fail!: () => void;
+    const wait = new Promise<void>((done) => void (fail = done));
+    await page.route(
+      (url) => url.pathname === "/v1/devices",
+      async (route) => {
+        if (route.request().method() !== "GET") return route.fallback();
+        await wait;
+        await route.abort("failed");
+      },
+    );
+    await page.goto(LANDS);
+    await expect(section(page).getByTestId("install-reading")).toHaveCount(1);
+    const asked = listAsked(page);
+    site();
+    await expect(section(page).getByTestId("install-connect-add")).toBeVisible();
+    await asked;
+    await notPlaced(page);
+    expect(await brought(page)).toBe(0);
+    fail();
+    await landed(page, "install-connect-add");
+    expect(await brought(page)).toBe(1);
+  });
+
   test("any other address of Account is as it was: the page from its top, nothing brought into view, the focus not on the part's heading; and a link inside the app still starts the page it leads to from its top", async ({ page }) => {
     await publishedAs(page, { way: "connect" });
     await signIn(page);
