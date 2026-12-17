@@ -20,8 +20,12 @@ import { accountHref } from "./Shell";
 export function OldShortcutNote({ search }: { search: string }) {
   // Read once: the page clears its address as soon as it has taken the share.
   const [old] = useState(() => fromOldShortcut(search, platformOf(navigator.userAgent, navigator.maxTouchPoints)) && iphoneEntryOn() && oldNoteDue());
-  // Asked as the card on Today asks: once read it is kept; not read, it is asked again when the page comes back to the front (web#428).
+  // Asked as the card on Today asks. Once read it is kept, and the site is asked again each time the page comes back to
+  // the front (web#444): a re-read that fails leaves what was read. Not read at all, it is asked again at a coming back
+  // as well (web#428). So `site` can change during a visit, and the note with it.
   const { site } = usePublished(old);
+  // The file was pressed for here. The line about it belongs to the button that installs: it is not said under the one
+  // that leads to Account, which the note can turn into at a coming back when the site has published another shortcut.
   const [downloaded, setDownloaded] = useState(false);
   const [closed, setClosed] = useState(false);
   // Which button it is waits for the site's answer, so that it does not show and then change.
@@ -49,7 +53,7 @@ export function OldShortcutNote({ search }: { search: string }) {
         )}
         <button class="link small old-shortcut-close" type="button" data-testid="old-shortcut-close" onClick={() => (closeOldNote(), setClosed(true))}>{t("install.close")}</button>
       </div>
-      {downloaded && <p class="small" role="status" data-testid="old-shortcut-hint">{t("install.ios_download_hint")}</p>}
+      {downloaded && kind === "installs" && <p class="small" role="status" data-testid="old-shortcut-hint">{t("install.ios_download_hint")}</p>}
     </div>
   );
 }

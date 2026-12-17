@@ -112,7 +112,10 @@ describe("/share: the note's button where the published shortcut is given a save
     expect(installs[1].trim()).toBe('<a class="btn" href={SHORTCUT_PATH} download={SHORTCUT_FILE} data-testid="old-shortcut-install" data-way="download" onClick={() => (notePressed(), setDownloaded(true))}>{t("install.button")}</a>');
     expect(note.match(/notePressed\(\)/g)).toHaveLength(2);
     expect(note.match(/setDownloaded\(true\)/g)).toHaveLength(1);
-    expect(note).toContain('{downloaded && <p class="small" role="status" data-testid="old-shortcut-hint">{t("install.ios_download_hint")}</p>}');
+    // The line about the file is said under a button that installs, and under no other: what the site published is asked
+    // again at each coming back (web#444), and a note whose file was pressed for can be the one that leads by then.
+    expect(note).toContain('{downloaded && kind === "installs" && <p class="small" role="status" data-testid="old-shortcut-hint">{t("install.ios_download_hint")}</p>}');
+    expect(note.match(/old-shortcut-hint/g)).toHaveLength(1);
   });
 
   it("the part in Account is come to by one address only: `#install`, and no other fragment", () => {

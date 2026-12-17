@@ -2605,6 +2605,108 @@ test.describe("on an iPhone, under an old shortcut's share, where the published 
     expect((await state(request)).counts.items).toBe(items + 1);
   });
 
+  // What the site published is asked again each time the page comes back to the front (web#444), so a page that was
+  // open when the site changed to a shortcut that is given a save code learns of it there, and the note with it.
+  test("a share taken while the site published the shortcut that saves through the web page: no note; the site changes to one that is given a save code, and back at the front the note is there and leads to the part in Account, with nothing on the page that installs; the part is placed once, also when the site changes again and that page comes back to the front; Back says \"saved\" again and saves nothing, at the front again too", async ({ page, request }) => {
+    const asks = askings(page);
+    const n = saves(page);
+    const got = files(page);
+    await nowRead(page, { way: "web" });
+    await signIn(page, SHARE);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await answered(page, asks);
+    await expect(note(page)).toHaveCount(0);
+    await nothingInstalls(page);
+    expect(await kept(page, "ke.install.old.shown")).toBeNull();
+    const items = (await state(request)).counts.items;
+
+    let asked = asks.asked;
+    await nowRead(page, { way: "connect" });
+    await comeBack(page);
+    await answered(page, asks, asked + 1);
+    await expect(note(page).locator("p").first()).toHaveText(OLD_SAID);
+    await expect(go(page)).toHaveText(GO);
+    await expect(go(page)).toHaveAttribute("href", LANDS);
+    await expect(note(page).locator("a, button")).toHaveCount(2);
+    await expect(note(page).locator("p")).toHaveCount(1);
+    await expect(note(page).getByTestId("old-shortcut-install")).toHaveCount(0);
+    await nothingInstalls(page);
+    expect(await kept(page, "ke.install.old.shown")).toBe("1");
+    // The coming back took no share: the one save is the one the page was opened with.
+    expect(n.asked).toBe(1);
+
+    await go(page).click();
+    const at = await landed(page, "install-connect-add");
+    expect(got).toEqual([]);
+    expect(await kept(page, "ke.install.pressed")).toBeNull();
+
+    // The site changes once more, and the page of Account comes back to the front: the part is the new shortcut's, and
+    // nothing is brought into view a second time.
+    asked = asks.asked;
+    await nowRead(page, { way: "paste" });
+    await comeBack(page);
+    await answered(page, asks, asked + 1);
+    await expect(section(page).getByTestId("install-code-copy")).toBeVisible();
+    await expect(section(page).getByTestId("install-connect-add")).toHaveCount(0);
+    await frames(page);
+    await page.waitForTimeout(300);
+    expect((await standing(page)).placed).toEqual(at.placed);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/share$/);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await expect(page.getByTestId("share-result")).not.toHaveClass(/bad/);
+    await expect(note(page)).toHaveCount(0);
+    // Back at the front on the page come back to: it says what it said, draws no note, and takes no share.
+    await comeBack(page);
+    await frames(page);
+    await page.waitForTimeout(300);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await expect(note(page)).toHaveCount(0);
+    expect(n.asked).toBe(1);
+    expect((await state(request)).counts.items).toBe(items);
+    expect(await kept(page, "ke.install.old.shown")).toBe("1");
+    expect(got).toEqual([]);
+  });
+
+  test("a share taken while the site published the shortcut that saves by itself, and its file pressed for from the note; the site changes to one that is given a save code, and back at the front the note leads to the part in Account and the line about the file is gone with the button that installed; changed to the one that saves through the web page, the note is gone", async ({ page }) => {
+    const asks = askings(page);
+    await nowRead(page);
+    await signIn(page, SHARE);
+    await expect(page.getByTestId("share-result")).toHaveText("已存入。");
+    await answered(page, asks);
+    const button = note(page).getByTestId("old-shortcut-install");
+    await expect(button).toHaveAttribute("data-way", "download");
+    const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
+    expect(download.suggestedFilename()).toBe(`${NAME}.shortcut`);
+    await expect(note(page).getByTestId("old-shortcut-hint")).toHaveText(HINT);
+    expect(await kept(page, "ke.install.pressed")).toMatch(/^\d{4}-\d\d-\d\dT/);
+
+    let asked = asks.asked;
+    await nowRead(page, { way: "connect" });
+    await comeBack(page);
+    await answered(page, asks, asked + 1);
+    await expect(go(page)).toHaveText(GO);
+    await expect(go(page)).toHaveAttribute("href", LANDS);
+    await expect(note(page).locator("p").first()).toHaveText(OLD_SAID);
+    // The sentence is all the note says now: the line about the file went with the button that fetched it.
+    await expect(note(page).locator("p")).toHaveCount(1);
+    await expect(note(page).getByTestId("old-shortcut-hint")).toHaveCount(0);
+    await expect(page.locator("body")).not.toContainText(HINT);
+    await expect(note(page).getByTestId("old-shortcut-install")).toHaveCount(0);
+    await nothingInstalls(page);
+    // The same note on the same share: not counted a second time.
+    expect(await kept(page, "ke.install.old.shown")).toBe("1");
+
+    asked = asks.asked;
+    await nowRead(page, { way: "web" });
+    await comeBack(page);
+    await answered(page, asks, asked + 1);
+    await expect(note(page)).toHaveCount(0);
+    await nothingInstalls(page);
+    await expect(page.locator("body")).not.toContainText(HINT);
+  });
+
   // Pictures for user experience, taken only when a directory is named (SHOTS): the iPhone's screen (390×844), both
   // languages, light and dark. The screen as it is, nothing scrolled for the picture: where the page stands is part of it.
   test.describe("pictures", () => {
