@@ -313,6 +313,10 @@ function itemOut(it, detail = false) {
     dispatch_to: it.stage === "saved" && !it.user_assistant ? null : it.dispatch_to, days_left: daysLeft(it), pinned: it.pinned, signal: it.signal, in_queue: inQueue(it.id), analysis: it.analysis, attachment_ids: [...(it.attachment_ids ?? [])],
     // An assistant holds the item at this moment (core#129): never once it has an analysis.
     working: !!it.working && !it.analysis };
+  // Why nothing was had (core#167): the key is there only on an item a test gave one (`/__test/today-items`), with the
+  // value as given, so that a value no client knows and an explicit null can be sent too. The core sends the key only
+  // with `content_unavailable` true and one of the contract's values.
+  if ("unavailable_reason" in it) o.unavailable_reason = it.unavailable_reason;
   if (!detail) return o;
   const tags = [];
   if ((it.stage !== "saved" || it.user_assistant) && it.dispatch_to) tags.push(`assistant:${it.dispatch_to.name}`);
@@ -1233,7 +1237,8 @@ on("POST", "/__test/today-list", null, (c) => {
 // when left out), `kind` ("link"), `title` (as the core would send it: an item without one is called by its host or its
 // kind), `url`, `site` (the address's host when left out), `age_ms` (saved that long ago; 0 when left out), `stage`
 // ("analysed" with an analysis, else "triaged"), `content_unavailable`, `video_state`, `expiry_days` (30), `pinned`,
-// `signal`, `queued` (in the deep-dive queue), `working` (an assistant holds it now, core#129), and `analysis`: null,
+// `signal`, `queued` (in the deep-dive queue), `working` (an assistant holds it now, core#129), `unavailable_reason`
+// (sent as given when the key is there, absent when it is not; web#415), and `analysis`: null,
 // `{ unavailable: true }`, or `{ verdict, summary }` (`verdict: null` for an analysis without one).
 on("POST", "/__test/today-items", null, (c) => {
   const list = c.body.items, a = S.assistants[0], said = { id: a.id, name: a.name };
@@ -1248,7 +1253,7 @@ on("POST", "/__test/today-items", null, (c) => {
       : analysis(a, b.analysis.summary ?? "编的一句概述。", "文章 · 约 1000 字", b.analysis.points ?? ["第一条要点。"], b.analysis.verdict === null ? undefined : b.analysis.verdict ?? "good_to_know", null, Math.max(0, age - 60e3));
     S.items.set(id, { id, kind, title: b.title ?? "", site: b.site !== undefined ? b.site : b.url ? hostOf(b.url) : null, url: b.url ?? null, created_at: ago(age), stage: b.stage ?? (an ? "analysed" : "triaged"),
       content_unavailable: !!b.content_unavailable, video_state: b.video_state ?? null, dispatch_to: said, expiry_days: b.expiry_days ?? 30, pinned: !!b.pinned, signal: b.signal ?? null, analysis: an, working: !!b.working,
-      body: kind === "text" ? (b.body ?? b.title ?? "") : null, asset_id: null, digest_day: null, source: "web" });
+      body: kind === "text" ? (b.body ?? b.title ?? "") : null, asset_id: null, digest_day: null, source: "web", ...("unavailable_reason" in b ? { unavailable_reason: b.unavailable_reason } : {}) });
     if (b.queued) S.queue.set(id, { item_id: id, added_at: ago(0), deep_read: "waiting", report: null, went_at: null, fetched_at: null, entry: null });
     ids.push(id);
   }

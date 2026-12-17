@@ -229,14 +229,16 @@ export function Actions({ itemId, act, onSheet, was, lead }: { itemId: string; a
 
 /**
  * The four fixed fields of an analysis, in their fixed order, and the related hint. `beside`: the verdict and the key
- * fact stand in the narrow column beside the reading (a very wide screen, web#285) and are left out here.
+ * fact stand in the narrow column beside the reading (a very wide screen, web#285) and are left out here. `notHad`: why
+ * nothing of the item was had, where the core says why (web#415): an analysis that says only "could not be read" then
+ * says that reason's sentence, not its own. Only the item's page gives it.
  */
-export function AnalysisFields({ a, beside = false }: { a: Analysis; beside?: boolean }) {
+export function AnalysisFields({ a, beside = false, notHad }: { a: Analysis; beside?: boolean; notHad?: { reason: string; said: string } }) {
   const rules = useStore(meta)?.shared_rules;
   return (
     <>
       {a.unavailable ? (
-        <p class="summary">{a.summary || shared(rules?.content_unavailable)}</p>
+        <p class="summary" data-reason={notHad?.reason}>{notHad?.said ?? (a.summary || shared(rules?.content_unavailable))}</p>
       ) : (
         <dl class="fields">
           <div>
