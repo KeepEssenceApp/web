@@ -1,7 +1,8 @@
 // internal-qa#196: what the install part draws on an iPhone where the published shortcut takes its save code by itself
 // (`"way": "connect"` in /ios/latest.json), before anything is pressed. Nothing here presses a button that hands the
 // save code over: those cases are in `install-connect.spec.ts`, which a Mac leaves out of its runs. The sentences are
-// read from the dictionary and not typed again here. Synthetic data only.
+// read from the dictionary and not typed again here, but for one: what to tap in the Shortcuts app (`RUN_THEN`).
+// Synthetic data only.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { FAKE, credentialOf, publishedAs, reset, signIn } from "./helpers";
 import { zh } from "../src/i18n/zh";
@@ -17,6 +18,14 @@ const APP = "shortcuts://";
 const section = (page: Page) => page.getByTestId("install-section");
 const card = (page: Page) => page.getByTestId("install-card");
 const named = (key: keyof typeof zh) => zh[key].replace("{name}", NAME);
+/**
+ * What to tap once "Connect" has opened the Shortcuts app (`install.connect_run_then`), typed here in full: user
+ * experience's settled sentence (web#417, 2026-12-17: the draft, and after it the sentence about several cards), with
+ * the name put in as the page puts it in. It is NOT read from the dictionary: a sentence compared with the dictionary
+ * it came from is still equal to it once words are taken out of the dictionary, and with the last sentence deleted
+ * there every case in a browser passed (web#435). Whoever changes these words changes them here too.
+ */
+const RUN_THEN = "「快捷指令」打开后，找到名字以「{name}」开头的那一条（后面可能带个数字），点它右上角的 \u25B6\uFE0E；没有 \u25B6\uFE0E 就点它本身。有好几条，就点数字最大的那一条。".replace("{name}", NAME);
 /** The test ids of what is in a fold, in the order drawn. */
 const inFold = (page: Page, part = section(page)) =>
   part.locator("details > .stack > *").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.testid ?? ""));
@@ -62,7 +71,7 @@ test.describe("on an iPhone, the site says `way: connect`: before any press", ()
     // Between that line and the button, read before the press: what to tap once the app is open. The card is told by
     // how its name begins, and the mark of the button that runs it is read out by the button's name.
     const then = part.getByTestId("install-connect-then");
-    await expect(then).toHaveText(named("install.connect_run_then"));
+    await expect(then).toHaveText(RUN_THEN);
     await expect(then).toHaveClass("small");
     await expect(then.getByRole("img", { name: zh["install.play_mark"] })).toHaveCount(2);
     expect(await below(part.getByTestId("install-connect-lead"), then)).toBe(true);
@@ -125,7 +134,7 @@ test.describe("on an iPhone, the site says `way: connect`: before any press", ()
     await expect(run).toHaveText(zh["install.connect_run"]);
     await expect(run).toHaveAttribute("href", APP);
     // What to tap in the app, over the button here too.
-    await expect(part.getByTestId("install-reconnect-then")).toHaveText(named("install.connect_run_then"));
+    await expect(part.getByTestId("install-reconnect-then")).toHaveText(RUN_THEN);
     expect(await below(part.getByTestId("install-reconnect-lead"), part.getByTestId("install-reconnect-then"))).toBe(true);
     expect(await below(part.getByTestId("install-reconnect-then"), run)).toBe(true);
     await expect(part.getByTestId("install-reinstall")).toHaveText(named("install.ready_again"));
@@ -194,7 +203,7 @@ test.describe("on an iPhone, the site says `way: connect`: before any press", ()
     await expect(card(page).getByTestId("install-late-connect-run")).toHaveAttribute("href", APP);
     // And on this card: what to tap in the app, between the line and the button.
     const then = card(page).getByTestId("install-late-connect-then");
-    await expect(then).toHaveText(named("install.connect_run_then"));
+    await expect(then).toHaveText(RUN_THEN);
     expect(await below(card(page).getByTestId("install-late-connect-lead"), then)).toBe(true);
     expect(await below(then, card(page).getByTestId("install-late-connect-run"))).toBe(true);
     await expect(card(page).getByTestId("install-late-carry-on")).toHaveCount(0);
