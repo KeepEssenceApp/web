@@ -2,12 +2,10 @@
 // Synthetic data only: the fake core's seed has a day with 8 saved and a digest of 8, and a today with 7 saved and no
 // digest. Nothing here reads a user's content, calls a model or says anything about 26 Nov's real figures.
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { FAKE, dayAgo, reset, resetAtNoon, signIn } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed");
 
-/** The seeded user lives in Asia/Shanghai. */
-const dayAgo = (n: number) => new Date(Date.now() + 8 * 3600e3 - n * 86400e3).toISOString().slice(0, 10);
 
 const ZH = {
   label: "每日摘要收哪些条目",
@@ -100,7 +98,7 @@ test.describe("QA #110: what a daily digest covers", () => {
   });
 
   test("a day with a digest, opened from the Calendar, has it (beside the day's counts on the wide screen: 8 saved, 8 in the digest here)", async ({ page, request, isMobile }) => {
-    await reset(request);
+    await resetAtNoon(request, page);
     const yesterday = dayAgo(1);
     const day = await openDayFromCalendar(page, yesterday, isMobile);
     if (!isMobile) await expect(day.getByTestId("day-counts").locator(".stat-label").first()).toHaveText("存入");
@@ -108,7 +106,7 @@ test.describe("QA #110: what a daily digest covers", () => {
   });
 
   test("the same, in English", async ({ page, request, isMobile }) => {
-    await reset(request, { account_lang: "en" });
+    await resetAtNoon(request, page, { account_lang: "en" });
     const yesterday = dayAgo(1);
     const day = await openDayFromCalendar(page, yesterday, isMobile);
     if (!isMobile) await expect(day.getByTestId("day-counts").locator(".stat-label").first()).toHaveText("Saved");

@@ -6,12 +6,10 @@
 // Synthetic data only: the fake core's `/__test/digest-history` makes N digests of no content, one a day, and says which are
 // unread. At 1440 × 900, in each language, in a session of its own. The real core (e1f578f) is the tester's check.
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, state } from "./helpers";
+import { FAKE, dayAgo, resetAtNoon, signIn, state } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's digest history hook");
 
-/** The seeded user lives in Asia/Shanghai. */
-const dayAgo = (n: number) => new Date(Date.now() + 8 * 3600e3 - n * 86400e3).toISOString().slice(0, 10);
 
 const WORDS = {
   zh: { unread: "还没读", read: "读了", button: "读了，晚安", prevMonth: "上个月", nextMonth: "下个月", none: "还没有每日摘要。", failed: /出错了/ },
@@ -59,9 +57,12 @@ async function isOpen(page: Page, lang: Lang, day: string) {
 async function changeHistory(request: APIRequestContext, total: number, unread: "oldest" | "none" | "newest" = "oldest") {
   expect((await request.post("/__test/digest-history", { data: { total, unread } })).ok()).toBe(true);
 }
-/** A new account in this language, with `total` digests. (A reset signs every device out: do it before signing in.) */
-async function history(request: APIRequestContext, lang: Lang, total: number, unread: "oldest" | "none" | "newest" = "oldest") {
-  await reset(request, lang === "en" ? { account_lang: "en" } : {});
+/**
+ * A new account in this language, with `total` digests. (A reset signs every device out: do it before signing in.)
+ * The fake and the browser stand at one fixed minute (`resetAtNoon`, web#464): the days here (`dayAgo`) are counted from it.
+ */
+async function history(request: APIRequestContext, page: Page, lang: Lang, total: number, unread: "oldest" | "none" | "newest" = "oldest") {
+  await resetAtNoon(request, page, lang === "en" ? { account_lang: "en" } : {});
   await changeHistory(request, total, unread);
 }
 /** The reads of the history the page made (the digest entry's own dot asks for one digest, `limit=1`). */
@@ -115,7 +116,7 @@ test.describe("QA #114 at 1440 × 900", () => {
       test.use({ locale: lang === "zh" ? "zh-CN" : "en-US" });
 
       test("61 digests, only the oldest unread: 61 and 1; the oldest opens from its day in the month and from the earlier day's link, and reading it makes 61 and 0 with no reload", async ({ page, request }) => {
-        await history(request, lang, 61);
+        await history(request, page, lang, 61);
         await signIn(page, "/digest");
         await totals(page, 61, 1);
         // The open one, the latest, is the chosen day, and only it; it is read.
@@ -176,7 +177,7 @@ test.describe("QA #114 at 1440 × 900", () => {
       });
 
       test("60 digests: all read is 60 and 0, only the 60th unread is 60 and 1, one list request each", async ({ page, request }) => {
-        await history(request, lang, 60, "none");
+        await history(request, page, lang, 60, "none");
         await signIn(page, "/digest");
         await totals(page, 60, 0);
         expect(await listRequests(request)).toHaveLength(1);
@@ -190,7 +191,7 @@ test.describe("QA #114 at 1440 × 900", () => {
       });
 
       test("100 digests are one request; 101, with the 101st unread, are two, 101 and 1, and the 101st is a day of its month", async ({ page, request }) => {
-        await history(request, lang, 100);
+        await history(request, page, lang, 100);
         await signIn(page, "/digest");
         await totals(page, 100, 1);
         expect(await listRequests(request)).toEqual([{ limit: "100", cursor: null }]);
@@ -215,7 +216,7 @@ test.describe("QA #114 at 1440 × 900", () => {
       });
 
       test("no digests: the sentence it always had, under the month and beside it; the month has no day with a digest and says 0 and 0", async ({ page, request }) => {
-        await history(request, lang, 0);
+        await history(request, page, lang, 0);
         await signIn(page, "/digest");
         await expect(rows(page).getByTestId("digest-none")).toHaveText(w.none);
         await expect(panel(page).getByTestId("panel-none")).toHaveAttribute("data-why", "all");
@@ -231,7 +232,7 @@ test.describe("QA #114 at 1440 × 900", () => {
       // QA's counter-example on 499bc41: the data changes in the same session, with no reload of the page. The rows (one digest) and
       // the month (all of them) must say the same thing about the digest that is open.
       test("a newer digest arrives in the same session and the app goes back to /digest with no reload: rows and month agree, 102 and 1, only the new one is open, one more read of the history", async ({ page, request }) => {
-        await history(request, lang, 101, "none");
+        await history(request, page, lang, 101, "none");
         await signIn(page, `/digest/${dayAgo(60)}`);
         await totals(page, 101, 0);
         await isOpen(page, lang, dayAgo(60));
@@ -273,7 +274,7 @@ test.describe("QA #114 at 1440 × 900", () => {
       });
 
       test("the open digest was changed elsewhere (the newest is unread, the history in this page says the oldest is): going back to /digest with no reload, the month says what the rows say", async ({ page, request }) => {
-        await history(request, lang, 61, "oldest");
+        await history(request, page, lang, 61, "oldest");
         await signIn(page, `/digest/${dayAgo(30)}`);
         await totals(page, 61, 1);
         await expect(await dot(page, lang, dayAgo(61))).toHaveAttribute("data-read", "false");
@@ -298,7 +299,7 @@ test.describe("QA #114 at 1440 × 900", () => {
       });
 
       test("the history read that follows a newer digest fails on its second page: the load error and no count, never the first page's; reading the digest then shows 102 and 0", async ({ page, request }) => {
-        await history(request, lang, 101, "none");
+        await history(request, page, lang, 101, "none");
         await signIn(page, `/digest/${dayAgo(60)}`);
         await totals(page, 101, 0);
         expect((await request.post("/__test/digest-today")).ok()).toBe(true);
@@ -328,7 +329,7 @@ test.describe("QA #114 at 1440 × 900", () => {
       for (const total of [61, 101]) {
         const pages = total > 100 ? 2 : 1;
         test(`${total} digests, the open one read elsewhere, one ordinary refresh, its history answered before its digest: no extra read of the history, ${total} and 0, no load error, only the open one marked`, async ({ page, request }) => {
-          await history(request, lang, total, "oldest");
+          await history(request, page, lang, total, "oldest");
           const oldest = dayAgo(total);
           const order = await controlOrder(page, oldest, 2 * pages);
           await signIn(page, `/digest/${oldest}`);
@@ -374,7 +375,7 @@ test.describe("QA #114 at 1440 × 900", () => {
       }
 
       test("101 digests, the same refresh the other way round (its digest answers first, its history later): still no extra read, and the month has its numbers when its history answers", async ({ page, request }) => {
-        await history(request, lang, 101, "oldest");
+        await history(request, page, lang, 101, "oldest");
         const oldest = dayAgo(101);
         const order = await controlOrder(page, oldest, 4);
         await signIn(page, `/digest/${oldest}`);
@@ -408,7 +409,7 @@ test.describe("QA #114 at 1440 × 900", () => {
 
       // What the check is for: when this refresh's digest and this refresh's history really disagree, the history is read once more.
       test("this refresh's digest and this refresh's history really disagree (a newer digest was written between the two): the history is read once more, 62 and 1, the open one marked", async ({ page, request }) => {
-        await history(request, lang, 61, "none");
+        await history(request, page, lang, 61, "none");
         await signIn(page, "/digest");
         await totals(page, 61, 0);
         await isOpen(page, lang, dayAgo(1));
@@ -439,7 +440,7 @@ test.describe("QA #114 at 1440 × 900", () => {
       });
 
       test("going from one day to another in the month reads the history no more than once", async ({ page, request }) => {
-        await history(request, lang, 61, "none");
+        await history(request, page, lang, 61, "none");
         await signIn(page, "/digest");
         await totals(page, 61, 0);
         for (const n of [2, 10, 61]) {
@@ -455,7 +456,7 @@ test.describe("QA #114 at 1440 × 900", () => {
       });
 
       test("the second page fails with a 5xx: the load error, never a count of the first page; a reload with the page answering shows 101 and 1", async ({ page, request }) => {
-        await history(request, lang, 101);
+        await history(request, page, lang, 101);
         // Every number of digests the month ever said on the page, from the first paint.
         await page.addInitScript(() => {
           const seen: string[] = [];

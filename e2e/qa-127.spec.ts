@@ -6,12 +6,10 @@
 // dealt with (d2_w1, d2_w2) and one more that is in the queue with its deep read ready (d2_q1). The header says 9 and 2.
 // What a digest covers (`digest-scope-body`, QA #110) is not changed; its text is held by e2e/qa-110.spec.ts.
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, digestLine, digestRows, openDigestItem, openDigestSummary } from "./helpers";
+import { FAKE, dayAgo, resetAtNoon, signIn, digestLine, digestRows, openDigestItem, openDigestSummary } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's seed");
 
-/** The seeded user lives in Asia/Shanghai. */
-const dayAgo = (n: number) => new Date(Date.now() + 8 * 3600e3 - n * 86400e3).toISOString().slice(0, 10);
 
 const ZH = {
   header: (worth: number) => `这份每日摘要里有 9 条。${worth} 条值得深挖的还没处理。`,
@@ -125,24 +123,24 @@ async function expectNote(page: Page, root: ReturnType<Page["locator"]>, w: type
 
 test.describe("QA #127: what the digest's second number counts, and the deep-dive queue", () => {
   test("in Chinese: not dealt with 2, one in the queue 1, both in the queue 0 and the new sentence; Notes tells queued from ready", async ({ page, request }) => {
-    await reset(request);
+    await resetAtNoon(request, page);
     await throughTheQueue(page, ZH);
   });
 
   test("the same in English", async ({ page, request }) => {
-    await reset(request, { account_lang: "en" });
+    await resetAtNoon(request, page, { account_lang: "en" });
     await throughTheQueue(page, EN);
   });
 
   test("the help under the header says what is counted, in Chinese", async ({ page, request }) => {
-    await reset(request);
+    await resetAtNoon(request, page);
     await signIn(page, `/digest/${dayAgo(2)}`);
     await expect(header(page)).toHaveText(ZH.header(2));
     await expectNote(page, page.locator("article[data-day]").locator(".."), ZH);
   });
 
   test("and in English", async ({ page, request }) => {
-    await reset(request, { account_lang: "en" });
+    await resetAtNoon(request, page, { account_lang: "en" });
     await signIn(page, `/digest/${dayAgo(2)}`);
     await expect(header(page)).toHaveText(EN.header(2));
     await expectNote(page, page.locator("article[data-day]").locator(".."), EN);
@@ -151,7 +149,7 @@ test.describe("QA #127: what the digest's second number counts, and the deep-div
   test("the day's digest in the Calendar's panel has the same paragraph", async ({ page, request, isMobile }) => {
     // On a phone the month has no panel: a day with a digest opens the digest's own page, which the tests above cover.
     test.skip(isMobile, "the panel beside the month is on a wide screen only");
-    await reset(request);
+    await resetAtNoon(request, page);
     const day = dayAgo(2);
     await signIn(page, `/calendar/${day.slice(0, 7)}?day=${day}`);
     const panel = page.getByTestId("day-panel");
@@ -161,7 +159,7 @@ test.describe("QA #127: what the digest's second number counts, and the deep-div
   });
 
   test("#62 holds: marked seen leaves the count, restored comes back; the sentence is only there when the group is empty", async ({ page, request }) => {
-    await reset(request);
+    await resetAtNoon(request, page);
     await signIn(page, `/digest/${dayAgo(2)}`);
     await expect(header(page)).toHaveText(ZH.header(2));
     // From 761 px wide: the item beside the rows, its actions at the column's foot, then the summary's row again.
