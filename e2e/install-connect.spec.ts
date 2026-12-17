@@ -7,8 +7,8 @@
 // The way to hand it the code again is one small button, "Connect", which copies the code and opens the Shortcuts
 // app, where its owner runs the shortcut from its card: by no name, the card may be named otherwise than the file
 // was published (a second download gets a number; internal-qa#196 c7787813767). What is drawn before any press is
-// in `install-connect-view.spec.ts`. The sentences are read from the dictionary and not typed again here. Synthetic
-// data only.
+// in `install-connect-view.spec.ts`. The sentences are read from the dictionary and not typed again here, but for
+// one: what to tap in the Shortcuts app (`RUN_THEN`). Synthetic data only.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { FAKE, credentialOf, publishedAs, reset, signIn } from "./helpers";
 import { zh } from "../src/i18n/zh";
@@ -18,6 +18,14 @@ test.beforeEach(async ({ request }) => reset(request));
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
 const NAME = "存入 KeepEssence";
+/**
+ * What to tap once "Connect" has opened the Shortcuts app (`install.connect_run_then`), typed here in full: user
+ * experience's settled sentence (web#417, 2026-12-17: the draft, and after it the sentence about several cards), with
+ * the name put in as the page puts it in. It is NOT read from the dictionary: a sentence compared with the dictionary
+ * it came from is still equal to it once words are taken out of the dictionary, and with the last sentence deleted
+ * there every case in a browser passed (web#435). Whoever changes these words changes them here too.
+ */
+const RUN_THEN = "「快捷指令」打开后，找到名字以「{name}」开头的那一条（后面可能带个数字），点它右上角的 \u25B6\uFE0E；没有 \u25B6\uFE0E 就点它本身。有好几条，就点数字最大的那一条。".replace("{name}", NAME);
 const APP = "shortcuts://";
 const CODE = /^kd_[A-Za-z0-9_-]{32,64}$/;
 const section = (page: Page) => page.getByTestId("install-section");
@@ -104,7 +112,7 @@ test.describe("on an iPhone, the site says `way: connect`", () => {
     }
     await expect(part.getByTestId("install-connect-lead")).toHaveText(zh["install.connect_stuck"]);
     // Under that line and over the button: what to tap once "Connect" has opened the Shortcuts app.
-    await expect(part.getByTestId("install-connect-then")).toHaveText(zh["install.connect_run_then"].replace("{name}", NAME));
+    await expect(part.getByTestId("install-connect-then")).toHaveText(RUN_THEN);
     await expect(part.getByTestId("install-connect-then").getByRole("img", { name: zh["install.play_mark"] })).toHaveCount(2);
     expect(await part.locator("[data-testid=install-code] p").evaluateAll((ps) => ps.map((p) => (p as HTMLElement).dataset.testid))).toEqual([
       "install-code-file",

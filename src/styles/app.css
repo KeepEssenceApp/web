@@ -217,6 +217,8 @@ label > .label { margin-bottom: 6px; }
 .play-mark { font-variant-emoji: text; }
 .install-address { overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 .install-button { display: flex; width: 100%; justify-content: center; text-align: center; white-space: normal; min-height: 52px; font-size: var(--ke-size-item); }
+/* The room of that button, kept empty in Account while the site is asked what it published (web#429). */
+.install-room { height: 52px; }
 .install-section .btn, .install-help .btn { white-space: normal; }
 .install-help > summary { cursor: pointer; padding: 8px 0; min-height: var(--ke-control-height); display: flex; align-items: center; list-style: none; }
 .install-help > summary::-webkit-details-marker { display: none; }

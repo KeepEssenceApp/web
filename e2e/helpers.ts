@@ -116,13 +116,42 @@ export async function openOriginal(page: Page) {
  * What the site published about the iPhone shortcut (`/ios/latest.json`), as a test needs it: the committed file with
  * `way` taken out, then `change` put in. Without `way` it is the shortcut that saves by itself, which is what every
  * test that does not say otherwise is about, whichever kind the committed file names at the time.
+ *
+ * An answer given this way is slower than the site's own: it goes through this process and back. Today's list is
+ * asked for a moment after the file and would often be on the page first, which the site's own answer is not; and the
+ * card that asks someone to install is not put in once the list is there (web#429). So while such an answer is on its
+ * way, the answer to Today's list is held back until it has been given: the order is the one a visit has, every run.
+ * A case that answers for the file itself is not held to any order: that is how a late answer is made.
  */
-export const publishedAs = (page: Page, change: Record<string, unknown> = {}) =>
-  page.route("**/ios/latest.json", async (route) => {
-    const res = await route.fetch();
-    const { way: _way, ...rest } = (await res.json()) as Record<string, unknown>;
-    await route.fulfill({ response: res, json: { ...rest, ...change } });
+const onTheirWay = new WeakMap<Page, Set<Promise<void>>>();
+export async function publishedAs(page: Page, change: Record<string, unknown> = {}) {
+  let going = onTheirWay.get(page);
+  if (!going) {
+    onTheirWay.set(page, (going = new Set()));
+    const waited = going;
+    await page.route(
+      (url) => url.pathname === "/v1/items",
+      async (route) => {
+        if (route.request().method() === "GET") await Promise.all([...waited]);
+        await route.fallback();
+      },
+    );
+  }
+  const answers = going;
+  await page.route("**/ios/latest.json", async (route) => {
+    let given!: () => void;
+    const answer = new Promise<void>((done) => void (given = done));
+    answers.add(answer);
+    try {
+      const res = await route.fetch();
+      const { way: _way, ...rest } = (await res.json()) as Record<string, unknown>;
+      await route.fulfill({ response: res, json: { ...rest, ...change } });
+    } finally {
+      answers.delete(answer);
+      given();
+    }
   });
+}
 
 /**
  * Presses a card of Today and gets to the item's whole page. On a phone the card first brings the item's

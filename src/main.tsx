@@ -2,9 +2,12 @@ import { render } from "preact";
 import "../design/tokens.css";
 import "./styles/app.css";
 import { App } from "./App";
+import { askAtStart } from "./install-entry";
 import { go } from "./router";
 import { refresh } from "./session";
 
+// Before anything is drawn: what the site published about the iPhone shortcut, on a phone that has the card on Today.
+askAtStart();
 render(<App />, document.getElementById("app")!);
 
 if ("serviceWorker" in navigator) {

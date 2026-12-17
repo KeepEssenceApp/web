@@ -8,7 +8,7 @@ import type { RefObject } from "preact";
 import { enteredAnew } from "./router";
 
 /** How long the marks stay on the rows: past --ke-stagger-max, by when the last one has come. */
-const OVER_MS = 600;
+export const OVER_MS = 600;
 
 /**
  * `box`: what holds the rows. `ready`: the rows are on the page. `rows`: which of what is inside it come in, in the
