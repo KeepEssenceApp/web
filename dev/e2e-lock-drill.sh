@@ -18,6 +18,8 @@
 # moment given in UTC, so that the hour in Sydney is the script's own reckoning): nobody waits for 03:40 here, the
 # clocks start seconds before the moment that matters. These runs have a lock each and go on beside 2. to 5.
 # A clock told to start at :56 may show :57 at once (it starts within a second, not on it): the numbers allow it.
+# And the lock writes whole seconds: a run that came just before a second turned and got the lock just after it has
+# 1 for its waited seconds. So "did not wait" (A, N, Q, R, S) is 0 or 1, not 0 alone (web#447).
 #   6. in the stretch, without the mark: held, and it goes at 03:40 (started at 03:39:56, it gets the lock at
 #      03:40:00 and its waited seconds say 4);
 #   7. in the stretch, with KE_E2E_NIGHTLY=1: it runs at once, past a held run that came before it and stays held;
@@ -45,7 +47,7 @@ sleep 0.5; bash dev/e2e-lock.sh --status
 wait
 echo "-- $runs"; cat "$runs"
 hold "three lines" '[ "$(tail -n +2 "$runs" | wc -l)" = 3 ]'
-hold "A did not wait and ran 4 s" '[ "$(field A 4)" = 0 ] && [ "$(field A 5)" -ge 4 ] && [ "$(field A 5)" -le 6 ]'
+hold "A did not wait and ran 4 s" '[ "$(field A 4)" -le 1 ] && [ "$(field A 5)" -ge 4 ] && [ "$(field A 5)" -le 6 ]'
 hold "B waited for A (3 s, a little more on a slow machine) and ran 2 s" '[ "$(field B 4)" -ge 2 ] && [ "$(field B 4)" -le 6 ] && [ "$(field B 5)" -ge 2 ] && [ "$(field B 5)" -le 4 ]'
 hold "B got the lock when A had ended, not before" '[ ! "$(field B 2)" \< "$(field A 3)" ]'
 hold "C, who came last, got the lock when B had ended" '[ ! "$(field C 2)" \< "$(field B 3)" ] && [ "$(field C 4)" -ge 4 ]'
@@ -70,8 +72,8 @@ nrun() {
     nrun 8 Q 2026-12-17T14:59:50Z 0
     nrun 8 R 2026-12-17T16:40:00Z 0
     nrun 8 S 2026-07-17T15:00:00Z 0
-    nrun 8 T 2026-12-17T15:00:00Z 0 KE_E2E_LOCK_WAIT=1
-    nrun 8 U 2026-07-17T16:00:00Z 0 KE_E2E_LOCK_WAIT=1
+    nrun 8 T 2026-12-17T15:00:00Z 0 KE_E2E_LOCK_WAIT=2
+    nrun 8 U 2026-07-17T16:00:00Z 0 KE_E2E_LOCK_WAIT=2
   } > "$tmp/n8.out" 2>&1 &
   { nrun 9 V 2026-12-17T14:59:58Z 3 & sleep 0.5; nrun 9 W 2026-12-17T14:59:58Z 0 KE_E2E_LOCK_WAIT=5; wait; } > "$tmp/n9.out" 2>&1 &
   wait
@@ -126,8 +128,8 @@ hold "X, in front of N, was held the whole time: it never ran and left with 75 a
 
 echo "== 8. outside the stretch, and by Sydney's clock"
 shown 8
-hold "Q at 01:59:50 and R at 03:40:00 did not wait" '[ "$(field Q 4)$(field R 4)" = 00 ] && [ "$(field Q 6)$(field R 6)" = 00 ] && [ "$(hm R 2 | cut -c1-5)" = 03:40 ]'
-hold "S, in July at the moment that is 02:00 in December, is at 01:00 and did not wait" '[ "$(hm S 2 | cut -c1-5)" = 01:00 ] && [ "$(field S 4)" = 0 ] && [ "$(field S 6)" = 0 ]'
+hold "Q at 01:59:50 and R at 03:40:00 did not wait" '[ "$(field Q 4)" -le 1 ] && [ "$(field R 4)" -le 1 ] && [ "$(field Q 6)$(field R 6)" = 00 ] && [ "$(hm R 2 | cut -c1-5)" = 03:40 ]'
+hold "S, in July at the moment that is 02:00 in December, is at 01:00 and did not wait" '[ "$(hm S 2 | cut -c1-5)" = 01:00 ] && [ "$(field S 4)" -le 1 ] && [ "$(field S 6)" = 0 ]'
 hold "T at 02:00:00 in December and U at 02:00:00 in July were held (75, never ran)" 'said 8 "T: exit 75" && said 8 "U: exit 75" && ! said 8 "T begins" && ! said 8 "U begins" && [ "$(hm T 1 | cut -c1-5)$(hm U 1 | cut -c1-5)" = 02:0002:00 ] && [ "$(grep -c "^e2e-lock: held for the night" "$tmp/n8.out")" = 2 ]'
 
 echo "== 9. across 02:00: V gets the lock at 01:59:58 and runs 3 s; W comes half a second after V"
