@@ -189,9 +189,13 @@ function useFirstSave(on: boolean, since: () => string | null = waitingSince, ag
 /**
  * The account's devices, read when asked for and again each time the page comes back to the front:
  * null while the first reading is on its way, false when it cannot be had.
+ *
+ * A part can begin to ask after its first drawing (what the site published came later than the part did): the first
+ * reading is on its way from that drawing on as well, null and not false, until it has ended, read or not (web#460).
  */
 function useDevices(asks: boolean) {
   const [devices, setDevices] = useState<Device[] | null | false>(asks ? null : false);
+  const [ended, setEnded] = useState(false);
   useEffect(() => {
     if (!asks) return;
     let alive = true;
@@ -206,6 +210,7 @@ function useDevices(asks: boolean) {
         // A reading that fails later leaves what was known; the first one failing means it is not known.
         if (alive && !known) setDevices(false);
       }
+      if (alive) setEnded(true);
     };
     void read();
     const front = () => {
@@ -217,7 +222,7 @@ function useDevices(asks: boolean) {
       document.removeEventListener("visibilitychange", front);
     };
   }, [asks]);
-  return devices;
+  return asks && !ended ? null : devices;
 }
 
 /** "今天 10:32", "昨天 10:32", or the day and the time, in the account's time zone. */
