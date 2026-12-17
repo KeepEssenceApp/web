@@ -100,7 +100,7 @@ jobs:
           mkdir -p motion-report
           began=$(date +%s)
           code=0
-          npx playwright test --test-list motion-report/part-${{ matrix.shard }}.txt --workers=1 --retries=0 --reporter=list,json --output=test-results/first || code=$?
+          npx playwright test --test-list motion-report/part-${{ matrix.shard }}.txt --workers=1 --retries=0 --trace=off --reporter=list,json --output=test-results/first || code=$?
           echo $(( $(date +%s) - began )) > motion-report/seconds-${{ matrix.shard }}
           exit $code
       # How long, and how many passed, were red, were skipped; the red ones by name.
