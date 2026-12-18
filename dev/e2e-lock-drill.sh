@@ -28,6 +28,9 @@
 #      in July is held;
 #   9. a run that got the lock at 01:59:58 runs on across 02:00 to its end; the one behind it, whose turn comes at
 #      02:00:01, is held.
+#  10. the lock held while holder has no line (it is changing hands, or it was taken without the script): a waiter
+#      and --status say that no name is there, and the shell's "No such file or directory" does not come out
+#      (web#476).
 set -u
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
@@ -76,6 +79,15 @@ nrun() {
     nrun 8 U 2026-07-17T16:00:00Z 0 KE_E2E_LOCK_WAIT=2
   } > "$tmp/n8.out" 2>&1 &
   { nrun 9 V 2026-12-17T14:59:58Z 3 & sleep 0.5; nrun 9 W 2026-12-17T14:59:58Z 0 KE_E2E_LOCK_WAIT=5; wait; } > "$tmp/n9.out" 2>&1 &
+  # 10.: the lock taken without the script (flock on the file, no line in holder) for 2 s; Y waits 1 s at most.
+  {
+    mkdir -p "$tmp/n10/queue"
+    ( exec 9>> "$tmp/n10/lock"; flock 9; sleep 2 ) &
+    sleep 0.3
+    nrun 10 Y 2026-12-17T05:00:00Z 0 KE_E2E_LOCK_WAIT=1
+    KE_E2E_LOCK_DIR="$tmp/n10" bash dev/e2e-lock.sh --status
+    wait
+  } > "$tmp/n10.out" 2>&1 &
   wait
 ) &
 night=$!
@@ -136,6 +148,12 @@ echo "== 9. across 02:00: V gets the lock at 01:59:58 and runs 3 s; W comes half
 shown 9
 hold "V got the lock before 02:00, ran its 3 s across it and ended with 0 after 02:00" '[ "$(hm V 2)" \< 02:00:00 ] && [ ! "$(hm V 3)" \< 02:00:00 ] && [ "$(field V 5)" -ge 3 ] && [ "$(field V 5)" -le 5 ] && [ "$(field V 6)" = 0 ] && said 9 "V ends"'
 hold "W, whose turn came after 02:00, was held: it never ran, and left with 75 when the lock had been free for seconds" 'said 9 "W: exit 75" && ! said 9 "W begins" && said 9 "held for the night" && [ "$(field W 6)" = left-queue ] && [ ! "$(field W 3)" \< "$(field V 3)" ]'
+
+echo "== 10. the lock is held and holder has no line: the waiter and --status say so, and the shell says nothing"
+shown 10
+hold "Y waited, was told that the lock is held by a run without a line, and left with 75" 'said 10 "Y: exit 75" && ! grep -q "^Y begins" "$tmp/n10.out" && said 10 "the lock is held by a run that has no line in" && [ "$(field Y 6)" = left-queue ]'
+hold "--status says the same" 'said 10 "held by a run that has no line in"'
+hold "nothing of the shell came out (No such file or directory)" '! said 10 "No such file" && ! grep -q "^dev/e2e-lock.sh: line" "$tmp/n10.out"'
 
 [ "$red" = 0 ] && echo "the drill passed" || echo "the drill is RED"
 exit "$red"
