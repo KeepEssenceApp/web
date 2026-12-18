@@ -27,7 +27,7 @@ The KeepEssence web app: read analyses, daily digests and notes, save from the w
 | `src/` | Vite + Preact + TypeScript，没有界面框架，手写的 CSS |
 | `src/i18n/zh.ts`、`en.ts` | 界面上的每一句话，中英各一份。只用 `design/terms.md` 里的词 |
 | `src/styles/app.css` | 样式。颜色、圆角、字号只取 `design/tokens.css`，不写色值；动效的时长和曲线也只取那里（`docs/motion.md`） |
-| `public/` | `manifest.webmanifest`、`sw.js`（通知和分享入口，不缓存接口应答）、图标。`handoff-probe.html` 是一张单独的测试页，不属于应用，量完就删（见 `docs/pitfalls.md`） |
+| `public/` | `manifest.webmanifest`、`sw.js`（通知和分享入口，不缓存接口应答）、`reload-once.js`（两张页面在 `<head>` 里载入的脚本：`/assets/` 下的文件没载入时把页面重新要一次；地址不随版本变，见 `docs/pitfalls.md`）、图标 |
 | `contract/`、`design/` | 从 spec 仓库拷来的契约、色表、用词表、词表。不在这里改；`npm run sync:spec` 重新拷 |
 | `dev/fake-core.mjs` | 契约的内存假核心，内容全是编的。开发和端到端测试用 |
 | `tests/` | 单元检查：颜色、用词、凭据、像密码的内容 |
@@ -124,7 +124,7 @@ npm run build        # 产物在 dist/
 sha256sum -c keepessence-web-v<版本>.tar.gz.sha256     # 没有 sha256sum 的 macOS：shasum -a 256 -c keepessence-web-v<版本>.tar.gz.sha256
 ```
 
-要连包里的内容一起核对（`version.json` 的版本和提交、`index.html` 引用的文件都在包里）：
+要连包里的内容一起核对（`version.json` 的版本和提交、每张页面引用的文件都在包里、页面里没有写在页面里的脚本）：
 
 ```
 node dev/release-tarball.mjs --check keepessence-web-v<版本>.tar.gz <版本> [<提交号>]

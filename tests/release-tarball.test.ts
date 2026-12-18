@@ -9,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { ASSETS, checkPackage, tarballName, tarballOf, tarOf, writePackage } from "../dev/release-tarball.mjs";
+import { ASSETS, checkPackage, tarballName, tarballOf, tarOf, writePackage, writtenIntoPage } from "../dev/release-tarball.mjs";
 import { versionJson } from "../dev/version-json";
 import { ROOT } from "./helpers";
 
@@ -21,9 +21,11 @@ const VERSION = "1.2.3";
 const COMMIT = "ab12".repeat(10);
 const PAGE = [
   '<!doctype html><html><head><link rel="manifest" href="/manifest.webmanifest" />',
+  "<!-- a comment may show a tag: <script>not read</script> -->",
+  '<script src="/reload-once.js"></script>',
   '<script type="module" crossorigin src="/assets/index-AbC123.js"></script>',
   '<link rel="stylesheet" crossorigin href="/assets/index-AbC123.css"></head>',
-  '<body><div id="app"></div><script>var src = el && (el.src || el.href);</script></body></html>',
+  '<body><div id="app"></div></body></html>',
 ].join("\n");
 
 type Files = Record<string, string | undefined>;
@@ -33,6 +35,7 @@ const APP: Files = {
   "assets/index-AbC123.css": "body{}",
   "icons/icon-192.png": "not really a picture",
   "manifest.webmanifest": "{}",
+  "reload-once.js": "var src = el && (el.src || el.href);",
   "sw.js": "// worker",
   "version.json": versionJson({ KE_VERSION: VERSION, KE_COMMIT: COMMIT }),
 };
@@ -112,6 +115,7 @@ describe("web#99 the package is the same whoever makes it and when", () => {
       "icons/icon-192.png",
       "index.html",
       "manifest.webmanifest",
+      "reload-once.js",
       "sw.js",
       "version.json",
     ]);
@@ -155,7 +159,7 @@ describe("web#99 the check a package passes before it is released", () => {
   it("a package that says the release's version and commit passes, and the check says what it found", () => {
     const dir = app();
     const tarball = packed(dir);
-    expect(checkPackage(tarball, VERSION, COMMIT, dir)).toEqual({ tarball: "keepessence-web-v1.2.3.tar.gz", sha256: sha256(fs.readFileSync(tarball)), version: VERSION, commit: COMMIT, files: 7 });
+    expect(checkPackage(tarball, VERSION, COMMIT, dir)).toEqual({ tarball: "keepessence-web-v1.2.3.tar.gz", sha256: sha256(fs.readFileSync(tarball)), version: VERSION, commit: COMMIT, files: 8 });
     // a downloaded package is checked without the folder it was built from, and without naming a commit
     expect(checkPackage(tarball, VERSION).commit).toBe(COMMIT);
   });
@@ -197,11 +201,55 @@ describe("web#99 the check a package passes before it is released", () => {
     expect(() => checkPackage(packed(app({ "assets/index-AbC123.css": undefined })), VERSION, COMMIT)).toThrow(/the package has no assets\/index-AbC123\.css/);
     expect(() => checkPackage(packed(app({ "manifest.webmanifest": undefined })), VERSION, COMMIT)).toThrow(/the package has no manifest\.webmanifest/);
     expect(() => checkPackage(packed(app({ "index.html": undefined })), VERSION, COMMIT)).toThrow(/has no index\.html at its top/);
-    // the page as it is before the build: its script is a source file, and the inline one names nothing
-    expect(() => checkPackage(packed(app({ "index.html": PAGE.replace(/<script type[^\n]*\n/, "") })), VERSION, COMMIT)).toThrow(/names no script of the package's/);
+    expect(() => checkPackage(packed(app({ "reload-once.js": undefined })), VERSION, COMMIT)).toThrow(/index\.html names \/reload-once\.js, and the package has no reload-once\.js/);
+    // a page that names no script the build made: the one at the top of the package is there before the build too
+    expect(() => checkPackage(packed(app({ "index.html": PAGE.replace(/<script type[^\n]*\n/, "") })), VERSION, COMMIT)).toThrow(/names no script under assets\//);
     // a file on another site is not the package's to hold
     const outside = PAGE.replace("</head>", '<link rel="preconnect" href="https://example.com/x.css"></head>');
-    expect(checkPackage(packed(app({ "index.html": outside })), VERSION, COMMIT).files).toBe(7);
+    expect(checkPackage(packed(app({ "index.html": outside })), VERSION, COMMIT).files).toBe(8);
+  });
+
+  it("every page of the package is held to that, not only index.html", () => {
+    const save = '<!doctype html><html><head><script src="/reload-once.js"></script><script type="module" crossorigin src="/assets/save-AbC123.js"></script></head><body></body></html>';
+    expect(checkPackage(packed(app({ "save.html": save, "assets/save-AbC123.js": "console.log(2);" })), VERSION, COMMIT).files).toBe(10);
+    expect(() => checkPackage(packed(app({ "save.html": save })), VERSION, COMMIT)).toThrow(/save\.html names \/assets\/save-AbC123\.js, and the package has no assets\/save-AbC123\.js/);
+    expect(() => checkPackage(packed(app({ "ios/help.html": '<!doctype html><link rel="stylesheet" href="/ios/help.css">' })), VERSION, COMMIT)).toThrow(/ios\/help\.html names \/ios\/help\.css, and the package has no ios\/help\.css/);
+  });
+
+  it("no page of the package has a script written into it: every script is a file the page loads", () => {
+    const withScript = (script: string) => PAGE.replace("</body>", `${script}</body>`);
+    const refused = (files: Files) => () => checkPackage(packed(app(files)), VERSION, COMMIT);
+    expect(refused({ "index.html": withScript("<script>var a = 1;</script>") })).toThrow(/index\.html has a script written into it \(<script>\): a page's script is a file it loads with src/);
+    expect(refused({ "index.html": withScript('<script type="module">import "/assets/index-AbC123.js";</script>') })).toThrow(/index\.html has a script written into it \(<script type="module">\)/);
+    expect(refused({ "index.html": withScript('<script src="">var a = 1;</script>') })).toThrow(/index\.html has a script written into it/);
+    expect(refused({ "index.html": withScript("<SCRIPT\n>var a = 1;</SCRIPT>") })).toThrow(/index\.html has a script written into it/);
+    // a page that is not the app's, at the top or in a folder
+    expect(refused({ "probe.html": "<!doctype html><title>t</title><script>var a = 1;</script>" })).toThrow(/probe\.html has a script written into it/);
+    expect(refused({ "ios/help.html": "<!doctype html><title>t</title><script>var a = 1;</script>" })).toThrow(/ios\/help\.html has a script written into it/);
+    // a page of words alone passes, and so does the same script as a file
+    expect(checkPackage(packed(app({ "probe.html": '<!doctype html><title>t</title><p>words</p><script src="/reload-once.js"></script>' })), VERSION, COMMIT).files).toBe(9);
+  });
+
+  it("nor an event handled in an attribute, nor an address that is javascript:", () => {
+    const withBody = (inside: string) => PAGE.replace('<div id="app"></div>', inside);
+    const refused = (page: string) => () => checkPackage(packed(app({ "index.html": page })), VERSION, COMMIT);
+    expect(refused(PAGE.replace("<body>", '<body onload="start()">'))).toThrow(/index\.html handles an event in an attribute \(<body onload="start\(\)">\)/);
+    expect(refused(withBody('<button type="button" ONCLICK=go()>go</button>'))).toThrow(/index\.html handles an event in an attribute/);
+    expect(refused(withBody('<a href="javascript:void(0)">go</a>'))).toThrow(/index\.html has a javascript: address \(<a href="javascript:void\(0\)">\)/);
+    expect(refused(withBody("<a href=' JavaScript:go()'>go</a>"))).toThrow(/index\.html has a javascript: address/);
+    // words that only look like it are not code: a name that begins with "on", the word in a sentence
+    expect(checkPackage(packed(app({ "index.html": withBody('<div id="app" data-once="1" class="on"></div><p>javascript: a word, onclick=a word</p>') })), VERSION, COMMIT).files).toBe(8);
+  });
+
+  it("what is written into a page is named thing by thing, and a comment is not read", () => {
+    expect(writtenIntoPage(PAGE)).toEqual([]);
+    expect(writtenIntoPage('<body onload="a()"><script>b()</script><a href="javascript:c()">c</a><!-- <script>d()</script> --></body>')).toEqual([
+      'handles an event in an attribute (<body onload="a()">)',
+      "has a script written into it (<script>): a page's script is a file it loads with src",
+      'has a javascript: address (<a href="javascript:c()">)',
+    ]);
+    expect(writtenIntoPage("<script src='/a.js'></script><script src=/b.js></script><script defer src=\"/c.js\"></script>")).toEqual([]);
+    expect(writtenIntoPage(`<script data-long="${"x".repeat(200)}">`)[0]).toMatch(/^has a script written into it \(<script data-long="x{58}\.\.\.\)/);
   });
 
   it("the .sha256 must be there and must be of this very file", () => {
@@ -251,7 +299,7 @@ describe("web#99 the command", () => {
       expect(wrong.stderr).toMatch(/^FAIL: .*says version "1\.2\.3", but this release is 9\.9\.9 \(tag v9\.9\.9\)/);
       const ok = run(script, ["--check", right, "9.9.9"]);
       expect(ok.status, script).toBe(0);
-      expect(ok.stdout).toMatch(new RegExp(`^ok: keepessence-web-v9\\.9\\.9\\.tar\\.gz: 7 files, sha256 [0-9a-f]{64}; version\\.json says version 9\\.9\\.9, commit ${COMMIT}\\n$`));
+      expect(ok.stdout).toMatch(new RegExp(`^ok: keepessence-web-v9\\.9\\.9\\.tar\\.gz: 8 files, sha256 [0-9a-f]{64}; version\\.json says version 9\\.9\\.9, commit ${COMMIT}\\n$`));
       expect(run(script, ["--check", right, "9.9.9", COMMIT]).status, script).toBe(0);
       const otherCommit = run(script, ["--check", right, "9.9.9", "cd34".repeat(10)]);
       expect(otherCommit.status, script).toBe(1);

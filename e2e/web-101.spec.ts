@@ -1,6 +1,7 @@
 // web#101: a page whose script and style files are gone is asked for again once, and only once, whatever the server
 // answers for a file that is not there (404, or 200 with the app's page), and also when the browser will not keep
 // the mark that says "this tab has asked again".
+import fs from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 const MARK = "ke.reloaded";
@@ -147,13 +148,23 @@ for (const answer of ANSWERS) {
   });
 }
 
+/**
+ * Hands the page its script file (public/reload-once.js) from here, with the file's own bytes. For a page served into
+ * a sandbox: it has no origin of its own, and the browser refuses such a page every request to an address of this
+ * machine, where the server under test is ("Permission was denied for this request to access the `loopback` address
+ * space", Chromium 159), so the file would never reach it.
+ */
+const SCRIPT_FILE = fs.readFileSync(new URL("../public/reload-once.js", import.meta.url), "utf8");
+const handsScriptFile = (page: Page) => page.route("**/reload-once.js", (route) => route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: SCRIPT_FILE }));
+
 // The browser will not keep the mark. Asking again would then have no end, so the page is not asked for again at all.
-type Storage_ = { name: string; headers?: Record<string, string>; script?: () => void; check: () => string };
+type Storage_ = { name: string; headers?: Record<string, string>; sandboxed?: boolean; script?: () => void; check: () => string };
 const STORAGE: Storage_[] = [
   {
     // The browser's own refusal, not a stand-in: a page served into a sandbox has no storage of its own.
     name: "the page may not use storage, reading sessionStorage throws",
     headers: { "content-security-policy": "sandbox allow-scripts" },
+    sandboxed: true,
     check: () => {
       try {
         return String(sessionStorage.getItem("ke.reloaded"));
@@ -202,6 +213,7 @@ for (const answer of ANSWERS.slice(0, 2)) {
   STORAGE.forEach((storage, i) => {
     test(`web#101: ${storage.name}; a file that is not there is answered with ${answer}: fetched once, says it could not be loaded`, async ({ page }) => {
       if (storage.script) await page.addInitScript(storage.script);
+      if (storage.sandboxed) await handsScriptFile(page);
       const fetched = await homePage(page, always, storage.headers);
       await filesGone(page, answer);
       await open(page);
