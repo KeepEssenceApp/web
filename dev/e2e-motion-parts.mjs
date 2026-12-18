@@ -1,18 +1,20 @@
-// Which cases each of the four parts of the nightly run with motion on takes (.github/workflows/e2e-motion.yml,
-// web#462). Playwright's own `--shard=n/4` cuts the list of cases in four of like length, in the list's order: all of
+// Which cases each of the five parts of the nightly run with motion on takes (.github/workflows/e2e-motion.yml,
+// web#462). Playwright's own `--shard=n/4` cut the list of cases in four of like length, in the list's order: all of
 // "desktop", then all of "phone". The heavy files stand early in each (notify-stopped, qa-116: 11 min of the two), so
 // parts 1 and 3 took 22 and 24 min and parts 2 and 4 14 and 15 (run 50091574724). Here the parts are made of like
 // time: what is dealt out is a file in one project, by the seconds it took in the runs before
-// (dev/e2e-motion-seconds.tsv), heaviest first, each to the part that has the least so far.
+// (dev/e2e-motion-seconds.tsv), heaviest first, each to the part that has the least so far. Five parts since run
+// 50324693805: four of like time were 18 min of cases each, and one took 20m18s on a slow runner. How many: `PARTS`
+// here, the matrix of the workflow and `PARTS` of dev/e2e-motion-report.mjs, the three the same.
 //
 // No list of files is kept: the parts are worked out again in every job from the list of all cases as it is in that
 // checkout (`playwright test --list --reporter=json`), so a new file is in a part the night it is added, with no line
-// written anywhere. With no time known for it, it is counted at what a case takes on average. The four jobs read the
-// same checkout and the same table, and so make the same four parts.
+// written anywhere. With no time known for it, it is counted at what a case takes on average. The five jobs read the
+// same checkout and the same table, and so make the same five parts.
 //
 //   node dev/e2e-motion-parts.mjs plan <list.json> <seconds.tsv> <n> <part.txt>
 //     Writes what part <n> runs to <part.txt>, one "[project] › file" a line, for `playwright test --test-list`, and
-//     says the four parts as Markdown. Ends with 1, and writes nothing, when the four parts are not the list: a file
+//     says the five parts as Markdown. Ends with 1, and writes nothing, when the five parts are not the list: a file
 //     in a project that is in no part or in two, or a part with nothing in it.
 //   node dev/e2e-motion-parts.mjs seconds <report.json>...
 //     The table of seconds, from the reports of one or more whole runs (the `part-*.json` of the run's
@@ -20,7 +22,7 @@
 //     many cases as in the last one.
 import { readFileSync, writeFileSync } from "node:fs";
 
-const PARTS = 4;
+const PARTS = 5;
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 const clock = (seconds) => `${Math.floor(seconds / 60)}m${String(Math.round(seconds % 60)).padStart(2, "0")}s`;
 
@@ -42,7 +44,7 @@ function units(report) {
   return found;
 }
 
-/** The four parts for a list of cases: every file in a project in exactly one, the parts of like time. */
+/** The parts for a list of cases: every file in a project in exactly one, the parts of like time. */
 function deal(list, table) {
   const known = new Map();
   let knownCases = 0, knownSeconds = 0;
@@ -71,7 +73,7 @@ function deal(list, table) {
   return { all, parts };
 }
 
-/** What is wrong with four parts against the list they were made from; nothing when they are the list. */
+/** What is wrong with the parts against the list they were made from; nothing when they are the list. */
 function faults(list, parts) {
   const wrong = [];
   const listed = units(list);
@@ -100,7 +102,7 @@ if (how === "plan") {
   const { all, parts } = deal(list, readFileSync(tableFile, "utf8"));
   const wrong = faults(list, parts);
   const out = (line = "") => process.stdout.write(`${line}\n`);
-  out(`### Motion on, how the cases are dealt to the four parts (this is part ${n})`);
+  out(`### Motion on, how the cases are dealt to the ${PARTS} parts (this is part ${n})`);
   out();
   out("| part | files in a project | cases | seconds before |");
   out("|---|---|---|---|");
@@ -115,7 +117,7 @@ if (how === "plan") {
     out();
   }
   if (wrong.length) {
-    out("**The four parts are not the list of cases:**");
+    out(`**The ${PARTS} parts are not the list of cases:**`);
     out();
     for (const line of wrong) out(`- ${line}`);
     process.exit(1);
