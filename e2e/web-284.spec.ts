@@ -5,7 +5,7 @@
 // Measured at 360×600, the smallest screen the gates are written for, and 360×520 for the card that scrolls inside.
 // Chromium with a phone's viewport and the fake core: not a real phone. Synthetic data only.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, allAnswered, reset, signIn, actionBar } from "./helpers";
+import { FAKE, allAnswered, cameIn, reset, signIn, actionBar } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-items hook");
 
@@ -45,6 +45,9 @@ async function start(page: Page, request: APIRequestContext, lang: Lang, size = 
   // The row under Today's title is there before anything is scrolled, pressed or measured: it comes after the list
   // and moves every card 64 px down (web#387).
   await allAnswered(page);
+  // And the rows have come in (web#462): a card pressed while it still moves is pressed again by Playwright, which
+  // first scrolls it to the foot, the middle or the top of the screen. The page is then where Playwright put it.
+  await cameIn(page);
 }
 const card = (page: Page, id: string) => page.locator(`li.today-row[data-item="${id}"]`);
 const sheet = (page: Page) => page.getByTestId("item-sheet");
