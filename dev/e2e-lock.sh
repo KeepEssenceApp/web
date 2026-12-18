@@ -80,10 +80,17 @@ waiting() {
   done
 }
 
-# "pid 123, for 85 s (since …), <who>: <command>" of the run that has the lock; nothing when the line is not there.
+# "pid 123, for 85 s (since …), <who>: <command>" of the run that has the lock. The line may not be there while the
+# lock is held: the run that had it takes its line away just before it ends, the next writes its own just after it
+# has the lock, and a run that took the lock without this script (docs/e2e-lock.md, the last way) writes none.
+# That is no fault and nothing to tell as one: who has the lock is known by the lock itself, the line only names
+# it. So what the shell says when the file cannot be opened is dropped, and the words say that no name is there.
+# (The braces: `read … < file 2>/dev/null` opens the file before stderr is turned away, so the shell's "No such
+# file or directory" came out all the same, web#476.)
 held_by() {
   local pid got came who cmd
-  IFS=$'\t' read -r pid got came who cmd < "$holder" 2>/dev/null || return 0
+  { IFS=$'\t' read -r pid got came who cmd < "$holder"; } 2>/dev/null \
+    || { printf 'a run that has no line in %s (the lock is changing hands, or it was taken without this script)' "$holder"; return 0; }
   printf 'pid %s, for %s s (since %s), %s: %s' "$pid" "$(( $(now) - got ))" "$(stamp "$got")" "$who" "$cmd"
 }
 
@@ -94,7 +101,8 @@ status() {
   if in_night "$(now)"; then echo "the night: it is $(sydney "$(now)") in $night_zone; until 03:40 there only a run with KE_E2E_NIGHTLY=1 gets the lock, the others are held in the queue"; fi
   local n=0 t pid came who cmd
   while read -r t; do
-    IFS=$'\t' read -r pid came who cmd < "$t" 2>/dev/null || continue
+    # A waiter that got its turn (or left) since waiting() named it has taken its file away: it waits no more.
+    { IFS=$'\t' read -r pid came who cmd < "$t"; } 2>/dev/null || continue
     n=$((n + 1))
     [ "$n" = 1 ] && echo "waiting, in the order they came:"
     case $t in *-n) who="$who (KE_E2E_NIGHTLY)" ;; esac
