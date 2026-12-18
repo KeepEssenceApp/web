@@ -70,6 +70,8 @@ jobs:
           tar -xzOf keepessence-web-v99.0.0.tar.gz version.json | grep -qxF "{\"name\":\"keepessence-web\",\"version\":\"99.0.0\",\"commit\":\"$(git rev-parse HEAD)\"}"
           # robots.txt is in the package, at its top, as it is in public/.
           tar -xzOf keepessence-web-v99.0.0.tar.gz robots.txt | cmp - public/robots.txt
+          # So is reload-once.js: the address the pages of every version ask for it at.
+          tar -xzOf keepessence-web-v99.0.0.tar.gz reload-once.js | cmp - public/reload-once.js
           if node dev/release-tarball.mjs --check keepessence-web-v99.0.0.tar.gz 99.0.1; then echo "a package of 99.0.0 passed as 99.0.1"; exit 1; fi
 
   # What runs in a browser before a merge is two jobs side by side and one that speaks for both (web#392): as one
@@ -134,6 +136,10 @@ jobs:
           node dev/e2e-machine.mjs
       - name: install pages in a browser
         run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts e2e/install-connect.spec.ts e2e/install-connect-view.spec.ts
+      # The script the app's two pages load first (public/reload-once.js): where its tag stands in each page, and that
+      # a page whose file under /assets/ is gone is asked for again once, by that file.
+      - name: the pages' first script in a browser
+        run: npx playwright test e2e/reload-once.spec.ts
       # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names
       # it, and a file that names it is left out of every run on a Mac (playwright.config.ts): without this step no
       # run a developer makes by default would take it. Each case puts a stand-in in the clipboard's place first.

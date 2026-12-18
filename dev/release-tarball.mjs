@@ -110,9 +110,24 @@ export function writePackage(dir, tarball) {
   return sum;
 }
 
+/** What a page has of code written into the page itself, one sentence for each; nothing when all its code is in
+    files it loads. Three things are looked for, tag by tag, comments left out: a <script> without `src`, an
+    attribute that handles an event (onclick=…), and an address that begins with `javascript:`. */
+export function writtenIntoPage(html) {
+  const found = [];
+  for (const tag of html.replace(/<!--[\s\S]*?-->/g, '').match(/<[a-zA-Z][^>]*>/g) ?? []) {
+    const shown = tag.length > 80 ? `${tag.slice(0, 77)}...` : tag;
+    if (/^<script\b/i.test(tag) && !/\ssrc\s*=\s*["']?[^\s"'>]/i.test(tag)) found.push(`has a script written into it (${shown}): a page's script is a file it loads with src`);
+    if (/\son[a-z]+\s*=/i.test(tag)) found.push(`handles an event in an attribute (${shown})`);
+    if (/=\s*["']?\s*javascript:/i.test(tag)) found.push(`has a javascript: address (${shown})`);
+  }
+  return found;
+}
+
 /** Throws unless `tarball` is the package of `version`: its .sha256 is right, it unpacks, its version.json says
-    this version and a commit (`commit`, when one is given), and every file index.html names is in it. With
-    `dist`, the unpacked files must also be that folder's files, byte for byte. */
+    this version and a commit (`commit`, when one is given), every file a page of it names is in it, and no page
+    has code written into it (writtenIntoPage). With `dist`, the unpacked files must also be that folder's files,
+    byte for byte. */
 export function checkPackage(tarball, version, commit, dist) {
   let packed;
   try {
@@ -164,21 +179,22 @@ export function checkPackage(tarball, version, commit, dist) {
       throw new Error(`${tarball}: version.json also says ${more.join(', ')}. Only name, version and commit: anything else, a time above all, makes two builds of one commit differ`);
     }
 
-    let page;
-    try {
-      page = readFileSync(join(into, 'index.html'), 'utf8');
-    } catch {
-      throw new Error(`${tarball} has no index.html at its top`);
-    }
+    if (!files.includes('index.html')) throw new Error(`${tarball} has no index.html at its top`);
     let scripts = 0;
-    for (const [, tag, address] of page.matchAll(/<(script|link)\b[^>]*?\s(?:src|href)="([^"]*)"/g)) {
-      const url = new URL(address, 'http://package.invalid/');
-      if (url.host !== 'package.invalid') continue; // another site's file is not the package's to hold
-      const file = decodeURIComponent(url.pathname).slice(1);
-      if (!files.includes(file)) throw new Error(`${tarball}: index.html names ${address}, and the package has no ${file}`);
-      if (tag === 'script') scripts += 1;
+    // every page of the package, wherever it is in it: the app's two and any other .html that was packed
+    for (const name of files.filter((file) => file.endsWith('.html'))) {
+      const page = readFileSync(join(into, name), 'utf8');
+      const [written] = writtenIntoPage(page);
+      if (written) throw new Error(`${tarball}: ${name} ${written}`);
+      for (const [, tag, address] of page.matchAll(/<(script|link)\b[^>]*?\s(?:src|href)="([^"]*)"/g)) {
+        const url = new URL(address, 'http://package.invalid/');
+        if (url.host !== 'package.invalid') continue; // another site's file is not the package's to hold
+        const file = decodeURIComponent(url.pathname).slice(1);
+        if (!files.includes(file)) throw new Error(`${tarball}: ${name} names ${address}, and the package has no ${file}`);
+        if (name === 'index.html' && tag === 'script' && file.startsWith('assets/')) scripts += 1; // a built script: the build names it after its content
+      }
     }
-    if (!scripts) throw new Error(`${tarball}: index.html names no script of the package's, so this is not the built app`);
+    if (!scripts) throw new Error(`${tarball}: index.html names no script under assets/, so this is not the built app`);
 
     if (dist) {
       const built = filesOf(dist);
