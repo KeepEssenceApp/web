@@ -1695,6 +1695,72 @@ test.describe("on an iPhone", () => {
     }
   });
 
+  // web#482. The press is kept on the device, and a page does not listen for one made in another tab: it reads it the
+  // next time it is drawn, and Today is drawn again by its clock every twenty seconds. A page on which the install
+  // button was never pressed has not come back from anything, so the card it is then drawn is the first step's, the
+  // same one the tab that pressed has while its owner is still reading: the heading says what to do once it is
+  // installed, and the install button is there. The second step is for a page that came (back) to the front with a
+  // press waited on. (Were the hook to begin as come back whenever the card is on, instead of when a press is waited
+  // on at the first drawing, the clock alone would make this page's card the second step; no other case here saw that.)
+  /** Whatever tells the page that it went behind something or came back is written down from now on, as it comes. */
+  const noteFront = (page: Page) =>
+    page.addInitScript(() => {
+      const w = window as unknown as { __front: string[] };
+      w.__front = [];
+      document.addEventListener("visibilitychange", () => w.__front.push(`visibilitychange, ${document.visibilityState}`));
+      // The window's own, not those of what is in it: `focus` and `blur` do not rise from a field to the window.
+      for (const kind of ["pageshow", "pagehide", "focus", "blur"]) window.addEventListener(kind, () => w.__front.push(kind));
+    });
+  /** What told the page so since it was loaded, or since this was last asked. */
+  const frontSince = (page: Page) =>
+    page.evaluate(() => {
+      const w = window as unknown as { __front: string[] };
+      const told = w.__front;
+      w.__front = [];
+      return told;
+    });
+  /** The card on Today as it stands: its step, its heading, and which large button it has. */
+  const cardNow = (page: Page) =>
+    card(page).evaluate((c) => ({
+      step: (c as HTMLElement).dataset.step,
+      title: c.querySelector(".install-title")?.textContent,
+      main: !!c.querySelector("[data-testid='install-main']"),
+      try: !!c.querySelector("[data-testid='install-try']"),
+    }));
+
+  test("a page on which the install button was never pressed, the press made in another tab (web#482): drawn again by Today's clock and not come back to the front, its card is still the first step, with the install button and the heading of someone who pressed; come back to the front, it is the second step", async ({ page, baseURL }) => {
+    await noteFront(page);
+    await page.clock.install();
+    await signIn(page);
+    await expect(card(page)).toBeVisible();
+    const FIRST = { step: "install", title: TITLE, main: true, try: false };
+    expect(await cardNow(page)).toEqual(FIRST);
+    // From here on nothing is to tell this page that it went behind something or came back.
+    await frontSince(page);
+    // Another tab of the same browser: the same device, signed in. What it asks for stays with this site.
+    const other = await page.context().newPage();
+    const asked: string[] = [];
+    other.on("request", (r) => asked.push(r.url()));
+    await publishedAs(other);
+    await other.goto("/");
+    const [file] = await Promise.all([other.waitForEvent("download"), card(other).getByTestId("install-main").click()]);
+    const here = new URL(baseURL!).origin;
+    expect(new URL(file.url()).origin).toBe(here);
+    expect(asked.filter((url) => !/^(data|blob):/.test(url) && new URL(url).origin !== here)).toEqual([]);
+    // The press is on the device, where this page reads it; the page has not been drawn since, and its card is as it was.
+    expect(await page.evaluate(() => localStorage.getItem("ke.install.pressed"))).toMatch(/^\d{4}-\d\d-\d\dT/);
+    expect(await cardNow(page)).toEqual(FIRST);
+    // Today's clock draws the page again, and the card with it. What it then is is read once, not waited for: the
+    // heading of someone who pressed, on the card of the first step.
+    await page.clock.runFor(20000);
+    await expect.poll(() => cardNow(page)).not.toEqual(FIRST);
+    expect(await cardNow(page)).toEqual({ step: "install", title: "装好后，去存第一条", main: true, try: false });
+    expect(await frontSince(page), "what told this page that it went behind something or came back").toEqual([]);
+    // Come back to the front, it is where the tab that pressed is once its owner is back: the second step.
+    await comeBack(page);
+    await expect.poll(() => cardNow(page)).toEqual({ step: "try", title: TITLE, main: false, try: true });
+  });
+
   test("in English: the sentence and \"Try again\" in Account, and the card of someone who pressed the install button and is back while the file cannot be read; \"Not now\" puts it away", async ({ page, request }) => {
     await reset(request, { account_lang: "en" });
     await signIn(page);

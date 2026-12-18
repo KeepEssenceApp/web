@@ -813,6 +813,19 @@ describe("install entry: the first save by a button, and the item it puts in", (
     expect(entry()).not.toContain("shortcuts:");
   });
 
+  it("the step is for a page that came (back) with a press waited on: a page that has the card and no press begins as not come back, and nothing makes it so while nothing is waited on (web#482)", () => {
+    // Held where it is drawn by e2e/install-entry.spec.ts (the press made in another tab, this page drawn again by
+    // Today's clock: still the first step). Here, the three lines that make it so. `came` begins as what the look
+    // that starts with the first drawing would find, which is nothing where nothing was pressed; were it to begin as
+    // `on`, a press that reaches the page some other way than its own button would find it already "come back".
+    const hook = stretch("function useFirstSave(", "// ---------------------------------------------------------------- what is known of the account's shortcuts");
+    expect(hook).toContain("const [came, setCame] = useState(() => on && !!waitedOn(since, again));");
+    expect(entry()).toContain("const waitedOn = (since: () => string | null, again: boolean) => (again || !hasIt() || stillToSay() ? since() : null);");
+    // It is set in one place, the beginning of a look, and a look does not begin while nothing is waited on.
+    expect(hook.match(/setCame\(/g)).toHaveLength(1);
+    expect(hook).toMatch(/const begin = \(back: boolean\) => \{\s*window\.clearInterval\(timer\);\s*if \(done \|\| !waits\(\)\) return;\s*arrived = back;\s*setCame\(back\);/);
+  });
+
   it("two addresses are the same page whatever the slash at the end and the case of the host; another path, query or host is another page", () => {
     expect(sameAddress("https://www.keepessence.app", TRIAL_URL)).toBe(true);
     expect(sameAddress("https://WWW.KeepEssence.app/", TRIAL_URL)).toBe(true);
