@@ -9,7 +9,7 @@
 // machine this runs on is never read and never written. The file names the clipboard all the same, and so is left
 // out on a Mac unless it is asked for (playwright.config.ts).
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
-import { credentialOf, EMAIL, FAKE, loginCode, pressCard, reset, signIn, state } from "./helpers";
+import { cameIn, credentialOf, EMAIL, FAKE, loginCode, pressCard, reset, signIn, state } from "./helpers";
 import { emptyTodayList, noSavesToday } from "./today-empty";
 
 test.skip(!FAKE, "these rely on the fake's seed and its hooks");
@@ -997,6 +997,9 @@ for (const size of [{ width: 768, height: 1024 }, { width: 1023, height: 768 }])
     await board(page, { text: LINK });
     await signIn(page);
     await expect(page.locator(".page.today li.today-row").first()).toBeVisible();
+    // The rows have come in (web#462): a card pressed while it still moves is pressed again by Playwright, which first
+    // scrolls it to the foot, the middle or the top of the screen, and Today is then not at its top.
+    await cameIn(page);
     const slide = page.getByTestId("slide");
     const close = slide.getByTestId("panel-close");
     const row = page.locator(".page-head-today .page-title");

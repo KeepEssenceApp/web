@@ -9,7 +9,7 @@
 //
 // Not covered here: a real phone, and Safari's swipe back from the left edge (web#230 keeps those for the devices).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, allAnswered, reset, signIn, pressCard } from "./helpers";
+import { FAKE, allAnswered, cameIn, reset, signIn, pressCard } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-list and last-save hooks");
 
@@ -55,10 +55,16 @@ async function scrollTo(page: Page, y: number) {
   }), y);
   expect(await scrollY(page)).toBe(y);
 }
-/** Today is all there: the list, and the row under the title. A place on the page is measured only after this. */
+/**
+ * Today is all there: the list, the row under the title, and the list's rows have come in (web#462). A place on the
+ * page is measured, and a card pressed, only after this. With motion on the wait for the network to be quiet ended on
+ * the last frames of a row's coming in, by no rule: a card pressed while it still moves is pressed again by Playwright,
+ * which first scrolls it to the foot, the middle or the top of the screen, and the page is then where Playwright put it.
+ */
 async function arrived(page: Page) {
   await expect(cards(page)).toHaveCount(CARDS);
   await allAnswered(page);
+  await cameIn(page);
 }
 /** The page is moved until the card is `top` below the top of the screen: far from where a page starts. */
 async function bring(page: Page, id: string, top = 200) {
