@@ -141,6 +141,9 @@ select:disabled { cursor: default; }
    Elsewhere (Safari, Firefox) the list is the system's, as before. */
 @supports (appearance: base-select) {
   select, select::picker(select) { appearance: base-select; }
+  /* Drawn this way the select lays its words out itself, and they stood at the top of a box set to `block`: its
+     words are in the middle of its height, as they were. */
+  select { display: flex; align-items: center; }
   select::picker-icon { display: none; }
   select::picker(select) { margin-block: 4px; min-width: anchor-size(width); max-width: calc(100vw - 16px); padding: 4px; border: 1px solid var(--ke-card-line); border-radius: var(--ke-radius); background: var(--ke-card); color: var(--ke-text); box-shadow: var(--ke-shadow); font: inherit; }
   select option { display: flex; align-items: center; gap: var(--ke-space-2); min-height: var(--ke-control-height); padding: 0 10px; border-radius: var(--ke-radius-tag); background: none; color: var(--ke-text); cursor: pointer; }
