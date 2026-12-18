@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # The drill of dev/e2e-lock.sh (web#433): runs that are only `sleep`, started side by side, against a lock of the
-# drill's own in a temporary directory. No browser, no port, and the machine's real queue is not touched, so it can
-# be run at any hour, on any machine with flock(1); `check` of ci.yml runs it. About 15 s. It sets KE_E2E_LOCK=1, so
-# with CI set it still goes through the lock (only 5. looks at what CI alone does).
+# drill's own in a temporary directory. No browser, no port, the machine's real queue is not touched, and the hour
+# is not in it (the runs of 1. to 5. have a clock of the drill's own, see "The clock of 1. to 5." below; web#492),
+# so it can be run at any hour, on any machine with flock(1) and GNU date; `check` of ci.yml runs it, and stops it
+# at a minute. About 15 s. It sets KE_E2E_LOCK=1, so with CI set it still goes through the lock (only 5. looks at
+# what CI alone does).
 #
 #   bash dev/e2e-lock-drill.sh
 #
@@ -13,7 +15,8 @@
 #      gets it without anyone clearing anything;
 #   3. a waiter with KE_E2E_LOCK_WAIT leaves the queue past it, with code 75 and a line that says so;
 #   4. a command under the lock that comes to the lock again runs at once;
-#   5. with KE_E2E_LOCK=0, and with CI set, the command runs at once and nothing is written.
+#   5. with KE_E2E_LOCK=0, and with CI set, the command runs at once and nothing is written;
+#   and every run of 1. to 5. came at 12:00 in Sydney, by the drill's clock, whatever the machine's says (web#492).
 # And the night (web#442), 02:00 to 03:40 in Sydney, with a clock that is told where to start (KE_E2E_LOCK_NOW, a
 # moment given in UTC, so that the hour in Sydney is the script's own reckoning): nobody waits for 03:40 here, the
 # clocks start seconds before the moment that matters. These runs have a lock each and go on beside 2. to 5.
@@ -37,6 +40,30 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export KE_E2E_LOCK_DIR=$tmp/lock KE_E2E_LOCK=1
 unset KE_E2E_LOCK_WAIT KE_E2E_LOCK_HELD KE_E2E_WHO KE_E2E_NIGHTLY KE_E2E_LOCK_NOW
+# The clock of 1. to 5. (web#492). Their runs read the machine's clock, and from 02:00 to 03:40 in Sydney the lock
+# holds a run until 03:40: a pull request's `check` that began in that stretch sat in 1. until then. So these runs
+# have a clock of the drill's own, that starts at noon in Sydney when the drill begins and goes on from there at
+# the usual pace: a `date` first on PATH that, asked what the moment is, says the machine's moment and the same
+# number of seconds more (or fewer) for every run, and is the machine's `date` when it is asked about a moment it
+# is given (-d, -r). TZ, so that the moments the runs write are read as Sydney's, as 6. to 10.'s are.
+# Not KE_E2E_LOCK_NOW, which 6. to 10. are told: the lock works out how far that is from the machine's clock when
+# a run starts, each run for itself and in whole seconds. Given the same number, A, B and C, who start a second
+# and half a second apart, have three clocks that far apart; given each the number of the moment it starts at,
+# two are still a second apart when a second turns between the drill's reading of the clock and the run's. And 1.
+# lays one run's moments beside another's ("B got the lock when A had ended, not before").
+machine_path=$PATH
+machine_date=$(command -v date)
+ahead=$(( $(date -u -d 2026-12-17T01:00:00Z +%s) - $(date +%s) ))
+mkdir "$tmp/clock"
+cat > "$tmp/clock/date" << EOF
+#!/bin/sh
+for a in "\$@"; do case \$a in -d* | --date* | -r* | --reference*) exec "$machine_date" "\$@" ;; esac; done
+now=\$("$machine_date" +%s.%N)
+exec "$machine_date" -d "@\$(( \${now%.*} + $ahead )).\${now#*.}" "\$@"
+EOF
+chmod +x "$tmp/clock/date"
+export TZ=Australia/Sydney
+PATH=$tmp/clock:$PATH
 runs=$KE_E2E_LOCK_DIR/runs.tsv
 red=0
 hold() { if eval "$2"; then echo "ok    $1"; else echo "RED   $1"; red=1; fi; }
@@ -69,6 +96,9 @@ nrun() {
   echo "$who: exit $?"
 }
 (
+  # On the machine's `date`, as they were: each of these runs is told where its clock starts, and what is not told
+  # (10.'s --status) says one line more in the night's stretch, which nothing here looks at.
+  PATH=$machine_path
   nrun 6 P 2026-12-17T16:39:56Z 1 > "$tmp/n6.out" 2>&1 &
   { nrun 7 X 2026-12-17T15:30:00Z 0 KE_E2E_LOCK_WAIT=4 & sleep 0.5; nrun 7 N 2026-12-17T15:30:00Z 1 KE_E2E_NIGHTLY=1; wait; } > "$tmp/n7.out" 2>&1 &
   {
@@ -119,6 +149,7 @@ hold "KE_E2E_LOCK=0 and CI=true: the command ran both times and no line was writ
 straight" ] && [ "$(wc -l < "$runs")" = "$lines" ]'
 
 echo "-- $runs"; cat "$runs"
+hold "every run of 1. to 5. came at 12:00 in Sydney: they were on the drill's clock, not the machine's" '[ "$(tail -n +2 "$runs" | cut -f1 | cut -c12-16 | sort -u)" = 12:00 ]'
 
 wait "$night"
 # said <n> <words>: what the runs of <n> printed has these words.

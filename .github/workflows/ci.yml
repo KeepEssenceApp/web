@@ -26,10 +26,15 @@ jobs:
       # came, a killed holder leaves the lock free, and with CI set the lock is not there at all. And the night
       # (web#442), by a clock that is told where to start: 02:00 to 03:40 in Sydney a run without KE_E2E_NIGHTLY=1
       # is held until 03:40, one with it goes, outside nothing is held, a run that had the lock at 01:59 runs on.
-      # The drill sets KE_E2E_LOCK=1, so here too it goes through the lock. About 15 s.
+      # The drill sets KE_E2E_LOCK=1, so here too it goes through the lock. About 15 s, at whatever hour: the runs
+      # that are not about the night have a clock of the drill's own, at noon in Sydney, and not this runner's
+      # (web#492: a pull request's checks that began between 02:00 and 03:40 in Sydney sat in this step until
+      # 03:40, held as the lock holds any run then). And the step has one minute: a drill that waits for something
+      # is stopped there and is red, it does not keep a pull request's checks waiting.
       # No job here goes through the lock: each starts `npx playwright test` itself, and `npm run e2e` with CI set
       # runs its command at once.
       - name: the lock of the runs in a browser, drilled
+        timeout-minutes: 1
         run: bash dev/e2e-lock-drill.sh
       # The builder of the personal shortcut, the script that gets its credential, the builder of the published
       # shortcut and the builder of the one that is to be published next test themselves against stand-ins (a
