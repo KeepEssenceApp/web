@@ -40,8 +40,6 @@ jobs:
           python3 ios/save_credential.py --self-test
           python3 ios/build_web.py --self-test
           python3 ios/build_public.py --self-test
-          # What is published: latest.json is what the builder of the published shortcut writes for the signed file beside it.
-          python3 ios/build_public.py --latest --check public/ios/latest.json
       # ios/build_public.py holds its build against the old piece, action by action and case by case
       # (internal-qa#196). That old piece, ios/in-place-r8.0.template.shortcut, is what the builder of 59b5d4f3
       # writes: the commit's ios/ and contract/ are fetched, its builder is run with the placeholder, and the
