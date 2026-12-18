@@ -71,6 +71,14 @@ const platform = () => platformOf(navigator.userAgent, navigator.maxTouchPoints)
 /** While the page is in front, how often it looks for the first save, and for how long. */
 const LOOK_EVERY_MS = 2500;
 const LOOK_FOR_MS = 60000;
+// Whether this phone has what is published: where that is the shortcut given a save code, having seen an older one
+// work is not having it, and the first save by the new one is still looked for.
+const hasIt = () => {
+  const site = publishedNow();
+  return site ? hasPublished(site.way) : savedOnce();
+};
+/** The moment of the press that is waited on (`since`), or null where none is: this phone has it and there is nothing left to say. */
+const waitedOn = (since: () => string | null, again: boolean) => (again || !hasIt() || stillToSay() ? since() : null);
 
 /**
  * Looks for the first save after a button was pressed on this device (the press is kept on the
@@ -92,7 +100,9 @@ const LOOK_FOR_MS = 60000;
 function useFirstSave(on: boolean, since: () => string | null = waitingSince, again = false, lateMs = LOOK_FOR_MS) {
   const [found, setFound] = useState<Found<Item> | null>(null);
   const [late, setLate] = useState(false);
-  const [came, setCame] = useState(false);
+  // At the first drawing already what the look that begins with it finds (`begin(true)` below): someone who pressed
+  // the install button and is back is drawn their card as it stands, not for a frame the one they pressed (web#471).
+  const [came, setCame] = useState(() => on && !!waitedOn(since, again));
   const sinceOf = useRef(since);
   sinceOf.current = since;
   useEffect(() => {
@@ -103,13 +113,7 @@ function useFirstSave(on: boolean, since: () => string | null = waitingSince, ag
     let timer = 0;
     // Whether the look that is going on began with the owner coming (back) to the page, not with a press of the install button on it.
     let arrived = true;
-    // Whether this phone has what is published: where that is the shortcut given a save code, having seen an older one
-    // work is not having it, and the first save by the new one is still looked for.
-    const has = () => {
-      const site = publishedNow();
-      return site ? hasPublished(site.way) : savedOnce();
-    };
-    const waits = () => (again || !has() || stillToSay() ? sinceOf.current() : null);
+    const waits = () => waitedOn(sinceOf.current, again);
     const look = async () => {
       const at = waits();
       if (busy || done || !at) return;
