@@ -9,308 +9,82 @@ permissions:
   contents: read
 
 jobs:
+  # THROWAWAY (web#492), NEVER TO BE MERGED. `check` is only the drill's step, as it is in the pull request that is
+  # to be merged (the three lines of the step are not touched here), once for each case below. Before it:
+  #   - the machine's clock, simulated: a `date` first on PATH that, asked what the moment is, says the real moment
+  #     and a number of seconds more, so that this machine's clock starts at the moment the case names (in UTC)
+  #     and goes on from there at the usual pace; asked about a moment it is given (-d, -r) it is /usr/bin/date.
+  #     dev/e2e-lock.sh reads the clock with `date +%s` and nothing else, so that is the clock the lock sees.
+  #   - for two kinds of case, the drill changed in one line (the diff is printed):
+  #       machine-clock: the line that puts the drill's own clock first on PATH is taken out, so 1. to 5. read the
+  #                      machine's clock again, as before web#492;
+  #       same-now:      instead of that line, every run of 1. to 5. is given the same KE_E2E_LOCK_NOW.
+  # The other jobs of ci.yml (and the other steps of `check`) are left out here: they have nothing to say on this.
   check:
+    name: drill, ${{ matrix.case }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Expected green, in 30 s at most: the drill as it is.
+          - { case: "inside the stretch, 02:10 in Sydney", clock: "2026-12-18T15:10:00Z", drill: as-is }
+          - { case: "outside the stretch, 16:20 in Sydney", clock: "2026-12-19T05:20:00Z", drill: as-is }
+          - { case: "the runner's real clock", clock: real, drill: as-is }
+          - { case: "into the stretch while it runs, 01:59:55 in Sydney", clock: "2026-12-18T14:59:55Z", drill: as-is }
+          - { case: "out of the stretch while it runs, 03:39:50 in Sydney", clock: "2026-12-18T16:39:50Z", drill: as-is }
+          # Expected red, stopped by the step's minute: 1. to 5. on the machine's clock again, at 02:10.
+          - { case: "EXPECTED RED, cut off at a minute: 1. to 5. on the machine's clock again, 02:10 in Sydney", clock: "2026-12-18T15:10:00Z", drill: machine-clock }
+          # Expected red on one line only (the line that says 1. to 5. came at 12:00): the same, outside the stretch.
+          - { case: "EXPECTED RED on one line: 1. to 5. on the machine's clock again, 16:20 in Sydney", clock: "2026-12-19T05:20:00Z", drill: machine-clock }
+          # Expected red in 1.: every run of 1. to 5. given the same KE_E2E_LOCK_NOW.
+          - { case: "EXPECTED RED in 1.: the same KE_E2E_LOCK_NOW given to every run of 1. to 5.", clock: real, drill: same-now }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
-      # The lock that makes the runs in a browser take turns on imac (web#433, dev/e2e-lock.sh), drilled with runs
-      # that are only `sleep`, against a lock of the drill's own: they run one after the other in the order they
-      # came, a killed holder leaves the lock free, and with CI set the lock is not there at all. And the night
-      # (web#442), by a clock that is told where to start: 02:00 to 03:40 in Sydney a run without KE_E2E_NIGHTLY=1
-      # is held until 03:40, one with it goes, outside nothing is held, a run that had the lock at 01:59 runs on.
-      # The drill sets KE_E2E_LOCK=1, so here too it goes through the lock. About 15 s, at whatever hour: the runs
-      # that are not about the night have a clock of the drill's own, at noon in Sydney, and not this runner's
-      # (web#492: a pull request's checks that began between 02:00 and 03:40 in Sydney sat in this step until
-      # 03:40, held as the lock holds any run then). And the step has one minute: a drill that waits for something
-      # is stopped there and is red, it does not keep a pull request's checks waiting.
-      # No job here goes through the lock: each starts `npx playwright test` itself, and `npm run e2e` with CI set
-      # runs its command at once.
+      - name: "THROWAWAY: the machine's clock, simulated"
+        if: matrix.clock != 'real'
+        env:
+          START: ${{ matrix.clock }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/sim"
+          ahead=$(( $(/usr/bin/date -u -d "$START" +%s) - $(/usr/bin/date +%s) ))
+          cat > "$RUNNER_TEMP/sim/date" << EOF
+          #!/bin/sh
+          # The machine's clock, simulated (web#492, throwaway): asked what the moment is, the real moment and $ahead s.
+          for a in "\$@"; do case \$a in -d* | --date* | -r* | --reference*) exec /usr/bin/date "\$@" ;; esac; done
+          now=\$(/usr/bin/date +%s.%N)
+          exec /usr/bin/date -d "@\$(( \${now%.*} + $ahead )).\${now#*.}" "\$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/sim/date"
+          cat "$RUNNER_TEMP/sim/date"
+          echo "$RUNNER_TEMP/sim" >> "$GITHUB_PATH"
+      - name: "THROWAWAY: the drill, changed in one line for this case"
+        if: matrix.drill != 'as-is'
+        env:
+          DRILL: ${{ matrix.drill }}
+        run: |
+          case $DRILL in
+            machine-clock) sed -i '/^PATH=\$tmp\/clock:\$PATH$/d' dev/e2e-lock-drill.sh ;;
+            same-now) sed -i 's|^PATH=\$tmp/clock:\$PATH$|export KE_E2E_LOCK_NOW=$(date -u -d 2026-12-17T01:00:00Z +%s)|' dev/e2e-lock-drill.sh ;;
+          esac
+          git diff
+          case $DRILL in
+            machine-clock) test "$(git diff --numstat | tr '\t' ' ')" = "0 1 dev/e2e-lock-drill.sh" ;;
+            same-now) test "$(git diff --numstat | tr '\t' ' ')" = "1 1 dev/e2e-lock-drill.sh" ;;
+          esac
+      - name: "THROWAWAY: which files these are, and what the lock says of this machine's clock"
+        run: |
+          echo "commit $(git rev-parse HEAD) (of a pull request: the merge of its head into main)"
+          echo "blob $(git hash-object dev/e2e-lock.sh) dev/e2e-lock.sh (in the checkout: $(git rev-parse HEAD:dev/e2e-lock.sh))"
+          echo "blob $(git hash-object dev/e2e-lock-drill.sh) dev/e2e-lock-drill.sh (in the checkout: $(git rev-parse HEAD:dev/e2e-lock-drill.sh))"
+          echo "date on PATH: $(command -v date)"
+          echo "this machine's clock, as a shell reads it: $(date +%s) = $(TZ=Australia/Sydney date -d "@$(date +%s)" '+%F %T %Z') (the real clock: $(TZ=Australia/Sydney /usr/bin/date '+%F %T %Z'))"
+          probe=$(mktemp -d); mkdir "$probe/queue"
+          echo "-- dev/e2e-lock.sh --status, on a lock nobody has:"
+          KE_E2E_LOCK=1 KE_E2E_LOCK_DIR=$probe bash dev/e2e-lock.sh --status
+          echo "-- one run through dev/e2e-lock.sh that waits 2 s at most:"
+          KE_E2E_LOCK=1 KE_E2E_LOCK_DIR=$probe KE_E2E_LOCK_WAIT=2 KE_E2E_WHO=probe bash dev/e2e-lock.sh echo "the probe ran at once: this machine's clock is not in the night's stretch" || echo "the probe left with $?: this machine's clock is in the night's stretch"
       - name: the lock of the runs in a browser, drilled
         timeout-minutes: 1
         run: bash dev/e2e-lock-drill.sh
-      # The builder of the personal shortcut, the script that gets its credential, the builder of the published
-      # shortcut and the builder of the one that is to be published next test themselves against stand-ins (a
-      # phone, a core, another host, `shortcuts`, `openssl`): no Mac, nothing online, no credential.
-      - name: ios scripts self-test
-        run: |
-          python3 ios/build_inplace.py --self-test
-          python3 ios/save_credential.py --self-test
-          python3 ios/build_web.py --self-test
-          python3 ios/build_public.py --self-test
-          # What is published: latest.json is what the builder of the published shortcut writes for the signed file beside it.
-          python3 ios/build_public.py --latest --check public/ios/latest.json
-      # ios/build_public.py holds its build against the old piece, action by action and case by case
-      # (internal-qa#196). That old piece, ios/in-place-r8.0.template.shortcut, is what the builder of 59b5d4f3
-      # writes: the commit's ios/ and contract/ are fetched, its builder is run with the placeholder, and the
-      # two are compared as property lists (how the bytes of one are laid out is Python's own).
-      - name: the old piece is the one 59b5d4f3 builds
-        run: |
-          old=59b5d4f3b62e2bddc89fa030c1bd9ed8ee3ea7bd
-          git fetch --depth=1 origin "$old"
-          mkdir "$RUNNER_TEMP/old"
-          git archive "$old" ios contract | tar -x -C "$RUNNER_TEMP/old"
-          python3 "$RUNNER_TEMP/old/ios/build_inplace.py" --template "$RUNNER_TEMP/old-piece"
-          sha256sum "$RUNNER_TEMP/old-piece/KeepEssence.unsigned.shortcut" ios/in-place-r8.0.template.shortcut
-          python3 -c 'import plistlib, sys; built, kept = (plistlib.load(open(file, "rb")) for file in sys.argv[1:]); sys.exit(0 if built == kept and len(built["WFWorkflowActions"]) == 450 else "the old piece in ios/ is not what 59b5d4f3 builds")' "$RUNNER_TEMP/old-piece/KeepEssence.unsigned.shortcut" ios/in-place-r8.0.template.shortcut
-      # The release run builds the app as the version semantic-release has just worked out, packs it and checks
-      # the package (dev/release-tarball.mjs). Rehearse that with a made-up version, so a broken build, pack or
-      # check shows here and not on a release; and twice over, so a package that is not the same when it is
-      # made again shows here too. Nothing is published.
-      - name: release package drill
-        run: |
-          grep -qxF '{"name":"keepessence-web","version":"0.0.0-development","commit":""}' dist/version.json
-          node dev/release-tarball.mjs 99.0.0
-          sha256sum -c keepessence-web-v99.0.0.tar.gz.sha256
-          first=$(cat keepessence-web-v99.0.0.tar.gz.sha256)
-          node dev/release-tarball.mjs 99.0.0
-          test "$first" = "$(cat keepessence-web-v99.0.0.tar.gz.sha256)"
-          tar -xzOf keepessence-web-v99.0.0.tar.gz version.json | grep -qxF "{\"name\":\"keepessence-web\",\"version\":\"99.0.0\",\"commit\":\"$(git rev-parse HEAD)\"}"
-          # robots.txt is in the package, at its top, as it is in public/.
-          tar -xzOf keepessence-web-v99.0.0.tar.gz robots.txt | cmp - public/robots.txt
-          # So is reload-once.js: the address the pages of every version ask for it at.
-          tar -xzOf keepessence-web-v99.0.0.tar.gz reload-once.js | cmp - public/reload-once.js
-          if node dev/release-tarball.mjs --check keepessence-web-v99.0.0.tar.gz 99.0.1; then echo "a package of 99.0.0 passed as 99.0.1"; exit 1; fi
-
-  # What runs in a browser before a merge is two jobs side by side and one that speaks for both (web#392): as one
-  # job it took close to eight minutes, and every change waits for it. The two share nothing but how they are set
-  # up; each builds the app and starts the stand-in of the core for itself. `install-e2e`, at the end, is green
-  # only when both are: that name is the one the branch's rule and everyone who merges on green checks go by, so
-  # it stays.
-  #
-  # One of the two: the install pages in a browser: e2e/install.spec.ts, install-entry.spec.ts, install-paste.spec.ts and the two
-  # of the shortcut that takes its save code by itself (install-connect.spec.ts, install-connect-view.spec.ts;
-  # internal-qa#196), on the desktop and the phone sizes, against the in-memory stand-in of the core
-  # (dev/fake-core.mjs; Playwright builds the app and starts it). Only these, not the whole of e2e/. A change that goes in on green checks alone
-  # is looked at by nobody before it is merged, so these are the look: web#292 and web#296 were each green and
-  # together took a line off the install page, and nothing here ran to say so (web#305).
-  # The browser is Playwright's own headless Chromium, the one the cases are written and run against on our own
-  # machines; it is kept between runs (the key is the lock file, which pins Playwright and so the browser). Not
-  # the Chrome the runner has: naming a browser makes Playwright run the full browser, and there a press on a
-  # phone-size page that has been scrolled does not reach the page, so nine phone cases fail that say nothing
-  # about the app (tried on this change's first run, Chrome 158; the same with Playwright's own full Chromium).
-  # With them, a phone's bottom row and its "+" (the last step).
-  e2e-install:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      # Chinese fonts (web#406). The runner has none: each Chinese character is then the missing-glyph box of a
-      # Latin font, 12 px wide at 16 px and not 16, and a Chinese sentence is a quarter narrower than on our own
-      # machines. Noto Sans CJK is what Chromium sets Chinese in on the machine the cases are written and run on.
-      # The package is kept between runs, as the browser is, and with it kept nothing is asked of apt: its 61 MB once
-      # took the runner's mirror 9 min 22 s to hand over (109 kB/s, where a second is usual), and the job was
-      # cancelled at its ten minutes. The key is the package and the runner's Ubuntu (`ImageOS`), whose own package
-      # it is. Not kept yet: the download has 90 s, and 90 s once more after the lists are read again.
-      - name: which Ubuntu this runner is
-        id: image
-        run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
-        with:
-          path: ~/cjk-fonts
-          key: fonts-noto-cjk-deb-${{ runner.os }}-${{ steps.image.outputs.os }}
-      - name: Chinese fonts
-        run: |
-          mkdir -p ~/cjk-fonts && cd ~/cjk-fonts
-          get() { rm -f ./*.deb; timeout 90 apt-get download fonts-noto-cjk; }
-          ls ./*.deb 2>/dev/null || get || { sudo timeout 90 apt-get update || true; get; }
-          sudo dpkg -i ./*.deb
-          fc-cache -f
-      - run: npx playwright install --only-shell chromium
-      # Into the log, to lay beside another machine's: the Chinese fonts there are, and the browser and the font it
-      # takes for Chinese words (dev/e2e-machine.mjs).
-      - name: the fonts and the browser of this run
-        run: |
-          fc-list :lang=zh | sort
-          node dev/e2e-machine.mjs
-      - name: install pages in a browser
-        run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts e2e/install-connect.spec.ts e2e/install-connect-view.spec.ts
-      # The script the app's two pages load first (public/reload-once.js): where its tag stands in each page, and that
-      # a page whose file under /assets/ is gone is asked for again once, by that file.
-      - name: the pages' first script in a browser
-        run: npx playwright test e2e/reload-once.spec.ts
-      # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names
-      # it, and a file that names it is left out of every run on a Mac (playwright.config.ts): without this step no
-      # run a developer makes by default would take it. Each case puts a stand-in in the clipboard's place first.
-      - name: a phone's bottom row and its + in a browser
-        run: npx playwright test e2e/web-283.spec.ts
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-install-traces
-          path: test-results
-          retention-days: 7
-
-  # The other of the two: Today's first screen counted, the desktop's two columns measured, what a lookup found,
-  # Today's handled line, and what moves. The browser is the same one, kept under the same key (see above).
-  e2e-today:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      # Chinese fonts (web#406). The runner has none: each Chinese character is then the missing-glyph box of a
-      # Latin font, 12 px wide at 16 px and not 16, and a Chinese sentence is a quarter narrower than on our own
-      # machines. Noto Sans CJK is what Chromium sets Chinese in on the machine the cases are written and run on.
-      # The package is kept between runs, as the browser is, and with it kept nothing is asked of apt: its 61 MB once
-      # took the runner's mirror 9 min 22 s to hand over (109 kB/s, where a second is usual), and the job was
-      # cancelled at its ten minutes. The key is the package and the runner's Ubuntu (`ImageOS`), whose own package
-      # it is. Not kept yet: the download has 90 s, and 90 s once more after the lists are read again.
-      - name: which Ubuntu this runner is
-        id: image
-        run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
-        with:
-          path: ~/cjk-fonts
-          key: fonts-noto-cjk-deb-${{ runner.os }}-${{ steps.image.outputs.os }}
-      - name: Chinese fonts
-        run: |
-          mkdir -p ~/cjk-fonts && cd ~/cjk-fonts
-          get() { rm -f ./*.deb; timeout 90 apt-get download fonts-noto-cjk; }
-          ls ./*.deb 2>/dev/null || get || { sudo timeout 90 apt-get update || true; get; }
-          sudo dpkg -i ./*.deb
-          fc-cache -f
-      - run: npx playwright install --only-shell chromium
-      # Into the log, to lay beside another machine's: the Chinese fonts there are, and the browser and the font it
-      # takes for Chinese words (dev/e2e-machine.mjs).
-      - name: the fonts and the browser of this run
-        run: |
-          fc-list :lang=zh | sort
-          node dev/e2e-machine.mjs
-      # Today's first screen on a phone, counted (web#282): gate 2 of e2e/web-245.spec.ts (390 x 844 and 360 x 800,
-      # the digest's row under the title and the line about the last save above the list) and the same cell at
-      # 360 x 600 in e2e/web-282.spec.ts. At 390 x 844 the fourth card ended 2.7 px above the bar that saves, so a
-      # few px of another machine decided it, and the four are held to what is measured here as well as on our own
-      # machines (KE v2 用户体验, web#282 c7676437849). Since web#283 a phone has one row at its foot and no bar
-      # that saves above it: the row begins at 776 and the fourth card ends at 699.3, so it is no longer a matter
-      # of a few px. What is measured is printed. Red here: something took a card's room from Today's first
-      # screen; ask 用户体验, do not squeeze something else.
-      # (What follows about this runner's narrower words was written when it had no Chinese font. Since web#406
-      # it has one; the cases left out for that have not been tried here again.)
-      # Only these six. This runner sets the words narrower than our own machines do, and the trouble's row,
-      # which is two lines at these widths there, is one line here: the cases of e2e/web-282.spec.ts that said it
-      # is two lines ("360 x 600: three cards…", "390 x 844: four whole cards…") did not pass here and are not run
-      # (this change's first run; since web#282 c7679023497 they say no more than two lines, and have not been
-      # tried here). How high a block is does not turn on that: the five measure here, to the
-      # tenth of a px, what they measure on a Mac.
-      # The sixth (web#282 c7676979305): while the assistants are in trouble the sentence that says the last save
-      # is saved is not put on the page, and does not come once the trouble is over. That is the same on every
-      # machine. The cards counted under the trouble's row are not: with the row on one line this runner has more
-      # room than a phone, so what the 360 x 600 case prints and holds here for those cells (two whole cards after
-      # a save) is not the number that counts. That one is measured on a machine that sets the row on two lines
-      # (a Mac: four at 390 x 844, two at 360 x 600), and is in the pull request.
-      # The same goes for the two cells web#283 holds in that case (c7676987576): the trouble's row with the
-      # sentence that the last save was saved before, or that a picture was added to it. Two whole cards at
-      # 360 x 600 and four at 390 x 844 are a Mac's numbers; the 390 x 844 case is not run here (see above).
-      - name: Today's first screen on a phone, whole cards counted
-        run: npx playwright test e2e/web-245.spec.ts e2e/web-282.spec.ts --project=phone -g "gate 2|360 x 600 with the digest|left unsaid"
-      # The desktop's two columns, three lines measured (web#285, e2e/web-285-gates.spec.ts): whole cards on the first
-      # screen of the list's column, what can be pressed at least 28 px high, words at 4.5 to 1 or more in light and
-      # in dark. Each case prints what it measured ("[web#285 gates] ..."). The cards are counted above the row at
-      # the column's foot (the four entries and the "+"), with and without the one line under Today's title: at
-      # 1440 x 900 that is five whole cards either way, the drawing's five, and five is what is held.
-      # With them, where that row stands (e2e/web-285-stage3.spec.ts): inside the list's column at 1024, 1280 and
-      # 1440 wide, in Chinese and in English, each word whole and on one line; 24 px clear of the last card; no line
-      # under the title when there is nothing to say; and what is being written stays in the box while the window
-      # is drawn from 1024 down past 760 and back.
-      # And the daily digest from 761 wide (e2e/web-350.spec.ts): the month, the day, the day's rows, and what the
-      # chosen row holds beside them or slid in over them.
-      # And Getting started, which has no list's column (web#363, e2e/web-363.spec.ts): no word of it under that row
-      # at 1024 x 768, 1280 x 720 and 1440 x 900, in Chinese and in English, at its top, in its middle and at its end.
-      - name: the desktop's two columns, three lines measured
-        run: npx playwright test e2e/web-285-gates.spec.ts e2e/web-285-stage3.spec.ts e2e/web-350.spec.ts e2e/web-363.spec.ts --project=desktop
-      # What an automatic lookup found, on the item's page (web#358, e2e/web-358.spec.ts): the card under the reading
-      # and above the way into the conversation, at 360 and 390 wide as a phone and at 1024 and 1440 beside Today's
-      # list, in Chinese and in English, for an item without one, with one entry, with three long ones and with five.
-      # No card on a core whose shared rules have no `auto_lookup`, and no entry whose address is not http or https.
-      - name: what an automatic lookup found, on the item's page
-        run: npx playwright test e2e/web-358.spec.ts
-      # On Today, what was dealt with is under one line at the foot of the list, and a day with nothing left says so
-      # (web#368, e2e/web-368.spec.ts), as a phone and as a desktop, in Chinese and in English: the line shut and open,
-      # a card that stays while the sentence about its mark stands (those cases wait the sentence's eight seconds out),
-      # the block that says the day is done (where the cards were on a phone, in the middle of the column beside the
-      # list from 1024 px), the line under the title that does not say "a digest is unread" a second time beside that
-      # block's button, and the days an item in the deep-dive queue has left when they are few.
-      # And the head's "n left" (web#374): one fewer the moment a card is marked and one more the moment the mark is
-      # taken back, while the card stays; at none it says nothing and keeps its place, so the card does not move up.
-      - name: Today's handled line and the day that is done
-        run: npx playwright test e2e/web-368.spec.ts
-      # A Today that stood open while the daily digest took its items shows the list as it is now, with its count, when
-      # it is gone back to (web#413, e2e/web-413.spec.ts): by pressing "Today" in the row of pages, and by coming back
-      # to the window from another one. A tab that comes back is still one ask for the list.
-      - name: Today gone back to after the digest took its items
-        run: npx playwright test e2e/web-413.spec.ts
-      # An item of which nothing was had says why, where the core says why (web#415, e2e/web-415.spec.ts): each of the
-      # four values of `unavailable_reason` has its two sentences on the item's page, in Chinese and in English; a value
-      # the page does not know, null, or no key says the two that were always there, to the letter. And a link's
-      # pictures stand above its reading, in frames of one size that are there before the pictures are; a text's stay
-      # inside "Original" (e2e/item-pictures.spec.ts).
-      - name: why an item's content was not had
-        run: npx playwright test e2e/web-415.spec.ts e2e/item-pictures.spec.ts
-      # What moves, and how (web#384, e2e/web-384.spec.ts; docs/motion.md): the times and curves are the tokens', what
-      # leaves is off the page at once and only a copy is drawn going, a list's rows come in once, a press gives, a
-      # notice that says something went wrong shakes, the mark of a wait comes late; and with less motion asked for
-      # nothing moves. Every other file here asks the browser for less motion (playwright.config.ts).
-      - name: what moves, and how
-        run: npx playwright test e2e/web-384.spec.ts
-      # “Loading…” stays where it came while the app opens on a slow network (web#404, e2e/web-404.spec.ts): its
-      # place on every frame from the one it shows on to the cards, at 360 and 390 wide, with and without motion.
-      # Only the cases that make the screen's height 56 px more than is seen, as the phone it moved on has it; the
-      # ones without are green before the fix too and run with the whole of e2e/.
-      - name: Loading… stays where it came
-        run: npx playwright test e2e/web-404.spec.ts --project=phone -g "56 px more"
-      # The layout's colours (web#427, e2e/web-427.spec.ts): a card is white on the paper with a line of its own, a
-      # button that is not the main one has a faint fill and no line, a select is drawn by the app and not by the
-      # system, and a card of Today is as high as it was.
-      - name: The layout's colours, and no size changed
-        run: npx playwright test e2e/web-427.spec.ts
-      # Four things a phone showed on the item's page (web#479, e2e/web-479.spec.ts): the way back and the address in
-      # "Original" are pressed in 44 px, the address has the arrow that leaves, the list a select opens is drawn by
-      # the page in the page's colours, and what the page brings into view comes to rest above the actions at the foot.
-      - name: The item's page on a phone, four things
-        run: npx playwright test e2e/web-479.spec.ts
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-today-traces
-          path: test-results
-          retention-days: 7
-
-  # Speaks for the two jobs above under the name that is required. It runs whatever became of them (`always()`: a
-  # job whose `needs` failed or was cancelled is otherwise skipped, and a skipped required check does not hold a
-  # merge), and is green only when both were green: one red, cancelled or skipped makes it red.
-  install-e2e:
-    if: always()
-    needs: [e2e-install, e2e-today]
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: both browser jobs were green
-        run: |
-          echo "e2e-install: ${{ needs.e2e-install.result }}; e2e-today: ${{ needs.e2e-today.result }}"
-          test "${{ needs.e2e-install.result }}" = success
-          test "${{ needs.e2e-today.result }}" = success
