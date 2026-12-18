@@ -4,7 +4,7 @@
 // Good night" at the foot, the settings' sections as rows of one card.
 // Chromium with a desktop's viewport and the fake core: no real screen was looked at. Synthetic data only.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, reset, signIn } from "./helpers";
+import { cameIn, FAKE, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-items hook");
 
@@ -29,6 +29,17 @@ const panel = (page: Page) => page.getByTestId("panel");
 const slide = (page: Page) => page.getByTestId("slide");
 const here = (page: Page) => page.evaluate(() => location.pathname + location.search);
 const pageTop = (page: Page) => page.evaluate(() => Math.round(scrollY));
+/**
+ * Today's list is on the page and its rows have come in: only then is a card pressed and the page's place read
+ * (web#462). With motion on a row is on its way for 260 ms of the list's first half second. A press that finds its
+ * card moving is tried again by Playwright, and from the second try on Playwright itself first scrolls the card to
+ * the foot, the middle or the top of the screen (in that order). The place read after such a press is where
+ * Playwright put the page, not where the page kept it: 365 for 300 on the third try, 684 on the fourth.
+ */
+async function listCameIn(page: Page) {
+  await expect(card(page, "s_new")).toBeVisible();
+  await cameIn(page);
+}
 const shot = async (page: Page, name: string) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
 };
@@ -72,7 +83,7 @@ test.describe("web#285, second part: 1024 px, the item that slides in, and the o
 
   test("at 1023 wide there is one column and nothing is open; a card pressed slides its item in from the right, min(560, 45 %) wide, and the list stays where it stood", async ({ page, request }) => {
     await start(page, request, { size: { width: 1023, height: 768 } });
-    await expect(card(page, "s_new")).toBeVisible();
+    await listCameIn(page);
     await expect(panel(page)).toHaveCount(0);
     await expect(slide(page)).toHaveCount(0);
     await expect(current(page)).toHaveCount(0);
@@ -101,7 +112,7 @@ test.describe("web#285, second part: 1024 px, the item that slides in, and the o
 
   test("the item that slid in is closed by Escape, by a press outside it and by its \"Close\": each time the address is Today's again, the list is where it stood, and the browser's back does not open it again", async ({ page, request }) => {
     await start(page, request, { size: { width: 900, height: 768 } });
-    await expect(card(page, "s_new")).toBeVisible();
+    await listCameIn(page);
     await page.mouse.wheel(0, 300);
     await expect.poll(() => pageTop(page)).toBe(300);
     const entries = await page.evaluate(() => history.length);
