@@ -139,6 +139,48 @@ test("3: with the system dark and the page not naming a theme, the list is dark 
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe("dark");
 });
 
+// Drawn by the page, a select lays its words out itself; set to `block` they stood at the top of the box (seen in the
+// pictures of PR web#480). A twin of the select, a box of its size with the same words in the middle of its height,
+// is drawn over it for a moment, and the rows of the picture the words' ink is in are read from both: the same rows.
+test("3: a shut select's words are in the middle of its height", async ({ page }) => {
+  await signIn(page, ITEM);
+  const select = page.getByTestId("kept-for");
+  await select.scrollIntoViewIfNeeded();
+  const box = (await select.boundingBox())!;
+  // The left part of the box, inside its line: its words, without its arrow or its rounded ends.
+  const clip = { x: Math.round(box.x) + 12, y: Math.round(box.y) + 2, width: 60, height: Math.round(box.height) - 4 };
+  /** The first and the last row of a picture in which something is much darker or lighter than its first dot, in CSS px. */
+  const ink = (png: Buffer) =>
+    page.evaluate(async ({ data, high }) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${data}`;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      const d = ctx.getImageData(0, 0, img.width, img.height).data;
+      const rows: number[] = [];
+      for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) { const i = (y * img.width + x) * 4; if (Math.abs(d[i] - d[0]) > 90) { rows.push(y); break; } }
+      const per = img.height / high;
+      return rows.length ? { first: rows[0] / per, last: rows[rows.length - 1] / per } : null;
+    }, { data: png.toString("base64"), high: clip.height });
+  const real = await ink(await page.screenshot({ clip }));
+  await select.evaluate((s: HTMLSelectElement) => {
+    const cs = getComputedStyle(s), r = s.getBoundingClientRect();
+    const twin = document.createElement("div");
+    twin.textContent = s.selectedOptions[0].textContent;
+    twin.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;box-sizing:border-box;display:flex;align-items:center;white-space:nowrap;z-index:99;padding:0 36px 0 14px;border:1px solid ${cs.borderTopColor};border-radius:${cs.borderTopLeftRadius};background:${cs.backgroundColor};color:${cs.color};font:${cs.font};line-height:${cs.lineHeight}`;
+    document.body.append(twin);
+  });
+  const twin = await ink(await page.screenshot({ clip }));
+  expect(real).not.toBeNull();
+  expect(twin).not.toBeNull();
+  expect(Math.abs(real!.first - twin!.first), `the words begin at row ${real!.first}, a twin's at ${twin!.first}`).toBeLessThanOrEqual(1);
+  expect(Math.abs(real!.last - twin!.last), `the words end at row ${real!.last}, a twin's at ${twin!.last}`).toBeLessThanOrEqual(1);
+});
+
 test.describe("4: the actions at the foot of a phone's page", () => {
   // The tester's phone: 360 wide, 732 of the page showing.
   test.use({ viewport: { width: 360, height: 732 } });
