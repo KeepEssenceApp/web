@@ -68,6 +68,8 @@ jobs:
           node dev/release-tarball.mjs 99.0.0
           test "$first" = "$(cat keepessence-web-v99.0.0.tar.gz.sha256)"
           tar -xzOf keepessence-web-v99.0.0.tar.gz version.json | grep -qxF "{\"name\":\"keepessence-web\",\"version\":\"99.0.0\",\"commit\":\"$(git rev-parse HEAD)\"}"
+          # robots.txt is in the package, at its top, as it is in public/.
+          tar -xzOf keepessence-web-v99.0.0.tar.gz robots.txt | cmp - public/robots.txt
           if node dev/release-tarball.mjs --check keepessence-web-v99.0.0.tar.gz 99.0.1; then echo "a package of 99.0.0 passed as 99.0.1"; exit 1; fi
 
   # What runs in a browser before a merge is two jobs side by side and one that speaks for both (web#392): as one
