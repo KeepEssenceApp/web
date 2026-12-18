@@ -1,2 +1,6 @@
+# Only for crawlers that follow the rules. Not a security measure.
 User-agent: *
-Disallow:
+Disallow: /v1/
+Disallow: /mcp
+Disallow: /oauth/
+Disallow: /c/
