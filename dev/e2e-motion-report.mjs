@@ -2,14 +2,17 @@
 // the run's summary. It reads the reports Playwright's `json` reporter writes; nothing here runs a case.
 //
 //   node dev/e2e-motion-report.mjs shard <n> <report.json> <seconds> <red.tsv>
-//     One part of four: how long it took, how many cases passed, were red, were skipped, and the red ones by name.
+//     One part of five: how long it took, how many cases passed, were red, were skipped, and the red ones by name.
 //     The red ones are written to <red.tsv>, one "file:line<TAB>project" a line, each once: what is run again.
 //   node dev/e2e-motion-report.mjs again <report.json>...
 //     The red ones run three more times each: how many of the three were red and how many green, case by case.
 //   node dev/e2e-motion-report.mjs whole <list.json> <report.json>...
-//     The four parts against the list of all cases (`playwright test --list --reporter=json`): every case is in
+//     The five parts against the list of all cases (`playwright test --list --reporter=json`): every case is in
 //     exactly one part. A case that is in none or in two, or a part whose report is missing, ends this with 1.
 import { readFileSync, writeFileSync } from "node:fs";
+
+// How many parts the run has: as `PARTS` of dev/e2e-motion-parts.mjs and the matrix of the workflow.
+const PARTS = 5;
 
 /** Every case of a report, one for each project it runs in and each time it is repeated. */
 function cases(report) {
@@ -39,7 +42,7 @@ if (how === "shard") {
   const [n, file, seconds, redFile] = rest;
   const all = cases(read(file));
   const reds = all.filter(red);
-  out(`### Motion on, part ${n} of 4: ${clock(Number(seconds))}`);
+  out(`### Motion on, part ${n} of ${PARTS}: ${clock(Number(seconds))}`);
   out();
   out("| passed | red | skipped | files |");
   out("|---|---|---|---|");
@@ -85,11 +88,11 @@ if (how === "shard") {
   }
   const missing = listed.filter((c) => !seen.has(c.id));
   const twice = listed.filter((c) => (seen.get(c.id) ?? 0) > 1);
-  out("### Motion on, the four parts together");
+  out(`### Motion on, the ${PARTS} parts together`);
   out();
   out("| cases listed | in a part | passed | red | skipped | in no part | in two parts | reports |");
   out("|---|---|---|---|---|---|---|---|");
-  out(`| ${listed.length} | ${seen.size} | ${passed} | ${reds} | ${skipped} | ${missing.length} | ${twice.length} | ${files.length} of 4 |`);
+  out(`| ${listed.length} | ${seen.size} | ${passed} | ${reds} | ${skipped} | ${missing.length} | ${twice.length} | ${files.length} of ${PARTS} |`);
   out();
   for (const [what, some] of [["In no part", missing], ["In two parts", twice]]) {
     if (!some.length) continue;
@@ -99,8 +102,8 @@ if (how === "shard") {
     if (some.length > 50) out(`- and ${some.length - 50} more`);
     out();
   }
-  if (files.length !== 4 || missing.length || twice.length || seen.size !== listed.length) {
-    out("**The run is not whole: a part's report is missing, or the parts are not the list of cases split in four.**");
+  if (files.length !== PARTS || missing.length || twice.length || seen.size !== listed.length) {
+    out(`**The run is not whole: a part's report is missing, or the parts are not the list of cases split in ${PARTS}.**`);
     process.exit(1);
   }
 } else {
