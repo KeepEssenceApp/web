@@ -306,6 +306,10 @@ jobs:
       # "Handled" has an arrow down; a box that is typed into has the card's line.
       - name: What is pressed, its sizes and pictures
         run: npx playwright test e2e/web-427-controls.spec.ts
+      # Beside the calendar's month the sentence about what the calendar records is 12 under the day's four numbers
+      # (web#511, e2e/web-511.spec.ts); below 1024 it is where it was.
+      - name: The calendar's sentence under the day's numbers
+        run: npx playwright test e2e/web-511.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

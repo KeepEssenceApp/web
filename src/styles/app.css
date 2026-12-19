@@ -304,6 +304,9 @@ h1.install-saved { font-size: var(--ke-size-title); }
 .stats > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 2px; min-width: 0; }
 .stat-n { font-size: var(--ke-size-title); font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .stat-label { font-size: var(--ke-size-caption); color: var(--ke-text-3); }
+/* A sentence about the numbers, under them (the calendar's rule beside its month, web#511): 12 clear of the names
+   under the numbers, so that it does not read as one of them going on. */
+.stats + .stats-rule { margin-top: 12px; }
 .nowrap { white-space: nowrap; }
 /* Short sections side by side where there is room for two columns, one under the other where not. */
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 28px 36px; align-items: start; }
