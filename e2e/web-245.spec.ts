@@ -100,8 +100,8 @@ const card = (page: Page, id: string) => list(page).locator(`li.today-row[data-i
 const ids = (page: Page) => cards(page).evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.item));
 /** The card's three lines of words, by the numbers the cases have always called them: 1 the title; 2 the time and the site (the last line, the label beside it); 3 what it is about (between the two). */
 const LINES = { 1: ".tcard-title", 2: ".tcard-meta", 3: ".tcard-about" } as const;
-/** How high every card is, whatever its state (web#281: about 120 in the drawings, 118 as they measure). */
-const CARD_HEIGHT = 118;
+/** How high every card is, whatever its state (web#281: 118; web#427: 126, with 16 above and below its words where 12 were). */
+const CARD_HEIGHT = 126;
 const line = (c: Locator, n: 1 | 2 | 3) => c.locator(LINES[n]);
 const NOT_ANALYSED = (id: string) => MIXED_MARKS[id] === "received" || MIXED_MARKS[id] === "working";
 const markOf = (c: Locator) => c.getByTestId("mark");
