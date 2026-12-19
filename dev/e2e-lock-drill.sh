@@ -33,7 +33,7 @@
 #      02:00:01, is held.
 #  10. the lock held while holder has no line (it is changing hands, or it was taken without the script): a waiter
 #      and --status say that no name is there, and the shell's "No such file or directory" does not come out
-#      (web#476).
+#      (web#476). The waiter has 8 s for it, and the lock is kept until both have spoken (web#514).
 # And in parts (web#508), each with a lock of its own and a clock that is told where to start, beside 2. to 5.:
 #  11. a run in three parts gives the lock up after a part to the one who waits, and has it back after: a short
 #      run that came during part 1 runs between parts 1 and 2, one that came during part 2 between 2 and 3;
@@ -83,6 +83,20 @@ hold() { if eval "$2"; then echo "ok    $1"; else echo "RED   $1"; red=1; fi; }
 # field <who> <column>: that column of the line whose "who" begins with <who>.
 field() { awk -F'\t' -v who="$1 @" -v col="$2" 'index($7, who) == 1 { print $col }' "$runs"; }
 task() { KE_E2E_WHO=$1 bash dev/e2e-lock.sh sh -c "echo \"\$(date +%T) $1 begins\"; sleep $2; echo \"\$(date +%T) $1 ends\""; }
+# Where one run has to be somewhere before the next step (it has the lock, its part has begun), the drill looks
+# until it is there, and does not sleep a number of seconds and take it to be there (web#514: on a slow runner it
+# was not, and a part was red that had nothing wrong).
+# till <seconds> <command …>: looks every tenth of a second until the command is true; false when it never was.
+till() { local n=$(( $1 * 10 )); shift; until "$@"; do n=$((n - 1)); [ "$n" -gt 0 ] || return 1; sleep 0.1; done; }
+# await <what> <command …>: till 20, and a line that begins with RED when it never was. In 1. to 5. the caller
+# sets red; what the runs of 6. to 15. printed is looked through for that line at the end.
+await() { local what=$1; shift; till 20 "$@" || { echo "RED   the drill looked for 20 s and it never was so: $what"; return 1; }; }
+# has_lock <lock's directory> <who>: holder has the line of <who>, who has the lock now.
+has_lock() { awk -F'\t' -v who="$2 @" 'index($4, who) == 1 { found = 1 } END { exit !found }' "$1/holder" 2>/dev/null; }
+# happened <lock's directory> <who> <event> [<part>]: events.tsv has that line.
+happened() { awk -F'\t' -v who="$2 @" -v e="$3" -v p="${4:-}" 'index($4, who) == 1 && $2 == e && (p == "" || $5 == p) { found = 1 } END { exit !found }' "$1/events.tsv" 2>/dev/null; }
+# taken <file>: the lock on that file is someone's.
+taken() { [ -e "$1" ] && ! flock -n "$1" true 2>/dev/null; }
 
 echo "== 1. A (4 s), B a second later (2 s), C half a second after B (1 s)"
 task A 4 & sleep 1; task B 2 & sleep 0.5; task C 1 &
@@ -120,7 +134,7 @@ prun() {
   # (10.'s --status) says one line more in the night's stretch, which nothing here looks at.
   PATH=$machine_path
   nrun 6 P 2026-12-17T16:39:56Z 1 > "$tmp/n6.out" 2>&1 &
-  { nrun 7 X 2026-12-17T15:30:00Z 0 KE_E2E_LOCK_WAIT=4 & sleep 0.5; nrun 7 N 2026-12-17T15:30:00Z 1 KE_E2E_NIGHTLY=1; wait; } > "$tmp/n7.out" 2>&1 &
+  { nrun 7 X 2026-12-17T15:30:00Z 0 KE_E2E_LOCK_WAIT=4 & await "X is in the queue" happened "$tmp/n7" X queued; nrun 7 N 2026-12-17T15:30:00Z 1 KE_E2E_NIGHTLY=1; wait; } > "$tmp/n7.out" 2>&1 &
   {
     nrun 8 Q 2026-12-17T14:59:50Z 0
     nrun 8 R 2026-12-17T16:40:00Z 0
@@ -128,36 +142,43 @@ prun() {
     nrun 8 T 2026-12-17T15:00:00Z 0 KE_E2E_LOCK_WAIT=2
     nrun 8 U 2026-07-17T16:00:00Z 0 KE_E2E_LOCK_WAIT=2
   } > "$tmp/n8.out" 2>&1 &
-  { nrun 9 V 2026-12-17T14:59:58Z 3 & sleep 0.5; nrun 9 W 2026-12-17T14:59:58Z 0 KE_E2E_LOCK_WAIT=5; wait; } > "$tmp/n9.out" 2>&1 &
-  # 10.: the lock taken without the script (flock on the file, no line in holder) for 2 s; Y waits 1 s at most.
+  { nrun 9 V 2026-12-17T14:59:58Z 3 & await "V has the lock" has_lock "$tmp/n9" V; nrun 9 W 2026-12-17T14:59:58Z 0 KE_E2E_LOCK_WAIT=5; wait; } > "$tmp/n9.out" 2>&1 &
+  # 10.: the lock taken without the script (flock on the file, no line in holder), and kept until Y has left and
+  # --status has spoken (half a minute at most), not for a number of seconds. Y comes when the lock is seen to be
+  # taken, and waits 8 s at most, as the other runs here do. It says who has the lock at its first look, and it has
+  # that look only when its seconds have not run out before it: they are whole seconds, so the 1 s it had until
+  # web#514 was anything from nothing to a second, and when the second turned between its coming and its first
+  # look, it left without the sentence. With 8 it leaves without it only when it took 7 s to come to that look.
   {
     mkdir -p "$tmp/n10/queue"
-    ( exec 9>> "$tmp/n10/lock"; flock 9; sleep 2 ) &
-    sleep 0.3
-    nrun 10 Y 2026-12-17T05:00:00Z 0 KE_E2E_LOCK_WAIT=1
+    ( exec 9>> "$tmp/n10/lock"; flock 9; till 30 test -e "$tmp/n10.over" ) &
+    await "the lock of 10. is taken" taken "$tmp/n10/lock"
+    nrun 10 Y 2026-12-17T05:00:00Z 0
     KE_E2E_LOCK_DIR="$tmp/n10" bash dev/e2e-lock.sh --status
+    : > "$tmp/n10.over"
     wait
   } > "$tmp/n10.out" 2>&1 &
-  # 11.: Z in three parts of 3 s; K comes during part 1, L during part 2 (K has run by then: 5.2 s after Z began).
+  # 11.: Z in three parts of 3 s; K comes during part 1 (half a second after Z is seen to have the lock for it), L
+  # during part 2 (half a second after part 2 is seen to have it; K has run by then).
   {
-    prun 11 Z 2026-12-17T05:00:00Z 3 3 KE_E2E_EXPECT=3,3,3 & sleep 0.7
+    prun 11 Z 2026-12-17T05:00:00Z 3 3 KE_E2E_EXPECT=3,3,3 & await "Z's part 1 has the lock" has_lock "$tmp/n11" Z; sleep 0.5
     KE_E2E_LOCK_DIR="$tmp/n11" KE_E2E_LOCK_NOW="$(at 2026-12-17T05:00:01Z)" bash dev/e2e-lock.sh --status > "$tmp/n11.status" 2>&1
-    nrun 11 K 2026-12-17T05:00:01Z 1 & sleep 4.5
+    nrun 11 K 2026-12-17T05:00:01Z 1 & await "Z's part 2 has the lock" happened "$tmp/n11" Z locked 2/3; sleep 0.5
     nrun 11 L 2026-12-17T05:00:05Z 1
     wait
   } > "$tmp/n11.out" 2>&1 &
   prun 12 I 2026-12-17T05:00:00Z 3 0 > "$tmp/n12.out" 2>&1 &
-  # 13.: NS (the mark, two parts of 2 s) at 02:30, M (the mark) half a second after; NT (the mark, two parts of
-  # 3 s) at 03:39:58, O (no mark) half a second after.
-  { prun 13 NS 2026-12-17T15:30:00Z 2 2 KE_E2E_NIGHTLY=1 & sleep 0.5; nrun 13 M 2026-12-17T15:30:00Z 0 KE_E2E_NIGHTLY=1; wait; } > "$tmp/n13.out" 2>&1 &
-  { prun 13b NT 2026-12-17T16:39:58Z 2 3 KE_E2E_NIGHTLY=1 & sleep 0.5; nrun 13b O 2026-12-17T16:39:58Z 0; wait; } > "$tmp/n13b.out" 2>&1 &
-  # 14.: US (no mark, two parts of 3 s) at 01:59:58, UW (no mark) half a second after, 6 s at most; and UT (no
-  # mark, two parts of 3 s) at 01:59:58, MW (the mark) half a second after: UT is stopped when it has been held 4 s.
-  { prun 14 US 2026-12-17T14:59:58Z 2 3 & sleep 0.5; nrun 14 UW 2026-12-17T14:59:58Z 0 KE_E2E_LOCK_WAIT=6; wait; } > "$tmp/n14.out" 2>&1 &
+  # 13.: NS (the mark, two parts of 2 s) at 02:30, M (the mark) when NS has the lock; NT (the mark, two parts of
+  # 3 s) at 03:39:58, O (no mark) when NT has the lock.
+  { prun 13 NS 2026-12-17T15:30:00Z 2 2 KE_E2E_NIGHTLY=1 & await "NS has the lock" has_lock "$tmp/n13" NS; nrun 13 M 2026-12-17T15:30:00Z 0 KE_E2E_NIGHTLY=1; wait; } > "$tmp/n13.out" 2>&1 &
+  { prun 13b NT 2026-12-17T16:39:58Z 2 3 KE_E2E_NIGHTLY=1 & await "NT has the lock" has_lock "$tmp/n13b" NT; nrun 13b O 2026-12-17T16:39:58Z 0; wait; } > "$tmp/n13b.out" 2>&1 &
+  # 14.: US (no mark, two parts of 3 s) at 01:59:58, UW (no mark) when US has the lock, 6 s at most; and UT (no
+  # mark, two parts of 3 s) at 01:59:58, MW (the mark) when UT has the lock: UT is stopped when it has been held 4 s.
+  { prun 14 US 2026-12-17T14:59:58Z 2 3 & await "US has the lock" has_lock "$tmp/n14" US; nrun 14 UW 2026-12-17T14:59:58Z 0 KE_E2E_LOCK_WAIT=6; wait; } > "$tmp/n14.out" 2>&1 &
   {
     timeout 8 env TZ=Australia/Sydney KE_E2E_LOCK_DIR="$tmp/n14b" KE_E2E_WHO=UT KE_E2E_LOCK_NOW="$(at 2026-12-17T14:59:58Z)" \
       bash dev/e2e-lock.sh --parts 2 sh -c 'echo "UT part $KE_E2E_PART begins"; sleep 3' &
-    sleep 0.5; nrun 14b MW 2026-12-17T14:59:58Z 0 KE_E2E_NIGHTLY=1; wait
+    await "UT has the lock" has_lock "$tmp/n14b" UT; nrun 14b MW 2026-12-17T14:59:58Z 0 KE_E2E_NIGHTLY=1; wait
   } > "$tmp/n14b.out" 2>&1 &
   # 15.: the second of three parts ends with 2.
   {
@@ -172,8 +193,9 @@ night=$!
 
 echo "== 2. the holder is killed outright; the next one gets the lock"
 KE_E2E_WHO=D bash dev/e2e-lock.sh sleep 30 & d=$!
-sleep 1
-left=$(pgrep -P "$d" sleep)
+# D has the lock and its `sleep 30` is there (the lock's own half a second of sleep, between two looks, is not it).
+await "D has the lock and has started its command" eval 'has_lock "$KE_E2E_LOCK_DIR" D && pgrep -P "$d" -f "^sleep 30$" > /dev/null' || red=1
+left=$(pgrep -P "$d" -f '^sleep 30$')
 kill -9 "$d"
 task E 1
 hold "E waited no more than 2 s and ended with 0, while what D had started was still there" '[ "$(field E 4)" -le 2 ] && [ "$(field E 6)" = 0 ] && kill -0 "$left"'
@@ -181,7 +203,7 @@ kill "$left"
 hold "D, killed outright, left no line" '[ -z "$(field D 1)" ]'
 
 echo "== 3. a waiter that waits 1 s at most, behind a run of 3 s"
-task F 3 & sleep 0.5
+task F 3 & await "F has the lock" has_lock "$KE_E2E_LOCK_DIR" F || red=1
 KE_E2E_WHO=G KE_E2E_LOCK_WAIT=1 bash dev/e2e-lock.sh echo "G ran: it should not have"; g=$?
 wait
 hold "G left with 75 and its line says left-queue" '[ "$g" = 75 ] && [ "$(field G 6)" = left-queue ] && [ "$(field G 5)" = - ]'
@@ -200,6 +222,7 @@ echo "-- $runs"; cat "$runs"
 hold "every run of 1. to 5. came at 12:00 in Sydney: they were on the drill's clock, not the machine's" '[ "$(tail -n +2 "$runs" | cut -f1 | cut -c12-16 | sort -u)" = 12:00 ]'
 
 wait "$night"
+hold "what the drill looked for among the runs of 6. to 15. was there every time" '! grep -h "^RED   the drill looked for" "$tmp"/n*.out'
 # said <n> <words>: what the runs of <n> printed has these words.
 said() { grep -q -F -e "$2" "$tmp/n$1.out"; }
 # hm <who> <column>: the hour, minute and second of that column (a moment) of the line of <who>.
