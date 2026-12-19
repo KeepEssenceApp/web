@@ -26,7 +26,9 @@ jobs:
       # came, a killed holder leaves the lock free, and with CI set the lock is not there at all. And the night
       # (web#442), by a clock that is told where to start: 02:00 to 03:40 in Sydney a run without KE_E2E_NIGHTLY=1
       # is held until 03:40, one with it goes, outside nothing is held, a run that had the lock at 01:59 runs on.
-      # The drill sets KE_E2E_LOCK=1, so here too it goes through the lock. About 15 s, at whatever hour: the runs
+      # And in parts (web#508): a run in three parts gives the lock up after a part to the one who waits and has
+      # it back after, keeps it when nobody waits, and in the night's stretch keeps it when it has the mark.
+      # The drill sets KE_E2E_LOCK=1, so here too it goes through the lock. About 20 s, at whatever hour: the runs
       # that are not about the night have a clock of the drill's own, at noon in Sydney, and not this runner's
       # (web#492: a pull request's checks that began between 02:00 and 03:40 in Sydney sat in this step until
       # 03:40, held as the lock holds any run then). And the step has one minute: a drill that waits for something
@@ -36,6 +38,10 @@ jobs:
       - name: the lock of the runs in a browser, drilled
         timeout-minutes: 1
         run: bash dev/e2e-lock-drill.sh
+      # The whole suite in parts (web#508, dev/e2e-whole.mjs): the list of all cases as this checkout has it is cut
+      # into parts, and the step is red when the parts are not that list (a case in no part or in two). No browser.
+      - name: the parts of the whole suite are the list of cases
+        run: node dev/e2e-whole.mjs plan "$RUNNER_TEMP/whole"
       # The builder of the personal shortcut, the script that gets its credential, the builder of the published
       # shortcut and the builder of the one that is to be published next test themselves against stand-ins (a
       # phone, a core, another host, `shortcuts`, `openssl`): no Mac, nothing online, no credential.
