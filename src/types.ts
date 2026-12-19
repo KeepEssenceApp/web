@@ -71,6 +71,35 @@ export interface Device {
 }
 /** `result`, `kind` and `reason` are strings: values will be added to all three, and one this page does not know must not fail. */
 export interface LastSave { at: string; result: string; kind: string; item_id?: string; reason?: string }
+// ---- fixed keys (spec#66, techspec §12)
+export type KeyKind = "writer" | "analyzer";
+/** What was done with a key. More values may be added: a line whose action this page has no words for is left out. */
+export type KeyAction = "read" | "analyze" | "save" | "mark" | "edit" | "clear_thread" | "attach" | "delete" | "copy";
+/** One key, as the core lists it. Never the text of the key. */
+export interface Key {
+  id: string;
+  name: string;
+  kind: KeyKind;
+  /** What stands in place of the key on a page: its first characters and its last four, `…` between. */
+  masked: string;
+  /** `key`: made here. Anything else: the kind of client of a device connected earlier, which is a `writer` key. */
+  source: string;
+  created_at: string;
+  last_used_at: string | null;
+  last_used_by: string | null;
+  /** A string: actions will be added, and one this page does not know must not fail. */
+  last_action: string | null;
+  can_copy: boolean;
+  assistant_id?: string | null;
+  expired: boolean;
+  revoked_at: string | null;
+}
+/** What holds in this deployment for each of the three switches. */
+export interface KeySwitches { key_copy: boolean; analyzer_key_delete: boolean; key_delete_keeps_title: boolean }
+export interface KeyList { keys: Key[]; switches: KeySwitches }
+/** The answer to making a key: `key`, its text, only when the core keeps no copy of it (the copy is switched off). */
+export type KeyMade = Key & { key?: string };
+
 export interface DeviceGrant { credential: string; device: Device; user: User }
 
 export interface Signature { id: string; name: string; submitted_by_user?: boolean }

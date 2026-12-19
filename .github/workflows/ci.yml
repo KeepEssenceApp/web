@@ -154,6 +154,10 @@ jobs:
       # run a developer makes by default would take it. Each case puts a stand-in in the clipboard's place first.
       - name: a phone's bottom row and its + in a browser
         run: npx playwright test e2e/web-283.spec.ts
+      # "Settings › Devices", the block that connects an assistant with a key (web#434): e2e/web-434.spec.ts. It copies
+      # the note and the key, so it names the clipboard and is left out of every run on a Mac, like the file above.
+      - name: fixed keys on the devices page in a browser
+        run: npx playwright test e2e/web-434.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

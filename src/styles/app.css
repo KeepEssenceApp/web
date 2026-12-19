@@ -1626,3 +1626,73 @@ html { scroll-padding-bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bot
    the second button under the first, and neither runs off the side. */
 .chat-after .confirm .row { flex-wrap: wrap; }
 .chat-after .confirm .btn { white-space: normal; text-align: start; }
+
+/* ---------------------------------------------------------------- fixed keys: "Settings › Devices" (web#434)
+   The block that connects an assistant: a card; in it the key that is picked, the note for the assistant on a grey
+   block, and the two buttons that copy. The design's numbers (`static-key-1217`): the card's title 16/24 medium, what
+   explains 14/22 in the third grey, the note 14/22, small print 13/20. */
+.key-block { display: flex; flex-direction: column; padding: var(--ke-space-4); }
+.key-title { font-size: var(--ke-size-item); line-height: var(--ke-lh-item); font-weight: 500; }
+.key-lead { margin-top: 2px; font-size: var(--ke-size-secondary); line-height: 22px; color: var(--ke-text-3); }
+.key-pick { display: flex; gap: var(--ke-space-2); margin-top: 14px; }
+.key-pick > .select { flex: 1 1 0; min-width: 0; }
+.key-pick select { font-weight: 500; }
+.key-pick > .btn { flex: none; }
+.key-meta { margin-top: var(--ke-space-3); font-size: 13px; line-height: var(--ke-lh-secondary); color: var(--ke-text-3); overflow-wrap: anywhere; }
+/* What stands in place of a key: a few of its characters, never the key. */
+.key-mask { font: 500 13px/20px ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: 0.02em; }
+.key-note-label { margin-top: var(--ke-space-4); font-size: 13px; line-height: var(--ke-lh-secondary); font-weight: 500; }
+/* The note is some 400 characters and is given whole: nothing of it is cut for the layout. On a phone it scrolls in
+   its block, so the two buttons stay near. Its words can be selected, for a browser that does not let the page copy. */
+.key-note { margin-top: 6px; padding: 14px var(--ke-space-4); border-radius: var(--ke-radius); background: var(--ke-quiet); font: var(--ke-size-secondary)/22px var(--ke-font); white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.key-old, .key-never { display: flex; gap: var(--ke-space-2); margin-top: var(--ke-space-3); font-size: 13px; line-height: var(--ke-lh-secondary); color: var(--ke-text-3); }
+.key-old > .icon, .key-never > .icon { margin-top: 2px; }
+.key-old { padding: 10px var(--ke-space-3); border-radius: var(--ke-radius); background: var(--ke-st-worth-bg); color: var(--ke-st-worth); font-size: var(--ke-size-secondary); line-height: 22px; }
+.key-old > .icon { margin-top: 3px; }
+.key-acts { display: flex; flex-wrap: wrap; gap: var(--ke-space-2); }
+.key-acts.main { margin-top: 14px; }
+.key-acts.ends { justify-content: flex-end; margin-top: var(--ke-space-2); }
+/* A button after what it did was done: the calm green of "known", and a tick. */
+.btn.ok, .btn.quiet.ok { background: var(--ke-st-known-bg); border-color: transparent; color: var(--ke-st-known); }
+.key-skel { height: 14px; margin-top: var(--ke-space-3); border-radius: var(--ke-radius-tag); background: var(--ke-quiet); }
+.key-skel.field { height: 40px; border-radius: var(--ke-radius); }
+.key-empty { display: flex; flex-direction: column; align-items: center; padding: 12px 0 8px; text-align: center; }
+.key-empty-mark { display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: var(--ke-space-3); border-radius: var(--ke-radius-card); background: var(--ke-quiet); color: var(--ke-text-2); }
+.key-empty > p { max-width: 22em; margin: 4px 0 var(--ke-space-4); font-size: var(--ke-size-secondary); line-height: 22px; color: var(--ke-text-3); }
+/* Making a key: what it is for (one of two, each with a sentence), then its name. */
+.key-form { display: flex; flex-direction: column; gap: var(--ke-space-2); }
+.key-ask { display: block; margin-bottom: var(--ke-space-2); font-size: 13px; line-height: var(--ke-lh-secondary); font-weight: 500; color: var(--ke-text); }
+.key-kinds { display: flex; flex-direction: column; gap: var(--ke-space-2); margin-bottom: var(--ke-space-2); }
+.key-kind { display: flex; gap: var(--ke-space-3); padding: var(--ke-space-3) 14px; border: 1.5px solid transparent; border-radius: var(--ke-radius); background: var(--ke-bg); cursor: pointer; }
+.key-kind[data-on] { border-color: var(--ke-text-3); background: var(--ke-card); }
+.key-kind:has(input:focus-visible) { outline: 2px solid var(--ke-text); outline-offset: 2px; }
+.key-mark { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--ke-radius-tag); }
+.key-mark[data-kind="writer"] { background: var(--ke-st-worth-bg); color: var(--ke-st-worth); }
+.key-mark[data-kind="analyzer"] { background: var(--ke-st-known-bg); color: var(--ke-st-known); }
+.key-kind-words { flex: 1 1 auto; min-width: 0; }
+.key-kind-words > b { display: block; font-size: var(--ke-size-body); line-height: 22px; font-weight: 500; }
+.key-kind-words > span { display: block; font-size: 13px; line-height: var(--ke-lh-secondary); color: var(--ke-text-3); }
+.key-kind > input { align-self: flex-start; width: 20px; height: 20px; margin-top: var(--ke-space-2); }
+.key-name { display: block; }
+.key-hint { font-size: 13px; line-height: var(--ke-lh-secondary); color: var(--ke-text-3); }
+.key-hint.same { color: var(--ke-st-worth); }
+.key-sheet-words { font-size: var(--ke-size-secondary); line-height: 22px; color: var(--ke-text-2); }
+/* Something went wrong, said without red (web#434): the notice shakes its head as a red one does, and that is all. */
+.said.shakes { animation: ke-drop-under var(--ke-dur-base) var(--ke-ease-out), ke-shake var(--ke-dur-base) var(--ke-ease-in-out) var(--ke-dur-base); }
+.said.shakes[data-at="panel"] { animation: ke-fade var(--ke-dur-quick) linear, ke-shake var(--ke-dur-base) var(--ke-ease-in-out) var(--ke-dur-quick); }
+/* Said whole beside a list: on as many lines as the sentence needs. */
+.said.whole[data-at="panel"] > span { overflow: visible; text-overflow: clip; white-space: normal; }
+.said.whole[data-at="panel"] > .said-acts { flex: none; }
+/* What was asked in a card did not go through: the card shakes its head; what went wrong is said in it. */
+.sheet.shakes { animation: ke-shake var(--ke-dur-base) var(--ke-ease-in-out); }
+@media (max-width: 640px) {
+  .key-pick { flex-direction: column; }
+  .key-pick > .select { flex: none; }
+  .key-pick > .btn { align-self: flex-start; }
+  .key-note { max-height: min(46vh, 360px); overflow: auto; overscroll-behavior: contain; }
+  .key-acts.main > .btn, .key-acts.ends > .btn { flex: 1 1 0; padding-inline: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .said.shakes, .said.shakes[data-at="panel"] { animation: ke-fade var(--ke-dur-reduced) linear; }
+  .sheet.shakes { animation: none; }
+}

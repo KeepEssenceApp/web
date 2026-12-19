@@ -1,0 +1,398 @@
+// "Settings › Devices": the block that connects an assistant with a key (web#434, design `static-key-1217`).
+//
+// A key is picked, the note for the assistant that goes with its kind stands under it, and two buttons copy the note
+// and the key. The text of a key is never on the screen and there is no "show": it goes from the core's answer to the
+// clipboard (src/key-copy.ts) and is kept nowhere. What stands in its place is what the core gives as `masked`.
+//
+// What is said after an action is the app's one notice (`notice`); what goes wrong is said there too, shaking and not
+// red, and stays until it is dealt with. While a card is open, what goes wrong in it is said in the card.
+import { useEffect, useRef, useState } from "preact/hooks";
+import { api, ApiError } from "../api";
+import { lang, t } from "../i18n";
+import { copyOnItsWay, copyWords } from "../key-copy";
+import { defaultKey, KEY_NAME_MAX, lastUseOf, nameTaken, noteKindOf, noteOf, workingKeys } from "../keys";
+import { endSaid, errText, notice, useLoad } from "../lib";
+import { session } from "../session";
+import { whenOf } from "../today-list";
+import type { Key, KeyKind, KeyMade, KeySwitches } from "../types";
+import { Select, Sheet } from "./ui";
+
+/** How long "Copied" stands on a button: as long as the notice that says what was copied. */
+const COPIED_MS = 8000;
+
+// The design's line pictures, 24 to the box, drawn 16 (20 in a round mark).
+const PICTURES = {
+  key: "M12 15.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0zM10.8 12.2 20 3M16 7l3 3M13.5 9.5l2 2",
+  plus: "M12 5v14M5 12h14",
+  copy: "M11.5 9h6a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1-2.5 2.5h-6A2.5 2.5 0 0 1 9 17.5v-6A2.5 2.5 0 0 1 11.5 9zM5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5",
+  check: "M4.5 12.5 10 18 19.5 6.5",
+  swap: "M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4",
+  info: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 11v5.5M12 7.6v.3",
+  writer: "M12 3.5v9M8 9l4 4 4-4M4 14.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5",
+  analyzer: "M12 3.5 13.8 9a2 2 0 0 0 1.2 1.2l5.5 1.8-5.5 1.8a2 2 0 0 0-1.2 1.2L12 20.5 10.2 15A2 2 0 0 0 9 13.8L3.5 12 9 10.2A2 2 0 0 0 10.2 9L12 3.5z",
+} as const;
+export function KeyPicture({ name, size = 16 }: { name: keyof typeof PICTURES; size?: number }) {
+  return (
+    <svg class="icon" data-icon={name} viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d={PICTURES[name]} />
+    </svg>
+  );
+}
+
+export const kindWord = (kind: KeyKind) => t(kind === "writer" ? "keys.kind.writer" : "keys.kind.analyzer");
+
+/** "just now", "12 min ago", "Today 14:02", "Yesterday 21:40", then the date: the days are the account's, as on Today. */
+export function whenSaid(iso: string, now = Date.now()): string {
+  const when = whenOf(iso, now, session.get().user?.timezone, lang() === "zh" ? "zh-CN" : "en-GB");
+  return when.is === "just_now" ? t("common.just_now") : when.is === "minutes" ? t("today.when.minutes", { n: when.n }) : when.is === "date" ? when.date : t(`today.when.${when.is}`, { time: when.time });
+}
+
+/** "Last used: Claude Code · Edited an item · Today 14:02", or "Not used yet". */
+export function lastUseSaid(k: Key): string {
+  const last = lastUseOf(k);
+  if (!last) return t("keys.never");
+  return t("keys.last", { what: [last.by, last.did && t(`keys.did.${last.did}`), whenSaid(last.at)].filter(Boolean).join(" · ") });
+}
+
+/** A key's name cut to what a key made here may be called (an old device's may be longer). */
+const nameForNew = (name: string) => [...name.trim()].slice(0, KEY_NAME_MAX).join("");
+
+/**
+ * What the core said when it refused for a reason of its own that pressing again does not change (as many keys as
+ * there can be, too many made today); null for anything else, which is said in the design's own sentence.
+ */
+const refusal = (err: unknown) => (err instanceof ApiError && (err.status === 409 || err.status === 429) ? errText(err) : null);
+
+/** What came of making a key: the key, and for a deployment that keeps no copy, whether its text reached the clipboard. */
+interface Made { key: Key; copied: "copied" | "refused" | null }
+
+/**
+ * Makes a key. Where the core keeps no copy (`key_copy` off) the answer holds the text this once: it goes to the
+ * clipboard within the same press and is dropped; nothing of it is returned or kept.
+ */
+async function makeKey(kind: KeyKind, name: string, keepsCopy: boolean): Promise<Made> {
+  const strip = (made: KeyMade): Key => {
+    const { key: _text, ...key } = made;
+    return key;
+  };
+  if (keepsCopy) return { key: strip(await api.createKey({ kind, name })), copied: null };
+  let made: Key | null = null;
+  let failed: unknown = null;
+  let hadText = false;
+  const copied = await copyOnItsWay(async () => {
+    let answer: KeyMade;
+    try {
+      answer = await api.createKey({ kind, name });
+    } catch (err) {
+      failed = err;
+      throw err;
+    }
+    made = strip(answer);
+    if (typeof answer.key !== "string" || !answer.key) throw new Error("no text");
+    hadText = true;
+    return answer.key;
+  });
+  if (!made) throw failed ?? new Error("not made");
+  return { key: made, copied: !hadText ? null : copied === "copied" ? "copied" : "refused" };
+}
+
+function NewKey({ keys, switches, onMade, onClose }: { keys: Key[]; switches: KeySwitches; onMade: (made: Made) => void; onClose: () => void }) {
+  const [kind, setKind] = useState<KeyKind | null>(null);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [shaken, setShaken] = useState(0);
+  const ready = !!kind && name.trim() !== "";
+  const create = () => {
+    if (!kind || !ready || busy) return;
+    setBusy(true);
+    makeKey(kind, name.trim(), switches.key_copy).then(onMade, (err) => {
+      setBusy(false);
+      setFailed(refusal(err) ?? t("keys.new.failed"));
+      setShaken((n) => n + 1);
+    });
+  };
+  const kinds: { kind: KeyKind; words: string }[] = [
+    { kind: "writer", words: t("keys.new.writer") },
+    { kind: "analyzer", words: t(switches.analyzer_key_delete ? "keys.new.analyzer" : "keys.new.analyzer_no_delete") },
+  ];
+  return (
+    <Sheet title={t("keys.new.title")} onClose={onClose} typing testid="key-new" shaken={shaken}>
+      <form
+        class="key-form"
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          create();
+        }}
+      >
+        <fieldset class="key-kinds">
+          <legend class="key-ask">{t("keys.new.kind")}</legend>
+          {kinds.map((x) => (
+            <label key={x.kind} class="key-kind" data-kind={x.kind} data-on={kind === x.kind ? "" : undefined}>
+              <span class="key-mark" data-kind={x.kind}>
+                <KeyPicture name={x.kind} size={20} />
+              </span>
+              <span class="key-kind-words">
+                <b>{kindWord(x.kind)}</b>
+                <span>{x.words}</span>
+              </span>
+              <input type="radio" name="key-kind" value={x.kind} checked={kind === x.kind} onChange={() => setKind(x.kind)} />
+            </label>
+          ))}
+        </fieldset>
+        <label class="key-name">
+          <span class="key-ask">{t("keys.new.name")}</span>
+          <input
+            type="text"
+            value={name}
+            maxLength={KEY_NAME_MAX}
+            placeholder={t("keys.new.name_eg")}
+            autocomplete="off"
+            data-testid="key-new-name"
+            onInput={(ev) => {
+              setName(ev.currentTarget.value);
+              setFailed(null);
+            }}
+          />
+        </label>
+        {/* One sentence under the name: what went wrong, else that the name is in use already (told, not refused), else what a name is for. */}
+        {failed ? (
+          <p class="key-hint" role="alert" data-testid="key-new-failed">{failed}</p>
+        ) : nameTaken(keys, name) ? (
+          <p class="key-hint same" data-testid="key-new-same">{t("keys.new.same_name")}</p>
+        ) : (
+          <p class="key-hint" data-testid="key-new-hint">{t("keys.new.name_hint")}</p>
+        )}
+        <div class="key-acts ends">
+          <button class="btn quiet" type="button" onClick={onClose}>
+            {t("keys.new.not_now")}
+          </button>
+          <button class="btn" type="submit" disabled={!ready || busy} aria-busy={busy} data-testid="key-new-create">
+            <KeyPicture name="check" />
+            {t("keys.new.create")}
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+/** "Get a new one" for a device connected earlier, whose credential cannot be copied: a new Save key under its name. The old one stays. */
+function SwapKey({ old, onMade, onClose }: { old: Key; onMade: (made: Made) => void; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [shaken, setShaken] = useState(0);
+  const swap = () => {
+    if (busy) return;
+    setBusy(true);
+    makeKey("writer", nameForNew(old.name), true).then(onMade, (err) => {
+      setBusy(false);
+      setFailed(errText(err));
+      setShaken((n) => n + 1);
+    });
+  };
+  return (
+    <Sheet title={t("keys.swap.title", { name: old.name })} onClose={onClose} testid="key-swap" shaken={shaken}>
+      <p class="key-sheet-words">{t("keys.swap.lead")}</p>
+      {failed && <p class="key-sheet-words" role="alert" data-testid="key-swap-failed">{failed}</p>}
+      <div class="key-acts ends">
+        <button class="btn quiet" type="button" onClick={onClose}>
+          {t("keys.swap.not_now")}
+        </button>
+        <button class="btn" type="button" disabled={busy} aria-busy={busy} data-testid="key-swap-do" onClick={swap}>
+          <KeyPicture name="swap" />
+          {t("keys.swap")}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+export function KeysBlock() {
+  const list = useLoad(api.keys, []);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [copied, setCopied] = useState<"note" | "key" | null>(null);
+  const [fetching, setFetching] = useState(false);
+  const [sheet, setSheet] = useState<{ is: "new" } | { is: "swap"; old: Key } | null>(null);
+  /** The notice this block put up that does not go by itself: taken down when what it was about is over, or with the block. */
+  const stays = useRef<number | null>(null);
+  const copiedTimer = useRef(0);
+  const unstay = () => {
+    if (stays.current !== null) endSaid(stays.current);
+    stays.current = null;
+  };
+  useEffect(
+    () => () => {
+      unstay();
+      clearTimeout(copiedTimer.current);
+    },
+    [],
+  );
+  const mark = (what: "note" | "key" | null) => {
+    clearTimeout(copiedTimer.current);
+    setCopied(what);
+    if (what) copiedTimer.current = window.setTimeout(() => setCopied(null), COPIED_MS);
+  };
+  /** Something went wrong: said in the notice, which shakes and stays. With `again`, the way to try once more is in it. */
+  const wrong = (text: string, again?: () => void) => {
+    mark(null);
+    stays.current = notice({ text, shake: true, whole: true, tap: !again, actions: again ? [{ id: "retry", label: t("keys.retry"), run: again }] : undefined }, null);
+  };
+  const done = (text: string) => {
+    stays.current = null;
+    notice({ text, whole: true });
+  };
+
+  // The page could not be read: said once for each failed read, with the way to read again.
+  const failedRead = !list.data && !!list.error;
+  useEffect(() => {
+    if (!failedRead) return;
+    wrong(t("keys.unread_said"), () => list.reload());
+    return unstay;
+  }, [failedRead]);
+
+  if (!list.data)
+    return (
+      <section class="card key-block" data-testid="keys-block" data-state={failedRead ? "unread" : "reading"} aria-busy={!failedRead}>
+        <h2 class="key-title">{t("keys.title")}</h2>
+        <div class="key-skel" style={{ width: "70%" }} />
+        <div class="key-skel field" />
+        <div class="key-skel" style={{ width: "45%" }} />
+      </section>
+    );
+
+  const { keys, switches } = list.data;
+  const usable = workingKeys(keys);
+  const key = usable.find((k) => k.id === picked) ?? defaultKey(keys);
+  const made = (m: Made) => {
+    setSheet(null);
+    mark(null);
+    setPicked(m.key.id);
+    list.set({ keys: [m.key, ...keys.filter((k) => k.id !== m.key.id)], switches });
+    list.poll();
+    // Where the core keeps no copy the key went to the clipboard as it was made. The words for that are not written
+    // yet (web#434, point 1): until they are, what was copied is said with the sentence a copy has.
+    if (m.copied === "refused") wrong(t("keys.no_clipboard_said"));
+    else done(m.copied === "copied" ? t("keys.key_copied_said") : t("keys.made_said", { name: m.key.name }));
+  };
+  const sheets = (
+    <>
+      {sheet?.is === "new" && <NewKey keys={keys} switches={switches} onMade={made} onClose={() => setSheet(null)} />}
+      {sheet?.is === "swap" && <SwapKey old={sheet.old} onMade={made} onClose={() => setSheet(null)} />}
+    </>
+  );
+  const open = () => {
+    unstay();
+    setSheet({ is: "new" });
+  };
+
+  if (!key)
+    return (
+      <section class="card key-block" data-testid="keys-block" data-state="empty">
+        <div class="key-empty">
+          <span class="key-empty-mark">
+            <KeyPicture name="key" size={26} />
+          </span>
+          <h2 class="key-title">{t("keys.empty")}</h2>
+          <p>{t("keys.empty_lead")}</p>
+          <button class="btn" type="button" data-testid="key-new-open" onClick={open}>
+            <KeyPicture name="plus" />
+            {t("keys.new")}
+          </button>
+        </div>
+        {sheets}
+      </section>
+    );
+
+  const note = noteOf(noteKindOf(key.kind, switches), lang(), location.origin);
+  /** A device connected earlier: the core has only a hash of its credential. Said, and replaced, only where a new key could be copied. */
+  const old = switches.key_copy && !key.can_copy && key.source !== "key";
+  const copyNote = async () => {
+    unstay();
+    if (await copyWords(note)) {
+      mark("note");
+      done(t("keys.note_copied_said"));
+    } else wrong(t("keys.no_clipboard_said"));
+  };
+  const copyKey = async (k: Key) => {
+    if (fetching) return;
+    unstay();
+    setFetching(true);
+    const came = await copyOnItsWay(() => api.copyKey(k.id).then((a) => a.key));
+    setFetching(false);
+    if (came === "copied") {
+      mark("key");
+      done(t("keys.key_copied_said"));
+    } else if (came === "refused") wrong(t("keys.no_clipboard_said"));
+    else {
+      wrong(t("keys.no_key_said"), () => void copyKey(k));
+      // The core may no longer keep a copy of it (the copy was switched off): what is listed is read again.
+      list.poll();
+    }
+  };
+
+  return (
+    <section class="card key-block" data-testid="keys-block" data-state="has" data-key={key.id} data-kind={key.kind}>
+      <h2 class="key-title">{t("keys.title")}</h2>
+      <p class="key-lead">{t("keys.lead")}</p>
+      <div class="key-pick">
+        <Select
+          value={key.id}
+          aria-label={t("keys.pick")}
+          data-testid="key-pick"
+          onChange={(ev) => {
+            setPicked(ev.currentTarget.value);
+            mark(null);
+          }}
+        >
+          {usable.map((k) => (
+            <option key={k.id} value={k.id}>
+              {t(switches.key_copy && !k.can_copy && k.source !== "key" ? "keys.option_no_copy" : "keys.option", { name: k.name, kind: kindWord(k.kind) })}
+            </option>
+          ))}
+        </Select>
+        <button class="btn quiet" type="button" data-testid="key-new-open" onClick={open}>
+          <KeyPicture name="plus" />
+          {t("keys.new")}
+        </button>
+      </div>
+      <p class="key-meta">
+        <span class="key-mask" data-testid="key-mask">{key.masked}</span>
+        {" · "}
+        <span data-testid="key-last">{lastUseSaid(key)}</span>
+      </p>
+      <h3 class="key-note-label" data-testid="key-note-label">{t("keys.note_label", { kind: kindWord(key.kind) })}</h3>
+      <pre class="key-note" data-testid="key-note" tabIndex={0}>{note}</pre>
+      {old && (
+        <p class="key-old" data-testid="key-old">
+          <KeyPicture name="info" />
+          <span>{t("keys.old")}</span>
+        </p>
+      )}
+      <div class="key-acts main">
+        <button class={`btn${copied === "note" ? " ok" : ""}`} type="button" data-testid="key-copy-note" onClick={() => void copyNote()}>
+          <KeyPicture name={copied === "note" ? "check" : "copy"} />
+          {t(copied === "note" ? "keys.note_copied" : "keys.copy_note")}
+        </button>
+        {key.can_copy ? (
+          <button class={`btn quiet${copied === "key" ? " ok" : ""}`} type="button" data-testid="key-copy-key" disabled={fetching} aria-busy={fetching} onClick={() => void copyKey(key)}>
+            <KeyPicture name={copied === "key" ? "check" : "key"} />
+            {t(copied === "key" ? "keys.key_copied" : "keys.copy_key")}
+          </button>
+        ) : old ? (
+          <button class="btn quiet" type="button" data-testid="key-swap-open" onClick={() => (unstay(), setSheet({ is: "swap", old: key }))}>
+            <KeyPicture name="swap" />
+            {t("keys.swap")}
+          </button>
+        ) : null}
+      </div>
+      {key.can_copy && (
+        <p class="key-never" data-testid="key-never-shown">
+          <KeyPicture name="info" />
+          <span>{t("keys.never_shown")}</span>
+        </p>
+      )}
+      {sheets}
+    </section>
+  );
+}

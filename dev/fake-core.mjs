@@ -25,6 +25,7 @@ const LIMITS = {
   notify_wait_seconds: 120, notify_max_wait_seconds: 600, text_max_chars: 200000, video_max_minutes: 15, video_wait_minutes: 60,
   clip_text_max_chars: 200000, attach_window_minutes: 10, item_attachments_max: 9,
   ask_per_user_per_day: 50, ask_question_max_chars: 2000, thread_history_max_turns: 10,
+  keys_created_per_user_per_day: 20, keys_per_user_max: 100, key_name_max_chars: 40, key_copies_per_user_per_hour: 30, key_activity_days: 30, key_activity_clients_per_day: 10, device_stale_days: 30,
 };
 const SHARED_RULES = {
   secret_like: {
@@ -186,6 +187,11 @@ function seed(opts = {}) {
     // `no_can_chat` of `/__test/reset` is a core from before the conversation: an item's detail has no `can_chat` field at all.
     threads: new Map(), askPerDay: Number.isInteger(opts.ask_per_day) ? opts.ask_per_day : LIMITS.ask_per_user_per_day, noModel: !!opts.no_model, asked: 0, noCanChat: !!opts.no_can_chat, noItemFilter: !!opts.no_item_filter, noQuestion: !!opts.no_question,
     threadMs: 0, threadLoadMs: 0, threadNoAnswer: false, threadConflictNext: false, threadGoneAtQuestion: false, threadCut: null, threadDropped: null, threadReadsFail: 0, threadRequests: [],
+    // Fixed keys (spec#66, techspec §12): the keys made with `POST /v1/keys`, newest first, and the three switches of
+    // the deployment. The fake stands as the service is to go live (Cheney, 2026-12-20): the copy of a key on, an
+    // analyzer key deleting an item off. `/__test/keys` sets the switches and puts keys there. Every key's text here
+    // is made up and says so.
+    keys: [], switches: { key_copy: true, analyzer_key_delete: false, key_delete_keeps_title: false }, keysMade: 0,
     pushKey: (() => { const e = crypto.createECDH("prime256v1"); e.generateKeys(); return e.getPublicKey().toString("base64url"); })(),
   };
   // An account that exists already, in this language: signing in does not change it.
@@ -335,7 +341,7 @@ const usableAnalysis = (it) => !!it.analysis && !it.analysis.unavailable && !!(i
 function deviceOut(d, me) {
   return { id: d.id, name: d.name, category: "client", client: d.client, tier: d.tier, created_at: d.created_at, last_used_at: d.last_used_at, notifications: !!d.notifications, this_device: d.id === me?.id, last_save: d.last_save ?? null, last_failed: d.last_failed ?? null };
 }
-const assistantDevice = (a) => ({ id: a.id, name: a.name, category: "assistant", steps: a.steps, created_at: a.connected_at ?? ago(0), last_used_at: a.last_seen_at, notifications: false, this_device: false });
+const assistantDevice = (a) => ({ id: a.id, name: a.name, category: "assistant", steps: a.steps, created_at: a.connected_at ?? ago(0), last_used_at: a.last_seen_at, notifications: false, this_device: false, ...(a.key_id ? { key_id: a.key_id } : {}) });
 function settingsOut(origin, tier) {
   const s = S.settings;
   return { rules: s.rules, preference: null, expiry_options: s.expiry_options, notify: s.notify, timezone: S.user.timezone, lang: S.user.lang, always_my_language: !!s.always_my_language,
@@ -533,7 +539,59 @@ on("POST", "/v1/device-codes/:code/deny", "manage", (c) => {
   return [204];
 });
 
-on("GET", "/v1/devices", "manage", (c) => [200, { devices: [...[...S.devices.values()].map((d) => deviceOut(d, c.device)), ...S.assistants.filter((a) => !a.built_in).map(assistantDevice)] }]);
+// One entry for each device and each assistant, as before keys existed, and one for every key that works (techspec
+// §12.1): a `writer` key made with `createKey` is a client with the save tier and no `client`; an `analyzer` key is its
+// assistant. Each carries `key_id`.
+on("GET", "/v1/devices", "manage", (c) => [200, { devices: [...[...S.devices.values()].map((d) => deviceOut(d, c.device)), ...S.keys.filter((k) => k.kind === "writer" && !k.revoked_at).map(keyDevice), ...S.assistants.filter((a) => !a.built_in).map(assistantDevice)] }]);
+// ---- fixed keys (spec#66). A device with the save tier is a `writer` key too, with where it comes from (`source`); the
+// core holds no character of its credential, so `masked` is the prefix and `…` alone.
+const KEY_PREFIX = { writer: "kw_", analyzer: "ka_" };
+const KEY_ACTIONS = ["read", "analyze", "save", "mark", "edit", "clear_thread", "attach", "delete", "copy"];
+const KEY_STEPS = ["analysis", "digest", "deep_read", "deep_dive"];
+/** A text no one could take for a real key: it says what it is. */
+const madeUpKey = (kind) => `${KEY_PREFIX[kind]}FAKE-not-a-key-made-up-by-the-fake-core-${String(++S.keysMade).padStart(4, "0")}-EXAMPLE`;
+const maskOf = (text) => `${text.slice(0, 7)}…${text.slice(-4)}`;
+function keyOut(k) {
+  return { id: k.id, name: k.name, kind: k.kind, masked: k.masked, source: "key", created_at: k.created_at, last_used_at: k.last_used_at ?? null, last_used_by: k.last_used_by ?? null, last_action: k.last_action ?? null,
+    can_copy: S.switches.key_copy && !!k.text && !k.revoked_at, assistant_id: k.assistant_id ?? null, expired: false, revoked_at: k.revoked_at ?? null };
+}
+const deviceKeyOut = (d) => ({ id: d.id, name: d.name, kind: "writer", masked: "kd_…", source: d.client ?? "other", created_at: d.created_at, last_used_at: d.key_used_at ?? null, last_used_by: d.key_used_by ?? null, last_action: d.key_action ?? null,
+  can_copy: false, assistant_id: null, expired: !!d.expired, revoked_at: null });
+const deviceKeys = () => [...S.devices.values()].filter((d) => d.tier === "save");
+const byNewest = (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at);
+function keysOut() {
+  const made = S.keys.map(keyOut), old = deviceKeys().map(deviceKeyOut);
+  return [...[...made.filter((k) => !k.revoked_at), ...old].sort(byNewest), ...made.filter((k) => k.revoked_at).sort(byNewest)];
+}
+/** A key is made: an `analyzer` key is also one of the user's assistants, under the key's name. */
+function makeKey(kind, name, more = {}) {
+  const text = madeUpKey(kind);
+  const k = { id: rid("key", 6), name, kind, masked: maskOf(text), text: S.switches.key_copy ? text : null, created_at: ago(0), last_used_at: null, last_used_by: null, last_action: null, revoked_at: null, assistant_id: null, ...more };
+  if (kind === "analyzer" && !k.revoked_at) {
+    k.assistant_id = rid("as", 6);
+    S.assistants.push({ id: k.assistant_id, name, kind: "scheduled", steps: [...KEY_STEPS], built_in: false, connected_at: k.created_at, last_seen_at: k.last_used_at, runs_at: null, key_id: k.id });
+  }
+  S.keys.unshift(k);
+  return { k, text };
+}
+const keyDevice = (k) => ({ id: `dev_${k.id}`, name: k.name, category: "client", tier: "save", created_at: k.created_at, last_used_at: k.last_used_at, notifications: false, this_device: false, key_id: k.id });
+on("GET", "/v1/keys", "manage", () => [200, { keys: keysOut(), switches: { ...S.switches } }]);
+on("POST", "/v1/keys", "manage", (c) => {
+  onlyKeys(c.body, ["kind", "name"]);
+  const name = typeof c.body.name === "string" ? c.body.name.trim() : "";
+  need(Object.keys(KEY_PREFIX).includes(c.body.kind) && name.length >= 1 && [...name].length <= LIMITS.key_name_max_chars);
+  if (S.keys.filter((k) => !k.revoked_at).length + deviceKeys().filter((d) => !d.expired).length >= LIMITS.keys_per_user_max) fail(409, "conflict", c.lang === "zh" ? "钥匙已经到了上限，先撤掉一把再建。" : "You have as many keys as there can be. Revoke one first.");
+  const { k, text } = makeKey(c.body.kind, name);
+  // The text of the key is in the answer only when the core keeps no copy of it: this once.
+  return [201, { ...keyOut(k), ...(S.switches.key_copy ? {} : { key: text }) }, undefined, { "Cache-Control": "no-store" }];
+});
+on("POST", "/v1/keys/:id/copy", "manage", (c) => {
+  const k = S.keys.find((x) => x.id === c.p.id);
+  if (!k) { if (deviceKeys().some((d) => d.id === c.p.id)) fail(409, "conflict"); fail(404, "not_found"); }
+  if (!keyOut(k).can_copy) fail(409, "conflict");
+  S.keyCopies = (S.keyCopies ?? 0) + 1;
+  return [200, { key: k.text }, undefined, { "Cache-Control": "no-store" }];
+});
 on("GET", "/v1/devices/me", "save", (c) => [200, { device: deviceOut(c.device, c.device), user: S.user }]);
 on("DELETE", "/v1/devices/me", "save", (c) => { S.devices.delete(c.device.id); return [204]; });
 on("PUT", "/v1/devices/me/push", "read", (c) => {
@@ -1338,6 +1396,33 @@ on("POST", "/__test/item-age", null, (c) => {
 // A slow core (every /v1 answer waits `ms`), and one answer that fails, to see what the app shows meanwhile.
 // Time passes: every download address handed out so far is past its five minutes.
 on("POST", "/__test/expire-downloads", null, () => { S.downloadsNotBefore = Date.now() + 1; return [200, { ok: true }]; });
+// Fixed keys as a case wants them (spec#66). `switches`: the deployment's, any of the three. `none`: no key at all,
+// the seeded extension (a device with the save tier, so a `writer` key) gone too. `keys`: put there in the order given,
+// the last one the newest; each `{ name, kind, source?, used_ms?, by?, action?, made_ms?, no_copy?, revoked_ms?, expired? }`
+// (`source` other than "key": a device connected earlier, with that client; `used_ms`, `made_ms`, `revoked_ms`: so
+// long ago; `no_copy`: made while the copy was off). The answer has the ids, in the order given. Never a key's text.
+on("POST", "/__test/keys", null, (c) => {
+  const b = c.body ?? {};
+  for (const name of Object.keys(S.switches)) if (typeof b.switches?.[name] === "boolean") S.switches[name] = b.switches[name];
+  if (b.none) { S.assistants = S.assistants.filter((a) => !a.key_id); S.keys = []; for (const d of deviceKeys()) S.devices.delete(d.id); }
+  const ids = [];
+  for (const [i, x] of (b.keys ?? []).entries()) {
+    need(typeof x.name === "string" && (x.action == null || KEY_ACTIONS.includes(x.action)));
+    const used = x.used_ms == null ? null : ago(x.used_ms), made = ago(x.made_ms ?? (b.keys.length - i) * 60e3);
+    if (x.source && x.source !== "key") {
+      const id = rid("dev");
+      S.devices.set(id, { id, name: x.name, category: "client", client: CLIENTS.includes(x.source) ? x.source : undefined, tier: "save", created_at: made, last_used_at: used, notifications: false, key_used_at: used, key_used_by: x.by ?? null, key_action: x.action ?? null, expired: !!x.expired });
+      ids.push(id);
+    } else {
+      need(Object.keys(KEY_PREFIX).includes(x.kind));
+      const { k } = makeKey(x.kind, x.name, { created_at: made, last_used_at: used, last_used_by: x.by ?? null, last_action: x.action ?? null, revoked_at: x.revoked_ms == null ? null : ago(x.revoked_ms) });
+      if (x.no_copy || k.revoked_at) k.text = null;
+      else if (!k.text) k.text = madeUpKey(k.kind);
+      ids.push(k.id);
+    }
+  }
+  return [200, { ids, switches: { ...S.switches } }];
+});
 on("POST", "/__test/delay", null, (c) => { S.delay = Number(c.body.ms) || 0; return [200, { ok: true }]; });
 on("POST", "/__test/fail-next", null, (c) => { S.failNext = { method: c.body.method, path: c.body.path }; return [200, { ok: true }]; });
 on("POST", "/__test/device-code", null, (c) => {
@@ -1401,6 +1486,8 @@ on("GET", "/__test/state", null, () => [200, {
   feedback: S.feedback ?? [], last_saved: S.lastSaved, pushes: S.pushes, decisions: S.decisions, settings: { ...S.settings, calendar_secret: undefined }, user: S.user, email: S.email,
   deleted_account: DELETED, digest_list_requests: S.digestListRequests, item_list_requests: S.itemListRequests, item_list_drifts: S.todayDrift?.done ?? 0,
   // spec#44: how many times a copied text was sent (never the text), and how many fingerprints are remembered.
+  // Fixed keys: how many times a key's text was handed out by `copyKey` (never the text), and how many keys there are.
+  key_copies: S.keyCopies ?? 0, keys: S.keys.length,
   clip_texts_received: S.clipTexts, clip_keys_remembered: S.clipSeen.size,
   thread_requests: S.threadRequests, thread_turns: Object.fromEntries([...S.threads].map(([id, ts]) => [id, ts.length])),
 }]);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { InstallSection } from "../components/InstallEntry";
+import { KeysBlock } from "../components/KeysBlock";
 import { ConnectButton, NotOnYet, offSentences, settingsSentence, useTurnOn } from "../components/NotifyStrip";
 import { PageFoot, PageHead, TroubleMark } from "../components/Shell";
 import { Split, opens } from "../components/Split";
@@ -606,7 +607,17 @@ function RulesForm({ settings, onSaved }: { settings: Settings; onSaved: (s: Set
 }
 
 // ---------------------------------------------------------------- devices
+/** First the block that connects an assistant with a key (web#434), then the devices one by one, as they were. */
 function Devices() {
+  return (
+    <div class="stack loose">
+      <KeysBlock />
+      <DeviceList />
+    </div>
+  );
+}
+
+function DeviceList() {
   const list = useLoad(api.devices, []);
   const [code, setCode] = useState("");
   const [fail, setFail] = useState<{ id: string; text: string } | null>(null);
@@ -632,7 +643,7 @@ function Devices() {
   };
 
   return (
-    <div class="stack loose">
+    <>
       <section class="stack">
         <h2>{t("set.devices")}</h2>
         <p class="quiet small">{t("devices.hint")}</p>
@@ -708,7 +719,7 @@ function Devices() {
           </button>
         </form>
       </section>
-    </div>
+    </>
   );
 }
 
