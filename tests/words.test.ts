@@ -17,7 +17,7 @@ function banned() {
   const clean = (w: string) => w.replace(/（[^）]*）/g, "").replace(/[。.]$/, "").trim();
   const zhWords = new Set<string>();
   const enWords = new Set<string>();
-  for (const part of terms.replace(/^不用的词（[^）]*）：/, "").replace(/，以及任何比喻。?$/, "").split("、")) {
+  for (const part of terms.replace(/^不用的词（[^）]*）：/, "").replace(/，以及任何比喻.*$/, "").split("、")) {
     const m = clean(part).match(/^([一-鿿]+)?\s*([A-Za-z][A-Za-z ]*)?$/);
     if (m?.[1]) zhWords.add(m[1]);
     if (m?.[2]) enWords.add(m[2].trim().toLowerCase());
@@ -43,7 +43,10 @@ const notOurs = (text: string) => text.replace(/\bHome Screen\b/g, "");
 
 describe("words", () => {
   it("reads a real list of banned words", () => {
-    for (const w of ["书签", "知识库", "搜索", "首页", "喜欢", "钥匙", "蜂巢", "token"]) expect(zhWords.has(w) || enWords.has(w)).toBe(true);
+    for (const w of ["书签", "知识库", "搜索", "首页", "喜欢", "蜂巢", "token"]) expect(zhWords.has(w) || enWords.has(w)).toBe(true);
+    // 钥匙 (key) is the one metaphor that is a word of ours since spec#78 (Cheney, 2026-12-20): it is in neither list,
+    // and neither is what the sentence about it says after the list ("key", "这两个叫法").
+    for (const w of ["钥匙", "key"]) expect(zhWords.has(w) || enWords.has(w), w).toBe(false);
     for (const w of ["bookmark", "search", "home", "api key", "like"]) expect(enWords.has(w)).toBe(true);
   });
 
