@@ -33,8 +33,8 @@ const rule = (name: "label" | "note"): Record<Lang, string> => {
 const LABEL = rule("label");
 const NOTE = rule("note");
 const ALL: Record<Lang, (n: number) => string> = { zh: (n) => `看全部 ${n} 项`, en: (n) => `See all ${n}` };
-// The way into the conversation. Beside a list narrower than 1680 the English row has room for "Chat" only (up to
-// 1179 before web#427, which gave the three actions beside it their pictures).
+// The way into the conversation. Beside a list narrower than 1440 the English row says "Chat" (web#510; up to 1179
+// before web#427, which gave the three actions beside it their pictures, then up to 1679).
 const CHAT: Record<Lang, string> = { zh: "聊聊这一条", en: "Chat about this item" };
 
 // An item with a reading, the author's words and what its video says, so that each of the three can be seen in a
@@ -171,7 +171,7 @@ for (const size of SIZES)
           //    this card are three blocks, none inside another. Beside a list the way into the conversation is in the
           //    row at the column's foot, which stays while the column scrolls: it is measured with the column at its end.
           const chat = page.getByTestId("chat-open");
-          await expect(chat).toHaveText(!phone && lang === "en" && size.width < 1680 ? "Chat" : CHAT[lang]);
+          await expect(chat).toHaveText(!phone && lang === "en" && size.width < 1440 ? "Chat" : CHAT[lang]);
           const place = await page.evaluate((id) => {
             const root = document.querySelector(`[data-open-item="${id}"]`)!;
             const q = (s: string) => root.querySelector<HTMLElement>(s)!;
