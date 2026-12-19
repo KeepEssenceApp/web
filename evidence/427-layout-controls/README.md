@@ -1,7 +1,7 @@
 # web#427, the second step, part B1: what is pressed (PR web#507)
 
-`before/` is PR web#506's head (`7c6946b`: `main` with the wider reading, B2), `after/` is PR web#507's branch at
-`708d3be` (it has #506's commits merged in). 90 pictures each: 360×780, 390×844, 1024×768, 1440×900, 1920×1080,
+`before/` is PR web#506's head (`7c6946b`, merged since: `main` with the wider reading, B2), `after/` is PR web#507's
+branch at `708d3be` (`07c` at `30db13e`). 92 pictures each (`07c` at 1440 and 1920 only): 360×780, 390×844, 1024×768, 1440×900, 1920×1080,
 light and dark. So what differs between the two is B1 alone: the buttons, their pictures, the arrow of the handled
 line, the line of a box, the dark fill, and the row at the foot standing as wide as the reading.
 
@@ -16,6 +16,7 @@ drawn as regular here and will look a little heavier on a real device. Made up c
 | `04-item…handled-foot` | an item that was dealt with: the line that says so over the row, both as wide as the reading |
 | `05-…card` | the card that comes up from the bottom (a phone) / the deep-dive card (a desktop) |
 | `07-notes`, `07b-note` | the notes and one note |
+| `07c-deep-read` | an entry of the deep-dive queue, opened: what was read and what else was found are 44 letters wide at the most |
 | `08-settings`, `09-settings-account` | the settings: small buttons, selects |
 | `10-handled-shut`, `10b-handled-open` | Today's "handled" line: its arrow, shut and open |
 | `11-all-clear` | Today with nothing left (KE v2 用户体验 asked for 1440 and 1920, light: the drawing is not made larger by the wider column) |
