@@ -1,0 +1,154 @@
+[
+ {
+  "w": 390,
+  "scheme": "light",
+  "label": "row at the foot",
+  "file": "/home/cheney/code/keepessence-v2/web-evidence-427-sizes/evidence/427-layout-sizes/float/before/390-light-row_at_the_foot.png",
+  "x": 103,
+  "edge": 776,
+  "dir": -1,
+  "overCard": true,
+  "css": "rgba(0, 0, 0, 0.16) 0px 8px 24px 0px"
+ },
+ {
+  "w": 390,
+  "scheme": "light",
+  "label": "+",
+  "file": "/home/cheney/code/keepessence-v2/web-evidence-427-sizes/evidence/427-layout-sizes/float/before/390-light-_.png",
+  "x": 339,
+  "edge": 776,
+  "dir": -1,
+  "overCard": true,
+  "css": "rgba(0, 0, 0, 0.16) 0px 8px 24px 0px"
+ },
+ {
+  "w": 390,
+  "scheme": "light",
+  "label": "notice",
+  "file": "/home/cheney/code/keepessence-v2/web-evidence-427-sizes/evidence/427-layout-sizes/float/before/390-light-notice.png",
+  "x": 48,
+  "edge": 55,
+  "dir": 1,
+  "under": [
+   "tcard-when",
+   "tcard-meta",
+   "tcard-foot"
+  ],
+  "at": "top",
+  "css": "rgba(0, 0, 0, 0.16) 0px 8px 24px 0px"
+ },
+ {
+  "w": 390,
+  "scheme": "dark",
+  "label": "row at the foot",
+  "file": "/home/cheney/code/keepessence-v2/web-evidence-427-sizes/evidence/427-layout-sizes/float/before/390-dark-row_at_the_foot.png",
+  "x": 103,
+  "edge": 776,
+  "dir": -1,
+  "overCard": true,
+  "css": "rgba(0, 0, 0, 0.16) 0px 8px 24px 0px"
+ },
+ {
+  "w": 390,
+  "scheme": "dark",
+  "label": "+",
+  "file": "/home/cheney/code/keepessence-v2/web-evidence-427-sizes/evidence/427-layout-sizes/float/before/390-dark-_.png",
+  "x": 339,
+  "edge": 776,
+  "dir": -1,
+  "overCard": true,
+  "css": "rgba(0, 0, 0, 0.16) 0px 8px 24px 0px"
+ },
+ {
+  "w": 390,
+  "scheme": "dark",
+  "label": "notice",
+  "file": "/home/cheney/code/keepessence-v2/web-evidence-427-sizes/evidence/427-layout-sizes/float/before/390-dark-notice.png",
+  "x": 48,
+  "edge": 55,
+  "dir": 1,
+  "under": [
+   "tcard-when",
+   "tcard-meta",
+   "tcard-foot"
+  ],
+  "at": "top",
+  "css": "rgba(0, 0, 0, 0.16) 0px 8px 24px 0px"
+ },
+ {
+  "w": 1440,
+  "scheme": "light",
+  "label": "row at the foot",
+  "file": "/home/cheney/code/keepessence-v2/web-evidence-427-sizes/evidence/427-layout-sizes/float/before/1440-light-row_at_the_foot.png",
+  "x": 112,
+  "edge": 832,
+  "dir": -1,
+  "overCard": true,
+  "css": "rgba(0, 0, 0, 0.16) 0px 8px 24px 0px"
+ },
+ {
+  "w": 1440,
+  "scheme": "light",
+  "label": "+",
+  "file": "/home/cheney/code/keepessence-v2/web-evidence-427-sizes/evidence/427-layout-sizes/float/before/1440-light-_.png",
+  "x": 369,
+  "edge": 832,
+  "dir": -1,
+  "overCard": true,
+  "css": "rgba(0, 0, 0, 0.16) 0px 8px 24px 0px"
+ },
+ {
+  "w": 1440,
+  "scheme": "light",
+  "label": "notice",
+  "file": "/home/cheney/code/keepessence-v2/web-evidence-427-sizes/evidence/427-layout-sizes/float/before/1440-light-notice.png",
+  "x": 650,
+  "edge": 831,
+  "dir": 1,
+  "under": [
+   "panel-foot",
+   "stack",
+   "page reading beside"
+  ],
+  "at": "panel",
+  "css": "none"
+ },
+ {
+  "w": 1440,
+  "scheme": "dark",
+  "label": "row at the foot",
+  "file": "/home/cheney/code/keepessence-v2/web-evidence-427-sizes/evidence/427-layout-sizes/float/before/1440-dark-row_at_the_foot.png",
+  "x": 112,
+  "edge": 832,
+  "dir": -1,
+  "overCard": true,
+  "css": "rgba(0, 0, 0, 0.16) 0px 8px 24px 0px"
+ },
+ {
+  "w": 1440,
+  "scheme": "dark",
+  "label": "+",
+  "file": "/home/cheney/code/keepessence-v2/web-evidence-427-sizes/evidence/427-layout-sizes/float/before/1440-dark-_.png",
+  "x": 369,
+  "edge": 832,
+  "dir": -1,
+  "overCard": true,
+  "css": "rgba(0, 0, 0, 0.16) 0px 8px 24px 0px"
+ },
+ {
+  "w": 1440,
+  "scheme": "dark",
+  "label": "notice",
+  "file": "/home/cheney/code/keepessence-v2/web-evidence-427-sizes/evidence/427-layout-sizes/float/before/1440-dark-notice.png",
+  "x": 650,
+  "edge": 831,
+  "dir": 1,
+  "under": [
+   "panel-foot",
+   "stack",
+   "page reading beside"
+  ],
+  "at": "panel",
+  "css": "none"
+ }
+]
