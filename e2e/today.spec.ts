@@ -64,7 +64,7 @@ test("W2: no status bar and one line under the title, one list of like cards new
   // queue is there, and the head counts what is left.
   expect(await order(page)).toEqual(withHandled("it_queued"));
   await expect(page.getByTestId("today-list-head")).toHaveText("新的在前 · 还有 6 条");
-  await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 1 条›");
+  await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 1 条");
   await expect(row(page, "it_queued")).toHaveAttribute("data-handled", "");
   await expect(row(page, "it_queued")).toBeHidden();
   await expect(row(page, "it_queued").getByTestId("mark")).toHaveText("你标的：在深挖队列里");
@@ -163,7 +163,7 @@ test("W2: when everything is handled the page says so where the cards were, abov
   await expect(page.getByTestId("today-caught-up").locator("h2")).toHaveText("都清空了。");
   await expect(page.getByTestId("today-caught-up-sum")).toHaveText("存进来 1 条。");
   // The handled item is still on the page, under the line below the sentence (web#368).
-  await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 1 条›");
+  await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 1 条");
   await expect(saved).toHaveCount(1);
   await expect(saved).toHaveAttribute("data-handled", "");
 });

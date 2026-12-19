@@ -49,6 +49,15 @@ const CLEARING = { zh: "正在清掉旧对话…", en: "Clearing the old convers
 const NOT_CLEARED = { zh: "没清掉，旧对话还在。", en: "Couldn't clear it. Your old conversation is still here." };
 const OFFLINE = { zh: "连不上，请稍后再试。", en: "No connection. Try again later." };
 const ENTRY = { zh: { first: "聊聊这一条", again: "继续聊" }, en: { first: "Chat about this item", again: "Continue chatting" } };
+/**
+ * The way in on the item: beside a list narrower than 1680 the English row of buttons has room for "Chat" only, the
+ * first time and after (web#427 gave the three actions beside it their pictures; it was 1180). The dialog of "Deep
+ * dive" and a phone's page have the whole words.
+ */
+const onItem = (page: Page, lang: "zh" | "en", which: "first" | "again") => {
+  const width = page.viewportSize()?.width ?? 0;
+  return lang === "en" && width >= 1024 && width < 1680 ? "Chat" : ENTRY[lang][which];
+};
 const GONE = { zh: { sentence: "这一条已经不在了。", back: "‹ 回到今天" }, en: { sentence: "This item is no longer here.", back: "‹ Back to Today" } };
 
 async function ask(page: Page, question: string) {
@@ -945,20 +954,20 @@ for (const lang of ["zh", "en"] as const) {
     await pickLang(page, lang);
     await signIn(page, "/item/it_worth");
     const dive = lang === "zh" ? "深挖" : "Deep dive";
-    await expect(page.getByTestId("chat-open")).toHaveText(ENTRY[lang].first);
+    await expect(page.getByTestId("chat-open")).toHaveText(onItem(page, lang, "first"));
     await page.locator(".actions button", { hasText: dive }).click();
     await expect(page.getByRole("dialog").getByTestId("dive-ask")).toHaveText(ENTRY[lang].first);
     await page.getByRole("dialog").getByTestId("dive-ask").click();
     await ask(page, Q1);
     await expect(answers(page)).toHaveCount(1);
     await page.getByTestId("ask-back").click();
-    await expect(page.getByTestId("chat-open")).toHaveText(ENTRY[lang].again);
+    await expect(page.getByTestId("chat-open")).toHaveText(onItem(page, lang, "again"));
     await page.locator(".actions button", { hasText: dive }).click();
     await expect(page.getByRole("dialog").getByTestId("dive-ask")).toHaveText(ENTRY[lang].again);
     // The conversation cleared (from another device): on the item opened anew it is the word for a first time.
     await elsewhere(page, "DELETE", "/v1/items/it_worth/thread");
     await page.reload();
-    await expect(page.getByTestId("chat-open")).toHaveText(ENTRY[lang].first);
+    await expect(page.getByTestId("chat-open")).toHaveText(onItem(page, lang, "first"));
   });
 }
 
@@ -993,7 +1002,7 @@ for (const lang of ["zh", "en"] as const) {
     });
     await page.goto("/item/it_worth");
     await expect(page.locator("body")).toContainText(TITLE);
-    await expect(page.getByTestId("chat-open")).toHaveText(ENTRY[lang].first);
+    await expect(page.getByTestId("chat-open")).toHaveText(onItem(page, lang, "first"));
     await page.locator(".actions button", { hasText: lang === "zh" ? "深挖" : "Deep dive" }).click();
     await expect(page.getByRole("dialog").getByTestId("dive-ask")).toHaveText(ENTRY[lang].first);
     await expect(page.getByRole("dialog").getByTestId("queue-hint")).toBeVisible();
@@ -1005,7 +1014,7 @@ for (const lang of ["zh", "en"] as const) {
     await page.getByRole("dialog").getByTestId("dive-ask").click();
     await expect(answers(page)).toHaveCount(1);
     await page.getByTestId("ask-back").click();
-    await expect(page.getByTestId("chat-open")).toHaveText(ENTRY[lang].again);
+    await expect(page.getByTestId("chat-open")).toHaveText(onItem(page, lang, "again"));
   });
 }
 

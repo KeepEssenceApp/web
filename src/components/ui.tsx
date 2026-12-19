@@ -81,13 +81,19 @@ export function KindIcon({ kind }: { kind: ItemKind }) {
  * - `out`: an arrow up and to the right, on what leaves for another site.
  * - `chat`: a speech bubble, on the way to the conversation about an item.
  * - `trash`: a bin, on "Delete".
- * - `down`: one arrow down, at the right of a select.
+ * - `down`: one arrow down, at the right of a select and on a line that opens where it stands.
+ * - `tick`: a tick with no circle, on "Seen" (the label "Good to know" has the one in a circle).
+ * - `no`: a circle with a stroke across it, on "Not interested". Not a bin: that is "Delete".
+ * - `dig`: an arrow that digs down to a line, on "Deep dive": the picture of the label "Worth a deep dive".
  */
 const ICONS = {
   out: "M5 11l6-6M6 5h5v5",
   chat: "M4.5 3h7A1.5 1.5 0 0 1 13 4.5v5a1.5 1.5 0 0 1-1.5 1.5H7l-2.5 2.5V11A1.5 1.5 0 0 1 3 9.5v-5A1.5 1.5 0 0 1 4.5 3z",
   trash: "M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8M6.8 7.2v3.6M9.2 7.2v3.6",
   down: "M4 6.5l4 4 4-4",
+  tick: "M3.25 8.5l3 3 6.5-7",
+  no: "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM4.1 4.1l7.8 7.8",
+  dig: "M8 1.75v8.5M4.5 6.75L8 10.25l3.5-3.5M2.75 14.25h10.5",
 } as const;
 export function Icon({ name }: { name: keyof typeof ICONS }) {
   return (
