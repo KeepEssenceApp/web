@@ -372,3 +372,15 @@ test("the notes' cards are as high as Today's and as far apart: 126, 138 from on
   for (const step of steps) near(step, 138, "from a note's card to the next");
   for (const row of groups.flat()) near(row.card, 126, "a note's card");
 });
+
+// Every h1 took the title's line height (32) in the step before; the conversation's title is an h1 at the smaller
+// size (20 px), and on 32 its head stood 7 px higher a line (found by Ke 复核 on web#500). It has its own again.
+test("the conversation's title is 20 px on its own line height, 25, not the page title's 32", async ({ page }) => {
+  await signIn(page, "/item/it_worth/chat");
+  // The head is drawn once while the conversation is read and again once it has been: the one that stays is measured.
+  await page.waitForLoadState("networkidle");
+  const title = page.locator(".chat-header h1");
+  await expect(title).toBeVisible();
+  await expect.poll(() => title.evaluate((el) => getComputedStyle(el).lineHeight)).toBe("25px");
+  expect(await title.evaluate((el) => getComputedStyle(el).fontSize)).toBe("20px");
+});
