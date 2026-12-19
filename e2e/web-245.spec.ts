@@ -726,8 +726,8 @@ for (const scheme of ["light", "dark"] as const) {
     expect(live.some((c) => c.mark === "skippable")).toBe(true);
     // A card just marked (it stays a card while its sentence stands): a tick, no fill.
     for (const c of read.filter((c) => c.handled)) expect([c.tone, c.empty, c.shape], c.mark).toEqual(["", true, "tick"]);
-    // The label's words are the heavier of the two weights, on every card.
-    for (const c of read) expect(c.weight, c.mark).toBe("600");
+    // The label's words are medium, on every card (web#427: 600 was one bold too many on a card).
+    for (const c of read) expect(c.weight, c.mark).toBe("500");
     // No colour of the card's own: every card has the card's surface, whatever its state.
     for (const c of read) expect(c.cardIsCard, c.mark).toBe(true);
     // The thin gold line is "worth a deep dive" and nothing else: not what is in the queue, not what was handled.
