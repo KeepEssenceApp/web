@@ -100,8 +100,8 @@ const card = (page: Page, id: string) => list(page).locator(`li.today-row[data-i
 const ids = (page: Page) => cards(page).evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.item));
 /** The card's three lines of words, by the numbers the cases have always called them: 1 the title; 2 the time and the site (the last line, the label beside it); 3 what it is about (between the two). */
 const LINES = { 1: ".tcard-title", 2: ".tcard-meta", 3: ".tcard-about" } as const;
-/** How high every card is, whatever its state (web#281: about 120 in the drawings, 118 as they measure). */
-const CARD_HEIGHT = 118;
+/** How high every card is, whatever its state (web#281: 118; web#427: 126, with 16 above and below its words where 12 were). */
+const CARD_HEIGHT = 126;
 const line = (c: Locator, n: 1 | 2 | 3) => c.locator(LINES[n]);
 const NOT_ANALYSED = (id: string) => MIXED_MARKS[id] === "received" || MIXED_MARKS[id] === "working";
 const markOf = (c: Locator) => c.getByTestId("mark");
@@ -431,7 +431,7 @@ for (const lang of ["zh", "en"] as const) {
 for (const [width, height] of [[390, 844], [360, 800]] as const) {
   test.describe(`web#245 on a phone, gate 2 at ${width}×${height}`, () => {
   test.use({ viewport: { width, height } });
-  // web#281: the card is four blocks, 118 high where it was 106 (Cheney, 2026-12-12), under the page's head and above
+  // web#281: the card is four blocks, 126 high (web#427; 118 with web#281, where it was 106: Cheney, 2026-12-12), under the page's head and above
   // the two bars as they still are: at 360×800 three whole cards stand on the first screen, at 390×844 four. The head
   // (web#282) and the one floating bar (web#283) give the room back; the line they are held to is theirs (three whole
   // cards at 360×600).

@@ -11,15 +11,17 @@
 //    Safari on a Mac draws its own pop-up button 23 px high and takes no height from a style sheet; Chromium takes
 //    it, so the height alone says nothing here: the case looks at `appearance`.
 // 5. Four pictures beside words, 16 px, 8 from the words, not read out, the words as they were.
-// And a card of Today is 118 px high, as it was.
+// And a card of Today was 118 px high, as it had been; since the second step's second part it is 126.
 // 6. Two things no case measured, found by Ke 复核's mutations of web#432 (web#468): the line of a card that is not
 //    one of Today's, and the buttons that are words alone having no fill.
 import { expect, test, type Page } from "@playwright/test";
 //
 // The second step, its first part (2026-12-19; the numbers are KE v2 用户体验's table on web#427, c7859085195): the
-// sizes, weights and corners that do not change how high a card is. A card of Today is still 118 px high and 126
-// from the next: the three numbers that would make it 130 and 142 (the room inside it, above its last line and
-// between cards) wait for 用户体验, since with them a phone's first screen holds one card fewer (web#427).
+// sizes, weights and corners that do not change how high a card is.
+// Its second part (用户体验's ruling, web#427 c7859993149): 16 above and below a card's words where 12 were, and 12
+// from one card to the next where 8 were; the 8 above a card's last line stay. A card of Today is 126 px high and
+// 138 from the next. The first screen of a phone is held where it was held: four whole cards at 390 x 844 in every
+// state (e2e/web-282.spec.ts), three at 360 x 800 (e2e/web-245.spec.ts, gate 2).
 // 7. A list card: its title 16 px medium, what it is about 14 px in the third grey at every width, rounded 20, the
 //    gold line ending where the corners begin (20 from the top and the foot), the layer under a swiped card rounded
 //    the same; its label medium, 20 high.
@@ -47,7 +49,7 @@ const look = (page: Page, selector: string) =>
   page.locator(selector).first().evaluate((el) => {
     const c = getComputedStyle(el);
     const r = el.getBoundingClientRect();
-    return { height: r.height, background: c.backgroundColor, image: c.backgroundImage, border: c.borderTopColor, borderWidth: c.borderTopWidth, radius: c.borderTopLeftRadius, colour: c.color, outline: c.outlineColor, outlineWidth: c.outlineWidth, appearance: c.appearance, paddingLeft: c.paddingLeft, paddingRight: c.paddingRight, fontSize: c.fontSize, fontWeight: c.fontWeight };
+    return { height: r.height, background: c.backgroundColor, image: c.backgroundImage, border: c.borderTopColor, borderWidth: c.borderTopWidth, radius: c.borderTopLeftRadius, colour: c.color, outline: c.outlineColor, outlineWidth: c.outlineWidth, appearance: c.appearance, paddingTop: c.paddingTop, paddingBottom: c.paddingBottom, paddingLeft: c.paddingLeft, paddingRight: c.paddingRight, fontSize: c.fontSize, fontWeight: c.fontWeight };
   });
 
 // A size measured on the page is compared within 0.01 px, not for equality and not after rounding (web#470). What
@@ -72,8 +74,7 @@ test("the paper, a card and a card's line; the stronger line is as it was", asyn
   const card = await look(page, "a.tcard");
   expect(card.background).toBe("rgb(255, 255, 255)");
   expect(card.border).toBe("rgb(233, 229, 225)");
-  // Nothing of a card's size is changed.
-  near(card.height, 118, "a card of Today's height");
+  near(card.height, 126, "a card of Today's height");
 });
 
 // A card that is not one of Today's takes its ground and its line from `.card` itself (web#468): a daily digest's
@@ -101,7 +102,7 @@ test("the card open beside the list has the frame's colour and the faint fill; t
   expect(open.outlineWidth).toBe("2px");
   expect(open.outline).toBe("rgb(96, 91, 89)");
   expect(open.image).toContain("rgba(37, 35, 33, 0.08)");
-  near(open.height, 118, "the open card's height");
+  near(open.height, 126, "the open card's height");
   const other = await look(page, 'a.tcard:not([aria-current="true"])');
   expect(other.image).toBe("none");
 });
@@ -222,7 +223,7 @@ const drawn = (page: Page, selector: string, pseudo: string) =>
     return { top: c.top, bottom: c.bottom, width: c.width, height: c.height, radius: c.borderTopLeftRadius, background: c.backgroundColor };
   }, pseudo);
 
-test("a list card: the title 16 px medium, what it is about 14 px in the third grey, rounded 20, the gold line clear of the corners; as high as it was", async ({ page }) => {
+test("a list card: the title 16 px medium, what it is about 14 px in the third grey, rounded 20, the gold line clear of the corners; 16 around its words, 126 high, 138 to the next", async ({ page }) => {
   await signIn(page);
   // A row on its way in is measured a hair off (web#470): the rows are measured where they stand.
   await cameIn(page);
@@ -236,15 +237,39 @@ test("a list card: the title 16 px medium, what it is about 14 px in the third g
   expect(await text("a.tcard .tcard-about")).toEqual({ size: "14px", weight: "400", line: "20px", colour: "rgb(96, 91, 89)" });
   const card = await look(page, "a.tcard");
   expect(card.radius).toBe("20px");
-  near(card.height, 118, "a card of Today's height");
-  // From one card's top to the next one's: the card and the 8 between cards.
+  // 16 around its words, the 8 above its last line as they were: 126 with its two lines.
+  expect({ above: card.paddingTop, below: card.paddingBottom, before: card.paddingLeft, after: card.paddingRight }).toEqual({ above: "16px", below: "16px", before: "16px", after: "16px" });
+  expect(await page.locator("a.tcard .tcard-foot").first().evaluate((el) => getComputedStyle(el).marginTop)).toBe("8px");
+  near(card.height, 126, "a card of Today's height");
+  // From one card's top to the next one's: the card and the 12 between cards.
   const step = await page.locator("li.today-row").evaluateAll((rows) => rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top);
-  near(step, 126, "from a card's top to the next card's");
+  near(step, 138, "from a card's top to the next card's");
   // The gold line begins and ends where the corners do, so neither end is cut by them.
   const gold = await drawn(page, "a.tcard[data-edge]", "::before");
   expect({ top: gold.top, bottom: gold.bottom, width: gold.width }).toEqual({ top: "20px", bottom: "20px", width: "2px" });
   // Under a card that is swiped (a touch screen): the layer has the card's corners.
   if (!wide(page)) expect((await look(page, ".today-row .swipe")).radius).toBe("20px");
+});
+
+// The 12 between cards are a margin under every row, the last one's too; the list takes those last 12 back with a
+// margin of its own under it, so it ends where its last card ends. The two went from 8 to 12 together (web#427);
+// with the list's left at 8 its end stood 4 px under the last card, and no case measured it (web#504).
+test("Today's list ends where its last card ends: the 12 under the last row are taken back", async ({ page }) => {
+  await signIn(page);
+  await page.locator("ul.today-list a.tcard").first().waitFor();
+  // A row on its way in is measured a hair off (web#470): the rows are measured where they stand.
+  await cameIn(page);
+  const tail = await page.locator("ul.today-list").evaluate((list) => {
+    const rows = list.querySelectorAll(":scope > li.today-row");
+    const last = rows[rows.length - 1];
+    // Where the list ends for what stands after it: under its box, moved by its own margin.
+    const end = list.getBoundingClientRect().bottom + parseFloat(getComputedStyle(list).marginBottom);
+    return { rows: rows.length, underLastRow: getComputedStyle(last).marginBottom, pastLastCard: end - last.querySelector("a.tcard")!.getBoundingClientRect().bottom };
+  });
+  // More than one card, so the last row is not the first as well; the 12 under it are the ones between cards.
+  expect(tail.rows).toBeGreaterThan(1);
+  expect(tail.underLastRow).toBe("12px");
+  near(tail.pastLastCard, 0, "from the last card's foot to the end of the list");
 });
 
 test("what a card is about is the third grey in the dark as well", async ({ page }) => {
@@ -334,4 +359,49 @@ test("a small button's words are the size they were: 13 px, 14 on a phone", asyn
     return s;
   });
   expect(size).toBe(wide(page) ? "13px" : "14px");
+});
+
+// A long list keeps the room of a card for each row that is far from the screen (web#247): that room is a card's
+// height, and it follows the card when the card's height changes. With 118 left there, a list of more than a
+// hundred cards would grow by 8 px a row as it was scrolled.
+test("in a long list a row far from the screen keeps the room of a card as high as a card is", async ({ page, request }) => {
+  const H = 3600e3;
+  const items = Array.from({ length: 104 }, (_, n) => ({ id: `long_${n + 1}`, title: `Item ${n + 1} of a long list`, url: `https://read.example.com/${n + 1}`, age_ms: (n + 1) * 0.1 * H, analysis: { verdict: "good_to_know", summary: "What it is about, in a sentence of its own." } }));
+  expect((await request.post("/__test/today-items", { data: { items } })).ok()).toBe(true);
+  await signIn(page);
+  await expect(page.locator(".today-list[data-long]")).toHaveCount(1);
+  await cameIn(page);
+  const rows = page.locator(".today-list[data-long] > li.today-row");
+  const card = await rows.first().locator("a.tcard").evaluate((el) => el.getBoundingClientRect().height);
+  near(card, 126, "a card's height");
+  // The last row is far below the screen and has not been laid out: what it keeps is what the style sheet says.
+  const kept = await rows.last().evaluate((el) => getComputedStyle(el).containIntrinsicBlockSize || getComputedStyle(el).getPropertyValue("contain-intrinsic-size"));
+  expect(kept).toContain(`${card}px`);
+});
+
+// The notes are the same list card (web#281), in a list of their own: as high, and as far from the next.
+test("the notes' cards are as high as Today's and as far apart: 126, 138 from one to the next", async ({ page }) => {
+  await signIn(page, "/notes");
+  await page.locator(".note-list a.tcard").first().waitFor();
+  await cameIn(page);
+  const groups = await page.locator(".note-list").evaluateAll((lists) =>
+    lists.map((list) => [...list.children].map((row) => ({ top: row.getBoundingClientRect().top, card: row.querySelector("a.tcard")!.getBoundingClientRect().height }))),
+  );
+  const steps = groups.flatMap((rows) => rows.slice(1).map((r, n) => r.top - rows[n].top));
+  // A group with two notes or more: without one nothing here is measured.
+  expect(steps.length).toBeGreaterThan(0);
+  for (const step of steps) near(step, 138, "from a note's card to the next");
+  for (const row of groups.flat()) near(row.card, 126, "a note's card");
+});
+
+// Every h1 took the title's line height (32) in the step before; the conversation's title is an h1 at the smaller
+// size (20 px), and on 32 its head stood 7 px higher a line (found by Ke 复核 on web#500). It has its own again.
+test("the conversation's title is 20 px on its own line height, 25, not the page title's 32", async ({ page }) => {
+  await signIn(page, "/item/it_worth/chat");
+  // The head is drawn once while the conversation is read and again once it has been: the one that stays is measured.
+  await page.waitForLoadState("networkidle");
+  const title = page.locator(".chat-header h1");
+  await expect(title).toBeVisible();
+  await expect.poll(() => title.evaluate((el) => getComputedStyle(el).lineHeight)).toBe("25px");
+  expect(await title.evaluate((el) => getComputedStyle(el).fontSize)).toBe("20px");
 });
