@@ -630,7 +630,8 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .tcaught { display: flex; flex-direction: column; align-items: center; padding: var(--ke-space-6) var(--ke-space-4) var(--ke-space-5); text-align: center; animation: ke-fade var(--ke-dur-slow) linear; }
 .tcaught-art { max-width: 100%; }
 .tcaught-art .kac { display: block; height: 240px; width: auto; max-width: 100%; }
-.tcaught-title { margin: var(--ke-space-2) 0 0; font-size: var(--ke-size-title); font-weight: 600; line-height: var(--ke-lh-title); }
+/* The sentence keeps its 26 px (web#368 holds it at 26 or more): it is not a page's title, which is 24 since web#427. */
+.tcaught-title { margin: var(--ke-space-2) 0 0; font-size: 26px; font-weight: 600; line-height: var(--ke-lh-title); }
 .tcaught-sum { margin: var(--ke-space-1) 0 0; font-size: var(--ke-size-secondary); line-height: var(--ke-lh-secondary); color: var(--ke-text-3); }
 .tcaught .btn { margin-top: var(--ke-space-5); }
 /* The line "Handled" under it has 16 px of its own above it: 24 and 16 are the 40. */
