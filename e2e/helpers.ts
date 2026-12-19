@@ -208,6 +208,11 @@ export const handledLast = (all: readonly string[], ...handled: string[]) => [..
  * nothing comes in, and this is over at once.
  */
 export const cameIn = (page: Page) => expect.poll(() => page.evaluate(() => document.querySelectorAll(".enters").length)).toBe(0);
+/**
+ * How wide what is read beside a list may be at a screen's width (`--ke-read-width`, web#427): three quarters of
+ * the column beside the list, 640 at the least and 800 at the most. The list is 360 below 1180, 420 to 1920, then 480.
+ */
+export const readWidth = (screen: number) => Math.min(800, Math.max(640, (screen - (screen >= 1921 ? 480 : screen >= 1180 ? 420 : 360)) * 0.75));
 export const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 /**
  * The row of an item's actions with what stands around it: the bar at the foot of the item's own page, or, beside a

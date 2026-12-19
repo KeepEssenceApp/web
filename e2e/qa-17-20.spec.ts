@@ -3,7 +3,7 @@
 // Since web#245 Today is one list of like cards (`li.today-row` > `a.tcard`), newest saved first: the whole card is the
 // link that opens the item, nothing on the list is a button, and the three actions are on the item (the panel here).
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { FAKE, credentialOf, reset, saidSentence, saveControl, signIn, state, openInbox, swipe, pressCard, digestRows } from "./helpers";
+import { FAKE, credentialOf, reset, saidSentence, saveControl, signIn, state, openInbox, swipe, pressCard, digestRows, readWidth } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -372,7 +372,7 @@ test.describe("QA #17 at 1920 × 1080", () => {
   test.use({ viewport: { width: 1920, height: 1080 } });
   test.skip(({ isMobile }) => isMobile, "the panel is for wide screens");
 
-  test("QA #17: on a very wide screen the panel takes what the list leaves of the screen, and its text stays within 640 px (web#285)", async ({ page }) => {
+  test("QA #17: on a very wide screen the panel takes what the list leaves of the screen, and its text stays within the reading's width, 800 there (web#285, web#427)", async ({ page }) => {
     await signIn(page, "/item/it_worth");
     const l = await box(list(page));
     const p = await box(panel(page));
@@ -384,14 +384,14 @@ test.describe("QA #17 at 1920 × 1080", () => {
     expect(Math.round(l.width)).toBe(420);
     expect(Math.round(p.x + p.width)).toBe(1920);
     expect(Math.round(p.width)).toBe(1920 - 420);
-    // The reading is 640 at most; from 1680 the narrow column stands beside it (240, one gap of 32 between them).
+    // The reading is 800 at most at this width; from 1680 the narrow column stands beside it (240, one gap of 32 between them).
     const read = await box(panel(page).locator("section.read"));
-    expect(read.width).toBeLessThanOrEqual(640);
-    expect(read.width).toBeGreaterThan(560);
+    expect(read.width).toBeLessThanOrEqual(readWidth(1920));
+    expect(read.width).toBeGreaterThan(readWidth(1920) - 80);
     const article = await box(panel(page).locator("article"));
-    expect(article.width).toBeLessThanOrEqual(640 + 32 + 240);
+    expect(article.width).toBeLessThanOrEqual(readWidth(1920) + 32 + 240);
     await page.goto("/notes/n1");
-    expect((await box(panel(page).locator("article.note"))).width).toBeLessThanOrEqual(640);
+    expect((await box(panel(page).locator("article.note"))).width).toBeLessThanOrEqual(readWidth(1920));
     // Nothing scrolls sideways.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });

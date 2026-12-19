@@ -42,6 +42,8 @@ describe("colours", () => {
       // The two columns of a desktop (web#285): how wide what stands in the column beside the list may be, and the
       // room left at each side of it.
       "--read-w", "--read-pad",
+      // How wide what is in the foot of that column may be (web#427): the foot's row is not made wider with the reading.
+      "--foot-w",
       // How far down the screen the page's first row reaches, which a notice at the top stands under (web#328): read
       // from the screen by the notice itself.
       "--said-under",
