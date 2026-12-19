@@ -48,8 +48,10 @@ function cases(report) {
     for (const spec of suite.specs ?? [])
       for (const t of spec.tests ?? [])
         found.push({
-          // The id is Playwright's own, of the file and the titles: two cases of one name at one place stay two.
-          line: `[${t.projectName}] › ${spec.file}:${spec.line}:${spec.column} › ${[...titles, spec.title].join(" › ")} (${spec.id})`,
+          // Not Playwright's id of the case: in a report that is the id of the first project that has the case, so
+          // the same case has another when only "phone" is listed. Playwright takes no two cases of one name in a
+          // file, and the plan is red when two lines are the same.
+          line: `[${t.projectName}] › ${spec.file}:${spec.line}:${spec.column} › ${[...titles, spec.title].join(" › ")}`,
           unit: `[${t.projectName}] › ${spec.file}`,
           file: spec.file,
           project: t.projectName,
@@ -219,7 +221,8 @@ function check(dir) {
     ...strange.map((line) => `not in the list: ${line}`),
   ];
   writeFileSync(join(dir, "check.txt"), `${lines.join("\n")}\n`);
-  for (const line of lines.slice(0, 40)) say(line);
+  for (const line of lines.slice(0, 25)) say(line);
+  if (lines.length > 25) say(`… and ${lines.length - 25} lines more in ${join(dir, "check.txt")}`);
   return wrong.length || missing.length || twice.length || strange.length || !same ? 1 : 0;
 }
 
