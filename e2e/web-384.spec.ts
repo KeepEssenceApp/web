@@ -511,7 +511,7 @@ test("a card that was dealt with is off the list at once and the list is laid ou
     const s = g && getComputedStyle(g);
     return g && s && { position: s.position, height: Math.round(g.getBoundingClientRect().height), changes: `${s.transitionProperty} ${s.transitionDuration}`, inert: g.inert };
   });
-  expect(copy).toEqual({ position: "absolute", height: 118, changes: "all 0s", inert: true });
+  expect(copy).toEqual({ position: "absolute", height: 126, changes: "all 0s", inert: true });
   const curve = await token(page, "--ke-ease-in-out");
   await expect.poll(() => under.evaluate((r) => `${getComputedStyle(r).animationName} ${getComputedStyle(r).animationDuration} ${getComputedStyle(r).animationTimingFunction} ${r.style.getPropertyValue("--gone")}`)).toBe(`ke-move-up 0.26s ${curve} ${before.room}px`);
   await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 1 条›");

@@ -586,12 +586,12 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .last-save-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 /* Today's list (web#245, web#281): one column of cards of the same height, whatever became of the item. The whole
    card is the link. */
-.today-list { display: flex; flex-direction: column; margin-bottom: calc(-1 * var(--ke-space-2)); }
-.today-row { min-width: 0; margin-bottom: var(--ke-space-2); }
+.today-list { display: flex; flex-direction: column; margin-bottom: calc(-1 * var(--ke-space-3)); }
+.today-row { min-width: 0; margin-bottom: var(--ke-space-3); }
 /* A long list (more than a hundred cards, `data-long`): a row that is far from the screen is not laid out until it
    comes near (it keeps the room of a card, which is the same for every card), so the list is not worked through as
    a whole for each change (web#247, gate 5). A list of ordinary length is laid out whole, as before. */
-.today-list[data-long] .today-row { content-visibility: auto; contain-intrinsic-size: auto 118px; }
+.today-list[data-long] .today-row { content-visibility: auto; contain-intrinsic-size: auto 126px; }
 /* A row the search's words leave out (web#247): it stays where it is in the list with no height, is not seen, not
    read out and not reached by the keyboard, and comes back as it was. */
 /* No card has the words: the list is put away whole in the same way, in one step, and its rows are not gone through. */
@@ -646,9 +646,10 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 /* The list card (web#281): four blocks, the same for Today, the notes and the deep-dive queue. The title, one line,
    cut with an ellipsis; what it is about, two lines high whether it fills them or not; and the last line, when and
    where at the left, the label at the right. Nothing on it is pressed but the card itself. The card has no colour of
-   its own: only the label has, and the label is an icon and words as well. 118 px high in every state: the label is
-   20 high on a line of 16 and takes the 2 above and below from the room around it. Rounded as a card is (20). */
-.tcard { position: relative; display: block; overflow: hidden; padding: var(--ke-space-3) var(--ke-space-4); background: var(--ke-card); border: 1px solid var(--ke-card-line); border-radius: var(--ke-radius-card); -webkit-touch-callout: none; }
+   its own: only the label has, and the label is an icon and words as well. 126 px high in every state (16 above and
+   below its words since web#427, and 12 from one card to the next): the label is 20 high on a line of 16 and takes
+   the 2 above and below from the room around it. Rounded as a card is (20). */
+.tcard { position: relative; display: block; overflow: hidden; padding: var(--ke-space-4); background: var(--ke-card); border: 1px solid var(--ke-card-line); border-radius: var(--ke-radius-card); -webkit-touch-callout: none; }
 .tcard-title { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--ke-size-item); font-weight: 500; line-height: var(--ke-lh-item); }
 .tcard-about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; height: calc(2 * var(--ke-lh-secondary)); margin-top: var(--ke-space-1); font-size: var(--ke-size-secondary); line-height: var(--ke-lh-secondary); overflow-wrap: anywhere; color: var(--ke-text-3); }
 .tcard-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--ke-space-2); height: var(--ke-lh-caption); margin-top: var(--ke-space-2); font-size: var(--ke-size-caption); line-height: var(--ke-lh-caption); }
@@ -758,7 +759,7 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .go-row-n { flex: none; font-size: var(--ke-size-secondary); color: var(--ke-text-3); white-space: nowrap; }
 .note-groups { display: flex; flex-direction: column; gap: var(--ke-space-4); }
 .note-group { display: flex; flex-direction: column; gap: var(--ke-space-2); }
-.note-list { gap: var(--ke-space-2); }
+.note-list { gap: var(--ke-space-3); }
 .note-item { min-width: 0; }
 .load-failed { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ke-space-3); padding: var(--ke-space-4) 0; }
 .load-failed-said { display: flex; gap: var(--ke-space-2); font-size: var(--ke-size-item); }
@@ -1536,6 +1537,8 @@ html { scroll-padding-bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bot
 .chat-back:hover { text-decoration: underline; }
 .chat-header h1 {
   font-size: var(--ke-size-subtitle);
+  /* Its own line height, as it was before every h1 took the title's 32 (web#427): 25 at this size. */
+  line-height: 1.25;
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
