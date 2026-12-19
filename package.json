@@ -17,6 +17,7 @@
     "test": "vitest run",
     "e2e": "bash dev/e2e-lock.sh playwright test",
     "e2e:queue": "bash dev/e2e-lock.sh --status",
+    "e2e:whole": "node dev/e2e-whole.mjs",
     "sync:spec": "node dev/sync-spec.mjs"
   },
   "dependencies": {

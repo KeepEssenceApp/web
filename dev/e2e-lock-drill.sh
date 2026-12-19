@@ -3,7 +3,7 @@
 # drill's own in a temporary directory. No browser, no port, the machine's real queue is not touched, and the hour
 # is not in it (the runs of 1. to 5. have a clock of the drill's own, see "The clock of 1. to 5." below; web#492),
 # so it can be run at any hour, on any machine with flock(1) and GNU date; `check` of ci.yml runs it, and stops it
-# at a minute. About 15 s. It sets KE_E2E_LOCK=1, so with CI set it still goes through the lock (only 5. looks at
+# at a minute. About 20 s. It sets KE_E2E_LOCK=1, so with CI set it still goes through the lock (only 5. looks at
 # what CI alone does).
 #
 #   bash dev/e2e-lock-drill.sh
@@ -34,6 +34,19 @@
 #  10. the lock held while holder has no line (it is changing hands, or it was taken without the script): a waiter
 #      and --status say that no name is there, and the shell's "No such file or directory" does not come out
 #      (web#476).
+# And in parts (web#508), each with a lock of its own and a clock that is told where to start, beside 2. to 5.:
+#  11. a run in three parts gives the lock up after a part to the one who waits, and has it back after: a short
+#      run that came during part 1 runs between parts 1 and 2, one that came during part 2 between 2 and 3;
+#      runs.tsv, events.tsv and suites.tsv say so (two givings up, how long each), and holder says the part and
+#      when the lock is expected to be free;
+#  12. nobody waits: the three parts run one after the other, the lock is kept, each part has its number;
+#  13. the night, a run in parts with KE_E2E_NIGHTLY=1: it keeps the lock between its parts, even from another
+#      run with the mark; and one whose part ends at 03:40:01 gives the lock up again, to the run that was held;
+#  14. the night, a run in parts without the mark that had the lock before 02:00: it keeps it while only runs
+#      without the mark wait (they are held), and gives it up to a run with the mark, after which its next part
+#      is held;
+#  15. a part that ends with 2 ends the run there; with KE_E2E_LOCK=0 the parts run one after the other and
+#      nothing is written.
 set -u
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
@@ -95,6 +108,13 @@ nrun() {
     bash dev/e2e-lock.sh sh -c "echo '$who begins'; sleep $secs; echo '$who ends'"
   echo "$who: exit $?"
 }
+# prun <n> <who> <moment in UTC> <parts> <seconds a part runs> [VARIABLE=value …]: the same, in parts.
+prun() {
+  local n=$1 who=$2 from=$3 parts=$4 secs=$5; shift 5
+  env TZ=Australia/Sydney KE_E2E_LOCK_DIR="$tmp/n$n" KE_E2E_WHO="$who" KE_E2E_LOCK_NOW="$(at "$from")" KE_E2E_LOCK_WAIT=8 "$@" \
+    bash dev/e2e-lock.sh --parts "$parts" sh -c "echo \"$who part \$KE_E2E_PART of \$KE_E2E_PARTS begins\"; sleep $secs; echo \"$who part \$KE_E2E_PART ends\""
+  echo "$who: exit $?"
+}
 (
   # On the machine's `date`, as they were: each of these runs is told where its clock starts, and what is not told
   # (10.'s --status) says one line more in the night's stretch, which nothing here looks at.
@@ -118,6 +138,34 @@ nrun() {
     KE_E2E_LOCK_DIR="$tmp/n10" bash dev/e2e-lock.sh --status
     wait
   } > "$tmp/n10.out" 2>&1 &
+  # 11.: Z in three parts of 3 s; K comes during part 1, L during part 2 (K has run by then: 5.2 s after Z began).
+  {
+    prun 11 Z 2026-12-17T05:00:00Z 3 3 KE_E2E_EXPECT=3,3,3 & sleep 0.7
+    KE_E2E_LOCK_DIR="$tmp/n11" KE_E2E_LOCK_NOW="$(at 2026-12-17T05:00:01Z)" bash dev/e2e-lock.sh --status > "$tmp/n11.status" 2>&1
+    nrun 11 K 2026-12-17T05:00:01Z 1 & sleep 4.5
+    nrun 11 L 2026-12-17T05:00:05Z 1
+    wait
+  } > "$tmp/n11.out" 2>&1 &
+  prun 12 I 2026-12-17T05:00:00Z 3 0 > "$tmp/n12.out" 2>&1 &
+  # 13.: NS (the mark, two parts of 2 s) at 02:30, M (the mark) half a second after; NT (the mark, two parts of
+  # 3 s) at 03:39:58, O (no mark) half a second after.
+  { prun 13 NS 2026-12-17T15:30:00Z 2 2 KE_E2E_NIGHTLY=1 & sleep 0.5; nrun 13 M 2026-12-17T15:30:00Z 0 KE_E2E_NIGHTLY=1; wait; } > "$tmp/n13.out" 2>&1 &
+  { prun 13b NT 2026-12-17T16:39:58Z 2 3 KE_E2E_NIGHTLY=1 & sleep 0.5; nrun 13b O 2026-12-17T16:39:58Z 0; wait; } > "$tmp/n13b.out" 2>&1 &
+  # 14.: US (no mark, two parts of 3 s) at 01:59:58, UW (no mark) half a second after, 6 s at most; and UT (no
+  # mark, two parts of 3 s) at 01:59:58, MW (the mark) half a second after: UT is stopped when it has been held 4 s.
+  { prun 14 US 2026-12-17T14:59:58Z 2 3 & sleep 0.5; nrun 14 UW 2026-12-17T14:59:58Z 0 KE_E2E_LOCK_WAIT=6; wait; } > "$tmp/n14.out" 2>&1 &
+  {
+    timeout 8 env TZ=Australia/Sydney KE_E2E_LOCK_DIR="$tmp/n14b" KE_E2E_WHO=UT KE_E2E_LOCK_NOW="$(at 2026-12-17T14:59:58Z)" \
+      bash dev/e2e-lock.sh --parts 2 sh -c 'echo "UT part $KE_E2E_PART begins"; sleep 3' &
+    sleep 0.5; nrun 14b MW 2026-12-17T14:59:58Z 0 KE_E2E_NIGHTLY=1; wait
+  } > "$tmp/n14b.out" 2>&1 &
+  # 15.: the second of three parts ends with 2.
+  {
+    env KE_E2E_LOCK_DIR="$tmp/n15" KE_E2E_WHO=J KE_E2E_LOCK_NOW="$(at 2026-12-17T05:00:00Z)" bash dev/e2e-lock.sh --parts 3 sh -c 'echo "J part $KE_E2E_PART begins"; [ "$KE_E2E_PART" != 2 ]  || exit 2'
+    echo "J: exit $?"
+    KE_E2E_LOCK=0 KE_E2E_LOCK_DIR="$tmp/n15off" bash dev/e2e-lock.sh --parts 3 sh -c 'echo "off part $KE_E2E_PART of $KE_E2E_PARTS"'
+    echo "off: exit $?"
+  } > "$tmp/n15.out" 2>&1 &
   wait
 ) &
 night=$!
@@ -185,6 +233,65 @@ shown 10
 hold "Y waited, was told that the lock is held by a run without a line, and left with 75" 'said 10 "Y: exit 75" && ! grep -q "^Y begins" "$tmp/n10.out" && said 10 "the lock is held by a run that has no line in" && [ "$(field Y 6)" = left-queue ]'
 hold "--status says the same" 'said 10 "held by a run that has no line in"'
 hold "nothing of the shell came out (No such file or directory)" '! said 10 "No such file" && ! grep -q "^dev/e2e-lock.sh: line" "$tmp/n10.out"'
+
+# pf <who> <part> <column>: that column of the line of that part of the run in parts of <who>.
+pf() { awk -F'\t' -v who="$1 @" -v p="[part $2/" -v col="$3" 'index($7, who) == 1 && index($9, p) == 1 { print $col }' "$runs"; }
+# suite <who> <column>: that column of the line of <who> in suites.tsv.
+suite() { awk -F'\t' -v who="$1 @" -v col="$2" 'index($11, who) == 1 { print $col }' "$(dirname "$runs")/suites.tsv"; }
+pshown() { shown "$1"; echo "-- events.tsv"; cat "$tmp/n$1/events.tsv"; echo "-- suites.tsv"; cat "$tmp/n$1/suites.tsv" 2>/dev/null; }
+
+# The runs of one case have a clock each, told where to start, and two of them may be a second apart: so what came
+# before what is read from events.tsv, where every line was written when it happened, top to bottom.
+# ev <n> <who> <event> [<part>]: the number of the first line in the events of <n> that is that event of <who>.
+ev() { awk -F'\t' -v who="$2 @" -v e="$3" -v p="${4:-}" 'index($4, who) == 1 && $2 == e && (p == "" || $5 == p) { print NR; exit }' "$tmp/n$1/events.tsv"; }
+# order <n> <who> <event> [<part>] , …: these lines are all there, each below the one before it.
+order() {
+  local n=$1 last=0 at; shift
+  while [ $# -gt 0 ]; do
+    local who=$1 e=$2 p=; shift 2
+    case ${1:-,} in ,) ;; *) p=$1; shift ;; esac
+    [ "${1:-}" = , ] && shift
+    at=$(ev "$n" "$who" "$e" "$p")
+    [ -n "$at" ] && [ "$at" -gt "$last" ] || return 1
+    last=$at
+  done
+}
+
+echo "== 11. in parts: Z has three parts of 3 s; K comes during part 1, L during part 2"
+pshown 11
+echo "-- --status during part 1"; cat "$tmp/n11.status"
+hold "five lines in runs.tsv, in the order they ended: Z's part 1, K, Z's part 2, L, Z's part 3" '[ "$(tail -n +2 "$runs" | awk -F"\t" "{ split(\$7, w, \" \"); split(\$9, c, \" \"); printf \"%s%s \", w[1], (c[1] == \"[part\" ? c[2] : \"\") }")" = "Z1/3] K Z2/3] L Z3/3] " ]'
+hold "events.tsv: K came while part 1 ran, got the lock when part 1 had ended and gave it back before part 2 began" 'order 11 Z locked 1/3 , K queued , Z part-ended 1/3 , Z released 1/3 , K locked , K released , Z locked 2/3'
+hold "events.tsv: L came while part 2 ran and had the lock between parts 2 and 3" 'order 11 Z locked 2/3 , L queued , Z part-ended 2/3 , Z released 2/3 , L locked , L released , Z locked 3/3 , Z part-ended 3/3 , Z run-ended'
+hold "K waited no longer than what was left of part 1, L than part 2 (a part is 3 s)" '[ "$(field K 4)" -le 4 ] && [ "$(field L 4)" -le 4 ]'
+hold "every part ran its 3 s and ended with 0, and so did the run" '[ "$(pf Z 1 6)$(pf Z 2 6)$(pf Z 3 6)" = 000 ] && [ "$(pf Z 1 5)" -ge 3 ] && [ "$(pf Z 3 5)" -le 5 ] && said 11 "Z: exit 0" && said 11 "Z part 3 of 3 begins"'
+hold "suites.tsv: three parts of three, the lock given up twice, a second or two each time, never kept" '[ "$(suite Z 4)/$(suite Z 5)" = 3/3 ] && [ "$(suite Z 6)" = 2 ] && [ "$(suite Z 7)" -ge 1 ] && [ "$(suite Z 7)" -le 5 ] && [ "$(suite Z 8 | tr -cd , | wc -c)" = 1 ] && [ "$(suite Z 9)" = - ] && [ "$(suite Z 10)" = 0 ]'
+hold "the seconds waited by parts 2 and 3 are the seconds the lock was away" '[ "$(( $(pf Z 2 4) + $(pf Z 3 4) ))" = "$(suite Z 7)" ]'
+hold "while part 1 ran, --status said the part and when the lock is expected to be free" 'grep -q "part 1 of 3 (it gives the lock up between its parts), expected to be free at 16:00:0[34]" "$tmp/n11.status"'
+
+echo "== 12. in parts, nobody waits"
+pshown 12
+hold "three parts, one after the other, each told its number" 'said 12 "I part 1 of 3 begins" && said 12 "I part 2 of 3 begins" && said 12 "I part 3 of 3 begins" && said 12 "I: exit 0"'
+hold "the lock was never given up, and kept twice with nobody waiting" '[ "$(suite I 6)" = 0 ] && [ "$(suite I 8)" = - ] && [ "$(suite I 9)" = night:0,nobody-waited:2 ] && [ "$(grep -c "	kept	" "$tmp/n12/events.tsv")" = 2 ]'
+
+echo "== 13. the night, in parts with the mark: NS at 02:30 keeps the lock from M, who has the mark too"
+pshown 13
+hold "NS kept the lock between its parts for the night, and M, who waited from part 1 on, ran when NS had ended" '[ "$(suite NS 6)" = 0 ] && [ "$(suite NS 9)" = night:1,nobody-waited:0 ] && order 13 NS locked 1/2 , M queued , NS kept 1/2 , NS locked 2/2 , NS run-ended , M locked && [ "$(field M 6)" = 0 ] && said 13 "NS: exit 0"'
+echo "== 13b. NT's part 1 ends at 03:40:01: the lock goes to O, who was held"
+pshown 13b
+hold "O, held until 03:40, ran between NT's two parts" '[ "$(suite NT 6)" = 1 ] && order 13b NT locked 1/2 , O queued , NT released 1/2 , O locked , O released , NT locked 2/2 && [ ! "$(hm O 2)" \< 03:40:00 ] && said 13b "held for the night"'
+
+echo "== 14. the night, in parts without the mark: US had the lock at 01:59:58; UW, without the mark, waits"
+pshown 14
+hold "US kept the lock at 02:00:01 and ran its second part; UW was held and left with 75" '[ "$(suite US 6)" = 0 ] && [ "$(suite US 9)" = night:1,nobody-waited:0 ] && [ "$(pf US 2 6)" = 0 ] && said 14 "UW: exit 75" && ! said 14 "UW begins"'
+echo "== 14b. UT had the lock at 01:59:58; MW, with the mark, waits"
+pshown 14b
+hold "UT gave the lock up to MW, and its second part was held: it never began" '[ "$(field MW 6)" = 0 ] && order 14b UT locked 1/2 , MW queued , UT released 1/2 , MW locked , MW released , UT left-queue 2/2 && ! said 14b "UT part 2 begins" && [ "$(pf UT 2 6)" = left-queue ] && [ "$(suite UT 4)/$(suite UT 5)" = 1/2 ] && [ "$(suite UT 6)" = 1 ] && case $(suite UT 8) in *+) true ;; *) false ;; esac'
+
+echo "== 15. a part that ends with 2; and the lock off"
+pshown 15
+hold "J's run ended with 2 after part 2, and part 3 did not begin" 'said 15 "J: exit 2" && said 15 "J part 2 begins" && ! said 15 "J part 3 begins" && [ "$(suite J 4)/$(suite J 5)" = 2/3 ] && [ "$(suite J 10)" = 2 ]'
+hold "with KE_E2E_LOCK=0 the three parts ran and nothing was written" 'said 15 "off part 3 of 3" && said 15 "off: exit 0" && [ ! -e "$tmp/n15off" ]'
 
 [ "$red" = 0 ] && echo "the drill passed" || echo "the drill is RED"
 exit "$red"
