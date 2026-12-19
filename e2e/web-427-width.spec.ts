@@ -5,9 +5,11 @@
 //    least and 800 at the most: 640 at 1280 (645 by the sum), 765 at 1440, 800 from 1680, where the narrow column of
 //    240 still stands beside it. At 1024 the column has no room for 640 and the reading is what the column leaves
 //    (616), as it was. The reading's block, "Original" and the selects of an item are all that wide.
-// 2. The row of buttons at the foot is not made wider with it: the row is 640 wide at the most (912 with the narrow
-//    column), about the same middle line as what is read; the foot's ground still reaches both edges, and the
-//    sentence about what just happened is as wide as the reading (web#285's case holds that, unchanged).
+// 2. The row of buttons at the foot is as wide as what is read (the reading and the narrow column, where there is
+//    one), its two ends at the reading's edges. It was held at 640 (912) for a while and stood 60 to 90 short of the
+//    reading at each end; KE v2 用户体验 looked at the pictures and said so (web#506, c-2026-12-19T11:23). The
+//    foot's ground still reaches both edges, and the sentence about what just happened is as wide as the reading
+//    (web#285's case holds that, unchanged).
 // 3. Long words with no column of names at their left are 44 of their own letters wide at the most: the original's
 //    words (15 px: 660, and the 30 of their box) and a note (16 px: 704). An answer in the conversation is the same
 //    block as a note's words; its page is 740 wide at the most, so nothing changes there.
@@ -36,7 +38,7 @@ for (const [width, list, aside] of [[1024, 360, false], [1280, 420, false], [144
   const token = readWidth(width);
   const room = width - list - 48 - (aside ? 32 + 240 : 0);
   const want = Math.min(token, room);
-  test(`at ${width} wide the reading is ${want} wide, "Original" and the selects with it; the row of buttons at the foot is no wider than ${aside ? 912 : 640} and stands about the same middle line`, async ({ page }) => {
+  test(`at ${width} wide the reading is ${want} wide, "Original" and the selects with it; the row of buttons at the foot is as wide, its ends at the reading's edges`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await signIn(page, "/item/it_worth");
     await expect(panel(page).locator("section.read")).toBeVisible();
@@ -66,15 +68,34 @@ for (const [width, list, aside] of [[1024, 360, false], [1280, 420, false], [144
     const p = await rect(panel(page));
     expect(Math.abs(foot.width - (p.width - scroll))).toBeLessThanOrEqual(SUB);
     const row = await rect(page.locator(".panel-row"));
-    const most = Math.min(aside ? 912 : 640, group.right - group.left);
-    expect(Math.abs(row.width - most)).toBeLessThanOrEqual(SUB);
-    expect(Math.abs(row.middle - (group.left + group.right) / 2)).toBeLessThanOrEqual(SUB);
+    expect(Math.abs(row.left - group.left)).toBeLessThanOrEqual(SUB);
+    expect(Math.abs(row.right - group.right)).toBeLessThanOrEqual(SUB);
     // Its buttons are on one line, the three actions at the right end of the row.
     const tops = await page.locator(".panel-row").locator("a, button").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2)));
     expect(new Set(tops).size).toBe(1);
     const last = await rect(page.locator('.panel-row [data-act="deep_dive"]'));
     expect(Math.abs(last.right - row.right)).toBeLessThanOrEqual(SUB);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  });
+}
+
+for (const [width, aside] of [[1440, false], [1920, true]] as const) {
+  test(`at ${width} wide the line over the row that says how the item was dealt with has its ends at the reading's edges too`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await signIn(page, "/item/it_know");
+    await panel(page).locator('[data-act="seen"]').click();
+    await expect(page).not.toHaveURL(/it_know$/);
+    await page.locator('li.today-row[data-item="it_know"] a.tcard').click();
+    const line = panel(page).getByTestId("item-state");
+    await expect(line).toBeVisible();
+    await cameIn(page);
+    const read = await rect(panel(page).locator("section.read"));
+    const right = aside ? (await rect(page.getByTestId("item-aside"))).right : read.right;
+    for (const part of [line, panel(page).locator(".panel-row")]) {
+      const r = await rect(part);
+      expect(Math.abs(r.left - read.left)).toBeLessThanOrEqual(SUB);
+      expect(Math.abs(r.right - right)).toBeLessThanOrEqual(SUB);
+    }
   });
 }
 

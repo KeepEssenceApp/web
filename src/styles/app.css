@@ -1255,11 +1255,11 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
      side, worked out from the screen (the column is the screen less the list), so that the foot of the
      column can reach both of its edges. */
   .split-panel { display: flex; flex-direction: column; }
-  .split-panel > .page, .split-said { --read-w: var(--ke-read-width); --foot-w: 640px; --read-pad: max(var(--ke-space-5), calc((100vw - var(--ke-list-width) - var(--read-w)) / 2)); }
+  .split-panel > .page, .split-said { --read-w: var(--ke-read-width); --read-pad: max(var(--ke-space-5), calc((100vw - var(--ke-list-width) - var(--read-w)) / 2)); }
   .split-panel > .page { width: 100%; max-width: none; padding: var(--ke-space-6) var(--read-pad); }
   /* The item fills the column's height, so that its foot stands at the bottom of the column; any other page ends with its content. */
   .split-panel > .page.beside { flex: 1 0 auto; padding-bottom: 0; }
-  .split-panel > .page[data-aside] { --read-w: calc(var(--ke-read-width) + var(--ke-space-6) + var(--ke-aside-width)); --foot-w: calc(640px + var(--ke-space-6) + var(--ke-aside-width)); }
+  .split-panel > .page[data-aside] { --read-w: calc(var(--ke-read-width) + var(--ke-space-6) + var(--ke-aside-width)); }
   .split-list:focus-visible, .split-panel:focus-visible { outline: none; }
   /* The list's column is narrow: a page's name stays on one line, and what stands beside it goes under it when both do not fit. */
   .split-list .page-title { flex-wrap: wrap; }
@@ -1352,12 +1352,10 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
 :is(.split-panel, .slide) .page.reading > article { flex: 1 0 auto; }
 :is(.split-panel, .slide) .item-head > p { order: -1; }
 :is(.split-panel, .slide) .item-title { font-size: var(--ke-size-title); line-height: var(--ke-lh-title); }
-/* The row of buttons is not made wider with the reading (web#427): the row, and the line over it that says how the
-   item was dealt with, are as wide as the reading was before it grew (`--foot-w`: 640, and the narrow column's
-   width more where there is one), about the same middle line as the reading. The foot's ground and line still
-   reach both edges of the column, and the sentence about what just happened is as wide as the reading. */
+/* The row of buttons, and the line over it that says how the item was dealt with, are as wide as the reading
+   (and the narrow column with it, where there is one), their two ends at the reading's edges: the foot's padding is
+   the reading's own (`--read-pad`). The foot's ground and line reach both edges of the column (web#427). */
 .panel-foot { position: sticky; bottom: 0; z-index: 5; display: flex; flex-direction: column; gap: var(--ke-space-3); margin: auto calc(-1 * var(--read-pad)) 0; padding: var(--ke-space-3) var(--read-pad); border-top: 1px solid var(--ke-line); background: var(--ke-bg); }
-.panel-foot > :is(.panel-row, .item-state) { align-self: center; width: 100%; max-width: var(--foot-w, none); }
 .panel-foot:empty { display: none; }
 .panel-foot .item-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
 .panel-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ke-space-2); }
