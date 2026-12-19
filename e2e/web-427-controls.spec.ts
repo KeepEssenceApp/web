@@ -81,6 +81,35 @@ test("a button is 36 high on a desktop and 44 on a phone, 14 px, medium, 16 from
   near((await look(page, ".btn.quiet.danger")).height, desk ? 36 : 44, "“Delete”: its height");
 });
 
+// A wide screen that is pressed with a finger (a tablet lying wide, a laptop with a touch screen as its first way in):
+// `(pointer: coarse)` holds there and the width does not make it a phone, so the finger's half of the rule is what
+// gives the 44. With that half taken out every case of this file was green (web#507, c7873827929; web#510).
+test.describe("a wide screen pressed with a finger", () => {
+  test.use({ viewport: { width: 1440, height: 900 }, hasTouch: true, isMobile: false });
+  test("a button is 44 high there, a small one too, and so are the three actions and the row at the column's foot; its words are a desktop's", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "one wide screen with a finger is enough: the desktop's browser, given a touch screen");
+    await signIn(page, "/item/it_worth");
+    await cameIn(page);
+    // The screen is what the case says it is: wide, and a finger is its first way of pressing.
+    expect(await page.evaluate(() => ({ width: innerWidth, coarse: matchMedia("(pointer: coarse)").matches, phone: matchMedia("(max-width: 640px)").matches }))).toEqual({ width: 1440, coarse: true, phone: false });
+    for (const classes of ["btn", "btn quiet", "btn danger", "btn quiet danger"]) {
+      const b = await made(page, "button", classes);
+      expect({ classes, size: b.size, weight: b.weight, left: b.left, right: b.right }).toEqual({ classes, size: "14px", weight: "500", left: "16px", right: "16px" });
+      near(b.height, 44, `${classes}: its height`);
+    }
+    // A small one keeps a desktop's words (13 px, 12 from its ends: only a phone's width changes those) and is 44 high.
+    for (const classes of ["btn small", "btn quiet small", "btn danger small"]) {
+      const b = await made(page, "button", classes);
+      expect({ classes, size: b.size, weight: b.weight, left: b.left, right: b.right }).toEqual({ classes, size: "13px", weight: "500", left: "12px", right: "12px" });
+      near(b.height, 44, `${classes}: its height`);
+    }
+    // On the page: the three actions in the row at the column's foot, with their pictures as on any wide screen.
+    for (const act of ["not_interested", "seen", "deep_dive"]) near((await look(page, `.panel-row [data-act="${act}"]`)).height, 44, `${act}: its height`);
+    near((await look(page, ".panel-row")).height, 44, "the row's height");
+    expect(await page.locator(".panel-row .actions > .btn").evaluateAll((els) => els.map((el) => [...el.querySelectorAll("svg.icon")].filter((i) => i.getBoundingClientRect().width > 0).length))).toEqual([1, 1, 1]);
+  });
+});
+
 test("the row at the foot of the column beside a list is 36 high: the two ways out are words of 14 px, medium, as high as the actions beside them", async ({ page }) => {
   test.skip(!wide(page), "the column's foot is on a desktop only");
   await signIn(page, "/item/it_worth");
@@ -185,9 +214,9 @@ test("each of the three actions has its picture before its words: 16 px, 8 from 
 
 // Where the row does not hold the three with their pictures on one line, they have none (measured, web#427): the
 // item slid in over Today. Beside a list they are there at every width, on one line: in English the way to the
-// conversation says "Chat" up to 1679 (the long words and the pictures need 677 px of a row of 640), and its long
-// words from 1680, where the row is 912 wide.
-test("beside a list the three have their pictures at every width and the row is one line, in English with the short “Chat” up to 1679; the item slid in over Today has none", async ({ page, request }) => {
+// conversation says "Chat" up to 1439 and its long words from 1440 (web#510). The row is as wide as what is read:
+// the long words and the pictures need 677 px, which it has from 1323 on (765 at 1440, 1072 from 1680).
+test("beside a list the three have their pictures at every width and the row is one line, in English with the short “Chat” up to 1439; the item slid in over Today has none", async ({ page, request }) => {
   test.skip(!wide(page), "a desktop's layouts");
   const drawn = () => page.locator(".panel-row .actions > .btn").evaluateAll((els) => els.map((el) => [...el.querySelectorAll("svg.icon")].filter((i) => i.getBoundingClientRect().width > 0).length));
   const lines = () => page.locator(".panel-row").locator("a, button").evaluateAll((els) => new Set(els.map((el) => Math.round(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2))).size);
@@ -212,10 +241,22 @@ test("beside a list the three have their pictures at every width and the row is 
   await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
   await page.setViewportSize({ width: 1280, height: 860 });
   await signIn(page, "/item/it_worth");
-  for (const width of [1024, 1179, 1180, 1280, 1440, 1679, 1680, 1920]) {
+  for (const width of [1024, 1179, 1180, 1280, 1439, 1440, 1679, 1680, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(page.locator('.panel-row [data-act="deep_dive"]')).toBeVisible();
-    await expect(page.locator('.panel-row [data-testid="chat-open"]')).toHaveText(width < 1680 ? "Chat" : "Chat about this item");
+    await expect(page.locator('.panel-row [data-testid="chat-open"]')).toHaveText(width < 1440 ? "Chat" : "Chat about this item");
+    expect({ width, drawn: await drawn(), lines: await lines(), fits: await fits() }).toEqual({ width, drawn: [1, 1, 1], lines: 1, fits: true });
+  }
+  // Once there is a conversation the word is the one for going on with it: short up to 1439 as well, long from 1440.
+  await page.locator('.panel-row [data-testid="chat-open"]').click();
+  await page.getByTestId("ask-box").fill("What is this about?");
+  await page.getByTestId("ask-send").click();
+  await expect(page.getByTestId("ask-answer")).toHaveCount(1);
+  await page.getByTestId("ask-back").click();
+  for (const width of [1024, 1180, 1439, 1440, 1680]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.locator('.panel-row [data-act="deep_dive"]')).toBeVisible();
+    await expect(page.locator('.panel-row [data-testid="chat-open"]')).toHaveText(width < 1440 ? "Chat" : "Continue chatting");
     expect({ width, drawn: await drawn(), lines: await lines(), fits: await fits() }).toEqual({ width, drawn: [1, 1, 1], lines: 1, fits: true });
   }
 });

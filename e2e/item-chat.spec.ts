@@ -50,13 +50,13 @@ const NOT_CLEARED = { zh: "没清掉，旧对话还在。", en: "Couldn't clear 
 const OFFLINE = { zh: "连不上，请稍后再试。", en: "No connection. Try again later." };
 const ENTRY = { zh: { first: "聊聊这一条", again: "继续聊" }, en: { first: "Chat about this item", again: "Continue chatting" } };
 /**
- * The way in on the item: beside a list narrower than 1680 the English row of buttons has room for "Chat" only, the
- * first time and after (web#427 gave the three actions beside it their pictures; it was 1180). The dialog of "Deep
- * dive" and a phone's page have the whole words.
+ * The way in on the item: beside a list narrower than 1440 the English row of buttons says "Chat", the first time
+ * and after (web#510; it was 1180 before web#427 gave the three actions beside it their pictures, then 1680). The
+ * dialog of "Deep dive" and a phone's page have the whole words.
  */
 const onItem = (page: Page, lang: "zh" | "en", which: "first" | "again") => {
   const width = page.viewportSize()?.width ?? 0;
-  return lang === "en" && width >= 1024 && width < 1680 ? "Chat" : ENTRY[lang][which];
+  return lang === "en" && width >= 1024 && width < 1440 ? "Chat" : ENTRY[lang][which];
 };
 const GONE = { zh: { sentence: "这一条已经不在了。", back: "‹ 回到今天" }, en: { sentence: "This item is no longer here.", back: "‹ Back to Today" } };
 

@@ -119,7 +119,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
      row of its own; a phone has none at any width, so that one kind of screen is one way;
    - not in the item slid in over Today (761 to 1023): its row is two lines as it is, and was three with them.
    Beside a list (from 1024) they fit in Chinese at every width, and in English because the way to the conversation
-   keeps its short word up to 1679 (`TIGHT` in desk.ts). */
+   keeps its short word up to 1439 (`TIGHT` in desk.ts; web#510). */
 @media (max-width: 640px) { .actions > .btn > .icon { display: none; } }
 .slide .actions > .btn > .icon { display: none; }
 /* A small one (web#427): 13 px, 12 from its two ends. On a phone it is what every button is there: the table that

@@ -120,6 +120,39 @@ for (const width of [1280, 1440, 1920] as const) {
   });
 }
 
+// The daily digest's summary is a few sentences, not long words: it is not held at 44 letters and is as wide as what
+// is read. With `.digest-summary` held at 44em every case here was green (web#507, c7873827929; web#510): the case
+// above measures the block the summary is in, which is a block and so as wide as the column whatever is in it.
+for (const width of [1440, 1920] as const) {
+  test(`at ${width} wide the daily digest's summary is as wide as what is read, not held at 44 letters, however long it is`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await signIn(page, "/digest");
+    const beside = panel(page).getByTestId("digest-beside");
+    const summary = beside.locator(".digest-summary");
+    await expect(summary).toBeVisible();
+    await cameIn(page);
+    const measure = async () => {
+      const got = await summary.evaluate((el) => ({ width: el.getBoundingClientRect().width, left: el.getBoundingClientRect().left, size: parseFloat(getComputedStyle(el).fontSize), most: getComputedStyle(el).maxWidth, lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)) }));
+      const read = readWidth(width) - (await bar(page));
+      // 44 of its letters would be narrower than the reading at both widths: the case can tell the two apart.
+      expect(44 * got.size).toBeLessThan(read - 40);
+      expect(got.most).toBe("none");
+      expect(Math.abs(got.width - read)).toBeLessThanOrEqual(SUB);
+      // The same left edge and width as the block it is in, and as the question under it.
+      const part = await rect(beside.locator('[data-part="summary"]'));
+      expect(Math.abs(got.left - part.left)).toBeLessThanOrEqual(SUB);
+      expect(Math.abs(got.width - part.width)).toBeLessThanOrEqual(SUB);
+      expect(Math.abs(got.width - (await rect(beside.locator(".digest-question"))).width)).toBeLessThanOrEqual(SUB);
+      return got;
+    };
+    // As the seed has it, then made much longer: the words go to more lines, not wider or narrower.
+    const short = await measure();
+    await summary.evaluate((el) => (el.textContent = (el.textContent ?? "").repeat(12)));
+    const long = await measure();
+    expect(long.lines).toBeGreaterThan(short.lines + 4);
+  });
+}
+
 test("in a reading of 800 the original's words are 44 letters wide at the most, and so is a note; at 1280 they are as wide as their frame", async ({ page }) => {
   const words = (l: Locator) =>
     l.first().evaluate((el) => {

@@ -124,8 +124,9 @@ export const todayNav: DeskNav = {
 /** From this width the reading column has a narrow column beside it (where from, when, how long, verdict, key fact). */
 export const ASIDE = "(min-width: 1680px)";
 /**
- * Below 1680 the English row of buttons has no room for "Chat about this item": it says "Chat". Up to 1179 that was
- * so before; from 1180 to 1679 the row is 640 wide and the three actions have their pictures (web#427), which with
- * the long words need 677 px. From 1680 the row is 912 wide and has the long words.
+ * Below 1440 the English row of buttons says "Chat" and not "Chat about this item", the first time and after. The
+ * row is as wide as what is read (web#427): 616 at 1024, 640 from 1180, 645 at 1280, 765 at 1440, 800 from 1487,
+ * 1072 from 1680 with the narrow column. With the three actions' pictures the long words need 677 px, which the row
+ * has from 1323 on. KE v2 用户体验 set 1440 (web#510): a whole step, with 88 to spare.
  */
-export const TIGHT = "(max-width: 1679px)";
+export const TIGHT = "(max-width: 1439px)";
