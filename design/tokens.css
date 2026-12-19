@@ -49,7 +49,7 @@
   /* The first interface cut (2026-12-12), added ahead of the components that use them. */
   --ke-raised: #FFFFFF;                     /* the third surface: what floats (dock, sheets, notices, the detail panel) */
   --ke-scrim: rgb(0 0 0 / 40%);             /* behind a sheet */
-  --ke-shadow: 0 8px 24px rgb(0 0 0 / 16%); /* the one shadow, for what floats; a card has none */
+  --ke-shadow: 0 2px 8px rgb(0 0 0 / 6%), 0 12px 28px rgb(0 0 0 / 8%); /* the one shadow, for what floats: a near one and a far one; a card has none */
 
   /* The label of a list card: words, then the fill under them. */
   --ke-st-received: #5A544F;
@@ -122,11 +122,11 @@
      and Chinese text, which a Latin web font never covers, is set in the same family as the rest. */
   --ke-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --ke-size-display: 32px;   /* 700 */
-  --ke-size-title: 26px;     /* 600 */
+  --ke-size-title: 24px;     /* 600 */
   --ke-size-subtitle: 20px;  /* 600 */
-  --ke-size-item: 17px;      /* 600 */
+  --ke-size-item: 16px;      /* 500 as a list card's title */
   --ke-size-body: 15px;
-  --ke-size-secondary: 13px;
+  --ke-size-secondary: 14px;
   --ke-size-caption: 12px;
   /* One line height for each size that stays (title, item, body, secondary, caption), on phones and desktop alike. */
   --ke-lh-title: 32px;
@@ -148,7 +148,6 @@
 @media (max-width: 640px) {
   :root {
     --ke-size-body: 16px;
-    --ke-size-secondary: 14px;
     --ke-size-caption: 13px;
   }
 }

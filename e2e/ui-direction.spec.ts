@@ -123,9 +123,10 @@ test("controls are as big as the tokens say, buttons are pills, cards are rounde
   expect(plus.h).toBeGreaterThanOrEqual(44);
   expect(plus.w).toBe(plus.h);
   expect(plus.radius).toBeGreaterThanOrEqual(plus.h / 2 - 1);
-  // The scale has two steps for a block: 14 for a small one, which a card of Today's list is since web#245, and 20
-  // for a card, which the daily digest's cards still are. Neither is the old 6.
-  expect(sizes.card.radius).toBe(14);
+  // The scale has two steps for a block: 14 for a small one and 20 for a card. A card of Today's list was the small
+  // one from web#245; since web#427 it is rounded as the scale says a card is, like the daily digest's. Neither is
+  // the old 6.
+  expect(sizes.card.radius).toBe(20);
   // From 761 px wide the daily digest has rows and no cards (web#350).
   if (digestRows(page)) return;
   await page.goto("/digest");

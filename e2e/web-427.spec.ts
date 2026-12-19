@@ -15,7 +15,19 @@
 // 6. Two things no case measured, found by Ke 复核's mutations of web#432 (web#468): the line of a card that is not
 //    one of Today's, and the buttons that are words alone having no fill.
 import { expect, test, type Page } from "@playwright/test";
-import { FAKE, reset, signIn, wide } from "./helpers";
+//
+// The second step, its first part (2026-12-19; the numbers are KE v2 用户体验's table on web#427, c7859085195): the
+// sizes, weights and corners that do not change how high a card is. A card of Today is still 118 px high and 126
+// from the next: the three numbers that would make it 130 and 142 (the room inside it, above its last line and
+// between cards) wait for 用户体验, since with them a phone's first screen holds one card fewer (web#427).
+// 7. A list card: its title 16 px medium, what it is about 14 px in the third grey at every width, rounded 20, the
+//    gold line ending where the corners begin (20 from the top and the foot), the layer under a swiped card rounded
+//    the same; its label medium, 20 high.
+// 8. A page's title and an item's title beside a list: 24 px on a line of 32.
+// 9. The reading: the names of its parts 13 px, 12 between the parts, a round dot before each point.
+// 10. The row that opens the original: 52 high, medium.
+// 11. What floats has two faint shadows, a near one and a far one.
+import { cameIn, FAKE, reset, signIn, wide } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -199,4 +211,127 @@ test("the pictures beside words: 16 px, 8 before the words, not read out, the wo
   // Read out, each is its words alone.
   await expect(page.getByRole("button", { name: "删除", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "聊聊这一条", exact: true })).toBeVisible();
+});
+
+// ---------------------------------------------------------------- the second step, its first part
+
+/** What a pseudo-element of the first `selector` is drawn with. */
+const drawn = (page: Page, selector: string, pseudo: string) =>
+  page.locator(selector).first().evaluate((el, p) => {
+    const c = getComputedStyle(el, p);
+    return { top: c.top, bottom: c.bottom, width: c.width, height: c.height, radius: c.borderTopLeftRadius, background: c.backgroundColor };
+  }, pseudo);
+
+test("a list card: the title 16 px medium, what it is about 14 px in the third grey, rounded 20, the gold line clear of the corners; as high as it was", async ({ page }) => {
+  await signIn(page);
+  // A row on its way in is measured a hair off (web#470): the rows are measured where they stand.
+  await cameIn(page);
+  const text = (selector: string) =>
+    page.locator(selector).first().evaluate((el) => {
+      const c = getComputedStyle(el);
+      return { size: c.fontSize, weight: c.fontWeight, line: c.lineHeight, colour: c.color };
+    });
+  expect(await text("a.tcard .tcard-title")).toEqual({ size: "16px", weight: "500", line: "24px", colour: "rgb(37, 35, 33)" });
+  // The same size on a phone and beside a list on a desktop, where it was 13.
+  expect(await text("a.tcard .tcard-about")).toEqual({ size: "14px", weight: "400", line: "20px", colour: "rgb(96, 91, 89)" });
+  const card = await look(page, "a.tcard");
+  expect(card.radius).toBe("20px");
+  near(card.height, 118, "a card of Today's height");
+  // From one card's top to the next one's: the card and the 8 between cards.
+  const step = await page.locator("li.today-row").evaluateAll((rows) => rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top);
+  near(step, 126, "from a card's top to the next card's");
+  // The gold line begins and ends where the corners do, so neither end is cut by them.
+  const gold = await drawn(page, "a.tcard[data-edge]", "::before");
+  expect({ top: gold.top, bottom: gold.bottom, width: gold.width }).toEqual({ top: "20px", bottom: "20px", width: "2px" });
+  // Under a card that is swiped (a touch screen): the layer has the card's corners.
+  if (!wide(page)) expect((await look(page, ".today-row .swipe")).radius).toBe("20px");
+});
+
+test("what a card is about is the third grey in the dark as well", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await signIn(page);
+  expect((await look(page, "a.tcard .tcard-about")).colour).toBe("rgb(189, 181, 175)");
+  // The title stays the main colour: the two lines are told apart by colour, not by size alone.
+  expect((await look(page, "a.tcard .tcard-title")).colour).toBe("rgb(246, 243, 240)");
+});
+
+test("a card's label is medium and 20 high: 2 above and below its line of 16, 8 at its sides, its words the size they were", async ({ page }) => {
+  await signIn(page);
+  await cameIn(page);
+  const labels = await page.locator("a.tcard .tlabel[data-tone]").evaluateAll((list) =>
+    list.map((el) => {
+      const c = getComputedStyle(el);
+      return { height: el.getBoundingClientRect().height, weight: c.fontWeight, above: c.paddingTop, below: c.paddingBottom, before: c.paddingLeft, after: c.paddingRight, size: c.fontSize };
+    }),
+  );
+  expect(labels.length).toBeGreaterThan(0);
+  for (const { height, ...l } of labels) {
+    expect(l).toEqual({ weight: "500", above: "2px", below: "2px", before: "8px", after: "8px", size: wide(page) ? "12px" : "13px" });
+    near(height, 20, "a label's height");
+  }
+});
+
+test("a page's title is 24 px on a line of 32, and so is an item's title beside a list", async ({ page }) => {
+  await signIn(page);
+  const title = page.locator(".page-head-today h1");
+  const t = await title.evaluate((el) => {
+    const c = getComputedStyle(el);
+    return { size: c.fontSize, weight: c.fontWeight, line: c.lineHeight, height: el.getBoundingClientRect().height };
+  });
+  expect({ size: t.size, weight: t.weight, line: t.line }).toEqual({ size: "24px", weight: "600", line: "32px" });
+  near(t.height, 32, "the title's one line");
+  await page.goto("/item/it_worth");
+  const item = await page.locator(".item-title").first().evaluate((el) => {
+    const c = getComputedStyle(el);
+    return { size: c.fontSize, weight: c.fontWeight, line: c.lineHeight };
+  });
+  // On a phone an item's title is the smaller one, as it was, on its own line height.
+  expect(item).toEqual(wide(page) ? { size: "24px", weight: "600", line: "32px" } : { size: "20px", weight: "600", line: "25px" });
+});
+
+test("the reading: the names of its parts 13 px, 12 between the parts, a round dot before each point", async ({ page }) => {
+  await signIn(page, "/item/it_worth");
+  await page.locator(".fields dt").first().waitFor();
+  const parts = await page.locator(".fields").first().evaluate((el) => {
+    const rows = [...el.children].map((row) => row.getBoundingClientRect());
+    return { names: [...el.querySelectorAll("dt")].map((dt) => getComputedStyle(dt).fontSize), colour: getComputedStyle(el.querySelector("dt")!).color, between: rows.slice(1).map((r, n) => r.top - rows[n].bottom) };
+  });
+  expect(parts.names.length).toBeGreaterThan(1);
+  expect(new Set(parts.names)).toEqual(new Set(["13px"]));
+  expect(parts.colour).toBe("rgb(96, 91, 89)");
+  for (const gap of parts.between) near(gap, 12, "from one part of the reading to the next");
+  const dot = await drawn(page, ".points li", "::before");
+  // As wide as it is high and round: a dot, where a dash 6 wide and 1.5 high was.
+  expect(dot).toMatchObject({ width: "4px", height: "4px", radius: "50%", background: "rgb(96, 91, 89)" });
+});
+
+test("the row that opens the original is 52 high and medium", async ({ page }) => {
+  await signIn(page, "/item/it_worth");
+  const original = page.locator("details.original").first();
+  await original.waitFor();
+  expect(await original.evaluate((el) => (el as HTMLDetailsElement).open)).toBe(false);
+  near(await original.evaluate((el) => el.getBoundingClientRect().height), 52, "the row that opens the original, shut");
+  expect((await look(page, "details.original > summary")).fontWeight).toBe("500");
+});
+
+test("what floats has two faint shadows, a near one and a far one: the row at the foot and the round button that saves", async ({ page }) => {
+  await signIn(page);
+  const TWO = "rgba(0, 0, 0, 0.06) 0px 2px 8px 0px, rgba(0, 0, 0, 0.08) 0px 12px 28px 0px";
+  for (const floats of ["nav.nav", ".dock-plus"]) expect(await page.locator(floats).first().evaluate((el) => getComputedStyle(el).boxShadow), floats).toBe(TWO);
+});
+
+// The secondary text is 14 px at every width since this step; a small button took its size from it and would have
+// gone from 13 to 14 on a desktop with it. A button's sizes belong to a later step: its words are as they were.
+test("a small button's words are the size they were: 13 px, 14 on a phone", async ({ page }) => {
+  await signIn(page);
+  const size = await page.evaluate(() => {
+    const probe = document.createElement("button");
+    probe.className = "btn quiet small";
+    probe.textContent = "x";
+    document.body.append(probe);
+    const s = getComputedStyle(probe).fontSize;
+    probe.remove();
+    return s;
+  });
+  expect(size).toBe(wide(page) ? "13px" : "14px");
 });
