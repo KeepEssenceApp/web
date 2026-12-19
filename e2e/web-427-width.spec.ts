@@ -99,6 +99,27 @@ for (const [width, aside] of [[1440, false], [1920, true]] as const) {
   });
 }
 
+for (const width of [1280, 1440, 1920] as const) {
+  test(`at ${width} wide the row at the foot of the daily digest ("Read, good night") is as wide as what is read, its ends at the reading's edges`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await signIn(page, "/digest");
+    const beside = panel(page).getByTestId("digest-beside");
+    await expect(beside.getByRole("button", { name: "读了，晚安" })).toBeVisible();
+    await cameIn(page);
+    const read = await rect(beside.locator('[data-part="summary"]'));
+    // What is read is as wide as the token says (the digest has no narrow column beside it), less a scroll bar's width.
+    expect(Math.abs(read.width - (readWidth(width) - (await bar(page))))).toBeLessThanOrEqual(SUB);
+    const foot = await rect(beside.getByTestId("panel-foot"));
+    expect(foot.width).toBeGreaterThan(read.width + 2 * 24 - SUB);
+    const row = await rect(beside.locator(".panel-row"));
+    expect(Math.abs(row.left - read.left)).toBeLessThanOrEqual(SUB);
+    expect(Math.abs(row.right - read.right)).toBeLessThanOrEqual(SUB);
+    // The button stands at the row's right end.
+    const button = await rect(beside.getByRole("button", { name: "读了，晚安" }));
+    expect(Math.abs(button.right - row.right)).toBeLessThanOrEqual(SUB);
+  });
+}
+
 test("in a reading of 800 the original's words are 44 letters wide at the most, and so is a note; at 1280 they are as wide as their frame", async ({ page }) => {
   const words = (l: Locator) =>
     l.first().evaluate((el) => {
