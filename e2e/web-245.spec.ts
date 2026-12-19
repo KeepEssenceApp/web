@@ -431,7 +431,7 @@ for (const lang of ["zh", "en"] as const) {
 for (const [width, height] of [[390, 844], [360, 800]] as const) {
   test.describe(`web#245 on a phone, gate 2 at ${width}×${height}`, () => {
   test.use({ viewport: { width, height } });
-  // web#281: the card is four blocks, 118 high where it was 106 (Cheney, 2026-12-12), under the page's head and above
+  // web#281: the card is four blocks, 126 high (web#427; 118 with web#281, where it was 106: Cheney, 2026-12-12), under the page's head and above
   // the two bars as they still are: at 360×800 three whole cards stand on the first screen, at 390×844 four. The head
   // (web#282) and the one floating bar (web#283) give the room back; the line they are held to is theirs (three whole
   // cards at 360×600).
