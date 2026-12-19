@@ -83,7 +83,7 @@
 
   /* Desktop, two columns: the list on the left, the reading column and the column beside it. */
   --ke-list-width: 420px;
-  --ke-read-width: 640px;
+  --ke-read-width: clamp(640px, calc((100vw - var(--ke-list-width)) * 0.75), 800px);  /* three quarters of the column beside the list: 640 at the least, 800 at the most */
   --ke-aside-width: 240px;
 
   /* Motion: how long a change takes and how it speeds up and slows down. Every transition and animation of a

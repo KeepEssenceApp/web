@@ -5,7 +5,7 @@
 // keys change the item without the list having been pressed, and do not fill the browser's history.
 // Chromium with a desktop's viewport and the fake core: no real screen was looked at. Synthetic data only.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { cameIn, FAKE, reset, signIn } from "./helpers";
+import { cameIn, FAKE, readWidth, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-items hook");
 
@@ -271,7 +271,7 @@ test.describe("web#285: two columns on a desktop", () => {
   }
 
   for (const [width, list, aside] of [[1100, 360, false], [1180, 420, false], [1440, 420, false], [1680, 420, true], [1920, 420, true], [2560, 480, true]] as const) {
-    test(`at ${width} wide the list's column is ${list}, the reading is never wider than 640 and stands in the middle of its column${aside ? ", with the narrow column beside it" : ""}; nothing is wider than the screen`, async ({ page, request }) => {
+    test(`at ${width} wide the list's column is ${list}, the reading is never wider than its width says (640 to 800, web#427) and stands in the middle of its column${aside ? ", with the narrow column beside it" : ""}; nothing is wider than the screen`, async ({ page, request }) => {
       await start(page, request, { size: { width, height: 900 } });
       await expect(current(page)).toHaveAttribute("data-item", "d_new");
       const col = (await page.getByTestId("split-list").boundingBox())!;
@@ -281,9 +281,9 @@ test.describe("web#285: two columns on a desktop", () => {
       const p = (await panel(page).boundingBox())!;
       expect(Math.round(p.x + p.width)).toBe(width);
       const read = (await panel(page).locator("section.read").boundingBox())!;
-      expect(read.width).toBeLessThanOrEqual(640);
-      // From 1280 the column has room for the whole 640 (less a scroll bar's width at most).
-      if (width >= 1440) expect(read.width).toBeGreaterThanOrEqual(624);
+      expect(read.width).toBeLessThanOrEqual(readWidth(width));
+      // From 1280 the column has room for the whole of it (less a scroll bar's width at most).
+      if (width >= 1440) expect(read.width).toBeGreaterThanOrEqual(readWidth(width) - 16);
       const side = page.getByTestId("item-aside");
       await expect(side).toHaveCount(aside ? 1 : 0);
       const group = aside ? { x: read.x, right: (await side.boundingBox())!.x + (await side.boundingBox())!.width } : { x: read.x, right: read.x + read.width };

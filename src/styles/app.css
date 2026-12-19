@@ -720,6 +720,11 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .swipe-top { position: relative; transition: transform var(--ke-dur-quick) var(--ke-ease-spring); touch-action: pan-y; }
 
 .item-title { font-size: var(--ke-size-subtitle); line-height: 1.25; overflow-wrap: anywhere; }
+/* Long words that have no column of names at their left (the original's words, a note, an answer in the
+   conversation) are 44 of their own letters wide at the most (web#427): in a frame of 800 a line would be 48 to 50
+   Chinese letters. The original's words stand 14 inside their box and its line at the left is 2: 30 more. */
+.prose { max-width: 44em; }
+.original-body { max-width: calc(44em + 30px); }
 .original-body { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ke-text-2); max-height: 420px; overflow: auto; padding: 12px 14px; border-left: 2px solid var(--ke-line); }
 .original-image { border-radius: var(--ke-radius); border: 1px solid var(--ke-line); }
 .confirm { display: flex; flex-direction: column; gap: 8px; }
@@ -1205,7 +1210,8 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
 /* ---------------------------------------------------------------- wide screens: a list, and beside it what is open
    From 1024 px (web#285): the list in a column of its own width (`--ke-list-width`: 420, 360 below
    1180, 480 past 1920) against the screen's left edge, then the column that shows what is open, which takes the rest. What is read
-   there is at most `--ke-read-width` (640) wide and stands in the middle of its column, however wide the screen is;
+   there is at most `--ke-read-width` wide (three quarters of the column, 640 at the least and 800 at the most:
+   640 up to 1273, 765 at 1440, 800 from 1487; web#427) and stands in the middle of its column, however wide the screen is;
    from 1680 an item has a narrow column beside its reading, and the two stand in the middle together. One line
    separates list and column; each scrolls on its own. The page as a whole has no widest width.
    Below 1024 px none of this applies: one column. From 761 an item of Today slides in over it from the right;
@@ -1232,11 +1238,11 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
      side, worked out from the screen (the column is the screen less the list), so that the foot of the
      column can reach both of its edges. */
   .split-panel { display: flex; flex-direction: column; }
-  .split-panel > .page, .split-said { --read-w: var(--ke-read-width); --read-pad: max(var(--ke-space-5), calc((100vw - var(--ke-list-width) - var(--read-w)) / 2)); }
+  .split-panel > .page, .split-said { --read-w: var(--ke-read-width); --foot-w: 640px; --read-pad: max(var(--ke-space-5), calc((100vw - var(--ke-list-width) - var(--read-w)) / 2)); }
   .split-panel > .page { width: 100%; max-width: none; padding: var(--ke-space-6) var(--read-pad); }
   /* The item fills the column's height, so that its foot stands at the bottom of the column; any other page ends with its content. */
   .split-panel > .page.beside { flex: 1 0 auto; padding-bottom: 0; }
-  .split-panel > .page[data-aside] { --read-w: calc(var(--ke-read-width) + var(--ke-space-6) + var(--ke-aside-width)); }
+  .split-panel > .page[data-aside] { --read-w: calc(var(--ke-read-width) + var(--ke-space-6) + var(--ke-aside-width)); --foot-w: calc(640px + var(--ke-space-6) + var(--ke-aside-width)); }
   .split-list:focus-visible, .split-panel:focus-visible { outline: none; }
   /* The list's column is narrow: a page's name stays on one line, and what stands beside it goes under it when both do not fit. */
   .split-list .page-title { flex-wrap: wrap; }
@@ -1329,7 +1335,12 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
 :is(.split-panel, .slide) .page.reading > article { flex: 1 0 auto; }
 :is(.split-panel, .slide) .item-head > p { order: -1; }
 :is(.split-panel, .slide) .item-title { font-size: var(--ke-size-title); line-height: var(--ke-lh-title); }
+/* The row of buttons is not made wider with the reading (web#427): the row, and the line over it that says how the
+   item was dealt with, are as wide as the reading was before it grew (`--foot-w`: 640, and the narrow column's
+   width more where there is one), about the same middle line as the reading. The foot's ground and line still
+   reach both edges of the column, and the sentence about what just happened is as wide as the reading. */
 .panel-foot { position: sticky; bottom: 0; z-index: 5; display: flex; flex-direction: column; gap: var(--ke-space-3); margin: auto calc(-1 * var(--read-pad)) 0; padding: var(--ke-space-3) var(--read-pad); border-top: 1px solid var(--ke-line); background: var(--ke-bg); }
+.panel-foot > :is(.panel-row, .item-state) { align-self: center; width: 100%; max-width: var(--foot-w, none); }
 .panel-foot:empty { display: none; }
 .panel-foot .item-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
 .panel-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ke-space-2); }
