@@ -36,18 +36,8 @@ jobs:
       # No job here goes through the lock: each starts `npx playwright test` itself, and `npm run e2e` with CI set
       # runs its command at once.
       - name: the lock of the runs in a browser, drilled
-        # TEMPORARY (web#514), reverted before the merge: the drill 20 times over, every one to its end.
-        timeout-minutes: 12
-        run: |
-          red=0
-          for i in $(seq 1 20); do
-            echo "::group::drill $i of 20"
-            if bash dev/e2e-lock-drill.sh; then r=passed; else r=RED; red=$((red + 1)); fi
-            echo "::endgroup::"
-            echo "drill $i of 20: $r"
-          done
-          echo "20 drills, $red red"
-          [ "$red" = 0 ]
+        timeout-minutes: 1
+        run: bash dev/e2e-lock-drill.sh
       # The whole suite in parts (web#508, dev/e2e-whole.mjs): the list of all cases as this checkout has it is cut
       # into parts, and the step is red when the parts are not that list (a case in no part or in two). No browser.
       - name: the parts of the whole suite are the list of cases
