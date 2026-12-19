@@ -1,0 +1,136 @@
+{
+ "emulated": "Playwright 1.65.1 Chromium, Galaxy S23 profile 360x780 DPR3 touch (not a real device)",
+ "site": "https://keepessence.app v1.68.0 d8fd26f",
+ "today": [
+  {
+   "scheme": "light",
+   "ver": "1.68.0 d8fd26f",
+   "rows": 9,
+   "boxes": [
+    {
+     "top": 164.9,
+     "bottom": 290.9,
+     "h": 126
+    },
+    {
+     "top": 302.9,
+     "bottom": 428.9,
+     "h": 126
+    },
+    {
+     "top": 440.9,
+     "bottom": 566.9,
+     "h": 126
+    },
+    {
+     "top": 578.9,
+     "bottom": 704.9,
+     "h": 126
+    },
+    {
+     "top": 716.9,
+     "bottom": 842.9,
+     "h": 126
+    },
+    {
+     "top": 854.9,
+     "bottom": 980.9,
+     "h": 126
+    },
+    {
+     "top": 992.9,
+     "bottom": 1118.9,
+     "h": 126
+    },
+    {
+     "top": 1130.9,
+     "bottom": 1256.9,
+     "h": 126
+    },
+    {
+     "top": 1268.9,
+     "bottom": 1394.9,
+     "h": 126
+    }
+   ],
+   "navTop": 712,
+   "savebarTop": null,
+   "foot": 712,
+   "wholeCards": 4,
+   "fourthBottom": 704.9,
+   "margin": 7.1
+  },
+  {
+   "scheme": "dark",
+   "ver": "1.68.0 d8fd26f",
+   "rows": 9,
+   "boxes": [
+    {
+     "top": 164.9,
+     "bottom": 290.9,
+     "h": 126
+    },
+    {
+     "top": 302.9,
+     "bottom": 428.9,
+     "h": 126
+    },
+    {
+     "top": 440.9,
+     "bottom": 566.9,
+     "h": 126
+    },
+    {
+     "top": 578.9,
+     "bottom": 704.9,
+     "h": 126
+    },
+    {
+     "top": 716.9,
+     "bottom": 842.9,
+     "h": 126
+    },
+    {
+     "top": 854.9,
+     "bottom": 980.9,
+     "h": 126
+    },
+    {
+     "top": 992.9,
+     "bottom": 1118.9,
+     "h": 126
+    },
+    {
+     "top": 1130.9,
+     "bottom": 1256.9,
+     "h": 126
+    },
+    {
+     "top": 1268.9,
+     "bottom": 1394.9,
+     "h": 126
+    }
+   ],
+   "navTop": 712,
+   "savebarTop": null,
+   "foot": 712,
+   "wholeCards": 4,
+   "fourthBottom": 704.9,
+   "margin": 7.1
+  }
+ ],
+ "item_page": [
+  {
+   "scheme": "light",
+   "path": "/item/itm_…",
+   "backH": 46.4,
+   "title": "文字 【测试数据】学英语：每天听十分钟播客，把听不懂的句子抄下来，周末再集中复习"
+  },
+  {
+   "scheme": "dark",
+   "path": "/item/itm_…",
+   "backH": 46.4,
+   "title": "文字 【测试数据】学英语：每天听十分钟播客，把听不懂的句子抄下来，周末再集中复习"
+  }
+ ]
+}
