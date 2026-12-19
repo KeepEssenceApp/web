@@ -9,7 +9,7 @@ import { LastSaveLine } from "../components/LastSaveLine";
 import { TodaySearchBox, TodaySearchButton, useTodaySearch } from "../components/TodaySearch";
 import { PageFoot, PageHead } from "../components/Shell";
 import { Start } from "./StartPage";
-import { Loading } from "../components/ui";
+import { Icon, Loading } from "../components/ui";
 import { listReadFor, pressedHere } from "../front";
 import { langStore, shared, t } from "../i18n";
 import { PHONE, WIDE, said, useFront, useLoad, useMedia, useWatch } from "../lib";
@@ -400,7 +400,7 @@ export function Today({ selected, open, slides = false }: { selected?: string; o
             <div class="tfold" data-testid="today-handled" hidden={sifting && doneShown === 0}>
               <button class="tfold-line" type="button" aria-expanded={sifting || doneOpen} aria-controls="today-handled-list" onClick={sifting ? undefined : toggleDone}>
                 <HandledCount n={doneShown} />
-                <span class="tfold-go" aria-hidden="true">›</span>
+                <Icon name="down" />
               </button>
               <ul class="tfold-list" id="today-handled-list" ref={doneBox} hidden={!(sifting || doneOpen)} onClick={pressCard}>
                 <HandledRows list={done} now={now} selected={selected} />

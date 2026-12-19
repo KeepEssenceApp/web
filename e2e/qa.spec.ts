@@ -175,7 +175,7 @@ test("QA #10: handled analyses stay listed on Today, each saying how it was hand
   await expect(handledRows(page)).toHaveCount(3);
   // Still seven on the page: four cards, and three under "handled", each part in the order of saving.
   await expect(listHead(page)).toHaveText("新的在前 · 还有 4 条");
-  await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 3 条›");
+  await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 3 条");
   expect(await order(page)).toEqual(handledLast(SEED, "it_queued", "it_know", "it_skip"));
 
   const line = row(page, "it_know");

@@ -10,7 +10,7 @@ import { createStore, useStore } from "../store";
 import { isHandledMark, isStandInTitle, labelOf, markOf, secondOf, titleAddressOf, untitledKey, whenOf, whereOf, type Mark, type PendingChange } from "../today-list";
 import type { Analysis, Item, Signal } from "../types";
 import { opens } from "./Split";
-import { VerdictMark, WaitMark } from "./ui";
+import { Icon, VerdictMark, WaitMark } from "./ui";
 import { useLeaving } from "../leave";
 
 /** What an action changes on an item, as the lists and the item page see it. */
@@ -209,17 +209,20 @@ export function Actions({ itemId, act, onSheet, was, lead }: { itemId: string; a
     <div class="actions">
       {lead}
       {was?.signal !== "not_interested" && (
-        <button class="btn quiet small" type="button" data-act="not_interested" onClick={() => act.notInterested(itemId, was)}>
+        <button class="btn quiet" type="button" data-act="not_interested" onClick={() => act.notInterested(itemId, was)}>
+          <Icon name="no" />
           {t("action.not_interested")}
         </button>
       )}
       {was?.signal !== "seen" && (
-        <button class="btn quiet small" type="button" data-act="seen" onClick={() => act.seen(itemId, was)}>
+        <button class="btn quiet" type="button" data-act="seen" onClick={() => act.seen(itemId, was)}>
+          <Icon name="tick" />
           {t("action.seen")}
         </button>
       )}
       {!was?.in_queue && (
-        <button class="btn small" type="button" data-act="deep_dive" onClick={onSheet}>
+        <button class="btn" type="button" data-act="deep_dive" onClick={onSheet}>
+          <Icon name="dig" />
           {t("action.deep_dive")}
         </button>
       )}

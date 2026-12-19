@@ -301,6 +301,11 @@ jobs:
       # the page in the page's colours, and what the page brings into view comes to rest above the actions at the foot.
       - name: The item's page on a phone, four things
         run: npx playwright test e2e/web-479.spec.ts
+      # What is pressed (web#427, e2e/web-427-controls.spec.ts): a button is 36 high on a desktop and 44 on a phone, a
+      # small one 32; the faint fill is 12 % on the dark ground; the three actions have their pictures; the line
+      # "Handled" has an arrow down; a box that is typed into has the card's line.
+      - name: What is pressed, its sizes and pictures
+        run: npx playwright test e2e/web-427-controls.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

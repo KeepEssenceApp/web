@@ -80,36 +80,52 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 .row.spread { justify-content: space-between; }
 
 /* ---------------------------------------------------------------- things you can press */
+/* How high a button is (web#427): 36 on a desktop and 32 for a small one; where a finger presses, or on a phone,
+   every button is as high as the token says (44), as it was. Its words are 14 px, medium, 16 from its two ends. */
+:root { --btn-h: 36px; --btn-h-small: 32px; }
+@media (pointer: coarse), (max-width: 640px) { :root { --btn-h: var(--ke-control-height); --btn-h-small: var(--ke-control-height); } }
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: var(--ke-control-height);
-  padding: 9px 20px;
+  min-height: var(--btn-h);
+  padding: 7px 16px;
   border: 1px solid var(--ke-solid);
   border-radius: var(--ke-radius-control);
   background: var(--ke-solid);
   color: var(--ke-on-solid);
-  font: 600 var(--ke-size-body)/1.2 var(--ke-font);
+  font: 500 var(--ke-size-secondary)/1.2 var(--ke-font);
   cursor: pointer;
   white-space: nowrap;
 }
 /* A button that is not the main one (web#427): the faint fill and no line. The fill is see-through, so the button is
    one step darker than whatever it lies on, a card, the paper or a grey block alike. Under the pointer it has the
    fill twice. */
+/* On the dark ground the fill is the ink at 12 % and not the token's 8 (web#427): at 8 a phone did not show the
+   button as one. Written here and not in the token's file for now: the shared file follows once a real phone's
+   pictures say 12 is enough. The ink is the dark ground's main text colour, which is what the token mixes too. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ke-fill: color-mix(in srgb, var(--ke-text) 12%, transparent); } }
+:root[data-theme="dark"] { --ke-fill: color-mix(in srgb, var(--ke-text) 12%, transparent); }
 .btn.quiet { background: var(--ke-fill); color: var(--ke-text); border-color: transparent; }
 .btn.quiet:hover:not(:disabled) { background-image: linear-gradient(var(--ke-fill), var(--ke-fill)); }
 /* The picture before a button's words: 16 px, 8 from the words (the button's own gap is 6), in the words' colour,
    and not read out. */
 .icon { flex: none; display: block; }
 .btn > .icon { margin-inline-end: 2px; }
-/* Its words are the size they were, 13 px and 14 on a phone (web#427): the secondary text is 14 at every width now,
-   and a button's sizes are the business of a later step, not of that one. */
-.btn.small { min-height: 36px; padding: 6px 16px; font-size: 13px; }
-@media (max-width: 640px) { .btn.small { font-size: 14px; } }
-/* Where a finger presses, every control is as high as the token says. */
-@media (pointer: coarse) { .btn.small { min-height: var(--ke-control-height); } }
+/* The three actions of an item have their pictures only where the row holds them on one line with them (web#427;
+   measured, the numbers are on the ticket):
+   - not on a phone: 360 wide, the three with their pictures need 334 px and have 328, and "Deep dive" went to a
+     row of its own; a phone has none at any width, so that one kind of screen is one way;
+   - not in the item slid in over Today (761 to 1023): its row is two lines as it is, and was three with them.
+   Beside a list (from 1024) they fit in Chinese at every width, and in English because the way to the conversation
+   keeps its short word up to 1679 (`TIGHT` in desk.ts). */
+@media (max-width: 640px) { .actions > .btn > .icon { display: none; } }
+.slide .actions > .btn > .icon { display: none; }
+/* A small one (web#427): 13 px, 12 from its two ends. On a phone it is what every button is there: the table that
+   says these numbers says a desktop's. */
+.btn.small { min-height: var(--btn-h-small); padding: 5px 12px; font-size: 13px; }
+@media (max-width: 640px) { .btn.small { padding: 7px 16px; font-size: var(--ke-size-secondary); } }
 .btn.danger { background: var(--ke-danger); border-color: var(--ke-danger); color: var(--ke-on-solid); }
 /* The way to something that loses data ("Delete", before it is confirmed): the faint red and its words, no line.
    The step that does it is the red button above. */
@@ -119,7 +135,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 input[type="text"], input[type="email"], textarea, select {
   width: 100%;
   padding: 10px 14px;
-  border: 1px solid var(--ke-line);
+  border: 1px solid var(--ke-card-line);
   border-radius: var(--ke-radius);
   background: var(--ke-card);
   color: var(--ke-text);
@@ -131,7 +147,7 @@ textarea { resize: vertical; line-height: 1.6; display: block; }
    from a style sheet; Chromium takes them, which is why no case here ever saw it. 40 px high, 44 where a finger
    presses it or on a phone; the card's ground and line; one arrow down at the right, drawn by `Select` beside it.
    The list that opens is the system's. */
-select { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 40px; min-height: 40px; padding: 0 36px 0 14px; border-color: var(--ke-card-line); line-height: var(--ke-lh-body); text-overflow: ellipsis; cursor: pointer; }
+select { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 40px; min-height: 40px; padding: 0 36px 0 14px; line-height: var(--ke-lh-body); text-overflow: ellipsis; cursor: pointer; }
 select:disabled { cursor: default; }
 .select { position: relative; display: inline-block; max-width: 100%; vertical-align: middle; }
 .select > .icon { position: absolute; right: 12px; top: 50%; margin-top: -8px; color: var(--ke-text-3); pointer-events: none; }
@@ -479,7 +495,7 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .today-search-open[aria-expanded="true"] { background: var(--ke-quiet); color: var(--ke-text); }
 .today-search { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; margin: -6px 0; padding: 6px 0; background: var(--ke-bg); }
 .today-search[hidden] { display: none; }
-.today-search input { flex: 1 1 0; min-width: 0; height: 44px; padding: 0 44px 0 14px; border: 1px solid var(--ke-line); border-radius: var(--ke-radius-control); background: var(--ke-card); color: var(--ke-text); font: inherit; font-size: 16px; appearance: none; -webkit-appearance: none; }
+.today-search input { flex: 1 1 0; min-width: 0; height: 44px; padding: 0 44px 0 14px; border: 1px solid var(--ke-card-line); border-radius: var(--ke-radius-control); background: var(--ke-card); color: var(--ke-text); font: inherit; font-size: 16px; appearance: none; -webkit-appearance: none; }
 .today-search input:focus-visible { outline: 2px solid var(--ke-text); outline-offset: -1px; }
 .today-search input::-webkit-search-cancel-button, .today-search input::-webkit-search-decoration { -webkit-appearance: none; display: none; }
 .today-search-clear { position: absolute; right: 2px; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ke-text-2); cursor: pointer; }
@@ -607,8 +623,8 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .tfold { margin-top: var(--ke-space-4); }
 .tfold-line { display: flex; align-items: center; gap: var(--ke-space-2); width: 100%; min-height: var(--ke-control-height); padding: 0 var(--ke-space-1); border: 0; background: none; color: var(--ke-text-2); font: 600 var(--ke-size-secondary)/var(--ke-lh-secondary) var(--ke-font); text-align: start; cursor: pointer; }
 .tfold-line:focus-visible { outline: 2px solid var(--ke-text); outline-offset: 2px; border-radius: var(--ke-radius-tag); }
-.tfold-go { font-size: var(--ke-size-item); line-height: 1; }
-.tfold-line[aria-expanded="true"] .tfold-go { rotate: 90deg; }
+/* The line opens where it stands (web#427): its arrow points down, and up once it is open. */
+.tfold-line[aria-expanded="true"] > .icon { rotate: 180deg; }
 .tfold-list { border-top: 1px solid var(--ke-line); }
 .tfold-list[data-none] { display: none; }
 .tdone-row { margin-bottom: 0; }
@@ -786,6 +802,9 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .prose hr { border: 0; border-top: 1px solid var(--ke-line); width: 100%; margin: 0; }
 .sources { display: flex; flex-direction: column; gap: 4px; font-size: var(--ke-size-secondary); }
 .report section { display: flex; flex-direction: column; }
+/* What a deep read read and what else it found are long words, as a note's are: 44 of their own letters at the most
+   (web#427). The headings over them, the questions and the page keep the reading's width. */
+.report section > .pre { max-width: 44em; }
 
 /* ---------------------------------------------------------------- calendar: one dot a day, seven to a row */
 .cal { display: grid; grid-template-columns: repeat(7, var(--cell)); gap: var(--gap); }
@@ -900,7 +919,7 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
 .sheet-acts .item-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
 /* The three actions in a card and at the foot of an item's page: one row, "Deep dive" at its right end; where the row
    cannot hold the three, "Deep dive" has the line under it to itself, the whole width (web#284, web#272). */
-.sheet-foot .actions > .btn { flex: 1 1 0; min-width: max-content; min-height: var(--ke-control-height); }
+.sheet-foot .actions > .btn { flex: 1 1 0; min-width: max-content; }
 .sheet-more { display: flex; align-items: center; justify-content: center; min-height: var(--ke-control-height); font-weight: 600; text-align: center; }
 /* The item's card: its analysis, each part under a small name. A key point is three lines at most. */
 .isheet-part { display: flex; flex-direction: column; gap: var(--ke-space-1); }
@@ -950,7 +969,7 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
 /* web#283: what is pressed in a notice when there is more than one thing (Undo, Write something; Try again): words
    alone, as high as anything that is pressed, in the main colour also when the notice is red. */
 .said-acts { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 8px; margin-left: auto; }
-.said-act { min-height: var(--ke-control-height); padding: 0 8px; border: 0; border-radius: var(--ke-radius-control); background: none; color: var(--ke-text); font: 600 var(--ke-size-body)/var(--ke-lh-body) var(--ke-font); white-space: nowrap; cursor: pointer; }
+.said-act { min-height: var(--ke-control-height); padding: 0 8px; border: 0; border-radius: var(--ke-radius-control); background: none; color: var(--ke-text); font: 500 var(--ke-size-body)/var(--ke-lh-body) var(--ke-font); white-space: nowrap; cursor: pointer; }
 .said-act:disabled { opacity: 0.45; cursor: default; }
 /* Something is awaited (the system's own "Paste" on an iPhone): a mark that turns, before the words. */
 .said-turn { align-self: flex-start; margin-top: 4px; color: var(--ke-text-3); }
@@ -1095,7 +1114,7 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
   .toplayer .sheet-handle { display: block; margin-top: -4px; }
   .toplayer .sheet-head { min-height: var(--ke-control-height); }
   /* "Close" at the head of the layer is words alone, as high as anything that is pressed. */
-  .toplayer .sheet-head .btn { min-height: var(--ke-control-height); padding-inline: 8px; margin-right: -8px; border-color: transparent; background: none; color: var(--ke-text); font-weight: 600; }
+  .toplayer .sheet-head .btn { min-height: var(--ke-control-height); padding-inline: 8px; margin-right: -8px; border-color: transparent; background: none; color: var(--ke-text); }
   /* The box stands in the layer itself, with no grey group around it. */
   .toplayer .compose-box { padding: 0; background: none; }
   /* The layer opens under the finger that holds the "+" (web#335), and the phone's own long press comes a tenth of a
@@ -1239,11 +1258,11 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
      side, worked out from the screen (the column is the screen less the list), so that the foot of the
      column can reach both of its edges. */
   .split-panel { display: flex; flex-direction: column; }
-  .split-panel > .page, .split-said { --read-w: var(--ke-read-width); --foot-w: 640px; --read-pad: max(var(--ke-space-5), calc((100vw - var(--ke-list-width) - var(--read-w)) / 2)); }
+  .split-panel > .page, .split-said { --read-w: var(--ke-read-width); --read-pad: max(var(--ke-space-5), calc((100vw - var(--ke-list-width) - var(--read-w)) / 2)); }
   .split-panel > .page { width: 100%; max-width: none; padding: var(--ke-space-6) var(--read-pad); }
   /* The item fills the column's height, so that its foot stands at the bottom of the column; any other page ends with its content. */
   .split-panel > .page.beside { flex: 1 0 auto; padding-bottom: 0; }
-  .split-panel > .page[data-aside] { --read-w: calc(var(--ke-read-width) + var(--ke-space-6) + var(--ke-aside-width)); --foot-w: calc(640px + var(--ke-space-6) + var(--ke-aside-width)); }
+  .split-panel > .page[data-aside] { --read-w: calc(var(--ke-read-width) + var(--ke-space-6) + var(--ke-aside-width)); }
   .split-list:focus-visible, .split-panel:focus-visible { outline: none; }
   /* The list's column is narrow: a page's name stays on one line, and what stands beside it goes under it when both do not fit. */
   .split-list .page-title { flex-wrap: wrap; }
@@ -1301,7 +1320,7 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
     .split-list > .digest-desk > .drows { flex: none; overflow: visible; }
   }
   /* What stands at the right of a column's foot when it is words and not a button. */
-  .panel-row .actions > .state { min-height: var(--ke-control-height); }
+  .panel-row .actions > .state { min-height: var(--btn-h); }
 
   /* What can be pressed is at least 28 px high on a desktop (web#285, measured by e2e/web-285-gates.spec.ts): the
      links and small buttons that stand on a line of their own, in the two columns. Where a line must not grow (the
@@ -1336,19 +1355,16 @@ button.waits-in-words[aria-busy="true"]::after { content: none; }
 :is(.split-panel, .slide) .page.reading > article { flex: 1 0 auto; }
 :is(.split-panel, .slide) .item-head > p { order: -1; }
 :is(.split-panel, .slide) .item-title { font-size: var(--ke-size-title); line-height: var(--ke-lh-title); }
-/* The row of buttons is not made wider with the reading (web#427): the row, and the line over it that says how the
-   item was dealt with, are as wide as the reading was before it grew (`--foot-w`: 640, and the narrow column's
-   width more where there is one), about the same middle line as the reading. The foot's ground and line still
-   reach both edges of the column, and the sentence about what just happened is as wide as the reading. */
+/* The row of buttons, and the line over it that says how the item was dealt with, are as wide as the reading
+   (and the narrow column with it, where there is one), their two ends at the reading's edges: the foot's padding is
+   the reading's own (`--read-pad`). The foot's ground and line reach both edges of the column (web#427). */
 .panel-foot { position: sticky; bottom: 0; z-index: 5; display: flex; flex-direction: column; gap: var(--ke-space-3); margin: auto calc(-1 * var(--read-pad)) 0; padding: var(--ke-space-3) var(--read-pad); border-top: 1px solid var(--ke-line); background: var(--ke-bg); }
-.panel-foot > :is(.panel-row, .item-state) { align-self: center; width: 100%; max-width: var(--foot-w, none); }
 .panel-foot:empty { display: none; }
 .panel-foot .item-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
 .panel-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ke-space-2); }
 .panel-row:empty { display: none; }
-.panel-row .btn { min-height: var(--ke-control-height); }
 /* The two ways out at the left are words alone; the three actions keep the right end of the row. */
-.panel-row .btn.plain { border-color: transparent; background: none; padding-inline: var(--ke-space-2); font-weight: 600; }
+.panel-row .btn.plain { border-color: transparent; background: none; padding-inline: var(--ke-space-2); }
 .panel-row .btn.plain:hover { background-image: none; text-decoration: underline; text-underline-offset: 3px; }
 .panel-row .actions { margin-left: auto; flex-wrap: nowrap; }
 

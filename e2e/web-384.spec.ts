@@ -514,7 +514,7 @@ test("a card that was dealt with is off the list at once and the list is laid ou
   expect(copy).toEqual({ position: "absolute", height: 126, changes: "all 0s", inert: true });
   const curve = await token(page, "--ke-ease-in-out");
   await expect.poll(() => under.evaluate((r) => `${getComputedStyle(r).animationName} ${getComputedStyle(r).animationDuration} ${getComputedStyle(r).animationTimingFunction} ${r.style.getPropertyValue("--gone")}`)).toBe(`ke-move-up 0.26s ${curve} ${before.room}px`);
-  await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 1 条›");
+  await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 1 条");
   // The line is new on the page with its first number: that one does not hop.
   expect(await page.locator(".tfold-n").evaluate((el) => `${el.textContent} ${el.hasAttribute("data-hop")} ${getComputedStyle(el).animationName}`)).toBe("1 false none");
   await expect.poll(() => going(page)).toEqual([]);
@@ -533,7 +533,7 @@ test("a card that was dealt with is off the list at once and the list is laid ou
   await rows(page).nth(1).locator("a").click();
   await page.locator('[data-act="seen"]:visible').click();
   await page.locator('[data-testid="said"]:visible').tap({ position: { x: 20, y: 10 } });
-  await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 2 条›");
+  await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 2 条");
   expect(await page.locator(".tfold-n").evaluate((el) => `${el.textContent} ${el.hasAttribute("data-hop")} ${getComputedStyle(el).animationName}`)).toBe("2 true ke-hop");
 });
 
@@ -779,7 +779,7 @@ test("with less motion asked for: a card that was dealt with is simply gone and 
   });
   await page.locator('[data-testid="said"]:visible').tap({ position: { x: 20, y: 10 } });
   await expect(rows(page)).toHaveCount(9);
-  await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 1 条›");
+  await expect(page.getByTestId("today-handled").locator("button")).toHaveText("已处理 · 1 条");
   await expect.poll(() => going(page)).toEqual([]);
   expect(await copies(page)).toEqual([{ how: "layer", moves: ["ke-fade-out 0.12s linear"] }]);
   expect(await page.evaluate(() => (window as unknown as { moved384: number }).moved384)).toBe(0);

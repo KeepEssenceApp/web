@@ -581,17 +581,17 @@ export function ItemPage({ id, back = "/", panel = false, slide = false, nav, ab
             {it.analysis && stateLine}
             <div class="panel-row" role="group" aria-label={t("item.state")}>
               {it.url ? (
-                <a class="btn quiet small plain" href={it.url} target="_blank" rel="noopener noreferrer" data-testid="open-page">
+                <a class="btn quiet plain" href={it.url} target="_blank" rel="noopener noreferrer" data-testid="open-page">
                   <Icon name="out" />
                   {t("action.open_page")}
                 </a>
               ) : (
-                <button class="btn quiet small plain" type="button" data-testid="read-original" onClick={showOriginal}>
+                <button class="btn quiet plain" type="button" data-testid="read-original" onClick={showOriginal}>
                   {t("action.read_original")}
                 </button>
               )}
               {it.can_chat === true && (
-                <a class="btn quiet small plain panel-chat" href={`/item/${encodeURIComponent(id)}/chat`} data-testid="chat-open">
+                <a class="btn quiet plain panel-chat" href={`/item/${encodeURIComponent(id)}/chat`} data-testid="chat-open">
                   <Icon name="chat" />
                   {t(tight ? `${entryWord(chatted.data)}_short` : entryWord(chatted.data))}
                 </a>

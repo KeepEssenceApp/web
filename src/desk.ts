@@ -123,5 +123,9 @@ export const todayNav: DeskNav = {
 
 /** From this width the reading column has a narrow column beside it (where from, when, how long, verdict, key fact). */
 export const ASIDE = "(min-width: 1680px)";
-/** Below this width the English row of buttons has no room for "Chat about this item": it says "Chat". */
-export const TIGHT = "(max-width: 1179px)";
+/**
+ * Below 1680 the English row of buttons has no room for "Chat about this item": it says "Chat". Up to 1179 that was
+ * so before; from 1180 to 1679 the row is 640 wide and the three actions have their pictures (web#427), which with
+ * the long words need 677 px. From 1680 the row is 912 wide and has the long words.
+ */
+export const TIGHT = "(max-width: 1679px)";
