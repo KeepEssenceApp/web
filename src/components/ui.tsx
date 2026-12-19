@@ -327,7 +327,7 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
   const place = s.place && s.text.startsWith(s.place.label, s.place.at) ? s.place : null;
   return (
     <div
-      class={`said${s.bad ? " bad" : ""}${s.shake ? " shakes" : ""}${s.whole ? " whole" : ""}${s.waiting ? " waiting" : ""}${s.actions?.length ? " acts" : ""}`}
+      class={`said${s.bad ? " bad" : ""}${s.whole ? " whole" : ""}${s.waiting ? " waiting" : ""}${s.actions?.length ? " acts" : ""}`}
       data-at={at}
       data-testid="said"
       ref={boxRef}

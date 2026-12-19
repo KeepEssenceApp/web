@@ -585,6 +585,14 @@ on("POST", "/v1/keys", "manage", (c) => {
   // The text of the key is in the answer only when the core keeps no copy of it: this once.
   return [201, { ...keyOut(k), ...(S.switches.key_copy ? {} : { key: text }) }, undefined, { "Cache-Control": "no-store" }];
 });
+// Revoked: nothing that opens anything stays; an analyzer key's assistant goes with it, and a device connected
+// earlier is revoked as a device is. Revoking a revoked key changes nothing.
+on("DELETE", "/v1/keys/:id", "manage", (c) => {
+  const k = S.keys.find((x) => x.id === c.p.id);
+  if (!k) { if (!deviceKeys().some((d) => d.id === c.p.id)) fail(404, "not_found"); S.devices.delete(c.p.id); return [204]; }
+  if (!k.revoked_at) { k.revoked_at = ago(0); k.text = null; S.assistants = S.assistants.filter((a) => a.key_id !== k.id); S.keysRevoked = (S.keysRevoked ?? 0) + 1; }
+  return [204];
+});
 on("POST", "/v1/keys/:id/copy", "manage", (c) => {
   const k = S.keys.find((x) => x.id === c.p.id);
   if (!k) { if (deviceKeys().some((d) => d.id === c.p.id)) fail(409, "conflict"); fail(404, "not_found"); }
@@ -1487,7 +1495,7 @@ on("GET", "/__test/state", null, () => [200, {
   deleted_account: DELETED, digest_list_requests: S.digestListRequests, item_list_requests: S.itemListRequests, item_list_drifts: S.todayDrift?.done ?? 0,
   // spec#44: how many times a copied text was sent (never the text), and how many fingerprints are remembered.
   // Fixed keys: how many times a key's text was handed out by `copyKey` (never the text), and how many keys there are.
-  key_copies: S.keyCopies ?? 0, keys: S.keys.length,
+  key_copies: S.keyCopies ?? 0, keys: S.keys.length, keys_working: S.keys.filter((k) => !k.revoked_at).length, keys_revoked: S.keysRevoked ?? 0,
   clip_texts_received: S.clipTexts, clip_keys_remembered: S.clipSeen.size,
   thread_requests: S.threadRequests, thread_turns: Object.fromEntries([...S.threads].map(([id, ts]) => [id, ts.length])),
 }]);

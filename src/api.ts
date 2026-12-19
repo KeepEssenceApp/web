@@ -268,6 +268,7 @@ export const api = {
   keys: () => json<T.KeyList>("/v1/keys"),
   createKey: (body: { kind: T.KeyKind; name: string }) => json<T.KeyMade>("/v1/keys", { method: "POST", body }),
   copyKey: (id: string) => json<{ key: string }>(`/v1/keys/${e(id)}/copy`, { method: "POST" }),
+  revokeKey: (id: string) => json<void>(`/v1/keys/${e(id)}`, { method: "DELETE" }),
   assistants: () => json<{ assistants: T.Assistant[]; connect_url: string }>("/v1/assistants"),
   updateAssistant: (id: string, body: { name?: string; steps?: T.Step[] }) =>
     json<T.Assistant>(`/v1/assistants/${e(id)}`, { method: "PATCH", body }),

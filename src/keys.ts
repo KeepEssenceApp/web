@@ -32,8 +32,8 @@ export function noteOf(kind: NoteKind, lang: Lang, origin: string): string {
   return mine === NOTE_ADDRESS ? KEY_NOTES[kind][lang] : KEY_NOTES[kind][lang].replace(NOTE_ADDRESS, mine);
 }
 
-/** What was done last, of the things the line "Last used: …" has words for. Reading and working have none without a count. */
-export const LAST_DID = ["save", "edit", "delete", "mark", "clear_thread", "attach"] as const;
+/** What was done last, of the things the line "Last used: …" has words for. Copying the key is not one: the user did that, here. */
+export const LAST_DID = ["read", "analyze", "save", "edit", "delete", "mark", "clear_thread", "attach"] as const;
 export type LastDid = (typeof LAST_DID)[number];
 
 /**

@@ -385,11 +385,6 @@ export interface Said {
    */
   place?: { label: string; at: number; show: () => void };
   bad?: boolean;
-  /**
-   * Something went wrong, said without red (web#434, "Settings › Devices"): the notice shakes its head once it has
-   * come down, as a `bad` one does, and its words and frame are every notice's.
-   */
-  shake?: boolean;
   /** In the column beside a list the sentence is said whole, on as many lines as it needs, and is not cut to one. */
   whole?: boolean;
   /** It goes at a click on it on every screen, not only on a phone: for one that stays until the user takes it away. */

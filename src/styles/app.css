@@ -1677,9 +1677,6 @@ html { scroll-padding-bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bot
 .key-hint { font-size: 13px; line-height: var(--ke-lh-secondary); color: var(--ke-text-3); }
 .key-hint.same { color: var(--ke-st-worth); }
 .key-sheet-words { font-size: var(--ke-size-secondary); line-height: 22px; color: var(--ke-text-2); }
-/* Something went wrong, said without red (web#434): the notice shakes its head as a red one does, and that is all. */
-.said.shakes { animation: ke-drop-under var(--ke-dur-base) var(--ke-ease-out), ke-shake var(--ke-dur-base) var(--ke-ease-in-out) var(--ke-dur-base); }
-.said.shakes[data-at="panel"] { animation: ke-fade var(--ke-dur-quick) linear, ke-shake var(--ke-dur-base) var(--ke-ease-in-out) var(--ke-dur-quick); }
 /* Said whole beside a list: on as many lines as the sentence needs. */
 .said.whole[data-at="panel"] > span { overflow: visible; text-overflow: clip; white-space: normal; }
 .said.whole[data-at="panel"] > .said-acts { flex: none; }
@@ -1693,6 +1690,5 @@ html { scroll-padding-bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bot
   .key-acts.main > .btn, .key-acts.ends > .btn { flex: 1 1 0; padding-inline: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .said.shakes, .said.shakes[data-at="panel"] { animation: ke-fade var(--ke-dur-reduced) linear; }
   .sheet.shakes { animation: none; }
 }

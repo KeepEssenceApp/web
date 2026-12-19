@@ -74,12 +74,12 @@ describe("the keys of the block", () => {
     const at = "2026-12-17T06:02:00Z";
     expect(lastUseOf(key("a"))).toBeNull();
     expect(lastUseOf(key("a", { last_used_at: at, last_used_by: "Claude Code", last_action: "edit" }))).toEqual({ by: "Claude Code", did: "edit", at });
-    // Reading and working have no words without a count; an action added later has none yet.
-    for (const action of ["read", "analyze", "something_new"]) expect(lastUseOf(key("a", { last_used_at: at, last_used_by: "Cursor", last_action: action }))).toEqual({ by: "Cursor", did: null, at });
+    // An action added later has no words yet.
+    for (const action of ["copy", "something_new"]) expect(lastUseOf(key("a", { last_used_at: at, last_used_by: "Cursor", last_action: action }))).toEqual({ by: "Cursor", did: null, at });
     // A copy of the key is not a use: the core never gives it as the last action, and the page would not say it.
     expect(lastUseOf(key("a", { last_used_at: at, last_action: "copy" }))?.did).toBeNull();
     expect(lastUseOf(key("a", { last_used_at: at, last_used_by: "  ", last_action: null }))).toEqual({ by: null, did: null, at });
-    for (const action of ["save", "edit", "delete", "mark", "clear_thread", "attach"]) expect(lastUseOf(key("a", { last_used_at: at, last_action: action }))?.did).toBe(action);
+    for (const action of ["read", "analyze", "save", "edit", "delete", "mark", "clear_thread", "attach"]) expect(lastUseOf(key("a", { last_used_at: at, last_action: action }))?.did).toBe(action);
   });
 
   it("tells a name a working key already has, trimmed, and never an empty one or a revoked key's", () => {

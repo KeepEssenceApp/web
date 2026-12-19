@@ -4,8 +4,12 @@
 // and the key. The text of a key is never on the screen and there is no "show": it goes from the core's answer to the
 // clipboard (src/key-copy.ts) and is kept nowhere. What stands in its place is what the core gives as `masked`.
 //
-// What is said after an action is the app's one notice (`notice`); what goes wrong is said there too, shaking and not
-// red, and stays until it is dealt with. While a card is open, what goes wrong in it is said in the card.
+// What is said after an action is the app's one notice (`notice`); what goes wrong is said there too, as the app says
+// what goes wrong everywhere, and stays until it is dealt with. While a card is open, what goes wrong in it is said in
+// the card.
+//
+// Where the deployment keeps no copy of a key (`key_copy` off) a key is copied once, as it is made. One that could not
+// be copied then can never be had by anyone, so it is revoked for the user at once.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError } from "../api";
 import { lang, t } from "../i18n";
@@ -63,8 +67,11 @@ const nameForNew = (name: string) => [...name.trim()].slice(0, KEY_NAME_MAX).joi
  */
 const refusal = (err: unknown) => (err instanceof ApiError && (err.status === 409 || err.status === 429) ? errText(err) : null);
 
-/** What came of making a key: the key, and for a deployment that keeps no copy, whether its text reached the clipboard. */
-interface Made { key: Key; copied: "copied" | "refused" | null }
+/**
+ * What came of making a key: the key, and for a deployment that keeps no copy, whether its text reached the clipboard.
+ * `revoked`: it did not, and whether the key, of no use to anyone, could be revoked for the user.
+ */
+interface Made { key: Key; copied: "copied" | "refused" | null; revoked?: boolean }
 
 /**
  * Makes a key. Where the core keeps no copy (`key_copy` off) the answer holds the text this once: it goes to the
@@ -93,7 +100,13 @@ async function makeKey(kind: KeyKind, name: string, keepsCopy: boolean): Promise
     return answer.key;
   });
   if (!made) throw failed ?? new Error("not made");
-  return { key: made, copied: !hadText ? null : copied === "copied" ? "copied" : "refused" };
+  if (!hadText || copied === "copied") return { key: made, copied: hadText ? "copied" : null };
+  const id = (made as Key).id;
+  const revoked = await api.revokeKey(id).then(
+    () => true,
+    () => false,
+  );
+  return { key: made, copied: "refused", revoked };
 }
 
 function NewKey({ keys, switches, onMade, onClose }: { keys: Key[]; switches: KeySwitches; onMade: (made: Made) => void; onClose: () => void }) {
@@ -162,6 +175,12 @@ function NewKey({ keys, switches, onMade, onClose }: { keys: Key[]; switches: Ke
           <p class="key-hint same" data-testid="key-new-same">{t("keys.new.same_name")}</p>
         ) : (
           <p class="key-hint" data-testid="key-new-hint">{t("keys.new.name_hint")}</p>
+        )}
+        {!switches.key_copy && (
+          <p class="key-never" data-testid="key-new-once">
+            <KeyPicture name="info" />
+            <span>{t("keys.new.once")}</span>
+          </p>
         )}
         <div class="key-acts ends">
           <button class="btn quiet" type="button" onClick={onClose}>
@@ -233,10 +252,10 @@ export function KeysBlock() {
     setCopied(what);
     if (what) copiedTimer.current = window.setTimeout(() => setCopied(null), COPIED_MS);
   };
-  /** Something went wrong: said in the notice, which shakes and stays. With `again`, the way to try once more is in it. */
+  /** Something went wrong: said in the notice, as the app says it everywhere, and it stays. With `again`, the way to try once more is in it. */
   const wrong = (text: string, again?: () => void) => {
     mark(null);
-    stays.current = notice({ text, shake: true, whole: true, tap: !again, actions: again ? [{ id: "retry", label: t("keys.retry"), run: again }] : undefined }, null);
+    stays.current = notice({ text, bad: true, whole: true, tap: !again, actions: again ? [{ id: "retry", label: t("keys.retry"), run: again }] : undefined }, null);
   };
   const done = (text: string) => {
     stays.current = null;
@@ -267,13 +286,17 @@ export function KeysBlock() {
   const made = (m: Made) => {
     setSheet(null);
     mark(null);
+    // Made where no copy is kept, and the browser did not take it: no one can ever have it. It was revoked for the
+    // user; where even that failed it is listed as it is, for the user to revoke.
+    if (m.copied === "refused") {
+      if (!m.revoked) list.set({ keys: [m.key, ...keys.filter((k) => k.id !== m.key.id)], switches });
+      list.poll();
+      return wrong(t(m.revoked ? "keys.once_revoked_said" : "keys.once_left_said"));
+    }
     setPicked(m.key.id);
     list.set({ keys: [m.key, ...keys.filter((k) => k.id !== m.key.id)], switches });
     list.poll();
-    // Where the core keeps no copy the key went to the clipboard as it was made. The words for that are not written
-    // yet (web#434, point 1): until they are, what was copied is said with the sentence a copy has.
-    if (m.copied === "refused") wrong(t("keys.no_clipboard_said"));
-    else done(m.copied === "copied" ? t("keys.key_copied_said") : t("keys.made_said", { name: m.key.name }));
+    done(t(m.copied === "copied" ? "keys.made_once_said" : "keys.made_said", { name: m.key.name }));
   };
   const sheets = (
     <>
@@ -307,6 +330,8 @@ export function KeysBlock() {
   const note = noteOf(noteKindOf(key.kind, switches), lang(), location.origin);
   /** A device connected earlier: the core has only a hash of its credential. Said, and replaced, only where a new key could be copied. */
   const old = switches.key_copy && !key.can_copy && key.source !== "key";
+  /** A key made here while no copy was kept: it was copied as it was made and cannot be again. A new key is the way, not a swap. */
+  const once = !key.can_copy && key.source === "key";
   const copyNote = async () => {
     unstay();
     if (await copyWords(note)) {
@@ -347,7 +372,7 @@ export function KeysBlock() {
         >
           {usable.map((k) => (
             <option key={k.id} value={k.id}>
-              {t(switches.key_copy && !k.can_copy && k.source !== "key" ? "keys.option_no_copy" : "keys.option", { name: k.name, kind: kindWord(k.kind) })}
+              {t(switches.key_copy && !k.can_copy ? "keys.option_no_copy" : "keys.option", { name: k.name, kind: kindWord(k.kind) })}
             </option>
           ))}
         </Select>
@@ -369,6 +394,12 @@ export function KeysBlock() {
           <span>{t("keys.old")}</span>
         </p>
       )}
+      {once && (
+        <p class="key-old" data-testid="key-once">
+          <KeyPicture name="info" />
+          <span>{t("keys.once")}</span>
+        </p>
+      )}
       <div class="key-acts main">
         <button class={`btn${copied === "note" ? " ok" : ""}`} type="button" data-testid="key-copy-note" onClick={() => void copyNote()}>
           <KeyPicture name={copied === "note" ? "check" : "copy"} />
@@ -386,10 +417,10 @@ export function KeysBlock() {
           </button>
         ) : null}
       </div>
-      {key.can_copy && (
+      {(key.can_copy || !switches.key_copy) && (
         <p class="key-never" data-testid="key-never-shown">
           <KeyPicture name="info" />
-          <span>{t("keys.never_shown")}</span>
+          <span>{t(switches.key_copy ? "keys.never_shown" : "keys.never_shown_once")}</span>
         </p>
       )}
       {sheets}
