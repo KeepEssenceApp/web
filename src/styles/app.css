@@ -104,7 +104,10 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
    and not read out. */
 .icon { flex: none; display: block; }
 .btn > .icon { margin-inline-end: 2px; }
-.btn.small { min-height: 36px; padding: 6px 16px; font-size: var(--ke-size-secondary); }
+/* Its words are the size they were, 13 px and 14 on a phone (web#427): the secondary text is 14 at every width now,
+   and a button's sizes are the business of a later step, not of that one. */
+.btn.small { min-height: 36px; padding: 6px 16px; font-size: 13px; }
+@media (max-width: 640px) { .btn.small { font-size: 14px; } }
 /* Where a finger presses, every control is as high as the token says. */
 @media (pointer: coarse) { .btn.small { min-height: var(--ke-control-height); } }
 .btn.danger { background: var(--ke-danger); border-color: var(--ke-danger); color: var(--ke-on-solid); }

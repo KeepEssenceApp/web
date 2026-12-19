@@ -319,3 +319,19 @@ test("what floats has two faint shadows, a near one and a far one: the row at th
   const TWO = "rgba(0, 0, 0, 0.06) 0px 2px 8px 0px, rgba(0, 0, 0, 0.08) 0px 12px 28px 0px";
   for (const floats of ["nav.nav", ".dock-plus"]) expect(await page.locator(floats).first().evaluate((el) => getComputedStyle(el).boxShadow), floats).toBe(TWO);
 });
+
+// The secondary text is 14 px at every width since this step; a small button took its size from it and would have
+// gone from 13 to 14 on a desktop with it. A button's sizes belong to a later step: its words are as they were.
+test("a small button's words are the size they were: 13 px, 14 on a phone", async ({ page }) => {
+  await signIn(page);
+  const size = await page.evaluate(() => {
+    const probe = document.createElement("button");
+    probe.className = "btn quiet small";
+    probe.textContent = "x";
+    document.body.append(probe);
+    const s = getComputedStyle(probe).fontSize;
+    probe.remove();
+    return s;
+  });
+  expect(size).toBe(wide(page) ? "13px" : "14px");
+});
