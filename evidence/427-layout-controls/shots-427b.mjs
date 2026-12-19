@@ -21,7 +21,7 @@ const base = [
 const many = base.map((b, n) => (n === 3 ? { ...b, signal: "not_interested" } : n === 4 ? { ...b, signal: "seen" } : b));
 const done = base.map((b, n) => (n === 0 || n === 2 ? { ...b, queued: true } : n === 3 ? { ...b, signal: "not_interested" } : { ...b, signal: "seen" }));
 const post = (path, data) => fetch(BASE + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) }).then((r) => { if (!r.ok) throw new Error(path + " " + r.status); });
-const ALL = SET === "width" ? [[360, 780], [1024, 768], [1280, 800], [1440, 900], [1680, 1050], [1920, 1080]] : [[360, 780], [390, 844], [1024, 768], [1440, 900]];
+const ALL = SET === "width" ? [[360, 780], [1024, 768], [1280, 800], [1440, 900], [1680, 1050], [1920, 1080]] : [[360, 780], [390, 844], [1024, 768], [1440, 900], [1920, 1080]];
 const SIZES = ALL.filter(([w, h]) => !ONLY_SIZE || ONLY_SIZE === `${w}x${h}`);
 const SCHEMES = ["light", "dark"].filter((s) => !ONLY_SCHEME || ONLY_SCHEME === s);
 const browser = await chromium.launch();
