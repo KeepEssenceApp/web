@@ -207,7 +207,7 @@ function DayPanel({ cal, day, close }: { cal: Calendar; day: string; close: stri
               { id: "notes", n: counts.notes, label: t("cal.notes") },
             ]}
           />
-          <p class="quiet small" data-testid="day-counts-rule">{t("calendar.rule")}</p>
+          <p class="quiet small stats-rule" data-testid="day-counts-rule">{t("calendar.rule")}</p>
           </>
         ) : stats.data !== undefined ? (
           <p class="quiet">{t("calendar.no_counts")}</p>
