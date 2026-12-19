@@ -468,8 +468,8 @@ for (const lang of ["zh", "en"] as const) {
       expect(await gained(page, request, before)).toEqual({ text: 1, image: 1, stored: 1 });
       await expect(again(page)).toHaveText(w.again);
       await expect(again(page)).toBeEnabled();
-      // The button is as tall as anything else that is pressed.
-      expect((await again(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      // The button is as tall as anything else that is pressed: 44 on a phone, and 36 on a desktop since web#427.
+      expect((await again(page).boundingBox())!.height).toBeGreaterThanOrEqual((page.viewportSize()?.width ?? 0) > 640 ? 36 : 44);
 
       await again(page).click();
       // The text that was confirmed is still said to be saved, and nothing is left to try.

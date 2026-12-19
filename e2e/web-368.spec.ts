@@ -1,5 +1,6 @@
 // web#368: on Today, what was dealt with (seen, not interested, in the deep-dive queue) is not among the cards any
-// more. It is under one line at the foot of the list ("已处理 · 3 条 ›"), shut until it is pressed; open, each item
+// more. It is under one line at the foot of the list ("已处理 · 3 条" and an arrow down, a picture since web#427: the line
+// opens where it stands), shut until it is pressed; open, each item
 // is one short line. A card marked a moment ago stays where it was pressed while the sentence about it stands at the
 // top, and goes under the line when that sentence has gone; taken back, it is where it was. With nothing left to deal
 // with, the place of the cards is a drawing of a desk put in order, "都清空了。", a small sentence that counts the day, and the way to an unread
@@ -72,7 +73,7 @@ for (const lang of ["zh", "en"] as const) {
     await open(page, request, five, lang);
     expect(await cardIds(page)).toEqual(["h_a", "h_b"]);
     await expect(head(page)).toHaveText(W.head(2));
-    await expect(line(page)).toHaveText(`${W.line(3)}›`);
+    await expect(line(page)).toHaveText(`${W.line(3)}`);
     await expect(line(page)).toHaveAttribute("aria-expanded", "false");
     await expect(lines(page)).toHaveCount(3);
     for (const row of await lines(page).all()) await expect(row).toBeHidden();
@@ -130,7 +131,7 @@ for (const lang of ["zh", "en"] as const) {
     await expect(page.getByTestId("today-caught-up-digest")).toHaveAttribute("href", "/digest");
     await expect(cards(page)).toHaveCount(0);
     await expect(head(page)).toHaveCount(0);
-    await expect(line(page)).toHaveText(`${W.line(5)}›`);
+    await expect(line(page)).toHaveText(`${W.line(5)}`);
     // The unread digest is said once, by the button: the row under the title is not there, now or once the digest's
     // number of items has been read.
     await page.waitForLoadState("networkidle");
@@ -221,14 +222,14 @@ test("a card marked stays where it was while its sentence stands, and goes under
   // Marked, fainter, and still the second card; the line still holds three.
   await expect(page.locator('ul.today-list > li[data-item="h_b"]')).toHaveAttribute("data-mark", "seen");
   expect(await cardIds(page)).toEqual(["h_a", "h_b", "h_n"]);
-  await expect(line(page)).toHaveText(`${WORDS.zh.line(3)}›`);
+  await expect(line(page)).toHaveText(`${WORDS.zh.line(3)}`);
   // The head counts one fewer already (web#374).
   await expect(head(page)).toHaveText(WORDS.zh.head(2));
   // The sentence goes by itself (eight seconds): only then the card is under the line; the head says the same.
   await expect(said(page)).toHaveCount(0, { timeout: 15000 });
   await expect(cards(page)).toHaveCount(2);
   expect(await cardIds(page)).toEqual(["h_a", "h_n"]);
-  await expect(line(page)).toHaveText(`${WORDS.zh.line(4)}›`);
+  await expect(line(page)).toHaveText(`${WORDS.zh.line(4)}`);
   await expect(head(page)).toHaveText(WORDS.zh.head(2));
   await line(page).click();
   expect(await lines(page).evaluateAll((rows) => rows.map((r) => (r as HTMLElement).dataset.item))).toEqual(["h_b", "h_c", "h_d", "h_e"]);
@@ -243,7 +244,7 @@ test("taken back from the sentence, the card is where it was and is not dealt wi
   expect(await cardIds(page)).toEqual(["h_a", "h_b"]);
   await expect(said(page)).toHaveCount(0, { timeout: 15000 });
   expect(await cardIds(page)).toEqual(["h_a", "h_b"]);
-  await expect(line(page)).toHaveText(`${WORDS.zh.line(3)}›`);
+  await expect(line(page)).toHaveText(`${WORDS.zh.line(3)}`);
 });
 
 test("the last card marked: a phone says the day is done only once its sentence has gone; from 1024 px both columns say so at once", async ({ page, request }) => {
@@ -265,7 +266,7 @@ test("the last card marked: a phone says the day is done only once its sentence 
   await expect(said(page)).toHaveCount(0, { timeout: 15000 });
   await expect(caught(page)).toBeVisible();
   await expect(page.getByTestId("today-caught-up-sum")).toHaveText(WORDS.zh.sum(4, 1));
-  await expect(line(page)).toHaveText(`${WORDS.zh.line(4)}›`);
+  await expect(line(page)).toHaveText(`${WORDS.zh.line(4)}`);
 });
 
 // web#374: the head counts what is left the moment a card is marked, not when its sentence has gone.
@@ -283,7 +284,7 @@ for (const lang of ["zh", "en"] as const) {
     await expect(said(page)).toContainText(W.seen);
     expect(await cardIds(page)).toEqual(["h_a", "h_b"]);
     expect(Math.abs((await page.locator('ul.today-list > li[data-item="h_a"]').boundingBox())!.y - top)).toBeLessThanOrEqual(1);
-    await expect(line(page)).toHaveText(`${W.line(3)}›`);
+    await expect(line(page)).toHaveText(`${W.line(3)}`);
     await said(page).getByRole("button", { name: W.restore }).click();
     await expect(head(page)).toHaveText(W.head(2));
     expect(await cardIds(page)).toEqual(["h_a", "h_b"]);
@@ -340,7 +341,7 @@ test("the search's words find what is under the shut line", async ({ page, reque
   await page.getByTestId("today-search-open").click();
   await page.getByTestId("today-search").fill("数据库");
   await expect(head(page)).toHaveText(WORDS.zh.found(1, 5));
-  await expect(line(page)).toHaveText(`${WORDS.zh.line(1)}›`);
+  await expect(line(page)).toHaveText(`${WORDS.zh.line(1)}`);
   await expect(lines(page).locator(":scope:visible")).toHaveCount(1);
   await expect(fold(page).locator('li[data-item="h_d"]')).toBeVisible();
   for (const card of await cards(page).all()) await expect(card).toHaveAttribute("data-out", "");
@@ -351,7 +352,7 @@ test("the search's words find what is under the shut line", async ({ page, reque
   // The words gone: as before, the line shut.
   await page.getByTestId("today-search-clear").click();
   await expect(line(page)).toHaveAttribute("aria-expanded", "false");
-  await expect(line(page)).toHaveText(`${WORDS.zh.line(3)}›`);
+  await expect(line(page)).toHaveText(`${WORDS.zh.line(3)}`);
   expect(await cardIds(page)).toEqual(["h_a", "h_b"]);
 });
 
@@ -389,7 +390,7 @@ test("from 1024 px the last card marked and taken back: the card is on the list 
   await expect(caught(page)).toHaveCount(0);
   expect(await cardIds(page)).toEqual(["h_a"]);
   await expect(head(page)).toHaveText(WORDS.zh.head(1));
-  await expect(line(page)).toHaveText(`${WORDS.zh.line(3)}›`);
+  await expect(line(page)).toHaveText(`${WORDS.zh.line(3)}`);
 });
 
 test("from 1024 px with the day done: pressed shut, the line stays shut after a reload; a handled item opened beside the list takes the block's place", async ({ page, request }) => {

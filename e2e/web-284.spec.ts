@@ -4,7 +4,7 @@
 // wherever they stand: not interested, seen, deep dive.
 // Measured at 360×600, the smallest screen the gates are written for, and 360×520 for the card that scrolls inside.
 // Chromium with a phone's viewport and the fake core: not a real phone. Synthetic data only.
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { FAKE, allAnswered, cameIn, reset, signIn, actionBar } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-items hook");
@@ -108,18 +108,12 @@ test.describe("web#284: the item's card on a phone", () => {
       const boxes = await acts.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, quiet: el.classList.contains("quiet") }; }));
       for (const b of boxes) expect(b.h).toBeGreaterThanOrEqual(44);
       expect(boxes.map((b) => b.quiet)).toEqual([true, true, false]);
-      if (lang === "zh") {
-        // One row, "Deep dive" at its right end.
-        expect(new Set(boxes.map((b) => b.y)).size).toBe(1);
-        expect(boxes[2].x).toBeGreaterThan(boxes[1].x);
-        expect(boxes[1].x).toBeGreaterThan(boxes[0].x);
-      } else {
-        // The row cannot hold the three: "Deep dive" has the line under them to itself, the whole width.
-        expect(boxes[0].y).toBe(boxes[1].y);
-        expect(boxes[2].y).toBeGreaterThan(boxes[0].y + boxes[0].h - 1);
-        expect(boxes[2].x).toBe(boxes[0].x);
-        expect(Math.abs(boxes[2].w - (boxes[1].x + boxes[1].w - boxes[0].x))).toBeLessThanOrEqual(1);
-      }
+      // One row, "Deep dive" at its right end. In English too since web#427: a button's words are medium and no
+      // longer semibold, and the three fit the row at 360 wide (they need 319 px of its 328). Where they do not fit
+      // is the case at 320 wide below.
+      expect(new Set(boxes.map((b) => b.y)).size).toBe(1);
+      expect(boxes[2].x).toBeGreaterThan(boxes[1].x);
+      expect(boxes[1].x).toBeGreaterThan(boxes[0].x);
       const full = page.getByTestId("item-sheet-full");
       await expect(full).toHaveText(w.full);
       await expect(full).toHaveAttribute("href", "/item/s_know");
@@ -321,19 +315,36 @@ test.describe("web#284: one order for the three actions", () => {
     await expect(card(page, "s_worth").locator("a.tcard")).toHaveAttribute("aria-current", "true");
   });
 
-  test("on the item's own page on a phone the three are in the same order, and in English at 360 wide “Deep dive” has the line under the other two to itself", async ({ page, request }, info) => {
+  // Until web#427 the English three did not fit one row at 360 wide; their words are medium now and they do. The
+  // row that cannot hold the three is 320 wide: there "Deep dive" has the line under the other two to itself.
+  test("on the item's own page on a phone the three are in the same order: one row in English at 360 wide, and at 320 wide “Deep dive” has the line under the other two to itself, on the page and in the card", async ({ page, request }, info) => {
     test.skip(info.project.name !== "phone", "a phone's layout");
     await start(page, request, "en");
     await page.goto("/item/s_know");
     const acts = actionBar(page).locator(".actions > button");
     await expect(acts).toHaveText([...WORDS.en.acts]);
     await expect(page.getByTestId("open-page")).toHaveCount(0);
-    const boxes = await acts.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }));
-    expect(boxes[0].y).toBe(boxes[1].y);
-    expect(boxes[2].y).toBeGreaterThan(boxes[0].y + boxes[0].h - 1);
-    expect(Math.abs(boxes[2].w - (boxes[1].x + boxes[1].w - boxes[0].x))).toBeLessThanOrEqual(1);
-    // No word is cut and nothing runs off the screen.
-    for (const b of await acts.all()) expect(await b.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    const read = (of: Locator) => of.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }));
+    const one = await read(acts);
+    expect(new Set(one.map((b) => b.y)).size).toBe(1);
+    expect(one[2].x).toBeGreaterThan(one[1].x);
+    const under = async (of: Locator) => {
+      const boxes = await read(of);
+      expect(boxes[0].y).toBe(boxes[1].y);
+      expect(boxes[2].y).toBeGreaterThan(boxes[0].y + boxes[0].h - 1);
+      expect(Math.abs(boxes[2].x - boxes[0].x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(boxes[2].w - (boxes[1].x + boxes[1].w - boxes[0].x))).toBeLessThanOrEqual(1);
+      // No word is cut and nothing runs off the screen.
+      for (const b of await of.all()) expect(await b.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    };
+    await page.setViewportSize({ width: 320, height: 640 });
+    await under(acts);
+    await page.goto("/");
+    await expect(page.locator("li.today-row")).toHaveCount(15);
+    await allAnswered(page);
+    await cameIn(page);
+    await open(page, "s_know");
+    await under(sheet(page).locator(".actions > button"));
   });
 });

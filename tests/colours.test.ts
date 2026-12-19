@@ -35,13 +35,14 @@ describe("colours", () => {
       // The parts of a card of Today that go by its label (the card's background, the label's edge, fill and words): each
       // is set from a token.
       "--tbg", "--lbg", "--mc", "--ring",
+      // How high a button and a small button are (web#427): 36 and 32 on a desktop, the token's 44 under a finger.
+      "--btn-h", "--btn-h-small",
       // The width over the height of an item's only picture, set by the page once the picture has arrived (web#276).
       "--shape",
       // The two columns of a desktop (web#285): how wide what stands in the column beside the list may be, and the
       // room left at each side of it.
       "--read-w", "--read-pad",
       // How wide what is in the foot of that column may be (web#427): the foot's row is not made wider with the reading.
-      "--foot-w",
       // How far down the screen the page's first row reaches, which a notice at the top stands under (web#328): read
       // from the screen by the notice itself.
       "--said-under",
