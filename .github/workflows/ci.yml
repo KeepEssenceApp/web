@@ -38,6 +38,14 @@ jobs:
       - name: the lock of the runs in a browser, drilled
         timeout-minutes: 1
         run: bash dev/e2e-lock-drill.sh
+      # Keys and the mouse on imac go through dev/imac-input.sh only, and to the virtual display :98 only (web#517,
+      # docs/e2e-lock.md): drilled with stand-ins for xdotool and xte that only write down that they were called.
+      # With DISPLAY=:0, not set, empty or written any other way than `:98` / `:98.0` the script leaves with 77
+      # and no stand-in is called; with :98 the stand-in is called once, as given. No browser, no display, no key
+      # or click sent anywhere. Under a second.
+      - name: keys and the mouse only to the virtual display, drilled
+        timeout-minutes: 1
+        run: bash dev/imac-input-drill.sh
       # The whole suite in parts (web#508, dev/e2e-whole.mjs): the list of all cases as this checkout has it is cut
       # into parts, and the step is red when the parts are not that list (a case in no part or in two). No browser.
       - name: the parts of the whole suite are the list of cases
