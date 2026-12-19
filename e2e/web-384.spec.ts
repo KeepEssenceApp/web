@@ -712,7 +712,7 @@ test("a row pressed while it gives under the finger, and one pressed while it is
     const before = await top();
     if (how === "gives") {
       // Held until it has given all it gives, and let go there: it is drawn 3 % smaller about its middle, so its
-      // top is drawn lower than it rests (a card is 118 px high: 1.8 px).
+      // top is drawn lower than it rests (a card is 126 px high: 1.9 px).
       const b = (await card.boundingBox())!;
       await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
       await page.mouse.down();
@@ -888,7 +888,7 @@ const stopLooks = (page: Page) =>
 const settled = (page: Page) => expect.poll(() => page.evaluate(() => document.querySelectorAll('.leaving, .moves-up, .again, [style*="--gone"]').length)).toBe(0);
 /**
  * The row only ever went up, and never by a jump: from one look to the next it is no lower, and no higher than a
- * move of two rows' height in 260ms can take it in that time (its fastest is 2.8 px a ms; a row is 126 px).
+ * move of two rows' height in 260ms can take it in that time (its fastest is 3.0 px a ms; a row is 138 px).
  * "No lower" to a twentieth of a pixel, which no screen shows: a move that goes on from where the row is drawn
  * starts from that place as the browser writes it out, and that is rounded (0.012 px was measured).
  */

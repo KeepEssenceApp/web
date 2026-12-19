@@ -251,6 +251,27 @@ test("a list card: the title 16 px medium, what it is about 14 px in the third g
   if (!wide(page)) expect((await look(page, ".today-row .swipe")).radius).toBe("20px");
 });
 
+// The 12 between cards are a margin under every row, the last one's too; the list takes those last 12 back with a
+// margin of its own under it, so it ends where its last card ends. The two went from 8 to 12 together (web#427);
+// with the list's left at 8 its end stood 4 px under the last card, and no case measured it (web#504).
+test("Today's list ends where its last card ends: the 12 under the last row are taken back", async ({ page }) => {
+  await signIn(page);
+  await page.locator("ul.today-list a.tcard").first().waitFor();
+  // A row on its way in is measured a hair off (web#470): the rows are measured where they stand.
+  await cameIn(page);
+  const tail = await page.locator("ul.today-list").evaluate((list) => {
+    const rows = list.querySelectorAll(":scope > li.today-row");
+    const last = rows[rows.length - 1];
+    // Where the list ends for what stands after it: under its box, moved by its own margin.
+    const end = list.getBoundingClientRect().bottom + parseFloat(getComputedStyle(list).marginBottom);
+    return { rows: rows.length, underLastRow: getComputedStyle(last).marginBottom, pastLastCard: end - last.querySelector("a.tcard")!.getBoundingClientRect().bottom };
+  });
+  // More than one card, so the last row is not the first as well; the 12 under it are the ones between cards.
+  expect(tail.rows).toBeGreaterThan(1);
+  expect(tail.underLastRow).toBe("12px");
+  near(tail.pastLastCard, 0, "from the last card's foot to the end of the list");
+});
+
 test("what a card is about is the third grey in the dark as well", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await signIn(page);
