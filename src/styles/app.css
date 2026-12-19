@@ -759,7 +759,7 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .go-row-n { flex: none; font-size: var(--ke-size-secondary); color: var(--ke-text-3); white-space: nowrap; }
 .note-groups { display: flex; flex-direction: column; gap: var(--ke-space-4); }
 .note-group { display: flex; flex-direction: column; gap: var(--ke-space-2); }
-.note-list { gap: var(--ke-space-2); }
+.note-list { gap: var(--ke-space-3); }
 .note-item { min-width: 0; }
 .load-failed { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ke-space-3); padding: var(--ke-space-4) 0; }
 .load-failed-said { display: flex; gap: var(--ke-space-2); font-size: var(--ke-size-item); }

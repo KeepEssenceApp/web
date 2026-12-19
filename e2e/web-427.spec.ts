@@ -357,3 +357,18 @@ test("in a long list a row far from the screen keeps the room of a card as high 
   const kept = await rows.last().evaluate((el) => getComputedStyle(el).containIntrinsicBlockSize || getComputedStyle(el).getPropertyValue("contain-intrinsic-size"));
   expect(kept).toContain(`${card}px`);
 });
+
+// The notes are the same list card (web#281), in a list of their own: as high, and as far from the next.
+test("the notes' cards are as high as Today's and as far apart: 126, 138 from one to the next", async ({ page }) => {
+  await signIn(page, "/notes");
+  await page.locator(".note-list a.tcard").first().waitFor();
+  await cameIn(page);
+  const groups = await page.locator(".note-list").evaluateAll((lists) =>
+    lists.map((list) => [...list.children].map((row) => ({ top: row.getBoundingClientRect().top, card: row.querySelector("a.tcard")!.getBoundingClientRect().height }))),
+  );
+  const steps = groups.flatMap((rows) => rows.slice(1).map((r, n) => r.top - rows[n].top));
+  // A group with two notes or more: without one nothing here is measured.
+  expect(steps.length).toBeGreaterThan(0);
+  for (const step of steps) near(step, 138, "from a note's card to the next");
+  for (const row of groups.flat()) near(row.card, 126, "a note's card");
+});
