@@ -7,7 +7,7 @@
 // that list too (`data-handled`), not in a folded group; the three actions are on the item (the panel, here).
 import fs from "node:fs";
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
-import { EMAIL, FAKE, NOON, credentialOf, dayAgo, reset, resetAtNoon, signIn, state, openInbox } from "./helpers";
+import { EMAIL, FAKE, NOON, credentialOf, dayAgo, readWidth, reset, resetAtNoon, signIn, state, openInbox } from "./helpers";
 
 test.skip(!FAKE, "these rely on the fake's seed and hooks");
 test.beforeEach(async ({ request }) => reset(request));
@@ -50,14 +50,13 @@ async function expectFrame(page: Page, viewport: number) {
   return { shell, list: l, panel: p };
 }
 
-/** How wide what is read in the panel may be (web#285), and the room above it. */
-const READ = 640;
+/** The room above what is read in the panel (web#285). How wide it may be is `readWidth` of the screen (web#427). */
 const PANEL_TOP = 32;
 /**
- * What the panel shows is a column of at most 640 px in the middle of the panel, starting 32 px down, and the
+ * What the panel shows is a column of at most the reading's width in the middle of the panel, starting 32 px down, and the
  * elements named by `inside` together reach across that column (at least `share` of it).
  */
-async function expectFilled(page: Page, inside: string, share = 0.9, read = READ) {
+async function expectFilled(page: Page, inside: string, share = 0.9, read = readWidth(page.viewportSize()!.width)) {
   const p = await box(panel(page));
   const reach = await panel(page).evaluate((el, selector) => {
     const of = (q: string) => [...el.querySelectorAll(q)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
@@ -93,7 +92,7 @@ for (const [width, height] of [
     test.use({ viewport: { width, height } });
     test.skip(({ isMobile }) => isMobile, "the panel is for wide screens");
 
-    test(`QA #24: Today — the app is as wide as the screen; the panel shows the newest item with no item named, and what was handled is listed once, in the list; the text of the open item is no wider than 640 px`, async ({ page, request }) => {
+    test(`QA #24: Today — the app is as wide as the screen; the panel shows the newest item with no item named, and what was handled is listed once, in the list; the text of the open item is no wider than the reading's width`, async ({ page, request }) => {
       await signIn(page);
       // No item named: the newest is open beside the list (web#285). The four counts and the month card that stood
       // here are gone; the month is one press away in the list's head.
@@ -120,14 +119,14 @@ for (const [width, height] of [
       await expect(row(page, "it_queued").getByTestId("mark")).toHaveText("你标的：在深挖队列里");
       // Once on the whole page.
       await expect(page.locator('[data-item="it_queued"]')).toHaveCount(1);
-      // A handled card opens its item, and what is read of an open item is no wider than 640 px, in the middle of the panel.
+      // A handled card opens its item, and what is read of an open item is no wider than the reading's width, in the middle of the panel.
       await row(page, "it_queued").locator("a").click();
       await expect(page).toHaveURL(/\/item\/it_queued$/);
       await expect(panel(page).locator(".item-title")).toContainText("durable-harness");
       await expectFrame(page, width);
-      expect((await box(panel(page).locator("section.read"))).width).toBeLessThanOrEqual(640);
-      // From 1680 the narrow column stands beside the reading: the two together are what is in the middle (640 + 32 + 240).
-      await expectFilled(page, "article > *:not(.panel-foot)", 0.9, width >= 1680 ? READ + 32 + 240 : READ);
+      expect((await box(panel(page).locator("section.read"))).width).toBeLessThanOrEqual(readWidth(width));
+      // From 1680 the narrow column stands beside the reading: the two together are what is in the middle (that width + 32 + 240).
+      await expectFilled(page, "article > *:not(.panel-foot)", 0.9, width >= 1680 ? readWidth(width) + 32 + 240 : readWidth(width));
       // With nothing saved the panel has one sentence, and nothing on the page is marked as handled.
       await reset(request, { empty: true });
       await signIn(page);
@@ -154,13 +153,13 @@ for (const [width, height] of [
       await queue.locator('[data-item="d2_q1"] a').click();
       await expect(page).toHaveURL(/\/notes\/queue\?read=d2_q1$/);
       await expect(panel(page).getByRole("dialog")).toContainText("作者的结论是按内容去重最省事");
-      // A note open: the frame is the same, the text within 640 px. (The seeded account, which has notes.)
+      // A note open: the frame is the same, the text within the reading's width. (The seeded account, which has notes.)
       await reset(request);
       await page.evaluate(() => localStorage.clear());
       await signIn(page, "/notes/n1");
       await expect(panel(page).locator("article.note")).toBeVisible();
       await expectFrame(page, width);
-      expect((await box(panel(page).locator("article.note"))).width).toBeLessThanOrEqual(640);
+      expect((await box(panel(page).locator("article.note"))).width).toBeLessThanOrEqual(readWidth(width));
       await expectFilled(page, "article.note");
     });
 
@@ -173,12 +172,12 @@ for (const [width, height] of [
       await expect(list(page).getByTestId("digest-month").locator("a.dcal-day")).toHaveCount(5);
       await expect(list(page).getByTestId("digest-month").locator('a.dcal-day[data-read="false"]')).toHaveCount(1);
       await expectFrame(page, width);
-      expect((await box(beside.locator(".digest-summary"))).width).toBeLessThanOrEqual(640);
+      expect((await box(beside.locator(".digest-summary"))).width).toBeLessThanOrEqual(readWidth(width));
       await list(page).locator('[data-part="worth"] a.drow').first().click();
       await expect(page).toHaveURL(/\/digest\?item=d1_w1$/);
       await expect(panel(page).locator("[data-open-item]")).toBeVisible();
       await expectFrame(page, width);
-      expect((await box(panel(page).locator("section.read"))).width).toBeLessThanOrEqual(640);
+      expect((await box(panel(page).locator("section.read"))).width).toBeLessThanOrEqual(readWidth(width));
     });
 
     test("QA #24: Calendar — the month with paging is on the left; the panel shows today, a chosen day with its counts and its daily digest, or the month's counts", async ({ page, request }) => {
@@ -286,7 +285,7 @@ for (const [width, height] of [
       await page.goto("/assistants/rules");
       await expect(panel(page).locator("textarea")).toBeVisible();
       await expectFrame(page, width);
-      expect((await box(panel(page).locator("textarea"))).width).toBeLessThanOrEqual(640);
+      expect((await box(panel(page).locator("textarea"))).width).toBeLessThanOrEqual(readWidth(width));
 
       // Notifications: the switch for all devices beside this device's state.
       await page.goto("/assistants/notify");
@@ -310,11 +309,12 @@ for (const [width, height] of [
       expect(del.y).toBeGreaterThan(Math.max(prefs.y + prefs.height, data.y + data.height));
       expect(Math.round(del.x)).toBe(Math.round(prefs.x));
       await expectFilled(page, '[data-part="delete"], .cols > *');
-      // The right-hand column of the two ends where the panel's column of 640 px ends (web#285), not at the panel's edge.
+      // The right-hand column of the two ends where the panel's column ends (web#285), not at the panel's edge.
       expect(Math.abs(data.x + data.width - (del.x + del.width))).toBeLessThanOrEqual(1);
-      expect(del.width).toBeLessThanOrEqual(640);
+      expect(del.width).toBeLessThanOrEqual(readWidth(width));
       expect((await box(account.getByTestId("delete-what"))).width).toBeLessThanOrEqual(520);
-      expect((await box(account.getByTestId("language"))).width).toBeLessThanOrEqual(360);
+      // The select is as wide as its column of the two (web#427: the two share the reading's width, 36 between them).
+      expect((await box(account.getByTestId("language"))).width).toBeLessThanOrEqual((readWidth(width) - 36) / 2);
       // The panel just ends: nothing is stretched to the bottom, and the section fits without an empty box under it.
       const section = await box(panel(page).locator('[data-section="account"]'));
       expect(section.height).toBeLessThanOrEqual(del.y + del.height - section.y + 81);

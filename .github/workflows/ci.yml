@@ -286,6 +286,10 @@ jobs:
       # system, and a card of Today is as high as it was.
       - name: The layout's colours, and no size changed
         run: npx playwright test e2e/web-427.spec.ts
+      # How wide what is read beside a list is (web#427, e2e/web-427-width.spec.ts): three quarters of its column, 640
+      # to 800; the row of buttons at the foot is not made wider with it; long words are 44 letters at the most.
+      - name: The reading's width beside a list
+        run: npx playwright test e2e/web-427-width.spec.ts --project=desktop
       # Four things a phone showed on the item's page (web#479, e2e/web-479.spec.ts): the way back and the address in
       # "Original" are pressed in 44 px, the address has the arrow that leaves, the list a select opens is drawn by
       # the page in the page's colours, and what the page brings into view comes to rest above the actions at the foot.

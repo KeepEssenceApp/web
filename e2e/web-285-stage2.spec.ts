@@ -4,7 +4,7 @@
 // Good night" at the foot, the settings' sections as rows of one card.
 // Chromium with a desktop's viewport and the fake core: no real screen was looked at. Synthetic data only.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { cameIn, FAKE, reset, signIn } from "./helpers";
+import { cameIn, FAKE, readWidth, reset, signIn } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-items hook");
 
@@ -211,8 +211,8 @@ test.describe("web#285, second part: 1024 px, the item that slides in, and the o
     expect(Math.round(f.y + f.height)).toBe(Math.round(p.y + p.height));
     expect(Math.abs(f.width - p.width)).toBeLessThanOrEqual(16);
     await expect(panel(page).locator("article header button")).toHaveCount(0);
-    // The reading is at most 640 wide.
-    expect((await panel(page).locator("article h1").boundingBox())!.width).toBeLessThanOrEqual(640);
+    // The reading is at most as wide as its width says at 1440 (765, web#427).
+    expect((await panel(page).locator("article h1").boundingBox())!.width).toBeLessThanOrEqual(readWidth(1440));
     await shot(page, "notes-zh-1440");
     // Another note pressed: the address names it. Down and up move from note to note without filling the history.
     const second = page.locator("li.note-item").nth(1);
