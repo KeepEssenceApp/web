@@ -1,7 +1,7 @@
 # web#427, the second step, part B1: what is pressed (PR web#507)
 
 `before/` is PR web#506's head (`7c6946b`, merged since: `main` with the wider reading, B2), `after/` is PR web#507's
-branch at `708d3be` (`07c` at `30db13e`). 92 pictures each (`07c` at 1440 and 1920 only): 360×780, 390×844, 1024×768, 1440×900, 1920×1080,
+branch at `708d3be` (`07c` at `30db13e`). 94 pictures each (`07c` and `18` at 1440 and 1920 only): 360×780, 390×844, 1024×768, 1440×900, 1920×1080,
 light and dark. So what differs between the two is B1 alone: the buttons, their pictures, the arrow of the handled
 line, the line of a box, the dark fill, and the row at the foot standing as wide as the reading.
 
@@ -23,3 +23,4 @@ drawn as regular here and will look a little heavier on a real device. Made up c
 | `12-notice…` | the notice and its "Undo" |
 | `13-plus-box`, `14-search-open`, `15-feedback-select-and-box`, `16-door` | boxes to write in: their line is the card's line, like a select's |
 | `17-calendar` | the month's page (asked for with `11`: its right column is as wide as the reading) |
+| `18-digest-foot` | the daily digest beside its rows: the row at the foot ("Read, good night") ends at the reading's right edge |

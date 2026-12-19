@@ -98,6 +98,8 @@ for (const [w, h] of SIZES) {
       await shot(page, "07b-note");
       await go(page, "/notes/queue?read=d2_q1");
       await shot(page, "07c-deep-read");
+      await go(page, "/digest");
+      await shot(page, "18-digest-foot");
       await go(page, "/assistants");
       await shot(page, "08-settings");
       await go(page, "/assistants/account");
