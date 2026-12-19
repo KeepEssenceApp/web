@@ -390,7 +390,7 @@ while :; do
   event "$end" part-ended "ran $((end - got)) s, exit $code"
   case $code in
     0 | 1) ;;
-    *) echo "e2e-lock: part $part of $parts ended with $code: the parts after it are not run" >&2; got=; rm -f "$holder"; flock -u 9; exit "$code" ;;
+    *) echo "e2e-lock: part $part of $parts ended with $code: the parts after it are not run" >&2; got=; rm -f "$holder"; flock -u 9; event "$end" released "part $part ended with $code: the parts after it are not run"; exit "$code" ;;
   esac
   [ "$part" = "$parts" ] && { got=; rm -f "$holder"; flock -u 9; event "$end" released "the last part has ended"; exit "$first_code"; }
   give=0
