@@ -138,3 +138,23 @@ test("in a reading of 800 the original's words are 44 letters wide at the most, 
   const whole = await rect(panel(page).locator("article.note"));
   expect(Math.abs((await words(panel(page).locator("article.note .prose"))).width - whole.width)).toBeLessThanOrEqual(SUB);
 });
+
+test("in a reading of 800 what a deep read read and what else it found are 44 letters wide at the most; the title's row and the questions keep the reading's width", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await signIn(page, "/notes/queue?read=d2_q1");
+  const read = panel(page).locator("[data-read]");
+  await expect(read.locator(".report")).toBeVisible();
+  await cameIn(page);
+  expect(Math.abs((await rect(read.locator(".sheet-head"))).width - 800)).toBeLessThanOrEqual(SUB);
+  expect(Math.abs((await rect(read.locator(".report"))).width - 800)).toBeLessThanOrEqual(SUB);
+  const parts = read.locator(".report section > p.pre");
+  await expect(parts).toHaveCount(2);
+  for (let i = 0; i < 2; i++) {
+    // The words are made longer than a line of 44 so that the most they may be is what is measured.
+    await parts.nth(i).evaluate((el) => (el.textContent = (el.textContent ?? "").repeat(6)));
+    const got = await parts.nth(i).evaluate((el) => ({ width: el.getBoundingClientRect().width, size: parseFloat(getComputedStyle(el).fontSize), left: el.getBoundingClientRect().left }));
+    expect(Math.abs(got.width - 44 * got.size)).toBeLessThanOrEqual(SUB);
+    expect(Math.abs(got.left - (await rect(read.locator(".report"))).left)).toBeLessThanOrEqual(SUB);
+  }
+  expect(Math.abs((await rect(read.locator(".report ul.points"))).width - 800)).toBeLessThanOrEqual(SUB);
+});

@@ -99,6 +99,20 @@ test("the row at the foot of the column beside a list is 36 high: the two ways o
   near((await look(page, ".panel-row")).height, 36, "the row's height, the item dealt with");
 });
 
+test("the daily digest's foot beside its rows is as high once it was read: the sentence stands as high as the button did, 36", async ({ page }) => {
+  test.skip(!wide(page), "the column's foot is on a desktop only");
+  await signIn(page, "/digest");
+  const read = page.getByTestId("panel").getByRole("button", { name: "读了，晚安" });
+  await expect(read).toBeVisible();
+  await cameIn(page);
+  near((await look(page, '[data-testid="panel"] .panel-row')).height, 36, "the row's height, with the button");
+  await read.click();
+  await expect(page.getByTestId("panel").getByTestId("digest-read-done")).toBeVisible();
+  await expect(read).toHaveCount(0);
+  near((await look(page, '[data-testid="panel"] .panel-row .actions > .state')).height, 36, "the sentence's height");
+  near((await look(page, '[data-testid="panel"] .panel-row')).height, 36, "the row's height, with the sentence");
+});
+
 test("what is pressed in a notice is medium, and as high as a finger needs", async ({ page }) => {
   await signIn(page);
   const act = await made(page, "button", "said-act");

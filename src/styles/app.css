@@ -802,6 +802,9 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .prose hr { border: 0; border-top: 1px solid var(--ke-line); width: 100%; margin: 0; }
 .sources { display: flex; flex-direction: column; gap: 4px; font-size: var(--ke-size-secondary); }
 .report section { display: flex; flex-direction: column; }
+/* What a deep read read and what else it found are long words, as a note's are: 44 of their own letters at the most
+   (web#427). The headings over them, the questions and the page keep the reading's width. */
+.report section > .pre { max-width: 44em; }
 
 /* ---------------------------------------------------------------- calendar: one dot a day, seven to a row */
 .cal { display: grid; grid-template-columns: repeat(7, var(--cell)); gap: var(--gap); }
