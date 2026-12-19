@@ -1,0 +1,319 @@
+{
+ "started": "2026-12-19T10:20:52.284Z",
+ "version": "1.68.0 d8fd26f",
+ "itemTitle": "网页 Example Domain",
+ "related": 1,
+ "two": {
+  "atTop": {
+   "scrollY": 0,
+   "max": 534,
+   "actionbar": {
+    "top": 638,
+    "bottom": 700
+   },
+   "nav": {
+    "top": 712,
+    "bottom": 768
+   },
+   "plus": {
+    "top": 712,
+    "bottom": 768
+   }
+  },
+  "mid": [
+   {
+    "scrollY": 147,
+    "max": 534,
+    "actionbar": {
+     "top": 638,
+     "bottom": 700
+    },
+    "nav": {
+     "top": 712,
+     "bottom": 768
+    },
+    "plus": {
+     "top": 712,
+     "bottom": 768
+    }
+   },
+   {
+    "scrollY": 267,
+    "max": 534,
+    "actionbar": {
+     "top": 638,
+     "bottom": 700
+    },
+    "nav": {
+     "top": 712,
+     "bottom": 768
+    },
+    "plus": {
+     "top": 712,
+     "bottom": 768
+    }
+   },
+   {
+    "scrollY": 387,
+    "max": 534,
+    "actionbar": {
+     "top": 638,
+     "bottom": 700
+    },
+    "nav": {
+     "top": 712,
+     "bottom": 768
+    },
+    "plus": {
+     "top": 712,
+     "bottom": 768
+    }
+   },
+   {
+    "afterWheel": true,
+    "scrollY": 447,
+    "max": 534,
+    "actionbar": {
+     "top": 638,
+     "bottom": 700
+    },
+    "nav": {
+     "top": 712,
+     "bottom": 768
+    },
+    "plus": {
+     "top": 712,
+     "bottom": 768
+    }
+   }
+  ],
+  "shot": {
+   "scrollY": 267,
+   "max": 534,
+   "actionbar": {
+    "top": 638,
+    "bottom": 700
+   },
+   "nav": {
+    "top": 712,
+    "bottom": 768
+   },
+   "plus": {
+    "top": 712,
+    "bottom": 768
+   }
+  }
+ },
+ "one": {
+  "scrollY": 534,
+  "max": 534,
+  "actionbar": {
+   "top": 625.8,
+   "bottom": 687.8
+  },
+  "nav": {
+   "top": 712,
+   "bottom": 768
+  },
+  "plus": {
+   "top": 712,
+   "bottom": 768
+  },
+  "lastLine": {
+   "bottom": 611.8,
+   "top": 567.8,
+   "what": "button.btn.quiet.danger 删除"
+  },
+  "gap": 14
+ },
+ "fourKept": {
+  "box": {
+   "top": 481.4,
+   "bottom": 525.4,
+   "left": 16,
+   "right": 344,
+   "h": 44,
+   "paddingTop": "0px",
+   "paddingBottom": "0px",
+   "lineHeight": "24px",
+   "fontSize": "16px",
+   "display": "flex",
+   "alignItems": "center",
+   "appearance": "base-select",
+   "text": "30 天"
+  },
+  "disabled": false,
+  "list": {
+   "open": true,
+   "options": 5,
+   "shown": 5,
+   "listTop": 247.4,
+   "listBottom": 477.4,
+   "listLeft": 16,
+   "listRight": 344,
+   "selectTop": 481.4,
+   "selectBottom": 525.4,
+   "above": true,
+   "below": false,
+   "bg": "rgb(255, 255, 255)",
+   "color": "rgb(37, 35, 33)",
+   "border": "rgb(233, 229, 225)",
+   "appearance": "base-select",
+   "optionH": 44
+  },
+  "bars": {
+   "scrollY": 534,
+   "max": 534,
+   "actionbar": {
+    "top": 625.8,
+    "bottom": 687.8
+   },
+   "nav": {
+    "top": 712,
+    "bottom": 768
+   },
+   "plus": {
+    "top": 712,
+    "bottom": 768
+   }
+  }
+ },
+ "five": {
+  "w": 119.2,
+  "h": 44,
+  "top": 317.5,
+  "target": "_blank",
+  "rel": "noopener noreferrer",
+  "href": "https://www.example.com/",
+  "text": "example.com",
+  "newPage": true,
+  "newUrl": "https://www.example.com/",
+  "sameTabUrl": "https://keepessence.app/item/itm_…",
+  "pages": 2
+ },
+ "errorsLight": [],
+ "three_light": {
+  "shut": {
+   "top": 368.3,
+   "bottom": 412.3,
+   "left": 16,
+   "right": 344,
+   "h": 44,
+   "paddingTop": "0px",
+   "paddingBottom": "0px",
+   "lineHeight": "24px",
+   "fontSize": "16px",
+   "display": "flex",
+   "alignItems": "center",
+   "appearance": "base-select",
+   "text": "Built-in assistant"
+  },
+  "list": {
+   "open": true,
+   "options": 1,
+   "shown": 1,
+   "listTop": 310.3,
+   "listBottom": 364.3,
+   "listLeft": 16,
+   "listRight": 344,
+   "selectTop": 368.3,
+   "selectBottom": 412.3,
+   "above": true,
+   "below": false,
+   "bg": "rgb(255, 255, 255)",
+   "color": "rgb(37, 35, 33)",
+   "border": "rgb(233, 229, 225)",
+   "appearance": "base-select",
+   "optionH": 44
+  },
+  "disabled": false
+ },
+ "errors_light": [],
+ "three_dark": {
+  "shut": {
+   "top": 368.3,
+   "bottom": 412.3,
+   "left": 16,
+   "right": 344,
+   "h": 44,
+   "paddingTop": "0px",
+   "paddingBottom": "0px",
+   "lineHeight": "24px",
+   "fontSize": "16px",
+   "display": "flex",
+   "alignItems": "center",
+   "appearance": "base-select",
+   "text": "Built-in assistant"
+  },
+  "list": {
+   "open": true,
+   "options": 1,
+   "shown": 1,
+   "listTop": 310.3,
+   "listBottom": 364.3,
+   "listLeft": 16,
+   "listRight": 344,
+   "selectTop": 368.3,
+   "selectBottom": 412.3,
+   "above": true,
+   "below": false,
+   "bg": "rgb(41, 39, 37)",
+   "color": "rgb(246, 243, 240)",
+   "border": "rgb(61, 57, 54)",
+   "appearance": "base-select",
+   "optionH": 44
+  },
+  "disabled": false
+ },
+ "errors_dark": [],
+ "fourTz": {
+  "box": {
+   "top": 436.4,
+   "bottom": 480.4,
+   "left": 16,
+   "right": 344,
+   "h": 44,
+   "paddingTop": "0px",
+   "paddingBottom": "0px",
+   "lineHeight": "24px",
+   "fontSize": "16px",
+   "display": "flex",
+   "alignItems": "center",
+   "appearance": "base-select",
+   "text": "Australia/Sydney"
+  },
+  "list": {
+   "open": true,
+   "options": 418,
+   "shown": 11,
+   "listTop": 0,
+   "listBottom": 436.4,
+   "listLeft": 16,
+   "listRight": 344,
+   "selectTop": 436.4,
+   "selectBottom": 480.4,
+   "above": true,
+   "below": false,
+   "bg": "rgb(255, 255, 255)",
+   "color": "rgb(37, 35, 33)",
+   "border": "rgb(233, 229, 225)",
+   "appearance": "base-select",
+   "optionH": 44
+  },
+  "bars": {
+   "scrollY": 0,
+   "max": 1016,
+   "actionbar": null,
+   "nav": {
+    "top": 712,
+    "bottom": 768
+   },
+   "plus": {
+    "top": 712,
+    "bottom": 768
+   }
+  },
+  "route": "/assistants/account"
+ },
+ "errorsTz": []
+}
