@@ -188,6 +188,11 @@ label > .label { margin-bottom: 6px; }
 /* Words that are all there is beside the mark take what is left of the line and break inside it. Left to their own
    width, a sentence too long for the line went under the mark as a whole, and the mark stood alone above it. */
 .option > input + span:last-child { flex: 1 1 0; min-width: 0; }
+/* A name with a line about it (web#535, the three permissions on the approve page): the two are one block beside the
+   mark, which the rule above lets take what is left of the line; in it the line about the name stands under the
+   name, and each of its lines begins where the name does. As two things beside the mark, a line about a name that
+   was too long for the row went under the mark as a whole, while a short one stood after its name. */
+.option-words { display: flex; flex-direction: column; }
 .code-input { font-size: var(--ke-size-subtitle); letter-spacing: 0.18em; text-align: center; max-width: 260px; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
 .form-grid .select { display: block; }
