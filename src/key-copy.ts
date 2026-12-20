@@ -20,6 +20,7 @@ export async function copyOnItsWay(get: () => Promise<string>): Promise<Copied> 
   // Nobody may be listening yet: a failure is read below, not reported as unhandled.
   text.catch(() => {});
   const clip = navigator.clipboard;
+  await text.catch(() => {});
   if (clip?.write && typeof ClipboardItem !== "undefined") {
     try {
       await clip.write([new ClipboardItem({ "text/plain": text.then((s) => new Blob([s], { type: "text/plain" })) })]);
