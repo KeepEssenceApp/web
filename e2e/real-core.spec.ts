@@ -89,8 +89,8 @@ test("real core: an assistant connects through the allow page and saves a note",
   // Revoke it again from Assistants.
   await page.goto("/assistants");
   const row = page.locator("[data-assistant]", { hasText: name });
-  await row.getByRole("button", { name: "撤销" }).click();
-  await row.locator(".confirm").getByRole("button", { name: "撤销" }).click();
+  await row.getByRole("button", { name: "撤掉" }).click();
+  await row.locator(".confirm").getByRole("button", { name: "撤掉" }).click();
   await expect(page.locator("[data-assistant]", { hasText: name })).toHaveCount(0);
 });
 
@@ -110,8 +110,8 @@ test("real core: a client connects with a short code approved on the approve pag
   await page.goto("/assistants/devices");
   const row = page.locator("[data-device]", { hasText: "E2E 扩展" }).first();
   await expect(row.locator("select")).toHaveValue("save");
-  await row.getByRole("button", { name: "撤销" }).click();
-  await row.locator(".confirm").getByRole("button", { name: "撤销" }).click();
+  await row.getByRole("button", { name: "撤掉" }).click();
+  await row.locator(".confirm").getByRole("button", { name: "撤掉" }).click();
   // The page's own request has to reach the core first; from then on the credential is dead.
   await expect.poll(async () => (await request.get("/v1/devices/me", { headers: { Authorization: `Bearer ${poll.grant.credential}` } })).status()).toBe(401);
 });
