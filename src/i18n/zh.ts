@@ -499,6 +499,7 @@ export const zh = {
   "devices.revoke_confirm": "撤掉 {name}？马上生效。",
   "devices.approve": "允许一台新设备",
   "devices.approve_hint": "新设备上会显示一个短码。在这里输入，点「继续」。下一页核对是谁想接入、短码是否一致，再点「允许」。",
+  "devices.name_too_long": "名字太长，最多 {n} 个字。",
   "devices.code": "短码",
   "tier.save": "只存入",
   "tier.read": "读",
