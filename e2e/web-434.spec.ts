@@ -514,6 +514,63 @@ test("no copy is kept, the browser does not let the page copy and the key could 
   await expect(pick(page).locator("option", { hasText: "阳台那台的助手" })).toHaveCount(1);
   await expect(pick(page).locator("option:checked")).toHaveText("书房电脑上的助手 · Analyze");
   await nowhereInThePage(page, made.key);
+  // "Revoke it in the list below": the key just made is there without the page being read again, under the key's
+  // own id, and revoking it there revokes the key; the block above no longer offers it.
+  const below = page.locator(`[data-device="${made.id}"]`);
+  await expect(below).toContainText("阳台那台的助手");
+  await below.getByRole("button", { name: "Revoke" }).click();
+  await below.locator(".confirm").getByRole("button", { name: "Revoke" }).click();
+  await expect(below).toHaveCount(0);
+  await expect(pick(page).locator("option", { hasText: "阳台那台的助手" })).toHaveCount(0);
+  await expect(pick(page).locator("option")).toHaveCount(5);
+  const now = await state(request);
+  expect([now.keys_revoked, now.keys_working]).toEqual([1, 3]);
+});
+
+test("an analyzer key's assistant revoked in the list below takes the key with it: the block no longer offers it", async ({ page, request }) => {
+  await keys(request);
+  await open(page);
+  await expect(pick(page).locator("option", { hasText: "给新助手留的" })).toHaveCount(1);
+  const below = page.locator("[data-device]", { hasText: "给新助手留的" });
+  await expect(below).toHaveCount(1);
+  await below.getByRole("button", { name: "撤掉" }).click();
+  await below.locator(".confirm").getByRole("button", { name: "撤掉" }).click();
+  await expect(below).toHaveCount(0);
+  await expect(pick(page).locator("option", { hasText: "给新助手留的" })).toHaveCount(0);
+  await expect(pick(page).locator("option")).toHaveCount(4);
+  const now = await state(request);
+  expect([now.keys_revoked, now.keys_working]).toEqual([1, 2]);
+  // Read again, the core says the same: it is not listed.
+  await page.reload();
+  await expect(pick(page).locator("option")).toHaveCount(4);
+});
+
+test("the key picked stands on one line in its field whatever its length: what does not fit ends in \"…\", and the field is as high as with a short name", async ({ page, request }) => {
+  const ids = await keys(request, {}, [...FIVE, { name: "一个名字起得特别特别长、长到手机上一行怎么也放不下的钥匙名字四十字", kind: "writer", made_ms: 20 * MIN }]);
+  await open(page);
+  const box = async () => {
+    const field = await pick(page).evaluate((el) => {
+      const s = getComputedStyle(el), r = el.getBoundingClientRect();
+      return { height: r.height, inside: el.clientHeight, needs: el.scrollHeight, right: r.right, wraps: s.whiteSpace, cut: s.textOverflow, over: s.overflowX };
+    });
+    const card = await block(page).evaluate((el) => el.getBoundingClientRect().right);
+    return { ...field, card };
+  };
+  // A short one.
+  await pick(page).selectOption(ids[3]);
+  const short = await box();
+  for (const id of [ids[1], ids[5]]) {
+    await pick(page).selectOption(id);
+    const long = await box();
+    expect(long.height, "as high as with a short name").toBe(short.height);
+    expect(long.needs, "its words need no more than one line").toBeLessThanOrEqual(long.inside);
+    expect([long.wraps, long.cut, long.over]).toEqual(["nowrap", "ellipsis", "hidden"]);
+    expect(long.right, "inside the card").toBeLessThanOrEqual(long.card);
+  }
+  // The words are not changed: the option still says all of it.
+  await expect(pick(page).locator("option:checked")).toHaveText("一个名字起得特别特别长、长到手机上一行怎么也放不下的钥匙名字四十字 · 存入");
+  await pick(page).selectOption(ids[1]);
+  await expect(pick(page).locator("option:checked")).toHaveText("iPhone 上的快捷指令 · 存入 · 复制不了");
 });
 
 // web#434 c7876625848: taking a sign-in back is 撤掉 in Chinese; 撤销 is only the undoing of what was just done.
@@ -523,4 +580,130 @@ test("the device list under the block asks 撤掉, not 撤销, before a device i
   await ext.getByRole("button", { name: "撤掉" }).click();
   await expect(ext.locator(".confirm > p")).toHaveText(/^撤掉 .+？马上生效。$/);
   await expect(page.locator("body")).not.toContainText("撤销");
+});
+
+test("what was said of a key that could not be had goes when another key is picked", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await failNext(request, "POST", "/v1/keys/[^/]+/copy$");
+  await copyKey(page).click();
+  await expect(saidSentence(page)).toHaveText("这次没取到钥匙，什么都没复制。");
+  await pick(page).selectOption(ids[3]);
+  await expect(said(page)).toHaveCount(0);
+  await expect(copyKey(page)).toHaveText("复制钥匙");
+  expect(await clip(page)).toBe(BEFORE);
+  // The key picked now is copied by its own button, and it is this one that reaches the clipboard.
+  const asked = page.waitForRequest((r) => new URL(r.url()).pathname.endsWith("/copy"));
+  await copyKey(page).click();
+  expect(new URL((await asked).url()).pathname).toBe(`/v1/keys/${ids[3]}/copy`);
+  await expect(copyKey(page)).toHaveText("钥匙已复制");
+  expect(await clip(page)).toMatch(/^kw_FAKE-/);
+});
+
+test("\"Try again\" copies the key that is picked when it is pressed: after the key that failed is gone, it asks for the one picked now", async ({ page, request }) => {
+  const ids = await keys(request, {}, [
+    { name: "只管收集的", kind: "writer", used_ms: 1 * HOUR, by: "curl/8.5", action: "save", made_ms: 3 * HOUR },
+    { name: "书房电脑上的助手", kind: "analyzer", used_ms: 8 * MIN, by: "Claude Code", action: "edit", made_ms: 2 * HOUR },
+  ]);
+  await open(page);
+  await expect(pick(page)).toHaveValue(ids[1]);
+  // The key picked is revoked elsewhere; this page has not read that yet.
+  expect((await request.post("/__test/keys", { data: { revoke: [ids[1]] } })).ok()).toBe(true);
+  await copyKey(page).click();
+  await expect(saidSentence(page)).toHaveText("这次没取到钥匙，什么都没复制。");
+  // The list was read again: the key is no longer offered, and the other one is picked.
+  await expect(pick(page).locator("option")).toHaveText(["只管收集的 · 存入"]);
+  await expect(pick(page)).toHaveValue(ids[0]);
+  expect(await clip(page)).toBe(BEFORE);
+  const asked = page.waitForRequest((r) => new URL(r.url()).pathname.endsWith("/copy"));
+  await page.getByTestId("said-retry").click();
+  expect(new URL((await asked).url()).pathname).toBe(`/v1/keys/${ids[0]}/copy`);
+  await expect(copyKey(page)).toHaveText("钥匙已复制");
+  await expect(saidSentence(page)).toHaveText("钥匙已复制，没有显示在屏幕上。按助手说的方式交给它。");
+  // What is on the clipboard is the key that is shown as picked: a Save key.
+  expect(await clip(page)).toMatch(/^kw_FAKE-/);
+  await expect(page.getByTestId("key-mask")).toHaveText("kw_FAKE…MPLE");
+});
+
+test("while a copy is on its way no other key can be picked and none made: what reaches the clipboard is the key that is shown", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  expect((await request.post("/__test/delay", { data: { ms: 1500 } })).ok()).toBe(true);
+  await copyKey(page).click();
+  await expect(copyKey(page)).toBeDisabled();
+  await expect(pick(page)).toBeDisabled();
+  await expect(page.getByTestId("key-new-open")).toBeDisabled();
+  await expect(copyKey(page)).toHaveText("复制钥匙");
+  expect((await request.post("/__test/delay", { data: { ms: 0 } })).ok()).toBe(true);
+  await expect(copyKey(page)).toHaveText("钥匙已复制");
+  await expect(pick(page)).toBeEnabled();
+  await expect(page.getByTestId("key-new-open")).toBeEnabled();
+  await expect(pick(page)).toHaveValue(ids[4]);
+  expect(await clip(page)).toMatch(/^ka_FAKE-/);
+});
+
+test("the core's answer says whether a key is copied once, not what the page read before: a new key whose answer holds its text is copied then, and said so", async ({ page, request }) => {
+  await keys(request);
+  await open(page);
+  await expect(copyKey(page)).toHaveText("复制钥匙");
+  // The deployment stops keeping copies after this page has read that it keeps them.
+  expect((await request.post("/__test/keys", { data: { switches: { key_copy: false } } })).ok()).toBe(true);
+  const answer = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/v1/keys");
+  await makeKey(page, "writer", "阳台那台的助手");
+  const made = await (await answer).json();
+  expect(made.key).toMatch(/^kw_FAKE-not-a-key-made-up-by-the-fake-core-\d{4}-EXAMPLE$/);
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(saidSentence(page)).toHaveText("「阳台那台的助手」建好了，钥匙已经复制，没有显示在屏幕上。它只复制这一次，现在就交给你的助手。");
+  await expect(said(page)).not.toHaveClass(/\bbad\b/);
+  expect(await clip(page)).toBe(made.key);
+  await nowhereInThePage(page, made.key);
+  // It is picked and says what is true of it: it was copied once, and cannot be again.
+  await expect(pick(page).locator("option:checked")).toHaveText("阳台那台的助手 · 存入");
+  await expect(page.getByTestId("key-once")).toHaveText("这把钥匙只在建好的那一刻复制过一次，现在复制不了。要给别的助手用，就新建一把；这把照常能用，直到你撤掉它。");
+  await expect(copyKey(page)).toHaveCount(0);
+  await expect(page.getByTestId("key-never-shown")).toHaveText("钥匙不会显示在屏幕上，只在建好的那一刻复制一次。");
+  const now = await state(request);
+  expect([now.keys_revoked, now.key_copies]).toEqual([0, 0]);
+});
+
+test("the same where the browser does not let the page copy: the key no one could have is revoked, and the notice says so", async ({ page, request }) => {
+  await keys(request);
+  await open(page);
+  expect((await request.post("/__test/keys", { data: { switches: { key_copy: false } } })).ok()).toBe(true);
+  await refuseCopies(page);
+  const answer = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/v1/keys");
+  await makeKey(page, "writer", "阳台那台的助手");
+  const made = await (await answer).json();
+  await expect(saidSentence(page)).toHaveText("这个浏览器没让我们复制，而钥匙只能复制一次，所以刚建的这把我们已经撤掉了。请换个浏览器再建。");
+  await expect(pick(page).locator("option", { hasText: "阳台那台的助手" })).toHaveCount(0);
+  expect((await state(request)).keys_revoked).toBe(1);
+  await nowhereInThePage(page, made.key);
+});
+
+test("a copy that gets no answer is given up after ten seconds: said as a key that could not be had, and another key can be picked again", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await page.clock.install();
+  expect((await request.post("/__test/delay", { data: { ms: 20000 } })).ok()).toBe(true);
+  await copyKey(page).click();
+  await expect(pick(page)).toBeDisabled();
+  // Just short of the time allowed it is still waited for.
+  await page.clock.fastForward(9000);
+  await expect(pick(page)).toBeDisabled();
+  await expect(said(page)).toHaveCount(0);
+  await page.clock.fastForward(1100);
+  await expect(saidSentence(page)).toHaveText("这次没取到钥匙，什么都没复制。");
+  await expect(said(page).locator(".said-act")).toHaveText(["再试一次"]);
+  await expect(pick(page)).toBeEnabled();
+  await expect(page.getByTestId("key-new-open")).toBeEnabled();
+  await expect(copyKey(page)).toBeEnabled();
+  await expect(copyKey(page)).toHaveText("复制钥匙");
+  expect(await clip(page)).toBe(BEFORE);
+  expect((await request.post("/__test/delay", { data: { ms: 0 } })).ok()).toBe(true);
+  // Free again: another key is picked and copied.
+  await pick(page).selectOption(ids[3]);
+  await expect(said(page)).toHaveCount(0);
+  await copyKey(page).click();
+  await expect(copyKey(page)).toHaveText("钥匙已复制");
+  expect(await clip(page)).toMatch(/^kw_FAKE-/);
 });

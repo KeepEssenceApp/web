@@ -341,6 +341,8 @@ const usableAnalysis = (it) => !!it.analysis && !it.analysis.unavailable && !!(i
 function deviceOut(d, me) {
   return { id: d.id, name: d.name, category: "client", client: d.client, tier: d.tier, created_at: d.created_at, last_used_at: d.last_used_at, notifications: !!d.notifications, this_device: d.id === me?.id, last_save: d.last_save ?? null, last_failed: d.last_failed ?? null };
 }
+// A device with the save tier is listed as a key too (`listKeys`): its entry says so with its own id.
+const deviceEntry = (d, me) => ({ ...deviceOut(d, me), ...(d.tier === "save" ? { key_id: d.id } : {}) });
 const assistantDevice = (a) => ({ id: a.id, name: a.name, category: "assistant", steps: a.steps, created_at: a.connected_at ?? ago(0), last_used_at: a.last_seen_at, notifications: false, this_device: false, ...(a.key_id ? { key_id: a.key_id } : {}) });
 function settingsOut(origin, tier) {
   const s = S.settings;
@@ -542,7 +544,7 @@ on("POST", "/v1/device-codes/:code/deny", "manage", (c) => {
 // One entry for each device and each assistant, as before keys existed, and one for every key that works (techspec
 // §12.1): a `writer` key made with `createKey` is a client with the save tier and no `client`; an `analyzer` key is its
 // assistant. Each carries `key_id`.
-on("GET", "/v1/devices", "manage", (c) => [200, { devices: [...[...S.devices.values()].map((d) => deviceOut(d, c.device)), ...S.keys.filter((k) => k.kind === "writer" && !k.revoked_at).map(keyDevice), ...S.assistants.filter((a) => !a.built_in).map(assistantDevice)] }]);
+on("GET", "/v1/devices", "manage", (c) => [200, { devices: [...[...S.devices.values()].map((d) => deviceEntry(d, c.device)), ...S.keys.filter((k) => k.kind === "writer" && !k.revoked_at).map(keyDevice), ...S.assistants.filter((a) => !a.built_in).map(assistantDevice)] }]);
 // ---- fixed keys (spec#66). A device with the save tier is a `writer` key too, with where it comes from (`source`); the
 // core holds no character of its credential, so `masked` is the prefix and `…` alone.
 const KEY_PREFIX = { writer: "kw_", analyzer: "ka_" };
@@ -574,7 +576,9 @@ function makeKey(kind, name, more = {}) {
   S.keys.unshift(k);
   return { k, text };
 }
-const keyDevice = (k) => ({ id: `dev_${k.id}`, name: k.name, category: "client", tier: "save", created_at: k.created_at, last_used_at: k.last_used_at, notifications: false, this_device: false, key_id: k.id });
+// As the core lists it: under the id of the key itself (core `keyEntry`), so that a client that knows nothing of keys
+// can rename and revoke it as a device.
+const keyDevice = (k) => ({ id: k.id, name: k.name, category: "client", tier: "save", created_at: k.created_at, last_used_at: k.last_used_at, notifications: false, this_device: false, key_id: k.id });
 on("GET", "/v1/keys", "manage", () => [200, { keys: keysOut(), switches: { ...S.switches } }]);
 on("POST", "/v1/keys", "manage", (c) => {
   onlyKeys(c.body, ["kind", "name"]);
@@ -585,12 +589,22 @@ on("POST", "/v1/keys", "manage", (c) => {
   // The text of the key is in the answer only when the core keeps no copy of it: this once.
   return [201, { ...keyOut(k), ...(S.switches.key_copy ? {} : { key: text }) }, undefined, { "Cache-Control": "no-store" }];
 });
+function revokeMadeKey(k) {
+  if (k.revoked_at) return;
+  k.revoked_at = ago(0); k.text = null; S.keysRevoked = (S.keysRevoked ?? 0) + 1;
+}
+/** An assistant that stands for an `analyzer` key is revoked: the key is revoked with it, from whichever side it is asked. */
+function revokeKeyOf(a) {
+  const k = a.key_id ? S.keys.find((x) => x.id === a.key_id) : null;
+  if (k) revokeMadeKey(k);
+}
 // Revoked: nothing that opens anything stays; an analyzer key's assistant goes with it, and a device connected
 // earlier is revoked as a device is. Revoking a revoked key changes nothing.
 on("DELETE", "/v1/keys/:id", "manage", (c) => {
   const k = S.keys.find((x) => x.id === c.p.id);
   if (!k) { if (!deviceKeys().some((d) => d.id === c.p.id)) fail(404, "not_found"); S.devices.delete(c.p.id); return [204]; }
-  if (!k.revoked_at) { k.revoked_at = ago(0); k.text = null; S.assistants = S.assistants.filter((a) => a.key_id !== k.id); S.keysRevoked = (S.keysRevoked ?? 0) + 1; }
+  revokeMadeKey(k);
+  for (const a of S.assistants.filter((x) => x.key_id === k.id)) removeAssistant(a);
   return [204];
 });
 on("POST", "/v1/keys/:id/copy", "manage", (c) => {
@@ -612,17 +626,34 @@ on("DELETE", "/v1/devices/me/push", "read", (c) => { c.device.notifications = fa
 on("PATCH", "/v1/devices/:id", "manage", (c) => {
   onlyKeys(c.body, ["name", "tier"]);
   const a = assistantById(c.p.id);
-  if (a && !a.built_in) { if (c.body.name) a.name = c.body.name; return [200, assistantDevice(a)]; }
-  const d = S.devices.get(c.p.id) ?? fail(404, "not_found");
+  if (a && !a.built_in) {
+    if (c.body.tier !== undefined) fail(400, "bad_request");
+    // The assistant of an `analyzer` key: its name is the key's name.
+    const k = a.key_id ? S.keys.find((x) => x.id === a.key_id) : null;
+    if (c.body.name) { a.name = c.body.name.trim(); if (k) k.name = a.name; }
+    return [200, assistantDevice(a)];
+  }
+  const d = S.devices.get(c.p.id);
+  if (!d) {
+    // A `writer` key the user made: a new name is the key's, held to a key's limit; its kind cannot be changed.
+    const k = S.keys.find((x) => x.id === c.p.id && x.kind === "writer" && !x.revoked_at) ?? fail(404, "not_found");
+    if (c.body.tier !== undefined && c.body.tier !== "save") fail(400, "bad_request");
+    if (c.body.name !== undefined) { const name = String(c.body.name).trim(); need(name.length >= 1 && [...name].length <= LIMITS.key_name_max_chars); k.name = name; }
+    return [200, keyDevice(k)];
+  }
   if (c.body.tier !== undefined) { need(TIERS.includes(c.body.tier)); guardLastManager(d, rank(c.body.tier) < rank("manage")); d.tier = c.body.tier; }
   if (c.body.name !== undefined) { need(c.body.name.length >= 1 && c.body.name.length <= 60); d.name = c.body.name; }
-  return [200, deviceOut(d, c.device)];
+  return [200, deviceEntry(d, c.device)];
 });
 on("DELETE", "/v1/devices/:id", "manage", (c) => {
   const a = assistantById(c.p.id);
-  if (a && !a.built_in) { removeAssistant(a); return [204]; }
-  const d = S.devices.get(c.p.id) ?? fail(404, "not_found");
-  guardLastManager(d, true); S.devices.delete(d.id);
+  // The assistant of an `analyzer` key takes the key with it.
+  if (a && !a.built_in) { revokeKeyOf(a); removeAssistant(a); return [204]; }
+  const d = S.devices.get(c.p.id);
+  if (d) { guardLastManager(d, true); S.devices.delete(d.id); return [204]; }
+  // A `writer` key the user made: its entry among the devices has the id of the key, and revoking it revokes the key.
+  const k = S.keys.find((x) => x.id === c.p.id && x.kind === "writer" && !x.revoked_at) ?? fail(404, "not_found");
+  revokeMadeKey(k);
   return [204];
 });
 on("GET", "/v1/push/key", "read", () => [200, { public_key: S.pushKey }]);
@@ -1150,7 +1181,7 @@ on("PATCH", "/v1/assistants/:id", "manage", (c) => {
 on("DELETE", "/v1/assistants/:id", "manage", (c) => {
   const a = assistantById(c.p.id) ?? fail(404, "not_found");
   if (a.built_in) fail(409, "conflict");
-  removeAssistant(a); return [204];
+  revokeKeyOf(a); removeAssistant(a); return [204];
 });
 
 on("GET", "/oauth/authorize", null, (c) => {
@@ -1408,7 +1439,8 @@ on("POST", "/__test/expire-downloads", null, () => { S.downloadsNotBefore = Date
 // the seeded extension (a device with the save tier, so a `writer` key) gone too. `keys`: put there in the order given,
 // the last one the newest; each `{ name, kind, source?, used_ms?, by?, action?, made_ms?, no_copy?, revoked_ms?, expired? }`
 // (`source` other than "key": a device connected earlier, with that client; `used_ms`, `made_ms`, `revoked_ms`: so
-// long ago; `no_copy`: made while the copy was off). The answer has the ids, in the order given. Never a key's text.
+// long ago; `no_copy`: made while the copy was off). `revoke`: ids of keys to revoke now. The answer has the ids, in
+// the order given. Never a key's text.
 on("POST", "/__test/keys", null, (c) => {
   const b = c.body ?? {};
   for (const name of Object.keys(S.switches)) if (typeof b.switches?.[name] === "boolean") S.switches[name] = b.switches[name];
@@ -1429,6 +1461,8 @@ on("POST", "/__test/keys", null, (c) => {
       ids.push(k.id);
     }
   }
+  // `revoke`: these keys are revoked now, as from another of the user's devices; the page is not told.
+  for (const id of b.revoke ?? []) { const k = S.keys.find((x) => x.id === id) ?? fail(404, "not_found"); revokeMadeKey(k); for (const a of S.assistants.filter((x) => x.key_id === k.id)) removeAssistant(a); }
   return [200, { ids, switches: { ...S.switches } }];
 });
 on("POST", "/__test/delay", null, (c) => { S.delay = Number(c.body.ms) || 0; return [200, { ok: true }]; });

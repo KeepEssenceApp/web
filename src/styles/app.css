@@ -1637,6 +1637,11 @@ html { scroll-padding-bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bot
 .key-pick { display: flex; gap: var(--ke-space-2); margin-top: 14px; }
 .key-pick > .select { flex: 1 1 0; min-width: 0; }
 .key-pick select { font-weight: 500; }
+/* One line whatever the name: what does not fit ends in "…", and the field keeps its height. (A select that draws
+   its own list lays its words out as a flex row, where they wrapped and no "…" is drawn: here it is a block again,
+   its one line as high as the field inside its frame.) */
+.key-pick select { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 38px; }
+@media (pointer: coarse), (max-width: 640px) { .key-pick select { line-height: calc(var(--ke-control-height) - 2px); } }
 .key-pick > .btn { flex: none; }
 .key-meta { margin-top: var(--ke-space-3); font-size: 13px; line-height: var(--ke-lh-secondary); color: var(--ke-text-3); overflow-wrap: anywhere; }
 /* What stands in place of a key: a few of its characters, never the key. */

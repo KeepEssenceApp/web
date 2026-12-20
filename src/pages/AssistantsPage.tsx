@@ -609,16 +609,23 @@ function RulesForm({ settings, onSaved }: { settings: Settings; onSaved: (s: Set
 // ---------------------------------------------------------------- devices
 /** First the block that connects an assistant with a key (web#434), then the devices one by one, as they were. */
 function Devices() {
+  // A key the user made is also an entry among the devices, and a device or an assistant revoked there may be a key:
+  // each part tells the other when it changed something, and the other reads its list again.
+  const [keysChanged, setKeysChanged] = useState(0);
+  const [devicesChanged, setDevicesChanged] = useState(0);
   return (
     <div class="stack loose">
-      <KeysBlock />
-      <DeviceList />
+      <KeysBlock devicesChanged={devicesChanged} onChanged={() => setKeysChanged((n) => n + 1)} />
+      <DeviceList keysChanged={keysChanged} onChanged={() => setDevicesChanged((n) => n + 1)} />
     </div>
   );
 }
 
-function DeviceList() {
+function DeviceList({ keysChanged, onChanged }: { keysChanged: number; onChanged: () => void }) {
   const list = useLoad(api.devices, []);
+  useEffect(() => {
+    if (keysChanged) list.poll();
+  }, [keysChanged]);
   const [code, setCode] = useState("");
   const [fail, setFail] = useState<{ id: string; text: string } | null>(null);
   const [waiting, setWaiting] = useState<string | null>(null);
@@ -632,6 +639,7 @@ function DeviceList() {
         setWaiting(null);
         setFail(null);
         list.reload();
+        onChanged();
         say(t("common.saved"));
       },
       (err) => {
@@ -684,7 +692,7 @@ function DeviceList() {
                 </label>
               )}
               <div class="row wrap">
-                <Rename name={d.name} max={60} onSave={(name) => api.updateDevice(d.id, { name }).then(list.reload)} onEdit={() => fail?.id === d.id && setFail(null)} />
+                <Rename name={d.name} max={60} onSave={(name) => api.updateDevice(d.id, { name }).then(() => (list.reload(), onChanged()))} onEdit={() => fail?.id === d.id && setFail(null)} />
                 <Revoke
                   question={t("devices.revoke_confirm", { name: d.name })}
                   onRevoke={() =>
