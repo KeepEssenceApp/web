@@ -1680,6 +1680,9 @@ html { scroll-padding-bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bot
 /* Said whole beside a list: on as many lines as the sentence needs. */
 .said.whole[data-at="panel"] > span { overflow: visible; text-overflow: clip; white-space: normal; }
 .said.whole[data-at="panel"] > .said-acts { flex: none; }
+/* A long sentence that went wrong stands beside its "!", which keeps to the first line; it is not pushed under it. */
+.said.whole > span:first-of-type { flex: 1; min-width: 0; }
+.said.bad.whole::before { align-self: flex-start; margin-top: 2px; }
 /* What was asked in a card did not go through: the card shakes its head; what went wrong is said in it. */
 .sheet.shakes { animation: ke-shake var(--ke-dur-base) var(--ke-ease-in-out); }
 @media (max-width: 640px) {
