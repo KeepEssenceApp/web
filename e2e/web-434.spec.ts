@@ -43,6 +43,8 @@ const sheet = (page: Page) => page.getByTestId("key-new");
 const noteText = (page: Page, kind: NoteKind, lang: "zh" | "en" = "zh") => KEY_NOTES[kind][lang].replace(NOTE_ADDRESS, `${new URL(page.url()).origin}/mcp`);
 const clip = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
 const BEFORE = "what was on the clipboard before";
+/** What the app says of anything that went wrong at the core's end (`common.failed`). */
+const SWAP_FAILED = "出错了，请稍后再试。";
 
 async function open(page: Page, lang: "zh" | "en" = "zh") {
   if (lang === "en") await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
@@ -716,4 +718,73 @@ test("a copy that gets no answer is given up after ten seconds: said as a key th
   await copyKey(page).click();
   await expect(copyKey(page)).toHaveText("钥匙已复制");
   expect(await clip(page)).toMatch(/^kw_FAKE-/);
+});
+
+test("\"Get a new one\" was not made: the card stays, says so in itself and shakes, and nothing is listed; pressed again the key is made", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await pick(page).selectOption(ids[1]);
+  await page.getByTestId("key-swap-open").click();
+  const swap = page.getByTestId("key-swap");
+  await failNext(request, "POST", "/v1/keys$");
+  await page.getByTestId("key-swap-do").click();
+  await expect(page.getByTestId("key-swap-failed")).toHaveText(SWAP_FAILED);
+  // Said in the card, and by no notice; the card is still the one that asked.
+  await expect(said(page)).toHaveCount(0);
+  await expect(swap).toHaveAttribute("data-shaken", "1");
+  await expect(swap).toHaveClass(/\bshakes\b/);
+  await expect(swap).toHaveAttribute("aria-label", "给「iPhone 上的快捷指令」换一把新的？");
+  await expect(page.getByTestId("key-swap-do")).toBeEnabled();
+  const now = await state(request);
+  expect([now.keys_working, now.keys_revoked]).toEqual([3, 0]);
+  await page.getByTestId("key-swap-do").click();
+  await expect(swap).toHaveCount(0);
+  await expect(saidSentence(page)).toHaveText("「iPhone 上的快捷指令」建好了，已经选上。接下来把下面这段话交给你的助手。");
+  await expect(pick(page).locator("option")).toHaveCount(6);
+  await expect(pick(page).locator("option:checked")).toHaveText("iPhone 上的快捷指令 · 存入");
+  expect((await state(request)).keys_working).toBe(4);
+});
+
+test("\"Get a new one\" where the deployment stopped keeping copies after the page read that it keeps them: the answer holds the key's text, which is copied then, and said so", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await pick(page).selectOption(ids[1]);
+  await expect(page.getByTestId("key-swap-open")).toHaveText("换一把新的");
+  expect((await request.post("/__test/keys", { data: { switches: { key_copy: false } } })).ok()).toBe(true);
+  await page.getByTestId("key-swap-open").click();
+  const answer = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/v1/keys");
+  await page.getByTestId("key-swap-do").click();
+  const made = await (await answer).json();
+  expect(made.key).toMatch(/^kw_FAKE-not-a-key-made-up-by-the-fake-core-\d{4}-EXAMPLE$/);
+  await expect(page.getByTestId("key-swap")).toHaveCount(0);
+  await expect(saidSentence(page)).toHaveText("「iPhone 上的快捷指令」建好了，钥匙已经复制，没有显示在屏幕上。它只复制这一次，现在就交给你的助手。");
+  await expect(said(page)).not.toHaveClass(/\bbad\b/);
+  expect(await clip(page)).toBe(made.key);
+  await nowhereInThePage(page, made.key);
+  // The new key is picked and says what is true of it; nothing offers to copy it again, and it was not revoked.
+  await expect(block(page)).toHaveAttribute("data-key", made.id);
+  await expect(page.getByTestId("key-once")).toHaveCount(1);
+  await expect(copyKey(page)).toHaveCount(0);
+  const now = await state(request);
+  expect([now.keys_revoked, now.key_copies]).toEqual([0, 0]);
+});
+
+test("the same where the browser does not let the page copy: the new key no one could have is revoked, the notice says so, and the old one is as it was", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await pick(page).selectOption(ids[1]);
+  expect((await request.post("/__test/keys", { data: { switches: { key_copy: false } } })).ok()).toBe(true);
+  await refuseCopies(page);
+  await page.getByTestId("key-swap-open").click();
+  const answer = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/v1/keys");
+  await page.getByTestId("key-swap-do").click();
+  const made = await (await answer).json();
+  await expect(page.getByTestId("key-swap")).toHaveCount(0);
+  await expect(saidSentence(page)).toHaveText("这个浏览器没让我们复制，而钥匙只能复制一次，所以刚建的这把我们已经撤掉了。请换个浏览器再建。");
+  await expect(said(page)).toHaveClass(/\bbad\b/);
+  await nowhereInThePage(page, made.key);
+  const now = await state(request);
+  expect([now.keys_revoked, now.keys_working]).toEqual([1, 3]);
+  await expect(pick(page).locator(`option[value="${made.id}"]`)).toHaveCount(0);
+  await expect(pick(page).locator(`option[value="${ids[1]}"]`)).toHaveCount(1);
 });
