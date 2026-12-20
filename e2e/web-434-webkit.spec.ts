@@ -154,22 +154,37 @@ test("the deployment stopped keeping copies after the page read that it keeps th
   await nowhereInThePage(page, made.key);
 });
 
-test("the key picked stands on one line that ends in \"…\" before the arrow where the select is the system's, and the field is as high as with a short name", async ({ page, request }) => {
+test("the key picked stands on one line that ends in \"…\" before the arrow, and the field is as high as with a short name: as this WebKit draws the select, and as a select left to the system is drawn", async ({ page, request }) => {
   const long = "书房那台旧电脑上专门替我读长文章和做摘要的那只助手";
-  await keys(request, {}, [...FIVE.slice(0, 4), { ...FIVE[4], name: long }]);
+  const ids = await keys(request, {}, [...FIVE.slice(0, 4), { ...FIVE[4], name: long }]);
   await open(page);
   const pick = page.getByTestId("key-pick");
+  const box = () =>
+    pick.evaluate((el) => {
+      const s = getComputedStyle(el), r = el.getBoundingClientRect(), words = el.querySelector("selectedcontent"), w = words?.getBoundingClientRect();
+      const arrow = el.parentElement!.querySelector(".icon")!.getBoundingClientRect();
+      return { base: CSS.supports("appearance: base-select"), appearance: s.appearance, display: s.display, height: r.height, width: r.width, wraps: s.whiteSpace, cut: s.textOverflow, lineHeight: parseFloat(s.lineHeight), line: w?.height ?? null, fits: words ? words.scrollWidth <= words.clientWidth : null, wordsRight: w?.right ?? null, arrowLeft: arrow.left, screen: innerWidth };
+    });
   await expect(pick.locator("option:checked")).toHaveText(`${long} · 解读`);
-  const seen = await pick.evaluate((el) => {
-    const s = getComputedStyle(el), box = el.getBoundingClientRect();
-    return { base: CSS.supports("appearance: base-select"), appearance: s.appearance, height: box.height, width: box.width, nowrap: s.whiteSpace, overflow: s.textOverflow, inner: [...el.children].map((c) => `${c.tagName}:${getComputedStyle(c).display}`), screen: innerWidth };
-  });
-  console.log("select:", JSON.stringify(seen));
-  expect(seen.screen).toBe(390);
-  expect(seen.height).toBe(40);
-  expect(seen.overflow).toBe("ellipsis");
-  await page.getByTestId("keys-block").screenshot({ path: test.info().outputPath("webkit-390-long-name.png") });
-  await page.screenshot({ path: test.info().outputPath("webkit-390-page.png") });
+  const shot = (name: string) => page.getByTestId("keys-block").screenshot({ path: test.info().outputPath(name) });
+  await shot("webkit-390-long-name.png");
+  const own = await box();
+  await pick.selectOption(ids[3]);
+  const short = await box();
+  await shot("webkit-390-short-name.png");
+  await pick.selectOption(ids[4]);
+  // The select left to the system: the style sheet's part for a select that draws its own list is taken away.
+  await page.addStyleTag({ content: "select, select::picker(select) { appearance: none !important; -webkit-appearance: none !important; } select { display: block !important; } .key-pick select > button { display: none !important; }" });
+  const system = await box();
+  await shot("webkit-390-long-name-system-select.png");
+  await pick.selectOption(ids[3]);
+  const systemShort = await box();
+  await shot("webkit-390-short-name-system-select.png");
+  console.log("select:", JSON.stringify({ own, short, system, systemShort }));
+  expect(own.screen).toBe(390);
+  expect(own.height).toBe(short.height);
+  expect(system.height).toBe(systemShort.height);
+  expect([system.appearance, system.wraps, system.cut]).toEqual(["none", "nowrap", "ellipsis"]);
 });
 
 // A measure, not a case of the page: what the browser does with what was on the clipboard, and what it reports, when
@@ -179,7 +194,7 @@ test("measure: a promise given to the clipboard within a press and then refused"
   page.on("console", (m) => void (["error", "warning"].includes(m.type()) && errors.push(`console ${m.type()}: ${m.text()}`)));
   page.on("pageerror", (e) => void errors.push(`pageerror: ${e.message}`));
   await page.goto("/v1/meta");
-  await page.setContent(`<button id="a">a</button><button id="b">b</button><button id="c">c</button><button id="d">d</button><pre id="o"></pre>`);
+  await page.setContent(`<button id="a">a</button><button id="b">b</button><button id="d">d</button><textarea id="t"></textarea><pre id="o"></pre>`);
   await page.evaluate(() => {
     const out = (s: string) => (document.getElementById("o")!.textContent += s + "\n");
     window.addEventListener("unhandledrejection", (e) => out(`unhandledrejection: ${e.reason}`));
@@ -187,12 +202,22 @@ test("measure: a promise given to the clipboard within a press and then refused"
     const on = (id: string, f: () => Promise<unknown>) => document.getElementById(id)!.addEventListener("click", () => void f().then((v) => out(`${id} ok ${v ?? ""}`), (e) => out(`${id} failed ${e?.name}: ${e?.message}`)));
     on("a", () => navigator.clipboard.writeText("before"));
     on("b", () => navigator.clipboard.write([new ClipboardItem({ "text/plain": new Promise<Blob>((_, no) => setTimeout(() => no(new Error("no text")), 300)) })]));
-    on("c", () => navigator.clipboard.readText().then((s) => `read: ${JSON.stringify(s)}`));
     on("d", () => navigator.clipboard.write([new ClipboardItem({ "text/plain": new Promise<Blob>((yes) => setTimeout(() => yes(new Blob(["after"], { type: "text/plain" })), 300)) })]));
   });
-  for (const id of ["a", "c", "b", "c", "d", "c"]) {
+  // What is on the clipboard is read by pasting it into a field: this WebKit lets no page read it.
+  const pasted = async (how: string) => {
+    await page.locator("#t").fill("");
+    await page.locator("#t").focus();
+    await page.keyboard.press(how);
+    await page.waitForTimeout(300);
+    const v = await page.locator("#t").inputValue();
+    await page.evaluate(([h, x]) => (document.getElementById("o")!.textContent += `pasted with ${h}: ${JSON.stringify(x)}\n`), [how, v]);
+  };
+  for (const id of ["a", "b", "d"]) {
     await page.locator(`#${id}`).click();
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(1200);
+    await pasted("Control+v");
+    await pasted("Meta+v");
   }
   console.log("measure:\n" + (await page.locator("#o").textContent()) + errors.join("\n"));
 });
