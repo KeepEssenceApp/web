@@ -143,10 +143,13 @@ let bottomCards = 0;
  * - `typing`: something is typed in it: a layer that comes down from the top and stays in the upper part of the
  *   screen, its handle at the bottom, so that the keyboard does not cover it and does not move the page.
  *
+ * `shaken`: how many times what was asked in it did not go through (web#434). Each time the card shakes its head,
+ * three times and once, as a notice about something gone wrong does; what went wrong is said in the card.
+ *
  * `under`: what stands under the title and stays there. `foot`: what stays at the bottom of the card (its buttons); with
  * a foot, only what is between the head and the foot scrolls when the card is as high as it may be.
  */
-export function Sheet({ title, onClose, children, wide, typing, under, foot, testid }: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean; typing?: boolean; under?: ComponentChildren; foot?: ComponentChildren; testid?: string }) {
+export function Sheet({ title, onClose, children, wide, typing, under, foot, testid, shaken = 0 }: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean; typing?: boolean; under?: ComponentChildren; foot?: ComponentChildren; testid?: string; shaken?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const phone = useMedia(PHONE);
   // A bottom card is pulled down to close it (web#284): it follows the finger, and let go more than `PULL_SHUT` px
@@ -181,6 +184,14 @@ export function Sheet({ title, onClose, children, wide, typing, under, foot, tes
       if (--bottomCards === 0) delete root.dataset.underCard;
     };
   }, [pulls]);
+  // The shake is played again each time: the animation is taken off and put back on.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !shaken) return;
+    el.classList.remove("shakes");
+    void el.offsetWidth;
+    el.classList.add("shakes");
+  }, [shaken]);
   const vv = useVisualViewport(!!typing && phone);
   // The layer comes down where a notice stands: one said before it opened would lie over its head.
   useEffect(() => {
@@ -212,6 +223,7 @@ export function Sheet({ title, onClose, children, wide, typing, under, foot, tes
         tabIndex={-1}
         ref={ref}
         data-testid={testid}
+        data-shaken={shaken || undefined}
         style={typing && phone ? viewportVars(vv) : down ? { translate: `0 ${down}px`, transition: "none" } : undefined}
         onTouchStart={
           pulls
@@ -310,12 +322,12 @@ export function Said({ at = "top" }: { at?: "top" | "panel" }) {
     return () => cancelAnimationFrame(frame);
   }, [shown, at]);
   if (!s) return null;
-  const byHand = phone && at === "top";
+  const byHand = (phone && at === "top") || !!s.tap;
   // The group the sentence names is pressed where it stands in the sentence; the sentence stays, with its way back.
   const place = s.place && s.text.startsWith(s.place.label, s.place.at) ? s.place : null;
   return (
     <div
-      class={`said${s.bad ? " bad" : ""}${s.waiting ? " waiting" : ""}${s.actions?.length ? " acts" : ""}`}
+      class={`said${s.bad ? " bad" : ""}${s.whole ? " whole" : ""}${s.waiting ? " waiting" : ""}${s.actions?.length ? " acts" : ""}`}
       data-at={at}
       data-testid="said"
       ref={boxRef}

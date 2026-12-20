@@ -263,6 +263,13 @@ export const api = {
   exportData: async () => (await call("/v1/export")).text(),
   deleteAccount: (confirm_email: string) => json<void>("/v1/account", { method: "DELETE", body: { confirm_email } }),
 
+  // Fixed keys (spec#66). The two answers that hold the text of a key are `createKey`'s, while the copy is switched
+  // off, and `copyKey`'s: whoever calls them puts the text on the clipboard and keeps it nowhere.
+  keys: () => json<T.KeyList>("/v1/keys"),
+  createKey: (body: { kind: T.KeyKind; name: string }) => json<T.KeyMade>("/v1/keys", { method: "POST", body }),
+  /** `withinMs`: how long the answer may take; past it the copy is given up like a request with no answer. */
+  copyKey: (id: string, withinMs?: number) => json<{ key: string }>(`/v1/keys/${e(id)}/copy`, { method: "POST", withinMs }),
+  revokeKey: (id: string) => json<void>(`/v1/keys/${e(id)}`, { method: "DELETE" }),
   assistants: () => json<{ assistants: T.Assistant[]; connect_url: string }>("/v1/assistants"),
   updateAssistant: (id: string, body: { name?: string; steps?: T.Step[] }) =>
     json<T.Assistant>(`/v1/assistants/${e(id)}`, { method: "PATCH", body }),

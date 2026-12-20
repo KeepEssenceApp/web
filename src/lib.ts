@@ -385,6 +385,10 @@ export interface Said {
    */
   place?: { label: string; at: number; show: () => void };
   bad?: boolean;
+  /** In the column beside a list the sentence is said whole, on as many lines as it needs, and is not cut to one. */
+  whole?: boolean;
+  /** It goes at a click on it on every screen, not only on a phone: for one that stays until the user takes it away. */
+  tap?: boolean;
   /** Something is awaited that is not ours to hurry (the system's own "Paste" on an iPhone): a turning mark stands before the words. */
   waiting?: boolean;
 }

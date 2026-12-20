@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { InstallSection } from "../components/InstallEntry";
+import { KeysBlock } from "../components/KeysBlock";
 import { ConnectButton, NotOnYet, offSentences, settingsSentence, useTurnOn } from "../components/NotifyStrip";
 import { PageFoot, PageHead, TroubleMark } from "../components/Shell";
 import { Split, opens } from "../components/Split";
@@ -18,6 +19,7 @@ import { iphoneTooOld, tabBrowserOf } from "../notify-iphone";
 import { backSaidInSettings, broken, browserSays, endsWithSettings, pressed, presses, receivesHere, saidAt, settleOnLoad, turnedOn, type Pressed } from "../push";
 import { useStore } from "../store";
 import { isLoopback } from "../loopback";
+import { KEY_NAME_MAX } from "../keys";
 
 export type Section = "assistants" | "connect" | "rules" | "devices" | "calendar" | "notify" | "account";
 const TABS: { id: Section; label: Key }[] = [
@@ -621,8 +623,25 @@ function RulesForm({ settings, onSaved }: { settings: Settings; onSaved: (s: Set
 }
 
 // ---------------------------------------------------------------- devices
+/** First the block that connects an assistant with a key (web#434), then the devices one by one, as they were. */
 function Devices() {
+  // A key the user made is also an entry among the devices, and a device or an assistant revoked there may be a key:
+  // each part tells the other when it changed something, and the other reads its list again.
+  const [keysChanged, setKeysChanged] = useState(0);
+  const [devicesChanged, setDevicesChanged] = useState(0);
+  return (
+    <div class="stack loose">
+      <KeysBlock devicesChanged={devicesChanged} onChanged={() => setKeysChanged((n) => n + 1)} />
+      <DeviceList keysChanged={keysChanged} onChanged={() => setDevicesChanged((n) => n + 1)} />
+    </div>
+  );
+}
+
+function DeviceList({ keysChanged, onChanged }: { keysChanged: number; onChanged: () => void }) {
   const list = useLoad(api.devices, []);
+  useEffect(() => {
+    if (keysChanged) list.poll();
+  }, [keysChanged]);
   const [code, setCode] = useState("");
   const [fail, setFail] = useState<{ id: string; text: string } | null>(null);
   const [waiting, setWaiting] = useState<string | null>(null);
@@ -636,6 +655,7 @@ function Devices() {
         setWaiting(null);
         setFail(null);
         list.reload();
+        onChanged();
         say(t("common.saved"));
       },
       (err) => {
@@ -647,7 +667,7 @@ function Devices() {
   };
 
   return (
-    <div class="stack loose">
+    <>
       <section class="stack">
         <h2>{t("set.devices")}</h2>
         <p class="quiet small">{t("devices.hint")}</p>
@@ -688,7 +708,7 @@ function Devices() {
                 </label>
               )}
               <div class="row wrap">
-                <Rename name={d.name} max={60} onSave={(name) => api.updateDevice(d.id, { name }).then(list.reload)} onEdit={() => fail?.id === d.id && setFail(null)} />
+                <Rename name={d.name} max={d.category === "assistant" && d.key_id ? KEY_NAME_MAX : 60} onSave={(name) => api.updateDevice(d.id, { name }).then(() => (list.reload(), onChanged()))} onEdit={() => fail?.id === d.id && setFail(null)} />
                 <Revoke
                   question={t("devices.revoke_confirm", { name: d.name })}
                   onRevoke={() =>
@@ -723,7 +743,7 @@ function Devices() {
           </button>
         </form>
       </section>
-    </div>
+    </>
   );
 }
 
