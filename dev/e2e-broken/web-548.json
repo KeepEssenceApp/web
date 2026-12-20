@@ -1,0 +1,299 @@
+{
+  "about": "The 21 places of PR #548 (the list of your keys, web#434) where the app is broken on purpose, each named in that pull request's text (\"改坏必红，21 处\"). The changes are the reviewer's, made again from those words on 5cfae30c8d0f3c7fbe6442fa25903bc0c95d3196; they fit the head that was merged, 8bc02274779f4f9f5e84859efd018f07e0c3f9e0, as well. Every one is expected red.",
+  "samples": [
+    {
+      "id": "L1-revoked-not-last",
+      "note": "撤掉的钥匙不排到最后",
+      "edits": [
+        {
+          "file": "src/keys.ts",
+          "find": "[...keys.filter((k) => !k.revoked_at), ...keys.filter((k) => k.revoked_at)]",
+          "replace": "[...keys]"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L2-no-standing-chip",
+      "note": "撤掉／失效的行不打标",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "{standing !== \"works\" && (\n                      <span class=\"key-chip\" data-standing={standing}>",
+          "replace": "{false && (\n                      <span class=\"key-chip\" data-standing={standing}>"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L3-rename-not-told-below",
+      "note": "改名不告诉下面的设备列表",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "setRenaming(false);\n                        changed?.();",
+          "replace": "setRenaming(false);"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L4-revoke-not-told-below",
+      "note": "撤掉不告诉下面的设备列表",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "setRevoking(null);\n    changed?.();",
+          "replace": "setRevoking(null);"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L5-rename-failure-not-said",
+      "note": "名字没存上不说",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "wrong(t(\"keys.rename.failed_said\"));",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L6-rename-field-no-focus",
+      "note": "改名的输入框不拿焦点",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "field.current?.focus();\n    field.current?.select();",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L7-revoke-failure-not-in-card",
+      "note": "没撤成不在卡片里说",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "setFailed(true);",
+          "replace": "setFailed(false);"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L8-never-used-asked-as-used",
+      "note": "从没用过的钥匙按用过的问",
+      "edits": [
+        {
+          "file": "src/keys.ts",
+          "find": "if (!k.last_used_at) return { is: \"never\" };",
+          "replace": "if (!k.last_used_at) return { is: \"used\" };"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L9-line-not-cleared-not-said",
+      "note": "一条没清掉不说",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "sayError(err);",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L10-cleared-all-lines-stay",
+      "note": "清掉全部后行还画着",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "setAsking(false);\n            setLines([]);",
+          "replace": "setAsking(false);"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L11-no-reread-after-copy",
+      "note": "复制之后记录不重读",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "useEffect(read, [k.id, copies]);",
+          "replace": "useEffect(read, [k.id]);"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L12-old-device-no-why",
+      "note": "早先的设备不说为什么复制不了",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "{old && (\n                    <p class=\"key-old\" data-testid=\"key-row-old\">",
+          "replace": "{false && (\n                    <p class=\"key-old\" data-testid=\"key-row-old\">"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L13-expired-can-rename",
+      "note": "失效的设备还能改名",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "{standing === \"works\" && (\n                        <button class=\"btn quiet small\" type=\"button\" data-testid=\"key-rename-open\"",
+          "replace": "{true && (\n                        <button class=\"btn quiet small\" type=\"button\" data-testid=\"key-rename-open\""
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L14-log-retry-does-nothing",
+      "note": "记录没读到，按「再试一次」不重读",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "<button class=\"link\" type=\"button\" onClick={read}>",
+          "replace": "<button class=\"link\" type=\"button\" onClick={() => {}}>"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L15-row-retry-copies-picked",
+      "note": "行里的「再试一次」复制成上面选着的那把",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "const it = row ? listed.find((x) => x.id === k.id) : picked;",
+          "replace": "const it = picked;"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L16-row-retry-asks-gone-key",
+      "note": "行里的「再试一次」去要一把已经不在的钥匙",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "const it = row ? listed.find((x) => x.id === k.id) : picked;",
+          "replace": "const it = row ? k : picked;"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L17-deleted-not-marked-title-only",
+      "note": "删掉的条目那一行不标「只留了标题」",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "{line.action === \"delete\" && t(\"keys.log.title_only\")}",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L18-analyze-said-as-read",
+      "note": "解读说成读取",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "t(line.action === \"analyze\" ? \"keys.log.analyze\" : \"keys.log.read\", {",
+          "replace": "t(\"keys.log.read\", {"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L19-revoked-keeps-buttons",
+      "note": "撤掉的钥匙还给出能用时的那些按钮",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "{standing !== \"revoked\" && (\n                    <div class=\"key-acts row\">",
+          "replace": "{true && (\n                    <div class=\"key-acts row\">"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L20-once-not-said-in-row",
+      "note": "只复制过一次的钥匙在行里不说",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "{once && (\n                    <p class=\"key-old\" data-testid=\"key-row-once\">",
+          "replace": "{false && (\n                    <p class=\"key-old\" data-testid=\"key-row-once\">"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "L21-core-refusal-not-said",
+      "note": "core 拒绝建钥匙时不说 core 自己的那句",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "(err.status === 409 || err.status === 429) ? errText(err) : null",
+          "replace": "(err.status === 409 || err.status === 429) ? null : null"
+        }
+      ],
+      "specs": [
+        "e2e/web-434.spec.ts"
+      ]
+    }
+  ]
+}
