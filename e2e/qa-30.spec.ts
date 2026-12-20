@@ -51,7 +51,7 @@ test("QA #30: a connected assistant's row opens the same way, labels its numbers
   await expect(about.locator('[data-about="steps"] dd')).toHaveText("解读 · 每日摘要 · 精读 · 深挖");
   await expect(about.locator('[data-about="origin"] dd')).toHaveText("你接入的，20天前。");
   await expect(about.locator('[data-about="came"] dd')).toHaveText(/来过$/);
-  await expect(about.locator('[data-about="sent"] dd')).toHaveText("内容送到 agent.example.com");
+  await expect(about.locator('[data-about="sent"] dd')).toHaveText("agent.example.com");
   await expect(about.locator('[data-about="usage"] dd')).toContainText("调用 28 次 · 条目 26 条 · 读入 43,000 词元 · 写出 6,600 词元");
   await expect(about.getByTestId("usage-self")).toHaveText("这些数字是助手自己报告的。");
   await expect(about.getByTestId("built-in-fixed")).toHaveCount(0);
@@ -74,7 +74,7 @@ test("QA #30: an assistant with nothing recorded says so instead of showing numb
   const row = page.locator('[data-assistant="as_ashen"]');
   await row.locator("summary").click();
   await expect(row.locator('[data-about="usage"] dd')).toHaveText("最近 30 天没有用量记录。");
-  await expect(row.locator('[data-about="sent"] dd')).toHaveText("内容送到 chat.example.com");
+  await expect(row.locator('[data-about="sent"] dd')).toHaveText("chat.example.com");
 });
 
 test("QA #30: Devices lists every client and every connected assistant, not the built-in one, and its sentence says exactly that", async ({ page, request }) => {

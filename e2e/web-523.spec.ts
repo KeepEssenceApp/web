@@ -12,10 +12,12 @@ test.skip(!FAKE, "needs the stand-in's authorization endpoint and its list of as
 test.beforeEach(async ({ request }) => reset(request));
 
 // The four sentences as the user-experience review wrote them (web#523): put here by a program, not typed.
+// `detail` is the value beside "Where content is sent" in what a row opens to (web#529), put here the same way.
 const WORDS = {
   zh: {
     allow: "这个助手运行在这台电脑上，内容会被送到这里。",
     list: "内容送到你的电脑上",
+    detail: "你的电脑上",
     allowHost: (host: string) => `内容会被送到这个助手运行的地方：${host}`,
     listHost: (host: string) => `内容送到 ${host}`,
     step: "深挖",
@@ -24,6 +26,7 @@ const WORDS = {
   en: {
     allow: "This assistant runs on this computer. Your content will be sent here.",
     list: "Content is sent to your computer",
+    detail: "Your computer",
     allowHost: (host: string) => `Your content will be sent to where this assistant runs: ${host}`,
     listHost: (host: string) => `Content is sent to ${host}`,
     step: "Deep dive",
@@ -70,11 +73,12 @@ for (const lang of ["zh", "en"] as const) {
         await expect(page.getByTestId("sent-to")).toHaveText(W.allow);
         await expect(page.locator(".standalone-box")).not.toContainText(ADDRESS);
 
-        // The list: the row's line under the name, and the same sentence in what the row opens to.
+        // The list: the row's line under the name, and the place alone in what the row opens to (web#529: the
+        // label beside it has said "content is sent" already).
         const row = await allowAndFind(page, name, lang);
         await expect(row.locator("summary .quiet.small").last()).toHaveText(`${W.step} — ${W.list}`);
         await row.locator("summary").click();
-        await expect(row.locator('[data-about="sent"] dd')).toHaveText(W.list);
+        await expect(row.locator('[data-about="sent"] dd')).toHaveText(W.detail);
         await expect(row).not.toContainText(ADDRESS);
       });
     }
@@ -98,7 +102,7 @@ for (const lang of ["zh", "en"] as const) {
         const row = await allowAndFind(page, name, lang);
         await expect(row.locator("summary .quiet.small").last()).toHaveText(`${W.step} — ${W.listHost(host)}`);
         await row.locator("summary").click();
-        await expect(row.locator('[data-about="sent"] dd')).toHaveText(W.listHost(host));
+        await expect(row.locator('[data-about="sent"] dd')).toHaveText(host);
       }
       // The assistants that were there before read as they did.
       await expect(page.locator('[data-assistant="as_ashen"] summary .quiet.small').last()).toHaveText(`${W.step} — ${W.listHost("chat.example.com")}`);
@@ -119,7 +123,7 @@ for (const lang of ["zh", "en"] as const) {
         const row = await allowAndFind(page, name, lang);
         await expect(row.locator("summary .quiet.small").last()).toHaveText(`${W.step} — ${W.listHost(host)}`);
         await row.locator("summary").click();
-        await expect(row.locator('[data-about="sent"] dd')).toHaveText(W.listHost(host));
+        await expect(row.locator('[data-about="sent"] dd')).toHaveText(host);
         await expect(row).not.toContainText(W.list);
       }
     });
