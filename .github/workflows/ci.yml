@@ -173,7 +173,7 @@ jobs:
   # Today's handled line, and what moves. The browser is the same one, kept under the same key (see above).
   e2e-today:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -334,6 +334,12 @@ jobs:
       # they were.
       - name: The sentence breaks between its clauses, and an opened row names the place once
         run: npx playwright test e2e/web-529.spec.ts
+      # On the approve page each permission's smaller line stands under its name and begins where the name does,
+      # the three alike, however long the line is (web#535, e2e/web-535.spec.ts): measured at the project's width
+      # and at 320, in Chinese and in English. The choice of assistant for a deep dive, which has such rows too, is
+      # measured to be as it was.
+      - name: A permission's line stands under its name, the three alike
+        run: npx playwright test e2e/web-535.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
