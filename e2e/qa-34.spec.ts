@@ -267,6 +267,35 @@ test("QA #34: in English no state reads as an empty queue", async ({ browser, ba
   await ctx.close();
 });
 
+// The same on a phone, in English (web#539): there the queue is a page of its own, with neither the list beside a
+// panel nor the panel, so the four states are the rows of that page, and on Notes one line leads to it and says how
+// many wait. The project's own phone page, in English; no size is written here. The case above is the wide screen's.
+test.describe("QA #34 on a phone, in English", () => {
+  test.skip(({ isMobile }) => !isMobile, "the queue as a page of its own, at a phone's size; the wide screen's case is the one before this");
+  test.use({ locale: "en-US" });
+
+  test("QA #34: in English on a phone no state reads as an empty queue", async ({ page, request }) => {
+    await reset(request, { no_deep: true });
+    await signIn(page, QUEUE);
+    await enqueue(page, request, "it_worth");
+    await page.reload();
+    await expect(page.getByTestId("split-list")).toHaveCount(0);
+    await expect(page.getByTestId("panel")).toHaveCount(0);
+    await expect(page.locator(".queue-row .state")).toHaveText([
+      "Queued. No assistant is set to do deep reads",
+      "Queued. Waiting for a deep read",
+      "Queued. Being read",
+      "Deep read ready",
+    ]);
+    await expect(page.getByText("No deep read", { exact: true })).toHaveCount(0);
+    await page.goto("/notes");
+    const line = page.locator(".page.notes").getByTestId("notes-queue-row");
+    await expect(line.locator("span").first()).toHaveText("Waiting for a deep dive");
+    await expect(line.locator(".go-row-n")).toHaveText("4 ›");
+    await expect(page.getByText("No deep read", { exact: true })).toHaveCount(0);
+  });
+});
+
 test("QA #41: while something is typed in quick find the line to the queue is not on the page, whatever the word", async ({ page, request }) => {
   // Quick find is there when there are notes: the seeded account, with its notes.
   await seed(request);
