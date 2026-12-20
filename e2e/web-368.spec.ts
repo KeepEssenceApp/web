@@ -16,7 +16,7 @@
 // taken back, while the card stays for its sentence; at none it says nothing and keeps its place.
 // Synthetic data only: the fake core's `/__test/today-items` makes the list.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { cameIn, FAKE, reset, signIn, wide } from "./helpers";
+import { allAnswered, cameIn, FAKE, reset, signIn, wide } from "./helpers";
 
 test.skip(!FAKE, "relies on the fake's today-items hook");
 
@@ -84,6 +84,9 @@ for (const lang of ["zh", "en"] as const) {
 
   test(`${lang}: pressed, the line opens where it is into one short line for each item; pressed again, it shuts`, async ({ page, request }) => {
     await open(page, request, five, lang);
+    // The row under the title comes after the list, whether or not anything is pressed, and is 64 px with the room
+    // under it: the line's place read before it has come is 64 px above where the line then stands (web#524).
+    await allAnswered(page);
     const before = (await line(page).boundingBox())!;
     await line(page).click();
     await expect(line(page)).toHaveAttribute("aria-expanded", "true");
@@ -276,6 +279,8 @@ for (const lang of ["zh", "en"] as const) {
   test(`${lang}: two left and one marked: the head says one left while the sentence still stands, and two again once it is taken back`, async ({ page, request }) => {
     await open(page, request, five, lang);
     await expect(head(page)).toHaveText(W.head(2));
+    // The card's place is read once the row under the title has come: it comes after the list and is 64 px (web#524).
+    await allAnswered(page);
     await cameIn(page);
     const top = (await page.locator('ul.today-list > li[data-item="h_a"]').boundingBox())!.y;
     await markSeen(page, "h_a");
@@ -295,6 +300,8 @@ for (const lang of ["zh", "en"] as const) {
     await expect(head(page)).toHaveText(W.head(1));
     const count = (n: number) => W.head(n).split(" · ")[1];
     const row = page.locator('ul.today-list > li[data-item="h_a"]');
+    // As above: the row under the title first (web#524).
+    await allAnswered(page);
     await cameIn(page);
     const top = (await row.boundingBox())!.y;
     await markSeen(page, "h_a");
