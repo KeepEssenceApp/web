@@ -2,12 +2,29 @@ import { useState } from "preact/hooks";
 import { ApiError, api } from "../api";
 import { Loading } from "../components/ui";
 import { t } from "../i18n";
+import { lastClause } from "../last-clause";
 import { errText, useLoad } from "../lib";
+import { isLoopback } from "../loopback";
 import { canManage } from "../session";
 import type { AssistantKind, AuthorizationRequest, Step } from "../types";
 import { Standalone } from "./Approve";
 
 const ALL: Step[] = ["analysis", "digest", "deep_read", "deep_dive"];
+
+/**
+ * A sentence with its last clause kept whole (web#529). Where a line is too short for the sentence, the break is
+ * after the first clause's mark and the last clause goes down together, instead of its last character or two. The
+ * characters are the dictionary's own, none added and none left out: the paragraph reads as the sentence does.
+ */
+function LastClauseWhole({ sentence }: { sentence: string }) {
+  const [first, last] = lastClause(sentence);
+  return (
+    <>
+      {first}
+      {last ? <span class="last-clause">{last}</span> : null}
+    </>
+  );
+}
 
 /** The allow page an assistant opens: who, where the content goes, which steps. */
 export function Authorize({ request }: { request: string }) {
@@ -74,7 +91,11 @@ function Form({ request, r }: { request: string; r: AuthorizationRequest }) {
       }}
     >
       <p class="who">{t("authorize.wants", { name: r.client_name })}</p>
-      <p class="sent-to" data-testid="sent-to">{t("authorize.sent_to", { host: r.redirect_host })}</p>
+      {/* A program on this machine (web#523): its address and port mean nothing to the person, a sentence says where.
+          On a narrow page that sentence breaks between its two clauses (web#529). */}
+      <p class="sent-to" data-testid="sent-to">
+        {isLoopback(r.redirect_host) ? <LastClauseWhole sentence={t("authorize.sent_to.loopback")} /> : t("authorize.sent_to", { host: r.redirect_host })}
+      </p>
       <label>
         <span class="label">{t("authorize.name")}</span>
         <input type="text" value={name} maxLength={40} required onInput={(ev) => setName(ev.currentTarget.value)} />
