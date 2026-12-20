@@ -166,6 +166,22 @@ jobs:
       # the note and the key, so it names the clipboard and is left out of every run on a Mac, like the file above.
       - name: fixed keys on the devices page in a browser
         run: npx playwright test e2e/web-434.spec.ts
+      # The same block in WebKit on a phone 390 wide (e2e/web-434-webkit.spec.ts, the project `webkit-phone`): the two
+      # ways a key reaches the clipboard, and the key picked on one line. The only step that needs WebKit: it installs
+      # it, with what it needs of the system, and runs that one file. Its pictures are kept with the run.
+      - name: fixed keys on the devices page in WebKit
+        env:
+          KE_E2E_WEBKIT: "1"
+        run: |
+          npx playwright install --with-deps webkit
+          npx playwright test e2e/web-434-webkit.spec.ts --project=webkit-phone
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webkit-pictures
+          path: test-results/**/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
