@@ -50,6 +50,17 @@ jobs:
       # into parts, and the step is red when the parts are not that list (a case in no part or in two). No browser.
       - name: the parts of the whole suite are the list of cases
         run: node dev/e2e-whole.mjs plan "$RUNNER_TEMP/whole"
+      # Every job below that runs cases in a browser is one `install-e2e` waits for (web#538): that job is green
+      # when the jobs in its `needs` are, and a browser job that is not among them would hold no merge. Read from
+      # this file: the jobs named e2e-…, and the list the gate waits for. No browser.
+      - name: the gate waits for every browser job
+        run: |
+          jobs=$(grep -oE '^  e2e-[a-z0-9-]+:$' .github/workflows/ci.yml | tr -d ' :' | sort | xargs)
+          needs=$(sed -n '/^  install-e2e:$/,$p' .github/workflows/ci.yml | grep -m1 -oE 'needs: \[[^]]*\]' |
+            sed -E 's/needs: \[//; s/\]//' | tr ',' '\n' | tr -d ' ' | sort | xargs)
+          echo "browser jobs: $jobs"
+          echo "the gate waits for: $needs"
+          test -n "$jobs" && test "$jobs" = "$needs"
       # The builder of the personal shortcut, the script that gets its credential, the builder of the published
       # shortcut and the builder of the one that is to be published next test themselves against stand-ins (a
       # phone, a core, another host, `shortcuts`, `openssl`): no Mac, nothing online, no credential.
@@ -91,13 +102,13 @@ jobs:
           tar -xzOf keepessence-web-v99.0.0.tar.gz reload-once.js | cmp - public/reload-once.js
           if node dev/release-tarball.mjs --check keepessence-web-v99.0.0.tar.gz 99.0.1; then echo "a package of 99.0.0 passed as 99.0.1"; exit 1; fi
 
-  # What runs in a browser before a merge is two jobs side by side and one that speaks for both (web#392): as one
-  # job it took close to eight minutes, and every change waits for it. The two share nothing but how they are set
-  # up; each builds the app and starts the stand-in of the core for itself. `install-e2e`, at the end, is green
-  # only when both are: that name is the one the branch's rule and everyone who merges on green checks go by, so
-  # it stays.
+  # What runs in a browser before a merge is six jobs side by side and one that speaks for all of them (web#392,
+  # web#538): as one job it took close to eight minutes, as two the second of them came to ten, and every change
+  # waits for it. The six share nothing but how they are set up; each builds the app and starts the stand-in of
+  # the core for itself. `install-e2e`, at the end, is green only when all six are: that name is the one the
+  # branch's rule and everyone who merges on green checks go by, so it stays.
   #
-  # One of the two: the install pages in a browser: e2e/install.spec.ts, install-entry.spec.ts, install-paste.spec.ts and the two
+  # The first: the install pages in a browser: e2e/install.spec.ts, install-entry.spec.ts, install-paste.spec.ts and the two
   # of the shortcut that takes its save code by itself (install-connect.spec.ts, install-connect-view.spec.ts;
   # internal-qa#196), on the desktop and the phone sizes, against the in-memory stand-in of the core
   # (dev/fake-core.mjs; Playwright builds the app and starts it). Only these, not the whole of e2e/. A change that goes in on green checks alone
@@ -108,7 +119,8 @@ jobs:
   # the Chrome the runner has: naming a browser makes Playwright run the full browser, and there a press on a
   # phone-size page that has been scrolled does not reach the page, so nine phone cases fail that say nothing
   # about the app (tried on this change's first run, Chrome 158; the same with Playwright's own full Chromium).
-  # With them, a phone's bottom row and its "+" (the last step).
+  # Only these, since web#538: the script the pages load first and a phone's bottom row with its "+" were steps
+  # here until then, when this job took five and a half minutes; they are steps of e2e-pages now.
   e2e-install:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -153,15 +165,6 @@ jobs:
           node dev/e2e-machine.mjs
       - name: install pages in a browser
         run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts e2e/install-connect.spec.ts e2e/install-connect-view.spec.ts
-      # The script the app's two pages load first (public/reload-once.js): where its tag stands in each page, and that
-      # a page whose file under /assets/ is gone is asked for again once, by that file.
-      - name: the pages' first script in a browser
-        run: npx playwright test e2e/reload-once.spec.ts
-      # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names
-      # it, and a file that names it is left out of every run on a Mac (playwright.config.ts): without this step no
-      # run a developer makes by default would take it. Each case puts a stand-in in the clipboard's place first.
-      - name: a phone's bottom row and its + in a browser
-        run: npx playwright test e2e/web-283.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -169,11 +172,12 @@ jobs:
           path: test-results
           retention-days: 7
 
-  # The other of the two: Today's first screen counted, the desktop's two columns measured, what a lookup found,
-  # Today's handled line, and what moves. The browser is the same one, kept under the same key (see above).
+  # The second: Today on a phone and what a day comes to. Today's first screen counted, Today's handled line,
+  # Today gone back to, the calendar's sentence. Until web#538 this job held everything that the four after
+  # it hold too. Set up as e2e-install is: the browser is the same one, kept under the same key.
   e2e-today:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -185,13 +189,7 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      # Chinese fonts (web#406). The runner has none: each Chinese character is then the missing-glyph box of a
-      # Latin font, 12 px wide at 16 px and not 16, and a Chinese sentence is a quarter narrower than on our own
-      # machines. Noto Sans CJK is what Chromium sets Chinese in on the machine the cases are written and run on.
-      # The package is kept between runs, as the browser is, and with it kept nothing is asked of apt: its 61 MB once
-      # took the runner's mirror 9 min 22 s to hand over (109 kB/s, where a second is usual), and the job was
-      # cancelled at its ten minutes. The key is the package and the runner's Ubuntu (`ImageOS`), whose own package
-      # it is. Not kept yet: the download has 90 s, and 90 s once more after the lists are read again.
+      # Chinese fonts, kept between runs as the browser is: see e2e-install.
       - name: which Ubuntu this runner is
         id: image
         run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
@@ -207,8 +205,7 @@ jobs:
           sudo dpkg -i ./*.deb
           fc-cache -f
       - run: npx playwright install --only-shell chromium
-      # Into the log, to lay beside another machine's: the Chinese fonts there are, and the browser and the font it
-      # takes for Chinese words (dev/e2e-machine.mjs).
+      # Into the log: the Chinese fonts there are, and the browser and the font it takes for Chinese words.
       - name: the fonts and the browser of this run
         run: |
           fc-list :lang=zh | sort
@@ -240,27 +237,6 @@ jobs:
       # 360 x 600 and four at 390 x 844 are a Mac's numbers; the 390 x 844 case is not run here (see above).
       - name: Today's first screen on a phone, whole cards counted
         run: npx playwright test e2e/web-245.spec.ts e2e/web-282.spec.ts --project=phone -g "gate 2|360 x 600 with the digest|left unsaid"
-      # The desktop's two columns, three lines measured (web#285, e2e/web-285-gates.spec.ts): whole cards on the first
-      # screen of the list's column, what can be pressed at least 28 px high, words at 4.5 to 1 or more in light and
-      # in dark. Each case prints what it measured ("[web#285 gates] ..."). The cards are counted above the row at
-      # the column's foot (the four entries and the "+"), with and without the one line under Today's title: at
-      # 1440 x 900 that is five whole cards either way, the drawing's five, and five is what is held.
-      # With them, where that row stands (e2e/web-285-stage3.spec.ts): inside the list's column at 1024, 1280 and
-      # 1440 wide, in Chinese and in English, each word whole and on one line; 24 px clear of the last card; no line
-      # under the title when there is nothing to say; and what is being written stays in the box while the window
-      # is drawn from 1024 down past 760 and back.
-      # And the daily digest from 761 wide (e2e/web-350.spec.ts): the month, the day, the day's rows, and what the
-      # chosen row holds beside them or slid in over them.
-      # And Getting started, which has no list's column (web#363, e2e/web-363.spec.ts): no word of it under that row
-      # at 1024 x 768, 1280 x 720 and 1440 x 900, in Chinese and in English, at its top, in its middle and at its end.
-      - name: the desktop's two columns, three lines measured
-        run: npx playwright test e2e/web-285-gates.spec.ts e2e/web-285-stage3.spec.ts e2e/web-350.spec.ts e2e/web-363.spec.ts --project=desktop
-      # What an automatic lookup found, on the item's page (web#358, e2e/web-358.spec.ts): the card under the reading
-      # and above the way into the conversation, at 360 and 390 wide as a phone and at 1024 and 1440 beside Today's
-      # list, in Chinese and in English, for an item without one, with one entry, with three long ones and with five.
-      # No card on a core whose shared rules have no `auto_lookup`, and no entry whose address is not http or https.
-      - name: what an automatic lookup found, on the item's page
-        run: npx playwright test e2e/web-358.spec.ts
       # On Today, what was dealt with is under one line at the foot of the list, and a day with nothing left says so
       # (web#368, e2e/web-368.spec.ts), as a phone and as a desktop, in Chinese and in English: the line shut and open,
       # a card that stays while the sentence about its mark stands (those cases wait the sentence's eight seconds out),
@@ -276,6 +252,61 @@ jobs:
       # to the window from another one. A tab that comes back is still one ask for the list.
       - name: Today gone back to after the digest took its items
         run: npx playwright test e2e/web-413.spec.ts
+      # Beside the calendar's month the sentence about what the calendar records is 12 under the day's four numbers
+      # (web#511, e2e/web-511.spec.ts); below 1024 it is where it was.
+      - name: The calendar's sentence under the day's numbers
+        run: npx playwright test e2e/web-511.spec.ts
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-today-traces
+          path: test-results
+          retention-days: 7
+
+  # The third: the item's page and what hangs on an item. What a lookup found, why nothing was had, its pictures,
+  # how wide the reading is, a phone's four things; and a saved file, how long an item is kept, the queue of
+  # deep dives, what the page shows first.
+  e2e-item:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      # Chinese fonts, kept between runs as the browser is: see e2e-install.
+      - name: which Ubuntu this runner is
+        id: image
+        run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/cjk-fonts
+          key: fonts-noto-cjk-deb-${{ runner.os }}-${{ steps.image.outputs.os }}
+      - name: Chinese fonts
+        run: |
+          mkdir -p ~/cjk-fonts && cd ~/cjk-fonts
+          get() { rm -f ./*.deb; timeout 90 apt-get download fonts-noto-cjk; }
+          ls ./*.deb 2>/dev/null || get || { sudo timeout 90 apt-get update || true; get; }
+          sudo dpkg -i ./*.deb
+          fc-cache -f
+      - run: npx playwright install --only-shell chromium
+      # Into the log: the Chinese fonts there are, and the browser and the font it takes for Chinese words.
+      - name: the fonts and the browser of this run
+        run: |
+          fc-list :lang=zh | sort
+          node dev/e2e-machine.mjs
+      # What an automatic lookup found, on the item's page (web#358, e2e/web-358.spec.ts): the card under the reading
+      # and above the way into the conversation, at 360 and 390 wide as a phone and at 1024 and 1440 beside Today's
+      # list, in Chinese and in English, for an item without one, with one entry, with three long ones and with five.
+      # No card on a core whose shared rules have no `auto_lookup`, and no entry whose address is not http or https.
+      - name: what an automatic lookup found, on the item's page
+        run: npx playwright test e2e/web-358.spec.ts
       # An item of which nothing was had says why, where the core says why (web#415, e2e/web-415.spec.ts): each of the
       # four values of `unavailable_reason` has its two sentences on the item's page, in Chinese and in English; a value
       # the page does not know, null, or no key says the two that were always there, to the letter. And a link's
@@ -283,6 +314,80 @@ jobs:
       # inside "Original" (e2e/item-pictures.spec.ts).
       - name: why an item's content was not had
         run: npx playwright test e2e/web-415.spec.ts e2e/item-pictures.spec.ts
+      # How wide what is read beside a list is (web#427, e2e/web-427-width.spec.ts): three quarters of its column, 640
+      # to 800; the row of buttons at the foot is not made wider with it; long words are 44 letters at the most.
+      - name: The reading's width beside a list
+        run: npx playwright test e2e/web-427-width.spec.ts --project=desktop
+      # Four things a phone showed on the item's page (web#479, e2e/web-479.spec.ts): the way back and the address in
+      # "Original" are pressed in 44 px, the address has the arrow that leaves, the list a select opens is drawn by
+      # the page in the page's colours, and what the page brings into view comes to rest above the actions at the foot.
+      - name: The item's page on a phone, four things
+        run: npx playwright test e2e/web-479.spec.ts
+      # Files that no pull request's checks ran before web#538 (see "What is not run here", at the end): a saved file's
+      # control and how long an item is kept (e2e/qa-31-32.spec.ts), the queue of deep dives (e2e/qa-34.spec.ts), and
+      # what the item's page shows first, where its actions are, the one gold ink and how big what is pressed is
+      # (e2e/ui-direction.spec.ts). Both projects, as every step that names none.
+      - name: A saved file, how long an item is kept, the queue, and what the item's page shows first
+        run: npx playwright test e2e/qa-31-32.spec.ts e2e/qa-34.spec.ts e2e/ui-direction.spec.ts
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-item-traces
+          path: test-results
+          retention-days: 7
+
+  # The fourth: what is measured of the layout, and what moves. The desktop's two columns, what moves, Loading…,
+  # the layout's colours, what is pressed.
+  e2e-look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      # Chinese fonts, kept between runs as the browser is: see e2e-install.
+      - name: which Ubuntu this runner is
+        id: image
+        run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/cjk-fonts
+          key: fonts-noto-cjk-deb-${{ runner.os }}-${{ steps.image.outputs.os }}
+      - name: Chinese fonts
+        run: |
+          mkdir -p ~/cjk-fonts && cd ~/cjk-fonts
+          get() { rm -f ./*.deb; timeout 90 apt-get download fonts-noto-cjk; }
+          ls ./*.deb 2>/dev/null || get || { sudo timeout 90 apt-get update || true; get; }
+          sudo dpkg -i ./*.deb
+          fc-cache -f
+      - run: npx playwright install --only-shell chromium
+      # Into the log: the Chinese fonts there are, and the browser and the font it takes for Chinese words.
+      - name: the fonts and the browser of this run
+        run: |
+          fc-list :lang=zh | sort
+          node dev/e2e-machine.mjs
+      # The desktop's two columns, three lines measured (web#285, e2e/web-285-gates.spec.ts): whole cards on the first
+      # screen of the list's column, what can be pressed at least 28 px high, words at 4.5 to 1 or more in light and
+      # in dark. Each case prints what it measured ("[web#285 gates] ..."). The cards are counted above the row at
+      # the column's foot (the four entries and the "+"), with and without the one line under Today's title: at
+      # 1440 x 900 that is five whole cards either way, the drawing's five, and five is what is held.
+      # With them, where that row stands (e2e/web-285-stage3.spec.ts): inside the list's column at 1024, 1280 and
+      # 1440 wide, in Chinese and in English, each word whole and on one line; 24 px clear of the last card; no line
+      # under the title when there is nothing to say; and what is being written stays in the box while the window
+      # is drawn from 1024 down past 760 and back.
+      # And the daily digest from 761 wide (e2e/web-350.spec.ts): the month, the day, the day's rows, and what the
+      # chosen row holds beside them or slid in over them.
+      # And Getting started, which has no list's column (web#363, e2e/web-363.spec.ts): no word of it under that row
+      # at 1024 x 768, 1280 x 720 and 1440 x 900, in Chinese and in English, at its top, in its middle and at its end.
+      - name: the desktop's two columns, three lines measured
+        run: npx playwright test e2e/web-285-gates.spec.ts e2e/web-285-stage3.spec.ts e2e/web-350.spec.ts e2e/web-363.spec.ts --project=desktop
       # What moves, and how (web#384, e2e/web-384.spec.ts; docs/motion.md): the times and curves are the tokens', what
       # leaves is off the page at once and only a copy is drawn going, a list's rows come in once, a press gives, a
       # notice that says something went wrong shakes, the mark of a wait comes late; and with less motion asked for
@@ -300,24 +405,118 @@ jobs:
       # system, and a card of Today is as high as it was.
       - name: The layout's colours, and no size changed
         run: npx playwright test e2e/web-427.spec.ts
-      # How wide what is read beside a list is (web#427, e2e/web-427-width.spec.ts): three quarters of its column, 640
-      # to 800; the row of buttons at the foot is not made wider with it; long words are 44 letters at the most.
-      - name: The reading's width beside a list
-        run: npx playwright test e2e/web-427-width.spec.ts --project=desktop
-      # Four things a phone showed on the item's page (web#479, e2e/web-479.spec.ts): the way back and the address in
-      # "Original" are pressed in 44 px, the address has the arrow that leaves, the list a select opens is drawn by
-      # the page in the page's colours, and what the page brings into view comes to rest above the actions at the foot.
-      - name: The item's page on a phone, four things
-        run: npx playwright test e2e/web-479.spec.ts
       # What is pressed (web#427, e2e/web-427-controls.spec.ts): a button is 36 high on a desktop and 44 on a phone, a
       # small one 32; the faint fill is 12 % on the dark ground; the three actions have their pictures; the line
       # "Handled" has an arrow down; a box that is typed into has the card's line.
       - name: What is pressed, its sizes and pictures
         run: npx playwright test e2e/web-427-controls.spec.ts
-      # Beside the calendar's month the sentence about what the calendar records is 12 under the day's four numbers
-      # (web#511, e2e/web-511.spec.ts); below 1024 it is where it was.
-      - name: The calendar's sentence under the day's numbers
-        run: npx playwright test e2e/web-511.spec.ts
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-look-traces
+          path: test-results
+          retention-days: 7
+
+  # The fifth: what is around every page. A phone's bottom row and its "+", the script the pages load first, the
+  # row of pages, signing in, the languages, a list with what is opened beside it, why there is no daily
+  # digest yet.
+  e2e-pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      # Chinese fonts, kept between runs as the browser is: see e2e-install.
+      - name: which Ubuntu this runner is
+        id: image
+        run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/cjk-fonts
+          key: fonts-noto-cjk-deb-${{ runner.os }}-${{ steps.image.outputs.os }}
+      - name: Chinese fonts
+        run: |
+          mkdir -p ~/cjk-fonts && cd ~/cjk-fonts
+          get() { rm -f ./*.deb; timeout 90 apt-get download fonts-noto-cjk; }
+          ls ./*.deb 2>/dev/null || get || { sudo timeout 90 apt-get update || true; get; }
+          sudo dpkg -i ./*.deb
+          fc-cache -f
+      - run: npx playwright install --only-shell chromium
+      # Into the log: the Chinese fonts there are, and the browser and the font it takes for Chinese words.
+      - name: the fonts and the browser of this run
+        run: |
+          fc-list :lang=zh | sort
+          node dev/e2e-machine.mjs
+      # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names
+      # it, and a file that names it is left out of every run on a Mac (playwright.config.ts): without this step no
+      # run a developer makes by default would take it. Each case puts a stand-in in the clipboard's place first.
+      - name: a phone's bottom row and its + in a browser
+        run: npx playwright test e2e/web-283.spec.ts
+      # The script the app's two pages load first (public/reload-once.js): where its tag stands in each page, and that
+      # a page whose file under /assets/ is gone is asked for again once, by that file.
+      - name: the pages' first script in a browser
+        run: npx playwright test e2e/reload-once.spec.ts
+      # Files that no pull request's checks ran before web#538 (see "What is not run here", at the end): the row of
+      # pages, the two languages, light and dark, and signing in (e2e/shell.spec.ts); the language an address asks for
+      # (e2e/web-85.spec.ts); a list with what is opened beside it on Today and every other page, the account's
+      # language and long titles (e2e/qa-17-20.spec.ts); why there is no daily digest yet (e2e/qa-29.spec.ts). Both
+      # projects, as every step that names none.
+      - name: The row of pages, signing in, the languages, a list with what is opened beside it
+        run: npx playwright test e2e/shell.spec.ts e2e/web-85.spec.ts e2e/qa-17-20.spec.ts e2e/qa-29.spec.ts
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-pages-traces
+          path: test-results
+          retention-days: 7
+
+  # The sixth: the settings and the allow page. What the allow page and the assistants' list say about where
+  # content goes, the rows to choose from, a permission's line; the addresses of the settings, an assistant's
+  # row, the list of devices; the settings' pages with an address copied. Half of e2e-pages until web#538
+  # made it a job of its own, so that the job new files come to has room.
+  e2e-settings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      # Chinese fonts, kept between runs as the browser is: see e2e-install.
+      - name: which Ubuntu this runner is
+        id: image
+        run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/cjk-fonts
+          key: fonts-noto-cjk-deb-${{ runner.os }}-${{ steps.image.outputs.os }}
+      - name: Chinese fonts
+        run: |
+          mkdir -p ~/cjk-fonts && cd ~/cjk-fonts
+          get() { rm -f ./*.deb; timeout 90 apt-get download fonts-noto-cjk; }
+          ls ./*.deb 2>/dev/null || get || { sudo timeout 90 apt-get update || true; get; }
+          sudo dpkg -i ./*.deb
+          fc-cache -f
+      - run: npx playwright install --only-shell chromium
+      # Into the log: the Chinese fonts there are, and the browser and the font it takes for Chinese words.
+      - name: the fonts and the browser of this run
+        run: |
+          fc-list :lang=zh | sort
+          node dev/e2e-machine.mjs
       # A loopback address the core hands on (`localhost:50250`) is said in a sentence, not shown (web#523,
       # e2e/web-523.spec.ts): on the allow page and in the list of assistants, in Chinese and in English; every
       # other host, and one that only looks like loopback, is shown as it was.
@@ -340,24 +539,53 @@ jobs:
       # measured to be as it was.
       - name: A permission's line stands under its name, the three alike
         run: npx playwright test e2e/web-535.spec.ts
+      # Files that no pull request's checks ran before web#538: the addresses of the settings and one that does not
+      # exist (e2e/qa-28.spec.ts); an assistant's row and the list of devices (e2e/qa-30.spec.ts).
+      - name: The settings' addresses, an assistant's row and the list of devices
+        run: npx playwright test e2e/qa-28.spec.ts e2e/qa-30.spec.ts
+      # The settings' pages: the assistants, the devices, the rules, the calendar's address, notifications, the account
+      # (e2e/assistants.spec.ts). The file names the clipboard: two of its cases copy an address and read it back. So
+      # a run on a Mac leaves it out (playwright.config.ts), and until web#538 no pull request's checks ran it either:
+      # a change to it was merged having run nowhere. This runner is not a Mac and has no person's clipboard.
+      - name: The assistants, the devices and the account, with an address copied
+        run: npx playwright test e2e/assistants.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-today-traces
+          name: e2e-settings-traces
           path: test-results
           retention-days: 7
 
-  # Speaks for the two jobs above under the name that is required. It runs whatever became of them (`always()`: a
+  # What is not run here. A pull request's checks run the case files that a step above names, and no others:
+  # when web#538 split the jobs, 39 of the 117 files in e2e/. The others run at night and hold no merge: the
+  # whole suite in parts on imac (dev/e2e-whole.mjs, docs/e2e-lock.md; started from outside this repository), and
+  # every file with what moves moving, against `main` (.github/workflows/e2e-motion.yml). So an assertion that
+  # is changed in a file no step names has run nowhere when its change is merged, unless whoever changed it ran
+  # the file. The files that are not named are of three kinds:
+  # - e2e/real-core.spec.ts needs a real core (BASE_URL). No run that starts by itself runs it now: see web#543.
+  # - Files that name the clipboard (credential, inbox, install-way-web, notes, qa-105-clipboard, qa-95,
+  #   save-link, today): a run on a Mac leaves them out (playwright.config.ts), so a developer's
+  #   own run on a Mac does not have them, and the whole suite on imac has them only when it is asked to
+  #   (KE_E2E_CLIPBOARD=1). The night's run of e2e-motion.yml is on Linux and takes them. They could run here,
+  #   where there is no person's clipboard: nothing but the time they take keeps them from here.
+  # - Every other file: nothing but the time it takes keeps it from here. A file whose cases are worth holding
+  #   a merge for gets a step in one of the jobs above.
+  #
+  # Speaks for the six jobs above under the name that is required. It runs whatever became of them (`always()`: a
   # job whose `needs` failed or was cancelled is otherwise skipped, and a skipped required check does not hold a
-  # merge), and is green only when both were green: one red, cancelled or skipped makes it red.
+  # merge), and is green only when every one of them was green: one red, cancelled or skipped makes it red. The
+  # step reads what became of every job in `needs`, so a job that is added there is counted without a line of
+  # its own; and every job that runs cases in a browser has to be there: the step "the gate waits for every
+  # browser job" of `check` is red when one is not.
   install-e2e:
     if: always()
-    needs: [e2e-install, e2e-today]
+    needs: [e2e-install, e2e-today, e2e-item, e2e-look, e2e-pages, e2e-settings]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: both browser jobs were green
+      - name: every browser job was green
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          echo "e2e-install: ${{ needs.e2e-install.result }}; e2e-today: ${{ needs.e2e-today.result }}"
-          test "${{ needs.e2e-install.result }}" = success
-          test "${{ needs.e2e-today.result }}" = success
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'length > 0 and all(.[]; .result == "success")'
