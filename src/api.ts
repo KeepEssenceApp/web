@@ -270,6 +270,10 @@ export const api = {
   /** `withinMs`: how long the answer may take; past it the copy is given up like a request with no answer. */
   copyKey: (id: string, withinMs?: number) => json<{ key: string }>(`/v1/keys/${e(id)}/copy`, { method: "POST", withinMs }),
   revokeKey: (id: string) => json<void>(`/v1/keys/${e(id)}`, { method: "DELETE" }),
+  renameKey: (id: string, name: string) => json<T.Key>(`/v1/keys/${e(id)}`, { method: "PATCH", body: { name } }),
+  keyActivity: (id: string, cursor?: string | null) => json<{ entries: T.KeyLine[]; next_cursor?: string | null }>(`/v1/keys/${e(id)}/activity${q({ cursor: cursor ?? undefined, limit: 100 })}`),
+  clearKeyActivity: (id: string) => json<void>(`/v1/keys/${e(id)}/activity`, { method: "DELETE" }),
+  clearKeyLine: (id: string, line: string) => json<void>(`/v1/keys/${e(id)}/activity/${e(line)}`, { method: "DELETE" }),
   assistants: () => json<{ assistants: T.Assistant[]; connect_url: string }>("/v1/assistants"),
   updateAssistant: (id: string, body: { name?: string; steps?: T.Step[] }) =>
     json<T.Assistant>(`/v1/assistants/${e(id)}`, { method: "PATCH", body }),

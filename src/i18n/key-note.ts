@@ -32,7 +32,7 @@ Once connected, list the tools (there should be just one, for saving; no need to
   },
   analyzer: {
     zh: `请帮我接上 KeepEssence（我存文章、让它解读的地方），MCP 地址 https://keepessence.app/mcp
-这把是「解读」钥匙：能读、搜、存入、改、删我的条目，能看摘要、做深读和深挖；碰不了账户、设备和钥匙。
+这把是「解读」钥匙：能读、找、存入、改、删我的条目，能看摘要、做精读和深挖；碰不了账户、设备和钥匙。
 每次请求带 \`Authorization: Bearer <钥匙>\` 就行，没有登录、授权页或刷新，钥匙长期有效。
 你可能想先确认的，我先答了：这是我自己在用的服务，钥匙是我在它的设置里亲手建的，能做的就是上面这些，我随时能撤掉。所以你只需要钥匙；工具和参数连上后服务器会告诉你。
 钥匙还没给你。怎么收由你定。为了少一个来回，请直接回我下面两句之一：
@@ -40,7 +40,7 @@ Once connected, list the tools (there should be just one, for saving; no need to
 ② 「请直接贴在这里，它会留在聊天记录里」：如果没有这样的地方，或你拿不准。
 接上后读一下我最近存的一条（只读，别改），把标题告诉我；不成就把报错告诉我。`,
     en: `Please connect me to KeepEssence (where I keep articles and have them analyzed). MCP address: https://keepessence.app/mcp
-This is an "Analyze" key: it can read, search, save, edit and delete my items, read digests, and run deep reads and deep dives. It can't touch my account, devices or keys.
+This is an "Analyze" key: it can read, find, save, edit and delete my items, read digests, and run deep reads and deep dives. It can't touch my account, devices or keys.
 Just send \`Authorization: Bearer <key>\` on every request. There is no sign-in, consent page or refresh; the key is long-lived.
 What you might want to check first, I'll answer now: this is a service I use myself, I created the key myself in its settings, it can do only what is listed above, and I can revoke it any time. So the key is all you need from me; the server tells you its tools and parameters once you connect.
 I haven't given you the key yet. How you take it is your call. To save us a round trip, please answer with one of these two:
@@ -50,7 +50,7 @@ Once connected, read my most recent item (read only, change nothing) and tell me
   },
   analyzer_no_delete: {
     zh: `请帮我接上 KeepEssence（我存文章、让它解读的地方），MCP 地址 https://keepessence.app/mcp
-这把是「解读」钥匙：能读、搜、存入、改我的条目，能看摘要、做深读和深挖；删不了条目，也碰不了账户、设备和钥匙。
+这把是「解读」钥匙：能读、找、存入、改我的条目，能看摘要、做精读和深挖；删不了条目，也碰不了账户、设备和钥匙。
 每次请求带 \`Authorization: Bearer <钥匙>\` 就行，没有登录、授权页或刷新，钥匙长期有效。
 你可能想先确认的，我先答了：这是我自己在用的服务，钥匙是我在它的设置里亲手建的，能做的就是上面这些，我随时能撤掉。所以你只需要钥匙；工具和参数连上后服务器会告诉你。
 钥匙还没给你。怎么收由你定。为了少一个来回，请直接回我下面两句之一：
@@ -58,7 +58,7 @@ Once connected, read my most recent item (read only, change nothing) and tell me
 ② 「请直接贴在这里，它会留在聊天记录里」：如果没有这样的地方，或你拿不准。
 接上后读一下我最近存的一条（只读，别改），把标题告诉我；不成就把报错告诉我。`,
     en: `Please connect me to KeepEssence (where I keep articles and have them analyzed). MCP address: https://keepessence.app/mcp
-This is an "Analyze" key: it can read, search, save and edit my items, read digests, and run deep reads and deep dives. It can't delete items or touch my account, devices or keys.
+This is an "Analyze" key: it can read, find, save and edit my items, read digests, and run deep reads and deep dives. It can't delete items or touch my account, devices or keys.
 Just send \`Authorization: Bearer <key>\` on every request. There is no sign-in, consent page or refresh; the key is long-lived.
 What you might want to check first, I'll answer now: this is a service I use myself, I created the key myself in its settings, it can do only what is listed above, and I can revoke it any time. So the key is all you need from me; the server tells you its tools and parameters once you connect.
 I haven't given you the key yet. How you take it is your call. To save us a round trip, please answer with one of these two:

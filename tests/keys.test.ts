@@ -2,18 +2,18 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { KEY_NOTES, NOTE_ADDRESS } from "../src/i18n/key-note";
-import { defaultKey, lastUseOf, nameTaken, noteKindOf, noteOf, workingKeys } from "../src/keys";
+import { DEVICE_NAME_MAX, KEY_NAME_MAX, daysBack, defaultKey, drawnLines, lastUseOf, listedKeys, nameMaxOf, nameTaken, noteKindOf, noteOf, revokeAskOf, standingOf, workingKeys } from "../src/keys";
 import type { Key } from "../src/types";
 
 const key = (id: string, more: Partial<Key> = {}): Key => ({ id, name: id, kind: "writer", masked: "kw_FAKE…MPLE", source: "key", created_at: "2026-12-17T00:00:00Z", last_used_at: null, last_used_by: null, last_action: null, can_copy: true, assistant_id: null, expired: false, revoked_at: null, ...more });
 
 describe("the notes for an assistant", () => {
-  // The design's `instructions.md` (project `design/static-key-1217`, c013a8b), each block as it stands there. A
+  // The design's `instructions.md` (project `design/static-key-1217`, 64c1d8b), each block as it stands there. A
   // character changed, added or dropped in any of them changes its digest.
   const DIGESTS = {
     writer: { zh: "77faca5f2471d60cdf442cd68a552b548210a801bbef454d9bc94b9f86c97d27", en: "a181ba7d6314601d0623d2a1b0054d3afdf144720f7e0041f19c27aa02741d33" },
-    analyzer: { zh: "caecca06b76398a6c4ec9c9fa6db788cc79d917339dbbf34f910244928f1c401", en: "0b0deda0621dada4084a92ae1af0ed68938ef7e0842772b22b422cafd5061c9d" },
-    analyzer_no_delete: { zh: "d62d080a8717f58b309641043fa15992ff94a7f76513ecb753e833b0d3972b16", en: "a2db139f196cc6d8f7b6fc9b48e675f5ee7a9bfa2460db079828b3023b284354" },
+    analyzer: { zh: "bccf1ed1869eef523edbf2714910763de43cbca14d04ae7dc064a77cb0bdc1bd", en: "7b430e5b03bfc583bbe260149b3bf086f8bf4c508790461007db74e852a8a306" },
+    analyzer_no_delete: { zh: "6a2bca50001400b95ef24cfa89e9e789f05d8ec6b01848f90a09e828e3c55a13", en: "59ed5c2d8a979e2720f8a911f3c8dc39a0c77ced84343d269db9477a2774b357" },
   } as const;
   const digest = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 
@@ -88,5 +88,45 @@ describe("the keys of the block", () => {
     expect(nameTaken(keys, "只管收集")).toBe(false);
     expect(nameTaken(keys, "撤掉的")).toBe(false);
     expect(nameTaken(keys, "  ")).toBe(false);
+  });
+});
+
+describe("the list of keys", () => {
+  it("has those that work or ran out first, as the core gives them, and the revoked ones last", () => {
+    const keys = [key("a", { revoked_at: "2026-12-18T00:00:00Z" }), key("b"), key("c", { expired: true }), key("d", { revoked_at: "2026-12-19T00:00:00Z" }), key("e")];
+    expect(listedKeys(keys).map((k) => k.id)).toEqual(["b", "c", "e", "a", "d"]);
+  });
+
+  it("says how a key stands: revoked before run out, else it works", () => {
+    expect(standingOf(key("a"))).toBe("works");
+    expect(standingOf(key("a", { expired: true }))).toBe("expired");
+    expect(standingOf(key("a", { expired: true, revoked_at: "2026-12-18T00:00:00Z" }))).toBe("revoked");
+  });
+
+  it("lets a key made here have a name of 40 characters, a device connected earlier one of 60", () => {
+    expect([KEY_NAME_MAX, DEVICE_NAME_MAX]).toEqual([40, 60]);
+    expect(nameMaxOf(key("a"))).toBe(40);
+    expect(nameMaxOf(key("a", { source: "extension" }))).toBe(60);
+    expect(nameMaxOf(key("a", { source: "shortcut" }))).toBe(60);
+  });
+
+  it("asks, before revoking, by who used the key last, that it was used, or that it never was", () => {
+    expect(revokeAskOf(key("a"))).toEqual({ is: "never" });
+    expect(revokeAskOf(key("a", { last_used_by: "Hermes" }))).toEqual({ is: "never" });
+    expect(revokeAskOf(key("a", { last_used_at: "2026-12-19T03:00:00Z" }))).toEqual({ is: "used" });
+    expect(revokeAskOf(key("a", { last_used_at: "2026-12-19T03:00:00Z", last_used_by: "  " }))).toEqual({ is: "used" });
+    expect(revokeAskOf(key("a", { last_used_at: "2026-12-19T03:00:00Z", last_used_by: " Hermes " }))).toEqual({ is: "used_by", who: "Hermes", at: "2026-12-19T03:00:00Z" });
+  });
+
+  it("draws only the lines of a record it has words for", () => {
+    const lines = ["read", "analyze", "save", "mark", "edit", "clear_thread", "attach", "delete", "copy", "later_action"].map((action) => ({ action }));
+    expect(drawnLines(lines).map((l) => l.action)).toEqual(["read", "analyze", "save", "mark", "edit", "clear_thread", "attach", "delete", "copy"]);
+  });
+
+  it("counts the days back from today, over a month's and a year's end", () => {
+    expect(daysBack("2026-12-20", "2026-12-20")).toBe(0);
+    expect(daysBack("2026-12-19", "2026-12-20")).toBe(1);
+    expect(daysBack("2026-11-30", "2026-12-01")).toBe(1);
+    expect(daysBack("2026-12-31", "2027-01-02")).toBe(2);
   });
 });

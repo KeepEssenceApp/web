@@ -20,6 +20,7 @@ import { endSaid, errText, notice, useLoad } from "../lib";
 import { session } from "../session";
 import { whenOf } from "../today-list";
 import type { Key, KeyKind, KeyMade, KeySwitches } from "../types";
+import { KeysList } from "./KeysList";
 import { Select, Sheet } from "./ui";
 
 /** How long "Copied" stands on a button: as long as the notice that says what was copied. */
@@ -40,6 +41,11 @@ const PICTURES = {
   swap: "M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4",
   info: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 11v5.5M12 7.6v.3",
   writer: "M12 3.5v9M8 9l4 4 4-4M4 14.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5",
+  pen: "M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4",
+  off: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM6 6l12 12",
+  x: "M6 6l12 12M18 6 6 18",
+  down: "M6 9l6 6 6-6",
+  up: "M6 15l6-6 6 6",
   analyzer: "M12 3.5 13.8 9a2 2 0 0 0 1.2 1.2l5.5 1.8-5.5 1.8a2 2 0 0 0-1.2 1.2L12 20.5 10.2 15A2 2 0 0 0 9 13.8L3.5 12 9 10.2A2 2 0 0 0 10.2 9L12 3.5z",
 } as const;
 export function KeyPicture({ name, size = 16 }: { name: keyof typeof PICTURES; size?: number }) {
@@ -260,8 +266,10 @@ export function KeysBlock({ devicesChanged = 0, onChanged }: { devicesChanged?: 
   const [picked, setPicked] = useState<string | null>(null);
   const [copied, setCopied] = useState<"note" | "key" | null>(null);
   const [fetching, setFetching] = useState(false);
-  /** The key picked now and the way to copy it, as of the last time the block was drawn: for what is pressed later, in a notice. */
-  const now = useRef<{ key: Key | null; copy: (k: Key) => void }>({ key: null, copy: () => {} });
+  /** Counts the copies made here: a copy is a line of the key's record, which is read again when one was made. */
+  const [copies, setCopies] = useState(0);
+  /** The keys and the key picked now and the way to copy one, as of the last time the block was drawn: for what is pressed later, in a notice. */
+  const now = useRef<{ keys: Key[]; key: Key | null; copy: (k: Key, row?: boolean) => void }>({ keys: [], key: null, copy: () => {} });
   const [sheet, setSheet] = useState<{ is: "new" } | { is: "swap"; old: Key } | null>(null);
   /** The notice this block put up that does not go by itself: taken down when what it was about is over, or with the block. */
   const stays = useRef<number | null>(null);
@@ -313,7 +321,6 @@ export function KeysBlock({ devicesChanged = 0, onChanged }: { devicesChanged?: 
   const { keys, switches } = list.data;
   const usable = workingKeys(keys);
   const key = usable.find((k) => k.id === picked) ?? defaultKey(keys);
-  now.current.key = key;
   const made = (m: Made) => {
     setSheet(null);
     mark(null);
@@ -340,10 +347,41 @@ export function KeysBlock({ devicesChanged = 0, onChanged }: { devicesChanged?: 
     unstay();
     setSheet({ is: "new" });
   };
+  /** `row`: asked for in a row of the list under the block, not with the block's own button. */
+  const copyKey = async (k: Key, row = false) => {
+    if (fetching) return;
+    unstay();
+    setFetching(true);
+    const came = await copyOnItsWay(() => api.copyKey(k.id, COPY_WITHIN_MS).then((a) => a.key));
+    setFetching(false);
+    if (came !== "no_text") setCopies((n) => n + 1);
+    if (came === "copied") {
+      // "Key copied" stands on the block's button when it is the key picked there that was copied.
+      mark(k.id === now.current.key?.id ? "key" : null);
+      done(t("keys.key_copied_said"));
+    } else if (came === "refused") wrong(t("keys.no_clipboard_said"));
+    else {
+      // "Try again" is about the key that is picked when it is pressed; from a row, about that row's key as it is listed then.
+      wrong(t("keys.no_key_said"), () => {
+        const { keys: listed, key: picked, copy } = now.current;
+        const it = row ? listed.find((x) => x.id === k.id) : picked;
+        if (it?.can_copy) copy(it, row);
+        else unstay();
+      });
+      // The core may no longer keep a copy of it (the copy was switched off): what is listed is read again.
+      list.poll();
+    }
+  };
+  now.current = { keys, key: key ?? null, copy: (k, row) => void copyKey(k, row) };
+  /** The list "Your keys" under the block: it reads the same list, and copies and swaps as the block does. */
+  const rows = (
+    <KeysList keys={keys} switches={switches} put={list.set} poll={list.poll} changed={onChanged} fetching={fetching} copies={copies} onCopy={(k) => void copyKey(k, true)} onSwap={(old) => (unstay(), setSheet({ is: "swap", old }))} done={done} wrong={(text) => wrong(text)} />
+  );
 
   if (!key)
     return (
-      <section class="card key-block" data-testid="keys-block" data-state="empty">
+      <>
+        <section class="card key-block" data-testid="keys-block" data-state="empty">
         <div class="key-empty">
           <span class="key-empty-mark">
             <KeyPicture name="key" size={26} />
@@ -356,7 +394,9 @@ export function KeysBlock({ devicesChanged = 0, onChanged }: { devicesChanged?: 
           </button>
         </div>
         {sheets}
-      </section>
+        </section>
+        {rows}
+      </>
     );
 
   const note = noteOf(noteKindOf(key.kind, switches), lang(), location.origin);
@@ -371,32 +411,10 @@ export function KeysBlock({ devicesChanged = 0, onChanged }: { devicesChanged?: 
       done(t("keys.note_copied_said"));
     } else wrong(t("keys.no_clipboard_said"));
   };
-  const copyKey = async (k: Key) => {
-    if (fetching) return;
-    unstay();
-    setFetching(true);
-    const came = await copyOnItsWay(() => api.copyKey(k.id, COPY_WITHIN_MS).then((a) => a.key));
-    setFetching(false);
-    if (came === "copied") {
-      mark("key");
-      done(t("keys.key_copied_said"));
-    } else if (came === "refused") wrong(t("keys.no_clipboard_said"));
-    else {
-      // "Try again" is about the key that is picked when it is pressed, and about nothing else.
-      wrong(t("keys.no_key_said"), () => {
-        const { key: picked, copy } = now.current;
-        if (picked?.can_copy) copy(picked);
-        else unstay();
-      });
-      // The core may no longer keep a copy of it (the copy was switched off): what is listed is read again.
-      list.poll();
-    }
-  };
-
-  now.current = { key, copy: (k) => void copyKey(k) };
 
   return (
-    <section class="card key-block" data-testid="keys-block" data-state="has" data-key={key.id} data-kind={key.kind}>
+    <>
+      <section class="card key-block" data-testid="keys-block" data-state="has" data-key={key.id} data-kind={key.kind}>
       <h2 class="key-title">{t("keys.title")}</h2>
       <p class="key-lead">{t("keys.lead")}</p>
       <div class="key-pick">
@@ -469,6 +487,8 @@ export function KeysBlock({ devicesChanged = 0, onChanged }: { devicesChanged?: 
         </p>
       )}
       {sheets}
-    </section>
+      </section>
+      {rows}
+    </>
   );
 }
