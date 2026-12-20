@@ -46,7 +46,11 @@ test("real core: an assistant connects through the allow page and saves a note",
   // The core redirected the browser to the app's allow page.
   await expect(page).toHaveURL(/\/authorize\?request=/);
   await expect(page.locator(".who")).toHaveText("E2E Chat 想接入");
-  await expect(page.getByTestId("sent-to")).toContainText(new URL(baseURL!).hostname);
+  // Where the content will go is the redirect address's host, which here is the address under test. A core on this
+  // machine (BASE_URL at a loopback address) is said in a sentence, with no address and no port (web#523).
+  const host = new URL(baseURL!).hostname;
+  if (["localhost", "127.0.0.1", "[::1]"].includes(host)) await expect(page.getByTestId("sent-to")).toHaveText("这个助手运行在这台电脑上，内容会被送到这里。");
+  else await expect(page.getByTestId("sent-to")).toContainText(host);
   await expect(page.locator('input[name="kind"][value="chat"]')).toBeChecked();
   const name = `阿聊${Date.now() % 100000}`;
   await page.locator('.standalone-box input[type="text"]').fill(name);

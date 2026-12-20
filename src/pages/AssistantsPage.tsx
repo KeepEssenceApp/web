@@ -17,6 +17,7 @@ import { isIpad, platformOf, runsInstalled } from "../install-entry";
 import { iphoneTooOld, tabBrowserOf } from "../notify-iphone";
 import { backSaidInSettings, broken, browserSays, endsWithSettings, pressed, presses, receivesHere, saidAt, settleOnLoad, turnedOn, type Pressed } from "../push";
 import { useStore } from "../store";
+import { isLoopback } from "../loopback";
 
 export type Section = "assistants" | "connect" | "rules" | "devices" | "calendar" | "notify" | "account";
 const TABS: { id: Section; label: Key }[] = [
@@ -200,6 +201,13 @@ const USAGE_DAYS = 30;
 const count = (n: number) => new Intl.NumberFormat(lang() === "zh" ? "zh-CN" : "en-GB").format(n);
 
 /**
+ * Where an assistant's content is sent, as the row and what it opens to say it. A program on the person's own machine
+ * (web#523, `isLoopback`) is said in a sentence of its own, without its address and port; the list may be read on a
+ * phone or on another computer, so it says "your computer", not "this" one. Every other host is shown as it was.
+ */
+const sentTo = (runsAt: string) => (isLoopback(runsAt) ? t("assistant.runs_at.loopback") : t("assistant.runs_at", { where: runsAt }));
+
+/**
  * What an assistant's row opens to (QA #30): what it does, whose it is, when it last came,
  * where content is sent, and what it used. Only what the core says: nothing is made up.
  */
@@ -228,7 +236,7 @@ function AssistantAbout({ a, usage }: { a: Assistant; usage: { rows?: AssistantU
         </div>
         <div data-about="sent">
           <dt>{t("assistant.sent")}</dt>
-          <dd>{a.runs_at ? t("assistant.runs_at", { where: a.runs_at }) : a.built_in ? t("assistant.sent.built_in") : t("assistant.sent.unknown")}</dd>
+          <dd>{a.runs_at ? sentTo(a.runs_at) : a.built_in ? t("assistant.sent.built_in") : t("assistant.sent.unknown")}</dd>
         </div>
         <div data-about="usage">
           <dt>{t("assistant.usage", { days: USAGE_DAYS })}</dt>
@@ -312,7 +320,7 @@ function AssistantList() {
                       </State>
                     </span>
                     <span class="quiet small">
-                      {[a.steps.map((s) => t(`step.${s}`)).join(" · "), a.runs_at ? t("assistant.runs_at", { where: a.runs_at }) : null].filter(Boolean).join(" — ")}
+                      {[a.steps.map((s) => t(`step.${s}`)).join(" · "), a.runs_at ? sentTo(a.runs_at) : null].filter(Boolean).join(" — ")}
                     </span>
                   </span>
                 </summary>

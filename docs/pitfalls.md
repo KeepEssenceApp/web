@@ -158,6 +158,13 @@
 
 - **只带标题、不带解读的行，要自己说「没读出来」（2026-12-07）。** 没标题的条目，核心一律按种类起名（「你存的网页」，core#120），读没读出来名字都一样，所以这几种行光看名字分不出来：深挖队列的行（「笔记」里的 `QueueRow` 和宽屏右栏 `Panels.tsx` 的短列表）、每日摘要的两种行（`WorthCard`、`RestLine`）。记号只有一个：`ui.tsx` 的 `Unreadable`，字是 `today.unreadable`（和还没解读的那一行同一个键），小字、不上色、不加样式。「今天」里原来还有「今天处理过的」那一行用它；web#245 之后「今天」每张卡都有标签，没读出来的卡标签写「没能解读」（同一个定义，这一页自己的键 `today.label.unreadable`），不再另加小字，处理过的卡标签写的是「看过了」这一类。认什么在 `src/unreadable.ts`：「今天」的列表带着条目本身，看 `content_unavailable` 和 `analysis.unavailable`（和核心的定义同一句：什么也没取到，或者解读只说没读出来；后一种是内置助手试了三回交上来的），不等后端；队列的行和摘要的行认核心给的 `unreadable`（spec#42），只认 `true`——旧核心不带这一栏、摘要里条目已删的那一行也不带，都不出记号，行和原来一样。两栏有一栏是就算。`content_unavailable` 为真、解读却有内容的那种组合，真核心造不出来（没取到内容的条目，core 的 `checkAnalysis` 只收 `unavailable: true`），所以「两栏有一栏是」和「今天」分组的「有解读看解读」在真数据上是一回事；假核心留着这种组合，是因为它按判定分摘要里「值得深挖」的行，没读出来的解读没有判定，要让那一种行出记号只有这一条路。假核心：`POST /__test/unreadable`（`how`: `fetch`／`tries`／`read`，`title`，`worth`）造一条，`POST /__test/unreadable-field`（`none: true`）装成不带这一栏的旧核心；用例在 `e2e/unreadable-mark.spec.ts`。契约拷贝没在这一张里同步（spec#42 发版后跑 `npm run sync:spec`）。
 
+- **本机回环地址不显示，换成一句话；认回环只有 `src/loopback.ts` 一处，取严（web#523，2026-12-20）。** 核心把助手回调地址里主机那一截原样给出来：允许页的 `redirect_host`、助手列表的 `runs_at`。跑在本机的程序给出来是 `localhost:50250`，端口每次不同，对人没有意思。这两处认出回环就各说一句（`authorize.sent_to.loopback`、`assistant.runs_at.loopback`，新开的键，不往旧句里填），不显示地址和端口；核心给的值没变，契约没动。几件容易做错的事：
+  - **核心给的值已经规整过，只认那一种写法。** 全小写，IPv4 四段，IPv6 带方括号的短写法，不带协议和路径；端口是协议默认的那个时不带（`http://localhost/cb` 给出 `localhost`）。所以只认：主机恰好是 `localhost`、`127.0.0.1`、`[::1]`，后面什么都没有，或 `:` 加 1–65535 的纯数字、不带前导零。
+  - **认不准就不认，照旧显示主机名**，这一边不会出错。故意不认的：`127.0.0.0/8` 里别的地址（`127.0.0.2`）、没规整的写法（`LOCALHOST`、`127.1`、`[0:0:0:0:0:0:0:1]`）、冒充的（`localhost.evil.com`、`127.0.0.1.evil.com`）、带尾点的 `localhost.`、`localhost:0`、端口不是纯数字的。不要用 `new URL()` 去认：它会把这些都读成规整的那一个。
+  - **页面只拿得到主机，分不出协议。** 回调是 `https://localhost:8443/cb` 给出来也是 `localhost:8443`，同样说那一句。
+  - **列表那句说「你的电脑」，不说「这台」**：列表可能在手机或另一台电脑上看。允许页说「这台电脑」：点允许的浏览器和助手一定在同一台机器上。
+  - 假核心的 `/oauth/authorize` 和核心一样从回调地址取主机，所以用例（`e2e/web-523.spec.ts`）走真的那条路，不用另造数据。`tests/loopback.test.ts` 守着认法、四句原文，以及「填主机进句子的地方都先问过 `isLoopback`」。
+
 ## 弹层、底栏和页面宽度
 
 - **手机底部只有一排（web#283，760 px 以下）：一个胶囊里几个入口带字，旁边一个圆的「+」；761 px 以上原样，那一边归 web#285。** 按「+」就读剪贴板并存入，页面上方那一句说存的是什么，带「撤销」和「写一段」；原来的两个按钮（`.savebar`）在手机的壳里没有了，只存入的那一页照旧。几件容易做错的事：
@@ -269,12 +276,23 @@
 
 - 仓库的提交钩子会跑 gitleaks。测试里用来验「像密码」规则的假样本会被它拦下，所以样本在测试里用几段字符串拼出来，不写成整串。
 - **提交前的密钥扫描（gitleaks）会把一长串十六进制当成密钥。** 契约里指纹的四条样例是样例文字的 SHA-256，照样被拦（`generic-api-key`）。不要用 `--no-verify` 绕：自己的文件里别把这种值写死，改成当场算（`dev/fake-core.mjs` 的样例就是算出来的，有测试拿它和契约的样例对）；契约的副本是 spec 的、一个字节都不能动：这种样例行在 spec 那一头加行内 `# gitleaks:allow`（spec#44 的四条样例行都带），副本取过来就不被拦，下游不用各记一份。读样例的式子要认得行尾这个记号（`tests/save-several.test.ts`、`ios/build_inplace.py` 的 `clip_samples`）。副本还没带记号的那两天，仓库顶上有过一个 `.gitleaksignore`（记 `文件:规则:行号`，行号随副本变）；副本跟上后删了。
+- **提交说明里只写它自己关的那张单；别的单号一律放 PR 正文，写 `Refs #N` 也不行（cto 定，2026-12-20）。** 发布页上的说明是 semantic-release 的说明生成器（`.releaserc.json` 里的 `@semantic-release/release-notes-generator`，`conventionalcommits` 预设）从 `feat:`／`fix:` 提交的说明里读出来的。它逐行读正文，凡是 `#N`、`仓库#N`、`组织/仓库#N` 后面跟着空白、行尾或 `, ; ) ]` 的，都记成一条引用，**前面不需要有 close、fix 这类词**；标题里没有的引用，一律印在发布页那一行的末尾，前面加「closes」。
+  - **实际发生的一次（v1.70.3，web#520）。** 提交说明正文里有半句说另外几句字「go with」钥匙页那张单，带了它的编号；发布页那一行末尾就多出「closes」加那张单。GitHub 没有因此关单（关单要真的关闭类关键词，见下面「合并和发布」），坏处是公开的发布页上多了半句假话；提交改不了（不改历史），发布页是 cto 事后手改的。
+  - **拿这台机器上那份生成器跑过的几种写法**（14.1.1，写出器 8.4.0，解析器 6.4.0）：正文里一行 `Refs #434`，印出「closes #434」；`Refs KeepEssenceApp/internal-qa#98`，印出「closes KeepEssenceApp/internal-qa#98」；一句话里带 `web#434`，印出「closes web#434」；正文里没有别的编号，那一行就没有这半句。所以下面「合并和发布」里可以照抄的那一行 `Refs 组织/仓库#N` **只用在 PR 正文里**，写进提交说明照样被印出来。
+  - **怎么写。** 标题带自己那张单（`fix: … (web#523)`），正文里不再出现别的 `#` 加编号。要提别的单、别的 PR、哪条评论，写在 PR 正文里；提交说明里非说不可，就用不带 `#` 的话（「设备那几句跟钥匙页那张单走」）。合并提交的说明同样（它没有 `fix:` 这种标题，进不了发布页，照样只写自己的单和这个 PR 的号）。这份文档和别的文档里写别的单号没关系，生成器只读提交说明。
+  - **推之前、合之前各查一遍：**
+
+    ```
+    git log --format=%B origin/main..HEAD | grep -nE '#[0-9]+'
+    ```
+
+    打出来的行里只该有自己那张单的编号；合并说明还没进 git，写好以后同样看一遍。多报没关系。
 
 ## 合并和发布
 
 - **PR 描述和提交信息里，关闭类关键词后面别跟不带仓库名的编号，否定句也不行。** 发布工作流（`.github/workflows/release.yml`）里，semantic-release 的 `@semantic-release/github` 在发布完成之后还有一步 `success`：它读这次发布的提交信息，**和对应 PR 的描述**，凡是 `close`、`closes`、`closed`、`fix`、`fixes`、`fixed`、`resolve`、`resolves`、`resolved` 后面跟着 `#` 加编号的，都当成「这次发布关掉的 issue」；编号前没有仓库名，就去**当前仓库（web）**里找这个编号。它只认这个字面形状，不看语气：一句说「这个 PR 不关它」的话，只要关键词和编号挨着，照样算。带了仓库名、而仓库名不是当前仓库的（`KeepEssenceApp/internal-qa#…`），这一步会筛掉，不去 web 里找。（用 `issue-parser` 的 `github` 预设和 `@semantic-release/github` 的 `success.js` 里的筛选复现过。）
 - **实际发生的一次（2026-11-28，web#28，release 的 run 46140912271）。** PR 描述里有一句英文否定句：`do not` 加一个关闭关键词，再加 internal-qa 里那条 issue 的短编号（98）。PR 合并、`ci` 通过之后，release 工作流在 `a01d597` 上先建了 tag `v1.11.4`、发布了 GitHub Release（两样都在），然后在 `success` 步骤失败：`Could not resolve to an issue or pull request with the number of 98`（`path: repository.issue98`）。web 里没有第 98 号，那是 internal-qa 的 issue。结果是 run 变红，版本本身是好的；这一步只给相关的 issue 和 PR 留言、加标签，所以没有重跑这次 release，也没有去改那条已合并的 PR 描述。
-- **可以照抄的安全写法：**
+- **可以照抄的安全写法：** 只在 PR 正文里；提交说明里不行，见上面「提交」一节「提交说明里只写它自己关的那张单」那一条。
 
   ```
   Refs KeepEssenceApp/internal-qa#98
