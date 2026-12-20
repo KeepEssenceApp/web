@@ -427,7 +427,7 @@ jobs:
 
   # The fifth: the pages around Today and the item. The allow page and the assistants' list (what they say about
   # where content goes, the rows to choose from, a permission's line), the row of pages, signing in, the
-  # languages, the settings, a list with what is opened beside it.
+  # languages, the settings, a list with what is opened beside it, the settings' pages with an address copied.
   e2e-pages:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -492,6 +492,12 @@ jobs:
       # (e2e/qa-29.spec.ts); an assistant's row and the list of devices (e2e/qa-30.spec.ts).
       - name: The row of pages, signing in, the languages, the settings, and a list with what is opened beside it
         run: npx playwright test e2e/shell.spec.ts e2e/web-85.spec.ts e2e/qa-17-20.spec.ts e2e/qa-28.spec.ts e2e/qa-29.spec.ts e2e/qa-30.spec.ts
+      # The settings' pages: the assistants, the devices, the rules, the calendar's address, notifications, the account
+      # (e2e/assistants.spec.ts). The file names the clipboard: two of its cases copy an address and read it back. So
+      # a run on a Mac leaves it out (playwright.config.ts), and until web#538 no pull request's checks ran it either:
+      # a change to it was merged having run nowhere. This runner is not a Mac and has no person's clipboard.
+      - name: The assistants, the devices and the account, with an address copied
+        run: npx playwright test e2e/assistants.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -500,14 +506,14 @@ jobs:
           retention-days: 7
 
   # What is not run here. A pull request's checks run the case files that a step above names, and no others:
-  # when web#538 split the jobs, 38 of the 117 files in e2e/. The others run at night and hold no merge: the
+  # when web#538 split the jobs, 39 of the 117 files in e2e/. The others run at night and hold no merge: the
   # whole suite in parts on imac (dev/e2e-whole.mjs, docs/e2e-lock.md; started from outside this repository), and
   # every file with what moves moving, against `main` (.github/workflows/e2e-motion.yml). So an assertion that
   # is changed in a file no step names has run nowhere when its change is merged, unless whoever changed it ran
   # the file. The files that are not named are of three kinds:
   # - e2e/real-core.spec.ts needs a real core (BASE_URL). No run that starts by itself runs it now: see web#543.
   # - Files that name the clipboard (credential, inbox, install-way-web, notes, qa-105-clipboard, qa-95,
-  #   save-link, today, assistants): a run on a Mac leaves them out (playwright.config.ts), so a developer's
+  #   save-link, today): a run on a Mac leaves them out (playwright.config.ts), so a developer's
   #   own run on a Mac does not have them, and the whole suite on imac has them only when it is asked to
   #   (KE_E2E_CLIPBOARD=1). The night's run of e2e-motion.yml is on Linux and takes them. They could run here,
   #   where there is no person's clipboard: nothing but the time they take keeps them from here.
