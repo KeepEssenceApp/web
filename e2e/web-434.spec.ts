@@ -9,7 +9,7 @@
 // no copy of a key, where a key is copied once as it is made and one that could not be copied is revoked.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { KEY_NOTES, NOTE_ADDRESS, type NoteKind } from "../src/i18n/key-note";
-import { FAKE, reset, saidSentence, signIn, state } from "./helpers";
+import { credentialOf, FAKE, reset, saidSentence, signIn, state } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's keys");
 
@@ -811,3 +811,50 @@ for (const [status, code, sentence] of [
     await expect(sheet(page)).toHaveCount(0);
     await expect(pick(page).locator("option:checked")).toHaveText("只管收集的 2 · 存入");
   });
+test("in the list of devices, the row of an analyzer key's assistant takes a name of 40 characters, a key's limit; a device connected earlier keeps its 60; no name is not sent", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  const below = page.locator("[data-device]", { hasText: "给新助手留的" });
+  await below.getByRole("button", { name: "改名" }).click();
+  const field = below.locator(".rename input");
+  await expect(field).toHaveAttribute("maxlength", "40");
+  // No name: nothing is asked of the core, and the name is as it was.
+  let asked = 0;
+  page.on("request", (r) => void (r.method() === "PATCH" && asked++));
+  await field.fill("   ");
+  await below.locator(".rename").getByRole("button", { name: "保存" }).click();
+  await expect(below.locator(".rename")).toHaveCount(0);
+  await expect(below).toContainText("给新助手留的");
+  expect(asked).toBe(0);
+  // Forty characters are a name: saved, and the key above has it.
+  const forty = "给新助手留的".padEnd(40, "长");
+  await below.getByRole("button", { name: "改名" }).click();
+  await field.fill(forty);
+  await below.locator(".rename").getByRole("button", { name: "保存" }).click();
+  await expect(page.locator("[data-device]", { hasText: forty })).toHaveCount(1);
+  await expect(pick(page).locator("option", { hasText: forty })).toHaveCount(1);
+  expect(asked).toBe(1);
+  // A device connected earlier is not a key that was made: its name may have 60, as a device's always could.
+  const old = page.locator(`[data-device="${ids[0]}"]`);
+  await old.getByRole("button", { name: "改名" }).click();
+  await expect(old.locator(".rename input")).toHaveAttribute("maxlength", "60");
+});
+
+test("the fake core holds the name of an analyzer key's assistant as the core does: none, 41 characters and 61 are refused with 400 and the key keeps its name; 40 are taken", async ({ page, request }) => {
+  await keys(request);
+  await open(page);
+  const headers = { Authorization: `Bearer ${await credentialOf(page)}` };
+  const listed = await (await request.get("/v1/keys", { headers })).json();
+  const key = listed.keys.find((k: { name: string }) => k.name === "给新助手留的");
+  expect(key.assistant_id).toBeTruthy();
+  const rename = (name: string) => request.patch(`/v1/devices/${key.assistant_id}`, { headers, data: { name } });
+  const nameNow = async () => (await (await request.get("/v1/keys", { headers })).json()).keys.find((k: { id: string }) => k.id === key.id).name;
+  for (const name of ["", "   ", "长".repeat(41), "长".repeat(61)]) {
+    expect((await rename(name)).status(), JSON.stringify(name)).toBe(400);
+    expect(await nameNow()).toBe("给新助手留的");
+  }
+  // The name it has, sent again, changes nothing and is not refused.
+  expect((await rename(" 给新助手留的 ")).status()).toBe(200);
+  expect((await rename("长".repeat(40))).status()).toBe(200);
+  expect(await nameNow()).toBe("长".repeat(40));
+});
