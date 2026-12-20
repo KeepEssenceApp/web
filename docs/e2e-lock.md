@@ -219,3 +219,67 @@ KE_E2E_NIGHTLY=1 KE_E2E_WHO=nightly bash <脚本>/e2e-lock.sh npx playwright tes
 演练里「后一个要在前一个拿到锁（或某一片开始）之后才到」的地方，是看到那个状态才往下走（最多看 20 秒，看不到就红），不是固定睡几秒当它到了；第 10 项的等待者有 8 秒说出「锁被一趟没有记录行的跑拿着」，锁一直占到它走、`--status` 也说完为止（web#514：原先只给 1 秒，整秒一翻它还没说就到点了）。
 
 CI 的 `check` 每次都跑它。演练自己设了 `KE_E2E_LOCK=1`，所以在 CI 上也确实走锁、走到每夜那一段（只有第 5 项看的是「有 `CI` 就不走」）。
+
+## 在 imac 上发键鼠（web#517）
+
+imac 同时是一张有人在用的桌子。真键、真点击（扩展实测之类，Playwright 自己发不了的那种）只发到虚拟显示上，虚拟显示固定是 `:98`。有过一次 `xdotool key Escape` 没带显示号，键落到了真屏幕上正在用的窗口里（internal-qa#227）。所以现在是两条规矩，都做成了脚本，不靠人记。
+
+### 一、发键鼠只经 `dev/imac-input.sh`，不裸调
+
+```
+DISPLAY=:98 bash dev/imac-input.sh xdotool key Escape
+DISPLAY=:98 bash dev/imac-input.sh xte 'mousemove 10 10' 'mouseclick 1'
+```
+
+`xdotool`、`xte` 之类一律写在它后面，不直接调。它先看再放：
+
+| 情形 | 结果 |
+| --- | --- |
+| `DISPLAY` 一字不差是 `:98` 或 `:98.0` | 原样执行后面的命令，退出码就是那条命令的 |
+| `DISPLAY` 没设、是空的、`:0`、`:0.0`、`:99`、`:98.1`、`localhost:98`、`unix:98`、`:098`、前后带空格或换行 | 退出码 **77**，标准错误里说一句，**什么都不起、什么都不发** |
+| 后面的命令不是 `xdotool`、`xte`（按光名字，从 `PATH` 找） | 退出码 **64**，什么都不起。`ydotool`、`wtype` 根本不看 `DISPLAY`，发的是机器自己的输入（真桌面），所以不放；写路径、`env xdotool`、`sh -c …` 是绕过名字，也不放 |
+| `xte -x <显示>` | 退出码 **64**。`-x` 是 `xte` 自己另指显示，会盖过 `DISPLAY` |
+| 没有命令 | 退出码 **64** |
+
+几点取法：
+
+- 只认 `:98` 和 `:98.0` 这两种写法，别的写法哪怕指的是同一个显示也不认。认得宽就要去猜，猜错一次就是一个键落到真桌面上。
+- 它**不替调用的人设 `DISPLAY`**。忘了设的就在这里被拦下并且被告知，不是被悄悄补上：补上的话，「没带显示号」这个毛病就一直留在调用的脚本里，哪天不经它就又发到真屏幕上。
+- 它不起 `Xvfb`，不起浏览器，也不去看 `:98` 上现在有没有东西；`:98` 没起时 `xdotool` 自己会报错，键哪儿也没去。
+- CI 和别的机器上它也照样拦（它不看机器名）。规矩是给 imac 定的，脚本在哪儿都一个样。
+
+### 二、本机实测先挡线上
+
+本机起浏览器做实测（装了扩展的 Chromium 之类），一律先让它够不着线上：浏览器启动参数里带
+
+```
+--host-resolver-rules="MAP keepessence.app ~NOTFOUND, MAP *.keepessence.app ~NOTFOUND"
+```
+
+这样线上的域名在这个浏览器里根本解析不出来。**不映到 `127.0.0.1`**（最初是那样写的，12-20 cto 改掉）：imac 的 `0.0.0.0:80` 上有一个不是 KE 的服务在听，映到本机的话 `http://keepessence.app` 就打到它上面，既不是线上也不是要测的东西。也不为此另找端口。
+
+**起跑前的硬门**：在这份隔离的浏览器配置里先请求一次 `https://keepessence.app/version.json`，结果必须是**名字解析失败**（Chromium 的 `ERR_NAME_NOT_RESOLVED`）。拿到任何应答（哪怕是 404、证书错、连接被拒）都说明这条规则没生效，**不入队、不起跑**，先查启动参数。这一步写在实测脚本里，每趟都做，不是第一次做过就算。
+
+这一行不要各脚本自己抄，从脚本里拿（打印出来就是一个参数，不需要 `DISPLAY`）：
+
+```
+chromium "$(bash dev/imac-input.sh --host-rules)" --user-data-dir=… …
+```
+
+Playwright 的 `launchOptions.args`、`launchPersistentContext` 的 `args` 里也是同一项（那里不带外面的引号：`'--host-resolver-rules=MAP keepessence.app ~NOTFOUND, MAP *.keepessence.app ~NOTFOUND'`）。另一条路是先把扩展里的地址写成本机的再装；两条可以都做，至少做第一条，而且写成脚本的缺省，不是「这一趟记得加」。
+
+### 不在这个仓库里的脚本怎么换过来（Ke 复核的实测脚本等）
+
+1. 找出脚本里每一处 `xdotool …`、`xte …`（连同 `DISPLAY=… xdotool …` 这种），前面加上 `bash <web 的 main 检出>/dev/imac-input.sh`：`xdotool key Escape` → `DISPLAY=:98 bash <web 的 main 检出>/dev/imac-input.sh xdotool key Escape`。脚本开头已经 `export DISPLAY=:98` 的，只加前面那一截。
+2. 起 `Xvfb` 的那一行用 `:98`；原来用别的号的改成 `:98`。
+3. 起浏览器的那一行加上 `"$(bash <web 的 main 检出>/dev/imac-input.sh --host-rules)"`。
+4. 换完在脚本里搜一遍，不应再有不在 `imac-input.sh` 后面的 `xdotool`、`xte`、`ydotool`、`wtype`。
+5. 想先看拦不拦得住：`DISPLAY=:0 bash <web 的 main 检出>/dev/imac-input.sh xdotool getmouselocation; echo $?` 应是 77（这一条不会发任何东西：在调到 `xdotool` 之前就走了）。
+
+旧检出里没有这个脚本的：`git show origin/main:dev/imac-input.sh > <某处>/imac-input.sh`，用那一份。
+
+### 自测
+
+`bash dev/imac-input-drill.sh`（不到一秒）：不起浏览器、不起显示、**不发任何键鼠**。它在临时目录里放 `xdotool`、`xte`、`ydotool`、`wtype` 的假货（只记下自己被谁、带着哪个 `DISPLAY`、什么参数调了），垫在 `PATH` 最前面，并且先确认 `PATH` 上找到的确实是假货，不是就停下。然后只看两样：退出码，和假货有没有被调到。守住的是上表每一行：`DISPLAY=:0`、没设、空的和各种别的写法都是 77 且假货没被调到；`:98`、`:98.0` 时假货被调到一次、`DISPLAY` 和参数原样、退出码传回来；不是 `xdotool`／`xte` 的、绕名字的、`xte -x` 的是 64 且没被调到；`--host-rules` 打印的一字不差就是上面那一项（`~NOTFOUND` 的写法），里面没有 `127.0.0.1`。把脚本里看 `DISPLAY` 的那一段拿掉，它就红。
+
+CI 的 `check` 每次都跑它（在锁的演练后面一步）。**自己调试这个脚本时也只用假货，不对任何真显示试。**

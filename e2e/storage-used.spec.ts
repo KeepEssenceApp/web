@@ -67,7 +67,7 @@ test("read tier: this device with the way out, the language, then your data: the
   const device = account.locator('[data-part="device"]');
   await expect(device.getByTestId("device-name")).toBeVisible();
   await expect(device.getByTestId("sign-out")).toBeVisible();
-  await expect(device).toContainText("退出会撤销这台设备。");
+  await expect(device).toContainText("退出会撤掉这台设备。");
   // Under "your data": the usage line, and on the next line where the download and the deletion are.
   await expect(data.locator("p")).toHaveText(["已用 320 MB / 1 GB", "下载数据和删除账户，要用管理档的设备。"]);
   await storage(request, { used_bytes: GB });

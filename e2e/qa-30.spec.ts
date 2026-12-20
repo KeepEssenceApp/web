@@ -29,7 +29,7 @@ test("QA #30: the built-in assistant's row opens in place and says what it does,
   await expect(about.getByTestId("usage-self")).toHaveCount(0);
   // No rename, no steps to tick, no revoke; it says why and where a step is taken away from it.
   await expect(row.locator("button, input")).toHaveCount(0);
-  await expect(about.getByTestId("built-in-fixed")).toHaveText("内置助手是这个服务的一部分，不能撤销。不想让它做某一步，就在「谁做哪一步」里把那一步交给别的助手，或设成「无」。");
+  await expect(about.getByTestId("built-in-fixed")).toHaveText("内置助手是这个服务的一部分，不能撤掉。不想让它做某一步，就在「谁做哪一步」里把那一步交给别的助手，或设成「无」。");
   await expect(page.locator('select[data-role="digest"]')).toBeVisible();
 
   // Pressing the row again closes it.
@@ -44,7 +44,7 @@ test("QA #30: a connected assistant's row opens the same way, labels its numbers
   await expect(about).toBeHidden();
   // Closed or open, what could be done before can still be done.
   await expect(row.getByRole("button", { name: "改名" })).toBeVisible();
-  await expect(row.getByRole("button", { name: "撤销" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "撤掉" })).toBeVisible();
   await expect(row.locator('.steps input[type="checkbox"]')).toHaveCount(4);
 
   await row.locator("summary").click();
@@ -65,7 +65,7 @@ test("QA #30: a connected assistant's row opens the same way, labels its numbers
   await expect(about.locator('[data-about="steps"] dd')).toHaveText("解读 · 每日摘要 · 精读");
   await expect(dive).not.toBeChecked();
   await expect(row.getByRole("button", { name: "改名" })).toBeVisible();
-  await expect(row.getByRole("button", { name: "撤销" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "撤掉" })).toBeVisible();
 });
 
 test("QA #30: an assistant with nothing recorded says so instead of showing numbers", async ({ page }) => {
@@ -85,7 +85,7 @@ test("QA #30: Devices lists every client and every connected assistant, not the 
   for (const id of ["as_adu", "as_ashen"]) {
     const row = page.locator(`[data-device="${id}"]`);
     await expect(row).toBeVisible();
-    await expect(row.getByRole("button", { name: "撤销" })).toBeVisible();
+    await expect(row.getByRole("button", { name: "撤掉" })).toBeVisible();
   }
   await expect(page.locator('[data-device="as_builtin"]')).toHaveCount(0);
   await expect(page.locator("[data-device]", { hasText: "内置助手" })).toHaveCount(0);
