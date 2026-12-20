@@ -836,3 +836,54 @@ test("the fake core holds the name of an analyzer key's assistant as the core do
   expect((await rename("长".repeat(40))).status()).toBe(200);
   expect(await nameNow()).toBe("长".repeat(40));
 });
+
+// A key the user made for saving is an entry in the list of devices too, with a field that takes a device's 60
+// characters, and the core holds a key's name to 40.
+test("a name of 41 characters for a made writer key in the list of devices: the core refuses it, the page says the name is too long and how long it may be, the key keeps its name and the field stays open; shortened to 40 it is saved", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  const row = page.locator(`[data-device="${ids[3]}"]`);
+  await expect(row).toContainText("只管收集的");
+  let asked = 0;
+  page.on("request", (r) => void (r.method() === "PATCH" && r.url().endsWith(`/v1/devices/${ids[3]}`) && asked++));
+  await row.getByRole("button", { name: "改名" }).click();
+  const field = row.locator(".rename input");
+  await field.fill("长".repeat(41));
+  await row.getByRole("button", { name: "保存" }).click();
+  await expect(saidSentence(page)).toHaveText("名字太长，最多 40 个字。");
+  await expect(said(page)).toHaveClass(/\bbad\b/);
+  expect(asked).toBe(1);
+  await expect(field).toHaveValue("长".repeat(41));
+  await expect(pick(page).locator("option", { hasText: "只管收集的" })).toHaveCount(1);
+  // Typing takes the sentence away, as it does for any refusal.
+  await field.fill("长".repeat(40));
+  await expect(said(page)).toHaveCount(0);
+  await row.getByRole("button", { name: "保存" }).click();
+  await expect(saidSentence(page)).toHaveText("已保存。");
+  await expect(row.locator(".rename")).toHaveCount(0);
+  await expect(row).toContainText("长".repeat(40));
+  expect(asked).toBe(2);
+});
+
+test("the same refusal in English", async ({ page, request }) => {
+  await reset(request, { account_lang: "en" });
+  const ids = await keys(request);
+  await open(page, "en");
+  const row = page.locator(`[data-device="${ids[3]}"]`);
+  await row.getByRole("button", { name: "Rename" }).click();
+  await row.locator(".rename input").fill("n".repeat(41));
+  await row.getByRole("button", { name: "Save changes" }).click();
+  await expect(saidSentence(page)).toHaveText("That name is too long. Use 40 characters or fewer.");
+  await expect(row.locator(".rename input")).toHaveValue("n".repeat(41));
+});
+
+test("a refusal that is not about the length is said as everywhere: a device connected earlier whose 30 characters the core refuses", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await page.route(`**/v1/devices/${ids[0]}`, (route) => (route.request().method() === "PATCH" ? route.fulfill({ status: 400, json: { error: { code: "bad_request", message: "请求的格式不对，或有一项超出了范围。" } } }) : route.fallback()));
+  const row = page.locator(`[data-device="${ids[0]}"]`);
+  await row.getByRole("button", { name: "改名" }).click();
+  await row.locator(".rename input").fill("短".repeat(30));
+  await row.getByRole("button", { name: "保存" }).click();
+  await expect(saidSentence(page)).toHaveText("请求的格式不对，或有一项超出了范围。");
+});
