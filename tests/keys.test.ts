@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { KEY_NOTES, NOTE_ADDRESS } from "../src/i18n/key-note";
-import { defaultKey, lastUseOf, nameTaken, noteKindOf, noteOf, workingKeys } from "../src/keys";
+import { DEVICE_NAME_MAX, KEY_NAME_MAX, daysBack, defaultKey, drawnLines, lastUseOf, listedKeys, nameMaxOf, nameTaken, noteKindOf, noteOf, revokeAskOf, standingOf, workingKeys } from "../src/keys";
 import type { Key } from "../src/types";
 
 const key = (id: string, more: Partial<Key> = {}): Key => ({ id, name: id, kind: "writer", masked: "kw_FAKE…MPLE", source: "key", created_at: "2026-12-17T00:00:00Z", last_used_at: null, last_used_by: null, last_action: null, can_copy: true, assistant_id: null, expired: false, revoked_at: null, ...more });
@@ -88,5 +88,45 @@ describe("the keys of the block", () => {
     expect(nameTaken(keys, "只管收集")).toBe(false);
     expect(nameTaken(keys, "撤掉的")).toBe(false);
     expect(nameTaken(keys, "  ")).toBe(false);
+  });
+});
+
+describe("the list of keys", () => {
+  it("has those that work or ran out first, as the core gives them, and the revoked ones last", () => {
+    const keys = [key("a", { revoked_at: "2026-12-18T00:00:00Z" }), key("b"), key("c", { expired: true }), key("d", { revoked_at: "2026-12-19T00:00:00Z" }), key("e")];
+    expect(listedKeys(keys).map((k) => k.id)).toEqual(["b", "c", "e", "a", "d"]);
+  });
+
+  it("says how a key stands: revoked before run out, else it works", () => {
+    expect(standingOf(key("a"))).toBe("works");
+    expect(standingOf(key("a", { expired: true }))).toBe("expired");
+    expect(standingOf(key("a", { expired: true, revoked_at: "2026-12-18T00:00:00Z" }))).toBe("revoked");
+  });
+
+  it("lets a key made here have a name of 40 characters, a device connected earlier one of 60", () => {
+    expect([KEY_NAME_MAX, DEVICE_NAME_MAX]).toEqual([40, 60]);
+    expect(nameMaxOf(key("a"))).toBe(40);
+    expect(nameMaxOf(key("a", { source: "extension" }))).toBe(60);
+    expect(nameMaxOf(key("a", { source: "shortcut" }))).toBe(60);
+  });
+
+  it("asks, before revoking, by who used the key last, that it was used, or that it never was", () => {
+    expect(revokeAskOf(key("a"))).toEqual({ is: "never" });
+    expect(revokeAskOf(key("a", { last_used_by: "Hermes" }))).toEqual({ is: "never" });
+    expect(revokeAskOf(key("a", { last_used_at: "2026-12-19T03:00:00Z" }))).toEqual({ is: "used" });
+    expect(revokeAskOf(key("a", { last_used_at: "2026-12-19T03:00:00Z", last_used_by: "  " }))).toEqual({ is: "used" });
+    expect(revokeAskOf(key("a", { last_used_at: "2026-12-19T03:00:00Z", last_used_by: " Hermes " }))).toEqual({ is: "used_by", who: "Hermes", at: "2026-12-19T03:00:00Z" });
+  });
+
+  it("draws only the lines of a record it has words for", () => {
+    const lines = ["read", "analyze", "save", "mark", "edit", "clear_thread", "attach", "delete", "copy", "later_action"].map((action) => ({ action }));
+    expect(drawnLines(lines).map((l) => l.action)).toEqual(["read", "analyze", "save", "mark", "edit", "clear_thread", "attach", "delete", "copy"]);
+  });
+
+  it("counts the days back from today, over a month's and a year's end", () => {
+    expect(daysBack("2026-12-20", "2026-12-20")).toBe(0);
+    expect(daysBack("2026-12-19", "2026-12-20")).toBe(1);
+    expect(daysBack("2026-11-30", "2026-12-01")).toBe(1);
+    expect(daysBack("2026-12-31", "2027-01-02")).toBe(2);
   });
 });

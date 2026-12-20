@@ -42,6 +42,7 @@ const head = (page: Page, id: string) => row(page, id).locator(".key-row-head");
 const lines = (page: Page, id: string) => row(page, id).locator(".key-line");
 const pick = (page: Page) => page.getByTestId("key-pick");
 const said = (page: Page) => page.getByTestId("said");
+const ONCE_LEFT = "这个浏览器没让我们复制，而钥匙只能复制一次。刚建的这把用不上了，请在下面的列表里把它撤掉，换个浏览器再建。";
 const clip = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
 
 async function open(page: Page, lang: "zh" | "en" = "zh") {
@@ -379,4 +380,85 @@ test("the record could not be read: the row says so and reads it again at a pres
   await expect(lines(page, ids[4])).toHaveCount(0);
   await row(page, ids[4]).getByTestId("key-log-failed").getByRole("button", { name: "再试一次" }).click();
   await expect(lines(page, ids[4])).toHaveCount(6);
+});
+
+test("a key renamed or revoked in this list is so in the list of devices below at once, without the page being read again", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  // A Save key made here has a row among the devices too, under the key's own id.
+  const below = page.locator(`[data-device="${ids[3]}"]`);
+  await expect(below).toContainText("只管收集的");
+  await head(page, ids[3]).click();
+  await row(page, ids[3]).getByTestId("key-rename-open").click();
+  await row(page, ids[3]).locator(".key-rename input").fill("阳台那台的");
+  await row(page, ids[3]).getByTestId("key-rename-save").click();
+  await expect(row(page, ids[3]).locator(".key-row-name > b")).toHaveText("阳台那台的");
+  await expect(below).toContainText("阳台那台的");
+  await expect(below).not.toContainText("只管收集的");
+  await row(page, ids[3]).getByTestId("key-revoke-open").click();
+  await page.getByTestId("key-revoke-do").click();
+  await expect(saidSentence(page)).toHaveText("已撤掉「阳台那台的」");
+  await expect(below).toHaveCount(0);
+});
+
+test("a row's key could not be had: \"Try again\" copies that row's key, not the one picked above; once that key is gone it copies nothing and the notice goes", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await page.evaluate(() => navigator.clipboard.writeText("before"));
+  // Picked above: the analyzer key used last. The row is another key, a Save key.
+  await expect(pick(page)).toHaveValue(ids[4]);
+  await head(page, ids[3]).click();
+  await failNext(request, "POST", "/v1/keys/[^/]+/copy$");
+  await row(page, ids[3]).getByTestId("key-row-copy").click();
+  await expect(saidSentence(page)).toHaveText("这次没取到钥匙，什么都没复制。");
+  expect(await clip(page)).toBe("before");
+  const asked = page.waitForRequest((r) => new URL(r.url()).pathname.endsWith("/copy"));
+  await page.getByTestId("said-retry").click();
+  expect(new URL((await asked).url()).pathname).toBe(`/v1/keys/${ids[3]}/copy`);
+  await expect(saidSentence(page)).toHaveText("钥匙已复制，没有显示在屏幕上。按助手说的方式交给它。");
+  expect(await clip(page)).toMatch(/^kw_FAKE-/);
+  // The block's button is about the key picked there.
+  await expect(page.getByTestId("key-copy-key")).toHaveText("复制钥匙");
+
+  // Again, and meanwhile the key is revoked from another of the user's devices: what is listed is read again after a
+  // copy that failed, so the key is known to be gone when "Try again" is pressed.
+  await page.evaluate(() => navigator.clipboard.writeText("before"));
+  await failNext(request, "POST", "/v1/keys/[^/]+/copy$");
+  expect((await request.post("/__test/keys", { data: { revoke: [ids[3]] } })).ok()).toBe(true);
+  await row(page, ids[3]).getByTestId("key-row-copy").click();
+  await expect(saidSentence(page)).toHaveText("这次没取到钥匙，什么都没复制。");
+  await expect(row(page, ids[3])).toHaveAttribute("data-standing", "revoked");
+  let copies = 0;
+  page.on("request", (r) => void (new URL(r.url()).pathname.endsWith("/copy") && copies++));
+  await page.getByTestId("said-retry").click();
+  await expect(said(page)).toHaveCount(0);
+  expect(copies).toBe(0);
+  expect(await clip(page)).toBe("before");
+});
+
+test("a key that no one could have and that could not be revoked for the user is in this list, as the notice says, and is revoked here", async ({ page, request }) => {
+  await keys(request, { key_copy: false });
+  await open(page);
+  await page.evaluate(() => {
+    const no = () => Promise.reject(new DOMException("refused", "NotAllowedError"));
+    Object.defineProperty(navigator, "clipboard", { value: { write: no, writeText: no, readText: no }, configurable: true });
+  });
+  await failNext(request, "DELETE", "/v1/keys/[^/]+$");
+  const answer = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/v1/keys");
+  await page.getByTestId("key-new-open").click();
+  await page.getByTestId("key-new").locator('.key-kind[data-kind="writer"]').click();
+  await page.getByTestId("key-new-name").fill("阳台那台的助手");
+  await page.getByTestId("key-new-create").click();
+  const made = await (await answer).json();
+  await expect(saidSentence(page)).toHaveText(ONCE_LEFT);
+  expect((await state(request)).keys_revoked).toBe(0);
+  // "The list below" is this one: the key is its first row, and is revoked there.
+  await expect(list(page).locator(".key-row").first()).toHaveAttribute("data-key", made.id);
+  await head(page, made.id).click();
+  await row(page, made.id).getByTestId("key-revoke-open").click();
+  await page.getByTestId("key-revoke-do").click();
+  await expect(saidSentence(page)).toHaveText("已撤掉「阳台那台的助手」");
+  expect((await state(request)).keys_revoked).toBe(1);
+  await expect(row(page, made.id)).toHaveCount(0);
+  await expect(pick(page).locator("option", { hasText: "阳台那台的助手" })).toHaveCount(0);
 });
