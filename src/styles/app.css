@@ -181,7 +181,13 @@ label > .label { margin-bottom: 6px; }
 .check { display: inline-flex; align-items: center; gap: 6px; font-size: var(--ke-size-secondary); }
 .options { display: flex; flex-direction: column; gap: 4px; }
 .option { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; flex-wrap: wrap; cursor: pointer; }
-.option input { align-self: center; }
+/* The mark stands on the first line of its words, in the middle of that line, however many lines the words take
+   (web#530): it has the row's font, so that a line of its own is as high as a line of the words (16px is its size,
+   set above; 1.6 is the page's line height, for a browser that has no `lh`). */
+.option input { align-self: flex-start; font: inherit; margin-top: calc((1.6em - 16px) / 2); margin-top: calc((1lh - 16px) / 2); }
+/* Words that are all there is beside the mark take what is left of the line and break inside it. Left to their own
+   width, a sentence too long for the line went under the mark as a whole, and the mark stood alone above it. */
+.option > input + span:last-child { flex: 1 1 0; min-width: 0; }
 .code-input { font-size: var(--ke-size-subtitle); letter-spacing: 0.18em; text-align: center; max-width: 260px; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
 .form-grid .select { display: block; }

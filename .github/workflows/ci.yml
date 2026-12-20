@@ -323,6 +323,11 @@ jobs:
       # other host, and one that only looks like loopback, is shown as it was.
       - name: A program on this computer is said, not shown as an address
         run: npx playwright test e2e/web-523.spec.ts
+      # A row to choose from keeps its mark on the first line of its words, and words that take more lines break
+      # beside the mark, not under it (web#530, e2e/web-530.spec.ts): measured on the allow page at the project's
+      # width and at 320, in Chinese and in English, and on the two other places that draw such a row.
+      - name: A mark to choose with stands on the first line of its words
+        run: npx playwright test e2e/web-530.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
