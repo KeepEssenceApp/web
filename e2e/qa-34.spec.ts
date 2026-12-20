@@ -240,7 +240,13 @@ test.describe("QA #34 on a narrow screen", () => {
   });
 });
 
-test("QA #34: in English no state reads as an empty queue", async ({ browser, baseURL, request }) => {
+// In English, and a wide screen's case: it reads the list beside the panel and the panel's summary of the queue,
+// which a narrow screen does not have. So it writes its own size, and it is not run in the phone project (web#528).
+// A context a case opens takes every setting of its project that the call does not name: with only the size named,
+// the phone project gave this case a page 1280 wide with a phone's pixel ratio, touch and user agent, which is
+// neither a phone nor a desktop, and it passed there under the phone's name.
+test("QA #34: in English no state reads as an empty queue", async ({ browser, baseURL, request, isMobile }) => {
+  test.skip(isMobile, "the panel beside the list exists on wide screens");
   await reset(request, { no_deep: true });
   const ctx = await browser.newContext({ locale: "en-US", baseURL, viewport: { width: 1280, height: 860 } });
   const page = await ctx.newPage();
