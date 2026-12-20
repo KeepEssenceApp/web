@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import { InstallSection } from "../components/InstallEntry";
 import { KeysBlock } from "../components/KeysBlock";
 import { ConnectButton, NotOnYet, offSentences, settingsSentence, useTurnOn } from "../components/NotifyStrip";
@@ -110,7 +110,8 @@ export function AssistantsPage({ section, wide = false }: { section: Section; wi
 
 // ---------------------------------------------------------------- inline rename
 /** `onEdit`: the name is being typed, so whatever was refused before is being corrected (QA #33). */
-function Rename({ name, max, onSave, onEdit }: { name: string; max: number; onSave: (next: string) => Promise<unknown>; onEdit?: () => void }) {
+/** `refused`: what to say of a save the core refused, where this place has a sentence of its own for it; otherwise what the app says of any failure. */
+function Rename({ name, max, onSave, onEdit, refused }: { name: string; max: number; onSave: (next: string) => Promise<unknown>; onEdit?: () => void; refused?: (err: unknown, next: string) => string | null }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(name);
   const [busy, run] = useBusy();
@@ -135,7 +136,15 @@ function Rename({ name, max, onSave, onEdit }: { name: string; max: number; onSa
         const next = value.trim();
         if (!next || next === name) return setEditing(false);
         void run("save", async () => {
-          await onSave(next);
+          try {
+            await onSave(next);
+          } catch (err) {
+            const sentence = refused?.(err, next);
+            if (!sentence) throw err;
+            // The field stays open with what was typed, to be shortened.
+            say(sentence, undefined, true);
+            return;
+          }
           setEditing(false);
           say(t("common.saved"));
         });
@@ -637,6 +646,13 @@ function Devices() {
   );
 }
 
+/**
+ * A name the core refused for its length: an entry that is a key takes 40 characters where a device takes 60, and
+ * which entry is which is the core's to say, so the field of a row is not shortened here by a guess. A name of more
+ * than a key's 40 that came back refused is said to be too long; any other refusal is said as everywhere.
+ */
+const nameTooLong = (err: unknown, next: string) => (err instanceof ApiError && err.status === 400 && [...next].length > KEY_NAME_MAX ? t("devices.name_too_long", { n: KEY_NAME_MAX }) : null);
+
 function DeviceList({ keysChanged, onChanged }: { keysChanged: number; onChanged: () => void }) {
   const list = useLoad(api.devices, []);
   useEffect(() => {
@@ -708,7 +724,7 @@ function DeviceList({ keysChanged, onChanged }: { keysChanged: number; onChanged
                 </label>
               )}
               <div class="row wrap">
-                <Rename name={d.name} max={d.category === "assistant" && d.key_id ? KEY_NAME_MAX : 60} onSave={(name) => api.updateDevice(d.id, { name }).then(() => (list.reload(), onChanged()))} onEdit={() => fail?.id === d.id && setFail(null)} />
+                <Rename name={d.name} max={d.category === "assistant" && d.key_id ? KEY_NAME_MAX : 60} onSave={(name) => api.updateDevice(d.id, { name }).then(() => (list.reload(), onChanged()))} refused={nameTooLong} onEdit={() => fail?.id === d.id && setFail(null)} />
                 <Revoke
                   question={t("devices.revoke_confirm", { name: d.name })}
                   onRevoke={() =>
