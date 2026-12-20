@@ -119,7 +119,8 @@ jobs:
   # the Chrome the runner has: naming a browser makes Playwright run the full browser, and there a press on a
   # phone-size page that has been scrolled does not reach the page, so nine phone cases fail that say nothing
   # about the app (tried on this change's first run, Chrome 158; the same with Playwright's own full Chromium).
-  # With them, a phone's bottom row and its "+" (the last step).
+  # With them, the script the pages load first. A phone's bottom row and its "+" was the last step here until
+  # web#538, when this job took five and a half minutes; it is a step of e2e-pages now.
   e2e-install:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -168,11 +169,6 @@ jobs:
       # a page whose file under /assets/ is gone is asked for again once, by that file.
       - name: the pages' first script in a browser
         run: npx playwright test e2e/reload-once.spec.ts
-      # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names
-      # it, and a file that names it is left out of every run on a Mac (playwright.config.ts): without this step no
-      # run a developer makes by default would take it. Each case puts a stand-in in the clipboard's place first.
-      - name: a phone's bottom row and its + in a browser
-        run: npx playwright test e2e/web-283.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -180,9 +176,10 @@ jobs:
           path: test-results
           retention-days: 7
 
-  # The second: Today on a phone and what a day comes to. Today's first screen counted, Today's handled line,
-  # Today gone back to, the calendar's sentence. Until web#538 this job held everything that the three after
-  # it hold too. Set up as e2e-install is: the browser is the same one, kept under the same key.
+  # The second: Today and what a day comes to. Today's first screen on a phone counted, Today's handled line,
+  # Today gone back to, the calendar's sentence, a list with what is opened beside it, why there is no daily
+  # digest yet. Until web#538 this job held everything that the three after it hold too. Set up as
+  # e2e-install is: the browser is the same one, kept under the same key.
   e2e-today:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -264,6 +261,12 @@ jobs:
       # (web#511, e2e/web-511.spec.ts); below 1024 it is where it was.
       - name: The calendar's sentence under the day's numbers
         run: npx playwright test e2e/web-511.spec.ts
+      # Files that no pull request's checks ran before web#538 (see "What is not run here", at the end): a list with
+      # what is opened beside it on Today and every other page, the account's language and long titles
+      # (e2e/qa-17-20.spec.ts), and why there is no daily digest yet (e2e/qa-29.spec.ts). Both projects, as every
+      # step that names none.
+      - name: A list with what is opened beside it, and why there is no daily digest yet
+        run: npx playwright test e2e/qa-17-20.spec.ts e2e/qa-29.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -426,8 +429,8 @@ jobs:
           retention-days: 7
 
   # The fifth: the pages around Today and the item. The allow page and the assistants' list (what they say about
-  # where content goes, the rows to choose from, a permission's line), the row of pages, signing in, the
-  # languages, the settings, a list with what is opened beside it, the settings' pages with an address copied.
+  # where content goes, the rows to choose from, a permission's line), the row of pages and a phone's "+",
+  # signing in, the languages, the settings, the settings' pages with an address copied.
   e2e-pages:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -485,13 +488,17 @@ jobs:
       # measured to be as it was.
       - name: A permission's line stands under its name, the three alike
         run: npx playwright test e2e/web-535.spec.ts
+      # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names
+      # it, and a file that names it is left out of every run on a Mac (playwright.config.ts): without this step no
+      # run a developer makes by default would take it. Each case puts a stand-in in the clipboard's place first.
+      - name: a phone's bottom row and its + in a browser
+        run: npx playwright test e2e/web-283.spec.ts
       # Files that no pull request's checks ran before web#538: the row of pages, the two languages, light and dark,
-      # and signing in (e2e/shell.spec.ts); the language an address asks for (e2e/web-85.spec.ts); a list with what is
-      # opened beside it on every page, the account's language and long titles (e2e/qa-17-20.spec.ts); the addresses
-      # of the settings and one that does not exist (e2e/qa-28.spec.ts); why there is no daily digest yet
-      # (e2e/qa-29.spec.ts); an assistant's row and the list of devices (e2e/qa-30.spec.ts).
-      - name: The row of pages, signing in, the languages, the settings, and a list with what is opened beside it
-        run: npx playwright test e2e/shell.spec.ts e2e/web-85.spec.ts e2e/qa-17-20.spec.ts e2e/qa-28.spec.ts e2e/qa-29.spec.ts e2e/qa-30.spec.ts
+      # and signing in (e2e/shell.spec.ts); the language an address asks for (e2e/web-85.spec.ts); the addresses of
+      # the settings and one that does not exist (e2e/qa-28.spec.ts); an assistant's row and the list of devices
+      # (e2e/qa-30.spec.ts).
+      - name: The row of pages, signing in, the languages, the settings
+        run: npx playwright test e2e/shell.spec.ts e2e/web-85.spec.ts e2e/qa-28.spec.ts e2e/qa-30.spec.ts
       # The settings' pages: the assistants, the devices, the rules, the calendar's address, notifications, the account
       # (e2e/assistants.spec.ts). The file names the clipboard: two of its cases copy an address and read it back. So
       # a run on a Mac leaves it out (playwright.config.ts), and until web#538 no pull request's checks ran it either:
