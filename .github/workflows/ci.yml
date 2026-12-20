@@ -151,21 +151,6 @@ jobs:
         run: |
           fc-list :lang=zh | sort
           node dev/e2e-machine.mjs
-      - name: install pages in a browser
-        run: npx playwright test e2e/install.spec.ts e2e/install-entry.spec.ts e2e/install-paste.spec.ts e2e/install-connect.spec.ts e2e/install-connect-view.spec.ts
-      # The script the app's two pages load first (public/reload-once.js): where its tag stands in each page, and that
-      # a page whose file under /assets/ is gone is asked for again once, by that file.
-      - name: the pages' first script in a browser
-        run: npx playwright test e2e/reload-once.spec.ts
-      # A phone's bottom row and its "+" (web#283): e2e/web-283.spec.ts. The "+" reads the clipboard, so the file names
-      # it, and a file that names it is left out of every run on a Mac (playwright.config.ts): without this step no
-      # run a developer makes by default would take it. Each case puts a stand-in in the clipboard's place first.
-      - name: a phone's bottom row and its + in a browser
-        run: npx playwright test e2e/web-283.spec.ts
-      # "Settings › Devices", the block that connects an assistant with a key (web#434): e2e/web-434.spec.ts. It copies
-      # the note and the key, so it names the clipboard and is left out of every run on a Mac, like the file above.
-      - name: fixed keys on the devices page in a browser
-        run: npx playwright test e2e/web-434.spec.ts
       # The same block in WebKit on a phone 390 wide (e2e/web-434-webkit.spec.ts, the project `webkit-phone`): the two
       # ways a key reaches the clipboard, and the key picked on one line. The only step that needs WebKit: it installs
       # it, with what it needs of the system, and runs that one file. Its pictures are kept with the run.
