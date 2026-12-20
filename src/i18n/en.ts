@@ -389,6 +389,7 @@ export const en: Record<keyof typeof zh, string> = {
   "assistant.origin.connected_plain": "Connected by you.",
   "assistant.last_came": "Last visit",
   "assistant.sent": "Where content is sent",
+  "assistant.sent.loopback": "Your computer",
   "assistant.sent.built_in": "It runs on this service.",
   "assistant.sent.unknown": "It did not say where it runs.",
   "assistant.usage": "Usage, last {days} day{s:days}",

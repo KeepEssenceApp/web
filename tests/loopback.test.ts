@@ -121,14 +121,25 @@ describe("web#523: one function, asked wherever the core's host is shown", () =>
   it("every place that fills a host into a sentence asks isLoopback on the same line", () => {
     const pages = walk("src", [".tsx", ".ts"]).filter((f) => !f.includes("i18n"));
     const lines = pages.flatMap((f) => code(f).split("\n").filter((l) => /t\("(assistant\.runs_at|authorize\.sent_to)"/.test(l)).map((l) => ({ f, l })));
-    // The allow page once; the list once, in the one function its two places share.
+    // The allow page once; the list once, in the function of the row's own line.
     expect(lines.map((x) => x.f.replace(/\\/g, "/")).sort()).toEqual(["src/pages/AssistantsPage.tsx", "src/pages/Authorize.tsx"]);
-    for (const { f, l } of lines) expect(l, f).toMatch(/isLoopback\((r\.redirect_host|runsAt)\) \? t\("(assistant\.runs_at|authorize\.sent_to)\.loopback"\) : /);
-    // The list's two places (the row and what it opens to) go through that function, and nowhere reads runs_at past it.
+    // The allow page hands its sentence to what keeps the last clause whole (web#529); the list says its own as it is.
+    const asks: Record<string, RegExp> = {
+      "src/pages/Authorize.tsx": /isLoopback\(r\.redirect_host\) \? <LastClauseWhole sentence=\{t\("authorize\.sent_to\.loopback"\)\} \/> : t\("authorize\.sent_to", /,
+      "src/pages/AssistantsPage.tsx": /isLoopback\(runsAt\) \? t\("assistant\.runs_at\.loopback"\) : t\("assistant\.runs_at", /,
+    };
+    for (const { f, l } of lines) expect(l, f).toMatch(asks[f.replace(/\\/g, "/")]);
+    // The list's two places go through a function each, and nowhere reads runs_at past them: the row's own line
+    // through `sentTo` (the whole sentence), what the row opens to through `sentWhere` (web#529: the place alone,
+    // beside a label that has said the rest). `sentWhere` asks isLoopback the same way and shows the host as it is.
     // (The words between quotes are taken out first: the dictionary's keys have the field's name in them.)
     const list = code("src/pages/AssistantsPage.tsx").replace(/"[^"\n]*"/g, '""');
-    expect(list.match(/(\w+)\.runs_at \? sentTo\(\1\.runs_at\)/g)).toHaveLength(2);
+    expect(list.match(/(\w+)\.runs_at \? sentTo\(\1\.runs_at\)/g)).toHaveLength(1);
+    expect(list.match(/(\w+)\.runs_at \? sentWhere\(\1\.runs_at\)/g)).toHaveLength(1);
     expect(list.match(/\bruns_at\b/g)).toHaveLength(4);
+    expect(list).toMatch(/\[[^\n]*, (\w+)\.runs_at \? sentTo\(\1\.runs_at\) : null\]\.filter\(Boolean\)\.join\(""\)/);
+    expect(list).toMatch(/<dd>\{(\w+)\.runs_at \? sentWhere\(\1\.runs_at\) : /);
+    expect(code("src/pages/AssistantsPage.tsx")).toContain('const sentWhere = (runsAt: string) => (isLoopback(runsAt) ? t("assistant.sent.loopback") : runsAt);');
     expect(code("src/pages/Authorize.tsx").match(/\bredirect_host\b/g)).toHaveLength(2);
   });
 
@@ -136,5 +147,38 @@ describe("web#523: one function, asked wherever the core's host is shown", () =>
     const others = walk("src", [".tsx", ".ts"]).filter((f) => f.replace(/\\/g, "/") !== "src/loopback.ts");
     expect(others.filter((f) => /localhost|127\\?\.0\\?\.0\\?\.1|::1/i.test(code(f)))).toEqual([]);
     for (const f of ["src/pages/Authorize.tsx", "src/pages/AssistantsPage.tsx"]) expect(code(f), f).toContain('import { isLoopback } from "../loopback";');
+  });
+});
+
+describe("web#529: what a row opens to says the place once", () => {
+  // The two values as the user-experience review wrote them (web#529): put here by a program from that comment, not typed.
+  const VALUE = { zh: "你的电脑上", en: "Your computer" } as const;
+
+  it("the value for a program on the person's own machine is the final wording, character for character", () => {
+    expect(zh["assistant.sent.loopback"]).toBe(VALUE.zh);
+    expect(en["assistant.sent.loopback"]).toBe(VALUE.en);
+  });
+
+  it("is a place and not a sentence: no full stop, nothing filled in, no address, and none of the label's words again", () => {
+    for (const text of [zh["assistant.sent.loopback"], en["assistant.sent.loopback"]]) {
+      expect(text).not.toMatch(/[{}\u3002.]/);
+      expect(text).not.toMatch(/localhost|127\.|::1|\d/i);
+    }
+    expect(zh["assistant.runs_at.loopback"]).toBe("内容送到" + zh["assistant.sent.loopback"]);
+    expect(zh["assistant.sent.loopback"]).not.toContain("内容送到");
+    expect(en["assistant.sent.loopback"]).not.toMatch(/content|sent/i);
+  });
+
+  it("leaves the label, the row's own sentences and the two sentences that have no address as they were", () => {
+    expect(zh["assistant.sent"]).toBe("内容送到哪里");
+    expect(en["assistant.sent"]).toBe("Where content is sent");
+    expect(zh["assistant.sent.built_in"]).toBe("它在这个服务上运行。");
+    expect(en["assistant.sent.built_in"]).toBe("It runs on this service.");
+    expect(zh["assistant.sent.unknown"]).toBe("它没有说自己在哪里运行。");
+    expect(en["assistant.sent.unknown"]).toBe("It did not say where it runs.");
+    expect(zh["assistant.runs_at.loopback"]).toBe("内容送到你的电脑上");
+    expect(en["assistant.runs_at.loopback"]).toBe("Content is sent to your computer");
+    expect(zh["assistant.runs_at"]).toBe("内容送到 {where}");
+    expect(en["assistant.runs_at"]).toBe("Content is sent to {where}");
   });
 });

@@ -387,6 +387,7 @@ export const zh = {
   "assistant.origin.connected_plain": "你接入的。",
   "assistant.last_came": "上次来",
   "assistant.sent": "内容送到哪里",
+  "assistant.sent.loopback": "你的电脑上",
   "assistant.sent.built_in": "它在这个服务上运行。",
   "assistant.sent.unknown": "它没有说自己在哪里运行。",
   "assistant.usage": "最近 {days} 天的用量",

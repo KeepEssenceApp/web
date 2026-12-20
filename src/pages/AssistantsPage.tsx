@@ -208,6 +208,13 @@ const count = (n: number) => new Intl.NumberFormat(lang() === "zh" ? "zh-CN" : "
 const sentTo = (runsAt: string) => (isLoopback(runsAt) ? t("assistant.runs_at.loopback") : t("assistant.runs_at", { where: runsAt }));
 
 /**
+ * The same place as the value beside "Where content is sent" in what the row opens to (web#529). The label has said
+ * "content is sent" already, so the value is the place alone and does not say it twice: "your computer" for a program
+ * on the person's own machine, the address as it is for every other host. The row's own line keeps its whole sentence.
+ */
+const sentWhere = (runsAt: string) => (isLoopback(runsAt) ? t("assistant.sent.loopback") : runsAt);
+
+/**
  * What an assistant's row opens to (QA #30): what it does, whose it is, when it last came,
  * where content is sent, and what it used. Only what the core says: nothing is made up.
  */
@@ -236,7 +243,7 @@ function AssistantAbout({ a, usage }: { a: Assistant; usage: { rows?: AssistantU
         </div>
         <div data-about="sent">
           <dt>{t("assistant.sent")}</dt>
-          <dd>{a.runs_at ? sentTo(a.runs_at) : a.built_in ? t("assistant.sent.built_in") : t("assistant.sent.unknown")}</dd>
+          <dd>{a.runs_at ? sentWhere(a.runs_at) : a.built_in ? t("assistant.sent.built_in") : t("assistant.sent.unknown")}</dd>
         </div>
         <div data-about="usage">
           <dt>{t("assistant.usage", { days: USAGE_DAYS })}</dt>
