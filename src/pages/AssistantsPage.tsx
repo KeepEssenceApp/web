@@ -18,6 +18,7 @@ import { isIpad, platformOf, runsInstalled } from "../install-entry";
 import { iphoneTooOld, tabBrowserOf } from "../notify-iphone";
 import { backSaidInSettings, broken, browserSays, endsWithSettings, pressed, presses, receivesHere, saidAt, settleOnLoad, turnedOn, type Pressed } from "../push";
 import { useStore } from "../store";
+import { isLoopback } from "../loopback";
 
 export type Section = "assistants" | "connect" | "rules" | "devices" | "calendar" | "notify" | "account";
 const TABS: { id: Section; label: Key }[] = [
@@ -201,6 +202,20 @@ const USAGE_DAYS = 30;
 const count = (n: number) => new Intl.NumberFormat(lang() === "zh" ? "zh-CN" : "en-GB").format(n);
 
 /**
+ * Where an assistant's content is sent, as the row and what it opens to say it. A program on the person's own machine
+ * (web#523, `isLoopback`) is said in a sentence of its own, without its address and port; the list may be read on a
+ * phone or on another computer, so it says "your computer", not "this" one. Every other host is shown as it was.
+ */
+const sentTo = (runsAt: string) => (isLoopback(runsAt) ? t("assistant.runs_at.loopback") : t("assistant.runs_at", { where: runsAt }));
+
+/**
+ * The same place as the value beside "Where content is sent" in what the row opens to (web#529). The label has said
+ * "content is sent" already, so the value is the place alone and does not say it twice: "your computer" for a program
+ * on the person's own machine, the address as it is for every other host. The row's own line keeps its whole sentence.
+ */
+const sentWhere = (runsAt: string) => (isLoopback(runsAt) ? t("assistant.sent.loopback") : runsAt);
+
+/**
  * What an assistant's row opens to (QA #30): what it does, whose it is, when it last came,
  * where content is sent, and what it used. Only what the core says: nothing is made up.
  */
@@ -229,7 +244,7 @@ function AssistantAbout({ a, usage }: { a: Assistant; usage: { rows?: AssistantU
         </div>
         <div data-about="sent">
           <dt>{t("assistant.sent")}</dt>
-          <dd>{a.runs_at ? t("assistant.runs_at", { where: a.runs_at }) : a.built_in ? t("assistant.sent.built_in") : t("assistant.sent.unknown")}</dd>
+          <dd>{a.runs_at ? sentWhere(a.runs_at) : a.built_in ? t("assistant.sent.built_in") : t("assistant.sent.unknown")}</dd>
         </div>
         <div data-about="usage">
           <dt>{t("assistant.usage", { days: USAGE_DAYS })}</dt>
@@ -313,7 +328,7 @@ function AssistantList() {
                       </State>
                     </span>
                     <span class="quiet small">
-                      {[a.steps.map((s) => t(`step.${s}`)).join(" · "), a.runs_at ? t("assistant.runs_at", { where: a.runs_at }) : null].filter(Boolean).join(" — ")}
+                      {[a.steps.map((s) => t(`step.${s}`)).join(" · "), a.runs_at ? sentTo(a.runs_at) : null].filter(Boolean).join(" — ")}
                     </span>
                   </span>
                 </summary>
@@ -609,16 +624,23 @@ function RulesForm({ settings, onSaved }: { settings: Settings; onSaved: (s: Set
 // ---------------------------------------------------------------- devices
 /** First the block that connects an assistant with a key (web#434), then the devices one by one, as they were. */
 function Devices() {
+  // A key the user made is also an entry among the devices, and a device or an assistant revoked there may be a key:
+  // each part tells the other when it changed something, and the other reads its list again.
+  const [keysChanged, setKeysChanged] = useState(0);
+  const [devicesChanged, setDevicesChanged] = useState(0);
   return (
     <div class="stack loose">
-      <KeysBlock />
-      <DeviceList />
+      <KeysBlock devicesChanged={devicesChanged} onChanged={() => setKeysChanged((n) => n + 1)} />
+      <DeviceList keysChanged={keysChanged} onChanged={() => setDevicesChanged((n) => n + 1)} />
     </div>
   );
 }
 
-function DeviceList() {
+function DeviceList({ keysChanged, onChanged }: { keysChanged: number; onChanged: () => void }) {
   const list = useLoad(api.devices, []);
+  useEffect(() => {
+    if (keysChanged) list.poll();
+  }, [keysChanged]);
   const [code, setCode] = useState("");
   const [fail, setFail] = useState<{ id: string; text: string } | null>(null);
   const [waiting, setWaiting] = useState<string | null>(null);
@@ -632,6 +654,7 @@ function DeviceList() {
         setWaiting(null);
         setFail(null);
         list.reload();
+        onChanged();
         say(t("common.saved"));
       },
       (err) => {
@@ -684,7 +707,7 @@ function DeviceList() {
                 </label>
               )}
               <div class="row wrap">
-                <Rename name={d.name} max={60} onSave={(name) => api.updateDevice(d.id, { name }).then(list.reload)} onEdit={() => fail?.id === d.id && setFail(null)} />
+                <Rename name={d.name} max={60} onSave={(name) => api.updateDevice(d.id, { name }).then(() => (list.reload(), onChanged()))} onEdit={() => fail?.id === d.id && setFail(null)} />
                 <Revoke
                   question={t("devices.revoke_confirm", { name: d.name })}
                   onRevoke={() =>

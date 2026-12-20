@@ -190,8 +190,12 @@ function Decide({ code, shortcut, build, again }: { code: string; shortcut: stri
             {ORDER.slice(0, ORDER.indexOf(r.requested_tier) + 1).map((x) => (
               <label class="option" key={x}>
                 <input type="radio" name="tier" value={x} checked={(tier ?? r.requested_tier) === x} onChange={() => setTier(x)} />
-                <span>{t(`tier.${x}`)}</span>
-                <span class="quiet small">{t(`tier.${x}.desc`)}</span>
+                {/* The name and the line about it are one block beside the mark (web#535): the line about it stands
+                    under the name and begins where the name does, however long it is, so the three read alike. */}
+                <span class="option-words">
+                  <span>{t(`tier.${x}`)}</span>
+                  <span class="quiet small">{t(`tier.${x}.desc`)}</span>
+                </span>
               </label>
             ))}
           </fieldset>

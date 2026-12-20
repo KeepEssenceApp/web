@@ -181,7 +181,7 @@ jobs:
   # Today's handled line, and what moves. The browser is the same one, kept under the same key (see above).
   e2e-today:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -326,6 +326,28 @@ jobs:
       # (web#511, e2e/web-511.spec.ts); below 1024 it is where it was.
       - name: The calendar's sentence under the day's numbers
         run: npx playwright test e2e/web-511.spec.ts
+      # A loopback address the core hands on (`localhost:50250`) is said in a sentence, not shown (web#523,
+      # e2e/web-523.spec.ts): on the allow page and in the list of assistants, in Chinese and in English; every
+      # other host, and one that only looks like loopback, is shown as it was.
+      - name: A program on this computer is said, not shown as an address
+        run: npx playwright test e2e/web-523.spec.ts
+      # A row to choose from keeps its mark on the first line of its words, and words that take more lines break
+      # beside the mark, not under it (web#530, e2e/web-530.spec.ts): measured on the allow page at the project's
+      # width and at 320, in Chinese and in English, and on the two other places that draw such a row.
+      - name: A mark to choose with stands on the first line of its words
+        run: npx playwright test e2e/web-530.spec.ts
+      # The allow page's sentence about a program on this computer breaks between its two clauses, not a character
+      # or two before its end; and what a row of the assistants' list opens to names the place content goes to
+      # once, beside its label (web#529, e2e/web-529.spec.ts). The row's own line and the other sentences are as
+      # they were.
+      - name: The sentence breaks between its clauses, and an opened row names the place once
+        run: npx playwright test e2e/web-529.spec.ts
+      # On the approve page each permission's smaller line stands under its name and begins where the name does,
+      # the three alike, however long the line is (web#535, e2e/web-535.spec.ts): measured at the project's width
+      # and at 320, in Chinese and in English. The choice of assistant for a deep dive, which has such rows too, is
+      # measured to be as it was.
+      - name: A permission's line stands under its name, the three alike
+        run: npx playwright test e2e/web-535.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

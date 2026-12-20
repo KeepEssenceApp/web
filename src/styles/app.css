@@ -181,7 +181,18 @@ label > .label { margin-bottom: 6px; }
 .check { display: inline-flex; align-items: center; gap: 6px; font-size: var(--ke-size-secondary); }
 .options { display: flex; flex-direction: column; gap: 4px; }
 .option { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; flex-wrap: wrap; cursor: pointer; }
-.option input { align-self: center; }
+/* The mark stands on the first line of its words, in the middle of that line, however many lines the words take
+   (web#530): it has the row's font, so that a line of its own is as high as a line of the words (16px is its size,
+   set above; 1.6 is the page's line height, for a browser that has no `lh`). */
+.option input { align-self: flex-start; font: inherit; margin-top: calc((1.6em - 16px) / 2); margin-top: calc((1lh - 16px) / 2); }
+/* Words that are all there is beside the mark take what is left of the line and break inside it. Left to their own
+   width, a sentence too long for the line went under the mark as a whole, and the mark stood alone above it. */
+.option > input + span:last-child { flex: 1 1 0; min-width: 0; }
+/* A name with a line about it (web#535, the three permissions on the approve page): the two are one block beside the
+   mark, which the rule above lets take what is left of the line; in it the line about the name stands under the
+   name, and each of its lines begins where the name does. As two things beside the mark, a line about a name that
+   was too long for the row went under the mark as a whole, while a short one stood after its name. */
+.option-words { display: flex; flex-direction: column; }
 .code-input { font-size: var(--ke-size-subtitle); letter-spacing: 0.18em; text-align: center; max-width: 260px; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
 .form-grid .select { display: block; }
@@ -1057,6 +1068,11 @@ button.sheet-handle { height: var(--ke-control-height); margin-bottom: -16px; cu
 .standalone-box .sentence { padding: 4px 0; }
 .who { font-size: var(--ke-size-subtitle); font-weight: 600; overflow-wrap: anywhere; }
 .sent-to { padding-left: 12px; border-left: 2px solid var(--ke-text); overflow-wrap: anywhere; }
+/* The sentence about a program on this computer keeps its last clause whole (web#529): at 412 wide the Chinese one
+   ended in a line of 「里。」. Where a line cannot hold the sentence it breaks after the first clause's mark and the
+   last clause goes down together; where the line holds the sentence it stands in one line, as before. Not a
+   character is changed, and the sentence that ends in an address is not touched. */
+.sent-to .last-clause { display: inline-block; }
 .short-code { font-size: var(--ke-size-title); font-weight: 600; letter-spacing: 0.12em; }
 /* Sign-in: the front of the brand is dark (the root carries data-theme="dark" while it shows). */
 .front { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 32px 20px; background: var(--ke-black); color: var(--ke-paper); }
@@ -1637,6 +1653,16 @@ html { scroll-padding-bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bot
 .key-pick { display: flex; gap: var(--ke-space-2); margin-top: 14px; }
 .key-pick > .select { flex: 1 1 0; min-width: 0; }
 .key-pick select { font-weight: 500; }
+/* One line whatever the name: what does not fit ends in "…" before the arrow, and the field keeps its height. A
+   select that draws its own list lays its words out itself, where they wrapped and no "…" was drawn: there the key
+   picked is written by the select's own `selectedcontent`, which is one line that is cut. Elsewhere the select is the
+   system's, one line as it always was, and that part is not drawn. */
+.key-pick select { white-space: nowrap; }
+.key-pick select > button { display: none; }
+@supports (appearance: base-select) {
+  .key-pick select > button { all: unset; display: block; flex: 1 1 auto; min-width: 0; }
+  .key-pick select selectedcontent { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+}
 .key-pick > .btn { flex: none; }
 .key-meta { margin-top: var(--ke-space-3); font-size: 13px; line-height: var(--ke-lh-secondary); color: var(--ke-text-3); overflow-wrap: anywhere; }
 /* What stands in place of a key: a few of its characters, never the key. */

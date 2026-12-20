@@ -10,6 +10,7 @@
 //
 // Where the deployment keeps no copy of a key (`key_copy` off) a key is copied once, as it is made. One that could not
 // be copied then can never be had by anyone, so it is revoked for the user at once.
+import { h } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError } from "../api";
 import { lang, t } from "../i18n";
@@ -24,6 +25,12 @@ import { Select, Sheet } from "./ui";
 
 /** How long "Copied" stands on a button: as long as the notice that says what was copied. */
 const COPIED_MS = 8000;
+/**
+ * How long a key may be on its way. While it is, no other key can be picked, so the wait has an end: past it the copy
+ * is given up, said as a key that could not be had, and the block is free again. Ten seconds, as long as the app
+ * waits elsewhere for an answer that is usually there within one (`WAIT_MS`, src/push.ts).
+ */
+export const COPY_WITHIN_MS = 10_000;
 
 // The design's line pictures, 24 to the box, drawn 16 (20 in a round mark).
 const PICTURES = {
@@ -82,16 +89,34 @@ interface Made { key: Key; copied: "copied" | "refused" | null; revoked?: boolea
 /**
  * Makes a key. Where the core keeps no copy (`key_copy` off) the answer holds the text this once: it goes to the
  * clipboard within the same press and is dropped; nothing of it is returned or kept.
+ *
+ * Whether the core keeps a copy is what its answer says, not what the page read earlier: an answer that holds the
+ * text, where the page had read that copies are kept, is the answer of a core that keeps none any more. It is
+ * handled the same way, the text copied once it is here.
  */
 async function makeKey(kind: KeyKind, name: string, keepsCopy: boolean): Promise<Made> {
   const strip = (made: KeyMade): Key => {
     const { key: _text, ...key } = made;
     return key;
   };
-  if (keepsCopy) return { key: strip(await api.createKey({ kind, name })), copied: null };
   let made: Key | null = null;
   let failed: unknown = null;
   let hadText = false;
+  const once = async (): Promise<Made> => {
+    const id = (made as unknown as Key).id;
+    const revoked = await api.revokeKey(id).then(
+      () => true,
+      () => false,
+    );
+    return { key: made as unknown as Key, copied: "refused", revoked };
+  };
+  if (keepsCopy) {
+    const answer = await api.createKey({ kind, name });
+    made = strip(answer);
+    if (typeof answer.key !== "string" || !answer.key) return { key: made, copied: null };
+    const text = answer.key;
+    return (await copyOnItsWay(() => Promise.resolve(text))) === "copied" ? { key: made, copied: "copied" } : once();
+  }
   const copied = await copyOnItsWay(async () => {
     let answer: KeyMade;
     try {
@@ -107,12 +132,7 @@ async function makeKey(kind: KeyKind, name: string, keepsCopy: boolean): Promise
   });
   if (!made) throw failed ?? new Error("not made");
   if (!hadText || copied === "copied") return { key: made, copied: hadText ? "copied" : null };
-  const id = (made as Key).id;
-  const revoked = await api.revokeKey(id).then(
-    () => true,
-    () => false,
-  );
-  return { key: made, copied: "refused", revoked };
+  return once();
 }
 
 function NewKey({ keys, switches, onMade, onClose }: { keys: Key[]; switches: KeySwitches; onMade: (made: Made) => void; onClose: () => void }) {
@@ -233,13 +253,23 @@ function SwapKey({ old, onMade, onClose }: { old: Key; onMade: (made: Made) => v
   );
 }
 
-export function KeysBlock() {
+/**
+ * `devicesChanged`: counts what the list of devices under the block changed (a device or an assistant renamed or
+ * revoked there may be a key): the keys are read again. `onChanged`: a key was made or revoked here, which the list
+ * of devices shows too.
+ */
+export function KeysBlock({ devicesChanged = 0, onChanged }: { devicesChanged?: number; onChanged?: () => void }) {
   const list = useLoad(api.keys, []);
+  useEffect(() => {
+    if (devicesChanged) list.poll();
+  }, [devicesChanged]);
   const [picked, setPicked] = useState<string | null>(null);
   const [copied, setCopied] = useState<"note" | "key" | null>(null);
   const [fetching, setFetching] = useState(false);
   /** Counts the copies made here: a copy is a line of the key's record, which is read again when one was made. */
   const [copies, setCopies] = useState(0);
+  /** The keys and the key picked now and the way to copy one, as of the last time the block was drawn: for what is pressed later, in a notice. */
+  const now = useRef<{ keys: Key[]; key: Key | null; copy: (k: Key, row?: boolean) => void }>({ keys: [], key: null, copy: () => {} });
   const [sheet, setSheet] = useState<{ is: "new" } | { is: "swap"; old: Key } | null>(null);
   /** The notice this block put up that does not go by itself: taken down when what it was about is over, or with the block. */
   const stays = useRef<number | null>(null);
@@ -294,6 +324,7 @@ export function KeysBlock() {
   const made = (m: Made) => {
     setSheet(null);
     mark(null);
+    onChanged?.();
     // Made where no copy is kept, and the browser did not take it: no one can ever have it. It was revoked for the
     // user; where even that failed it is listed as it is, for the user to revoke.
     if (m.copied === "refused") {
@@ -316,27 +347,35 @@ export function KeysBlock() {
     unstay();
     setSheet({ is: "new" });
   };
-  const copyKey = async (k: Key) => {
+  /** `row`: asked for in a row of the list under the block, not with the block's own button. */
+  const copyKey = async (k: Key, row = false) => {
     if (fetching) return;
     unstay();
     setFetching(true);
-    const came = await copyOnItsWay(() => api.copyKey(k.id).then((a) => a.key));
+    const came = await copyOnItsWay(() => api.copyKey(k.id, COPY_WITHIN_MS).then((a) => a.key));
     setFetching(false);
     if (came !== "no_text") setCopies((n) => n + 1);
     if (came === "copied") {
       // "Key copied" stands on the block's button when it is the key picked there that was copied.
-      mark(k.id === key?.id ? "key" : null);
+      mark(k.id === now.current.key?.id ? "key" : null);
       done(t("keys.key_copied_said"));
     } else if (came === "refused") wrong(t("keys.no_clipboard_said"));
     else {
-      wrong(t("keys.no_key_said"), () => void copyKey(k));
+      // "Try again" is about the key that is picked when it is pressed; from a row, about that row's key as it is listed then.
+      wrong(t("keys.no_key_said"), () => {
+        const { keys: listed, key: picked, copy } = now.current;
+        const it = row ? listed.find((x) => x.id === k.id) : picked;
+        if (it?.can_copy) copy(it, row);
+        else unstay();
+      });
       // The core may no longer keep a copy of it (the copy was switched off): what is listed is read again.
       list.poll();
     }
   };
+  now.current = { keys, key: key ?? null, copy: (k, row) => void copyKey(k, row) };
   /** The list "Your keys" under the block: it reads the same list, and copies and swaps as the block does. */
   const rows = (
-    <KeysList keys={keys} switches={switches} put={list.set} poll={list.poll} fetching={fetching} copies={copies} onCopy={(k) => void copyKey(k)} onSwap={(old) => (unstay(), setSheet({ is: "swap", old }))} done={done} wrong={(text) => wrong(text)} />
+    <KeysList keys={keys} switches={switches} put={list.set} poll={list.poll} changed={onChanged} fetching={fetching} copies={copies} onCopy={(k) => void copyKey(k, true)} onSwap={(old) => (unstay(), setSheet({ is: "swap", old }))} done={done} wrong={(text) => wrong(text)} />
   );
 
   if (!key)
@@ -383,18 +422,24 @@ export function KeysBlock() {
           value={key.id}
           aria-label={t("keys.pick")}
           data-testid="key-pick"
+          // While a copy is on its way the key picked does not change: what reaches the clipboard is the key that is shown.
+          disabled={fetching}
           onChange={(ev) => {
+            // What was said of the key picked before (it could not be had, with the way to try again) is not about this one.
+            unstay();
             setPicked(ev.currentTarget.value);
             mark(null);
           }}
         >
+          {/* Where the select draws its own list, the key picked is written here, on one line that ends in "…" (app.css). */}
+          <button type="button">{h("selectedcontent", null)}</button>
           {usable.map((k) => (
             <option key={k.id} value={k.id}>
               {t(switches.key_copy && !k.can_copy ? "keys.option_no_copy" : "keys.option", { name: k.name, kind: kindWord(k.kind) })}
             </option>
           ))}
         </Select>
-        <button class="btn quiet" type="button" data-testid="key-new-open" onClick={open}>
+        <button class="btn quiet" type="button" data-testid="key-new-open" disabled={fetching} onClick={open}>
           <KeyPicture name="plus" />
           {t("keys.new")}
         </button>

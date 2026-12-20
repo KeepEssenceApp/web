@@ -267,7 +267,8 @@ export const api = {
   // off, and `copyKey`'s: whoever calls them puts the text on the clipboard and keeps it nowhere.
   keys: () => json<T.KeyList>("/v1/keys"),
   createKey: (body: { kind: T.KeyKind; name: string }) => json<T.KeyMade>("/v1/keys", { method: "POST", body }),
-  copyKey: (id: string) => json<{ key: string }>(`/v1/keys/${e(id)}/copy`, { method: "POST" }),
+  /** `withinMs`: how long the answer may take; past it the copy is given up like a request with no answer. */
+  copyKey: (id: string, withinMs?: number) => json<{ key: string }>(`/v1/keys/${e(id)}/copy`, { method: "POST", withinMs }),
   revokeKey: (id: string) => json<void>(`/v1/keys/${e(id)}`, { method: "DELETE" }),
   renameKey: (id: string, name: string) => json<T.Key>(`/v1/keys/${e(id)}`, { method: "PATCH", body: { name } }),
   keyActivity: (id: string, cursor?: string | null) => json<{ entries: T.KeyLine[]; next_cursor?: string | null }>(`/v1/keys/${e(id)}/activity${q({ cursor: cursor ?? undefined, limit: 100 })}`),

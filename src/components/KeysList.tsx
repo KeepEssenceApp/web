@@ -274,6 +274,12 @@ function KeyLog({ k, copies, done, onChanged }: { k: Key; copies: number; done: 
 function Rename({ k, onSaved, onClose, wrong }: { k: Key; onSaved: (k: Key) => void; onClose: () => void; wrong: (text: string) => void }) {
   const [name, setName] = useState(k.name);
   const [busy, setBusy] = useState(false);
+  // The field is where the typing goes as soon as it is there.
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    field.current?.focus();
+    field.current?.select();
+  }, []);
   const save = () => {
     const to = name.trim();
     if (busy || !to) return;
@@ -293,7 +299,7 @@ function Rename({ k, onSaved, onClose, wrong }: { k: Key; onSaved: (k: Key) => v
         save();
       }}
     >
-      <input type="text" value={name} maxLength={nameMaxOf(k)} aria-label={t("keys.rename")} autocomplete="off" autoFocus onInput={(ev) => setName(ev.currentTarget.value)} />
+      <input type="text" value={name} maxLength={nameMaxOf(k)} aria-label={t("keys.rename")} autocomplete="off" ref={field} onInput={(ev) => setName(ev.currentTarget.value)} />
       <button class="btn small" type="submit" disabled={busy || !name.trim()} aria-busy={busy} data-testid="key-rename-save">
         {t("keys.rename.save")}
       </button>
@@ -311,6 +317,8 @@ interface Props {
   put: (list: KeyList) => void;
   /** Reads the list again, quietly. */
   poll: () => void;
+  /** A key was renamed or revoked here: the list of devices under this one shows it too. */
+  changed?: () => void;
   /** A copy is on its way: no second one is asked. */
   fetching: boolean;
   /** How many copies were made on this page: the open record is read again after one. */
@@ -321,7 +329,7 @@ interface Props {
   wrong: (text: string) => void;
 }
 
-export function KeysList({ keys, switches, put, poll, fetching, copies, onCopy, onSwap, done, wrong }: Props) {
+export function KeysList({ keys, switches, put, poll, changed, fetching, copies, onCopy, onSwap, done, wrong }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [revoking, setRevoking] = useState<Key | null>(null);
@@ -330,6 +338,7 @@ export function KeysList({ keys, switches, put, poll, fetching, copies, onCopy, 
   const from = (k: Key) => (k.source === "shortcut" ? t("keys.from.shortcut") : k.source === "extension" ? t("keys.from.extension") : null);
   const revoked = async (k: Key) => {
     setRevoking(null);
+    changed?.();
     done(t("keys.revoked_said", { name: k.name }));
     // What is listed now is the core's to say: a revoked key stays only while a line of its record is left.
     const now = await api.keys().catch(() => null);
@@ -388,6 +397,7 @@ export function KeysList({ keys, switches, put, poll, fetching, copies, onCopy, 
                       onClose={() => setRenaming(false)}
                       onSaved={(to) => {
                         setRenaming(false);
+                        changed?.();
                         put({
                           keys: keys.map((x) => (x.id === to.id ? to : x)),
                           switches,
