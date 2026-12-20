@@ -10,6 +10,7 @@
 //
 // Where the deployment keeps no copy of a key (`key_copy` off) a key is copied once, as it is made. One that could not
 // be copied then can never be had by anyone, so it is revoked for the user at once.
+import { h } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError } from "../api";
 import { lang, t } from "../i18n";
@@ -412,6 +413,8 @@ export function KeysBlock({ devicesChanged = 0, onChanged }: { devicesChanged?: 
             mark(null);
           }}
         >
+          {/* Where the select draws its own list, the key picked is written here, on one line that ends in "…" (app.css). */}
+          <button type="button">{h("selectedcontent", null)}</button>
           {usable.map((k) => (
             <option key={k.id} value={k.id}>
               {t(switches.key_copy && !k.can_copy ? "keys.option_no_copy" : "keys.option", { name: k.name, kind: kindWord(k.kind) })}

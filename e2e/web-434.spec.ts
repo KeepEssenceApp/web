@@ -32,6 +32,8 @@ const failNext = async (request: APIRequestContext, method: string, path: string
 
 const block = (page: Page) => page.getByTestId("keys-block");
 const pick = (page: Page) => page.getByTestId("key-pick");
+/** What can be pressed in the block. The select's own part that writes the key picked is a `button` in the markup and is the select, not one more thing to press. */
+const buttons = (page: Page) => block(page).locator("button:not(select > button)");
 const note = (page: Page) => page.getByTestId("key-note");
 const copyNote = (page: Page) => page.getByTestId("key-copy-note");
 const copyKey = (page: Page) => page.getByTestId("key-copy-key");
@@ -89,7 +91,7 @@ test("the key used last is picked; its place, its last use and its note are unde
   await expect(copyKey(page)).toHaveText("复制钥匙");
   await expect(page.getByTestId("key-never-shown")).toHaveText("钥匙不会显示在屏幕上，只能复制。");
   // Nothing on the page shows a key or offers to: there is no such control.
-  await expect(block(page).getByRole("button")).toHaveText(["新建钥匙", "复制这段话", "复制钥匙"]);
+  await expect(buttons(page)).toHaveText(["新建钥匙", "复制这段话", "复制钥匙"]);
 
   // A Save key: its own note, and what it did last in its own words.
   await pick(page).selectOption(ids[3]);
@@ -125,7 +127,7 @@ test("in English the block, the note and making a key are the design's English",
   expect(await note(page).innerText()).toBe(noteText(page, "analyzer", "en"));
   await pick(page).selectOption(ids[3]);
   expect(await note(page).innerText()).toBe(noteText(page, "writer", "en"));
-  await expect(block(page).getByRole("button")).toHaveText(["New key", "Copy this note", "Copy key"]);
+  await expect(buttons(page)).toHaveText(["New key", "Copy this note", "Copy key"]);
   await expect(page.getByTestId("key-never-shown")).toHaveText("The key is never shown on screen. You can only copy it.");
   await copyNote(page).click();
   await expect(saidSentence(page)).toHaveText("Note copied (the key is not in it). Paste it to your assistant; it will tell you how to hand over the key.");
@@ -240,7 +242,7 @@ test("with no key there is one sentence and one button, and the first key made i
   await expect(block(page)).toHaveAttribute("data-state", "empty");
   await expect(block(page).locator(".key-title")).toHaveText("还没有钥匙");
   await expect(block(page).locator(".key-empty > p")).toHaveText("建一把钥匙，你的助手就能替你把东西存进来，或者帮你读和解读。钥匙建几把、哪把给谁用，都由你定。");
-  await expect(block(page).getByRole("button")).toHaveText(["新建钥匙"]);
+  await expect(buttons(page)).toHaveText(["新建钥匙"]);
   await expect(pick(page)).toHaveCount(0);
   await expect(note(page)).toHaveCount(0);
   // The devices are listed under it as ever.
@@ -446,7 +448,7 @@ test("where the deployment keeps no copy of a key, nothing offers to copy one; a
   await expect(page.getByTestId("key-once")).toHaveText("这把钥匙只在建好的那一刻复制过一次，现在复制不了。要给别的助手用，就新建一把；这把照常能用，直到你撤掉它。");
   await expect(copyKey(page)).toHaveCount(0);
   await expect(page.getByTestId("key-swap-open")).toHaveCount(0);
-  await expect(block(page).getByRole("button")).toHaveText(["新建钥匙", "复制这段话"]);
+  await expect(buttons(page)).toHaveText(["新建钥匙", "复制这段话"]);
 });
 
 test("a key made while no copy was kept says so where copies are kept now, and is marked in the list", async ({ page, request }) => {
@@ -456,7 +458,7 @@ test("a key made while no copy was kept says so where copies are kept now, and i
   await expect(pick(page).locator("option:checked")).toHaveText("只复制过一次的 · 解读 · 复制不了");
   await expect(page.getByTestId("key-once")).toHaveText("这把钥匙只在建好的那一刻复制过一次，现在复制不了。要给别的助手用，就新建一把；这把照常能用，直到你撤掉它。");
   await expect(page.getByTestId("key-old")).toHaveCount(0);
-  await expect(block(page).getByRole("button")).toHaveText(["新建钥匙", "复制这段话"]);
+  await expect(buttons(page)).toHaveText(["新建钥匙", "复制这段话"]);
   await expect(page.getByTestId("key-never-shown")).toHaveCount(0);
 });
 
@@ -545,35 +547,43 @@ test("an analyzer key's assistant revoked in the list below takes the key with i
   await expect(pick(page).locator("option")).toHaveCount(4);
 });
 
-test("the key picked stands on one line in its field whatever its length: what does not fit ends in \"…\", and the field is as high as with a short name", async ({ page, request }) => {
-  const ids = await keys(request, {}, [...FIVE, { name: "一个名字起得特别特别长、长到手机上一行怎么也放不下的钥匙名字四十字", kind: "writer", made_ms: 20 * MIN }]);
+test("the key picked stands on one line in its field whatever its length: what does not fit ends in \"…\" before the arrow, and the field is as high as with a short name", async ({ page, request }) => {
+  const LONG = "一个名字起得特别特别长、长到手机上一行怎么也放不下的钥匙名字四十字";
+  const ids = await keys(request, {}, [...FIVE, { name: LONG, kind: "writer", made_ms: 20 * MIN }]);
   await open(page);
-  const box = async () => {
-    const field = await pick(page).evaluate((el) => {
-      const s = getComputedStyle(el), r = el.getBoundingClientRect();
-      return { height: r.height, inside: el.clientHeight, needs: el.scrollHeight, right: r.right, wraps: s.whiteSpace, cut: s.textOverflow, over: s.overflowX };
+  const box = () =>
+    pick(page).evaluate((el) => {
+      const words = el.querySelector("selectedcontent")!, s = getComputedStyle(words), r = el.getBoundingClientRect(), w = words.getBoundingClientRect();
+      const arrow = el.parentElement!.querySelector(".icon")!.getBoundingClientRect();
+      return { height: r.height, line: w.height, lineHeight: parseFloat(getComputedStyle(el).lineHeight), fits: words.scrollWidth <= words.clientWidth, wordsRight: w.right, arrowLeft: arrow.left, wraps: s.whiteSpace, cut: s.textOverflow, over: s.overflowX, said: words.textContent };
     });
-    const card = await block(page).evaluate((el) => el.getBoundingClientRect().right);
-    return { ...field, card };
-  };
-  // A short one.
+  // A short one: all of it fits.
   await pick(page).selectOption(ids[3]);
   const short = await box();
+  expect(short.fits).toBe(true);
   for (const id of [ids[1], ids[5]]) {
     await pick(page).selectOption(id);
     const long = await box();
     expect(long.height, "as high as with a short name").toBe(short.height);
-    expect(long.needs, "its words need no more than one line").toBeLessThanOrEqual(long.inside);
+    expect(long.line, "one line").toBeLessThan(long.lineHeight * 1.5);
     expect([long.wraps, long.cut, long.over]).toEqual(["nowrap", "ellipsis", "hidden"]);
-    expect(long.right, "inside the card").toBeLessThanOrEqual(long.card);
+    expect(long.wordsRight, "the words end before the arrow").toBeLessThanOrEqual(long.arrowLeft);
   }
-  // The words are not changed: the option still says all of it.
-  await expect(pick(page).locator("option:checked")).toHaveText("一个名字起得特别特别长、长到手机上一行怎么也放不下的钥匙名字四十字 · 存入");
+  // The longest does not fit on any screen here and is cut; its words are not changed.
+  const longest = await box();
+  expect(longest.fits).toBe(false);
+  expect(longest.said).toBe(`${LONG} · 存入`);
+  await expect(pick(page).locator("option:checked")).toHaveText(`${LONG} · 存入`);
   await pick(page).selectOption(ids[1]);
   await expect(pick(page).locator("option:checked")).toHaveText("iPhone 上的快捷指令 · 存入 · 复制不了");
+  // Pressed where the key picked is written, the list opens as before (the press is the select's: the part that
+  // writes the words takes none), and a key pressed in it is picked.
+  await pick(page).click({ position: { x: 40, y: 20 } });
+  await pick(page).locator("option", { hasText: "只管收集的" }).click();
+  await expect(pick(page)).toHaveValue(ids[3]);
+  await expect(page.getByTestId("key-mask")).toHaveText("kw_FAKE…MPLE");
 });
 
-// web#434 c7876625848: taking a sign-in back is 撤掉 in Chinese; 撤销 is only the undoing of what was just done.
 test("the device list under the block asks 撤掉, not 撤销, before a device is revoked, and its lead says the same", async ({ page }) => {
   await open(page);
   const ext = page.locator('[data-device="dev_ext"]');
