@@ -960,7 +960,7 @@ export const en: Record<keyof typeof zh, string> = {
   "keys.log.analyze": "Analyzed {n} time{s:n}",
   "keys.log.copy": "Key copied on \"{device}\"",
   "keys.log.last": "Last at {time}",
-  "keys.log.title_only": "(only the title is kept)",
+  "keys.log.title_only": " (only the title is kept)",
   "keys.clear.title": "Clear all activity for this key?",
   "keys.clear.lead": "The activity for \"{name}\" will be cleared, including the titles of items an assistant deleted. The key itself keeps working.",
   "keys.clear.do": "Clear",

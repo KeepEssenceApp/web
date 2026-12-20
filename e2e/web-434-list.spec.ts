@@ -118,7 +118,7 @@ test("in English the list, an opened row and the record are the design's English
   await expect(row(page, ids[4]).locator(".key-acts.row .btn")).toHaveText(["Rename", "Copy key", "Revoke"]);
   await expect(row(page, ids[4]).locator(".key-log-head")).toHaveText("Activitykept for 30 days");
   await expect(lines(page, ids[4]).locator(".key-line-what")).toHaveText([
-    "Claude Code Deleted an item为什么慢就是快(only the title is kept)",
+    "Claude Code Deleted an item为什么慢就是快 (only the title is kept)",
     "Claude Code Edited an item把笔记写给一年后的自己",
     "Claude Code Saved an item长期主义的三个误会",
     /^Claude Code Read 12 times · Last at \d\d:\d\d$/,
