@@ -515,3 +515,12 @@ test("no copy is kept, the browser does not let the page copy and the key could 
   await expect(pick(page).locator("option:checked")).toHaveText("书房电脑上的助手 · Analyze");
   await nowhereInThePage(page, made.key);
 });
+
+// web#434 c7876625848: taking a sign-in back is 撤掉 in Chinese; 撤销 is only the undoing of what was just done.
+test("the device list under the block asks 撤掉, not 撤销, before a device is revoked, and its lead says the same", async ({ page }) => {
+  await open(page);
+  const ext = page.locator('[data-device="dev_ext"]');
+  await ext.getByRole("button", { name: "撤掉" }).click();
+  await expect(ext.locator(".confirm > p")).toHaveText(/^撤掉 .+？马上生效。$/);
+  await expect(page.locator("body")).not.toContainText("撤销");
+});
