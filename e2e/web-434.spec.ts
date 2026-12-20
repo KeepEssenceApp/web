@@ -788,3 +788,26 @@ test("the same where the browser does not let the page copy: the new key no one 
   await expect(pick(page).locator(`option[value="${made.id}"]`)).toHaveCount(0);
   await expect(pick(page).locator(`option[value="${ids[1]}"]`)).toHaveCount(1);
 });
+
+// The core refuses to make a key (409: the account has as many as it may have; 429: too many were made today, said as the core says any request too many) and
+// says why in a sentence of its own: that sentence is what the card says, not the page's "not made". Answered here
+// in the core's place, with the sentences the core has.
+for (const [status, code, sentence] of [
+  [409, "conflict", "钥匙已经到上限了，先撤掉不用的。"],
+  [429, "rate_limited", "请求太多，请稍后再试。"],
+] as const)
+  test(`the core refuses to make a key (${status}): the card says the core's own sentence, stays with what was typed, and makes the key when pressed again`, async ({ page, request }) => {
+    await keys(request);
+    await open(page);
+    let refused = 0;
+    await page.route("**/v1/keys", (route) => (route.request().method() === "POST" && !refused++ ? route.fulfill({ status, contentType: "application/json", body: JSON.stringify({ error: { code, message: sentence } }) }) : route.continue()));
+    await makeKey(page, "writer", "只管收集的 2");
+    await expect(page.getByTestId("key-new-failed")).toHaveText(sentence);
+    await expect(said(page)).toHaveCount(0);
+    await expect(sheet(page)).toHaveAttribute("data-shaken", "1");
+    await expect(page.getByTestId("key-new-name")).toHaveValue("只管收集的 2");
+    await expect(pick(page).locator("option")).toHaveCount(5);
+    await page.getByTestId("key-new-create").click();
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(pick(page).locator("option:checked")).toHaveText("只管收集的 2 · 存入");
+  });

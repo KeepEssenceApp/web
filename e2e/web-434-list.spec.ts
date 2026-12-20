@@ -462,3 +462,21 @@ test("a key that no one could have and that could not be revoked for the user is
   await expect(row(page, made.id)).toHaveCount(0);
   await expect(pick(page).locator("option", { hasText: "阳台那台的助手" })).toHaveCount(0);
 });
+
+test("the revoked keys are the last rows whatever order the core lists the keys in", async ({ page, request }) => {
+  const ids = await keys(request, {}, [...FIVE.slice(0, 4), { name: "撤掉的那把", kind: "writer", made_ms: 30 * MIN, revoked_ms: 10 * MIN, activity: [{ action: "save", client: "curl/8.5", ago_ms: 20 * MIN, title: "一个人的周末书单" }] }, FIVE[4]]);
+  // The core's list, with the revoked key moved to the front.
+  await page.route("**/v1/keys", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const answer = await route.fetch(), body = await answer.json();
+    body.keys = [...body.keys.filter((k: { revoked_at: string | null }) => k.revoked_at), ...body.keys.filter((k: { revoked_at: string | null }) => !k.revoked_at)];
+    await route.fulfill({ response: answer, json: body });
+  });
+  await open(page);
+  await expect(list(page).locator(".key-row")).toHaveCount(6);
+  await expect(list(page).locator(".key-row").first()).toHaveAttribute("data-standing", "works");
+  await expect(list(page).locator(".key-row").last()).toHaveAttribute("data-key", ids[4]);
+  await expect(list(page).locator(".key-row").last()).toHaveAttribute("data-standing", "revoked");
+  // And it is not offered above.
+  await expect(pick(page).locator("option")).toHaveCount(5);
+});
