@@ -575,7 +575,6 @@ button.dock-plus[aria-busy="true"] { outline: 2px solid var(--ke-gold); outline-
 .inbox-files { display: flex; flex-direction: column; gap: 4px; font-size: var(--ke-size-secondary); }
 .inbox-files li { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
 .inbox-files li > span { min-width: 0; overflow-wrap: anywhere; }
-.tier-legend { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .inbox-result { overflow-wrap: anywhere; }
 .inbox-actions { display: flex; gap: 8px; }
 .inbox-actions .btn { flex: 1; }
@@ -1741,6 +1740,32 @@ html { scroll-padding-bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bot
 .key-chip[data-kind="analyzer"] { background: var(--ke-st-known-bg); color: var(--ke-st-known); }
 .key-chip[data-standing] { background: var(--ke-st-received-bg); color: var(--ke-st-received); }
 .key-row[data-standing="revoked"] .key-row-name > b, .key-row[data-standing="expired"] .key-row-name > b { color: var(--ke-text-3); }
+/* The rows of signed-in devices and the assistants connected the old way: the same rows as a key's. */
+.key-list-lead { margin: -4px 0 var(--ke-space-2); font-size: var(--ke-size-secondary); line-height: 22px; color: var(--ke-text-3); }
+.key-mark:not([data-kind]) { background: var(--ke-quiet); color: var(--ke-text-2); }
+.key-chip[data-here] { background: var(--ke-solid); color: var(--ke-on-solid); }
+.key-chip[data-status] { flex: 0 1 auto; background: var(--ke-quiet); color: var(--ke-text-2); }
+.key-chip[data-status="in_use"] { background: var(--ke-st-known-bg); color: var(--ke-st-known); }
+.key-row-open > .key-never { margin-top: var(--ke-space-3); }
+.row-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ke-space-2); padding: var(--ke-space-3) var(--ke-space-3) var(--ke-space-3) var(--ke-space-4); border-top: 1px solid var(--ke-card-line); background: var(--ke-bg); font-size: 13px; line-height: var(--ke-lh-secondary); font-weight: 500; color: var(--ke-text-2); }
+.row-group > .icon { flex: none; }
+.row-group > span { flex: 1 1 auto; }
+.row-group > .btn { flex: none; gap: 6px; }
+.row-group + .key-row { border-top: 1px solid var(--ke-card-line); }
+.row-which { list-style: none; margin: var(--ke-space-2) 0; padding: 0; font-size: var(--ke-size-secondary); line-height: 22px; }
+.row-which > li { display: flex; align-items: baseline; gap: var(--ke-space-2); padding: 2px 0; }
+.row-which > li > .icon { flex: none; align-self: center; color: var(--ke-text-3); }
+.row-which > li > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.row-which > li > small { flex: none; font-size: 13px; color: var(--ke-text-3); }
+.earlier-row { display: flex; align-items: center; gap: var(--ke-space-3); min-height: 64px; padding: var(--ke-space-3) var(--ke-space-4); }
+.earlier-row > .btn { flex: none; gap: 6px; }
+.earlier-row .key-chip { white-space: normal; }
+.row-more { border-top: 1px solid var(--ke-card-line); }
+.row-more > button { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; border: 0; background: none; color: var(--ke-text-2); font: inherit; font-size: var(--ke-size-secondary); font-weight: 500; cursor: pointer; }
+.row-more > button:focus-visible { outline: 2px solid var(--ke-text); outline-offset: -2px; }
+@media (max-width: 640px) {
+  .row-group > span { flex-basis: calc(100% - 16px - var(--ke-space-2)); }
+}
 .key-row-open { padding: 0 var(--ke-space-4) var(--ke-space-4); }
 .key-row-open > .key-old { margin: 0 0 var(--ke-space-3); }
 .key-row-say { margin-bottom: var(--ke-space-3); font-size: var(--ke-size-secondary); line-height: 22px; color: var(--ke-text-2); }

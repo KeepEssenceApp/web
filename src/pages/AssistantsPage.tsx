@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, ApiError } from "../api";
+import { api } from "../api";
 import { InstallSection } from "../components/InstallEntry";
+import { EarlierAssistants, SignedInDevices } from "../components/DeviceRows";
 import { KeysBlock } from "../components/KeysBlock";
 import { ConnectButton, NotOnYet, offSentences, settingsSentence, useTurnOn } from "../components/NotifyStrip";
 import { PageFoot, PageHead, TroubleMark } from "../components/Shell";
@@ -13,13 +14,12 @@ import { copyText, downloadText, errText, say, sayError, unsayError, useBusy, us
 import { go } from "../router";
 import { troubledAssistant } from "../assistant-trouble";
 import { accountDeleted, accountEmail, dropSession, refresh, session, statusSeen } from "../session";
-import type { Assistant, AssistantUsage, Device, ExportDoc, Lang, Role, Settings, Step, Tier } from "../types";
+import type { Assistant, AssistantUsage, ExportDoc, Lang, Role, Settings, Step } from "../types";
 import { isIpad, platformOf, runsInstalled } from "../install-entry";
 import { iphoneTooOld, tabBrowserOf } from "../notify-iphone";
 import { backSaidInSettings, broken, browserSays, endsWithSettings, pressed, presses, receivesHere, saidAt, settleOnLoad, turnedOn, type Pressed } from "../push";
 import { useStore } from "../store";
 import { isLoopback } from "../loopback";
-import { KEY_NAME_MAX } from "../keys";
 
 export type Section = "assistants" | "connect" | "rules" | "devices" | "calendar" | "notify" | "account";
 const TABS: { id: Section; label: Key }[] = [
@@ -32,7 +32,6 @@ const TABS: { id: Section; label: Key }[] = [
 ];
 const STEPS: Step[] = ["analysis", "digest", "deep_read", "deep_dive"];
 const ROLES: Role[] = ["analysis", "digest", "deep_read", "deep_dive"];
-const TIERS: Tier[] = ["save", "read", "manage"];
 
 /** `wide`: the sections are a list on the left and the chosen section's content is in the panel. */
 export function AssistantsPage({ section, wide = false }: { section: Section; wide?: boolean }) {
@@ -110,8 +109,7 @@ export function AssistantsPage({ section, wide = false }: { section: Section; wi
 
 // ---------------------------------------------------------------- inline rename
 /** `onEdit`: the name is being typed, so whatever was refused before is being corrected (QA #33). */
-/** `refused`: what to say of a save the core refused, where this place has a sentence of its own for it; otherwise what the app says of any failure. */
-function Rename({ name, max, onSave, onEdit, refused }: { name: string; max: number; onSave: (next: string) => Promise<unknown>; onEdit?: () => void; refused?: (err: unknown, next: string) => string | null }) {
+function Rename({ name, max, onSave, onEdit }: { name: string; max: number; onSave: (next: string) => Promise<unknown>; onEdit?: () => void }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(name);
   const [busy, run] = useBusy();
@@ -136,15 +134,7 @@ function Rename({ name, max, onSave, onEdit, refused }: { name: string; max: num
         const next = value.trim();
         if (!next || next === name) return setEditing(false);
         void run("save", async () => {
-          try {
-            await onSave(next);
-          } catch (err) {
-            const sentence = refused?.(err, next);
-            if (!sentence) throw err;
-            // The field stays open with what was typed, to be shortened.
-            say(sentence, undefined, true);
-            return;
-          }
+          await onSave(next);
           setEditing(false);
           say(t("common.saved"));
         });
@@ -632,117 +622,18 @@ function RulesForm({ settings, onSaved }: { settings: Settings; onSaved: (s: Set
 }
 
 // ---------------------------------------------------------------- devices
-/** First the block that connects an assistant with a key (web#434), then the devices one by one, as they were. */
+/**
+ * From top to bottom: the block that connects an assistant with a key and the list of keys (web#434), the devices
+ * signed in, the assistants connected the old way, and the place a new device's short code is typed. A key, a
+ * signed-in device and an assistant connected earlier are each listed once, each in its own part.
+ */
 function Devices() {
-  // A key the user made is also an entry among the devices, and a device or an assistant revoked there may be a key:
-  // each part tells the other when it changed something, and the other reads its list again.
-  const [keysChanged, setKeysChanged] = useState(0);
-  const [devicesChanged, setDevicesChanged] = useState(0);
+  const [code, setCode] = useState("");
   return (
     <div class="stack loose">
-      <KeysBlock devicesChanged={devicesChanged} onChanged={() => setKeysChanged((n) => n + 1)} />
-      <DeviceList keysChanged={keysChanged} onChanged={() => setDevicesChanged((n) => n + 1)} />
-    </div>
-  );
-}
-
-/**
- * A name the core refused for its length: an entry that is a key takes 40 characters where a device takes 60, and
- * which entry is which is the core's to say, so the field of a row is not shortened here by a guess. A name of more
- * than a key's 40 that came back refused is said to be too long; any other refusal is said as everywhere.
- */
-const nameTooLong = (err: unknown, next: string) => (err instanceof ApiError && err.status === 400 && [...next].length > KEY_NAME_MAX ? t("devices.name_too_long", { n: KEY_NAME_MAX }) : null);
-
-function DeviceList({ keysChanged, onChanged }: { keysChanged: number; onChanged: () => void }) {
-  const list = useLoad(api.devices, []);
-  useEffect(() => {
-    if (keysChanged) list.poll();
-  }, [keysChanged]);
-  const [code, setCode] = useState("");
-  const [fail, setFail] = useState<{ id: string; text: string } | null>(null);
-  const [waiting, setWaiting] = useState<string | null>(null);
-  if (!list.data) return <Loading error={list.error} />;
-  // The core says why when the last device with the manage tier would be lowered or revoked.
-  const guard = (id: string, p: Promise<unknown>) => {
-    setWaiting(id);
-    setFail(null);
-    return p.then(
-      () => {
-        setWaiting(null);
-        setFail(null);
-        list.reload();
-        onChanged();
-        say(t("common.saved"));
-      },
-      (err) => {
-        setWaiting(null);
-        setFail({ id, text: errText(err) });
-        list.reload();
-      },
-    );
-  };
-
-  return (
-    <>
-      <section class="stack">
-        <h2>{t("set.devices")}</h2>
-        <p class="quiet small">{t("devices.hint")}</p>
-        {/* What each permission lets a device do, so the choice below is not a guess (QA #98). */}
-        <ul class="tier-legend quiet small" data-testid="tier-legend" aria-label={t("devices.tier")}>
-          {TIERS.map((x) => (
-            <li key={x} data-tier={x}>
-              <b>{t(`tier.${x}`)}</b> · {t(`tier.${x}.desc`)}
-            </li>
-          ))}
-        </ul>
-        <p class="quiet small" data-testid="tier-hint">{t("devices.tier_hint")}</p>
-        <ul class="rows">
-          {list.data.devices.map((d: Device) => (
-            <li key={d.id} class="stack tight" data-device={d.id}>
-              <div class="row spread wrap">
-                <span class="row wrap">
-                  <b>{d.name}</b>
-                  <span class="quiet small">
-                    {d.category === "assistant" ? t("set.assistants") : d.client ? t(`client.${d.client}`) : t("devices.client")}
-                    {d.this_device ? ` · ${t("devices.this")}` : ""}
-                  </span>
-                </span>
-                <span class="quiet small">{d.last_used_at ? t("devices.used", { when: ago(d.last_used_at) }) : t("devices.never")}</span>
-              </div>
-              {d.category === "assistant" ? (
-                <p class="quiet small">{(d.steps ?? []).map((s) => t(`step.${s}`)).join(" · ")}</p>
-              ) : (
-                <label class="row wrap">
-                  <span class="quiet small">{t("devices.tier")}</span>
-                  <Select value={d.tier} aria-label={`${t("devices.tier")}: ${d.name}`} disabled={waiting !== null} aria-busy={waiting === d.id} onChange={(ev) => guard(d.id, api.updateDevice(d.id, { tier: ev.currentTarget.value as Tier }))}>
-                    {TIERS.map((x) => (
-                      <option key={x} value={x}>
-                        {t(`tier.${x}`)}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
-              )}
-              <div class="row wrap">
-                <Rename name={d.name} max={d.category === "assistant" && d.key_id ? KEY_NAME_MAX : 60} onSave={(name) => api.updateDevice(d.id, { name }).then(() => (list.reload(), onChanged()))} refused={nameTooLong} onEdit={() => fail?.id === d.id && setFail(null)} />
-                <Revoke
-                  question={t("devices.revoke_confirm", { name: d.name })}
-                  onRevoke={() =>
-                    guard(
-                      d.id,
-                      api.revokeDevice(d.id).then(() => {
-                        if (d.this_device) dropSession();
-                      }),
-                    )
-                  }
-                />
-              </div>
-              {fail?.id === d.id && <p class="bad small" role="alert">{fail.text}</p>}
-            </li>
-          ))}
-        </ul>
-      </section>
-
+      <KeysBlock />
+      <SignedInDevices />
+      <EarlierAssistants />
       <section class="stack tight">
         <h2>{t("devices.approve")}</h2>
         <p class="quiet small">{t("devices.approve_hint")}</p>
@@ -759,7 +650,7 @@ function DeviceList({ keysChanged, onChanged }: { keysChanged: number; onChanged
           </button>
         </form>
       </section>
-    </>
+    </div>
   );
 }
 

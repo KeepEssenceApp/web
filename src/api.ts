@@ -134,6 +134,13 @@ export const api = {
   updateDevice: (id: string, body: { name?: string; tier?: T.Tier }) =>
     json<T.Device>(`/v1/devices/${e(id)}`, { method: "PATCH", body }),
   revokeDevice: (id: string) => json<void>(`/v1/devices/${e(id)}`, { method: "DELETE" }),
+  deviceGroups: () => json<{ groups: T.DeviceGroup[] }>("/v1/device-groups"),
+  /** The row the devices are in afterwards: a new name is a new id, and a name another row has puts them into that row. */
+  renameDeviceGroup: (id: string, name: string) => json<T.DeviceGroup>(`/v1/device-groups/${e(id)}`, { method: "PATCH", body: { name } }),
+  /** Every device of the row but the calling one. */
+  revokeDeviceGroup: (id: string) => json<{ revoked: number }>(`/v1/device-groups/${e(id)}`, { method: "DELETE" }),
+  /** Of the rows named, those that are still stale. */
+  revokeStaleDeviceGroups: (ids: string[]) => json<{ revoked: number; groups: number }>("/v1/device-groups/stale/revoke", { method: "POST", body: { ids } }),
   pushKey: () => json<{ public_key: string }>("/v1/push/key"),
   registerPush: (body: { kind: "webpush"; endpoint: string; keys: { p256dh: string; auth: string } }) =>
     json<void>("/v1/devices/me/push", { method: "PUT", body }),

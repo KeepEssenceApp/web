@@ -77,30 +77,30 @@ test("QA #30: an assistant with nothing recorded says so instead of showing numb
   await expect(row.locator('[data-about="sent"] dd')).toHaveText("chat.example.com");
 });
 
-test("QA #30: Devices lists every client and every connected assistant, not the built-in one, and its sentence says exactly that", async ({ page, request }) => {
+test("QA #30: Devices lists every assistant connected the old way, each of which can be removed, and not the built-in one; this device is among the signed-in devices once", async ({ page, request }) => {
   await signIn(page, "/assistants/devices");
-  const hint = page.locator(".quiet.small", { hasText: "都是一个设备" });
-  await expect(hint).toHaveText("你接入的每个客户端和每个助手都是一个设备。每个都可以在这里改名、单独撤掉，马上生效，别的设备不受影响。只有一处例外：在这个列表里，最后一台管理档的设备不能撤掉，也不能降档；退出登录不受这条限制。内置助手是这个服务的一部分，不在这里列出。");
-  // The connected assistants are there, each revocable; the built-in one is not.
+  const earlier = page.getByTestId("earlier");
+  await expect(earlier.locator(".key-list-lead")).toHaveText("这些是用老办法接上的，照常能用，我们不会替你删。以后新接助手，用上面的钥匙更省心。");
+  // The connected assistants are there, each removable; the built-in one is not.
   for (const id of ["as_adu", "as_ashen"]) {
-    const row = page.locator(`[data-device="${id}"]`);
+    const row = earlier.locator(`[data-earlier="${id}"]`);
     await expect(row).toBeVisible();
     await expect(row.getByRole("button", { name: "撤掉" })).toBeVisible();
   }
-  await expect(page.locator('[data-device="as_builtin"]')).toHaveCount(0);
-  await expect(page.locator("[data-device]", { hasText: "内置助手" })).toHaveCount(0);
-  await expect(page.locator("[data-device]", { hasText: "这台设备" })).toHaveCount(1);
+  await expect(page.locator('[data-earlier="as_builtin"]')).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText("内置助手");
+  await expect(page.getByTestId("device-rows").locator(".key-row", { hasText: "这台设备" })).toHaveCount(1);
 
-  // With only the built-in assistant, only clients are listed, and the sentence still holds.
+  // With only the built-in assistant, the part is not there at all, and this device still is.
   await reset(request, { no_deep: true });
   await signIn(page, "/assistants/devices");
-  await expect(page.locator("[data-device]", { hasText: "这台设备" })).toHaveCount(1);
-  await expect(page.locator("[data-device]", { hasText: "内置助手" })).toHaveCount(0);
-  await expect(page.locator('[data-device^="as_"]')).toHaveCount(0);
-  await expect(hint).toContainText("内置助手是这个服务的一部分，不在这里列出。");
+  await expect(page.getByTestId("device-rows").locator(".key-row", { hasText: "这台设备" })).toHaveCount(1);
+  await expect(page.getByTestId("earlier")).toHaveCount(0);
+  await expect(page.locator("[data-earlier]")).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText("内置助手");
 });
 
-test("QA #30: in English the row and the Devices sentence read the same way", async ({ browser, baseURL }) => {
+test("QA #30: in English the row and the sentence over the assistants connected earlier read the same way", async ({ browser, baseURL }) => {
   const ctx = await browser.newContext({ locale: "en-US", baseURL });
   const page = await ctx.newPage();
   await signIn(page, "/assistants");
@@ -111,8 +111,7 @@ test("QA #30: in English the row and the Devices sentence read the same way", as
   await expect(row.locator('[data-about="usage"] dd')).toHaveText("40 calls · 36 items · 52,000 word pieces read · 8,100 word pieces written");
   await expect(row.getByTestId("built-in-fixed")).toContainText("cannot be revoked");
   await page.goto("/assistants/devices");
-  await expect(page.locator(".quiet.small", { hasText: "is a device" })).toHaveText(
-    "Every client and every assistant you connected is a device. Each can be renamed and revoked here on its own; it takes effect at once and no other device is affected. There is one exception: in this list, the last device with Manage permission cannot be revoked or lowered. Signing out is not limited by this. The built-in assistant is part of the service and is not listed here.",
-  );
+  await expect(page.getByTestId("earlier").locator(".key-list-lead")).toHaveText("These were connected the old way and still work. We won't remove them for you. For new assistants, the keys above are less trouble.");
+  await expect(page.locator("main")).not.toContainText("Built-in assistant");
   await ctx.close();
 });

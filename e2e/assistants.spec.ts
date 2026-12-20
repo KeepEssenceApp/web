@@ -76,31 +76,30 @@ test("W5: rules and expiry options", async ({ page, request }) => {
   expect(s.rules).toContain("短帖保留 7 天");
 });
 
-test("W5: devices: rename, change tier, revoke; the last manager is protected", async ({ page }) => {
+test("W5: devices: a signed-in row is renamed and revoked; the sign-in this page uses is never among what is revoked", async ({ page, request }) => {
   await signIn(page, "/assistants/devices");
-  const ext = page.locator('[data-device="dev_ext"]');
-  await expect(ext).toContainText("浏览器扩展");
-  await expect(ext.locator("select")).toHaveValue("save");
-  await ext.getByRole("button", { name: "改名" }).click();
-  await ext.locator('input[type="text"]').fill("公司的 Chrome");
-  await ext.getByRole("button", { name: "保存" }).click();
-  await expect(ext).toContainText("公司的 Chrome");
-  await ext.locator("select").selectOption("read");
-  await expect(ext.locator("select")).toHaveValue("read");
+  expect((await request.post("/__test/devices", { data: { rows: [{ name: "公司的电脑", count: 2, used_ms: 3600e3 }] }, headers: { Authorization: `Bearer ${await credentialOf(page)}` } })).ok()).toBe(true);
+  await page.reload();
+  const rows = page.getByTestId("device-rows");
+  const other = rows.locator(".key-row", { hasText: "公司的电脑" });
+  await other.locator(".key-row-head").click();
+  await page.getByTestId("row-rename-open").click();
+  await page.getByTestId("row-rename").locator("input").fill("公司的 Chrome");
+  await page.getByTestId("row-rename-save").click();
+  const renamed = rows.locator(".key-row", { hasText: "公司的 Chrome" });
+  await expect(renamed).toHaveCount(1);
 
-  // This device is the only one with the manage tier: lowering or revoking it is refused, and said.
-  const me = page.locator("[data-device]", { hasText: "这台设备" });
-  await me.locator("select").selectOption("read");
-  await expect(me.locator('[role="alert"]')).not.toBeEmpty();
-  await expect(me.locator("select")).toHaveValue("manage");
-  await me.getByRole("button", { name: "撤掉" }).click();
-  await me.locator(".confirm").getByRole("button", { name: "撤掉" }).click();
-  await expect(me.locator('[role="alert"]')).not.toBeEmpty();
+  // This device's row has no other sign-in: there is nothing to revoke in it, and so no way to sign this page out here.
+  const me = rows.locator(".key-row", { hasText: "这台设备" });
+  await me.locator(".key-row-head").click();
+  await expect(me.getByTestId("row-rename-open")).toBeVisible();
+  await expect(me.getByTestId("row-revoke")).toHaveCount(0);
+
+  await renamed.locator(".key-row-head").click();
+  await renamed.getByTestId("row-revoke").click();
+  await expect(renamed).toHaveCount(0);
+  await expect(me).toHaveCount(1);
   await expect(page.locator("nav.nav")).toBeVisible();
-
-  await ext.getByRole("button", { name: "撤掉" }).click();
-  await ext.locator(".confirm").getByRole("button", { name: "撤掉" }).click();
-  await expect(page.locator('[data-device="dev_ext"]')).toHaveCount(0);
 });
 
 test("W5: approving a short code: who asks, which tier, may be lowered, allow", async ({ page, request }) => {
@@ -117,13 +116,15 @@ test("W5: approving a short code: who asks, which tier, may be lowered, allow", 
   await page.getByRole("button", { name: "允许" }).click();
   await expect(page.getByTestId("approve-result")).toHaveText("已允许。Kindle 墨水屏 可以用了。");
 
-  // The waiting client gets its credential once; the device is listed with the lowered tier.
+  // The waiting client gets its credential once; the device is listed with the lowered tier's kind.
   const poll = await (await request.get(`/v1/device-codes/${made.code}`, { headers: { Authorization: `Bearer ${made.poll_secret}` } })).json();
   expect(poll.status).toBe("approved");
   expect(poll.grant.device.tier).toBe("save");
+  // A device that may only save is a key: it is listed with the keys, as one that saves.
   await page.getByRole("link", { name: "设备" }).click();
-  const row = page.locator("[data-device]", { hasText: "Kindle 墨水屏" });
-  await expect(row.locator("select")).toHaveValue("save");
+  const row = page.getByTestId("keys-list").locator(".key-row", { hasText: "Kindle 墨水屏" });
+  await expect(row.locator(".key-chip")).toHaveText("存入");
+  await expect(page.getByTestId("device-rows")).not.toContainText("Kindle 墨水屏");
   // The page never showed the new device's credential.
   expect(await page.content()).not.toContain(poll.grant.credential);
 });

@@ -716,6 +716,56 @@ on("DELETE", "/v1/devices/:id", "manage", (c) => {
   revokeMadeKey(k);
   return [204];
 });
+// ---- the rows of signed-in devices (contract §12, `listDeviceGroups`): every client device with the read or the manage
+// tier, those of one kind and one name (trimmed) together. As the core does it: the id of a row stands for the kind and
+// the name, the row of the calling device is first and never stale, a rename may put a row into another, and revoking
+// leaves the calling device.
+const groupId = (type, name) => "dg_" + crypto.createHash("sha256").update(`device-group|${type}|${name}`, "utf8").digest("hex").slice(0, 32);
+function deviceGroups() {
+  const groups = new Map();
+  for (const d of [...S.devices.values()].filter((x) => x.tier === "read" || x.tier === "manage").sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))) {
+    const name = d.name.trim(), key = `${d.client}\n${name}`;
+    if (!groups.has(key)) groups.set(key, { id: groupId(d.client, name), name, type: d.client, devices: [] });
+    groups.get(key).devices.push(d);
+  }
+  return [...groups.values()];
+}
+const usedAt = (d) => Date.parse(d.last_used_at ?? d.created_at);
+const isStale = (g, me) => !g.devices.includes(me) && g.devices.every((d) => usedAt(d) <= clock() - LIMITS.device_stale_days * DAY);
+function groupOut(g, me) {
+  const used = g.devices.map((d) => d.last_used_at).filter(Boolean).map((at) => Date.parse(at));
+  return { id: g.id, name: g.name, type: g.type, created_at: iso(Math.min(...g.devices.map((d) => Date.parse(d.created_at)))), last_used_at: used.length ? iso(Math.max(...used)) : null,
+    this_device: g.devices.includes(me), group_count: g.devices.length, stale: isStale(g, me), expired: g.devices.every((d) => !!d.expired) };
+}
+const ownGroup = (id) => deviceGroups().find((g) => g.id === id) ?? fail(404, "not_found");
+function revokeGroups(groups, me) {
+  const gone = groups.flatMap((g) => g.devices).filter((d) => d !== me);
+  for (const d of gone) { S.devices.delete(d.id); for (const [cred, id] of S.creds) if (id === d.id) S.creds.delete(cred); }
+  return gone.length;
+}
+on("GET", "/v1/device-groups", "manage", (c) => {
+  const lastUse = (g) => Math.max(...g.devices.map(usedAt));
+  const groups = deviceGroups().sort((a, b) => Number(b.devices.includes(c.device)) - Number(a.devices.includes(c.device)) || lastUse(b) - lastUse(a));
+  return [200, { groups: groups.map((g) => groupOut(g, c.device)) }];
+});
+on("PATCH", "/v1/device-groups/:id", "manage", (c) => {
+  onlyKeys(c.body, ["name"]);
+  const g = ownGroup(c.p.id);
+  need(typeof c.body.name === "string" && c.body.name.length >= 1 && c.body.name.length <= 60);
+  const name = c.body.name.trim();
+  if (!name) fail(400, "bad_request", c.lang === "zh" ? "要有一个名字。" : "A name is required.");
+  for (const d of g.devices) d.name = name;
+  return [200, groupOut(ownGroup(groupId(g.type, name)), c.device)];
+});
+on("DELETE", "/v1/device-groups/:id", "manage", (c) => [200, { revoked: revokeGroups([ownGroup(c.p.id)], c.device) }]);
+on("POST", "/v1/device-groups/stale/revoke", "manage", (c) => {
+  onlyKeys(c.body, ["ids"]);
+  need(Array.isArray(c.body.ids) && c.body.ids.length >= 1 && c.body.ids.length <= 100 && c.body.ids.every((x) => typeof x === "string"));
+  // Only the rows that were named, and of those only the ones that are still stale now.
+  const groups = deviceGroups().filter((g) => c.body.ids.includes(g.id) && isStale(g, c.device));
+  S.staleRevokes = [...(S.staleRevokes ?? []), [...c.body.ids]];
+  return [200, { revoked: revokeGroups(groups, c.device), groups: groups.length }];
+});
 on("GET", "/v1/push/key", "read", () => [200, { public_key: S.pushKey }]);
 
 on("POST", "/v1/items", "save", (c) => {
@@ -1219,7 +1269,10 @@ on("DELETE", "/v1/account", "manage", (c) => {
   return [204];
 });
 
-on("GET", "/v1/assistants", "read", (c) => [200, { assistants: S.assistants, connect_url: `${c.origin}/mcp` }]);
+// What a list says of an assistant beside its own row (contract `Assistant`): the key it stands for, the name its own
+// side gave, and whether it can still come. One that stands for a key, and the built-in one, are always `in_use`.
+const assistantOut = (a) => ({ ...a, key_id: a.key_id ?? null, fixed_credential: !!a.fixed_credential, client_name: a.key_id || a.built_in ? null : a.client_name ?? null, status: a.key_id || a.built_in ? "in_use" : a.status ?? "in_use" });
+on("GET", "/v1/assistants", "read", (c) => [200, { assistants: S.assistants.map(assistantOut), connect_url: `${c.origin}/mcp` }]);
 function removeAssistant(a) {
   S.assistants = S.assistants.filter((x) => x !== a);
   for (const k of Object.keys(S.settings.roles)) if (S.settings.roles[k] === a.id) S.settings.roles[k] = null;
@@ -1536,6 +1589,34 @@ on("POST", "/__test/keys", null, (c) => {
   for (const id of b.revoke ?? []) { const k = S.keys.find((x) => x.id === id) ?? fail(404, "not_found"); revokeMadeKey(k); for (const a of S.assistants.filter((x) => x.key_id === k.id)) removeAssistant(a); }
   return [200, { ids, switches: { ...S.switches } }];
 });
+// The rows of signed-in devices and the assistants connected the old way, for a test.
+//   `mine`: so many more sign-ins with the name and the kind of the calling device (the request carries its credential),
+//     the oldest `mine_made_ms` ago; `rows`: `{ name, type, count, used_ms, made_ms, expired }`, `count` devices each,
+//     last used `used_ms` ago (null: never); `none_else`: every other device with the read or the manage tier goes first.
+//   `old`: the assistants that are neither built in nor a key's are these: `{ name, status, seen_ms, runs_at, client_name }`.
+// The answer has the ids of the rows, in the order they were given.
+on("POST", "/__test/devices", null, (c) => {
+  const b = c.body ?? {}, me = c.bearer ? S.devices.get(S.creds.get(c.bearer)) : null;
+  if (b.none_else) for (const d of [...S.devices.values()]) if (d !== me && (d.tier === "read" || d.tier === "manage")) S.devices.delete(d.id);
+  const put = (name, client, made_ms, used_ms, expired) => { const id = rid("dev"); S.devices.set(id, { id, name, category: "client", client, tier: "manage", created_at: ago(made_ms), last_used_at: used_ms == null ? null : ago(used_ms), notifications: false, expired: !!expired }); };
+  if (b.mine) { need(!!me); for (let i = 0; i < b.mine; i++) put(me.name, me.client, (b.mine_made_ms ?? 20 * DAY) - i * 60e3, 2 * DAY + i * 3600e3, false); }
+  const ids = [];
+  for (const r of b.rows ?? []) {
+    need(typeof r.name === "string");
+    const type = r.type ?? "web", made = r.made_ms ?? (r.used_ms ?? 0) + 10 * DAY;
+    for (let i = 0; i < (r.count ?? 1); i++) put(r.name, type, made - i * 60e3, r.used_ms == null ? null : r.used_ms + i * 3600e3, r.expired);
+    ids.push(groupId(type, r.name.trim()));
+  }
+  if (b.old) {
+    S.assistants = S.assistants.filter((a) => a.built_in || a.key_id);
+    for (const role of Object.keys(S.settings.roles)) if (!assistantById(S.settings.roles[role])) S.settings.roles[role] = null;
+    for (const o of b.old) {
+      need(typeof o.name === "string" && ["in_use", "renewal_only", "ended"].includes(o.status ?? "in_use"));
+      S.assistants.push({ id: rid("as", 6), name: o.name, kind: o.kind ?? "scheduled", steps: o.kind === "chat" ? ["deep_dive"] : ["analysis", "digest"], built_in: false, connected_at: ago(o.connected_ms ?? (o.seen_ms ?? 0) + 5 * DAY), last_seen_at: o.seen_ms == null ? null : ago(o.seen_ms), runs_at: o.runs_at ?? null, client_name: o.client_name ?? null, status: o.status ?? "in_use" });
+    }
+  }
+  return [200, { ids, assistants: S.assistants.filter((a) => !a.built_in && !a.key_id).map((a) => a.id) }];
+});
 on("POST", "/__test/delay", null, (c) => { S.delay = Number(c.body.ms) || 0; return [200, { ok: true }]; });
 on("POST", "/__test/fail-next", null, (c) => { S.failNext = { method: c.body.method, path: c.body.path }; return [200, { ok: true }]; });
 on("POST", "/__test/device-code", null, (c) => {
@@ -1600,6 +1681,7 @@ on("GET", "/__test/state", null, () => [200, {
   deleted_account: DELETED, digest_list_requests: S.digestListRequests, item_list_requests: S.itemListRequests, item_list_drifts: S.todayDrift?.done ?? 0,
   // spec#44: how many times a copied text was sent (never the text), and how many fingerprints are remembered.
   // Fixed keys: how many times a key's text was handed out by `copyKey` (never the text), and how many keys there are.
+  stale_revokes: S.staleRevokes ?? [],
   key_copies: S.keyCopies ?? 0, keys: S.keys.length, keys_working: S.keys.filter((k) => !k.revoked_at).length, keys_revoked: S.keysRevoked ?? 0, key_lines: [...S.keyActivity.values()].reduce((n, l) => n + l.length, 0),
   clip_texts_received: S.clipTexts, clip_keys_remembered: S.clipSeen.size,
   thread_requests: S.threadRequests, thread_turns: Object.fromEntries([...S.threads].map(([id, ts]) => [id, ts.length])),

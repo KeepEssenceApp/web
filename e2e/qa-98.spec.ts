@@ -1,7 +1,7 @@
 // Internal QA #98: first-run wording. Four things, in both languages:
 //  1 an empty account is told the next step, not that the assistant "has not come yet";
 //  2 the Rules page has examples, its range for the days, and says "triage";
-//  3 the Devices page says what each permission is, as the core really treats it;
+//  3 what each permission is, as the core really treats it, is said where one is chosen (the Devices page has none since web#434);
 //  4 Account says the interface language changed, and promises nothing about later analyses (QA #18 is open).
 import { expect, test, type Page } from "@playwright/test";
 import { FAKE, reset, saidSentence, signIn, openInbox, wide } from "./helpers";
@@ -91,39 +91,34 @@ test.describe("QA #98 (2): the Rules page", () => {
   });
 });
 
-test.describe("QA #98 (3): the Devices page", () => {
-  test("in Chinese each permission has one sentence, and the line under them says only what the core does", async ({ page, request }) => {
+// The Devices page no longer has a permission to choose for each device (web#434: signed-in devices are rows, a
+// device that only saves is a key). What each permission is, is said where one is chosen: on the page that allows a
+// new device.
+test.describe("QA #98 (3): what each permission is", () => {
+  const ask = async (page: Page, request: import("@playwright/test").APIRequestContext) => {
+    const made = await (await request.post("/__test/device-code", { data: { device_name: "Kindle 墨水屏", client: "eink", requested_tier: "manage" } })).json();
+    await signIn(page, `/approve?code=${made.code}`);
+  };
+
+  test("in Chinese each permission has one sentence where it is chosen, and the Devices page has none to choose", async ({ page, request }) => {
     await reset(request);
-    await signIn(page, "/assistants/devices");
-    const legend = page.getByTestId("tier-legend");
-    await expect(legend.locator("li")).toHaveText([
-      "只存入 · 只能存入，看不到任何内容",
-      "读 · 能读，能对解读和每日摘要做动作",
-      "管理 · 还能管理助手、规则、设备、条目和账户",
-    ]);
-    await expect(page.getByTestId("tier-hint")).toHaveText("这里随时可以改设备的权限。至少要留一台管理档的设备。");
-    // The core lets a manager set any tier on an approved device, so the page does not say it cannot be raised.
+    await ask(page, request);
+    for (const sentence of ["只能存入，看不到任何内容", "能读，能对解读和每日摘要做动作", "还能管理助手、规则、设备、条目和账户"]) await expect(page.locator(".standalone-box")).toContainText(sentence);
+    await page.goto("/assistants/devices");
+    await expect(page.getByTestId("device-rows")).toBeVisible();
+    await expect(page.getByTestId("tier-legend")).toHaveCount(0);
+    await expect(page.getByTestId("tier-hint")).toHaveCount(0);
     await expect(page.locator("main")).not.toContainText("不能调到");
   });
 
-  test("in English the same three sentences and the line under them", async ({ page, request }) => {
+  test("in English the same three sentences", async ({ page, request }) => {
     await reset(request, { account_lang: "en" });
-    await signIn(page, "/assistants/devices");
-    await expect(page.getByTestId("tier-legend").locator("li")).toHaveText([
-      "Save only · can only save and sees no content",
-      "Read · can read and act on analyses and daily digests",
-      "Manage · can also manage assistants, rules, devices, items and the account",
-    ]);
-    await expect(page.getByTestId("tier-hint")).toHaveText("You can change a device's permission here at any time. At least one device keeps Manage.");
+    await ask(page, request);
+    for (const sentence of ["can only save and sees no content", "can read and act on analyses and daily digests", "can also manage assistants, rules, devices, items and the account"]) await expect(page.locator(".standalone-box")).toContainText(sentence);
+    await page.goto("/assistants/devices");
+    await expect(page.getByTestId("device-rows")).toBeVisible();
+    await expect(page.getByTestId("tier-legend")).toHaveCount(0);
     await expect(page.locator("main")).not.toContainText(/above what it asked/i);
-  });
-
-  test("the last device with Manage cannot be lowered, as the line says", async ({ page, request }) => {
-    await reset(request);
-    await signIn(page, "/assistants/devices");
-    const mine = page.locator("[data-device]").filter({ hasText: "这台设备" });
-    await mine.getByRole("combobox").selectOption("read");
-    await expect(page.locator("[data-device] .bad").first()).toBeVisible();
   });
 });
 
