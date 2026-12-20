@@ -52,5 +52,29 @@ export const nameTaken = (keys: readonly Key[], name: string) => {
   return n !== "" && workingKeys(keys).some((k) => k.name.trim() === n);
 };
 
+/** The longest name a device connected earlier may have, as a device always could (`renameKey`). */
+export const DEVICE_NAME_MAX = 60;
+export const nameMaxOf = (k: Pick<Key, "source">) => (k.source === "key" ? KEY_NAME_MAX : DEVICE_NAME_MAX);
+
+/** How a key stands in the list: it works, its device ran out by idleness, or it was revoked and only its record is left. */
+export const standingOf = (k: Pick<Key, "revoked_at" | "expired">): "works" | "expired" | "revoked" => (k.revoked_at ? "revoked" : k.expired ? "expired" : "works");
+
+/** The keys in the order of the list: those that work or ran out as the core gives them, then the revoked ones. */
+export const listedKeys = (keys: readonly Key[]) => [...keys.filter((k) => !k.revoked_at), ...keys.filter((k) => k.revoked_at)];
+
+/** What is asked before a key is revoked: who used it last and when, that it was used, or that it never was. */
+export function revokeAskOf(k: Pick<Key, "last_used_at" | "last_used_by">): { is: "never" } | { is: "used" } | { is: "used_by"; who: string; at: string } {
+  if (!k.last_used_at) return { is: "never" };
+  const who = k.last_used_by?.trim();
+  return who ? { is: "used_by", who, at: k.last_used_at } : { is: "used" };
+}
+
+/** The actions a line of the record has words for. One with another action (added later) is not drawn. */
+export const LINE_DID = ["read", "analyze", "save", "mark", "edit", "clear_thread", "attach", "delete", "copy"] as const;
+export const drawnLines = <L extends { action: string }>(lines: readonly L[]) => lines.filter((l) => (LINE_DID as readonly string[]).includes(l.action));
+
+/** How many days back a day of the record is from today (both `YYYY-MM-DD`, the account's days). */
+export const daysBack = (day: string, today: string) => Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000);
+
 /** The longest name a key made here may have (`key_name_max_chars`). */
 export const KEY_NAME_MAX = 40;

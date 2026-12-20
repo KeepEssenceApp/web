@@ -99,6 +99,13 @@ export interface KeySwitches { key_copy: boolean; analyzer_key_delete: boolean; 
 export interface KeyList { keys: Key[]; switches: KeySwitches }
 /** The answer to making a key: `key`, its text, only when the core keeps no copy of it (the copy is switched off). */
 export type KeyMade = Key & { key?: string };
+/**
+ * One line of the record of a key's use. `daily`: reading or working, merged for a day, an action and a caller.
+ * `single`: a change, or a copy of the key, each a line of its own. Nothing of an item but its id and its title.
+ */
+export type KeyLine =
+  | { id: string; type: "daily"; action: KeyAction; client: string | null; day: string; count: number; last_at: string }
+  | { id: string; type: "single"; action: KeyAction; client: string | null; at: string; item_id: string | null; title: string | null };
 
 export interface DeviceGrant { credential: string; device: Device; user: User }
 

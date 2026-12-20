@@ -192,6 +192,9 @@ function seed(opts = {}) {
     // analyzer key deleting an item off. `/__test/keys` sets the switches and puts keys there. Every key's text here
     // is made up and says so.
     keys: [], switches: { key_copy: true, analyzer_key_delete: false, key_delete_keeps_title: false }, keysMade: 0,
+    // The record of each key's use (`listKeyActivity`): the key's id, or the device's for one connected earlier, to its
+    // lines, the newest first.
+    keyActivity: new Map(), keyLines: 0,
     pushKey: (() => { const e = crypto.createECDH("prime256v1"); e.generateKeys(); return e.getPublicKey().toString("base64url"); })(),
   };
   // An account that exists already, in this language: signing in does not change it.
@@ -559,10 +562,30 @@ const deviceKeyOut = (d) => ({ id: d.id, name: d.name, kind: "writer", masked: "
   can_copy: false, assistant_id: null, expired: !!d.expired, revoked_at: null });
 const deviceKeys = () => [...S.devices.values()].filter((d) => d.tier === "save");
 const byNewest = (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at);
+const linesOf = (id) => S.keyActivity.get(id) ?? [];
+// A revoked key is listed, after those that work, for as long as a line of its record is left.
 function keysOut() {
   const made = S.keys.map(keyOut), old = deviceKeys().map(deviceKeyOut);
-  return [...[...made.filter((k) => !k.revoked_at), ...old].sort(byNewest), ...made.filter((k) => k.revoked_at).sort(byNewest)];
+  return [...[...made.filter((k) => !k.revoked_at), ...old].sort(byNewest), ...made.filter((k) => k.revoked_at && linesOf(k.id).length).sort(byNewest)];
 }
+/** The key or the device connected earlier that a record is kept for: 404 for anything else. */
+function keyOrDevice(id) {
+  const k = S.keys.find((x) => x.id === id);
+  if (k) return { k };
+  const d = deviceKeys().find((x) => x.id === id);
+  if (d) return { d };
+  fail(404, "not_found");
+}
+function writeLine(id, line) {
+  const lines = linesOf(id);
+  lines.unshift({ id: `ka_line_${++S.keyLines}`, ...line });
+  S.keyActivity.set(id, lines);
+}
+const lineOut = (l) => {
+  const item = l.item_id ? S.items.get(l.item_id) : null;
+  return l.type === "daily" ? { id: l.id, type: "daily", action: l.action, client: l.client ?? null, day: l.day, count: l.count, last_at: l.last_at }
+    : { id: l.id, type: "single", action: l.action, client: l.client ?? null, at: l.at, item_id: l.item_id ?? null, title: l.action === "delete" ? l.title ?? null : item ? item.title ?? null : l.title ?? null };
+};
 /** A key is made: an `analyzer` key is also one of the user's assistants, under the key's name. */
 function makeKey(kind, name, more = {}) {
   const text = madeUpKey(kind);
@@ -587,6 +610,37 @@ on("POST", "/v1/keys", "manage", (c) => {
 });
 // Revoked: nothing that opens anything stays; an analyzer key's assistant goes with it, and a device connected
 // earlier is revoked as a device is. Revoking a revoked key changes nothing.
+on("PATCH", "/v1/keys/:id", "manage", (c) => {
+  onlyKeys(c.body, ["name"]);
+  const { k, d } = keyOrDevice(c.p.id);
+  const name = typeof c.body.name === "string" ? c.body.name.trim() : "";
+  need(name.length >= 1 && [...name].length <= (k ? LIMITS.key_name_max_chars : 60));
+  if (d) { d.name = name; return [200, deviceKeyOut(d)]; }
+  if (k.revoked_at) fail(409, "conflict");
+  k.name = name;
+  const a = S.assistants.find((x) => x.key_id === k.id);
+  if (a) a.name = name;
+  return [200, keyOut(k)];
+});
+on("GET", "/v1/keys/:id/activity", "manage", (c) => {
+  keyOrDevice(c.p.id);
+  const { slice, next_cursor } = page(linesOf(c.p.id), c.q);
+  return [200, { entries: slice.map(lineOut), next_cursor }];
+});
+// Every line goes; who came last and what they did go with them, when stays.
+on("DELETE", "/v1/keys/:id/activity", "manage", (c) => {
+  const { k, d } = keyOrDevice(c.p.id);
+  S.keyActivity.delete(c.p.id);
+  if (k) { k.last_used_by = null; k.last_action = null; } else { d.key_used_by = null; d.key_action = null; }
+  return [204];
+});
+on("DELETE", "/v1/keys/:id/activity/:entry_id", "manage", (c) => {
+  keyOrDevice(c.p.id);
+  const lines = linesOf(c.p.id), i = lines.findIndex((l) => l.id === c.p.entry_id);
+  if (i < 0) fail(404, "not_found");
+  lines.splice(i, 1);
+  return [204];
+});
 on("DELETE", "/v1/keys/:id", "manage", (c) => {
   const k = S.keys.find((x) => x.id === c.p.id);
   if (!k) { if (!deviceKeys().some((d) => d.id === c.p.id)) fail(404, "not_found"); S.devices.delete(c.p.id); return [204]; }
@@ -598,6 +652,8 @@ on("POST", "/v1/keys/:id/copy", "manage", (c) => {
   if (!k) { if (deviceKeys().some((d) => d.id === c.p.id)) fail(409, "conflict"); fail(404, "not_found"); }
   if (!keyOut(k).can_copy) fail(409, "conflict");
   S.keyCopies = (S.keyCopies ?? 0) + 1;
+  // A copy is a line of the record, under the name of the device that asked; it is not a use of the key.
+  writeLine(k.id, { type: "single", action: "copy", client: c.device.name, at: ago(0), item_id: null });
   return [200, { key: k.text }, undefined, { "Cache-Control": "no-store" }];
 });
 on("GET", "/v1/devices/me", "save", (c) => [200, { device: deviceOut(c.device, c.device), user: S.user }]);
@@ -1408,11 +1464,20 @@ on("POST", "/__test/expire-downloads", null, () => { S.downloadsNotBefore = Date
 // the seeded extension (a device with the save tier, so a `writer` key) gone too. `keys`: put there in the order given,
 // the last one the newest; each `{ name, kind, source?, used_ms?, by?, action?, made_ms?, no_copy?, revoked_ms?, expired? }`
 // (`source` other than "key": a device connected earlier, with that client; `used_ms`, `made_ms`, `revoked_ms`: so
-// long ago; `no_copy`: made while the copy was off). The answer has the ids, in the order given. Never a key's text.
+// long ago; `no_copy`: made while the copy was off). `activity`: the lines of its record, the newest first, each
+// `{ action, client?, ago_ms, count? , item_id?, title? }`: with `count` a merged line of that day whose last call was
+// `ago_ms` ago, without it a line of its own. The answer has the ids, in the order given. Never a key's text.
+function putLines(id, activity) {
+  for (const l of [...(activity ?? [])].reverse()) {
+    need(KEY_ACTIONS.includes(l.action) && typeof l.ago_ms === "number");
+    writeLine(id, l.count ? { type: "daily", action: l.action, client: l.client ?? null, day: dayOf(clock() - l.ago_ms), count: l.count, last_at: ago(l.ago_ms) }
+      : { type: "single", action: l.action, client: l.client ?? null, at: ago(l.ago_ms), item_id: l.item_id ?? null, title: l.title ?? null });
+  }
+}
 on("POST", "/__test/keys", null, (c) => {
   const b = c.body ?? {};
   for (const name of Object.keys(S.switches)) if (typeof b.switches?.[name] === "boolean") S.switches[name] = b.switches[name];
-  if (b.none) { S.assistants = S.assistants.filter((a) => !a.key_id); S.keys = []; for (const d of deviceKeys()) S.devices.delete(d.id); }
+  if (b.none) { S.assistants = S.assistants.filter((a) => !a.key_id); S.keys = []; S.keyActivity = new Map(); for (const d of deviceKeys()) S.devices.delete(d.id); }
   const ids = [];
   for (const [i, x] of (b.keys ?? []).entries()) {
     need(typeof x.name === "string" && (x.action == null || KEY_ACTIONS.includes(x.action)));
@@ -1421,12 +1486,14 @@ on("POST", "/__test/keys", null, (c) => {
       const id = rid("dev");
       S.devices.set(id, { id, name: x.name, category: "client", client: CLIENTS.includes(x.source) ? x.source : undefined, tier: "save", created_at: made, last_used_at: used, notifications: false, key_used_at: used, key_used_by: x.by ?? null, key_action: x.action ?? null, expired: !!x.expired });
       ids.push(id);
+      putLines(id, x.activity);
     } else {
       need(Object.keys(KEY_PREFIX).includes(x.kind));
       const { k } = makeKey(x.kind, x.name, { created_at: made, last_used_at: used, last_used_by: x.by ?? null, last_action: x.action ?? null, revoked_at: x.revoked_ms == null ? null : ago(x.revoked_ms) });
       if (x.no_copy || k.revoked_at) k.text = null;
       else if (!k.text) k.text = madeUpKey(k.kind);
       ids.push(k.id);
+      putLines(k.id, x.activity);
     }
   }
   return [200, { ids, switches: { ...S.switches } }];
@@ -1495,7 +1562,7 @@ on("GET", "/__test/state", null, () => [200, {
   deleted_account: DELETED, digest_list_requests: S.digestListRequests, item_list_requests: S.itemListRequests, item_list_drifts: S.todayDrift?.done ?? 0,
   // spec#44: how many times a copied text was sent (never the text), and how many fingerprints are remembered.
   // Fixed keys: how many times a key's text was handed out by `copyKey` (never the text), and how many keys there are.
-  key_copies: S.keyCopies ?? 0, keys: S.keys.length, keys_working: S.keys.filter((k) => !k.revoked_at).length, keys_revoked: S.keysRevoked ?? 0,
+  key_copies: S.keyCopies ?? 0, keys: S.keys.length, keys_working: S.keys.filter((k) => !k.revoked_at).length, keys_revoked: S.keysRevoked ?? 0, key_lines: [...S.keyActivity.values()].reduce((n, l) => n + l.length, 0),
   clip_texts_received: S.clipTexts, clip_keys_remembered: S.clipSeen.size,
   thread_requests: S.threadRequests, thread_turns: Object.fromEntries([...S.threads].map(([id, ts]) => [id, ts.length])),
 }]);

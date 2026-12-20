@@ -1,0 +1,382 @@
+// "Settings › Devices", the list "Your keys" under the block that connects an assistant (design `static-key-1217`,
+// states 8 to 11, 21 and 23, and the list's half of 12 and 13). Against the fake core's keys (`/__test/keys`); every
+// key here is made up by the fake and says so, and every name and title is made up.
+//
+// What is held: a row for each key and what it says; what an opened row offers by how the key stands (it works, it
+// cannot be copied, its device ran out, it was revoked); renaming in place; revoking, asked in a card, and what is
+// left of a revoked key; the record of a key's use, line by line, and clearing one line or all of them; and what goes
+// wrong, said in the card that is open or in the app's one notice.
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { FAKE, reset, saidSentence, signIn, state } from "./helpers";
+
+test.skip(!FAKE, "needs the fake's keys");
+
+const MIN = 60e3, HOUR = 3600e3, DAY = 86400e3;
+const RECORD = [
+  { action: "delete", client: "Claude Code", ago_ms: 8 * MIN, title: "为什么慢就是快" },
+  { action: "edit", client: "Claude Code", ago_ms: 19 * MIN, title: "把笔记写给一年后的自己" },
+  { action: "save", client: "Claude Code", ago_ms: 30 * MIN, title: "长期主义的三个误会" },
+  { action: "read", client: "Claude Code", ago_ms: 12 * MIN, count: 12 },
+  { action: "analyze", client: "Cursor", ago_ms: 3 * DAY, count: 3 },
+  { action: "read", client: "curl/8.5", ago_ms: 5 * DAY, count: 1 },
+];
+/** The design's five keys. The newest is "只管收集的"; the one used last is the analyzer key "书房电脑上的助手", which has a record. */
+const FIVE = [
+  { name: "Chrome 里的扩展", kind: "writer", source: "extension", used_ms: 3 * DAY, by: "浏览器扩展", action: "save", made_ms: 8 * DAY },
+  { name: "iPhone 上的快捷指令", kind: "writer", source: "shortcut", used_ms: 6 * HOUR, by: "快捷指令", action: "save", made_ms: 12 * DAY, activity: [{ action: "save", client: "快捷指令", ago_ms: 6 * HOUR, title: "一个人的周末书单" }] },
+  { name: "给新助手留的", kind: "analyzer", made_ms: 3 * HOUR },
+  { name: "只管收集的", kind: "writer", used_ms: 2 * DAY, by: "curl/8.5", action: "save", made_ms: 1 * HOUR },
+  { name: "书房电脑上的助手", kind: "analyzer", used_ms: 8 * MIN, by: "Claude Code", action: "delete", made_ms: 2 * HOUR, activity: RECORD },
+];
+type Switches = Partial<Record<"key_copy" | "analyzer_key_delete" | "key_delete_keeps_title", boolean>>;
+async function keys(request: APIRequestContext, switches: Switches = {}, list: object[] = FIVE) {
+  const res = await request.post("/__test/keys", { data: { none: true, switches: { key_copy: true, analyzer_key_delete: true, key_delete_keeps_title: true, ...switches }, keys: list } });
+  expect(res.ok()).toBe(true);
+  return (await res.json()).ids as string[];
+}
+const failNext = async (request: APIRequestContext, method: string, path: string) => expect((await request.post("/__test/fail-next", { data: { method, path } })).ok()).toBe(true);
+
+const list = (page: Page) => page.getByTestId("keys-list");
+const row = (page: Page, id: string) => list(page).locator(`.key-row[data-key="${id}"]`);
+const head = (page: Page, id: string) => row(page, id).locator(".key-row-head");
+const lines = (page: Page, id: string) => row(page, id).locator(".key-line");
+const pick = (page: Page) => page.getByTestId("key-pick");
+const said = (page: Page) => page.getByTestId("said");
+const clip = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
+
+async function open(page: Page, lang: "zh" | "en" = "zh") {
+  if (lang === "en") await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await signIn(page, "/assistants/devices");
+  await expect(page.getByTestId("keys-block")).not.toHaveAttribute("data-state", "reading");
+}
+
+test.beforeEach(async ({ request }) => reset(request));
+
+test("a row for each key: its name, its kind and who used it last; opened, what stands for the key, when it was made and what can be done", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await expect(list(page).locator(".key-list-title")).toHaveText("你的钥匙");
+  // The order the core lists them in: the newest first.
+  await expect(list(page).locator(".key-row-name > b")).toHaveText(["只管收集的", "书房电脑上的助手", "给新助手留的", "Chrome 里的扩展", "iPhone 上的快捷指令"]);
+  await expect(list(page).locator(".key-row-name > .key-chip")).toHaveText(["存入", "解读", "解读", "存入", "存入"]);
+  await expect(row(page, ids[4]).locator(".key-row-last")).toHaveText("上次：Claude Code · 删了一条 · 8 分钟前");
+  await expect(row(page, ids[2]).locator(".key-row-last")).toHaveText("还没用过");
+  // Closed until it is pressed; nothing of a record is asked for before.
+  await expect(list(page).locator(".key-row-open")).toHaveCount(0);
+  await expect(head(page, ids[4])).toHaveAttribute("aria-expanded", "false");
+  await head(page, ids[4]).click();
+  await expect(head(page, ids[4])).toHaveAttribute("aria-expanded", "true");
+  await expect(row(page, ids[4]).locator(".key-facts > span")).toHaveText(["ka_FAKE…MPLE", /^建于 \d+月\d+日$/]);
+  await expect(row(page, ids[4]).locator(".key-acts.row .btn")).toHaveText(["改名", "复制钥匙", "撤掉"]);
+  // One row is open at a time.
+  await head(page, ids[3]).click();
+  await expect(list(page).locator(".key-row-open")).toHaveCount(1);
+  await expect(row(page, ids[3]).locator(".key-facts > span").first()).toHaveText("kw_FAKE…MPLE");
+  await head(page, ids[3]).click();
+  await expect(list(page).locator(".key-row-open")).toHaveCount(0);
+});
+
+test("the record of a key's use: reading and analyzing merged by day, every change a line of its own with the item's title, a deleted one marked", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await head(page, ids[4]).click();
+  await expect(row(page, ids[4]).locator(".key-log-head")).toHaveText("使用记录留 30 天");
+  await expect(lines(page, ids[4]).locator(".key-line-what")).toHaveText([
+    "Claude Code 删了一条为什么慢就是快（只留了标题）",
+    "Claude Code 改了一条把笔记写给一年后的自己",
+    "Claude Code 存入了一条长期主义的三个误会",
+    /^Claude Code 读取 12 次 · 最后一次 \d\d:\d\d$/,
+    /^Cursor 解读 3 次 · 最后一次 \d\d:\d\d$/,
+    /^curl\/8\.5 读取 1 次 · 最后一次 \d\d:\d\d$/,
+  ]);
+  await expect(lines(page, ids[4]).locator(".key-line-when")).toHaveText(["8 分钟前", "19 分钟前", "30 分钟前", /^(今天|昨天)$/, /^\d+月\d+日$/, /^\d+月\d+日$/]);
+  // The deleted one is the only one marked, by the colour of what cannot be taken back.
+  await expect(lines(page, ids[4]).locator(".key-line-del")).toHaveText(["删了一条"]);
+  const [del, plain] = await lines(page, ids[4]).evaluateAll((els) => [getComputedStyle(els[0].querySelector(".key-line-del")!).color, getComputedStyle(els[1].querySelector(".key-line-what > span")!).color]);
+  expect(del).not.toBe(plain);
+  // Each line can be cleared, and all of them at once.
+  await expect(lines(page, ids[4]).getByRole("button", { name: "清掉这一条" })).toHaveCount(6);
+  await expect(row(page, ids[4]).getByTestId("key-clear-open")).toHaveText("清掉这把钥匙的全部记录");
+  // A key that was never used says so; nothing to clear.
+  await head(page, ids[2]).click();
+  await expect(row(page, ids[2]).getByTestId("key-log-none")).toHaveText("这把钥匙还没被用过。");
+  await expect(row(page, ids[2]).getByTestId("key-clear-open")).toHaveCount(0);
+  // One that was used and has no line left says the other sentence.
+  await head(page, ids[3]).click();
+  await expect(row(page, ids[3]).getByTestId("key-log-none")).toHaveText("这里现在没有记录。");
+});
+
+test("in English the list, an opened row and the record are the design's English; one of a thing is not said in the plural", async ({ page, request }) => {
+  await reset(request, { account_lang: "en" });
+  const ids = await keys(request);
+  await open(page, "en");
+  await expect(list(page).locator(".key-list-title")).toHaveText("Your keys");
+  await head(page, ids[4]).click();
+  await expect(row(page, ids[4]).locator(".key-facts > span").nth(1)).toHaveText(/^Created \d+ \w+$/);
+  await expect(row(page, ids[4]).locator(".key-acts.row .btn")).toHaveText(["Rename", "Copy key", "Revoke"]);
+  await expect(row(page, ids[4]).locator(".key-log-head")).toHaveText("Activitykept for 30 days");
+  await expect(lines(page, ids[4]).locator(".key-line-what")).toHaveText([
+    "Claude Code Deleted an item为什么慢就是快(only the title is kept)",
+    "Claude Code Edited an item把笔记写给一年后的自己",
+    "Claude Code Saved an item长期主义的三个误会",
+    /^Claude Code Read 12 times · Last at \d\d:\d\d$/,
+    /^Cursor Analyzed 3 times · Last at \d\d:\d\d$/,
+    /^curl\/8\.5 Read 1 time · Last at \d\d:\d\d$/,
+  ]);
+  await expect(lines(page, ids[4]).getByRole("button", { name: "Clear this entry" })).toHaveCount(6);
+  await expect(row(page, ids[4]).getByTestId("key-clear-open")).toHaveText("Clear all activity for this key");
+  await head(page, ids[1]).click();
+  await expect(row(page, ids[1]).locator(".key-facts > span").last()).toHaveText("From the iPhone shortcut");
+  await expect(row(page, ids[1]).getByTestId("key-row-old")).toHaveText("This key was made earlier and no copy was kept, so it can't be copied. You can only get a new one. The old one keeps working until you revoke it.");
+  await row(page, ids[1]).getByTestId("key-revoke-open").click();
+  await expect(page.getByTestId("key-revoke")).toHaveAttribute("aria-label", 'Revoke "iPhone 上的快捷指令"?');
+  await expect(page.getByTestId("key-revoke-lead")).toHaveText(/^Any assistant using this key will stop working right away\. Last used by 快捷指令 \(.+\)\.$/);
+  await expect(page.getByTestId("key-revoke").locator(".key-acts .btn")).toHaveText(["Keep it", "Revoke"]);
+});
+
+test("a key is renamed in place; the block above takes the new name; a name that was not saved is said, and what was typed stays", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await head(page, ids[4]).click();
+  await row(page, ids[4]).getByTestId("key-rename-open").click();
+  const field = row(page, ids[4]).locator(".key-rename input");
+  await expect(field).toHaveValue("书房电脑上的助手");
+  await expect(field).toBeFocused();
+  await expect(row(page, ids[4]).locator(".key-rename .btn")).toHaveText(["存好", "不改了"]);
+  // "Cancel" changes nothing.
+  await field.fill("别的名字");
+  await row(page, ids[4]).locator(".key-rename .btn").nth(1).click();
+  await expect(row(page, ids[4]).locator(".key-rename")).toHaveCount(0);
+  await expect(row(page, ids[4]).locator(".key-row-name > b")).toHaveText("书房电脑上的助手");
+  // No name is not a name.
+  await row(page, ids[4]).getByTestId("key-rename-open").click();
+  await field.fill("   ");
+  await expect(row(page, ids[4]).getByTestId("key-rename-save")).toBeDisabled();
+  // Not saved: said in the notice, as the app says what goes wrong; the field stays with what was typed.
+  await field.fill("书房电脑上的 Claude");
+  await failNext(request, "PATCH", "/v1/keys/[^/]+$");
+  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  await expect(saidSentence(page)).toHaveText("名字没存上，还是原来那个。再点一次「存好」。");
+  await expect(said(page)).toHaveClass(/\bbad\b/);
+  await expect(field).toHaveValue("书房电脑上的 Claude");
+  await expect(row(page, ids[4]).locator(".key-row-name > b")).toHaveText("书房电脑上的助手");
+  // Pressed again it is saved, with one request that carries the name alone.
+  const asked = page.waitForRequest((r) => r.method() === "PATCH" && new URL(r.url()).pathname === `/v1/keys/${ids[4]}`);
+  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  expect((await asked).postDataJSON()).toEqual({ name: "书房电脑上的 Claude" });
+  await expect(row(page, ids[4]).locator(".key-rename")).toHaveCount(0);
+  await expect(row(page, ids[4]).locator(".key-row-name > b")).toHaveText("书房电脑上的 Claude");
+  await expect(pick(page).locator("option:checked")).toHaveText("书房电脑上的 Claude · 解读");
+  await page.reload();
+  await expect(pick(page).locator("option:checked")).toHaveText("书房电脑上的 Claude · 解读");
+});
+
+test("revoking a key is asked in a card that says who used it last; revoked, it is said, the key is no longer offered above, and its row stays for its record", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await head(page, ids[4]).click();
+  await row(page, ids[4]).getByTestId("key-revoke-open").click();
+  const card = page.getByTestId("key-revoke");
+  await expect(card).toHaveAttribute("aria-label", "撤掉「书房电脑上的助手」？");
+  await expect(card.locator(".key-sheet-words")).toHaveText(["撤掉之后，用这把钥匙的助手马上就连不上了。上次是 Claude Code 在用（8 分钟前）。", "撤了找不回来；以后还要用，就新建一把。你存的东西不受影响。"]);
+  await expect(card.locator(".key-acts .btn")).toHaveText(["先留着", "撤掉"]);
+  // "Keep it" keeps it.
+  await card.locator(".key-acts .btn").first().click();
+  await expect(card).toHaveCount(0);
+  expect((await state(request)).keys_revoked).toBe(0);
+  await row(page, ids[4]).getByTestId("key-revoke-open").click();
+  await page.getByTestId("key-revoke-do").click();
+  await expect(card).toHaveCount(0);
+  await expect(saidSentence(page)).toHaveText("已撤掉「书房电脑上的助手」");
+  await expect(said(page)).not.toHaveClass(/\bbad\b/);
+  expect((await state(request)).keys_revoked).toBe(1);
+  // Not offered above any more; another key is picked.
+  await expect(pick(page).locator("option")).toHaveText(["只管收集的 · 存入", "给新助手留的 · 解读", "Chrome 里的扩展 · 存入 · 复制不了", "iPhone 上的快捷指令 · 存入 · 复制不了"]);
+  // Its row is the last now, marked, and says what is left of it: its record, to read and to clear, and nothing else.
+  await expect(list(page).locator(".key-row").last()).toHaveAttribute("data-key", ids[4]);
+  await expect(row(page, ids[4]).locator(".key-row-name > .key-chip")).toHaveText(["解读", "已撤掉"]);
+  await expect(row(page, ids[4]).getByTestId("key-row-say")).toHaveText("这把钥匙已经撤掉，不能用了。它的使用记录留到满 30 天或你清掉为止，之后这一行就不在了。");
+  await expect(row(page, ids[4]).locator(".key-acts.row")).toHaveCount(0);
+  await expect(lines(page, ids[4])).toHaveCount(6);
+  // Its whole record cleared, the row is gone.
+  await row(page, ids[4]).getByTestId("key-clear-open").click();
+  await page.getByTestId("key-clear-do").click();
+  await expect(saidSentence(page)).toHaveText("记录已清掉");
+  await expect(row(page, ids[4])).toHaveCount(0);
+  await expect(list(page).locator(".key-row")).toHaveCount(4);
+});
+
+test("a key that was never used says so before it is revoked, and with no record it leaves the list at once", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await head(page, ids[2]).click();
+  await row(page, ids[2]).getByTestId("key-revoke-open").click();
+  await expect(page.getByTestId("key-revoke-lead")).toHaveText("撤掉之后，这把钥匙就不能用了。它还没被用过。");
+  await page.getByTestId("key-revoke-do").click();
+  await expect(saidSentence(page)).toHaveText("已撤掉「给新助手留的」");
+  await expect(row(page, ids[2])).toHaveCount(0);
+  await expect(list(page).locator(".key-row")).toHaveCount(4);
+});
+
+test("the key was not revoked: the card stays, says in itself that the key still works and shakes; pressed again it is revoked", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await head(page, ids[4]).click();
+  await row(page, ids[4]).getByTestId("key-revoke-open").click();
+  await failNext(request, "DELETE", "/v1/keys/[^/]+$");
+  await page.getByTestId("key-revoke-do").click();
+  await expect(page.getByTestId("key-revoke-failed")).toHaveText("没撤成，这把钥匙现在还能用。再点一次「撤掉」。");
+  // Said in the card, in the colour of what explains, and by no notice.
+  await expect(said(page)).toHaveCount(0);
+  const [failed, words] = await page.getByTestId("key-revoke").evaluate((el) => [getComputedStyle(el.querySelector('[data-testid="key-revoke-failed"]')!).color, getComputedStyle(el.querySelector(".key-sheet-words")!).color]);
+  expect(failed).toBe(words);
+  await expect(page.getByTestId("key-revoke")).toHaveAttribute("data-shaken", "1");
+  expect((await state(request)).keys_revoked).toBe(0);
+  await expect(pick(page).locator("option")).toHaveCount(5);
+  await page.getByTestId("key-revoke-do").click();
+  await expect(page.getByTestId("key-revoke")).toHaveCount(0);
+  await expect(saidSentence(page)).toHaveText("已撤掉「书房电脑上的助手」");
+  expect((await state(request)).keys_revoked).toBe(1);
+});
+
+test("one line of the record is cleared at a press, with no card; one that could not be cleared comes back and is said", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await head(page, ids[4]).click();
+  await expect(lines(page, ids[4])).toHaveCount(6);
+  const before = (await state(request)).key_lines;
+  const asked = page.waitForRequest((r) => r.method() === "DELETE" && /\/activity\/[^/]+$/.test(new URL(r.url()).pathname));
+  await lines(page, ids[4]).nth(1).getByRole("button", { name: "清掉这一条" }).click();
+  expect(new URL((await asked).url()).pathname).toMatch(new RegExp(`^/v1/keys/${ids[4]}/activity/[^/]+$`));
+  await expect(page.locator('[role="dialog"], [role="alertdialog"]')).toHaveCount(0);
+  await expect(lines(page, ids[4])).toHaveCount(5);
+  await expect(lines(page, ids[4]).locator(".key-line-what").nth(1)).toHaveText("Claude Code 存入了一条长期主义的三个误会");
+  await expect.poll(async () => (await state(request)).key_lines).toBe(before - 1);
+  // The key and what it did last are as they were.
+  await expect(row(page, ids[4]).locator(".key-row-last")).toHaveText("上次：Claude Code · 删了一条 · 8 分钟前");
+  // Not cleared: the line is back in its place, and why is said.
+  await failNext(request, "DELETE", "/v1/keys/[^/]+/activity/[^/]+$");
+  await lines(page, ids[4]).first().getByRole("button", { name: "清掉这一条" }).click();
+  await expect(said(page)).toHaveClass(/\bbad\b/);
+  await expect(lines(page, ids[4])).toHaveCount(5);
+  await expect(lines(page, ids[4]).locator(".key-line-what").first()).toHaveText("Claude Code 删了一条为什么慢就是快（只留了标题）");
+  expect((await state(request)).key_lines).toBe(before - 1);
+});
+
+test("clearing the whole record is asked in a card; cleared, it is said, the row says there is nothing to show, and who used the key last is no longer said", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await head(page, ids[4]).click();
+  await row(page, ids[4]).getByTestId("key-clear-open").click();
+  const card = page.getByTestId("key-clear");
+  await expect(card).toHaveAttribute("aria-label", "清掉这把钥匙的全部记录？");
+  await expect(card.locator(".key-sheet-words")).toHaveText(["「书房电脑上的助手」的使用记录会清空，包括助手删过的那些条目的标题。钥匙本身不受影响，照常能用。"]);
+  await expect(card.locator(".key-acts .btn")).toHaveText(["先留着", "清掉"]);
+  await card.locator(".key-acts .btn").first().click();
+  await expect(card).toHaveCount(0);
+  await expect(lines(page, ids[4])).toHaveCount(6);
+  // Not cleared: said in the card, which stays and shakes.
+  await row(page, ids[4]).getByTestId("key-clear-open").click();
+  await failNext(request, "DELETE", "/v1/keys/[^/]+/activity$");
+  await page.getByTestId("key-clear-do").click();
+  await expect(page.getByTestId("key-clear-failed")).not.toBeEmpty();
+  await expect(card).toHaveAttribute("data-shaken", "1");
+  await expect(said(page)).toHaveCount(0);
+  await page.getByTestId("key-clear-do").click();
+  await expect(card).toHaveCount(0);
+  await expect(saidSentence(page)).toHaveText("记录已清掉");
+  await expect(row(page, ids[4]).getByTestId("key-log-none")).toHaveText("这里现在没有记录。");
+  await expect(row(page, ids[4]).getByTestId("key-clear-open")).toHaveCount(0);
+  // The key works as before: still offered above, and when it was used last is still known, not by whom.
+  await expect(row(page, ids[4]).locator(".key-row-last")).toHaveText("上次：8 分钟前");
+  await expect(pick(page).locator("option")).toHaveCount(5);
+  expect((await state(request)).keys_revoked).toBe(0);
+});
+
+test("a device connected earlier says in its row where it comes from and why it cannot be copied; \"Get a new one\" there makes a Save key that is picked above", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await head(page, ids[1]).click();
+  await expect(row(page, ids[1]).locator(".key-facts > span")).toHaveText(["kd_…", /^建于 /, "来自 iPhone 快捷指令"]);
+  await expect(row(page, ids[1]).getByTestId("key-row-old")).toHaveText("这把是早先建的，当时没有留底，所以复制不了，只能换一把。换了新的，旧的这把照常能用，直到你撤掉它。");
+  await expect(row(page, ids[1]).locator(".key-acts.row .btn")).toHaveText(["改名", "换一把新的", "撤掉"]);
+  await expect(lines(page, ids[1]).locator(".key-line-what")).toHaveText(["快捷指令 存入了一条一个人的周末书单"]);
+  await head(page, ids[0]).click();
+  await expect(row(page, ids[0]).locator(".key-facts > span").last()).toHaveText("来自浏览器扩展");
+  await head(page, ids[1]).click();
+  await row(page, ids[1]).getByTestId("key-row-swap").click();
+  await expect(page.getByTestId("key-swap")).toHaveAttribute("aria-label", "给「iPhone 上的快捷指令」换一把新的？");
+  await page.getByTestId("key-swap-do").click();
+  await expect(page.getByTestId("key-swap")).toHaveCount(0);
+  await expect(pick(page).locator("option:checked")).toHaveText("iPhone 上的快捷指令 · 存入");
+  await expect(list(page).locator(".key-row")).toHaveCount(6);
+  // Where no copy of a key is kept there is nothing to swap to.
+  await keys(request, { key_copy: false });
+  await page.reload();
+  await list(page).locator(".key-row", { hasText: "iPhone 上的快捷指令" }).locator(".key-row-head").click();
+  await expect(list(page).getByTestId("key-row-swap")).toHaveCount(0);
+  await expect(list(page).getByTestId("key-row-old")).toHaveCount(0);
+  await expect(list(page).locator(".key-row-open .key-acts.row .btn")).toHaveText(["改名", "撤掉"]);
+});
+
+test("\"Copy key\" in a row copies that key and nothing of it is in the page; the copy is a line of its record, under this device's name", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await page.evaluate(() => navigator.clipboard.writeText("before"));
+  await head(page, ids[3]).click();
+  await expect(row(page, ids[3]).getByTestId("key-log-none")).toHaveText("这里现在没有记录。");
+  const answer = page.waitForResponse((r) => new URL(r.url()).pathname === `/v1/keys/${ids[3]}/copy`);
+  await row(page, ids[3]).getByTestId("key-row-copy").click();
+  const key = (await (await answer).json()).key as string;
+  expect(key).toMatch(/^kw_FAKE-not-a-key-made-up-by-the-fake-core-\d{4}-EXAMPLE$/);
+  await expect(saidSentence(page)).toHaveText("钥匙已复制，没有显示在屏幕上。按助手说的方式交给它。");
+  expect(await clip(page)).toBe(key);
+  const held = await page.evaluate(() => [document.documentElement.outerHTML, JSON.stringify(Object.entries(localStorage)), JSON.stringify(Object.entries(sessionStorage)), location.href].join("\n"));
+  expect(held).not.toContain(key);
+  // The block's button is about the key picked there, which is another one.
+  await expect(page.getByTestId("key-copy-key")).toHaveText("复制钥匙");
+  await expect(lines(page, ids[3]).locator(".key-line-what")).toHaveText([/^在「.+」上复制了钥匙$/]);
+  // A copy is not a use of the key.
+  await expect(row(page, ids[3]).locator(".key-row-last")).toHaveText(/^上次：curl\/8\.5 · 存入 · /);
+});
+
+test("a device that ran out by idleness is marked and says so with the deployment's number of days; it can only be revoked. A key copied once says so in its row", async ({ page, request }) => {
+  const ids = await keys(request, {}, [
+    { name: "很久没用的快捷指令", kind: "writer", source: "shortcut", used_ms: 120 * DAY, by: "快捷指令", action: "save", made_ms: 200 * DAY, expired: true },
+    { name: "只复制过一次的", kind: "analyzer", no_copy: true, made_ms: 30 * MIN },
+    { name: "只管收集的", kind: "writer", made_ms: 10 * MIN },
+  ]);
+  await open(page);
+  await expect(row(page, ids[0]).locator(".key-row-name > .key-chip")).toHaveText(["存入", "已失效"]);
+  await head(page, ids[0]).click();
+  await expect(row(page, ids[0]).getByTestId("key-row-say")).toHaveText("这把 90 天没用过，已经失效，不能用了。还要用就新建一把。");
+  await expect(row(page, ids[0]).locator(".key-acts.row .btn")).toHaveText(["撤掉"]);
+  await expect(row(page, ids[0]).getByTestId("key-row-old")).toHaveCount(0);
+  await head(page, ids[1]).click();
+  await expect(row(page, ids[1]).getByTestId("key-row-once")).toHaveText("这把钥匙只在建好的那一刻复制过一次，现在复制不了。要给别的助手用，就新建一把；这把照常能用，直到你撤掉它。");
+  await expect(row(page, ids[1]).locator(".key-acts.row .btn")).toHaveText(["改名", "撤掉"]);
+});
+
+test("with no key at all there is no list; with only a revoked key the block is empty and the list has its row", async ({ page, request }) => {
+  await keys(request, {}, []);
+  await open(page);
+  await expect(page.getByTestId("keys-block")).toHaveAttribute("data-state", "empty");
+  await expect(list(page)).toHaveCount(0);
+  const ids = await keys(request, {}, [{ name: "撤掉了的", kind: "writer", revoked_ms: 2 * DAY, used_ms: 3 * DAY, by: "curl/8.5", action: "save", activity: [{ action: "save", client: "curl/8.5", ago_ms: 3 * DAY, title: "一条旧的" }] }]);
+  await page.reload();
+  await expect(page.getByTestId("keys-block")).toHaveAttribute("data-state", "empty");
+  await expect(list(page).locator(".key-row")).toHaveCount(1);
+  await expect(row(page, ids[0]).locator(".key-row-name > .key-chip")).toHaveText(["存入", "已撤掉"]);
+});
+
+test("the record could not be read: the row says so and reads it again at a press", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await failNext(request, "GET", "/v1/keys/[^/]+/activity$");
+  await head(page, ids[4]).click();
+  await expect(row(page, ids[4]).getByTestId("key-log-failed")).toBeVisible();
+  await expect(lines(page, ids[4])).toHaveCount(0);
+  await row(page, ids[4]).getByTestId("key-log-failed").getByRole("button", { name: "再试一次" }).click();
+  await expect(lines(page, ids[4])).toHaveCount(6);
+});

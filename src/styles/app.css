@@ -1695,3 +1695,54 @@ html { scroll-padding-bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bot
 @media (prefers-reduced-motion: reduce) {
   .sheet.shakes { animation: none; }
 }
+
+/* ---------------------------------------------------------------- "Your keys": the list under the block
+   A row for a key; opened, what can be done with it and the record of its use. Words and marks only: no colour says
+   anything a word does not. */
+.key-list { margin-top: var(--ke-space-5); }
+.key-list-title { margin-bottom: var(--ke-space-2); font-size: var(--ke-size-item); line-height: var(--ke-lh-item); font-weight: 600; }
+.key-rows { list-style: none; margin: 0; padding: 0; overflow: hidden; }
+.key-row + .key-row { border-top: 1px solid var(--ke-card-line); }
+.key-row-head { display: flex; align-items: center; gap: var(--ke-space-3); width: 100%; min-height: 64px; padding: var(--ke-space-3) var(--ke-space-4); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.key-row-head:focus-visible { outline: 2px solid var(--ke-text); outline-offset: -2px; }
+.key-row-head > .icon { flex: none; color: var(--ke-text-3); }
+.key-row-mid { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.key-row-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--ke-space-2); }
+.key-row-name > b { min-width: 0; font-size: var(--ke-size-body); line-height: 22px; font-weight: 500; overflow-wrap: anywhere; }
+.key-row-last { font-size: 13px; line-height: var(--ke-lh-secondary); color: var(--ke-text-3); overflow-wrap: anywhere; }
+.key-chip { flex: none; padding: 1px var(--ke-space-2); border-radius: var(--ke-radius-tag); font-size: var(--ke-size-caption); line-height: 18px; font-weight: 500; }
+.key-chip[data-kind="writer"] { background: var(--ke-st-worth-bg); color: var(--ke-st-worth); }
+.key-chip[data-kind="analyzer"] { background: var(--ke-st-known-bg); color: var(--ke-st-known); }
+.key-chip[data-standing] { background: var(--ke-st-received-bg); color: var(--ke-st-received); }
+.key-row[data-standing="revoked"] .key-row-name > b, .key-row[data-standing="expired"] .key-row-name > b { color: var(--ke-text-3); }
+.key-row-open { padding: 0 var(--ke-space-4) var(--ke-space-4); }
+.key-row-open > .key-old { margin: 0 0 var(--ke-space-3); }
+.key-row-say { margin-bottom: var(--ke-space-3); font-size: var(--ke-size-secondary); line-height: 22px; color: var(--ke-text-2); }
+.key-facts { display: flex; flex-wrap: wrap; gap: 2px var(--ke-space-4); font-size: 13px; line-height: var(--ke-lh-secondary); color: var(--ke-text-3); }
+.key-acts.row { margin-top: var(--ke-space-3); }
+.key-acts.row > .btn { gap: 6px; }
+.btn.key-danger { color: var(--ke-danger); }
+.key-rename { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ke-space-2); margin-bottom: var(--ke-space-3); }
+.key-rename > input { flex: 1 1 200px; min-width: 0; }
+.key-log { margin-top: var(--ke-space-4); }
+.key-log-head { display: flex; align-items: baseline; gap: var(--ke-space-2); font-size: 13px; line-height: var(--ke-lh-secondary); font-weight: 500; }
+.key-log-head > small { font-size: var(--ke-size-caption); font-weight: 400; color: var(--ke-text-3); }
+.key-log-none { margin-top: 6px; font-size: var(--ke-size-secondary); line-height: 22px; color: var(--ke-text-3); }
+.key-lines { list-style: none; margin: 6px 0 0; padding: 0; }
+.key-line { display: flex; align-items: flex-start; gap: var(--ke-space-3); padding: var(--ke-space-2) 0; border-top: 1px solid var(--ke-card-line); font-size: var(--ke-size-secondary); line-height: 22px; }
+.key-line-when { flex: none; width: 6.5em; color: var(--ke-text-3); font-size: 13px; }
+.key-line-what { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.key-line-what > b { font-weight: 500; }
+.key-line-del { color: var(--ke-danger); }
+.key-line-title { color: var(--ke-text-2); }
+.key-line-x { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin: -5px -8px -5px 0; border: 0; border-radius: var(--ke-radius-control); background: none; color: var(--ke-text-3); cursor: pointer; }
+.key-line-x:hover { background: var(--ke-quiet); color: var(--ke-text); }
+.key-line-x:focus-visible { outline: 2px solid var(--ke-text); outline-offset: 0; }
+.key-log-clear { margin-top: var(--ke-space-2); font-size: 13px; }
+@media (max-width: 640px) {
+  .key-line { flex-wrap: wrap; column-gap: var(--ke-space-2); }
+  .key-line-when { order: 1; width: auto; flex: 1 1 auto; }
+  .key-line-x { order: 2; width: 44px; height: 44px; margin: -11px -12px -11px 0; }
+  .key-line-what { order: 3; flex-basis: 100%; }
+  .key-rename > .btn { flex: 1 1 0; }
+}
