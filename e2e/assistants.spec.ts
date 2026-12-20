@@ -37,8 +37,8 @@ test("W5: the assistant list, who does which step; the settings' entry of the ro
   await row.locator('input[type="text"]').fill("阿聊");
   await row.getByRole("button", { name: "保存" }).click();
   await expect(row).toContainText("阿聊");
-  await row.getByRole("button", { name: "撤销" }).click();
-  await row.locator(".confirm").getByRole("button", { name: "撤销" }).click();
+  await row.getByRole("button", { name: "撤掉" }).click();
+  await row.locator(".confirm").getByRole("button", { name: "撤掉" }).click();
   await expect(page.locator('[data-assistant="as_ashen"]')).toHaveCount(0);
 });
 
@@ -93,13 +93,13 @@ test("W5: devices: rename, change tier, revoke; the last manager is protected", 
   await me.locator("select").selectOption("read");
   await expect(me.locator('[role="alert"]')).not.toBeEmpty();
   await expect(me.locator("select")).toHaveValue("manage");
-  await me.getByRole("button", { name: "撤销" }).click();
-  await me.locator(".confirm").getByRole("button", { name: "撤销" }).click();
+  await me.getByRole("button", { name: "撤掉" }).click();
+  await me.locator(".confirm").getByRole("button", { name: "撤掉" }).click();
   await expect(me.locator('[role="alert"]')).not.toBeEmpty();
   await expect(page.locator("nav.nav")).toBeVisible();
 
-  await ext.getByRole("button", { name: "撤销" }).click();
-  await ext.locator(".confirm").getByRole("button", { name: "撤销" }).click();
+  await ext.getByRole("button", { name: "撤掉" }).click();
+  await ext.locator(".confirm").getByRole("button", { name: "撤掉" }).click();
   await expect(page.locator('[data-device="dev_ext"]')).toHaveCount(0);
 });
 
