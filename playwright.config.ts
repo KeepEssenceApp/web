@@ -34,6 +34,13 @@ if (!process.env.TEST_WORKER_INDEX && !process.env.CI && !process.env.KE_E2E_LOC
 // any branch (.github/workflows/e2e-motion.yml, web#389), and holds no merge.
 const motion = process.env.KE_E2E_MOTION === "1";
 
+// The cases that run in WebKit, on a phone 390 wide, and nowhere else: the files named `*-webkit.spec.ts`. They are a
+// project of their own, there only with KE_E2E_WEBKIT=1 (a step of ci.yml sets it and installs that browser), so no
+// other run needs WebKit on its machine and no other file runs a second time. Playwright's WebKit on Linux is not
+// Safari on an iPhone: what those cases hold and what they do not is said at the top of each file.
+const WEBKIT_ONLY = /-webkit\.spec\.ts$/;
+const webkit = process.env.KE_E2E_WEBKIT === "1";
+
 export default defineConfig({
   testDir: "e2e",
   testIgnore: clipboard.ignore,
@@ -51,8 +58,9 @@ export default defineConfig({
   // With KE_E2E_MOTION=1 nothing asks for less: see above.
   use: { baseURL, locale: "zh-CN", timezoneId: "Asia/Shanghai", trace: "retain-on-failure", contextOptions: { reducedMotion: motion ? "no-preference" : "reduce" } },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } } },
-    { name: "phone", use: { ...devices["Pixel 7"] } },
+    { name: "desktop", testIgnore: [...clipboard.ignore, WEBKIT_ONLY], use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } } },
+    { name: "phone", testIgnore: [...clipboard.ignore, WEBKIT_ONLY], use: { ...devices["Pixel 7"] } },
+    ...(webkit ? [{ name: "webkit-phone", testMatch: WEBKIT_ONLY, use: { ...devices["iPhone 14"] } }] : []),
   ],
   webServer: fake
     ? { command: "npm run build && node dev/fake-core.mjs", url: `${baseURL}/v1/meta`, reuseExistingServer: !process.env.CI, timeout: 60000 }
