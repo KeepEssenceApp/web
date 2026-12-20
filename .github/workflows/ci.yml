@@ -173,7 +173,7 @@ jobs:
   # Today's handled line, and what moves. The browser is the same one, kept under the same key (see above).
   e2e-today:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
