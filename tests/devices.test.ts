@@ -67,6 +67,15 @@ describe("the assistants connected the old way", () => {
     expect(three("ended", "ended", "ended")).toBe("ended");
   });
 
+  it("a connection from this machine does not go into a row of the same name that runs somewhere else, whichever came first", () => {
+    const rows = earlierAssistants([
+      assistant({ id: "far", name: "同名", runs_at: "agent.example.com" }),
+      assistant({ id: "near1", name: "同名", runs_at: "localhost:1" }),
+      assistant({ id: "near2", name: "同名", runs_at: "127.0.0.1:2" }),
+    ]);
+    expect(rows.map((r) => r.ids)).toEqual([["far"], ["near1", "near2"]]);
+  });
+
   it("a row whose connections never came has no time", () => {
     const rows = earlierAssistants([assistant({ id: "a", runs_at: "localhost", last_seen_at: null }), assistant({ id: "b", runs_at: "localhost", last_seen_at: null })]);
     expect(rows).toEqual([{ id: "a", name: "阿读", ids: ["a", "b"], status: "in_use", last_seen_at: null }]);
