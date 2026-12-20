@@ -25,6 +25,8 @@
 #
 # as one line, one argument for Chromium: put it as "$(bash dev/imac-input.sh --host-rules)" among the browser's
 # arguments, so that no script carries a copy of it that somebody has to remember. This needs no DISPLAY.
+# The names of the real site are made not to resolve at all (~NOTFOUND). They are not mapped to 127.0.0.1: on
+# imac something that is not KeepEssence listens on 0.0.0.0:80, and http://keepessence.app would reach that.
 #
 # It starts no display and no browser. Its drill, with stand-ins for the tools: dev/imac-input-drill.sh.
 # docs/e2e-lock.md, "在 imac 上发键鼠", says the rule and how a script outside this repository takes it.
@@ -34,7 +36,7 @@ me=imac-input
 
 if [ "${1-}" = "--host-rules" ]; then
   [ "$#" -eq 1 ] || { echo "$me: --host-rules takes nothing after it" >&2; exit 64; }
-  printf '%s\n' '--host-resolver-rules=MAP keepessence.app 127.0.0.1, MAP *.keepessence.app 127.0.0.1'
+  printf '%s\n' '--host-resolver-rules=MAP keepessence.app ~NOTFOUND, MAP *.keepessence.app ~NOTFOUND'
   exit 0
 fi
 

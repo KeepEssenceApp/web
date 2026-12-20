@@ -20,7 +20,8 @@
 #   4. no command, a tool that is not xdotool or xte (`ydotool`, `wtype`), and the ways around the name (a path
 #      to the tool, `env xdotool`, `bash -c`): 64, no stand-in called, with DISPLAY=:98;
 #   5. `xte -x :0` and `xte -x:0` with DISPLAY=:98: 64, no stand-in called;
-#   6. `--host-rules` prints the one argument, with no DISPLAY and with DISPLAY=:0, and calls nothing; with
+#   6. `--host-rules` prints the one argument, letter for letter (the names of the real site to ~NOTFOUND, and
+#      no 127.0.0.1 in it: web#517's follow-up), with no DISPLAY and with DISPLAY=:0, and calls nothing; with
 #      something after it, 64.
 set -u
 
@@ -83,6 +84,8 @@ also() {
   if "$@"; then held=$((held + 1)); echo "ok: $what"; else say_red "$what"; fi
 }
 
+not() { ! "$@"; }
+
 echo "1. DISPLAY=:0"
 run "DISPLAY=:0, xdotool" 77 0 ":0" xdotool getmouselocation
 also "it says that nothing was sent" grep -q "Nothing was sent" "$work/err"
@@ -122,11 +125,13 @@ run "xte -x :0" 64 0 ":98" xte -x ":0" "mousermove 0 0"
 run "xte -x:0" 64 0 ":98" xte "-x:0" "mousermove 0 0"
 
 echo "6. --host-rules"
-rules='--host-resolver-rules=MAP keepessence.app 127.0.0.1, MAP *.keepessence.app 127.0.0.1'
+rules='--host-resolver-rules=MAP keepessence.app ~NOTFOUND, MAP *.keepessence.app ~NOTFOUND'
 run "--host-rules, DISPLAY not set" 0 0 "-" --host-rules
 also "it printed the one argument" test "$(cat "$work/out")" = "$rules"
 run "--host-rules, DISPLAY=:0" 0 0 ":0" --host-rules
 also "it printed the one argument" test "$(cat "$work/out")" = "$rules"
+also "nothing in it is mapped to 127.0.0.1" not grep -q "127\.0\.0\.1" "$work/out"
+also "it is one line" test "$(wc -l < "$work/out")" -eq 1
 run "--host-rules with something after it" 64 0 ":98" --host-rules xdotool getmouselocation
 
 echo

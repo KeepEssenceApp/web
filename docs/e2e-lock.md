@@ -253,8 +253,12 @@ DISPLAY=:98 bash dev/imac-input.sh xte 'mousemove 10 10' 'mouseclick 1'
 本机起浏览器做实测（装了扩展的 Chromium 之类），一律先让它够不着线上：浏览器启动参数里带
 
 ```
---host-resolver-rules="MAP keepessence.app 127.0.0.1, MAP *.keepessence.app 127.0.0.1"
+--host-resolver-rules="MAP keepessence.app ~NOTFOUND, MAP *.keepessence.app ~NOTFOUND"
 ```
+
+这样线上的域名在这个浏览器里根本解析不出来。**不映到 `127.0.0.1`**（最初是那样写的，12-20 cto 改掉）：imac 的 `0.0.0.0:80` 上有一个不是 KE 的服务在听，映到本机的话 `http://keepessence.app` 就打到它上面，既不是线上也不是要测的东西。也不为此另找端口。
+
+**起跑前的硬门**：在这份隔离的浏览器配置里先请求一次 `https://keepessence.app/version.json`，结果必须是**名字解析失败**（Chromium 的 `ERR_NAME_NOT_RESOLVED`）。拿到任何应答（哪怕是 404、证书错、连接被拒）都说明这条规则没生效，**不入队、不起跑**，先查启动参数。这一步写在实测脚本里，每趟都做，不是第一次做过就算。
 
 这一行不要各脚本自己抄，从脚本里拿（打印出来就是一个参数，不需要 `DISPLAY`）：
 
@@ -262,7 +266,7 @@ DISPLAY=:98 bash dev/imac-input.sh xte 'mousemove 10 10' 'mouseclick 1'
 chromium "$(bash dev/imac-input.sh --host-rules)" --user-data-dir=… …
 ```
 
-Playwright 的 `launchOptions.args`、`launchPersistentContext` 的 `args` 里也是同一项（那里不带外面的引号：`'--host-resolver-rules=MAP keepessence.app 127.0.0.1, MAP *.keepessence.app 127.0.0.1'`）。另一条路是先把扩展里的地址写成本机的再装；两条可以都做，至少做第一条，而且写成脚本的缺省，不是「这一趟记得加」。
+Playwright 的 `launchOptions.args`、`launchPersistentContext` 的 `args` 里也是同一项（那里不带外面的引号：`'--host-resolver-rules=MAP keepessence.app ~NOTFOUND, MAP *.keepessence.app ~NOTFOUND'`）。另一条路是先把扩展里的地址写成本机的再装；两条可以都做，至少做第一条，而且写成脚本的缺省，不是「这一趟记得加」。
 
 ### 不在这个仓库里的脚本怎么换过来（Ke 复核的实测脚本等）
 
@@ -276,6 +280,6 @@ Playwright 的 `launchOptions.args`、`launchPersistentContext` 的 `args` 里�
 
 ### 自测
 
-`bash dev/imac-input-drill.sh`（不到一秒）：不起浏览器、不起显示、**不发任何键鼠**。它在临时目录里放 `xdotool`、`xte`、`ydotool`、`wtype` 的假货（只记下自己被谁、带着哪个 `DISPLAY`、什么参数调了），垫在 `PATH` 最前面，并且先确认 `PATH` 上找到的确实是假货，不是就停下。然后只看两样：退出码，和假货有没有被调到。守住的是上表每一行：`DISPLAY=:0`、没设、空的和各种别的写法都是 77 且假货没被调到；`:98`、`:98.0` 时假货被调到一次、`DISPLAY` 和参数原样、退出码传回来；不是 `xdotool`／`xte` 的、绕名字的、`xte -x` 的是 64 且没被调到；`--host-rules` 打印的就是上面那一项。把脚本里看 `DISPLAY` 的那一段拿掉，它就红。
+`bash dev/imac-input-drill.sh`（不到一秒）：不起浏览器、不起显示、**不发任何键鼠**。它在临时目录里放 `xdotool`、`xte`、`ydotool`、`wtype` 的假货（只记下自己被谁、带着哪个 `DISPLAY`、什么参数调了），垫在 `PATH` 最前面，并且先确认 `PATH` 上找到的确实是假货，不是就停下。然后只看两样：退出码，和假货有没有被调到。守住的是上表每一行：`DISPLAY=:0`、没设、空的和各种别的写法都是 77 且假货没被调到；`:98`、`:98.0` 时假货被调到一次、`DISPLAY` 和参数原样、退出码传回来；不是 `xdotool`／`xte` 的、绕名字的、`xte -x` 的是 64 且没被调到；`--host-rules` 打印的一字不差就是上面那一项（`~NOTFOUND` 的写法），里面没有 `127.0.0.1`。把脚本里看 `DISPLAY` 的那一段拿掉，它就红。
 
 CI 的 `check` 每次都跑它（在锁的演练后面一步）。**自己调试这个脚本时也只用假货，不对任何真显示试。**
