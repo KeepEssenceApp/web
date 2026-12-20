@@ -630,7 +630,11 @@ on("PATCH", "/v1/devices/:id", "manage", (c) => {
     if (c.body.tier !== undefined) fail(400, "bad_request");
     // The assistant of an `analyzer` key: its name is the key's name.
     const k = a.key_id ? S.keys.find((x) => x.id === a.key_id) : null;
-    if (c.body.name) { a.name = c.body.name.trim(); if (k) k.name = a.name; }
+    // Held to the limit of a key's name, as the core holds it (core `renameMadeKey`): no name and one too long are 400.
+    if (k && c.body.name !== undefined) {
+      const name = String(c.body.name).trim();
+      if (name !== k.name) { need(name.length >= 1 && [...name].length <= LIMITS.key_name_max_chars); k.name = name; a.name = name; }
+    } else if (c.body.name) a.name = c.body.name.trim();
     return [200, assistantDevice(a)];
   }
   const d = S.devices.get(c.p.id);

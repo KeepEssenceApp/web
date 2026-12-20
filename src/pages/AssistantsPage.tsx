@@ -19,6 +19,7 @@ import { iphoneTooOld, tabBrowserOf } from "../notify-iphone";
 import { backSaidInSettings, broken, browserSays, endsWithSettings, pressed, presses, receivesHere, saidAt, settleOnLoad, turnedOn, type Pressed } from "../push";
 import { useStore } from "../store";
 import { isLoopback } from "../loopback";
+import { KEY_NAME_MAX } from "../keys";
 
 export type Section = "assistants" | "connect" | "rules" | "devices" | "calendar" | "notify" | "account";
 const TABS: { id: Section; label: Key }[] = [
@@ -707,7 +708,7 @@ function DeviceList({ keysChanged, onChanged }: { keysChanged: number; onChanged
                 </label>
               )}
               <div class="row wrap">
-                <Rename name={d.name} max={60} onSave={(name) => api.updateDevice(d.id, { name }).then(() => (list.reload(), onChanged()))} onEdit={() => fail?.id === d.id && setFail(null)} />
+                <Rename name={d.name} max={d.category === "assistant" && d.key_id ? KEY_NAME_MAX : 60} onSave={(name) => api.updateDevice(d.id, { name }).then(() => (list.reload(), onChanged()))} onEdit={() => fail?.id === d.id && setFail(null)} />
                 <Revoke
                   question={t("devices.revoke_confirm", { name: d.name })}
                   onRevoke={() =>
