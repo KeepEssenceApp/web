@@ -909,3 +909,42 @@ test("a refusal that is not about the length is said as everywhere: a device con
   await row.getByRole("button", { name: "保存" }).click();
   await expect(saidSentence(page)).toHaveText("请求的格式不对，或有一项超出了范围。");
 });
+
+// The fake core's two switches for a case, `/__test/delay` and `/__test/fail-next`, and a request that is still held
+// when the case that sent it is over. A copy that gets no answer (above) leaves one in the fake for twenty seconds:
+// it woke in a later case, between that case setting `fail-next` and its press, and used the switch up.
+test("the fake core: a request held by a delay while the fake is put back to its seed is cut when it wakes, and the next case's fail-next is still there", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  const headers = { Authorization: `Bearer ${await credentialOf(page)}` };
+  expect((await request.post("/__test/delay", { data: { ms: 1200 } })).ok()).toBe(true);
+  // Sent and waited for, as a page that is gone no longer does.
+  const held = request.post(`/v1/keys/${ids[4]}/copy`, { headers }).then((r) => `answered ${r.status()}`, () => "cut");
+  await page.waitForTimeout(200);
+  // The next case begins: the fake is put back, and that case sets its switch.
+  await reset(request);
+  await failNext(request, "POST", "/v1/keys/[^/]+/copy$");
+  // The held request wakes meanwhile. It gets no answer of the new case's account, and it leaves the switch alone.
+  expect(await held).toBe("cut");
+  expect((await request.post(`/v1/keys/${ids[4]}/copy`, { headers })).status()).toBe(500);
+  // Used once, by the request it was set for.
+  expect((await request.post(`/v1/keys/${ids[4]}/copy`, { headers })).status()).not.toBe(500);
+});
+
+test("the fake core: within one case, a request that came before fail-next was set and wakes after it is answered as itself, and fail-next waits for the request that comes next", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  const headers = { Authorization: `Bearer ${await credentialOf(page)}` };
+  const before = (await state(request)).key_copies;
+  expect((await request.post("/__test/delay", { data: { ms: 1200 } })).ok()).toBe(true);
+  const held = request.post(`/v1/keys/${ids[4]}/copy`, { headers }).then((r) => r.status(), () => "cut");
+  await page.waitForTimeout(200);
+  expect((await request.post("/__test/delay", { data: { ms: 0 } })).ok()).toBe(true);
+  await failNext(request, "POST", "/v1/keys/[^/]+/copy$");
+  // It wakes after the switch was set: it is the copy it was, not the failure meant for the next one.
+  expect(await held).toBe(200);
+  expect((await state(request)).key_copies).toBe(before + 1);
+  expect((await request.post(`/v1/keys/${ids[4]}/copy`, { headers })).status()).toBe(500);
+  expect((await request.post(`/v1/keys/${ids[4]}/copy`, { headers })).status()).toBe(200);
+  expect((await state(request)).key_copies).toBe(before + 2);
+});

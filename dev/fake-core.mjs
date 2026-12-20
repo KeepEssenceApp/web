@@ -160,7 +160,11 @@ function analysis(a, summary, key_fact, points, verdict, related_hint = null, cr
   return { unavailable: false, summary, key_fact, points, verdict, related_hint, assistant: { id: a.id, name: a.name }, created_at: ago(created) };
 }
 
+// How many requests have come, and how many times the fake was put to its seed: a request held by `/__test/delay`
+// is told by them from the ones of the case that runs when it wakes.
+let ARRIVED = 0, SEEDS = 0;
 function seed(opts = {}) {
+  SEEDS++;
   const builtin = { id: "as_builtin", name: "内置助手", kind: "scheduled", steps: ["analysis", "digest"], built_in: true, connected_at: null, last_seen_at: ago(4 * 60e3), runs_at: null };
   const adu = { id: "as_adu", name: "阿读", kind: "scheduled", steps: ["analysis", "digest", "deep_read", "deep_dive"], built_in: false, connected_at: ago(20 * DAY), last_seen_at: ago(50 * 60e3), runs_at: "agent.example.com" };
   const ashen = { id: "as_ashen", name: "阿深", kind: "chat", steps: ["deep_dive"], built_in: false, connected_at: ago(12 * DAY), last_seen_at: ago(3 * DAY), runs_at: "chat.example.com" };
@@ -1537,7 +1541,9 @@ on("POST", "/__test/keys", null, (c) => {
   return [200, { ids, switches: { ...S.switches } }];
 });
 on("POST", "/__test/delay", null, (c) => { S.delay = Number(c.body.ms) || 0; return [200, { ok: true }]; });
-on("POST", "/__test/fail-next", null, (c) => { S.failNext = { method: c.body.method, path: c.body.path }; return [200, { ok: true }]; });
+// The next request that fits fails with 500. It is one that comes after this was set (`after`: how many requests had
+// come by then): a request that came earlier and is still held by `/__test/delay` does not use it up when it wakes.
+on("POST", "/__test/fail-next", null, (c) => { S.failNext = { method: c.body.method, path: c.body.path, after: ARRIVED }; return [200, { ok: true }]; });
 on("POST", "/__test/device-code", null, (c) => {
   const made = newDeviceCode(c.body, c.origin);
   // `expired`: a code that is past its ten minutes when the page is opened.
@@ -1635,6 +1641,8 @@ function readBody(req) {
 
 seed();
 const server = http.createServer(async (req, res) => {
+  // Which request this is among all that came, and which seed it came under (see `fail-next` and the wait below).
+  const order = ++ARRIVED, seeds = SEEDS;
   const url = new URL(req.url, `http://${req.headers.host ?? "127.0.0.1"}`);
   const lang = /^\s*en/i.test(req.headers["accept-language"] ?? "") ? "en" : "zh";
   try {
@@ -1647,8 +1655,11 @@ const server = http.createServer(async (req, res) => {
     const raw = await readBody(req);
     if (url.pathname.startsWith("/v1/")) {
       if (S.delay) await new Promise((r) => setTimeout(r, S.delay));
+      // Held while the fake was put back to its seed (`/__test/reset`): it belongs to a case that is over. Its
+      // connection is cut, and it reads nothing of the case that runs now, not `fail-next` and not the account.
+      if (seeds !== SEEDS) { res.destroy(); return; }
       const f = S.failNext;
-      if (f && f.method === req.method && new RegExp(f.path).test(url.pathname)) { S.failNext = null; fail(500, "server_error"); }
+      if (f && order > f.after && f.method === req.method && new RegExp(f.path).test(url.pathname)) { S.failNext = null; fail(500, "server_error"); }
     }
     let body = {};
     if (raw.length && /json/.test(req.headers["content-type"] ?? "")) { try { body = JSON.parse(raw.toString("utf8")); } catch { fail(400, "bad_request"); } }
