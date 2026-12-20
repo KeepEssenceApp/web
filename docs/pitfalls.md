@@ -292,7 +292,7 @@
 
 - **PR 描述和提交信息里，关闭类关键词后面别跟不带仓库名的编号，否定句也不行。** 发布工作流（`.github/workflows/release.yml`）里，semantic-release 的 `@semantic-release/github` 在发布完成之后还有一步 `success`：它读这次发布的提交信息，**和对应 PR 的描述**，凡是 `close`、`closes`、`closed`、`fix`、`fixes`、`fixed`、`resolve`、`resolves`、`resolved` 后面跟着 `#` 加编号的，都当成「这次发布关掉的 issue」；编号前没有仓库名，就去**当前仓库（web）**里找这个编号。它只认这个字面形状，不看语气：一句说「这个 PR 不关它」的话，只要关键词和编号挨着，照样算。带了仓库名、而仓库名不是当前仓库的（`KeepEssenceApp/internal-qa#…`），这一步会筛掉，不去 web 里找。（用 `issue-parser` 的 `github` 预设和 `@semantic-release/github` 的 `success.js` 里的筛选复现过。）
 - **实际发生的一次（2026-11-28，web#28，release 的 run 46140912271）。** PR 描述里有一句英文否定句：`do not` 加一个关闭关键词，再加 internal-qa 里那条 issue 的短编号（98）。PR 合并、`ci` 通过之后，release 工作流在 `a01d597` 上先建了 tag `v1.11.4`、发布了 GitHub Release（两样都在），然后在 `success` 步骤失败：`Could not resolve to an issue or pull request with the number of 98`（`path: repository.issue98`）。web 里没有第 98 号，那是 internal-qa 的 issue。结果是 run 变红，版本本身是好的；这一步只给相关的 issue 和 PR 留言、加标签，所以没有重跑这次 release，也没有去改那条已合并的 PR 描述。
-- **可以照抄的安全写法：**
+- **可以照抄的安全写法：** 只在 PR 正文里；提交说明里不行，见上面「提交」一节「提交说明里只写它自己关的那张单」那一条。
 
   ```
   Refs KeepEssenceApp/internal-qa#98
