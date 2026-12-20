@@ -318,6 +318,11 @@ jobs:
       # (web#511, e2e/web-511.spec.ts); below 1024 it is where it was.
       - name: The calendar's sentence under the day's numbers
         run: npx playwright test e2e/web-511.spec.ts
+      # A loopback address the core hands on (`localhost:50250`) is said in a sentence, not shown (web#523,
+      # e2e/web-523.spec.ts): on the allow page and in the list of assistants, in Chinese and in English; every
+      # other host, and one that only looks like loopback, is shown as it was.
+      - name: A program on this computer is said, not shown as an address
+        run: npx playwright test e2e/web-523.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

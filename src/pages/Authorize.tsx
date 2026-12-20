@@ -3,6 +3,7 @@ import { ApiError, api } from "../api";
 import { Loading } from "../components/ui";
 import { t } from "../i18n";
 import { errText, useLoad } from "../lib";
+import { isLoopback } from "../loopback";
 import { canManage } from "../session";
 import type { AssistantKind, AuthorizationRequest, Step } from "../types";
 import { Standalone } from "./Approve";
@@ -74,7 +75,10 @@ function Form({ request, r }: { request: string; r: AuthorizationRequest }) {
       }}
     >
       <p class="who">{t("authorize.wants", { name: r.client_name })}</p>
-      <p class="sent-to" data-testid="sent-to">{t("authorize.sent_to", { host: r.redirect_host })}</p>
+      {/* A program on this machine (web#523): its address and port mean nothing to the person, a sentence says where. */}
+      <p class="sent-to" data-testid="sent-to">
+        {isLoopback(r.redirect_host) ? t("authorize.sent_to.loopback") : t("authorize.sent_to", { host: r.redirect_host })}
+      </p>
       <label>
         <span class="label">{t("authorize.name")}</span>
         <input type="text" value={name} maxLength={40} required onInput={(ev) => setName(ev.currentTarget.value)} />
