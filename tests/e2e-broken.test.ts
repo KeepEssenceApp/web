@@ -334,9 +334,21 @@ describe("the list of PR #548, as it is in the repository", () => {
     }
   });
 
-  it("runs the cases of the list of your keys for 20 of them, those of a key's making for the last", () => {
-    expect(samples.slice(0, 20).every((s: { specs: string[] }) => s.specs.join() === "e2e/web-434-list.spec.ts")).toBe(true);
+  it("runs the cases of the list of your keys for 18 of them, those of the rows of signed-in devices for L3 and L4, those of a key's making for the last", () => {
+    const of = (s: { id: string; specs: string[] }) => [s.id.split("-")[0], s.specs.join()];
+    const rows = ["L3", "L4"];
+    expect(samples.slice(0, 20).map(of)).toEqual(Array.from({ length: 20 }, (_, i) => [`L${i + 1}`, rows.includes(`L${i + 1}`) ? "e2e/web-434-rows.spec.ts" : "e2e/web-434-list.spec.ts"]));
     expect(samples[20].specs).toEqual(["e2e/web-434.spec.ts"]);
+  });
+
+  it("breaks the rows of signed-in devices in L3 and L4, where the list of devices that a key told of its change was", () => {
+    // That list went with the rows (the word a key sent it, `changed`, with it): nothing is left there to break.
+    expect(read("src/components/KeysList.tsx")).not.toContain("changed?.()");
+    for (const s of samples.slice(2, 4)) {
+      expect(s.edits[0].file).toBe("src/components/DeviceRows.tsx");
+      expect(s.edits[0].find).toContain("list.poll();");
+      expect(s.edits[0].replace).not.toContain("list.poll();");
+    }
   });
 });
 
