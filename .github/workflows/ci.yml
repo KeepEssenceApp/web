@@ -4,15 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
-  # By hand, for one thing (web#567): with the switch on, the first try at WebKit's system packages in `e2e-webkit`
-  # fetches slowly, is cut off at its three minutes, and the second try is seen to do the work. Every job runs as
-  # on a push. Only a run started by hand reads the switch, and with it off such a run is a run like any other.
+  # By hand too, on any branch: every job runs as on a push. It is how one commit has more than one run with no
+  # commit made for it (the three runs of web#567 that timed the image `e2e-webkit` runs in).
   workflow_dispatch:
-    inputs:
-      slow_first_try:
-        description: "e2e-webkit: the first try at WebKit's system packages fetches slowly and is cut off (web#567)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -364,96 +358,120 @@ jobs:
           path: test-results
           retention-days: 7
 
+  # The version of Playwright the lock file holds, for the image `e2e-webkit` runs in. It is written nowhere else:
+  # package.json asks for a range, the lock file says which version is installed. When this job fails `e2e-webkit`
+  # is skipped, and `install-e2e` is red for it (run 51422917200).
+  playwright-version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: package-lock.json
+          sparse-checkout-cone-mode: false
+      - name: the version of @playwright/test in the lock file
+        id: read
+        run: |
+          version=$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)
+          echo "$version" | grep -Ex '[0-9]+\.[0-9]+\.[0-9]+'
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   # The third: the block that connects an assistant with a key, in WebKit (web#434). A job of its own since web#563;
-  # it was the last step of e2e-install. WebKit is installed here with what it needs of the system: 140 MB of
-  # packages from the runner's mirror, 2 to 6 s in five runs and 23 s in a sixth. Twice on 2026-12-23 the mirror
-  # took minutes over them (2 min 35 s at 905 kB/s; not done after 2 min 33 s), behind the six to seven minutes of
-  # that job's Chromium cases: the job was cancelled at its ten minutes with every Chromium case green, once a
-  # moment after the four WebKit cases had passed too (runs 51391894475 and 51392994934), and running it again ran
-  # the Chromium cases again. Here the wait has ten minutes of its own, and this job alone can be run again: about
-  # a minute.
-  # The packages have a step of their own with three minutes, and one more try with three more (web#567): on
-  # 2026-12-24 one runner fetched them at about 105 kB/s for nine minutes, until the job was cut off (run
-  # 51404798834), while runners that began two minutes before it and a minute and a half after had them in 3 s. It
-  # was that runner's connection and not the mirror, and somebody had to run the job again. A first try that is
-  # cut off or fails does not make the job red; the second try runs only then, and when it is cut off or fails too
-  # the job is red and so is `install-e2e`. Both cut off, that is about seven minutes into the job's ten.
+  # it was the last step of e2e-install. It runs in Playwright's own image of the version above (web#567): WebKit
+  # and what it needs of the system are in the image, and the runner's apt mirror is not asked for them.
+  # Before, WebKit was installed here every run with 140 MB of system packages from that mirror: seconds as a rule,
+  # but four times on 2026-12-23 and 24 a runner's connection to it crawled for minutes, and the job was cut off at
+  # its ten minutes or red (runs 51391894475, 51392994934, 51404798834, 51417435575). In the last of them a limit
+  # of three minutes and a second try on the same runner did not get through either; another runner then had the
+  # packages in 2 s.
+  # The image is `-resolute`: Ubuntu 26.04, which the runners are too. Pulling it took 15 to 19 s, five times (runs
+  # 51422917200 and 51425395904). In it the job is root, there is no sudo, and `run` is `sh`, not bash. Node is the
+  # 22 of the other jobs (setup-node); the image's own is not used.
   # Of what the two jobs above keep between runs this job writes nothing: the package of the Chinese fonts is read
   # under their key and never written (`actions/cache/restore`), and their folder of browsers is not touched (WebKit
-  # is fetched every time, as it always was). What npm has fetched is kept as in every job of this file
-  # (`cache: npm`): read, and written when the lock file has changed and this job is the first to end, the same
-  # packages whichever job writes them.
+  # is the image's). What npm has fetched is neither read nor kept here (no `cache: npm`): asked for it, a container
+  # did not find what the other jobs keep and kept a copy of its own, and without it `npm ci` took 3 s (run
+  # 51425395904).
   e2e-webkit:
+    needs: playwright-version
     runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-resolute
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - run: npm ci
-      # Chinese fonts, as the step had them when it was the last of e2e-install: see there.
-      - name: which Ubuntu this runner is
+      # Chinese fonts, as the step had them when it was the last of e2e-install: see there. For the image three
+      # things are other than there. Its Ubuntu is read from /etc/os-release (`ImageOS` is the runner's and does not
+      # reach a container); for `-resolute` that gives the key the two jobs above write under. What is kept lands in
+      # /cjk-fonts and not in the home folder: it is kept by its place from the workspace, and the workspace is
+      # elsewhere in a container. And there is no sudo, the job being root. With these fonts and without them the
+      # pictures of the cases below were the same bytes in this image (run 51422917200). When nothing is kept
+      # under the key the package is asked of the image's apt mirror, as in the two jobs above (13 s, run
+      # 51425395904).
+      - name: which Ubuntu this image is
         id: image
-        run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+        run: . /etc/os-release && echo "os=ubuntu${VERSION_ID%%.*}" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v4
         with:
           path: ~/cjk-fonts
           key: fonts-noto-cjk-deb-${{ runner.os }}-${{ steps.image.outputs.os }}
       - name: Chinese fonts
         run: |
-          mkdir -p ~/cjk-fonts && cd ~/cjk-fonts
+          mkdir -p /cjk-fonts && cd /cjk-fonts
           get() { rm -f ./*.deb; timeout 90 apt-get download fonts-noto-cjk; }
-          ls ./*.deb 2>/dev/null || get || { sudo timeout 90 apt-get update || true; get; }
-          sudo dpkg -i ./*.deb
+          ls ./*.deb 2>/dev/null || get || { timeout 90 apt-get update || true; get; }
+          dpkg -i ./*.deb
           fc-cache -f
-      # What WebKit needs of the system: `apt-get update` and `apt-get install` of Playwright's list, as
-      # `playwright install --with-deps` ran them. `continue-on-error`: cut off at its three minutes, or failed, this
-      # step is a failure to the step below and no failure of the job.
-      # With the switch of a run by hand on, apt fetches at 200 kB/s a connection here, and the try is cut off while
-      # it fetches (at 500 it had 115 MB of the 140 when it was cut off, run 51415605454: too near). The switch comes
-      # in as a variable and is only compared.
-      - name: system packages for WebKit
-        id: packages
-        continue-on-error: true
-        timeout-minutes: 3
-        env:
-          SLOW_FIRST_TRY: ${{ github.event_name == 'workflow_dispatch' && inputs.slow_first_try }}
-        run: |
-          if [ "$SLOW_FIRST_TRY" = true ]; then
-            echo 'Acquire::http::Dl-Limit "200"; Acquire::https::Dl-Limit "200";' | sudo tee /etc/apt/apt.conf.d/99-slow-first-try
-          fi
-          npx playwright install-deps webkit
-      # The second try, and the last. A step that is cut off at its limit is not stopped with it: its processes run
-      # on (run 51414008242: apt-get went on fetching and held dpkg's locks, and a second try that was only the
-      # command again failed on the lock within two seconds). So the first try's apt-get is told to stop, and is
-      # waited for, a minute at most: it stops within a second while it fetches or reads the lists, and while it
-      # installs it finishes that first (17 s). What the first try had fetched is not fetched again (25 MB of the 140
-      # were left to fetch). All three in run 51415605454.
-      - name: system packages for WebKit, the second and last try
-        if: steps.packages.outcome != 'success'
-        timeout-minutes: 3
-        run: |
-          sudo rm -f /etc/apt/apt.conf.d/99-slow-first-try
-          waited=0
-          while pgrep -x 'apt-get|dpkg' > /dev/null && [ "$waited" -lt 60 ]; do
-            sudo pkill -INT -x apt-get || true
-            sleep 1
-            waited=$((waited + 1))
-          done
-          echo "the first try was at work for $waited s more"
-          npx playwright install-deps webkit
       # The block of e2e/web-434.spec.ts in WebKit on a phone 390 wide (e2e/web-434-webkit.spec.ts, the project
       # `webkit-phone`): the two ways a key reaches the clipboard, and the key picked on one line. The only step that
-      # needs WebKit: it fetches it (what it needs of the system is there by now) and runs that one file. Its
-      # pictures are kept with the run.
+      # needs WebKit, which is the image's: nothing is installed for it. Its pictures are kept with the run.
       - name: fixed keys on the devices page in WebKit
+        id: cases
         env:
           KE_E2E_WEBKIT: "1"
         run: |
-          npx playwright install webkit
+          date +%s > "$RUNNER_TEMP/cases-began"
           npx playwright test e2e/web-434-webkit.spec.ts --project=webkit-phone
+      # On the run's page and in the log, whatever became of the job: what the image cost, and the pictures' sha256
+      # (web#567). The image is pulled before any step of the job, so no step can time the pull alone. The first
+      # line is from the moment the runner made this job's folder to the moment the container's first process began:
+      # the pull is in it, and so is the making and the starting of the container. The pull alone is in the log of
+      # "Initialize containers". The last line ends at this step: the two uploads and the clearing up come after it.
+      - name: what the image cost and what the pictures are, on the run's page
+        if: always()
+        env:
+          IMAGE: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-resolute
+          CASES: ${{ steps.cases.outcome }}
+        run: |
+          now=$(date +%s)
+          set_up=$(stat -c %W "$RUNNER_TEMP" 2> /dev/null || echo 0)
+          up=$(stat -c %Y /proc/1)
+          began=$(cat "$RUNNER_TEMP/cases-began" 2> /dev/null || true)
+          since() { if [ "$set_up" -gt 0 ]; then echo "$(($1 - set_up)) s"; else echo "not known"; fi; }
+          {
+            echo "### e2e-webkit in $IMAGE"
+            echo
+            echo "| | took |"
+            echo "|---|---|"
+            echo "| until the container was up: from the job's set-up to its first process (the image is pulled in this) | $(since "$up") |"
+            if [ -n "$began" ]; then
+              echo "| the step of the cases ($CASES) | $((now - began)) s |"
+            else
+              echo "| the step of the cases | not run |"
+            fi
+            echo "| the job, from its set-up to this step | $(since "$now") |"
+            echo
+            echo "The pictures (sha256):"
+            echo
+            echo '```'
+            find test-results -name '*.png' -exec sha256sum {} + 2> /dev/null | sort -k 2 || true
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -463,7 +481,7 @@ jobs:
           retention-days: 7
       # What the cases left (traces of the red ones: playwright.config.ts) is kept when a case was red, and when the
       # job was cut off at its limit: a job that is cut off is cancelled, not failed, and `failure()` alone is then
-      # false (in the two runs above the pictures were kept and this was passed over).
+      # false.
       - if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
