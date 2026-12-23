@@ -1,10 +1,38 @@
 // Runs only against a real core (BASE_URL set): the paths the fake cannot prove, with the
 // real authorization server, real short codes and a note saved by a real assistant credential.
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import crypto from "node:crypto";
-import { FAKE, credentialOf, saidSentence, signIn, openInbox } from "./helpers";
+import { EMAIL, FAKE, credentialOf, saidSentence, signIn as signInShared, openInbox, pressCard } from "./helpers";
 
 test.skip(FAKE, "needs a real core");
+
+// Each screen signs in to an account of its own, made here through the core's operator interface (ADMIN_SECRET,
+// ADMIN_URL as in helpers.ts): what one screen's cases leave in their account is not there for the other screen's.
+// The account is also new for every run (every worker), so a run finds none of what an earlier run left on the same
+// core. Its address is LOGIN_EMAIL's with the screen and the moment before the "@".
+// With LOGIN_CODE and no operator's secret no account can be made: the cases then sign in to the one account that
+// code is for, both screens to the same, as helpers.ts does.
+const OWN = !!process.env.ADMIN_SECRET && !process.env.LOGIN_CODE;
+const RUN = Date.now().toString(36);
+const emailOf = (screen: string) => EMAIL.replace("@", `-${screen}-${RUN}@`);
+async function signIn(page: Page, path = "/") {
+  if (!OWN) return signInShared(page, path);
+  const email = emailOf(test.info().project.name);
+  const headers = { Authorization: `Bearer ${process.env.ADMIN_SECRET}` };
+  const admin = (process.env.ADMIN_URL ?? "").replace(/\/$/, "");
+  // Inviting an address that is invited already changes nothing: the screen's later cases come back to its account.
+  expect((await page.request.post(`${admin}/admin/invites`, { headers, data: { email } })).ok(), "the operator's interface invites this screen's account").toBe(true);
+  await page.goto(path);
+  await page.locator('input[type="email"]').fill(email);
+  await page.locator('button[type="submit"]').click();
+  // As in helpers.ts: the page's own request makes a code; the operator's is fetched after it has answered.
+  await expect(page.locator('input[name="code"]')).toBeVisible();
+  const code = await page.request.post(`${admin}/admin/login-codes`, { headers, data: { email } });
+  expect(code.ok(), "the operator's interface mints a sign-in code for this screen's account").toBe(true);
+  await page.locator('input[name="code"]').fill((await code.json()).code);
+  await page.locator('button[type="submit"]').click();
+  await expect(page.locator('input[name="code"]')).toHaveCount(0);
+}
 
 const b64url = (b: Buffer) => b.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
@@ -21,10 +49,12 @@ test("real core: save, see it in Today, no status bar, the calendar's icon", asy
   // No screen has a status bar or the faint month (web#282 a phone, web#285 every other width): the count is the one
   // above the list, and the way to the month is an icon.
   await expect(page.locator(".page-head .status")).toHaveCount(0);
-  await expect(page.getByTestId("today-list-head")).toContainText(/共 \d+ 条/);
+  // The whole sentence of `today.list_n`: the order, and how many are left to deal with (the one just saved is one).
+  await expect(page.getByTestId("today-list-head")).toHaveText(/^新的在前 · 还有 [1-9]\d* 条$/);
   await expect(page.locator("a.today-cal.today-cal-icon svg")).toBeVisible();
   await expect(page.locator(".today-cal .cal-day")).toHaveCount(0);
-  await page.locator(".page.today li.today-row a.tcard").first().click();
+  // To the item's whole page: on a phone the card first brings the item's sheet up over the list, at `/?item=…`.
+  await pressCard(page, page.locator(".page.today li.today-row a.tcard").first());
   await expect(page).toHaveURL(/\/item\//);
   await expect(page.locator(".item-title")).toBeVisible();
   await page.goto("/digest");
@@ -128,9 +158,15 @@ test("real core: settings pages load and save; my calendar image is public once 
   await page.goto("/assistants/connect");
   await expect(page.getByTestId("connect-address")).toHaveText(/\/mcp$/);
   await page.goto("/assistants/rules");
-  await page.locator("textarea").fill("讲数据库的保留 90 天。");
+  // This screen's account is new in this run, so the sentence is not the one it holds already and there is
+  // something to save.
+  const rule = "讲数据库的保留 90 天。";
+  await page.locator("textarea").fill(rule);
   await page.getByRole("button", { name: "保存" }).click();
   await expect(page.locator(".said")).toContainText("已保存。");
+  // Read again from the core, it is this sentence.
+  await page.reload();
+  await expect(page.locator("textarea")).toHaveValue(rule);
   await page.goto("/assistants/calendar");
   const sw = page.getByRole("switch", { name: "图片地址" });
   if ((await sw.getAttribute("aria-checked")) === "false") await sw.click();
