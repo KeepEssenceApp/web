@@ -993,6 +993,7 @@ export const en: Record<keyof typeof zh, string> = {
   "keys.revoke.failed": "That didn’t go through. This key still works. Press Revoke again.",
   "keys.revoke.unsure": "No answer came back, so we can’t tell whether “{name}” was revoked. Press “Check again” to see whether it is still in the list.",
   "keys.revoke.look": "Check again",
+  "keys.revoke.checking": "Checking…",
   "keys.revoke.close": "Close",
   "keys.revoked_said": "Revoked “{name}”",
   "keys.mark.revoked": "Revoked",
