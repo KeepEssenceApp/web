@@ -56,6 +56,12 @@ export const nameTaken = (keys: readonly Key[], name: string) => {
 export const DEVICE_NAME_MAX = 60;
 export const nameMaxOf = (k: Pick<Key, "source">) => (k.source === "key" ? KEY_NAME_MAX : DEVICE_NAME_MAX);
 
+/**
+ * Whether a key was not revoked, by a list read after a request to revoke it got no answer: the list has it, and not
+ * as a revoked one. A key the list no longer has, or has as revoked (its record is still kept), was revoked.
+ */
+export const stillListed = (list: readonly Pick<Key, "id" | "revoked_at">[], id: string) => list.some((k) => k.id === id && !k.revoked_at);
+
 /** How a key stands in the list: it works, its device ran out by idleness, or it was revoked and only its record is left. */
 export const standingOf = (k: Pick<Key, "revoked_at" | "expired">): "works" | "expired" | "revoked" => (k.revoked_at ? "revoked" : k.expired ? "expired" : "works");
 
