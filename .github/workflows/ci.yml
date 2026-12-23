@@ -357,14 +357,17 @@ jobs:
 
   # The third: the block that connects an assistant with a key, in WebKit (web#434). A job of its own since web#563;
   # it was the last step of e2e-install. WebKit is installed here with what it needs of the system: 140 MB of
-  # packages from the runner's mirror, 2 to 6 s as a rule. Twice on 2026-12-23 the mirror took minutes over them
-  # (2 min 35 s at 905 kB/s; not done after 2 min 33 s), behind the six to seven minutes of that job's Chromium
-  # cases: the job was cancelled at its ten minutes with every Chromium case green, once a moment after the four
-  # WebKit cases had passed too (runs 51391894475 and 51392994934), and running it again ran the Chromium cases
-  # again. Here the wait has ten minutes of its own, and this job alone can be run again: about a minute.
-  # It keeps nothing between runs and reads one thing kept: the package of the Chinese fonts, under the key of the
-  # two jobs above (`actions/cache/restore`: read, never written). WebKit itself is fetched every time, as it
-  # always was; the folder of browsers the two jobs above keep is not touched here.
+  # packages from the runner's mirror, 2 to 6 s in five runs and 23 s in a sixth. Twice on 2026-12-23 the mirror
+  # took minutes over them (2 min 35 s at 905 kB/s; not done after 2 min 33 s), behind the six to seven minutes of
+  # that job's Chromium cases: the job was cancelled at its ten minutes with every Chromium case green, once a
+  # moment after the four WebKit cases had passed too (runs 51391894475 and 51392994934), and running it again ran
+  # the Chromium cases again. Here the wait has ten minutes of its own, and this job alone can be run again: about
+  # a minute.
+  # Of what the two jobs above keep between runs this job writes nothing: the package of the Chinese fonts is read
+  # under their key and never written (`actions/cache/restore`), and their folder of browsers is not touched (WebKit
+  # is fetched every time, as it always was). What npm has fetched is kept as in every job of this file
+  # (`cache: npm`): read, and written when the lock file has changed and this job is the first to end, the same
+  # packages whichever job writes them.
   e2e-webkit:
     runs-on: ubuntu-latest
     timeout-minutes: 10
