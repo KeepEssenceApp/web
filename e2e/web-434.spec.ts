@@ -247,8 +247,8 @@ test("with no key there is one sentence and one button, and the first key made i
   await expect(buttons(page)).toHaveText(["新建钥匙"]);
   await expect(pick(page)).toHaveCount(0);
   await expect(note(page)).toHaveCount(0);
-  // The devices are listed under it as ever.
-  await expect(page.locator("[data-device]").first()).toBeVisible();
+  // The signed-in devices are listed under it as ever.
+  await expect(page.getByTestId("device-rows").locator(".key-row").first()).toBeVisible();
   await makeKey(page, "analyzer", "第一把");
   await expect(block(page)).toHaveAttribute("data-state", "has");
   await expect(pick(page).locator("option")).toHaveText(["第一把 · 解读"]);
@@ -518,35 +518,18 @@ test("no copy is kept, the browser does not let the page copy and the key could 
   await expect(pick(page).locator("option", { hasText: "阳台那台的助手" })).toHaveCount(1);
   await expect(pick(page).locator("option:checked")).toHaveText("书房电脑上的助手 · Analyze");
   await nowhereInThePage(page, made.key);
-  // "Revoke it in the list below": the key just made is there without the page being read again, under the key's
-  // own id, and revoking it there revokes the key; the block above no longer offers it.
-  const below = page.locator(`[data-device="${made.id}"]`);
+  // "Revoke it in the list below": the key just made is in the list of keys without the page being read again,
+  // and revoking it there revokes the key; the block above no longer offers it.
+  const below = page.getByTestId("keys-list").locator(`.key-row[data-key="${made.id}"]`);
   await expect(below).toContainText("阳台那台的助手");
-  await below.getByRole("button", { name: "Revoke" }).click();
-  await below.locator(".confirm").getByRole("button", { name: "Revoke" }).click();
-  await expect(below).toHaveCount(0);
+  await below.locator(".key-row-head").click();
+  await below.getByTestId("key-revoke-open").click();
+  await page.getByTestId("key-revoke-do").click();
+  await expect(page.getByTestId("key-revoke")).toHaveCount(0);
   await expect(pick(page).locator("option", { hasText: "阳台那台的助手" })).toHaveCount(0);
   await expect(pick(page).locator("option")).toHaveCount(5);
   const now = await state(request);
   expect([now.keys_revoked, now.keys_working]).toEqual([1, 3]);
-});
-
-test("an analyzer key's assistant revoked in the list below takes the key with it: the block no longer offers it", async ({ page, request }) => {
-  await keys(request);
-  await open(page);
-  await expect(pick(page).locator("option", { hasText: "给新助手留的" })).toHaveCount(1);
-  const below = page.locator("[data-device]", { hasText: "给新助手留的" });
-  await expect(below).toHaveCount(1);
-  await below.getByRole("button", { name: "撤掉" }).click();
-  await below.locator(".confirm").getByRole("button", { name: "撤掉" }).click();
-  await expect(below).toHaveCount(0);
-  await expect(pick(page).locator("option", { hasText: "给新助手留的" })).toHaveCount(0);
-  await expect(pick(page).locator("option")).toHaveCount(4);
-  const now = await state(request);
-  expect([now.keys_revoked, now.keys_working]).toEqual([1, 2]);
-  // Read again, the core says the same: it is not listed.
-  await page.reload();
-  await expect(pick(page).locator("option")).toHaveCount(4);
 });
 
 test("the key picked stands on one line in its field whatever its length: what does not fit ends in \"…\" before the arrow, and the field is as high as with a short name", async ({ page, request }) => {
@@ -584,14 +567,6 @@ test("the key picked stands on one line in its field whatever its length: what d
   await pick(page).locator("option", { hasText: "只管收集的" }).click();
   await expect(pick(page)).toHaveValue(ids[3]);
   await expect(page.getByTestId("key-mask")).toHaveText("kw_FAKE…MPLE");
-});
-
-test("the device list under the block asks 撤掉, not 撤销, before a device is revoked, and its lead says the same", async ({ page }) => {
-  await open(page);
-  const ext = page.locator('[data-device="dev_ext"]');
-  await ext.getByRole("button", { name: "撤掉" }).click();
-  await expect(ext.locator(".confirm > p")).toHaveText(/^撤掉 .+？马上生效。$/);
-  await expect(page.locator("body")).not.toContainText("撤销");
 });
 
 test("what was said of a key that could not be had goes when another key is picked", async ({ page, request }) => {
@@ -811,34 +786,6 @@ for (const [status, code, sentence] of [
     await expect(sheet(page)).toHaveCount(0);
     await expect(pick(page).locator("option:checked")).toHaveText("只管收集的 2 · 存入");
   });
-test("in the list of devices, the row of an analyzer key's assistant takes a name of 40 characters, a key's limit; a device connected earlier keeps its 60; no name is not sent", async ({ page, request }) => {
-  const ids = await keys(request);
-  await open(page);
-  const below = page.locator("[data-device]", { hasText: "给新助手留的" });
-  await below.getByRole("button", { name: "改名" }).click();
-  const field = below.locator(".rename input");
-  await expect(field).toHaveAttribute("maxlength", "40");
-  // No name: nothing is asked of the core, and the name is as it was.
-  let asked = 0;
-  page.on("request", (r) => void (r.method() === "PATCH" && asked++));
-  await field.fill("   ");
-  await below.locator(".rename").getByRole("button", { name: "保存" }).click();
-  await expect(below.locator(".rename")).toHaveCount(0);
-  await expect(below).toContainText("给新助手留的");
-  expect(asked).toBe(0);
-  // Forty characters are a name: saved, and the key above has it.
-  const forty = "给新助手留的".padEnd(40, "长");
-  await below.getByRole("button", { name: "改名" }).click();
-  await field.fill(forty);
-  await below.locator(".rename").getByRole("button", { name: "保存" }).click();
-  await expect(page.locator("[data-device]", { hasText: forty })).toHaveCount(1);
-  await expect(pick(page).locator("option", { hasText: forty })).toHaveCount(1);
-  expect(asked).toBe(1);
-  // A device connected earlier is not a key that was made: its name may have 60, as a device's always could.
-  const old = page.locator(`[data-device="${ids[0]}"]`);
-  await old.getByRole("button", { name: "改名" }).click();
-  await expect(old.locator(".rename input")).toHaveAttribute("maxlength", "60");
-});
 
 test("the fake core holds the name of an analyzer key's assistant as the core does: none, 41 characters and 61 are refused with 400 and the key keeps its name; 40 are taken", async ({ page, request }) => {
   await keys(request);
@@ -857,57 +804,6 @@ test("the fake core holds the name of an analyzer key's assistant as the core do
   expect((await rename(" 给新助手留的 ")).status()).toBe(200);
   expect((await rename("长".repeat(40))).status()).toBe(200);
   expect(await nameNow()).toBe("长".repeat(40));
-});
-
-// A key the user made for saving is an entry in the list of devices too, with a field that takes a device's 60
-// characters, and the core holds a key's name to 40.
-test("a name of 41 characters for a made writer key in the list of devices: the core refuses it, the page says the name is too long and how long it may be, the key keeps its name and the field stays open; shortened to 40 it is saved", async ({ page, request }) => {
-  const ids = await keys(request);
-  await open(page);
-  const row = page.locator(`[data-device="${ids[3]}"]`);
-  await expect(row).toContainText("只管收集的");
-  let asked = 0;
-  page.on("request", (r) => void (r.method() === "PATCH" && r.url().endsWith(`/v1/devices/${ids[3]}`) && asked++));
-  await row.getByRole("button", { name: "改名" }).click();
-  const field = row.locator(".rename input");
-  await field.fill("长".repeat(41));
-  await row.getByRole("button", { name: "保存" }).click();
-  await expect(saidSentence(page)).toHaveText("名字太长，最多 40 个字。");
-  await expect(said(page)).toHaveClass(/\bbad\b/);
-  expect(asked).toBe(1);
-  await expect(field).toHaveValue("长".repeat(41));
-  await expect(pick(page).locator("option", { hasText: "只管收集的" })).toHaveCount(1);
-  // Typing takes the sentence away, as it does for any refusal.
-  await field.fill("长".repeat(40));
-  await expect(said(page)).toHaveCount(0);
-  await row.getByRole("button", { name: "保存" }).click();
-  await expect(saidSentence(page)).toHaveText("已保存。");
-  await expect(row.locator(".rename")).toHaveCount(0);
-  await expect(row).toContainText("长".repeat(40));
-  expect(asked).toBe(2);
-});
-
-test("the same refusal in English", async ({ page, request }) => {
-  await reset(request, { account_lang: "en" });
-  const ids = await keys(request);
-  await open(page, "en");
-  const row = page.locator(`[data-device="${ids[3]}"]`);
-  await row.getByRole("button", { name: "Rename" }).click();
-  await row.locator(".rename input").fill("n".repeat(41));
-  await row.getByRole("button", { name: "Save changes" }).click();
-  await expect(saidSentence(page)).toHaveText("That name is too long. Use 40 characters or fewer.");
-  await expect(row.locator(".rename input")).toHaveValue("n".repeat(41));
-});
-
-test("a refusal that is not about the length is said as everywhere: a device connected earlier whose 30 characters the core refuses", async ({ page, request }) => {
-  const ids = await keys(request);
-  await open(page);
-  await page.route(`**/v1/devices/${ids[0]}`, (route) => (route.request().method() === "PATCH" ? route.fulfill({ status: 400, json: { error: { code: "bad_request", message: "请求的格式不对，或有一项超出了范围。" } } }) : route.fallback()));
-  const row = page.locator(`[data-device="${ids[0]}"]`);
-  await row.getByRole("button", { name: "改名" }).click();
-  await row.locator(".rename input").fill("短".repeat(30));
-  await row.getByRole("button", { name: "保存" }).click();
-  await expect(saidSentence(page)).toHaveText("请求的格式不对，或有一项超出了范围。");
 });
 
 // The fake core's two switches for a case, `/__test/delay` and `/__test/fail-next`, and a request that is still held

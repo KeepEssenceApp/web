@@ -364,44 +364,33 @@ for (const lang of ["zh", "en"] as const) {
       await signOutSays(page, part.locator("button"), part.locator('[role="alert"]'));
     });
 
-    test("8. the device list, changing a permission and revoking: a gateway's HTML 502, no answer, the core's own sentence for a refusal, and the core's own failure", async ({ page }) => {
+    test("8. the signed-in devices, revoking a row: a gateway's HTML 502, no answer, the core's own sentence for a refusal, and the core's own failure are all said in the page's one sentence for it", async ({ page, request }) => {
       await signIn(page, "/assistants/devices");
-      const row = page.locator('[data-device="dev_ext"]');
-      const alert = row.locator('[role="alert"]');
-      const one = /\/v1\/devices\/dev_ext$/;
-      await expect(row.locator("select")).toHaveValue("save");
+      expect((await request.post("/__test/devices", { data: { rows: [{ name: "书房的旧电脑", count: 2, used_ms: 3600e3 }] }, headers: { Authorization: `Bearer ${await credentialOf(page)}` } })).ok()).toBe(true);
+      await page.reload();
+      const row = page.getByTestId("device-rows").locator(".key-row", { hasText: "书房的旧电脑" });
+      await row.locator(".key-row-head").click();
+      const one = /\/v1\/device-groups\/[^/]+$/;
+      // What this place says when a row was not revoked, whatever the reason: the row is still signed in.
+      const notRevoked = lang === "zh" ? "没撤成，这一行现在还登录着。再点一次「撤掉这一行」。" : "That didn’t go through. This row is still signed in. Press “Sign out this row” again.";
 
-      for (const [how, reason] of REASONS) {
-        const tried = await failing(page, { url: one, method: "PATCH" }, how);
-        await row.locator("select").selectOption("read");
-        await expect(alert).toHaveText(reason);
-        expect(tried.n).toBe(1);
-        if (how !== "json") expect(await alert.innerText()).not.toMatch(MACHINERY);
-        if (how !== "json" && lang === "zh") expect(await alert.innerText()).not.toMatch(/[A-Za-z]/);
-        // The list is read again and shows what the core has: the permission did not change.
-        await expect(row.locator("select")).toHaveValue("save");
-        await page.unroute(one);
-      }
-
-      for (const [how, reason] of REASONS) {
+      for (const [how] of REASONS) {
         const tried = await failing(page, { url: one, method: "DELETE" }, how);
-        await row.locator("button.link.danger").click();
-        await row.locator(".confirm button.danger").click();
-        await expect(alert).toHaveText(reason);
-        expect(tried.n).toBe(1);
-        if (how !== "json") expect(await alert.innerText()).not.toMatch(MACHINERY);
-        // The device is still in the list.
+        await page.getByTestId("row-revoke").click();
+        await expect.poll(() => tried.n).toBe(1);
+        await expect(saidSentence(page)).toHaveText(notRevoked);
+        await expect(page.getByTestId("row-revoke")).toBeEnabled();
+        // The row is still in the list.
         await expect(row).toHaveCount(1);
         await page.unroute(one);
+        // The notice is pressed away, so the next one is seen to come.
+        await page.locator(".said").click();
+        await expect(page.locator(".said")).toHaveCount(0);
       }
 
-      // With the core answering, both go through.
-      await row.locator("select").selectOption("read");
-      await expect(row.locator("select")).toHaveValue("read");
-      await expect(alert).toHaveCount(0);
-      await row.locator("button.link.danger").click();
-      await row.locator(".confirm button.danger").click();
-      await expect(page.locator('[data-device="dev_ext"]')).toHaveCount(0);
+      // With the core answering, it goes through.
+      await page.getByTestId("row-revoke").click();
+      await expect(row).toHaveCount(0);
     });
   });
 }

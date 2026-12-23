@@ -142,10 +142,11 @@ test("real core: a client connects with a short code approved on the approve pag
   expect(await page.content()).not.toContain(poll.grant.credential);
 
   await page.goto("/assistants/devices");
-  const row = page.locator("[data-device]", { hasText: "E2E 扩展" }).first();
-  await expect(row.locator("select")).toHaveValue("save");
-  await row.getByRole("button", { name: "撤掉" }).click();
-  await row.locator(".confirm").getByRole("button", { name: "撤掉" }).click();
+  // A device that may only save is a key: it is in the list of keys, and is revoked there after the card asks.
+  const row = page.getByTestId("keys-list").locator(".key-row", { hasText: "E2E 扩展" }).first();
+  await row.locator(".key-row-head").click();
+  await row.getByTestId("key-revoke-open").click();
+  await page.getByTestId("key-revoke-do").click();
   // The page's own request has to reach the core first; from then on the credential is dead.
   await expect.poll(async () => (await request.get("/v1/devices/me", { headers: { Authorization: `Bearer ${poll.grant.credential}` } })).status()).toBe(401);
 });

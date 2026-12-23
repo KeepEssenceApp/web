@@ -46,6 +46,11 @@ const PICTURES = {
   x: "M6 6l12 12M18 6 6 18",
   down: "M6 9l6 6 6-6",
   up: "M6 15l6-6 6 6",
+  // A device of any kind: the design's laptop with its phone standing in front of it. What a row is signed in on is not
+  // known (the core does not say, and the name is not read for it), so every row has this one.
+  device: "M16.5 8.5V7A1.5 1.5 0 0 0 15 5.5H5A1.5 1.5 0 0 0 3.5 7v6.5A1.5 1.5 0 0 0 5 15h9M2 18.5h12M15.5 8.5h4A1.5 1.5 0 0 1 21 10v9a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 14 19v-9a1.5 1.5 0 0 1 1.5-1.5zM17 17.5h1",
+  clock: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2",
+  bot: "M12 3.5v3M7 6.5h10A2.5 2.5 0 0 1 19.5 9v7a2.5 2.5 0 0 1-2.5 2.5H7A2.5 2.5 0 0 1 4.5 16V9A2.5 2.5 0 0 1 7 6.5zM9 11.5v2M15 11.5v2",
   analyzer: "M12 3.5 13.8 9a2 2 0 0 0 1.2 1.2l5.5 1.8-5.5 1.8a2 2 0 0 0-1.2 1.2L12 20.5 10.2 15A2 2 0 0 0 9 13.8L3.5 12 9 10.2A2 2 0 0 0 10.2 9L12 3.5z",
 } as const;
 export function KeyPicture({ name, size = 16 }: { name: keyof typeof PICTURES; size?: number }) {
@@ -253,16 +258,8 @@ function SwapKey({ old, onMade, onClose }: { old: Key; onMade: (made: Made) => v
   );
 }
 
-/**
- * `devicesChanged`: counts what the list of devices under the block changed (a device or an assistant renamed or
- * revoked there may be a key): the keys are read again. `onChanged`: a key was made or revoked here, which the list
- * of devices shows too.
- */
-export function KeysBlock({ devicesChanged = 0, onChanged }: { devicesChanged?: number; onChanged?: () => void }) {
+export function KeysBlock() {
   const list = useLoad(api.keys, []);
-  useEffect(() => {
-    if (devicesChanged) list.poll();
-  }, [devicesChanged]);
   const [picked, setPicked] = useState<string | null>(null);
   const [copied, setCopied] = useState<"note" | "key" | null>(null);
   const [fetching, setFetching] = useState(false);
@@ -324,7 +321,6 @@ export function KeysBlock({ devicesChanged = 0, onChanged }: { devicesChanged?: 
   const made = (m: Made) => {
     setSheet(null);
     mark(null);
-    onChanged?.();
     // Made where no copy is kept, and the browser did not take it: no one can ever have it. It was revoked for the
     // user; where even that failed it is listed as it is, for the user to revoke.
     if (m.copied === "refused") {
@@ -375,7 +371,7 @@ export function KeysBlock({ devicesChanged = 0, onChanged }: { devicesChanged?: 
   now.current = { keys, key: key ?? null, copy: (k, row) => void copyKey(k, row) };
   /** The list "Your keys" under the block: it reads the same list, and copies and swaps as the block does. */
   const rows = (
-    <KeysList keys={keys} switches={switches} put={list.set} poll={list.poll} changed={onChanged} fetching={fetching} copies={copies} onCopy={(k) => void copyKey(k, true)} onSwap={(old) => (unstay(), setSheet({ is: "swap", old }))} done={done} wrong={(text) => wrong(text)} />
+    <KeysList keys={keys} switches={switches} put={list.set} poll={list.poll} fetching={fetching} copies={copies} onCopy={(k) => void copyKey(k, true)} onSwap={(old) => (unstay(), setSheet({ is: "swap", old }))} done={done} wrong={(text) => wrong(text)} />
   );
 
   if (!key)

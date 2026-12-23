@@ -72,26 +72,22 @@ test("QA #33: renaming an assistant — the refusal goes when the name is edited
   await expect(row).toContainText("阿聊天");
 });
 
-test("QA #33: a device's error goes when its name is edited or another change is tried", async ({ page }) => {
+test("QA #33: what was said of a device's name that was not saved goes when the name is typed again", async ({ page, request }) => {
   await signIn(page, "/assistants/devices");
-  // This device is the only one with the manage tier: lowering it is refused, and said in its row.
-  const me = page.locator("[data-device]", { hasText: "这台设备" });
-  await me.locator("select").selectOption("read");
-  await expect(me.locator('[role="alert"]')).toHaveText("这是最后一台管理档的设备，不能降档或撤销。");
-  // Opening the name field changes nothing yet; typing in it does.
-  await me.getByRole("button", { name: "改名" }).click();
-  await expect(me.locator('[role="alert"]')).toBeVisible();
-  await me.locator('input[type="text"]').fill("书房的电脑");
-  await expect(me.locator('[role="alert"]')).toHaveCount(0);
-  await me.getByRole("button", { name: "保存" }).click();
-  await expect(me).toContainText("书房的电脑");
-
-  // The same refusal again, then a change to another device that works: the old error is gone.
-  await me.locator("select").selectOption("read");
-  await expect(me.locator('[role="alert"]')).toBeVisible();
-  await page.locator('[data-device="dev_ext"] select').selectOption("read");
-  await expect(page.locator(".said")).toHaveText("已保存。");
-  await expect(page.locator('[data-device] [role="alert"]')).toHaveCount(0);
+  const me = page.getByTestId("device-rows").locator(".key-row", { hasText: "这台设备" });
+  await me.locator(".key-row-head").click();
+  await page.getByTestId("row-rename-open").click();
+  const field = page.getByTestId("row-rename").locator("input");
+  await field.fill("书房的电脑");
+  await request.post("/__test/fail-next", { data: { method: "PATCH", path: "/v1/device-groups/" } });
+  await page.getByTestId("row-rename-save").click();
+  await expect(page.locator(".said")).toContainText("名字没存上，还是原来那个。");
+  // Typing in the field takes the sentence away; saving then goes through and nothing more is said.
+  await field.fill("书房的电脑 2");
+  await expect(page.locator(".said")).toHaveCount(0);
+  await page.getByTestId("row-rename-save").click();
+  await expect(me).toContainText("书房的电脑 2");
+  await expect(page.locator(".said")).toHaveCount(0);
 });
 
 test("QA #33: deleting the account — the core's refusal goes when the email is edited", async ({ page, request }) => {
