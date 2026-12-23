@@ -2,7 +2,7 @@
 // real authorization server, real short codes and a note saved by a real assistant credential.
 import { expect, test } from "@playwright/test";
 import crypto from "node:crypto";
-import { FAKE, credentialOf, saidSentence, signIn, openInbox } from "./helpers";
+import { FAKE, credentialOf, saidSentence, signIn, openInbox, pressCard } from "./helpers";
 
 test.skip(FAKE, "needs a real core");
 
@@ -21,10 +21,12 @@ test("real core: save, see it in Today, no status bar, the calendar's icon", asy
   // No screen has a status bar or the faint month (web#282 a phone, web#285 every other width): the count is the one
   // above the list, and the way to the month is an icon.
   await expect(page.locator(".page-head .status")).toHaveCount(0);
-  await expect(page.getByTestId("today-list-head")).toContainText(/共 \d+ 条/);
+  // The whole sentence of `today.list_n`: the order, and how many are left to deal with (the one just saved is one).
+  await expect(page.getByTestId("today-list-head")).toHaveText(/^新的在前 · 还有 [1-9]\d* 条$/);
   await expect(page.locator("a.today-cal.today-cal-icon svg")).toBeVisible();
   await expect(page.locator(".today-cal .cal-day")).toHaveCount(0);
-  await page.locator(".page.today li.today-row a.tcard").first().click();
+  // To the item's whole page: on a phone the card first brings the item's sheet up over the list, at `/?item=…`.
+  await pressCard(page, page.locator(".page.today li.today-row a.tcard").first());
   await expect(page).toHaveURL(/\/item\//);
   await expect(page.locator(".item-title")).toBeVisible();
   await page.goto("/digest");
@@ -120,16 +122,23 @@ test("real core: a client connects with a short code approved on the approve pag
   await expect.poll(async () => (await request.get("/v1/devices/me", { headers: { Authorization: `Bearer ${poll.grant.credential}` } })).status()).toBe(401);
 });
 
-test("real core: settings pages load and save; my calendar image is public once on", async ({ page }) => {
+test("real core: settings pages load and save; my calendar image is public once on", async ({ page }, testInfo) => {
   await signIn(page, "/assistants");
   await expect(page.locator("[data-assistant]").first()).toBeVisible();
   await expect(page.locator('select[data-role="analysis"]')).toBeVisible();
   await page.goto("/assistants/connect");
   await expect(page.getByTestId("connect-address")).toHaveText(/\/mcp$/);
   await page.goto("/assistants/rules");
-  await page.locator("textarea").fill("讲数据库的保留 90 天。");
+  // Both screens sign in to the one account, and a run may come to a core that an earlier run left its rule in: the
+  // same sentence a second time is nothing to save, and the button stays off. So the rule names its screen and its
+  // moment, and is new every time.
+  const rule = `讲数据库的保留 90 天。（${testInfo.project.name} ${Date.now()}）`;
+  await page.locator("textarea").fill(rule);
   await page.getByRole("button", { name: "保存" }).click();
   await expect(page.locator(".said")).toContainText("已保存。");
+  // Read again from the core, it is this sentence.
+  await page.reload();
+  await expect(page.locator("textarea")).toHaveValue(rule);
   await page.goto("/assistants/calendar");
   const sw = page.getByRole("switch", { name: "图片地址" });
   if ((await sw.getAttribute("aria-checked")) === "false") await sw.click();
