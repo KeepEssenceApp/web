@@ -397,12 +397,23 @@ jobs:
       # `webkit-phone`): the two ways a key reaches the clipboard, and the key picked on one line. The only step that
       # needs WebKit: it installs it, with what it needs of the system, and runs that one file. Its pictures are kept
       # with the run.
+      # DEMO, not for merge (web#563): a case that is red on purpose, written by this step into the checkout of
+      # this job and into no commit, and run with the file below, so that the job is red with a case's trace.
+      - name: DEMO, not for merge - a WebKit case that is red on purpose
+        run: |
+          cat > e2e/demo-563-webkit.spec.ts <<'TS'
+          import { expect, test } from "@playwright/test";
+          test("DEMO for web#563: red on purpose", async ({ page }) => {
+            await page.goto("/");
+            expect(await page.title(), "red on purpose, to see what a red WebKit case leaves").toBe("not the title of this page");
+          });
+          TS
       - name: fixed keys on the devices page in WebKit
         env:
           KE_E2E_WEBKIT: "1"
         run: |
           npx playwright install --with-deps webkit
-          npx playwright test e2e/web-434-webkit.spec.ts --project=webkit-phone
+          npx playwright test e2e/web-434-webkit.spec.ts e2e/demo-563-webkit.spec.ts --project=webkit-phone
       - if: always()
         uses: actions/upload-artifact@v4
         with:
