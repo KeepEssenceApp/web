@@ -8,9 +8,9 @@
 // Two things here are asked before they are done, in a card: revoking a key, and clearing its whole record. What goes
 // wrong while a card is open is said in the card; anything else is said in the app's one notice.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import { lang, t } from "../i18n";
-import { daysBack, drawnLines, listedKeys, nameMaxOf, revokeAskOf, standingOf } from "../keys";
+import { daysBack, drawnLines, listedKeys, nameMaxOf, revokeAskOf, standingOf, stillListed } from "../keys";
 import { errText, sayError } from "../lib";
 import { meta, session } from "../session";
 import type { Key, KeyLine, KeyList, KeySwitches } from "../types";
@@ -156,19 +156,59 @@ function ClearAll({ k, onDone, onClose }: { k: Key; onDone: () => void; onClose:
   );
 }
 
-function RevokeKey({ k, onDone, onClose }: { k: Key; onDone: () => void; onClose: () => void }) {
+/**
+ * How long a request to revoke a key may take, and how long the reading of the list that follows one with no answer
+ * may take (web#534).
+ */
+export const REVOKE_WITHIN_MS = 10_000;
+
+/**
+ * Asks before a key is revoked. A request that gets no answer in time is not waited for any longer, and nothing is
+ * said of the key from that: the list is read once, and by it the key was revoked (the list no longer has it as one
+ * that works: `onDone`, with that list) or was not (said in the card, as when revoking fails). Only when the list
+ * cannot be read either is it said that it is not known, with a button that reads the list again, which never sends
+ * the request to revoke a second time, and one that closes the card. The core's own answer that there is no such key
+ * is what was asked for: the key was revoked (a request that came late, or another device).
+ */
+function RevokeKey({ k, put, onDone, onClose }: { k: Key; put: (list: KeyList) => void; onDone: (list?: KeyList) => void; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [unsure, setUnsure] = useState(false);
   const [shaken, setShaken] = useState(0);
   const ask = revokeAskOf(k);
+  const notDone = () => {
+    setBusy(false);
+    setUnsure(false);
+    setFailed(true);
+    setShaken((n) => n + 1);
+  };
+  const look = () => {
+    setBusy(true);
+    api.keys(REVOKE_WITHIN_MS).then(
+      (now) => {
+        if (stillListed(now.keys, k.id)) {
+          put(now);
+          notDone();
+        } else onDone(now);
+      },
+      () => {
+        setBusy(false);
+        setFailed(false);
+        setUnsure(true);
+      },
+    );
+  };
   const revoke = () => {
     if (busy) return;
     setBusy(true);
-    api.revokeKey(k.id).then(onDone, () => {
-      setBusy(false);
-      setFailed(true);
-      setShaken((n) => n + 1);
-    });
+    api.revokeKey(k.id, REVOKE_WITHIN_MS).then(
+      () => onDone(),
+      (err) => {
+        if (err instanceof ApiError && err.status === 404 && err.stated) onDone();
+        else if (err instanceof ApiError && err.late) look();
+        else notDone();
+      },
+    );
   };
   return (
     <Sheet title={t("keys.revoke.title", { name: k.name })} onClose={onClose} testid="key-revoke" shaken={shaken}>
@@ -181,14 +221,30 @@ function RevokeKey({ k, onDone, onClose }: { k: Key; onDone: () => void; onClose
           {t("keys.revoke.failed")}
         </p>
       )}
-      <div class="key-acts ends">
-        <button class="btn quiet" type="button" onClick={onClose}>
-          {t("keys.revoke.keep")}
-        </button>
-        <button class="btn danger" type="button" disabled={busy} aria-busy={busy} data-testid="key-revoke-do" onClick={revoke}>
-          {t("keys.revoke")}
-        </button>
-      </div>
+      {unsure && (
+        <p class="key-sheet-words" role="status" data-testid="key-revoke-unsure">
+          {t("keys.revoke.unsure", { name: k.name })}
+        </p>
+      )}
+      {unsure ? (
+        <div class="key-acts ends">
+          <button class="btn quiet" type="button" data-testid="key-revoke-close" onClick={onClose}>
+            {t("keys.revoke.close")}
+          </button>
+          <button class="btn" type="button" disabled={busy} aria-busy={busy} data-testid="key-revoke-look" onClick={() => !busy && look()}>
+            {t("keys.revoke.look")}
+          </button>
+        </div>
+      ) : (
+        <div class="key-acts ends">
+          <button class="btn quiet" type="button" onClick={onClose}>
+            {t("keys.revoke.keep")}
+          </button>
+          <button class="btn danger" type="button" disabled={busy} aria-busy={busy} data-testid="key-revoke-do" onClick={revoke}>
+            {t("keys.revoke")}
+          </button>
+        </div>
+      )}
     </Sheet>
   );
 }
@@ -334,11 +390,12 @@ export function KeysList({ keys, switches, put, poll, fetching, copies, onCopy, 
   const rows = listedKeys(keys);
   if (!rows.length) return null;
   const from = (k: Key) => (k.source === "shortcut" ? t("keys.from.shortcut") : k.source === "extension" ? t("keys.from.extension") : null);
-  const revoked = async (k: Key) => {
+  const revoked = async (k: Key, read?: KeyList) => {
     setRevoking(null);
     done(t("keys.revoked_said", { name: k.name }));
-    // What is listed now is the core's to say: a revoked key stays only while a line of its record is left.
-    const now = await api.keys().catch(() => null);
+    // What is listed now is the core's to say: a revoked key stays only while a line of its record is left. `read`:
+    // the list was read just now, to learn whether the key was revoked.
+    const now = read ?? (await api.keys().catch(() => null));
     if (now) put(now);
     else
       put({
@@ -469,7 +526,7 @@ export function KeysList({ keys, switches, put, poll, fetching, copies, onCopy, 
           );
         })}
       </ul>
-      {revoking && <RevokeKey k={revoking} onClose={() => setRevoking(null)} onDone={() => void revoked(revoking)} />}
+      {revoking && <RevokeKey k={revoking} put={put} onClose={() => setRevoking(null)} onDone={(read) => void revoked(revoking, read)} />}
     </section>
   );
 }

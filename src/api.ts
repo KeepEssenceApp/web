@@ -14,6 +14,11 @@ export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public stated = false) {
     super(message);
   }
+  /**
+   * The time the request was allowed (`withinMs`) ran out before its answer came. Like any request with no answer
+   * (status 0), but here the request may well have reached the core: what the core did with it is not known.
+   */
+  late = false;
 }
 
 /** The core's `conflict` on a save: a request under the same key is still being carried out (an earlier try of this save). */
@@ -86,7 +91,11 @@ async function json<R>(path: string, o?: Opts): Promise<R> {
     const res = await call(path, o, limit.signal);
     return res.status === 204 || res.status === 202 ? (undefined as R) : ((await res.json()) as R);
   } catch (err) {
-    if (limit.signal.aborted && !(err instanceof ApiError && err.status !== 0)) throw new ApiError(0, "offline", "");
+    if (limit.signal.aborted && !(err instanceof ApiError && err.status !== 0)) {
+      const none = new ApiError(0, "offline", "");
+      none.late = true;
+      throw none;
+    }
     throw err;
   } finally {
     clearTimeout(timer);
@@ -272,11 +281,13 @@ export const api = {
 
   // Fixed keys (spec#66). The two answers that hold the text of a key are `createKey`'s, while the copy is switched
   // off, and `copyKey`'s: whoever calls them puts the text on the clipboard and keeps it nowhere.
-  keys: () => json<T.KeyList>("/v1/keys"),
+  /** `withinMs`: how long the answer may take; without it the list is waited for as long as the browser waits. */
+  keys: (withinMs?: number) => json<T.KeyList>("/v1/keys", { withinMs }),
   createKey: (body: { kind: T.KeyKind; name: string }) => json<T.KeyMade>("/v1/keys", { method: "POST", body }),
   /** `withinMs`: how long the answer may take; past it the copy is given up like a request with no answer. */
   copyKey: (id: string, withinMs?: number) => json<{ key: string }>(`/v1/keys/${e(id)}/copy`, { method: "POST", withinMs }),
-  revokeKey: (id: string) => json<void>(`/v1/keys/${e(id)}`, { method: "DELETE" }),
+  /** `withinMs`: how long the answer may take; past it the error is `late`, and whether the key was revoked is not known. */
+  revokeKey: (id: string, withinMs?: number) => json<void>(`/v1/keys/${e(id)}`, { method: "DELETE", withinMs }),
   renameKey: (id: string, name: string) => json<T.Key>(`/v1/keys/${e(id)}`, { method: "PATCH", body: { name } }),
   keyActivity: (id: string, cursor?: string | null) => json<{ entries: T.KeyLine[]; next_cursor?: string | null }>(`/v1/keys/${e(id)}/activity${q({ cursor: cursor ?? undefined, limit: 100 })}`),
   clearKeyActivity: (id: string) => json<void>(`/v1/keys/${e(id)}/activity`, { method: "DELETE" }),

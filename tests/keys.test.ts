@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { KEY_NOTES, NOTE_ADDRESS } from "../src/i18n/key-note";
-import { DEVICE_NAME_MAX, KEY_NAME_MAX, daysBack, defaultKey, drawnLines, lastUseOf, listedKeys, nameMaxOf, nameTaken, noteKindOf, noteOf, revokeAskOf, standingOf, workingKeys } from "../src/keys";
+import { DEVICE_NAME_MAX, KEY_NAME_MAX, daysBack, defaultKey, drawnLines, lastUseOf, listedKeys, nameMaxOf, nameTaken, noteKindOf, noteOf, revokeAskOf, standingOf, stillListed, workingKeys } from "../src/keys";
 import type { Key } from "../src/types";
 
 const key = (id: string, more: Partial<Key> = {}): Key => ({ id, name: id, kind: "writer", masked: "kw_FAKE…MPLE", source: "key", created_at: "2026-12-17T00:00:00Z", last_used_at: null, last_used_by: null, last_action: null, can_copy: true, assistant_id: null, expired: false, revoked_at: null, ...more });
@@ -128,5 +128,15 @@ describe("the list of keys", () => {
     expect(daysBack("2026-12-19", "2026-12-20")).toBe(1);
     expect(daysBack("2026-11-30", "2026-12-01")).toBe(1);
     expect(daysBack("2026-12-31", "2027-01-02")).toBe(2);
+  });
+});
+
+describe("a key after a request to revoke it that got no answer", () => {
+  it("was not revoked only when the list has it and has it as not revoked", () => {
+    const list = [{ id: "a", revoked_at: null }, { id: "b", revoked_at: "2026-12-16T04:00:00.000Z" }];
+    expect(stillListed(list, "a")).toBe(true);
+    expect(stillListed(list, "b")).toBe(false);
+    expect(stillListed(list, "c")).toBe(false);
+    expect(stillListed([], "a")).toBe(false);
   });
 });
