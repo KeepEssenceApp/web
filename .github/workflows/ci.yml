@@ -91,13 +91,13 @@ jobs:
           tar -xzOf keepessence-web-v99.0.0.tar.gz reload-once.js | cmp - public/reload-once.js
           if node dev/release-tarball.mjs --check keepessence-web-v99.0.0.tar.gz 99.0.1; then echo "a package of 99.0.0 passed as 99.0.1"; exit 1; fi
 
-  # What runs in a browser before a merge is two jobs side by side and one that speaks for both (web#392): as one
-  # job it took close to eight minutes, and every change waits for it. The two share nothing but how they are set
+  # What runs in a browser before a merge is three jobs side by side and one that speaks for them (web#392): as one
+  # job it took close to eight minutes, and every change waits for it. The three share nothing but how they are set
   # up; each builds the app and starts the stand-in of the core for itself. `install-e2e`, at the end, is green
-  # only when both are: that name is the one the branch's rule and everyone who merges on green checks go by, so
-  # it stays.
+  # only when all three are: that name is the one the branch's rule and everyone who merges on green checks go by,
+  # so it stays.
   #
-  # One of the two: the install pages in a browser: e2e/install.spec.ts, install-entry.spec.ts, install-paste.spec.ts and the two
+  # The first: the install pages in a browser: e2e/install.spec.ts, install-entry.spec.ts, install-paste.spec.ts and the two
   # of the shortcut that takes its save code by itself (install-connect.spec.ts, install-connect-view.spec.ts;
   # internal-qa#196), on the desktop and the phone sizes, against the in-memory stand-in of the core
   # (dev/fake-core.mjs; Playwright builds the app and starts it). Only these, not the whole of e2e/. A change that goes in on green checks alone
@@ -174,24 +174,6 @@ jobs:
       # e2e/web-434-rows.spec.ts.
       - name: the rows of signed-in devices and the assistants connected earlier in a browser
         run: npx playwright test e2e/web-434-rows.spec.ts
-      # The same block in WebKit on a phone 390 wide (e2e/web-434-webkit.spec.ts, the project `webkit-phone`): the two
-      # ways a key reaches the clipboard, and the key picked on one line. The only step that needs WebKit: it installs
-      # it, with what it needs of the system, and runs that one file. Its pictures are kept with the run. It is the
-      # job's last step: what WebKit needs of the system brings fonts with it, and the steps above are to run with
-      # the fonts they always had.
-      - name: fixed keys on the devices page in WebKit
-        env:
-          KE_E2E_WEBKIT: "1"
-        run: |
-          npx playwright install --with-deps webkit
-          npx playwright test e2e/web-434-webkit.spec.ts --project=webkit-phone
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: webkit-pictures
-          path: test-results/**/*.png
-          if-no-files-found: ignore
-          retention-days: 7
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -199,7 +181,7 @@ jobs:
           path: test-results
           retention-days: 7
 
-  # The other of the two: Today's first screen counted, the desktop's two columns measured, what a lookup found,
+  # The second: Today's first screen counted, the desktop's two columns measured, what a lookup found,
   # Today's handled line, and what moves. The browser is the same one, kept under the same key (see above).
   e2e-today:
     runs-on: ubuntu-latest
@@ -377,17 +359,85 @@ jobs:
           path: test-results
           retention-days: 7
 
-  # Speaks for the two jobs above under the name that is required. It runs whatever became of them (`always()`: a
+  # The third: the block that connects an assistant with a key, in WebKit (web#434). A job of its own since web#563;
+  # it was the last step of e2e-install. WebKit is installed here with what it needs of the system: 140 MB of
+  # packages from the runner's mirror, 2 to 6 s in five runs and 23 s in a sixth. Twice on 2026-12-23 the mirror
+  # took minutes over them (2 min 35 s at 905 kB/s; not done after 2 min 33 s), behind the six to seven minutes of
+  # that job's Chromium cases: the job was cancelled at its ten minutes with every Chromium case green, once a
+  # moment after the four WebKit cases had passed too (runs 51391894475 and 51392994934), and running it again ran
+  # the Chromium cases again. Here the wait has ten minutes of its own, and this job alone can be run again: about
+  # a minute.
+  # Of what the two jobs above keep between runs this job writes nothing: the package of the Chinese fonts is read
+  # under their key and never written (`actions/cache/restore`), and their folder of browsers is not touched (WebKit
+  # is fetched every time, as it always was). What npm has fetched is kept as in every job of this file
+  # (`cache: npm`): read, and written when the lock file has changed and this job is the first to end, the same
+  # packages whichever job writes them.
+  e2e-webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Chinese fonts, as the step had them when it was the last of e2e-install: see there.
+      - name: which Ubuntu this runner is
+        id: image
+        run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/cjk-fonts
+          key: fonts-noto-cjk-deb-${{ runner.os }}-${{ steps.image.outputs.os }}
+      - name: Chinese fonts
+        run: |
+          mkdir -p ~/cjk-fonts && cd ~/cjk-fonts
+          get() { rm -f ./*.deb; timeout 90 apt-get download fonts-noto-cjk; }
+          ls ./*.deb 2>/dev/null || get || { sudo timeout 90 apt-get update || true; get; }
+          sudo dpkg -i ./*.deb
+          fc-cache -f
+      # The block of e2e/web-434.spec.ts in WebKit on a phone 390 wide (e2e/web-434-webkit.spec.ts, the project
+      # `webkit-phone`): the two ways a key reaches the clipboard, and the key picked on one line. The only step that
+      # needs WebKit: it installs it, with what it needs of the system, and runs that one file. Its pictures are kept
+      # with the run.
+      - name: fixed keys on the devices page in WebKit
+        env:
+          KE_E2E_WEBKIT: "1"
+        run: |
+          npx playwright install --with-deps webkit
+          npx playwright test e2e/web-434-webkit.spec.ts --project=webkit-phone
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webkit-pictures
+          path: test-results/**/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      # What the cases left (traces of the red ones: playwright.config.ts) is kept when a case was red, and when the
+      # job was cut off at its limit: a job that is cut off is cancelled, not failed, and `failure()` alone is then
+      # false (in the two runs above the pictures were kept and this was passed over).
+      - if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-webkit-traces
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Speaks for the three jobs above under the name that is required. It runs whatever became of them (`always()`: a
   # job whose `needs` failed or was cancelled is otherwise skipped, and a skipped required check does not hold a
-  # merge), and is green only when both were green: one red, cancelled or skipped makes it red.
+  # merge), and is green only when all three were green: one red, cancelled (so too one cut off at its time limit)
+  # or skipped makes it red.
   install-e2e:
     if: always()
-    needs: [e2e-install, e2e-today]
+    needs: [e2e-install, e2e-today, e2e-webkit]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: both browser jobs were green
+      - name: every browser job was green
         run: |
-          echo "e2e-install: ${{ needs.e2e-install.result }}; e2e-today: ${{ needs.e2e-today.result }}"
+          echo "e2e-install: ${{ needs.e2e-install.result }}; e2e-today: ${{ needs.e2e-today.result }}; e2e-webkit: ${{ needs.e2e-webkit.result }}"
           test "${{ needs.e2e-install.result }}" = success
           test "${{ needs.e2e-today.result }}" = success
+          test "${{ needs.e2e-webkit.result }}" = success
