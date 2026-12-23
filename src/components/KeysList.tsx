@@ -52,7 +52,7 @@ const dayOf = (at: number) => {
   return `${parts.year}-${parts.month}-${parts.day}`;
 };
 /** A date as Today writes one: "12月14日", "14 Dec", with the year when it is not this year. */
-function dateSaid(at: number, now = Date.now()): string {
+export function dateSaid(at: number, now = Date.now()): string {
   const sameYear = dayOf(at).slice(0, 4) === dayOf(now).slice(0, 4);
   return safely(
     lang() === "zh"
@@ -317,8 +317,6 @@ interface Props {
   put: (list: KeyList) => void;
   /** Reads the list again, quietly. */
   poll: () => void;
-  /** A key was renamed or revoked here: the list of devices under this one shows it too. */
-  changed?: () => void;
   /** A copy is on its way: no second one is asked. */
   fetching: boolean;
   /** How many copies were made on this page: the open record is read again after one. */
@@ -329,7 +327,7 @@ interface Props {
   wrong: (text: string) => void;
 }
 
-export function KeysList({ keys, switches, put, poll, changed, fetching, copies, onCopy, onSwap, done, wrong }: Props) {
+export function KeysList({ keys, switches, put, poll, fetching, copies, onCopy, onSwap, done, wrong }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [revoking, setRevoking] = useState<Key | null>(null);
@@ -338,7 +336,6 @@ export function KeysList({ keys, switches, put, poll, changed, fetching, copies,
   const from = (k: Key) => (k.source === "shortcut" ? t("keys.from.shortcut") : k.source === "extension" ? t("keys.from.extension") : null);
   const revoked = async (k: Key) => {
     setRevoking(null);
-    changed?.();
     done(t("keys.revoked_said", { name: k.name }));
     // What is listed now is the core's to say: a revoked key stays only while a line of its record is left.
     const now = await api.keys().catch(() => null);
@@ -397,7 +394,6 @@ export function KeysList({ keys, switches, put, poll, changed, fetching, copies,
                       onClose={() => setRenaming(false)}
                       onSaved={(to) => {
                         setRenaming(false);
-                        changed?.();
                         put({
                           keys: keys.map((x) => (x.id === to.id ? to : x)),
                           switches,

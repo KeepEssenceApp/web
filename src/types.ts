@@ -309,6 +309,25 @@ export interface Assistant {
   connected_at?: string | null;
   last_seen_at?: string | null;
   runs_at?: string | null;
+  /** The `analyzer` key it stands for, when it stands for one; absent from a core before fixed keys. */
+  key_id?: string | null;
+  /** The name its own side gave when it connected. */
+  client_name?: string | null;
+  /** Whether it can still come: it holds access now, it can renew its access on its own, or it can do neither. */
+  status?: AssistantStatus;
+}
+export type AssistantStatus = "in_use" | "renewal_only" | "ended";
+/** One row of signed-in devices: those of one kind and one name together (contract §12, `listDeviceGroups`). */
+export interface DeviceGroup {
+  id: string;
+  name: string;
+  type: string;
+  created_at: string;
+  last_used_at: string | null;
+  this_device: boolean;
+  group_count: number;
+  stale: boolean;
+  expired: boolean;
 }
 /** One assistant's row of `GET /v1/usage`: what it used in the days asked for. */
 export interface AssistantUsage {

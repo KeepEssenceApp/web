@@ -382,25 +382,6 @@ test("the record could not be read: the row says so and reads it again at a pres
   await expect(lines(page, ids[4])).toHaveCount(6);
 });
 
-test("a key renamed or revoked in this list is so in the list of devices below at once, without the page being read again", async ({ page, request }) => {
-  const ids = await keys(request);
-  await open(page);
-  // A Save key made here has a row among the devices too, under the key's own id.
-  const below = page.locator(`[data-device="${ids[3]}"]`);
-  await expect(below).toContainText("只管收集的");
-  await head(page, ids[3]).click();
-  await row(page, ids[3]).getByTestId("key-rename-open").click();
-  await row(page, ids[3]).locator(".key-rename input").fill("阳台那台的");
-  await row(page, ids[3]).getByTestId("key-rename-save").click();
-  await expect(row(page, ids[3]).locator(".key-row-name > b")).toHaveText("阳台那台的");
-  await expect(below).toContainText("阳台那台的");
-  await expect(below).not.toContainText("只管收集的");
-  await row(page, ids[3]).getByTestId("key-revoke-open").click();
-  await page.getByTestId("key-revoke-do").click();
-  await expect(saidSentence(page)).toHaveText("已撤掉「阳台那台的」");
-  await expect(below).toHaveCount(0);
-});
-
 test("a row's key could not be had: \"Try again\" copies that row's key, not the one picked above; once that key is gone it copies nothing and the notice goes", async ({ page, request }) => {
   const ids = await keys(request);
   await open(page);

@@ -1,5 +1,5 @@
 {
-  "about": "The 21 places of PR #548 (the list of your keys, web#434) where the app is broken on purpose, each named in that pull request's text (\"改坏必红，21 处\"). The changes are the reviewer's, made again from those words on 5cfae30c8d0f3c7fbe6442fa25903bc0c95d3196; they fit the head that was merged, 8bc02274779f4f9f5e84859efd018f07e0c3f9e0, as well. Every one is expected red.",
+  "about": "The 21 places of PR #548 (the list of your keys, web#434) where the app is broken on purpose, each named in that pull request's text (\"改坏必红，21 处\"). The changes are the reviewer's, made again from those words on 5cfae30c8d0f3c7fbe6442fa25903bc0c95d3196; they fit the head that was merged, 8bc02274779f4f9f5e84859efd018f07e0c3f9e0, as well. Every one is expected red. L3 and L4 are not the two of that text any more: those took away the word a renamed or revoked key sent to the list of devices under it, and that list and the word went with the rows of signed-in devices. They are now the same kind of break in the list that stands there: a row renamed, a row revoked, and the rows not read again.",
   "samples": [
     {
       "id": "L1-revoked-not-last",
@@ -30,31 +30,31 @@
       ]
     },
     {
-      "id": "L3-rename-not-told-below",
-      "note": "改名不告诉下面的设备列表",
+      "id": "L3-row-rename-list-not-read-again",
+      "note": "设备行改名后不重读设备列表",
       "edits": [
         {
-          "file": "src/components/KeysList.tsx",
-          "find": "setRenaming(false);\n                        changed?.();",
-          "replace": "setRenaming(false);"
+          "file": "src/components/DeviceRows.tsx",
+          "find": "setOpen(now.id);\n                  list.poll();",
+          "replace": "setOpen(now.id);"
         }
       ],
       "specs": [
-        "e2e/web-434-list.spec.ts"
+        "e2e/web-434-rows.spec.ts"
       ]
     },
     {
-      "id": "L4-revoke-not-told-below",
-      "note": "撤掉不告诉下面的设备列表",
+      "id": "L4-row-revoke-list-not-read-again",
+      "note": "设备行撤掉后不重读设备列表",
       "edits": [
         {
-          "file": "src/components/KeysList.tsx",
-          "find": "setRevoking(null);\n    changed?.();",
-          "replace": "setRevoking(null);"
+          "file": "src/components/DeviceRows.tsx",
+          "find": "{ name: g.name }));\n        list.poll();",
+          "replace": "{ name: g.name }));"
         }
       ],
       "specs": [
-        "e2e/web-434-list.spec.ts"
+        "e2e/web-434-rows.spec.ts"
       ]
     },
     {
