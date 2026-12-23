@@ -23,7 +23,7 @@ const done = (text: string) => void notice({ text, whole: true });
 /** What went wrong stays until it is pressed away or something else is said. */
 const wrong = (text: string) => void notice({ text, bad: true, whole: true, tap: true }, null);
 /** A sentence that counts, said of one: English has words of its own for it ("this row", "the other one"). */
-const counted = (key: "rows.stale.title" | "rows.revoke_others" | "rows.revoked_others_said", n: number) => t(n === 1 ? `${key}_one` : key, { n });
+const counted = (key: "rows.stale.title" | "rows.revoke_others" | "rows.revoked_others_said" | "rows.revoke_others_failed" | "rows.stale.more" | "rows.stale.do" | "rows.stale.keep", n: number) => t(n === 1 ? `${key}_one` : key, { n });
 const staleDays = () => {
   const v = meta.get()?.limits?.device_stale_days;
   return typeof v === "number" ? v : 30;
@@ -100,7 +100,7 @@ function RevokeStale({ rows, onDone, onClose }: { rows: DeviceGroup[]; onDone: (
   };
   return (
     <Sheet title={counted("rows.stale.title", rows.length)} onClose={onClose} testid="stale-revoke" shaken={shaken}>
-      <p class="key-sheet-words">{t("rows.stale.lead", { n: signInsOf(rows), days: staleDays() })}</p>
+      <p class="key-sheet-words">{t(signInsOf(rows) === 1 ? "rows.stale.lead_one" : "rows.stale.lead", { n: signInsOf(rows), days: staleDays() })}</p>
       <ul class="row-which" data-testid="stale-which">
         {rows.map((g) => (
           <li key={g.id}>
@@ -110,18 +110,18 @@ function RevokeStale({ rows, onDone, onClose }: { rows: DeviceGroup[]; onDone: (
           </li>
         ))}
       </ul>
-      <p class="key-sheet-words">{t("rows.stale.more")}</p>
+      <p class="key-sheet-words">{counted("rows.stale.more", rows.length)}</p>
       {failed && (
-        <p class="key-sheet-words" role="alert" data-testid="stale-revoke-failed">
+        <p class="key-sheet-words bad" role="alert" data-testid="stale-revoke-failed">
           {t("rows.revoke_failed")}
         </p>
       )}
       <div class="key-acts ends">
         <button class="btn quiet" type="button" onClick={onClose}>
-          {t("rows.stale.keep")}
+          {counted("rows.stale.keep", rows.length)}
         </button>
         <button class="btn danger" type="button" disabled={busy} aria-busy={busy} data-testid="stale-revoke-do" onClick={revoke}>
-          {t("rows.stale.do")}
+          {counted("rows.stale.do", rows.length)}
         </button>
       </div>
     </Sheet>
@@ -147,8 +147,8 @@ export function SignedInDevices() {
       },
       () => {
         setRevoking(null);
-        // "This row" is said of a row that goes whole; of this device's, whose own sign-in stays, "these sign-ins".
-        wrong(t(g.this_device ? "rows.revoke_failed" : "rows.revoke_row_failed"));
+        // "This row" is said of a row that goes whole; of this device's, whose own sign-in stays, how many others.
+        wrong(g.this_device ? counted("rows.revoke_others_failed", othersOf(g)) : t("rows.revoke_row_failed"));
         // What the core has now: a row that went anyway is not left standing.
         list.poll();
       },
@@ -245,7 +245,7 @@ export function SignedInDevices() {
       <p class="key-list-lead">{t(groups && groups.length === 0 ? "rows.lead_none" : "rows.lead")}</p>
       {!groups ? (
         <Loading error={list.error} />
-      ) : (
+      ) : groups.length === 0 ? null : (
         <ul class="card key-rows">
           {fresh.map(row)}
           {stale.length > 0 && (
@@ -311,7 +311,7 @@ function RemoveEarlier({ row, onDone, onLeft, onClose }: { row: EarlierRow; onDo
     <Sheet title={t("earlier.remove.title", { name: row.name })} onClose={onClose} testid="earlier-remove" shaken={shaken}>
       <p class="key-sheet-words">{t("earlier.remove.lead")}</p>
       {failed && (
-        <p class="key-sheet-words" role="alert" data-testid="earlier-remove-failed">
+        <p class="key-sheet-words bad" role="alert" data-testid="earlier-remove-failed">
           {failed.removed > 0 ? t("earlier.remove.some_failed", { a: failed.removed, b: failed.left }) : t("earlier.remove.failed")}
         </p>
       )}

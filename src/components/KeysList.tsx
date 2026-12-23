@@ -80,16 +80,23 @@ const limit = (name: string, otherwise: number) => {
   return typeof v === "number" ? v : otherwise;
 };
 
+/** What was done, as it stands after the name of who did it; with no name before it, it begins the line (in English, with a capital). */
+const after = (who: string | undefined, words: string) => (who ? words : words.charAt(0).toUpperCase() + words.slice(1));
+
 /** What a line says was done. A merged line has how often and when last; a line of its own names its item under it. */
 function LineWords({ line }: { line: KeyLine }) {
   const who = line.client?.trim();
   if (line.type === "daily")
     return (
       <span class="key-line-what">
-        {who && <b>{who}</b>}{" "}
-        {t(line.action === "analyze" ? "keys.log.analyze" : "keys.log.read", {
-          n: line.count,
-        })}
+        {who && <b>{who}</b>}
+        {who && " "}
+        {after(
+          who,
+          t(line.action === "analyze" ? "keys.log.analyze" : "keys.log.read", {
+            n: line.count,
+          }),
+        )}
         {" · "}
         {t("keys.log.last", { time: timeSaid(Date.parse(line.last_at)) })}
       </span>
@@ -98,7 +105,9 @@ function LineWords({ line }: { line: KeyLine }) {
   if (line.action === "copy") return <span class="key-line-what">{t("keys.log.copy", { device: who ?? "" })}</span>;
   return (
     <span class="key-line-what">
-      {who && <b>{who}</b>} <span class={line.action === "delete" ? "key-line-del" : undefined}>{t(line.action === "save" ? "keys.log.save" : `keys.did.${line.action}`)}</span>
+      {who && <b>{who}</b>}
+      {who && " "}
+      <span class={line.action === "delete" ? "key-line-del" : undefined}>{after(who, t(`keys.log.${line.action}`))}</span>
       {line.title && (
         <>
           <br />
@@ -140,7 +149,7 @@ function ClearAll({ k, onDone, onClose }: { k: Key; onDone: () => void; onClose:
     <Sheet title={t("keys.clear.title")} onClose={onClose} testid="key-clear" shaken={shaken}>
       <p class="key-sheet-words">{t("keys.clear.lead", { name: k.name })}</p>
       {failed && (
-        <p class="key-sheet-words" role="alert" data-testid="key-clear-failed">
+        <p class="key-sheet-words bad" role="alert" data-testid="key-clear-failed">
           {failed}
         </p>
       )}
@@ -217,7 +226,7 @@ function RevokeKey({ k, put, onDone, onClose }: { k: Key; put: (list: KeyList) =
       </p>
       <p class="key-sheet-words">{t("keys.revoke.more")}</p>
       {failed && (
-        <p class="key-sheet-words" role="alert" data-testid="key-revoke-failed">
+        <p class="key-sheet-words bad" role="alert" data-testid="key-revoke-failed">
           {t("keys.revoke.failed")}
         </p>
       )}
@@ -260,7 +269,7 @@ function KeyLog({ k, copies, done, onChanged }: { k: Key; copies: number; done: 
     setError(null);
     readLines(k.id).then(
       (all) => mine === seq.current && setLines(all),
-      (err) => mine === seq.current && setError(errText(err)),
+      () => mine === seq.current && setError(t("keys.log.failed")),
     );
   };
   useEffect(read, [k.id, copies]);

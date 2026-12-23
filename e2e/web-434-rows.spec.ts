@@ -8,7 +8,7 @@
 // it stands, removed after a card asks; the connections of one assistant from this machine as one row; and what goes
 // wrong, said in the card that is open or in the app's one notice.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { credentialOf, FAKE, reset, saidSentence, signIn, state } from "./helpers";
+import { credentialOf, FAKE, reset, saidAsWrong, saidSentence, signIn, state } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's rows of devices");
 
@@ -173,7 +173,8 @@ test.describe("signed-in devices", () => {
     await mine(page).locator(".key-row-head").click();
     await failNext(request, "DELETE", "/v1/device-groups/");
     await page.getByTestId("row-revoke").click();
-    await expect(saidSentence(page)).toHaveText("没撤成，这些登录现在还有效。再点一次。");
+    // How many others, as the button says them (web#531).
+    await expect(saidSentence(page)).toHaveText("没撤成，另外那 7 次登录现在还有效。再点一次。");
     await expect(said(page)).toHaveClass(/\bbad\b/);
     expect((await state(request)).counts.devices).toBe(before);
     await page.getByTestId("row-revoke").click();
@@ -198,6 +199,9 @@ test.describe("signed-in devices", () => {
     await page.reload();
     await expect(rows(page).locator(".key-list-lead")).toHaveText("在这些浏览器里登录过你的账户。");
     await expect(rows(page).locator(".key-row")).toHaveCount(0);
+    // And no card is drawn for them: under the sentence there is no frame, not even its line (web#531).
+    await expect(rows(page).locator(".key-rows, .card")).toHaveCount(0);
+    await expect(rows(page).locator("> *")).toHaveCount(2);
     await expect(page.getByTestId("stale-head")).toHaveCount(0);
   });
 
@@ -323,6 +327,8 @@ test.describe("signed-in devices", () => {
     await failNext(request, "POST", "/v1/device-groups/stale/revoke");
     await page.getByTestId("stale-revoke-do").click();
     await expect(page.getByTestId("stale-revoke-failed")).toHaveText("没撤成，这些登录现在还有效。再点一次。");
+    // In red after a "!", as a notice says what went wrong (web#531).
+    await saidAsWrong(page, "stale-revoke-failed");
     await expect(page.getByTestId("stale-revoke")).toHaveAttribute("data-shaken", "1");
     await expect(said(page)).toHaveCount(0);
     await expect(rows(page).locator(".key-row[data-stale]")).toHaveCount(3);
@@ -344,7 +350,7 @@ test.describe("signed-in devices", () => {
     await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
     await open(page, request);
     await expect(rows(page).locator("h2")).toHaveText("Signed-in devices");
-    await expect(rows(page).locator(".key-list-lead")).toHaveText("Browsers where you've signed in to your account. Ones with the same name are shown as one row.");
+    await expect(rows(page).locator(".key-list-lead")).toHaveText("Browsers where you’ve signed in to your account. Ones with the same name are shown as one row.");
     await expect(mine(page).locator(".key-chip[data-here]")).toHaveText("This device");
     await expect(mine(page).locator(".key-row-last")).toHaveText("Last used: just now · 8 sign-ins");
     await expect(page.getByTestId("stale-head")).toContainText("Not used in a while (30+ days)");
@@ -353,7 +359,7 @@ test.describe("signed-in devices", () => {
     await mine(page).locator(".key-row-head").click();
     await expect(mine(page).locator(".key-facts span")).toHaveText([/^First signed in: \d+ \w+$/, "Sign-ins with the same name are shown as this row"]);
     await expect(mine(page).locator(".key-row-open button")).toHaveText(["Rename", "Sign out the other 7"]);
-    await expect(page.getByTestId("row-stays")).toHaveText("The one you're using now stays signed in.");
+    await expect(page.getByTestId("row-stays")).toHaveText("The one you’re using now stays signed in.");
     await row(page, "Safari · iPhone").locator(".key-row-head").click();
     await expect(row(page, "Safari · iPhone").locator(".key-row-open button")).toHaveText(["Rename", "Sign out this row"]);
     await page.getByTestId("stale-revoke-open").click();
@@ -363,14 +369,41 @@ test.describe("signed-in devices", () => {
     await expect(card.locator(".key-acts button")).toHaveText(["Keep them", "Sign out all"]);
     await failNext(request, "POST", "/v1/device-groups/stale/revoke");
     await page.getByTestId("stale-revoke-do").click();
-    await expect(page.getByTestId("stale-revoke-failed")).toHaveText("That didn't go through. These sign-ins still work. Try again.");
+    await expect(page.getByTestId("stale-revoke-failed")).toHaveText("That didn’t go through. These sign-ins still work. Try again.");
     await page.getByTestId("stale-revoke-do").click();
     await expect(saidSentence(page)).toHaveText("Signed out 48 unused sign-ins");
     await page.getByTestId("row-revoke").click();
-    await expect(saidSentence(page)).toHaveText('Signed out "Safari · iPhone"');
+    await expect(saidSentence(page)).toHaveText("Signed out “Safari · iPhone”");
     await mine(page).locator(".key-row-head").click();
+    await failNext(request, "DELETE", "/v1/device-groups/");
+    await page.getByTestId("row-revoke").click();
+    await expect(saidSentence(page)).toHaveText("That didn’t go through. The other 7 are still signed in. Try again.");
     await page.getByTestId("row-revoke").click();
     await expect(saidSentence(page)).toHaveText("Signed out the other 7");
+  });
+
+  test("in English, one row of several sign-ins: the row is \"it\", its sign-ins are counted", async ({ page, request }) => {
+    await reset(request, { account_lang: "en" });
+    await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
+    await open(page, request, { mine: 1, rows: [ROWS[0], ROWS[2]] });
+    await page.getByTestId("stale-revoke-open").click();
+    const card = page.getByTestId("stale-revoke");
+    await expect(card.locator("h2, h3").first()).toHaveText("Sign out this row?");
+    await expect(card.locator(".key-sheet-words")).toHaveText(["41 sign-ins in total, none used in over 30 days:", "It will need to sign in again. This device, your keys and your assistants are not affected."]);
+    await expect(card.locator(".key-acts button")).toHaveText(["Keep it", "Sign out"]);
+  });
+
+  test("one row not used for long, in Chinese: the card's words are those of several, which hold for one", async ({ page, request }) => {
+    await open(page, request, { mine: 1, rows: [ROWS[0], ROWS[4]] });
+    await page.getByTestId("stale-revoke-open").click();
+    const card = page.getByTestId("stale-revoke");
+    await expect(card.locator(".key-sheet-words")).toHaveText(["一共 1 次登录，都已经 30 天以上没用过：", "撤掉后，这些地方要重新登录才能用。你现在这台设备、你的钥匙和助手都不受影响。"]);
+    await expect(card.locator(".key-acts button")).toHaveText(["先留着", "都撤掉"]);
+    await card.getByRole("button", { name: "先留着" }).click();
+    await mine(page).locator(".key-row-head").click();
+    await failNext(request, "DELETE", "/v1/device-groups/");
+    await page.getByTestId("row-revoke").click();
+    await expect(saidSentence(page)).toHaveText("没撤成，另外那 1 次登录现在还有效。再点一次。");
   });
 
   test("in English, of one: this row, the other one; and a row that could not be signed out", async ({ page, request }) => {
@@ -380,10 +413,15 @@ test.describe("signed-in devices", () => {
     await page.getByTestId("stale-revoke-open").click();
     const card = page.getByTestId("stale-revoke");
     await expect(card.locator("h2, h3").first()).toHaveText("Sign out this row?");
-    await expect(card.locator(".key-sheet-words").first()).toHaveText("1 sign-in in total, none used in over 30 days:");
-    await card.getByRole("button", { name: "Keep them" }).click();
+    // One row, one sign-in: nothing in it is said of several (web#531).
+    await expect(card.locator(".key-sheet-words")).toHaveText(["1 sign-in, not used in over 30 days:", "It will need to sign in again. This device, your keys and your assistants are not affected."]);
+    await expect(card.locator(".key-acts button")).toHaveText(["Keep it", "Sign out"]);
+    await card.getByRole("button", { name: "Keep it" }).click();
     await mine(page).locator(".key-row-head").click();
     await expect(mine(page).locator(".key-row-open button")).toHaveText(["Rename", "Sign out the other one"]);
+    await failNext(request, "DELETE", "/v1/device-groups/");
+    await page.getByTestId("row-revoke").click();
+    await expect(saidSentence(page)).toHaveText("That didn’t go through. The other one is still signed in. Try again.");
     await page.getByTestId("row-revoke").click();
     await expect(saidSentence(page)).toHaveText("Signed out the other one");
     await row(page, "Safari · iPhone").locator(".key-row-head").click();
@@ -392,7 +430,7 @@ test.describe("signed-in devices", () => {
     await expect(saidSentence(page)).toHaveText("That didn’t go through. This row is still signed in. Press “Sign out this row” again.");
     await page.route("**/v1/device-groups", (route) => route.fulfill({ json: { groups: [] } }));
     await page.reload();
-    await expect(rows(page).locator(".key-list-lead")).toHaveText("Browsers where you've signed in to your account.");
+    await expect(rows(page).locator(".key-list-lead")).toHaveText("Browsers where you’ve signed in to your account.");
   });
 });
 
@@ -464,6 +502,7 @@ test.describe("assistants connected earlier", () => {
     await failNext(request, "DELETE", "/v1/assistants/");
     await page.getByTestId("earlier-remove-do").click();
     await expect(page.getByTestId("earlier-remove-failed")).toHaveText("没撤成，它现在还连得上。再点一次「撤掉」。");
+    await saidAsWrong(page, "earlier-remove-failed");
     await expect(page.getByTestId("earlier-remove")).toHaveAttribute("data-shaken", "1");
     await expect(said(page)).toHaveCount(0);
     await expect(old(page, "my-test-agent")).toHaveCount(1);
@@ -548,6 +587,7 @@ test.describe("assistants connected earlier", () => {
     await page.getByTestId("earlier-remove-do").click();
     await expect(page.getByTestId("earlier-remove")).toHaveAttribute("data-shaken", "2");
     await expect(page.getByTestId("earlier-remove-failed")).toHaveText("没撤成，它现在还连得上。再点一次「撤掉」。");
+    await saidAsWrong(page, "earlier-remove-failed");
     expect((await state(request)).counts.assistants).toBe(before - 1);
     refuse = false;
     await page.getByTestId("earlier-remove-do").click();
@@ -575,7 +615,7 @@ test.describe("assistants connected earlier", () => {
     await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
     await open(page, request, { old: [...OLD.slice(0, 5), ...LOCAL.slice(0, 2)] });
     await expect(earlier(page).locator("h2")).toHaveText("Assistants connected earlier");
-    await expect(earlier(page).locator(".key-list-lead")).toHaveText("These were connected the old way and still work. We won't remove them for you. For new assistants, the keys above are less trouble.");
+    await expect(earlier(page).locator(".key-list-lead")).toHaveText("These were connected the old way and still work. We won’t remove them for you. For new assistants, the keys above are less trouble.");
     await expect(earlier(page).locator(".key-row .key-chip")).toHaveText(["In use", "Not connected right now, but can reconnect on its own", "No longer connected"]);
     await expect(old(page, "Claude").locator(".key-row-last")).toHaveText("Last seen: 20 min ago");
     await expect(page.getByTestId("earlier-more")).toHaveText("3 more");
@@ -583,14 +623,14 @@ test.describe("assistants connected earlier", () => {
     await expect(old(page, "Claude Code").locator(".key-row-last")).toHaveText("Last seen: 20 min ago · 2 connections");
     await old(page, "my-test-agent").getByRole("button", { name: "Remove" }).click();
     const card = page.getByTestId("earlier-remove");
-    await expect(card.locator("h2, h3").first()).toHaveText('Remove "my-test-agent"?');
+    await expect(card.locator("h2, h3").first()).toHaveText("Remove “my-test-agent”?");
     await expect(card.locator(".key-sheet-words")).toHaveText(["It will stop working. To connect it again later, create a key for it."]);
     await expect(card.locator(".key-acts button")).toHaveText(["Keep it", "Remove"]);
     await failNext(request, "DELETE", "/v1/assistants/");
     await page.getByTestId("earlier-remove-do").click();
     await expect(page.getByTestId("earlier-remove-failed")).toHaveText("That didn’t go through. It can still connect. Press “Remove” again.");
     await page.getByTestId("earlier-remove-do").click();
-    await expect(saidSentence(page)).toHaveText('Removed "my-test-agent"');
+    await expect(saidSentence(page)).toHaveText("Removed “my-test-agent”");
   });
 
   test("in English: one that never came, and a row of several with some left", async ({ page, request }) => {

@@ -267,3 +267,21 @@ export async function allAnswered(page: Page) {
   await expect(page.locator('[data-testid="today-line"], [data-testid="today-no-digest"]')).toBeVisible();
   await page.waitForLoadState("networkidle");
 }
+
+/**
+ * How a sentence in a card says that what was asked did not go through (web#531): in the red of what went wrong,
+ * which is not the colour of the words that explain, after a "!", as a notice does.
+ */
+export async function saidAsWrong(page: Page, testid: string) {
+  const [colour, red, plain, mark] = await page.getByTestId(testid).evaluate((el) => {
+    const probe = document.body.appendChild(document.createElement("i"));
+    probe.style.color = "var(--ke-danger)";
+    const danger = getComputedStyle(probe).color;
+    probe.remove();
+    const explains = el.parentElement!.querySelector(".key-sheet-words:not(.bad), .key-kind-words > span");
+    return [getComputedStyle(el).color, danger, explains ? getComputedStyle(explains).color : "", getComputedStyle(el, "::before").content];
+  });
+  expect(colour).toBe(red);
+  expect(colour).not.toBe(plain);
+  expect(mark).toBe('"!"');
+}

@@ -201,7 +201,7 @@ function NewKey({ keys, switches, onMade, onClose }: { keys: Key[]; switches: Ke
         </label>
         {/* One sentence under the name: what went wrong, else that the name is in use already (told, not refused), else what a name is for. */}
         {failed ? (
-          <p class="key-hint" role="alert" data-testid="key-new-failed">{failed}</p>
+          <p class="key-hint bad" role="alert" data-testid="key-new-failed">{failed}</p>
         ) : nameTaken(keys, name) ? (
           <p class="key-hint same" data-testid="key-new-same">{t("keys.new.same_name")}</p>
         ) : (
@@ -237,14 +237,15 @@ function SwapKey({ old, onMade, onClose }: { old: Key; onMade: (made: Made) => v
     setBusy(true);
     makeKey("writer", nameForNew(old.name), true).then(onMade, (err) => {
       setBusy(false);
-      setFailed(errText(err));
+      // What the core itself refuses is the core's to say; anything else is that it did not go through.
+      setFailed(refusal(err) ?? t("keys.swap.failed"));
       setShaken((n) => n + 1);
     });
   };
   return (
     <Sheet title={t("keys.swap.title", { name: old.name })} onClose={onClose} testid="key-swap" shaken={shaken}>
       <p class="key-sheet-words">{t("keys.swap.lead")}</p>
-      {failed && <p class="key-sheet-words" role="alert" data-testid="key-swap-failed">{failed}</p>}
+      {failed && <p class="key-sheet-words bad" role="alert" data-testid="key-swap-failed">{failed}</p>}
       <div class="key-acts ends">
         <button class="btn quiet" type="button" onClick={onClose}>
           {t("keys.swap.not_now")}
@@ -445,7 +446,7 @@ export function KeysBlock() {
         {" · "}
         <span data-testid="key-last">{lastUseSaid(key)}</span>
       </p>
-      <h3 class="key-note-label" data-testid="key-note-label">{t("keys.note_label", { kind: kindWord(key.kind) })}</h3>
+      <h3 class="key-note-label" data-testid="key-note-label">{t(`keys.note_label.${key.kind}`)}</h3>
       <pre class="key-note" data-testid="key-note" tabIndex={0}>{note}</pre>
       {old && (
         <p class="key-old" data-testid="key-old">
