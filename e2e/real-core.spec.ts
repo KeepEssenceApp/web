@@ -1,10 +1,38 @@
 // Runs only against a real core (BASE_URL set): the paths the fake cannot prove, with the
 // real authorization server, real short codes and a note saved by a real assistant credential.
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import crypto from "node:crypto";
-import { FAKE, credentialOf, saidSentence, signIn, openInbox, pressCard } from "./helpers";
+import { EMAIL, FAKE, credentialOf, saidSentence, signIn as signInShared, openInbox, pressCard } from "./helpers";
 
 test.skip(FAKE, "needs a real core");
+
+// Each screen signs in to an account of its own, made here through the core's operator interface (ADMIN_SECRET,
+// ADMIN_URL as in helpers.ts): what one screen's cases leave in their account is not there for the other screen's.
+// The account is also new for every run (every worker), so a run finds none of what an earlier run left on the same
+// core. Its address is LOGIN_EMAIL's with the screen and the moment before the "@".
+// With LOGIN_CODE and no operator's secret no account can be made: the cases then sign in to the one account that
+// code is for, both screens to the same, as helpers.ts does.
+const OWN = !!process.env.ADMIN_SECRET && !process.env.LOGIN_CODE;
+const RUN = Date.now().toString(36);
+const emailOf = (screen: string) => EMAIL.replace("@", `-${screen}-${RUN}@`);
+async function signIn(page: Page, path = "/") {
+  if (!OWN) return signInShared(page, path);
+  const email = emailOf(test.info().project.name);
+  const headers = { Authorization: `Bearer ${process.env.ADMIN_SECRET}` };
+  const admin = (process.env.ADMIN_URL ?? "").replace(/\/$/, "");
+  // Inviting an address that is invited already changes nothing: the screen's later cases come back to its account.
+  expect((await page.request.post(`${admin}/admin/invites`, { headers, data: { email } })).ok(), "the operator's interface invites this screen's account").toBe(true);
+  await page.goto(path);
+  await page.locator('input[type="email"]').fill(email);
+  await page.locator('button[type="submit"]').click();
+  // As in helpers.ts: the page's own request makes a code; the operator's is fetched after it has answered.
+  await expect(page.locator('input[name="code"]')).toBeVisible();
+  const code = await page.request.post(`${admin}/admin/login-codes`, { headers, data: { email } });
+  expect(code.ok(), "the operator's interface mints a sign-in code for this screen's account").toBe(true);
+  await page.locator('input[name="code"]').fill((await code.json()).code);
+  await page.locator('button[type="submit"]').click();
+  await expect(page.locator('input[name="code"]')).toHaveCount(0);
+}
 
 const b64url = (b: Buffer) => b.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
@@ -122,17 +150,16 @@ test("real core: a client connects with a short code approved on the approve pag
   await expect.poll(async () => (await request.get("/v1/devices/me", { headers: { Authorization: `Bearer ${poll.grant.credential}` } })).status()).toBe(401);
 });
 
-test("real core: settings pages load and save; my calendar image is public once on", async ({ page }, testInfo) => {
+test("real core: settings pages load and save; my calendar image is public once on", async ({ page }) => {
   await signIn(page, "/assistants");
   await expect(page.locator("[data-assistant]").first()).toBeVisible();
   await expect(page.locator('select[data-role="analysis"]')).toBeVisible();
   await page.goto("/assistants/connect");
   await expect(page.getByTestId("connect-address")).toHaveText(/\/mcp$/);
   await page.goto("/assistants/rules");
-  // Both screens sign in to the one account, and a run may come to a core that an earlier run left its rule in: the
-  // same sentence a second time is nothing to save, and the button stays off. So the rule names its screen and its
-  // moment, and is new every time.
-  const rule = `讲数据库的保留 90 天。（${testInfo.project.name} ${Date.now()}）`;
+  // This screen's account is new in this run, so the sentence is not the one it holds already and there is
+  // something to save.
+  const rule = "讲数据库的保留 90 天。";
   await page.locator("textarea").fill(rule);
   await page.getByRole("button", { name: "保存" }).click();
   await expect(page.locator(".said")).toContainText("已保存。");
