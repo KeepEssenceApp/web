@@ -979,6 +979,7 @@ export const zh = {
   "keys.revoke.failed": "没撤成，这把钥匙现在还能用。再点一次「撤掉」。",
   "keys.revoke.unsure": "一直没等到回音，不确定「{name}」撤掉了没有。点「再看一次」，看它还在不在列表里。",
   "keys.revoke.look": "再看一次",
+  "keys.revoke.checking": "在看撤掉了没有…",
   "keys.revoke.close": "先关掉",
   "keys.revoked_said": "已撤掉「{name}」",
   "keys.mark.revoked": "已撤掉",

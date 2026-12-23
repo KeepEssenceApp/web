@@ -640,13 +640,14 @@ test("in English: not known whether the key was revoked", async ({ page, request
   await expect(page.getByTestId("key-revoke").locator(".key-acts .btn")).toHaveText(["Close", "Check again"]);
 });
 
-test("the core answers that there is no such key: that is what was asked for, so it is said to be revoked and its row is gone, with no error; a 404 that is not the core's is a failure like any other", async ({ page, request }) => {
+test("the core answers that there is no such key: that is what was asked for, so it is said to be revoked and its row is gone, with no error; a 404 that is not the core's is not taken for that", async ({ page, request }) => {
   const ids = await keys(request);
   await open(page);
   const mine = /\/v1\/keys\/[^/]+$/;
   await head(page, ids[0]).click();
   await row(page, ids[0]).getByTestId("key-revoke-open").click();
-  // Not the core's answer (a gateway's page): nothing is known from it, the key is said to work still.
+  // Not the core's answer (a gateway's page): nothing is known from it, so the list is read (web#571), and the list
+  // has the key as one that works.
   await page.route(mine, (route) => (route.request().method() === "DELETE" ? route.fulfill({ status: 404, contentType: "text/html", body: "<h1>Not Found</h1>" }) : route.fallback()));
   await page.getByTestId("key-revoke-do").click();
   await expect(page.getByTestId("key-revoke-failed")).toHaveText("没撤成，这把钥匙现在还能用。再点一次「撤掉」。");
@@ -674,4 +675,249 @@ test("the core answers that there is no such key: that is what was asked for, so
   await expect(said(page)).not.toHaveClass(/\bbad\b/);
   await expect(row(page, ids[0])).toHaveCount(0);
   await expect(list(page).locator(".key-row")).toHaveCount(4);
+});
+
+// web#571. While the list is read, after a request to revoke that got no answer, the button says so in words, and
+// the card can be closed all the while. The dots are the words' own: the button is not given a second "…".
+const CHECKING = "在看撤掉了没有…";
+const dots = (page: Page, testid: string) => page.getByTestId(testid).evaluate((el) => getComputedStyle(el, "::after").content);
+const keep = (page: Page) => page.getByTestId("key-revoke").locator(".key-acts .btn").first();
+// How often the list of keys was asked for from here on.
+async function listReads(page: Page) {
+  const seen = { n: 0 };
+  page.on("request", (r) => {
+    if (r.method() === "GET" && new URL(r.url()).pathname === "/v1/keys") seen.n++;
+  });
+  return seen;
+}
+
+test("for the first ten seconds the button says \"Revoke\" and waits; from then on, while the list is read, it says that it is being looked at; \"Keep it\" can be pressed all the while and only closes the card", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await askRevoke(page, ids[4]);
+  const seen = await holdRevoke(page, false);
+  await noList(page, "held");
+  const reads = await listReads(page);
+  await page.getByTestId("key-revoke-do").click();
+  await page.clock.fastForward(9_000);
+  // The first ten seconds: as it was.
+  await expect(page.getByTestId("key-revoke-do")).toHaveText("撤掉");
+  await expect(page.getByTestId("key-revoke-do")).toHaveAttribute("aria-busy", "true");
+  expect(await dots(page, "key-revoke-do")).toBe('"…"');
+  await expect(keep(page)).toHaveText("先留着");
+  await expect(keep(page)).toBeEnabled();
+  expect(reads.n).toBe(0);
+  // The request is taken back and the list is read.
+  await page.clock.fastForward(1_500);
+  await expect(page.getByTestId("key-revoke-do")).toHaveText(CHECKING);
+  await expect(page.getByTestId("key-revoke-do")).toHaveAttribute("aria-busy", "true");
+  await expect(page.getByTestId("key-revoke-do")).toBeDisabled();
+  expect(await dots(page, "key-revoke-do")).toBe("none");
+  await expect.poll(() => reads.n).toBe(1);
+  await expect(page.getByTestId("key-revoke-failed")).toHaveCount(0);
+  await expect(page.getByTestId("key-revoke-unsure")).toHaveCount(0);
+  await expect(keep(page)).toHaveText("先留着");
+  await expect(keep(page)).toBeEnabled();
+  // "Keep it" closes the card and nothing else: nothing is said, the row is as it was, nothing more is sent.
+  await keep(page).click();
+  await expect(page.getByTestId("key-revoke")).toHaveCount(0);
+  await expect(said(page)).toHaveCount(0);
+  await expect(row(page, ids[4])).toHaveAttribute("data-standing", "works");
+  expect(seen.n).toBe(1);
+  expect(reads.n).toBe(1);
+});
+
+test("\"Keep it\" can be pressed in the first ten seconds too, and only closes the card", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await askRevoke(page, ids[4]);
+  const seen = await holdRevoke(page, false);
+  await page.getByTestId("key-revoke-do").click();
+  await page.clock.fastForward(3_000);
+  await expect(page.getByTestId("key-revoke-do")).toHaveAttribute("aria-busy", "true");
+  await expect(keep(page)).toBeEnabled();
+  await keep(page).click();
+  await expect(page.getByTestId("key-revoke")).toHaveCount(0);
+  await expect(said(page)).toHaveCount(0);
+  await expect(row(page, ids[4])).toHaveAttribute("data-standing", "works");
+  expect(seen.n).toBe(1);
+});
+
+test("\"Check again\", once pressed, says that it is being looked at while the list is read, and is \"Check again\" once more when the list could not be read; \"Close\" can be pressed all the while", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await askRevoke(page, ids[4]);
+  const seen = await holdRevoke(page, false);
+  await noList(page);
+  await page.getByTestId("key-revoke-do").click();
+  await page.clock.fastForward(10_500);
+  await expect(page.getByTestId("key-revoke-unsure")).toHaveText(UNSURE);
+  await expect(page.getByTestId("key-revoke-look")).toHaveText("再看一次");
+  expect(await dots(page, "key-revoke-look")).toBe("none");
+  // The list never answers this time.
+  await page.unroute(/\/v1\/keys$/);
+  await noList(page, "held");
+  await page.getByTestId("key-revoke-look").click();
+  await expect(page.getByTestId("key-revoke-look")).toHaveText(CHECKING);
+  await expect(page.getByTestId("key-revoke-look")).toHaveAttribute("aria-busy", "true");
+  expect(await dots(page, "key-revoke-look")).toBe("none");
+  // What is not known is still said, and the card can be closed.
+  await expect(page.getByTestId("key-revoke-unsure")).toHaveText(UNSURE);
+  await expect(page.getByTestId("key-revoke-close")).toHaveText("先关掉");
+  await expect(page.getByTestId("key-revoke-close")).toBeEnabled();
+  await page.clock.fastForward(10_500);
+  await expect(page.getByTestId("key-revoke-look")).toHaveText("再看一次");
+  await expect(page.getByTestId("key-revoke-look")).toHaveAttribute("aria-busy", "false");
+  // Pressed again and closed while the list is read: the card goes, nothing is said.
+  await page.getByTestId("key-revoke-look").click();
+  await expect(page.getByTestId("key-revoke-look")).toHaveText(CHECKING);
+  await page.getByTestId("key-revoke-close").click();
+  await expect(page.getByTestId("key-revoke")).toHaveCount(0);
+  await expect(said(page)).toHaveCount(0);
+  await expect(row(page, ids[4])).toHaveAttribute("data-standing", "works");
+  expect(seen.n).toBe(1);
+});
+
+test("in English the button says \"Checking…\" while the list is read, from \"Revoke\" and from \"Check again\"", async ({ page, request }) => {
+  await reset(request, { account_lang: "en" });
+  const ids = await keys(request);
+  await open(page, "en");
+  await askRevoke(page, ids[4]);
+  await holdRevoke(page, false);
+  await noList(page, "held");
+  await page.getByTestId("key-revoke-do").click();
+  await page.clock.fastForward(9_000);
+  await expect(page.getByTestId("key-revoke-do")).toHaveText("Revoke");
+  await page.clock.fastForward(1_500);
+  await expect(page.getByTestId("key-revoke-do")).toHaveText("Checking…");
+  expect(await dots(page, "key-revoke-do")).toBe("none");
+  await expect(keep(page)).toHaveText("Keep it");
+  await expect(keep(page)).toBeEnabled();
+  await page.clock.fastForward(10_500);
+  await expect(page.getByTestId("key-revoke-look")).toHaveText("Check again");
+  await page.getByTestId("key-revoke-look").click();
+  await expect(page.getByTestId("key-revoke-look")).toHaveText("Checking…");
+  await expect(page.getByTestId("key-revoke-close")).toBeEnabled();
+});
+
+// web#571: a 404 that is not the core's (a gateway's page) says nothing of what the core did with the request. It
+// goes the way of a request with no answer: the list is read once, at once, and the key is spoken of by the list.
+// `reaches`: the core gets the request and revokes the key; the page is given the gateway's page all the same.
+async function gateway404(page: Page, reaches: boolean) {
+  const seen = { n: 0 };
+  await page.route(/\/v1\/keys\/[^/]+$/, async (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    seen.n++;
+    if (reaches) expect((await route.fetch()).status()).toBe(204);
+    await route.fulfill({ status: 404, contentType: "text/html", body: "<html><body><h1>404 Not Found</h1></body></html>" });
+  });
+  return seen;
+}
+
+test("a gateway's 404 and the list no longer has the key as one that works: it was revoked, which is said as always", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await head(page, ids[4]).click();
+  await row(page, ids[4]).getByTestId("key-revoke-open").click();
+  const seen = await gateway404(page, true);
+  const reads = await listReads(page);
+  await page.getByTestId("key-revoke-do").click();
+  await expect(page.getByTestId("key-revoke")).toHaveCount(0);
+  await expect(saidSentence(page)).toHaveText("已撤掉「书房电脑上的助手」");
+  await expect(said(page)).not.toHaveClass(/\bbad\b/);
+  await expect(row(page, ids[4])).toHaveAttribute("data-standing", "revoked");
+  await expect(pick(page).locator("option")).toHaveCount(4);
+  expect(seen.n).toBe(1);
+  // The list was read once, and what it said is what is drawn: it is not read a second time.
+  expect(reads.n).toBe(1);
+  expect((await state(request)).keys_revoked).toBe(1);
+});
+
+test("a gateway's 404 and the list still has the key: it was not revoked, said in the card as when revoking fails, after the list was read; nothing is sent again by itself", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await head(page, ids[4]).click();
+  await row(page, ids[4]).getByTestId("key-revoke-open").click();
+  const seen = await gateway404(page, false);
+  const reads = await listReads(page);
+  await page.getByTestId("key-revoke-do").click();
+  await expect(page.getByTestId("key-revoke-failed")).toHaveText("没撤成，这把钥匙现在还能用。再点一次「撤掉」。");
+  await expect(page.getByTestId("key-revoke")).toHaveAttribute("data-shaken", "1");
+  await expect(page.getByTestId("key-revoke-unsure")).toHaveCount(0);
+  await expect(page.getByTestId("key-revoke").locator(".key-acts .btn")).toHaveText(["先留着", "撤掉"]);
+  await expect(page.getByTestId("key-revoke-do")).toBeEnabled();
+  await expect(said(page)).toHaveCount(0);
+  await expect(row(page, ids[4])).toHaveAttribute("data-standing", "works");
+  // It is the list that said so.
+  expect(reads.n).toBe(1);
+  expect(seen.n).toBe(1);
+  expect((await state(request)).keys_revoked).toBe(0);
+});
+
+test("a gateway's 404 and the list cannot be read either: it is not known, said with \"Check again\" and \"Close\", not as revoked and not as not revoked; while the list is awaited the button says that it is being looked at", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await askRevoke(page, ids[4]);
+  const seen = await gateway404(page, true);
+  await noList(page, "held");
+  await page.getByTestId("key-revoke-do").click();
+  // At once, not after ten seconds: the gateway did answer.
+  await expect(page.getByTestId("key-revoke-do")).toHaveText(CHECKING);
+  await expect(keep(page)).toBeEnabled();
+  await expect(page.getByTestId("key-revoke-failed")).toHaveCount(0);
+  await page.clock.fastForward(10_500);
+  const card = page.getByTestId("key-revoke");
+  await expect(page.getByTestId("key-revoke-unsure")).toHaveText(UNSURE);
+  await expect(page.getByTestId("key-revoke-failed")).toHaveCount(0);
+  await expect(said(page)).toHaveCount(0);
+  await expect(card).not.toHaveAttribute("data-shaken", "1");
+  await expect(card.locator(".key-acts .btn")).toHaveText(["先关掉", "再看一次"]);
+  await expect(row(page, ids[4])).toHaveAttribute("data-standing", "works");
+  // The list can be read again: by it the key was revoked.
+  await page.unroute(/\/v1\/keys$/);
+  await page.getByTestId("key-revoke-look").click();
+  await expect(card).toHaveCount(0);
+  await expect(saidSentence(page)).toHaveText("已撤掉「书房电脑上的助手」");
+  expect(seen.n).toBe(1);
+});
+
+test("another answer that is not the core's (a gateway's 502) is as it was: the key is said not to be revoked, and the list is not read", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await head(page, ids[4]).click();
+  await row(page, ids[4]).getByTestId("key-revoke-open").click();
+  await page.route(/\/v1\/keys\/[^/]+$/, (route) => (route.request().method() === "DELETE" ? route.fulfill({ status: 502, contentType: "text/html", body: "<h1>Bad Gateway</h1>" }) : route.fallback()));
+  const reads = await listReads(page);
+  await page.getByTestId("key-revoke-do").click();
+  await expect(page.getByTestId("key-revoke-failed")).toHaveText("没撤成，这把钥匙现在还能用。再点一次「撤掉」。");
+  expect(reads.n).toBe(0);
+});
+
+test("the core's own 404 is taken at its word, as before: the key is said to be revoked without the list being asked first, even when the list cannot be read", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  const mine = /\/v1\/keys\/[^/]+$/;
+  await head(page, ids[0]).click();
+  await row(page, ids[0]).getByTestId("key-revoke-open").click();
+  // The core gets the request and revokes the key; its answer is lost on the way.
+  await page.route(mine, async (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    expect((await route.fetch()).status()).toBe(204);
+    await route.abort();
+  });
+  await page.getByTestId("key-revoke-do").click();
+  await expect(page.getByTestId("key-revoke-failed")).toHaveText("没撤成，这把钥匙现在还能用。再点一次「撤掉」。");
+  // Pressed again, with the list out of reach: the core's own answer is 404, and that is enough.
+  await page.unroute(mine);
+  await noList(page);
+  const reads = await listReads(page);
+  const answered = page.waitForResponse((r) => r.request().method() === "DELETE" && mine.test(new URL(r.url()).pathname));
+  await page.getByTestId("key-revoke-do").click();
+  expect((await answered).status()).toBe(404);
+  await expect(page.getByTestId("key-revoke")).toHaveCount(0);
+  await expect(saidSentence(page)).toHaveText("已撤掉「Chrome 里的扩展」");
+  await expect(said(page)).not.toHaveClass(/\bbad\b/);
+  await expect(page.getByTestId("key-revoke-unsure")).toHaveCount(0);
+  // The page reads its list once after a key is revoked, as it always did; the card did not wait for it.
+  await expect.poll(() => reads.n).toBe(1);
 });

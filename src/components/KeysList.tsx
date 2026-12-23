@@ -177,22 +177,28 @@ export const REVOKE_WITHIN_MS = 10_000;
  * that works: `onDone`, with that list) or was not (said in the card, as when revoking fails). Only when the list
  * cannot be read either is it said that it is not known, with a button that reads the list again, which never sends
  * the request to revoke a second time, and one that closes the card. The core's own answer that there is no such key
- * is what was asked for: the key was revoked (a request that came late, or another device).
+ * is what was asked for: the key was revoked (a request that came late, or another device). A 404 that is not the
+ * core's says nothing of the key and goes the way of a request with no answer. While the list is read the button
+ * says that it is being looked at; the card can be closed all the while.
  */
 function RevokeKey({ k, put, onDone, onClose }: { k: Key; put: (list: KeyList) => void; onDone: (list?: KeyList) => void; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [unsure, setUnsure] = useState(false);
+  // The request to revoke is no longer waited for and the list is being read: the button says so in words.
+  const [looking, setLooking] = useState(false);
   const [shaken, setShaken] = useState(0);
   const ask = revokeAskOf(k);
   const notDone = () => {
     setBusy(false);
+    setLooking(false);
     setUnsure(false);
     setFailed(true);
     setShaken((n) => n + 1);
   };
   const look = () => {
     setBusy(true);
+    setLooking(true);
     api.keys(REVOKE_WITHIN_MS).then(
       (now) => {
         if (stillListed(now.keys, k.id)) {
@@ -202,6 +208,7 @@ function RevokeKey({ k, put, onDone, onClose }: { k: Key; put: (list: KeyList) =
       },
       () => {
         setBusy(false);
+        setLooking(false);
         setFailed(false);
         setUnsure(true);
       },
@@ -214,7 +221,9 @@ function RevokeKey({ k, put, onDone, onClose }: { k: Key; put: (list: KeyList) =
       () => onDone(),
       (err) => {
         if (err instanceof ApiError && err.status === 404 && err.stated) onDone();
-        else if (err instanceof ApiError && err.late) look();
+        // No answer in time, or a 404 that is not the core's (a gateway's page): neither says what the core did
+        // with the request, so the list is read.
+        else if (err instanceof ApiError && (err.late || err.status === 404)) look();
         else notDone();
       },
     );
@@ -240,8 +249,8 @@ function RevokeKey({ k, put, onDone, onClose }: { k: Key; put: (list: KeyList) =
           <button class="btn quiet" type="button" data-testid="key-revoke-close" onClick={onClose}>
             {t("keys.revoke.close")}
           </button>
-          <button class="btn" type="button" disabled={busy} aria-busy={busy} data-testid="key-revoke-look" onClick={() => !busy && look()}>
-            {t("keys.revoke.look")}
+          <button class={`btn${looking ? " waits-in-words" : ""}`} type="button" disabled={busy} aria-busy={busy} data-testid="key-revoke-look" onClick={() => !busy && look()}>
+            {t(looking ? "keys.revoke.checking" : "keys.revoke.look")}
           </button>
         </div>
       ) : (
@@ -249,8 +258,8 @@ function RevokeKey({ k, put, onDone, onClose }: { k: Key; put: (list: KeyList) =
           <button class="btn quiet" type="button" onClick={onClose}>
             {t("keys.revoke.keep")}
           </button>
-          <button class="btn danger" type="button" disabled={busy} aria-busy={busy} data-testid="key-revoke-do" onClick={revoke}>
-            {t("keys.revoke")}
+          <button class={`btn danger${looking ? " waits-in-words" : ""}`} type="button" disabled={busy} aria-busy={busy} data-testid="key-revoke-do" onClick={revoke}>
+            {t(looking ? "keys.revoke.checking" : "keys.revoke")}
           </button>
         </div>
       )}
