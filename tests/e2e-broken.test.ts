@@ -1,0 +1,386 @@
+// web#550: the app broken on purpose, one place at a time, on machines of GitHub's (.github/workflows/e2e-broken.yml).
+// What is held here is the tool of that workflow, dev/e2e-broken.mjs, without a browser: how a list is read and laid
+// on a checkout, how one change is made, what a run of Playwright is taken to have said, and the table, which is
+// made from what the samples' jobs hand over and so takes nothing of it as it came. And of the workflow file itself,
+// what its ticket asks of it: started by hand only, one job that may write, no secret.
+// The cases themselves run only in that workflow: this file is run by the `check` job of ci.yml (`npm test`).
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { MOST, STOP_AT, apply, cell, changeOf, clock, commandOf, faultsAgainst, jobName, outcomeOf, readJobs, readList, readResult, run, table } from "../dev/e2e-broken.mjs";
+import { read } from "./helpers";
+
+const tmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "ke-e2e-broken-"));
+afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+/** A checkout, made up: two files of an app and a case file. */
+function checkout(name: string) {
+  const app = path.join(tmp, name);
+  fs.mkdirSync(path.join(app, "src"), { recursive: true });
+  fs.mkdirSync(path.join(app, "e2e"), { recursive: true });
+  fs.writeFileSync(path.join(app, "src/a.ts"), "const one = 1;\nconst two = 2;\nexport const sum = one + two;\n");
+  fs.writeFileSync(path.join(app, "src/b.ts"), "export const twice = [1, 1];\n");
+  fs.writeFileSync(path.join(app, "e2e/a.spec.ts"), "// cases\n");
+  return app;
+}
+const sample = (more: object = {}) => ({ id: "S1", edits: [{ file: "src/a.ts", find: "one + two", replace: "one - two" }], specs: ["e2e/a.spec.ts"], ...more });
+const listOf = (...samples: object[]) => readList(JSON.stringify({ samples }));
+const faultsOf = (...samples: unknown[]) => {
+  try {
+    readList(JSON.stringify({ samples }));
+  } catch (e) {
+    return (e as Error).message.split("\n");
+  }
+  return [];
+};
+
+describe("a list, read", () => {
+  it("is taken as it is used: red is expected when nothing else is said", () => {
+    const { samples } = listOf(sample(), sample({ id: "S2", note: "what is broken", grep: "only this", expect: "green" }));
+    expect(samples).toEqual([
+      { id: "S1", note: "", edits: [{ file: "src/a.ts", find: "one + two", replace: "one - two" }], specs: ["e2e/a.spec.ts"], expect: "red" },
+      { id: "S2", note: "what is broken", edits: [{ file: "src/a.ts", find: "one + two", replace: "one - two" }], specs: ["e2e/a.spec.ts"], grep: "only this", expect: "green" },
+    ]);
+  });
+
+  it("may say beside its samples what it is", () => {
+    expect(readList(JSON.stringify({ about: "the places of some pull request", samples: [sample()] })).samples).toHaveLength(1);
+  });
+
+  it("says every fault at once, each with its sample", () => {
+    const faults = faultsOf(sample(), sample(), sample({ id: "-x" }), sample({ id: "S4", spec: "e2e/a.spec.ts" }), sample({ id: "S5", expect: "amber" }), "S6");
+    expect(faults).toEqual([
+      "sample 2 (S1): its id is another sample's too",
+      expect.stringMatching(/^sample 3 \(-x\): "id" is to be /),
+      expect.stringMatching(/^sample 4 \(S4\): "spec" is not a word of the list /),
+      'sample 5 (S5): "expect" is "red" or "green"',
+      "sample 6: is not { … }",
+    ]);
+  });
+
+  it.each([
+    [".github/workflows/ci.yml", "a folder that starts with a dot"],
+    ["../other/src/a.ts", "above the checkout"],
+    ["src/../../a.ts", "above the checkout, further in"],
+    ["/etc/hosts", "from the top of the disk"],
+    ["node_modules/x/index.js", "a package"],
+    ["src/a b.ts", "a space"],
+    ["", "nothing"],
+  ])("does not take %j as a file to change (%s)", (file) => {
+    expect(faultsOf(sample({ edits: [{ file, find: "a", replace: "b" }] }))).toEqual(['sample 1 (S1): edit 1: "file" is to be a file of the app, from the top of the repository']);
+  });
+
+  it.each([["src/a.ts"], ["e2e/a.test.ts"], ["e2e/deep/a.spec.ts"], ["e2e/a.spec.ts --project=desktop"], ["-x"], [7]])("does not take %j as a case file", (spec) => {
+    expect(faultsOf(sample({ specs: [spec] }))).toEqual([`sample 1 (S1): "specs": ${JSON.stringify(spec)} is not e2e/<name>.spec.ts`]);
+  });
+
+  it("wants a change that changes something, and cases to run", () => {
+    expect(faultsOf(sample({ edits: [{ file: "src/a.ts", find: "one", replace: "one" }] }))).toEqual(['sample 1 (S1): edit 1: "replace" is the same as "find": nothing would be broken']);
+    expect(faultsOf(sample({ edits: [{ file: "src/a.ts", find: "", replace: "x" }] }))).toEqual(['sample 1 (S1): edit 1: "find" is to be the text that is there now']);
+    expect(faultsOf(sample({ edits: [{ file: "src/a.ts", find: "one", replace: "x", line: 3 }] }))).toEqual(['sample 1 (S1): edit 1: "line" is not a word of an edit (file, find, replace)']);
+    expect(faultsOf(sample({ edits: [] }))).toEqual(['sample 1 (S1): "edits" is to be [ { "file", "find", "replace" } ], one at least']);
+    expect(faultsOf(sample({ specs: [] }))).toEqual(['sample 1 (S1): "specs" is to be [ "e2e/….spec.ts" ], one at least']);
+    expect(faultsOf(sample({ grep: "" }))).toEqual(['sample 1 (S1): "grep" is to be text']);
+  });
+
+  it("is a list: not empty, not past what one run takes, and JSON", () => {
+    expect(faultsOf()).toEqual(["the list has no sample"]);
+    expect(faultsOf(...Array.from({ length: MOST + 1 }, (_, i) => sample({ id: `S${i}` })))).toEqual([`the list has ${MOST + 1} samples: one run takes ${MOST} at most`]);
+    expect(() => readList("[]")).toThrow('the list has no "samples": [ … ]');
+    expect(() => readList("{ samples: ")).toThrow(/^the list is not JSON: /);
+  });
+});
+
+describe("a list, laid on a checkout", () => {
+  it("fits when every text is in its file once and every case file is there", () => {
+    expect(faultsAgainst(listOf(sample(), sample({ id: "S2", edits: [{ file: "src/b.ts", find: "[1, 1]", replace: "[1]" }] })), checkout("fits"))).toEqual([]);
+  });
+
+  it("says a text that is there twice, one that is not there, and a file that is not there", () => {
+    const list = listOf(
+      sample({ id: "twice", edits: [{ file: "src/b.ts", find: "1", replace: "2" }] }),
+      sample({ id: "gone", edits: [{ file: "src/a.ts", find: "three", replace: "3" }] }),
+      sample({ id: "no-file", edits: [{ file: "src/c.ts", find: "a", replace: "b" }], specs: ["e2e/b.spec.ts"] }),
+    );
+    expect(faultsAgainst(list, checkout("faults"))).toEqual([
+      "twice, edit 1: the text to find is in src/b.ts 2 times, not once",
+      "gone, edit 1: the text to find is in src/a.ts 0 times, not once",
+      "no-file, edit 1: src/c.ts is not a file of this commit",
+      "no-file: e2e/b.spec.ts is not a file of this commit",
+    ]);
+  });
+
+  it("does not follow a file of the checkout that leads out of it", () => {
+    const app = checkout("leads-out");
+    fs.writeFileSync(path.join(tmp, "outside.ts"), "const out = 1;\n");
+    fs.symlinkSync(path.join(tmp, "outside.ts"), path.join(app, "src/out.ts"));
+    const s = listOf(sample({ edits: [{ file: "src/out.ts", find: "out = 1", replace: "out = 2" }] })).samples[0];
+    expect(changeOf(s, app).faults).toEqual(["S1, edit 1: src/out.ts is not a file of this commit"]);
+    expect(() => apply(s, app)).toThrow("src/out.ts is not a file of this commit");
+    expect(fs.readFileSync(path.join(tmp, "outside.ts"), "utf8")).toBe("const out = 1;\n");
+  });
+});
+
+describe("one change, made", () => {
+  it("changes that text and nothing else", () => {
+    const app = checkout("made");
+    expect(apply(listOf(sample()).samples[0], app)).toEqual(["src/a.ts"]);
+    expect(fs.readFileSync(path.join(app, "src/a.ts"), "utf8")).toBe("const one = 1;\nconst two = 2;\nexport const sum = one - two;\n");
+    expect(fs.readFileSync(path.join(app, "src/b.ts"), "utf8")).toBe("export const twice = [1, 1];\n");
+  });
+
+  it("takes the new text as it is written, with what a pattern would read as a sign", () => {
+    const app = checkout("signs");
+    apply(listOf(sample({ edits: [{ file: "src/a.ts", find: "one + two", replace: "`$&` + $1 + $$" }] })).samples[0], app);
+    expect(fs.readFileSync(path.join(app, "src/a.ts"), "utf8")).toContain("export const sum = `$&` + $1 + $$;\n");
+  });
+
+  it("makes a sample's edits one after another, the second on what the first left", () => {
+    const app = checkout("two-edits");
+    const edits = [
+      { file: "src/a.ts", find: "const two = 2;\n", replace: "" },
+      { file: "src/b.ts", find: "[1, 1]", replace: "[]" },
+      { file: "src/a.ts", find: "one + two", replace: "one" },
+    ];
+    expect(apply(listOf(sample({ edits })).samples[0], app)).toEqual(["src/a.ts", "src/b.ts"]);
+    expect(fs.readFileSync(path.join(app, "src/a.ts"), "utf8")).toBe("const one = 1;\nexport const sum = one;\n");
+    expect(fs.readFileSync(path.join(app, "src/b.ts"), "utf8")).toBe("export const twice = [];\n");
+  });
+
+  it("writes nothing when one of its edits does not fit", () => {
+    const app = checkout("half");
+    const edits = [
+      { file: "src/b.ts", find: "[1, 1]", replace: "[]" },
+      { file: "src/a.ts", find: "three", replace: "3" },
+    ];
+    expect(() => apply(listOf(sample({ edits })).samples[0], app)).toThrow("S1, edit 2: the text to find is in src/a.ts 0 times, not once");
+    expect(fs.readFileSync(path.join(app, "src/b.ts"), "utf8")).toBe("export const twice = [1, 1];\n");
+  });
+});
+
+describe("what a run of the cases said", () => {
+  it("is red with one red case, green with none, and neither when no case ran", () => {
+    expect(outcomeOf({ stats: { expected: 30, unexpected: 2, flaky: 0, skipped: 4 } })).toEqual({ ran: 32, red: 2, skipped: 4, outcome: "red" });
+    expect(outcomeOf({ stats: { expected: 32, unexpected: 0, flaky: 0, skipped: 4 } })).toEqual({ ran: 32, red: 0, skipped: 4, outcome: "green" });
+    expect(outcomeOf({ stats: { expected: 0, unexpected: 0, flaky: 0, skipped: 36 } })).toEqual({ ran: 0, red: 0, skipped: 36, outcome: "none" });
+    expect(outcomeOf({ stats: { expected: 31, unexpected: 0, flaky: 1, skipped: 0 } }).outcome).toBe("red");
+  });
+
+  it("is that no case ran when there is no report, or one that is not a report", () => {
+    for (const none of [null, undefined, {}, { stats: null }, { stats: { expected: "32", unexpected: -1 } }, "32 passed"]) expect(outcomeOf(none)).toEqual({ ran: 0, red: 0, skipped: 0, outcome: "none" });
+  });
+
+  it("runs a sample's files in both projects, one worker, no retry, and stops at the tenth red case", () => {
+    expect(STOP_AT).toBe(10);
+    expect(commandOf(listOf(sample({ specs: ["e2e/a.spec.ts", "e2e/b.spec.ts"] })).samples[0])).toEqual(["playwright", "test", "e2e/a.spec.ts", "e2e/b.spec.ts", "--workers=1", "--retries=0", "--max-failures=10", "--reporter=list,json"]);
+    expect(commandOf(listOf(sample({ grep: "the row -x" })).samples[0])).toEqual(["playwright", "test", "e2e/a.spec.ts", "-g", "the row -x", "--workers=1", "--retries=0", "--max-failures=10", "--reporter=list,json"]);
+  });
+
+  it("writes when the cases began and ended and what they came to, from Playwright's own report", () => {
+    const app = checkout("run");
+    const file = path.join(tmp, "result", "S1.json");
+    const asked: { args: string[]; cwd: string }[] = [];
+    const result = run(listOf(sample()).samples[0], app, file, (args, options) => {
+      asked.push({ args, cwd: options.cwd });
+      fs.writeFileSync(String(options.env.PLAYWRIGHT_JSON_OUTPUT_NAME), JSON.stringify({ stats: { expected: 34, unexpected: 2, flaky: 0, skipped: 0 } }));
+      return { status: 1 };
+    });
+    expect(asked).toEqual([{ args: commandOf(listOf(sample()).samples[0]), cwd: app }]);
+    expect(result).toMatchObject({ id: "S1", code: 1, ran: 36, red: 2, skipped: 0, outcome: "red" });
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual(result);
+    expect(readResult(fs.readFileSync(file, "utf8"), "S1")).toMatchObject({ ran: 36, red: 2, outcome: "red" });
+    expect(Date.parse(result.ended)).toBeGreaterThanOrEqual(Date.parse(result.began));
+  });
+
+  it("writes that no case ran when Playwright left no report (the app did not build)", () => {
+    const file = path.join(tmp, "result", "S2.json");
+    const result = run(listOf(sample({ id: "S2" })).samples[0], checkout("no-report"), file, () => ({ status: null }));
+    expect(result).toMatchObject({ id: "S2", code: -1, ran: 0, red: 0, outcome: "none" });
+    expect(readResult(fs.readFileSync(file, "utf8"), "S2")?.outcome).toBe("none");
+  });
+});
+
+describe("what a sample's job hands over, read as data", () => {
+  const good = { id: "S1", began: "2026-12-20T13:00:05.120Z", ended: "2026-12-20T13:01:10.000Z", code: 1, ran: 36, red: 2, skipped: 0, outcome: "red" };
+
+  it("is a count, a count and two times", () => {
+    expect(readResult(JSON.stringify(good), "S1")).toEqual({ began: new Date(good.began), ended: new Date(good.ended), ran: 36, red: 2, outcome: "red" });
+  });
+
+  it("is red or green by its counts, whatever word the file has", () => {
+    expect(readResult(JSON.stringify({ ...good, outcome: "green" }), "S1")?.outcome).toBe("red");
+    expect(readResult(JSON.stringify({ ...good, red: 0, outcome: "red | <b>green</b>" }), "S1")?.outcome).toBe("green");
+    expect(readResult(JSON.stringify({ ...good, ran: 0, red: 0, outcome: "green" }), "S1")?.outcome).toBe("none");
+  });
+
+  it.each([
+    ["another sample's", { id: "S2" }],
+    ["a time that is words", { began: "2026-12-20T13:00:05Z | [x](https://example.com)" }],
+    ["a time with no day", { ended: "13:01:10" }],
+    ["more red than ran", { red: 37 }],
+    ["a count that is words", { ran: "36" }],
+    ["a count below nothing", { red: -1 }],
+    ["a count of half a case", { ran: 36.5 }],
+    ["a count past any run", { ran: 1e9 }],
+  ])("is nothing when it has %s", (_, change) => {
+    expect(readResult(JSON.stringify({ ...good, ...change }), "S1")).toBeNull();
+  });
+
+  it("is nothing when it is not JSON, or not what a job writes", () => {
+    for (const text of ["", "red", "[]", "null", '"S1"', "{"]) expect(readResult(text, "S1")).toBeNull();
+  });
+});
+
+describe("GitHub's record of the jobs of a run", () => {
+  const job = (name: string, more: object = {}) => ({ name, created_at: "2026-12-20T13:00:00Z", started_at: "2026-12-20T13:00:07Z", completed_at: "2026-12-20T13:02:30Z", conclusion: "success", runner_group_name: "GitHub Actions", ...more });
+
+  it("is read from one page after another, as `gh api --paginate` writes them", () => {
+    const pages = `${JSON.stringify({ total_count: 3, jobs: [job("which samples"), job("broken: S1")] })}${JSON.stringify({ total_count: 3, jobs: [job('broken: a "}{" in a name')] })}\n`;
+    expect(readJobs(pages).map((j: { name: string }) => j.name)).toEqual(["which samples", "broken: S1", 'broken: a "}{" in a name']);
+  });
+
+  it("is read from the pages in one list, and from the jobs alone", () => {
+    expect(readJobs(JSON.stringify([{ jobs: [job("broken: S1")] }, { jobs: [job("broken: S2")] }]))).toHaveLength(2);
+    expect(readJobs(JSON.stringify([job("broken: S1"), job("broken: S2"), { no: "name" }]))).toHaveLength(2);
+    expect(readJobs("")).toEqual([]);
+  });
+
+  it("names a sample's job as the workflow does", () => {
+    expect(jobName("L1-revoked-not-last")).toBe("broken: L1-revoked-not-last");
+    expect(read(".github/workflows/e2e-broken.yml")).toContain(`    name: "${jobName("${{ matrix.id }}")}"\n`);
+  });
+});
+
+describe("the table of a run", () => {
+  const job = (id: string, more: object = {}) => ({ name: jobName(id), created_at: "2026-12-20T13:00:00Z", started_at: "2026-12-20T13:00:07Z", completed_at: "2026-12-20T13:02:30Z", conclusion: "success", runner_group_name: "GitHub Actions", ...more });
+  const result = (id: string, red: number, ran = 36) => JSON.stringify({ id, began: "2026-12-20T13:01:00.000Z", ended: "2026-12-20T13:02:05.000Z", code: red ? 1 : 0, ran, red, skipped: 0, outcome: red ? "red" : "green" });
+  const rowsOf = (text: string) => text.split("\n").filter((line) => line.startsWith("| `"));
+
+  it("has a row a sample, in the list's order: red or green, the counts, and the times in Sydney", () => {
+    const list = listOf(sample({ id: "S1", note: "the sum is a difference" }), sample({ id: "S2", expect: "green" }));
+    const results: Record<string, string> = { S1: result("S1", 2), S2: result("S2", 0) };
+    const { text, ok } = table(list, [job("S2", { created_at: "2026-12-20T13:00:00Z", started_at: "2026-12-20T13:01:15Z" }), job("S1")], (id: string) => results[id] ?? null, { sha: "ab12".repeat(10), listAt: "dev/e2e-broken/some.json at " + "cd34".repeat(10), run: "https://github.com/o/r/actions/runs/1" });
+    expect(ok).toBe(true);
+    expect(rowsOf(text)).toEqual([
+      "| `S1` | the sum is a difference | **red** | 2 / 36 | 7 s | 12-21 00:00:07 | 12-21 00:01:00 | 12-21 00:02:05 | 2 min 23 s | yes |",
+      "| `S2` | — | **green** | 0 / 36 | 1 min 15 s | 12-21 00:01:15 | 12-21 00:01:00 | 12-21 00:02:05 | 1 min 15 s | yes |",
+    ]);
+    expect(text).toContain(`- The commit that was broken: \`${"ab12".repeat(10)}\`\n`);
+    expect(text).toContain(`- The list: \`dev/e2e-broken/some.json at ${"cd34".repeat(10)}\`\n`);
+    expect(text).toContain("- The run: https://github.com/o/r/actions/runs/1\n");
+    expect(text).toContain("- 2 samples: **1 red, 1 green**, 0 whose cases did not run, 0 with no result. As the list expects: **2 of 2**.\n");
+    expect(text).toContain("- How GitHub ended the samples' jobs: 2 success.");
+    expect(text).toContain("- In the queue: 1 min 15 s at the longest.\n");
+    expect(text).toContain('- All 2 ran on machines of GitHub\'s own (the group "GitHub Actions" in its record of the job): none waited for the one browser of imac.\n');
+  });
+
+  it("is not as expected when a break was not noticed, when no case ran, or when a job left nothing", () => {
+    const list = listOf(sample({ id: "noticed" }), sample({ id: "missed" }), sample({ id: "no-build" }), sample({ id: "cut-off" }), sample({ id: "never" }));
+    const results: Record<string, string> = { noticed: result("noticed", 1), missed: result("missed", 0), "no-build": result("no-build", 0, 0), "cut-off": "{ not a result" };
+    const jobs = [job("noticed"), job("missed", { conclusion: "failure" }), job("no-build", { conclusion: "failure" }), job("cut-off", { conclusion: "cancelled", runner_group_name: "somebody's own" })];
+    const { text, ok } = table(list, jobs, (id: string) => results[id] ?? null);
+    expect(ok).toBe(false);
+    expect(rowsOf(text).map((row) => row.split(" | ").filter((_, i) => [0, 2, 3, 9].includes(i)).join(" | "))).toEqual([
+      "| `noticed` | **red** | 1 / 36 | yes |",
+      "| `missed` | **green** | 0 / 36 | **no**: red was expected |",
+      "| `no-build` | **did not run** | 0 / 0 | **no**: red was expected |",
+      "| `cut-off` | no result (cancelled) | — | **no**: red was expected |",
+      "| `never` | no result (not run) | — | **no**: red was expected |",
+    ]);
+    expect(text).toContain("- 5 samples: **1 red, 1 green**, 1 whose cases did not run, 2 with no result. As the list expects: **1 of 5**.\n");
+    expect(text).toContain("- How GitHub ended the samples' jobs: 1 success, 2 failure, 1 cancelled, 1 not run.");
+    expect(text).toContain("- No result: `cut-off` (its job: cancelled), `never` (its job: not run).\n");
+    expect(text).toContain('- 3 of 5 ran on machines of GitHub\'s own (the group "GitHub Actions" in its record of the job).\n');
+  });
+
+  it("says where a sample was stopped at its tenth red case", () => {
+    const { text } = table(listOf(sample()), [job("S1")], () => result("S1", STOP_AT, 14));
+    expect(rowsOf(text)[0]).toContain("| **red** | 10 / 14 (stopped there) |");
+  });
+
+  it("takes a note as words only: one line, one cell, nobody called", () => {
+    const note = "a | b\n`c` <img src=x> [d](https://example.com) @someone #1 **e**";
+    expect(cell(note)).toBe("a \\| b \\`c\\` \\<img src=x\\> \\[d\\](https://example.com) @\u200bsomeone \\#1 \\*\\*e\\*\\*");
+    const { text } = table(listOf(sample({ note })), [job("S1")], () => result("S1", 1));
+    expect(rowsOf(text)).toHaveLength(1);
+    expect(rowsOf(text)[0].split(" | ")).toHaveLength(10);
+    expect(text).not.toContain("@someone");
+    expect(cell("x".repeat(500))).toHaveLength(160);
+  });
+
+  it("takes what a job's record says of its end and of where the list is as words of its own kind only", () => {
+    const { text } = table(listOf(sample()), [job("S1", { conclusion: "cancelled | <b>x</b>", created_at: "yesterday", started_at: 7 })], () => null, { listAt: "dev/x.json at abc | [y](https://example.com) `z`" });
+    expect(rowsOf(text)).toEqual(["| `S1` | — | no result (not run) | — | — | — | — | — | — | **no**: red was expected |"]);
+    expect(text).toContain("- The list: `dev/x.json at abc  yhttps//example.com z`\n");
+  });
+
+  it("writes a time by Sydney's clock, summer and winter", () => {
+    expect(clock(new Date("2026-12-20T13:00:07Z"))).toBe("12-21 00:00:07");
+    expect(clock(new Date("2026-06-20T13:00:07Z"))).toBe("06-20 23:00:07");
+    expect(clock(null)).toBe("—");
+  });
+});
+
+describe("the list of PR #548, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-548.json"));
+
+  it("has its 21 places, each one change, each expected red", () => {
+    expect(samples.map((s: { id: string }) => s.id.split("-")[0])).toEqual(Array.from({ length: 21 }, (_, i) => `L${i + 1}`));
+    for (const s of samples) {
+      expect(s.edits).toHaveLength(1);
+      expect(s.expect).toBe("red");
+      expect(s.note).not.toBe("");
+    }
+  });
+
+  it("runs the cases of the list of your keys for 20 of them, those of a key's making for the last", () => {
+    expect(samples.slice(0, 20).every((s: { specs: string[] }) => s.specs.join() === "e2e/web-434-list.spec.ts")).toBe(true);
+    expect(samples[20].specs).toEqual(["e2e/web-434.spec.ts"]);
+  });
+});
+
+describe("the workflow, as its ticket asks", () => {
+  const text = read(".github/workflows/e2e-broken.yml");
+  /** A job's own lines: from its name to the next job's. */
+  const jobOf = (name: string) => {
+    const from = text.indexOf(`\n  ${name}:\n`);
+    const to = text.slice(from + 1).search(/\n {2}[a-z]+:\n/);
+    expect(from).toBeGreaterThan(-1);
+    return to < 0 ? text.slice(from) : text.slice(from, from + 1 + to);
+  };
+
+  it("is started by hand and by nothing else", () => {
+    const on = text.slice(text.indexOf("\non:\n") + 1, text.indexOf("\npermissions:\n"));
+    expect(on.split("\n").filter((line) => /^ {2}\S/.test(line))).toEqual(["  workflow_dispatch:"]);
+    // The other triggers are not so much as named, in a line or in a comment.
+    expect(text).not.toMatch(/pull_request|schedule|cron|workflow_run|\bpush\b/);
+  });
+
+  it("reads the code, and only the job of the table may write: one comment on a pull request", () => {
+    expect(text).toContain("\npermissions:\n  contents: read\n\njobs:\n");
+    expect(text.match(/^ *permissions:$/gm)).toHaveLength(2);
+    expect(jobOf("report")).toContain("    permissions:\n      contents: read\n      actions: read\n      pull-requests: write\n    steps:\n");
+    expect(text.match(/: write\b/g)).toEqual([": write"]);
+  });
+
+  it("names no secret, and gives the run's token to the job of the table alone", () => {
+    expect(text).not.toMatch(/secrets\./);
+    expect(text.match(/github\.token/g)).toHaveLength(jobOf("report").match(/github\.token/g)?.length ?? 0);
+    expect(jobOf("plan") + jobOf("sample")).not.toMatch(/GH_TOKEN|GITHUB_TOKEN|token/);
+  });
+
+  it("leaves the run's token in no checkout, and keeps nothing of a broken app for another run", () => {
+    expect(text.match(/uses: actions\/checkout@v4\n {8}with:\n(?: {10}(?:ref|path): .*\n)+ {10}persist-credentials: false\n/g)).toHaveLength(text.match(/uses: actions\/checkout@/g)?.length ?? 0);
+    expect(jobOf("sample")).not.toMatch(/uses: actions\/cache@|^ +cache: /m);
+    expect(jobOf("sample").match(/uses: actions\/cache\/restore@v4/g)).toHaveLength(2);
+    // The commit that was broken is checked out where it is run, and nowhere near the table.
+    expect(jobOf("report")).not.toContain("inputs.sha }}\n          path:");
+  });
+
+  it("puts what was typed into a script's environment, never into its text", () => {
+    const scripts = [...text.matchAll(/^ {8}run: (?:\|\n((?: {10}.*\n|\n)+)|(.*)\n)/gm)].map((m) => m[1] ?? m[2]);
+    expect(scripts.length).toBeGreaterThan(10);
+    for (const script of scripts) expect(script).not.toContain("${{");
+  });
+});

@@ -1,0 +1,303 @@
+name: e2e-broken
+
+# The app broken on purpose, one place at a time, and the cases that have to go red for it (web#550).
+# A change of the app comes with a list of such places: "take this line out and these cases are red". Until now each
+# place was tried on imac, one browser at a time behind its lock (docs/e2e-lock.md): 21 places stood in that queue
+# for two hours and were cut off at the 19th (PR #548). Here every place is a job of its own on a machine of
+# GitHub's, all of them side by side, against the in-memory stand-in of the core (as `install-e2e` of ci.yml, no
+# BASE_URL): nothing of it waits for imac.
+#
+# What a run is given:
+#   sha        the commit to break: its full id.
+#   list       the samples, as a JSON file of the repository (dev/e2e-broken/web-548.json is one), with
+#   list_ref   the branch, tag or commit that has that file; left empty, the file is read where the run is started.
+#   list_json  or the list itself, typed in: for a sample or two. All that a run is given holds 65,535 characters
+#              together, and a list of twenty is a file.
+#   pr         the pull request the table goes to. Left empty it is the one whose head the commit is, when there is
+#              exactly one; `none` keeps the table in the summary of the run.
+# What a sample is, and the shape of the list: the head of dev/e2e-broken.mjs.
+#
+#   gh workflow run e2e-broken.yml --ref main -f sha=<40 hex digits> -f list=dev/e2e-broken/web-548.json
+#
+# What a run does:
+#   1. `which samples` reads the list and lays it on the commit: every text to change is in its file exactly once,
+#      every case file is there. A list that does not fit is said here, whole, before a browser is started.
+#   2. `broken: <sample>`, one job a sample: the commit, the one change, then the sample's case files in both
+#      projects (Chromium, the desktop and the phone), one worker, no retry.
+#   3. `the table` puts red or green and the times of every sample into one table: in the summary of the run, and
+#      as a comment on the pull request.
+# A job is green when its sample came out as the list expects (red, when the list says nothing else), so the run is
+# green when every break was noticed, and a sample that stayed green is a red job by its name.
+#
+# It runs only when it is started by hand, on any branch: nothing else starts it, and it holds no merge. The file
+# has to be on `main` before GitHub offers it; from then `--ref <branch>` runs a branch's own copy of it.
+#
+# What it may do. The jobs that run the broken app read the code and nothing more: the token of the run is not left
+# in their checkouts, no secret is named in this file, and they only read the browser and the fonts ci.yml keeps
+# between runs (`actions/cache/restore`), so that nothing a broken app leaves behind is kept for a run that holds a
+# merge. Only `the table` may write, and only a comment on a pull request; it runs nothing of the commit that was
+# broken, and what the samples' jobs hand it is read as numbers and times (dev/e2e-broken.mjs, `report`).
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "The commit to break: its full id, 40 hex digits"
+        required: true
+        type: string
+      list:
+        description: "The samples: a JSON file of the repository, like dev/e2e-broken/web-548.json"
+        required: false
+        type: string
+      list_ref:
+        description: "The branch, tag or commit that has that file (empty: where this run is started)"
+        required: false
+        type: string
+      list_json:
+        description: "Or the list itself, as JSON, for a sample or two"
+        required: false
+        type: string
+      pr:
+        description: "The pull request the table goes to: its number, or none (empty: the one whose head the commit is)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: which samples
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      # What was typed reaches a script only as a value of its environment, never as a part of its text, and none of
+      # it is written into the log.
+      - name: what was asked for
+        env:
+          SHA: ${{ inputs.sha }}
+          LIST: ${{ inputs.list }}
+          LIST_JSON: ${{ inputs.list_json }}
+          PR: ${{ inputs.pr }}
+        run: |
+          no() { echo "::error::$1"; exit 1; }
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || no "sha is to be the full id of a commit: 40 hex digits, small letters"
+          if [ -n "$LIST" ] && [ -n "$LIST_JSON" ]; then no "give list or list_json, not both"; fi
+          if [ -z "$LIST" ] && [ -z "$LIST_JSON" ]; then no "give list (a file of the repository) or list_json (the list itself)"; fi
+          if [ -n "$LIST" ]; then
+            [[ "$LIST" =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*\.json$ ]] || no "list is to be a .json file of the repository, from its top"
+            [[ "$LIST" != *..* ]] || no "list is to be a file of the repository, with no .. in its path"
+          fi
+          [ -z "$PR" ] || [ "$PR" = none ] || [[ "$PR" =~ ^[1-9][0-9]{0,6}$ ]] || no "pr is to be the number of a pull request, or none"
+      # The tool is this workflow's own copy, not the one of the commit that is broken.
+      - uses: actions/checkout@v4
+        with:
+          path: tool
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+          path: app
+          persist-credentials: false
+      - if: inputs.list != ''
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.list_ref || github.sha }}
+          path: list
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: the list, laid on the commit
+        id: plan
+        env:
+          LIST: ${{ inputs.list }}
+          LIST_JSON: ${{ inputs.list_json }}
+        run: |
+          mkdir -p plan
+          if [ -n "$LIST" ]; then
+            file="list/$LIST"
+            echo "$LIST at $(git -C list rev-parse HEAD)" > plan/list-at.txt
+          else
+            file="$RUNNER_TEMP/typed.json"
+            printf '%s' "$LIST_JSON" > "$file"
+            echo "typed into the run" > plan/list-at.txt
+          fi
+          node tool/dev/e2e-broken.mjs plan "$file" app plan > "$RUNNER_TEMP/matrix.json"
+          echo "matrix=$(cat "$RUNNER_TEMP/matrix.json")" >> "$GITHUB_OUTPUT"
+          cat plan/plan.md >> "$GITHUB_STEP_SUMMARY"
+      # The list as it was read: every sample's job takes its change from this copy, and the table its rows.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: broken-list
+          path: |
+            plan/list.json
+            plan/list-at.txt
+          retention-days: 7
+
+  sample:
+    # The table finds a sample's times by this name (`jobName` of dev/e2e-broken.mjs).
+    name: "broken: ${{ matrix.id }}"
+    needs: plan
+    runs-on: ubuntu-latest
+    # A sample of #548 is two or three minutes: the packages, the build, some forty cases. One whose every case is
+    # red is stopped at the tenth, five minutes of waiting at the most.
+    timeout-minutes: 15
+    strategy:
+      # A sample that did not come out as expected does not stop the others: the table is of all of them.
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tool
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+          path: app
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: broken-list
+          path: plan
+      # No `cache: npm` here: that would keep this job's packages for the runs of ci.yml.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: app
+      # The browser and the Chinese fonts as `install-e2e` of ci.yml has them (web#406), under the same keys, read
+      # and never written here. Not kept yet: they are fetched, as there.
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('app/package-lock.json') }}
+      - name: which Ubuntu this runner is
+        id: image
+        run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/cjk-fonts
+          key: fonts-noto-cjk-deb-${{ runner.os }}-${{ steps.image.outputs.os }}
+      - name: Chinese fonts
+        run: |
+          mkdir -p ~/cjk-fonts && cd ~/cjk-fonts
+          get() { rm -f ./*.deb; timeout 90 apt-get download fonts-noto-cjk; }
+          ls ./*.deb 2>/dev/null || get || { sudo timeout 90 apt-get update || true; get; }
+          sudo dpkg -i ./*.deb
+          fc-cache -f
+      - run: npx playwright install --only-shell chromium
+        working-directory: app
+      - name: the fonts and the browser of this run
+        working-directory: app
+        run: |
+          fc-list :lang=zh | sort
+          if [ -f dev/e2e-machine.mjs ]; then node dev/e2e-machine.mjs; fi
+      # The change, and into the log what it made of the file.
+      - name: the one change of this sample
+        env:
+          ID: ${{ matrix.id }}
+        run: |
+          node tool/dev/e2e-broken.mjs apply plan/list.json "$ID" app
+          git -C app diff
+      # The broken app is built and its cases run here, with nothing in the environment but the sample's name.
+      - name: the cases that are to notice it
+        env:
+          ID: ${{ matrix.id }}
+        run: node tool/dev/e2e-broken.mjs run plan/list.json "$ID" app "result/$ID.json"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: broken-result-${{ matrix.id }}
+          path: result/${{ matrix.id }}.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  report:
+    name: the table
+    # Also when a sample's job was red or cut off: the table says which.
+    if: ${{ always() && needs.plan.result == 'success' }}
+    needs: [plan, sample]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # To read the code (the tool), to read when the jobs of this run were queued and started, and to write the one
+    # comment. Nothing of the commit that was broken is run in this job.
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tool
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: broken-list
+          path: plan
+      # A sample whose job left nothing has no file here, and the table says so.
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: broken-result-*
+          path: results
+          merge-multiple: true
+      - name: which pull request the table goes to
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+          PR: ${{ inputs.pr }}
+        run: |
+          number=""
+          if [ "$PR" = none ]; then
+            echo "No pull request was wanted: the table stays in the summary of the run."
+          elif [ -n "$PR" ]; then
+            number=$PR
+          elif gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" --jq '.[] | [.number, .head.sha] | @tsv' > "$RUNNER_TEMP/pulls.tsv"; then
+            number=$(awk -v sha="$SHA" '$2 == sha { print $1 }' "$RUNNER_TEMP/pulls.tsv")
+            case "$number" in
+              "") echo "No pull request has this commit as its head: the table stays in the summary of the run." ;;
+              *[!0-9]*)
+                echo "More than one pull request has this commit as its head (say which with pr): the table stays in the summary of the run."
+                number=""
+                ;;
+            esac
+          else
+            echo "GitHub did not say which pull requests have this commit: the table stays in the summary of the run."
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+      - name: what GitHub says of the jobs of this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --paginate > "$RUNNER_TEMP/jobs.json"
+      - name: the table
+        id: table
+        env:
+          KE_BROKEN_SHA: ${{ inputs.sha }}
+          KE_BROKEN_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          mkdir -p results
+          KE_BROKEN_LIST_AT=$(head -c 300 plan/list-at.txt)
+          export KE_BROKEN_LIST_AT
+          code=0
+          node tool/dev/e2e-broken.mjs report plan/list.json "$RUNNER_TEMP/jobs.json" results "$RUNNER_TEMP/table.md" || code=$?
+          [ -s "$RUNNER_TEMP/table.md" ]
+          cat "$RUNNER_TEMP/table.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+      - name: the table, onto the pull request
+        if: steps.pr.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -F "body=@$RUNNER_TEMP/table.md" --jq .html_url
+      # Red when a sample did not come out as the list expects, or left no result.
+      - name: every sample as the list expects
+        env:
+          CODE: ${{ steps.table.outputs.code }}
+        run: exit "$CODE"
