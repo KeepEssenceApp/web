@@ -7,7 +7,7 @@
 // left of a revoked key; the record of a key's use, line by line, and clearing one line or all of them; and what goes
 // wrong, said in the card that is open or in the app's one notice.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { FAKE, reset, saidSentence, signIn, state } from "./helpers";
+import { FAKE, reset, saidAsWrong, saidSentence, signIn, state } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's keys");
 
@@ -118,20 +118,23 @@ test("in English the list, an opened row and the record are the design's English
   await expect(row(page, ids[4]).locator(".key-acts.row .btn")).toHaveText(["Rename", "Copy key", "Revoke"]);
   await expect(row(page, ids[4]).locator(".key-log-head")).toHaveText("Activitykept for 30 days");
   await expect(lines(page, ids[4]).locator(".key-line-what")).toHaveText([
-    "Claude Code Deleted an item为什么慢就是快 (only the title is kept)",
-    "Claude Code Edited an item把笔记写给一年后的自己",
-    "Claude Code Saved an item长期主义的三个误会",
-    /^Claude Code Read 12 times · Last at \d\d:\d\d$/,
-    /^Cursor Analyzed 3 times · Last at \d\d:\d\d$/,
-    /^curl\/8\.5 Read 1 time · Last at \d\d:\d\d$/,
+    // After the name of who did it, what was done begins small (web#531).
+    "Claude Code deleted an item为什么慢就是快 (only the title is kept)",
+    "Claude Code edited an item把笔记写给一年后的自己",
+    "Claude Code saved an item长期主义的三个误会",
+    /^Claude Code read 12 times · last at \d\d:\d\d$/,
+    /^Cursor analyzed 3 times · last at \d\d:\d\d$/,
+    /^curl\/8\.5 read 1 time · last at \d\d:\d\d$/,
   ]);
+  // In the row's summary, after the "·", it is as it was.
+  await expect(row(page, ids[4]).locator(".key-row-last")).toHaveText(/^Last used: Claude Code · Deleted an item · /);
   await expect(lines(page, ids[4]).getByRole("button", { name: "Clear this entry" })).toHaveCount(6);
   await expect(row(page, ids[4]).getByTestId("key-clear-open")).toHaveText("Clear all activity for this key");
   await head(page, ids[1]).click();
   await expect(row(page, ids[1]).locator(".key-facts > span").last()).toHaveText("From the iPhone shortcut");
-  await expect(row(page, ids[1]).getByTestId("key-row-old")).toHaveText("This key was made earlier and no copy was kept, so it can't be copied. You can only get a new one. The old one keeps working until you revoke it.");
+  await expect(row(page, ids[1]).getByTestId("key-row-old")).toHaveText("This key was made earlier and no copy was kept, so it can’t be copied. You can only get a new one. The old one keeps working until you revoke it.");
   await row(page, ids[1]).getByTestId("key-revoke-open").click();
-  await expect(page.getByTestId("key-revoke")).toHaveAttribute("aria-label", 'Revoke "iPhone 上的快捷指令"?');
+  await expect(page.getByTestId("key-revoke")).toHaveAttribute("aria-label", "Revoke “iPhone 上的快捷指令”?");
   await expect(page.getByTestId("key-revoke-lead")).toHaveText(/^Any assistant using this key will stop working right away\. Last used by 快捷指令 \(.+\)\.$/);
   await expect(page.getByTestId("key-revoke").locator(".key-acts .btn")).toHaveText(["Keep it", "Revoke"]);
 });
@@ -228,10 +231,9 @@ test("the key was not revoked: the card stays, says in itself that the key still
   await failNext(request, "DELETE", "/v1/keys/[^/]+$");
   await page.getByTestId("key-revoke-do").click();
   await expect(page.getByTestId("key-revoke-failed")).toHaveText("没撤成，这把钥匙现在还能用。再点一次「撤掉」。");
-  // Said in the card, in the colour of what explains, and by no notice.
+  // Said in the card, in red after a "!" (web#531), and by no notice.
   await expect(said(page)).toHaveCount(0);
-  const [failed, words] = await page.getByTestId("key-revoke").evaluate((el) => [getComputedStyle(el.querySelector('[data-testid="key-revoke-failed"]')!).color, getComputedStyle(el.querySelector(".key-sheet-words")!).color]);
-  expect(failed).toBe(words);
+  await saidAsWrong(page, "key-revoke-failed");
   await expect(page.getByTestId("key-revoke")).toHaveAttribute("data-shaken", "1");
   expect((await state(request)).keys_revoked).toBe(0);
   await expect(pick(page).locator("option")).toHaveCount(5);
@@ -282,6 +284,7 @@ test("clearing the whole record is asked in a card; cleared, it is said, the row
   await failNext(request, "DELETE", "/v1/keys/[^/]+/activity$");
   await page.getByTestId("key-clear-do").click();
   await expect(page.getByTestId("key-clear-failed")).not.toBeEmpty();
+  await saidAsWrong(page, "key-clear-failed");
   await expect(card).toHaveAttribute("data-shaken", "1");
   await expect(said(page)).toHaveCount(0);
   await page.getByTestId("key-clear-do").click();
@@ -371,12 +374,31 @@ test("with no key at all there is no list; with only a revoked key the block is 
   await expect(row(page, ids[0]).locator(".key-row-name > .key-chip")).toHaveText(["存入", "已撤掉"]);
 });
 
+test("in English a line of the record with no name before it begins with a capital", async ({ page, request }) => {
+  await reset(request, { account_lang: "en" });
+  const ids = await keys(request, {}, [{ name: "没留名字的", kind: "analyzer", used_ms: 5 * MIN, action: "edit", made_ms: 2 * HOUR, activity: [{ action: "edit", ago_ms: 5 * MIN, title: "把笔记写给一年后的自己" }, { action: "read", ago_ms: 9 * MIN, count: 2 }] }]);
+  await open(page, "en");
+  await head(page, ids[0]).click();
+  await expect(lines(page, ids[0]).locator(".key-line-what")).toHaveText(["Edited an item把笔记写给一年后的自己", /^Read 2 times · last at \d\d:\d\d$/]);
+});
+
+test("in English the record that could not be read is named", async ({ page, request }) => {
+  await reset(request, { account_lang: "en" });
+  const ids = await keys(request);
+  await open(page, "en");
+  await failNext(request, "GET", "/v1/keys/[^/]+/activity$");
+  await head(page, ids[4]).click();
+  await expect(row(page, ids[4]).getByTestId("key-log-failed")).toHaveText("The activity couldn’t be loaded. Try again");
+});
+
 test("the record could not be read: the row says so and reads it again at a press", async ({ page, request }) => {
   const ids = await keys(request);
   await open(page);
   await failNext(request, "GET", "/v1/keys/[^/]+/activity$");
   await head(page, ids[4]).click();
-  await expect(row(page, ids[4]).getByTestId("key-log-failed")).toBeVisible();
+  // What could not be read is named, and the way to read it again stands beside it.
+  await expect(row(page, ids[4]).getByTestId("key-log-failed")).toHaveText("使用记录没读出来。 再试一次");
+  await expect(said(page)).toHaveCount(0);
   await expect(lines(page, ids[4])).toHaveCount(0);
   await row(page, ids[4]).getByTestId("key-log-failed").getByRole("button", { name: "再试一次" }).click();
   await expect(lines(page, ids[4])).toHaveCount(6);

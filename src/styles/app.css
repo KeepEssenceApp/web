@@ -1668,7 +1668,7 @@ html { scroll-padding-bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bot
 .key-mask { font: 500 13px/20px ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: 0.02em; }
 .key-note-label { margin-top: var(--ke-space-4); font-size: 13px; line-height: var(--ke-lh-secondary); font-weight: 500; }
 /* The note is some 400 characters and is given whole: nothing of it is cut for the layout. On a phone it scrolls in
-   its block, so the two buttons stay near. Its words can be selected, for a browser that does not let the page copy. */
+   its block, so the two buttons stay on the first screen. Its words can be selected, for a browser that does not let the page copy. */
 .key-note { margin-top: 6px; padding: 14px var(--ke-space-4); border-radius: var(--ke-radius); background: var(--ke-quiet); font: var(--ke-size-secondary)/22px var(--ke-font); white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 .key-old, .key-never { display: flex; gap: var(--ke-space-2); margin-top: var(--ke-space-3); font-size: 13px; line-height: var(--ke-lh-secondary); color: var(--ke-text-3); }
 .key-old > .icon, .key-never > .icon { margin-top: 2px; }
@@ -1707,14 +1707,26 @@ html { scroll-padding-bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bot
 .said.whole[data-at="panel"] > .said-acts { flex: none; }
 /* A long sentence that went wrong stands beside its "!", which keeps to the first line; it is not pushed under it. */
 .said.whole > span:first-of-type { flex: 1; min-width: 0; }
-.said.bad.whole::before { align-self: flex-start; margin-top: 2px; }
+.said.bad.whole::before { content: none; }
+/* Its "!" is the sentence's own and stands at the middle of the sentence's first line, however high the notice is
+   (beside "Try again" it is higher than one line, and the "!" stood half a line above the words, web#531). */
+.said.bad.whole > span:first-of-type { position: relative; padding-left: 30px; line-height: 22px; }
+.said.bad.whole > span:first-of-type::before { content: "!"; position: absolute; left: 0; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--ke-danger); color: var(--ke-on-solid); font-size: 12px; line-height: 16px; font-weight: 700; text-align: center; }
+/* What was asked in a card did not go through, said in the card: red words after a red "!", as in a notice. */
+.key-sheet-words.bad, .key-hint.bad { display: flex; gap: var(--ke-space-2); color: var(--ke-danger); }
+.key-sheet-words.bad::before, .key-hint.bad::before { content: "!"; flex: none; width: 16px; height: 16px; margin-top: 3px; border-radius: 50%; background: var(--ke-danger); color: var(--ke-on-solid); font-size: 12px; line-height: 16px; font-weight: 700; text-align: center; }
+.key-hint.bad::before { margin-top: calc((var(--ke-lh-secondary) - 16px) / 2); }
 /* What was asked in a card did not go through: the card shakes its head; what went wrong is said in it. */
 .sheet.shakes { animation: ke-shake var(--ke-dur-base) var(--ke-ease-in-out); }
 @media (max-width: 640px) {
   .key-pick { flex-direction: column; }
   .key-pick > .select { flex: none; }
   .key-pick > .btn { align-self: flex-start; }
-  .key-note { max-height: min(46vh, 360px); overflow: auto; overscroll-behavior: contain; }
+  /* 216 high, so that both buttons under it are whole on the first screen of a phone 390 by 844, in English too,
+     where the words over it take more lines (web#531: "about 240", which holds in Chinese and not in English); its foot fades out, which says that
+     there is more below, and the room under the last line lets that line be read clear of the fade. The mask
+     takes only how solid its colour is, so any solid colour of the system does. */
+  .key-note { max-height: 216px; padding-bottom: 40px; overflow: auto; overscroll-behavior: contain; -webkit-mask-image: linear-gradient(to bottom, var(--ke-text) calc(100% - 40px), transparent); mask-image: linear-gradient(to bottom, var(--ke-text) calc(100% - 40px), transparent); }
   .key-acts.main > .btn, .key-acts.ends > .btn { flex: 1 1 0; padding-inline: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {

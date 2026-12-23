@@ -111,7 +111,7 @@ test("QA #30: in English the row and the sentence over the assistants connected 
   await expect(row.locator('[data-about="usage"] dd')).toHaveText("40 calls · 36 items · 52,000 word pieces read · 8,100 word pieces written");
   await expect(row.getByTestId("built-in-fixed")).toContainText("cannot be revoked");
   await page.goto("/assistants/devices");
-  await expect(page.getByTestId("earlier").locator(".key-list-lead")).toHaveText("These were connected the old way and still work. We won't remove them for you. For new assistants, the keys above are less trouble.");
+  await expect(page.getByTestId("earlier").locator(".key-list-lead")).toHaveText("These were connected the old way and still work. We won’t remove them for you. For new assistants, the keys above are less trouble.");
   await expect(page.locator("main")).not.toContainText("Built-in assistant");
   await ctx.close();
 });
