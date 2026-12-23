@@ -4,6 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  # By hand, for one thing (web#567): with the switch on, the first try at WebKit's system packages in `e2e-webkit`
+  # fetches slowly, is cut off at its three minutes, and the second try is seen to do the work. Every job runs as
+  # on a push. Only a run started by hand reads the switch, and with it off such a run is a run like any other.
+  workflow_dispatch:
+    inputs:
+      slow_first_try:
+        description: "e2e-webkit: the first try at WebKit's system packages fetches slowly and is cut off (web#567)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -363,6 +372,12 @@ jobs:
   # moment after the four WebKit cases had passed too (runs 51391894475 and 51392994934), and running it again ran
   # the Chromium cases again. Here the wait has ten minutes of its own, and this job alone can be run again: about
   # a minute.
+  # The packages have a step of their own with three minutes, and one more try with three more (web#567): on
+  # 2026-12-24 one runner fetched them at about 105 kB/s for nine minutes, until the job was cut off (run
+  # 51404798834), while runners that began two minutes before it and a minute and a half after had them in 3 s. It
+  # was that runner's connection and not the mirror, and somebody had to run the job again. A first try that is
+  # cut off or fails does not make the job red; the second try runs only then, and when it is cut off or fails too
+  # the job is red and so is `install-e2e`. Both cut off, that is about seven minutes into the job's ten.
   # Of what the two jobs above keep between runs this job writes nothing: the package of the Chinese fonts is read
   # under their key and never written (`actions/cache/restore`), and their folder of browsers is not touched (WebKit
   # is fetched every time, as it always was). What npm has fetched is kept as in every job of this file
@@ -393,15 +408,51 @@ jobs:
           ls ./*.deb 2>/dev/null || get || { sudo timeout 90 apt-get update || true; get; }
           sudo dpkg -i ./*.deb
           fc-cache -f
+      # What WebKit needs of the system: `apt-get update` and `apt-get install` of Playwright's list, as
+      # `playwright install --with-deps` ran them. `continue-on-error`: cut off at its three minutes, or failed, this
+      # step is a failure to the step below and no failure of the job.
+      # With the switch of a run by hand on, apt fetches at 200 kB/s a connection here, and the try is cut off while
+      # it fetches (at 500 it had 115 MB of the 140 when it was cut off, run 51415605454: too near). The switch comes
+      # in as a variable and is only compared.
+      - name: system packages for WebKit
+        id: packages
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          SLOW_FIRST_TRY: ${{ github.event_name == 'workflow_dispatch' && inputs.slow_first_try }}
+        run: |
+          if [ "$SLOW_FIRST_TRY" = true ]; then
+            echo 'Acquire::http::Dl-Limit "200"; Acquire::https::Dl-Limit "200";' | sudo tee /etc/apt/apt.conf.d/99-slow-first-try
+          fi
+          npx playwright install-deps webkit
+      # The second try, and the last. A step that is cut off at its limit is not stopped with it: its processes run
+      # on (run 51414008242: apt-get went on fetching and held dpkg's locks, and a second try that was only the
+      # command again failed on the lock within two seconds). So the first try's apt-get is told to stop, and is
+      # waited for, a minute at most: it stops within a second while it fetches or reads the lists, and while it
+      # installs it finishes that first (17 s). What the first try had fetched is not fetched again (25 MB of the 140
+      # were left to fetch). All three in run 51415605454.
+      - name: system packages for WebKit, the second and last try
+        if: steps.packages.outcome != 'success'
+        timeout-minutes: 3
+        run: |
+          sudo rm -f /etc/apt/apt.conf.d/99-slow-first-try
+          waited=0
+          while pgrep -x 'apt-get|dpkg' > /dev/null && [ "$waited" -lt 60 ]; do
+            sudo pkill -INT -x apt-get || true
+            sleep 1
+            waited=$((waited + 1))
+          done
+          echo "the first try was at work for $waited s more"
+          npx playwright install-deps webkit
       # The block of e2e/web-434.spec.ts in WebKit on a phone 390 wide (e2e/web-434-webkit.spec.ts, the project
       # `webkit-phone`): the two ways a key reaches the clipboard, and the key picked on one line. The only step that
-      # needs WebKit: it installs it, with what it needs of the system, and runs that one file. Its pictures are kept
-      # with the run.
+      # needs WebKit: it fetches it (what it needs of the system is there by now) and runs that one file. Its
+      # pictures are kept with the run.
       - name: fixed keys on the devices page in WebKit
         env:
           KE_E2E_WEBKIT: "1"
         run: |
-          npx playwright install --with-deps webkit
+          npx playwright install webkit
           npx playwright test e2e/web-434-webkit.spec.ts --project=webkit-phone
       - if: always()
         uses: actions/upload-artifact@v4
