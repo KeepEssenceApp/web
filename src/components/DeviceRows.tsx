@@ -22,6 +22,8 @@ import { Loading, Sheet } from "./ui";
 const done = (text: string) => void notice({ text, whole: true });
 /** What went wrong stays until it is pressed away or something else is said. */
 const wrong = (text: string) => void notice({ text, bad: true, whole: true, tap: true }, null);
+/** A sentence that counts, said of one: English has words of its own for it ("this row", "the other one"). */
+const counted = (key: "rows.stale.title" | "rows.revoke_others" | "rows.revoked_others_said", n: number) => t(n === 1 ? `${key}_one` : key, { n });
 const staleDays = () => {
   const v = meta.get()?.limits?.device_stale_days;
   return typeof v === "number" ? v : 30;
@@ -97,7 +99,7 @@ function RevokeStale({ rows, onDone, onClose }: { rows: DeviceGroup[]; onDone: (
     );
   };
   return (
-    <Sheet title={t("rows.stale.title", { n: rows.length })} onClose={onClose} testid="stale-revoke" shaken={shaken}>
+    <Sheet title={counted("rows.stale.title", rows.length)} onClose={onClose} testid="stale-revoke" shaken={shaken}>
       <p class="key-sheet-words">{t("rows.stale.lead", { n: signInsOf(rows), days: staleDays() })}</p>
       <ul class="row-which" data-testid="stale-which">
         {rows.map((g) => (
@@ -140,12 +142,13 @@ export function SignedInDevices() {
       (answer) => {
         setRevoking(null);
         if (!g.this_device) setOpen(null);
-        done(g.this_device ? t("rows.revoked_others_said", { n: answer.revoked }) : t("rows.revoked_said", { name: g.name }));
+        done(g.this_device ? counted("rows.revoked_others_said", answer.revoked) : t("rows.revoked_said", { name: g.name }));
         list.poll();
       },
       () => {
         setRevoking(null);
-        wrong(t("rows.revoke_failed"));
+        // "This row" is said of a row that goes whole; of this device's, whose own sign-in stays, "these sign-ins".
+        wrong(t(g.this_device ? "rows.revoke_failed" : "rows.revoke_row_failed"));
         // What the core has now: a row that went anyway is not left standing.
         list.poll();
       },
@@ -219,7 +222,7 @@ export function SignedInDevices() {
               {others > 0 && (
                 <button class="btn quiet small key-danger" type="button" data-testid="row-revoke" disabled={revoking !== null} aria-busy={revoking === g.id} onClick={() => revoke(g)}>
                   <KeyPicture name="off" />
-                  {g.this_device ? t("rows.revoke_others", { n: others }) : t("rows.revoke")}
+                  {g.this_device ? counted("rows.revoke_others", others) : t("rows.revoke")}
                 </button>
               )}
             </div>
@@ -238,7 +241,8 @@ export function SignedInDevices() {
   return (
     <section class="key-list" data-testid="device-rows">
       <h2 class="key-list-title">{t("rows.title")}</h2>
-      <p class="key-list-lead">{t("rows.lead")}</p>
+      {/* With no row left there is nothing that could be put together, and the sentence does not speak of it. */}
+      <p class="key-list-lead">{t(groups && groups.length === 0 ? "rows.lead_none" : "rows.lead")}</p>
       {!groups ? (
         <Loading error={list.error} />
       ) : (
@@ -278,9 +282,10 @@ export function SignedInDevices() {
  * The card that asks before an assistant is removed. A row of several connections removes each, one request for each,
  * and then reads what the core still lists: what is said is what the core has, not what the requests answered.
  */
-function RemoveEarlier({ row, onDone, onLeft, onClose }: { row: EarlierRow; onDone: () => void; onLeft: () => void; onClose: () => void }) {
+function RemoveEarlier({ row, onDone, onLeft, onClose }: { row: EarlierRow; onDone: () => void; onLeft: (left: string[]) => void; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // How many connections the last press removed and how many it left.
+  const [failed, setFailed] = useState<{ removed: number; left: number } | null>(null);
   const [shaken, setShaken] = useState(0);
   const remove = async () => {
     if (busy) return;
@@ -297,17 +302,17 @@ function RemoveEarlier({ row, onDone, onLeft, onClose }: { row: EarlierRow; onDo
     const left = now ? row.ids.filter((id) => now.assistants.some((a) => a.id === id)) : row.ids.filter((_, i) => !gone[i]);
     if (left.length === 0) return onDone();
     setBusy(false);
-    setFailed(true);
+    setFailed({ removed: row.ids.length - left.length, left: left.length });
     setShaken((n) => n + 1);
     // The row keeps the connections that are still there.
-    onLeft();
+    onLeft(left);
   };
   return (
     <Sheet title={t("earlier.remove.title", { name: row.name })} onClose={onClose} testid="earlier-remove" shaken={shaken}>
       <p class="key-sheet-words">{t("earlier.remove.lead")}</p>
       {failed && (
         <p class="key-sheet-words" role="alert" data-testid="earlier-remove-failed">
-          {t("common.failed")}
+          {failed.removed > 0 ? t("earlier.remove.some_failed", { a: failed.removed, b: failed.left }) : t("earlier.remove.failed")}
         </p>
       )}
       <div class="key-acts ends">
@@ -330,7 +335,8 @@ export function EarlierAssistants() {
   const rows = earlierAssistants(list.data.assistants);
   if (!rows.length) return null;
   const shown = all ? rows : rows.slice(0, EARLIER_SHOWN);
-  const asked = removing ? rows.find((r) => r.id === removing) : undefined;
+  // A row is known by its first connection; when that one went and others did not, by the first that is left.
+  const asked = removing ? (rows.find((r) => r.id === removing) ?? rows.find((r) => r.ids.includes(removing))) : undefined;
   return (
     <section class="key-list" data-testid="earlier">
       <h2 class="key-list-title">{t("earlier.title")}</h2>
@@ -351,7 +357,7 @@ export function EarlierAssistants() {
               {r.ids.length > 1 ? (
                 <span class="key-row-last">{r.last_seen_at ? t("earlier.last_n", { when: whenSaid(r.last_seen_at), n: r.ids.length }) : t("earlier.n", { n: r.ids.length })}</span>
               ) : (
-                r.last_seen_at && <span class="key-row-last">{t("earlier.seen", { when: whenSaid(r.last_seen_at) })}</span>
+                <span class="key-row-last">{r.last_seen_at ? t("earlier.seen", { when: whenSaid(r.last_seen_at) }) : t("earlier.never")}</span>
               )}
             </span>
             <button class="btn quiet small key-danger" type="button" data-testid="earlier-remove-open" onClick={() => setRemoving(r.id)}>
@@ -373,7 +379,10 @@ export function EarlierAssistants() {
         <RemoveEarlier
           row={asked}
           onClose={() => setRemoving(null)}
-          onLeft={() => list.poll()}
+          onLeft={(left) => {
+            setRemoving(left[0]);
+            list.poll();
+          }}
           onDone={() => {
             setRemoving(null);
             done(t("earlier.removed_said", { name: asked.name }));

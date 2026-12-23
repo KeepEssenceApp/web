@@ -371,8 +371,8 @@ for (const lang of ["zh", "en"] as const) {
       const row = page.getByTestId("device-rows").locator(".key-row", { hasText: "书房的旧电脑" });
       await row.locator(".key-row-head").click();
       const one = /\/v1\/device-groups\/[^/]+$/;
-      // What this place says when a row was not revoked, whatever the reason: the sign-ins still work.
-      const notRevoked = lang === "zh" ? "没撤成，这些登录现在还有效。再点一次。" : "That didn't go through. These sign-ins still work. Try again.";
+      // What this place says when a row was not revoked, whatever the reason: the row is still signed in.
+      const notRevoked = lang === "zh" ? "没撤成，这一行现在还登录着。再点一次「撤掉这一行」。" : "That didn’t go through. This row is still signed in. Press “Sign out this row” again.";
 
       for (const [how] of REASONS) {
         const tried = await failing(page, { url: one, method: "DELETE" }, how);

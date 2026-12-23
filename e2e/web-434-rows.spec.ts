@@ -78,6 +78,13 @@ test.describe("signed-in devices", () => {
     await expect(rows(page).locator(".key-row[data-stale]")).toHaveCount(3);
     await expect(row(page, "Firefox · Mac").locator(".key-row-last")).toHaveText(/^最后一次：\d+月\d+日 · 共 41 次登录$/);
     await expect(row(page, "Safari · iPad").locator(".key-row-last")).toHaveText(/^最后一次：\d+月\d+日$/);
+    // Every row has the one picture of a device, a phone's as a computer's: a laptop with a phone in front of it.
+    const pictures = await rows(page).locator(".key-row .key-mark svg").evaluateAll((all) => all.map((el) => `${el.getAttribute("data-icon")} ${el.querySelector("path")!.getAttribute("d")}`));
+    expect(pictures).toHaveLength(6);
+    expect(new Set(pictures).size).toBe(1);
+    expect(pictures[0]).toMatch(/^device M/);
+    // Four strokes: the laptop's screen and the line under it, the phone and its small line. The laptop alone was two.
+    expect(pictures[0].match(/M/g)).toHaveLength(4);
     // Nothing is opened, and nothing of the list that was here before is left: no permission to choose, no legend.
     await expect(rows(page).locator(".key-row-open")).toHaveCount(0);
     await expect(page.locator("[data-device]")).toHaveCount(0);
@@ -145,19 +152,53 @@ test.describe("signed-in devices", () => {
     expect((await state(request)).counts.devices).toBe(before - 11);
   });
 
-  test("a row that could not be revoked: the notice says the sign-ins still work, the row stays open, and pressing again revokes it", async ({ page, request }) => {
+  test("a row that could not be revoked: the notice says the row is still signed in and which button to press again, the row stays open, and pressing again revokes it", async ({ page, request }) => {
     await open(page, request);
     const before = (await state(request)).counts.devices;
     await row(page, "Safari · iPhone").locator(".key-row-head").click();
     await failNext(request, "DELETE", "/v1/device-groups/");
     await page.getByTestId("row-revoke").click();
-    await expect(saidSentence(page)).toHaveText("没撤成，这些登录现在还有效。再点一次。");
+    await expect(saidSentence(page)).toHaveText("没撤成，这一行现在还登录着。再点一次「撤掉这一行」。");
     await expect(said(page)).toHaveClass(/\bbad\b/);
     await expect(row(page, "Safari · iPhone").locator(".key-row-last")).toHaveText(/共 11 次登录$/);
     expect((await state(request)).counts.devices).toBe(before);
     await page.getByTestId("row-revoke").click();
     await expect(saidSentence(page)).toHaveText("已撤掉「Safari · iPhone」");
     await expect(row(page, "Safari · iPhone")).toHaveCount(0);
+  });
+
+  test("this device's other sign-ins could not be revoked: the notice speaks of the sign-ins, not of a row, for the row stays whatever comes; pressing again revokes them", async ({ page, request }) => {
+    await open(page, request);
+    const before = (await state(request)).counts.devices;
+    await mine(page).locator(".key-row-head").click();
+    await failNext(request, "DELETE", "/v1/device-groups/");
+    await page.getByTestId("row-revoke").click();
+    await expect(saidSentence(page)).toHaveText("没撤成，这些登录现在还有效。再点一次。");
+    await expect(said(page)).toHaveClass(/\bbad\b/);
+    expect((await state(request)).counts.devices).toBe(before);
+    await page.getByTestId("row-revoke").click();
+    await expect(saidSentence(page)).toHaveText("已撤掉另外 7 次登录");
+  });
+
+  test("one other sign-in and one row not used for long: in Chinese the sentences count them as they count any number", async ({ page, request }) => {
+    await open(page, request, { mine: 1, rows: [ROWS[0], ROWS[4]] });
+    await page.getByTestId("stale-revoke-open").click();
+    await expect(page.getByTestId("stale-revoke").locator("h2, h3").first()).toHaveText("撤掉这 1 行很久没用的？");
+    await page.getByTestId("stale-revoke").getByRole("button", { name: "先留着" }).click();
+    await mine(page).locator(".key-row-head").click();
+    await expect(mine(page).locator(".key-row-open button")).toHaveText(["改名", "撤掉另外 1 次登录"]);
+    await page.getByTestId("row-revoke").click();
+    await expect(saidSentence(page)).toHaveText("已撤掉另外 1 次登录");
+  });
+
+  test("with no row at all the sentence over the rows does not speak of rows put together", async ({ page, request }) => {
+    await open(page, request);
+    await expect(rows(page).locator(".key-list-lead")).toHaveText("在这些浏览器里登录过你的账户。名字一样的并成一行。");
+    await page.route("**/v1/device-groups", (route) => route.fulfill({ json: { groups: [] } }));
+    await page.reload();
+    await expect(rows(page).locator(".key-list-lead")).toHaveText("在这些浏览器里登录过你的账户。");
+    await expect(rows(page).locator(".key-row")).toHaveCount(0);
+    await expect(page.getByTestId("stale-head")).toHaveCount(0);
   });
 
   test("renaming a row: the field has the name, selected, and takes 60 characters; nothing typed cannot be saved; saved, the row has the new name, stays open, and nothing more is said", async ({ page, request }) => {
@@ -331,6 +372,28 @@ test.describe("signed-in devices", () => {
     await page.getByTestId("row-revoke").click();
     await expect(saidSentence(page)).toHaveText("Signed out the other 7");
   });
+
+  test("in English, of one: this row, the other one; and a row that could not be signed out", async ({ page, request }) => {
+    await reset(request, { account_lang: "en" });
+    await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
+    await open(page, request, { mine: 1, rows: [ROWS[0], ROWS[4]] });
+    await page.getByTestId("stale-revoke-open").click();
+    const card = page.getByTestId("stale-revoke");
+    await expect(card.locator("h2, h3").first()).toHaveText("Sign out this row?");
+    await expect(card.locator(".key-sheet-words").first()).toHaveText("1 sign-in in total, none used in over 30 days:");
+    await card.getByRole("button", { name: "Keep them" }).click();
+    await mine(page).locator(".key-row-head").click();
+    await expect(mine(page).locator(".key-row-open button")).toHaveText(["Rename", "Sign out the other one"]);
+    await page.getByTestId("row-revoke").click();
+    await expect(saidSentence(page)).toHaveText("Signed out the other one");
+    await row(page, "Safari · iPhone").locator(".key-row-head").click();
+    await failNext(request, "DELETE", "/v1/device-groups/");
+    await page.getByTestId("row-revoke").click();
+    await expect(saidSentence(page)).toHaveText("That didn’t go through. This row is still signed in. Press “Sign out this row” again.");
+    await page.route("**/v1/device-groups", (route) => route.fulfill({ json: { groups: [] } }));
+    await page.reload();
+    await expect(rows(page).locator(".key-list-lead")).toHaveText("Browsers where you've signed in to your account.");
+  });
 });
 
 test.describe("assistants connected earlier", () => {
@@ -363,10 +426,15 @@ test.describe("assistants connected earlier", () => {
     await expect(earlier(page)).toHaveCount(0);
   });
 
-  test("an assistant that never came says nothing under its name", async ({ page, request }) => {
-    await open(page, request, { old: [{ name: "从没来过的助手", status: "ended", seen_ms: null, runs_at: "new.example.com" }] });
+  test("an assistant that never came says so under its name, and its row is as tall as the others; several connections of one that never came say so before their number", async ({ page, request }) => {
+    await open(page, request, { old: [OLD[2], { name: "从没来过的助手", status: "ended", seen_ms: null, runs_at: "new.example.com" }, { name: "确实来过的助手", status: "ended", seen_ms: 3 * DAY, runs_at: "came.example.com" }, { name: "本机没来过的", status: "ended", seen_ms: null, runs_at: "localhost:50250" }, { name: "本机没来过的", status: "ended", seen_ms: null, runs_at: "localhost:50251" }] });
+    await page.getByTestId("earlier-more").click();
     await expect(old(page, "从没来过的助手").locator(".key-chip")).toHaveText("已经连不上了");
-    await expect(old(page, "从没来过的助手").locator(".key-row-last")).toHaveCount(0);
+    await expect(old(page, "从没来过的助手").locator(".key-row-last")).toHaveText("还没来过");
+    await expect(old(page, "本机没来过的").locator(".key-row-last")).toHaveText("还没来过 · 共 2 次接入");
+    // The row under it came once and stands the same way: the two are as tall as each other.
+    const tall = (name: string) => old(page, name).evaluate((el) => el.getBoundingClientRect().height);
+    expect(await tall("从没来过的助手")).toBe(await tall("确实来过的助手"));
   });
 
   test("removing one is asked first; keeping it sends nothing; removed, the notice names it, it is gone, and one that was folded takes its place", async ({ page, request }) => {
@@ -390,12 +458,12 @@ test.describe("assistants connected earlier", () => {
     await expect(page.getByTestId("earlier-more")).toHaveText("还有 8 个");
   });
 
-  test("one that could not be removed: the card stays, shakes its head and says it went wrong; it is still listed, and pressing again removes it", async ({ page, request }) => {
+  test("one that could not be removed: the card stays, shakes its head and says it can still connect and which button to press again; it is still listed, and pressing again removes it", async ({ page, request }) => {
     await open(page, request);
     await old(page, "my-test-agent").getByTestId("earlier-remove-open").click();
     await failNext(request, "DELETE", "/v1/assistants/");
     await page.getByTestId("earlier-remove-do").click();
-    await expect(page.getByTestId("earlier-remove-failed")).toHaveText("出错了，请稍后再试。");
+    await expect(page.getByTestId("earlier-remove-failed")).toHaveText("没撤成，它现在还连得上。再点一次「撤掉」。");
     await expect(page.getByTestId("earlier-remove")).toHaveAttribute("data-shaken", "1");
     await expect(said(page)).toHaveCount(0);
     await expect(old(page, "my-test-agent")).toHaveCount(1);
@@ -438,14 +506,14 @@ test.describe("assistants connected earlier", () => {
     await expect(old(page, "Claude Code").locator(".key-row-last")).toHaveText(/^上次见到：/);
   });
 
-  test("one of its connections could not be removed: the others are, the card stays and says it went wrong, the row keeps what is left; pressing again removes that too", async ({ page, request }) => {
+  test("one of its connections could not be removed: the others are, the card stays and says how many went and how many are left, the row keeps what is left; pressing again removes that too", async ({ page, request }) => {
     await open(page, request, { old: LOCAL });
     const all = sent(page);
     const before = (await state(request)).counts.assistants;
     await old(page, "Claude Code").first().getByTestId("earlier-remove-open").click();
     await failNext(request, "DELETE", "/v1/assistants/");
     await page.getByTestId("earlier-remove-do").click();
-    await expect(page.getByTestId("earlier-remove-failed")).toHaveText("出错了，请稍后再试。");
+    await expect(page.getByTestId("earlier-remove-failed")).toHaveText("撤掉了 2 次，还有 1 次没撤成，它现在还连得上。再点一次「撤掉」。");
     await expect(page.getByTestId("earlier-remove")).toHaveAttribute("data-shaken", "1");
     await expect(said(page)).toHaveCount(0);
     expect(all).toHaveLength(3);
@@ -457,6 +525,33 @@ test.describe("assistants connected earlier", () => {
     await page.getByTestId("earlier-remove-do").click();
     await expect(saidSentence(page)).toHaveText("已撤掉「Claude Code」");
     expect(all).toHaveLength(4);
+    expect((await state(request)).counts.assistants).toBe(before - 3);
+    await expect(earlier(page).locator(".key-row .key-row-name > b")).toHaveText(["Claude Code", "另一个本机助手"]);
+  });
+
+  test("its first connection is removed and the two after it are not: the card stays with the row that is left and says one went and two are left; none of the three removed, it says what is said of one", async ({ page, request }) => {
+    const { assistants } = await open(page, request, { old: LOCAL });
+    const before = (await state(request)).counts.assistants;
+    // The core refuses the second and the third, as often as they are asked for.
+    let refuse = true;
+    await page.route(/\/v1\/assistants\/[^/]+$/, (route) => {
+      const stays = refuse && route.request().method() === "DELETE" && assistants.slice(1, 3).some((id) => route.request().url().endsWith(`/${id}`));
+      return stays ? route.fulfill({ status: 500, json: { error: { code: "server_error", message: "" } } }) : route.fallback();
+    });
+    await old(page, "Claude Code").first().getByTestId("earlier-remove-open").click();
+    await page.getByTestId("earlier-remove-do").click();
+    await expect(page.getByTestId("earlier-remove-failed")).toHaveText("撤掉了 1 次，还有 2 次没撤成，它现在还连得上。再点一次「撤掉」。");
+    await expect(page.getByTestId("earlier-remove")).toHaveAttribute("data-shaken", "1");
+    expect((await state(request)).counts.assistants).toBe(before - 1);
+    await expect(old(page, "Claude Code").first().locator(".key-row-last")).toHaveText("最后一次：20 分钟前 · 共 2 次接入");
+    // Pressed again with nothing changed: none of the two goes, and that is said as it is of one.
+    await page.getByTestId("earlier-remove-do").click();
+    await expect(page.getByTestId("earlier-remove")).toHaveAttribute("data-shaken", "2");
+    await expect(page.getByTestId("earlier-remove-failed")).toHaveText("没撤成，它现在还连得上。再点一次「撤掉」。");
+    expect((await state(request)).counts.assistants).toBe(before - 1);
+    refuse = false;
+    await page.getByTestId("earlier-remove-do").click();
+    await expect(saidSentence(page)).toHaveText("已撤掉「Claude Code」");
     expect((await state(request)).counts.assistants).toBe(before - 3);
     await expect(earlier(page).locator(".key-row .key-row-name > b")).toHaveText(["Claude Code", "另一个本机助手"]);
   });
@@ -491,7 +586,22 @@ test.describe("assistants connected earlier", () => {
     await expect(card.locator("h2, h3").first()).toHaveText('Remove "my-test-agent"?');
     await expect(card.locator(".key-sheet-words")).toHaveText(["It will stop working. To connect it again later, create a key for it."]);
     await expect(card.locator(".key-acts button")).toHaveText(["Keep it", "Remove"]);
+    await failNext(request, "DELETE", "/v1/assistants/");
+    await page.getByTestId("earlier-remove-do").click();
+    await expect(page.getByTestId("earlier-remove-failed")).toHaveText("That didn’t go through. It can still connect. Press “Remove” again.");
     await page.getByTestId("earlier-remove-do").click();
     await expect(saidSentence(page)).toHaveText('Removed "my-test-agent"');
+  });
+
+  test("in English: one that never came, and a row of several with some left", async ({ page, request }) => {
+    await reset(request, { account_lang: "en" });
+    await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
+    await open(page, request, { old: [...LOCAL.slice(0, 3), { name: "never-came", status: "ended", seen_ms: null, runs_at: "new.example.com" }, { name: "never-came-here", status: "ended", seen_ms: null, runs_at: "localhost:50250" }, { name: "never-came-here", status: "ended", seen_ms: null, runs_at: "localhost:50251" }] });
+    await expect(old(page, "never-came").locator(".key-row-last")).toHaveText("Not seen yet");
+    await expect(old(page, "never-came-here").locator(".key-row-last")).toHaveText("Not seen yet · 2 connections");
+    await old(page, "Claude Code").getByTestId("earlier-remove-open").click();
+    await failNext(request, "DELETE", "/v1/assistants/");
+    await page.getByTestId("earlier-remove-do").click();
+    await expect(page.getByTestId("earlier-remove-failed")).toHaveText("2 removed, 1 still left, so it can still connect. Press “Remove” again.");
   });
 });

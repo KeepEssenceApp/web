@@ -46,7 +46,9 @@ const PICTURES = {
   x: "M6 6l12 12M18 6 6 18",
   down: "M6 9l6 6 6-6",
   up: "M6 15l6-6 6 6",
-  device: "M5 5.5h14a1 1 0 0 1 1 1V16H4V6.5a1 1 0 0 1 1-1zM2.5 19h19",
+  // A device of any kind: the design's laptop with its phone standing in front of it. What a row is signed in on is not
+  // known (the core does not say, and the name is not read for it), so every row has this one.
+  device: "M16.5 8.5V7A1.5 1.5 0 0 0 15 5.5H5A1.5 1.5 0 0 0 3.5 7v6.5A1.5 1.5 0 0 0 5 15h9M2 18.5h12M15.5 8.5h4A1.5 1.5 0 0 1 21 10v9a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 14 19v-9a1.5 1.5 0 0 1 1.5-1.5zM17 17.5h1",
   clock: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2",
   bot: "M12 3.5v3M7 6.5h10A2.5 2.5 0 0 1 19.5 9v7a2.5 2.5 0 0 1-2.5 2.5H7A2.5 2.5 0 0 1 4.5 16V9A2.5 2.5 0 0 1 7 6.5zM9 11.5v2M15 11.5v2",
   analyzer: "M12 3.5 13.8 9a2 2 0 0 0 1.2 1.2l5.5 1.8-5.5 1.8a2 2 0 0 0-1.2 1.2L12 20.5 10.2 15A2 2 0 0 0 9 13.8L3.5 12 9 10.2A2 2 0 0 0 10.2 9L12 3.5z",
