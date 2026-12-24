@@ -1,0 +1,221 @@
+{
+ "what": "PR #598: the bottom card on a phone (Pixel 7, 412 wide, Chromium), main ee4b8d4, fake core. A = the run's own setting (less motion), picture the moment the sentence is there; B = every animation on the card and the dark finished, then 600 ms more.",
+ "en-A": {
+  "before_picture": {
+   "reduced_motion": true,
+   "width": 412,
+   "sheet": {
+    "class": "sheet",
+    "background_color": "rgb(255, 255, 255)",
+    "opacity": "0.555775",
+    "opacity_with_ancestors": 0.555775,
+    "ancestors_not_1": [
+     "div.sheet: 0.555775"
+    ],
+    "animation": "ke-fade 0.12s",
+    "translate": "none",
+    "backdrop_filter": "none",
+    "top": 383,
+    "bottom": 831
+   },
+   "dark": {
+    "background_color": "color(srgb 0.0431373 0.0431373 0.0431373 / 0.55)",
+    "opacity": "0.555775"
+   },
+   "animations": [
+    {
+     "on": "scrim::before",
+     "name": "ke-fade",
+     "state": "running",
+     "at_ms": 67,
+     "of_ms": 120,
+     "moves": [
+      "opacity"
+     ]
+    },
+    {
+     "on": "sheet",
+     "name": "ke-fade",
+     "state": "running",
+     "at_ms": 67,
+     "of_ms": 120,
+     "moves": [
+      "opacity"
+     ]
+    }
+   ]
+  },
+  "after_picture": {
+   "reduced_motion": true,
+   "width": 412,
+   "sheet": {
+    "class": "sheet",
+    "background_color": "rgb(255, 255, 255)",
+    "opacity": "1",
+    "opacity_with_ancestors": 1,
+    "ancestors_not_1": [],
+    "animation": "ke-fade 0.12s",
+    "translate": "none",
+    "backdrop_filter": "none",
+    "top": 383,
+    "bottom": 831
+   },
+   "dark": {
+    "background_color": "color(srgb 0.0431373 0.0431373 0.0431373 / 0.55)",
+    "opacity": "1"
+   },
+   "animations": []
+  }
+ },
+ "en-B-no-preference": {
+  "reduced_motion": false,
+  "width": 412,
+  "sheet": {
+   "class": "sheet",
+   "background_color": "rgb(255, 255, 255)",
+   "opacity": "1",
+   "opacity_with_ancestors": 1,
+   "ancestors_not_1": [],
+   "animation": "ke-rise 0.26s",
+   "translate": "none",
+   "backdrop_filter": "none",
+   "top": 383,
+   "bottom": 831
+  },
+  "dark": {
+   "background_color": "color(srgb 0.0431373 0.0431373 0.0431373 / 0.55)",
+   "opacity": "1"
+  },
+  "animations": []
+ },
+ "en-B-reduce": {
+  "reduced_motion": true,
+  "width": 412,
+  "sheet": {
+   "class": "sheet",
+   "background_color": "rgb(255, 255, 255)",
+   "opacity": "1",
+   "opacity_with_ancestors": 1,
+   "ancestors_not_1": [],
+   "animation": "ke-fade 0.12s",
+   "translate": "none",
+   "backdrop_filter": "none",
+   "top": 383,
+   "bottom": 831
+  },
+  "dark": {
+   "background_color": "color(srgb 0.0431373 0.0431373 0.0431373 / 0.55)",
+   "opacity": "1"
+  },
+  "animations": []
+ },
+ "zh-A": {
+  "before_picture": {
+   "reduced_motion": true,
+   "width": 412,
+   "sheet": {
+    "class": "sheet",
+    "background_color": "rgb(255, 255, 255)",
+    "opacity": "0.695067",
+    "opacity_with_ancestors": 0.695067,
+    "ancestors_not_1": [
+     "div.sheet: 0.695067"
+    ],
+    "animation": "ke-fade 0.12s",
+    "translate": "none",
+    "backdrop_filter": "none",
+    "top": 405,
+    "bottom": 831
+   },
+   "dark": {
+    "background_color": "color(srgb 0.0431373 0.0431373 0.0431373 / 0.55)",
+    "opacity": "0.695067"
+   },
+   "animations": [
+    {
+     "on": "scrim::before",
+     "name": "ke-fade",
+     "state": "running",
+     "at_ms": 83,
+     "of_ms": 120,
+     "moves": [
+      "opacity"
+     ]
+    },
+    {
+     "on": "sheet",
+     "name": "ke-fade",
+     "state": "running",
+     "at_ms": 83,
+     "of_ms": 120,
+     "moves": [
+      "opacity"
+     ]
+    }
+   ]
+  },
+  "after_picture": {
+   "reduced_motion": true,
+   "width": 412,
+   "sheet": {
+    "class": "sheet",
+    "background_color": "rgb(255, 255, 255)",
+    "opacity": "1",
+    "opacity_with_ancestors": 1,
+    "ancestors_not_1": [],
+    "animation": "ke-fade 0.12s",
+    "translate": "none",
+    "backdrop_filter": "none",
+    "top": 405,
+    "bottom": 831
+   },
+   "dark": {
+    "background_color": "color(srgb 0.0431373 0.0431373 0.0431373 / 0.55)",
+    "opacity": "1"
+   },
+   "animations": []
+  }
+ },
+ "zh-B-no-preference": {
+  "reduced_motion": false,
+  "width": 412,
+  "sheet": {
+   "class": "sheet",
+   "background_color": "rgb(255, 255, 255)",
+   "opacity": "1",
+   "opacity_with_ancestors": 1,
+   "ancestors_not_1": [],
+   "animation": "ke-rise 0.26s",
+   "translate": "none",
+   "backdrop_filter": "none",
+   "top": 405,
+   "bottom": 831
+  },
+  "dark": {
+   "background_color": "color(srgb 0.0431373 0.0431373 0.0431373 / 0.55)",
+   "opacity": "1"
+  },
+  "animations": []
+ },
+ "zh-B-reduce": {
+  "reduced_motion": true,
+  "width": 412,
+  "sheet": {
+   "class": "sheet",
+   "background_color": "rgb(255, 255, 255)",
+   "opacity": "1",
+   "opacity_with_ancestors": 1,
+   "ancestors_not_1": [],
+   "animation": "ke-fade 0.12s",
+   "translate": "none",
+   "backdrop_filter": "none",
+   "top": 405,
+   "bottom": 831
+  },
+  "dark": {
+   "background_color": "color(srgb 0.0431373 0.0431373 0.0431373 / 0.55)",
+   "opacity": "1"
+  },
+  "animations": []
+ }
+}
