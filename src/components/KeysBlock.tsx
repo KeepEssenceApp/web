@@ -85,10 +85,18 @@ const nameForNew = (name: string) => [...name.trim()].slice(0, KEY_NAME_MAX).joi
  * not take, a device that may not), the interface's general sentence where it gave none. A 401 is not said here: the
  * device is signed out by it. Only the core's own JSON 4xx comes this far (web#585): a 5xx, and an answer that is
  * not the core's, leave it unknown whether the key was made (`outcomeUnknown`), the list is read, and nothing asks
- * for the button to be pressed again. Null is left for what is no answer of the core at all (the text of a key that
- * could not be had), said in the design's own sentence.
+ * for the button to be pressed again. Null is left for what is not the core's to say; see `saidRefused` for
+ * what a card does with it.
  */
 const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401 ? errText(err) : null);
+
+/**
+ * What a card says of a key that was not made: the core's sentence, and only where the core itself refused and that
+ * is its to say (`refusal`). `null` for everything else, whatever it is: an outcome that is not known (`outcomeUnknown`),
+ * and a failure that is no answer of the core's at all. Nothing then says that the key was not made, and nothing asks
+ * for the button again, which could make a second key of the same name: the list is read, once, and says (web#596).
+ */
+const saidRefused = (err: unknown) => (outcomeUnknown(err) ? null : refusal(err));
 
 /**
  * What came of making a key: the key, and for a deployment that keeps no copy, whether its text reached the clipboard.
@@ -173,7 +181,8 @@ function NewKey({ keys, switches, onMade, onClose }: { keys: Key[]; switches: Ke
     if (!kind || !ready || busy || unsure) return;
     setBusy(true);
     makeKey(kind, name.trim(), switches.key_copy).then(onMade, async (err) => {
-      if (outcomeUnknown(err)) {
+      const refused = saidRefused(err);
+      if (refused === null) {
         const after = await madeAfterAll(keys, kind, name.trim(), switches.key_copy);
         if (after && !after.lost) return onMade({ key: after.key, copied: null }, after.list);
         setBusy(false);
@@ -185,7 +194,7 @@ function NewKey({ keys, switches, onMade, onClose }: { keys: Key[]; switches: Ke
         return setUnsure(true);
       }
       setBusy(false);
-      setFailed(refusal(err) ?? t("keys.new.failed"));
+      setFailed(refused);
       setShaken((n) => n + 1);
     });
   };
@@ -286,7 +295,8 @@ function SwapKey({ old, keys, onMade, onClose }: { old: Key; keys: Key[]; onMade
     if (busy || unsure) return;
     setBusy(true);
     makeKey("writer", nameForNew(old.name), true).then(onMade, async (err) => {
-      if (outcomeUnknown(err)) {
+      const refused = saidRefused(err);
+      if (refused === null) {
         const after = await madeAfterAll(keys, "writer", nameForNew(old.name), true);
         if (after && !after.lost) return onMade({ key: after.key, copied: null }, after.list);
         setBusy(false);
@@ -298,8 +308,7 @@ function SwapKey({ old, keys, onMade, onClose }: { old: Key; keys: Key[]; onMade
         return setUnsure(true);
       }
       setBusy(false);
-      // What the core itself refuses is the core's to say; anything else is that it did not go through.
-      setFailed(refusal(err) ?? t("keys.swap.failed"));
+      setFailed(refused);
       setShaken((n) => n + 1);
     });
   };

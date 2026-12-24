@@ -17,13 +17,13 @@
       "grep": "the core refuses with a 400, a 403, a 409 or a 429"
     },
     {
-      "id": "F2-new-key-always-press-again",
-      "note": "新建被拒一律说「再点一次「建好」」",
+      "id": "F2-new-key-refusal-not-said",
+      "note": "新建被 core 拒了不说 core 那句，当成不知道去读列表",
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "setFailed(refusal(err) ?? t(\"keys.new.failed\"));",
-          "replace": "setFailed(t(\"keys.new.failed\"));"
+          "find": "makeKey(kind, name.trim(), switches.key_copy).then(onMade, async (err) => {\n      const refused = saidRefused(err);\n",
+          "replace": "makeKey(kind, name.trim(), switches.key_copy).then(onMade, async (err) => {\n      const refused = saidRefused(err) && null;\n"
         }
       ],
       "specs": [
@@ -32,13 +32,13 @@
       "grep": "the core refuses with a 400, a 403, a 409 or a 429"
     },
     {
-      "id": "F3-swap-always-press-again",
-      "note": "换一把新的被拒一律说「再点一次「换一把新的」」",
+      "id": "F3-swap-refusal-not-said",
+      "note": "换一把新的被 core 拒了不说 core 那句，当成不知道去读列表",
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "setFailed(refusal(err) ?? t(\"keys.swap.failed\"));",
-          "replace": "setFailed(t(\"keys.swap.failed\"));"
+          "find": "makeKey(\"writer\", nameForNew(old.name), true).then(onMade, async (err) => {\n      const refused = saidRefused(err);\n",
+          "replace": "makeKey(\"writer\", nameForNew(old.name), true).then(onMade, async (err) => {\n      const refused = saidRefused(err) && null;\n"
         }
       ],
       "specs": [

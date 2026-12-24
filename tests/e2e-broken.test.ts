@@ -460,6 +460,38 @@ describe("the list of web#577, as it is in the repository", () => {
   });
 });
 
+describe("the list of web#596, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-596.json"));
+
+  it("has its 2 places, one for each card that makes a key, each one change in the keys block, each expected red, each with a word of what is broken", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["G1-new-key-no-answer-list-not-read", "G2-swap-no-answer-list-not-read"]);
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      expect(s.edits[0].file, s.id).toBe("src/components/KeysBlock.tsx");
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+    }
+  });
+
+  it("fits the code that is here, and runs the cases written for its card, which are there", () => {
+    const spec = read("e2e/web-585.spec.ts");
+    for (const s of samples) {
+      const { file, find, replace } = s.edits[0];
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+      expect(s.specs, s.id).toEqual(["e2e/web-585.spec.ts"]);
+      expect(new RegExp(s.grep).test(spec), s.id).toBe(true);
+    }
+  });
+
+  it("leaves no word of the two sentences that asked for the button again", () => {
+    for (const file of ["src/i18n/zh.ts", "src/i18n/en.ts", "src/components/KeysBlock.tsx"]) {
+      expect(read(file), file).not.toContain("keys.new.failed");
+      expect(read(file), file).not.toContain("keys.swap.failed");
+    }
+  });
+});
+
 describe("the workflow, as its ticket asks", () => {
   const text = read(".github/workflows/e2e-broken.yml");
   /** A job's own lines: from its name to the next job's. */

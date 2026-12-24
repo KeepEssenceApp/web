@@ -1,0 +1,37 @@
+{
+  "about": "The places of web#596 where the app is broken on purpose, each expected red: a key whose making fails with what is no answer of the core's at all, in \"New key\" and in \"Get a new one\", taken as before web#596, so that the list is not read and the card has its button to press again. Each runs the cases written for its card (web#596), in both languages. A place is told by its text.",
+  "samples": [
+    {
+      "id": "G1-new-key-no-answer-list-not-read",
+      "note": "新建钥匙：不是 core 的回答的失败不读列表，还给「建好」按",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "makeKey(kind, name.trim(), switches.key_copy).then(onMade, async (err) => {\n      const refused = saidRefused(err);\n      if (refused === null) {\n",
+          "replace": "makeKey(kind, name.trim(), switches.key_copy).then(onMade, async (err) => {\n      const refused = saidRefused(err);\n      if (outcomeUnknown(err)) {\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "a key made.*failing with no answer of the core's at all",
+      "expect": "red"
+    },
+    {
+      "id": "G2-swap-no-answer-list-not-read",
+      "note": "换一把新的：不是 core 的回答的失败不读列表，还给「换一把新的」按",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "makeKey(\"writer\", nameForNew(old.name), true).then(onMade, async (err) => {\n      const refused = saidRefused(err);\n      if (refused === null) {\n",
+          "replace": "makeKey(\"writer\", nameForNew(old.name), true).then(onMade, async (err) => {\n      const refused = saidRefused(err);\n      if (outcomeUnknown(err)) {\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "Get a new one., failing with no answer of the core's at all",
+      "expect": "red"
+    }
+  ]
+}
