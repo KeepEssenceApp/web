@@ -1,0 +1,40 @@
+{
+  "about": "web#608, the order in which the stand-in of the core makes a key (dev/fake-core.mjs, `POST /v1/keys`, as the core's `createKey` since core#200): the day's count is looked at and nothing is counted, then the hundred keys that work, and only a request past both is counted. Each sample puts one of the two back as it was not to be: the case of e2e/real-core.spec.ts that holds the order is to go red, and before web#608 every case of that file stayed green with either. THIS LIST NEEDS A REAL CORE AND DOES NOT RUN IN .github/workflows/e2e-broken.yml: the cases of that group compare the stand-in with a real core and are skipped where there is none, so a run there ends with no case run. It is run by hand with the same tool, where a real core with the operator's interface is (BASE_URL, ADMIN_URL and ADMIN_SECRET in the environment, as e2e/real-core.spec.ts says): `node dev/e2e-broken.mjs apply <this list> <id> <checkout>`, then `node dev/e2e-broken.mjs run <this list> <id> <checkout> <result.json>`. A place is told by its text.",
+  "samples": [
+    {
+      "id": "R1-day-not-looked-at-before-the-hundred",
+      "note": "假核心建钥匙时不先看当日次数：两个上限都到了的账户被告知 409，不是 429",
+      "edits": [
+        {
+          "file": "dev/fake-core.mjs",
+          "find": "  hitsSpent(\"key-create\", LIMITS.keys_created_per_user_per_day, DAY, said);\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/real-core.spec.ts"
+      ],
+      "grep": "a key refused at the hundred is not counted against the day"
+    },
+    {
+      "id": "R2-refusal-at-the-hundred-counted-against-the-day",
+      "note": "假核心照 core#200 之前的次序：先记当日次数、再查一百把，在一百把上被拒的请求也占了当日次数",
+      "edits": [
+        {
+          "file": "dev/fake-core.mjs",
+          "find": "  hitsSpent(\"key-create\", LIMITS.keys_created_per_user_per_day, DAY, said);\n",
+          "replace": "  countHit(\"key-create\", LIMITS.keys_created_per_user_per_day, DAY, said);\n"
+        },
+        {
+          "file": "dev/fake-core.mjs",
+          "find": "  countHit(\"key-create\", LIMITS.keys_created_per_user_per_day, DAY, said);\n  const { k, text } = makeKey(b.kind, name);",
+          "replace": "  const { k, text } = makeKey(b.kind, name);"
+        }
+      ],
+      "specs": [
+        "e2e/real-core.spec.ts"
+      ],
+      "grep": "a key refused at the hundred is not counted against the day"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "about": "The places of web#587 where the app is broken on purpose, each expected red: the line that says a key will be copied once left standing in the card of a key that never reached the page, and a line's red notice said as it was before, with its \"!\" apart from the words. Each runs the one case written for it, in both languages. A place is told by its text.",
+  "samples": [
+    {
+      "id": "H1-lost-key-keeps-once-line",
+      "note": "钥匙没送到这里那一格还留着「会复制一次」那行灰字",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "{!switches.key_copy && lost === null && (",
+          "replace": "{!switches.key_copy && ("
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ],
+      "grep": "the card no longer says that the key will be copied once"
+    },
+    {
+      "id": "H2-line-notice-not-whole",
+      "note": "清一条没清掉的红色通知照旧不按整句排，「!」和字分开",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "void notice({ text, bad, whole: true }, 5000);",
+          "replace": "void notice({ text, bad }, 5000);"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ],
+      "grep": "the red notice says its sentence whole"
+    }
+  ]
+}
