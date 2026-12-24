@@ -33,6 +33,8 @@ export const zh = {
   "common.just_now": "刚刚",
   "common.busy": "正在处理…",
 
+  "session.switched": "你在别处换了账户，这一页已经换成现在的账户。",
+  "session.switched_step": "你在别处换了账户，这一页已经换成现在的账户。刚才那一步没有做。",
   "signin.tagline": "随手存入，助手替你读完，每天归成一份每日摘要。",
   "signin.email": "邮箱",
   "signin.send": "发验证码",

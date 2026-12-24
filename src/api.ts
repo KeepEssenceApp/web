@@ -95,8 +95,8 @@ async function bodyOf<R>(res: Response, o?: Opts): Promise<R> {
 
 async function call(path: string, o: Opts = {}, signal?: AbortSignal): Promise<Response> {
   const headers: Record<string, string> = { "Accept-Language": lang(), Accept: o.accept ?? "application/json" };
-  // A request under this device's credential is sent only from a page that still stands (internal-qa#228 c8014458021).
-  if (!o.anonymous && !o.bearer && !pageStands()) throw new ApiError(0, "offline", "");
+  // A request under this device's credential is sent only from a page that still stands (internal-qa#228 c8014458021, c8022760320).
+  if (!o.anonymous && !o.bearer && !pageStands((o.method ?? "GET") !== "GET")) throw new ApiError(0, "offline", "");
   const cred = o.bearer ?? credential();
   if (cred && !o.anonymous) headers.Authorization = `Bearer ${cred}`;
   if (o.body !== undefined) headers["Content-Type"] = "application/json";

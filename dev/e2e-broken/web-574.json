@@ -803,7 +803,7 @@
       "edits": [
         {
           "file": "src/api.ts",
-          "find": "if (!o.anonymous && !o.bearer && !pageStands()) throw new ApiError(0, \"offline\", \"\");",
+          "find": "if (!o.anonymous && !o.bearer && !pageStands((o.method ?? \"GET\") !== \"GET\")) throw new ApiError(0, \"offline\", \"\");",
           "replace": ""
         }
       ],
@@ -817,7 +817,7 @@
       "edits": [
         {
           "file": "src/session.ts",
-          "find": "  own = cred;\n",
+          "find": "  own = cred;\n  mine = user.id;\n",
           "replace": ""
         }
       ],
