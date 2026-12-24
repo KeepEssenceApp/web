@@ -1179,7 +1179,8 @@ for (const lang of ["zh", "en"] as const) {
     await page.unroute(LINE);
     expect((await request.post("/__test/fail-next", { data: { method: "DELETE", path: "/v1/keys/[^/]+/activity/[^/]+$", refused: true } })).ok()).toBe(true);
     await lines(page, ids[4]).nth(1).locator("button").last().click();
-    await expect(saidSentence(page)).toHaveText(lang === "zh" ? "这个凭据的权限不允许这样做。" : "This credential's permission does not allow this.");
+    // The page is a device: the core refuses it in the sentence it has for a device (core#220; the fake core's `DEVICE_MAY_NOT`).
+    await expect(saidSentence(page)).toHaveText(lang === "zh" ? "这台设备没有做这件事的权限。在一台有「管理」权限的设备上再试。" : "This device isn’t allowed to do that. Try again on a device with Manage permission.");
     await expect(said(page)).toHaveClass(/\bwhole\b/);
     expect(await drawn()).toEqual(close);
   });
