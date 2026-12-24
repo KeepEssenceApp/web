@@ -1000,3 +1000,21 @@ test("the fake core: within one case, a request that came before fail-next was s
   expect((await request.post(`/v1/keys/${ids[4]}/copy`, { headers })).status()).toBe(200);
   expect((await state(request)).key_copies).toBe(before + 2);
 });
+
+// web#575: the words of these sentences, quotes as they were settled, in both languages.
+const SETTLED = {
+  zh: { made: "「阳台那台的助手」建好了，已经选上。接下来把下面这段话交给你的助手。", swap: "我们会建一把新的「存入」钥匙，可以复制。旧的这把照常能用，你的快捷指令不用动；哪天不需要了，再把旧的撤掉。" },
+  en: { made: "“阳台那台的助手” is ready and selected. Next, give the note below to your assistant.", swap: "We’ll create a new Save key that you can copy. The old one keeps working and your shortcut needs no change. Revoke the old one whenever you no longer need it." },
+};
+for (const lang of ["zh", "en"] as const) {
+  test(`what is said once a key is made, and what the card of "Get a new one" says first, word for word (${lang})`, async ({ page, request }) => {
+    if (lang === "en") await reset(request, { account_lang: "en" });
+    const ids = await keys(request);
+    await open(page, lang);
+    await makeKey(page, "analyzer", "阳台那台的助手");
+    await expect(saidSentence(page)).toHaveText(SETTLED[lang].made);
+    await pick(page).selectOption(ids[1]);
+    await page.getByTestId("key-swap-open").click();
+    await expect(page.getByTestId("key-swap").locator(".key-sheet-words")).toHaveText([SETTLED[lang].swap]);
+  });
+}

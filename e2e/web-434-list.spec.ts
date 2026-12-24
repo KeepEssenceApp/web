@@ -606,12 +606,15 @@ test("not known whether the key was revoked, then the list has it as one that wo
   await page.getByTestId("key-revoke-do").click();
   await page.clock.fastForward(10_500);
   await expect(page.getByTestId("key-revoke-unsure")).toHaveText(UNSURE);
-  // "Close": the card goes, nothing is said, the row is as it was.
+  // "Close": the card goes, nothing is said, the row is as it was, and the list is not asked for (web#579).
+  const reads = await listReads(page);
   await page.getByTestId("key-revoke-close").click();
   await expect(page.getByTestId("key-revoke")).toHaveCount(0);
   await expect(said(page)).toHaveCount(0);
   await expect(row(page, ids[4])).toHaveAttribute("data-standing", "works");
   await expect(row(page, ids[4]).getByTestId("key-revoke-open")).toBeVisible();
+  await page.evaluate(() => fetch("/v1/meta"));
+  expect(reads.n).toBe(0);
   // Asked again, with the list still not to be read, then readable.
   await row(page, ids[4]).getByTestId("key-revoke-open").click();
   await page.getByTestId("key-revoke-do").click();
@@ -778,11 +781,15 @@ test("\"Check again\", once pressed, says that it is being looked at while the l
   // Pressed again and closed while the list is read: the card goes, nothing is said.
   await page.getByTestId("key-revoke-look").click();
   await expect(page.getByTestId("key-revoke-look")).toHaveText(CHECKING);
+  // From here on the list is not asked for again: "Close" only closes the card (web#579).
+  const reads = await listReads(page);
   await page.getByTestId("key-revoke-close").click();
   await expect(page.getByTestId("key-revoke")).toHaveCount(0);
   await expect(said(page)).toHaveCount(0);
   await expect(row(page, ids[4])).toHaveAttribute("data-standing", "works");
   expect(seen.n).toBe(1);
+  await page.evaluate(() => fetch("/v1/meta"));
+  expect(reads.n).toBe(0);
 });
 
 test("in English the button says \"Checking…\" while the list is read, from \"Revoke\" and from \"Check again\"", async ({ page, request }) => {
@@ -1041,3 +1048,27 @@ test("a key's name that got no answer at all (the connection is cut) is said in 
   await row(page, ids[4]).getByTestId("key-rename-save").click();
   await expect(saidSentence(page)).toHaveText(NOT_SAVED);
 });
+
+// web#575: the words of these sentences, quotes and capitals as they were settled, in both languages.
+const WORDS = {
+  zh: { attach: "Claude Code 给一条加了附件长期主义的三个误会", copy: "在「书房的 Mac」上复制了钥匙", clear: "「书房电脑上的助手」的使用记录会清空，包括助手删过的那些条目的标题。钥匙本身不受影响，照常能用。", revoked: "已撤掉「书房电脑上的助手」" },
+  en: { attach: "Claude Code added an attachment to an item长期主义的三个误会", copy: "Key copied on “书房的 Mac”", clear: "The activity for “书房电脑上的助手” will be cleared, including the titles of items an assistant deleted. The key itself keeps working.", revoked: "Revoked “书房电脑上的助手”" },
+};
+for (const lang of ["zh", "en"] as const) {
+  test(`the record's lines for an attachment and for a copy, the card that asks before the record is cleared, and what is said once a key is revoked, word for word (${lang})`, async ({ page, request }) => {
+    if (lang === "en") await reset(request, { account_lang: "en" });
+    const activity = [{ action: "attach", client: "Claude Code", ago_ms: 4 * MIN, title: "长期主义的三个误会" }, { action: "copy", client: "书房的 Mac", ago_ms: 6 * MIN }];
+    const ids = await keys(request, {}, [{ name: "书房电脑上的助手", kind: "analyzer", used_ms: 4 * MIN, by: "Claude Code", action: "attach", made_ms: 2 * HOUR, activity }]);
+    await open(page, lang);
+    await head(page, ids[0]).click();
+    await expect(lines(page, ids[0]).locator(".key-line-what")).toHaveText([WORDS[lang].attach, WORDS[lang].copy]);
+    await row(page, ids[0]).getByTestId("key-clear-open").click();
+    const card = page.getByTestId("key-clear");
+    await expect(card.locator(".key-sheet-words")).toHaveText([WORDS[lang].clear]);
+    await card.locator(".key-acts .btn").first().click();
+    await expect(card).toHaveCount(0);
+    await row(page, ids[0]).getByTestId("key-revoke-open").click();
+    await page.getByTestId("key-revoke-do").click();
+    await expect(saidSentence(page)).toHaveText(WORDS[lang].revoked);
+  });
+}
