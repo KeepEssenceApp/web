@@ -90,6 +90,21 @@
         "e2e/web-434.spec.ts"
       ],
       "grep": "the core refuses with a 400, a 403, a 409 or a 429"
+    },
+    {
+      "id": "F7-only-four-statuses",
+      "note": "只认 400、403、409、429，别的 4xx（422）又说「再点一次」（web#591）",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401 ? errText(err) : null);",
+          "replace": "const refusal = (err: unknown) => (err instanceof ApiError && [400, 403, 409, 429].includes(err.status) ? errText(err) : null);"
+        }
+      ],
+      "specs": [
+        "e2e/web-434.spec.ts"
+      ],
+      "grep": "the core refuses with a 400, a 403, a 409 or a 429"
     }
   ]
 }
