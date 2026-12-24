@@ -240,6 +240,11 @@ test("beside a list the three have their pictures at every width and the row is 
   await page.evaluate(() => localStorage.clear());
   await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
   await page.setViewportSize({ width: 1280, height: 860 });
+  // The page that is open has just lost its credential. The next time it asks the core for anything it loads itself
+  // again, once (`pageStands`, internal-qa#228): here at the wider screen, which puts the item beside the list and
+  // reads it again. A `goto` that starts while that load is being put in place is told it was interrupted by another
+  // navigation to the same address (web#619). So the page is let finish first: it stands at the door, signed out.
+  await expect(page.locator('input[type="email"]')).toBeVisible();
   await signIn(page, "/item/it_worth");
   for (const width of [1024, 1179, 1180, 1280, 1439, 1440, 1679, 1680, 1920]) {
     await page.setViewportSize({ width, height: 900 });

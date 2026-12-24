@@ -1,0 +1,40 @@
+{
+  "about": "web#608 brings the stand-in's sentences of a code alone (`ERRORS` in dev/fake-core.mjs) in line with the core's. Two cases say that the page does NOT show the core's sentence for a thing that is not there, by naming that sentence: such a line goes on passing when the sentence it names is no longer the one the stand-in says, and then holds nothing. Each sample here makes the page show what the core said beside its own words, in one place: the case that names the sentence is to go red. With the sentence these cases named before web#608 they would stay green. The sentences themselves are held by e2e/real-core.spec.ts (\"the sentence of a code alone, outside the keys\"), which runs only against a real core and so not here. A place is told by its text.",
+  "samples": [
+    {
+      "id": "S1-gone-conversation-shows-the-cores-sentence",
+      "note": "条目没了、打开它的对话：页面在自己那句下面又把 core 的那句露了出来",
+      "edits": [
+        {
+          "file": "src/pages/ItemThreadPage.tsx",
+          "find": "if (item.status === 404) return <Gone />;",
+          "replace": "if (item.status === 404) return <div><Gone /><p>{item.error}</p></div>;"
+        }
+      ],
+      "specs": [
+        "e2e/item-chat.spec.ts"
+      ],
+      "grep": "the item is gone before the conversation is opened"
+    },
+    {
+      "id": "S2-note-of-a-gone-item-shows-the-cores-sentence",
+      "note": "笔记的来源条目没了：页面把读那一条时 core 说的那句露了出来",
+      "edits": [
+        {
+          "file": "src/pages/NotePage.tsx",
+          "find": "api.item(from).then(() => from, () => null)",
+          "replace": "api.item(from).then(() => from)"
+        },
+        {
+          "file": "src/pages/NotePage.tsx",
+          "find": "{/* The item first: it is where the note was made. An item in a daily digest used to show the digest alone. */}",
+          "replace": "<p>{item.error}</p>"
+        }
+      ],
+      "specs": [
+        "e2e/item-notes.spec.ts"
+      ],
+      "grep": "the note of an item that is gone says where it came from"
+    }
+  ]
+}

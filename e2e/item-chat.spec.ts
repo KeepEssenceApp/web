@@ -38,7 +38,7 @@ const SENT_ZH = "提问时，这一条（连同它的解读和精读）、这段
 const NO_REPLY = { zh: "这次没答上来。", en: "No answer came this time." };
 const MOVED = "这段对话刚刚有了新的内容，看过最新的再问。";
 // The item's own page says the core's sentence for an item that is not there; the conversation's screen says its own.
-const NOT_FOUND = "没有这样东西。";
+const NOT_FOUND = "没有这个东西。";
 const CANNOT = "这一条现在问不了。";
 const NOTHING_TO_READ = "这一条还没有可用的解读，也没有可读的内容，现在问不了。";
 // The words user experience settled on the pictures (web#260 c7562173968), as they are.

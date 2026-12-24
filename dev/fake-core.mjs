@@ -98,19 +98,27 @@ const SHARED_RULES = {
     zh: "深挖这一条：{first_line}", en: "Deep dive into this item: {first_line}",
   },
 };
+// The sentence of a code when the handler gave none of its own: the core's `DEFAULT_TEXTS` (core `src/errors.ts`),
+// word for word and with every code the core has (web#608). When the core changes one, it changes here; the case
+// "the sentence of a code alone" in e2e/real-core.spec.ts asks this fake and a real core for three of them
+// (`unauthorized`, `not_found`, `idempotency_key_required`) and is red when they differ. The others no request
+// reaches on both: `node dev/fake-core-sentences.mjs <a checkout of the core>` compares this whole table, and
+// `KEY_ERRORS` below, with the core's: the night's step against a real core runs it (web#617). One code a line.
 const ERRORS = {
-  bad_request: ["请求的格式不对，或有一项超出了范围。", "The request is malformed or a field is out of range."],
-  unauthorized: ["没有登录，或这台设备已被撤销。", "Not signed in, or this device was revoked."],
+  bad_request: ["请求格式不对，或有字段超出范围。", "The request is malformed or a field is out of range."],
+  unauthorized: ["没有凭据，或凭据无效、已撤销、已过期。", "No credential, or it is unknown, revoked or expired."],
   forbidden: ["这个凭据的权限不允许这样做。", "This credential's permission does not allow this."],
-  not_found: ["没有这样东西。", "No such thing."],
-  conflict: ["和现在的状态冲突。", "The request conflicts with the current state."],
+  not_found: ["没有这个东西。", "There is no such thing."],
+  conflict: ["这个请求和当前状态冲突。", "The request conflicts with the current state."],
   gone: ["它已经不在了。", "It is no longer available."],
-  too_large: ["文件超过了 3 MB。", "The file is larger than 3 MB."],
-  unsupported_type: ["不支持这种文件。", "This file type is not supported."],
-  rate_limited: ["请求太多，稍后再试。", "Too many requests. Try again later."],
+  too_large: ["这个文件太大了，最大能存 3 MB。", "This file is too large. Files can be up to 3 MB."],
+  unsupported_type: ["文件头和允许的类型不符。", "The file header does not match an allowed type."],
+  rate_limited: ["请求太多，请稍后再试。", "Too many requests. Try again later."],
   not_invited: ["这个邮箱不在邀请名单里。", "This email is not on the invitation list."],
-  last_manager: ["这是最后一台管理档的设备，不能降档或撤销。", "This is the last device with the manage tier. It cannot be lowered or revoked."],
-  idempotency_key_required: ["缺少 Idempotency-Key。", "The Idempotency-Key header is missing."],
+  last_manager: ["最后一台管理档的设备不能降档，也不能撤销。", "The last device with the manage tier cannot be lowered or revoked."],
+  claim_lost: ["认领已过期，这份活已被别的助手认领。", "The claim expired and the work was claimed by someone else."],
+  invalid_result: ["交回的结果不符合要求的字段。", "A submitted result does not follow the required fields."],
+  idempotency_key_required: ["缺少 Idempotency-Key 请求头。", "The Idempotency-Key header is missing."],
   server_error: ["核心出了问题。", "Something went wrong in the core."],
 };
 const TIERS = ["save", "read", "manage"];
@@ -588,8 +596,8 @@ function keysOut() {
 // e2e/real-core.spec.ts ask this fake and a real core the same things and are red when the two say different things.
 // When they are red, it is this fake that changes.
 const KEY_PATH = /^\/v1\/keys(\/|$)/;
-// The sentence of a code that the handler gave no sentence of its own (core `DEFAULT_TEXTS`). Only under `/v1/keys`:
-// everywhere else the fake still says what `ERRORS` says.
+// The sentence of a code that the handler gave no sentence of its own (core `DEFAULT_TEXTS`), under `/v1/keys`.
+// `ERRORS` says the same sentences for every path since web#608; this table is the older one and stays as it was.
 const KEY_ERRORS = {
   bad_request: ["请求格式不对，或有字段超出范围。", "The request is malformed or a field is out of range."],
   unauthorized: ["没有凭据，或凭据无效、已撤销、已过期。", "No credential, or it is unknown, revoked or expired."],

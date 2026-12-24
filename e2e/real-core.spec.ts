@@ -396,6 +396,33 @@ test.describe("keys, the fake core against this core", () => {
     });
   });
 
+  // The order of the two limits, and what is counted (core#200, web#608). The day's count is of keys made: a request
+  // refused at the hundred is not counted, so the room made by revoking can be used the same day; and the day is
+  // looked at before the hundred, so who has reached both is told 429. Neither is held by the two cases above: each
+  // of them reaches one limit alone. As the case above, this one makes one new account with a hundred and one
+  // devices on the core under test, and twenty keys in it.
+  test("a key refused at the hundred is not counted against the day; with both limits reached it is the day that is said", async ({ baseURL }) => {
+    test.setTimeout(180_000);
+    await compare(baseURL, async (t, a) => {
+      // A hundred keys that work and none made today: devices with the save tier, as above.
+      const devices: string[] = [];
+      for (let i = 1; i <= 100; i++) devices.push((await a.another("save")).id);
+      const working = async () => (await a.ask("GET", "/v1/keys")).json.keys.filter((k: any) => !k.revoked_at).length;
+      expect(await working(), `${a.side.name}: a hundred keys work`).toBe(100);
+      // Refused more times than a day has keys (eleven times in each language). Were a refusal counted, the day
+      // would be used up at the twentieth and the last of these would be told 429.
+      for (let i = 1; i <= 11; i++) await t.refused(`a key more than a hundred, asked for the ${i}. time`, 409, "POST", "/v1/keys", { kind: "writer", name: "Made-up key 101" });
+      // So the whole day is still there: twenty keys, each in the place of a device that is revoked.
+      for (let i = 1; i <= 20; i++) {
+        await t.one(`device ${i} of the hundred is revoked`, 204, "DELETE", `/v1/keys/${devices[i - 1]}`);
+        await newKey(t, `Made-up key ${i}`);
+      }
+      // A hundred work again and today's twenty are made. Both limits are reached, and the day is said first.
+      expect(await working(), `${a.side.name}: a hundred keys work again`).toBe(100);
+      await t.refused("the twenty-first key of the day, with a hundred that work", 429, "POST", "/v1/keys", { kind: "writer", name: "Made-up key 21" });
+    });
+  });
+
   test("a key's new name: what it is refused for, through the keys and through the devices", async ({ baseURL }) => {
     await compare(baseURL, async (t, a) => {
       const writer = await newKey(t, "Made-up writer");
@@ -477,6 +504,26 @@ test.describe("keys, the fake core against this core", () => {
       for (let i = before + 1; i <= 30; i++) await t.one(`copy ${i} of the hour`, 200, "POST", `/v1/keys/${other}/copy`);
       await t.refused("the thirty-first copy of the hour", 429, "POST", `/v1/keys/${other}/copy`);
       await t.refused("past the hour's count, a key there never was", 404, "POST", `/v1/keys/${NEVER}/copy`);
+    });
+  });
+
+  // web#608: outside the keys too, a refusal that has no sentence of its own is said in the sentence of its code
+  // (the core's `DEFAULT_TEXTS`, the fake's `ERRORS`). Asked here are three that a request reaches and that the core
+  // refuses outright, before it writes anything: no credential and one the core does not know (401), a thing that
+  // is not there (404), saving with no `Idempotency-Key` (400). The seven requests write nothing and come near no
+  // limit. The case itself does write, as every case of this group does: `compare` first makes one new account
+  // with one device on the real core it is run against (an invitation and a sign-in code through the operator's
+  // interface, then a sign-in). The nightly run of this file is against a real core that is started on the
+  // machine for that run and thrown away after it, not against the one that is online.
+  test("the sentence of a code alone, outside the keys", async ({ baseURL }) => {
+    await compare(baseURL, async (t) => {
+      await t.refused("the items are asked for with no credential", 401, "GET", "/v1/items?state=today", undefined, null);
+      await t.refused("the items are asked for with a credential the core does not know", 401, "GET", "/v1/items?state=today", undefined, "made-up-not-a-credential");
+      await t.refused("an item that is not there is read", 404, "GET", "/v1/items/itm_made-up-not-there");
+      await t.refused("a note that is not there is read", 404, "GET", "/v1/notes/note_made-up-not-there");
+      await t.refused("a device that is not there is revoked", 404, "DELETE", "/v1/devices/dev_made-up-not-there");
+      await t.refused("a path the core does not have is asked for", 404, "GET", "/v1/nope");
+      await t.refused("something is saved with no Idempotency-Key", 400, "POST", "/v1/items", { kind: "text", text: "Made-up words." });
     });
   });
 });

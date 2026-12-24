@@ -745,9 +745,9 @@ test.describe("the rows", () => {
       await wrong(page, "没撤成，这一行现在还登录着。再点一次「撤掉这一行」。");
       await expect(row(page, "Safari · iPhone")).toHaveCount(1);
     },
-    refused: (page) => wrong(page, "没撤成，这一行现在还登录着。再点一次「撤掉这一行」。"),
-    // What the core has now is read after a refusal too, as it always was: a row that went anyway is not left standing.
-    refusedReads: 1,
+    // The core's own sentence, and the rows are not read for it (web#600).
+    refused: (page) => wrong(page, REFUSED_WORDS),
+    refusedReads: 0,
   });
 
   held<void>({
@@ -769,8 +769,8 @@ test.describe("the rows", () => {
       await wrong(page, "没撤成，另外那 7 次登录现在还有效。再点一次。");
       await expect(mine(page).locator(".key-row-last")).toHaveText("上次：刚刚 · 共 8 次登录");
     },
-    refused: (page) => wrong(page, "没撤成，另外那 7 次登录现在还有效。再点一次。"),
-    refusedReads: 1,
+    refused: (page) => wrong(page, REFUSED_WORDS),
+    refusedReads: 0,
   });
 
   held<void>({
