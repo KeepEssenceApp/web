@@ -553,3 +553,38 @@ describe("the list of web#585, as it is in the repository", () => {
     }
   });
 });
+
+describe("the list of web#597, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-597.json"));
+
+  it("has its 4 places: the core's own refusal taken as not known for a record cleared, a line cleared, a row revoked and this device's other sign-ins revoked; each one change, each expected red", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["C1-record-refused-read-again", "C2-line-refused-read-again", "C3-row-refused-read-first", "C4-own-row-refused-read-first"]);
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+    }
+    expect(samples.map((s: { edits: { file: string }[] }) => s.edits[0].file)).toEqual(["src/components/KeysList.tsx", "src/components/KeysList.tsx", "src/components/DeviceRows.tsx", "src/components/DeviceRows.tsx"]);
+  });
+
+  it("fits the code that is here: every text to change is in its file exactly once, and the change is one", () => {
+    for (const s of samples) {
+      const { file, find, replace } = s.edits[0];
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+    }
+  });
+
+  it("runs, for each place, the one case written for it (in both languages) in the file of that place, and no file whole", () => {
+    expect(samples.map((s: { specs: string[] }) => s.specs)).toEqual([["e2e/web-434-list.spec.ts"], ["e2e/web-434-list.spec.ts"], ["e2e/web-434-rows.spec.ts"], ["e2e/web-434-rows.spec.ts"]]);
+    for (const s of samples) {
+      // The case is written once, for the two languages: its name is in the file once, and it is a case of web#597.
+      const named = read(s.specs[0]).split("\n").filter((line: string) => line.includes(s.grep!));
+      expect(named, s.id).toHaveLength(1);
+      expect(named[0], s.id).toMatch(/^\s*test\(`.*, in \$\{lang\}: /);
+    }
+    // No case is named by two of them.
+    const greps = samples.map((s: { grep?: string }) => s.grep);
+    for (const s of samples) for (const g of greps) if (g !== s.grep) expect(read(s.specs[0]).split("\n").find((line: string) => line.includes(s.grep!)), s.id).not.toContain(g);
+  });
+});
