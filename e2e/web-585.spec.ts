@@ -23,7 +23,9 @@ const UNKNOWN: [string, Answer][] = [
   ["a 500 in the core's form", cores(500, "server_error", "核心出了问题。")],
   ["a 504 page that is not the core's", page_(504, "Gateway Timeout")],
   ["a 504 in the core's form", cores(504, "timeout", "核心没来得及回答。")],
-  ["a 200 that is not what the core answers", { status: 200, contentType: "application/json", body: "{}" }],
+  // Not what the core answers to any of these requests, and with the one word in it by which an answer that is a key
+  // may be taken without the key's text (`can_copy`, web#596): what keeps it from being taken is that it is no key.
+  ["a 200 that is not what the core answers", { status: 200, contentType: "application/json", body: '{"can_copy":true}' }],
   ["a 202 with nothing in it", { status: 202, body: "" }],
   ["a 403 page that is not the core's", page_(403, "Forbidden")],
 ];
