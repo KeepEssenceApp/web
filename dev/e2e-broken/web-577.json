@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#577 where the app is broken on purpose, each expected red: what the cards \"New key\" and \"Get a new one\" say of a key the core refused to make. Each runs the four cases written for it (two cards, two languages). A place is told by its text.",
+  "about": "The places of web#577 where the app is broken on purpose, each expected red: what the cards \"New key\" and \"Get a new one\" say of a key the core refused to make. Each runs the four cases written for it (two cards, two languages). A place is told by its text. F4 已删，见 web-585 A1（web#596：两张建钥匙的卡不再靠这条规矩，这处改坏在这里红不了；规矩本身由 web-585.json 的 A1 守）。",
   "samples": [
     {
       "id": "F1-only-409-429-are-refusals",
@@ -45,22 +45,6 @@
         "e2e/web-434.spec.ts"
       ],
       "grep": "the core refuses with a 400, a 403, a 409 or a 429"
-    },
-    {
-      "id": "F4-5xx-said-as-refusal",
-      "note": "core 形状的 5xx 也当 core 拒了（web#585 起这条规矩在 src/api.ts）。web#596 起两张建钥匙的卡不靠这条规矩也不说「再点一次」：只有 4xx 才说 core 那句，别的都读列表，所以这处改坏在这四条用例上该是绿的；这条规矩本身由 web-585.json 的 A1 守",
-      "edits": [
-        {
-          "file": "src/api.ts",
-          "find": "err instanceof ApiError && err.stated && err.status >= 400 && err.status < 500;",
-          "replace": "err instanceof ApiError && err.stated && err.status >= 400;"
-        }
-      ],
-      "specs": [
-        "e2e/web-434.spec.ts"
-      ],
-      "grep": "the core refuses with a 400, a 403, a 409 or a 429",
-      "expect": "green"
     },
     {
       "id": "F5-no-sentence-says-press-again",

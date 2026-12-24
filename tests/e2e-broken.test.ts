@@ -437,16 +437,16 @@ describe("the list of web#583, as it is in the repository", () => {
 describe("the list of web#577, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-577.json"));
 
-  it("has its 7 places (the seventh from web#591), each one change in the keys block, each expected red but F4, each with a word of what is broken", () => {
-    expect(samples).toHaveLength(7);
+  it("has its 6 places (F7 from web#591; F4 is gone since web#596), each one change in the keys block, each expected red, each with a word of what is broken", () => {
+    // F4 broke the rule of what the core's own refusal is (a 5xx taken as one). Since web#596 the two cards that make a
+    // key say the core's sentence for a 4xx alone and read the list for everything else, so no case here can notice
+    // it. It is not kept as a sample that stays green: the rule is held by A1 of web#585, and the list says so.
+    expect(samples.map((s: { id: string }) => s.id.slice(0, 2))).toEqual(["F1", "F2", "F3", "F5", "F6", "F7"]);
+    expect(JSON.parse(read("dev/e2e-broken/web-577.json")).about).toContain("F4 已删，见 web-585 A1");
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
-      // F4's place is the rule itself since web#585: what the core's own refusal is, in the app's one way to the core.
-      expect(s.edits[0].file, s.id).toBe(s.id.startsWith("F4-") ? "src/api.ts" : "src/components/KeysBlock.tsx");
-      // F4 since web#596: the two cards that make a key say the core's sentence for a 4xx alone and read the list for
-      // everything else, so a 5xx taken as the core's refusal no longer has them ask for the button again. It is kept,
-      // expected green, to say so; the rule it breaks is held by A1 of web#585.
-      expect(s.expect, s.id).toBe(s.id.startsWith("F4-") ? "green" : "red");
+      expect(s.edits[0].file, s.id).toBe("src/components/KeysBlock.tsx");
+      expect(s.expect, s.id).toBe("red");
       expect(s.note, s.id).not.toBe("");
     }
   });
@@ -466,8 +466,8 @@ describe("the list of web#577, as it is in the repository", () => {
 describe("the list of web#596, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-596.json"));
 
-  it("has its 2 places, one for each card that makes a key, each one change in the keys block, each expected red, each with a word of what is broken", () => {
-    expect(samples.map((s: { id: string }) => s.id)).toEqual(["G1-new-key-no-answer-list-not-read", "G2-swap-no-answer-list-not-read"]);
+  it("has its 3 places, one for each card that makes a key and one for an answer without the key's text, each one change in the keys block, each expected red, each with a word of what is broken", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["G1-new-key-no-answer-list-not-read", "G2-swap-no-answer-list-not-read", "G3-answer-without-text-said-made"]);
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
       expect(s.edits[0].file, s.id).toBe("src/components/KeysBlock.tsx");

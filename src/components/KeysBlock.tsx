@@ -111,7 +111,17 @@ interface Made { key: Key; copied: "copied" | "refused" | null; revoked?: boolea
  * Whether the core keeps a copy is what its answer says, not what the page read earlier: an answer that holds the
  * text, where the page had read that copies are kept, is the answer of a core that keeps none any more. It is
  * handled the same way, the text copied once it is here.
+ *
+ * An answer that is a key and holds no text says itself whether that is in order: it is where the core keeps a copy
+ * of this key (`can_copy`), which can then be copied whenever it is asked for. Without that word the text can be had
+ * from nowhere, and the answer does not say that the key was made as it was asked for: it fails as `NoText` (web#596),
+ * the list is read, and the card says what the list shows, as for any outcome that is not known.
  */
+class NoText extends Error {}
+const madeWithoutText = (key: Key): Made => {
+  if (key.can_copy !== true) throw new NoText();
+  return { key, copied: null };
+};
 async function makeKey(kind: KeyKind, name: string, keepsCopy: boolean): Promise<Made> {
   const strip = (made: KeyMade): Key => {
     const { key: _text, ...key } = made;
@@ -131,7 +141,7 @@ async function makeKey(kind: KeyKind, name: string, keepsCopy: boolean): Promise
   if (keepsCopy) {
     const answer = await api.createKey({ kind, name });
     made = strip(answer);
-    if (typeof answer.key !== "string" || !answer.key) return { key: made, copied: null };
+    if (typeof answer.key !== "string" || !answer.key) return madeWithoutText(made);
     const text = answer.key;
     return (await copyOnItsWay(() => Promise.resolve(text))) === "copied" ? { key: made, copied: "copied" } : once();
   }
@@ -149,7 +159,8 @@ async function makeKey(kind: KeyKind, name: string, keepsCopy: boolean): Promise
     return answer.key;
   });
   if (!made) throw failed ?? new Error("not made");
-  if (!hadText || copied === "copied") return { key: made, copied: hadText ? "copied" : null };
+  if (!hadText) return madeWithoutText(made);
+  if (copied === "copied") return { key: made, copied: "copied" };
   return once();
 }
 
