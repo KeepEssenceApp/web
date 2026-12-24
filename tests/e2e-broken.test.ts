@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { MOST, STOP_AT, apply, cell, changeOf, clock, commandOf, faultsAgainst, jobName, outcomeOf, readJobs, readList, readResult, run, table } from "../dev/e2e-broken.mjs";
-import { read } from "./helpers";
+import { ROOT, read } from "./helpers";
 
 const tmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "ke-e2e-broken-"));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -617,5 +617,34 @@ describe("the list of web#586, as it is in the repository", () => {
   it("is run in WebKit too: the file is one of those the project of WebKit takes, and the job of WebKit names it", () => {
     expect(read("playwright.config.ts")).toContain("testMatch: [WEBKIT_ONLY, WEBKIT_TOO]");
     expect(read(".github/workflows/ci.yml")).toContain("npx playwright test e2e/web-574-page.spec.ts e2e/web-586-page.spec.ts --project=webkit-phone");
+  });
+});
+
+describe("the list of web#608 that needs a real core, as it is in the repository", () => {
+  const FILE = "dev/e2e-broken/web-608-real-core.json";
+  const list = readList(read(FILE));
+
+  it("has its two places, both in the stand-in's making of a key, each expected red, both naming the one case that holds the order", () => {
+    expect(list.samples.map((s: { id: string }) => s.id)).toEqual(["R1-day-not-looked-at-before-the-hundred", "R2-refusal-at-the-hundred-counted-against-the-day"]);
+    for (const s of list.samples) {
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+      expect(s.edits.map((e: { file: string }) => e.file), s.id).toEqual(Array(s.edits.length).fill("dev/fake-core.mjs"));
+      expect(s.specs, s.id).toEqual(["e2e/real-core.spec.ts"]);
+      // The case is there under the name the list asks for, once.
+      expect(read("e2e/real-core.spec.ts").split(`test("${s.grep}`), s.id).toHaveLength(2);
+    }
+  });
+
+  it("fits the code that is here: every text to change is in the stand-in exactly once, one edit after the other", () => {
+    // No workflow lays this list on a commit (it cannot run there), so this is what notices a text that has moved.
+    expect(faultsAgainst(list, ROOT)).toEqual([]);
+  });
+
+  it("says that it does not run in the workflow, and why: the cases it names are skipped where no real core is", () => {
+    expect(JSON.parse(read(FILE)).about).toContain("DOES NOT RUN IN .github/workflows/e2e-broken.yml");
+    expect(read("e2e/real-core.spec.ts")).toContain('test.skip(!OWN, "needs the operator\'s secret: each case makes accounts of its own");');
+    // A run in which no case ran is no red: the tool ends such a sample with 1 whatever the list expected.
+    expect(outcomeOf({ stats: { expected: 0, unexpected: 0, flaky: 0, skipped: 2 } }).outcome).toBe("none");
   });
 });

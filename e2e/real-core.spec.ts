@@ -396,6 +396,33 @@ test.describe("keys, the fake core against this core", () => {
     });
   });
 
+  // The order of the two limits, and what is counted (core#200, web#608). The day's count is of keys made: a request
+  // refused at the hundred is not counted, so the room made by revoking can be used the same day; and the day is
+  // looked at before the hundred, so who has reached both is told 429. Neither is held by the two cases above: each
+  // of them reaches one limit alone. As the case above, this one makes one new account with a hundred and one
+  // devices on the core under test, and twenty keys in it.
+  test("a key refused at the hundred is not counted against the day; with both limits reached it is the day that is said", async ({ baseURL }) => {
+    test.setTimeout(180_000);
+    await compare(baseURL, async (t, a) => {
+      // A hundred keys that work and none made today: devices with the save tier, as above.
+      const devices: string[] = [];
+      for (let i = 1; i <= 100; i++) devices.push((await a.another("save")).id);
+      const working = async () => (await a.ask("GET", "/v1/keys")).json.keys.filter((k: any) => !k.revoked_at).length;
+      expect(await working(), `${a.side.name}: a hundred keys work`).toBe(100);
+      // Refused more times than a day has keys (eleven times in each language). Were a refusal counted, the day
+      // would be used up at the twentieth and the last of these would be told 429.
+      for (let i = 1; i <= 11; i++) await t.refused(`a key more than a hundred, asked for the ${i}. time`, 409, "POST", "/v1/keys", { kind: "writer", name: "Made-up key 101" });
+      // So the whole day is still there: twenty keys, each in the place of a device that is revoked.
+      for (let i = 1; i <= 20; i++) {
+        await t.one(`device ${i} of the hundred is revoked`, 204, "DELETE", `/v1/keys/${devices[i - 1]}`);
+        await newKey(t, `Made-up key ${i}`);
+      }
+      // A hundred work again and today's twenty are made. Both limits are reached, and the day is said first.
+      expect(await working(), `${a.side.name}: a hundred keys work again`).toBe(100);
+      await t.refused("the twenty-first key of the day, with a hundred that work", 429, "POST", "/v1/keys", { kind: "writer", name: "Made-up key 21" });
+    });
+  });
+
   test("a key's new name: what it is refused for, through the keys and through the devices", async ({ baseURL }) => {
     await compare(baseURL, async (t, a) => {
       const writer = await newKey(t, "Made-up writer");
