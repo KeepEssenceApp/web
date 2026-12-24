@@ -101,7 +101,7 @@ const SHARED_RULES = {
 const ERRORS = {
   bad_request: ["请求的格式不对，或有一项超出了范围。", "The request is malformed or a field is out of range."],
   unauthorized: ["没有登录，或这台设备已被撤销。", "Not signed in, or this device was revoked."],
-  forbidden: ["这台设备的权限做不了这件事。", "This device's tier does not allow this."],
+  forbidden: ["这个凭据的权限不允许这样做。", "This credential's permission does not allow this."],
   not_found: ["没有这样东西。", "No such thing."],
   conflict: ["和现在的状态冲突。", "The request conflicts with the current state."],
   gone: ["它已经不在了。", "It is no longer available."],
@@ -119,6 +119,10 @@ const ASSET_TYPES = ["image/webp", "image/png", "image/jpeg", "image/gif", "appl
 const IMAGE_TYPES = ["image/webp", "image/png", "image/jpeg", "image/gif"];
 const CLIENTS = ["web", "phone", "extension", "shortcut", "share", "menubar", "eink"];
 
+// What a device is told when its tier is below what the operation asks for, on any path (core `DEVICE_MAY_NOT` in
+// `src/app.ts`, core#220), word for word. The core says it to a device only: every other 403 that has no sentence
+// of its own keeps the one of the code (`ERRORS.forbidden`, `KEY_ERRORS.forbidden`).
+const DEVICE_MAY_NOT = ["这台设备没有做这件事的权限。在一台有「管理」权限的设备上再试。", "This device isn’t allowed to do that. Try again on a device with Manage permission."];
 class HttpError extends Error {
   constructor(status, code, message) { super(code); this.status = status; this.code = code; this.text = message; }
 }
@@ -601,7 +605,10 @@ const KEY_SAYS = {
   bad_char: ["名字里有不能用的字，可能是看不见的。把名字重新打一遍再试。", "That name has a character that can’t be used. It may be invisible. Type the name again."],
   no_name: ["要给钥匙起个名字。", "A name for the key is required."],
   long_name: [`钥匙的名字最多 ${LIMITS.key_name_max_chars} 个字。`, `The name of a key has at most ${LIMITS.key_name_max_chars} characters.`],
-  full: ["钥匙已经到上限了，先撤掉不用的。", "The account has as many keys as it may have. Revoke one that is not used first."],
+  full: ["钥匙已经到上限了，先撤掉不用的。", "You’ve reached the limit for keys. Revoke one you don’t use first."],
+  // The twenty-first key of a day (core `TOO_MANY_TODAY`, core#220). Only making a key says it: every other 429
+  // under `/v1/keys`, the thirty-first copy of an hour among them, has the one of the code (`KEY_ERRORS.rate_limited`).
+  today: ["今天建的钥匙太多了，过一天再建。", "You’ve made too many keys today. Try again in a day."],
   revoked: ["这把钥匙已经撤掉了。", "This key was revoked."],
   copy_off: ["这个核心没有开「复制钥匙」。", "Copying a key is switched off on this core."],
   no_copy: ["这把钥匙复制不了，只能换一把。", "This key cannot be copied. It can only be replaced by a new one."],
@@ -650,14 +657,25 @@ function keyBody(c, fields) {
  * one that is refused afterwards; the windows are cut from the epoch (a day's is the day in UTC), by the fake's
  * clock; past the limit the answer is 429 with `Retry-After`, the seconds to the end of the window. `/__test/reset`
  * forgets every count, and keys put there by `/__test/keys` were not made by a call: they count for nothing.
+ * `says`: the sentence of that 429, where the core gives the limit one of its own; without it, the one of the code.
  */
-function countHit(name, limit, windowMs) {
+function countHit(name, limit, windowMs, says) {
   const t = clock(), win = Math.floor(t / windowMs), k = `${name}:${win}`, n = (S.hits.get(k) ?? 0) + 1;
   S.hits.set(k, n);
-  if (n <= limit) return;
-  const e = new HttpError(429, "rate_limited");
+  if (n > limit) throw tooMany(t, win, windowMs, says);
+}
+/**
+ * Whether the window of a limit is used up, counting nothing (core `rateLimitSpent`, core#200): the same 429 as
+ * `countHit` gives when it is. For a limit that counts what was done, not what was asked.
+ */
+function hitsSpent(name, limit, windowMs, says) {
+  const t = clock(), win = Math.floor(t / windowMs);
+  if ((S.hits.get(`${name}:${win}`) ?? 0) >= limit) throw tooMany(t, win, windowMs, says);
+}
+function tooMany(t, win, windowMs, says) {
+  const e = new HttpError(429, "rate_limited", says);
   e.headers = { "Retry-After": String(Math.max(1, Math.ceil(((win + 1) * windowMs - t) / 1000))) };
-  throw e;
+  return e;
 }
 /**
  * The key or the device connected earlier that a record is kept for: 404 for anything else. `gone`: a device that
@@ -697,13 +715,16 @@ function makeKey(kind, name, more = {}) {
 const keyDevice = (k) => ({ id: k.id, name: k.name, category: "client", tier: "save", created_at: k.created_at, last_used_at: k.last_used_at, notifications: false, this_device: false, key_id: k.id });
 on("GET", "/v1/keys", "manage", () => [200, { keys: keysOut(), switches: { ...S.switches } }]);
 on("POST", "/v1/keys", "manage", (c) => {
-  // In the core's order (core `createKey`): the body, a name of nothing but blanks, how many were made today (the
-  // twenty-first call of a day is refused, whatever became of the twenty before it), how many work now.
+  // In the core's order (core `createKey`, core#200): the body, a name of nothing but blanks, whether today's keys
+  // are all made (looked at, not counted: 429), how many work now (409, which is not counted against the day), and
+  // only a call that got past both is counted, as it goes on to make the key. So the count of a day is of keys made.
   const b = keyBody(c, { kind: { required: true, one_of: Object.keys(KEY_PREFIX) }, name: { required: true, min: 1, max: LIMITS.key_name_max_chars } });
   const name = b.name.trim();
   if (!name) keyFail(c, 400, "bad_request", KEY_SAYS.no_name);
-  countHit("key-create", LIMITS.keys_created_per_user_per_day, DAY);
+  const said = KEY_SAYS.today[c.lang === "zh" ? 0 : 1];
+  hitsSpent("key-create", LIMITS.keys_created_per_user_per_day, DAY, said);
   if (S.keys.filter((k) => !k.revoked_at).length + deviceKeys().filter((d) => !d.expired).length >= LIMITS.keys_per_user_max) keyFail(c, 409, "conflict", KEY_SAYS.full);
+  countHit("key-create", LIMITS.keys_created_per_user_per_day, DAY, said);
   const { k, text } = makeKey(b.kind, name);
   // The text of the key is in the answer only when the core keeps no copy of it: this once.
   return [201, { ...keyOut(k), ...(S.switches.key_copy ? {} : { key: text }) }, undefined, { "Cache-Control": "no-store" }];
@@ -1846,22 +1867,30 @@ const server = http.createServer(async (req, res) => {
       return serveStatic(url.pathname, res);
     }
     const raw = await readBody(req);
+    const bearer = (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "") || null;
+    // As the core, which says it to a device and to no other credential (`DEVICE_MAY_NOT`).
+    const deviceMayNot = () => fail(403, "forbidden", DEVICE_MAY_NOT[lang === "zh" ? 0 : 1]);
     if (url.pathname.startsWith("/v1/")) {
       if (S.delay) await new Promise((r) => setTimeout(r, S.delay));
       // Held while the fake was put back to its seed (`/__test/reset`): it belongs to a case that is over. Its
       // connection is cut, and it reads nothing of the case that runs now, not `fail-next` and not the account.
       if (seeds !== SEEDS) { res.destroy(); return; }
       const f = S.failNext;
-      if (f && order > f.after && f.method === req.method && new RegExp(f.path).test(url.pathname)) { S.failNext = null; if (f.refused) fail(403, "forbidden"); fail(500, "server_error"); }
+      if (f && order > f.after && f.method === req.method && new RegExp(f.path).test(url.pathname)) {
+        S.failNext = null;
+        // Refused as the core refuses a device before anything is done: its tier is not enough, said in the
+        // device's sentence. A request that carries no device's credential gets the one of the code.
+        if (f.refused) { if (bearer && S.devices.get(S.creds.get(bearer))) deviceMayNot(); fail(403, "forbidden"); }
+        fail(500, "server_error");
+      }
     }
     let body = {};
     if (raw.length && /json/.test(req.headers["content-type"] ?? "")) { try { body = JSON.parse(raw.toString("utf8")); } catch { if (!KEY_PATH.test(url.pathname)) fail(400, "bad_request"); } }
-    const bearer = (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "") || null;
     const c = { req, q: url.searchParams, path: url.pathname, origin: url.origin, lang, body, raw, bearer, device: null, p: Object.fromEntries(hit.r.keys.map((k, i) => [k, decodeURIComponent(hit.m[i + 1])])) };
     if (hit.r.tier && hit.r.tier !== "poll") {
       const d = bearer && S.devices.get(S.creds.get(bearer));
       if (!d) fail(401, "unauthorized");
-      if (rank(d.tier) < rank(hit.r.tier)) fail(403, "forbidden");
+      if (rank(d.tier) < rank(hit.r.tier)) deviceMayNot();
       d.last_used_at = ago(0); c.device = d;
     }
     // A handler may hold its request (a question of a conversation waits for its answer).
