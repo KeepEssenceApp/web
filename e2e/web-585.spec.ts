@@ -165,11 +165,11 @@ test.describe("the keys", () => {
     await sheet(page).locator('.key-kind[data-kind="writer"]').click();
     await page.getByTestId("key-new-name").fill("阳台那台的助手");
   }
-  const NEW_UNSURE = "一直没等到回音，不确定「阳台那台的助手」建好了没有。先关掉，到「你的钥匙」里看一眼：有它，就是建好了；没有，再建一次。";
-  const SWAP_UNSURE = "一直没等到回音，不确定新钥匙建好了没有。先关掉，到「你的钥匙」里看一眼：多了一把，就是建好了；没有，再来换一次。";
+  const NEW_UNSURE = "没拿到确切的回音，不确定「阳台那台的助手」建好了没有。先关掉，到「你的钥匙」里看一眼：有它，就是建好了；没有，再建一次。";
+  const SWAP_UNSURE = "没拿到确切的回音，不确定新钥匙建好了没有。先关掉，到「你的钥匙」里看一眼：多了一把，就是建好了；没有，再来换一次。";
   const LOST = "「阳台那台的助手」建好了，但钥匙没送到这里，这一把复制不出来了。把它撤掉，再建一把。";
-  const REVOKE_UNSURE = "一直没等到回音，不确定「书房电脑上的助手」撤掉了没有。点「再看一次」，看它还在不在列表里。";
-  const UNSURE = "一直没等到回音，不确定刚才那一步做成了没有。点「再看一次」，看列表现在是什么样。";
+  const REVOKE_UNSURE = "没拿到确切的回音，不确定「书房电脑上的助手」撤掉了没有。点「再看一次」，看它还在不在列表里。";
+  const UNSURE = "没拿到确切的回音，不确定刚才那一步做成了没有。点「再看一次」，看列表现在是什么样。";
   /** Not known whether a key was made: nothing to press but "Close", nothing said as a failure, and the core has no key more. */
   const newUnsure = async (page: Page, request: APIRequestContext) => {
     await expect(page.getByTestId("key-new-unsure")).toHaveText(NEW_UNSURE);
@@ -491,7 +491,7 @@ test.describe("the rows", () => {
   const mine = (page: Page) => rows(page).locator(".key-row", { has: page.locator(".key-chip[data-here]") });
   const names = (page: Page) => rows(page).locator(".key-row .key-row-name > b");
   const old = (page: Page, name: string) => page.getByTestId("earlier").locator(".key-row", { has: page.locator(".key-row-name > b", { hasText: new RegExp(`^${name}$`) }) });
-  const UNSURE = "一直没等到回音，不确定刚才那一步做成了没有。点「再看一次」，看列表现在是什么样。";
+  const UNSURE = "没拿到确切的回音，不确定刚才那一步做成了没有。点「再看一次」，看列表现在是什么样。";
 
   /** Signs in, puts the rows there as this device sees them, and reads the page again. */
   async function open(page: Page, request: APIRequestContext) {
@@ -639,7 +639,7 @@ test.describe("the rows", () => {
     await listIs(NOT_ITEMS[0][1]);
     await page.getByTestId("stale-revoke-do").click();
     for (const [, groups] of NOT_ITEMS.slice(1)) {
-      await expect(page.getByTestId("stale-revoke-unsure")).toHaveText("一直没等到回音，不确定很久没用的那几行撤掉了没有。点「再看一次」，看它们还在不在列表里。");
+      await expect(page.getByTestId("stale-revoke-unsure")).toHaveText("没拿到确切的回音，不确定很久没用的那几行撤掉了没有。点「再看一次」，看它们还在不在列表里。");
       await expect(page.getByTestId("stale-revoke-look")).toBeEnabled();
       await expect(said(page)).toHaveCount(0);
       await page.unroute(LIST);

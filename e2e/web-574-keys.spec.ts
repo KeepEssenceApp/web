@@ -109,8 +109,8 @@ async function stopped(page: Page) {
  */
 const settled = (page: Page) => page.evaluate(() => fetch("/v1/meta").then((r) => r.status));
 
-const UNSURE = "一直没等到回音，不确定刚才那一步做成了没有。点「再看一次」，看列表现在是什么样。";
-const UNSURE_EN = "No answer came back, so we can’t tell whether that went through. Press “Check again” to see what the list shows now.";
+const UNSURE = "没拿到确切的回音，不确定刚才那一步做成了没有。点「再看一次」，看列表现在是什么样。";
+const UNSURE_EN = "We didn’t get a clear answer, so we can’t tell whether that went through. Press “Check again” to see what the list shows now.";
 const NOT_REVOKED = "没撤成，这把钥匙现在还能用。再点一次「撤掉」。";
 const RECORD_LEFT = "没清掉，记录都还在。再点一次。";
 const LINE_LEFT = "没清掉，这一条还在。再点一次。";
@@ -128,7 +128,7 @@ async function fillNew(page: Page, kind: "writer" | "analyzer", name: string) {
   await page.getByTestId("key-new-name").fill(name);
   await page.clock.install();
 }
-const NEW_UNSURE = "一直没等到回音，不确定「阳台那台的助手」建好了没有。先关掉，到「你的钥匙」里看一眼：有它，就是建好了；没有，再建一次。";
+const NEW_UNSURE = "没拿到确切的回音，不确定「阳台那台的助手」建好了没有。先关掉，到「你的钥匙」里看一眼：有它，就是建好了；没有，再建一次。";
 
 test("making a key got no answer and the key was made all the same: after ten seconds the list is read, the card closes and the key is picked, said as a key that was made", async ({ page, request }) => {
   await keys(request);
@@ -287,7 +287,7 @@ test("in English: not known whether the key was made", async ({ page, request })
   await hold(page, "POST", KEYS);
   await page.getByTestId("key-new-create").click();
   await page.clock.fastForward(10_500);
-  await expect(page.getByTestId("key-new-unsure")).toHaveText("No answer came back, so we can’t tell whether “阳台那台的助手” was made. Close this and look under “Your keys”. If it is there, it was made. If not, create it again.");
+  await expect(page.getByTestId("key-new-unsure")).toHaveText("We didn’t get a clear answer, so we can’t tell whether “阳台那台的助手” was made. Close this and look under “Your keys”. If it is there, it was made. If not, create it again.");
   await expect(sheet(page).locator(".key-acts .btn")).toHaveText(["Close"]);
 });
 
@@ -362,7 +362,7 @@ async function askSwap(page: Page, id: string) {
   await page.getByTestId("key-swap-open").click();
   await page.clock.install();
 }
-const SWAP_UNSURE = "一直没等到回音，不确定新钥匙建好了没有。先关掉，到「你的钥匙」里看一眼：多了一把，就是建好了；没有，再来换一次。";
+const SWAP_UNSURE = "没拿到确切的回音，不确定新钥匙建好了没有。先关掉，到「你的钥匙」里看一眼：多了一把，就是建好了；没有，再来换一次。";
 
 test("\"Get a new one\" got no answer and the new key was made all the same: after ten seconds the list is read, the card closes and the new key is picked", async ({ page, request }) => {
   const ids = await keys(request);
@@ -417,7 +417,7 @@ test("\"Get a new one\" was answered by a gateway's 404, or the list cannot be r
   await gateway404(page, "POST", KEYS, true);
   await unread(page, KEYS);
   await page.getByTestId("key-swap-do").click();
-  await expect(page.getByTestId("key-swap-unsure")).toHaveText("No answer came back, so we can’t tell whether the new key was made. Close this and look under “Your keys”. If there is one more, it was made. If not, come back and try again.");
+  await expect(page.getByTestId("key-swap-unsure")).toHaveText("We didn’t get a clear answer, so we can’t tell whether the new key was made. Close this and look under “Your keys”. If there is one more, it was made. If not, come back and try again.");
   await expect(swap(page).locator(".key-acts .btn")).toHaveText(["Close"]);
   // Closed with a list that answers: the one more is there.
   await page.unroute(KEYS);
@@ -597,7 +597,7 @@ for (const [what, answer] of [
     await page.route(KEY, (route) => (route.request().method() !== "DELETE" ? route.fallback() : answer ? route.fulfill(answer) : route.abort()));
     await unread(page, KEYS);
     await page.getByTestId("key-revoke-do").click();
-    await expect(page.getByTestId("key-revoke-unsure")).toHaveText("一直没等到回音，不确定「书房电脑上的助手」撤掉了没有。点「再看一次」，看它还在不在列表里。");
+    await expect(page.getByTestId("key-revoke-unsure")).toHaveText("没拿到确切的回音，不确定「书房电脑上的助手」撤掉了没有。点「再看一次」，看它还在不在列表里。");
     await expect(card(page).locator(".key-acts .btn")).toHaveText(["先关掉", "再看一次"]);
     await expect(page.getByTestId("key-revoke-failed")).toHaveCount(0);
     await expect(said(page)).toHaveCount(0);
@@ -631,7 +631,7 @@ for (const how of ["a gateway's 404", "no answer in ten seconds"] as const) {
     await unread(page, KEYS, "not a list");
     await page.getByTestId("key-revoke-do").click();
     await page.clock.fastForward(10_500);
-    await expect(page.getByTestId("key-revoke-unsure")).toHaveText("一直没等到回音，不确定「书房电脑上的助手」撤掉了没有。点「再看一次」，看它还在不在列表里。");
+    await expect(page.getByTestId("key-revoke-unsure")).toHaveText("没拿到确切的回音，不确定「书房电脑上的助手」撤掉了没有。点「再看一次」，看它还在不在列表里。");
     await expect(card(page).locator(".key-acts .btn")).toHaveText(["先关掉", "再看一次"]);
     await expect(page.getByTestId("key-revoke-look")).toBeEnabled();
     // The list is a list again: by it the key was revoked.

@@ -411,7 +411,7 @@ test("making a key failed with the core's 500 and the list has no such key: the 
   await page.getByTestId("key-new-name").fill("只管收集的 2");
   await failNext(request, "POST", "/v1/keys$");
   await page.getByTestId("key-new-create").click();
-  await expect(page.getByTestId("key-new-unsure")).toHaveText("一直没等到回音，不确定「只管收集的 2」建好了没有。先关掉，到「你的钥匙」里看一眼：有它，就是建好了；没有，再建一次。");
+  await expect(page.getByTestId("key-new-unsure")).toHaveText("没拿到确切的回音，不确定「只管收集的 2」建好了没有。先关掉，到「你的钥匙」里看一眼：有它，就是建好了；没有，再建一次。");
   // Said in the card, by no notice, and not as "press again".
   await expect(said(page)).toHaveCount(0);
   await expect(page.getByTestId("key-new-failed")).toHaveCount(0);
@@ -763,7 +763,7 @@ test("in English, \"Get a new one\" that failed with the core's 500, with no new
   await expect(page.getByTestId("key-swap")).toHaveAttribute("aria-label", "Get a new key for “iPhone 上的快捷指令”?");
   await failNext(request, "POST", "/v1/keys$");
   await page.getByTestId("key-swap-do").click();
-  await expect(page.getByTestId("key-swap-unsure")).toHaveText("No answer came back, so we can’t tell whether the new key was made. Close this and look under “Your keys”. If there is one more, it was made. If not, come back and try again.");
+  await expect(page.getByTestId("key-swap-unsure")).toHaveText("We didn’t get a clear answer, so we can’t tell whether the new key was made. Close this and look under “Your keys”. If there is one more, it was made. If not, come back and try again.");
   await expect(page.getByTestId("key-swap").locator(".key-acts .btn")).toHaveText(["Close"]);
   await expect(page.getByTestId("key-swap-failed")).toHaveCount(0);
 });
@@ -777,7 +777,7 @@ test("\"Get a new one\" failed with the core's 500 and the list has no new key: 
   const swap = page.getByTestId("key-swap");
   await failNext(request, "POST", "/v1/keys$");
   await page.getByTestId("key-swap-do").click();
-  await expect(page.getByTestId("key-swap-unsure")).toHaveText("一直没等到回音，不确定新钥匙建好了没有。先关掉，到「你的钥匙」里看一眼：多了一把，就是建好了；没有，再来换一次。");
+  await expect(page.getByTestId("key-swap-unsure")).toHaveText("没拿到确切的回音，不确定新钥匙建好了没有。先关掉，到「你的钥匙」里看一眼：多了一把，就是建好了；没有，再来换一次。");
   // Said in the card, by no notice, and not as "press again"; the card is still the one that asked.
   await expect(said(page)).toHaveCount(0);
   await expect(page.getByTestId("key-swap-failed")).toHaveCount(0);
@@ -871,7 +871,7 @@ for (const [status, code, sentence] of [
 const REFUSED = {
   zh: {
     system: "出错了，请稍后再试。",
-    unsure: { new: "一直没等到回音，不确定「只管收集的 3」建好了没有。先关掉，到「你的钥匙」里看一眼：有它，就是建好了；没有，再建一次。", swap: "一直没等到回音，不确定新钥匙建好了没有。先关掉，到「你的钥匙」里看一眼：多了一把，就是建好了；没有，再来换一次。" },
+    unsure: { new: "没拿到确切的回音，不确定「只管收集的 3」建好了没有。先关掉，到「你的钥匙」里看一眼：有它，就是建好了；没有，再建一次。", swap: "没拿到确切的回音，不确定新钥匙建好了没有。先关掉，到「你的钥匙」里看一眼：多了一把，就是建好了；没有，再来换一次。" },
     said: [
       [400, "bad_request", "名字里有不能用的字，可能是看不见的。把名字重新打一遍再试。"],
       [403, "forbidden", "这个凭据的权限不允许这样做。"],
@@ -882,8 +882,8 @@ const REFUSED = {
   en: {
     system: "Something went wrong. Try again later.",
     unsure: {
-      new: "No answer came back, so we can’t tell whether “只管收集的 3” was made. Close this and look under “Your keys”. If it is there, it was made. If not, create it again.",
-      swap: "No answer came back, so we can’t tell whether the new key was made. Close this and look under “Your keys”. If there is one more, it was made. If not, come back and try again.",
+      new: "We didn’t get a clear answer, so we can’t tell whether “只管收集的 3” was made. Close this and look under “Your keys”. If it is there, it was made. If not, create it again.",
+      swap: "We didn’t get a clear answer, so we can’t tell whether the new key was made. Close this and look under “Your keys”. If there is one more, it was made. If not, come back and try again.",
     },
     said: [
       [400, "bad_request", "That name has a character that can’t be used. It may be invisible. Type the name again."],

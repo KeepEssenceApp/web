@@ -107,8 +107,8 @@ async function stopped(page: Page) {
  */
 const settled = (page: Page) => page.evaluate(() => fetch("/v1/meta").then((r) => r.status));
 
-const UNSURE = "一直没等到回音，不确定刚才那一步做成了没有。点「再看一次」，看列表现在是什么样。";
-const UNSURE_EN = "No answer came back, so we can’t tell whether that went through. Press “Check again” to see what the list shows now.";
+const UNSURE = "没拿到确切的回音，不确定刚才那一步做成了没有。点「再看一次」，看列表现在是什么样。";
+const UNSURE_EN = "We didn’t get a clear answer, so we can’t tell whether that went through. Press “Check again” to see what the list shows now.";
 
 test.beforeEach(async ({ request }) => reset(request));
 
@@ -419,7 +419,7 @@ test.describe("the rows not used for long, revoked together", () => {
     await page.getByTestId("stale-revoke-do").click();
     await page.clock.fastForward(10_500);
     const unsure = page.getByTestId("stale-revoke-unsure");
-    await expect(unsure).toHaveText("一直没等到回音，不确定很久没用的那几行撤掉了没有。点「再看一次」，看它们还在不在列表里。");
+    await expect(unsure).toHaveText("没拿到确切的回音，不确定很久没用的那几行撤掉了没有。点「再看一次」，看它们还在不在列表里。");
     await expect(unsure).not.toHaveAttribute("role", "alert");
     await expect(unsure).not.toHaveClass(/\bbad\b/);
     await expect(card(page)).not.toHaveAttribute("data-shaken", "1");
@@ -444,7 +444,7 @@ test.describe("the rows not used for long, revoked together", () => {
     await unread(page, LIST, "not a list");
     await page.getByTestId("stale-revoke-open").click();
     await page.getByTestId("stale-revoke-do").click();
-    await expect(page.getByTestId("stale-revoke-unsure")).toHaveText("No answer came back, so we can’t tell whether those rows were signed out. Press “Check again” to see whether they are still in the list.");
+    await expect(page.getByTestId("stale-revoke-unsure")).toHaveText("We didn’t get a clear answer, so we can’t tell whether those rows were signed out. Press “Check again” to see whether they are still in the list.");
     await expect(card(page).locator(".key-acts .btn")).toHaveText(["Close", "Check again"]);
     await page.getByTestId("stale-revoke-close").click();
     await expect(card(page)).toHaveCount(0);
