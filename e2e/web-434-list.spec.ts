@@ -1084,3 +1084,59 @@ for (const lang of ["zh", "en"] as const) {
     await expect(saidSentence(page)).toHaveText(WORDS[lang].revoked);
   });
 }
+
+// web#597: the core itself refusing to clear a record, or one line of it, is a refusal and is said in the core's own
+// sentence, in both languages. Each in a case of its own: the request is refused by the fake core as the core refuses
+// (a 403 of its own), and the record is not read to learn what became of it, which is what a 500 leads to (web#585).
+const CORE_REFUSED = { zh: "这个凭据的权限不允许这样做。", en: "This credential's permission does not allow this." };
+/** How often the record of a key was asked for from here on. */
+function recordReads(page: Page) {
+  const seen = { n: 0 };
+  page.on("request", (r) => void (r.method() === "GET" && /^\/v1\/keys\/[^/]+\/activity$/.test(new URL(r.url()).pathname) && seen.n++));
+  return seen;
+}
+/** What the page had to send by now has been sent: a request of the case's own went out after it and came back. */
+const settled = (page: Page) => page.evaluate(() => fetch("/v1/meta").then((r) => r.status));
+for (const lang of ["zh", "en"] as const) {
+  test(`a key's record that the core itself refuses to clear, in ${lang}: the card says the core's own sentence, stays with the record as it was, and the record is not read to learn what became of it (web#597)`, async ({ page, request }) => {
+    if (lang === "en") await reset(request, { account_lang: "en" });
+    const ids = await keys(request);
+    await open(page, lang);
+    await head(page, ids[4]).click();
+    await expect(lines(page, ids[4])).toHaveCount(6);
+    const before = (await state(request)).key_lines;
+    await row(page, ids[4]).getByTestId("key-clear-open").click();
+    await refuseNext(request, "DELETE", "/v1/keys/[^/]+/activity$");
+    const read = recordReads(page);
+    await page.getByTestId("key-clear-do").click();
+    await expect(page.getByTestId("key-clear-failed")).toHaveText(CORE_REFUSED[lang]);
+    await saidAsWrong(page, "key-clear-failed");
+    await expect(page.getByTestId("key-clear")).toHaveAttribute("data-shaken", "1");
+    await expect(page.getByTestId("key-clear-unsure")).toHaveCount(0);
+    await expect(said(page)).toHaveCount(0);
+    expect(await settled(page)).toBe(200);
+    expect(read.n).toBe(0);
+    await expect(lines(page, ids[4])).toHaveCount(6);
+    expect((await state(request)).key_lines).toBe(before);
+  });
+
+  test(`a line of a key's record that the core itself refuses to clear, in ${lang}: the notice says the core's own sentence, the line is back in its place, and the record is not read to learn what became of it (web#597)`, async ({ page, request }) => {
+    if (lang === "en") await reset(request, { account_lang: "en" });
+    const ids = await keys(request);
+    await open(page, lang);
+    await head(page, ids[4]).click();
+    await expect(lines(page, ids[4])).toHaveCount(6);
+    const first = (await lines(page, ids[4]).locator(".key-line-what").first().textContent())!;
+    const before = (await state(request)).key_lines;
+    await refuseNext(request, "DELETE", "/v1/keys/[^/]+/activity/[^/]+$");
+    const read = recordReads(page);
+    await lines(page, ids[4]).first().locator("button").click();
+    await expect(saidSentence(page)).toHaveText(CORE_REFUSED[lang]);
+    await expect(said(page)).toHaveClass(/\bbad\b/);
+    expect(await settled(page)).toBe(200);
+    expect(read.n).toBe(0);
+    await expect(lines(page, ids[4])).toHaveCount(6);
+    await expect(lines(page, ids[4]).locator(".key-line-what").first()).toHaveText(first);
+    expect((await state(request)).key_lines).toBe(before);
+  });
+}

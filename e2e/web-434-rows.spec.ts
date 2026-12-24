@@ -766,3 +766,79 @@ test.describe("a row's name the core would refuse", () => {
     await expect(saidSentence(page)).toHaveText("名字没存上，还是原来那个。再点一次「存好」。");
   });
 });
+
+// web#597: the core itself refusing to revoke a row, or this device's other sign-ins, is a refusal: the page says
+// that they are still signed in at once, on the core's word, before the rows are read again. A 500 says nothing of
+// the row: then the rows are read first and the same sentence is said only on what they show (web#585). The two say
+// the same and both read the rows once, so each case here holds the rows' reading back and looks at what is said
+// while it is held.
+test.describe("the core itself refuses to revoke (web#597)", () => {
+  const WORDS = {
+    zh: { row: "没撤成，这一行现在还登录着。再点一次「撤掉这一行」。", mine: "没撤成，另外那 7 次登录现在还有效。再点一次。", last: "上次：刚刚 · 共 8 次登录" },
+    en: { row: "That didn’t go through. This row is still signed in. Press “Sign out this row” again.", mine: "That didn’t go through. The other 7 are still signed in. Try again.", last: "Last used: just now · 8 sign-ins" },
+  };
+  /** The rows asked for from here on are held back until `go`: how many were asked for. */
+  async function holdRows(page: Page) {
+    const held = { n: 0, go: () => {} };
+    const gate = new Promise<void>((done) => (held.go = done));
+    await page.route(/\/v1\/device-groups$/, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      held.n++;
+      await gate;
+      await route.fallback();
+    });
+    return held;
+  }
+  async function openIn(page: Page, request: APIRequestContext, lang: "zh" | "en") {
+    if (lang === "en") {
+      await reset(request, { account_lang: "en" });
+      await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
+    }
+    await open(page, request);
+  }
+
+  for (const lang of ["zh", "en"] as const) {
+    test(`a row the core itself refuses to revoke, in ${lang}: the notice says it is still signed in before the rows are read again; one request, the rows read once, and the row stays as it was`, async ({ page, request }) => {
+      await openIn(page, request, lang);
+      const all = sent(page);
+      const before = (await state(request)).counts.devices;
+      await row(page, "Safari · iPhone").locator(".key-row-head").click();
+      await refuseNext(request, "DELETE", "/v1/device-groups/");
+      const read = await holdRows(page);
+      await page.getByTestId("row-revoke").click();
+      // The rows are being read and have not come back: what is said is said on the core's refusal alone.
+      await expect(saidSentence(page)).toHaveText(WORDS[lang].row);
+      await expect(said(page)).toHaveClass(/\bbad\b/);
+      await expect.poll(() => read.n).toBe(1);
+      read.go();
+      await expect(row(page, "Safari · iPhone")).toHaveAttribute("data-open", "");
+      await expect(names(page)).toHaveCount(6);
+      await expect(page.getByTestId("row-revoke")).toBeEnabled();
+      expect(all).toHaveLength(1);
+      expect(all[0]).toMatch(/^DELETE \/v1\/device-groups\/dg_[0-9a-f]{32}$/);
+      expect(read.n).toBe(1);
+      expect((await state(request)).counts.devices).toBe(before);
+    });
+
+    test(`this device's other sign-ins the core itself refuses to revoke, in ${lang}: the notice says they are still signed in before the rows are read again; one request, the rows read once, and the row says its 8 sign-ins`, async ({ page, request }) => {
+      await openIn(page, request, lang);
+      const all = sent(page);
+      const before = (await state(request)).counts.devices;
+      await mine(page).locator(".key-row-head").click();
+      await refuseNext(request, "DELETE", "/v1/device-groups/");
+      const read = await holdRows(page);
+      await page.getByTestId("row-revoke").click();
+      // The rows are being read and have not come back: what is said is said on the core's refusal alone.
+      await expect(saidSentence(page)).toHaveText(WORDS[lang].mine);
+      await expect(said(page)).toHaveClass(/\bbad\b/);
+      await expect.poll(() => read.n).toBe(1);
+      read.go();
+      await expect(mine(page).locator(".key-row-last")).toHaveText(WORDS[lang].last);
+      await expect(page.getByTestId("row-revoke")).toBeEnabled();
+      expect(all).toHaveLength(1);
+      expect(all[0]).toMatch(/^DELETE \/v1\/device-groups\/dg_[0-9a-f]{32}$/);
+      expect(read.n).toBe(1);
+      expect((await state(request)).counts.devices).toBe(before);
+    });
+  }
+});

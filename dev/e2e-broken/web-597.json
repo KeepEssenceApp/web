@@ -1,0 +1,65 @@
+{
+  "about": "The places of web#597 where the app is broken on purpose, each expected red: the core itself refusing (a JSON 4xx of its own) to clear a key's record, to clear one line of it, to revoke a row of sign-ins and to revoke this device's other sign-ins, each taken as an answer that says nothing of what the core did, so that the record or the rows are read before anything is said. Each runs the one case written for it (web#597), in both languages. A place is told by its text.",
+  "samples": [
+    {
+      "id": "C1-record-refused-read-again",
+      "note": "清空记录：core 自己拒了也当成不知道，去重读记录",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "(err) => (outcomeUnknown(err) ? look() : notDone(errText(err)))",
+          "replace": "(err) => (err ? look() : notDone(errText(err)))"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ],
+      "grep": "stays with the record as it was, and the record is not read"
+    },
+    {
+      "id": "C2-line-refused-read-again",
+      "note": "清一条：core 自己拒了也当成不知道，去重读记录",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "if (outcomeUnknown(err)) return look();",
+          "replace": "if (err) return look();"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ],
+      "grep": "the line is back in its place, and the record is not read"
+    },
+    {
+      "id": "C3-row-refused-read-first",
+      "note": "撤一行：core 自己拒了也当成不知道，先读列表再说",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "if (outcomeUnknown(err)) return look(g);",
+          "replace": "if (outcomeUnknown(err) || !g.this_device) return look(g);"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-rows.spec.ts"
+      ],
+      "grep": "a row the core itself refuses to revoke"
+    },
+    {
+      "id": "C4-own-row-refused-read-first",
+      "note": "这台设备那一行：core 自己拒了也当成不知道，先读列表再说",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "if (outcomeUnknown(err)) return look(g);",
+          "replace": "if (outcomeUnknown(err) || g.this_device) return look(g);"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-rows.spec.ts"
+      ],
+      "grep": "this device's other sign-ins the core itself refuses to revoke"
+    }
+  ]
+}
