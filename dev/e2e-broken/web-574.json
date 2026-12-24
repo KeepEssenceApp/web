@@ -1,0 +1,843 @@
+{
+  "about": "The places of web#574 where the app is broken on purpose, each expected red: a change on \"Settings › Devices\" that gets no answer (K: the keys, R: the signed-in devices and the assistants connected earlier). For P1 to P4 see internal-qa#228 c8014458021. The changes fit the head they were written on; a place is told by its text.",
+  "samples": [
+    {
+      "id": "K1-limit-fifteen",
+      "note": "时限改成 15 秒",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "export const CHANGE_WITHIN_MS = 10_000;",
+          "replace": "export const CHANGE_WITHIN_MS = 15_000;"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts",
+        "e2e/web-574-rows.spec.ts"
+      ],
+      "grep": "renaming a key got no answer and the name was saved all the same|the row was revoked all the same: after ten seconds"
+    },
+    {
+      "id": "K2-make-key-no-limit",
+      "note": "新建钥匙不设时限",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "json<T.KeyMade>(\"/v1/keys\", { method: \"POST\", body, ...change })",
+          "replace": "json<T.KeyMade>(\"/v1/keys\", { method: \"POST\", body })"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K3-rename-key-no-limit",
+      "note": "钥匙改名不设时限",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "json<T.Key>(`/v1/keys/${e(id)}`, { method: \"PATCH\", body: { name }, ...change })",
+          "replace": "json<T.Key>(`/v1/keys/${e(id)}`, { method: \"PATCH\", body: { name } })"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K4-clear-record-no-limit",
+      "note": "清空记录不设时限",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "json<void>(`/v1/keys/${e(id)}/activity`, { method: \"DELETE\", ...change })",
+          "replace": "json<void>(`/v1/keys/${e(id)}/activity`, { method: \"DELETE\" })"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K5-clear-line-no-limit",
+      "note": "清一条记录不设时限",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "json<void>(`/v1/keys/${e(id)}/activity/${e(line)}`, { method: \"DELETE\", ...change })",
+          "replace": "json<void>(`/v1/keys/${e(id)}/activity/${e(line)}`, { method: \"DELETE\" })"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K6-gateway-404-not-unknown",
+      "note": "网关 404 不算「不知道」，不重读列表",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "|| (err.status === 404 && !err.stated))",
+          "replace": "|| false)"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts",
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "K7-keys-200-not-a-list-taken",
+      "note": "读回 200 但不是钥匙列表也当列表（web#580 那一处）",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "(a) => Array.isArray(a.keys)",
+          "replace": "() => true"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K8-list-read-no-limit",
+      "note": "重读钥匙列表不设时限",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "looked(api.keys(CHANGE_WITHIN_MS)",
+          "replace": "looked(api.keys()"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K9-made-key-not-looked-for",
+      "note": "列表里有新钥匙也说不知道",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "const after = await madeAfterAll(keys, kind, name.trim(), switches.key_copy);",
+          "replace": "const after = (await madeAfterAll(keys, kind, name.trim(), switches.key_copy)) && null;"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K10-no-copy-kept-said-made",
+      "note": "不留副本的部署里，列表有那把也说建好了",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "lost: !keepsCopy || list.switches?.key_copy === false",
+          "replace": "lost: false"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K11-unsure-fields-not-held",
+      "note": "说不清时名字框还能改",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "disabled={unsure}\n            onInput",
+          "replace": "onInput"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K12-close-does-not-read-list",
+      "note": "说不清时关掉不重读列表",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "if (unsure) list.poll();",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K13-new-key-unsure-said-as-failed",
+      "note": "新建钥匙说不清时照「没建成」说，还给「建好」按",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "const after = await madeAfterAll(keys, kind, name.trim(), switches.key_copy);\n        if (after && !after.lost) return onMade({ key: after.key, copied: null }, after.list);\n        setBusy(false);\n        setFailed(null);\n        if (after) {\n          setLost(after.key.name);\n          setShaken((n) => n + 1);\n        }\n        return setUnsure(true);\n",
+          "replace": "const after = await madeAfterAll(keys, kind, name.trim(), switches.key_copy);\n        if (after && !after.lost) return onMade({ key: after.key, copied: null }, after.list);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K14-swap-unsure-said-as-failed",
+      "note": "换一把新的说不清时照「没换成」说，还给「换一把新的」按",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "const after = await madeAfterAll(keys, \"writer\", nameForNew(old.name), true);\n        if (after && !after.lost) return onMade({ key: after.key, copied: null }, after.list);\n        setBusy(false);\n        setFailed(null);\n        if (after) {\n          setLost(after.key.name);\n          setShaken((n) => n + 1);\n        }\n        return setUnsure(true);\n",
+          "replace": "const after = await madeAfterAll(keys, \"writer\", nameForNew(old.name), true);\n        if (after && !after.lost) return onMade({ key: after.key, copied: null }, after.list);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K15-beside-revoke-always-keep",
+      "note": "按下「撤掉」后旁边那颗钮还叫「先留着」",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "{t(busy ? \"keys.revoke.close\" : \"keys.revoke.keep\")}",
+          "replace": "{t(\"keys.revoke.keep\")}"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts",
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "K16-closed-not-revoked-not-said",
+      "note": "先关掉后没撤成不出通知",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "if (known) wrong(t(\"keys.revoke.failed\"));",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K17-closed-unknown-said-as-failed",
+      "note": "先关掉后不知道也出红色通知",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "if (!open.current) return onNot(false);",
+          "replace": "if (!open.current) return onNot(true);"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K18-502-of-core-is-refusal",
+      "note": "core 形状的 502 当「没撤成」，不读列表",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "err.status !== 404 && err.status !== 502 && err.status !== 503",
+          "replace": "err.status !== 404 && err.status !== 503"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts",
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "K19-503-of-core-is-refusal",
+      "note": "core 形状的 503 当「没撤成」，不读列表",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "err.status !== 404 && err.status !== 502 && err.status !== 503",
+          "replace": "err.status !== 404 && err.status !== 502"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K20-no-answer-is-refusal",
+      "note": "没有回音（断网、超时）当「没撤成」，不读列表",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "err instanceof ApiError && err.stated && err.status !== 404",
+          "replace": "err instanceof ApiError && (err.stated || err.status === 0) && err.status !== 404"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts",
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "K21-gateway-5xx-is-refusal",
+      "note": "网关的 502／503 当「没撤成」，不读列表",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "err.stated && err.status !== 404 && err.status !== 502 && err.status !== 503",
+          "replace": "(err.stated || err.status >= 500) && err.status !== 404"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts",
+        "e2e/web-434-list.spec.ts"
+      ]
+    },
+    {
+      "id": "K22-refusal-reads-list",
+      "note": "core 明说的拒绝也去读列表",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "(err) => (refusedToRevoke(err) ? notDone() : look()),",
+          "replace": "(err) => (refusedToRevoke(err) ? look() : look()),"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K23-record-with-lines-said-cleared",
+      "note": "记录还在也说清掉了",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "if (lines.length === 0) return onDone();",
+          "replace": "if (lines.length >= 0) return onDone();"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K24-record-unreadable-said-as-failed",
+      "note": "记录读不到时照「出错了」说",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "setBusy(false);\n        setFailed(null);\n        setUnsure(true);",
+          "replace": "setBusy(false);\n        setFailed(t(\"common.failed\"));"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K25-line-still-there-not-said",
+      "note": "那一条还在却不说",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "if (all.some((l) => l.id === line.id)) return say(t(\"keys.line.left\"), undefined, true);",
+          "replace": "if (all.some((l) => l.id === line.id)) return;"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K26-line-unreadable-not-said",
+      "note": "清一条后记录读不到却不说",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "back();\n          unsure(look);",
+          "replace": "back();"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K27-old-name-said-saved",
+      "note": "名字还是旧的也当存上了",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "if (is && is.name === to) {",
+          "replace": "if (is) {"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K28-rename-unreadable-not-said",
+      "note": "改名后列表读不到却不说",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "setBusy(false);\n          return unsure(look);",
+          "replace": "setBusy(false);\n          return;"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K29-unsure-notice-red",
+      "note": "「不知道」的通知用红色",
+      "edits": [
+        {
+          "file": "src/lib.ts",
+          "find": "const id = notice({ text, whole: true, actions: [{ id: \"look\", label, run }] }, null);",
+          "replace": "const id = notice({ text, bad: true, whole: true, actions: [{ id: \"look\", label, run }] }, null);"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts",
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "K30-check-again-sends-nothing-reads-nothing",
+      "note": "通知里的「再看一次」不读列表",
+      "edits": [
+        {
+          "file": "src/lib.ts",
+          "find": "    look();\n  };\n  const id = notice(",
+          "replace": "  };\n  const id = notice("
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts",
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "K31-502-not-unknown",
+      "note": "502 不算「不知道」，不重读列表",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "err.status === 502 || ",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts",
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "K32-503-not-unknown",
+      "note": "503 不算「不知道」，不重读列表",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "err.status === 503 || ",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts",
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "K33-cut-connection-not-unknown",
+      "note": "断网不算「不知道」，不重读列表",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "(err.status === 0 || err.status === 502",
+          "replace": "(err.late || err.status === 502"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts",
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "K34-lost-key-said-as-not-known",
+      "note": "建好了但拿不到钥匙时照「不知道」说",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "{lost !== null ? (\n          <p class=\"key-hint bad\" role=\"alert\" data-testid=\"key-new-lost\">{t(\"keys.new.lost\", { name: lost })}</p>\n        ) : unsure ? (",
+          "replace": "{unsure ? ("
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K35-lost-swap-key-said-as-not-known",
+      "note": "换一把新的建好了但拿不到钥匙时照「不知道」说",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "{lost !== null && <p class=\"key-sheet-words bad\" role=\"alert\" data-testid=\"key-swap-lost\">{t(\"keys.new.lost\", { name: lost })}</p>}\n      {unsure && lost === null && ",
+          "replace": "{unsure && "
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K36-record-left-old-sentence",
+      "note": "记录还在时说的是「出错了，请稍后再试。」",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "notDone(t(\"keys.clear.left\"));",
+          "replace": "notDone(t(\"common.failed\"));"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K37-line-left-old-sentence",
+      "note": "那一条还在时说的是「出错了，请稍后再试。」",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "return say(t(\"keys.line.left\"), undefined, true);",
+          "replace": "return say(t(\"common.failed\"), undefined, true);"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "R1-rename-row-no-limit",
+      "note": "设备行改名不设时限",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "json<T.DeviceGroup>(`/v1/device-groups/${e(id)}`, { method: \"PATCH\", body: { name }, ...change })",
+          "replace": "json<T.DeviceGroup>(`/v1/device-groups/${e(id)}`, { method: \"PATCH\", body: { name } })"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "R2-revoke-row-no-limit",
+      "note": "撤一行不设时限",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "json<{ revoked: number }>(`/v1/device-groups/${e(id)}`, { method: \"DELETE\", ...change })",
+          "replace": "json<{ revoked: number }>(`/v1/device-groups/${e(id)}`, { method: \"DELETE\" })"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "R3-revoke-stale-no-limit",
+      "note": "「都撤掉」不设时限",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "{ method: \"POST\", body: { ids }, ...change }",
+          "replace": "{ method: \"POST\", body: { ids } }"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "R4-remove-earlier-no-limit",
+      "note": "撤以前接上的助手不设时限",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "api.revokeAssistant(id, CHANGE_WITHIN_MS)",
+          "replace": "api.revokeAssistant(id)"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "R5-rows-200-not-a-list-taken",
+      "note": "读回 200 但不是设备行列表也当列表",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "(a) => Array.isArray(a.groups)",
+          "replace": "() => true"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "R6-assistants-200-not-a-list-taken",
+      "note": "读回 200 但不是助手列表也当列表",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "(a) => Array.isArray(a.assistants)",
+          "replace": "() => true"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "R7-row-still-there-said-revoked",
+      "note": "那一行还在也说撤掉了",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "const left = is ? othersOf(is) : 0;",
+          "replace": "const left = 0;"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "R8-row-unreadable-not-said",
+      "note": "撤一行后列表读不到却不说",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "if (!now) return unsure(() => look(g));",
+          "replace": "if (!now) return;"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "R9-own-row-count-read-from-list",
+      "note": "这台设备那一行撤成后说的次数不是原来那几次",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "counted(\"rows.revoked_others_said\", othersOf(g))",
+          "replace": "counted(\"rows.revoked_others_said\", left)"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "R10-old-row-name-said-saved",
+      "note": "行名还是旧的也当存上了",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "const is = now.groups.some((x) => x.id === g.id) ? undefined : now.groups.find((x) => x.name === to);",
+          "replace": "const is = now.groups[0];"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "R11-row-rename-unreadable-not-said",
+      "note": "行改名后列表读不到却不说",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "setBusy(false);\n          return unsure(look);",
+          "replace": "setBusy(false);\n          return;"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "R12-stale-none-left-not-done",
+      "note": "很久没用的一行不剩也不说撤掉了",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "if (splitGroups(now.groups).stale.length === 0) return onDone(null, now);",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "R13-stale-card-keeps-old-rows",
+      "note": "撤了一部分后卡片还列原来那几行",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "onRead(now);\n      notDone(\"left\");",
+          "replace": "notDone(\"left\");"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "R14-stale-left-said-as-plain",
+      "note": "撤了一部分照「没撤成」说",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "failed === \"left\" ? counted(\"rows.stale.left\", rows.length) : t(\"rows.revoke_failed\")",
+          "replace": "t(\"rows.revoke_failed\")"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "R15-stale-all-done-with-number",
+      "note": "不知道撤了几次还带数字说",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "revoked === null ? t(\"rows.stale.all_done_said\") : t(\"rows.stale.done_said\", { n: revoked })",
+          "replace": "t(\"rows.stale.done_said\", { n: revoked ?? 0 })"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "R16-stale-unreadable-said-as-failed",
+      "note": "「都撤掉」后列表读不到照「没撤成」说",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "        setFailed(null);\n        return setUnsure(true);",
+          "replace": "        return notDone(\"plain\");"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "R17-earlier-goes-on-after-no-answer",
+      "note": "一条连接不回，后面的还接着发",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "unknown = true;\n        break;",
+          "replace": "unknown = true;"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "R18-earlier-unreadable-said-as-failed",
+      "note": "撤助手后列表读不到照「没撤成」说",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "if (!now && sent.current.unknown) {",
+          "replace": "if (false) {"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "P1",
+      "note": "见 internal-qa#228 c8014458021",
+      "edits": [
+        {
+          "file": "src/main.tsx",
+          "find": "watchSession();",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-574-page.spec.ts"
+      ]
+    },
+    {
+      "id": "P2",
+      "note": "见 internal-qa#228 c8014458021",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "if (!o.anonymous && !o.bearer && !pageStands()) throw new ApiError(0, \"offline\", \"\");",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-574-page.spec.ts"
+      ]
+    },
+    {
+      "id": "P3",
+      "note": "见 internal-qa#228 c8014458021",
+      "edits": [
+        {
+          "file": "src/session.ts",
+          "find": "  own = cred;\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-574-page.spec.ts"
+      ]
+    },
+    {
+      "id": "P4",
+      "note": "见 internal-qa#228 c8014458021",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "(err) => (refusedToRevoke(err) ? notDone() : look()),",
+          "replace": "(err) => (err instanceof ApiError && err.stated && err.status === 404 ? onDone() : refusedToRevoke(err) ? notDone() : look()),"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ]
+    }
+  ]
+}

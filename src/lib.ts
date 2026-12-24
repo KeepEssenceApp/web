@@ -488,6 +488,19 @@ export const endSaid = (id: number) => {
   clearTimeout(sayTimer);
   said.set(null);
 };
+/**
+ * It is not known whether a change went through (web#574): said as words that explain, not as what went wrong, with
+ * one thing to press, which looks again and sends nothing a second time. It stays until it is pressed or something
+ * else is said; pressed, it stays while `look` reads, its button waiting.
+ */
+export function sayUnsure(text: string, label: string, look: () => void): number {
+  const run = () => {
+    renotice(id, { actions: [{ id: "look", label, run: () => {}, busy: true }] });
+    look();
+  };
+  const id = notice({ text, whole: true, actions: [{ id: "look", label, run }] }, null);
+  return id;
+}
 export const sayError = (err: unknown) => say(errText(err), undefined, true);
 /** The user is correcting what was refused: the sentence that said so goes (QA #33). Other sentences stay. */
 export const unsayError = () => {

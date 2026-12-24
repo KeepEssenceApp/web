@@ -1,0 +1,133 @@
+// See internal-qa#228 c8014458021. Every name is made up.
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { credentialOf, EMAIL, FAKE, loginCode, reset, signIn, state } from "./helpers";
+
+test.skip(!FAKE, "needs the fake's keys");
+
+const HOUR = 3600e3;
+async function keys(request: APIRequestContext) {
+  const res = await request.post("/__test/keys", { data: { none: true, switches: { key_copy: true }, keys: [{ name: "只管收集的", kind: "writer", made_ms: HOUR }, { name: "书房电脑上的助手", kind: "analyzer", made_ms: 2 * HOUR }] } });
+  expect(res.ok()).toBe(true);
+  return (await res.json()).ids as string[];
+}
+const row = (page: Page, id: string) => page.getByTestId("keys-list").locator(`.key-row[data-key="${id}"]`);
+const said = (page: Page) => page.getByTestId("said");
+const mark = (page: Page) => page.evaluate(() => void ((window as unknown as { same?: boolean }).same = true));
+const marked = (page: Page) => page.evaluate(() => (window as unknown as { same?: boolean }).same === true).catch(() => null);
+
+/** A second sign-in, made somewhere else: its credential. */
+async function elsewhere(browser: Browser, baseURL: string | undefined) {
+  const context = await browser.newContext({ baseURL });
+  const page = await context.newPage();
+  await signIn(page, "/assistants/devices");
+  const credential = await credentialOf(page);
+  await context.close();
+  expect(credential).not.toBe("");
+  return credential;
+}
+/** What is asked about keys under `credential` is answered as for someone else: a list with none of these, and a 404 of the core's for any of them. What was asked. */
+async function asAnother(context: BrowserContext, credential: string) {
+  const asked: string[] = [];
+  await context.route(/\/v1\/keys(\/.*)?(\?.*)?$/, async (route) => {
+    const r = route.request(), path = new URL(r.url()).pathname;
+    if (r.headers().authorization !== `Bearer ${credential}`) return route.fallback();
+    asked.push(`${r.method()} ${path}`);
+    if (r.method() === "GET" && path === "/v1/keys") {
+      const answer = await route.fetch();
+      return route.fulfill({ response: answer, json: { ...(await answer.json()), keys: [] } });
+    }
+    if (r.method() === "GET") return route.fallback();
+    return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: { code: "not_found", message: "没有这个东西。" } }) });
+  });
+  return asked;
+}
+/** The page with the card open for the key, marked, and what it sends that changes a key. */
+async function ready(page: Page, id: string) {
+  await signIn(page, "/assistants/devices");
+  await expect(page.getByTestId("keys-block")).not.toHaveAttribute("data-state", "reading");
+  await row(page, id).locator(".key-row-head").click();
+  await row(page, id).getByTestId("key-revoke-open").click();
+  await expect(page.getByTestId("key-revoke")).toBeVisible();
+  await mark(page);
+  const changes: string[] = [];
+  page.on("request", (r) => void (r.method() !== "GET" && /\/v1\/keys/.test(r.url()) && changes.push(`${r.method()} ${new URL(r.url()).pathname}`)));
+  return changes;
+}
+
+test.beforeEach(async ({ request }) => reset(request));
+
+test("internal-qa#228 c8014458021, case 1", async ({ page, context, browser, request, baseURL }) => {
+  const ids = await keys(request);
+  const changes = await ready(page, ids[1]);
+  const other = await elsewhere(browser, baseURL);
+  const asked = await asAnother(context, other);
+  const tab = await context.newPage();
+  await tab.goto("/assistants/devices");
+  await tab.evaluate((c) => localStorage.setItem("ke.credential", c), other);
+  await expect.poll(() => marked(page)).toBe(false);
+  await expect(page.getByTestId("keys-block")).not.toHaveAttribute("data-state", "reading");
+  await expect(page.getByTestId("key-revoke")).toHaveCount(0);
+  await expect(row(page, ids[1])).toHaveCount(0);
+  await expect(said(page)).toHaveCount(0);
+  expect(changes).toEqual([]);
+  expect(asked.filter((a) => !a.startsWith("GET"))).toEqual([]);
+  expect(asked).toContain("GET /v1/keys");
+  expect((await state(request)).keys_revoked).toBe(0);
+});
+
+test("internal-qa#228 c8014458021, case 2", async ({ page, context, browser, request, baseURL }) => {
+  const ids = await keys(request);
+  const changes = await ready(page, ids[1]);
+  const other = await elsewhere(browser, baseURL);
+  const asked = await asAnother(context, other);
+  await page.evaluate((c) => localStorage.setItem("ke.credential", c), other);
+  expect(await marked(page)).toBe(true);
+  await page.getByTestId("key-revoke-do").click();
+  await expect.poll(() => marked(page)).toBe(false);
+  await expect(page.getByTestId("keys-block")).not.toHaveAttribute("data-state", "reading");
+  await expect(page.getByTestId("key-revoke")).toHaveCount(0);
+  await expect(row(page, ids[1])).toHaveCount(0);
+  await expect(said(page)).toHaveCount(0);
+  expect(changes).toEqual([]);
+  expect(asked.filter((a) => !a.startsWith("GET"))).toEqual([]);
+  expect((await state(request)).keys_revoked).toBe(0);
+});
+
+test("internal-qa#228 c8014458021, case 3", async ({ page, context, request }) => {
+  const ids = await keys(request);
+  const changes = await ready(page, ids[1]);
+  const tab = await context.newPage();
+  await tab.goto("/assistants/devices");
+  await tab.evaluate(() => localStorage.removeItem("ke.credential"));
+  await expect.poll(() => marked(page)).toBe(false);
+  await expect(page.locator('input[type="email"]')).toBeVisible();
+  await expect(said(page)).toHaveCount(0);
+  expect(changes).toEqual([]);
+  expect((await state(request)).keys_revoked).toBe(0);
+});
+
+test("internal-qa#228 c8014458021, case 4", async ({ page, request }) => {
+  const ids = await keys(request);
+  await signIn(page, "/assistants/account");
+  await mark(page);
+  await page.locator('[data-part="session"] button').click();
+  await expect(page.locator('input[type="email"]')).toBeVisible();
+  await page.locator('input[type="email"]').fill(EMAIL);
+  await page.locator('button[type="submit"]').click();
+  await expect(page.locator('input[name="code"]')).toBeVisible();
+  await page.locator('input[name="code"]').fill(await loginCode(page.request));
+  await page.locator('button[type="submit"]').click();
+  await expect(page.locator('input[name="code"]')).toHaveCount(0);
+  expect(await credentialOf(page)).not.toBe("");
+  expect(await marked(page)).toBe(true);
+  // And what it asks of the core from then on is asked.
+  await page.goto("/assistants/devices");
+  await expect(page.getByTestId("keys-block")).not.toHaveAttribute("data-state", "reading");
+  await row(page, ids[1]).locator(".key-row-head").click();
+  await row(page, ids[1]).getByTestId("key-revoke-open").click();
+  await mark(page);
+  await page.getByTestId("key-revoke-do").click();
+  await expect(said(page)).toContainText("已撤掉「书房电脑上的助手」");
+  expect(await marked(page)).toBe(true);
+  expect((await state(request)).keys_revoked).toBe(1);
+});

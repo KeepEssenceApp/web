@@ -12,14 +12,14 @@
 // be copied then can never be had by anyone, so it is revoked for the user at once.
 import { h } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, ApiError } from "../api";
+import { api, ApiError, outcomeUnknown } from "../api";
 import { lang, t } from "../i18n";
 import { copyOnItsWay, copyWords } from "../key-copy";
-import { defaultKey, KEY_NAME_MAX, lastUseOf, nameTaken, noteKindOf, noteOf, workingKeys } from "../keys";
-import { endSaid, errText, notice, useLoad } from "../lib";
+import { defaultKey, KEY_NAME_MAX, lastUseOf, madeSince, nameTaken, noteKindOf, noteOf, workingKeys } from "../keys";
+import { endSaid, errText, notice, sayUnsure, useLoad } from "../lib";
 import { session } from "../session";
 import { whenOf } from "../today-list";
-import type { Key, KeyKind, KeyMade, KeySwitches } from "../types";
+import type { Key, KeyKind, KeyList, KeyMade, KeySwitches } from "../types";
 import { KeysList } from "./KeysList";
 import { Select, Sheet } from "./ui";
 
@@ -140,17 +140,45 @@ async function makeKey(kind: KeyKind, name: string, keepsCopy: boolean): Promise
   return once();
 }
 
-function NewKey({ keys, switches, onMade, onClose }: { keys: Key[]; switches: KeySwitches; onMade: (made: Made) => void; onClose: () => void }) {
+/**
+ * What the list says of a request to make a key that left it unknown whether the key was made (see
+ * `outcomeUnknown`; web#574): the list is read once. It has the new key: that key, and the list. Anything else, the list
+ * unreadable too, is "not known", and only that: a key not there yet may still come, and pressing again could make a
+ * second key of the same name, so nothing asks for that. Where the core keeps no copy of a key, a key the list has is
+ * `lost`: it was made, and its text was in the answer that never came, so it can never be copied.
+ */
+async function madeAfterAll(before: Key[], kind: KeyKind, name: string, keepsCopy: boolean): Promise<{ key: Key; list: KeyList; lost: boolean } | null> {
+  const list = await api.keysNow();
+  const key = list ? madeSince(before, list.keys, kind, name) : null;
+  return list && key ? { key, list, lost: !keepsCopy || list.switches?.key_copy === false } : null;
+}
+
+function NewKey({ keys, switches, onMade, onClose }: { keys: Key[]; switches: KeySwitches; onMade: (made: Made, read?: KeyList) => void; onClose: (unsure: boolean) => void }) {
   const [kind, setKind] = useState<KeyKind | null>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  // It is not known whether the key was made: nothing is left to press but "Close".
+  const [unsure, setUnsure] = useState(false);
+  // The key was made and its text never came, where no copy is kept: its name. Nothing is left to press but "Close".
+  const [lost, setLost] = useState<string | null>(null);
   const [shaken, setShaken] = useState(0);
   const ready = !!kind && name.trim() !== "";
   const create = () => {
-    if (!kind || !ready || busy) return;
+    if (!kind || !ready || busy || unsure) return;
     setBusy(true);
-    makeKey(kind, name.trim(), switches.key_copy).then(onMade, (err) => {
+    makeKey(kind, name.trim(), switches.key_copy).then(onMade, async (err) => {
+      if (outcomeUnknown(err)) {
+        const after = await madeAfterAll(keys, kind, name.trim(), switches.key_copy);
+        if (after && !after.lost) return onMade({ key: after.key, copied: null }, after.list);
+        setBusy(false);
+        setFailed(null);
+        if (after) {
+          setLost(after.key.name);
+          setShaken((n) => n + 1);
+        }
+        return setUnsure(true);
+      }
       setBusy(false);
       setFailed(refusal(err) ?? t("keys.new.failed"));
       setShaken((n) => n + 1);
@@ -161,7 +189,7 @@ function NewKey({ keys, switches, onMade, onClose }: { keys: Key[]; switches: Ke
     { kind: "analyzer", words: t(switches.analyzer_key_delete ? "keys.new.analyzer" : "keys.new.analyzer_no_delete") },
   ];
   return (
-    <Sheet title={t("keys.new.title")} onClose={onClose} typing testid="key-new" shaken={shaken}>
+    <Sheet title={t("keys.new.title")} onClose={() => onClose(unsure)} typing testid="key-new" shaken={shaken}>
       <form
         class="key-form"
         onSubmit={(ev) => {
@@ -169,7 +197,7 @@ function NewKey({ keys, switches, onMade, onClose }: { keys: Key[]; switches: Ke
           create();
         }}
       >
-        <fieldset class="key-kinds">
+        <fieldset class="key-kinds" disabled={unsure}>
           <legend class="key-ask">{t("keys.new.kind")}</legend>
           {kinds.map((x) => (
             <label key={x.kind} class="key-kind" data-kind={x.kind} data-on={kind === x.kind ? "" : undefined}>
@@ -193,6 +221,7 @@ function NewKey({ keys, switches, onMade, onClose }: { keys: Key[]; switches: Ke
             placeholder={t("keys.new.name_eg")}
             autocomplete="off"
             data-testid="key-new-name"
+            disabled={unsure}
             onInput={(ev) => {
               setName(ev.currentTarget.value);
               setFailed(null);
@@ -200,7 +229,11 @@ function NewKey({ keys, switches, onMade, onClose }: { keys: Key[]; switches: Ke
           />
         </label>
         {/* One sentence under the name: what went wrong, else that the name is in use already (told, not refused), else what a name is for. */}
-        {failed ? (
+        {lost !== null ? (
+          <p class="key-hint bad" role="alert" data-testid="key-new-lost">{t("keys.new.lost", { name: lost })}</p>
+        ) : unsure ? (
+          <p class="key-hint" role="status" data-testid="key-new-unsure">{t("keys.new.unsure", { name: name.trim() })}</p>
+        ) : failed ? (
           <p class="key-hint bad" role="alert" data-testid="key-new-failed">{failed}</p>
         ) : nameTaken(keys, name) ? (
           <p class="key-hint same" data-testid="key-new-same">{t("keys.new.same_name")}</p>
@@ -213,29 +246,52 @@ function NewKey({ keys, switches, onMade, onClose }: { keys: Key[]; switches: Ke
             <span>{t("keys.new.once")}</span>
           </p>
         )}
-        <div class="key-acts ends">
-          <button class="btn quiet" type="button" onClick={onClose}>
-            {t("keys.new.not_now")}
-          </button>
-          <button class="btn" type="submit" disabled={!ready || busy} aria-busy={busy} data-testid="key-new-create">
-            <KeyPicture name="check" />
-            {t("keys.new.create")}
-          </button>
-        </div>
+        {unsure ? (
+          <div class="key-acts ends">
+            <button class="btn quiet" type="button" data-testid="key-new-close" onClick={() => onClose(true)}>
+              {t("keys.revoke.close")}
+            </button>
+          </div>
+        ) : (
+          <div class="key-acts ends">
+            <button class="btn quiet" type="button" onClick={() => onClose(false)}>
+              {t("keys.new.not_now")}
+            </button>
+            <button class="btn" type="submit" disabled={!ready || busy} aria-busy={busy} data-testid="key-new-create">
+              <KeyPicture name="check" />
+              {t("keys.new.create")}
+            </button>
+          </div>
+        )}
       </form>
     </Sheet>
   );
 }
 
 /** "Get a new one" for a device connected earlier, whose credential cannot be copied: a new Save key under its name. The old one stays. */
-function SwapKey({ old, onMade, onClose }: { old: Key; onMade: (made: Made) => void; onClose: () => void }) {
+function SwapKey({ old, keys, onMade, onClose }: { old: Key; keys: Key[]; onMade: (made: Made, read?: KeyList) => void; onClose: (unsure: boolean) => void }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  // It is not known whether the new key was made: nothing is left to press but "Close".
+  const [unsure, setUnsure] = useState(false);
+  // The new key was made and its text never came, where no copy is kept: its name. Only "Close" is left then too.
+  const [lost, setLost] = useState<string | null>(null);
   const [shaken, setShaken] = useState(0);
   const swap = () => {
-    if (busy) return;
+    if (busy || unsure) return;
     setBusy(true);
-    makeKey("writer", nameForNew(old.name), true).then(onMade, (err) => {
+    makeKey("writer", nameForNew(old.name), true).then(onMade, async (err) => {
+      if (outcomeUnknown(err)) {
+        const after = await madeAfterAll(keys, "writer", nameForNew(old.name), true);
+        if (after && !after.lost) return onMade({ key: after.key, copied: null }, after.list);
+        setBusy(false);
+        setFailed(null);
+        if (after) {
+          setLost(after.key.name);
+          setShaken((n) => n + 1);
+        }
+        return setUnsure(true);
+      }
       setBusy(false);
       // What the core itself refuses is the core's to say; anything else is that it did not go through.
       setFailed(refusal(err) ?? t("keys.swap.failed"));
@@ -243,18 +299,28 @@ function SwapKey({ old, onMade, onClose }: { old: Key; onMade: (made: Made) => v
     });
   };
   return (
-    <Sheet title={t("keys.swap.title", { name: old.name })} onClose={onClose} testid="key-swap" shaken={shaken}>
+    <Sheet title={t("keys.swap.title", { name: old.name })} onClose={() => onClose(unsure)} testid="key-swap" shaken={shaken}>
       <p class="key-sheet-words">{t("keys.swap.lead")}</p>
       {failed && <p class="key-sheet-words bad" role="alert" data-testid="key-swap-failed">{failed}</p>}
-      <div class="key-acts ends">
-        <button class="btn quiet" type="button" onClick={onClose}>
-          {t("keys.swap.not_now")}
-        </button>
-        <button class="btn" type="button" disabled={busy} aria-busy={busy} data-testid="key-swap-do" onClick={swap}>
-          <KeyPicture name="swap" />
-          {t("keys.swap")}
-        </button>
-      </div>
+      {lost !== null && <p class="key-sheet-words bad" role="alert" data-testid="key-swap-lost">{t("keys.new.lost", { name: lost })}</p>}
+      {unsure && lost === null && <p class="key-sheet-words" role="status" data-testid="key-swap-unsure">{t("keys.swap.unsure")}</p>}
+      {unsure ? (
+        <div class="key-acts ends">
+          <button class="btn quiet" type="button" data-testid="key-swap-close" onClick={() => onClose(true)}>
+            {t("keys.revoke.close")}
+          </button>
+        </div>
+      ) : (
+        <div class="key-acts ends">
+          <button class="btn quiet" type="button" onClick={() => onClose(false)}>
+            {t("keys.swap.not_now")}
+          </button>
+          <button class="btn" type="button" disabled={busy} aria-busy={busy} data-testid="key-swap-do" onClick={swap}>
+            <KeyPicture name="swap" />
+            {t("keys.swap")}
+          </button>
+        </div>
+      )}
     </Sheet>
   );
 }
@@ -297,6 +363,10 @@ export function KeysBlock() {
     stays.current = null;
     notice({ text, whole: true });
   };
+  /** It is not known whether a change went through (web#574): words that explain, with "Check again", which only reads. */
+  const unsure = (look: () => void) => {
+    stays.current = sayUnsure(t("keys.unsure_said"), t("keys.revoke.look"), look);
+  };
 
   // The page could not be read: said once for each failed read, with the way to read again.
   const failedRead = !list.data && !!list.error;
@@ -319,9 +389,11 @@ export function KeysBlock() {
   const { keys, switches } = list.data;
   const usable = workingKeys(keys);
   const key = usable.find((k) => k.id === picked) ?? defaultKey(keys);
-  const made = (m: Made) => {
+  /** `read`: the list as it was read just now, to learn whether the key was made (web#574). */
+  const made = (m: Made, read?: KeyList) => {
     setSheet(null);
     mark(null);
+    const { keys, switches } = read ?? list.data!;
     // Made where no copy is kept, and the browser did not take it: no one can ever have it. It was revoked for the
     // user; where even that failed it is listed as it is, for the user to revoke.
     if (m.copied === "refused") {
@@ -334,10 +406,15 @@ export function KeysBlock() {
     list.poll();
     done(t(m.copied === "copied" ? "keys.made_once_said" : "keys.made_said", { name: m.key.name }));
   };
+  /** A card closed. `unsure`: it said that it is not known whether a key was made, so the list is read again (web#574). */
+  const shut = (unsure: boolean) => {
+    setSheet(null);
+    if (unsure) list.poll();
+  };
   const sheets = (
     <>
-      {sheet?.is === "new" && <NewKey keys={keys} switches={switches} onMade={made} onClose={() => setSheet(null)} />}
-      {sheet?.is === "swap" && <SwapKey old={sheet.old} onMade={made} onClose={() => setSheet(null)} />}
+      {sheet?.is === "new" && <NewKey keys={keys} switches={switches} onMade={made} onClose={shut} />}
+      {sheet?.is === "swap" && <SwapKey old={sheet.old} keys={keys} onMade={made} onClose={shut} />}
     </>
   );
   const open = () => {
@@ -372,7 +449,7 @@ export function KeysBlock() {
   now.current = { keys, key: key ?? null, copy: (k, row) => void copyKey(k, row) };
   /** The list "Your keys" under the block: it reads the same list, and copies and swaps as the block does. */
   const rows = (
-    <KeysList keys={keys} switches={switches} put={list.set} poll={list.poll} fetching={fetching} copies={copies} onCopy={(k) => void copyKey(k, true)} onSwap={(old) => (unstay(), setSheet({ is: "swap", old }))} done={done} wrong={(text) => wrong(text)} />
+    <KeysList keys={keys} switches={switches} put={list.set} poll={list.poll} fetching={fetching} copies={copies} onCopy={(k) => void copyKey(k, true)} onSwap={(old) => (unstay(), setSheet({ is: "swap", old }))} done={done} wrong={(text) => wrong(text)} unsure={unsure} quiet={unstay} />
   );
 
   if (!key)
