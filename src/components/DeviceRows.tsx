@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api, CHANGE_WITHIN_MS, outcomeUnknown } from "../api";
 import { DEVICE_NAME_MAX, EARLIER_SHOWN, earlierAssistants, lastUsedOf, othersOf, signInsOf, splitGroups, type EarlierRow } from "../devices";
 import { t } from "../i18n";
-import { endSaid, notice, refusedIn, sayUnsure, unsayError, useLoad } from "../lib";
+import { endSaid, errText, notice, refusedIn, sayUnsure, unsayError, useLoad } from "../lib";
 import { nameUnusable } from "../keys";
 import { meta } from "../session";
 import type { DeviceGroup } from "../types";
@@ -230,10 +230,10 @@ export function SignedInDevices() {
       (err) => {
         if (outcomeUnknown(err)) return look(g);
         setRevoking(null);
-        // "This row" is said of a row that goes whole; of this device's, whose own sign-in stays, how many others.
-        wrong(g.this_device ? counted("rows.revoke_others_failed", othersOf(g)) : t("rows.revoke_row_failed"));
-        // What the core has now: a row that went anyway is not left standing.
-        list.poll();
+        // The core itself refused (web#600): what is said is the core's own sentence, the system's where it has none,
+        // of this device's row as of any other. Nothing asks for the button again, which the core would refuse again,
+        // and the rows are not read for it: the core said what it did. As a record that is not cleared is said.
+        wrong(errText(err));
       },
     );
   };
