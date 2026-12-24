@@ -530,6 +530,31 @@ describe("the list of web#575 and web#579, as it is in the repository", () => {
   });
 });
 
+describe("the list of web#587, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-587.json"));
+
+  it("has its 2 places: the line of a key copied once left in the card of a key that is lost, and a line's red notice not said whole; each one change, each expected red", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["H1-lost-key-keeps-once-line", "H2-line-notice-not-whole"]);
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+      expect(s.specs, s.id).toEqual(["e2e/web-574-keys.spec.ts"]);
+    }
+  });
+
+  it("fits the code that is here, and names for each place one case of the file it runs, written once for the two languages", () => {
+    for (const s of samples) {
+      const { file, find, replace } = s.edits[0];
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+      const named = read(s.specs[0]).split("\n").filter((line: string) => line.includes(s.grep!));
+      expect(named, s.id).toHaveLength(1);
+      expect(named[0], s.id).toMatch(/^\s*test\(`.*, in \$\{lang\}: /);
+    }
+  });
+});
+
 describe("the list of web#585, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-585.json"));
 

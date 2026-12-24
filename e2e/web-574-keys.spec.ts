@@ -1132,3 +1132,55 @@ test("making a key got no answer and the key was made, and the list that says so
   await expect(list(page).locator(".key-row")).toHaveCount(7);
   expect(sent.n).toBe(1);
 });
+
+// web#587: two small things of how this page says what went wrong.
+for (const lang of ["zh", "en"] as const) {
+  test(`a key that was made and never reached this page, in ${lang}: the card no longer says that the key will be copied once, which it said before the key was made (web#587)`, async ({ page, request }) => {
+    if (lang === "en") await reset(request, { account_lang: "en" });
+    await keys(request, { key_copy: false });
+    await open(page, lang);
+    await fillNew(page, "writer", "阳台那台的助手");
+    await expect(page.getByTestId("key-new-once")).toBeVisible();
+    await gateway404(page, "POST", KEYS, true);
+    await page.getByTestId("key-new-create").click();
+    await expect(page.getByTestId("key-new-lost")).toBeVisible();
+    await expect(page.getByTestId("key-new-once")).toHaveCount(0);
+    await expect(sheet(page).locator(".key-never")).toHaveCount(0);
+  });
+
+  test(`a line that was not cleared, in ${lang}: the red notice says its sentence whole, with its "!" close before the first words and on their line, on a phone and beside the list alike (web#587)`, async ({ page, request }) => {
+    if (lang === "en") await reset(request, { account_lang: "en" });
+    const ids = await keys(request);
+    await open(page, lang);
+    await openRow(page, ids[4]);
+    /** Where the sentence stands in the notice, and whose the "!" is. */
+    const drawn = () =>
+      said(page).evaluate((el) => {
+        const words = el.querySelector("span")!, box = el.getBoundingClientRect(), at = words.getBoundingClientRect(), style = getComputedStyle(el);
+        return {
+          own: getComputedStyle(el, "::before").content,
+          mark: getComputedStyle(words, "::before").content,
+          room: getComputedStyle(words).paddingLeft,
+          fromLeft: Math.round(at.left - box.left - parseFloat(style.paddingLeft) - parseFloat(style.borderLeftWidth)),
+          fromTop: Math.round(at.top - box.top - parseFloat(style.paddingTop) - parseFloat(style.borderTopWidth)),
+        };
+      });
+    const close = { own: "none", mark: '"!"', room: "30px", fromLeft: 0, fromTop: 0 };
+    // The record is read and still has the line.
+    await page.clock.install();
+    await hold(page, "DELETE", LINE);
+    await lines(page, ids[4]).nth(1).locator("button").last().click();
+    await page.clock.fastForward(10_500);
+    await expect(saidSentence(page)).toHaveText(lang === "zh" ? LINE_LEFT : "That didn’t go through. This entry is still here. Try again.");
+    await expect(said(page)).toHaveClass(/\bbad\b/);
+    await expect(said(page)).toHaveClass(/\bwhole\b/);
+    expect(await drawn()).toEqual(close);
+    // The core refuses it itself: its sentence stands the same way.
+    await page.unroute(LINE);
+    expect((await request.post("/__test/fail-next", { data: { method: "DELETE", path: "/v1/keys/[^/]+/activity/[^/]+$", refused: true } })).ok()).toBe(true);
+    await lines(page, ids[4]).nth(1).locator("button").last().click();
+    await expect(saidSentence(page)).toHaveText(lang === "zh" ? "这个凭据的权限不允许这样做。" : "This credential's permission does not allow this.");
+    await expect(said(page)).toHaveClass(/\bwhole\b/);
+    expect(await drawn()).toEqual(close);
+  });
+}
