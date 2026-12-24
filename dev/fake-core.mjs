@@ -13,7 +13,7 @@ const PORT = Number(process.env.PORT ?? 8803);
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "dist");
 const LOGIN_CODE = "246810";
 const TZ_OFFSET_MS = 8 * 3600e3; // the seeded user lives in Asia/Shanghai
-const DAY = 86400e3;
+const DAY = 86400e3, HOUR = 3600e3;
 
 // ---------------------------------------------------------------- contract constants
 const LIMITS = {
@@ -196,6 +196,10 @@ function seed(opts = {}) {
     // analyzer key deleting an item off. `/__test/keys` sets the switches and puts keys there. Every key's text here
     // is made up and says so.
     keys: [], switches: { key_copy: true, analyzer_key_delete: false, key_delete_keeps_title: false }, keysMade: 0,
+    // The devices connected earlier that were revoked while they were listed as keys: the core still knows their ids
+    // (revoking one again changes nothing, renaming one is refused). What was counted against a limit, per window
+    // (`countHit`).
+    keysGone: new Set(), hits: new Map(),
     // The record of each key's use (`listKeyActivity`): the key's id, or the device's for one connected earlier, to its
     // lines, the newest first.
     keyActivity: new Map(), keyLines: 0,
@@ -574,12 +578,97 @@ function keysOut() {
   const made = S.keys.map(keyOut), old = deviceKeys().map(deviceKeyOut);
   return [...[...made.filter((k) => !k.revoked_at), ...old].sort(byNewest), ...made.filter((k) => k.revoked_at && linesOf(k.id).length).sort(byNewest)];
 }
-/** The key or the device connected earlier that a record is kept for: 404 for anything else. */
+// ---- what the core says when it refuses something about a key (web#576). The statuses, the codes and the sentences
+// of `/v1/keys` and what is under it are the core's own, word for word: core `src/handlers/keys.ts`, `src/validate.ts`,
+// `src/app.ts`, `src/errors.ts`, `src/services/guard.ts`. They are not kept right by reading: the cases at the end of
+// e2e/real-core.spec.ts ask this fake and a real core the same things and are red when the two say different things.
+// When they are red, it is this fake that changes.
+const KEY_PATH = /^\/v1\/keys(\/|$)/;
+// The sentence of a code that the handler gave no sentence of its own (core `DEFAULT_TEXTS`). Only under `/v1/keys`:
+// everywhere else the fake still says what `ERRORS` says.
+const KEY_ERRORS = {
+  bad_request: ["请求格式不对，或有字段超出范围。", "The request is malformed or a field is out of range."],
+  unauthorized: ["没有凭据，或凭据无效、已撤销、已过期。", "No credential, or it is unknown, revoked or expired."],
+  forbidden: ["这个凭据的权限不允许这样做。", "This credential's permission does not allow this."],
+  not_found: ["没有这个东西。", "There is no such thing."],
+  conflict: ["这个请求和当前状态冲突。", "The request conflicts with the current state."],
+  rate_limited: ["请求太多，请稍后再试。", "Too many requests. Try again later."],
+};
+const KEY_SAYS = {
+  no_body: ["缺少请求内容。", "The request body is missing."],
+  not_json: ["请求内容不是合法的 JSON。", "The request body is not valid JSON."],
+  not_object: ["请求内容应为 JSON 对象。", "The request body must be a JSON object."],
+  bad_char: ["名字里有不能用的字，可能是看不见的。把名字重新打一遍再试。", "That name has a character that can’t be used. It may be invisible. Type the name again."],
+  no_name: ["要给钥匙起个名字。", "A name for the key is required."],
+  long_name: [`钥匙的名字最多 ${LIMITS.key_name_max_chars} 个字。`, `The name of a key has at most ${LIMITS.key_name_max_chars} characters.`],
+  full: ["钥匙已经到上限了，先撤掉不用的。", "The account has as many keys as it may have. Revoke one that is not used first."],
+  revoked: ["这把钥匙已经撤掉了。", "This key was revoked."],
+  copy_off: ["这个核心没有开「复制钥匙」。", "Copying a key is switched off on this core."],
+  no_copy: ["这把钥匙复制不了，只能换一把。", "This key cannot be copied. It can only be replaced by a new one."],
+};
+const keyFail = (c, status, code, says) => fail(status, code, says[c.lang === "zh" ? 0 : 1]);
+const chars = (text) => [...text].length;
+/**
+ * A key's name as the core takes it before it holds the body to its schema (core `givenNameHeld`): one with nothing
+ * to see in it (blanks and format characters, however many) becomes one blank, which the handler then refuses as no
+ * name; an empty one stays empty; the blanks at the two ends come off, so the length that is held is the name's own;
+ * a control character (a tab, a newline) or half a surrogate pair inside it is refused.
+ */
+function givenName(c, given) {
+  if (/^[\s\p{Cf}]*$/u.test(given)) return given ? " " : given;
+  const name = given.trim();
+  if (/[\p{Cc}\p{Cs}]/u.test(name)) keyFail(c, 400, "bad_request", KEY_SAYS.bad_char);
+  return name;
+}
+/**
+ * The body of a request about a key, held to its schema as the core holds it (core `readBody`, `assertValid`): the
+ * first thing at fault is said, the fields that must be there first, then each field in the order it was sent. Every
+ * field of these bodies is a text; `fields` says which there may be: `{ required, one_of, min, max }`.
+ */
+function keyBody(c, fields) {
+  const text = c.raw.toString("utf8");
+  if (!text.trim()) keyFail(c, 400, "bad_request", KEY_SAYS.no_body);
+  let b;
+  try { b = JSON.parse(text); } catch { keyFail(c, 400, "bad_request", KEY_SAYS.not_json); }
+  if (typeof b !== "object" || b === null || Array.isArray(b)) keyFail(c, 400, "bad_request", KEY_SAYS.not_object);
+  if (typeof b.name === "string") b.name = givenName(c, b.name);
+  const field = (name, zh, en) => keyFail(c, 400, "bad_request", [`字段 ${name}：${zh}。`, `Field ${name}: ${en}.`]);
+  for (const [name, f] of Object.entries(fields)) if (f.required && b[name] === undefined) field(name, "必填", "is required");
+  for (const [name, v] of Object.entries(b)) {
+    const f = fields[name];
+    if (!f) field(name, "不接受这个字段", "is not an accepted field");
+    if (typeof v !== "string") field(name, "类型应为 string", "must be of type string");
+    if (f.one_of && !f.one_of.includes(v)) field(name, `只能是 ${f.one_of.join(", ")} 之一`, `must be one of ${f.one_of.join(", ")}`);
+    const n = chars(v);
+    if (f.max !== undefined && n > f.max) field(name, `最多 ${f.max} 个字，现在是 ${n} 个`, `must be at most ${f.max} characters, got ${n}`);
+    if (f.min !== undefined && n < f.min) field(name, `至少 ${f.min} 个字`, `must be at least ${f.min} characters`);
+  }
+  return b;
+}
+/**
+ * One more call against a limit, as the core counts (core `rateLimit`): every call that gets this far counts, also
+ * one that is refused afterwards; the windows are cut from the epoch (a day's is the day in UTC), by the fake's
+ * clock; past the limit the answer is 429 with `Retry-After`, the seconds to the end of the window. `/__test/reset`
+ * forgets every count, and keys put there by `/__test/keys` were not made by a call: they count for nothing.
+ */
+function countHit(name, limit, windowMs) {
+  const t = clock(), win = Math.floor(t / windowMs), k = `${name}:${win}`, n = (S.hits.get(k) ?? 0) + 1;
+  S.hits.set(k, n);
+  if (n <= limit) return;
+  const e = new HttpError(429, "rate_limited");
+  e.headers = { "Retry-After": String(Math.max(1, Math.ceil(((win + 1) * windowMs - t) / 1000))) };
+  throw e;
+}
+/**
+ * The key or the device connected earlier that a record is kept for: 404 for anything else. `gone`: a device that
+ * was revoked while it was listed as a key. The core still finds it under its id (core `findKey`).
+ */
 function keyOrDevice(id) {
   const k = S.keys.find((x) => x.id === id);
   if (k) return { k };
   const d = deviceKeys().find((x) => x.id === id);
   if (d) return { d };
+  if (S.keysGone.has(id)) return { gone: true };
   fail(404, "not_found");
 }
 function writeLine(id, line) {
@@ -608,14 +697,22 @@ function makeKey(kind, name, more = {}) {
 const keyDevice = (k) => ({ id: k.id, name: k.name, category: "client", tier: "save", created_at: k.created_at, last_used_at: k.last_used_at, notifications: false, this_device: false, key_id: k.id });
 on("GET", "/v1/keys", "manage", () => [200, { keys: keysOut(), switches: { ...S.switches } }]);
 on("POST", "/v1/keys", "manage", (c) => {
-  onlyKeys(c.body, ["kind", "name"]);
-  const name = typeof c.body.name === "string" ? c.body.name.trim() : "";
-  need(Object.keys(KEY_PREFIX).includes(c.body.kind) && name.length >= 1 && [...name].length <= LIMITS.key_name_max_chars);
-  if (S.keys.filter((k) => !k.revoked_at).length + deviceKeys().filter((d) => !d.expired).length >= LIMITS.keys_per_user_max) fail(409, "conflict", c.lang === "zh" ? "钥匙已经到了上限，先撤掉一把再建。" : "You have as many keys as there can be. Revoke one first.");
-  const { k, text } = makeKey(c.body.kind, name);
+  // In the core's order (core `createKey`): the body, a name of nothing but blanks, how many were made today (the
+  // twenty-first call of a day is refused, whatever became of the twenty before it), how many work now.
+  const b = keyBody(c, { kind: { required: true, one_of: Object.keys(KEY_PREFIX) }, name: { required: true, min: 1, max: LIMITS.key_name_max_chars } });
+  const name = b.name.trim();
+  if (!name) keyFail(c, 400, "bad_request", KEY_SAYS.no_name);
+  countHit("key-create", LIMITS.keys_created_per_user_per_day, DAY);
+  if (S.keys.filter((k) => !k.revoked_at).length + deviceKeys().filter((d) => !d.expired).length >= LIMITS.keys_per_user_max) keyFail(c, 409, "conflict", KEY_SAYS.full);
+  const { k, text } = makeKey(b.kind, name);
   // The text of the key is in the answer only when the core keeps no copy of it: this once.
   return [201, { ...keyOut(k), ...(S.switches.key_copy ? {} : { key: text }) }, undefined, { "Cache-Control": "no-store" }];
 });
+/** The name a key that was made may get, whichever operation it came through (core `renameMadeKey`). */
+function renameMadeKey(c, k, name) {
+  if (!name) keyFail(c, 400, "bad_request", KEY_SAYS.no_name);
+  if (chars(name) > LIMITS.key_name_max_chars) keyFail(c, 400, "bad_request", KEY_SAYS.long_name);
+}
 function revokeMadeKey(k) {
   if (k.revoked_at) return;
   k.revoked_at = ago(0); k.text = null; S.keysRevoked = (S.keysRevoked ?? 0) + 1;
@@ -628,12 +725,20 @@ function revokeKeyOf(a) {
 // Revoked: nothing that opens anything stays; an analyzer key's assistant goes with it, and a device connected
 // earlier is revoked as a device is. Revoking a revoked key changes nothing.
 on("PATCH", "/v1/keys/:id", "manage", (c) => {
-  onlyKeys(c.body, ["name"]);
+  // In the core's order (core `renameKey`, `renameMadeKey`): the body, which lets a name be as long as a device's;
+  // whether there is such a key; then for a key that was made the name (none, longer than a key's) before whether it
+  // was revoked, and for a device whether it was revoked before the name.
+  const b = keyBody(c, { name: { required: true, min: 1, max: 60 } });
   const { k, d } = keyOrDevice(c.p.id);
-  const name = typeof c.body.name === "string" ? c.body.name.trim() : "";
-  need(name.length >= 1 && [...name].length <= (k ? LIMITS.key_name_max_chars : 60));
-  if (d) { d.name = name; return [200, deviceKeyOut(d)]; }
-  if (k.revoked_at) fail(409, "conflict");
+  const name = b.name.trim();
+  if (!k) {
+    if (!d) keyFail(c, 409, "conflict", KEY_SAYS.revoked);
+    if (!name) keyFail(c, 400, "bad_request", KEY_SAYS.no_name);
+    d.name = name;
+    return [200, deviceKeyOut(d)];
+  }
+  renameMadeKey(c, k, name);
+  if (k.revoked_at) keyFail(c, 409, "conflict", KEY_SAYS.revoked);
   k.name = name;
   const a = S.assistants.find((x) => x.key_id === k.id);
   if (a) a.name = name;
@@ -648,7 +753,7 @@ on("GET", "/v1/keys/:id/activity", "manage", (c) => {
 on("DELETE", "/v1/keys/:id/activity", "manage", (c) => {
   const { k, d } = keyOrDevice(c.p.id);
   S.keyActivity.delete(c.p.id);
-  if (k) { k.last_used_by = null; k.last_action = null; } else { d.key_used_by = null; d.key_action = null; }
+  if (k) { k.last_used_by = null; k.last_action = null; } else if (d) { d.key_used_by = null; d.key_action = null; }
   return [204];
 });
 on("DELETE", "/v1/keys/:id/activity/:entry_id", "manage", (c) => {
@@ -659,16 +764,21 @@ on("DELETE", "/v1/keys/:id/activity/:entry_id", "manage", (c) => {
   return [204];
 });
 on("DELETE", "/v1/keys/:id", "manage", (c) => {
-  const k = S.keys.find((x) => x.id === c.p.id);
-  if (!k) { if (!deviceKeys().some((d) => d.id === c.p.id)) fail(404, "not_found"); S.devices.delete(c.p.id); return [204]; }
+  // Revoking what is revoked already changes nothing and is answered as the first time, for a key that was made
+  // and for a device connected earlier (core `revokeKey`): 404 is only for an id that never was a key of this user.
+  const { k, d } = keyOrDevice(c.p.id);
+  if (!k) { if (d) { S.devices.delete(d.id); S.keysGone.add(d.id); } return [204]; }
   revokeMadeKey(k);
   for (const a of S.assistants.filter((x) => x.key_id === k.id)) removeAssistant(a);
   return [204];
 });
 on("POST", "/v1/keys/:id/copy", "manage", (c) => {
-  const k = S.keys.find((x) => x.id === c.p.id);
-  if (!k) { if (deviceKeys().some((d) => d.id === c.p.id)) fail(409, "conflict"); fail(404, "not_found"); }
-  if (!keyOut(k).can_copy) fail(409, "conflict");
+  // In the core's order (core `copyKey`): the switch, before anything is looked up or counted; whether there is such
+  // a key; the thirty-first call of an hour; then what cannot be copied: a device, a revoked key, a key no copy is kept of.
+  if (!S.switches.key_copy) keyFail(c, 409, "conflict", KEY_SAYS.copy_off);
+  const { k } = keyOrDevice(c.p.id);
+  countHit("key-copy", LIMITS.key_copies_per_user_per_hour, HOUR);
+  if (!k || !keyOut(k).can_copy) keyFail(c, 409, "conflict", KEY_SAYS.no_copy);
   S.keyCopies = (S.keyCopies ?? 0) + 1;
   // A copy is a line of the record, under the name of the device that asked; it is not a use of the key.
   writeLine(k.id, { type: "single", action: "copy", client: c.device.name, at: ago(0), item_id: null });
@@ -692,8 +802,8 @@ on("PATCH", "/v1/devices/:id", "manage", (c) => {
     const k = a.key_id ? S.keys.find((x) => x.id === a.key_id) : null;
     // Held to the limit of a key's name, as the core holds it (core `renameMadeKey`): no name and one too long are 400.
     if (k && c.body.name !== undefined) {
-      const name = String(c.body.name).trim();
-      if (name !== k.name) { need(name.length >= 1 && [...name].length <= LIMITS.key_name_max_chars); k.name = name; a.name = name; }
+      const name = givenName(c, String(c.body.name)).trim();
+      if (name !== k.name) { renameMadeKey(c, k, name); k.name = name; a.name = name; }
     } else if (c.body.name) a.name = c.body.name.trim();
     return [200, assistantDevice(a)];
   }
@@ -702,7 +812,7 @@ on("PATCH", "/v1/devices/:id", "manage", (c) => {
     // A `writer` key the user made: a new name is the key's, held to a key's limit; its kind cannot be changed.
     const k = S.keys.find((x) => x.id === c.p.id && x.kind === "writer" && !x.revoked_at) ?? fail(404, "not_found");
     if (c.body.tier !== undefined && c.body.tier !== "save") fail(400, "bad_request");
-    if (c.body.name !== undefined) { const name = String(c.body.name).trim(); need(name.length >= 1 && [...name].length <= LIMITS.key_name_max_chars); k.name = name; }
+    if (c.body.name !== undefined) { const name = givenName(c, String(c.body.name)).trim(); renameMadeKey(c, k, name); k.name = name; }
     return [200, keyDevice(k)];
   }
   if (c.body.tier !== undefined) { need(TIERS.includes(c.body.tier)); guardLastManager(d, rank(c.body.tier) < rank("manage")); d.tier = c.body.tier; }
@@ -714,7 +824,7 @@ on("DELETE", "/v1/devices/:id", "manage", (c) => {
   // The assistant of an `analyzer` key takes the key with it.
   if (a && !a.built_in) { revokeKeyOf(a); removeAssistant(a); return [204]; }
   const d = S.devices.get(c.p.id);
-  if (d) { guardLastManager(d, true); S.devices.delete(d.id); return [204]; }
+  if (d) { guardLastManager(d, true); S.devices.delete(d.id); if (d.tier === "save") S.keysGone.add(d.id); return [204]; }
   // A `writer` key the user made: its entry among the devices has the id of the key, and revoking it revokes the key.
   const k = S.keys.find((x) => x.id === c.p.id && x.kind === "writer" && !x.revoked_at) ?? fail(404, "not_found");
   revokeMadeKey(k);
@@ -1744,7 +1854,7 @@ const server = http.createServer(async (req, res) => {
       if (f && order > f.after && f.method === req.method && new RegExp(f.path).test(url.pathname)) { S.failNext = null; fail(500, "server_error"); }
     }
     let body = {};
-    if (raw.length && /json/.test(req.headers["content-type"] ?? "")) { try { body = JSON.parse(raw.toString("utf8")); } catch { fail(400, "bad_request"); } }
+    if (raw.length && /json/.test(req.headers["content-type"] ?? "")) { try { body = JSON.parse(raw.toString("utf8")); } catch { if (!KEY_PATH.test(url.pathname)) fail(400, "bad_request"); } }
     const bearer = (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "") || null;
     const c = { req, q: url.searchParams, path: url.pathname, origin: url.origin, lang, body, raw, bearer, device: null, p: Object.fromEntries(hit.r.keys.map((k, i) => [k, decodeURIComponent(hit.m[i + 1])])) };
     if (hit.r.tier && hit.r.tier !== "poll") {
@@ -1760,7 +1870,8 @@ const server = http.createServer(async (req, res) => {
     const [status, out, type, headers] = answer;
     send(res, status, out, type, headers);
   } catch (e) {
-    if (e instanceof HttpError) return send(res, e.status, { error: { code: e.code, message: e.text ?? (ERRORS[e.code] ?? ERRORS.server_error)[lang === "zh" ? 0 : 1] } });
+    // Under `/v1/keys` a code with no sentence of its own has the core's (`KEY_ERRORS`).
+    if (e instanceof HttpError) return send(res, e.status, { error: { code: e.code, message: e.text ?? ((KEY_PATH.test(url.pathname) && KEY_ERRORS[e.code]) || ERRORS[e.code] || ERRORS.server_error)[lang === "zh" ? 0 : 1] } }, undefined, e.headers);
     console.error(e);
     send(res, 500, { error: { code: "server_error", message: ERRORS.server_error[lang === "zh" ? 0 : 1] } });
   }
