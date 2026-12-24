@@ -86,9 +86,12 @@ function held<C>(p: Path<C>) {
       const read = reads(page, p.list);
       await p.press(page, c);
       await p.done(page, c, request);
+      // Counted when it has gone out, not before. A line of a record is taken from the page as soon as it is
+      // pressed, so there `done` holds while the request is still on its way through `answered`, and the page reads
+      // only once that is answered (web#601). The requests are counted after that too.
+      await expect.poll(() => read.n).toBeGreaterThanOrEqual(1);
       expect(await settled(page)).toBe(200);
       expect(sent.n).toBe(1);
-      expect(read.n).toBeGreaterThanOrEqual(1);
     });
     if (NOT_REACHED.includes(how))
       test(`${p.what}, answered by ${how}, and the core did not do it: the list is read once and the page goes by the list; nothing is sent twice`, async ({ page, request }) => {
