@@ -1732,9 +1732,10 @@ on("POST", "/__test/devices", null, (c) => {
   return [200, { ids, assistants: S.assistants.filter((a) => !a.built_in && !a.key_id).map((a) => a.id) }];
 });
 on("POST", "/__test/delay", null, (c) => { S.delay = Number(c.body.ms) || 0; return [200, { ok: true }]; });
-// The next request that fits fails with 500. It is one that comes after this was set (`after`: how many requests had
+// The next request that fits fails: with 500, or as the core refuses when `refused` is given (a 403 of its own, which
+// alone says the core did not do what was asked: web#585). It is one that comes after this was set (`after`: how many requests had
 // come by then): a request that came earlier and is still held by `/__test/delay` does not use it up when it wakes.
-on("POST", "/__test/fail-next", null, (c) => { S.failNext = { method: c.body.method, path: c.body.path, after: ARRIVED }; return [200, { ok: true }]; });
+on("POST", "/__test/fail-next", null, (c) => { S.failNext = { method: c.body.method, path: c.body.path, refused: c.body.refused === true, after: ARRIVED }; return [200, { ok: true }]; });
 on("POST", "/__test/device-code", null, (c) => {
   const made = newDeviceCode(c.body, c.origin);
   // `expired`: a code that is past its ten minutes when the page is opened.
@@ -1851,7 +1852,7 @@ const server = http.createServer(async (req, res) => {
       // connection is cut, and it reads nothing of the case that runs now, not `fail-next` and not the account.
       if (seeds !== SEEDS) { res.destroy(); return; }
       const f = S.failNext;
-      if (f && order > f.after && f.method === req.method && new RegExp(f.path).test(url.pathname)) { S.failNext = null; fail(500, "server_error"); }
+      if (f && order > f.after && f.method === req.method && new RegExp(f.path).test(url.pathname)) { S.failNext = null; if (f.refused) fail(403, "forbidden"); fail(500, "server_error"); }
     }
     let body = {};
     if (raw.length && /json/.test(req.headers["content-type"] ?? "")) { try { body = JSON.parse(raw.toString("utf8")); } catch { if (!KEY_PATH.test(url.pathname)) fail(400, "bad_request"); } }

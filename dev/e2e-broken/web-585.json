@@ -1,0 +1,213 @@
+{
+  "about": "The places of web#585 where the app is broken on purpose, each expected red: what counts as the core's own refusal (only its JSON 4xx), which answers leave it unknown what the core did (any 5xx, a page that is not the core's, a 2xx that is not what the core answers), and what a list read afterwards has to be to count as that list (its items held too). Each runs the cases of e2e/web-585.spec.ts named by its grep. A place is told by its text.",
+  "samples": [
+    {
+      "id": "A1-core-5xx-is-refusal",
+      "note": "core 形状的 500／504 当 core 拒了，不重读列表",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "err instanceof ApiError && err.stated && err.status >= 400 && err.status < 500;",
+          "replace": "err instanceof ApiError && err.stated && err.status >= 400;"
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "in the core's form, though the core did it",
+      "expect": "red"
+    },
+    {
+      "id": "A2-gateway-500-504-not-unknown",
+      "note": "不是 core 的 500／504 页不算「不知道」，不重读列表（只认 502／503）",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "export const outcomeUnknown = (err: unknown) => err instanceof ApiError && !coreRefused(err);",
+          "replace": "export const outcomeUnknown = (err: unknown) => err instanceof ApiError && !coreRefused(err) && !(err.status >= 500 && !err.stated && err.status !== 502 && err.status !== 503);"
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "a 50[04] page that is not the core's, though the core did it",
+      "expect": "red"
+    },
+    {
+      "id": "A3-gateway-4xx-page-is-refusal",
+      "note": "不是 core 的 4xx 页当 core 拒了，不重读列表",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "export const outcomeUnknown = (err: unknown) => err instanceof ApiError && !coreRefused(err);",
+          "replace": "export const outcomeUnknown = (err: unknown) => err instanceof ApiError && !coreRefused(err) && !(err.status >= 400 && err.status < 500 && err.status !== 404);"
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "a 403 page that is not the core's",
+      "expect": "red"
+    },
+    {
+      "id": "A4-2xx-body-not-held",
+      "note": "该回 JSON 的请求，2xx 里不是 core 回的东西也当做成了",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "  if (!o.answers(body)) throw notTheCores(res.status);\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "answered by a 200 that is not what the core answers",
+      "expect": "red"
+    },
+    {
+      "id": "A5-any-2xx-is-nothing",
+      "note": "该回 204 的请求，别的 2xx 也当做成了",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "    if (res.status !== 204) throw notTheCores(res.status);\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "answered by a 200 that is not what the core answers, and the core did not",
+      "expect": "red"
+    },
+    {
+      "id": "A6-keys-items-not-held",
+      "note": "读回的钥匙列表不验项（[null]、[\"x\"]、[{}] 也当列表）",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "(a) => listOf(a.keys, isKey)",
+          "replace": "(a) => Array.isArray(a.keys)"
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "for its keys",
+      "expect": "red"
+    },
+    {
+      "id": "A7-key-is-anything-with-an-id",
+      "note": "只有 id、缺字段的项也当钥匙",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "isObject(x) && text(x.id) && x.id !== \"\" && text(x.name) && (x.kind === \"writer\" || x.kind === \"analyzer\") && text(x.source) && textOrNone(x.revoked_at) && typeof x.expired === \"boolean\";",
+          "replace": "isObject(x) && text(x.id);"
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "revoking was answered by a 500 and the list that is read has an item with only its id",
+      "expect": "red"
+    },
+    {
+      "id": "A8-rows-items-not-held",
+      "note": "读回的设备行列表不验项",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "(a) => listOf(a.groups, isDeviceGroup)",
+          "replace": "(a) => Array.isArray(a.groups)"
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "are no rows",
+      "expect": "red"
+    },
+    {
+      "id": "A9-assistants-items-not-held",
+      "note": "读回的助手列表不验项",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "(a) => listOf(a.assistants, isAssistant)",
+          "replace": "(a) => Array.isArray(a.assistants)"
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "are no assistants",
+      "expect": "red"
+    },
+    {
+      "id": "A10-record-lines-not-held",
+      "note": "读回的使用记录不验项",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "(withinMs && !page.entries.every(isKeyLine))",
+          "replace": "false"
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "lines that are no lines",
+      "expect": "red"
+    },
+    {
+      "id": "A11-revoke-key-core-5xx-is-refusal",
+      "note": "撤钥匙：core 形状的 5xx 当「没撤成」，不读列表",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "const refusedToRevoke = (err: unknown) => coreRefused(err) && (err as ApiError).status !== 404;",
+          "replace": "const refusedToRevoke = (err: unknown) => err instanceof ApiError && err.stated && err.status !== 404;"
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "a key revoked, answered by a 50[04] in the core's form, though the core did it",
+      "expect": "red"
+    },
+    {
+      "id": "A12-made-key-answer-not-held",
+      "note": "建钥匙：2xx 里不是钥匙也当建好了",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "{ method: \"POST\", body, ...change, answers: isKey }",
+          "replace": "{ method: \"POST\", body, ...change }"
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "answered by a 200 that is not what the core answers, and the core did not",
+      "expect": "red"
+    },
+    {
+      "id": "A13-removed-assistant-any-2xx",
+      "note": "撤以前接上的助手：别的 2xx 也当撤成了",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "...(withinMs ? { answers: \"nothing\" as const } : {}) }",
+          "replace": " }"
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "an assistant removed, answered by a 200 that is not the core's 204",
+      "expect": "red"
+    }
+  ]
+}

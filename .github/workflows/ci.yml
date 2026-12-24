@@ -509,7 +509,7 @@ jobs:
           fc-cache -f
       - run: npx playwright install --only-shell chromium
       - name: a change that gets no answer, on the devices page in a browser
-        run: npx playwright test e2e/web-574-keys.spec.ts e2e/web-574-rows.spec.ts e2e/web-574-page.spec.ts
+        run: npx playwright test e2e/web-574-keys.spec.ts e2e/web-574-rows.spec.ts e2e/web-574-page.spec.ts e2e/web-585.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

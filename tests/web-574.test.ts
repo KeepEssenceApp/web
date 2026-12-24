@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 // The app's words are not needed here, and reading them asks for a page.
 vi.mock("../src/i18n", () => ({ lang: () => "zh", t: (key: string) => key }));
-import { ApiError, CHANGE_WITHIN_MS, api, outcomeUnknown } from "../src/api";
+import { ApiError, CHANGE_WITHIN_MS, api, coreRefused, outcomeUnknown } from "../src/api";
 import { madeSince } from "../src/keys";
 import type { Key } from "../src/types";
 
@@ -37,14 +37,26 @@ describe("a failure that leaves it unknown what the core did", () => {
     expect(outcomeUnknown(new ApiError(503, "unavailable", "服务暂时不可用。", true))).toBe(true);
     expect(outcomeUnknown(new ApiError(404, "server_error", "", false))).toBe(true);
   });
-  it("is not the core's own answer otherwise, nor another answer that is not the core's", () => {
+  it("is every other failure too but the core's own refusal: any 5xx, whoever sent it and whatever its shape, and a 4xx that is not the core's (web#585)", () => {
+    expect(outcomeUnknown(new ApiError(500, "server_error", "", true))).toBe(true);
+    expect(outcomeUnknown(new ApiError(500, "server_error", "", false))).toBe(true);
+    expect(outcomeUnknown(new ApiError(504, "server_error", "", false))).toBe(true);
+    expect(outcomeUnknown(new ApiError(504, "timeout", "核心没来得及回答。", true))).toBe(true);
+    expect(outcomeUnknown(new ApiError(400, "server_error", "", false))).toBe(true);
+    expect(outcomeUnknown(new ApiError(403, "server_error", "", false))).toBe(true);
+    expect(outcomeUnknown(new ApiError(429, "server_error", "", false))).toBe(true);
+    // A 2xx that is not what the core answers comes as this.
+    expect(outcomeUnknown(new ApiError(200, "server_error", "", false))).toBe(true);
+  });
+  it("is not the core's own JSON 4xx, which is the core refusing, nor something that is no answer of a request at all", () => {
     expect(outcomeUnknown(new ApiError(404, "not_found", "没有这个东西。", true))).toBe(false);
     expect(outcomeUnknown(new ApiError(400, "bad_request", "", true))).toBe(false);
     expect(outcomeUnknown(new ApiError(403, "forbidden", "", true))).toBe(false);
-    expect(outcomeUnknown(new ApiError(500, "server_error", "", true))).toBe(false);
-    expect(outcomeUnknown(new ApiError(500, "server_error", "", false))).toBe(false);
-    expect(outcomeUnknown(new ApiError(504, "server_error", "", false))).toBe(false);
-    expect(outcomeUnknown(new ApiError(400, "server_error", "", false))).toBe(false);
+    expect(outcomeUnknown(new ApiError(409, "conflict", "", true))).toBe(false);
+    expect(outcomeUnknown(new ApiError(429, "rate_limited", "", true))).toBe(false);
+    expect(coreRefused(new ApiError(429, "rate_limited", "", true))).toBe(true);
+    expect(coreRefused(new ApiError(500, "server_error", "", true))).toBe(false);
+    expect(coreRefused(new ApiError(403, "server_error", "", false))).toBe(false);
     expect(outcomeUnknown(new Error("something else"))).toBe(false);
     expect(outcomeUnknown(null)).toBe(false);
   });

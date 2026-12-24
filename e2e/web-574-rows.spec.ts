@@ -451,9 +451,9 @@ test.describe("the rows not used for long, revoked together", () => {
     await expect(said(page)).toHaveCount(0);
   });
 
-  test("a request that failed with an answer is said as before, and the rows are not read for it", async ({ page, request }) => {
+  test("a request the core itself refused, in its own JSON 4xx, is said as before, and the rows are not read for it (a 5xx is not that: web#585)", async ({ page, request }) => {
     await open(page, request);
-    await page.route(STALE, (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "出错了。" } }) }));
+    await page.route(STALE, (route) => route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: { code: "forbidden", message: "这个凭据的权限不允许这样做。" } }) }));
     const read = reads(page, LIST);
     await page.getByTestId("stale-revoke-open").click();
     await page.getByTestId("stale-revoke-do").click();

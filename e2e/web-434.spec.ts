@@ -43,7 +43,6 @@ const sheet = (page: Page) => page.getByTestId("key-new");
 const noteText = (page: Page, kind: NoteKind, lang: "zh" | "en" = "zh") => KEY_NOTES[kind][lang].replace(NOTE_ADDRESS, `${new URL(page.url()).origin}/mcp`);
 const clip = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
 const BEFORE = "what was on the clipboard before";
-const SWAP_FAILED = "没换成，旧的这把照常能用。再点一次「换一把新的」。";
 
 async function open(page: Page, lang: "zh" | "en" = "zh") {
   if (lang === "en") await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
@@ -402,7 +401,9 @@ test("the browser does not let the page copy: said with nothing to press, it sta
   expect(await note(page).evaluate((el) => getComputedStyle(el).userSelect)).toBe("text");
 });
 
-test("the key was not made: the card stays with what was typed, says so in itself and shakes; pressed again it is made", async ({ page, request }) => {
+// web#585: a 500 says nothing of what the core did, so the list is read; with no such key in it, it is not known
+// whether the key was made, and nothing asks for the button to be pressed again (that could make a second key).
+test("making a key failed with the core's 500 and the list has no such key: the card stays with what was typed and says it is not known, with nothing to press but \"Close\"; made anew from a new card, there is one such key", async ({ page, request }) => {
   await keys(request);
   await open(page);
   await page.getByTestId("key-new-open").click();
@@ -410,18 +411,20 @@ test("the key was not made: the card stays with what was typed, says so in itsel
   await page.getByTestId("key-new-name").fill("只管收集的 2");
   await failNext(request, "POST", "/v1/keys$");
   await page.getByTestId("key-new-create").click();
-  await expect(page.getByTestId("key-new-failed")).toHaveText("没建成，你填的都还在。再点一次「建好」。");
-  // Said in the card, in red after a "!" (web#531), and by no notice.
+  await expect(page.getByTestId("key-new-unsure")).toHaveText("一直没等到回音，不确定「只管收集的 2」建好了没有。先关掉，到「你的钥匙」里看一眼：有它，就是建好了；没有，再建一次。");
+  // Said in the card, by no notice, and not as "press again".
   await expect(said(page)).toHaveCount(0);
-  await saidAsWrong(page, "key-new-failed");
-  await expect(sheet(page)).toHaveAttribute("data-shaken", "1");
-  await expect(sheet(page)).toHaveClass(/\bshakes\b/);
+  await expect(page.getByTestId("key-new-failed")).toHaveCount(0);
+  await expect(sheet(page).locator(".key-acts .btn")).toHaveText(["先关掉"]);
   await expect(page.getByTestId("key-new-name")).toHaveValue("只管收集的 2");
   await expect(sheet(page).locator('input[type=radio][value="writer"]')).toBeChecked();
   await expect(pick(page).locator("option")).toHaveCount(5);
-  await page.getByTestId("key-new-create").click();
+  await page.getByTestId("key-new-close").click();
+  await expect(sheet(page)).toHaveCount(0);
+  await makeKey(page, "writer", "只管收集的 2");
   await expect(sheet(page)).toHaveCount(0);
   await expect(pick(page).locator("option:checked")).toHaveText("只管收集的 2 · 存入");
+  await expect(pick(page).locator("option")).toHaveCount(6);
 });
 
 test("the page could not be read: the block keeps its place, the notice says the keys are still there, and \"Try again\" reads it", async ({ page, request }) => {
@@ -751,7 +754,7 @@ test("a copy that gets no answer is given up after ten seconds: said as a key th
   expect(await clip(page)).toMatch(/^kw_FAKE-/);
 });
 
-test("in English, \"Get a new one\" that was not made says that the old key still works and which button to press again", async ({ page, request }) => {
+test("in English, \"Get a new one\" that failed with the core's 500, with no new key in the list, says that it is not known and where to look (web#585)", async ({ page, request }) => {
   await reset(request, { account_lang: "en" });
   const ids = await keys(request);
   await open(page, "en");
@@ -760,10 +763,13 @@ test("in English, \"Get a new one\" that was not made says that the old key stil
   await expect(page.getByTestId("key-swap")).toHaveAttribute("aria-label", "Get a new key for “iPhone 上的快捷指令”?");
   await failNext(request, "POST", "/v1/keys$");
   await page.getByTestId("key-swap-do").click();
-  await expect(page.getByTestId("key-swap-failed")).toHaveText("That didn’t go through. The old key still works. Press “Get a new one” again.");
+  await expect(page.getByTestId("key-swap-unsure")).toHaveText("No answer came back, so we can’t tell whether the new key was made. Close this and look under “Your keys”. If there is one more, it was made. If not, come back and try again.");
+  await expect(page.getByTestId("key-swap").locator(".key-acts .btn")).toHaveText(["Close"]);
+  await expect(page.getByTestId("key-swap-failed")).toHaveCount(0);
 });
 
-test("\"Get a new one\" was not made: the card stays, says so in itself and shakes, and nothing is listed; pressed again the key is made", async ({ page, request }) => {
+// web#585: as for a new key, a 500 leaves it unknown whether the new key was made.
+test("\"Get a new one\" failed with the core's 500 and the list has no new key: the card stays and says it is not known, with nothing to press but \"Close\", and nothing is listed; asked anew, the key is made", async ({ page, request }) => {
   const ids = await keys(request);
   await open(page);
   await pick(page).selectOption(ids[1]);
@@ -771,16 +777,18 @@ test("\"Get a new one\" was not made: the card stays, says so in itself and shak
   const swap = page.getByTestId("key-swap");
   await failNext(request, "POST", "/v1/keys$");
   await page.getByTestId("key-swap-do").click();
-  await expect(page.getByTestId("key-swap-failed")).toHaveText(SWAP_FAILED);
-  // Said in the card, in red after a "!", and by no notice; the card is still the one that asked.
+  await expect(page.getByTestId("key-swap-unsure")).toHaveText("一直没等到回音，不确定新钥匙建好了没有。先关掉，到「你的钥匙」里看一眼：多了一把，就是建好了；没有，再来换一次。");
+  // Said in the card, by no notice, and not as "press again"; the card is still the one that asked.
   await expect(said(page)).toHaveCount(0);
-  await saidAsWrong(page, "key-swap-failed");
-  await expect(swap).toHaveAttribute("data-shaken", "1");
-  await expect(swap).toHaveClass(/\bshakes\b/);
+  await expect(page.getByTestId("key-swap-failed")).toHaveCount(0);
   await expect(swap).toHaveAttribute("aria-label", "给「iPhone 上的快捷指令」换一把新的？");
-  await expect(page.getByTestId("key-swap-do")).toBeEnabled();
+  await expect(swap.locator(".key-acts .btn")).toHaveText(["先关掉"]);
   const now = await state(request);
   expect([now.keys_working, now.keys_revoked]).toEqual([3, 0]);
+  await page.getByTestId("key-swap-close").click();
+  await expect(swap).toHaveCount(0);
+  await pick(page).selectOption(ids[1]);
+  await page.getByTestId("key-swap-open").click();
   await page.getByTestId("key-swap-do").click();
   await expect(swap).toHaveCount(0);
   await expect(saidSentence(page)).toHaveText("「iPhone 上的快捷指令」建好了，已经选上。接下来把下面这段话交给你的助手。");
@@ -863,7 +871,7 @@ for (const [status, code, sentence] of [
 const REFUSED = {
   zh: {
     system: "出错了，请稍后再试。",
-    again: { new: "没建成，你填的都还在。再点一次「建好」。", swap: SWAP_FAILED },
+    unsure: { new: "一直没等到回音，不确定「只管收集的 3」建好了没有。先关掉，到「你的钥匙」里看一眼：有它，就是建好了；没有，再建一次。", swap: "一直没等到回音，不确定新钥匙建好了没有。先关掉，到「你的钥匙」里看一眼：多了一把，就是建好了；没有，再来换一次。" },
     said: [
       [400, "bad_request", "名字里有不能用的字，可能是看不见的。把名字重新打一遍再试。"],
       [403, "forbidden", "这个凭据的权限不允许这样做。"],
@@ -873,7 +881,10 @@ const REFUSED = {
   },
   en: {
     system: "Something went wrong. Try again later.",
-    again: { new: "That didn’t go through. What you typed is still here. Press Create again.", swap: "That didn’t go through. The old key still works. Press “Get a new one” again." },
+    unsure: {
+      new: "No answer came back, so we can’t tell whether “只管收集的 3” was made. Close this and look under “Your keys”. If it is there, it was made. If not, create it again.",
+      swap: "No answer came back, so we can’t tell whether the new key was made. Close this and look under “Your keys”. If there is one more, it was made. If not, come back and try again.",
+    },
     said: [
       [400, "bad_request", "That name has a character that can’t be used. It may be invisible. Type the name again."],
       [403, "forbidden", "This credential's permission does not allow this."],
@@ -884,7 +895,7 @@ const REFUSED = {
 } as const;
 for (const lang of ["zh", "en"] as const)
   for (const card of ["new", "swap"] as const)
-    test(`${card === "new" ? "a new key" : '"Get a new one"'} the core refuses with a 400, a 403, a 409 or a 429, in ${lang === "zh" ? "Chinese" : "English"}: the card says the core's sentence, or the system's when the answer has none, and "press again" only for a 5xx`, async ({ page, request }) => {
+    test(`${card === "new" ? "a new key" : '"Get a new one"'} the core refuses with a 400, a 403, a 409 or a 429, in ${lang === "zh" ? "Chinese" : "English"}: the card says the core's sentence, or the system's when the answer has none, and never "press again"; a 5xx or a page that is not the core's is no refusal, and then it is not known (web#585)`, async ({ page, request }) => {
       if (lang === "en") await reset(request, { account_lang: "en" });
       const ids = await keys(request);
       await open(page, lang);
@@ -923,9 +934,6 @@ for (const lang of ["zh", "en"] as const)
       for (const [status, code] of words.said) await refusedWith(status, JSON.stringify({ error: { code } }), words.system);
       await refusedWith(400, JSON.stringify({ error: { code: "bad_request", message: "bad_request" } }), words.system);
       await refusedWith(409, JSON.stringify({ error: { code: "conflict", message: "  " } }), words.system);
-      // A 4xx that is not the core's (a page of something in between) has no sentence either.
-      await refusedWith(403, "<html><body><h1>403 Forbidden</h1></body></html>", words.system, "text/html");
-      await refusedWith(429, "<html><body><h1>429 Too Many Requests</h1></body></html>", words.system, "text/html");
       // Another 4xx (web#591): the rule is for every 4xx but 401, not for those four statuses alone.
       const other = lang === "zh" ? "这个请求里有处理不了的内容。" : "Something in this request can’t be processed.";
       await refusedWith(422, JSON.stringify({ error: { code: "unprocessable", message: other } }), other);
@@ -934,9 +942,6 @@ for (const lang of ["zh", "en"] as const)
       await saidAsWrong(page, card === "new" ? "key-new-failed" : "key-swap-failed");
       await expect(said(page)).toHaveCount(0);
       if (card === "new") await expect(page.getByTestId("key-new-name")).toHaveValue("只管收集的 2");
-      // A 5xx, the core's own or not: pressing again may work, and that is what the card asks for.
-      await refusedWith(500, JSON.stringify({ error: { code: "server_error", message: lang === "zh" ? "核心出了问题。" : "Something went wrong in the core." } }), words.again[card]);
-      await refusedWith(504, "<html><body><h1>504 Gateway Timeout</h1></body></html>", words.again[card], "text/html");
       expect(seen.sent).toBe(presses);
       expect(seen.read).toBe(0);
       expect((await state(request)).keys).toBe(3);
@@ -944,6 +949,39 @@ for (const lang of ["zh", "en"] as const)
       answer = null;
       await press.click();
       await expect(dialog).toHaveCount(0);
+      expect((await state(request)).keys).toBe(4);
+      // web#585. What is not the core's own JSON 4xx is no refusal: the core's 500, and a 4xx page of something in
+      // between. Each says nothing of the key: the list is read, and with no new key in it the card says that it is
+      // not known, in words that do not ask for the button again, and leaves "Close" alone to press.
+      const unsure = page.getByTestId(card === "new" ? "key-new-unsure" : "key-swap-unsure");
+      const close = page.getByTestId(card === "new" ? "key-new-close" : "key-swap-close");
+      const asked = async () => {
+        if (card === "new") {
+          await page.getByTestId("key-new-open").click();
+          await sheet(page).locator('.key-kind[data-kind="writer"]').click();
+          await page.getByTestId("key-new-name").fill("只管收集的 3");
+        } else {
+          await pick(page).selectOption(ids[1]);
+          await page.getByTestId("key-swap-open").click();
+        }
+      };
+      for (const [status, body, type] of [
+        [500, JSON.stringify({ error: { code: "server_error", message: lang === "zh" ? "核心出了问题。" : "Something went wrong in the core." } }), undefined],
+        [403, "<html><body><h1>403 Forbidden</h1></body></html>", "text/html"],
+      ] as const) {
+        await asked();
+        const before = { ...seen };
+        answer = { status, body, type };
+        await press.click();
+        await expect(unsure, `${status} ${body}`).toHaveText(words.unsure[card]);
+        await expect(failed).toHaveCount(0);
+        await expect(dialog.locator(".key-acts .btn")).toHaveText([lang === "zh" ? "先关掉" : "Close"]);
+        expect(seen.sent).toBe(before.sent + 1);
+        expect(seen.read).toBe(before.read + 1);
+        answer = null;
+        await close.click();
+        await expect(dialog).toHaveCount(0);
+      }
       expect((await state(request)).keys).toBe(4);
     });
 
