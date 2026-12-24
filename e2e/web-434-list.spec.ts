@@ -506,7 +506,7 @@ async function holdRevoke(page: Page, reaches: boolean) {
 }
 // The list of keys cannot be read: the request gets no answer at once (`cut`) or never (`held`).
 const noList = (page: Page, how: "cut" | "held" = "cut") => page.route(/\/v1\/keys$/, (route) => (route.request().method() !== "GET" ? route.fallback() : how === "cut" ? route.abort() : undefined));
-const UNSURE = "一直没等到回音，不确定「书房电脑上的助手」撤掉了没有。点「再看一次」，看它还在不在列表里。";
+const UNSURE = "没拿到确切的回音，不确定「书房电脑上的助手」撤掉了没有。点「再看一次」，看它还在不在列表里。";
 // The card to revoke the fifth key is open and the page's clock is the case's to move: the ten seconds are not sat out.
 async function askRevoke(page: Page, id: string) {
   await head(page, id).click();
@@ -648,7 +648,7 @@ test("in English: not known whether the key was revoked", async ({ page, request
   await noList(page);
   await page.getByTestId("key-revoke-do").click();
   await page.clock.fastForward(10_500);
-  await expect(page.getByTestId("key-revoke-unsure")).toHaveText("No answer came back, so we can’t tell whether “书房电脑上的助手” was revoked. Press “Check again” to see whether it is still in the list.");
+  await expect(page.getByTestId("key-revoke-unsure")).toHaveText("We didn’t get a clear answer, so we can’t tell whether “书房电脑上的助手” was revoked. Press “Check again” to see whether it is still in the list.");
   await expect(page.getByTestId("key-revoke").locator(".key-acts .btn")).toHaveText(["Close", "Check again"]);
 });
 
@@ -926,7 +926,7 @@ test("the core's own 404 and the list cannot be read: it is not known whether th
   await noList(page);
   const reads = await listReads(page);
   await page.getByTestId("key-revoke-do").click();
-  await expect(page.getByTestId("key-revoke-unsure")).toHaveText("一直没等到回音，不确定「Chrome 里的扩展」撤掉了没有。点「再看一次」，看它还在不在列表里。");
+  await expect(page.getByTestId("key-revoke-unsure")).toHaveText("没拿到确切的回音，不确定「Chrome 里的扩展」撤掉了没有。点「再看一次」，看它还在不在列表里。");
   await expect(page.getByTestId("key-revoke").locator(".key-acts .btn")).toHaveText(["先关掉", "再看一次"]);
   await expect(page.getByTestId("key-revoke-failed")).toHaveCount(0);
   await expect(said(page)).toHaveCount(0);
