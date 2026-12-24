@@ -245,7 +245,8 @@ function NewKey({ keys, switches, onMade, onClose }: { keys: Key[]; switches: Ke
         ) : (
           <p class="key-hint" data-testid="key-new-hint">{t("keys.new.name_hint")}</p>
         )}
-        {!switches.key_copy && (
+        {/* A key that was made and never reached this page is past being copied once: the line is not said of it (web#587). */}
+        {!switches.key_copy && lost === null && (
           <p class="key-never" data-testid="key-new-once">
             <KeyPicture name="info" />
             <span>{t("keys.new.once")}</span>
