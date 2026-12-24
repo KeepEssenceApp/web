@@ -158,7 +158,8 @@ test.describe("signed-in devices", () => {
     await open(page, request);
     const before = (await state(request)).counts.devices;
     await row(page, "Safari · iPhone").locator(".key-row-head").click();
-    await failNext(request, "DELETE", "/v1/device-groups/");
+    // The core refuses it itself (web#585): a 500 would say nothing of the row, and the rows would be read to learn it.
+    await refuseNext(request, "DELETE", "/v1/device-groups/");
     await page.getByTestId("row-revoke").click();
     await expect(saidSentence(page)).toHaveText("没撤成，这一行现在还登录着。再点一次「撤掉这一行」。");
     await expect(said(page)).toHaveClass(/\bbad\b/);
@@ -173,7 +174,8 @@ test.describe("signed-in devices", () => {
     await open(page, request);
     const before = (await state(request)).counts.devices;
     await mine(page).locator(".key-row-head").click();
-    await failNext(request, "DELETE", "/v1/device-groups/");
+    // The core refuses it itself (web#585): a 500 would say nothing of the row, and the rows would be read to learn it.
+    await refuseNext(request, "DELETE", "/v1/device-groups/");
     await page.getByTestId("row-revoke").click();
     // How many others, as the button says them (web#531).
     await expect(saidSentence(page)).toHaveText("没撤成，另外那 7 次登录现在还有效。再点一次。");

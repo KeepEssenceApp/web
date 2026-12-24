@@ -35,6 +35,8 @@ async function keys(request: APIRequestContext, switches: Switches = {}, list: o
   return (await res.json()).ids as string[];
 }
 const failNext = async (request: APIRequestContext, method: string, path: string) => expect((await request.post("/__test/fail-next", { data: { method, path } })).ok()).toBe(true);
+/** The core refuses the next such request itself, with a 403 of its own: that alone says it was not done (web#585; a 500 says nothing of it, and the record is read). */
+const refuseNext = async (request: APIRequestContext, method: string, path: string) => expect((await request.post("/__test/fail-next", { data: { method, path, refused: true } })).ok()).toBe(true);
 
 const list = (page: Page) => page.getByTestId("keys-list");
 const row = (page: Page, id: string) => list(page).locator(`.key-row[data-key="${id}"]`);
@@ -157,12 +159,15 @@ test("a key is renamed in place; the block above takes the new name; a name that
   await row(page, ids[4]).getByTestId("key-rename-open").click();
   await field.fill("   ");
   await expect(row(page, ids[4]).getByTestId("key-rename-save")).toBeDisabled();
-  // Not saved: said in the notice, as the app says what goes wrong; the field stays with what was typed.
+  // Not saved: said in the notice, as the app says what goes wrong; the field stays with what was typed. The core's
+  // 500 says nothing of the name (web#585): the list is read, once, and it is the list that says the name is the old one.
   await field.fill("书房电脑上的 Claude");
   await failNext(request, "PATCH", "/v1/keys/[^/]+$");
+  const readForName = await listReads(page);
   await row(page, ids[4]).getByTestId("key-rename-save").click();
   await expect(saidSentence(page)).toHaveText("名字没存上，还是原来那个。再点一次「存好」。");
   await expect(said(page)).toHaveClass(/\bbad\b/);
+  expect(readForName.n).toBe(1);
   await expect(field).toHaveValue("书房电脑上的 Claude");
   await expect(row(page, ids[4]).locator(".key-row-name > b")).toHaveText("书房电脑上的助手");
   // Pressed again it is saved, with one request that carries the name alone.
@@ -228,9 +233,12 @@ test("the key was not revoked: the card stays, says in itself that the key still
   await open(page);
   await head(page, ids[4]).click();
   await row(page, ids[4]).getByTestId("key-revoke-open").click();
+  // The core's 500 says nothing of the key (web#585): the list is read, once, and it is the list that says the key still works.
   await failNext(request, "DELETE", "/v1/keys/[^/]+$");
+  const readForKey = await listReads(page);
   await page.getByTestId("key-revoke-do").click();
   await expect(page.getByTestId("key-revoke-failed")).toHaveText("没撤成，这把钥匙现在还能用。再点一次「撤掉」。");
+  expect(readForKey.n).toBe(1);
   // Said in the card, in red after a "!" (web#531), and by no notice.
   await expect(said(page)).toHaveCount(0);
   await saidAsWrong(page, "key-revoke-failed");
@@ -258,9 +266,10 @@ test("one line of the record is cleared at a press, with no card; one that could
   await expect.poll(async () => (await state(request)).key_lines).toBe(before - 1);
   // The key and what it did last are as they were.
   await expect(row(page, ids[4]).locator(".key-row-last")).toHaveText("上次：Claude Code · 删了一条 · 8 分钟前");
-  // Not cleared: the line is back in its place, and why is said.
-  await failNext(request, "DELETE", "/v1/keys/[^/]+/activity/[^/]+$");
+  // Not cleared, the core refusing it: the line is back in its place, and why is said.
+  await refuseNext(request, "DELETE", "/v1/keys/[^/]+/activity/[^/]+$");
   await lines(page, ids[4]).first().getByRole("button", { name: "清掉这一条" }).click();
+  await expect(saidSentence(page)).toHaveText("这个凭据的权限不允许这样做。");
   await expect(said(page)).toHaveClass(/\bbad\b/);
   await expect(lines(page, ids[4])).toHaveCount(5);
   await expect(lines(page, ids[4]).locator(".key-line-what").first()).toHaveText("Claude Code 删了一条为什么慢就是快（只留了标题）");
@@ -279,11 +288,11 @@ test("clearing the whole record is asked in a card; cleared, it is said, the row
   await card.locator(".key-acts .btn").first().click();
   await expect(card).toHaveCount(0);
   await expect(lines(page, ids[4])).toHaveCount(6);
-  // Not cleared: said in the card, which stays and shakes.
+  // Not cleared, the core refusing it (web#585: a 500 is not that): said in the card, in the core's words, and the card stays and shakes.
   await row(page, ids[4]).getByTestId("key-clear-open").click();
-  await failNext(request, "DELETE", "/v1/keys/[^/]+/activity$");
+  await refuseNext(request, "DELETE", "/v1/keys/[^/]+/activity$");
   await page.getByTestId("key-clear-do").click();
-  await expect(page.getByTestId("key-clear-failed")).not.toBeEmpty();
+  await expect(page.getByTestId("key-clear-failed")).toHaveText("这个凭据的权限不允许这样做。");
   await saidAsWrong(page, "key-clear-failed");
   await expect(card).toHaveAttribute("data-shaken", "1");
   await expect(said(page)).toHaveCount(0);
@@ -1029,9 +1038,12 @@ test("what was said of a key's name that was not saved goes when the name is typ
   const ids = await keys(request);
   await open(page);
   const field = await renameTo(page, ids[4], "书房电脑");
+  // The core's 500: the list is read, once, and says the name is the old one (web#585).
   await failNext(request, "PATCH", "/v1/keys/[^/]+$");
+  const readForName = await listReads(page);
   await row(page, ids[4]).getByTestId("key-rename-save").click();
   await expect(saidSentence(page)).toHaveText(NOT_SAVED);
+  expect(readForName.n).toBe(1);
   await field.fill("书房的电脑");
   await expect(said(page)).toHaveCount(0);
   await row(page, ids[4]).getByTestId("key-rename-save").click();
