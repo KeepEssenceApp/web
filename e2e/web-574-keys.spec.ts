@@ -467,6 +467,7 @@ test("the card closed while the list was being read, and the key was not revoked
 for (const [what, answer] of [
   ["a gateway's 502", { status: 502, contentType: "text/html", body: "<h1>Bad Gateway</h1>" }],
   ["a gateway's 503", { status: 503, contentType: "text/html", body: "<h1>Service Unavailable</h1>" }],
+  ["a 502 in the core's own form", { status: 502, contentType: "application/json", body: JSON.stringify({ error: { code: "bad_gateway", message: "上游没有回音。" } }) }],
   ["a 503 in the core's own form", { status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "unavailable", message: "服务暂时不可用。" } }) }],
   ["a connection that is cut", null],
 ] as const) {
