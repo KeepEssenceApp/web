@@ -96,7 +96,8 @@ const sameColourAs = (page: Page, testid: string, plain: string) =>
 const UNSURE = "一直没等到回音，不确定刚才那一步做成了没有。点「再看一次」，看列表现在是什么样。";
 const UNSURE_EN = "No answer came back, so we can’t tell whether that went through. Press “Check again” to see what the list shows now.";
 const NOT_REVOKED = "没撤成，这把钥匙现在还能用。再点一次「撤掉」。";
-const FAILED = "出错了，请稍后再试。";
+const RECORD_LEFT = "没清掉，记录都还在。再点一次。";
+const LINE_LEFT = "没清掉，这一条还在。再点一次。";
 
 test.beforeEach(async ({ request }) => reset(request));
 
@@ -207,21 +208,59 @@ test("making a key was answered by a gateway's 404: the list is read at once, an
   expect(sent.n).toBe(1);
 });
 
-test("where no copy of a key is kept, a key that got no answer is \"not known\" even when the list has it: its text was in the answer that never came, and nothing says it was copied", async ({ page, request }) => {
+const LOST = "「阳台那台的助手」建好了，但钥匙没送到这里，这一把复制不出来了。把它撤掉，再建一把。";
+
+test("where no copy of a key is kept, a key that got no answer and is in the list was made and can never be copied: said so as what went wrong, with nothing to press but \"Close\", and nothing says it was copied", async ({ page, request }) => {
   await keys(request, { key_copy: false });
   await open(page);
   await fillNew(page, "writer", "阳台那台的助手");
-  await hold(page, "POST", KEYS, true);
+  const sent = await hold(page, "POST", KEYS, true);
   await page.getByTestId("key-new-create").click();
   await expect.poll(async () => (await state(request)).keys).toBe(4);
   await page.clock.fastForward(10_500);
-  await expect(page.getByTestId("key-new-unsure")).toHaveText(NEW_UNSURE);
+  const lost = page.getByTestId("key-new-lost");
+  await expect(lost).toHaveText(LOST);
+  // Said as what went wrong: an alert, red, with the "!", and the card shakes its head.
+  await expect(lost).toHaveAttribute("role", "alert");
+  await expect(lost).toHaveClass(/\bbad\b/);
+  expect(await lost.evaluate((el) => getComputedStyle(el, "::before").content)).not.toBe("none");
+  await expect(sheet(page)).toHaveAttribute("data-shaken", "1");
+  await expect(page.getByTestId("key-new-unsure")).toHaveCount(0);
+  await expect(page.getByTestId("key-new-failed")).toHaveCount(0);
   await expect(sheet(page).locator(".key-acts .btn")).toHaveText(["先关掉"]);
+  await expect(page.getByTestId("key-new-create")).toHaveCount(0);
+  await expect(page.getByTestId("key-new-name")).toBeDisabled();
   await expect(said(page)).toHaveCount(0);
   expect(await clip(page)).toBe(BEFORE);
+  // Closed: the key is in the list, to be revoked there, and nothing is said.
   await page.getByTestId("key-new-close").click();
+  await expect(sheet(page)).toHaveCount(0);
   await expect(list(page).locator(".key-row")).toHaveCount(6);
+  await expect(list(page).locator(".key-row-name > b").first()).toHaveText("阳台那台的助手");
   await expect(said(page)).toHaveCount(0);
+  expect(sent.n).toBe(1);
+});
+
+test("where no copy of a key is kept and the list has no such key, or cannot be read: not known, as anywhere; in English the key that can never be copied is said in English", async ({ page, request }) => {
+  await reset(request, { account_lang: "en" });
+  await keys(request, { key_copy: false });
+  await open(page, "en");
+  await fillNew(page, "writer", "阳台那台的助手");
+  await hold(page, "POST", KEYS);
+  await page.getByTestId("key-new-create").click();
+  await page.clock.fastForward(10_500);
+  await expect(page.getByTestId("key-new-unsure")).toContainText("we can’t tell whether “阳台那台的助手” was made");
+  await expect(page.getByTestId("key-new-lost")).toHaveCount(0);
+  await page.getByTestId("key-new-close").click();
+  // Once more, and this time the core makes it.
+  await page.getByTestId("key-new-open").click();
+  await sheet(page).locator('.key-kind[data-kind="writer"]').click();
+  await page.getByTestId("key-new-name").fill("阳台那台的助手");
+  await page.unroute(KEYS);
+  await gateway404(page, "POST", KEYS, true);
+  await page.getByTestId("key-new-create").click();
+  await expect(page.getByTestId("key-new-lost")).toHaveText("“阳台那台的助手” was made, but its key never reached this page, so it can’t be copied. Revoke it and create a new one.");
+  await expect(sheet(page).locator(".key-acts .btn")).toHaveText(["Close"]);
 });
 
 test("in English: not known whether the key was made", async ({ page, request }) => {
@@ -236,17 +275,60 @@ test("in English: not known whether the key was made", async ({ page, request })
   await expect(sheet(page).locator(".key-acts .btn")).toHaveText(["Close"]);
 });
 
-test("a key that was not made for another reason is said as before, with the button to press again: no connection, and a gateway's 502", async ({ page, request }) => {
+for (const [what, answer] of [
+  ["a gateway's 502", { status: 502, contentType: "text/html", body: "<h1>Bad Gateway</h1>" }],
+  ["a gateway's 503", { status: 503, contentType: "text/html", body: "<h1>Service Unavailable</h1>" }],
+  ["a connection that is cut", null],
+] as const) {
+  test(`making a key was answered by ${what}: that says nothing of the key either; the list is read at once, and the key the core did make is picked and said to be made`, async ({ page, request }) => {
+    await keys(request);
+    await open(page);
+    await fillNew(page, "writer", "阳台那台的助手");
+    let sent = 0;
+    await page.route(KEYS, async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      sent++;
+      await route.fetch();
+      await (answer ? route.fulfill(answer) : route.abort());
+    });
+    const read = reads(page, KEYS);
+    await page.getByTestId("key-new-create").click();
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(saidSentence(page)).toHaveText("「阳台那台的助手」建好了，已经选上。接下来把下面这段话交给你的助手。");
+    await expect(pick(page).locator("option:checked")).toHaveText("阳台那台的助手 · 存入");
+    // Read to learn that the key was made (and once more by the block, as after any key that is made).
+    expect(read.n).toBeGreaterThanOrEqual(1);
+    expect(sent).toBe(1);
+  });
+
+  test(`making a key was answered by ${what} and the list has no such key: not known, with "Close" alone and no "Create" to press again`, async ({ page, request }) => {
+    await keys(request);
+    await open(page);
+    await fillNew(page, "writer", "阳台那台的助手");
+    await page.route(KEYS, (route) => (route.request().method() !== "POST" ? route.fallback() : answer ? route.fulfill(answer) : route.abort()));
+    const read = reads(page, KEYS);
+    await page.getByTestId("key-new-create").click();
+    await expect(page.getByTestId("key-new-unsure")).toHaveText(NEW_UNSURE);
+    await expect(sheet(page).locator(".key-acts .btn")).toHaveText(["先关掉"]);
+    await expect(page.getByTestId("key-new-failed")).toHaveCount(0);
+    await expect(sheet(page)).not.toHaveAttribute("data-shaken", "1");
+    expect(read.n).toBe(1);
+  });
+}
+
+test("a key the core itself refuses to make is said as before, with the button to press again, and the list is not read for it", async ({ page, request }) => {
   await keys(request);
   await open(page);
   await fillNew(page, "writer", "阳台那台的助手");
   const read = reads(page, KEYS);
-  await page.route(KEYS, (route) => (route.request().method() === "POST" ? route.abort() : route.fallback()));
+  await page.route(KEYS, (route) => (route.request().method() === "POST" ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "出错了。" } }) }) : route.fallback()));
   await page.getByTestId("key-new-create").click();
+  await expect(sheet(page)).toHaveAttribute("data-shaken", "1");
   await expect(page.getByTestId("key-new-failed")).toHaveText("没建成，你填的都还在。再点一次「建好」。");
   await expect(sheet(page).locator(".key-acts .btn")).toHaveText(["先不建", "建好"]);
+  // Another answer that is not the core's and not one of those: as before too.
   await page.unroute(KEYS);
-  await page.route(KEYS, (route) => (route.request().method() === "POST" ? route.fulfill({ status: 502, contentType: "text/html", body: "<h1>Bad Gateway</h1>" }) : route.fallback()));
+  await page.route(KEYS, (route) => (route.request().method() === "POST" ? route.fulfill({ status: 500, contentType: "text/html", body: "<h1>Internal Server Error</h1>" }) : route.fallback()));
   await page.getByTestId("key-new-create").click();
   await expect(sheet(page)).toHaveAttribute("data-shaken", "2");
   await expect(page.getByTestId("key-new-failed")).toHaveText("没建成，你填的都还在。再点一次「建好」。");
@@ -669,7 +751,7 @@ test("clearing a line got no answer and the line is still in the record: it is b
   await page.clock.fastForward(10_500);
   await expect(lines(page, ids[4])).toHaveCount(3);
   await expect(lines(page, ids[4]).locator(".key-line-title")).toHaveText(["为什么慢就是快", "把笔记写给一年后的自己", "长期主义的三个误会"]);
-  await expect(saidSentence(page)).toHaveText(FAILED);
+  await expect(saidSentence(page)).toHaveText(LINE_LEFT);
   await expect(said(page)).toHaveClass(/\bbad\b/);
   expect(sent.n).toBe(1);
 });
@@ -725,7 +807,8 @@ test("clearing the record got no answer and the lines are still there: the card 
   const sent = await hold(page, "DELETE", LOG);
   await page.getByTestId("key-clear-do").click();
   await page.clock.fastForward(10_500);
-  await expect(page.getByTestId("key-clear-failed")).toHaveText(FAILED);
+  await expect(page.getByTestId("key-clear-failed")).toHaveText(RECORD_LEFT);
+  await expect(page.getByTestId("key-clear-failed")).toHaveAttribute("role", "alert");
   await expect(clearCard(page)).toHaveAttribute("data-shaken", "1");
   await expect(clearCard(page).locator(".key-acts .btn")).toHaveText(["先留着", "清掉"]);
   await expect(page.getByTestId("key-clear-unsure")).toHaveCount(0);
@@ -779,4 +862,135 @@ test("clearing the record was answered by a gateway's 404 and the record cannot 
   await page.getByTestId("key-clear-close").click();
   await expect(clearCard(page)).toHaveCount(0);
   await expect(said(page)).toHaveCount(0);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// A 502, a 503 and a cut connection say nothing of what the core did, on every one of these paths: the list is read.
+// And in English, the two sentences for a record that was not cleared.
+// ---------------------------------------------------------------------------------------------------------------
+const GATEWAY_502 = { status: 502, contentType: "text/html", body: "<h1>Bad Gateway</h1>" };
+const CORE_503 = { status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "unavailable", message: "服务暂时不可用。" } }) };
+/** A request of `method` to `at` is answered with `answer`, or cut when there is none. `reaches`: the core gets it and does it first. */
+const answered = (page: Page, method: string, at: RegExp, answer: typeof GATEWAY_502 | null, reaches: boolean) =>
+  page.route(at, async (route) => {
+    if (route.request().method() !== method) return route.fallback();
+    if (reaches) await route.fetch().catch(() => null);
+    await (answer ? route.fulfill(answer) : route.abort());
+  });
+
+test("renaming a key was answered by a gateway's 502 though the name was saved: the list is read, the field closes and the key has its new name; a cut connection with the old name still there is said as a name that was not saved", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await renameTo(page, ids[4], "书房的电脑");
+  await answered(page, "PATCH", KEY, GATEWAY_502, true);
+  const read = reads(page, KEYS);
+  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  await expect(row(page, ids[4]).locator(".key-rename")).toHaveCount(0);
+  await expect(row(page, ids[4]).locator(".key-row-name > b")).toHaveText("书房的电脑");
+  await expect(said(page)).toHaveCount(0);
+  expect(read.n).toBe(1);
+  await page.unroute(KEY);
+  await answered(page, "PATCH", KEY, null, false);
+  await row(page, ids[4]).getByTestId("key-rename-open").click();
+  await row(page, ids[4]).locator(".key-rename input").fill("另一个名字");
+  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  await expect(saidSentence(page)).toHaveText(NOT_SAVED);
+  await expect(row(page, ids[4]).locator(".key-rename input")).toHaveValue("另一个名字");
+  expect(read.n).toBe(2);
+});
+
+test("renaming a key was answered by a 503 and the list cannot be read: not known, said in the notice with \"Check again\"", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await renameTo(page, ids[4], "书房的电脑");
+  await answered(page, "PATCH", KEY, CORE_503, false);
+  await unread(page, KEYS);
+  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  await expect(saidSentence(page)).toHaveText(UNSURE);
+  await expect(said(page)).not.toHaveClass(/\bbad\b/);
+  await expect(said(page).locator(".said-act")).toHaveText(["再看一次"]);
+});
+
+test("clearing the record was answered by a gateway's 502 and the lines are still there: said in the card; then a 503 though it was cleared, with a record that cannot be read: not known, and by the record read again it was cleared", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await askClear(page, ids[4]);
+  await answered(page, "DELETE", LOG, GATEWAY_502, false);
+  await page.getByTestId("key-clear-do").click();
+  await expect(page.getByTestId("key-clear-failed")).toHaveText(RECORD_LEFT);
+  await expect(clearCard(page).locator(".key-acts .btn")).toHaveText(["先留着", "清掉"]);
+  await page.unroute(LOG);
+  await answered(page, "DELETE", LOG, CORE_503, true);
+  await unread(page, LOG);
+  await page.getByTestId("key-clear-do").click();
+  await expect(page.getByTestId("key-clear-unsure")).toHaveText(UNSURE);
+  await page.unroute(LOG);
+  await page.getByTestId("key-clear-look").click();
+  await expect(clearCard(page)).toHaveCount(0);
+  await expect(saidSentence(page)).toHaveText("记录已清掉");
+});
+
+test("clearing a line was cut off though the line went: the record is read and the line is gone; a 502 with the line still there puts it back and says so", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await openRow(page, ids[4]);
+  await answered(page, "DELETE", LINE, null, true);
+  await clearLine(page, ids[4], 1);
+  await expect(lines(page, ids[4]).locator(".key-line-title")).toHaveText(["为什么慢就是快", "长期主义的三个误会"]);
+  await expect(said(page)).toHaveCount(0);
+  await page.unroute(LINE);
+  await answered(page, "DELETE", LINE, GATEWAY_502, false);
+  await clearLine(page, ids[4], 0);
+  await expect(saidSentence(page)).toHaveText(LINE_LEFT);
+  await expect(said(page)).toHaveClass(/\bbad\b/);
+  await expect(lines(page, ids[4]).locator(".key-line-title")).toHaveText(["为什么慢就是快", "长期主义的三个误会"]);
+});
+
+test("in English: a record that was not cleared, and a line that was not", async ({ page, request }) => {
+  await reset(request, { account_lang: "en" });
+  const ids = await keys(request);
+  await open(page, "en");
+  await openRow(page, ids[4]);
+  await page.clock.install();
+  await hold(page, "DELETE", LINE);
+  await lines(page, ids[4]).nth(1).locator("button").last().click();
+  await page.clock.fastForward(10_500);
+  await expect(saidSentence(page)).toHaveText("That didn’t go through. This entry is still here. Try again.");
+  await hold(page, "DELETE", LOG);
+  await row(page, ids[4]).getByTestId("key-clear-open").click();
+  await page.getByTestId("key-clear-do").click();
+  await page.clock.fastForward(10_500);
+  await expect(page.getByTestId("key-clear-failed")).toHaveText("That didn’t go through. The activity is still here. Try again.");
+});
+
+test("\"Get a new one\" where no copy of a key is kept: the new key that got no answer and is in the list can never be copied, said so as what went wrong with \"Close\" alone; a cut connection with no new key in the list is not known", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await askSwap(page, ids[1]);
+  // The list that is read afterwards says that no copy is kept.
+  await page.route(KEYS, async (route) => {
+    if (route.request().method() === "POST") return void (await route.fetch().catch(() => null));
+    const answer = await route.fetch();
+    const body = await answer.json();
+    await route.fulfill({ response: answer, json: { ...body, switches: { ...body.switches, key_copy: false } } });
+  });
+  await page.getByTestId("key-swap-do").click();
+  await page.clock.fastForward(10_500);
+  const lost = page.getByTestId("key-swap-lost");
+  await expect(lost).toHaveText("「iPhone 上的快捷指令」建好了，但钥匙没送到这里，这一把复制不出来了。把它撤掉，再建一把。");
+  await expect(lost).toHaveAttribute("role", "alert");
+  await expect(lost).toHaveClass(/\bbad\b/);
+  await expect(swap(page)).toHaveAttribute("data-shaken", "1");
+  await expect(page.getByTestId("key-swap-unsure")).toHaveCount(0);
+  await expect(swap(page).locator(".key-acts .btn")).toHaveText(["先关掉"]);
+  await expect(said(page)).toHaveCount(0);
+  await page.unroute(KEYS);
+  await page.getByTestId("key-swap-close").click();
+  await expect(swap(page)).toHaveCount(0);
+  // Asked again with a connection that is cut, and no new key comes of it.
+  await page.getByTestId("key-swap-open").click();
+  await answered(page, "POST", KEYS, null, false);
+  await page.getByTestId("key-swap-do").click();
+  await expect(page.getByTestId("key-swap-unsure")).toHaveText(SWAP_UNSURE);
+  await expect(swap(page).locator(".key-acts .btn")).toHaveText(["先关掉"]);
 });

@@ -356,9 +356,9 @@ describe("the list of web#574, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-574.json"));
   const ids = samples.map((s: { id: string }) => s.id);
 
-  it("has its 52 places, each one change, each expected red, each with a word of what is broken", () => {
-    expect(samples).toHaveLength(52);
-    expect(ids.filter((id: string) => id.startsWith("K"))).toHaveLength(30);
+  it("has its 59 places, each one change, each expected red, each with a word of what is broken", () => {
+    expect(samples).toHaveLength(59);
+    expect(ids.filter((id: string) => id.startsWith("K"))).toHaveLength(37);
     expect(ids.filter((id: string) => id.startsWith("R"))).toHaveLength(18);
     expect(ids.filter((id: string) => /^P[1-4]$/.test(id))).toEqual(["P1", "P2", "P3", "P4"]);
     for (const s of samples) {
@@ -374,6 +374,17 @@ describe("the list of web#574, as it is in the repository", () => {
       expect(read(file).split(find), s.id).toHaveLength(2);
       expect(replace, s.id).not.toBe(find);
     }
+  });
+
+  it("runs, for the time limit made longer (K1), one case of the keys and one of the rows, not the two files whole", () => {
+    const k1 = samples.find((s: { id: string }) => s.id === "K1-limit-fifteen");
+    expect(k1.specs).toEqual(["e2e/web-574-keys.spec.ts", "e2e/web-574-rows.spec.ts"]);
+    const named = new RegExp(k1.grep);
+    for (const spec of k1.specs) {
+      const titles = [...read(spec).matchAll(/^\s*test\("((?:[^"\\]|\\.)*)"/gm)].map((m) => m[1]).filter((title) => named.test(title));
+      expect(titles, spec).toHaveLength(1);
+    }
+    for (const s of samples) if (s !== k1) expect(s.grep, s.id).toBeUndefined();
   });
 
   it("runs the cases written for it: those of the keys for K, of the rows for R, and the cases of the list of your keys where one of those was changed", () => {

@@ -14,7 +14,8 @@
       "specs": [
         "e2e/web-574-keys.spec.ts",
         "e2e/web-574-rows.spec.ts"
-      ]
+      ],
+      "grep": "renaming a key got no answer and the name was saved all the same|the row was revoked all the same: after ten seconds"
     },
     {
       "id": "K2-make-key-no-limit",
@@ -78,8 +79,8 @@
       "edits": [
         {
           "file": "src/api.ts",
-          "find": "(err.late || (err.status === 404 && !err.stated))",
-          "replace": "err.late"
+          "find": "|| (err.status === 404 && !err.stated))",
+          "replace": "|| false)"
         }
       ],
       "specs": [
@@ -135,8 +136,8 @@
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "list && keepsCopy && list.switches?.key_copy !== false ?",
-          "replace": "list ?"
+          "find": "lost: !keepsCopy || list.switches?.key_copy === false",
+          "replace": "lost: false"
         }
       ],
       "specs": [
@@ -177,8 +178,8 @@
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "const after = await madeAfterAll(keys, kind, name.trim(), switches.key_copy);\n        if (after) return onMade({ key: after.key, copied: null }, after.list);\n        setBusy(false);\n        setFailed(null);\n        return setUnsure(true);\n",
-          "replace": "const after = await madeAfterAll(keys, kind, name.trim(), switches.key_copy);\n        if (after) return onMade({ key: after.key, copied: null }, after.list);\n"
+          "find": "const after = await madeAfterAll(keys, kind, name.trim(), switches.key_copy);\n        if (after && !after.lost) return onMade({ key: after.key, copied: null }, after.list);\n        setBusy(false);\n        setFailed(null);\n        if (after) {\n          setLost(after.key.name);\n          setShaken((n) => n + 1);\n        }\n        return setUnsure(true);\n",
+          "replace": "const after = await madeAfterAll(keys, kind, name.trim(), switches.key_copy);\n        if (after && !after.lost) return onMade({ key: after.key, copied: null }, after.list);\n"
         }
       ],
       "specs": [
@@ -191,8 +192,8 @@
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "const after = await madeAfterAll(keys, \"writer\", nameForNew(old.name), true);\n        if (after) return onMade({ key: after.key, copied: null }, after.list);\n        setBusy(false);\n        setFailed(null);\n        return setUnsure(true);\n",
-          "replace": "const after = await madeAfterAll(keys, \"writer\", nameForNew(old.name), true);\n        if (after) return onMade({ key: after.key, copied: null }, after.list);\n"
+          "find": "const after = await madeAfterAll(keys, \"writer\", nameForNew(old.name), true);\n        if (after && !after.lost) return onMade({ key: after.key, copied: null }, after.list);\n        setBusy(false);\n        setFailed(null);\n        if (after) {\n          setLost(after.key.name);\n          setShaken((n) => n + 1);\n        }\n        return setUnsure(true);\n",
+          "replace": "const after = await madeAfterAll(keys, \"writer\", nameForNew(old.name), true);\n        if (after && !after.lost) return onMade({ key: after.key, copied: null }, after.list);\n"
         }
       ],
       "specs": [
@@ -349,7 +350,7 @@
       "edits": [
         {
           "file": "src/components/KeysList.tsx",
-          "find": "if (all.some((l) => l.id === line.id)) return say(t(\"common.failed\"), undefined, true);",
+          "find": "if (all.some((l) => l.id === line.id)) return say(t(\"keys.line.left\"), undefined, true);",
           "replace": "if (all.some((l) => l.id === line.id)) return;"
         }
       ],
@@ -427,6 +428,107 @@
       "specs": [
         "e2e/web-574-keys.spec.ts",
         "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "K31-502-not-unknown",
+      "note": "502 不算「不知道」，不重读列表",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "err.status === 502 || ",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts",
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "K32-503-not-unknown",
+      "note": "503 不算「不知道」，不重读列表",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "err.status === 503 || ",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts",
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "K33-cut-connection-not-unknown",
+      "note": "断网不算「不知道」，不重读列表",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "(err.status === 0 || err.status === 502",
+          "replace": "(err.late || err.status === 502"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts",
+        "e2e/web-574-rows.spec.ts"
+      ]
+    },
+    {
+      "id": "K34-lost-key-said-as-not-known",
+      "note": "建好了但拿不到钥匙时照「不知道」说",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "{lost !== null ? (\n          <p class=\"key-hint bad\" role=\"alert\" data-testid=\"key-new-lost\">{t(\"keys.new.lost\", { name: lost })}</p>\n        ) : unsure ? (",
+          "replace": "{unsure ? ("
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K35-lost-swap-key-said-as-not-known",
+      "note": "换一把新的建好了但拿不到钥匙时照「不知道」说",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "{lost !== null && <p class=\"key-sheet-words bad\" role=\"alert\" data-testid=\"key-swap-lost\">{t(\"keys.new.lost\", { name: lost })}</p>}\n      {unsure && lost === null && ",
+          "replace": "{unsure && "
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K36-record-left-old-sentence",
+      "note": "记录还在时说的是「出错了，请稍后再试。」",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "notDone(t(\"keys.clear.left\"));",
+          "replace": "notDone(t(\"common.failed\"));"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ]
+    },
+    {
+      "id": "K37-line-left-old-sentence",
+      "note": "那一条还在时说的是「出错了，请稍后再试。」",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "return say(t(\"keys.line.left\"), undefined, true);",
+          "replace": "return say(t(\"common.failed\"), undefined, true);"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
       ]
     },
     {

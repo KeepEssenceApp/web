@@ -31,10 +31,11 @@ export const CHANGE_WITHIN_MS = 10_000;
 const change = { withinMs: CHANGE_WITHIN_MS };
 
 /**
- * Whether a failed request to change something leaves it unknown what the core did with it: no answer came in time,
- * or the answer was a 404 that is not the core's (a gateway's page). The list is then read, once, and says.
+ * Whether a failed request to change something leaves it unknown what the core did with it: no answer came, in time
+ * or at all; a 502 or a 503, whoever sent it (a gateway that failed says nothing of what the core did); or a 404
+ * that is not the core's (a gateway's page). The list is then read, once, and says.
  */
-export const outcomeUnknown = (err: unknown) => err instanceof ApiError && (err.late || (err.status === 404 && !err.stated));
+export const outcomeUnknown = (err: unknown) => err instanceof ApiError && (err.status === 0 || err.status === 502 || err.status === 503 || (err.status === 404 && !err.stated));
 
 /** The core's `conflict` on a save: a request under the same key is still being carried out (an earlier try of this save). */
 export const stillCarriedOut = (err: unknown) => err instanceof ApiError && err.status === 409 && err.code === "conflict";

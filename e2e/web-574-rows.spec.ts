@@ -491,3 +491,77 @@ test.describe("an assistant connected earlier, removed", () => {
     expect(sent.n).toBe(1);
   });
 });
+
+// A 502, a 503 and a cut connection say nothing of what the core did, here as for the keys: the list is read.
+test.describe("an answer that says nothing of what the core did", () => {
+  const GATEWAY_502 = { status: 502, contentType: "text/html", body: "<h1>Bad Gateway</h1>" };
+  const CORE_503 = { status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "unavailable", message: "服务暂时不可用。" } }) };
+  const answered = (page: Page, method: string, at: RegExp, answer: typeof GATEWAY_502 | null, reaches: boolean) =>
+    page.route(at, async (route) => {
+      if (route.request().method() !== method) return route.fallback();
+      if (reaches) await route.fetch().catch(() => null);
+      await (answer ? route.fulfill(answer) : route.abort());
+    });
+
+  test("a row revoked, a gateway's 502, and the row went: the rows are read and it is said to be revoked; a cut connection and rows that cannot be read: not known", async ({ page, request }) => {
+    await open(page, request);
+    await answered(page, "DELETE", ROW, GATEWAY_502, true);
+    const read = reads(page, LIST);
+    await row(page, "Safari · iPhone").locator(".key-row-head").click();
+    await page.getByTestId("row-revoke").click();
+    await expect(saidSentence(page)).toHaveText("已撤掉「Safari · iPhone」");
+    await expect(row(page, "Safari · iPhone")).toHaveCount(0);
+    expect(read.n).toBe(1);
+    await page.unroute(ROW);
+    await answered(page, "DELETE", ROW, null, false);
+    await unread(page, LIST);
+    await row(page, "Chrome · Galaxy S23").locator(".key-row-head").click();
+    await page.getByTestId("row-revoke").click();
+    await expect(saidSentence(page)).toHaveText(UNSURE);
+    await expect(said(page).locator(".said-act")).toHaveText(["再看一次"]);
+  });
+
+  test("a row renamed, a 503, and the name was saved: the rows are read and the row has the new name, nothing said", async ({ page, request }) => {
+    await open(page, request);
+    await answered(page, "PATCH", ROW, CORE_503, true);
+    await row(page, "Safari · iPhone").locator(".key-row-head").click();
+    await page.getByTestId("row-rename-open").click();
+    await page.getByTestId("row-rename").locator("input").fill("我的手机");
+    await page.getByTestId("row-rename-save").click();
+    await expect(page.getByTestId("row-rename")).toHaveCount(0);
+    await expect(row(page, "我的手机").locator(".key-row-open")).toBeVisible();
+    await expect(said(page)).toHaveCount(0);
+  });
+
+  test("the rows not used for long, a cut connection, and none is left: said without a number; a gateway's 502 and all are left: the card says how many", async ({ page, request }) => {
+    await open(page, request);
+    await answered(page, "POST", STALE, GATEWAY_502, false);
+    await page.getByTestId("stale-revoke-open").click();
+    await page.getByTestId("stale-revoke-do").click();
+    await expect(page.getByTestId("stale-revoke-failed")).toHaveText("还剩 3 行没撤掉，现在还登录着。再点一次「都撤掉」。");
+    await page.unroute(STALE);
+    await answered(page, "POST", STALE, null, true);
+    await page.getByTestId("stale-revoke-do").click();
+    await expect(page.getByTestId("stale-revoke")).toHaveCount(0);
+    await expect(saidSentence(page)).toHaveText("很久没用的都撤掉了");
+  });
+
+  test("an assistant removed, a 503 and assistants that cannot be read: not known, in the card; a row of several whose first is answered by a 502: the others are not sent after it", async ({ page, request }) => {
+    await open(page, request, { old: [...OLD, ...LOCAL] });
+    await answered(page, "DELETE", ASSISTANT, CORE_503, true);
+    await unread(page, ASSISTANTS);
+    await old(page, "my-test-agent").getByTestId("earlier-remove-open").click();
+    await page.getByTestId("earlier-remove-do").click();
+    await expect(page.getByTestId("earlier-remove-unsure")).toHaveText(UNSURE);
+    await page.unroute(ASSISTANTS);
+    await page.getByTestId("earlier-remove-look").click();
+    await expect(saidSentence(page)).toHaveText("已撤掉「my-test-agent」");
+    await page.unroute(ASSISTANT);
+    let sent = 0;
+    await page.route(ASSISTANT, (route) => (route.request().method() !== "DELETE" ? route.fallback() : (sent++, route.fulfill(GATEWAY_502))));
+    await old(page, "Claude Code").getByTestId("earlier-remove-open").click();
+    await page.getByTestId("earlier-remove-do").click();
+    await expect(page.getByTestId("earlier-remove-failed")).toHaveText("没撤成，它现在还连得上。再点一次「撤掉」。");
+    expect(sent).toBe(1);
+  });
+});

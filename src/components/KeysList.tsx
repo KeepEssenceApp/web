@@ -134,8 +134,8 @@ async function readLines(id: string, withinMs?: number): Promise<KeyLine[]> {
 }
 
 /**
- * Asks before a key's whole record is cleared. A request that leaves it unknown whether the record was cleared (no
- * answer in time, a gateway's 404) is followed by one reading of the record (web#574): nothing in it, it was cleared;
+ * Asks before a key's whole record is cleared. A request that leaves it unknown whether the record was cleared (see
+ * `outcomeUnknown`) is followed by one reading of the record (web#574): nothing in it, it was cleared;
  * lines in it, it was not, said in the card; unreadable, it is not known, said so with a button that reads again and
  * sends nothing, and one that closes the card.
  */
@@ -156,7 +156,7 @@ function ClearAll({ k, onDone, onLines, onClose }: { k: Key; onDone: () => void;
       (lines) => {
         if (lines.length === 0) return onDone();
         onLines(lines);
-        notDone(t("common.failed"));
+        notDone(t("keys.clear.left"));
       },
       () => {
         setBusy(false);
@@ -343,7 +343,7 @@ function KeyLog({ k, copies, done, unsure, quiet, onChanged }: { k: Key; copies:
       readLines(k.id, CHANGE_WITHIN_MS).then(
         (all) => {
           if (mine === seq.current) setLines(all);
-          if (all.some((l) => l.id === line.id)) return say(t("common.failed"), undefined, true);
+          if (all.some((l) => l.id === line.id)) return say(t("keys.line.left"), undefined, true);
           quiet();
           onChanged();
         },
@@ -415,8 +415,8 @@ function KeyLog({ k, copies, done, unsure, quiet, onChanged }: { k: Key; copies:
 }
 
 /**
- * A key's name, changed in place. A request that leaves it unknown whether the name was saved (no answer in time, a
- * gateway's 404) is followed by one reading of the list (web#574): the key has the new name, it was saved; it has not,
+ * A key's name, changed in place. A request that leaves it unknown whether the name was saved (see
+ * `outcomeUnknown`) is followed by one reading of the list (web#574): the key has the new name, it was saved; it has not,
  * it was not, said as that is always said; unreadable, it is not known, said in the notice with the way to read again.
  */
 function Rename({ k, onSaved, onRead, onClose, wrong, unsure, quiet }: { k: Key; onSaved: (k: Key, read?: KeyList) => void; onRead: (list: KeyList) => void; onClose: () => void; wrong: (text: string) => void; unsure: (look: () => void) => void; quiet: () => void }) {

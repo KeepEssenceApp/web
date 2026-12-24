@@ -51,8 +51,8 @@ function usedLine(g: DeviceGroup): string {
 }
 
 /**
- * A row's name, changed in place. A request that leaves it unknown whether the name was saved (no answer in time, a
- * gateway's 404) is followed by one reading of the rows (web#574): the row is under the new name, it was saved; it is
+ * A row's name, changed in place. A request that leaves it unknown whether the name was saved (see
+ * `outcomeUnknown`) is followed by one reading of the rows (web#574): the row is under the new name, it was saved; it is
  * where it was, it was not, said as that is always said; unreadable, it is not known, said in the notice with the way
  * to read again.
  */
@@ -125,7 +125,7 @@ function RenameRow({ g, onSaved, onRead, onClose }: { g: DeviceGroup; onSaved: (
 
 /**
  * The card that asks before every row not used for long is revoked: which rows, how many sign-ins, when each was last
- * used. A request that leaves it unknown what was revoked (no answer in time, a gateway's 404) is followed by one
+ * used. A request that leaves it unknown what was revoked (see `outcomeUnknown`) is followed by one
  * reading of the rows (web#574). None of them is left: all were revoked, said without a number, which only the answer
  * that never came had (`onDone` with null). Some are left: the card stays and lists those (`rows` is what the list
  * has now), and says how many are left, never how many went. Unreadable: it is not known, said so with a button that

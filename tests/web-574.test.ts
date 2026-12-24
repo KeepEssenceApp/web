@@ -28,16 +28,23 @@ afterEach(() => {
 
 describe("a failure that leaves it unknown what the core did", () => {
   const late = () => Object.assign(new ApiError(0, "offline", ""), { late: true });
-  it("is a request that ran out of its time, and a 404 that is not the core's", () => {
+  it("is a request with no answer, in time or at all; a 502 or a 503, whoever sent it; and a 404 that is not the core's", () => {
     expect(outcomeUnknown(late())).toBe(true);
+    expect(outcomeUnknown(new ApiError(0, "offline", ""))).toBe(true);
+    expect(outcomeUnknown(new ApiError(502, "server_error", "", false))).toBe(true);
+    expect(outcomeUnknown(new ApiError(503, "server_error", "", false))).toBe(true);
+    expect(outcomeUnknown(new ApiError(502, "bad_gateway", "上游没有回音。", true))).toBe(true);
+    expect(outcomeUnknown(new ApiError(503, "unavailable", "服务暂时不可用。", true))).toBe(true);
     expect(outcomeUnknown(new ApiError(404, "server_error", "", false))).toBe(true);
   });
-  it("is not the core's own answer, whatever its status, nor a request that failed at once", () => {
+  it("is not the core's own answer otherwise, nor another answer that is not the core's", () => {
     expect(outcomeUnknown(new ApiError(404, "not_found", "没有这个东西。", true))).toBe(false);
+    expect(outcomeUnknown(new ApiError(400, "bad_request", "", true))).toBe(false);
     expect(outcomeUnknown(new ApiError(403, "forbidden", "", true))).toBe(false);
     expect(outcomeUnknown(new ApiError(500, "server_error", "", true))).toBe(false);
-    expect(outcomeUnknown(new ApiError(502, "server_error", "", false))).toBe(false);
-    expect(outcomeUnknown(new ApiError(0, "offline", ""))).toBe(false);
+    expect(outcomeUnknown(new ApiError(500, "server_error", "", false))).toBe(false);
+    expect(outcomeUnknown(new ApiError(504, "server_error", "", false))).toBe(false);
+    expect(outcomeUnknown(new ApiError(400, "server_error", "", false))).toBe(false);
     expect(outcomeUnknown(new Error("something else"))).toBe(false);
     expect(outcomeUnknown(null)).toBe(false);
   });
