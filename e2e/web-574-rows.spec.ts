@@ -92,10 +92,20 @@ function reads(page: Page, at: RegExp) {
 }
 
 /**
- * The page's clock moved on by `ms` and stopped there. What is waited for afterwards (an answer, the page drawn again)
- * lets no time pass on that clock: an assertion that tries again cannot carry a case past a time limit that is too long.
+ * The page's clock stopped before something is pressed, so that the press is at a moment that is known to the
+ * millisecond: `at(ms)` puts the clock that long after it and leaves it stopped there. Between the two nothing
+ * passes on that clock but what the case says, however long the machine takes (web#583).
  */
-const stopAfter = async (page: Page, ms: number) => page.clock.pauseAt((await page.evaluate(() => Date.now())) + ms);
+async function stopped(page: Page) {
+  const pressed = (await page.evaluate(() => Date.now())) + 1_000;
+  await page.clock.pauseAt(pressed);
+  return { at: (ms: number) => page.clock.pauseAt(pressed + ms) };
+}
+/**
+ * What the page had to send by now has been sent: a request of the case's own went out after it and came back, so a
+ * count of the page's requests read after this is not one a request is still on its way to.
+ */
+const settled = (page: Page) => page.evaluate(() => fetch("/v1/meta").then((r) => r.status));
 
 const UNSURE = "一直没等到回音，不确定刚才那一步做成了没有。点「再看一次」，看列表现在是什么样。";
 const UNSURE_EN = "No answer came back, so we can’t tell whether that went through. Press “Check again” to see what the list shows now.";
@@ -108,14 +118,20 @@ test.describe("a row revoked", () => {
     const sent = await hold(page, "DELETE", ROW, true);
     const read = reads(page, LIST);
     await row(page, "Safari · iPhone").locator(".key-row-head").click();
+    const clock = await stopped(page);
     await page.getByTestId("row-revoke").click();
-    await page.clock.fastForward(9_000);
-    await expect(page.getByTestId("row-revoke")).toHaveAttribute("aria-busy", "true");
-    await expect(said(page)).toHaveCount(0);
+    // A tenth of a second short of the ten, and the clock stays there: the request is still out, the rows were not
+    // read, nothing is said. A time limit shorter than that has run out by now, and the rows were asked for (web#583).
+    await clock.at(9_900);
+    expect(await settled(page)).toBe(200);
     expect(read.n).toBe(0);
+    expect(sent.n).toBe(1);
+    await expect(page.getByTestId("row-revoke")).toHaveAttribute("aria-busy", "true");
+    await expect(row(page, "Safari · iPhone")).toHaveCount(1);
+    await expect(said(page)).toHaveCount(0);
     // Ten and a half seconds after the press, and the clock stays there: by then the request is taken back and the
     // rows are read. A time limit longer than that would never run out here.
-    await stopAfter(page, 1_500);
+    await clock.at(10_500);
     await expect.poll(() => read.n).toBe(1);
     await expect(saidSentence(page)).toHaveText("已撤掉「Safari · iPhone」");
     await expect(said(page)).not.toHaveClass(/\bbad\b/);
@@ -123,6 +139,32 @@ test.describe("a row revoked", () => {
     await expect(names(page)).toHaveCount(5);
     expect(read.n).toBe(1);
     expect(sent.n).toBe(1);
+  });
+
+  // web#583: green before with the app broken there. The id of a row stands for its kind and its name, so a new
+  // sign-in under the same name is the same row; it must not come back open because the one before it was.
+  test("no answer, and the row was revoked: it is no longer the open row, so a new sign-in of that name, read later, is a closed row", async ({ page, request }) => {
+    await open(page, request);
+    await hold(page, "DELETE", ROW, true);
+    await row(page, "Safari · iPhone").locator(".key-row-head").click();
+    await expect(row(page, "Safari · iPhone")).toHaveAttribute("data-open", "");
+    const clock = await stopped(page);
+    await page.getByTestId("row-revoke").click();
+    await clock.at(10_500);
+    await expect(saidSentence(page)).toHaveText("已撤掉「Safari · iPhone」");
+    await expect(row(page, "Safari · iPhone")).toHaveCount(0);
+    await page.unroute(ROW);
+    // That browser signs in again; the page learns of it when it next reads its rows, after the rows not used for
+    // long were revoked. None of those was the open row, so that closes nothing by itself.
+    expect((await request.post("/__test/devices", { data: { rows: [{ name: "Safari · iPhone", count: 1, used_ms: 1 * MIN, made_ms: 1 * MIN }] } })).ok()).toBe(true);
+    await page.clock.resume();
+    await page.getByTestId("stale-revoke-open").click();
+    await page.getByTestId("stale-revoke-do").click();
+    await expect(page.getByTestId("stale-revoke")).toHaveCount(0);
+    await expect(row(page, "Safari · iPhone")).toHaveCount(1);
+    await expect(names(page)).toHaveCount(3);
+    await expect(row(page, "Safari · iPhone")).not.toHaveAttribute("data-open");
+    await expect(page.getByTestId("row-revoke")).toHaveCount(0);
   });
 
   test("no answer, and the row is still there: said as a row that was not revoked, the row stays open and can be pressed again, and nothing is sent again by itself", async ({ page, request }) => {
@@ -289,6 +331,22 @@ test.describe("the rows not used for long, revoked together", () => {
     await expect(saidSentence(page)).toHaveText("很久没用的都撤掉了");
     await expect(said(page)).not.toHaveClass(/\bbad\b/);
     await expect(page.getByTestId("stale-head")).toHaveCount(0);
+    await expect(names(page)).toHaveCount(3);
+    expect(sent.n).toBe(1);
+  });
+
+  // web#583: the Chinese sentence was held, the English one by no case.
+  test("in English, no answer and none of them is left: said without a number, in English", async ({ page, request }) => {
+    await reset(request, { account_lang: "en" });
+    await open(page, request, undefined, "en");
+    const sent = await holdSome(page);
+    await page.getByTestId("stale-revoke-open").click();
+    const clock = await stopped(page);
+    await page.getByTestId("stale-revoke-do").click();
+    await clock.at(10_500);
+    await expect(card(page)).toHaveCount(0);
+    await expect(saidSentence(page)).toHaveText("Signed out all the unused ones");
+    await expect(said(page)).not.toHaveClass(/\bbad\b/);
     await expect(names(page)).toHaveCount(3);
     expect(sent.n).toBe(1);
   });

@@ -396,6 +396,44 @@ describe("the list of web#574, as it is in the repository", () => {
   });
 });
 
+describe("the list of web#583, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-583.json"));
+
+  it("has its 8 places: the time limit shorter and longer, and the five places that had no case (one of them twice), each expected red", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["E1-limit-nine-and-a-half", "E2-limit-fifteen", "B1a-record-reread-no-limit", "B1b-line-reread-no-limit", "B2-record-left-read-lines-not-shown", "B3-stale-all-done-en-word", "B4-revoked-row-stays-open", "B5-made-read-list-not-used"]);
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+    }
+  });
+
+  it("fits the code that is here: every text to change is in its file exactly once, and the change is one", () => {
+    for (const s of samples) {
+      const { file, find, replace } = s.edits[0];
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+    }
+  });
+
+  it("runs, for each place, the cases named for it and no file whole: one case in each file it names", () => {
+    for (const s of samples) {
+      const named = new RegExp(s.grep);
+      for (const spec of s.specs) {
+        const titles = [...read(spec).matchAll(/^\s*test\("((?:[^"\\]|\\.)*)"/gm)].map((m) => m[1]).filter((title) => named.test(title));
+        expect(titles, `${s.id} ${spec}`).toHaveLength(1);
+      }
+    }
+  });
+
+  it("breaks the time limit as the list of web#574 does for the longer one, and names the same two cases", () => {
+    const k1 = readList(read("dev/e2e-broken/web-574.json")).samples.find((s: { id: string }) => s.id === "K1-limit-fifteen");
+    const longer = samples.find((s: { id: string }) => s.id === "E2-limit-fifteen");
+    expect(longer.edits).toEqual(k1.edits);
+    expect([longer.specs, longer.grep]).toEqual([k1.specs, k1.grep]);
+  });
+});
+
 describe("the workflow, as its ticket asks", () => {
   const text = read(".github/workflows/e2e-broken.yml");
   /** A job's own lines: from its name to the next job's. */
