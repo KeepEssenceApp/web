@@ -17,13 +17,13 @@
       "grep": "the core refuses with a 400, a 403, a 409 or a 429"
     },
     {
-      "id": "F2-new-key-always-press-again",
-      "note": "新建被拒一律说「再点一次「建好」」",
+      "id": "F2-new-key-refusal-not-said",
+      "note": "新建被 core 拒了不说 core 那句，当成不知道去读列表",
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "setFailed(refusal(err) ?? t(\"keys.new.failed\"));",
-          "replace": "setFailed(t(\"keys.new.failed\"));"
+          "find": "makeKey(kind, name.trim(), switches.key_copy).then(onMade, async (err) => {\n      const refused = saidRefused(err);\n",
+          "replace": "makeKey(kind, name.trim(), switches.key_copy).then(onMade, async (err) => {\n      const refused = saidRefused(err) && null;\n"
         }
       ],
       "specs": [
@@ -32,13 +32,13 @@
       "grep": "the core refuses with a 400, a 403, a 409 or a 429"
     },
     {
-      "id": "F3-swap-always-press-again",
-      "note": "换一把新的被拒一律说「再点一次「换一把新的」」",
+      "id": "F3-swap-refusal-not-said",
+      "note": "换一把新的被 core 拒了不说 core 那句，当成不知道去读列表",
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "setFailed(refusal(err) ?? t(\"keys.swap.failed\"));",
-          "replace": "setFailed(t(\"keys.swap.failed\"));"
+          "find": "makeKey(\"writer\", nameForNew(old.name), true).then(onMade, async (err) => {\n      const refused = saidRefused(err);\n",
+          "replace": "makeKey(\"writer\", nameForNew(old.name), true).then(onMade, async (err) => {\n      const refused = saidRefused(err) && null;\n"
         }
       ],
       "specs": [
@@ -48,7 +48,7 @@
     },
     {
       "id": "F4-5xx-said-as-refusal",
-      "note": "core 形状的 5xx 也当 core 拒了，不重读列表（web#585 起这条规矩在 src/api.ts）",
+      "note": "core 形状的 5xx 也当 core 拒了（web#585 起这条规矩在 src/api.ts）。web#596 起两张建钥匙的卡不靠这条规矩也不说「再点一次」：只有 4xx 才说 core 那句，别的都读列表，所以这处改坏在这四条用例上该是绿的；这条规矩本身由 web-585.json 的 A1 守",
       "edits": [
         {
           "file": "src/api.ts",
@@ -59,7 +59,8 @@
       "specs": [
         "e2e/web-434.spec.ts"
       ],
-      "grep": "the core refuses with a 400, a 403, a 409 or a 429"
+      "grep": "the core refuses with a 400, a 403, a 409 or a 429",
+      "expect": "green"
     },
     {
       "id": "F5-no-sentence-says-press-again",

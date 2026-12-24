@@ -174,7 +174,7 @@
     },
     {
       "id": "K13-new-key-unsure-said-as-failed",
-      "note": "新建钥匙说不清时照「没建成」说，还给「建好」按",
+      "note": "新建钥匙说不清时不说「不确定」，还给「建好」按",
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
@@ -188,7 +188,7 @@
     },
     {
       "id": "K14-swap-unsure-said-as-failed",
-      "note": "换一把新的说不清时照「没换成」说，还给「换一把新的」按",
+      "note": "换一把新的说不清时不说「不确定」，还给「换一把新的」按",
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
