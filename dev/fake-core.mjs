@@ -1,5 +1,6 @@
 // An in-memory fake of the client side of contract/openapi.yaml, for developing and testing
-// the web app before the real core runs. One user, made-up content, nothing persisted.
+// the web app before the real core runs. One user (and a second who is only someone else, see `SECOND_EMAIL`),
+// made-up content, nothing persisted.
 //   node dev/fake-core.mjs            (port 8803, PORT overrides)
 // It also serves ../dist with single-page-application fallback, as production does.
 import http from "node:http";
@@ -482,6 +483,12 @@ function lastItemOf(d) {
   if (!l?.item_id || now() - Date.parse(l.at) > LIMITS.attach_window_minutes * 60e3) return null;
   return S.items.get(l.item_id) ?? null;
 }
+// A second account (web#604), made up: who signs in with this address is someone else. It is there for one thing,
+// that a page can learn its browser now belongs to another account: a device signed in with it is told this user by
+// the sign-in and by `GET /v1/devices/me`. Nothing else is kept apart for it: its devices stand among the first
+// account's and read the same items, keys and settings. Its language and timezone are the first account's.
+const SECOND_EMAIL = "second-reader@example.com";
+const userOf = (d) => (d?.second ? { ...S.user, id: "u_second" } : S.user);
 function createDevice(name, client, tier) {
   const d = { id: rid("dev"), name, category: "client", client, tier, created_at: ago(0), last_used_at: null, notifications: false };
   const credential = "kd_" + crypto.randomBytes(20).toString("hex");
@@ -530,10 +537,12 @@ on("POST", "/v1/auth/sessions", null, (c) => {
   if (!/@example\.com$/i.test(b.email) || b.code !== LOGIN_CODE) fail(401, "unauthorized", c.lang === "zh" ? "验证码不对，或已经失效。" : "The code is wrong or has expired.");
   // As in the core: the first sign-in makes the account, in the language of the sign-in page
   // that asked for the code. Later sign-ins leave the account's language alone.
-  if (!S.signedInOnce) { S.user.lang = S.codeLang ?? c.lang; S.email = b.email.trim().toLowerCase(); }
-  S.signedInOnce = true;
+  const second = b.email.trim().toLowerCase() === SECOND_EMAIL;
+  if (!S.signedInOnce && !second) { S.user.lang = S.codeLang ?? c.lang; S.email = b.email.trim().toLowerCase(); }
+  if (!second) S.signedInOnce = true;
   const { d, credential } = createDevice(b.device_name, b.client, "manage");
-  return [201, { credential, device: deviceOut(d, d), user: S.user }];
+  if (second) d.second = true;
+  return [201, { credential, device: deviceOut(d, d), user: userOf(d) }];
 });
 
 on("POST", "/v1/device-codes", null, (c) => newDeviceCode(c.body, c.origin));
@@ -813,7 +822,7 @@ on("POST", "/v1/keys/:id/copy", "manage", (c) => {
   writeLine(k.id, { type: "single", action: "copy", client: c.device.name, at: ago(0), item_id: null });
   return [200, { key: k.text }, undefined, { "Cache-Control": "no-store" }];
 });
-on("GET", "/v1/devices/me", "save", (c) => [200, { device: deviceOut(c.device, c.device), user: S.user }]);
+on("GET", "/v1/devices/me", "save", (c) => [200, { device: deviceOut(c.device, c.device), user: userOf(c.device) }]);
 on("DELETE", "/v1/devices/me", "save", (c) => { S.devices.delete(c.device.id); return [204]; });
 on("PUT", "/v1/devices/me/push", "read", (c) => {
   const b = c.body; need(b.kind === "webpush" && typeof b.endpoint === "string" && b.keys?.p256dh && b.keys?.auth);

@@ -40,7 +40,7 @@ const motion = process.env.KE_E2E_MOTION === "1";
 // Safari on an iPhone: what those cases hold and what they do not is said at the top of each file.
 const WEBKIT_ONLY = /-webkit\.spec\.ts$/;
 // And the cases that run in WebKit as well as in Chromium (web#586): files that run in every project.
-const WEBKIT_TOO = /\/web-(574|586)-page\.spec\.ts$/;
+const WEBKIT_TOO = /\/web-(574|586|604)-page\.spec\.ts$/;
 const webkit = process.env.KE_E2E_WEBKIT === "1";
 
 export default defineConfig({

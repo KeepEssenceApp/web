@@ -1,0 +1,50 @@
+{
+  "about": "The places of web#604 where the app is broken on purpose, each expected red: a page behind the app's service worker, when another account signs in to its browser, is loaded again and says so once. Each runs the case written for it (e2e/web-604-page.spec.ts, in both languages), where no request is answered in the core's place. The workflow runs it in Chromium on both screens; that it passes in WebKit is the job `e2e-webkit` of ci.yml. A place is told by its text.",
+  "samples": [
+    {
+      "id": "S1-other-account-not-loaded-again",
+      "note": "账户 id 换了也不重载：别的账户的凭据照样接过来用",
+      "edits": [
+        {
+          "file": "src/session.ts",
+          "find": "if (now !== null && mine !== null && whose(now) === mine) {",
+          "replace": "if (now !== null && mine !== null && whose(now) !== null) {"
+        }
+      ],
+      "specs": [
+        "e2e/web-604-page.spec.ts"
+      ],
+      "expect": "red"
+    },
+    {
+      "id": "S2-switched-not-said",
+      "note": "重载之后不说那一句",
+      "edits": [
+        {
+          "file": "src/App.tsx",
+          "find": "    if (left) notice({ text: t(left === \"step\" ? \"session.switched_step\" : \"session.switched\"), whole: true });",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-604-page.spec.ts"
+      ],
+      "expect": "red"
+    },
+    {
+      "id": "S3-said-every-time",
+      "note": "那一句不止说一次：再载入一次还说",
+      "edits": [
+        {
+          "file": "src/session.ts",
+          "find": "    sessionStorage.removeItem(LEFT);\n  } catch {\n    /* nothing to take away */",
+          "replace": "  } catch {\n    /* nothing to take away */"
+        }
+      ],
+      "specs": [
+        "e2e/web-604-page.spec.ts"
+      ],
+      "expect": "red"
+    }
+  ]
+}

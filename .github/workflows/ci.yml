@@ -423,6 +423,8 @@ jobs:
           npx playwright test e2e/web-434-webkit.spec.ts --project=webkit-phone
           # And the cases of a page that hears what another page of the browser did (web#586), which run in Chromium too.
           npx playwright test e2e/web-574-page.spec.ts e2e/web-586-page.spec.ts --project=webkit-phone
+          # And the same road behind the app's service worker, with no request answered in the core's place (web#604).
+          npx playwright test e2e/web-604-page.spec.ts --project=webkit-phone
       # On the run's page and in the log, whatever became of the job: what the image cost, and the pictures' sha256
       # (web#567). The image is pulled before any step of the job, so no step can time the pull alone. The first
       # line is from the moment the runner made this job's folder to the moment the container's first process began:
@@ -511,7 +513,7 @@ jobs:
           fc-cache -f
       - run: npx playwright install --only-shell chromium
       - name: a change that gets no answer, on the devices page in a browser
-        run: npx playwright test e2e/web-574-keys.spec.ts e2e/web-574-rows.spec.ts e2e/web-574-page.spec.ts e2e/web-585.spec.ts e2e/web-586-page.spec.ts
+        run: npx playwright test e2e/web-574-keys.spec.ts e2e/web-574-rows.spec.ts e2e/web-574-page.spec.ts e2e/web-585.spec.ts e2e/web-586-page.spec.ts e2e/web-604-page.spec.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

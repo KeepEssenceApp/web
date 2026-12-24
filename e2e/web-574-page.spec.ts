@@ -135,3 +135,21 @@ test("internal-qa#228 c8014458021, case 4", async ({ page, request }) => {
   expect(await marked(page)).toBe(true);
   expect((await state(request)).keys_revoked).toBe(1);
 });
+
+// web#604. Case 4 looks at the page the moment the code is taken, which on a wide screen can be before a page that is
+// about to be loaded again has gone. Here the page is looked at once it has asked the core something under the
+// credential it has just been given: the same page asks, on both screens.
+test("internal-qa#228 c8014458021, case 5", async ({ page }) => {
+  await page.goto("/assistants/devices");
+  await page.locator('input[type="email"]').fill(EMAIL);
+  await page.locator('button[type="submit"]').click();
+  await expect(page.locator('input[name="code"]')).toBeVisible();
+  await page.locator('input[name="code"]').fill(await loginCode(page.request));
+  await mark(page);
+  const answered = page.waitForResponse(async (r) => /\/v1\/keys$/.test(new URL(r.url()).pathname) && r.request().method() === "GET" && ((await r.request().allHeaders()).authorization ?? "").startsWith("Bearer "));
+  await page.locator('button[type="submit"]').click();
+  await answered;
+  await expect(page.getByTestId("keys-block")).not.toHaveAttribute("data-state", "reading");
+  expect(await credentialOf(page)).not.toBe("");
+  expect(await marked(page)).toBe(true);
+});
