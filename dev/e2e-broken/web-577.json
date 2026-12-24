@@ -48,12 +48,12 @@
     },
     {
       "id": "F4-5xx-said-as-refusal",
-      "note": "5xx 也当拒绝，说系统那句，不说「再点一次」",
+      "note": "core 形状的 5xx 也当 core 拒了，不重读列表（web#585 起这条规矩在 src/api.ts）",
       "edits": [
         {
-          "file": "src/components/KeysBlock.tsx",
-          "find": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401 ? errText(err) : null);",
-          "replace": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status !== 401 ? errText(err) : null);"
+          "file": "src/api.ts",
+          "find": "err instanceof ApiError && err.stated && err.status >= 400 && err.status < 500;",
+          "replace": "err instanceof ApiError && err.stated && err.status >= 400;"
         }
       ],
       "specs": [

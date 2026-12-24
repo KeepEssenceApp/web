@@ -31,11 +31,18 @@ export const CHANGE_WITHIN_MS = 10_000;
 const change = { withinMs: CHANGE_WITHIN_MS };
 
 /**
- * Whether a failed request to change something leaves it unknown what the core did with it: no answer came, in time
- * or at all; a 502 or a 503, whoever sent it (a gateway that failed says nothing of what the core did); or a 404
- * that is not the core's (a gateway's page). The list is then read, once, and says.
+ * Whether the core itself refused a request to change something: only its own JSON 4xx says so (web#585).
  */
-export const outcomeUnknown = (err: unknown) => err instanceof ApiError && (err.status === 0 || err.status === 502 || err.status === 503 || (err.status === 404 && !err.stated));
+export const coreRefused = (err: unknown) => err instanceof ApiError && err.stated && err.status >= 400 && err.status < 500;
+
+/**
+ * Whether a failed request to change something leaves it unknown what the core did with it: every failure but the
+ * core's own refusal (`coreRefused`). No answer came, in time or at all; a 5xx, whoever sent it and whatever its shape
+ * (a core that failed half way, or a gateway that failed, says nothing of what was done); an answer that is not the
+ * core's, a 4xx page of something in between or a 2xx that is not what the core answers (`notTheCores`). The list is
+ * then read, once, and says (web#574, web#585).
+ */
+export const outcomeUnknown = (err: unknown) => err instanceof ApiError && !coreRefused(err);
 
 /** The core's `conflict` on a save: a request under the same key is still being carried out (an earlier try of this save). */
 export const stillCarriedOut = (err: unknown) => err instanceof ApiError && err.status === 409 && err.code === "conflict";
@@ -56,6 +63,34 @@ interface Opts {
    * request waits as long as the browser does.
    */
   withinMs?: number;
+  /**
+   * What the core answers this request with when it did what was asked (web#585): `nothing`, a 204 with no body, or a
+   * body that passes this test. A 2xx that is anything else is not the core's answer (something in between answered
+   * in its place) and fails as an answer that says nothing of what the core did (`notTheCores`). Without it any 2xx is taken.
+   */
+  answers?: "nothing" | ((body: unknown) => boolean);
+}
+
+/** A 2xx that is not what the core answers: nothing is known of what the core did with the request (see `outcomeUnknown`). */
+const notTheCores = (status: number) => new ApiError(status, "server_error", "", false);
+
+/** The body of a 2xx answer; held to what the core answers where the request says what that is (`answers`). */
+async function bodyOf<R>(res: Response, o?: Opts): Promise<R> {
+  if (!o?.answers) return res.status === 204 || res.status === 202 ? (undefined as R) : ((await res.json()) as R);
+  if (o.answers === "nothing") {
+    if (res.status !== 204) throw notTheCores(res.status);
+    return undefined as R;
+  }
+  let body: unknown;
+  try {
+    body = res.status === 204 ? undefined : await res.json();
+  } catch (err) {
+    // A body that was cut by the time allowed is the caller's to say; one that is not JSON is not the core's.
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw notTheCores(res.status);
+  }
+  if (!o.answers(body)) throw notTheCores(res.status);
+  return body as R;
 }
 
 async function call(path: string, o: Opts = {}, signal?: AbortSignal): Promise<Response> {
@@ -99,15 +134,13 @@ async function call(path: string, o: Opts = {}, signal?: AbortSignal): Promise<R
 
 async function json<R>(path: string, o?: Opts): Promise<R> {
   if (!o?.withinMs) {
-    const res = await call(path, o);
-    return res.status === 204 || res.status === 202 ? (undefined as R) : ((await res.json()) as R);
+    return bodyOf<R>(await call(path, o), o);
   }
   // The time allowed covers the answer's body too: a body that stops half way is taken back like a request with no answer.
   const limit = new AbortController();
   const timer = setTimeout(() => limit.abort(), o.withinMs);
   try {
-    const res = await call(path, o, limit.signal);
-    return res.status === 204 || res.status === 202 ? (undefined as R) : ((await res.json()) as R);
+    return await bodyOf<R>(await call(path, o, limit.signal), o);
   } catch (err) {
     if (limit.signal.aborted && !(err instanceof ApiError && err.status !== 0)) {
       const none = new ApiError(0, "offline", "");
@@ -139,9 +172,30 @@ function isSaveResult(answer: unknown): answer is T.SaveResult {
   );
 }
 
+const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+const text = (x: unknown): x is string => typeof x === "string";
+const textOrNone = (x: unknown) => x === null || typeof x === "string";
+/**
+ * Whether something is a key as the core lists one, by what the contract requires of a `Key` and this page goes by:
+ * which key it is, its name, its kind, where it came from, and whether it still works. An item that is not one
+ * (`null`, a string, `{}`, an object with only an id) makes the list it is in no list of keys (web#585).
+ */
+export const isKey = (x: unknown): x is T.Key =>
+  isObject(x) && text(x.id) && x.id !== "" && text(x.name) && (x.kind === "writer" || x.kind === "analyzer") && text(x.source) && textOrNone(x.revoked_at) && typeof x.expired === "boolean";
+/** A row of signed-in devices as the core lists one: which row, its name, whether it is this device's, how many sign-ins. */
+export const isDeviceGroup = (x: unknown): x is T.DeviceGroup =>
+  isObject(x) && text(x.id) && x.id !== "" && text(x.name) && typeof x.this_device === "boolean" && typeof x.group_count === "number" && typeof x.stale === "boolean";
+/** An assistant as the core lists one: which one, and its name. */
+export const isAssistant = (x: unknown): x is T.Assistant => isObject(x) && text(x.id) && x.id !== "" && text(x.name);
+/** A line of a key's record: which line, and what was done. */
+export const isKeyLine = (x: unknown): x is T.KeyLine => isObject(x) && text(x.id) && x.id !== "" && text(x.action);
+const count = (x: unknown) => typeof x === "number" && Number.isInteger(x) && x >= 0;
+const listOf = (items: unknown, is: (x: unknown) => boolean) => Array.isArray(items) && items.every(is);
+
 /**
  * A list read to learn what became of a request (web#574): given the time a change is given, and null when it does not
- * come in that time or what comes is not the list (a 2xx with something else in it).
+ * come in that time or what comes is not the list (a 2xx with something else in it, or a list whose items are not
+ * what it lists: web#585).
  */
 const looked = <R>(read: Promise<R>, isList: (answer: R) => boolean): Promise<R | null> =>
   read.then(
@@ -174,11 +228,11 @@ export const api = {
   /** `withinMs`: how long the answer may take; without it the list is waited for as long as the browser waits. */
   deviceGroups: (withinMs?: number) => json<{ groups: T.DeviceGroup[] }>("/v1/device-groups", { withinMs }),
   /** The row the devices are in afterwards: a new name is a new id, and a name another row has puts them into that row. */
-  renameDeviceGroup: (id: string, name: string) => json<T.DeviceGroup>(`/v1/device-groups/${e(id)}`, { method: "PATCH", body: { name }, ...change }),
+  renameDeviceGroup: (id: string, name: string) => json<T.DeviceGroup>(`/v1/device-groups/${e(id)}`, { method: "PATCH", body: { name }, ...change, answers: isDeviceGroup }),
   /** Every device of the row but the calling one. */
-  revokeDeviceGroup: (id: string) => json<{ revoked: number }>(`/v1/device-groups/${e(id)}`, { method: "DELETE", ...change }),
+  revokeDeviceGroup: (id: string) => json<{ revoked: number }>(`/v1/device-groups/${e(id)}`, { method: "DELETE", ...change, answers: (a) => isObject(a) && count(a.revoked) }),
   /** Of the rows named, those that are still stale. */
-  revokeStaleDeviceGroups: (ids: string[]) => json<{ revoked: number; groups: number }>("/v1/device-groups/stale/revoke", { method: "POST", body: { ids }, ...change }),
+  revokeStaleDeviceGroups: (ids: string[]) => json<{ revoked: number; groups: number }>("/v1/device-groups/stale/revoke", { method: "POST", body: { ids }, ...change, answers: (a) => isObject(a) && count(a.revoked) && count(a.groups) }),
   pushKey: () => json<{ public_key: string }>("/v1/push/key"),
   registerPush: (body: { kind: "webpush"; endpoint: string; keys: { p256dh: string; auth: string } }) =>
     json<void>("/v1/devices/me/push", { method: "PUT", body }),
@@ -312,27 +366,27 @@ export const api = {
   // off, and `copyKey`'s: whoever calls them puts the text on the clipboard and keeps it nowhere.
   /** `withinMs`: how long the answer may take; without it the list is waited for as long as the browser waits. */
   keys: (withinMs?: number) => json<T.KeyList>("/v1/keys", { withinMs }),
-  createKey: (body: { kind: T.KeyKind; name: string }) => json<T.KeyMade>("/v1/keys", { method: "POST", body, ...change }),
+  createKey: (body: { kind: T.KeyKind; name: string }) => json<T.KeyMade>("/v1/keys", { method: "POST", body, ...change, answers: isKey }),
   /** `withinMs`: how long the answer may take; past it the copy is given up like a request with no answer. */
   copyKey: (id: string, withinMs?: number) => json<{ key: string }>(`/v1/keys/${e(id)}/copy`, { method: "POST", withinMs }),
   /** Past the time allowed the error is `late`, and whether the key was revoked is not known. */
-  revokeKey: (id: string) => json<void>(`/v1/keys/${e(id)}`, { method: "DELETE", ...change }),
-  renameKey: (id: string, name: string) => json<T.Key>(`/v1/keys/${e(id)}`, { method: "PATCH", body: { name }, ...change }),
+  revokeKey: (id: string) => json<void>(`/v1/keys/${e(id)}`, { method: "DELETE", ...change, answers: "nothing" }),
+  renameKey: (id: string, name: string) => json<T.Key>(`/v1/keys/${e(id)}`, { method: "PATCH", body: { name }, ...change, answers: isKey }),
   keyActivity: (id: string, cursor?: string | null, withinMs?: number) =>
     json<{ entries: T.KeyLine[]; next_cursor?: string | null }>(`/v1/keys/${e(id)}/activity${q({ cursor: cursor ?? undefined, limit: 100 })}`, { withinMs }),
-  clearKeyActivity: (id: string) => json<void>(`/v1/keys/${e(id)}/activity`, { method: "DELETE", ...change }),
-  clearKeyLine: (id: string, line: string) => json<void>(`/v1/keys/${e(id)}/activity/${e(line)}`, { method: "DELETE", ...change }),
+  clearKeyActivity: (id: string) => json<void>(`/v1/keys/${e(id)}/activity`, { method: "DELETE", ...change, answers: "nothing" }),
+  clearKeyLine: (id: string, line: string) => json<void>(`/v1/keys/${e(id)}/activity/${e(line)}`, { method: "DELETE", ...change, answers: "nothing" }),
   /** `withinMs`: how long the answer may take; without it the list is waited for as long as the browser waits. */
   assistants: (withinMs?: number) => json<{ assistants: T.Assistant[]; connect_url: string }>("/v1/assistants", { withinMs }),
   updateAssistant: (id: string, body: { name?: string; steps?: T.Step[] }) =>
     json<T.Assistant>(`/v1/assistants/${e(id)}`, { method: "PATCH", body }),
   /** `withinMs`: for the row of an assistant connected earlier on "Settings › Devices" (`CHANGE_WITHIN_MS`); the assistants' own page gives none. */
-  revokeAssistant: (id: string, withinMs?: number) => json<void>(`/v1/assistants/${e(id)}`, { method: "DELETE", withinMs }),
+  revokeAssistant: (id: string, withinMs?: number) => json<void>(`/v1/assistants/${e(id)}`, { method: "DELETE", withinMs, ...(withinMs ? { answers: "nothing" as const } : {}) }),
 
   // What stands now, read once after a change whose outcome is not known (web#574). Null: it could not be learned.
-  keysNow: () => looked(api.keys(CHANGE_WITHIN_MS), (a) => Array.isArray(a.keys)),
-  deviceGroupsNow: () => looked(api.deviceGroups(CHANGE_WITHIN_MS), (a) => Array.isArray(a.groups)),
-  assistantsNow: () => looked(api.assistants(CHANGE_WITHIN_MS), (a) => Array.isArray(a.assistants)),
+  keysNow: () => looked(api.keys(CHANGE_WITHIN_MS), (a) => listOf(a.keys, isKey)),
+  deviceGroupsNow: () => looked(api.deviceGroups(CHANGE_WITHIN_MS), (a) => listOf(a.groups, isDeviceGroup)),
+  assistantsNow: () => looked(api.assistants(CHANGE_WITHIN_MS), (a) => listOf(a.assistants, isAssistant)),
 
   authRequest: (id: string) => json<T.AuthorizationRequest>(`/v1/oauth/requests/${e(id)}`),
   decide: (id: string, body: { allow: boolean; name?: string; kind?: T.AssistantKind; steps?: T.Step[] }) =>

@@ -28,6 +28,8 @@ const OLD = [
   ...Array.from({ length: 9 }, (_, i) => ({ name: `试过的助手 ${i + 1}`, status: i % 2 ? "ended" : "renewal_only", seen_ms: (20 + i * 3) * DAY, runs_at: `a${i}.example.com` })),
 ];
 const failNext = async (request: APIRequestContext, method: string, path: string) => expect((await request.post("/__test/fail-next", { data: { method, path } })).ok()).toBe(true);
+/** The core refuses the next such request itself, with a 403 of its own: that alone says it was not done (web#585; a 500 says nothing of it, and the list is read). */
+const refuseNext = async (request: APIRequestContext, method: string, path: string) => expect((await request.post("/__test/fail-next", { data: { method, path, refused: true } })).ok()).toBe(true);
 
 const rows = (page: Page) => page.getByTestId("device-rows");
 const row = (page: Page, name: string) => rows(page).locator(".key-row", { has: page.locator(".key-row-name > b", { hasText: new RegExp(`^${name}$`) }) });
@@ -156,7 +158,8 @@ test.describe("signed-in devices", () => {
     await open(page, request);
     const before = (await state(request)).counts.devices;
     await row(page, "Safari · iPhone").locator(".key-row-head").click();
-    await failNext(request, "DELETE", "/v1/device-groups/");
+    // The core refuses it itself (web#585): a 500 would say nothing of the row, and the rows would be read to learn it.
+    await refuseNext(request, "DELETE", "/v1/device-groups/");
     await page.getByTestId("row-revoke").click();
     await expect(saidSentence(page)).toHaveText("没撤成，这一行现在还登录着。再点一次「撤掉这一行」。");
     await expect(said(page)).toHaveClass(/\bbad\b/);
@@ -171,7 +174,8 @@ test.describe("signed-in devices", () => {
     await open(page, request);
     const before = (await state(request)).counts.devices;
     await mine(page).locator(".key-row-head").click();
-    await failNext(request, "DELETE", "/v1/device-groups/");
+    // The core refuses it itself (web#585): a 500 would say nothing of the row, and the rows would be read to learn it.
+    await refuseNext(request, "DELETE", "/v1/device-groups/");
     await page.getByTestId("row-revoke").click();
     // How many others, as the button says them (web#531).
     await expect(saidSentence(page)).toHaveText("没撤成，另外那 7 次登录现在还有效。再点一次。");
@@ -324,7 +328,7 @@ test.describe("signed-in devices", () => {
   test("they could not be revoked: the card stays, shakes its head and says the sign-ins still work; pressing again revokes them", async ({ page, request }) => {
     await open(page, request);
     await page.getByTestId("stale-revoke-open").click();
-    await failNext(request, "POST", "/v1/device-groups/stale/revoke");
+    await refuseNext(request, "POST", "/v1/device-groups/stale/revoke");
     await page.getByTestId("stale-revoke-do").click();
     await expect(page.getByTestId("stale-revoke-failed")).toHaveText("没撤成，这些登录现在还有效。再点一次。");
     // In red after a "!", as a notice says what went wrong (web#531).
@@ -367,7 +371,7 @@ test.describe("signed-in devices", () => {
     await expect(card.locator("h2, h3").first()).toHaveText("Sign out these 3 rows?");
     await expect(card.locator(".key-sheet-words")).toHaveText(["48 sign-ins in total, none used in over 30 days:", "These will need to sign in again. This device, your keys and your assistants are not affected."]);
     await expect(card.locator(".key-acts button")).toHaveText(["Keep them", "Sign out all"]);
-    await failNext(request, "POST", "/v1/device-groups/stale/revoke");
+    await refuseNext(request, "POST", "/v1/device-groups/stale/revoke");
     await page.getByTestId("stale-revoke-do").click();
     await expect(page.getByTestId("stale-revoke-failed")).toHaveText("That didn’t go through. These sign-ins still work. Try again.");
     await page.getByTestId("stale-revoke-do").click();
@@ -550,7 +554,7 @@ test.describe("assistants connected earlier", () => {
     const all = sent(page);
     const before = (await state(request)).counts.assistants;
     await old(page, "Claude Code").first().getByTestId("earlier-remove-open").click();
-    await failNext(request, "DELETE", "/v1/assistants/");
+    await refuseNext(request, "DELETE", "/v1/assistants/");
     await page.getByTestId("earlier-remove-do").click();
     await expect(page.getByTestId("earlier-remove-failed")).toHaveText("撤掉了 2 次，还有 1 次没撤成，它现在还连得上。再点一次「撤掉」。");
     await expect(page.getByTestId("earlier-remove")).toHaveAttribute("data-shaken", "1");
@@ -640,7 +644,7 @@ test.describe("assistants connected earlier", () => {
     await expect(old(page, "never-came").locator(".key-row-last")).toHaveText("Not seen yet");
     await expect(old(page, "never-came-here").locator(".key-row-last")).toHaveText("Not seen yet · 2 connections");
     await old(page, "Claude Code").getByTestId("earlier-remove-open").click();
-    await failNext(request, "DELETE", "/v1/assistants/");
+    await refuseNext(request, "DELETE", "/v1/assistants/");
     await page.getByTestId("earlier-remove-do").click();
     await expect(page.getByTestId("earlier-remove-failed")).toHaveText("2 removed, 1 still left, so it can still connect. Press “Remove” again.");
   });

@@ -23,8 +23,8 @@
       "edits": [
         {
           "file": "src/api.ts",
-          "find": "json<T.KeyMade>(\"/v1/keys\", { method: \"POST\", body, ...change })",
-          "replace": "json<T.KeyMade>(\"/v1/keys\", { method: \"POST\", body })"
+          "find": "json<T.KeyMade>(\"/v1/keys\", { method: \"POST\", body, ...change, answers: isKey })",
+          "replace": "json<T.KeyMade>(\"/v1/keys\", { method: \"POST\", body, answers: isKey })"
         }
       ],
       "specs": [
@@ -37,8 +37,8 @@
       "edits": [
         {
           "file": "src/api.ts",
-          "find": "json<T.Key>(`/v1/keys/${e(id)}`, { method: \"PATCH\", body: { name }, ...change })",
-          "replace": "json<T.Key>(`/v1/keys/${e(id)}`, { method: \"PATCH\", body: { name } })"
+          "find": "json<T.Key>(`/v1/keys/${e(id)}`, { method: \"PATCH\", body: { name }, ...change, answers: isKey })",
+          "replace": "json<T.Key>(`/v1/keys/${e(id)}`, { method: \"PATCH\", body: { name }, answers: isKey })"
         }
       ],
       "specs": [
@@ -51,8 +51,8 @@
       "edits": [
         {
           "file": "src/api.ts",
-          "find": "json<void>(`/v1/keys/${e(id)}/activity`, { method: \"DELETE\", ...change })",
-          "replace": "json<void>(`/v1/keys/${e(id)}/activity`, { method: \"DELETE\" })"
+          "find": "json<void>(`/v1/keys/${e(id)}/activity`, { method: \"DELETE\", ...change, answers: \"nothing\" })",
+          "replace": "json<void>(`/v1/keys/${e(id)}/activity`, { method: \"DELETE\", answers: \"nothing\" })"
         }
       ],
       "specs": [
@@ -65,8 +65,8 @@
       "edits": [
         {
           "file": "src/api.ts",
-          "find": "json<void>(`/v1/keys/${e(id)}/activity/${e(line)}`, { method: \"DELETE\", ...change })",
-          "replace": "json<void>(`/v1/keys/${e(id)}/activity/${e(line)}`, { method: \"DELETE\" })"
+          "find": "json<void>(`/v1/keys/${e(id)}/activity/${e(line)}`, { method: \"DELETE\", ...change, answers: \"nothing\" })",
+          "replace": "json<void>(`/v1/keys/${e(id)}/activity/${e(line)}`, { method: \"DELETE\", answers: \"nothing\" })"
         }
       ],
       "specs": [
@@ -79,8 +79,8 @@
       "edits": [
         {
           "file": "src/api.ts",
-          "find": "|| (err.status === 404 && !err.stated))",
-          "replace": "|| false)"
+          "find": "export const outcomeUnknown = (err: unknown) => err instanceof ApiError && !coreRefused(err);",
+          "replace": "export const outcomeUnknown = (err: unknown) => err instanceof ApiError && !coreRefused(err) && !(err.status === 404 && !err.stated);"
         }
       ],
       "specs": [
@@ -94,7 +94,7 @@
       "edits": [
         {
           "file": "src/api.ts",
-          "find": "(a) => Array.isArray(a.keys)",
+          "find": "(a) => listOf(a.keys, isKey)",
           "replace": "() => true"
         }
       ],
@@ -249,8 +249,8 @@
       "edits": [
         {
           "file": "src/components/KeysList.tsx",
-          "find": "err.status !== 404 && err.status !== 502 && err.status !== 503",
-          "replace": "err.status !== 404 && err.status !== 503"
+          "find": "const refusedToRevoke = (err: unknown) => coreRefused(err) && (err as ApiError).status !== 404;",
+          "replace": "const refusedToRevoke = (err: unknown) => (coreRefused(err) || (err instanceof ApiError && err.stated && err.status === 502)) && (err as ApiError).status !== 404;"
         }
       ],
       "specs": [
@@ -264,8 +264,8 @@
       "edits": [
         {
           "file": "src/components/KeysList.tsx",
-          "find": "err.status !== 404 && err.status !== 502 && err.status !== 503",
-          "replace": "err.status !== 404 && err.status !== 502"
+          "find": "const refusedToRevoke = (err: unknown) => coreRefused(err) && (err as ApiError).status !== 404;",
+          "replace": "const refusedToRevoke = (err: unknown) => (coreRefused(err) || (err instanceof ApiError && err.stated && err.status === 503)) && (err as ApiError).status !== 404;"
         }
       ],
       "specs": [
@@ -278,8 +278,8 @@
       "edits": [
         {
           "file": "src/components/KeysList.tsx",
-          "find": "err instanceof ApiError && err.stated && err.status !== 404",
-          "replace": "err instanceof ApiError && (err.stated || err.status === 0) && err.status !== 404"
+          "find": "const refusedToRevoke = (err: unknown) => coreRefused(err) && (err as ApiError).status !== 404;",
+          "replace": "const refusedToRevoke = (err: unknown) => (coreRefused(err) || (err instanceof ApiError && err.status === 0)) && (err as ApiError).status !== 404;"
         }
       ],
       "specs": [
@@ -293,8 +293,8 @@
       "edits": [
         {
           "file": "src/components/KeysList.tsx",
-          "find": "err.stated && err.status !== 404 && err.status !== 502 && err.status !== 503",
-          "replace": "(err.stated || err.status >= 500) && err.status !== 404"
+          "find": "const refusedToRevoke = (err: unknown) => coreRefused(err) && (err as ApiError).status !== 404;",
+          "replace": "const refusedToRevoke = (err: unknown) => (coreRefused(err) || (err instanceof ApiError && (err.status === 502 || err.status === 503))) && (err as ApiError).status !== 404;"
         }
       ],
       "specs": [
@@ -436,8 +436,8 @@
       "edits": [
         {
           "file": "src/api.ts",
-          "find": "err.status === 502 || ",
-          "replace": ""
+          "find": "export const outcomeUnknown = (err: unknown) => err instanceof ApiError && !coreRefused(err);",
+          "replace": "export const outcomeUnknown = (err: unknown) => err instanceof ApiError && !coreRefused(err) && err.status !== 502;"
         }
       ],
       "specs": [
@@ -451,8 +451,8 @@
       "edits": [
         {
           "file": "src/api.ts",
-          "find": "err.status === 503 || ",
-          "replace": ""
+          "find": "export const outcomeUnknown = (err: unknown) => err instanceof ApiError && !coreRefused(err);",
+          "replace": "export const outcomeUnknown = (err: unknown) => err instanceof ApiError && !coreRefused(err) && err.status !== 503;"
         }
       ],
       "specs": [
@@ -466,8 +466,8 @@
       "edits": [
         {
           "file": "src/api.ts",
-          "find": "(err.status === 0 || err.status === 502",
-          "replace": "(err.late || err.status === 502"
+          "find": "export const outcomeUnknown = (err: unknown) => err instanceof ApiError && !coreRefused(err);",
+          "replace": "export const outcomeUnknown = (err: unknown) => err instanceof ApiError && !coreRefused(err) && (err.status !== 0 || err.late);"
         }
       ],
       "specs": [
@@ -537,8 +537,8 @@
       "edits": [
         {
           "file": "src/api.ts",
-          "find": "json<T.DeviceGroup>(`/v1/device-groups/${e(id)}`, { method: \"PATCH\", body: { name }, ...change })",
-          "replace": "json<T.DeviceGroup>(`/v1/device-groups/${e(id)}`, { method: \"PATCH\", body: { name } })"
+          "find": "json<T.DeviceGroup>(`/v1/device-groups/${e(id)}`, { method: \"PATCH\", body: { name }, ...change, answers: isDeviceGroup })",
+          "replace": "json<T.DeviceGroup>(`/v1/device-groups/${e(id)}`, { method: \"PATCH\", body: { name }, answers: isDeviceGroup })"
         }
       ],
       "specs": [
@@ -551,8 +551,8 @@
       "edits": [
         {
           "file": "src/api.ts",
-          "find": "json<{ revoked: number }>(`/v1/device-groups/${e(id)}`, { method: \"DELETE\", ...change })",
-          "replace": "json<{ revoked: number }>(`/v1/device-groups/${e(id)}`, { method: \"DELETE\" })"
+          "find": "{ method: \"DELETE\", ...change, answers: (a) => isObject(a) && count(a.revoked) }",
+          "replace": "{ method: \"DELETE\", answers: (a) => isObject(a) && count(a.revoked) }"
         }
       ],
       "specs": [
@@ -565,8 +565,8 @@
       "edits": [
         {
           "file": "src/api.ts",
-          "find": "{ method: \"POST\", body: { ids }, ...change }",
-          "replace": "{ method: \"POST\", body: { ids } }"
+          "find": "{ method: \"POST\", body: { ids }, ...change, answers:",
+          "replace": "{ method: \"POST\", body: { ids }, answers:"
         }
       ],
       "specs": [
@@ -593,7 +593,7 @@
       "edits": [
         {
           "file": "src/api.ts",
-          "find": "(a) => Array.isArray(a.groups)",
+          "find": "(a) => listOf(a.groups, isDeviceGroup)",
           "replace": "() => true"
         }
       ],
@@ -607,7 +607,7 @@
       "edits": [
         {
           "file": "src/api.ts",
-          "find": "(a) => Array.isArray(a.assistants)",
+          "find": "(a) => listOf(a.assistants, isAssistant)",
           "replace": "() => true"
         }
       ],

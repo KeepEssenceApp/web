@@ -332,22 +332,24 @@ for (const [what, answer] of [
   });
 }
 
-test("a key the core itself refuses to make is said as before, with the button to press again, and the list is not read for it", async ({ page, request }) => {
+// web#585: only the core's own JSON 4xx is the core refusing. A 500, the core's or not, is no longer that: it says
+// nothing of the key and the list is read (held in web-585.spec.ts).
+test("a key the core itself refuses to make, in its own JSON 4xx, is said in the card with the button still there, and the list is not read for it", async ({ page, request }) => {
   await keys(request);
   await open(page);
   await fillNew(page, "writer", "阳台那台的助手");
   const read = reads(page, KEYS);
-  await page.route(KEYS, (route) => (route.request().method() === "POST" ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "server_error", message: "出错了。" } }) }) : route.fallback()));
+  await page.route(KEYS, (route) => (route.request().method() === "POST" ? route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: { code: "conflict", message: "钥匙已经到上限了，先撤掉不用的。" } }) }) : route.fallback()));
   await page.getByTestId("key-new-create").click();
   await expect(sheet(page)).toHaveAttribute("data-shaken", "1");
-  await expect(page.getByTestId("key-new-failed")).toHaveText("没建成，你填的都还在。再点一次「建好」。");
+  await expect(page.getByTestId("key-new-failed")).toHaveText("钥匙已经到上限了，先撤掉不用的。");
   await expect(sheet(page).locator(".key-acts .btn")).toHaveText(["先不建", "建好"]);
-  // Another answer that is not the core's and not one of those: as before too.
+  // Another refusal of the core's, with no sentence in it: the system's sentence, and the list is not read either.
   await page.unroute(KEYS);
-  await page.route(KEYS, (route) => (route.request().method() === "POST" ? route.fulfill({ status: 500, contentType: "text/html", body: "<h1>Internal Server Error</h1>" }) : route.fallback()));
+  await page.route(KEYS, (route) => (route.request().method() === "POST" ? route.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: { code: "rate_limited" } }) }) : route.fallback()));
   await page.getByTestId("key-new-create").click();
   await expect(sheet(page)).toHaveAttribute("data-shaken", "2");
-  await expect(page.getByTestId("key-new-failed")).toHaveText("没建成，你填的都还在。再点一次「建好」。");
+  await expect(page.getByTestId("key-new-failed")).toHaveText("出错了，请稍后再试。");
   expect(read.n).toBe(0);
 });
 
@@ -602,13 +604,14 @@ for (const [what, answer] of [
   });
 }
 
-test("the core's own refusal says the key was not revoked, and the list is not read for it: a 403 and a 500 in the core's form", async ({ page, request }) => {
+// web#585: a 500 in the core's form is no longer the core refusing (the list is read for it: web-585.spec.ts).
+test("the core's own refusal says the key was not revoked, and the list is not read for it: a 403 and a 409 in the core's form", async ({ page, request }) => {
   const ids = await keys(request);
   await open(page);
   await openRow(page, ids[4]);
   await row(page, ids[4]).getByTestId("key-revoke-open").click();
   const read = reads(page, KEYS);
-  for (const [n, status, code] of [[1, 403, "forbidden"], [2, 500, "server_error"]] as const) {
+  for (const [n, status, code] of [[1, 403, "forbidden"], [2, 409, "conflict"]] as const) {
     await page.unroute(KEY);
     await page.route(KEY, (route) => (route.request().method() === "DELETE" ? route.fulfill({ status, contentType: "application/json", body: JSON.stringify({ error: { code, message: "这个凭据的权限不允许这样做。" } }) }) : route.fallback()));
     await page.getByTestId("key-revoke-do").click();

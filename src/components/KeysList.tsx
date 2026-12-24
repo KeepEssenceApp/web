@@ -8,7 +8,7 @@
 // Two things here are asked before they are done, in a card: revoking a key, and clearing its whole record. What goes
 // wrong while a card is open is said in the card; anything else is said in the app's one notice.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, ApiError, CHANGE_WITHIN_MS, outcomeUnknown } from "../api";
+import { api, ApiError, CHANGE_WITHIN_MS, coreRefused, isKeyLine, outcomeUnknown } from "../api";
 import { lang, t } from "../i18n";
 import { daysBack, drawnLines, listedKeys, nameMaxOf, nameUnusable, revokeAskOf, standingOf, stillListed } from "../keys";
 import { errText, refusedIn, say, sayError, unsayError } from "../lib";
@@ -125,7 +125,8 @@ async function readLines(id: string, withinMs?: number): Promise<KeyLine[]> {
   let cursor: string | null | undefined;
   for (let i = 0; i < 20; i++) {
     const page = await api.keyActivity(id, cursor, withinMs);
-    if (!Array.isArray(page?.entries)) throw new Error("not a record");
+    // Read to learn what became of a request (`withinMs`), its lines are held to being lines too (web#585).
+    if (!Array.isArray(page?.entries) || (withinMs && !page.entries.every(isKeyLine))) throw new Error("not a record");
     all.push(...page.entries);
     cursor = page.next_cursor;
     if (!cursor) break;
@@ -213,12 +214,12 @@ function ClearAll({ k, onDone, onLines, onClose }: { k: Key; onDone: () => void;
 export const REVOKE_WITHIN_MS = CHANGE_WITHIN_MS;
 
 /**
- * Whether an answer to revoking a key says that the key was not revoked: only the core's own refusal does (not signed
- * in, not allowed, a 500 of its own). Everything else says nothing of what the core did with the request, and the
- * list is read: no answer in time or none at all, an answer that is not the core's, a 502 or a 503 whoever sent it,
- * and any 404 (web#571, web#574; for the 404 see internal-qa#228 c8014458021).
+ * Whether an answer to revoking a key says that the key was not revoked: only the core's own refusal does, its JSON
+ * 4xx (not signed in, not allowed). Everything else says nothing of what the core did with the request, and the
+ * list is read: no answer in time or none at all, an answer that is not the core's (a 2xx among them), any 5xx whoever
+ * sent it, and any 404 (web#571, web#574, web#585; for the 404 see internal-qa#228 c8014458021).
  */
-const refusedToRevoke = (err: unknown) => err instanceof ApiError && err.stated && err.status !== 404 && err.status !== 502 && err.status !== 503;
+const refusedToRevoke = (err: unknown) => coreRefused(err) && (err as ApiError).status !== 404;
 
 /**
  * Asks before a key is revoked. Revoked is what the core's 2xx says, and nothing else. An answer that does not say

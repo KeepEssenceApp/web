@@ -82,9 +82,11 @@ const nameForNew = (name: string) => [...name.trim()].slice(0, KEY_NAME_MAX).joi
 /**
  * What is said of a key that was refused for a reason pressing again does not change (web#577): any 4xx. The core's
  * own sentence where it gave one a reader can use (as many keys as there can be, too many made today, a name it does
- * not take, a device that may not), the interface's general sentence where it gave none. Null for anything else (a
- * 5xx), which is said in the design's own sentence, the one that asks for the button to be pressed again. A 401 is
- * not said here: the device is signed out by it.
+ * not take, a device that may not), the interface's general sentence where it gave none. A 401 is not said here: the
+ * device is signed out by it. Only the core's own JSON 4xx comes this far (web#585): a 5xx, and an answer that is
+ * not the core's, leave it unknown whether the key was made (`outcomeUnknown`), the list is read, and nothing asks
+ * for the button to be pressed again. Null is left for what is no answer of the core at all (the text of a key that
+ * could not be had), said in the design's own sentence.
  */
 const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401 ? errText(err) : null);
 

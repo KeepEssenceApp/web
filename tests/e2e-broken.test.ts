@@ -441,7 +441,8 @@ describe("the list of web#577, as it is in the repository", () => {
     expect(samples).toHaveLength(7);
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
-      expect(s.edits[0].file, s.id).toBe("src/components/KeysBlock.tsx");
+      // F4's place is the rule itself since web#585: what the core's own refusal is, in the app's one way to the core.
+      expect(s.edits[0].file, s.id).toBe(s.id.startsWith("F4-") ? "src/api.ts" : "src/components/KeysBlock.tsx");
       expect(s.expect, s.id).toBe("red");
       expect(s.note, s.id).not.toBe("");
     }
@@ -525,6 +526,30 @@ describe("the list of web#575 and web#579, as it is in the repository", () => {
       expect(s.specs, s.id).toHaveLength(1);
       // The words stand in a title in the file as it is written there (a quote in a title has a backslash before it).
       expect(read(s.specs[0]).includes(s.grep!.replaceAll('"', '\\"')), s.id).toBe(true);
+    }
+  });
+});
+
+describe("the list of web#585, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-585.json"));
+
+  it("has its 13 places, each one change, each expected red, each with a word of what is broken and the cases of web-585.spec.ts it runs", () => {
+    expect(samples.map((s: { id: string }) => s.id.split("-")[0])).toEqual(Array.from({ length: 13 }, (_, i) => `A${i + 1}`));
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      expect(["src/api.ts", "src/components/KeysList.tsx"], s.id).toContain(s.edits[0].file);
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+      expect(s.specs, s.id).toEqual(["e2e/web-585.spec.ts"]);
+      expect(() => new RegExp(s.grep!), s.id).not.toThrow();
+    }
+  });
+
+  it("fits the code that is here: every text to change is in its file exactly once, and the change is one", () => {
+    for (const s of samples) {
+      const { file, find, replace } = s.edits[0];
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
     }
   });
 });
