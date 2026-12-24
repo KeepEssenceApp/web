@@ -1,0 +1,127 @@
+{
+  "about": "The places of web#583 where the app is broken on purpose, each expected red. E: the ten seconds a change is given, made shorter by half a second and longer by five, against the two cases that stop the page's clock a tenth of a second short of the ten and half a second past it. B: the five places a review of web#574 found no case for (PR #582, c8022697681); each runs the one case written for it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "E1-limit-nine-and-a-half",
+      "note": "时限改成 9.5 秒（早收半秒）",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "export const CHANGE_WITHIN_MS = 10_000;",
+          "replace": "export const CHANGE_WITHIN_MS = 9_500;"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts",
+        "e2e/web-574-rows.spec.ts"
+      ],
+      "grep": "renaming a key got no answer and the name was saved all the same|the row was revoked all the same: after ten seconds"
+    },
+    {
+      "id": "E2-limit-fifteen",
+      "note": "时限改成 15 秒（晚收，同 web-574 清单的 K1）",
+      "edits": [
+        {
+          "file": "src/api.ts",
+          "find": "export const CHANGE_WITHIN_MS = 10_000;",
+          "replace": "export const CHANGE_WITHIN_MS = 15_000;"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts",
+        "e2e/web-574-rows.spec.ts"
+      ],
+      "grep": "renaming a key got no answer and the name was saved all the same|the row was revoked all the same: after ten seconds"
+    },
+    {
+      "id": "B1a-record-reread-no-limit",
+      "note": "清空之后重读记录不设时限",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "    setBusy(true);\n    readLines(k.id, CHANGE_WITHIN_MS).then(",
+          "replace": "    setBusy(true);\n    readLines(k.id).then("
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ],
+      "grep": "clearing the record got no answer, and the record that is then read gets none either"
+    },
+    {
+      "id": "B1b-line-reread-no-limit",
+      "note": "清一条之后重读记录不设时限",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "      const mine = ++seq.current;\n      readLines(k.id, CHANGE_WITHIN_MS).then(",
+          "replace": "      const mine = ++seq.current;\n      readLines(k.id).then("
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ],
+      "grep": "clearing a line got no answer, and the record that is then read gets none either"
+    },
+    {
+      "id": "B2-record-left-read-lines-not-shown",
+      "note": "清空没清掉时，不把读回的记录放上页面",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "        onLines(lines);\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ],
+      "grep": "though not the ones the page had"
+    },
+    {
+      "id": "B3-stale-all-done-en-word",
+      "note": "英文「Signed out all the unused ones」改字",
+      "edits": [
+        {
+          "file": "src/i18n/en.ts",
+          "find": "\"rows.stale.all_done_said\": \"Signed out all the unused ones\",",
+          "replace": "\"rows.stale.all_done_said\": \"Signed out all unused ones\","
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ],
+      "grep": "in English, no answer and none of them is left"
+    },
+    {
+      "id": "B4-revoked-row-stays-open",
+      "note": "撤掉的行读回没了还留着展开",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "      if (!g.this_device) setOpen((open) => (open === g.id ? null : open));\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-574-rows.spec.ts"
+      ],
+      "grep": "it is no longer the open row"
+    },
+    {
+      "id": "B5-made-read-list-not-used",
+      "note": "读回建好了却不用刚读的那份列表",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "    const { keys, switches } = read ?? list.data!;",
+          "replace": "    const { keys, switches } = list.data!;"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ],
+      "grep": "has a key more that was made elsewhere"
+    }
+  ]
+}

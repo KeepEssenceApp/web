@@ -94,10 +94,20 @@ const sameColourAs = (page: Page, testid: string, plain: string) =>
   page.getByTestId(testid).evaluate((el, sel) => getComputedStyle(el).color === getComputedStyle(el.closest("[role=dialog], form, section")!.querySelector(sel)!).color, plain);
 
 /**
- * The page's clock moved on by `ms` and stopped there. What is waited for afterwards (an answer, the page drawn again)
- * lets no time pass on that clock: an assertion that tries again cannot carry a case past a time limit that is too long.
+ * The page's clock stopped before something is pressed, so that the press is at a moment that is known to the
+ * millisecond: `at(ms)` puts the clock that long after it and leaves it stopped there. Between the two nothing
+ * passes on that clock but what the case says, however long the machine takes (web#583).
  */
-const stopAfter = async (page: Page, ms: number) => page.clock.pauseAt((await page.evaluate(() => Date.now())) + ms);
+async function stopped(page: Page) {
+  const pressed = (await page.evaluate(() => Date.now())) + 1_000;
+  await page.clock.pauseAt(pressed);
+  return { at: (ms: number) => page.clock.pauseAt(pressed + ms) };
+}
+/**
+ * What the page had to send by now has been sent: a request of the case's own went out after it and came back, so a
+ * count of the page's requests read after this is not one a request is still on its way to.
+ */
+const settled = (page: Page) => page.evaluate(() => fetch("/v1/meta").then((r) => r.status));
 
 const UNSURE = "一直没等到回音，不确定刚才那一步做成了没有。点「再看一次」，看列表现在是什么样。";
 const UNSURE_EN = "No answer came back, so we can’t tell whether that went through. Press “Check again” to see what the list shows now.";
@@ -648,14 +658,20 @@ test("renaming a key got no answer and the name was saved all the same: after te
   await renameTo(page, ids[4], "书房的电脑");
   const sent = await hold(page, "PATCH", KEY, true);
   const read = reads(page, KEYS);
+  const clock = await stopped(page);
   await row(page, ids[4]).getByTestId("key-rename-save").click();
-  await page.clock.fastForward(9_000);
-  await expect(row(page, ids[4]).getByTestId("key-rename-save")).toHaveAttribute("aria-busy", "true");
-  await expect(said(page)).toHaveCount(0);
+  // A tenth of a second short of the ten, and the clock stays there: the request is still out, the list was not
+  // read, nothing is said. A time limit shorter than that has run out by now, and the list was asked for (web#583).
+  await clock.at(9_900);
+  expect(await settled(page)).toBe(200);
   expect(read.n).toBe(0);
+  expect(sent.n).toBe(1);
+  await expect(row(page, ids[4]).getByTestId("key-rename-save")).toHaveAttribute("aria-busy", "true");
+  await expect(row(page, ids[4]).locator(".key-rename")).toHaveCount(1);
+  await expect(said(page)).toHaveCount(0);
   // Ten and a half seconds after the press, and the clock stays there: by then the request is taken back and the
   // list is read. A time limit longer than that would never run out here.
-  await stopAfter(page, 1_500);
+  await clock.at(10_500);
   await expect.poll(() => read.n).toBe(1);
   await expect(row(page, ids[4]).locator(".key-rename")).toHaveCount(0);
   await expect(row(page, ids[4]).locator(".key-row-name > b")).toHaveText("书房的电脑");
@@ -1004,4 +1020,112 @@ test("\"Get a new one\" where no copy of a key is kept: the new key that got no 
   await page.getByTestId("key-swap-do").click();
   await expect(page.getByTestId("key-swap-unsure")).toHaveText(SWAP_UNSURE);
   await expect(swap(page).locator(".key-acts .btn")).toHaveText(["先关掉"]);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// web#583. What the cases above did not hold: each of these was green with the app broken in that one place.
+// ---------------------------------------------------------------------------------------------------------------
+test("clearing the record got no answer, and the record that is then read gets none either: the read is given its ten seconds too, and then the card says it is not known", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await askClear(page, ids[4]);
+  const sent = await hold(page, "DELETE", LOG, true);
+  await unread(page, LOG, "held");
+  const read = reads(page, LOG);
+  const clock = await stopped(page);
+  await page.getByTestId("key-clear-do").click();
+  // The request is taken back and the record is asked for, once.
+  await clock.at(10_500);
+  await expect.poll(() => read.n).toBe(1);
+  // Nine and a half seconds into the read's own ten: the card still waits.
+  await clock.at(20_000);
+  expect(await settled(page)).toBe(200);
+  await expect(page.getByTestId("key-clear-unsure")).toHaveCount(0);
+  await expect(page.getByTestId("key-clear-failed")).toHaveCount(0);
+  await expect(clearCard(page)).toHaveCount(1);
+  // Past them: the read is taken back too, and the card does not wait for ever.
+  await clock.at(21_000);
+  await expect(page.getByTestId("key-clear-unsure")).toHaveText(UNSURE);
+  await expect(clearCard(page).locator(".key-acts .btn")).toHaveText(["先关掉", "再看一次"]);
+  await expect(page.getByTestId("key-clear-look")).toBeEnabled();
+  await expect(said(page)).toHaveCount(0);
+  expect(read.n).toBe(1);
+  expect(sent.n).toBe(1);
+});
+
+test("clearing a line got no answer, and the record that is then read gets none either: the read is given its ten seconds too, then the line is back and it is said that it is not known", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await openRow(page, ids[4]);
+  await expect(lines(page, ids[4])).toHaveCount(3);
+  await page.clock.install();
+  const sent = await hold(page, "DELETE", LINE);
+  await unread(page, LOG, "held");
+  const read = reads(page, LOG);
+  const clock = await stopped(page);
+  await clearLine(page, ids[4], 1);
+  await clock.at(10_500);
+  await expect.poll(() => read.n).toBe(1);
+  // Nine and a half seconds into the read's own ten: nothing is said yet, and the line is still out of the list.
+  await clock.at(20_000);
+  expect(await settled(page)).toBe(200);
+  await expect(said(page)).toHaveCount(0);
+  await expect(lines(page, ids[4])).toHaveCount(2);
+  // Past them: the read is taken back too.
+  await clock.at(21_000);
+  await expect(saidSentence(page)).toHaveText(UNSURE);
+  await expect(said(page)).not.toHaveClass(/\bbad\b/);
+  await expect(said(page).locator(".said-act")).toHaveText(["再看一次"]);
+  await expect(lines(page, ids[4])).toHaveCount(3);
+  expect(read.n).toBe(1);
+  expect(sent.n).toBe(1);
+});
+
+test("clearing the record got no answer and lines are still there, though not the ones the page had: the record that was read is what the page shows, under the card that says it was not cleared", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await askClear(page, ids[4]);
+  await expect(lines(page, ids[4]).locator(".key-line-title")).toHaveText(["为什么慢就是快", "把笔记写给一年后的自己", "长期主义的三个误会"]);
+  const sent = await hold(page, "DELETE", LOG);
+  // The record as it is read after the ten seconds: its newest line is no longer in it.
+  const read = { n: 0 };
+  await page.route(LOG, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    read.n++;
+    const response = await route.fetch();
+    const record = await response.json();
+    expect(record.entries).toHaveLength(3);
+    await route.fulfill({ response, json: { ...record, entries: record.entries.slice(1) } });
+  });
+  const clock = await stopped(page);
+  await page.getByTestId("key-clear-do").click();
+  await clock.at(10_500);
+  await expect(page.getByTestId("key-clear-failed")).toHaveText(RECORD_LEFT);
+  await expect(clearCard(page)).toHaveAttribute("data-shaken", "1");
+  await expect(lines(page, ids[4]).locator(".key-line-title")).toHaveText(["把笔记写给一年后的自己", "长期主义的三个误会"]);
+  expect(read.n).toBe(1);
+  expect(sent.n).toBe(1);
+});
+
+test("making a key got no answer and the key was made, and the list that says so has a key more that was made elsewhere: the page goes on with the list it has just read, before it reads again", async ({ page, request }) => {
+  await keys(request);
+  await open(page);
+  await expect(list(page).locator(".key-row")).toHaveCount(5);
+  await fillNew(page, "writer", "阳台那台的助手");
+  // Made from another device, after this page read its list.
+  expect((await request.post("/__test/keys", { data: { keys: [{ name: "别处刚建的", kind: "writer", made_ms: 5 * MIN }] } })).ok()).toBe(true);
+  const sent = await hold(page, "POST", KEYS, true);
+  // The list is read once, to learn whether the key was made. Whatever reads it after that gets no answer.
+  const read = { n: 0 };
+  await page.route(KEYS, (route) => (route.request().method() !== "GET" ? route.fallback() : ++read.n === 1 ? route.fallback() : undefined));
+  const clock = await stopped(page);
+  await page.getByTestId("key-new-create").click();
+  await clock.at(10_500);
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(saidSentence(page)).toHaveText("「阳台那台的助手」建好了，已经选上。接下来把下面这段话交给你的助手。");
+  await expect(pick(page).locator("option:checked")).toHaveText("阳台那台的助手 · 存入");
+  // Both are there: the key that was made here, and the one the list had that this page had not seen.
+  await expect(pick(page).locator("option", { hasText: "别处刚建的 · 存入" })).toHaveCount(1);
+  await expect(list(page).locator(".key-row")).toHaveCount(7);
+  expect(sent.n).toBe(1);
 });
