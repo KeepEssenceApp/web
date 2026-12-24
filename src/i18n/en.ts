@@ -983,6 +983,7 @@ export const en: Record<keyof typeof zh, string> = {
   "keys.rename.save": "Save",
   "keys.rename.cancel": "Cancel",
   "keys.rename.failed_said": "The name wasn’t saved and is unchanged. Press Save again.",
+  "keys.rename.unusable_said": "That name has a character that can’t be used. It may be invisible. Type the name again.",
   "keys.revoke": "Revoke",
   "keys.revoke.title": "Revoke “{name}”?",
   "keys.revoke.lead": "Any assistant using this key will stop working right away. Last used by {who} ({when}).",

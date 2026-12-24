@@ -12,7 +12,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { DEVICE_NAME_MAX, EARLIER_SHOWN, earlierAssistants, lastUsedOf, othersOf, signInsOf, splitGroups, type EarlierRow } from "../devices";
 import { t } from "../i18n";
-import { notice, unsayError, useLoad } from "../lib";
+import { notice, refusedIn, unsayError, useLoad } from "../lib";
+import { nameUnusable } from "../keys";
 import { meta } from "../session";
 import type { DeviceGroup } from "../types";
 import { KeyPicture, whenSaid } from "./KeysBlock";
@@ -49,9 +50,14 @@ function RenameRow({ g, onSaved, onClose }: { g: DeviceGroup; onSaved: (row: Dev
     const to = name.trim();
     if (busy || !to) return;
     if (to === g.name) return onClose();
+    // A name the core would refuse for a character in it is not sent: the same sentence, at once (web#572).
+    if (nameUnusable(to)) return wrong(t("keys.rename.unusable_said"));
     setBusy(true);
-    api.renameDeviceGroup(g.id, to).then(onSaved, () => {
+    api.renameDeviceGroup(g.id, to).then(onSaved, (err) => {
       setBusy(false);
+      // The core refused the name in words of its own: those are said. Anything else is the page's sentence.
+      const refused = refusedIn(err);
+      if (refused) return wrong(refused);
       wrong(t("keys.rename.failed_said"));
     });
   };

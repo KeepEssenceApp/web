@@ -645,3 +645,120 @@ test.describe("assistants connected earlier", () => {
     await expect(page.getByTestId("earlier-remove-failed")).toHaveText("2 removed, 1 still left, so it can still connect. Press “Remove” again.");
   });
 });
+
+// web#572. A one-line field keeps a pasted tab, and the core (v1.37.3) refuses a name with a control character in it.
+// The page holds such a name back by the core's rule and says the core's sentence at once; a name the core refuses in
+// words of its own is said in those words. `insertText` puts the text in as one input, as a paste does.
+test.describe("a row's name the core would refuse", () => {
+  const UNUSABLE = "名字里有不能用的字，可能是看不见的。把名字重新打一遍再试。";
+  const UNUSABLE_EN = "That name has a character that can’t be used. It may be invisible. Type the name again.";
+  async function rename(page: Page, name: string, to: string) {
+    await row(page, name).locator(".key-row-head").click();
+    await page.getByTestId("row-rename-open").click();
+    const field = page.getByTestId("row-rename").locator("input");
+    await field.fill("");
+    await page.keyboard.insertText(to);
+    return field;
+  }
+  /** The core's answer to the next request to rename a row, put in its place: the core is not asked. */
+  const answer = (page: Page, status: number, body: string, type = "application/json") =>
+    page.route(/\/v1\/device-groups\/[^/]+$/, (route) => (route.request().method() === "PATCH" ? route.fulfill({ status, contentType: type, body }) : route.fallback()));
+
+  test("a name with a tab in it is not sent: the sentence is said at once, the field keeps what was put in, the row keeps its name; typed again, the sentence goes and the name is saved", async ({ page, request }) => {
+    await open(page, request);
+    const all = sent(page);
+    const field = await rename(page, "Safari · iPhone", "我的\t手机");
+    // The tab is in the field: this is a name that can be put in.
+    await expect(field).toHaveValue("我的\t手机");
+    await page.getByTestId("row-rename-save").click();
+    await expect(saidSentence(page)).toHaveText(UNUSABLE);
+    await expect(said(page)).toHaveClass(/\bbad\b/);
+    await expect(field).toHaveValue("我的\t手机");
+    await expect(page.getByTestId("row-rename-save")).toBeEnabled();
+    await expect(row(page, "Safari · iPhone")).toHaveCount(1);
+    // Pressed again: said again, still nothing sent.
+    await page.getByTestId("row-rename-save").click();
+    await expect(saidSentence(page)).toHaveText(UNUSABLE);
+    expect(all).toEqual([]);
+    await field.fill("我的手机");
+    await expect(said(page)).toHaveCount(0);
+    await page.getByTestId("row-rename-save").click();
+    await expect(row(page, "我的手机")).toHaveCount(1);
+    await expect(said(page)).toHaveCount(0);
+    expect(all).toHaveLength(1);
+  });
+
+  test("in English", async ({ page, request }) => {
+    await reset(request, { account_lang: "en" });
+    await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
+    await open(page, request);
+    const all = sent(page);
+    await rename(page, "Safari · iPhone", "my\tphone");
+    await page.getByTestId("row-rename-save").click();
+    await expect(saidSentence(page)).toHaveText(UNUSABLE_EN);
+    expect(all).toEqual([]);
+  });
+
+  test("a tab at an end of the name is taken off with the blanks, as the core does, and the name is sent", async ({ page, request }) => {
+    await open(page, request);
+    await rename(page, "Safari · iPhone", "\t我的手机 \t");
+    const asked = page.waitForRequest((r) => r.method() === "PATCH" && /\/v1\/device-groups\//.test(r.url()));
+    await page.getByTestId("row-rename-save").click();
+    expect((await asked).postDataJSON()).toEqual({ name: "我的手机" });
+    await expect(row(page, "我的手机")).toHaveCount(1);
+    await expect(said(page)).toHaveCount(0);
+  });
+
+  test("another control character (U+0085) is held back the same way", async ({ page, request }) => {
+    await open(page, request);
+    const all = sent(page);
+    await rename(page, "Safari · iPhone", "我的\u0085手机");
+    await page.getByTestId("row-rename-save").click();
+    await expect(saidSentence(page)).toHaveText(UNUSABLE);
+    expect(all).toEqual([]);
+  });
+
+  test("the core refuses a name the page let through, in a sentence of its own: that sentence is said, not the page's", async ({ page, request }) => {
+    await open(page, request);
+    await answer(page, 400, JSON.stringify({ error: { code: "bad_request", message: UNUSABLE } }));
+    const field = await rename(page, "Safari · iPhone", "我的手机");
+    await page.getByTestId("row-rename-save").click();
+    await expect(saidSentence(page)).toHaveText(UNUSABLE);
+    await expect(said(page)).toHaveClass(/\bbad\b/);
+    await expect(field).toHaveValue("我的手机");
+    await expect(row(page, "Safari · iPhone")).toHaveCount(1);
+    // Whatever the core's sentence is: it is shown as it came.
+    await page.unroute(/\/v1\/device-groups\/[^/]+$/);
+    await answer(page, 409, JSON.stringify({ error: { code: "conflict", message: "这个名字现在用不了，换一个再试。" } }));
+    await page.getByTestId("row-rename-save").click();
+    await expect(saidSentence(page)).toHaveText("这个名字现在用不了，换一个再试。");
+  });
+
+  test("a 4xx with no sentence to show (a gateway's page, or the core's with only its code) is said in the page's own sentence, as before", async ({ page, request }) => {
+    await open(page, request);
+    await answer(page, 400, "<h1>Bad Request</h1>", "text/html");
+    await rename(page, "Safari · iPhone", "我的手机");
+    await page.getByTestId("row-rename-save").click();
+    await expect(saidSentence(page)).toHaveText("名字没存上，还是原来那个。再点一次「存好」。");
+    await page.unroute(/\/v1\/device-groups\/[^/]+$/);
+    await answer(page, 400, JSON.stringify({ error: { code: "bad_request", message: "bad_request" } }));
+    await page.getByTestId("row-rename-save").click();
+    await expect(saidSentence(page)).toHaveText("名字没存上，还是原来那个。再点一次「存好」。");
+  });
+
+  test("no answer at all (the connection is cut) is said in the page's own sentence, as before", async ({ page, request }) => {
+    await open(page, request);
+    await page.route(/\/v1\/device-groups\/[^/]+$/, (route) => (route.request().method() === "PATCH" ? route.abort() : route.fallback()));
+    await rename(page, "Safari · iPhone", "我的手机");
+    await page.getByTestId("row-rename-save").click();
+    await expect(saidSentence(page)).toHaveText("名字没存上，还是原来那个。再点一次「存好」。");
+  });
+
+  test("a 5xx that carries a sentence is still said in the page's own sentence", async ({ page, request }) => {
+    await open(page, request);
+    await answer(page, 503, JSON.stringify({ error: { code: "server_error", message: "服务器出了点问题。" } }));
+    await rename(page, "Safari · iPhone", "我的手机");
+    await page.getByTestId("row-rename-save").click();
+    await expect(saidSentence(page)).toHaveText("名字没存上，还是原来那个。再点一次「存好」。");
+  });
+});

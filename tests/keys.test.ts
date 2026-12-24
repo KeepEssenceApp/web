@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { KEY_NOTES, NOTE_ADDRESS } from "../src/i18n/key-note";
-import { DEVICE_NAME_MAX, KEY_NAME_MAX, daysBack, defaultKey, drawnLines, lastUseOf, listedKeys, nameMaxOf, nameTaken, noteKindOf, noteOf, revokeAskOf, standingOf, stillListed, workingKeys } from "../src/keys";
+import { DEVICE_NAME_MAX, KEY_NAME_MAX, daysBack, defaultKey, drawnLines, lastUseOf, listedKeys, nameMaxOf, nameTaken, nameUnusable, noteKindOf, noteOf, revokeAskOf, standingOf, stillListed, workingKeys } from "../src/keys";
 import type { Key } from "../src/types";
 
 const key = (id: string, more: Partial<Key> = {}): Key => ({ id, name: id, kind: "writer", masked: "kw_FAKE…MPLE", source: "key", created_at: "2026-12-17T00:00:00Z", last_used_at: null, last_used_by: null, last_action: null, can_copy: true, assistant_id: null, expired: false, revoked_at: null, ...more });
@@ -88,6 +88,13 @@ describe("the keys of the block", () => {
     expect(nameTaken(keys, "只管收集")).toBe(false);
     expect(nameTaken(keys, "撤掉的")).toBe(false);
     expect(nameTaken(keys, "  ")).toBe(false);
+  });
+
+  it("holds back a name the core refuses for a character in it: a control character or half a surrogate pair, once the blanks at the ends are off (web#572)", () => {
+    for (const bad of ["ab\tcd", "ab\ncd", "ab\u0000cd", "ab\u007fcd", "ab\u0085cd", "ab\u001bcd", "ab\ud83dcd", "\udc00", " a\tb "]) expect(nameUnusable(bad), JSON.stringify(bad)).toBe(true);
+    // At the ends a tab or a newline is a blank and goes with them; what the core does not refuse is not held back
+    // here: format characters (the zero width space, a direction mark), a whole emoji, any letters.
+    for (const fine of ["书房的电脑", "\tab\n", " ab ", "a\u200bb", "a\u200fb", "a\u2028b", "😀 phone", "👨‍👩‍👧", "é", ""]) expect(nameUnusable(fine), JSON.stringify(fine)).toBe(false);
   });
 });
 
