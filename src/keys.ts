@@ -1,7 +1,7 @@
 // Fixed keys on "Settings › Devices" (web#434): what the page works out from what the core lists. Nothing here touches
 // the page or the clipboard.
 import { KEY_NOTES, NOTE_ADDRESS, type NoteKind } from "./i18n/key-note";
-import type { Key, KeySwitches, Lang } from "./types";
+import type { Key, KeyKind, KeySwitches, Lang } from "./types";
 
 /** The keys that open something: not revoked, and not a device connected earlier whose credential has run out. */
 export const workingKeys = (keys: readonly Key[]) => keys.filter((k) => !k.revoked_at && !k.expired);
@@ -60,6 +60,14 @@ export const nameTaken = (keys: readonly Key[], name: string) => {
  * not refuse yet is the core's to refuse.
  */
 export const nameUnusable = (name: string) => /[\p{Cc}\p{Cs}]/u.test(name.trim());
+
+/**
+ * The key that was made since `before` was read, when the list has it: a key made here that works, of this kind and
+ * with this name, that was not listed before (web#574: a request to make a key that got no answer). Null when the
+ * list has none such; that is not "it was not made", the key may come a moment later.
+ */
+export const madeSince = (before: readonly Key[], now: readonly Key[], kind: KeyKind, name: string): Key | null =>
+  workingKeys(now).find((k) => k.source === "key" && k.kind === kind && k.name.trim() === name.trim() && !before.some((b) => b.id === k.id)) ?? null;
 
 /** The longest name a device connected earlier may have, as a device always could (`renameKey`). */
 export const DEVICE_NAME_MAX = 60;

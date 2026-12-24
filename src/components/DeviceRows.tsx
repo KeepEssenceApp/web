@@ -9,13 +9,15 @@
 // An assistant connected the old way is removed after a card asks: it cannot come back by itself. The same assistant
 // connected several times from this machine is one row, and removing it removes each connection.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api } from "../api";
+import { api, CHANGE_WITHIN_MS, outcomeUnknown } from "../api";
 import { DEVICE_NAME_MAX, EARLIER_SHOWN, earlierAssistants, lastUsedOf, othersOf, signInsOf, splitGroups, type EarlierRow } from "../devices";
 import { t } from "../i18n";
-import { notice, refusedIn, unsayError, useLoad } from "../lib";
+import { endSaid, notice, refusedIn, sayUnsure, unsayError, useLoad } from "../lib";
 import { nameUnusable } from "../keys";
 import { meta } from "../session";
 import type { DeviceGroup } from "../types";
+
+type GroupList = { groups: DeviceGroup[] };
 import { KeyPicture, whenSaid } from "./KeysBlock";
 import { dateSaid } from "./KeysList";
 import { Loading, Sheet } from "./ui";
@@ -23,8 +25,18 @@ import { Loading, Sheet } from "./ui";
 const done = (text: string) => void notice({ text, whole: true });
 /** What went wrong stays until it is pressed away or something else is said. */
 const wrong = (text: string) => void notice({ text, bad: true, whole: true, tap: true }, null);
+/**
+ * It is not known whether a change went through (web#574): words that explain, with "Check again", which reads the
+ * list and sends nothing. `quiet` takes it away when what it was about is over and nothing else is said.
+ */
+let unsureSaid: number | null = null;
+const unsure = (look: () => void) => void (unsureSaid = sayUnsure(t("keys.unsure_said"), t("keys.revoke.look"), look));
+const quiet = () => {
+  if (unsureSaid !== null) endSaid(unsureSaid);
+  unsureSaid = null;
+};
 /** A sentence that counts, said of one: English has words of its own for it ("this row", "the other one"). */
-const counted = (key: "rows.stale.title" | "rows.revoke_others" | "rows.revoked_others_said" | "rows.revoke_others_failed" | "rows.stale.more" | "rows.stale.do" | "rows.stale.keep", n: number) => t(n === 1 ? `${key}_one` : key, { n });
+const counted = (key: "rows.stale.title" | "rows.revoke_others" | "rows.revoked_others_said" | "rows.revoke_others_failed" | "rows.stale.more" | "rows.stale.do" | "rows.stale.keep" | "rows.stale.left", n: number) => t(n === 1 ? `${key}_one` : key, { n });
 const staleDays = () => {
   const v = meta.get()?.limits?.device_stale_days;
   return typeof v === "number" ? v : 30;
@@ -38,7 +50,13 @@ function usedLine(g: DeviceGroup): string {
   return one ? t("rows.last", { when }) : t("rows.last_n", { when, n: g.group_count });
 }
 
-function RenameRow({ g, onSaved, onClose }: { g: DeviceGroup; onSaved: (row: DeviceGroup) => void; onClose: () => void }) {
+/**
+ * A row's name, changed in place. A request that leaves it unknown whether the name was saved (no answer in time, a
+ * gateway's 404) is followed by one reading of the rows (web#574): the row is under the new name, it was saved; it is
+ * where it was, it was not, said as that is always said; unreadable, it is not known, said in the notice with the way
+ * to read again.
+ */
+function RenameRow({ g, onSaved, onRead, onClose }: { g: DeviceGroup; onSaved: (row: DeviceGroup, read?: GroupList) => void; onRead: (list: GroupList) => void; onClose: () => void }) {
   const [name, setName] = useState(g.name);
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLInputElement>(null);
@@ -53,13 +71,31 @@ function RenameRow({ g, onSaved, onClose }: { g: DeviceGroup; onSaved: (row: Dev
     // A name the core would refuse for a character in it is not sent: the same sentence, at once (web#572).
     if (nameUnusable(to)) return wrong(t("keys.rename.unusable_said"));
     setBusy(true);
-    api.renameDeviceGroup(g.id, to).then(onSaved, (err) => {
+    const notSaved = (err?: unknown) => {
       setBusy(false);
       // The core refused the name in words of its own: those are said. Anything else is the page's sentence.
-      const refused = refusedIn(err);
+      const refused = err === undefined ? null : refusedIn(err);
       if (refused) return wrong(refused);
       wrong(t("keys.rename.failed_said"));
-    });
+    };
+    const look = () => {
+      setBusy(true);
+      api.deviceGroupsNow().then((now) => {
+        if (!now) {
+          setBusy(false);
+          return unsure(look);
+        }
+        // A new name is a new id: the row is no longer under the old one, and there is a row of the new name.
+        const is = now.groups.some((x) => x.id === g.id) ? undefined : now.groups.find((x) => x.name === to);
+        if (is) {
+          quiet();
+          return onSaved(is, now);
+        }
+        onRead(now);
+        notSaved();
+      });
+    };
+    api.renameDeviceGroup(g.id, to).then((row) => onSaved(row), (err) => (outcomeUnknown(err) ? look() : notSaved(err)));
   };
   return (
     <form
@@ -87,21 +123,45 @@ function RenameRow({ g, onSaved, onClose }: { g: DeviceGroup; onSaved: (row: Dev
   );
 }
 
-/** The card that asks before every row not used for long is revoked: which rows, how many sign-ins, when each was last used. */
-function RevokeStale({ rows, onDone, onClose }: { rows: DeviceGroup[]; onDone: (revoked: number) => void; onClose: () => void }) {
+/**
+ * The card that asks before every row not used for long is revoked: which rows, how many sign-ins, when each was last
+ * used. A request that leaves it unknown what was revoked (no answer in time, a gateway's 404) is followed by one
+ * reading of the rows (web#574). None of them is left: all were revoked, said without a number, which only the answer
+ * that never came had (`onDone` with null). Some are left: the card stays and lists those (`rows` is what the list
+ * has now), and says how many are left, never how many went. Unreadable: it is not known, said so with a button that
+ * reads again and sends nothing, and one that closes the card.
+ */
+function RevokeStale({ rows, onRead, onDone, onClose }: { rows: DeviceGroup[]; onRead: (list: GroupList) => void; onDone: (revoked: number | null, read?: GroupList) => void; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // `left`: the list was read after a request with no answer, and rows are left. `plain`: the request failed.
+  const [failed, setFailed] = useState<"left" | "plain" | null>(null);
+  const [unsure, setUnsure] = useState(false);
   const [shaken, setShaken] = useState(0);
+  const notDone = (how: "left" | "plain") => {
+    setBusy(false);
+    setUnsure(false);
+    setFailed(how);
+    setShaken((n) => n + 1);
+  };
+  const look = () => {
+    setBusy(true);
+    api.deviceGroupsNow().then((now) => {
+      if (!now) {
+        setBusy(false);
+        setFailed(null);
+        return setUnsure(true);
+      }
+      if (splitGroups(now.groups).stale.length === 0) return onDone(null, now);
+      onRead(now);
+      notDone("left");
+    });
+  };
   const revoke = () => {
     if (busy) return;
     setBusy(true);
     api.revokeStaleDeviceGroups(rows.map((g) => g.id)).then(
       (answer) => onDone(answer.revoked),
-      () => {
-        setBusy(false);
-        setFailed(true);
-        setShaken((n) => n + 1);
-      },
+      (err) => (outcomeUnknown(err) ? look() : notDone("plain")),
     );
   };
   return (
@@ -119,17 +179,33 @@ function RevokeStale({ rows, onDone, onClose }: { rows: DeviceGroup[]; onDone: (
       <p class="key-sheet-words">{counted("rows.stale.more", rows.length)}</p>
       {failed && (
         <p class="key-sheet-words bad" role="alert" data-testid="stale-revoke-failed">
-          {t("rows.revoke_failed")}
+          {failed === "left" ? counted("rows.stale.left", rows.length) : t("rows.revoke_failed")}
         </p>
       )}
-      <div class="key-acts ends">
-        <button class="btn quiet" type="button" onClick={onClose}>
-          {counted("rows.stale.keep", rows.length)}
-        </button>
-        <button class="btn danger" type="button" disabled={busy} aria-busy={busy} data-testid="stale-revoke-do" onClick={revoke}>
-          {counted("rows.stale.do", rows.length)}
-        </button>
-      </div>
+      {unsure && (
+        <p class="key-sheet-words" role="status" data-testid="stale-revoke-unsure">
+          {t("rows.stale.unsure")}
+        </p>
+      )}
+      {unsure ? (
+        <div class="key-acts ends">
+          <button class="btn quiet" type="button" data-testid="stale-revoke-close" onClick={onClose}>
+            {t("keys.revoke.close")}
+          </button>
+          <button class="btn" type="button" disabled={busy} aria-busy={busy} data-testid="stale-revoke-look" onClick={() => !busy && look()}>
+            {t("keys.revoke.look")}
+          </button>
+        </div>
+      ) : (
+        <div class="key-acts ends">
+          <button class="btn quiet" type="button" onClick={onClose}>
+            {counted("rows.stale.keep", rows.length)}
+          </button>
+          <button class="btn danger" type="button" disabled={busy} aria-busy={busy} data-testid="stale-revoke-do" onClick={revoke}>
+            {counted("rows.stale.do", rows.length)}
+          </button>
+        </div>
+      )}
     </Sheet>
   );
 }
@@ -151,7 +227,8 @@ export function SignedInDevices() {
         done(g.this_device ? counted("rows.revoked_others_said", answer.revoked) : t("rows.revoked_said", { name: g.name }));
         list.poll();
       },
-      () => {
+      (err) => {
+        if (outcomeUnknown(err)) return look(g);
         setRevoking(null);
         // "This row" is said of a row that goes whole; of this device's, whose own sign-in stays, how many others.
         wrong(g.this_device ? counted("rows.revoke_others_failed", othersOf(g)) : t("rows.revoke_row_failed"));
@@ -159,6 +236,22 @@ export function SignedInDevices() {
         list.poll();
       },
     );
+  };
+  // Whether the row was revoked is not known (web#574): the rows are read, once, and say. No other sign-in is left in
+  // it: revoked, said as it always is (of this device's row, with the number the row had: all of them went). Some are
+  // left: not revoked, said with what is left. Unreadable: said in the notice, with the way to read again.
+  const look = (g: DeviceGroup) => {
+    setRevoking(g.id);
+    api.deviceGroupsNow().then((now) => {
+      setRevoking(null);
+      if (!now) return unsure(() => look(g));
+      list.set(now);
+      const is = now.groups.find((x) => x.id === g.id);
+      const left = is ? othersOf(is) : 0;
+      if (left > 0) return wrong(g.this_device ? counted("rows.revoke_others_failed", left) : t("rows.revoke_row_failed"));
+      if (!g.this_device) setOpen((open) => (open === g.id ? null : open));
+      done(g.this_device ? counted("rows.revoked_others_said", othersOf(g)) : t("rows.revoked_said", { name: g.name }));
+    });
   };
   const row = (g: DeviceGroup) => {
     const isOpen = open === g.id;
@@ -201,9 +294,15 @@ export function SignedInDevices() {
               <RenameRow
                 g={g}
                 onClose={() => setRenaming(false)}
-                onSaved={(now) => {
+                onRead={list.set}
+                onSaved={(now, read) => {
                   setRenaming(false);
                   // A new name is a new id, and the row may have gone into another: the row it is in now stays open.
+                  // The rows were read to learn that the name was saved (web#574): those are the rows, not read again.
+                  if (read) {
+                    list.set(read);
+                    return setOpen(now.id);
+                  }
                   setOpen(now.id);
                   list.poll();
                 }}
@@ -271,12 +370,15 @@ export function SignedInDevices() {
         <RevokeStale
           rows={stale}
           onClose={() => setAsking(false)}
-          onDone={(revoked) => {
+          onRead={list.set}
+          onDone={(revoked, read) => {
             setAsking(false);
             // A row in use that was open stays open; one of those that went is not.
             if (stale.some((g) => g.id === open)) setOpen(null);
-            done(t("rows.stale.done_said", { n: revoked }));
-            list.poll();
+            // `revoked` null: how many went is not known, only that none is left (the list was read to learn it).
+            done(revoked === null ? t("rows.stale.all_done_said") : t("rows.stale.done_said", { n: revoked }));
+            if (read) list.set(read);
+            else list.poll();
           }}
         />
       )}
@@ -292,26 +394,49 @@ function RemoveEarlier({ row, onDone, onLeft, onClose }: { row: EarlierRow; onDo
   const [busy, setBusy] = useState(false);
   // How many connections the last press removed and how many it left.
   const [failed, setFailed] = useState<{ removed: number; left: number } | null>(null);
+  // Whether it was removed is not known: a request got no answer and the list could not be read either (web#574).
+  const [unsure, setUnsure] = useState(false);
   const [shaken, setShaken] = useState(0);
-  const remove = async () => {
-    if (busy) return;
+  // What the last press's requests came to, for when the list cannot be read: which connections went, and whether
+  // one of them left it unknown what the core did with it.
+  const sent = useRef<{ gone: boolean[]; unknown: boolean }>({ gone: [], unknown: false });
+  // What the core lists now says what is left. Read once after the requests, and again at "Check again".
+  const look = async () => {
     setBusy(true);
-    const gone: boolean[] = [];
-    for (const id of row.ids)
-      gone.push(
-        await api.revokeAssistant(id).then(
-          () => true,
-          () => false,
-        ),
-      );
-    const now = await api.assistants().catch(() => null);
-    const left = now ? row.ids.filter((id) => now.assistants.some((a) => a.id === id)) : row.ids.filter((_, i) => !gone[i]);
+    const now = await api.assistantsNow();
+    if (!now && sent.current.unknown) {
+      setBusy(false);
+      setFailed(null);
+      return setUnsure(true);
+    }
+    const left = now ? row.ids.filter((id) => now.assistants.some((a) => a.id === id)) : row.ids.filter((_, i) => !sent.current.gone[i]);
     if (left.length === 0) return onDone();
     setBusy(false);
+    setUnsure(false);
     setFailed({ removed: row.ids.length - left.length, left: left.length });
     setShaken((n) => n + 1);
     // The row keeps the connections that are still there.
     onLeft(left);
+  };
+  const remove = async () => {
+    if (busy) return;
+    setBusy(true);
+    const gone: boolean[] = [];
+    let unknown = false;
+    for (const id of row.ids) {
+      const came = await api.revokeAssistant(id, CHANGE_WITHIN_MS).then(
+        () => "gone" as const,
+        (err) => (outcomeUnknown(err) ? ("unknown" as const) : ("failed" as const)),
+      );
+      gone.push(came === "gone");
+      // A request with no answer: the rest are not sent after it, the list is read at once.
+      if (came === "unknown") {
+        unknown = true;
+        break;
+      }
+    }
+    sent.current = { gone, unknown };
+    await look();
   };
   return (
     <Sheet title={t("earlier.remove.title", { name: row.name })} onClose={onClose} testid="earlier-remove" shaken={shaken}>
@@ -321,14 +446,30 @@ function RemoveEarlier({ row, onDone, onLeft, onClose }: { row: EarlierRow; onDo
           {failed.removed > 0 ? t("earlier.remove.some_failed", { a: failed.removed, b: failed.left }) : t("earlier.remove.failed")}
         </p>
       )}
-      <div class="key-acts ends">
-        <button class="btn quiet" type="button" onClick={onClose}>
-          {t("earlier.remove.keep")}
-        </button>
-        <button class="btn danger" type="button" disabled={busy} aria-busy={busy} data-testid="earlier-remove-do" onClick={() => void remove()}>
-          {t("earlier.remove")}
-        </button>
-      </div>
+      {unsure && (
+        <p class="key-sheet-words" role="status" data-testid="earlier-remove-unsure">
+          {t("keys.unsure_said")}
+        </p>
+      )}
+      {unsure ? (
+        <div class="key-acts ends">
+          <button class="btn quiet" type="button" data-testid="earlier-remove-close" onClick={onClose}>
+            {t("keys.revoke.close")}
+          </button>
+          <button class="btn" type="button" disabled={busy} aria-busy={busy} data-testid="earlier-remove-look" onClick={() => !busy && void look()}>
+            {t("keys.revoke.look")}
+          </button>
+        </div>
+      ) : (
+        <div class="key-acts ends">
+          <button class="btn quiet" type="button" onClick={onClose}>
+            {t("earlier.remove.keep")}
+          </button>
+          <button class="btn danger" type="button" disabled={busy} aria-busy={busy} data-testid="earlier-remove-do" onClick={() => void remove()}>
+            {t("earlier.remove")}
+          </button>
+        </div>
+      )}
     </Sheet>
   );
 }

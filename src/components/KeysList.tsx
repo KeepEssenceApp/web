@@ -8,10 +8,10 @@
 // Two things here are asked before they are done, in a card: revoking a key, and clearing its whole record. What goes
 // wrong while a card is open is said in the card; anything else is said in the app's one notice.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, ApiError } from "../api";
+import { api, ApiError, CHANGE_WITHIN_MS, outcomeUnknown } from "../api";
 import { lang, t } from "../i18n";
 import { daysBack, drawnLines, listedKeys, nameMaxOf, nameUnusable, revokeAskOf, standingOf, stillListed } from "../keys";
-import { errText, refusedIn, sayError, unsayError } from "../lib";
+import { errText, refusedIn, say, sayError, unsayError } from "../lib";
 import { meta, session } from "../session";
 import type { Key, KeyLine, KeyList, KeySwitches } from "../types";
 import { KeyPicture, kindWord, lastUseSaid, whenSaid } from "./KeysBlock";
@@ -120,11 +120,12 @@ function LineWords({ line }: { line: KeyLine }) {
 }
 
 /** Every line of a key's record, read page after page (the record is short: thirty days, merged by day). */
-async function readLines(id: string): Promise<KeyLine[]> {
+async function readLines(id: string, withinMs?: number): Promise<KeyLine[]> {
   const all: KeyLine[] = [];
   let cursor: string | null | undefined;
   for (let i = 0; i < 20; i++) {
-    const page = await api.keyActivity(id, cursor);
+    const page = await api.keyActivity(id, cursor, withinMs);
+    if (!Array.isArray(page?.entries)) throw new Error("not a record");
     all.push(...page.entries);
     cursor = page.next_cursor;
     if (!cursor) break;
@@ -132,18 +133,42 @@ async function readLines(id: string): Promise<KeyLine[]> {
   return all;
 }
 
-function ClearAll({ k, onDone, onClose }: { k: Key; onDone: () => void; onClose: () => void }) {
+/**
+ * Asks before a key's whole record is cleared. A request that leaves it unknown whether the record was cleared (no
+ * answer in time, a gateway's 404) is followed by one reading of the record (web#574): nothing in it, it was cleared;
+ * lines in it, it was not, said in the card; unreadable, it is not known, said so with a button that reads again and
+ * sends nothing, and one that closes the card.
+ */
+function ClearAll({ k, onDone, onLines, onClose }: { k: Key; onDone: () => void; onLines: (lines: KeyLine[]) => void; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  const [unsure, setUnsure] = useState(false);
   const [shaken, setShaken] = useState(0);
+  const notDone = (words: string) => {
+    setBusy(false);
+    setUnsure(false);
+    setFailed(words);
+    setShaken((n) => n + 1);
+  };
+  const look = () => {
+    setBusy(true);
+    readLines(k.id, CHANGE_WITHIN_MS).then(
+      (lines) => {
+        if (lines.length === 0) return onDone();
+        onLines(lines);
+        notDone(t("common.failed"));
+      },
+      () => {
+        setBusy(false);
+        setFailed(null);
+        setUnsure(true);
+      },
+    );
+  };
   const clear = () => {
     if (busy) return;
     setBusy(true);
-    api.clearKeyActivity(k.id).then(onDone, (err) => {
-      setBusy(false);
-      setFailed(errText(err));
-      setShaken((n) => n + 1);
-    });
+    api.clearKeyActivity(k.id).then(onDone, (err) => (outcomeUnknown(err) ? look() : notDone(errText(err))));
   };
   return (
     <Sheet title={t("keys.clear.title")} onClose={onClose} testid="key-clear" shaken={shaken}>
@@ -153,43 +178,74 @@ function ClearAll({ k, onDone, onClose }: { k: Key; onDone: () => void; onClose:
           {failed}
         </p>
       )}
-      <div class="key-acts ends">
-        <button class="btn quiet" type="button" onClick={onClose}>
-          {t("keys.clear.keep")}
-        </button>
-        <button class="btn danger" type="button" disabled={busy} aria-busy={busy} data-testid="key-clear-do" onClick={clear}>
-          {t("keys.clear.do")}
-        </button>
-      </div>
+      {unsure && (
+        <p class="key-sheet-words" role="status" data-testid="key-clear-unsure">
+          {t("keys.unsure_said")}
+        </p>
+      )}
+      {unsure ? (
+        <div class="key-acts ends">
+          <button class="btn quiet" type="button" data-testid="key-clear-close" onClick={onClose}>
+            {t("keys.revoke.close")}
+          </button>
+          <button class="btn" type="button" disabled={busy} aria-busy={busy} data-testid="key-clear-look" onClick={() => !busy && look()}>
+            {t("keys.revoke.look")}
+          </button>
+        </div>
+      ) : (
+        <div class="key-acts ends">
+          <button class="btn quiet" type="button" onClick={onClose}>
+            {t("keys.clear.keep")}
+          </button>
+          <button class="btn danger" type="button" disabled={busy} aria-busy={busy} data-testid="key-clear-do" onClick={clear}>
+            {t("keys.clear.do")}
+          </button>
+        </div>
+      )}
     </Sheet>
   );
 }
 
 /**
  * How long a request to revoke a key may take, and how long the reading of the list that follows one with no answer
- * may take (web#534).
+ * may take (web#534). It is the time every change on this page is given (`CHANGE_WITHIN_MS`, web#574).
  */
-export const REVOKE_WITHIN_MS = 10_000;
+export const REVOKE_WITHIN_MS = CHANGE_WITHIN_MS;
 
 /**
- * Asks before a key is revoked. A request that gets no answer in time is not waited for any longer, and nothing is
- * said of the key from that: the list is read once, and by it the key was revoked (the list no longer has it as one
- * that works: `onDone`, with that list) or was not (said in the card, as when revoking fails). Only when the list
- * cannot be read either is it said that it is not known, with a button that reads the list again, which never sends
- * the request to revoke a second time, and one that closes the card. The core's own answer that there is no such key
- * is what was asked for: the key was revoked (a request that came late, or another device). A 404 that is not the
- * core's says nothing of the key and goes the way of a request with no answer. While the list is read the button
- * says that it is being looked at; the card can be closed all the while.
+ * Whether an answer to revoking a key says that the key was not revoked: only the core's own refusal does (not signed
+ * in, not allowed, a 500 of its own). Everything else says nothing of what the core did with the request, and the
+ * list is read: no answer in time or none at all, an answer that is not the core's, a 502 or a 503 whoever sent it,
+ * and any 404 (web#571, web#574; for the 404 see internal-qa#228 c8014458021).
  */
-function RevokeKey({ k, put, onDone, onClose }: { k: Key; put: (list: KeyList) => void; onDone: (list?: KeyList) => void; onClose: () => void }) {
+const refusedToRevoke = (err: unknown) => err instanceof ApiError && err.stated && err.status !== 404 && err.status !== 502 && err.status !== 503;
+
+/**
+ * Asks before a key is revoked. Revoked is what the core's 2xx says, and nothing else. An answer that does not say
+ * what the core did with the request (`refusedToRevoke`) is not waited on and nothing is said of the key from it: the
+ * list is read once, and by it the key was revoked (the list no longer has it as one that works: `onDone`, with that
+ * list) or was not (said in the card, as when the core refuses). Only when the list cannot be read either is it said
+ * that it is not known, with a button that reads the list again, which never sends the request to revoke a second
+ * time, and one that closes the card. While the list is read the button says that it is being looked at.
+ *
+ * Once "Revoke" is pressed the request is out and cannot be taken back, so the button beside it no longer says "Keep
+ * it": it says "Close" until there is an outcome, and closes the card and nothing else (web#574). The card closed
+ * (`shown` false), the press still goes on to its end and its outcome is still told: revoked, as always (`onDone`);
+ * not revoked, in the notice (`onNot`); not known, nothing is said (`onNot` with no list).
+ */
+function RevokeKey({ k, shown, put, onDone, onNot, onClose }: { k: Key; shown: boolean; put: (list: KeyList) => void; onDone: (list?: KeyList) => void; onNot: (known: boolean) => void; onClose: (pending: boolean) => void }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [unsure, setUnsure] = useState(false);
   // The request to revoke is no longer waited for and the list is being read: the button says so in words.
   const [looking, setLooking] = useState(false);
   const [shaken, setShaken] = useState(0);
+  // Whether the card is on the screen, as of now: read when an answer comes.
+  const open = useRef(shown);
+  open.current = shown;
   const ask = revokeAskOf(k);
   const notDone = () => {
+    if (!open.current) return onNot(true);
     setBusy(false);
     setLooking(false);
     setUnsure(false);
@@ -199,37 +255,30 @@ function RevokeKey({ k, put, onDone, onClose }: { k: Key; put: (list: KeyList) =
   const look = () => {
     setBusy(true);
     setLooking(true);
-    api.keys(REVOKE_WITHIN_MS).then(
-      (now) => {
-        if (stillListed(now.keys, k.id)) {
-          put(now);
-          notDone();
-        } else onDone(now);
-      },
-      () => {
+    api.keysNow().then((now) => {
+      if (!now) {
+        if (!open.current) return onNot(false);
         setBusy(false);
         setLooking(false);
         setFailed(false);
         setUnsure(true);
-      },
-    );
+      } else if (stillListed(now.keys, k.id)) {
+        put(now);
+        notDone();
+      } else onDone(now);
+    });
   };
   const revoke = () => {
     if (busy) return;
     setBusy(true);
-    api.revokeKey(k.id, REVOKE_WITHIN_MS).then(
+    api.revokeKey(k.id).then(
       () => onDone(),
-      (err) => {
-        if (err instanceof ApiError && err.status === 404 && err.stated) onDone();
-        // No answer in time, or a 404 that is not the core's (a gateway's page): neither says what the core did
-        // with the request, so the list is read.
-        else if (err instanceof ApiError && (err.late || err.status === 404)) look();
-        else notDone();
-      },
+      (err) => (refusedToRevoke(err) ? notDone() : look()),
     );
   };
+  if (!shown) return null;
   return (
-    <Sheet title={t("keys.revoke.title", { name: k.name })} onClose={onClose} testid="key-revoke" shaken={shaken}>
+    <Sheet title={t("keys.revoke.title", { name: k.name })} onClose={() => onClose(busy)} testid="key-revoke" shaken={shaken}>
       <p class="key-sheet-words" data-testid="key-revoke-lead">
         {ask.is === "never" ? t("keys.revoke.lead_never") : ask.is === "used" ? t("keys.revoke.lead_plain") : t("keys.revoke.lead", { who: ask.who, when: whenSaid(ask.at) })}
       </p>
@@ -246,7 +295,7 @@ function RevokeKey({ k, put, onDone, onClose }: { k: Key; put: (list: KeyList) =
       )}
       {unsure ? (
         <div class="key-acts ends">
-          <button class="btn quiet" type="button" data-testid="key-revoke-close" onClick={onClose}>
+          <button class="btn quiet" type="button" data-testid="key-revoke-close" onClick={() => onClose(busy)}>
             {t("keys.revoke.close")}
           </button>
           <button class={`btn${looking ? " waits-in-words" : ""}`} type="button" disabled={busy} aria-busy={busy} data-testid="key-revoke-look" onClick={() => !busy && look()}>
@@ -255,8 +304,8 @@ function RevokeKey({ k, put, onDone, onClose }: { k: Key; put: (list: KeyList) =
         </div>
       ) : (
         <div class="key-acts ends">
-          <button class="btn quiet" type="button" onClick={onClose}>
-            {t("keys.revoke.keep")}
+          <button class="btn quiet" type="button" data-testid="key-revoke-keep" onClick={() => onClose(busy)}>
+            {t(busy ? "keys.revoke.close" : "keys.revoke.keep")}
           </button>
           <button class={`btn danger${looking ? " waits-in-words" : ""}`} type="button" disabled={busy} aria-busy={busy} data-testid="key-revoke-do" onClick={revoke}>
             {t(looking ? "keys.revoke.checking" : "keys.revoke")}
@@ -268,7 +317,7 @@ function RevokeKey({ k, put, onDone, onClose }: { k: Key; put: (list: KeyList) =
 }
 
 /** The record of one key's use. `onChanged`: a line or all of them went, so what the core lists of the key may have changed. */
-function KeyLog({ k, copies, done, onChanged }: { k: Key; copies: number; done: (text: string) => void; onChanged: () => void }) {
+function KeyLog({ k, copies, done, unsure, quiet, onChanged }: { k: Key; copies: number; done: (text: string) => void; unsure: (look: () => void) => void; quiet: () => void; onChanged: () => void }) {
   const [lines, setLines] = useState<KeyLine[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -285,9 +334,28 @@ function KeyLog({ k, copies, done, onChanged }: { k: Key; copies: number; done: 
   const clearOne = (line: KeyLine) => {
     const before = lines ?? [];
     setLines(before.filter((l) => l.id !== line.id));
+    // It is still in the record, or may be: it is put back where it was.
+    const back = () => setLines((now) => (now && !now.some((l) => l.id === line.id) ? before.filter((l) => l.id === line.id || now.some((n) => n.id === l.id)) : now));
+    // Whether the line went is not known (web#574): the record is read, once, and says. Unreadable, that is said,
+    // with the way to read it again; nothing is sent a second time.
+    const look = () => {
+      const mine = ++seq.current;
+      readLines(k.id, CHANGE_WITHIN_MS).then(
+        (all) => {
+          if (mine === seq.current) setLines(all);
+          if (all.some((l) => l.id === line.id)) return say(t("common.failed"), undefined, true);
+          quiet();
+          onChanged();
+        },
+        () => {
+          back();
+          unsure(look);
+        },
+      );
+    };
     api.clearKeyLine(k.id, line.id).then(onChanged, (err) => {
-      // It is still in the record: it is put back where it was, and why is said.
-      setLines((now) => (now && !now.some((l) => l.id === line.id) ? before.filter((l) => l.id === line.id || now.some((n) => n.id === l.id)) : now));
+      if (outcomeUnknown(err)) return look();
+      back();
       sayError(err);
     });
   };
@@ -333,6 +401,7 @@ function KeyLog({ k, copies, done, onChanged }: { k: Key; copies: number; done: 
         <ClearAll
           k={k}
           onClose={() => setAsking(false)}
+          onLines={setLines}
           onDone={() => {
             setAsking(false);
             setLines([]);
@@ -345,7 +414,12 @@ function KeyLog({ k, copies, done, onChanged }: { k: Key; copies: number; done: 
   );
 }
 
-function Rename({ k, onSaved, onClose, wrong }: { k: Key; onSaved: (k: Key) => void; onClose: () => void; wrong: (text: string) => void }) {
+/**
+ * A key's name, changed in place. A request that leaves it unknown whether the name was saved (no answer in time, a
+ * gateway's 404) is followed by one reading of the list (web#574): the key has the new name, it was saved; it has not,
+ * it was not, said as that is always said; unreadable, it is not known, said in the notice with the way to read again.
+ */
+function Rename({ k, onSaved, onRead, onClose, wrong, unsure, quiet }: { k: Key; onSaved: (k: Key, read?: KeyList) => void; onRead: (list: KeyList) => void; onClose: () => void; wrong: (text: string) => void; unsure: (look: () => void) => void; quiet: () => void }) {
   const [name, setName] = useState(k.name);
   const [busy, setBusy] = useState(false);
   // The field is where the typing goes as soon as it is there.
@@ -361,13 +435,30 @@ function Rename({ k, onSaved, onClose, wrong }: { k: Key; onSaved: (k: Key) => v
     // A name the core would refuse for a character in it is not sent: the same sentence, at once (web#572).
     if (nameUnusable(to)) return wrong(t("keys.rename.unusable_said"));
     setBusy(true);
-    api.renameKey(k.id, to).then(onSaved, (err) => {
+    const notSaved = (err?: unknown) => {
       setBusy(false);
       // The core refused the name in words of its own: those are said. Anything else is the page's sentence.
-      const refused = refusedIn(err);
+      const refused = err === undefined ? null : refusedIn(err);
       if (refused) return wrong(refused);
       wrong(t("keys.rename.failed_said"));
-    });
+    };
+    const look = () => {
+      setBusy(true);
+      api.keysNow().then((now) => {
+        if (!now) {
+          setBusy(false);
+          return unsure(look);
+        }
+        const is = now.keys.find((x) => x.id === k.id);
+        if (is && is.name === to) {
+          quiet();
+          return onSaved(is, now);
+        }
+        onRead(now);
+        notSaved();
+      });
+    };
+    api.renameKey(k.id, to).then((saved) => onSaved(saved), (err) => (outcomeUnknown(err) ? look() : notSaved(err)));
   };
   return (
     <form
@@ -410,17 +501,24 @@ interface Props {
   onSwap: (k: Key) => void;
   done: (text: string) => void;
   wrong: (text: string) => void;
+  /** It is not known whether a change went through: said in the notice, with `look` behind "Check again". */
+  unsure: (look: () => void) => void;
+  /** What this list said that stays is taken away: what it was about is over. */
+  quiet: () => void;
 }
 
-export function KeysList({ keys, switches, put, poll, fetching, copies, onCopy, onSwap, done, wrong }: Props) {
+export function KeysList({ keys, switches, put, poll, fetching, copies, onCopy, onSwap, done, wrong, unsure, quiet }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
-  const [revoking, setRevoking] = useState<Key | null>(null);
+  // A card for each press of "Revoke" that has not come to its end. One is on the screen at most; one that was
+  // closed while its request was out stays here, not drawn, until its outcome is told (web#574).
+  const [cards, setCards] = useState<{ n: number; k: Key; shown: boolean }[]>([]);
+  const made = useRef(0);
+  const dropCard = (n: number) => setCards((all) => all.filter((c) => c.n !== n));
   const rows = listedKeys(keys);
   if (!rows.length) return null;
   const from = (k: Key) => (k.source === "shortcut" ? t("keys.from.shortcut") : k.source === "extension" ? t("keys.from.extension") : null);
   const revoked = async (k: Key, read?: KeyList) => {
-    setRevoking(null);
     done(t("keys.revoked_said", { name: k.name }));
     // What is listed now is the core's to say: a revoked key stays only while a line of its record is left. `read`:
     // the list was read just now, to learn whether the key was revoked.
@@ -477,13 +575,18 @@ export function KeysList({ keys, switches, put, poll, fetching, copies, onCopy, 
                     <Rename
                       k={k}
                       wrong={wrong}
+                      unsure={unsure}
+                      quiet={quiet}
+                      onRead={put}
                       onClose={() => setRenaming(false)}
-                      onSaved={(to) => {
+                      onSaved={(to, read) => {
                         setRenaming(false);
-                        put({
-                          keys: keys.map((x) => (x.id === to.id ? to : x)),
-                          switches,
-                        });
+                        put(
+                          read ?? {
+                            keys: keys.map((x) => (x.id === to.id ? to : x)),
+                            switches,
+                          },
+                        );
                       }}
                     />
                   )}
@@ -542,20 +645,39 @@ export function KeysList({ keys, switches, put, poll, fetching, copies, onCopy, 
                           {t("keys.swap")}
                         </button>
                       )}
-                      <button class="btn quiet small key-danger" type="button" data-testid="key-revoke-open" onClick={() => setRevoking(k)}>
+                      <button class="btn quiet small key-danger" type="button" data-testid="key-revoke-open" onClick={() => setCards((all) => [...all.filter((c) => !c.shown), { n: ++made.current, k, shown: true }])}>
                         <KeyPicture name="off" />
                         {t("keys.revoke")}
                       </button>
                     </div>
                   )}
-                  <KeyLog k={k} copies={copies} done={done} onChanged={poll} />
+                  <KeyLog k={k} copies={copies} done={done} unsure={unsure} quiet={quiet} onChanged={poll} />
                 </div>
               )}
             </li>
           );
         })}
       </ul>
-      {revoking && <RevokeKey k={revoking} put={put} onClose={() => setRevoking(null)} onDone={(read) => void revoked(revoking, read)} />}
+      {cards.map((c) => (
+        <RevokeKey
+          key={c.n}
+          k={c.k}
+          shown={c.shown}
+          put={put}
+          // Closed while the request is out: the card goes from the screen and the press goes on to its end.
+          onClose={(pending) => (pending ? setCards((all) => all.map((x) => (x.n === c.n ? { ...x, shown: false } : x))) : dropCard(c.n))}
+          onDone={(read) => {
+            dropCard(c.n);
+            void revoked(c.k, read);
+          }}
+          // The card was closed and the key was not revoked: said in the notice, in the words the card has for it.
+          // Not known: nothing is said; the list says how the key stands when it is next read.
+          onNot={(known) => {
+            dropCard(c.n);
+            if (known) wrong(t("keys.revoke.failed"));
+          }}
+        />
+      ))}
     </section>
   );
 }

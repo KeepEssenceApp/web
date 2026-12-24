@@ -1,6 +1,6 @@
 // The only way the app talks to the core: the contract, at the same origin.
 import type * as T from "./types";
-import { credential, dropSession, sessionTurn, statusSeen } from "./session";
+import { credential, dropSession, pageStands, sessionTurn, statusSeen } from "./session";
 import { lang } from "./i18n";
 import { allDigestDays, DIGEST_PAGE, type DigestsPage } from "./digest-days";
 import { allItems, ITEM_PAGE, type ItemsPage } from "./item-pages";
@@ -20,6 +20,21 @@ export class ApiError extends Error {
    */
   late = false;
 }
+
+/**
+ * How long a request that changes something on "Settings › Devices" may take (web#574): revoking, renaming, making a
+ * key, removing an assistant connected earlier, clearing a record. Past it the request is taken back and fails `late`.
+ * It is set here, in the calls themselves, and not by who calls them. The list that is read to learn what became of
+ * such a request is given as long.
+ */
+export const CHANGE_WITHIN_MS = 10_000;
+const change = { withinMs: CHANGE_WITHIN_MS };
+
+/**
+ * Whether a failed request to change something leaves it unknown what the core did with it: no answer came in time,
+ * or the answer was a 404 that is not the core's (a gateway's page). The list is then read, once, and says.
+ */
+export const outcomeUnknown = (err: unknown) => err instanceof ApiError && (err.late || (err.status === 404 && !err.stated));
 
 /** The core's `conflict` on a save: a request under the same key is still being carried out (an earlier try of this save). */
 export const stillCarriedOut = (err: unknown) => err instanceof ApiError && err.status === 409 && err.code === "conflict";
@@ -44,6 +59,8 @@ interface Opts {
 
 async function call(path: string, o: Opts = {}, signal?: AbortSignal): Promise<Response> {
   const headers: Record<string, string> = { "Accept-Language": lang(), Accept: o.accept ?? "application/json" };
+  // A request under this device's credential is sent only from a page that still stands (internal-qa#228 c8014458021).
+  if (!o.anonymous && !o.bearer && !pageStands()) throw new ApiError(0, "offline", "");
   const cred = o.bearer ?? credential();
   if (cred && !o.anonymous) headers.Authorization = `Bearer ${cred}`;
   if (o.body !== undefined) headers["Content-Type"] = "application/json";
@@ -121,6 +138,16 @@ function isSaveResult(answer: unknown): answer is T.SaveResult {
   );
 }
 
+/**
+ * A list read to learn what became of a request (web#574): given the time a change is given, and null when it does not
+ * come in that time or what comes is not the list (a 2xx with something else in it).
+ */
+const looked = <R>(read: Promise<R>, isList: (answer: R) => boolean): Promise<R | null> =>
+  read.then(
+    (answer) => (typeof answer === "object" && answer !== null && isList(answer) ? answer : null),
+    () => null,
+  );
+
 const q = (params: Record<string, string | number | undefined | null>) => {
   const s = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== "") s.set(k, String(v));
@@ -143,13 +170,14 @@ export const api = {
   updateDevice: (id: string, body: { name?: string; tier?: T.Tier }) =>
     json<T.Device>(`/v1/devices/${e(id)}`, { method: "PATCH", body }),
   revokeDevice: (id: string) => json<void>(`/v1/devices/${e(id)}`, { method: "DELETE" }),
-  deviceGroups: () => json<{ groups: T.DeviceGroup[] }>("/v1/device-groups"),
+  /** `withinMs`: how long the answer may take; without it the list is waited for as long as the browser waits. */
+  deviceGroups: (withinMs?: number) => json<{ groups: T.DeviceGroup[] }>("/v1/device-groups", { withinMs }),
   /** The row the devices are in afterwards: a new name is a new id, and a name another row has puts them into that row. */
-  renameDeviceGroup: (id: string, name: string) => json<T.DeviceGroup>(`/v1/device-groups/${e(id)}`, { method: "PATCH", body: { name } }),
+  renameDeviceGroup: (id: string, name: string) => json<T.DeviceGroup>(`/v1/device-groups/${e(id)}`, { method: "PATCH", body: { name }, ...change }),
   /** Every device of the row but the calling one. */
-  revokeDeviceGroup: (id: string) => json<{ revoked: number }>(`/v1/device-groups/${e(id)}`, { method: "DELETE" }),
+  revokeDeviceGroup: (id: string) => json<{ revoked: number }>(`/v1/device-groups/${e(id)}`, { method: "DELETE", ...change }),
   /** Of the rows named, those that are still stale. */
-  revokeStaleDeviceGroups: (ids: string[]) => json<{ revoked: number; groups: number }>("/v1/device-groups/stale/revoke", { method: "POST", body: { ids } }),
+  revokeStaleDeviceGroups: (ids: string[]) => json<{ revoked: number; groups: number }>("/v1/device-groups/stale/revoke", { method: "POST", body: { ids }, ...change }),
   pushKey: () => json<{ public_key: string }>("/v1/push/key"),
   registerPush: (body: { kind: "webpush"; endpoint: string; keys: { p256dh: string; auth: string } }) =>
     json<void>("/v1/devices/me/push", { method: "PUT", body }),
@@ -283,19 +311,27 @@ export const api = {
   // off, and `copyKey`'s: whoever calls them puts the text on the clipboard and keeps it nowhere.
   /** `withinMs`: how long the answer may take; without it the list is waited for as long as the browser waits. */
   keys: (withinMs?: number) => json<T.KeyList>("/v1/keys", { withinMs }),
-  createKey: (body: { kind: T.KeyKind; name: string }) => json<T.KeyMade>("/v1/keys", { method: "POST", body }),
+  createKey: (body: { kind: T.KeyKind; name: string }) => json<T.KeyMade>("/v1/keys", { method: "POST", body, ...change }),
   /** `withinMs`: how long the answer may take; past it the copy is given up like a request with no answer. */
   copyKey: (id: string, withinMs?: number) => json<{ key: string }>(`/v1/keys/${e(id)}/copy`, { method: "POST", withinMs }),
-  /** `withinMs`: how long the answer may take; past it the error is `late`, and whether the key was revoked is not known. */
-  revokeKey: (id: string, withinMs?: number) => json<void>(`/v1/keys/${e(id)}`, { method: "DELETE", withinMs }),
-  renameKey: (id: string, name: string) => json<T.Key>(`/v1/keys/${e(id)}`, { method: "PATCH", body: { name } }),
-  keyActivity: (id: string, cursor?: string | null) => json<{ entries: T.KeyLine[]; next_cursor?: string | null }>(`/v1/keys/${e(id)}/activity${q({ cursor: cursor ?? undefined, limit: 100 })}`),
-  clearKeyActivity: (id: string) => json<void>(`/v1/keys/${e(id)}/activity`, { method: "DELETE" }),
-  clearKeyLine: (id: string, line: string) => json<void>(`/v1/keys/${e(id)}/activity/${e(line)}`, { method: "DELETE" }),
-  assistants: () => json<{ assistants: T.Assistant[]; connect_url: string }>("/v1/assistants"),
+  /** Past the time allowed the error is `late`, and whether the key was revoked is not known. */
+  revokeKey: (id: string) => json<void>(`/v1/keys/${e(id)}`, { method: "DELETE", ...change }),
+  renameKey: (id: string, name: string) => json<T.Key>(`/v1/keys/${e(id)}`, { method: "PATCH", body: { name }, ...change }),
+  keyActivity: (id: string, cursor?: string | null, withinMs?: number) =>
+    json<{ entries: T.KeyLine[]; next_cursor?: string | null }>(`/v1/keys/${e(id)}/activity${q({ cursor: cursor ?? undefined, limit: 100 })}`, { withinMs }),
+  clearKeyActivity: (id: string) => json<void>(`/v1/keys/${e(id)}/activity`, { method: "DELETE", ...change }),
+  clearKeyLine: (id: string, line: string) => json<void>(`/v1/keys/${e(id)}/activity/${e(line)}`, { method: "DELETE", ...change }),
+  /** `withinMs`: how long the answer may take; without it the list is waited for as long as the browser waits. */
+  assistants: (withinMs?: number) => json<{ assistants: T.Assistant[]; connect_url: string }>("/v1/assistants", { withinMs }),
   updateAssistant: (id: string, body: { name?: string; steps?: T.Step[] }) =>
     json<T.Assistant>(`/v1/assistants/${e(id)}`, { method: "PATCH", body }),
-  revokeAssistant: (id: string) => json<void>(`/v1/assistants/${e(id)}`, { method: "DELETE" }),
+  /** `withinMs`: for the row of an assistant connected earlier on "Settings › Devices" (`CHANGE_WITHIN_MS`); the assistants' own page gives none. */
+  revokeAssistant: (id: string, withinMs?: number) => json<void>(`/v1/assistants/${e(id)}`, { method: "DELETE", withinMs }),
+
+  // What stands now, read once after a change whose outcome is not known (web#574). Null: it could not be learned.
+  keysNow: () => looked(api.keys(CHANGE_WITHIN_MS), (a) => Array.isArray(a.keys)),
+  deviceGroupsNow: () => looked(api.deviceGroups(CHANGE_WITHIN_MS), (a) => Array.isArray(a.groups)),
+  assistantsNow: () => looked(api.assistants(CHANGE_WITHIN_MS), (a) => Array.isArray(a.assistants)),
 
   authRequest: (id: string) => json<T.AuthorizationRequest>(`/v1/oauth/requests/${e(id)}`),
   decide: (id: string, body: { allow: boolean; name?: string; kind?: T.AssistantKind; steps?: T.Step[] }) =>
