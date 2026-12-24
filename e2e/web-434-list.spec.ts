@@ -269,7 +269,7 @@ test("one line of the record is cleared at a press, with no card; one that could
   // Not cleared, the core refusing it: the line is back in its place, and why is said.
   await refuseNext(request, "DELETE", "/v1/keys/[^/]+/activity/[^/]+$");
   await lines(page, ids[4]).first().getByRole("button", { name: "清掉这一条" }).click();
-  await expect(saidSentence(page)).toHaveText("这个凭据的权限不允许这样做。");
+  await expect(saidSentence(page)).toHaveText("这台设备没有做这件事的权限。在一台有「管理」权限的设备上再试。");
   await expect(said(page)).toHaveClass(/\bbad\b/);
   await expect(lines(page, ids[4])).toHaveCount(5);
   await expect(lines(page, ids[4]).locator(".key-line-what").first()).toHaveText("Claude Code 删了一条为什么慢就是快（只留了标题）");
@@ -292,7 +292,7 @@ test("clearing the whole record is asked in a card; cleared, it is said, the row
   await row(page, ids[4]).getByTestId("key-clear-open").click();
   await refuseNext(request, "DELETE", "/v1/keys/[^/]+/activity$");
   await page.getByTestId("key-clear-do").click();
-  await expect(page.getByTestId("key-clear-failed")).toHaveText("这个凭据的权限不允许这样做。");
+  await expect(page.getByTestId("key-clear-failed")).toHaveText("这台设备没有做这件事的权限。在一台有「管理」权限的设备上再试。");
   await saidAsWrong(page, "key-clear-failed");
   await expect(card).toHaveAttribute("data-shaken", "1");
   await expect(said(page)).toHaveCount(0);
@@ -1088,7 +1088,9 @@ for (const lang of ["zh", "en"] as const) {
 // web#597: the core itself refusing to clear a record, or one line of it, is a refusal and is said in the core's own
 // sentence, in both languages. Each in a case of its own: the request is refused by the fake core as the core refuses
 // (a 403 of its own), and the record is not read to learn what became of it, which is what a 500 leads to (web#585).
-const CORE_REFUSED = { zh: "这个凭据的权限不允许这样做。", en: "This credential's permission does not allow this." };
+// The sentence is the one the core has for a device it refuses (core#220): the page is a device, and its tier being
+// below the operation's is the 403 the core gives a device here.
+const CORE_REFUSED = { zh: "这台设备没有做这件事的权限。在一台有「管理」权限的设备上再试。", en: "This device isn’t allowed to do that. Try again on a device with Manage permission." };
 /** How often the record of a key was asked for from here on. */
 function recordReads(page: Page) {
   const seen = { n: 0 };

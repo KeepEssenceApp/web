@@ -1,0 +1,20 @@
+{
+  "about": "The one place of web#606 where the stand-in of the core is broken on purpose, expected red: a request of the page's device that the stand-in refuses as the core refuses (`/__test/fail-next` with `refused`) is told the one sentence of the code again, not the sentence the core has for a device (core#220). The cases that clear a key's record, or one line of it, and are refused by the core hold the page to the core's own sentence, in both languages. The other sentences this change brings in line (the twenty-first key of a day, the hundred and first key in English, a device whose tier is not enough) are held by e2e/real-core.spec.ts, which runs only against a real core and so not here. A place is told by its text.",
+  "samples": [
+    {
+      "id": "S1-refused-device-told-the-code-sentence",
+      "note": "假核心照 core 拒掉页面这台设备的请求时，又说回通用那一句，不说设备那一句",
+      "edits": [
+        {
+          "file": "dev/fake-core.mjs",
+          "find": "if (f.refused) { if (bearer && S.devices.get(S.creds.get(bearer))) deviceMayNot(); fail(403, \"forbidden\"); }",
+          "replace": "if (f.refused) fail(403, \"forbidden\");"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ],
+      "grep": "refuses to clear|could not be cleared comes back|clearing the whole record is asked"
+    }
+  ]
+}
