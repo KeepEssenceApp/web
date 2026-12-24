@@ -31,7 +31,7 @@ async function elsewhere(browser: Browser, baseURL: string | undefined, another 
     await context.route(/\/v1\/auth\/sessions$/, async (route) => {
       const answer = await route.fetch();
       const grant = await answer.json();
-      return route.fulfill({ response: answer, json: { ...grant, user: { ...grant.user, id: SOMEONE } } });
+      return route.fulfill({ status: answer.status(), contentType: "application/json", body: JSON.stringify({ ...grant, user: { ...grant.user, id: SOMEONE } }) });
     });
   const page = await context.newPage();
   await signIn(page, "/assistants/devices");
@@ -45,12 +45,13 @@ async function asAnother(context: BrowserContext, credential: string) {
   const asked: string[] = [];
   await context.route(/\/v1\/(keys(\/.*)?|devices\/me)(\?.*)?$/, async (route) => {
     const r = route.request(), path = new URL(r.url()).pathname;
-    if (r.headers().authorization !== `Bearer ${credential}`) return route.fallback();
+    // WebKit does not always say the header at once: then it is asked for.
+    if ((r.headers().authorization ?? (await r.allHeaders()).authorization) !== `Bearer ${credential}`) return route.fallback();
     asked.push(`${r.method()} ${path}`);
     if (r.method() === "GET" && (path === "/v1/keys" || path === "/v1/devices/me")) {
       const answer = await route.fetch();
       const body = await answer.json();
-      return route.fulfill({ response: answer, json: path === "/v1/keys" ? { ...body, keys: [] } : { ...body, user: { ...body.user, id: SOMEONE } } });
+      return route.fulfill({ status: answer.status(), contentType: "application/json", body: JSON.stringify(path === "/v1/keys" ? { ...body, keys: [] } : { ...body, user: { ...body.user, id: SOMEONE } }) });
     }
     if (r.method() === "GET") return route.fallback();
     return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: { code: "not_found", message: "没有这个东西。" } }) });
