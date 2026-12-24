@@ -1,4 +1,9 @@
 name: e2e-broken
+# The commit, the list and who started it stand in the name of a run. GitHub's own record of a run names the commit
+# of the branch it was started on, not the one that is broken, and the account, which all of us share: the name is
+# all that tells one run from another, and dev/e2e-broken-dispatch.mjs reads it there (`readTitle`), to start no
+# list twice for a commit and to say in its receipt who started a run (web#603).
+run-name: "broken ${{ inputs.sha }} ${{ inputs.list || 'a-list-typed-in' }}${{ inputs.list_ref && format(' at {0}', inputs.list_ref) || '' }} by ${{ inputs.by }}"
 
 # The app broken on purpose, one place at a time, and the cases that have to go red for it (web#550).
 # A change of the app comes with a list of such places: "take this line out and these cases are red". Until now each
@@ -15,9 +20,17 @@ name: e2e-broken
 #              together, and a list of twenty is a file.
 #   pr         the pull request the table goes to. Left empty it is the one whose head the commit is, when there is
 #              exactly one; `none` keeps the table in the summary of the run.
+#   by         who starts the run: the bot and its thread, or the person. It has to be said, and it stands in the
+#              name of the run: all of us start runs as one account, so GitHub cannot say.
 # What a sample is, and the shape of the list: the head of dev/e2e-broken.mjs.
 #
-#   gh workflow run e2e-broken.yml --ref main -f sha=<40 hex digits> -f list=dev/e2e-broken/web-548.json
+# A run is started with dev/e2e-broken-dispatch.mjs, not by typing `gh workflow run` (web#603, docs/e2e-broken.md):
+#
+#   node dev/e2e-broken-dispatch.mjs send --sha <40 hex digits> --by "<who>" dev/e2e-broken/web-548.json
+#
+# It starts nothing until the commit's own CI is green, starts the first list named alone and the others when every
+# sample of the first has a machine, starts no list that has a run for the commit already, and writes a receipt.
+# Typed by hand a run is held to none of that, only to saying who starts it.
 #
 # What a run does:
 #   1. `which samples` reads the list and lays it on the commit: every text to change is in its file exactly once,
@@ -60,6 +73,10 @@ on:
         description: "The pull request the table goes to: its number, or none (empty: the one whose head the commit is)"
         required: false
         type: string
+      by:
+        description: "Who starts this run: the bot and its thread, or the person (it stands in the name of the run)"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -80,6 +97,7 @@ jobs:
           LIST: ${{ inputs.list }}
           LIST_JSON: ${{ inputs.list_json }}
           PR: ${{ inputs.pr }}
+          BY: ${{ inputs.by }}
         run: |
           no() { echo "::error::$1"; exit 1; }
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || no "sha is to be the full id of a commit: 40 hex digits, small letters"
@@ -90,6 +108,7 @@ jobs:
             [[ "$LIST" != *..* ]] || no "list is to be a file of the repository, with no .. in its path"
           fi
           [ -z "$PR" ] || [ "$PR" = none ] || [[ "$PR" =~ ^[1-9][0-9]{0,6}$ ]] || no "pr is to be the number of a pull request, or none"
+          [[ "$BY" =~ [^[:space:]] ]] && [ "${#BY}" -le 240 ] && [[ "$BY" != *$'\n'* ]] || no "by is to say who starts the run, in a line"
       # The tool is this workflow's own copy, not the one of the commit that is broken.
       - uses: actions/checkout@v4
         with:
