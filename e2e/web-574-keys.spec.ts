@@ -93,6 +93,12 @@ function reads(page: Page, at: RegExp) {
 const sameColourAs = (page: Page, testid: string, plain: string) =>
   page.getByTestId(testid).evaluate((el, sel) => getComputedStyle(el).color === getComputedStyle(el.closest("[role=dialog], form, section")!.querySelector(sel)!).color, plain);
 
+/**
+ * The page's clock moved on by `ms` and stopped there. What is waited for afterwards (an answer, the page drawn again)
+ * lets no time pass on that clock: an assertion that tries again cannot carry a case past a time limit that is too long.
+ */
+const stopAfter = async (page: Page, ms: number) => page.clock.pauseAt((await page.evaluate(() => Date.now())) + ms);
+
 const UNSURE = "一直没等到回音，不确定刚才那一步做成了没有。点「再看一次」，看列表现在是什么样。";
 const UNSURE_EN = "No answer came back, so we can’t tell whether that went through. Press “Check again” to see what the list shows now.";
 const NOT_REVOKED = "没撤成，这把钥匙现在还能用。再点一次「撤掉」。";
@@ -641,11 +647,16 @@ test("renaming a key got no answer and the name was saved all the same: after te
   await open(page);
   await renameTo(page, ids[4], "书房的电脑");
   const sent = await hold(page, "PATCH", KEY, true);
+  const read = reads(page, KEYS);
   await row(page, ids[4]).getByTestId("key-rename-save").click();
   await page.clock.fastForward(9_000);
   await expect(row(page, ids[4]).getByTestId("key-rename-save")).toHaveAttribute("aria-busy", "true");
   await expect(said(page)).toHaveCount(0);
-  await page.clock.fastForward(1_500);
+  expect(read.n).toBe(0);
+  // Ten and a half seconds after the press, and the clock stays there: by then the request is taken back and the
+  // list is read. A time limit longer than that would never run out here.
+  await stopAfter(page, 1_500);
+  await expect.poll(() => read.n).toBe(1);
   await expect(row(page, ids[4]).locator(".key-rename")).toHaveCount(0);
   await expect(row(page, ids[4]).locator(".key-row-name > b")).toHaveText("书房的电脑");
   await expect(pick(page).locator("option:checked")).toHaveText("书房的电脑 · 解读");

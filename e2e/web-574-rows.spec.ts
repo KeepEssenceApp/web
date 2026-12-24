@@ -91,6 +91,12 @@ function reads(page: Page, at: RegExp) {
   return seen;
 }
 
+/**
+ * The page's clock moved on by `ms` and stopped there. What is waited for afterwards (an answer, the page drawn again)
+ * lets no time pass on that clock: an assertion that tries again cannot carry a case past a time limit that is too long.
+ */
+const stopAfter = async (page: Page, ms: number) => page.clock.pauseAt((await page.evaluate(() => Date.now())) + ms);
+
 const UNSURE = "一直没等到回音，不确定刚才那一步做成了没有。点「再看一次」，看列表现在是什么样。";
 const UNSURE_EN = "No answer came back, so we can’t tell whether that went through. Press “Check again” to see what the list shows now.";
 
@@ -107,7 +113,10 @@ test.describe("a row revoked", () => {
     await expect(page.getByTestId("row-revoke")).toHaveAttribute("aria-busy", "true");
     await expect(said(page)).toHaveCount(0);
     expect(read.n).toBe(0);
-    await page.clock.fastForward(1_500);
+    // Ten and a half seconds after the press, and the clock stays there: by then the request is taken back and the
+    // rows are read. A time limit longer than that would never run out here.
+    await stopAfter(page, 1_500);
+    await expect.poll(() => read.n).toBe(1);
     await expect(saidSentence(page)).toHaveText("已撤掉「Safari · iPhone」");
     await expect(said(page)).not.toHaveClass(/\bbad\b/);
     await expect(row(page, "Safari · iPhone")).toHaveCount(0);
