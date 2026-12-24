@@ -437,8 +437,8 @@ describe("the list of web#583, as it is in the repository", () => {
 describe("the list of web#577, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-577.json"));
 
-  it("has its 6 places, each one change in the keys block, each expected red, each with a word of what is broken", () => {
-    expect(samples).toHaveLength(6);
+  it("has its 7 places (the seventh from web#591), each one change in the keys block, each expected red, each with a word of what is broken", () => {
+    expect(samples).toHaveLength(7);
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
       expect(s.edits[0].file, s.id).toBe("src/components/KeysBlock.tsx");

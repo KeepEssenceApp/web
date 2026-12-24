@@ -926,6 +926,10 @@ for (const lang of ["zh", "en"] as const)
       // A 4xx that is not the core's (a page of something in between) has no sentence either.
       await refusedWith(403, "<html><body><h1>403 Forbidden</h1></body></html>", words.system, "text/html");
       await refusedWith(429, "<html><body><h1>429 Too Many Requests</h1></body></html>", words.system, "text/html");
+      // Another 4xx (web#591): the rule is for every 4xx but 401, not for those four statuses alone.
+      const other = lang === "zh" ? "这个请求里有处理不了的内容。" : "Something in this request can’t be processed.";
+      await refusedWith(422, JSON.stringify({ error: { code: "unprocessable", message: other } }), other);
+      await refusedWith(422, JSON.stringify({ error: { code: "unprocessable" } }), words.system);
       // Said in the card, in red after a "!", and by no notice; what was typed is still there.
       await saidAsWrong(page, card === "new" ? "key-new-failed" : "key-swap-failed");
       await expect(said(page)).toHaveCount(0);
