@@ -479,4 +479,24 @@ test.describe("keys, the fake core against this core", () => {
       await t.refused("past the hour's count, a key there never was", 404, "POST", `/v1/keys/${NEVER}/copy`);
     });
   });
+
+  // web#608: outside the keys too, a refusal that has no sentence of its own is said in the sentence of its code
+  // (the core's `DEFAULT_TEXTS`, the fake's `ERRORS`). Asked here are three that a request reaches and that the core
+  // refuses outright, before it writes anything: no credential and one the core does not know (401), a thing that
+  // is not there (404), saving with no `Idempotency-Key` (400). The seven requests write nothing and come near no
+  // limit. The case itself does write, as every case of this group does: `compare` first makes one new account
+  // with one device on the real core it is run against (an invitation and a sign-in code through the operator's
+  // interface, then a sign-in). The nightly run of this file is against a real core that is started on the
+  // machine for that run and thrown away after it, not against the one that is online.
+  test("the sentence of a code alone, outside the keys", async ({ baseURL }) => {
+    await compare(baseURL, async (t) => {
+      await t.refused("the items are asked for with no credential", 401, "GET", "/v1/items?state=today", undefined, null);
+      await t.refused("the items are asked for with a credential the core does not know", 401, "GET", "/v1/items?state=today", undefined, "made-up-not-a-credential");
+      await t.refused("an item that is not there is read", 404, "GET", "/v1/items/itm_made-up-not-there");
+      await t.refused("a note that is not there is read", 404, "GET", "/v1/notes/note_made-up-not-there");
+      await t.refused("a device that is not there is revoked", 404, "DELETE", "/v1/devices/dev_made-up-not-there");
+      await t.refused("a path the core does not have is asked for", 404, "GET", "/v1/nope");
+      await t.refused("something is saved with no Idempotency-Key", 400, "POST", "/v1/items", { kind: "text", text: "Made-up words." });
+    });
+  });
 });

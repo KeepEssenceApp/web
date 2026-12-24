@@ -263,7 +263,7 @@ test("the note of an item that is gone says where it came from in plain words, w
   // The note itself is all there, and nothing is said about the item that could not be read.
   await expect(page.locator(`article[data-note="${noteId}"] h1`)).toHaveText("条目没了之后的一篇");
   await expect(page.locator('[role="alert"]')).toHaveCount(0);
-  await expect(page.locator("body")).not.toContainText("没有这样东西");
+  await expect(page.locator("body")).not.toContainText("没有这个东西");
 });
 
 test("the note of an item that is in a daily digest leads to the item and to the digest", async ({ page }) => {
