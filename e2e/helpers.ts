@@ -42,9 +42,12 @@ export async function loginCode(request: APIRequestContext): Promise<string> {
   return (await res.json()).code;
 }
 
-export async function signIn(page: Page, path = "/") {
+/** The address of the fake's second account (web#604): who signs in with it is someone else. Only the fake has it. */
+export const SECOND_EMAIL = "second-reader@example.com";
+
+export async function signIn(page: Page, path = "/", email = EMAIL) {
   await page.goto(path);
-  await page.locator('input[type="email"]').fill(EMAIL);
+  await page.locator('input[type="email"]').fill(email);
   await page.locator('button[type="submit"]').click();
   // The page's own request makes a fresh code. Wait until it has answered (the code field is
   // shown) before fetching the code the operator would pass on, or the page's request can land
