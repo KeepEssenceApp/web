@@ -463,11 +463,13 @@ describe("the list of web#577, as it is in the repository", () => {
 describe("the list of web#604, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-604.json"));
 
-  it("has its 3 places: another account's credential taken over without the page loaded again, the sentence not said, the sentence said again; each one change, each expected red", () => {
+  it("has its 3 places: another account's credential taken over without the page loaded again, the sentence not said, the sentence said again; each expected red", () => {
     expect(samples.map((s: { id: string }) => s.id)).toEqual(["S1-other-account-not-loaded-again", "S2-switched-not-said", "S3-said-every-time"]);
+    // A page that hears of another account is loaded again in two places, each enough alone (what its storage says,
+    // and who the core says it is): S1 breaks both. The others are one change each.
+    expect(samples.map((s: { edits: unknown[] }) => s.edits.length)).toEqual([2, 1, 1]);
     for (const s of samples) {
-      expect(s.edits, s.id).toHaveLength(1);
-      expect(["src/session.ts", "src/App.tsx"], s.id).toContain(s.edits[0].file);
+      for (const e of s.edits) expect(["src/session.ts", "src/App.tsx"], s.id).toContain(e.file);
       expect(s.expect, s.id).toBe("red");
       expect(s.note, s.id).not.toBe("");
     }
@@ -475,9 +477,10 @@ describe("the list of web#604, as it is in the repository", () => {
 
   it("fits the code that is here, and runs the one file where nothing is answered in the core's place and the service worker is not blocked", () => {
     for (const s of samples) {
-      const { file, find, replace } = s.edits[0];
-      expect(read(file).split(find), s.id).toHaveLength(2);
-      expect(replace, s.id).not.toBe(find);
+      for (const { file, find, replace } of s.edits) {
+        expect(read(file).split(find), s.id).toHaveLength(2);
+        expect(replace, s.id).not.toBe(find);
+      }
       expect(s.specs, s.id).toEqual(["e2e/web-604-page.spec.ts"]);
     }
     const spec = read("e2e/web-604-page.spec.ts");
