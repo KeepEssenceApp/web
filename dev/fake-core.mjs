@@ -101,8 +101,9 @@ const SHARED_RULES = {
 // The sentence of a code when the handler gave none of its own: the core's `DEFAULT_TEXTS` (core `src/errors.ts`),
 // word for word and with every code the core has (web#608). When the core changes one, it changes here; the case
 // "the sentence of a code alone" in e2e/real-core.spec.ts asks this fake and a real core for three of them
-// (`unauthorized`, `not_found`, `idempotency_key_required`) and is red when they differ. A sentence that no case
-// asks both for is held by this comment alone.
+// (`unauthorized`, `not_found`, `idempotency_key_required`) and is red when they differ. The others no request
+// reaches on both: `node dev/fake-core-sentences.mjs <a checkout of the core>` compares this whole table with the
+// core's, by hand and in no workflow. It reads this table as it is written here, one code a line.
 const ERRORS = {
   bad_request: ["请求格式不对，或有字段超出范围。", "The request is malformed or a field is out of range."],
   unauthorized: ["没有凭据，或凭据无效、已撤销、已过期。", "No credential, or it is unknown, revoked or expired."],
