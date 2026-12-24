@@ -437,13 +437,16 @@ describe("the list of web#583, as it is in the repository", () => {
 describe("the list of web#577, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-577.json"));
 
-  it("has its 7 places (the seventh from web#591), each one change in the keys block, each expected red, each with a word of what is broken", () => {
+  it("has its 7 places (the seventh from web#591), each one change in the keys block, each expected red but F4, each with a word of what is broken", () => {
     expect(samples).toHaveLength(7);
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
       // F4's place is the rule itself since web#585: what the core's own refusal is, in the app's one way to the core.
       expect(s.edits[0].file, s.id).toBe(s.id.startsWith("F4-") ? "src/api.ts" : "src/components/KeysBlock.tsx");
-      expect(s.expect, s.id).toBe("red");
+      // F4 since web#596: the two cards that make a key say the core's sentence for a 4xx alone and read the list for
+      // everything else, so a 5xx taken as the core's refusal no longer has them ask for the button again. It is kept,
+      // expected green, to say so; the rule it breaks is held by A1 of web#585.
+      expect(s.expect, s.id).toBe(s.id.startsWith("F4-") ? "green" : "red");
       expect(s.note, s.id).not.toBe("");
     }
   });
