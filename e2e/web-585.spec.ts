@@ -578,6 +578,109 @@ test.describe("the keys", () => {
     expect(await sent()).toBe(1);
     expect((await state(request)).keys).toBe(4);
   });
+
+  // web#596, the other half: the answer is a key as the core lists one, and has neither the key's text nor the word
+  // that a copy of it is kept (`can_copy`). The text can then be had from nowhere, so the card does not say "made":
+  // the list is read, once, and says, in the words there already are. Where no copy is kept, that is the sentence of
+  // a key that can never be copied, with nothing to press but "Close"; "Get a new one" says the same. Where the list
+  // says copies are kept, the key can be copied from there and is said as made. An answer that says a copy is kept
+  // is every key made in this file where copies are kept: made, as it always was.
+  /** The request that makes a key is answered by the key without its text and without the word of a kept copy. `reaches`: the core makes it. */
+  async function noTextInAnswer(page: Page, reaches = true) {
+    const seen = { n: 0 };
+    await page.route(KEYS, async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      seen.n++;
+      const body = JSON.parse(route.request().postData() ?? "{}") as { name: string; kind: string };
+      let made: Record<string, unknown> = { id: "key_00000000000a", name: body.name, kind: body.kind, source: "key", revoked_at: null, expired: false };
+      if (reaches) {
+        const { key: _text, ...listed } = (await (await route.fetch()).json()) as Record<string, unknown>;
+        made = listed;
+      }
+      await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ ...made, can_copy: false }) });
+    });
+    return seen;
+  }
+  /** The list that is read from here on says that no copy of a key is kept. */
+  const listSaysNoCopy = (page: Page) =>
+    page.route(KEYS, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const res = await route.fetch();
+      const list = (await res.json()) as { switches: Record<string, boolean> };
+      await route.fulfill({ response: res, body: JSON.stringify({ ...list, switches: { ...list.switches, key_copy: false } }) });
+    });
+  const SWAP_LOST = { zh: "「iPhone 上的快捷指令」建好了，但钥匙没送到这里，这一把复制不出来了。把它撤掉，再建一把。", en: "“iPhone 上的快捷指令” was made, but its key never reached this page, so it can’t be copied. Revoke it and create a new one." };
+  for (const lang of ["zh", "en"] as const) {
+    const words = WORDS[lang];
+    const inLang = async (page: Page) => {
+      if (lang === "en") await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
+    };
+    test(`a key made where no copy of a key is kept, answered by a key with no text and no word of a kept copy, in ${lang}: the list is read once and the card says the key can never be copied, with nothing to press but "Close"; never "made" (web#596)`, async ({ page, request }) => {
+      await inLang(page);
+      await open(page, request, false);
+      await fillNew(page);
+      const sent = await noTextInAnswer(page);
+      const read = reads(page, KEYS);
+      await page.getByTestId("key-new-create").click();
+      await expect(page.getByTestId("key-new-lost")).toHaveText(words.lost);
+      await expect(sheet(page).locator(".key-acts .btn")).toHaveText([words.close]);
+      await expect(page.getByTestId("key-new-name")).toHaveValue("阳台那台的助手");
+      await expect(said(page)).toHaveCount(0);
+      await neverPressAgain(page);
+      expect(await settled(page)).toBe(200);
+      expect(sent.n).toBe(1);
+      expect(read.n).toBe(1);
+      expect((await state(request)).keys).toBe(4);
+    });
+
+    test(`"Get a new one", answered by a key with no text and no word of a kept copy, and the list says no copy is kept, in ${lang}: the card says the same sentence of a key that can never be copied, with nothing to press but "Close" (web#596)`, async ({ page, request }) => {
+      await inLang(page);
+      const ids = await open(page, request);
+      await pick(page).selectOption(ids[1]);
+      await page.getByTestId("key-swap-open").click();
+      const sent = await noTextInAnswer(page);
+      await listSaysNoCopy(page);
+      const read = reads(page, KEYS);
+      await page.getByTestId("key-swap-do").click();
+      await expect(page.getByTestId("key-swap-lost")).toHaveText(SWAP_LOST[lang]);
+      await expect(swap(page).locator(".key-acts .btn")).toHaveText([words.close]);
+      await expect(said(page)).toHaveCount(0);
+      await neverPressAgain(page);
+      expect(await settled(page)).toBe(200);
+      expect(sent.n).toBe(1);
+      expect(read.n).toBe(1);
+      expect((await state(request)).keys).toBe(4);
+    });
+  }
+
+  test("a key made where no copy of a key is kept, answered by a key with no text and no word of a kept copy, and the list has no such key: not known, with nothing to press but \"Close\"; never \"made\" (web#596)", async ({ page, request }) => {
+    await open(page, request, false);
+    await fillNew(page);
+    const sent = await noTextInAnswer(page, false);
+    const read = reads(page, KEYS);
+    await page.getByTestId("key-new-create").click();
+    await newUnsure(page, request);
+    await expect(said(page)).toHaveCount(0);
+    expect(await settled(page)).toBe(200);
+    expect(sent.n).toBe(1);
+    expect(read.n).toBe(1);
+  });
+
+  test("a key made where copies are kept, answered by a key with no text and no word of a kept copy: the list is read, has the key and says copies are kept, and the key is said as made (web#596)", async ({ page, request }) => {
+    await open(page, request);
+    await fillNew(page);
+    const sent = await noTextInAnswer(page);
+    const read = reads(page, KEYS);
+    await page.getByTestId("key-new-create").click();
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(saidSentence(page)).toHaveText(WORDS.zh.made("阳台那台的助手"));
+    await expect(pick(page).locator("option:checked")).toContainText("阳台那台的助手");
+    expect(await settled(page)).toBe(200);
+    expect(sent.n).toBe(1);
+    // Once to learn what became of the key, and once more as for any key made.
+    expect(read.n).toBe(2);
+    expect((await state(request)).keys).toBe(4);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------------

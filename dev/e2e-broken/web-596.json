@@ -1,5 +1,5 @@
 {
-  "about": "The places of web#596 where the app is broken on purpose, each expected red: a key whose making fails with what is no answer of the core's at all, in \"New key\" and in \"Get a new one\", taken as before web#596, so that the list is not read and the card has its button to press again. Each runs the cases written for its card (web#596), in both languages. A place is told by its text.",
+  "about": "The places of web#596 where the app is broken on purpose, each expected red: a key whose making fails with what is no answer of the core's at all, in \"New key\" and in \"Get a new one\", taken as before web#596, so that the list is not read and the card has its button to press again. The third takes an answer that is a key with no text and no word of a kept copy as a key made. Each runs the cases written for it (web#596). A place is told by its text.",
   "samples": [
     {
       "id": "G1-new-key-no-answer-list-not-read",
@@ -31,6 +31,22 @@
         "e2e/web-585.spec.ts"
       ],
       "grep": "Get a new one., failing with no answer of the core's at all",
+      "expect": "red"
+    },
+    {
+      "id": "G3-answer-without-text-said-made",
+      "note": "回答是合格的钥匙、没带钥匙文本、也没写明留了副本：照旧当建好了，不读列表",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "  if (key.can_copy !== true) throw new NoText();\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "answered by a key with no text and no word of a kept copy",
       "expect": "red"
     }
   ]
