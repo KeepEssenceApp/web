@@ -6,6 +6,9 @@ import { expect, test, type APIRequestContext, type Browser, type BrowserContext
 import { credentialOf, EMAIL, FAKE, reset, signIn, state } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's keys");
+// The cases answer some requests in the core's place. In WebKit a request that the app's service worker stands
+// before cannot be answered so (web#586): these pages are opened without it, in every browser alike.
+test.use({ serviceWorkers: "block" });
 
 const HOUR = 3600e3;
 const SOMEONE = "usr_someone_else";
