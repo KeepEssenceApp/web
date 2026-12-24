@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError, CHANGE_WITHIN_MS, coreRefused, isKeyLine, outcomeUnknown } from "../api";
 import { lang, t } from "../i18n";
 import { daysBack, drawnLines, listedKeys, nameMaxOf, nameUnusable, revokeAskOf, standingOf, stillListed } from "../keys";
-import { errText, refusedIn, say, sayError, unsayError } from "../lib";
+import { errText, notice, refusedIn, unsayError } from "../lib";
 import { meta, session } from "../session";
 import type { Key, KeyLine, KeyList, KeySwitches } from "../types";
 import { KeyPicture, kindWord, lastUseSaid, whenSaid } from "./KeysBlock";
@@ -219,6 +219,12 @@ export const REVOKE_WITHIN_MS = CHANGE_WITHIN_MS;
  * list is read: no answer in time or none at all, an answer that is not the core's (a 2xx among them), any 5xx whoever
  * sent it, and any 404 (web#571, web#574, web#585; for the 404 see internal-qa#228 c8014458021).
  */
+/**
+ * What this list says in the app's notice is said as the page's other sentences are (web#587): whole, and when it went
+ * wrong its "!" is the sentence's own and close before the words; for as long as any notice of the app's `say`.
+ */
+const say = (text: string, _action?: undefined, bad = false) => void notice({ text, bad, whole: true }, 5000);
+const sayError = (err: unknown) => say(errText(err), undefined, true);
 const refusedToRevoke = (err: unknown) => coreRefused(err) && (err as ApiError).status !== 404;
 
 /**
