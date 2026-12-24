@@ -352,6 +352,50 @@ describe("the list of PR #548, as it is in the repository", () => {
   });
 });
 
+describe("the list of web#574, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-574.json"));
+  const ids = samples.map((s: { id: string }) => s.id);
+
+  it("has its 59 places, each one change, each expected red, each with a word of what is broken", () => {
+    expect(samples).toHaveLength(59);
+    expect(ids.filter((id: string) => id.startsWith("K"))).toHaveLength(37);
+    expect(ids.filter((id: string) => id.startsWith("R"))).toHaveLength(18);
+    expect(ids.filter((id: string) => /^P[1-4]$/.test(id))).toEqual(["P1", "P2", "P3", "P4"]);
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+    }
+  });
+
+  it("fits the code that is here: every text to change is in its file exactly once, and the change is one", () => {
+    for (const s of samples) {
+      const { file, find, replace } = s.edits[0];
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+    }
+  });
+
+  it("runs, for the time limit made longer (K1), one case of the keys and one of the rows, not the two files whole", () => {
+    const k1 = samples.find((s: { id: string }) => s.id === "K1-limit-fifteen");
+    expect(k1.specs).toEqual(["e2e/web-574-keys.spec.ts", "e2e/web-574-rows.spec.ts"]);
+    const named = new RegExp(k1.grep);
+    for (const spec of k1.specs) {
+      const titles = [...read(spec).matchAll(/^\s*test\("((?:[^"\\]|\\.)*)"/gm)].map((m) => m[1]).filter((title) => named.test(title));
+      expect(titles, spec).toHaveLength(1);
+    }
+    for (const s of samples) if (s !== k1) expect(s.grep, s.id).toBeUndefined();
+  });
+
+  it("runs the cases written for it: those of the keys for K, of the rows for R, and the cases of the list of your keys where one of those was changed", () => {
+    for (const s of samples) {
+      const first = s.id[0] === "K" ? "e2e/web-574-keys.spec.ts" : s.id[0] === "R" ? "e2e/web-574-rows.spec.ts" : s.id === "P4" ? "e2e/web-434-list.spec.ts" : "e2e/web-574-page.spec.ts";
+      expect(s.specs[0], s.id).toBe(first);
+      for (const spec of s.specs) expect(["e2e/web-574-keys.spec.ts", "e2e/web-574-rows.spec.ts", "e2e/web-574-page.spec.ts", "e2e/web-434-list.spec.ts"], s.id).toContain(spec);
+    }
+  });
+});
+
 describe("the workflow, as its ticket asks", () => {
   const text = read(".github/workflows/e2e-broken.yml");
   /** A job's own lines: from its name to the next job's. */

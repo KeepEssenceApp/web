@@ -45,6 +45,32 @@ export const accountEmail = createStore<string | null>(null);
 
 export const credential = read;
 
+// See internal-qa#228 c8014458021.
+let own = read();
+let leaving = false;
+/** Whether this page may go on as it is. When it may not, it is loaded again, once, and nothing more is asked of the core from it. */
+export function pageStands(): boolean {
+  if (leaving) return false;
+  if (read() === own) return true;
+  leaving = true;
+  try {
+    location.reload();
+  } catch {
+    /* no page to load again */
+  }
+  return false;
+}
+/** Called once, as the app starts. */
+export function watchSession() {
+  try {
+    window.addEventListener("storage", (ev) => {
+      if (ev.storageArea === localStorage && (ev.key === KEY || ev.key === null)) pageStands();
+    });
+  } catch {
+    /* no window */
+  }
+}
+
 let turn = 0;
 /**
  * A number that changes each time this page signs in or out. An answer to something asked before the change belongs
@@ -64,6 +90,7 @@ const nextTurn = () => {
 
 export function keepSession(cred: string, device: Device, user: User) {
   nextTurn();
+  own = cred;
   localStorage.setItem(KEY, cred);
   session.set({ signedIn: true, device, user });
 }
@@ -75,6 +102,7 @@ export function dropSession() {
   } catch {
     /* storage unavailable */
   }
+  own = read();
   digestUnread.set(false);
   statusSeen.set(null);
   accountEmail.set(null);
