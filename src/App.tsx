@@ -8,7 +8,7 @@ import { digestNav, notesNewest, restOf, todayRows } from "./desk";
 import { digestBase, pickedOf } from "./digest-desk";
 import { Loading, Said } from "./components/ui";
 import { lang as currentLang, langStore, setLang, t } from "./i18n";
-import { MID, WIDE, errText, say, useFront, useMedia } from "./lib";
+import { MID, WIDE, errText, notice, say, useFront, useMedia } from "./lib";
 import { AccountPage } from "./pages/AccountPage";
 import { AssistantsPage, type Section } from "./pages/AssistantsPage";
 import { Approve } from "./pages/Approve";
@@ -30,7 +30,7 @@ import { SignIn } from "./pages/SignIn";
 import { Today } from "./pages/Today";
 import { onPermissionChange, settleAtFront, settleOnLoad } from "./push";
 import { go, onLinkClick, useRoute } from "./router";
-import { accountEmail, digestUnread, dropSession, meta, refresh, session } from "./session";
+import { accountEmail, digestUnread, dropSession, knownAs, leftFor, meta, refresh, session, tookOver } from "./session";
 import type { Tier } from "./types";
 import { useStore } from "./store";
 
@@ -95,6 +95,17 @@ export function App() {
         (err) => session.get().signedIn && setBootError(errText(err)),
       );
   }, [s.signedIn, s.device]);
+  // See internal-qa#228 c8022760320 and c8022840314.
+  const who = s.user?.id ?? null;
+  useEffect(() => {
+    if (!who || !knownAs(who)) return;
+    const left = leftFor(who);
+    if (left) notice({ text: t(left === "step" ? "session.switched_step" : "session.switched"), whole: true });
+  }, [who]);
+  const took = useStore(tookOver);
+  useEffect(() => {
+    if (took) api.me().then((me) => session.get().signedIn && session.set({ signedIn: true, device: me.device, user: me.user }), () => undefined);
+  }, [took]);
   // A browser that turned notifications on before the core's push key changed holds a subscription the push
   // service refuses. Once for each load, as soon as the device is known, that is put right without a word
   // (`push.ts`). `/save` is a page of its own and does not come through here.

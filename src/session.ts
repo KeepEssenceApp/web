@@ -45,14 +45,70 @@ export const accountEmail = createStore<string | null>(null);
 
 export const credential = read;
 
-// See internal-qa#228 c8014458021.
+// See internal-qa#228 c8014458021 and c8022760320.
+const WHOSE = "ke.account";
+const LEFT = "ke.left";
+const printOf = (cred: string) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < cred.length; i++) h = Math.imul(h ^ cred.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+};
+/** Whose `cred` is, as it was written down beside it; null when nothing says. */
+function whose(cred: string | null): string | null {
+  if (!cred) return null;
+  try {
+    const [print, id] = (localStorage.getItem(WHOSE) ?? "").split(" ");
+    return print === printOf(cred) && id ? id : null;
+  } catch {
+    return null;
+  }
+}
+const noteWhose = (cred: string, id: string) => {
+  try {
+    if (whose(cred) !== id) localStorage.setItem(WHOSE, `${printOf(cred)} ${id}`);
+  } catch {
+    /* storage unavailable */
+  }
+};
 let own = read();
+let mine = whose(own);
 let leaving = false;
-/** Whether this page may go on as it is. When it may not, it is loaded again, once, and nothing more is asked of the core from it. */
-export function pageStands(): boolean {
-  if (leaving) return false;
-  if (read() === own) return true;
+/** Bumped when this page goes on under a credential it took over: who it is is asked again (`App.tsx`). */
+export const tookOver = createStore(0);
+/** What a page that is about to be loaded again leaves for the page that comes after it. */
+function leave(step: boolean) {
+  try {
+    if (mine && read()) sessionStorage.setItem(LEFT, JSON.stringify({ from: mine, step: step || wasLeft()?.step === true }));
+  } catch {
+    /* nothing is said afterwards */
+  }
+}
+function wasLeft(): { from: string; step: boolean } | null {
+  try {
+    const left = JSON.parse(sessionStorage.getItem(LEFT) ?? "null");
+    return left && typeof left.from === "string" ? { from: left.from, step: left.step === true } : null;
+  } catch {
+    return null;
+  }
+}
+/**
+ * Read once by the page that was loaded again, when it knows who it is (`user`; null: nobody is signed in). What it has
+ * to say of it: null, nothing; "heard", it is someone else's page now; "step", and a step was held back for it.
+ */
+export function leftFor(user: string | null): "heard" | "step" | null {
+  const left = wasLeft();
+  try {
+    sessionStorage.removeItem(LEFT);
+  } catch {
+    /* nothing to take away */
+  }
+  if (!left || !user || left.from === user) return null;
+  return left.step ? "step" : "heard";
+}
+/** This page is loaded again, once, and nothing more is asked of the core from it. `step`: a request that changes something was held back for it. */
+function loadAgain(step: boolean) {
   leaving = true;
+  leave(step);
   try {
     location.reload();
   } catch {
@@ -60,9 +116,37 @@ export function pageStands(): boolean {
   }
   return false;
 }
+/**
+ * Whether this page may go on as it is. When it may not, it is loaded again, once, and nothing more is asked of the core
+ * from it. `step`: asked for a request that changes something.
+ */
+export function pageStands(step = false): boolean {
+  if (leaving) {
+    if (step) leave(true);
+    return false;
+  }
+  const now = read();
+  if (now === own) return true;
+  if (now !== null && mine !== null && whose(now) === mine) {
+    own = now;
+    tookOver.set((n) => n + 1);
+    return true;
+  }
+  return loadAgain(step);
+}
+/** Who this page is, as the core says it: called when that is known. A page that turns out to be someone else's is loaded again; false then. */
+export function knownAs(user: string): boolean {
+  if (leaving) return false;
+  // What was written down beside the credential was not so: it is put right, and the page is loaded again.
+  if (mine !== null && mine !== user) return (loadAgain(false), own && noteWhose(own, user), false);
+  mine = user;
+  if (own) noteWhose(own, user);
+  return true;
+}
 /** Called once, as the app starts. */
 export function watchSession() {
   try {
+    if (!own) sessionStorage.removeItem(LEFT);
     window.addEventListener("storage", (ev) => {
       if (ev.storageArea === localStorage && (ev.key === KEY || ev.key === null)) pageStands();
     });
@@ -91,6 +175,8 @@ const nextTurn = () => {
 export function keepSession(cred: string, device: Device, user: User) {
   nextTurn();
   own = cred;
+  mine = user.id;
+  noteWhose(cred, user.id);
   localStorage.setItem(KEY, cred);
   session.set({ signedIn: true, device, user });
 }
@@ -99,10 +185,12 @@ export function dropSession() {
   nextTurn();
   try {
     localStorage.removeItem(KEY);
+    localStorage.removeItem(WHOSE);
   } catch {
     /* storage unavailable */
   }
   own = read();
+  mine = null;
   digestUnread.set(false);
   statusSeen.set(null);
   accountEmail.set(null);

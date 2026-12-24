@@ -39,6 +39,8 @@ const motion = process.env.KE_E2E_MOTION === "1";
 // other run needs WebKit on its machine and no other file runs a second time. Playwright's WebKit on Linux is not
 // Safari on an iPhone: what those cases hold and what they do not is said at the top of each file.
 const WEBKIT_ONLY = /-webkit\.spec\.ts$/;
+// And the cases that run in WebKit as well as in Chromium (web#586): files that run in every project.
+const WEBKIT_TOO = /\/web-(574|586)-page\.spec\.ts$/;
 const webkit = process.env.KE_E2E_WEBKIT === "1";
 
 export default defineConfig({
@@ -60,7 +62,7 @@ export default defineConfig({
   projects: [
     { name: "desktop", testIgnore: [...clipboard.ignore, WEBKIT_ONLY], use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } } },
     { name: "phone", testIgnore: [...clipboard.ignore, WEBKIT_ONLY], use: { ...devices["Pixel 7"] } },
-    ...(webkit ? [{ name: "webkit-phone", testMatch: WEBKIT_ONLY, use: { ...devices["iPhone 14"] } }] : []),
+    ...(webkit ? [{ name: "webkit-phone", testMatch: [WEBKIT_ONLY, WEBKIT_TOO], use: { ...devices["iPhone 14"] } }] : []),
   ],
   webServer: fake
     ? { command: "npm run build && node dev/fake-core.mjs", url: `${baseURL}/v1/meta`, reuseExistingServer: !process.env.CI, timeout: 60000 }
