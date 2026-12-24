@@ -640,6 +640,19 @@ test("in English: not known whether the key was revoked", async ({ page, request
   await expect(page.getByTestId("key-revoke").locator(".key-acts .btn")).toHaveText(["Close", "Check again"]);
 });
 
+// The core's own answer that there is no such key. Revoking what is revoked already is answered with 204, by the core
+// and so by the fake (web#576), and the core's 404 is for an id that never was a key of this account: so the request is
+// asked of the core under such an id, and what the core says to that comes back to the page whole.
+async function coreHasNoSuchKey(page: Page) {
+  await page.route(/\/v1\/keys\/[^/]+$/, async (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    const response = await route.fetch({ url: route.request().url().replace(/[^/]+$/, "key_madeupnotakey00") });
+    expect(response.status()).toBe(404);
+    expect((await response.json()).error.code).toBe("not_found");
+    await route.fulfill({ response });
+  });
+}
+
 test("the core answers that there is no such key: that is what was asked for, so it is said to be revoked and its row is gone, with no error; a 404 that is not the core's is not taken for that", async ({ page, request }) => {
   const ids = await keys(request);
   await open(page);
@@ -665,8 +678,9 @@ test("the core answers that there is no such key: that is what was asked for, so
   await expect(page.getByTestId("key-revoke")).toHaveAttribute("data-shaken", "2");
   await expect(page.getByTestId("key-revoke-failed")).toHaveText("没撤成，这把钥匙现在还能用。再点一次「撤掉」。");
   await expect(row(page, ids[0])).toHaveAttribute("data-standing", "works");
-  // Pressed again: the core has no such key any more, and its own answer is 404.
+  // Pressed again, and the core's own answer is that there is no such key: 404.
   await page.unroute(mine);
+  await coreHasNoSuchKey(page);
   const answered = page.waitForResponse((r) => r.request().method() === "DELETE" && mine.test(new URL(r.url()).pathname));
   await page.getByTestId("key-revoke-do").click();
   expect((await answered).status()).toBe(404);
@@ -907,8 +921,10 @@ test("the core's own 404 is taken at its word, as before: the key is said to be 
   });
   await page.getByTestId("key-revoke-do").click();
   await expect(page.getByTestId("key-revoke-failed")).toHaveText("没撤成，这把钥匙现在还能用。再点一次「撤掉」。");
-  // Pressed again, with the list out of reach: the core's own answer is 404, and that is enough.
+  // Pressed again, with the list out of reach: the core's own answer is that there is no such key (404), and that
+  // is enough.
   await page.unroute(mine);
+  await coreHasNoSuchKey(page);
   await noList(page);
   const reads = await listReads(page);
   const answered = page.waitForResponse((r) => r.request().method() === "DELETE" && mine.test(new URL(r.url()).pathname));

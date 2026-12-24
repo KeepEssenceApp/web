@@ -1,7 +1,10 @@
 // Runs only against a real core (BASE_URL set): the paths the fake cannot prove, with the
 // real authorization server, real short codes and a note saved by a real assistant credential.
 import { expect, test, type Page } from "@playwright/test";
+import { spawn, type ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
+import net from "node:net";
+import { fileURLToPath } from "node:url";
 import { EMAIL, FAKE, credentialOf, saidSentence, signIn as signInShared, openInbox, pressCard } from "./helpers";
 
 test.skip(FAKE, "needs a real core");
@@ -179,4 +182,301 @@ test("real core: settings pages load and save; my calendar image is public once 
   await page.goto("/assistants/notify");
   await expect(page.getByTestId("notify-state")).toBeVisible();
   expect((await credentialOf(page)).length).toBeGreaterThan(10);
+});
+
+// ---------------------------------------------------------------- the fake core beside this core (web#576)
+// What the fake core (dev/fake-core.mjs) says when it refuses something about a key is held to what a real core
+// says: each case below asks the two the same things in the same order and compares, answer by answer, the status,
+// the error's code and its sentence (in Chinese and in English), and whether there is a `Retry-After`. Only keys
+// (`/v1/keys` and what is under it, and a key's name through `/v1/devices`); what else the fake says is not compared
+// here. A case that is red here says the fake has drifted: it is the fake that is changed, to what the core says.
+//
+// The fake is started here, on a port of its own, for the cases of this part, and stopped after them. Nothing goes
+// through a browser. On the core each case has an account of its own, new in this run, made through the operator's
+// interface; with LOGIN_CODE alone no account can be made and these cases are skipped.
+test.describe("keys, the fake core against this core", () => {
+  test.skip(!OWN, "needs the operator's secret: each case makes accounts of its own");
+
+  interface Said { status: number; code: string | null; message: string | null; retry_after: boolean }
+  type Lang = "zh" | "en";
+  interface Side {
+    name: "fake" | "real";
+    base: string;
+    /** An address that may sign in, and the code it signs in with. */
+    invite(email: string): Promise<void>;
+    codeFor(email: string): Promise<string>;
+  }
+  interface Account {
+    side: Side;
+    email: string;
+    credential: string;
+    /** One request as this account's first device; `as`: with another credential, or with none (`null`). */
+    ask(method: string, path: string, body?: unknown, lang?: Lang, as?: string | null): Promise<Said & { json: any }>;
+    /** One more device of this account, signed in now and then given this tier: its id and its credential. */
+    another(tier: "save" | "read"): Promise<{ id: string; credential: string }>;
+    switches: { key_copy: boolean };
+  }
+
+  let fake: { child: ChildProcess; base: string } | null = null;
+  async function fakeBase(): Promise<string> {
+    if (fake) return fake.base;
+    const port = await new Promise<number>((resolve, reject) => {
+      const s = net.createServer();
+      s.once("error", reject);
+      s.listen(0, "127.0.0.1", () => { const p = (s.address() as net.AddressInfo).port; s.close(() => resolve(p)); });
+    });
+    const child = spawn(process.execPath, [fileURLToPath(new URL("../dev/fake-core.mjs", import.meta.url))], { env: { ...process.env, PORT: String(port) }, stdio: "ignore" });
+    fake = { child, base: `http://127.0.0.1:${port}` };
+    await expect.poll(async () => fetch(`${fake!.base}/v1/meta`).then((r) => r.status, () => 0), "the fake core is up beside the core").toBe(200);
+    return fake.base;
+  }
+  test.afterAll(async () => {
+    if (!fake) return;
+    const gone = new Promise((resolve) => fake!.child.once("exit", resolve));
+    fake.child.kill();
+    await gone;
+    fake = null;
+  });
+
+  const json = (body: unknown) => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  async function sides(baseURL: string): Promise<Side[]> {
+    const admin = (process.env.ADMIN_URL || baseURL).replace(/\/$/, "");
+    const operator = async (path: string, body: unknown) => {
+      const init = json(body);
+      const res = await fetch(`${admin}${path}`, { ...init, headers: { ...init.headers, Authorization: `Bearer ${process.env.ADMIN_SECRET}` } });
+      expect(res.ok, `the operator's interface answers ${path}`).toBe(true);
+      return res.json();
+    };
+    return [
+      { name: "fake", base: await fakeBase(), invite: async () => {}, codeFor: async () => "246810" },
+      { name: "real", base: baseURL.replace(/\/$/, ""), invite: async (email) => { await operator("/admin/invites", { email }); }, codeFor: async (email) => (await operator("/admin/login-codes", { email })).code },
+    ];
+  }
+
+  /** A new account on one side with no key at all, and the fake's switch for copying set as this core's is. */
+  async function open(side: Side, email: string, copy: boolean | null): Promise<Account> {
+    if (side.name === "fake") {
+      expect((await fetch(`${side.base}/__test/reset`, json({}))).ok).toBe(true);
+      expect((await fetch(`${side.base}/__test/keys`, json({ none: true, switches: { key_copy: copy } }))).ok).toBe(true);
+    }
+    await side.invite(email);
+    const signIn = async (name: string) => {
+      const res = await fetch(`${side.base}/v1/auth/sessions`, json({ email, code: await side.codeFor(email), device_name: name, client: "web", timezone: "Asia/Shanghai" }));
+      expect(res.status, `${side.name}: signs in`).toBe(201);
+      return res.json();
+    };
+    const first = await signIn("Made-up browser");
+    const ask: Account["ask"] = async (method, path, body, lang = "zh", as = first.credential) => {
+      const res = await fetch(`${side.base}${path}`, {
+        method,
+        headers: { "accept-language": lang === "zh" ? "zh-CN" : "en-US", ...(as ? { Authorization: `Bearer ${as}` } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
+        body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+      });
+      const text = await res.text();
+      let got: any = null;
+      try { got = JSON.parse(text); } catch { /* no body, or not JSON */ }
+      return { status: res.status, code: got?.error?.code ?? null, message: got?.error?.message ?? null, retry_after: res.headers.has("retry-after"), json: got };
+    };
+    const listed = await ask("GET", "/v1/keys");
+    expect(listed.status, `${side.name}: the keys are listed`).toBe(200);
+    expect(listed.json.keys, `${side.name}: a new account has no key`).toEqual([]);
+    return {
+      side, email, credential: first.credential, ask, switches: listed.json.switches,
+      another: async (tier) => {
+        const more = await signIn(`Made-up ${tier} device`);
+        expect((await ask("PATCH", `/v1/devices/${more.device.id}`, { tier })).status, `${side.name}: the device gets the ${tier} tier`).toBe(200);
+        return { id: more.device.id, credential: more.credential };
+      },
+    };
+  }
+
+  /** What one side said, in the order it was asked. */
+  class Told {
+    rows: { what: string; said: Said }[] = [];
+    constructor(readonly a: Account) {}
+    /** One request; `want`: the status the core is known to answer with, held on both sides. */
+    async one(what: string, want: number, method: string, path: string, body?: unknown, lang: Lang = "zh", as?: string | null) {
+      const { json: got, ...said } = await this.a.ask(method, path, body, lang, as);
+      expect.soft(said.status, `${this.a.side.name}: ${what}`).toBe(want);
+      this.rows.push({ what: `${what} [${lang}]`, said });
+      return got;
+    }
+    /** A refusal, asked for in both languages. */
+    async refused(what: string, want: number, method: string, path: string, body?: unknown, as?: string | null) {
+      await this.one(what, want, method, path, body, "zh", as);
+      await this.one(what, want, method, path, body, "en", as);
+    }
+  }
+
+  let made = 0;
+  /**
+   * Runs one script against the fake and against this core, each with a new account, and compares what they said.
+   * `script` gets the account and writes down every answer through `Told`.
+   */
+  async function compare(baseURL: string | undefined, script: (t: Told, a: Account) => Promise<void>) {
+    const [fakeSide, real] = await sides(baseURL!);
+    const email = EMAIL.replace("@", `-keys-${test.info().project.name}-${RUN}-${++made}@`);
+    // The core first: whether its switch for copying is on is what the fake is then set to.
+    const realAccount = await open(real, email, null);
+    const realTold = new Told(realAccount);
+    await script(realTold, realAccount);
+    const fakeAccount = await open(fakeSide, email, realAccount.switches.key_copy);
+    expect(fakeAccount.switches.key_copy, "the fake's switch for copying is as this core's").toBe(realAccount.switches.key_copy);
+    const fakeTold = new Told(fakeAccount);
+    await script(fakeTold, fakeAccount);
+    expect(realTold.rows.length, "something was asked").toBeGreaterThan(0);
+    expect(fakeTold.rows.map((r) => r.what), "both were asked the same things").toEqual(realTold.rows.map((r) => r.what));
+    for (const [i, r] of realTold.rows.entries()) expect.soft(fakeTold.rows[i].said, `the fake core says what this core says: ${r.what}`).toEqual(r.said);
+    // What was compared stays with the run: every answer of the core, in the order it was asked.
+    await test.info().attach(`compared: ${realTold.rows.length} answers, copying ${realAccount.switches.key_copy ? "on" : "off"}`, { body: JSON.stringify(realTold.rows, null, 1), contentType: "application/json" });
+  }
+
+  const LONG = (n: number) => "名".repeat(n);
+  const newKey = async (t: Told, name: string, kind = "writer") => (await t.one(`${kind === "analyzer" ? "an" : "a"} ${kind} key is made`, 201, "POST", "/v1/keys", { kind, name })).id as string;
+
+  test("a new key: what its body is refused for, and who may not ask", async ({ baseURL }) => {
+    await compare(baseURL, async (t, a) => {
+      await t.refused("no credential", 401, "POST", "/v1/keys", { kind: "writer", name: "k" }, null);
+      await t.refused("a credential that is none", 401, "GET", "/v1/keys", undefined, "kd_made-up-not-a-credential");
+      const reader = await a.another("read");
+      await t.refused("a device with the read tier lists", 403, "GET", "/v1/keys", undefined, reader.credential);
+      await t.refused("a device with the read tier makes one", 403, "POST", "/v1/keys", { kind: "writer", name: "k" }, reader.credential);
+      await t.refused("no body", 400, "POST", "/v1/keys");
+      await t.refused("a body that is not JSON", 400, "POST", "/v1/keys", "{kind");
+      await t.refused("a body that is a list", 400, "POST", "/v1/keys", []);
+      await t.refused("nothing in the body", 400, "POST", "/v1/keys", {});
+      await t.refused("no kind", 400, "POST", "/v1/keys", { name: "k" });
+      await t.refused("no name", 400, "POST", "/v1/keys", { kind: "writer" });
+      await t.refused("a kind there is not", 400, "POST", "/v1/keys", { kind: "owner", name: "k" });
+      await t.refused("a kind that is a number", 400, "POST", "/v1/keys", { kind: 1, name: "k" });
+      await t.refused("a name that is a number", 400, "POST", "/v1/keys", { kind: "writer", name: 7 });
+      await t.refused("a field there is not", 400, "POST", "/v1/keys", { kind: "writer", name: "k", tier: "manage" });
+      await t.refused("a field there is not, before a name that is too long", 400, "POST", "/v1/keys", { tier: "manage", kind: "writer", name: LONG(41) });
+      await t.refused("an empty name", 400, "POST", "/v1/keys", { kind: "writer", name: "" });
+      await t.refused("a name of nothing but blanks", 400, "POST", "/v1/keys", { kind: "writer", name: " \t " });
+      await t.refused("a name of nothing to see", 400, "POST", "/v1/keys", { kind: "writer", name: "\u200b \u2060\u00ad" });
+      await t.refused("a name with a tab inside it", 400, "POST", "/v1/keys", { kind: "writer", name: "Made-up\tkey" });
+      await t.refused("a name with a newline inside it", 400, "POST", "/v1/keys", { kind: "writer", name: "Made-up\nkey" });
+      await t.refused("a name with half a surrogate pair", 400, "POST", "/v1/keys", { kind: "writer", name: "Made-up \ud83d key" });
+      await t.refused("a name of 41 characters", 400, "POST", "/v1/keys", { kind: "writer", name: LONG(41) });
+      await t.refused("a name of 41 with blanks around it", 400, "POST", "/v1/keys", { kind: "analyzer", name: ` ${LONG(41)}\t` });
+      // None of these was counted as a key made today. A name of 40 is taken, with blanks around it too: they are not
+      // part of the name.
+      await newKey(t, LONG(40));
+      await newKey(t, ` ${LONG(40)}\t`, "analyzer");
+    });
+  });
+
+  test("the twenty-first key of a day is refused with 429", async ({ baseURL }) => {
+    await compare(baseURL, async (t) => {
+      const ids: string[] = [];
+      for (let i = 1; i <= 20; i++) ids.push(await newKey(t, `Made-up key ${i}`, i % 2 ? "writer" : "analyzer"));
+      await t.refused("the twenty-first key of the day", 429, "POST", "/v1/keys", { kind: "writer", name: "Made-up key 21" });
+      // What is wrong with the body is still said first; it is not counted.
+      await t.refused("past the day's count, an empty name", 400, "POST", "/v1/keys", { kind: "writer", name: "" });
+      await t.refused("past the day's count, a name of nothing but blanks", 400, "POST", "/v1/keys", { kind: "writer", name: "  " });
+      // The count is of keys made, not of keys that work: revoking one makes no room.
+      await t.one("one of today's keys is revoked", 204, "DELETE", `/v1/keys/${ids[0]}`);
+      await t.refused("after one of today's was revoked", 429, "POST", "/v1/keys", { kind: "writer", name: "Made-up key 21" });
+    });
+  });
+
+  test("the hundred and first key is refused with 409", async ({ baseURL }) => {
+    test.setTimeout(180_000);
+    await compare(baseURL, async (t, a) => {
+      // A hundred keys that work, without making twenty-one in a day: devices with the save tier are keys too.
+      const devices: string[] = [];
+      for (let i = 1; i <= 100; i++) devices.push((await a.another("save")).id);
+      const listed = await a.ask("GET", "/v1/keys");
+      expect(listed.json.keys.filter((k: any) => !k.revoked_at).length, `${a.side.name}: a hundred keys work`).toBe(100);
+      await t.refused("a key more than a hundred", 409, "POST", "/v1/keys", { kind: "writer", name: "Made-up key 101" });
+      await t.one("one of the hundred is revoked", 204, "DELETE", `/v1/keys/${devices[0]}`);
+      await newKey(t, "Made-up key 100");
+      await t.refused("a hundred again", 409, "POST", "/v1/keys", { kind: "analyzer", name: "Made-up key 101" });
+    });
+  });
+
+  test("a key's new name: what it is refused for, through the keys and through the devices", async ({ baseURL }) => {
+    await compare(baseURL, async (t, a) => {
+      const writer = await newKey(t, "Made-up writer");
+      const analyzer = await t.one("an analyzer key is made", 201, "POST", "/v1/keys", { kind: "analyzer", name: "Made-up analyzer" });
+      const device = (await a.another("save")).id;
+      for (const [what, id] of [["a key that was made", writer], ["a device connected earlier", device]] as const) {
+        const path = `/v1/keys/${id}`;
+        await t.refused(`${what}: no body`, 400, "PATCH", path);
+        await t.refused(`${what}: nothing in the body`, 400, "PATCH", path, {});
+        await t.refused(`${what}: a name that is a number`, 400, "PATCH", path, { name: 5 });
+        await t.refused(`${what}: a field there is not`, 400, "PATCH", path, { name: "k", kind: "analyzer" });
+        await t.refused(`${what}: an empty name`, 400, "PATCH", path, { name: "" });
+        await t.refused(`${what}: a name of nothing but blanks`, 400, "PATCH", path, { name: " \t " });
+        await t.refused(`${what}: a name of nothing to see`, 400, "PATCH", path, { name: "\u200b \u2060" });
+        await t.refused(`${what}: a name with a tab inside it`, 400, "PATCH", path, { name: "Made-up\tname" });
+        await t.refused(`${what}: a name of 61 characters`, 400, "PATCH", path, { name: LONG(61) });
+        await t.refused(`${what}: a name of 61 with blanks around it`, 400, "PATCH", path, { name: ` ${LONG(61)} ` });
+      }
+      // A key's name has at most 40 characters; a device's may have 60.
+      await t.refused("a key that was made: a name of 41 characters", 400, "PATCH", `/v1/keys/${writer}`, { name: LONG(41) });
+      await t.refused("an analyzer key: a name of 41 characters", 400, "PATCH", `/v1/keys/${analyzer.id}`, { name: LONG(41) });
+      await t.one("a key that was made: a name of 40", 200, "PATCH", `/v1/keys/${writer}`, { name: LONG(40) });
+      await t.one("a device connected earlier: a name of 60 with blanks around it", 200, "PATCH", `/v1/keys/${device}`, { name: ` ${LONG(60)} ` });
+      await t.refused("a key there never was", 404, "PATCH", "/v1/keys/key_madeupnotakey00", { name: "k" });
+      await t.refused("a key there never was, with a body that does not fit", 400, "PATCH", "/v1/keys/key_madeupnotakey00", { name: "" });
+      // The same key's name through the list of devices: the limit is a key's there too.
+      await t.refused("through the devices, a writer key: a name of 41", 400, "PATCH", `/v1/devices/${writer}`, { name: LONG(41) });
+      await t.refused("through the devices, a writer key: a name of nothing but blanks", 400, "PATCH", `/v1/devices/${writer}`, { name: "  " });
+      await t.refused("through the devices, a writer key: a name with a tab inside it", 400, "PATCH", `/v1/devices/${writer}`, { name: "Made-up\tname" });
+      await t.refused("through the devices, an analyzer key's assistant: a name of 41", 400, "PATCH", `/v1/devices/${analyzer.assistant_id}`, { name: LONG(41) });
+      await t.refused("through the devices, an analyzer key's assistant: a name of nothing but blanks", 400, "PATCH", `/v1/devices/${analyzer.assistant_id}`, { name: "  " });
+      // Revoked: a key that was made says so after its name was looked at, a device before.
+      await t.one("the key that was made is revoked", 204, "DELETE", `/v1/keys/${writer}`);
+      await t.one("the device is revoked", 204, "DELETE", `/v1/keys/${device}`);
+      await t.refused("a revoked key: a new name", 409, "PATCH", `/v1/keys/${writer}`, { name: "Made-up again" });
+      await t.refused("a revoked key: a name of 41", 400, "PATCH", `/v1/keys/${writer}`, { name: LONG(41) });
+      await t.refused("a revoked key: a name of nothing but blanks", 400, "PATCH", `/v1/keys/${writer}`, { name: "  " });
+      await t.refused("a revoked device: a new name", 409, "PATCH", `/v1/keys/${device}`, { name: "Made-up again" });
+      await t.refused("a revoked device: a name of nothing but blanks", 409, "PATCH", `/v1/keys/${device}`, { name: "  " });
+      await t.refused("a revoked device: an empty name", 400, "PATCH", `/v1/keys/${device}`, { name: "" });
+    });
+  });
+
+  test("revoking twice, copying, and the record of a key's use", async ({ baseURL }) => {
+    await compare(baseURL, async (t, a) => {
+      const NEVER = "key_madeupnotakey00";
+      const writer = await newKey(t, "Made-up writer");
+      const other = await newKey(t, "Made-up other", "analyzer");
+      const device = (await a.another("save")).id;
+      const later = (await a.another("save")).id;
+      await t.refused("revoking a key there never was", 404, "DELETE", `/v1/keys/${NEVER}`);
+      await t.refused("the record of a key there never was", 404, "GET", `/v1/keys/${NEVER}/activity`);
+      await t.refused("clearing the record of a key there never was", 404, "DELETE", `/v1/keys/${NEVER}/activity`);
+      await t.refused("clearing a line of a key there never was", 404, "DELETE", `/v1/keys/${NEVER}/activity/ka_madeup`);
+      await t.refused("clearing a line there is not, of a key that was made", 404, "DELETE", `/v1/keys/${writer}/activity/ka_madeup`);
+      await t.refused("clearing a line there is not, of a device connected earlier", 404, "DELETE", `/v1/keys/${device}/activity/ka_madeup`);
+      // Copying, while this core's switch is as it is: off, nothing can be copied and nothing is looked up.
+      const on = a.switches.key_copy;
+      await t.refused("copying a key there never was", on ? 404 : 409, "POST", `/v1/keys/${NEVER}/copy`);
+      await t.refused("copying a device connected earlier", 409, "POST", `/v1/keys/${device}/copy`);
+      await t.one("copying a key that was made", on ? 200 : 409, "POST", `/v1/keys/${writer}/copy`);
+      await t.one("copying a key that was made", on ? 200 : 409, "POST", `/v1/keys/${writer}/copy`, undefined, "en");
+      // Revoked twice: the second time is answered as the first, for a key that was made and for a device.
+      await t.one("a key that was made is revoked", 204, "DELETE", `/v1/keys/${writer}`);
+      await t.one("and revoked again", 204, "DELETE", `/v1/keys/${writer}`);
+      await t.one("a device connected earlier is revoked", 204, "DELETE", `/v1/keys/${device}`);
+      await t.one("and revoked again", 204, "DELETE", `/v1/keys/${device}`);
+      await t.one("a device connected earlier is revoked as a device", 204, "DELETE", `/v1/devices/${later}`);
+      await t.one("and revoked again as a key", 204, "DELETE", `/v1/keys/${later}`);
+      await t.refused("copying a revoked key", 409, "POST", `/v1/keys/${writer}/copy`);
+      await t.refused("copying a revoked device", 409, "POST", `/v1/keys/${device}/copy`);
+      await t.one("the record of a revoked key", 200, "GET", `/v1/keys/${writer}/activity`);
+      await t.one("the record of a revoked device", 200, "GET", `/v1/keys/${device}/activity`);
+      await t.one("clearing the record of a revoked device", 204, "DELETE", `/v1/keys/${device}/activity`);
+      await t.refused("clearing a line there is not, of a revoked device", 404, "DELETE", `/v1/keys/${device}/activity/ka_madeup`);
+      if (!on) return;
+      // The thirty-first copy of an hour. Every call above that found its key was counted, also the refused ones.
+      const before = t.rows.filter((r) => /^copying (a device|a key that was made|a revoked)/.test(r.what)).length;
+      for (let i = before + 1; i <= 30; i++) await t.one(`copy ${i} of the hour`, 200, "POST", `/v1/keys/${other}/copy`);
+      await t.refused("the thirty-first copy of the hour", 429, "POST", `/v1/keys/${other}/copy`);
+      await t.refused("past the hour's count, a key there never was", 404, "POST", `/v1/keys/${NEVER}/copy`);
+    });
+  });
 });
