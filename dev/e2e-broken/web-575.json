@@ -1,0 +1,133 @@
+{
+  "about": "The places of web#575 and web#579 where the app is broken on purpose, each expected red: seven sentences of the keys page put back to the straight quotes or the capital they had (W1 to W7), and \"Close\" on the card that does not know whether a key was revoked reading the list once more (C1). Each runs the cases that hold it. A place is told by its text.",
+  "samples": [
+    {
+      "id": "W1-revoked-said-straight-quotes",
+      "note": "keys.revoked_said 英文改回直引号",
+      "edits": [
+        {
+          "file": "src/i18n/en.ts",
+          "find": "  \"keys.revoked_said\": \"Revoked “{name}”\",",
+          "replace": "  \"keys.revoked_said\": \"Revoked \\\"{name}\\\"\","
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ],
+      "grep": "the card that asks before the record is cleared, and what is said once a key is revoked, word for word",
+      "expect": "red"
+    },
+    {
+      "id": "W2-clear-lead-straight-quotes",
+      "note": "keys.clear.lead 英文改回直引号",
+      "edits": [
+        {
+          "file": "src/i18n/en.ts",
+          "find": "  \"keys.clear.lead\": \"The activity for “{name}” will be cleared, including the titles of items an assistant deleted. The key itself keeps working.\",",
+          "replace": "  \"keys.clear.lead\": \"The activity for \\\"{name}\\\" will be cleared, including the titles of items an assistant deleted. The key itself keeps working.\","
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ],
+      "grep": "the card that asks before the record is cleared, and what is said once a key is revoked, word for word",
+      "expect": "red"
+    },
+    {
+      "id": "W3-log-copy-straight-quotes",
+      "note": "keys.log.copy 英文改回直引号",
+      "edits": [
+        {
+          "file": "src/i18n/en.ts",
+          "find": "  \"keys.log.copy\": \"Key copied on “{device}”\",",
+          "replace": "  \"keys.log.copy\": \"Key copied on \\\"{device}\\\"\","
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ],
+      "grep": "the card that asks before the record is cleared, and what is said once a key is revoked, word for word",
+      "expect": "red"
+    },
+    {
+      "id": "W4-made-said-straight-quotes",
+      "note": "keys.made_said 英文改回直引号",
+      "edits": [
+        {
+          "file": "src/i18n/en.ts",
+          "find": "  \"keys.made_said\": \"“{name}” is ready and selected. Next, give the note below to your assistant.\",",
+          "replace": "  \"keys.made_said\": \"\\\"{name}\\\" is ready and selected. Next, give the note below to your assistant.\","
+        }
+      ],
+      "specs": [
+        "e2e/web-434.spec.ts"
+      ],
+      "grep": "says first, word for word",
+      "expect": "red"
+    },
+    {
+      "id": "W5-rename-failed-said-straight-quote",
+      "note": "keys.rename.failed_said 英文改回直撇号（由 web#574 那条现有用例守住）",
+      "edits": [
+        {
+          "file": "src/i18n/en.ts",
+          "find": "  \"keys.rename.failed_said\": \"The name wasn’t saved and is unchanged. Press Save again.\",",
+          "replace": "  \"keys.rename.failed_said\": \"The name wasn't saved and is unchanged. Press Save again.\","
+        }
+      ],
+      "specs": [
+        "e2e/web-574-keys.spec.ts"
+      ],
+      "grep": "renaming a key was answered by a gateway's 404: the list is read at once; in English, not known is said in English",
+      "expect": "red"
+    },
+    {
+      "id": "W6-swap-lead-straight-quote",
+      "note": "keys.swap.lead 英文改回直撇号",
+      "edits": [
+        {
+          "file": "src/i18n/en.ts",
+          "find": "  \"keys.swap.lead\": \"We’ll create a new Save key that you can copy. The old one keeps working and your shortcut needs no change. Revoke the old one whenever you no longer need it.\",",
+          "replace": "  \"keys.swap.lead\": \"We'll create a new Save key that you can copy. The old one keeps working and your shortcut needs no change. Revoke the old one whenever you no longer need it.\","
+        }
+      ],
+      "specs": [
+        "e2e/web-434.spec.ts"
+      ],
+      "grep": "says first, word for word",
+      "expect": "red"
+    },
+    {
+      "id": "W7-log-attach-capital",
+      "note": "keys.log.attach 英文改回大写开头",
+      "edits": [
+        {
+          "file": "src/i18n/en.ts",
+          "find": "  \"keys.log.attach\": \"added an attachment to an item\",",
+          "replace": "  \"keys.log.attach\": \"Added an attachment to an item\","
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ],
+      "grep": "the card that asks before the record is cleared, and what is said once a key is revoked, word for word",
+      "expect": "red"
+    },
+    {
+      "id": "C1-close-reads-list",
+      "note": "「不确定撤掉了没有」那张卡的「先关掉」多读一次列表（web#579）",
+      "edits": [
+        {
+          "file": "src/components/KeysList.tsx",
+          "find": "data-testid=\"key-revoke-close\" onClick={() => onClose(busy)}>",
+          "replace": "data-testid=\"key-revoke-close\" onClick={() => (void api.keys().catch(() => {}), onClose(busy))}>"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ],
+      "grep": "\"Close\" c",
+      "expect": "red"
+    }
+  ]
+}

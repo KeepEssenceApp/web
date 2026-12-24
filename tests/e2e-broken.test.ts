@@ -503,3 +503,28 @@ describe("the workflow, as its ticket asks", () => {
     for (const script of scripts) expect(script).not.toContain("${{");
   });
 });
+
+describe("the list of web#575 and web#579, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-575.json"));
+
+  it("has its 8 places: seven sentences in English put back as they were, and \"Close\" reading the list; each expected red, each with a word of what is broken", () => {
+    expect(samples.map((s: { id: string }) => s.id.slice(0, 2))).toEqual(["W1", "W2", "W3", "W4", "W5", "W6", "W7", "C1"]);
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      expect(s.edits[0].file, s.id).toBe(s.id.startsWith("W") ? "src/i18n/en.ts" : "src/components/KeysList.tsx");
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+    }
+  });
+
+  it("fits the code that is here, and names cases that are in the file it runs", () => {
+    for (const s of samples) {
+      const { file, find, replace } = s.edits[0];
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+      expect(s.specs, s.id).toHaveLength(1);
+      // The words stand in a title in the file as it is written there (a quote in a title has a backslash before it).
+      expect(read(s.specs[0]).includes(s.grep!.replaceAll('"', '\\"')), s.id).toBe(true);
+    }
+  });
+});
