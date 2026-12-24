@@ -1,0 +1,95 @@
+{
+  "about": "The places of web#577 where the app is broken on purpose, each expected red: what the cards \"New key\" and \"Get a new one\" say of a key the core refused to make. Each runs the four cases written for it (two cards, two languages). A place is told by its text.",
+  "samples": [
+    {
+      "id": "F1-only-409-429-are-refusals",
+      "note": "只有 409、429 算拒绝（400、403 又说「再点一次」）",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401 ? errText(err) : null);",
+          "replace": "const refusal = (err: unknown) => (err instanceof ApiError && (err.status === 409 || err.status === 429) ? errText(err) : null);"
+        }
+      ],
+      "specs": [
+        "e2e/web-434.spec.ts"
+      ],
+      "grep": "the core refuses with a 400, a 403, a 409 or a 429"
+    },
+    {
+      "id": "F2-new-key-always-press-again",
+      "note": "新建被拒一律说「再点一次「建好」」",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "setFailed(refusal(err) ?? t(\"keys.new.failed\"));",
+          "replace": "setFailed(t(\"keys.new.failed\"));"
+        }
+      ],
+      "specs": [
+        "e2e/web-434.spec.ts"
+      ],
+      "grep": "the core refuses with a 400, a 403, a 409 or a 429"
+    },
+    {
+      "id": "F3-swap-always-press-again",
+      "note": "换一把新的被拒一律说「再点一次「换一把新的」」",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "setFailed(refusal(err) ?? t(\"keys.swap.failed\"));",
+          "replace": "setFailed(t(\"keys.swap.failed\"));"
+        }
+      ],
+      "specs": [
+        "e2e/web-434.spec.ts"
+      ],
+      "grep": "the core refuses with a 400, a 403, a 409 or a 429"
+    },
+    {
+      "id": "F4-5xx-said-as-refusal",
+      "note": "5xx 也当拒绝，说系统那句，不说「再点一次」",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401 ? errText(err) : null);",
+          "replace": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status !== 401 ? errText(err) : null);"
+        }
+      ],
+      "specs": [
+        "e2e/web-434.spec.ts"
+      ],
+      "grep": "the core refuses with a 400, a 403, a 409 or a 429"
+    },
+    {
+      "id": "F5-no-sentence-says-press-again",
+      "note": "拒绝没带句子时说「再点一次」，不说系统那句",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401 ? errText(err) : null);",
+          "replace": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401 && err.message.trim() ? errText(err) : null);"
+        }
+      ],
+      "specs": [
+        "e2e/web-434.spec.ts"
+      ],
+      "grep": "the core refuses with a 400, a 403, a 409 or a 429"
+    },
+    {
+      "id": "F6-core-sentence-not-shown",
+      "note": "拒绝带了 core 的句子也说系统那句",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401 ? errText(err) : null);",
+          "replace": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401 ? t(\"common.failed\") : null);"
+        }
+      ],
+      "specs": [
+        "e2e/web-434.spec.ts"
+      ],
+      "grep": "the core refuses with a 400, a 403, a 409 or a 429"
+    }
+  ]
+}

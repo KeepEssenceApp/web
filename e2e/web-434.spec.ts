@@ -856,6 +856,93 @@ for (const [status, code, sentence] of [
     await expect(pick(page).locator("option:checked")).toHaveText("只管收集的 2 · 存入");
   });
 
+// web#577. A key the core refuses to make for a reason pressing again does not change, in "New key" and in "Get a
+// new one" alike: any 4xx. The card says the core's own sentence where the answer has one, the interface's general
+// sentence where it has none, and never asks for the button to be pressed again. That sentence is left for a 5xx.
+// Answered here in the core's place, with sentences the core has.
+const REFUSED = {
+  zh: {
+    system: "出错了，请稍后再试。",
+    again: { new: "没建成，你填的都还在。再点一次「建好」。", swap: SWAP_FAILED },
+    said: [
+      [400, "bad_request", "名字里有不能用的字，可能是看不见的。把名字重新打一遍再试。"],
+      [403, "forbidden", "这个凭据的权限不允许这样做。"],
+      [409, "conflict", "钥匙已经到上限了，先撤掉不用的。"],
+      [429, "rate_limited", "请求太多，请稍后再试。"],
+    ],
+  },
+  en: {
+    system: "Something went wrong. Try again later.",
+    again: { new: "That didn’t go through. What you typed is still here. Press Create again.", swap: "That didn’t go through. The old key still works. Press “Get a new one” again." },
+    said: [
+      [400, "bad_request", "That name has a character that can’t be used. It may be invisible. Type the name again."],
+      [403, "forbidden", "This credential's permission does not allow this."],
+      [409, "conflict", "The account has as many keys as it may have. Revoke one that is not used first."],
+      [429, "rate_limited", "Too many requests. Try again later."],
+    ],
+  },
+} as const;
+for (const lang of ["zh", "en"] as const)
+  for (const card of ["new", "swap"] as const)
+    test(`${card === "new" ? "a new key" : '"Get a new one"'} the core refuses with a 400, a 403, a 409 or a 429, in ${lang === "zh" ? "Chinese" : "English"}: the card says the core's sentence, or the system's when the answer has none, and "press again" only for a 5xx`, async ({ page, request }) => {
+      if (lang === "en") await reset(request, { account_lang: "en" });
+      const ids = await keys(request);
+      await open(page, lang);
+      const words = REFUSED[lang];
+      // What the core answers next, and how many requests to make a key were sent; the list of keys is not read for any of these.
+      let answer: { status: number; body: string; type?: string } | null = null;
+      const seen = { sent: 0, read: 0 };
+      await page.route(/\/v1\/keys$/, (route) => {
+        if (route.request().method() === "GET") seen.read++;
+        if (route.request().method() !== "POST" || !answer) return route.fallback();
+        seen.sent++;
+        return route.fulfill({ status: answer.status, contentType: answer.type ?? "application/json", body: answer.body });
+      });
+      const failed = page.getByTestId(card === "new" ? "key-new-failed" : "key-swap-failed");
+      const dialog = page.getByTestId(card === "new" ? "key-new" : "key-swap");
+      const press = page.getByTestId(card === "new" ? "key-new-create" : "key-swap-do");
+      if (card === "new") {
+        await page.getByTestId("key-new-open").click();
+        await sheet(page).locator('.key-kind[data-kind="writer"]').click();
+        await page.getByTestId("key-new-name").fill("只管收集的 2");
+      } else {
+        await pick(page).selectOption(ids[1]);
+        await page.getByTestId("key-swap-open").click();
+      }
+      let presses = 0;
+      const refusedWith = async (status: number, body: string, says: string, type?: string) => {
+        answer = { status, body, type };
+        await press.click();
+        await expect(dialog, `${status} ${body}`).toHaveAttribute("data-shaken", String(++presses));
+        await expect(failed, `${status} ${body}`).toHaveText(says);
+        await expect(press).toBeEnabled();
+      };
+      // With the core's sentence: that sentence, as it came.
+      for (const [status, code, sentence] of words.said) await refusedWith(status, JSON.stringify({ error: { code, message: sentence } }), sentence);
+      // Without one (the code alone, a sentence that is only the code again, an empty one): the system's sentence.
+      for (const [status, code] of words.said) await refusedWith(status, JSON.stringify({ error: { code } }), words.system);
+      await refusedWith(400, JSON.stringify({ error: { code: "bad_request", message: "bad_request" } }), words.system);
+      await refusedWith(409, JSON.stringify({ error: { code: "conflict", message: "  " } }), words.system);
+      // A 4xx that is not the core's (a page of something in between) has no sentence either.
+      await refusedWith(403, "<html><body><h1>403 Forbidden</h1></body></html>", words.system, "text/html");
+      await refusedWith(429, "<html><body><h1>429 Too Many Requests</h1></body></html>", words.system, "text/html");
+      // Said in the card, in red after a "!", and by no notice; what was typed is still there.
+      await saidAsWrong(page, card === "new" ? "key-new-failed" : "key-swap-failed");
+      await expect(said(page)).toHaveCount(0);
+      if (card === "new") await expect(page.getByTestId("key-new-name")).toHaveValue("只管收集的 2");
+      // A 5xx, the core's own or not: pressing again may work, and that is what the card asks for.
+      await refusedWith(500, JSON.stringify({ error: { code: "server_error", message: lang === "zh" ? "核心出了问题。" : "Something went wrong in the core." } }), words.again[card]);
+      await refusedWith(504, "<html><body><h1>504 Gateway Timeout</h1></body></html>", words.again[card], "text/html");
+      expect(seen.sent).toBe(presses);
+      expect(seen.read).toBe(0);
+      expect((await state(request)).keys).toBe(3);
+      // The core answers: the key is made.
+      answer = null;
+      await press.click();
+      await expect(dialog).toHaveCount(0);
+      expect((await state(request)).keys).toBe(4);
+    });
+
 test("the fake core holds the name of an analyzer key's assistant as the core does: none, 41 characters and 61 are refused with 400 and the key keeps its name; 40 are taken", async ({ page, request }) => {
   await keys(request);
   await open(page);

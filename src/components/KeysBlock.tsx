@@ -80,10 +80,13 @@ export function lastUseSaid(k: Key): string {
 const nameForNew = (name: string) => [...name.trim()].slice(0, KEY_NAME_MAX).join("");
 
 /**
- * What the core said when it refused for a reason of its own that pressing again does not change (as many keys as
- * there can be, too many made today); null for anything else, which is said in the design's own sentence.
+ * What is said of a key that was refused for a reason pressing again does not change (web#577): any 4xx. The core's
+ * own sentence where it gave one a reader can use (as many keys as there can be, too many made today, a name it does
+ * not take, a device that may not), the interface's general sentence where it gave none. Null for anything else (a
+ * 5xx), which is said in the design's own sentence, the one that asks for the button to be pressed again. A 401 is
+ * not said here: the device is signed out by it.
  */
-const refusal = (err: unknown) => (err instanceof ApiError && (err.status === 409 || err.status === 429) ? errText(err) : null);
+const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401 ? errText(err) : null);
 
 /**
  * What came of making a key: the key, and for a deployment that keeps no copy, whether its text reached the clipboard.

@@ -434,6 +434,31 @@ describe("the list of web#583, as it is in the repository", () => {
   });
 });
 
+describe("the list of web#577, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-577.json"));
+
+  it("has its 6 places, each one change in the keys block, each expected red, each with a word of what is broken", () => {
+    expect(samples).toHaveLength(6);
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      expect(s.edits[0].file, s.id).toBe("src/components/KeysBlock.tsx");
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+    }
+  });
+
+  it("fits the code that is here, and runs the four cases written for it: two cards, two languages", () => {
+    for (const s of samples) {
+      const { file, find, replace } = s.edits[0];
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+      expect(s.specs, s.id).toEqual(["e2e/web-434.spec.ts"]);
+      // The titles of those four are made in two loops: the words they share stand in the file once.
+      expect(read("e2e/web-434.spec.ts").split(s.grep), s.id).toHaveLength(2);
+    }
+  });
+});
+
 describe("the workflow, as its ticket asks", () => {
   const text = read(".github/workflows/e2e-broken.yml");
   /** A job's own lines: from its name to the next job's. */
