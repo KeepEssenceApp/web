@@ -623,3 +623,34 @@ describe("the list of web#597, as it is in the repository", () => {
     for (const s of samples) for (const g of greps) if (g !== s.grep) expect(read(s.specs[0]).split("\n").find((line: string) => line.includes(s.grep!)), s.id).not.toContain(g);
   });
 });
+
+describe("the list of web#586, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-586.json"));
+
+  it("has its 11 places: the four a review added (V) and seven of the change itself (W); each one change, each expected red, each with a note that names where it is spoken of", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["V1", "V2", "V3", "V4", "W1", "W2", "W3", "W4", "W5", "W6", "W7"]);
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).toMatch(/^见 internal-qa#228 c\d+( B4)?$/);
+      expect(["src/session.ts", "src/App.tsx"], s.id).toContain(s.edits[0].file);
+    }
+  });
+
+  it("fits the code that is here: every text to change is in its file exactly once, and the change is one", () => {
+    for (const s of samples) {
+      const { file, find, replace } = s.edits[0];
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+    }
+  });
+
+  it("runs the cases written for the change, and those of web#574's page where what is said after a reload is broken", () => {
+    for (const s of samples) expect(s.specs, s.id).toEqual(s.id === "W7" ? ["e2e/web-574-page.spec.ts", "e2e/web-586-page.spec.ts"] : ["e2e/web-586-page.spec.ts"]);
+  });
+
+  it("is run in WebKit too: the file is one of those the project of WebKit takes, and the job of WebKit names it", () => {
+    expect(read("playwright.config.ts")).toContain("testMatch: [WEBKIT_ONLY, WEBKIT_TOO]");
+    expect(read(".github/workflows/ci.yml")).toContain("npx playwright test e2e/web-574-page.spec.ts e2e/web-586-page.spec.ts --project=webkit-phone");
+  });
+});

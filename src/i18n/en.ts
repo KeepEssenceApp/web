@@ -35,6 +35,8 @@ export const en: Record<keyof typeof zh, string> = {
   "common.just_now": "just now",
   "common.busy": "Working…",
 
+  "session.switched": "You switched accounts somewhere else, so this page now shows the current account.",
+  "session.switched_step": "You switched accounts somewhere else, so this page now shows the current account. Your last step wasn’t done.",
   "signin.tagline": "Save anything. Your assistants read it for you and turn each day into one daily digest.",
   "signin.email": "Email",
   "signin.send": "Send a code",

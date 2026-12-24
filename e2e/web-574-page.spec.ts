@@ -3,6 +3,9 @@ import { expect, test, type APIRequestContext, type Browser, type BrowserContext
 import { credentialOf, EMAIL, FAKE, loginCode, reset, signIn, state } from "./helpers";
 
 test.skip(!FAKE, "needs the fake's keys");
+// The cases answer some requests in the core's place. In WebKit a request that the app's service worker stands
+// before cannot be answered so (web#586): these pages are opened without it, in every browser alike.
+test.use({ serviceWorkers: "block" });
 
 const HOUR = 3600e3;
 async function keys(request: APIRequestContext) {
@@ -30,11 +33,12 @@ async function asAnother(context: BrowserContext, credential: string) {
   const asked: string[] = [];
   await context.route(/\/v1\/keys(\/.*)?(\?.*)?$/, async (route) => {
     const r = route.request(), path = new URL(r.url()).pathname;
-    if (r.headers().authorization !== `Bearer ${credential}`) return route.fallback();
+    // WebKit does not always say the header at once: then it is asked for.
+    if ((r.headers().authorization ?? (await r.allHeaders()).authorization) !== `Bearer ${credential}`) return route.fallback();
     asked.push(`${r.method()} ${path}`);
     if (r.method() === "GET" && path === "/v1/keys") {
       const answer = await route.fetch();
-      return route.fulfill({ response: answer, json: { ...(await answer.json()), keys: [] } });
+      return route.fulfill({ status: answer.status(), contentType: "application/json", body: JSON.stringify({ ...(await answer.json()), keys: [] }) });
     }
     if (r.method() === "GET") return route.fallback();
     return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: { code: "not_found", message: "没有这个东西。" } }) });

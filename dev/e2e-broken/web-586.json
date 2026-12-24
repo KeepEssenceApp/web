@@ -1,0 +1,160 @@
+{
+  "about": "The places of web#586 where the app is broken on purpose, each expected red. What each is about is said in internal-qa#228, at the comment its note names: V1 to V4 are the four a review added there, W1 to W7 are of this change. A place is told by its text.",
+  "samples": [
+    {
+      "id": "V1",
+      "note": "见 internal-qa#228 c8021562419 B4",
+      "edits": [
+        {
+          "file": "src/session.ts",
+          "find": "(ev.key === KEY || ev.key === null)",
+          "replace": "(ev.key === KEY)"
+        }
+      ],
+      "specs": [
+        "e2e/web-586-page.spec.ts"
+      ]
+    },
+    {
+      "id": "V2",
+      "note": "见 internal-qa#228 c8021562419 B4",
+      "edits": [
+        {
+          "file": "src/session.ts",
+          "find": "  own = read();\n  mine = null;\n",
+          "replace": "  mine = null;\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-586-page.spec.ts"
+      ]
+    },
+    {
+      "id": "V3",
+      "note": "见 internal-qa#228 c8021562419 B4",
+      "edits": [
+        {
+          "file": "src/session.ts",
+          "find": "  leaving = true;\n  leave(step);\n",
+          "replace": "  leave(step);\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-586-page.spec.ts"
+      ]
+    },
+    {
+      "id": "V4",
+      "note": "见 internal-qa#228 c8021562419 B4",
+      "edits": [
+        {
+          "file": "src/session.ts",
+          "find": "  if (leaving) {\n    if (step) leave(true);\n    return false;\n  }\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-586-page.spec.ts"
+      ]
+    },
+    {
+      "id": "W1",
+      "note": "见 internal-qa#228 c8022760320",
+      "edits": [
+        {
+          "file": "src/session.ts",
+          "find": "if (now !== null && mine !== null && whose(now) === mine) {",
+          "replace": "if (now === own) {"
+        }
+      ],
+      "specs": [
+        "e2e/web-586-page.spec.ts"
+      ]
+    },
+    {
+      "id": "W2",
+      "note": "见 internal-qa#228 c8022760320",
+      "edits": [
+        {
+          "file": "src/session.ts",
+          "find": "if (now !== null && mine !== null && whose(now) === mine) {",
+          "replace": "if (now !== null && mine !== null && whose(now) !== null) {"
+        }
+      ],
+      "specs": [
+        "e2e/web-586-page.spec.ts"
+      ]
+    },
+    {
+      "id": "W3",
+      "note": "见 internal-qa#228 c8022760320",
+      "edits": [
+        {
+          "file": "src/session.ts",
+          "find": "  if (mine !== null && mine !== user) return (loadAgain(false), own && noteWhose(own, user), false);\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-586-page.spec.ts"
+      ]
+    },
+    {
+      "id": "W4",
+      "note": "见 internal-qa#228 c8022840314",
+      "edits": [
+        {
+          "file": "src/App.tsx",
+          "find": "    if (left) notice({ text: t(left === \"step\" ? \"session.switched_step\" : \"session.switched\"), whole: true });\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-586-page.spec.ts"
+      ]
+    },
+    {
+      "id": "W5",
+      "note": "见 internal-qa#228 c8022840314",
+      "edits": [
+        {
+          "file": "src/session.ts",
+          "find": "return left.step ? \"step\" : \"heard\";",
+          "replace": "return \"step\";"
+        }
+      ],
+      "specs": [
+        "e2e/web-586-page.spec.ts"
+      ]
+    },
+    {
+      "id": "W6",
+      "note": "见 internal-qa#228 c8022840314",
+      "edits": [
+        {
+          "file": "src/session.ts",
+          "find": "return left.step ? \"step\" : \"heard\";",
+          "replace": "return \"heard\";"
+        }
+      ],
+      "specs": [
+        "e2e/web-586-page.spec.ts"
+      ]
+    },
+    {
+      "id": "W7",
+      "note": "见 internal-qa#228 c8022840314",
+      "edits": [
+        {
+          "file": "src/session.ts",
+          "find": "if (!left || !user || left.from === user) return null;",
+          "replace": "if (!left || !user) return null;"
+        }
+      ],
+      "specs": [
+        "e2e/web-574-page.spec.ts",
+        "e2e/web-586-page.spec.ts"
+      ]
+    }
+  ]
+}
