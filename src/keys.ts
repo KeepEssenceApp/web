@@ -52,6 +52,15 @@ export const nameTaken = (keys: readonly Key[], name: string) => {
   return n !== "" && workingKeys(keys).some((k) => k.name.trim() === n);
 };
 
+/**
+ * A name the core refuses for a character in it (core v1.37.3, its `NOT_IN_A_NAME`), by the core's own rule: with the
+ * blanks at its two ends taken off, it has a control character in it (Unicode Cc: a tab, a newline, NUL, U+0085, ...)
+ * or a surrogate that is not half of a pair. A one-line field keeps a pasted tab, so such a name can be typed (web#572);
+ * it is not sent, and the core's sentence for it is said at once. Nothing else is held back here: what the core does
+ * not refuse yet is the core's to refuse.
+ */
+export const nameUnusable = (name: string) => /[\p{Cc}\p{Cs}]/u.test(name.trim());
+
 /** The longest name a device connected earlier may have, as a device always could (`renameKey`). */
 export const DEVICE_NAME_MAX = 60;
 export const nameMaxOf = (k: Pick<Key, "source">) => (k.source === "key" ? KEY_NAME_MAX : DEVICE_NAME_MAX);

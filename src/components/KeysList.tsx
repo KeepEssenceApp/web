@@ -10,8 +10,8 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError } from "../api";
 import { lang, t } from "../i18n";
-import { daysBack, drawnLines, listedKeys, nameMaxOf, revokeAskOf, standingOf, stillListed } from "../keys";
-import { errText, sayError } from "../lib";
+import { daysBack, drawnLines, listedKeys, nameMaxOf, nameUnusable, revokeAskOf, standingOf, stillListed } from "../keys";
+import { errText, refusedIn, sayError, unsayError } from "../lib";
 import { meta, session } from "../session";
 import type { Key, KeyLine, KeyList, KeySwitches } from "../types";
 import { KeyPicture, kindWord, lastUseSaid, whenSaid } from "./KeysBlock";
@@ -358,9 +358,14 @@ function Rename({ k, onSaved, onClose, wrong }: { k: Key; onSaved: (k: Key) => v
     const to = name.trim();
     if (busy || !to) return;
     if (to === k.name) return onClose();
+    // A name the core would refuse for a character in it is not sent: the same sentence, at once (web#572).
+    if (nameUnusable(to)) return wrong(t("keys.rename.unusable_said"));
     setBusy(true);
-    api.renameKey(k.id, to).then(onSaved, () => {
+    api.renameKey(k.id, to).then(onSaved, (err) => {
       setBusy(false);
+      // The core refused the name in words of its own: those are said. Anything else is the page's sentence.
+      const refused = refusedIn(err);
+      if (refused) return wrong(refused);
       wrong(t("keys.rename.failed_said"));
     });
   };
@@ -373,7 +378,13 @@ function Rename({ k, onSaved, onClose, wrong }: { k: Key; onSaved: (k: Key) => v
         save();
       }}
     >
-      <input type="text" value={name} maxLength={nameMaxOf(k)} aria-label={t("keys.rename")} autocomplete="off" ref={field} onInput={(ev) => setName(ev.currentTarget.value)} />
+      <input type="text" value={name} maxLength={nameMaxOf(k)} aria-label={t("keys.rename")} autocomplete="off" ref={field}
+        onInput={(ev) => {
+          setName(ev.currentTarget.value);
+          // The name is being corrected: what was said of the one that was not saved goes, as on a device's row (web#572).
+          unsayError();
+        }}
+      />
       <button class="btn small" type="submit" disabled={busy || !name.trim()} aria-busy={busy} data-testid="key-rename-save">
         {t("keys.rename.save")}
       </button>

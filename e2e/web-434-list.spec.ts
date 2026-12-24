@@ -921,3 +921,127 @@ test("the core's own 404 is taken at its word, as before: the key is said to be 
   // The page reads its list once after a key is revoked, as it always did; the card did not wait for it.
   await expect.poll(() => reads.n).toBe(1);
 });
+
+// web#572. The same for a key's name as for a device row's: a name with a control character in it (a one-line field
+// keeps a pasted tab) is held back by the core's rule and the core's sentence is said at once; a name the core refuses
+// in words of its own is said in those words; and what was said goes when the name is typed again.
+const UNUSABLE = "名字里有不能用的字，可能是看不见的。把名字重新打一遍再试。";
+const NOT_SAVED = "名字没存上，还是原来那个。再点一次「存好」。";
+/** The fifth key's name field, with `to` put in as one input, as a paste does. */
+async function renameTo(page: Page, id: string, to: string) {
+  await head(page, id).click();
+  await row(page, id).getByTestId("key-rename-open").click();
+  const field = row(page, id).locator(".key-rename input");
+  await field.fill("");
+  await page.keyboard.insertText(to);
+  return field;
+}
+/** The requests to rename a key the page sent from here on. */
+function renames(page: Page) {
+  const all: string[] = [];
+  page.on("request", (r) => void (r.method() === "PATCH" && /\/v1\/keys\/[^/]+$/.test(new URL(r.url()).pathname) && all.push(r.postData() ?? "")));
+  return all;
+}
+/** The core's answer to a request to rename a key, put in its place: the core is not asked. */
+const renameAnswer = (page: Page, status: number, body: string, type = "application/json") =>
+  page.route(/\/v1\/keys\/[^/]+$/, (route) => (route.request().method() === "PATCH" ? route.fulfill({ status, contentType: type, body }) : route.fallback()));
+
+test("a key's name with a tab in it is not sent: the sentence is said at once, the field keeps what was put in and the key its name; typed again, the sentence goes and the name is saved", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  const all = renames(page);
+  const field = await renameTo(page, ids[4], "书房\t电脑");
+  await expect(field).toHaveValue("书房\t电脑");
+  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  await expect(saidSentence(page)).toHaveText(UNUSABLE);
+  await expect(said(page)).toHaveClass(/\bbad\b/);
+  await expect(field).toHaveValue("书房\t电脑");
+  await expect(row(page, ids[4]).getByTestId("key-rename-save")).toBeEnabled();
+  await expect(row(page, ids[4]).locator(".key-row-name > b")).toHaveText("书房电脑上的助手");
+  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  await expect(saidSentence(page)).toHaveText(UNUSABLE);
+  expect(all).toEqual([]);
+  await field.fill("书房电脑");
+  await expect(said(page)).toHaveCount(0);
+  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  await expect(row(page, ids[4]).locator(".key-row-name > b")).toHaveText("书房电脑");
+  expect(all).toEqual([JSON.stringify({ name: "书房电脑" })]);
+});
+
+test("in English: a key's name with a tab in it", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page, "en");
+  const all = renames(page);
+  await renameTo(page, ids[4], "study\tlaptop");
+  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  await expect(saidSentence(page)).toHaveText("That name has a character that can’t be used. It may be invisible. Type the name again.");
+  expect(all).toEqual([]);
+});
+
+test("a key's name with a tab at an end: the tab is taken off with the blanks, as the core does, and the name is sent", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  const all = renames(page);
+  await renameTo(page, ids[4], "\t书房电脑 \t");
+  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  await expect(row(page, ids[4]).locator(".key-row-name > b")).toHaveText("书房电脑");
+  expect(all).toEqual([JSON.stringify({ name: "书房电脑" })]);
+  await expect(said(page)).toHaveCount(0);
+});
+
+test("the core refuses a key's name the page let through, in a sentence of its own: that sentence is said, not the page's", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await renameAnswer(page, 400, JSON.stringify({ error: { code: "bad_request", message: UNUSABLE } }));
+  const field = await renameTo(page, ids[4], "书房电脑");
+  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  await expect(saidSentence(page)).toHaveText(UNUSABLE);
+  await expect(said(page)).toHaveClass(/\bbad\b/);
+  await expect(field).toHaveValue("书房电脑");
+  await expect(row(page, ids[4]).locator(".key-row-name > b")).toHaveText("书房电脑上的助手");
+  await page.unroute(/\/v1\/keys\/[^/]+$/);
+  await renameAnswer(page, 409, JSON.stringify({ error: { code: "conflict", message: "这个名字现在用不了，换一个再试。" } }));
+  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  await expect(saidSentence(page)).toHaveText("这个名字现在用不了，换一个再试。");
+});
+
+test("a key's name refused with no sentence to show (a gateway's page, the core's code alone) or by a 5xx is said in the page's own sentence, as before", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await renameAnswer(page, 400, "<h1>Bad Request</h1>", "text/html");
+  await renameTo(page, ids[4], "书房电脑");
+  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  await expect(saidSentence(page)).toHaveText(NOT_SAVED);
+  for (const [status, body] of [[400, { error: { code: "bad_request", message: "bad_request" } }], [503, { error: { code: "server_error", message: "服务器出了点问题。" } }]] as const) {
+    await row(page, ids[4]).locator(".key-rename input").fill(`书房电脑 ${status}`);
+    await expect(said(page)).toHaveCount(0);
+    await page.unroute(/\/v1\/keys\/[^/]+$/);
+    await renameAnswer(page, status, JSON.stringify(body));
+    await row(page, ids[4]).getByTestId("key-rename-save").click();
+    await expect(saidSentence(page)).toHaveText(NOT_SAVED);
+  }
+});
+
+test("what was said of a key's name that was not saved goes when the name is typed again, and is not there after the name is saved", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  const field = await renameTo(page, ids[4], "书房电脑");
+  await failNext(request, "PATCH", "/v1/keys/[^/]+$");
+  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  await expect(saidSentence(page)).toHaveText(NOT_SAVED);
+  await field.fill("书房的电脑");
+  await expect(said(page)).toHaveCount(0);
+  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  await expect(row(page, ids[4]).locator(".key-row-name > b")).toHaveText("书房的电脑");
+  await expect(said(page).and(page.locator(".bad"))).toHaveCount(0);
+  await expect(page.getByText(NOT_SAVED)).toHaveCount(0);
+});
+
+test("a key's name that got no answer at all (the connection is cut) is said in the page's own sentence, as before", async ({ page, request }) => {
+  const ids = await keys(request);
+  await open(page);
+  await page.route(/\/v1\/keys\/[^/]+$/, (route) => (route.request().method() === "PATCH" ? route.abort() : route.fallback()));
+  await renameTo(page, ids[4], "书房电脑");
+  await row(page, ids[4]).getByTestId("key-rename-save").click();
+  await expect(saidSentence(page)).toHaveText(NOT_SAVED);
+});

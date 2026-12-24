@@ -328,6 +328,18 @@ export function errText(err: unknown): string {
 }
 
 /**
+ * The core's own sentence for what it refused, when it gave one a reader can use; null when there is none: no answer,
+ * an answer that is not the core's (a gateway's page), a 5xx, or the core's with only its code in it (`errText` gives
+ * the interface's general sentence for those). A name the core refuses is said in these words (web#572): they say
+ * what to change, where the interface's own sentence asks for Save to be pressed again, which would be refused again.
+ */
+export function refusedIn(err: unknown): string | null {
+  if (!(err instanceof ApiError) || !err.stated) return null;
+  const said = errText(err);
+  return said === t("common.failed") ? null : said;
+}
+
+/**
  * For a control that waits on the core: `busy` names what is waiting from the press until the
  * answer, so the control can show it at once. A refusal is said in one sentence.
  */
