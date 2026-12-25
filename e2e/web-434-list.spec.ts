@@ -1142,3 +1142,75 @@ for (const lang of ["zh", "en"] as const) {
     expect((await state(request)).key_lines).toBe(before);
   });
 }
+
+// web#631: who came with a key is given by the core as the caller said it of itself. A browser says a whole line
+// ("Mozilla/5.0 (X11; Linux x86_64) …"): it is shown as a sign-in names its device ("Chrome · Linux"), the same in the
+// line "Last used: …", in the record and in the question before the key is revoked. What is not a browser is shown as
+// it is, cut to 40 characters when it is longer. Every text here is made up.
+const UA = {
+  chrome: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  edge: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
+  firefox: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0",
+  safari: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+  long: "some-agent-nobody-here-has-heard-of/1.0 (+https://example.com/agent; made up)",
+};
+const LONG_CUT = "some-agent-nobody-here-has-heard-of/1.0…";
+const BROWSERS = [
+  { action: "save", client: UA.chrome, ago_ms: 2 * MIN, title: "长期主义的三个误会" },
+  { action: "save", client: UA.edge, ago_ms: 5 * MIN, title: "把笔记写给一年后的自己" },
+  { action: "save", client: UA.firefox, ago_ms: 9 * MIN, title: "为什么慢就是快" },
+  { action: "save", client: UA.safari, ago_ms: 14 * MIN, title: "一个人的周末书单" },
+  { action: "save", client: "node", ago_ms: 20 * MIN, title: "周末要读的三篇" },
+  { action: "save", client: UA.long, ago_ms: 26 * MIN, title: "还没想好标题的那篇" },
+];
+/** The extension's key, used last by a browser: the one the block has selected, and the one row of the list. */
+const browserKey = (by: string) => [{ name: "Chrome 里的扩展", kind: "writer", used_ms: 2 * MIN, by, action: "save", made_ms: 8 * DAY, activity: BROWSERS }];
+const CAME = {
+  zh: {
+    last: "上次：Chrome · Linux · 存入 · 2 分钟前",
+    lastCut: `上次：${LONG_CUT} · 存入 · 2 分钟前`,
+    lines: ["Chrome · Linux 存入了一条长期主义的三个误会", "Edge · Windows 存入了一条把笔记写给一年后的自己", "Firefox · Mac 存入了一条为什么慢就是快", "Safari · iPhone 存入了一条一个人的周末书单", "node 存入了一条周末要读的三篇", `${LONG_CUT} 存入了一条还没想好标题的那篇`],
+    ask: "撤掉之后，用这把钥匙的助手马上就连不上了。上次是 Edge · Windows 在用（2 分钟前）。",
+  },
+  en: {
+    last: "Last used: Chrome · Linux · Saved · 2 min ago",
+    lastCut: `Last used: ${LONG_CUT} · Saved · 2 min ago`,
+    lines: ["Chrome · Linux saved an item长期主义的三个误会", "Edge · Windows saved an item把笔记写给一年后的自己", "Firefox · Mac saved an item为什么慢就是快", "Safari · iPhone saved an item一个人的周末书单", "node saved an item周末要读的三篇", `${LONG_CUT} saved an item还没想好标题的那篇`],
+    ask: "Any assistant using this key will stop working right away. Last used by Edge · Windows (2 min ago).",
+  },
+};
+for (const lang of ["zh", "en"] as const) {
+  test(`a browser that came with a key last is named as a sign-in names its device, in ${lang}: under the selected key and in the key's row, not the browser's whole line; what is no browser and too long is cut to 40 characters`, async ({ page, request }) => {
+    if (lang === "en") await reset(request, { account_lang: "en" });
+    let ids = await keys(request, {}, browserKey(UA.chrome));
+    await open(page, lang);
+    await expect(page.getByTestId("key-last")).toHaveText(CAME[lang].last);
+    await expect(row(page, ids[0]).locator(".key-row-last")).toHaveText(CAME[lang].last);
+    await expect(page.getByTestId("keys-block")).not.toContainText("Mozilla");
+    await expect(list(page)).not.toContainText("Mozilla");
+    ids = await keys(request, {}, browserKey(UA.long));
+    await page.reload();
+    await expect(page.getByTestId("keys-block")).not.toHaveAttribute("data-state", "reading");
+    await expect(page.getByTestId("key-last")).toHaveText(CAME[lang].lastCut);
+    await expect(row(page, ids[0]).locator(".key-row-last")).toHaveText(CAME[lang].lastCut);
+  });
+
+  test(`the browsers in a key's record are named as a sign-in names its device, in ${lang}: Chrome, Edge, Firefox and Safari each by its name and its system, node as it is, a long name nobody knows cut to 40 characters`, async ({ page, request }) => {
+    if (lang === "en") await reset(request, { account_lang: "en" });
+    const ids = await keys(request, {}, browserKey(UA.chrome));
+    await open(page, lang);
+    await head(page, ids[0]).click();
+    await expect(lines(page, ids[0]).locator(".key-line-what")).toHaveText(CAME[lang].lines);
+    await expect(lines(page, ids[0]).locator(".key-line-what > b")).toHaveText(["Chrome · Linux", "Edge · Windows", "Firefox · Mac", "Safari · iPhone", "node", LONG_CUT]);
+    await expect(row(page, ids[0])).not.toContainText("Mozilla");
+  });
+
+  test(`the question before a key is revoked names the browser that came last as a sign-in names its device, in ${lang}: not the browser's whole line`, async ({ page, request }) => {
+    if (lang === "en") await reset(request, { account_lang: "en" });
+    const ids = await keys(request, {}, browserKey(UA.edge));
+    await open(page, lang);
+    await head(page, ids[0]).click();
+    await row(page, ids[0]).getByTestId("key-revoke-open").click();
+    await expect(page.getByTestId("key-revoke-lead")).toHaveText(CAME[lang].ask);
+  });
+}
