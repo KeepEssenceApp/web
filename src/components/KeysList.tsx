@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError, CHANGE_WITHIN_MS, coreRefused, isKeyLine, outcomeUnknown } from "../api";
 import { lang, t } from "../i18n";
-import { daysBack, drawnLines, listedKeys, nameMaxOf, nameUnusable, revokeAskOf, standingOf, stillListed } from "../keys";
+import { daysBack, drawnLines, lineWhoOf, listedKeys, nameMaxOf, nameUnusable, revokeAskOf, standingOf, stillListed } from "../keys";
 import { errText, notice, refusedIn, unsayError } from "../lib";
 import { meta, session } from "../session";
 import type { Key, KeyLine, KeyList, KeySwitches } from "../types";
@@ -85,7 +85,7 @@ const after = (who: string | undefined, words: string) => (who ? words : words.c
 
 /** What a line says was done. A merged line has how often and when last; a line of its own names its item under it. */
 function LineWords({ line }: { line: KeyLine }) {
-  const who = line.client?.trim();
+  const who = lineWhoOf(line) ?? undefined;
   if (line.type === "daily")
     return (
       <span class="key-line-what">

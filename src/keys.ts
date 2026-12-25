@@ -1,5 +1,6 @@
 // Fixed keys on "Settings › Devices" (web#434): what the page works out from what the core lists. Nothing here touches
 // the page or the clipboard.
+import { callerSaid } from "./browser-name";
 import { KEY_NOTES, NOTE_ADDRESS, type NoteKind } from "./i18n/key-note";
 import type { Key, KeyKind, KeySwitches, Lang } from "./types";
 
@@ -38,12 +39,12 @@ export type LastDid = (typeof LAST_DID)[number];
 
 /**
  * The line under a key: who came last, what they did and when. Null for a key that was never used. Who and what are
- * each left out when the core has none, or none this page has words for.
+ * each left out when the core has none, or none this page has words for. Who came is as `callerSaid` shows it (web#631).
  */
 export function lastUseOf(k: Pick<Key, "last_used_at" | "last_used_by" | "last_action">): { by: string | null; did: LastDid | null; at: string } | null {
   if (!k.last_used_at) return null;
   const did = (LAST_DID as readonly string[]).includes(k.last_action ?? "") ? (k.last_action as LastDid) : null;
-  return { by: k.last_used_by?.trim() || null, did, at: k.last_used_at };
+  return { by: callerSaid(k.last_used_by), did, at: k.last_used_at };
 }
 
 /** Whether a key that works already has this name (compared as the core keeps names: trimmed). Told, never refused. */
@@ -88,12 +89,17 @@ export const listedKeys = (keys: readonly Key[]) => [...keys.filter((k) => !k.re
 /** What is asked before a key is revoked: who used it last and when, that it was used, or that it never was. */
 export function revokeAskOf(k: Pick<Key, "last_used_at" | "last_used_by">): { is: "never" } | { is: "used" } | { is: "used_by"; who: string; at: string } {
   if (!k.last_used_at) return { is: "never" };
-  const who = k.last_used_by?.trim();
+  const who = callerSaid(k.last_used_by);
   return who ? { is: "used_by", who, at: k.last_used_at } : { is: "used" };
 }
 
 /** The actions a line of the record has words for. One with another action (added later) is not drawn. */
 export const LINE_DID = ["read", "analyze", "save", "mark", "edit", "clear_thread", "attach", "delete", "copy"] as const;
+/**
+ * Who a line of the record says came, as `callerSaid` shows it: the same writing as the line "Last used: …" (web#631).
+ * A copy is not a caller's: its line names the user's own device, by the name the user gave it, whole.
+ */
+export const lineWhoOf = (line: { action: string; client: string | null }) => (line.action === "copy" ? line.client?.trim() || null : callerSaid(line.client));
 export const drawnLines = <L extends { action: string }>(lines: readonly L[]) => lines.filter((l) => (LINE_DID as readonly string[]).includes(l.action));
 
 /** How many days back a day of the record is from today (both `YYYY-MM-DD`, the account's days). */

@@ -1,16 +1,10 @@
 import { useEffect, useState } from "preact/hooks";
 import { api } from "../api";
+import { deviceNameOf } from "../browser-name";
 import { t } from "../i18n";
 import { errText } from "../lib";
 import { accountDeleted, keepSession } from "../session";
 import { useStore } from "../store";
-
-function deviceName(): string {
-  const ua = navigator.userAgent;
-  const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Web";
-  const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "";
-  return os ? `${browser} · ${os}` : browser;
-}
 
 /** Email, then a 6-digit code. The front of the brand is dark.
     The two steps carry different keys so each gets its own form and field: without them the
@@ -55,7 +49,7 @@ export function SignIn({ returning, line, plain }: { returning?: boolean; line?:
       const grant = await api.signIn({
         email: email.trim(),
         code: code.trim(),
-        device_name: deviceName(),
+        device_name: deviceNameOf(navigator.userAgent),
         client: "web",
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
       });

@@ -682,6 +682,38 @@ describe("the list of web#597, as it is in the repository", () => {
   });
 });
 
+describe("the list of web#631, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-631.json"));
+
+  it("has its 4 places: a browser's whole line shown in the line Last used, in the record and in the question before revoking, and a long caller not cut; each one change, each expected red", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["B1-last-line-whole", "B2-record-whole", "B3-revoke-question-whole", "B4-long-not-cut"]);
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+      expect(s.specs, s.id).toEqual(["e2e/web-434-list.spec.ts"]);
+    }
+    expect(samples.map((s: { edits: { file: string }[] }) => s.edits[0].file)).toEqual(["src/keys.ts", "src/keys.ts", "src/keys.ts", "src/browser-name.ts"]);
+  });
+
+  it("fits the code that is here, and names for each place one case of the file it runs, written once for the two languages", () => {
+    for (const s of samples) {
+      const { file, find, replace } = s.edits[0];
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+      const named = read(s.specs[0]).split("\n").filter((line: string) => line.includes(s.grep!));
+      expect(named, s.id).toHaveLength(1);
+      expect(named[0], s.id).toMatch(/^\s*test\(`.*, in \$\{lang\}: /);
+    }
+  });
+
+  it("is of the one way a browser is named: a sign-in's device and who came with a key are named by the same lines", () => {
+    expect(read("src/pages/SignIn.tsx")).toContain("device_name: deviceNameOf(navigator.userAgent),");
+    expect(read("src/pages/SignIn.tsx")).not.toMatch(/Firefox/);
+    expect(read("src/browser-name.ts").split("const { browser, os } = browserOf(")).toHaveLength(3);
+  });
+});
+
 describe("the list of web#586, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-586.json"));
 

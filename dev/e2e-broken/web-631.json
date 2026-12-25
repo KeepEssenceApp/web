@@ -1,0 +1,65 @@
+{
+  "about": "The places of web#631 where the app is broken on purpose, each expected red: who came with a key is a browser, and its whole line (\"Mozilla/5.0 …\") is shown where it is to be named as a sign-in names its device (\"Chrome · Linux\"): in the line \"Last used: …\", in the key's record and in the question before the key is revoked; and a caller that is no browser and too long is not cut to 40 characters. Each runs the one case written for it (web#631), in both languages. A place is told by its text.",
+  "samples": [
+    {
+      "id": "B1-last-line-whole",
+      "note": "「上次」那一行：来者原样显示，浏览器露出整串标识",
+      "edits": [
+        {
+          "file": "src/keys.ts",
+          "find": "return { by: callerSaid(k.last_used_by), did, at: k.last_used_at };",
+          "replace": "return { by: k.last_used_by?.trim() || null, did, at: k.last_used_at };"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ],
+      "grep": "a browser that came with a key last is named as a sign-in names its device"
+    },
+    {
+      "id": "B2-record-whole",
+      "note": "使用记录：来者原样显示，浏览器露出整串标识",
+      "edits": [
+        {
+          "file": "src/keys.ts",
+          "find": "line.client?.trim() || null : callerSaid(line.client)",
+          "replace": "line.client?.trim() || null : line.client?.trim() || null"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ],
+      "grep": "the browsers in a key's record are named as a sign-in names its device"
+    },
+    {
+      "id": "B3-revoke-question-whole",
+      "note": "撤掉前问的那一句：来者原样显示，浏览器露出整串标识",
+      "edits": [
+        {
+          "file": "src/keys.ts",
+          "find": "const who = callerSaid(k.last_used_by);",
+          "replace": "const who = k.last_used_by?.trim();"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ],
+      "grep": "the question before a key is revoked names the browser that came last"
+    },
+    {
+      "id": "B4-long-not-cut",
+      "note": "认不出的来者超过 40 字不截",
+      "edits": [
+        {
+          "file": "src/browser-name.ts",
+          "find": "chars.length > CALLER_MAX ?",
+          "replace": "chars.length > CALLER_MAX * 10 ?"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-list.spec.ts"
+      ],
+      "grep": "the browsers in a key's record are named as a sign-in names its device"
+    }
+  ]
+}
