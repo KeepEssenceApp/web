@@ -4,6 +4,7 @@
     {
       "id": "K1-limit-fifteen",
       "note": "时限改成 15 秒",
+      "boundary": true,
       "edits": [
         {
           "file": "src/api.ts",

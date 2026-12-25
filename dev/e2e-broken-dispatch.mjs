@@ -1,4 +1,4 @@
-// The runs of .github/workflows/e2e-broken.yml for one commit, started in their order (web#603).
+// The runs of .github/workflows/e2e-broken.yml for one commit, started in their order (web#603, web#626).
 //
 // Until now a run was started by typing `gh workflow run e2e-broken.yml …`, a list a run, and whoever typed kept
 // the order in mind. On PR #602 eight runs were started within half a minute, the pull request's own list not
@@ -8,16 +8,28 @@
 //   1. Nothing is started until the commit's own CI is green: every run of ci.yml that has the commit as its head
 //      is over and a success, and in each the job `e2e-webkit` is a success of its own (a job that was passed over
 //      does not make a run red). What is lacking is said, run by run, and nothing is started.
-//   2. The first list named goes alone. It is the pull request's own list, or the short batch whose times are to
-//      be measured (web#550). The others are started when every sample of the first has a machine to run on.
+//   2. The short batch goes first, alone: the samples that the lists of dev/e2e-broken/ mark with
+//      "boundary": true, the ones that move the ten seconds a change is given (K1 among them), whose times are to
+//      be measured with nothing else in the queue (web#550, web#626). Which samples those are is said in the
+//      lists, on the samples, and nowhere else. Nobody names the batch: for every commit whose lists mark a
+//      sample, the marked samples are put together as one list and started in a run of their own, once, that
+//      list typed into the run (`list_json`). When every sample of it has a machine to run on, the first list
+//      named is started, alone as well: the pull request's own. The others are started when every sample of that
+//      one has a machine. A commit whose lists mark no sample (a branch from before web#626) has no short batch:
+//      its lists go as they did, the first named alone and then the others, the receipt says so, and no sample
+//      is left out for it. A marked sample runs with its own list as well, as every sample of that list does.
 //   3. A commit and a list have one run. When a run for this commit and this list is on its way, or is over with a
 //      result for every sample, no other is started and the receipt names the one that is there. A run that was
 //      cancelled, cut off or broke before every sample had its result is not taken as there: its samples are owed,
 //      and the receipt says which run it was and why it does not count. A list is told by its path and its
-//      content: the same path with another content is another list.
+//      content: the same path with another content is another list. The short batch has no path: its run is
+//      given the commit the marks were read at, which then stands in the run's name, and it is told by that
+//      commit's marked samples, read again, being the same as these, and by its jobs being those samples'.
 //   4. The receipt: for every list its run, who started it, how long the job that reads the list waited for a
-//      machine, how long the samples waited and ran, and how long all the jobs of the run were on machines. While
-//      a run is on its way the times that are not there yet are left out; `receipt` reads them again later.
+//      machine, how long the samples waited and ran, and how long all the jobs of the run were on machines; and
+//      the three parts of a run apart, the list's job, the samples' jobs and the table's job, each with how long
+//      it was queued and how long it ran. While a run is on its way the times that are not there yet are left
+//      out; `receipt` reads them again later.
 //
 //   node dev/e2e-broken-dispatch.mjs send --sha <40 hex digits> --by "<who>" [--pr <number>|none]
 //        [--list-ref <ref>] [--workflow-ref <ref>] [--repo <owner/name>] [--wait <minutes>] [--receipt <file>]
@@ -34,13 +46,15 @@
 //                   a list goes with the code it fits.
 //   --pr            the pull request the tables go to, or none (left out: the one whose head the commit is).
 //   --workflow-ref  the branch whose copy of the workflow runs (left out: main).
-//   --wait          how many minutes `send` waits for the samples of the first list to have their machines (30).
-//                   When they do not in that time it ends with 3, the others not started: the same command again
-//                   goes on from there, and starts nothing twice.
+//   --wait          how many minutes `send` waits for the samples of the short batch, and then for those of the
+//                   first list, to have their machines (30 each). When they do not in that time it ends with 3,
+//                   the lists after not started: the same command again goes on from there, and starts nothing
+//                   twice.
 //   --receipt       a file the receipt is written to as well.
 //
 // `send` ends with 0 when every list has its run (started now, or there already), with 1 when it was refused or
-// the first list's run broke, with 3 when the wait ran out. `receipt` starts nothing and only reads.
+// the run of the short batch or of the first list broke, with 3 when the wait ran out. `receipt` starts nothing
+// and only reads.
 //
 // It needs `node` and `gh`, signed in to an account that may start workflows; it reads no token and prints none.
 // KE_GH names another `gh` to start (a wrapper, say).
@@ -49,15 +63,17 @@
 // `gh workflow run` typed by hand still starts a run whatever the CI says, in whatever order, and whatever runs are
 // there. Such a run has to say who starts it (the workflow asks for `by`), and it is seen here by its name, so a
 // list it ran is not started again. A run started from a copy of the workflow that has no run names (a branch from
-// before web#603) cannot be told by its commit and list, and is not seen; nor is a list typed into a run
-// (`list_json`); nor a run older than 30 days, or older than the newest 1000 of them, which is all GitHub gives to
-// one search. Who started a run is what that one said: it cannot be checked. Two `send` at the same moment may
-// each find no run and each start one: the receipt of the later names both. And there is no way here to start a
-// list once more that has a whole run.
+// before web#603) cannot be told by its commit and list, and is not seen; nor is a list typed into a run by hand
+// (`list_json`: the one typed list that is seen is the short batch, started from here); nor a run older than 30
+// days, or older than the newest 1000 of them, which is all GitHub gives to one search. Who started a run is what
+// that one said: it cannot be checked. Two `send` at the same moment may each find no run and each start one: the
+// receipt of the later names both. And there is no way here to start a list once more that has a whole run, nor
+// one to leave the short batch out. A list with a marked sample is read only by a copy of the workflow's tool
+// that knows the mark: a run started with `--workflow-ref` at a branch from before web#626 stops at such a list.
 import { spawnSync } from "node:child_process";
 import { realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { cell, clock, jobName, readList } from "./e2e-broken.mjs";
+import { MOST, cell, clock, jobName, readList } from "./e2e-broken.mjs";
 
 /** The workflow that is started, and the one whose runs have to be green first. */
 export const WORKFLOW = "e2e-broken.yml";
@@ -73,6 +89,13 @@ export const TABLE_END = "every sample as the list expects";
 export const DAYS = 30;
 /** How many runs GitHub gives to one search by day at the most. */
 export const MOST_FOUND = 1000;
+/** Where the lists are whose samples may be marked for the short batch, and the word that marks one. */
+export const LISTS = "dev/e2e-broken";
+export const MARK = "boundary";
+/** How the short batch is called where a list is named: it has no file. */
+export const SHORT = "the short batch";
+/** How many characters of a list are typed into a run at the most: all that a run is given holds 65,535. */
+export const MOST_TYPED = 60000;
 /** What stands for the list in the name of a run whose list was typed in. */
 export const TYPED = "a-list-typed-in";
 
@@ -169,17 +192,42 @@ export function timesOf(run, jobs, ids) {
   };
 }
 
+/**
+ * The three parts of a run apart, in seconds: the job that reads the list, the samples' jobs, the job of the table,
+ * each with how long it was queued and how long it ran. The list's job is queued from the trigger of the run; a
+ * sample's job and the table's from the moment GitHub made the job, which is when the list was read and when the
+ * last sample ended. What is not there yet is null.
+ */
+export function partsOf(run, jobs, ids) {
+  const byName = new Map(jobs.map((j) => [j.name, j]));
+  const secs = (a, b) => (a === null || b === null ? null : Math.max(0, Math.round((b - a) / 1000)));
+  const queued = (j, since) => (gotRunner(j) ? secs(since ?? ms(j.created_at), ms(j.started_at)) : null);
+  const ran = (j) => (gotRunner(j) && over(j) ? secs(ms(j.started_at), ms(j.completed_at)) : null);
+  const of = (xs) => ({ median: median(xs), longest: most(xs) });
+  const samples = ids.map((id) => byName.get(jobName(id)));
+  const waits = samples.map((j) => queued(j)).filter((x) => x !== null);
+  const lengths = samples.map(ran).filter((x) => x !== null);
+  return {
+    list: { queued: queued(byName.get(PLAN), ms(run.run_started_at) ?? ms(run.created_at)), ran: ran(byName.get(PLAN)) },
+    samples: { queued: of(waits), ran: lengths.length === ids.length ? of(lengths) : of([]) },
+    table: { queued: queued(byName.get(TABLE)), ran: ran(byName.get(TABLE)) },
+  };
+}
+
 const span = (s) => (s === null || s === undefined ? "—" : s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`);
 const pair = (p) => (p.median === null ? "—" : `${span(p.median)}, ${span(p.longest)}`);
 const link = (run) => `[${run.id}](${run.html_url})`;
 const tick = (text) => `\`${String(text).replace(/[^A-Za-z0-9._/@ -]/g, "")}\``;
 
 /**
- * The receipt, as Markdown. `rows` has one entry a list, in the order they were named:
- * { list, run, jobs, ids, sent, by, also, notWhole, untold }; `run` is null for a list with no run. `unnamed` and
- * `cut` count the runs that were not looked at, `sentAfter` has the two moments of the order.
+ * The receipt, as Markdown. `rows` has one entry a list, in the order they go: the short batch when the lists of
+ * the commit mark a sample, then the lists as they were named: { list, role, run, jobs, ids, sent, by, also,
+ * notWhole, untold }; `role` is "short", "first" or "other", `run` is null for a list with no run. The short batch
+ * has no `list`, and in `from` the list each of its samples is marked in. `unnamed` and `cut` count the runs that
+ * were not looked at; `order` has, for the short batch and for the first list, the moment its last sample had a
+ * machine and the moment the next list was triggered.
  */
-export function receipt({ sha, listCommit, by, at, ci, rows, unnamed, cut, sentAfter }) {
+export function receipt({ sha, listCommit, by, at, ci, rows, unnamed, cut, order }) {
   const out = ["### The app broken on purpose: which runs there are", ""];
   out.push(`- The commit that is broken: ${tick(sha)}`);
   out.push(`- The lists are read at: ${tick(listCommit)}`);
@@ -191,22 +239,44 @@ export function receipt({ sha, listCommit, by, at, ci, rows, unnamed, cut, sentA
   out.push("");
   out.push("| list | run | | started by | triggered | how it stands | the list's job waited | samples | from the trigger to a sample's machine: median, longest | a sample's job took: median, longest | all jobs on machines | from the trigger to the end |");
   out.push("|---|---|---|---|---|---|---|---|---|---|---|---|");
-  rows.forEach((row, n) => {
-    const name = `${tick(row.list)}${n === 0 && rows.length > 1 ? " (the first)" : ""}`;
+  const named = rows.filter((row) => row.role !== "short").length;
+  const nameOf = (row) => (row.role === "short" ? `**${SHORT}**` : `${tick(row.list)}${row.role === "first" && named > 1 ? " (the first)" : ""}`);
+  const of = (row) => (row.role === "short" ? SHORT : tick(row.list));
+  rows.forEach((row) => {
+    const name = nameOf(row);
     if (!row.run) return out.push(`| ${name} | **no run** | ${row.held ? cell(row.held) : "—"} | — | — | — | — | ${row.ids.length} | — | — | — | — |`);
     const t = timesOf(row.run, row.jobs, row.ids);
     out.push(`| ${name} | ${link(row.run)} | ${row.sent ? "**started now**" : "was there"} | ${cell(row.by ?? "not said")} | ${clock(t.triggered)} | ${how(row.run)}${over(row.run) ? "" : `, ${t.withRunner} of ${t.samples} samples on a machine`}${row.run.run_attempt > 1 ? `, attempt ${row.run.run_attempt}` : ""} | ${span(t.planWaited)} | ${t.samples} | ${pair(t.sampleWaited)} | ${pair(t.sampleRan)} | ${span(t.onRunners)} | ${span(t.whole)} |`);
   });
   out.push("");
-  if (sentAfter) out.push(`- The order: every sample of the first list had its machine at ${clock(sentAfter.lastRunner)}; the first of the other lists was triggered at ${clock(sentAfter.next)}.`);
+  out.push(`- **The three parts of a run apart**, each with how long it was queued and how long it ran, from GitHub's record of the jobs. The list's job (\`${PLAN}\`) is queued from the trigger of the run to its machine. A sample's job is queued from the moment GitHub made the job, which is when the list was read, to its machine. The table's job (\`${TABLE}\`) is queued from the moment GitHub made it, which is when the last sample ended, to its machine. Ran: from a job's start to its end.`);
+  out.push("");
+  out.push("| list | the list's job: queued | ran | a sample's job: queued, median, longest | ran, median, longest | the table's job: queued | ran |");
+  out.push("|---|---|---|---|---|---|---|");
   for (const row of rows) {
-    for (const run of row.also ?? []) out.push(`- ${tick(row.list)} has one run more that is there: ${link(run)}.`);
-    for (const x of row.notWhole ?? []) out.push(`- Not taken as there for ${tick(row.list)}: run ${link(x.run)}, ${x.why}. Its samples were owed.`);
-    for (const x of row.untold ?? []) out.push(`- Not told apart for ${tick(row.list)}: run ${link(x.run)} read its list at ${tick(x.at)}, a name and not a commit: which content that was cannot be told now.`);
+    if (!row.run) {
+      out.push(`| ${nameOf(row)} | — | — | — | — | — | — |`);
+      continue;
+    }
+    const p = partsOf(row.run, row.jobs, row.ids);
+    out.push(`| ${nameOf(row)} | ${span(p.list.queued)} | ${span(p.list.ran)} | ${pair(p.samples.queued)} | ${pair(p.samples.ran)} | ${span(p.table.queued)} | ${span(p.table.ran)} |`);
+  }
+  out.push("");
+  const short = rows.find((row) => row.role === "short");
+  if (short) out.push(`- **The short batch** is the ${short.ids.length} sample${short.ids.length === 1 ? "" : "s"} that the lists of \`${LISTS}/\` mark \`"${MARK}": true\` at ${tick(listCommit)}: ${short.from.map((x) => `${tick(x.id)} of ${tick(x.list)}`).join(", ")}. They are started before every list in a run of their own, that list typed into the run; each runs once more with its own list.`);
+  else out.push(`- No sample of the lists of \`${LISTS}/\` is marked \`"${MARK}": true\` at ${tick(listCommit)}: there is no short batch to go first, the lists go the first named alone and then the others, and no sample is left out for it.`);
+  for (const o of order ?? []) {
+    if (o.role === "short") out.push(`- The short batch went first: every sample of it had its machine at ${clock(o.lastRunner)}; the list after it was triggered at ${clock(o.next)}.`);
+    else out.push(`- The order: every sample of the first list had its machine at ${clock(o.lastRunner)}; the first of the other lists was triggered at ${clock(o.next)}.`);
+  }
+  for (const row of rows) {
+    for (const run of row.also ?? []) out.push(`- ${of(row)} has one run more that is there: ${link(run)}.`);
+    for (const x of row.notWhole ?? []) out.push(`- Not taken as there for ${of(row)}: run ${link(x.run)}, ${x.why}. Its samples were owed.`);
+    for (const x of row.untold ?? []) out.push(`- Not told apart for ${of(row)}: run ${link(x.run)} read its list at ${tick(x.at)}, a name and not a commit: which content that was cannot be told now.`);
   }
   if (rows.some((row) => row.run?.run_attempt > 1)) out.push("- A run that was run again is read as its last attempt: the times are from the start of that attempt, and a job that was not run again brings the times of the attempt it ran in.");
   if (cut) out.push(`- GitHub gave ${cut} runs to the search, which is as many as it gives: runs older than those were not looked at.`);
-  if (unnamed) out.push(`- ${unnamed} run${unnamed === 1 ? "" : "s"} of the last ${DAYS} days ${unnamed === 1 ? "has" : "have"} no name that tells the commit and the list (started before web#603, or with the list typed in): not looked at.`);
+  if (unnamed) out.push(`- ${unnamed} run${unnamed === 1 ? "" : "s"} of the last ${DAYS} days ${unnamed === 1 ? "has" : "have"} no name that tells the commit and the list (started before web#603, or with the list typed in by hand): not looked at.`);
   return `${out.join("\n")}\n`;
 }
 
@@ -232,6 +302,8 @@ export function github(gh, repo) {
     return all;
   };
   const files = new Map();
+  const texts = new Map();
+  const dirs = new Map();
   return {
     /** The full id of the commit a branch, a tag or a commit's id names. */
     commitOf: (ref) => api(`repos/${repo}/commits/${ref}`).sha,
@@ -242,6 +314,7 @@ export function github(gh, repo) {
         try {
           const f = api(`repos/${repo}/contents/${path}?ref=${commit}`);
           files.set(key, f?.type === "file" && typeof f.sha === "string" ? { blob: f.sha, text: Buffer.from(String(f.content ?? ""), "base64").toString("utf8") } : null);
+          if (files.get(key)) texts.set(f.sha, files.get(key).text);
         } catch (e) {
           if (!e.notFound) throw e;
           files.set(key, null);
@@ -249,47 +322,130 @@ export function github(gh, repo) {
       }
       return files.get(key);
     },
+    /**
+     * The .json files a directory has in a commit, by name: [{ path, blob, text }]. None when the commit has no
+     * such directory. A file that another commit has just so is not asked for again.
+     */
+    listsAt(dir, commit) {
+      const key = `${commit}:${dir}`;
+      if (!dirs.has(key)) {
+        let entries = [];
+        try {
+          entries = api(`repos/${repo}/contents/${dir}?ref=${commit}`);
+        } catch (e) {
+          if (!e.notFound) throw e;
+        }
+        const lists = (Array.isArray(entries) ? entries : []).filter((f) => f?.type === "file" && typeof f.path === "string" && typeof f.sha === "string" && f.path.endsWith(".json"));
+        lists.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+        dirs.set(key, lists.map((f) => ({ path: f.path, blob: f.sha, text: texts.get(f.sha) ?? this.fileAt(f.path, commit)?.text ?? "" })));
+      }
+      return dirs.get(key);
+    },
     ciRuns: (sha) => pages(`repos/${repo}/actions/workflows/${CI}/runs?head_sha=${sha}`, "workflow_runs"),
     /** The runs of the workflow since a day, the newest first. */
     brokenRuns: (since) => pages(`repos/${repo}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&created=${encodeURIComponent(`>=${since}`)}`, "workflow_runs"),
     run: (id) => api(`repos/${repo}/actions/runs/${id}`),
     jobs: (id) => pages(`repos/${repo}/actions/runs/${id}/jobs`, "jobs"),
     /** Starts a run. What it is given goes to `gh` as arguments, never through a shell. */
-    start({ workflowRef, sha, list, listRef, pr, by }) {
-      call(["workflow", "run", WORKFLOW, "--repo", repo, "--ref", workflowRef, "-f", `sha=${sha}`, "-f", `list=${list}`, "-f", `list_ref=${listRef}`, ...(pr ? ["-f", `pr=${pr}`] : []), "-f", `by=${by}`]);
+    /** A list of the repository is named (`list`); the short batch is typed in (`typed`), and has no path. */
+    start({ workflowRef, sha, list, typed, listRef, pr, by }) {
+      call(["workflow", "run", WORKFLOW, "--repo", repo, "--ref", workflowRef, "-f", `sha=${sha}`, "-f", typed ? `list_json=${typed}` : `list=${list}`, "-f", `list_ref=${listRef}`, ...(pr ? ["-f", `pr=${pr}`] : []), "-f", `by=${by}`]);
     },
   };
 }
 
 const day = (date) => date.toISOString().slice(0, 10);
 
-/** The lists as the commit has them, and the runs that are there for them. Starts nothing. */
+/**
+ * The short batch of a commit's lists: the samples they mark, put together as one list, in the order of the
+ * lists' names and of the samples in a list. `files` are the lists, [{ path, text }]. The mark is left out of the
+ * list that is made, so that every copy of the workflow's tool reads it. null when no sample is marked.
+ *
+ * This is the one place that says whether a short batch goes before the lists, and what is in it: on every commit
+ * whose lists mark a sample, whoever sends and for whatever pull request (web#626). A list that cannot be read, a
+ * name that two marked samples share, or a batch too long to type into a run is thrown as a fault of the lists
+ * (`ofTheLists`): nothing is started then, so that no marked sample is passed over unseen.
+ */
+export function shortBatchOf(files) {
+  const fault = (text) => Object.assign(new Error(text), { ofTheLists: true });
+  const from = [];
+  for (const file of files) {
+    let samples;
+    try {
+      samples = readList(file.text).samples;
+    } catch (e) {
+      throw fault(`${file.path}: ${e.message.split("\n")[0]}`);
+    }
+    for (const sample of samples) if (sample[MARK] === true) from.push({ list: file.path, sample });
+  }
+  if (!from.length) return null;
+  for (const [i, x] of from.entries()) {
+    const first = from.find((y) => y.sample.id === x.sample.id);
+    if (from.indexOf(first) !== i) throw fault(`${SHORT}: the sample ${x.sample.id} is marked in ${first.list} and in ${x.list}, and one run has a name once`);
+  }
+  if (from.length > MOST) throw fault(`${SHORT} has ${from.length} samples: one run takes ${MOST} at most`);
+  const json = JSON.stringify({ samples: from.map(({ sample }) => Object.fromEntries(Object.entries(sample).filter(([word]) => word !== MARK))) });
+  if (json.length > MOST_TYPED) throw fault(`${SHORT} is ${json.length} characters as a list: more than the ${MOST_TYPED} that are typed into a run`);
+  return { json, ids: from.map((x) => x.sample.id), from: from.map((x) => ({ id: x.sample.id, list: x.list })) };
+}
+const shortBatchAt = (hub, commit) => shortBatchOf(hub.listsAt(LISTS, commit));
+
+/** Whether a run's name is that of a short batch: a list typed in, and a commit where its marks were read. */
+const ofShort = (title) => Boolean(title) && !title.list && SHA.test(title.listRef);
+
+/**
+ * The lists as the commit has them, in the order they go, and the runs that are there for them. Starts nothing.
+ * The short batch stands before the lists that were named, when the lists of the commit mark a sample.
+ */
 function look(hub, { sha, lists, listCommit, now }) {
   const faults = [];
+  let short = null;
+  try {
+    short = shortBatchAt(hub, listCommit);
+  } catch (e) {
+    if (!e.ofTheLists) throw e;
+    faults.push(e.message);
+  }
   const rows = lists.map((list) => {
     const file = hub.fileAt(list, listCommit);
     if (!file) return faults.push(`${list} is not a file of ${listCommit}`), null;
     try {
-      return { list, blob: file.blob, ids: readList(file.text).samples.map((s) => s.id) };
+      return { list, role: list === lists[0] ? "first" : "other", blob: file.blob, ids: readList(file.text).samples.map((s) => s.id) };
     } catch (e) {
       return faults.push(`${list}: ${e.message.split("\n")[0]}`), null;
     }
   });
-  if (faults.length) return { faults };
+  if (faults.length) return { faults: [...new Set(faults)] };
+  if (short) rows.unshift({ list: null, role: "short", typed: short.json, ids: short.ids, from: short.from });
   const runs = hub.brokenRuns(day(new Date(now - DAYS * 86400e3)));
   const told = runs.map((run) => ({ run, title: readTitle(run.display_title) }));
-  const unnamed = told.filter((x) => !x.title || !x.title.list).length;
+  let unnamed = told.filter((x) => !x.title || (!x.title.list && !ofShort(x.title))).length;
+  /** Whether a commit's marked samples are those of this short batch: read again, as that commit has them. */
+  const sameBatch = (row, commit) => {
+    try {
+      return shortBatchAt(hub, commit)?.json === row.typed;
+    } catch (e) {
+      if (!e.ofTheLists) throw e;
+      return false;
+    }
+  };
   for (const row of rows) {
     Object.assign(row, { run: null, jobs: [], sent: false, by: null, also: [], notWhole: [], untold: [] });
+    const mine = row.role === "short" ? (x) => ofShort(x.title) && x.title.sha === sha : (x) => x.title && x.title.sha === sha && x.title.list === row.list;
     // The oldest first: the run that was there first is the one a later one is told of.
-    for (const { run, title } of told.filter((x) => x.title && x.title.sha === sha && x.title.list === row.list).reverse()) {
+    for (const { run, title } of told.filter(mine).reverse()) {
       const at = title.listRef ? (SHA.test(title.listRef) ? title.listRef : null) : run.head_sha;
       if (!at) {
         row.untold.push({ run, at: title.listRef });
         continue;
       }
-      if (hub.fileAt(row.list, at)?.blob !== row.blob) continue;
+      if (row.role === "short" ? !sameBatch(row, at) : hub.fileAt(row.list, at)?.blob !== row.blob) continue;
       const jobs = hub.jobs(run.id);
+      // A list somebody typed in by hand beside a commit is not the short batch: its jobs are other samples'.
+      if (row.role === "short" && jobs.some((j) => j.name.startsWith(jobName("")) && !row.ids.includes(j.name.slice(jobName("").length)))) {
+        unnamed++;
+        continue;
+      }
       const standing = standingOf(run, jobs, row.ids);
       if (!standing.there) row.notWhole.push({ run, why: standing.why });
       else if (row.run) row.also.push(run);
@@ -331,13 +487,13 @@ export async function send(asked, deps) {
   if (!ci.ok) return refused();
 
   const at = new Date(deps.now());
-  const text = (more = {}) => receipt({ sha, listCommit, by, at, ci, rows: state.rows, unnamed: state.unnamed, cut: state.cut, sentAfter: null, ...more });
+  const text = (more = {}) => receipt({ sha, listCommit, by, at, ci, rows: state.rows, unnamed: state.unnamed, cut: state.cut, order: [], ...more });
   /** Starts the run of a list and finds it among the runs: by its name, and as one that was not there before. */
   const start = async (row) => {
     const title = titleOf({ sha, list: row.list, listRef: listCommit, by });
     const since = day(new Date(deps.now() - 86400e3));
-    hub.start({ workflowRef, sha, list: row.list, listRef: listCommit, pr, by });
-    deps.say(`started: ${row.list}`);
+    hub.start({ workflowRef, sha, list: row.list, typed: row.typed, listRef: listCommit, pr, by });
+    deps.say(`started: ${row.list ?? SHORT}`);
     for (let tries = 0; tries < 30; tries++) {
       await deps.sleep(3000);
       const run = hub.brokenRuns(since).find((r) => !state.known.has(r.id) && r.display_title === title);
@@ -346,55 +502,66 @@ export async function send(asked, deps) {
         return Object.assign(row, { run, jobs: hub.jobs(run.id), sent: true, by });
       }
     }
-    throw new Error(`${row.list} was started, but its run is not among the runs of ${WORKFLOW} after 90 s: look at the list of runs before anything is started again`);
+    throw new Error(`${row.list ?? SHORT} was started, but its run is not among the runs of ${WORKFLOW} after 90 s: look at the list of runs before anything is started again`);
   };
 
-  const [first, ...others] = state.rows;
-  // 2 and 3. The first list alone, when no run of it is there.
-  if (!first.run) await start(first);
-  let sentAfter = null;
-  if (others.some((row) => !row.run)) {
-    // Every sample of the first has to have its machine before another list is started.
+  // 2 and 3. The short batch alone, then the first list alone, then the others: a list is started when it has no
+  // run, and not before every sample of the lists that go alone before it has a machine.
+  const groups = ["short", "first", "other"].map((role) => state.rows.filter((row) => row.role === role)).filter((group) => group.length);
+  const gates = [];
+  const order = [];
+  /** Waits until every sample of a list that goes alone has its machine. Gives what `send` ends with when it does not. */
+  const passed = async (gate) => {
+    const what = gate.role === "short" ? "the short batch" : "the first list";
+    const rest = gate.role === "short" ? "the lists after it" : "the other lists";
     const until = deps.now() + wait * 60e3;
     for (;;) {
-      first.run = hub.run(first.run.id);
-      first.jobs = hub.jobs(first.run.id);
-      const t = timesOf(first.run, first.jobs, first.ids);
-      const plan = first.jobs.find((j) => j.name === PLAN);
+      gate.run = hub.run(gate.run.id);
+      gate.jobs = hub.jobs(gate.run.id);
+      const t = timesOf(gate.run, gate.jobs, gate.ids);
+      const plan = gate.jobs.find((j) => j.name === PLAN);
       if (t.lastRunner) {
-        sentAfter = { lastRunner: t.lastRunner };
-        break;
+        order.push({ role: gate.role, lastRunner: t.lastRunner, next: null });
+        return null;
       }
-      const held = over(plan) && plan.conclusion !== "success" ? `the job that reads the first list ended ${how(plan)}` : over(first.run) ? `the run of the first list ended ${how(first.run)} with ${t.withRunner} of ${t.samples} samples on a machine` : null;
+      const held = over(plan) && plan.conclusion !== "success" ? `the job that reads ${what} ended ${how(plan)}` : over(gate.run) ? `the run of ${what} ended ${how(gate.run)} with ${t.withRunner} of ${t.samples} samples on a machine` : null;
       if (held) {
-        for (const row of others) if (!row.run) row.held = "not started";
-        return { code: 1, text: `${text()}\nSTOPPED: ${held} (run ${first.run.id}), so the other lists were not started.\n` };
+        for (const row of state.rows) if (!row.run) row.held = "not started";
+        return { code: 1, text: `${text()}\nSTOPPED: ${held} (run ${gate.run.id}), so ${rest} were not started.\n` };
       }
       if (deps.now() >= until) {
-        for (const row of others) if (!row.run) row.held = "not started yet";
-        return { code: 3, text: `${text()}\nNOT YET: after ${wait} min ${t.withRunner} of ${t.samples} samples of the first list have a machine (run ${first.run.id}). The other lists were not started; the same command again goes on from here.\n` };
+        for (const row of state.rows) if (!row.run) row.held = "not started yet";
+        return { code: 3, text: `${text()}\nNOT YET: after ${wait} min ${t.withRunner} of ${t.samples} samples of ${what} have a machine (run ${gate.run.id}). ${rest[0].toUpperCase()}${rest.slice(1)} were not started; the same command again goes on from here.\n` };
       }
-      deps.say(`waiting: ${t.withRunner} of ${t.samples} samples of ${first.list} have a machine`);
+      deps.say(`waiting: ${t.withRunner} of ${t.samples} samples of ${gate.list ?? SHORT} have a machine`);
       await deps.sleep(15000);
     }
-    // Looked at again: somebody else may have started one of them in the meantime, or the CI may have been run anew.
-    const later = ciNow();
-    if (!later.ok) {
-      for (const row of others) if (!row.run) row.held = "not started";
-      return { code: 1, text: `${text()}\nSTOPPED: the commit's own CI is not green any more, so the other lists were not started.\n${later.lacking.map((l) => `- ${l}`).join("\n")}\n` };
+  };
+  for (const group of groups) {
+    if (gates.length && group.some((row) => !row.run)) {
+      for (const gate of gates.filter((g) => !order.some((o) => o.role === g.role))) {
+        const ended = await passed(gate);
+        if (ended) return ended;
+      }
+      // Looked at again: somebody else may have started one of them in the meantime, or the CI may have been run anew.
+      const later = ciNow();
+      if (!later.ok) {
+        for (const row of state.rows) if (!row.run) row.held = "not started";
+        return { code: 1, text: `${text()}\nSTOPPED: the commit's own CI is not green any more, so ${gates.at(-1).role === "short" ? "the lists after the short batch" : "the other lists"} were not started.\n${later.lacking.map((l) => `- ${l}`).join("\n")}\n` };
+      }
+      const again = looked();
+      for (const row of group) {
+        const now = again.rows.find((x) => x.list === row.list);
+        if (!row.run && now.run) Object.assign(row, now);
+      }
+      for (const id of again.known) state.known.add(id);
     }
-    const again = looked();
-    for (const row of others) {
-      const now = again.rows.find((x) => x.list === row.list);
-      if (!row.run && now.run) Object.assign(row, now);
-    }
-    for (const id of again.known) state.known.add(id);
-    for (const row of others) {
+    for (const row of group) {
       if (row.run) continue;
       await start(row);
-      sentAfter.next ??= new Date(ms(row.run.created_at));
+      for (const o of order) o.next ??= new Date(ms(row.run.created_at));
     }
-    if (!sentAfter.next) sentAfter = null;
+    if (group[0].role !== "other") gates.push(group[0]);
   }
   // Looked at once more: a run somebody else started in the same moment is named in the receipt, not passed over.
   const last = looked();
@@ -402,7 +569,7 @@ export async function send(asked, deps) {
     const now = last.rows.find((x) => x.list === row.list);
     Object.assign(row, { also: [now.run, ...now.also].filter((r) => r && r.id !== row.run.id), notWhole: now.notWhole, untold: now.untold });
   }
-  return { code: 0, text: text({ sentAfter }) };
+  return { code: 0, text: text({ order: order.filter((o) => o.next) }) };
 }
 
 /** `receipt`: what is there for the lists, read only. */
@@ -419,7 +586,7 @@ export function read(asked, deps) {
   const listCommit = SHA.test(asked.listRef ?? "") ? asked.listRef : hub.commitOf(asked.listRef || sha);
   const state = look(hub, { sha, lists, listCommit, now: deps.now() });
   if (state.faults) return { code: 1, text: `${state.faults.map((f) => `- ${f}`).join("\n")}\n` };
-  return { code: state.rows.every((row) => row.run) ? 0 : 1, text: receipt({ sha, listCommit, by: null, at: new Date(deps.now()), ci: null, rows: state.rows, unnamed: state.unnamed, cut: state.cut, sentAfter: null }) };
+  return { code: state.rows.every((row) => row.run) ? 0 : 1, text: receipt({ sha, listCommit, by: null, at: new Date(deps.now()), ci: null, rows: state.rows, unnamed: state.unnamed, cut: state.cut, order: [] }) };
 }
 
 /** What was typed after the verb: the words with `--`, and the lists. */
