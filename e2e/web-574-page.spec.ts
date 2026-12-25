@@ -135,3 +135,29 @@ test("internal-qa#228 c8014458021, case 4", async ({ page, request }) => {
   expect(await marked(page)).toBe(true);
   expect((await state(request)).keys_revoked).toBe(1);
 });
+
+// web#604. A page that signs in keeps the credential it was given as its own. Case 4 looks at the page the moment
+// the code is taken, which holds that on a phone, where the page asks the core something at once. On a wide screen
+// the page first learns who it is from the sign-in's answer, and since web#586 a page that knows who it is takes a
+// credential of its own account over without being loaded again: there nothing is seen but one needless question to
+// the core, who this device is. Here both are held, once the page has asked for its keys under the new credential:
+// it is the same page, and it has not asked who it is, for the sign-in's answer said so.
+test("internal-qa#228 c8014458021, case 5", async ({ page }) => {
+  await page.goto("/assistants/devices");
+  await page.locator('input[type="email"]').fill(EMAIL);
+  await page.locator('button[type="submit"]').click();
+  await expect(page.locator('input[name="code"]')).toBeVisible();
+  await page.locator('input[name="code"]').fill(await loginCode(page.request));
+  await mark(page);
+  const whoAmI: string[] = [];
+  page.on("request", (r) => void (new URL(r.url()).pathname === "/v1/devices/me" && whoAmI.push(r.method())));
+  const answered = page.waitForResponse(async (r) => /\/v1\/keys$/.test(new URL(r.url()).pathname) && r.request().method() === "GET" && ((await r.request().allHeaders()).authorization ?? "").startsWith("Bearer "));
+  await page.locator('button[type="submit"]').click();
+  await answered;
+  await expect(page.getByTestId("keys-block")).not.toHaveAttribute("data-state", "reading");
+  expect(await credentialOf(page)).not.toBe("");
+  expect(await marked(page)).toBe(true);
+  // What the page had to send by now has been sent: a request of the case's own went out after it and came back.
+  expect(await page.evaluate(() => fetch("/v1/meta").then((r) => r.status))).toBe(200);
+  expect(whoAmI).toEqual([]);
+});
