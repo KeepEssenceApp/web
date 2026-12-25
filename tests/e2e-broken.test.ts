@@ -466,8 +466,8 @@ describe("the list of web#577, as it is in the repository", () => {
 describe("the list of web#596, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-596.json"));
 
-  it("has its 3 places, one for each card that makes a key and one for an answer without the key's text, each one change in the keys block, each expected red, each with a word of what is broken", () => {
-    expect(samples.map((s: { id: string }) => s.id)).toEqual(["G1-new-key-no-answer-list-not-read", "G2-swap-no-answer-list-not-read", "G3-answer-without-text-said-made"]);
+  it("has its 4 places, one for each card that makes a key, one for an answer without the key's text and one for such an answer that leaves out the word of a kept copy, each one change in the keys block, each expected red, each with a word of what is broken", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["G1-new-key-no-answer-list-not-read", "G2-swap-no-answer-list-not-read", "G3-answer-without-text-said-made", "G4-word-left-out-said-made"]);
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
       expect(s.edits[0].file, s.id).toBe("src/components/KeysBlock.tsx");
