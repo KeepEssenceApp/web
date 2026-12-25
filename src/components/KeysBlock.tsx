@@ -86,9 +86,10 @@ const nameForNew = (name: string) => [...name.trim()].slice(0, KEY_NAME_MAX).joi
  * device is signed out by it. Only the core's own JSON 4xx comes this far (web#585): a 5xx, and an answer that is
  * not the core's, leave it unknown whether the key was made (`outcomeUnknown`), the list is read, and nothing asks
  * for the button to be pressed again. Null is left for what is not the core's to say; see `saidRefused` for
- * what a card does with it.
+ * what a card does with it. That a 5xx is no refusal is said in one place, `coreRefused`, and not again here
+ * (web#627): what comes here has been through it.
  */
-const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401 ? errText(err) : null);
+const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status !== 401 ? errText(err) : null);
 
 /**
  * What a card says of a key that was not made: the core's sentence, and only where the core itself refused and that
