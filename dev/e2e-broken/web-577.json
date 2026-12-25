@@ -7,7 +7,7 @@
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401 ? errText(err) : null);",
+          "find": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status !== 401 ? errText(err) : null);",
           "replace": "const refusal = (err: unknown) => (err instanceof ApiError && (err.status === 409 || err.status === 429) ? errText(err) : null);"
         }
       ],
@@ -52,8 +52,8 @@
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401 ? errText(err) : null);",
-          "replace": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401 && err.message.trim() ? errText(err) : null);"
+          "find": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status !== 401 ? errText(err) : null);",
+          "replace": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status !== 401 && err.message.trim() ? errText(err) : null);"
         }
       ],
       "specs": [
@@ -67,8 +67,8 @@
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401 ? errText(err) : null);",
-          "replace": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401 ? t(\"common.failed\") : null);"
+          "find": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status !== 401 ? errText(err) : null);",
+          "replace": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status !== 401 ? t(\"common.failed\") : null);"
         }
       ],
       "specs": [
@@ -82,7 +82,7 @@
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401 ? errText(err) : null);",
+          "find": "const refusal = (err: unknown) => (err instanceof ApiError && err.status >= 400 && err.status !== 401 ? errText(err) : null);",
           "replace": "const refusal = (err: unknown) => (err instanceof ApiError && [400, 403, 409, 429].includes(err.status) ? errText(err) : null);"
         }
       ],

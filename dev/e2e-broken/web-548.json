@@ -287,8 +287,8 @@
       "edits": [
         {
           "file": "src/components/KeysBlock.tsx",
-          "find": "err.status >= 400 && err.status < 500 && err.status !== 401 ? errText(err) : null",
-          "replace": "err.status >= 400 && err.status < 500 && err.status !== 401 ? null : null"
+          "find": "err.status >= 400 && err.status !== 401 ? errText(err) : null",
+          "replace": "err.status >= 400 && err.status !== 401 ? null : null"
         }
       ],
       "specs": [
