@@ -364,21 +364,22 @@ for (const lang of ["zh", "en"] as const) {
       await signOutSays(page, part.locator("button"), part.locator('[role="alert"]'));
     });
 
-    test("8. the signed-in devices, revoking a row: a gateway's HTML 502, no answer, the core's own sentence for a refusal, and the core's own failure are all said in the page's one sentence for it", async ({ page, request }) => {
+    test("8. the signed-in devices, revoking a row: a gateway's HTML 502, no answer and the core's own failure are said in the page's one sentence for it, the core's own refusal in the core's sentence", async ({ page, request }) => {
       await signIn(page, "/assistants/devices");
       expect((await request.post("/__test/devices", { data: { rows: [{ name: "书房的旧电脑", count: 2, used_ms: 3600e3 }] }, headers: { Authorization: `Bearer ${await credentialOf(page)}` } })).ok()).toBe(true);
       await page.reload();
       const row = page.getByTestId("device-rows").locator(".key-row", { hasText: "书房的旧电脑" });
       await row.locator(".key-row-head").click();
       const one = /\/v1\/device-groups\/[^/]+$/;
-      // What this place says when a row was not revoked, whatever the reason: the row is still signed in.
+      // What this place says when a row was not revoked and the core did not say why: the row is still signed in.
+      // A refusal of the core's own (its JSON 4xx) is said in the core's sentence, as it came (web#600).
       const notRevoked = lang === "zh" ? "没撤成，这一行现在还登录着。再点一次「撤掉这一行」。" : "That didn’t go through. This row is still signed in. Press “Sign out this row” again.";
 
       for (const [how] of REASONS) {
         const tried = await failing(page, { url: one, method: "DELETE" }, how);
         await page.getByTestId("row-revoke").click();
         await expect.poll(() => tried.n).toBe(1);
-        await expect(saidSentence(page)).toHaveText(notRevoked);
+        await expect(saidSentence(page)).toHaveText(how === "json" ? w.core : notRevoked);
         await expect(page.getByTestId("row-revoke")).toBeEnabled();
         // The row is still in the list.
         await expect(row).toHaveCount(1);
