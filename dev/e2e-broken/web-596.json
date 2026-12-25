@@ -1,0 +1,69 @@
+{
+  "about": "The places of web#596 where the app is broken on purpose, each expected red: a key whose making fails with what is no answer of the core's at all, in \"New key\" and in \"Get a new one\", taken as before web#596, so that the list is not read and the card has its button to press again. The third takes an answer that is a key with no text and no word of a kept copy as a key made. The fourth takes only the word `false` as no word of a kept copy, so that an answer that leaves the word out, or holds something there that is no boolean, is a key made (PR #615 c8052022750). Each runs the cases written for it (web#596). A place is told by its text.",
+  "samples": [
+    {
+      "id": "G1-new-key-no-answer-list-not-read",
+      "note": "新建钥匙：不是 core 的回答的失败不读列表，还给「建好」按",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "makeKey(kind, name.trim(), switches.key_copy).then(onMade, async (err) => {\n      const refused = saidRefused(err);\n      if (refused === null) {\n",
+          "replace": "makeKey(kind, name.trim(), switches.key_copy).then(onMade, async (err) => {\n      const refused = saidRefused(err);\n      if (outcomeUnknown(err)) {\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "a key made.*failing with no answer of the core's at all",
+      "expect": "red"
+    },
+    {
+      "id": "G2-swap-no-answer-list-not-read",
+      "note": "换一把新的：不是 core 的回答的失败不读列表，还给「换一把新的」按",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "makeKey(\"writer\", nameForNew(old.name), true).then(onMade, async (err) => {\n      const refused = saidRefused(err);\n      if (refused === null) {\n",
+          "replace": "makeKey(\"writer\", nameForNew(old.name), true).then(onMade, async (err) => {\n      const refused = saidRefused(err);\n      if (outcomeUnknown(err)) {\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "Get a new one., failing with no answer of the core's at all",
+      "expect": "red"
+    },
+    {
+      "id": "G3-answer-without-text-said-made",
+      "note": "回答是合格的钥匙、没带钥匙文本、也没写明留了副本：照旧当建好了，不读列表",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "  if (key.can_copy !== true) throw new NoText();\n",
+          "replace": ""
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "answered by a key with no text and no word of a kept copy",
+      "expect": "red"
+    },
+    {
+      "id": "G4-word-left-out-said-made",
+      "note": "回答没带钥匙文本，`can_copy` 缺着或不是布尔：只把 `false` 当「没写明留副本」，其余都当建好了，不读列表",
+      "edits": [
+        {
+          "file": "src/components/KeysBlock.tsx",
+          "find": "  if (key.can_copy !== true) throw new NoText();\n",
+          "replace": "  if (key.can_copy === false) throw new NoText();\n"
+        }
+      ],
+      "specs": [
+        "e2e/web-585.spec.ts"
+      ],
+      "grep": "answered by a key with no text whose word of a kept copy is",
+      "expect": "red"
+    }
+  ]
+}

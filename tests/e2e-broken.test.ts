@@ -437,12 +437,15 @@ describe("the list of web#583, as it is in the repository", () => {
 describe("the list of web#577, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-577.json"));
 
-  it("has its 7 places (the seventh from web#591), each one change in the keys block, each expected red, each with a word of what is broken", () => {
-    expect(samples).toHaveLength(7);
+  it("has its 6 places (F7 from web#591; F4 is gone since web#596), each one change in the keys block, each expected red, each with a word of what is broken", () => {
+    // F4 broke the rule of what the core's own refusal is (a 5xx taken as one). Since web#596 the two cards that make a
+    // key say the core's sentence for a 4xx alone and read the list for everything else, so no case here can notice
+    // it. It is not kept as a sample that stays green: the rule is held by A1 of web#585, and the list says so.
+    expect(samples.map((s: { id: string }) => s.id.slice(0, 2))).toEqual(["F1", "F2", "F3", "F5", "F6", "F7"]);
+    expect(JSON.parse(read("dev/e2e-broken/web-577.json")).about).toContain("F4 已删，见 web-585 A1");
     for (const s of samples) {
       expect(s.edits, s.id).toHaveLength(1);
-      // F4's place is the rule itself since web#585: what the core's own refusal is, in the app's one way to the core.
-      expect(s.edits[0].file, s.id).toBe(s.id.startsWith("F4-") ? "src/api.ts" : "src/components/KeysBlock.tsx");
+      expect(s.edits[0].file, s.id).toBe("src/components/KeysBlock.tsx");
       expect(s.expect, s.id).toBe("red");
       expect(s.note, s.id).not.toBe("");
     }
@@ -456,6 +459,38 @@ describe("the list of web#577, as it is in the repository", () => {
       expect(s.specs, s.id).toEqual(["e2e/web-434.spec.ts"]);
       // The titles of those four are made in two loops: the words they share stand in the file once.
       expect(read("e2e/web-434.spec.ts").split(s.grep), s.id).toHaveLength(2);
+    }
+  });
+});
+
+describe("the list of web#596, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-596.json"));
+
+  it("has its 4 places, one for each card that makes a key, one for an answer without the key's text and one for such an answer that leaves out the word of a kept copy, each one change in the keys block, each expected red, each with a word of what is broken", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["G1-new-key-no-answer-list-not-read", "G2-swap-no-answer-list-not-read", "G3-answer-without-text-said-made", "G4-word-left-out-said-made"]);
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      expect(s.edits[0].file, s.id).toBe("src/components/KeysBlock.tsx");
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+    }
+  });
+
+  it("fits the code that is here, and runs the cases written for its card, which are there", () => {
+    const spec = read("e2e/web-585.spec.ts");
+    for (const s of samples) {
+      const { file, find, replace } = s.edits[0];
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+      expect(s.specs, s.id).toEqual(["e2e/web-585.spec.ts"]);
+      expect(new RegExp(s.grep).test(spec), s.id).toBe(true);
+    }
+  });
+
+  it("leaves no word of the two sentences that asked for the button again", () => {
+    for (const file of ["src/i18n/zh.ts", "src/i18n/en.ts", "src/components/KeysBlock.tsx"]) {
+      expect(read(file), file).not.toContain("keys.new.failed");
+      expect(read(file), file).not.toContain("keys.swap.failed");
     }
   });
 });
