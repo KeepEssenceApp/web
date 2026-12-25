@@ -8,9 +8,9 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { CASES, CI, MOST_FOUND, PLAN, TABLE, TABLE_END, TYPED, WEBKIT, WORKFLOW, argsOf, ciVerdict, gotRunner, read as readRuns, readTitle, send, standingOf, timesOf, titleOf, whoOf } from "../dev/e2e-broken-dispatch.mjs";
-import { jobName } from "../dev/e2e-broken.mjs";
-import { read } from "./helpers";
+import { CASES, CI, LISTS, MARK, MOST_FOUND, MOST_TYPED, PLAN, SHORT, TABLE, TABLE_END, TYPED, WEBKIT, WORKFLOW, argsOf, ciVerdict, gotRunner, partsOf, read as readRuns, readTitle, send, shortBatchOf, standingOf, timesOf, titleOf, whoOf } from "../dev/e2e-broken-dispatch.mjs";
+import { jobName, readList } from "../dev/e2e-broken.mjs";
+import { read, walk } from "./helpers";
 
 const workflow = read(".github/workflows/e2e-broken.yml");
 /** The name GitHub gives a run: the workflow's own `run-name`, with what the run is given put in. */
@@ -190,7 +190,9 @@ function world() {
         const at = inputs.list_ref ? (w.refs.get(inputs.list_ref) ?? inputs.list_ref) : head;
         w.started.push({ at: w.now, ref, inputs });
         // GitHub has the run a moment after it was asked for.
-        w.runs.push({ id: 9000 + w.runs.length, title: named(inputs), head_sha: head, created: w.now + 2e3, ids: idsOf(w.files.get(at)?.[inputs.list] ?? listOf()), ...w.going });
+        // A list typed in (`list_json`) is the list of the run; with a file named as well, or neither, the job that reads the list says no.
+        const ids = inputs.list_json ? idsOf(inputs.list_json) : idsOf(w.files.get(at)?.[inputs.list] ?? listOf());
+        w.runs.push({ id: 9000 + w.runs.length, title: named(inputs), head_sha: head, created: w.now + 2e3, ids, ...w.going, ...(Boolean(inputs.list) === Boolean(inputs.list_json) ? { planEnds: "failure" as const } : {}) });
         return { status: 0, stdout: "", stderr: "" };
       }
       if (args[0] !== "api" || args.length !== 2) return no(400, "not a question this GitHub knows");
@@ -210,8 +212,14 @@ function world() {
         return sha ? answer({ sha }) : no(422, "No commit found for SHA");
       }
       if ((m = /^contents\/(.+)$/.exec(rest))) {
-        const text = w.files.get(q.get("ref") ?? "")?.[m[1]];
-        return text === undefined ? no(404, "Not Found") : answer({ type: "file", sha: blobOf(text), content: Buffer.from(text).toString("base64") });
+        const has = w.files.get(q.get("ref") ?? "") ?? {};
+        const at = m[1];
+        const text = has[at];
+        if (text !== undefined) return answer({ type: "file", sha: blobOf(text), content: Buffer.from(text).toString("base64") });
+        // A directory: what is in it, a file with its blob and a directory by its name, and no content.
+        const inside = [...new Set(Object.keys(has).filter((f) => f.startsWith(`${at}/`)).map((f) => f.slice(at.length + 1).split("/")[0]))];
+        if (!inside.length) return no(404, "Not Found");
+        return answer(inside.map((name) => (has[`${at}/${name}`] === undefined ? { type: "dir", name, path: `${at}/${name}`, sha: hex("e") } : { type: "file", name, path: `${at}/${name}`, sha: blobOf(has[`${at}/${name}`]) })));
       }
       if (rest === `actions/workflows/${CI}/runs`) return page(w.ci.filter((c) => c.run.head_sha === q.get("head_sha")).map((c) => c.run), "workflow_runs");
       if (rest === `actions/workflows/${WORKFLOW}/runs`) {
@@ -780,5 +788,463 @@ describe("the workflow, as the tool reads it", () => {
     expect(workflow).toContain("#   node dev/e2e-broken-dispatch.mjs send --sha <40 hex digits> --by \"<who>\" dev/e2e-broken/web-548.json\n");
     expect(workflow).not.toMatch(/^#\s+gh workflow run /m);
     expect(read("docs/e2e-broken.md")).toContain("node dev/e2e-broken-dispatch.mjs send");
+  });
+});
+
+// web#626: the short batch. No list of the world above marks a sample, and its commits go as web#603 left them;
+// the lists of the commit here mark three: two of a list nobody names, one of the pull request's own.
+/** A list with some of its samples marked for the short batch. */
+const mark = (text: string, ...ids: string[]) => JSON.stringify({ samples: (JSON.parse(text) as { samples: { id: string }[] }).samples.map((s) => (ids.includes(s.id) ? { ...s, [MARK]: true } : s)) });
+const A_MARKED = mark(OWN, "A2");
+const B_MARKED = mark(OTHER, "B1", "B5");
+/** A sample of `listOf` as the tool reads it, with no mark: what is typed into the run of the short batch. */
+const plain = (id: string, replace = "two") => ({ id, note: "", edits: [{ file: "src/a.ts", find: "one", replace }], specs: ["e2e/a.spec.ts"], expect: "red" });
+/** The lists by their names, and in a list the samples as they stand: other.json before own.json. */
+const BATCH_IDS = ["B1", "B5", "A2"];
+const BATCH = JSON.stringify({ samples: BATCH_IDS.map((id) => plain(id)) });
+const withShort = () => {
+  const w = green();
+  w.files.set(APP, { [A]: A_MARKED, [B]: B_MARKED });
+  return w;
+};
+/** What was started, in its order: a list by its path, the short batch by its name. */
+const went = (w: ReturnType<typeof world>) => w.started.map((s) => s.inputs.list ?? SHORT);
+/** The name of a short batch's run: no list, and the commit its marks were read at. */
+const shortName = (more: { sha?: string; at?: string; by?: string } = {}) => named({ sha: more.sha ?? APP, list: "", list_ref: more.at ?? APP, by: more.by ?? "somebody else" });
+/** The moment the last of a made-up run's samples had its machine. */
+const lastMachine = (r: Run, now: number) => Math.max(...jobsAt(r, now).filter((j) => j.name.startsWith("broken: ")).map((j) => Date.parse(j.started_at)));
+const SHORT_ROW = `| **${SHORT}** |`;
+
+describe("the short batch goes before every other list (web#626)", () => {
+  it("is started first though nobody named it; the first list when every sample of it has a machine; the others when every sample of the first has", async () => {
+    const w = withShort();
+    const done = await send(ask({ lists: [A, B] }), w.deps());
+    expect(done.code).toBe(0);
+    expect(went(w)).toEqual([SHORT, A, B]);
+    const [short, first, other] = w.runs;
+    // The short batch is asked for at once; its run is there 2 s later, the list's job waits 60 s and takes 20 s, the
+    // three samples then wait 30, 40 and 50 s: the last has its machine 132 s after it was asked for.
+    expect(w.started[0].at).toBe(T0);
+    expect(lastMachine(short, w.now)).toBe(T0 + 132e3);
+    expect(w.started[1].at).toBeGreaterThanOrEqual(T0 + 132e3);
+    expect(w.started[1].at).toBeLessThan(T0 + 132e3 + 15e3);
+    // The first list is triggered 140 s in; the last of its four samples has its machine 140 s after that.
+    expect(first.created).toBe(T0 + 140e3);
+    expect(lastMachine(first, w.now)).toBe(T0 + 280e3);
+    expect(w.started[2].at).toBeGreaterThanOrEqual(T0 + 280e3);
+    expect(w.started[2].at).toBeLessThan(T0 + 280e3 + 15e3);
+    // Every run but the short batch's is triggered after the last sample of the short batch had its machine.
+    for (const r of [first, other]) expect(r.created, r.title).toBeGreaterThan(lastMachine(short, w.now));
+    expect(done.text).toContain("- The short batch went first: every sample of it had its machine at 12-25 03:02:12; the list after it was triggered at 12-25 03:02:20.\n");
+    expect(done.text).toContain("- The order: every sample of the first list had its machine at 12-25 03:04:40; the first of the other lists was triggered at 12-25 03:04:53.\n");
+    expect(done.text).toContain(`${SHORT_ROW} [${short.id}](${urlOf(short.id)}) | **started now** | Ke 复核 | 12-25 03:00:02 |`);
+    expect(done.text).toContain(`| \`${A}\` (the first) | [${first.id}](${urlOf(first.id)}) | **started now** | Ke 复核 | 12-25 03:02:20 |`);
+    expect(done.text).toContain(`| \`${B}\` | [${other.id}](${urlOf(other.id)}) | **started now** | Ke 复核 | 12-25 03:04:53 |`);
+    // Which samples the batch is, and where each is marked: from the lists, as the commit has them.
+    expect(done.text).toContain(`- **The short batch** is the 3 samples that the lists of \`${LISTS}/\` mark \`"boundary": true\` at \`${APP}\`: \`B1\` of \`${B}\`, \`B5\` of \`${B}\`, \`A2\` of \`${A}\`. They are started before every list in a run of their own, that list typed into the run; each runs once more with its own list.\n`);
+    expect(done.text).not.toContain("there is no short batch");
+    // The rows stand in the order the lists went, in both tables.
+    const tables = done.text.split("\n\n").filter((part) => part.startsWith("| list |"));
+    expect(tables).toHaveLength(2);
+    for (const table of tables) {
+      expect(table.indexOf(SHORT_ROW)).toBeGreaterThan(-1);
+      expect(table.indexOf(SHORT_ROW)).toBeLessThan(table.indexOf(`| \`${A}\``));
+      expect(table.indexOf(`| \`${A}\``)).toBeLessThan(table.indexOf(`| \`${B}\``));
+    }
+  });
+
+  it("is made of the marked samples of every list of the commit, named or not, and typed into its run with the commit the marks were read at", async () => {
+    const w = withShort();
+    const done = await send(ask({ pr: "7" }), w.deps());
+    expect(done.code).toBe(0);
+    // One list was named, the pull request's own; two of the three marked samples are another list's.
+    expect(w.started.map((s) => s.inputs)).toEqual([
+      { sha: APP, list_json: BATCH, list_ref: APP, pr: "7", by: "Ke 复核" },
+      { sha: APP, list: A, list_ref: APP, pr: "7", by: "Ke 复核" },
+    ]);
+    expect(w.asked.filter((a) => a[0] === "workflow")[0]).toEqual(["workflow", "run", "e2e-broken.yml", "--repo", REPO, "--ref", "main", "-f", `sha=${APP}`, "-f", `list_json=${BATCH}`, "-f", `list_ref=${APP}`, "-f", "pr=7", "-f", "by=Ke 复核"]);
+    // The mark is not in what is typed in: a copy of the workflow's tool from before web#626 reads it as any list.
+    expect(BATCH).not.toContain(MARK);
+    expect(readList(BATCH).samples.map((s: { id: string }) => s.id)).toEqual(BATCH_IDS);
+    // The name GitHub gives the run tells the commit that is broken and the commit the marks were read at.
+    expect(w.runs[0].title).toBe(`broken ${APP} ${TYPED} at ${APP} by Ke 复核`);
+    expect(w.runs[0].title).toBe(titleOf({ sha: APP, list: "", listRef: APP, by: "Ke 复核" }));
+    expect(readTitle(w.runs[0].title)).toEqual({ sha: APP, list: null, listRef: APP, by: "Ke 复核" });
+    expect(w.runs[0].ids).toEqual(BATCH_IDS);
+    // No sample is taken out of its list for it: the marked one of the first list runs there as well.
+    expect(w.runs[1].ids).toEqual(idsOf(OWN));
+    expect(w.runs[1].created).toBeGreaterThan(lastMachine(w.runs[0], w.now));
+    expect(done.text).toContain(`| \`${A}\` | [${w.runs[1].id}](${urlOf(w.runs[1].id)}) | **started now** |`);
+    // One list was named: nothing else waits for it, so there is no second order to tell.
+    expect(done.text).not.toContain("- The order:");
+  });
+
+  it("reads the marks where the lists are read: at --list-ref, not at the commit that is broken", async () => {
+    const w = green();
+    w.files.set(MAIN, { [A]: A_MARKED });
+    const done = await send(ask({ listRef: "main" }), w.deps());
+    expect(done.code).toBe(0);
+    expect(w.started.map((s) => s.inputs)).toEqual([
+      { sha: APP, list_json: JSON.stringify({ samples: [plain("A2")] }), list_ref: MAIN, by: "Ke 复核" },
+      { sha: APP, list: A, list_ref: MAIN, by: "Ke 复核" },
+    ]);
+    expect(done.text).toContain(`- **The short batch** is the 1 sample that the lists of \`${LISTS}/\` mark \`"boundary": true\` at \`${MAIN}\`: \`A2\` of \`${A}\`.`);
+  });
+
+  it("is not there for a commit whose lists mark no sample: the lists go as before, the receipt says so, and no sample is left out", async () => {
+    const w = green();
+    // A file beside the lists that is no list, and a list deeper down, are not read for marks.
+    w.files.set(APP, { [A]: OWN, [B]: OTHER, [`${LISTS}/README.md`]: "not a list", [`${LISTS}/old/deep.json`]: mark(listOf("D1"), "D1") });
+    const done = await send(ask({ lists: [A, B] }), w.deps());
+    expect(done.code).toBe(0);
+    expect(w.started.map((s) => s.inputs)).toEqual([
+      { sha: APP, list: A, list_ref: APP, by: "Ke 复核" },
+      { sha: APP, list: B, list_ref: APP, by: "Ke 复核" },
+    ]);
+    expect(w.runs.map((r) => r.ids)).toEqual([idsOf(OWN), idsOf(OTHER)]);
+    expect(w.started[1].at).toBeGreaterThanOrEqual(lastMachine(w.runs[0], w.now));
+    expect(done.text).toContain(`- No sample of the lists of \`${LISTS}/\` is marked \`"boundary": true\` at \`${APP}\`: there is no short batch to go first, the lists go the first named alone and then the others, and no sample is left out for it.\n`);
+    expect(done.text).not.toContain(SHORT_ROW);
+    expect(done.text).not.toContain("- The short batch went first");
+    // A commit with no such directory at all goes the same way.
+    const bare = green();
+    bare.files.set(APP, { "lists/own.json": OWN });
+    const far = await send(ask({ lists: ["lists/own.json"] }), bare.deps());
+    expect(far.code).toBe(0);
+    expect(went(bare)).toEqual(["lists/own.json"]);
+    expect(far.text).toContain("there is no short batch to go first");
+  });
+
+  it("has one run for a commit: sent again nothing is started, and a list sent later finds it there", async () => {
+    const w = withShort();
+    await send(ask(), w.deps());
+    expect(went(w)).toEqual([SHORT, A]);
+    for (const later of [0, 3600e3]) {
+      w.now += later;
+      const again = await send(ask({ by: SECOND }), w.deps());
+      expect(again.code).toBe(0);
+      expect(w.started).toHaveLength(2);
+      expect(again.text).toContain(`${SHORT_ROW} [${w.runs[0].id}](${urlOf(w.runs[0].id)}) | was there | Ke 复核 |`);
+      expect(again.text).toContain(`| \`${A}\` | [${w.runs[1].id}](${urlOf(w.runs[1].id)}) | was there | Ke 复核 |`);
+    }
+    const from = w.now;
+    const more = await send(ask({ by: SECOND, lists: [B] }), w.deps());
+    expect(more.code).toBe(0);
+    expect(w.started.slice(2)).toEqual([{ at: from, ref: "main", inputs: { sha: APP, list: B, list_ref: APP, by: SECOND } }]);
+  });
+
+  it("is told by the commit in its run's name and by that commit's marked samples: the same samples read elsewhere are one batch, others are another", async () => {
+    // Read at another commit whose lists mark the same samples, word for word: that run is the batch, whatever
+    // else is other there (a sample that is not marked broken another way, a list more).
+    const same = withShort();
+    same.files.set(SAME, { [A]: mark(OWN_CHANGED, "A2"), [B]: B_MARKED, [`${LISTS}/more.json`]: listOf("M1") });
+    const there = same.addRun(shortName({ at: SAME }), 3600e3, { ids: BATCH_IDS });
+    const kept = await send(ask(), same.deps());
+    expect(kept.code).toBe(0);
+    expect(went(same)).toEqual([A]);
+    expect(kept.text).toContain(`${SHORT_ROW} [${there.id}](${urlOf(there.id)}) | was there | somebody else |`);
+
+    // Read at a commit where a marked sample is broken another way, or where another sample is marked: not this batch.
+    const a2Changed = JSON.stringify({ samples: ["A1", "A2", "A3", "A4"].map((id) => (id === "A2" ? { ...plain(id, "three"), [MARK]: true } : plain(id))) });
+    for (const lists of [{ [A]: a2Changed, [B]: B_MARKED }, { [A]: A_MARKED, [B]: mark(OTHER, "B1") }]) {
+      const other = withShort();
+      other.files.set(CHANGED, lists);
+      other.addRun(shortName({ at: CHANGED }), 3600e3, { ids: BATCH_IDS });
+      const sent = await send(ask(), other.deps());
+      expect(sent.code).toBe(0);
+      expect(went(other)).toEqual([SHORT, A]);
+      expect(sent.text).toContain(`${SHORT_ROW} [${other.runs[1].id}](${urlOf(other.runs[1].id)}) | **started now** |`);
+    }
+  });
+
+  it("passes over another commit's short batch and a list typed in by hand, and starts its own", async () => {
+    const w = withShort();
+    w.addRun(shortName({ sha: MAIN }), 3600e3, { ids: BATCH_IDS });
+    // Typed by hand with no commit beside it, and typed by hand beside this very commit with other samples in it.
+    w.addRun(named({ sha: APP, list: "", list_ref: "", by: "typed by hand" }), 3600e3, { ids: BATCH_IDS });
+    w.addRun(shortName({ by: "typed by hand" }), 3600e3, { ids: ["X1", "B1"] });
+    w.addRun(named({ sha: APP, list: "", list_ref: "main", by: "typed by hand" }), 3600e3, { ids: BATCH_IDS });
+    const done = await send(ask(), w.deps());
+    expect(done.code).toBe(0);
+    expect(went(w)).toEqual([SHORT, A]);
+    expect(done.text).toContain(`${SHORT_ROW} [${w.runs[4].id}](${urlOf(w.runs[4].id)}) | **started now** | Ke 复核 |`);
+    expect(done.text).toContain("- 3 runs of the last 30 days have no name that tells the commit and the list (started before web#603, or with the list typed in by hand): not looked at.\n");
+  });
+
+  it("does not take a short batch that was cut off as there: its samples are owed, and it is started again", async () => {
+    const w = withShort();
+    const cut = w.addRun(shortName(), 3600e3, { ids: BATCH_IDS, cancelledAt: w.now - 3600e3 + 100e3 });
+    const done = await send(ask(), w.deps());
+    expect(done.code).toBe(0);
+    expect(went(w)).toEqual([SHORT, A]);
+    expect(done.text).toContain(`- Not taken as there for ${SHORT}: run [${cut.id}](${urlOf(cut.id)}), it ended cancelled with a result for 0 of 3 samples. Its samples were owed.\n`);
+    // Cancelled by GitHub's word, but with a result for every sample and the table made: that one is there.
+    const whole = withShort();
+    const full = whole.addRun(shortName(), 3600e3, { ids: BATCH_IDS, cancelledAt: whole.now - 60e3 });
+    const kept = await send(ask(), whole.deps());
+    expect(went(whole)).toEqual([A]);
+    expect(kept.text).toContain(`${SHORT_ROW} [${full.id}](${urlOf(full.id)}) | was there | somebody else |`);
+  });
+
+  it("is not started, as nothing is, until the commit's own CI is green", async () => {
+    const w = world();
+    w.files.set(APP, { [A]: A_MARKED, [B]: B_MARKED });
+    w.addCi(APP, { conclusion: null, jobs: ciJobs(ciJob(WEBKIT, null)) });
+    const done = await send(ask({ lists: [A, B] }), w.deps());
+    expect(done.code).toBe(1);
+    expect(done.text).toMatch(/^REFUSED: the commit's own CI is not green, so nothing was started for a{40}\.\n/);
+    expect(w.started).toEqual([]);
+  });
+
+  it("holds the lists after it back when its run breaks, and when its samples do not have their machines in time", async () => {
+    const broken = withShort();
+    broken.going = { planEnds: "failure" };
+    const stopped = await send(ask({ lists: [A, B] }), broken.deps());
+    expect(stopped.code).toBe(1);
+    expect(went(broken)).toEqual([SHORT]);
+    expect(stopped.text).toContain(`STOPPED: the job that reads the short batch ended failure (run ${broken.runs[0].id}), so the lists after it were not started.`);
+    expect(stopped.text).toContain(`| \`${A}\` (the first) | **no run** | not started |`);
+    expect(stopped.text).toContain(`| \`${B}\` | **no run** | not started |`);
+
+    const slow = withShort();
+    slow.going = { waits: () => 40 * 60e3 };
+    const first = await send(ask({ lists: [A, B], wait: 5 }), slow.deps());
+    expect(first.code).toBe(3);
+    expect(went(slow)).toEqual([SHORT]);
+    expect(first.text).toContain(`NOT YET: after 5 min 0 of 3 samples of the short batch have a machine (run ${slow.runs[0].id}). The lists after it were not started; the same command again goes on from here.`);
+    // The same words again, an hour on: the short batch is there, and the rest goes on from it.
+    slow.going = {};
+    slow.now += 3600e3;
+    const again = await send(ask({ lists: [A, B], wait: 5 }), slow.deps());
+    expect(again.code).toBe(0);
+    expect(went(slow)).toEqual([SHORT, A, B]);
+  });
+
+  it("asks after the CI once more before the first list: red by then, nothing after the short batch is started", async () => {
+    const w = withShort();
+    w.meanwhile = (now) => {
+      if (now > T0 + 60e3) Object.assign(w.ci[0].run, { conclusion: "failure" });
+    };
+    const done = await send(ask({ lists: [A, B] }), w.deps());
+    expect(done.code).toBe(1);
+    expect(went(w)).toEqual([SHORT]);
+    expect(done.text).toContain("STOPPED: the commit's own CI is not green any more, so the lists after the short batch were not started.\n- run 500 of ci.yml");
+  });
+
+  it("waits for a first list that was there before the short batch was: the others go when both have their machines", async () => {
+    const w = withShort();
+    // Somebody typed the first list by hand, a moment ago, with no short batch before it.
+    w.addRun(named({ sha: APP, list: A, list_ref: APP, by: "typed by hand" }), 0);
+    const done = await send(ask({ lists: [A, B] }), w.deps());
+    expect(done.code).toBe(0);
+    expect(went(w)).toEqual([SHORT, B]);
+    const [typed, short, other] = w.runs;
+    expect(other.created).toBeGreaterThan(lastMachine(short, w.now));
+    expect(other.created).toBeGreaterThan(lastMachine(typed, w.now));
+    expect(done.text).toContain(`| \`${A}\` (the first) | [${typed.id}](${urlOf(typed.id)}) | was there | typed by hand |`);
+  });
+
+  it("starts nothing when a list of the commit cannot be read for its marks, or two lists mark a sample of one name", async () => {
+    const torn = withShort();
+    torn.files.set(APP, { [A]: A_MARKED, [B]: B_MARKED, [`${LISTS}/torn.json`]: '{ "samples": [' });
+    const first = await send(ask(), torn.deps());
+    expect(first.code).toBe(1);
+    expect(first.text).toMatch(new RegExp(`^REFUSED: nothing was started\\.\\n- ${LISTS}/torn\\.json: the list is not JSON: `));
+    expect(torn.started).toEqual([]);
+    // Named as well, the same list is one fault, not two.
+    const named2 = await send(ask({ lists: [A, `${LISTS}/torn.json`] }), torn.deps());
+    expect(named2.text.split("\n").filter((line) => line.startsWith("- "))).toHaveLength(1);
+
+    const twins = withShort();
+    twins.files.set(APP, { [A]: A_MARKED, [`${LISTS}/twin.json`]: mark(listOf("A2", "T1"), "A2") });
+    const second = await send(ask(), twins.deps());
+    expect(second.code).toBe(1);
+    expect(second.text).toBe(`REFUSED: nothing was started.\n- ${SHORT}: the sample A2 is marked in ${A} and in ${LISTS}/twin.json, and one run has a name once\n`);
+    expect(twins.started).toEqual([]);
+    // `receipt` says the same and reads no run.
+    expect(readRuns({ sha: APP, lists: [A], repo: REPO }, twins.deps())).toEqual({ code: 1, text: `- ${SHORT}: the sample A2 is marked in ${A} and in ${LISTS}/twin.json, and one run has a name once\n` });
+  });
+});
+
+describe("the short batch, made from the lists (web#626)", () => {
+  const file = (path: string, text: string) => ({ path, text });
+
+  it("takes the samples marked true, in the order they are given, and leaves the mark out of the list it makes", () => {
+    const made = shortBatchOf([file(B, B_MARKED), file(A, A_MARKED)]);
+    expect(made).toEqual({
+      json: BATCH,
+      ids: BATCH_IDS,
+      from: [
+        { id: "B1", list: B },
+        { id: "B5", list: B },
+        { id: "A2", list: A },
+      ],
+    });
+    // Marked false is not marked; a list with no mark gives nothing, and so do no lists at all.
+    const off = JSON.stringify({ samples: [{ ...plain("A1"), [MARK]: false }] });
+    expect(shortBatchOf([file(A, off), file(B, OTHER)])).toBeNull();
+    expect(shortBatchOf([])).toBeNull();
+    // What a sample has beside its change goes with it: its note, its grep, what is expected of it.
+    const full = { id: "G1", note: "the limit is fifteen", [MARK]: true, edits: [{ file: "src/a.ts", find: "one", replace: "" }], specs: ["e2e/a.spec.ts", "e2e/b.spec.ts"], grep: "one|two", expect: "green" };
+    const { [MARK]: _, ...unmarked } = full;
+    expect(JSON.parse(shortBatchOf([file(A, JSON.stringify({ about: "a list", samples: [full] }))])?.json ?? "")).toEqual({ samples: [unmarked] });
+  });
+
+  it("is a fault of the lists, said with the file, when a list cannot be read or the batch cannot be one run", () => {
+    expect(() => shortBatchOf([file(A, A_MARKED), file(B, "{}")])).toThrow(`${B}: the list has no "samples": [ … ]`);
+    // A copy of this tool from before web#626 did not know the word: it said so of the sample, and started nothing.
+    expect(() => shortBatchOf([file(A, mark(OWN, "A2").replace(`"${MARK}"`, '"edge"'))])).toThrow(`${A}: sample 2 (A2): "edge" is not a word of the list (id, note, boundary, edits, specs, grep, expect)`);
+    const long = JSON.stringify({ samples: [{ ...plain("L1"), note: "n".repeat(MOST_TYPED), [MARK]: true }] });
+    expect(() => shortBatchOf([file(A, long)])).toThrow(/^the short batch is 6\d{4} characters as a list: more than the 60000 that are typed into a run$/);
+    const many = (name: string, from: number) => file(name, mark(listOf(...Array.from({ length: 60 }, (_, n) => `S${from + n}`)), ...Array.from({ length: 60 }, (_, n) => `S${from + n}`)));
+    expect(() => shortBatchOf([many(A, 0), many(B, 60)])).toThrow("the short batch has 120 samples: one run takes 100 at most");
+    for (const text of [`${B}: `, "the short batch"]) {
+      try {
+        shortBatchOf(text === "the short batch" ? [many(A, 0), many(B, 60)] : [file(B, "{}")]);
+        expect.unreachable();
+      } catch (e) {
+        expect((e as { ofTheLists?: boolean }).ofTheLists, text).toBe(true);
+      }
+    }
+  });
+});
+
+describe("the receipt tells the three parts of a run apart (web#626)", () => {
+  it("has, for the list's job, the samples' jobs and the table's job, how long each was queued and how long it ran", async () => {
+    const w = withShort();
+    await send(ask({ lists: [A, B] }), w.deps());
+    w.now += 3600e3;
+    const done = readRuns({ sha: APP, lists: [A, B], repo: REPO }, w.deps());
+    expect(done.code).toBe(0);
+    expect(done.text).toContain("| list | the list's job: queued | ran | a sample's job: queued, median, longest | ran, median, longest | the table's job: queued | ran |\n");
+    // In every run the list's job waits 60 s from the trigger and takes 20 s; the n-th sample's job waits 30 s and
+    // 10 s more for each before it, from the moment the list was read, and takes 120 s; the table's job waits 20 s
+    // from the end of the last sample and takes 15 s. Three, four and seven samples.
+    expect(done.text).toContain(`${SHORT_ROW} 1 min 00 s | 20 s | 40 s, 50 s | 2 min 00 s, 2 min 00 s | 20 s | 15 s |\n`);
+    expect(done.text).toContain(`| \`${A}\` (the first) | 1 min 00 s | 20 s | 40 s, 1 min 00 s | 2 min 00 s, 2 min 00 s | 20 s | 15 s |\n`);
+    expect(done.text).toContain(`| \`${B}\` | 1 min 00 s | 20 s | 1 min 00 s, 1 min 30 s | 2 min 00 s, 2 min 00 s | 20 s | 15 s |\n`);
+    expect(done.text).toContain(`A sample's job is queued from the moment GitHub made the job, which is when the list was read, to its machine. The table's job (\`${TABLE}\`) is queued from the moment GitHub made it, which is when the last sample ended, to its machine.`);
+    // The row of web#603 stands as it stood, with the short batch read as well though nobody named it.
+    expect(done.text).toContain(`${SHORT_ROW} [${w.runs[0].id}](${urlOf(w.runs[0].id)}) | was there | Ke 复核 | 12-25 03:00:02 | success | 1 min 00 s | 3 | 2 min 00 s, 2 min 10 s | 2 min 00 s, 2 min 00 s | 6 min 35 s | 4 min 45 s |\n`);
+  });
+
+  it("leaves out the parts a run on its way does not have yet, and has none for a list with no run", async () => {
+    const w = withShort();
+    // `send` is through 141 s in: the short batch's list is read and its three samples have their machines, none is
+    // through; the first list's run is a second old and has no job yet.
+    const { text } = await send(ask(), w.deps());
+    expect(w.now).toBe(T0 + 141e3);
+    expect(text).toContain(`${SHORT_ROW} 1 min 00 s | 20 s | 40 s, 50 s | — | — | — |\n`);
+    expect(text).toContain(`| \`${A}\` | — | — | — | — | — | — |\n`);
+    const reading = readRuns({ sha: APP, lists: [A, B], repo: REPO }, w.deps());
+    expect(reading.code).toBe(1);
+    expect(reading.text).toContain(`${SHORT_ROW} 1 min 00 s | 20 s | 40 s, 50 s | — | — | — |\n`);
+    expect(reading.text).toContain(`| \`${B}\` | — | — | — | — | — | — |\n`);
+    expect(reading.text).toContain(`| \`${B}\` | **no run** |`);
+  });
+
+  it("counts the parts from GitHub's record of the jobs: a sample's job from when it was made, the table's from when it was", () => {
+    const at = (clock: string) => `2026-12-24T${clock}Z`;
+    const job = (name: string, created: string, started: string, ended: string | null, runner = "GitHub Actions 3") => ({ name, status: ended ? "completed" : runner ? "in_progress" : "queued", conclusion: ended ? "success" : null, created_at: at(created), started_at: at(started), completed_at: ended ? at(ended) : null, runner_name: runner });
+    const run = { status: "completed", conclusion: "success", created_at: at("23:08:25"), run_started_at: at("23:08:25") };
+    const jobs = [
+      job(PLAN, "23:08:26", "23:08:48", "23:09:06"),
+      job(jobName("S1"), "23:09:06", "23:09:12", "23:10:55"),
+      job(jobName("S2"), "23:09:06", "23:09:13", "23:11:03"),
+      job(jobName("S3"), "23:09:06", "23:09:13", "23:11:11"),
+      job(TABLE, "23:11:11", "23:21:56", "23:22:09"),
+    ];
+    expect(partsOf(run, jobs, ["S1", "S2", "S3"])).toEqual({
+      list: { queued: 23, ran: 18 },
+      samples: { queued: { median: 7, longest: 7 }, ran: { median: 110, longest: 118 } },
+      table: { queued: 645, ran: 13 },
+    });
+    // On its way: the table's job is made and waits; a sample that waits has no machine, whatever its start says.
+    const waiting = [jobs[0], jobs[1], job(jobName("S2"), "23:09:06", "23:09:06", null, ""), jobs[3], job(TABLE, "23:11:11", "23:11:11", null, "")];
+    expect(partsOf({ ...run, status: "in_progress", conclusion: null }, waiting, ["S1", "S2", "S3"])).toEqual({
+      list: { queued: 23, ran: 18 },
+      samples: { queued: { median: 6, longest: 7 }, ran: { median: null, longest: null } },
+      table: { queued: null, ran: null },
+    });
+    expect(partsOf(run, [], ["S1"])).toEqual({ list: { queued: null, ran: null }, samples: { queued: { median: null, longest: null }, ran: { median: null, longest: null } }, table: { queued: null, ran: null } });
+  });
+});
+
+describe("the marks, as the repository has them (web#626)", () => {
+  type Sample = { id: string; boundary?: boolean; edits: { file: string; find: string; replace: string }[] };
+  const listAt = (path: string) => JSON.parse(read(path)) as { samples: Sample[] };
+  const lists = walk(LISTS, [".json"]).sort();
+  const HOMES = [
+    { id: "K1-limit-fifteen", list: "dev/e2e-broken/web-574.json" },
+    { id: "E1-limit-nine-and-a-half", list: "dev/e2e-broken/web-583.json" },
+    { id: "E2-limit-fifteen", list: "dev/e2e-broken/web-583.json" },
+  ];
+
+  it("has K1, E1 and E2 marked in their own lists and no other sample: the three that give the ten seconds another number", () => {
+    expect(MARK).toBe("boundary");
+    expect(LISTS).toBe("dev/e2e-broken");
+    expect(lists.length).toBeGreaterThanOrEqual(13);
+    const marked = lists.flatMap((list) => listAt(list).samples.filter((s) => MARK in s).map((s) => ({ id: s.id, list, mark: s.boundary })));
+    expect(marked).toEqual(HOMES.map((home) => ({ ...home, mark: true })));
+    for (const { id, list } of HOMES) {
+      const sample = listAt(list).samples.find((s) => s.id === id);
+      expect(sample?.edits, id).toHaveLength(1);
+      expect(sample?.edits[0].find, id).toBe("export const CHANGE_WITHIN_MS = 10_000;");
+      expect(sample?.edits[0].replace, id).toMatch(/^export const CHANGE_WITHIN_MS = (?:9_500|15_000);$/);
+    }
+  });
+
+  it("gives the short batch of three as one list the workflow's tool reads, each sample as its own list has it but for the mark", () => {
+    const made = shortBatchOf(lists.map((path) => ({ path, text: read(path) })));
+    expect(made?.from).toEqual(HOMES);
+    expect(made?.ids).toEqual(HOMES.map((home) => home.id));
+    const typed = JSON.parse(made?.json ?? "") as { samples: Sample[] };
+    expect(readList(made?.json ?? "").samples).toEqual(typed.samples);
+    for (const { id, list } of HOMES) {
+      const { boundary, ...own } = readList(read(list)).samples.find((s: { id: string }) => s.id === id);
+      expect(boundary, id).toBe(true);
+      expect(typed.samples.find((s) => s.id === id), id).toEqual(own);
+    }
+    expect(made?.json).not.toContain(`"${MARK}"`);
+    // Three samples are a few thousand characters: far from what a run can be given.
+    expect(made?.json.length).toBeLessThan(MOST_TYPED / 10);
+  });
+
+  it("has every list beside them readable, so that no commit of main is refused for its lists", () => {
+    for (const list of lists) expect(() => readList(read(list)), list).not.toThrow();
+    // Twelve lists run on GitHub; the thirteenth needs a real core and is run by hand. With the short batch that is
+    // one run more than before web#626 and three jobs more; no sample of a list is taken out.
+    const count = (path: string) => readList(read(path)).samples.length;
+    const onGitHub = lists.filter((path) => !path.endsWith("-real-core.json"));
+    expect(onGitHub.map(count).reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(139);
+    expect(count("dev/e2e-broken/web-574.json")).toBe(59);
+    expect(count("dev/e2e-broken/web-583.json")).toBe(8);
+  });
+});
+
+describe("the mark, as the workflow's tool reads a list (web#626)", () => {
+  const sample = (more: object = {}) => JSON.stringify({ samples: [{ id: "S1", edits: [{ file: "src/a.ts", find: "one", replace: "two" }], specs: ["e2e/a.spec.ts"], ...more }] });
+
+  it("takes a sample marked true or false, gives the mark back only when it is true, and reads an unmarked list as it did", () => {
+    expect(readList(sample({ boundary: true })).samples).toEqual([{ ...plain("S1"), boundary: true }]);
+    expect(readList(sample({ boundary: false })).samples).toEqual([plain("S1")]);
+    expect(readList(sample()).samples).toEqual([plain("S1")]);
+    expect(Object.keys(readList(sample({ note: "n", boundary: true, grep: "g", expect: "green" })).samples[0])).toEqual(["id", "note", "boundary", "edits", "specs", "grep", "expect"]);
+  });
+
+  it("refuses a mark that is not true or false, and still every word it does not know", () => {
+    for (const mark of ["true", 1, null, ["K1"]]) expect(() => readList(sample({ boundary: mark })), JSON.stringify(mark)).toThrow('sample 1 (S1): "boundary" is true or false');
+    expect(() => readList(sample({ short: true }))).toThrow('sample 1 (S1): "short" is not a word of the list (id, note, boundary, edits, specs, grep, expect)');
+  });
+
+  it("is run by the workflow with a commit beside a typed list: the commit stands in the run's name, and no file is read for it", () => {
+    // The run's name has ` at <list_ref>` whatever the list is; the checkout of the list's commit is only for a file.
+    expect(runName).toContain("${{ inputs.list || 'a-list-typed-in' }}${{ inputs.list_ref && format(' at {0}', inputs.list_ref) || '' }}");
+    expect(workflow).toMatch(/\n {6}- if: inputs\.list != ''\n {8}uses: actions\/checkout@v4\n {8}with:\n {10}ref: \$\{\{ inputs\.list_ref \|\| github\.sha \}\}\n/);
+    // What is asked of a run does not look at list_ref: with list_json it is neither wanted nor refused.
+    const asked = /- name: what was asked for\n([\s\S]*?)\n {6}# The tool is this workflow's own copy/.exec(workflow)?.[1] ?? "";
+    expect(asked).toContain('if [ -n "$LIST" ] && [ -n "$LIST_JSON" ]; then no "give list or list_json, not both"; fi');
+    expect(asked).not.toMatch(/LIST_REF|list_ref/);
+    expect(named({ sha: APP, list: "", list_ref: MAIN, by: "Ke 复核" })).toBe(`broken ${APP} ${TYPED} at ${MAIN} by Ke 复核`);
   });
 });

@@ -6,6 +6,7 @@
 //
 //   { "samples": [ { "id":     "L1-revoked-not-last",            a name of your own: letters, digits, . _ -
 //                    "note":   "what is broken, in a line",      optional; it stands in the table
+//                    "boundary": true,                           optional: a sample of the short batch (see below)
 //                    "edits":  [ { "file":    "src/keys.ts",     a file of the commit
 //                                  "find":    "the text that is there now",    in the file exactly once
 //                                  "replace": "what stands there instead" } ], "" takes the text out
@@ -14,6 +15,8 @@
 //                    "expect": "red" } ] }                       optional: "red" (as when left out) or "green"
 //
 // Beside "samples" the list may say what it is, in "about": that is for whoever reads the file, nothing reads it here.
+// A sample marked "boundary" is run here as any other, with its list. The mark is for dev/e2e-broken-dispatch.mjs,
+// which starts the marked samples of a commit's lists in a run of their own before every list (web#626).
 //
 // A place is told by its text, not by its line, so a list still fits a commit whose lines have moved; a text that
 // is in its file twice or not at all stops the run before a browser is started, and the list says which.
@@ -51,7 +54,7 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/;
 const CASE_FILE = /^e2e\/[A-Za-z0-9._-]+\.spec\.ts$/;
 // A file of the app: no folder that starts with a dot (.github, .git), nothing above the checkout, no packages.
 const APP_FILE = /^(?!node_modules\/)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/;
-const KEYS = ["id", "note", "edits", "specs", "grep", "expect"];
+const KEYS = ["id", "note", "boundary", "edits", "specs", "grep", "expect"];
 const EDIT_KEYS = ["file", "find", "replace"];
 
 /** The list, read from its text: checked for its shape and returned as it is used. Throws with every fault. */
@@ -77,6 +80,7 @@ export function readList(text) {
     else if (seen.has(s.id)) say("its id is another sample's too");
     else seen.add(s.id);
     if (s.note !== undefined && typeof s.note !== "string") say('"note" is to be text');
+    if (s.boundary !== undefined && typeof s.boundary !== "boolean") say('"boundary" is true or false');
     if (s.grep !== undefined && (typeof s.grep !== "string" || !s.grep)) say('"grep" is to be text');
     if (s.expect !== undefined && s.expect !== "red" && s.expect !== "green") say('"expect" is "red" or "green"');
     if (!Array.isArray(s.edits) || !s.edits.length) say('"edits" is to be [ { "file", "find", "replace" } ], one at least');
@@ -92,7 +96,7 @@ export function readList(text) {
       });
     if (!Array.isArray(s.specs) || !s.specs.length) say('"specs" is to be [ "e2e/….spec.ts" ], one at least');
     else for (const f of s.specs) if (typeof f !== "string" || !CASE_FILE.test(f)) say(`"specs": ${JSON.stringify(f)} is not e2e/<name>.spec.ts`);
-    return { id: s.id, note: s.note ?? "", edits: s.edits, specs: s.specs, ...(s.grep ? { grep: s.grep } : {}), expect: s.expect ?? "red" };
+    return { id: s.id, note: s.note ?? "", ...(s.boundary === true ? { boundary: true } : {}), edits: s.edits, specs: s.specs, ...(s.grep ? { grep: s.grep } : {}), expect: s.expect ?? "red" };
   });
   if (faults.length) throw new Error(faults.join("\n"));
   return { samples: read };
