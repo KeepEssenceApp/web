@@ -921,6 +921,8 @@ export const zh = {
   "rows.revoke_others": "撤掉另外 {n} 次登录",
   "rows.revoke_others_one": "撤掉另外 {n} 次登录",
   "rows.stays": "你正在用的这一次会留着。",
+  "rows.revoke_where": "要撤掉这台设备，到「账户」里点「退出」。",
+  "rows.revoke_where_link": "账户",
   "rows.revoke": "撤掉这一行",
   "rows.revoked_said": "已撤掉「{name}」",
   "rows.revoked_others_said": "已撤掉另外 {n} 次登录",

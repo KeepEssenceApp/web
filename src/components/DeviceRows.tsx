@@ -20,6 +20,7 @@ import type { DeviceGroup } from "../types";
 type GroupList = { groups: DeviceGroup[] };
 import { KeyPicture, whenSaid } from "./KeysBlock";
 import { dateSaid } from "./KeysList";
+import { accountHref } from "./Shell";
 import { Loading, Sheet } from "./ui";
 
 const done = (text: string) => void notice({ text, whole: true });
@@ -120,6 +121,27 @@ function RenameRow({ g, onSaved, onRead, onClose }: { g: DeviceGroup; onSaved: (
         {t("keys.rename.cancel")}
       </button>
     </form>
+  );
+}
+
+/**
+ * Under this device's row, opened: where it is revoked (web#630). The row has no button for it, because revoking the
+ * sign-in this page uses is signing out, and that is under Account. The word for Account in the sentence leads there.
+ */
+function RevokeWhere() {
+  const link = t("rows.revoke_where_link");
+  const [before, ...after] = t("rows.revoke_where").split(link);
+  return (
+    <p class="key-never" data-testid="row-revoke-where">
+      <KeyPicture name="info" />
+      <span>
+        {before}
+        <a class="link" href={accountHref()} data-testid="row-revoke-where-go">
+          {link}
+        </a>
+        {after.join(link)}
+      </span>
+    </p>
   );
 }
 
@@ -337,6 +359,7 @@ export function SignedInDevices() {
                 <span>{t("rows.stays")}</span>
               </p>
             )}
+            {g.this_device && <RevokeWhere />}
           </div>
         )}
       </li>
