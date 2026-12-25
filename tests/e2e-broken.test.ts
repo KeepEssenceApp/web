@@ -495,6 +495,39 @@ describe("the list of web#596, as it is in the repository", () => {
   });
 });
 
+describe("the list of web#604, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-604.json"));
+
+  it("has its 3 places: another account's credential taken over without the page loaded again, the sentence not said, the sentence said again; each expected red", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["S1-other-account-not-loaded-again", "S2-switched-not-said", "S3-said-every-time"]);
+    // A page that hears of another account is loaded again in two places, each enough alone (what its storage says,
+    // and who the core says it is): S1 breaks both. The others are one change each.
+    expect(samples.map((s: { edits: unknown[] }) => s.edits.length)).toEqual([2, 1, 1]);
+    for (const s of samples) {
+      for (const e of s.edits) expect(["src/session.ts", "src/App.tsx"], s.id).toContain(e.file);
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+    }
+  });
+
+  it("fits the code that is here, and runs the one file where nothing is answered in the core's place and the service worker is not blocked", () => {
+    for (const s of samples) {
+      for (const { file, find, replace } of s.edits) {
+        expect(read(file).split(find), s.id).toHaveLength(2);
+        expect(replace, s.id).not.toBe(find);
+      }
+      expect(s.specs, s.id).toEqual(["e2e/web-604-page.spec.ts"]);
+    }
+    const spec = read("e2e/web-604-page.spec.ts");
+    expect(spec).not.toMatch(/\.route\(|\.fulfill\(|serviceWorkers/);
+  });
+
+  it("is a file that WebKit runs too, in the job that has that browser", () => {
+    expect(read("playwright.config.ts")).toContain("const WEBKIT_TOO = /\\/web-(574|586|604)-page\\.spec\\.ts$/;");
+    expect(read(".github/workflows/ci.yml")).toContain("npx playwright test e2e/web-604-page.spec.ts --project=webkit-phone");
+  });
+});
+
 describe("the workflow, as its ticket asks", () => {
   const text = read(".github/workflows/e2e-broken.yml");
   /** A job's own lines: from its name to the next job's. */
