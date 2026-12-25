@@ -714,6 +714,41 @@ describe("the list of web#631, as it is in the repository", () => {
   });
 });
 
+describe("the list of web#630, as it is in the repository", () => {
+  const { samples } = readList(read("dev/e2e-broken/web-630.json"));
+
+  it("has its 2 places: the sentence that says where this device is revoked not under this device's row, and under every row; each one change, each expected red", () => {
+    expect(samples.map((s: { id: string }) => s.id)).toEqual(["D1-own-row-does-not-say-where", "D2-every-row-says-where"]);
+    for (const s of samples) {
+      expect(s.edits, s.id).toHaveLength(1);
+      expect(s.edits[0].file, s.id).toBe("src/components/DeviceRows.tsx");
+      expect(s.expect, s.id).toBe("red");
+      expect(s.note, s.id).not.toBe("");
+      expect(s.specs, s.id).toEqual(["e2e/web-434-rows.spec.ts"]);
+    }
+  });
+
+  it("fits the code that is here, and names for each place one case of the file it runs, written once for the two languages, no case twice", () => {
+    for (const s of samples) {
+      const { file, find, replace } = s.edits[0];
+      expect(read(file).split(find), s.id).toHaveLength(2);
+      expect(replace, s.id).not.toBe(find);
+      const named = read(s.specs[0]).split("\n").filter((line: string) => line.includes(s.grep!));
+      expect(named, s.id).toHaveLength(1);
+      expect(named[0], s.id).toMatch(/^\s*test\(`.*, in \$\{lang\}: /);
+    }
+    expect(samples[0].grep).not.toBe(samples[1].grep);
+  });
+
+  it("is of the sentence as it was set, word for word in both languages, the word that leads to Account in it once", () => {
+    const zh = read("src/i18n/zh.ts"), en = read("src/i18n/en.ts");
+    expect(zh).toContain('  "rows.revoke_where": "要撤掉这台设备，到「账户」里点「退出」。",\n  "rows.revoke_where_link": "账户",\n');
+    expect(en).toContain('  "rows.revoke_where": "To revoke this device, sign out under Account.",\n  "rows.revoke_where_link": "Account",\n');
+    expect("要撤掉这台设备，到「账户」里点「退出」。".split("账户")).toHaveLength(2);
+    expect("To revoke this device, sign out under Account.".split("Account")).toHaveLength(2);
+  });
+});
+
 describe("the list of web#586, as it is in the repository", () => {
   const { samples } = readList(read("dev/e2e-broken/web-586.json"));
 

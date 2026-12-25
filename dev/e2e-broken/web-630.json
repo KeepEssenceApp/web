@@ -1,0 +1,35 @@
+{
+  "about": "The places of web#630 where the app is broken on purpose, each expected red: the sentence that says where this device is revoked (\"To revoke this device, sign out under Account.\") is not under this device's row, or is under every row. Each runs the one case written for it (web#630), in both languages. A place is told by its text.",
+  "samples": [
+    {
+      "id": "D1-own-row-does-not-say-where",
+      "note": "「这台设备」那一行点开没有那一句",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "{g.this_device && <RevokeWhere />}",
+          "replace": "{!g.this_device && <RevokeWhere />}"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-rows.spec.ts"
+      ],
+      "grep": "this device's row, opened, says where it is revoked"
+    },
+    {
+      "id": "D2-every-row-says-where",
+      "note": "别的行点开也有那一句",
+      "edits": [
+        {
+          "file": "src/components/DeviceRows.tsx",
+          "find": "{g.this_device && <RevokeWhere />}",
+          "replace": "{<RevokeWhere />}"
+        }
+      ],
+      "specs": [
+        "e2e/web-434-rows.spec.ts"
+      ],
+      "grep": "a row of another device, opened, does not say where this device is revoked"
+    }
+  ]
+}

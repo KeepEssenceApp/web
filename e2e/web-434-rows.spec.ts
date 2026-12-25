@@ -861,3 +861,54 @@ test.describe("the core itself refuses to revoke (web#597)", () => {
     });
   }
 });
+
+// web#630: this device's row has no button that revokes it, because revoking the sign-in this page uses is signing
+// out. Opened, under "Rename", the row says where that is done, word for word, and the word for Account leads there.
+// Only this row says it.
+const WHERE = {
+  zh: { all: "要撤掉这台设备，到「账户」里点「退出」。", link: "账户", stays: "你正在用的这一次会留着。", out: "退出" },
+  en: { all: "To revoke this device, sign out under Account.", link: "Account", stays: "The one you’re using now stays signed in.", out: "Sign out" },
+};
+for (const lang of ["zh", "en"] as const) {
+  const openIn = async (page: Page, request: APIRequestContext, body?: Record<string, unknown>) => {
+    if (lang === "en") {
+      await reset(request, { account_lang: "en" });
+      await page.addInitScript(() => localStorage.setItem("ke.lang", "en"));
+    }
+    await (body ? open(page, request, body) : open(page, request));
+  };
+
+  test(`this device's row, opened, says where it is revoked, in ${lang}: one sentence under Rename, word for word, with other sign-ins and with none; the word for Account leads to Account, where Sign out is; no button more`, async ({ page, request }) => {
+    await openIn(page, request);
+    await mine(page).locator(".key-row-head").click();
+    const opened = mine(page).locator(".key-row-open");
+    const where = opened.getByTestId("row-revoke-where");
+    await expect(where).toHaveText(WHERE[lang].all);
+    await expect(opened.locator("button")).toHaveCount(2);
+    // Under the buttons, and under the line about the sign-in that stays.
+    await expect(opened.locator(".key-never")).toHaveText([WHERE[lang].stays, WHERE[lang].all]);
+    const [acts, line] = await Promise.all([opened.locator(".key-acts").boundingBox(), where.boundingBox()]);
+    expect(line!.y).toBeGreaterThanOrEqual(acts!.y + acts!.height);
+    // The other sign-ins revoked: with this one alone the row has "Rename" and the sentence, nothing else.
+    await page.getByTestId("row-revoke").click();
+    await expect(opened.locator("button")).toHaveCount(1);
+    await expect(opened.locator(".key-never")).toHaveText([WHERE[lang].all]);
+    const go = where.getByTestId("row-revoke-where-go");
+    await expect(go).toHaveText(WHERE[lang].link);
+    await expect(where.locator("a, button")).toHaveCount(1);
+    await go.click();
+    await expect(page).toHaveURL(/\/assistants\/account$/);
+    await expect(page.getByRole("button", { name: WHERE[lang].out, exact: true })).toBeVisible();
+  });
+
+  test(`a row of another device, opened, does not say where this device is revoked, in ${lang}: the sentence is under this device's row alone`, async ({ page, request }) => {
+    await openIn(page, request);
+    for (const name of ["Safari · iPhone", "Chrome · Galaxy S23"]) {
+      await row(page, name).locator(".key-row-head").click();
+      await expect(row(page, name).locator(".key-row-open .key-acts")).toBeVisible();
+      await expect(page.getByTestId("row-revoke-where")).toHaveCount(0);
+    }
+    await mine(page).locator(".key-row-head").click();
+    await expect(page.getByTestId("row-revoke-where")).toHaveCount(1);
+  });
+}

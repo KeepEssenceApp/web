@@ -935,6 +935,8 @@ export const en: Record<keyof typeof zh, string> = {
   "rows.revoke_others": "Sign out the other {n}",
   "rows.revoke_others_one": "Sign out the other one",
   "rows.stays": "The one you’re using now stays signed in.",
+  "rows.revoke_where": "To revoke this device, sign out under Account.",
+  "rows.revoke_where_link": "Account",
   "rows.revoke": "Sign out this row",
   "rows.revoked_said": "Signed out “{name}”",
   "rows.revoked_others_said": "Signed out the other {n}",
