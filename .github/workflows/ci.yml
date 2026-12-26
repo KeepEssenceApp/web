@@ -31,6 +31,9 @@ jobs:
       # is held until 03:40, one with it goes, outside nothing is held, a run that had the lock at 01:59 runs on.
       # And in parts (web#508): a run in three parts gives the lock up after a part to the one who waits and has
       # it back after, keeps it when nobody waits, and in the night's stretch keeps it when it has the mark.
+      # And what is written of each turn (web#610): when it came, got the lock and gave it up, and the seconds it
+      # registered; a turn over twice that and over the two minutes (2 s in the drill) is told once and so is the
+      # next in the queue; a holder killed outright has a line that says it did not give the lock up.
       # The drill sets KE_E2E_LOCK=1, so here too it goes through the lock. About 20 s, at whatever hour: the runs
       # that are not about the night have a clock of the drill's own, at noon in Sydney, and not this runner's
       # (web#492: a pull request's checks that began between 02:00 and 03:40 in Sydney sat in this step until

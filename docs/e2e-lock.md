@@ -13,7 +13,7 @@ imac 上几条线都起 Playwright：Ke 复核的整套和改坏对照、长时�
 | 直接 `npx playwright test …` | **不走**。imac 上会在标准错误里提醒一行，不拦 |
 | `npm run e2e:whole`（整套，分片跑，片与片之间让锁，见下「整套分片跑」） | imac 上缺省走 |
 | `bash dev/e2e-lock.sh --parts <片数> <命令>`（自己的整套脚本接让锁，见下） | imac 上缺省走 |
-| `npm run e2e:queue` | 不跑东西，只看：谁占着、占了多久、预计几点放、谁在排、最近 5 趟、最近 8 件事 |
+| `npm run e2e:queue` | 不跑东西，只看：谁占着、占了多久、预计几点放、占超了没有、谁在排、最近 5 趟（`runs.tsv` 和 `holds.tsv` 各 5 行）、最近 8 件事 |
 
 走不走由 `dev/e2e-lock.sh` 定：`KE_E2E_LOCK=1` 走，`=0` 不走；没设时，机器名是 `imac` 且没有 `CI` 才走。CI（GitHub 的 runner）、Mac、别的机器上，脚本第一件事就是原样 `exec` 那条命令，不建目录、不写任何东西。CI 的各个 job 本来就直接起 `npx playwright test`，不经过它。
 
@@ -29,6 +29,8 @@ imac 上几条线都起 Playwright：Ke 复核的整套和改坏对照、长时�
 | `runs.tsv` | 每一趟结束时写一行，见下。分片跑的每一片一行 |
 | `events.tsv` | 锁上每发生一件事当时就写一行：入队、拿锁、放锁、片间没让、没等到就走了。见下「锁的记录」 |
 | `suites.tsv` | 分片跑的每一趟结束时写一行：让出去几次、各多久、没让几次。见下「整套分片跑」 |
+| `holds.tsv` | **每次占锁一行**（web#610）：入队、拿到、放下三个钟点，登记的时长和它的出处，实际占了多久，几点被提醒过占超了，怎么结束的。见下「每次占锁的记录和占超提醒」 |
+| `overdue`、`overdue.next`、`holder.expect` | 现在占着的那一趟的记号：占超了被提醒过（`overdue`）、下一位也被告诉过（`overdue.next`）、它登记的时长和出处（`holder.expect`）。放锁时拿掉 |
 
 `runs.tsv` 第一行是栏名，之后一趟一行，制表符分开：
 
@@ -44,7 +46,7 @@ imac 上几条线都起 Playwright：Ke 复核的整套和改坏对照、长时�
 | `pid` | `dev/e2e-lock.sh` 的进程号 |
 | `command` | 跑的命令 |
 
-没等到锁就走了的也有一行：`lock_at` 和 `ran_s` 是 `-`，`exit` 是 `left-queue`，`queued_s` 是白等的秒数。被 `SIGKILL` 直接杀掉的那一趟没有行。每一趟结束时脚本也在标准错误里说一句 `e2e-lock: waited 12 s, ran 340 s, exit 0`。
+没等到锁就走了的也有一行：`lock_at` 和 `ran_s` 是 `-`，`exit` 是 `left-queue`，`queued_s` 是白等的秒数。被 `SIGKILL` 直接杀掉的那一趟在 `runs.tsv` 里没有行（它来不及写）；它在 `holds.tsv` 里有一行，写着「没正常放下」，见下。每一趟结束时脚本也在标准错误里说一句 `e2e-lock: waited 12 s, ran 340 s, exit 0`。
 
 分片跑的一趟，每一片在 `runs.tsv` 里各有一行，`command` 前面带 `[part 3/12] `：`queued_from` 是上一片结束（也就是放锁）的钟点，`queued_s` 是这一片前面让出去的秒数（没让是 0），`ran_s` 是这一片跑的秒数。所以按行往下看，插在两片之间的短测就夹在那两片的两行中间。
 
@@ -55,16 +57,53 @@ imac 上几条线都起 Playwright：Ke 复核的整套和改坏对照、长时�
 | `event` | 什么时候写 | `note` 里有什么 |
 | --- | --- | --- |
 | `queued` | 入队（分片跑的每一片各入一次队：让了锁的那一片在上一片结束时入队） | 前面排着几个 |
-| `locked` | 拿到锁 | 等了几秒；**预计几点放**（`expected to be free at …`，不知道时是 `no time known for it`） |
+| `locked` | 拿到锁 | 等了几秒；**预计几点放**（`expected to be free at …`，不知道时是 `no time known for it`）；**登记了多少秒、出处**（`registered 36 s (KE_E2E_EXPECT)`，或 `registered 36 s (what the same command took the last time; KE_E2E_EXPECT was not set)`，或 `nothing registered (…)`；web#610 加在这一栏的末尾，前面的字没动） |
 | `part-ended` | 分片跑的一片结束 | 跑了几秒、退出码 |
 | `released` | 放锁：不分片的一趟结束；分片跑在两片之间让锁（`between parts 3 and 4, to the 1 in the queue`）；最后一片结束 | 跑了几秒、退出码，或让给了几个 |
 | `kept` | 分片跑在两片之间**没让**（没人排，或每夜那一段） | 为什么 |
 | `left-queue` | 没等到锁就走了 | 白等了几秒 |
 | `run-ended` | 分片跑的一趟结束 | 跑了几片、让了几次、各多久、没让几次 |
+| `overdue` | 占着的那一趟占超了、被提醒的那一刻（web#610，一次占锁至多一行） | 占了几秒、登记了几秒和出处、队里几个 |
+| `overdue-next` | 排在下一位的被告诉的那一刻（一次占锁至多一行；`pid`、`who` 是被告诉的那一趟的） | 占着的是哪个进程、占了几秒、登记了几秒 |
+| `not-released` | 发现上一趟没正常放下（被直接杀掉）的那一刻；`pid`、`who`、`command` 是被杀的那一趟的 | 它几点拿到的锁、谁发现的 |
 
-「谁拿着、几点入队、几点拿锁、几点放、预计几点放」都在这里；现在这一刻的在 `holder` 和 `npm run e2e:queue` 里。预计几点放＝拿锁的钟点＋预计跑多久：起的人用 `KE_E2E_EXPECT=<秒>` 说（分片跑是每片一个数，逗号隔开；`npm run e2e:whole` 自己按上次的用时填）；没说的，取 `runs.tsv` 里同一条命令上一次正常结束（退出码 0 或 1）的 `ran_s`；都没有就是不知道。它只是个估计，脚本不拿它做任何决定。
+「谁拿着、几点入队、几点拿锁、几点放、预计几点放」都在这里；现在这一刻的在 `holder` 和 `npm run e2e:queue` 里。预计几点放＝拿锁的钟点＋预计跑多久：起的人用 `KE_E2E_EXPECT=<秒>` 说（分片跑是每片一个数，逗号隔开；`npm run e2e:whole` 自己按上次的用时填）；没说的，取 `runs.tsv` 里同一条命令上一次正常结束（退出码 0 或 1）的 `ran_s`；都没有就是不知道。它只是个估计：脚本不拿它决定谁先谁后、也不拿它停任何东西，只拿它判断要不要提醒一句「占超了」（见下）。
 
-比 web#508 早的那份脚本（别的检出里存的旧拷贝）照样排同一把锁、照样写 `runs.tsv`，只是不写 `events.tsv`，`holder` 里没有后两栏。
+比 web#508 早的那份脚本（别的检出里存的旧拷贝）照样排同一把锁、照样写 `runs.tsv`，只是不写 `events.tsv`，`holder` 里没有后两栏。比 web#610 早的拷贝（Ke 复核工作区里存的那份就是）也照样排同一把锁，`runs.tsv`、`events.tsv`、`suites.tsv`、`holder` 的栏和它写的一模一样（web#610 没动这四样的栏）；只是它跑的那几趟不写 `holds.tsv`、占超了不提醒。要记要提醒，换成 `main` 现在的这份（`git show origin/main:dev/e2e-lock.sh`）。
+
+### 每次占锁的记录和占超提醒：`holds.tsv`（web#610）
+
+起因：12-25 凌晨一趟本地短跑没设 `KE_E2E_EXPECT`，锁沿用了同一条命令上一次的用时（36 秒），实际占了 20 多分钟，排在后面的整套干等；当时没有哪一处把「登记了多少、实际占了多少」放在一行里，占超了也没人知道。
+
+**记录。** `holds.tsv` 每次占锁写一行，放锁时写（分片跑的每一片是一次占锁，各一行）。第一行是栏名，制表符分开：
+
+| 栏 | 内容 |
+| --- | --- |
+| `queued_at` | **入队**的钟点（本机时间，带时区） |
+| `locked_at` | **拿到**锁的钟点。没等到就走了的是 `-` |
+| `released_at` | **放下**的钟点（分片跑片间没让的，是这一片结束的钟点）。没等到就走了的、没正常放下的是 `-` |
+| `expect_s` | **登记的时长**（秒）。什么都不知道是 `-` |
+| `expect_from` | 这个数的出处：`KE_E2E_EXPECT`（起的人说的）、`last-run`（没说，取的是 `runs.tsv` 里同一条命令上一次正常结束的 `ran_s`）、`-`（没说，也没跑过）。旧拷贝留下的行由别人代写时是 `?` |
+| `held_s` | 实际占了多少秒（`released_at − locked_at`） |
+| `reminded_at` | 占超了被提醒的钟点；没提醒过是 `-` |
+| `end` | 怎么结束的：`exit <退出码>`；`left-queue at <钟点>, after <秒> s without the lock`；**`not-released: the run was gone and the lock free when pid <谁> looked, at <钟点>`**（没正常放下） |
+| `who`、`pid`、`part`、`command` | 同 `events.tsv`（`part` 是 `3/12`，不分片是 `-`） |
+
+读：`npm run e2e:queue`（最后 5 行），或 `column -t -s "$(printf '\t')" ~/.local/state/keepessence/e2e-lock/holds.tsv | tail`。只看登记和实际对不上的：`awk -F'\t' 'NR > 1 && $4 != "-" && $6 != "-" && $6 > 2 * $4' ~/.local/state/keepessence/e2e-lock/holds.tsv`。
+
+**被杀的持锁进程。** 锁照旧马上放开（内核关文件，和以前一样）。被 `SIGKILL` 的那一趟自己来不及写任何东西，它在 `holder` 里的那一行留了下来。之后头一个拿到锁的，或头一个在锁空着时看 `npm run e2e:queue` 的，替它补一行：`released_at` 是 `-`，`end` 是 `not-released: …`，里面的钟点是**发现**的钟点（它真正死的钟点没人知道，只知道在 `locked_at` 和这个钟点之间）；`events.tsv` 里同时写一行 `not-released`。补完 `holder` 和记号就清掉，所以只补一次。补的那一下是拿着锁做的（看的人只拿一瞬），不会把一趟还活着的写成没放下。被 `TERM`、Ctrl-C 停掉的不算这一种：它们照常写自己的行，`end` 是 `exit 143`、`exit 130`。
+
+**占超提醒。** 一次占锁同时满足这两条时提醒：占着的时间**超过登记值的 2 倍**，**并且超过 2 分钟**。
+
+- 提醒**占着的那一趟**一次：在它自己的标准错误里说一行，`e2e-lock: over its time: this run has had the lock for 121 s and registered 36 s for it (…). … Said once for this turn; nothing is stopped. …`。就是它平时说 `e2e-lock: waited … ran …` 的那个地方，起它的人（会话、脚本的日志）本来就读这里。
+- 提醒**排在下一位的**一次：在那一趟自己的标准错误里说一行，`e2e-lock: the run that has the lock is over its time: it registered 36 s and has had the lock for 121 s (…). This run is next in the queue and is told once; it waits on. The lock is held by pid …`。下一位＝这一刻轮到就能拿锁的那一个（每夜那一段里被扣着的不算）。提醒的那一刻没人排的，之后头一个排到下一位的被告诉（同一次占锁里）；已经告诉过一个，后来的不再告诉。
+- 同时留下：`events.tsv` 里 `overdue`、`overdue-next` 各一行；锁目录里 `overdue`（进程号、拿锁的秒数、提醒的秒数、登记的秒数）和 `overdue.next`（告诉了谁）两个记号；`holds.tsv` 这一行的 `reminded_at`；`npm run e2e:queue` 在「谁占着」下面多一行 `over its time: …`。
+- **同一次占锁只提醒一次**，放下之后不再说：放锁时两个记号拿掉，看着钟的那个进程也停掉。
+- **只说，不动**：不停命令，不改先后，不往聊天、issue、桌面通知里发任何东西。渠道只有上面这几样：两趟各自的标准错误（两边都是这份脚本的进程，起它们的人读得到；脚本也不知道它们别的去处），加上锁目录里的记录（事后查得到）。
+- 分片跑：每一片是一次占锁，登记的是这一片的数（`KE_E2E_EXPECT` 逗号隔开的第几个），每一片各自至多提醒一次。
+- **什么都没登记的（`expect_s` 是 `-`）不提醒**：没有可以「2 倍」的数。这种在 `holds.tsv` 里看得出来（`-`）。照实登记仍是规矩：每趟设 `KE_E2E_EXPECT=<真实的秒数>`。
+- 怎么做的：拿到锁时脚本在命令旁边起一个只看钟的小进程（它不拿锁文件，所以持锁的被杀时锁照旧马上放开；它每 5 秒内看一眼持锁的还在不在，不在就不出声地走）。命令结束时它被停掉；它手上那一次 `sleep`（最多 5 秒，不开着任何输出）自己到点结束。
+- `KE_E2E_OVERDUE_MIN=<秒>` 只给演练用：代替那 2 分钟。平时不要设。
 
 看：`npm run e2e:queue`，或 `column -t -s "$(printf '\t')" ~/.local/state/keepessence/e2e-lock/runs.tsv | tail`。
 
@@ -217,6 +256,8 @@ KE_E2E_NIGHTLY=1 KE_E2E_WHO=nightly bash <脚本>/e2e-lock.sh npx playwright tes
 分片让锁也在里面（web#508，同样用假钟点，各用各的锁）：三片的一趟，第 1 片跑着时到的短测夹在第 1、2 片之间跑，第 2 片跑着时到的夹在第 2、3 片之间，`runs.tsv`、`events.tsv` 的先后和 `suites.tsv` 的「让了 2 次」都对得上，`--status` 说得出第几片、预计几点放；没人排时三片连着跑、不让；02:30 带记号的分片跑不让给另一个带记号的；03:40:01 结束的那一片让给刚才被扣着的；01:59:58 拿到锁、不带记号的分片跑，02:00 后片间不让给不带记号的，让给带记号的而且自己的下一片被扣住；某一片退出码 2 则到此为止；`KE_E2E_LOCK=0` 时三片挨个跑、什么都不写。
 
 演练里「后一个要在前一个拿到锁（或某一片开始）之后才到」的地方，是看到那个状态才往下走（最多看 20 秒，看不到就红），不是固定睡几秒当它到了；第 10 项的等待者有 8 秒说出「锁被一趟没有记录行的跑拿着」，锁一直占到它走、`--status` 也说完为止（web#514：原先只给 1 秒，整秒一翻它还没说就到点了）。
+
+记录和占超提醒也在里面（web#610，第 16–18 项，各用各的锁，钟是演练自己的）：连着三趟短的，`holds.tsv` 里各一行，三个钟点齐、先后对，登记的时长分别是说的（`KE_E2E_EXPECT`）、沿用上一次的（`last-run`）、没有（`-`），`runs.tsv` 还是九栏；登记 1 秒、占 6 秒的一趟（演练里把 2 分钟换成 2 秒），它自己被提醒一次、排第一的被告诉一次、排第二的没被告诉，`events.tsv` 里 `overdue`、`overdue-next` 各一行，放锁后两个记号都不在、后面两趟照先后跑完；超过 2 倍但不到 2 分钟的、过了 2 分钟但不到 2 倍的、什么都没登记的，都不提醒；分片跑只提醒占超的那一片；持锁的被 `kill -9`：`--status` 说锁空着并补上它「没正常放下」的一行，留下的那个看钟的进程 4 秒里一声不出，另一趟是下一个拿锁的来补，补在自己那一行上面，只补一行。
 
 CI 的 `check` 每次都跑它。演练自己设了 `KE_E2E_LOCK=1`，所以在 CI 上也确实走锁、走到每夜那一段（只有第 5 项看的是「有 `CI` 就不走」）。
 

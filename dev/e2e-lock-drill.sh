@@ -47,6 +47,17 @@
 #      is held;
 #  15. a part that ends with 2 ends the run there; with KE_E2E_LOCK=0 the parts run one after the other and
 #      nothing is written.
+# And what is written of each turn, and the word to a turn that is over its time (web#610), each with a lock of its
+# own, on the drill's clock of 1. to 5., beside 2. to 5.:
+#  16. three short runs, one after the other: each has its line in holds.tsv, with the moment it came, the moment
+#      it got the lock, the moment it gave it up, and the seconds it registered: told (KE_E2E_EXPECT), taken from
+#      the last run of the same command, or nothing;
+#  17. a turn that has the lock for more than twice the seconds it registered and more than the two minutes (here
+#      2 s, KE_E2E_OVERDUE_MIN) is told once, and the one who is next in the queue once; the one behind that is not
+#      told; nothing is said after the lock was given up, and the marks are gone. More than twice but not the two
+#      minutes, the two minutes but not twice, nothing registered: nobody is told. In parts, the part that is over;
+#  18. a holder killed outright: the lock is free as before, and its turn has a line in holds.tsv that says
+#      not-released, written by --status, or by the next who takes the lock; the watch it left says nothing.
 set -u
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
@@ -191,6 +202,48 @@ prun() {
 ) &
 night=$!
 
+# 16. to 18. (web#610): on the drill's clock, as 1. to 5. are (the moments of two runs are laid side by side), each
+# with a lock of its own, beside 2. to 5.; read at the end.
+# lrun <n> <who> [VARIABLE=value …] <command …>: a run through the lock of <n>; what it printed is in n<n>.<who>.out.
+lrun() { local n=$1 who=$2; shift 2; env KE_E2E_LOCK_DIR="$tmp/n$n" KE_E2E_WHO="$who" KE_E2E_LOCK_WAIT=20 "$@" > "$tmp/n$n.$who.out" 2>&1; echo "$who: exit $?" >> "$tmp/n$n.$who.out"; }
+# killed <n> <who> <seconds to wait after>: a run of `sleep 30` through the lock of <n>, registered for 1 s, killed
+# outright when it has the lock and its command is there; the command is stopped after it.
+killed() {
+  local k c
+  env KE_E2E_LOCK_DIR="$tmp/n$1" KE_E2E_WHO="$2" KE_E2E_EXPECT=1 KE_E2E_OVERDUE_MIN=2 bash dev/e2e-lock.sh sleep 30 > "$tmp/n$1.$2.out" 2>&1 & k=$!
+  await "$2 has the lock and has started its command" eval "has_lock '$tmp/n$1' $2 && pgrep -P $k -f '^sleep 30\$' > /dev/null"
+  c=$(pgrep -P "$k" -f '^sleep 30$')
+  kill -9 "$k"; wait "$k" 2>/dev/null
+  kill "$c"
+  sleep "$3"
+}
+(
+  {
+    lrun 16 B1 KE_E2E_EXPECT=2 bash dev/e2e-lock.sh sleep 1
+    lrun 16 B2 bash dev/e2e-lock.sh sleep 1
+    lrun 16 B3 bash dev/e2e-lock.sh sleep 0.5
+  } > "$tmp/n16.out" 2>&1 &
+  {
+    lrun 17 OV KE_E2E_EXPECT=1 KE_E2E_OVERDUE_MIN=2 bash dev/e2e-lock.sh sleep 6 & await "OV has the lock" has_lock "$tmp/n17" OV
+    lrun 17 W1 KE_E2E_OVERDUE_MIN=2 bash dev/e2e-lock.sh true & await "W1 is in the queue" happened "$tmp/n17" W1 queued
+    lrun 17 W2 KE_E2E_OVERDUE_MIN=2 bash dev/e2e-lock.sh true
+    wait
+    ls "$tmp/n17" > "$tmp/n17.ls"
+  } > "$tmp/n17.out" 2>&1 &
+  lrun 17b U1 KE_E2E_EXPECT=1 bash dev/e2e-lock.sh sleep 4 &
+  lrun 17c U2 KE_E2E_EXPECT=3 KE_E2E_OVERDUE_MIN=2 bash dev/e2e-lock.sh sleep 4 &
+  lrun 17d U3 KE_E2E_OVERDUE_MIN=1 bash dev/e2e-lock.sh sleep 3 &
+  lrun 17e PP KE_E2E_EXPECT=1,1 KE_E2E_OVERDUE_MIN=2 bash dev/e2e-lock.sh --parts 2 sh -c '[ "$KE_E2E_PART" = 2 ] || sleep 4' &
+  {
+    killed 18 KD 4
+    KE_E2E_LOCK_DIR="$tmp/n18" bash dev/e2e-lock.sh --status > "$tmp/n18.status" 2>&1
+    lrun 18 NX bash dev/e2e-lock.sh true
+    ls "$tmp/n18" > "$tmp/n18.ls"
+  } > "$tmp/n18.out" 2>&1 &
+  { killed 18b KE 0; lrun 18b NY bash dev/e2e-lock.sh true; } > "$tmp/n18b.out" 2>&1 &
+  wait
+) &
+
 echo "== 2. the holder is killed outright; the next one gets the lock"
 KE_E2E_WHO=D bash dev/e2e-lock.sh sleep 30 & d=$!
 # D has the lock and its `sleep 30` is there (the lock's own half a second of sleep, between two looks, is not it).
@@ -315,6 +368,48 @@ echo "== 15. a part that ends with 2; and the lock off"
 pshown 15
 hold "J's run ended with 2 after part 2, and part 3 did not begin" 'said 15 "J: exit 2" && said 15 "J part 2 begins" && ! said 15 "J part 3 begins" && [ "$(suite J 4)/$(suite J 5)" = 2/3 ] && [ "$(suite J 10)" = 2 ]'
 hold "with KE_E2E_LOCK=0 the three parts ran and nothing was written" 'said 15 "off part 3 of 3" && said 15 "off: exit 0" && [ ! -e "$tmp/n15off" ]'
+
+# hf <n> <who> <column> [<part>]: that column of the line of <who> (of that part) in the holds.tsv of <n>.
+hf() { awk -F'\t' -v who="$2 @" -v col="$3" -v p="${4:-}" 'index($9, who) == 1 && (p == "" || $11 == p) { print $col }' "$tmp/n$1/holds.tsv"; }
+# told <n> <who>: how many times that run was told that it is over its time; next <n> <who>: … that the run in front is.
+told() { grep -c "^e2e-lock: over its time: this run has had the lock" "$tmp/n$1.$2.out"; }
+next() { grep -c "^e2e-lock: the run that has the lock is over its time" "$tmp/n$1.$2.out"; }
+# secs <moment>: seconds since 1970 of a moment as the lock writes it.
+secs() { date -d "$1" +%s; }
+hshown() { echo "-- what the runs printed"; cat "$tmp"/n"$1".*.out; echo "-- holds.tsv"; cat "$tmp/n$1/holds.tsv"; echo "-- events.tsv"; cat "$tmp/n$1/events.tsv"; }
+moment='^2026-12-17T12:0[0-9]:[0-9][0-9][+]1100$'
+
+echo "== 16. what is written of each turn: three short runs, one after the other"
+hshown 16
+hold "three lines in holds.tsv, each with the moment it came, got the lock and gave it up" '[ "$(tail -n +2 "$tmp/n16/holds.tsv" | wc -l)" = 3 ] && [ "$(tail -n +2 "$tmp/n16/holds.tsv" | cut -f1-3 | tr "\t" "\n" | grep -c -E "$moment")" = 9 ]'
+hold "each got the lock no earlier than it came, gave it up no earlier than that, and no earlier than the one before gave it up" '[ ! "$(hf 16 B1 2)" \< "$(hf 16 B1 1)" ] && [ ! "$(hf 16 B1 3)" \< "$(hf 16 B1 2)" ] && [ ! "$(hf 16 B2 2)" \< "$(hf 16 B1 3)" ] && [ ! "$(hf 16 B3 2)" \< "$(hf 16 B2 3)" ] && [ ! "$(hf 16 B3 3)" \< "$(hf 16 B3 2)" ]'
+hold "B1 registered the 2 s it was told (KE_E2E_EXPECT); B2, told nothing, what the same command took the last time; B3, a command that never ran, nothing" '[ "$(hf 16 B1 4)/$(hf 16 B1 5)" = 2/KE_E2E_EXPECT ] && [ "$(hf 16 B2 4)/$(hf 16 B2 5)" = "$(runs=$tmp/n16/runs.tsv; field B1 5)/last-run" ] && [ "$(hf 16 B3 4)/$(hf 16 B3 5)" = -/- ]'
+hold "the seconds each had the lock are what its moments say, none was told anything, all ended with 0" '[ "$(hf 16 B1 6)" = "$(( $(secs "$(hf 16 B1 3)") - $(secs "$(hf 16 B1 2)") ))" ] && [ "$(hf 16 B1 7)$(hf 16 B2 7)$(hf 16 B3 7)" = "---" ] && [ "$(hf 16 B1 8)$(hf 16 B2 8)$(hf 16 B3 8)" = "exit 0exit 0exit 0" ]'
+hold "events.tsv says what was registered when the lock was got" 'grep -q "	locked	.*registered 2 s (KE_E2E_EXPECT)" "$tmp/n16/events.tsv" && grep -q "	locked	.*nothing registered" "$tmp/n16/events.tsv"'
+hold "runs.tsv has its nine columns as before" '[ "$(awk -F"\t" "{ print NF }" "$tmp/n16/runs.tsv" | sort -u)" = 9 ]'
+
+echo "== 17. over its time: OV registered 1 s and has the lock 6 s (the two minutes are 2 s here); W1 and W2 wait"
+hshown 17
+hold "OV was told once, W1, who was next, once, and W2, behind W1, not at all" '[ "$(told 17 OV)/$(next 17 W1)/$(next 17 W2)" = 1/1/0 ] && [ "$(told 17 W1)$(told 17 W2)$(next 17 OV)" = 000 ]'
+hold "events.tsv has one line overdue, of OV, and one overdue-next, of W1" '[ "$(cut -f2 "$tmp/n17/events.tsv" | grep -c "^overdue$")" = 1 ] && [ "$(cut -f2 "$tmp/n17/events.tsv" | grep -c "^overdue-next$")" = 1 ] && happened "$tmp/n17" OV overdue && happened "$tmp/n17" W1 overdue-next'
+hold "it was said when OV had had the lock for more than 2 s, and before it gave it up" '[ "$(( $(secs "$(hf 17 OV 7)") - $(secs "$(hf 17 OV 2)") ))" -ge 3 ] && [ "$(hf 17 OV 7)" \< "$(hf 17 OV 3)" ]'
+hold "nothing was said after OV gave the lock up: W1 and W2 ran after it, were told nothing of themselves, and the marks are gone" 'order 17 OV overdue , W1 overdue-next , OV released , W1 locked , W1 released , W2 locked , W2 released && [ "$(hf 17 W1 7)$(hf 17 W2 7)" = "--" ] && ! grep -q "^overdue" "$tmp/n17.ls" && ! grep -q "^holder" "$tmp/n17.ls"'
+hold "all three ran to their end with 0: nothing was stopped, and the order is the order they came in" '[ "$(hf 17 OV 8)$(hf 17 W1 8)$(hf 17 W2 8)" = "exit 0exit 0exit 0" ] && [ "$(hf 17 OV 6)" -ge 6 ]'
+echo "== 17b. not over: U1 registered 1 s and has the lock 4 s, short of the two minutes; U2 registered 3 s and has it 4 s, past 2 s but not twice; U3 registered nothing"
+for n in 17b 17c 17d; do hshown "$n"; done
+hold "none of the three was told, and holds.tsv has - for when" '[ "$(told 17b U1)$(told 17c U2)$(told 17d U3)" = 000 ] && [ "$(hf 17b U1 7)$(hf 17c U2 7)$(hf 17d U3 7)" = "---" ] && [ "$(hf 17d U3 4)" = - ] && ! grep -q "	overdue" "$tmp"/n17[bcd]/events.tsv'
+echo "== 17e. in parts: PP registered 1 s a part; part 1 has the lock 4 s, part 2 none"
+hshown 17e
+hold "PP was told once, of part 1; part 2 has - for when" '[ "$(told 17e PP)" = 1 ] && [ "$(hf 17e PP 7 1/2)" != - ] && [ "$(hf 17e PP 7 2/2)" = - ] && happened "$tmp/n17e" PP overdue 1/2 && ! happened "$tmp/n17e" PP overdue 2/2'
+
+echo "== 18. a holder killed outright: KD, then --status; KE, then NY takes the lock"
+hshown 18; echo "-- --status after KD was killed"; cat "$tmp/n18.status"
+hold "--status found the lock free, and KD has a line in holds.tsv: no moment of giving up, not-released, the 1 s it registered" 'grep -q "^free$" "$tmp/n18.status" && [ "$(hf 18 KD 3)/$(hf 18 KD 4)/$(hf 18 KD 5)" = -/1/KE_E2E_EXPECT ] && case $(hf 18 KD 8) in not-released:*) true ;; *) false ;; esac && happened "$tmp/n18" KD not-released'
+hold "KD wrote no line of its own, and the watch it left behind said nothing in the 4 s after" '[ -z "$(runs=$tmp/n18/runs.tsv; field KD 1)" ] && [ "$(told 18 KD)" = 0 ] && [ "$(hf 18 KD 7)" = - ] && ! grep -q "	overdue" "$tmp/n18/events.tsv"'
+hold "NX, after it, got the lock at once and ended with 0; one line for KD, not two; holder and the marks are gone" '[ "$(hf 18 NX 8)" = "exit 0" ] && [ "$(awk -F"\t" "index(\$9, \"KD @\") == 1" "$tmp/n18/holds.tsv" | wc -l)" = 1 ] && ! grep -q "^holder\|^overdue" "$tmp/n18.ls"'
+hshown 18b
+hold "NY took the lock that KE left, without waiting, and wrote KE's line (not-released) above its own" '[ "$(hf 18b NY 8)" = "exit 0" ] && [ "$(runs=$tmp/n18b/runs.tsv; field NY 4)" -le 2 ] && [ "$(tail -n +2 "$tmp/n18b/holds.tsv" | cut -f9 | cut -d" " -f1 | tr "\n" " ")" = "KE NY " ] && case $(hf 18b KE 8) in not-released:*) true ;; *) false ;; esac'
+hold "what the drill looked for among the runs of 16. to 18. was there every time" '! grep -h "^RED   the drill looked for" "$tmp"/n1[678]*.out'
 
 [ "$red" = 0 ] && echo "the drill passed" || echo "the drill is RED"
 exit "$red"
