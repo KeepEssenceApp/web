@@ -777,6 +777,9 @@ describe("the list of web#286, as it is in the repository", () => {
       const named = spec.filter((line: string) => line.includes(s.grep!));
       expect(named, s.id).toHaveLength(1);
       expect(named[0], s.id).toMatch(/^\s*test\(/);
+      // The words go to Playwright as a pattern: a bracket in them would be read as one, and no case would be found
+      // (E5 on the first prerun, run 52014363710: "No tests found").
+      expect(s.grep, s.id).not.toMatch(/[()[\]{}|*+?^$\\]/);
     }
     expect(new Set(samples.map((s: { grep?: string }) => s.grep)).size).toBe(samples.length);
   });
