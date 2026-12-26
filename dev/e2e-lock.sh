@@ -31,6 +31,13 @@
 #              suite stands between that suite's two parts.
 #   suites.tsv one line per run in parts, when it ends: how many times it gave the lock up between its parts, how
 #              long each time, how often it kept it and why.
+#   holds.tsv  one line per turn, when it ends (web#610): the moment it came into the queue, the moment it got the
+#              lock, the moment it gave it up, the seconds it registered for it and where that number is from, the
+#              seconds it had it, the moment it was told that it is over its time (or -), and how it ended. A turn
+#              whose run was killed outright has a line too, written by the next who finds the lock free and its
+#              line still in holder: no moment of giving up, and "not-released" for how it ended.
+#   overdue, overdue.next, holder.expect   marks of the turn that has the lock now (see "Over its time" below);
+#              they go when the lock is given up.
 #
 # On or off: KE_E2E_LOCK=1 on, =0 off. Not set: on when this machine's name is imac and CI is not set, off
 # everywhere else (GitHub's runners, a Mac, any other machine): there the command is run at once, as if this
@@ -61,6 +68,19 @@
 # that one, and its next part is held until 03:40 like any run without the mark.
 # KE_E2E_EXPECT=<seconds>: how long this run expects to have the lock (in parts: one number a part, with commas).
 # Not set: what the same command took the last time it ended with 0 or 1 (runs.tsv), or nothing known.
+# That number is what the turn has registered (holds.tsv: expect_s, and expect_from says which of the two it is).
+#
+# Over its time (web#610). A turn that has had the lock for more than twice the seconds it registered, and for more
+# than two minutes, is told so, once: a line on its own standard error (this script's, where its other lines are),
+# a line "overdue" in events.tsv, and the file overdue beside the lock (pid, the moment it got the lock, the moment
+# it was told, the seconds registered). The run that is next in the queue is told once too, on its own standard
+# error, with a line "overdue-next" in events.tsv; overdue.next keeps anyone from being told a second time. Nobody
+# waits at that moment: the first to come and be next while the same turn still has the lock is the one told.
+# Nothing else is done: the command is not stopped, the order of the queue is as it was, nothing is sent anywhere.
+# When the lock is given up the marks go, and nothing more is said of that turn. A turn in parts is a part: each
+# part has its own number and can be told once. A turn that registered nothing (no KE_E2E_EXPECT, and the command
+# never ran before) is never told: there is no number to be twice of; holds.tsv shows it with - for expect_s.
+# KE_E2E_OVERDUE_MIN=<seconds>: for the drill only, in place of the two minutes.
 #
 # KE_E2E_LOCK_NOW=<seconds since 1970>: for the drill only. The clock of this run starts there instead of at the
 # machine's time, and goes on from there at the usual pace.
@@ -72,6 +92,8 @@ holder=$dir/holder
 runs=$dir/runs.tsv
 events=$dir/events.tsv
 suites=$dir/suites.tsv
+holds=$dir/holds.tsv
+over=$dir/overdue
 queue=$dir/queue
 
 stamp() { date -d "@$1" +%FT%T%z 2>/dev/null || date -r "$1" +%FT%T%z; }
@@ -85,6 +107,10 @@ case ${KE_E2E_LOCK_NOW:-} in
   *) skew=$(( KE_E2E_LOCK_NOW - $(date +%s) )) ;;
 esac
 now() { echo $(( $(date +%s) + skew )); }
+
+# Over its time: more than twice the seconds registered and more than these seconds (two minutes; the drill's own).
+over_min=${KE_E2E_OVERDUE_MIN:-120}
+case $over_min in "" | *[!0-9]*) echo "e2e-lock: KE_E2E_OVERDUE_MIN is seconds, not \"$over_min\"" >&2; exit 64 ;; esac
 
 # Is the moment $1 in the night's stretch, 02:00 up to 03:40 in Sydney? By the hour and minute the zone gives, so
 # no offset is written here.
@@ -128,10 +154,65 @@ held_by() {
   printf 'pid %s, for %s s (since %s)%s, %s: %s' "$pid" "$((t - got))" "$(stamp "$got")" "$more" "$who" "$cmd"
 }
 
+# One line in holds.tsv: came, got the lock, gave it up, seconds registered, from where, seconds it had the lock,
+# when it was told that it is over its time, how it ended, who, pid, part, command.
+hold_line() {
+  (set -C; printf 'queued_at\tlocked_at\treleased_at\texpect_s\texpect_from\theld_s\treminded_at\tend\twho\tpid\tpart\tcommand\n' > "$holds") 2>/dev/null
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$@" >> "$holds"
+}
+
+# rem: the moment the turn of pid $1 that got the lock at $2 was told that it is over its time, or -.
+rem=-
+reminded() {
+  local p g at rest
+  rem=-
+  { IFS=$'\t' read -r p g at rest < "$over"; } 2>/dev/null || return 0
+  [ "$p" = "$1" ] && [ "$g" = "$2" ] && rem=$(stamp "$at")
+  return 0
+}
+
+# Called with the lock in hand, so whatever holder and the marks say is of a turn that is over. A line still in
+# holder: that run ended without giving the lock up (killed outright; one that ends in any other way takes its
+# line away first). Its line in holds.tsv and in events.tsv is written here, with what is known of it, and the
+# moment at which it was found. Then holder and the marks go.
+reap() {
+  local pid g c w cmd free p t a b x y e=- f=-
+  if { IFS=$'\t' read -r pid g c w cmd free p < "$holder"; } 2>/dev/null; then
+    case "$pid$g$c" in
+      "" | *[!0-9]*) ;;
+      *)
+        t=$(now)
+        if { IFS=$'\t' read -r a b x y < "$holder.expect"; } 2>/dev/null && [ "$a" = "$pid" ] && [ "$b" = "$g" ]; then
+          e=$x; f=$y
+        else
+          # A line of a copy of this script from before web#610: the seconds are what its moments say, from where is not known.
+          case ${free:-} in "" | - | *[!0-9]*) ;; *) e=$((free - g)); f="?" ;; esac
+        fi
+        reminded "$pid" "$g"
+        hold_line "$(stamp "$c")" "$(stamp "$g")" - "$e" "$f" - "$rem" "not-released: the run was gone and the lock free when pid $$ looked, at $(stamp "$t")" "$w" "$pid" "${p:--}" "$cmd"
+        (set -C; printf 'at\tevent\tpid\twho\tpart\tnote\tcommand\n' > "$events") 2>/dev/null
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(stamp "$t")" not-released "$pid" "$w" "${p:--}" "had the lock since $(stamp "$g") and ended without giving it up (killed outright?): it wrote no line of its own; found by pid $$" "$cmd" >> "$events"
+        ;;
+    esac
+  fi
+  rm -f "$holder" "$holder.expect" "$over" "$over.next"
+}
+
+# ", over its time: …" when the turn that has the lock has been told so, else nothing.
+over_words() {
+  local p g at e hp hg rest np
+  { IFS=$'\t' read -r p g at e < "$over"; } 2>/dev/null || return 0
+  { IFS=$'\t' read -r hp hg rest < "$holder"; } 2>/dev/null || return 0
+  [ "$p" = "$hp" ] && [ "$g" = "$hg" ] || return 0
+  if { IFS=$'\t' read -r p g np rest < "$over.next"; } 2>/dev/null; then np="the next in the queue (pid $np) was told too"; else np="nobody in the queue has been told yet"; fi
+  printf 'over its time: it registered %s s and was told at %s, once; %s' "$e" "$(stamp "$at")" "$np"
+}
+
 status() {
   [ -d "$queue" ] || { echo "no run has taken a turn on this machine yet ($dir is not there)"; return 0; }
   echo "lock: $lock"
-  if flock -n "$lock" true; then echo "free"; else echo "held by $(held_by)"; fi
+  # Free: with the lock in hand for that moment, a line that a killed run left in holder is written down (reap).
+  if (flock -n 9 || exit 1; reap) 9>> "$lock"; then echo "free"; else echo "held by $(held_by)"; local ow; ow=$(over_words); [ -n "$ow" ] && echo "  $ow"; fi
   if in_night "$(now)"; then echo "the night: it is $(sydney "$(now)") in $night_zone; until 03:40 there only a run with KE_E2E_NIGHTLY=1 gets the lock, the others are held in the queue, and nothing changes hands between the parts of a run but to the night's suite"; fi
   local n=0 t pid came who cmd
   while read -r t; do
@@ -144,6 +225,7 @@ status() {
   done < <(waiting)
   [ "$n" = 0 ] && echo "nobody waits"
   if [ -s "$runs" ]; then echo "the last runs ($runs):"; { head -n 1 "$runs"; tail -n +2 "$runs" | tail -n 5; } | sed 's/^/  /'; fi
+  if [ -s "$holds" ]; then echo "the last turns ($holds):"; { head -n 1 "$holds"; tail -n +2 "$holds" | tail -n 5; } | sed 's/^/  /'; fi
   if [ -s "$suites" ]; then echo "the last runs in parts ($suites):"; { head -n 1 "$suites"; tail -n +2 "$suites" | tail -n 2; } | sed 's/^/  /'; fi
   if [ -s "$events" ]; then echo "what happened last ($events):"; { head -n 1 "$events"; tail -n +2 "$events" | tail -n 8; } | sed 's/^/  /'; fi
 }
@@ -229,32 +311,118 @@ event() {
 
 # How many seconds this turn expects to have the lock: what it was told (KE_E2E_EXPECT, in parts the number of
 # this part), else what the same command took the last time it ended with 0 or 1; nothing when neither is known.
+# It is what the turn has registered: exp_s (- when nothing is known) and exp_from (KE_E2E_EXPECT, last-run, -).
+exp_s=-
+exp_from=-
 expected() {
   local e=${KE_E2E_EXPECT:-}
   if [ "$part" != 0 ] && [ -n "$e" ]; then e=$(printf '%s' "$e" | cut -d, -f"$part"); fi
+  exp_s=-
+  exp_from=-
   case $e in
-    "" | *[!0-9]*) [ -s "$runs" ] && C=$turn_cmd awk -F'\t' '$9 == ENVIRON["C"] && ($6 == 0 || $6 == 1) && $5 ~ /^[0-9]+$/ { s = $5 } END { if (s != "") print s }' "$runs" ;;
-    *) printf '%s\n' "$e" ;;
+    "" | *[!0-9]*)
+      e=
+      [ -s "$runs" ] && e=$(C=$turn_cmd awk -F'\t' '$9 == ENVIRON["C"] && ($6 == 0 || $6 == 1) && $5 ~ /^[0-9]+$/ { s = $5 } END { if (s != "") print s }' "$runs")
+      case $e in "" | *[!0-9]*) ;; *) exp_s=$((10#$e)); exp_from=last-run ;; esac
+      ;;
+    *) exp_s=$((10#$e)); exp_from=KE_E2E_EXPECT ;;
   esac
 }
 
 # The line in holder of the turn that has the lock now, and what is said of when it is expected to be free.
 free_at=
 hold() {
-  local e p=-
-  e=$(expected)
+  local p=-
+  expected
   free_at=-
-  [ -n "$e" ] && free_at=$((got + e))
+  [ "$exp_s" != - ] && free_at=$((got + exp_s))
   [ "$part" != 0 ] && p=$part/$parts
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$$" "$got" "$came" "$who" "$cmd" "$free_at" "$p" > "$holder.$$" && mv "$holder.$$" "$holder"
+  # Beside it, for the one who finds this line left behind (reap): what was registered, and from where. A file of
+  # its own: holder's line is read by copies of this script from before web#610, and by others, as it is.
+  printf '%s\t%s\t%s\t%s\n' "$$" "$got" "$exp_s" "$exp_from" > "$holder.expect.$$" && mv "$holder.expect.$$" "$holder.expect"
+  watch_start
 }
-free_words() { if [ "$free_at" = - ]; then printf 'no time known for it'; else printf 'expected to be free at %s' "$(stamp "$free_at")"; fi; }
+free_words() {
+  if [ "$free_at" = - ]; then printf 'no time known for it'; else printf 'expected to be free at %s' "$(stamp "$free_at")"; fi
+  case $exp_from in
+    KE_E2E_EXPECT) printf '; registered %s s (KE_E2E_EXPECT)' "$exp_s" ;;
+    last-run) printf '; registered %s s (what the same command took the last time; KE_E2E_EXPECT was not set)' "$exp_s" ;;
+    *) printf '; nothing registered (KE_E2E_EXPECT was not set, and the command has no run before this one)' ;;
+  esac
+}
+
+# The watch of a turn that registered a number: a process beside the command that looks at the clock, and when the
+# turn has had the lock for more than twice that number and more than two minutes, says so, once, and is gone. It
+# has neither the lock's file nor the queue's (8, 9): a run killed outright leaves the lock free at once, as before,
+# and the watch, left alone, sees that its run is gone at its next look (5 s at most) and goes without a word. It
+# sleeps with nothing of the run's open, so one that reads what the run prints does not wait for a sleep to end.
+watch=
+watch_start() {
+  watch=
+  [ "$exp_s" = - ] && return 0
+  local limit=$((exp_s * 2))
+  [ "$limit" -lt "$over_min" ] && limit=$over_min
+  (
+    trap - EXIT HUP INT TERM
+    while :; do
+      t=$(now)
+      left=$((got + limit + 1 - t))
+      [ "$left" -le 0 ] && break
+      [ "$left" -gt 5 ] && left=5
+      sleep "$left" > /dev/null 2>&1 < /dev/null
+      kill -0 "$$" 2>/dev/null || exit 0
+    done
+    [ "$(cut -f1,2 "$holder" 2>/dev/null)" = "$$"$'\t'"$got" ] || exit 0
+    # From here to the end in one piece: the turn that ends at this moment waits for these lines (watch_stop).
+    trap '' TERM
+    n=$(waiting | wc -l)
+    case $exp_from in KE_E2E_EXPECT) from="with KE_E2E_EXPECT" ;; *) from="by what the same command took the last time: KE_E2E_EXPECT was not set" ;; esac
+    rm -f "$over.next"
+    printf '%s\t%s\t%s\t%s\n' "$$" "$got" "$t" "$exp_s" > "$over.$$" && mv "$over.$$" "$over"
+    event "$t" overdue "has had the lock for $((t - got)) s; registered $exp_s s ($exp_from): more than twice that and more than $over_min s; told on its standard error, once; $n in the queue"
+    echo "e2e-lock: over its time: this run has had the lock for $((t - got)) s and registered $exp_s s for it ($from). That is more than twice the number and more than $over_min s; $n in the queue wait for it. Said once for this turn; nothing is stopped. The next run: KE_E2E_EXPECT=<the seconds it really takes> (docs/e2e-lock.md)" >&2
+  ) < /dev/null > /dev/null 8<&- 9>&- &
+  watch=$!
+}
+watch_stop() {
+  [ -n "$watch" ] && { kill "$watch"; wait "$watch"; } 2>/dev/null
+  watch=
+}
+
+# The run that is next in the queue is told, once for a turn that is over its time (take calls it at each look, for
+# as long as the mark is there and nobody has been told). $1: the moment.
+tell_next() {
+  local p g at e hp hg rest
+  { IFS=$'\t' read -r p g at e < "$over"; } 2>/dev/null || return 0
+  { IFS=$'\t' read -r hp hg rest < "$holder"; } 2>/dev/null || return 0
+  [ "$p" = "$hp" ] && [ "$g" = "$hg" ] || return 0
+  (set -C; printf '%s\t%s\t%s\t%s\n' "$p" "$g" "$$" "$1" > "$over.next") 2>/dev/null || return 0
+  event "$1" overdue-next "next in the queue, told once: pid $p has had the lock for $(($1 - g)) s and registered $e s"
+  echo "e2e-lock: the run that has the lock is over its time: it registered $e s and has had the lock for $(($1 - g)) s (more than twice that and more than $over_min s). This run is next in the queue and is told once; it waits on. The lock is held by $(held_by)" >&2
+}
+
+# The turn's line and marks go: the lock is about to be given up, or the next part is about to write its own.
+drop() {
+  [ "$(cut -f1 "$holder" 2>/dev/null)" = "$$" ] && rm -f "$holder"
+  [ "$(cut -f1 "$holder.expect" 2>/dev/null)" = "$$" ] && rm -f "$holder.expect"
+  [ "$(cut -f1 "$over" 2>/dev/null)" = "$$" ] && rm -f "$over" "$over.next"
+  return 0
+}
 
 # The line in runs.tsv of a turn that had the lock and ended with code $1 at the moment $2.
 ran() {
+  local p=-
+  # The watch first: what it has to say of this turn it has said, or it never will.
+  watch_stop
   # The first to write puts the columns' names on top (set -C: only when the file is not there yet).
   (set -C; printf 'queued_from\tlock_at\tended_at\tqueued_s\tran_s\texit\twho\tpid\tcommand\n' > "$runs") 2>/dev/null
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(stamp "$came")" "$(stamp "$got")" "$(stamp "$2")" "$((got - came))" "$(($2 - got))" "$1" "$who" "$$" "$turn_cmd" >> "$runs"
+  [ "$part" != 0 ] && p=$part/$parts
+  reminded "$$" "$got"
+  hold_line "$(stamp "$came")" "$(stamp "$got")" "$(stamp "$2")" "$exp_s" "$exp_from" "$(($2 - got))" "$rem" "exit $1" "$who" "$$" "$p" "$cmd"
+  [ "$(cut -f1 "$over" 2>/dev/null)" = "$$" ] && rm -f "$over" "$over.next"
+  return 0
 }
 
 # What a run in parts says of itself when it ends, and its line in suites.tsv.
@@ -279,11 +447,13 @@ finish() {
     # Killed while a part (or the one command) had the lock: its line, here.
     ran "$code" "$end"
     event "$end" released "ran $((end - got)) s, exit $code"
-    [ "$(cut -f1 "$holder" 2>/dev/null)" = "$$" ] && rm -f "$holder"
+    drop
     [ "$parts" = 0 ] && echo "e2e-lock: waited $((got - came)) s${held_from:+ ($held_s s of them held for the night)}, ran $((end - got)) s, exit $code ($runs)" >&2
   elif [ -n "$ticket" ]; then
     (set -C; printf 'queued_from\tlock_at\tended_at\tqueued_s\tran_s\texit\twho\tpid\tcommand\n' > "$runs") 2>/dev/null
     printf '%s\t-\t%s\t%s\t-\tleft-queue\t%s\t%s\t%s\n' "$(stamp "$came")" "$(stamp "$end")" "$((end - came))" "$who" "$$" "$turn_cmd" >> "$runs"
+    expected
+    hold_line "$(stamp "$came")" - - "$exp_s" "$exp_from" - - "left-queue at $(stamp "$end"), after $((end - came)) s without the lock" "$who" "$$" "$([ "$part" != 0 ] && echo "$part/$parts" || echo -)" "$cmd"
     rm -f "$ticket"
     # A run in parts that gave the lock up and ends before it has it back: the seconds so far, with a + after them.
     [ "$part" -gt 1 ] && { gave_s=$((gave_s + end - came)); gave=${gave:+$gave,}$((end - came))+; }
@@ -347,6 +517,8 @@ take() {
       echo "e2e-lock: no turn within $KE_E2E_LOCK_WAIT s" >&2
       exit 75
     fi
+    # Next in the queue behind a turn that is over its time: told once (the mark is there and nobody was told).
+    [ "$held" = 0 ] && [ "$first" = "$ticket" ] && [ -e "$over" ] && [ ! -e "$over.next" ] && tell_next "$now"
     if [ $((now - said)) -ge 60 ]; then
       said=$now
       ahead=$(waiting "$ticket" | grep -n -x -F "$ticket" | cut -d: -f1)
@@ -359,6 +531,8 @@ take() {
     sleep 0.5
   done
 
+  # The lock is this run's. A line left in holder is of a run that was killed outright: written down, here.
+  reap
   got=$(now)
   hold
   rm -f "$ticket"
@@ -390,9 +564,9 @@ while :; do
   event "$end" part-ended "ran $((end - got)) s, exit $code"
   case $code in
     0 | 1) ;;
-    *) echo "e2e-lock: part $part of $parts ended with $code: the parts after it are not run" >&2; got=; rm -f "$holder"; flock -u 9; event "$end" released "part $part ended with $code: the parts after it are not run"; exit "$code" ;;
+    *) echo "e2e-lock: part $part of $parts ended with $code: the parts after it are not run" >&2; got=; drop; flock -u 9; event "$end" released "part $part ended with $code: the parts after it are not run"; exit "$code" ;;
   esac
-  [ "$part" = "$parts" ] && { got=; rm -f "$holder"; flock -u 9; event "$end" released "the last part has ended"; exit "$first_code"; }
+  [ "$part" = "$parts" ] && { got=; drop; flock -u 9; event "$end" released "the last part has ended"; exit "$first_code"; }
   give=0
   why=
   if in_night "$end"; then
@@ -424,7 +598,7 @@ while :; do
   # Given up: this run's line goes, the lock is free, and the run is in the queue again, behind those who wait.
   n=$(waiting | wc -l)
   got=
-  rm -f "$holder"
+  drop
   event "$end" released "between parts $part and $((part + 1)), to the $n in the queue"
   part=$((part + 1))
   turn_cmd="[part $part/$parts] $cmd"
